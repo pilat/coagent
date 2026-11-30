@@ -700,6 +700,36 @@
       ]
     },
     {
+      "trace": "stop_subagent_running_child.json",
+      "source_test": "TestHarnessScenario_ParentStopsRunningBackgroundSubagent",
+      "calls": [
+        {
+          "method": "sendMessage",
+          "chat_id": 7,
+          "text": "<b>→ #1 &lt;name&gt;</b>",
+          "parse_mode": "HTML"
+        },
+        {
+          "method": "sendMessage",
+          "chat_id": 7,
+          "text": "<b>#1 &lt;name&gt;</b>\n\n→ stop_subagent",
+          "parse_mode": "HTML"
+        },
+        {
+          "method": "sendMessage",
+          "chat_id": 7,
+          "text": "<b>#1 &lt;name&gt;</b>\n\nparent continues after stop",
+          "parse_mode": "HTML"
+        },
+        {
+          "method": "sendMessage",
+          "chat_id": 7,
+          "text": "<b>#1 &lt;name&gt;</b>\n\nresumed child delivered",
+          "parse_mode": "HTML"
+        }
+      ]
+    },
+    {
       "trace": "stop_then_fresh_turn.json",
       "source_test": "TestHarnessScenario_LaterFreshTurnAfterStop",
       "calls": [

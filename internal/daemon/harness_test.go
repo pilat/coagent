@@ -933,11 +933,11 @@ func (c *eventCollector) snapshot() []controllerapi.SessionNotification {
 	return out
 }
 
-func (c *eventCollector) waitMessage(sessionID int64, message string) {
+func (c *eventCollector) waitMessage(sessionID int64, message string, timeout ...time.Duration) {
 	c.t.Helper()
 	c.waitFor(c.t, message, func(events []controllerapi.SessionNotification) bool {
 		return countPublishedMessage(events, sessionID, message) == 1
-	})
+	}, timeout...)
 }
 
 func (c *eventCollector) waitState(sessionID int64, state controllerapi.State) {
@@ -992,9 +992,14 @@ func (c *eventCollector) waitFor(
 	t *testing.T,
 	label string,
 	condition func([]controllerapi.SessionNotification) bool,
+	timeout ...time.Duration,
 ) {
 	t.Helper()
-	timer := time.NewTimer(5 * time.Second)
+	limit := 5 * time.Second
+	if len(timeout) > 0 {
+		limit = timeout[0]
+	}
+	timer := time.NewTimer(limit)
 	defer timer.Stop()
 	for {
 		if condition(c.snapshot()) {

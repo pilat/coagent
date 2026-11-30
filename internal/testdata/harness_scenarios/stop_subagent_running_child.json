@@ -1,0 +1,90 @@
+{
+  "source_test": "TestHarnessScenario_ParentStopsRunningBackgroundSubagent",
+  "trace": [
+    {
+      "type": "session_created",
+      "name": "<name>",
+      "work_dir": "<workdir>",
+      "attributes": {
+        "title": "start and stop a background child"
+      }
+    },
+    {
+      "type": "state_changed",
+      "status": "running"
+    },
+    {
+      "type": "message",
+      "message": "→ task: `hold`"
+    },
+    {
+      "type": "message",
+      "message": "→ stop_subagent"
+    },
+    {
+      "type": "message",
+      "message": "parent continues after stop"
+    },
+    {
+      "type": "state_changed",
+      "status": "idle"
+    },
+    {
+      "type": "session_created",
+      "name": "<name>",
+      "work_dir": "<workdir>",
+      "attributes": {
+        "title": "start and stop a background child"
+      }
+    },
+    {
+      "type": "state_changed",
+      "status": "running"
+    },
+    {
+      "type": "message",
+      "message": "resumed child delivered"
+    },
+    {
+      "type": "state_changed",
+      "status": "idle"
+    }
+  ],
+  "outputs": [
+    {
+      "id": 1,
+      "session_id": 1,
+      "type": "session_opened",
+      "content": "",
+      "source_key": "session:1:opened"
+    },
+    {
+      "id": 2,
+      "session_id": 1,
+      "type": "message",
+      "content": "→ task: `hold`",
+      "source_key": "message:2:reply"
+    },
+    {
+      "id": 3,
+      "session_id": 1,
+      "type": "message",
+      "content": "→ stop_subagent",
+      "source_key": "message:6:reply"
+    },
+    {
+      "id": 4,
+      "session_id": 1,
+      "type": "message",
+      "content": "parent continues after stop",
+      "source_key": "message:11:final"
+    },
+    {
+      "id": 5,
+      "session_id": 1,
+      "type": "message",
+      "content": "resumed child delivered",
+      "source_key": "message:19:final"
+    }
+  ]
+}

@@ -181,7 +181,7 @@ func (bytesProcessService) CancelAll(context.Context, backgroundprocess.HostInte
 func (bytesProcessService) InterruptNonterminal(context.Context) (int, error) { return 0, nil }
 
 func coreForeverStubs() []tool.Tool {
-	ids := []string{"task", "send_to_subagent", "get_subagent_result", "schedule", "sleep"}
+	ids := []string{"task", "send_to_subagent", "stop_subagent", "get_subagent_result", "schedule", "sleep"}
 	stubs := make([]tool.Tool, 0, len(ids))
 	for _, id := range ids {
 		stubs = append(stubs, testTool{id: id})

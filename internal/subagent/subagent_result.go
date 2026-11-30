@@ -71,6 +71,12 @@ func (t *getSubagentResultTool) Execute(ctx context.Context, params json.RawMess
 	var output string
 	if res.Terminal {
 		output = FormatChildResult(res)
+	} else if res.State == StateStopped {
+		output = fmt.Sprintf(
+			"Subagent #%d is stopped (%d iterations). No result will arrive for its stopped round; send_to_subagent starts a new round on its history.",
+			res.ChildID,
+			res.Iteration,
+		)
 	} else {
 		output = fmt.Sprintf(
 			"Subagent #%d is %s (%d iterations). No result yet. This is a diagnostic snapshot. "+

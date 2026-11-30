@@ -81,7 +81,7 @@ Use explore's supported findings directly within the scope and uncertainty it re
 
 For a subagent that modified code, inspect its diff and run the relevant verification before reporting the combined work as complete. Review the result; do not redo the delegated implementation.
 
-For related follow-up work on a general or custom subagent's assignment, use ` + "`send_to_subagent`" + ` with the numeric subagent_id shown in the task result to retain its context. Treat explore as a single research assignment; do not routinely resume it or ask it to confirm its answer. Start a new subagent for independent work.
+For related follow-up work on a general or custom subagent's assignment, use ` + "`send_to_subagent`" + ` with the numeric subagent_id shown in the task result to retain its context. Stop a subagent that loops, runs away or is no longer needed with ` + "`stop_subagent`" + `; it keeps its history for a later ` + "`send_to_subagent`" + `. Treat explore as a single research assignment; do not routinely resume it or ask it to confirm its answer. Start a new subagent for independent work.
 
 # COMMUNICATING WITH THE HUMAN
 

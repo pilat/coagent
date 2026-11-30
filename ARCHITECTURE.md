@@ -418,6 +418,7 @@ boot recovery never re-executes an operation the model did not watch complete, a
 the model retries explicitly. A stopped link is retained for explicit follow-up
 but is not automatically resumed.
 `/stop` is stronger than an ordinary interruption: it fences an active tree,
+or a subagent's subtree for `stop_subagent`,
 cancels and joins its runners, settles each active unresolved call in the
 append-only transcript, and only then parks it. An explicit stop on a root
 appends a start message with the fence and, after every descendant
@@ -676,8 +677,13 @@ the same transaction closes the link obligation without creating inbox input;
 startup recovery retains that suppression path across a crash window. The parent
 boundary inserts the foreground result and reloads its transcript from SQLite.
 Cascade stop, failed delivery and restart recovery preserve the link's
-obligation until it is resolved or explicitly stopped. Finalization leaves a
-successful activation open while the child owns a live advertised process, so
+obligation until it is resolved or explicitly stopped.
+A parent may stop its own non-foreground child with `stop_subagent`: the daemon
+runs the same stop boundary on that child's subtree under the tree fence, without
+a command row, and the tool result is the parent's outcome
+([ADR-0113](docs/adr/0113-a-parent-stops-its-own-subagent-through-the-stop-boundary.md)).
+Finalization leaves a successful activation open while the child owns a live
+advertised process, so
 its process completion resumes the same activation and the parent receives one
 result per assignment. A resumed foreground child that finds no runner capacity
 fails with an error result instead of queueing, and stop plans include such open

@@ -18,14 +18,17 @@ import (
 
 // mockSpawner implements the daemon spawner interface for task-tool tests.
 type mockSpawner struct {
-	lastReq       SpawnRequest
-	spawnCount    int
-	spawnFn       func(ctx context.Context, req SpawnRequest) (ChildResult, error)
-	linkPendingFn func(ctx context.Context, parentID int64, taskCallID string) (bool, error)
-	resultFn      func(ctx context.Context, childID int64) (ChildResult, error)
-	sendFn        func(ctx context.Context, childID int64, msg string) error
-	lastSentID    int64
-	lastSentMsg   string
+	lastReq        SpawnRequest
+	spawnCount     int
+	spawnFn        func(ctx context.Context, req SpawnRequest) (ChildResult, error)
+	linkPendingFn  func(ctx context.Context, parentID int64, taskCallID string) (bool, error)
+	resultFn       func(ctx context.Context, childID int64) (ChildResult, error)
+	sendFn         func(ctx context.Context, childID int64, msg string) error
+	lastSentID     int64
+	lastSentMsg    string
+	stopFn         func(ctx context.Context, parentID, childID int64) (Stopped, error)
+	lastStopParent int64
+	lastStopID     int64
 }
 
 func (m *mockSpawner) Spawn(ctx context.Context, req SpawnRequest) (ChildResult, error) {
@@ -64,6 +67,16 @@ func (m *mockSpawner) LinkPending(ctx context.Context, parentID int64, taskCallI
 	}
 
 	return false, nil
+}
+
+func (m *mockSpawner) StopChild(ctx context.Context, parentID, childID int64) (Stopped, error) {
+	m.lastStopParent = parentID
+	m.lastStopID = childID
+	if m.stopFn != nil {
+		return m.stopFn(ctx, parentID, childID)
+	}
+
+	return Stopped{ChildID: childID, State: StateRunning, Changed: true}, nil
 }
 
 func taskToolWith(sp *mockSpawner) tool.Tool {

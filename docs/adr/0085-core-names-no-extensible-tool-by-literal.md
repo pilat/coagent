@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-09
 - **Amends:** [ADR-0083](0083-core-recognises-tools-by-declared-traits.md)
+- **Amended by:** [ADR-0113](0113-a-parent-stops-its-own-subagent-through-the-stop-boundary.md) — stop_subagent is core-forever
 
 ## Context
 

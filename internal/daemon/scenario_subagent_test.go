@@ -419,10 +419,12 @@ func TestIntegration_ExploreChildIsDeniedControlPlaneTools(t *testing.T) {
 	h.assertUnknownTools(link.ChildID, controlPlaneTools)
 	offered := h.schemas.offered(link.ChildID)
 	assert.Contains(t, offered, "read", "explore keeps the tools its own allowlist grants")
+	assert.NotContains(t, offered, "stop_subagent")
 	assertNotOffered(t, offered, append(append([]string{}, controlPlaneTools...), configPlaneTools...))
 
 	// Without this the child assertions would pass on a daemon that registers nothing at all.
 	parentOffered := h.schemas.offered(parentID)
+	assert.Contains(t, parentOffered, "stop_subagent")
 	for _, id := range controlPlaneTools {
 		assert.Contains(t, parentOffered, id, "root session must keep %q", id)
 	}

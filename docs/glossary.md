@@ -595,7 +595,7 @@ durable-aware FIFO overflow and runner registration.
 The subagent package's durable record (`subagent_links` table) of parent↔child
 relationships, serialized activation state (`activation_seq`), and
 parent-delivery state. A stopped link preserves the child session for explicit
-follow-up without making startup resume it.
+follow-up without making startup resume it. A parent's `stop_subagent` stops only links it owns.
 
 **pending external call**:
 A tool call whose outcome comes from outside the loop — a sleep timer or a subagent. The loop never re-executes one and never advances past it; transcript repair never stubs one. Exact call-result inbox rows and producer ledgers establish ownership; only that producer, stop or the boot orphan sweep resolves it.
@@ -606,7 +606,8 @@ A non-external tool call left pending in the transcript by a daemon restart. The
 _Avoid_: orphaned call (the orphaned-call pass covers external calls only), re-executed call.
 
 **stop boundary**:
-The durable `/stop` transition for an active root tree. It fences producers,
+The durable stop transition for an active root tree (`/stop`), or for one
+subagent and its descendants when its parent calls `stop_subagent`. It fences producers,
 cancels and joins runners, settles active unresolved calls, then marks the tree
 stopped. The daemon owns the tree fence and transcript settlement,
 then producer cancellation and the terminal manager output. Later root

@@ -28,6 +28,14 @@ type ChildResult struct {
 	Outcome   Outcome
 }
 
+// Stopped reports the link state before a stop and whether its subtree was stopped.
+// A finished or already stopped child is unchanged and keeps its history.
+type Stopped struct {
+	ChildID int64
+	State   State
+	Changed bool
+}
+
 // agentInfo describes an available subagent type for the task tool.
 type agentInfo struct {
 	Name        string
@@ -47,6 +55,7 @@ type Spawner interface {
 	Spawn(ctx context.Context, req SpawnRequest) (ChildResult, error)
 	Result(ctx context.Context, childID int64) (ChildResult, error)
 	SendToChild(ctx context.Context, childID int64, msg string) error
+	StopChild(ctx context.Context, parentID, childID int64) (Stopped, error)
 	LinkPending(ctx context.Context, parentID int64, taskCallID string) (bool, error)
 }
 
