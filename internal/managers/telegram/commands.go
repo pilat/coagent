@@ -38,7 +38,7 @@ var publishedCommands = []map[string]string{
 	{tgKeyCommand: "status", tgKeyDescription: "Show current session stats"},
 	{tgKeyCommand: "budget", tgKeyDescription: "Set a cost or wall-time checkpoint"},
 	{tgKeyCommand: "schedules", tgKeyDescription: "List current session schedules"},
-	{tgKeyCommand: "config", tgKeyDescription: "Edit the daemon configuration"},
+	{tgKeyCommand: "config", tgKeyDescription: "Change the daemon configuration or MCP servers"},
 	{tgKeyCommand: "skill", tgKeyDescription: "Use a current session skill"},
 }
 

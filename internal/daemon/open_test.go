@@ -113,7 +113,7 @@ func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 	for _, tl := range []tool.Tool{configapply.NewConfigEdit(0, nil)} {
 		tools[tl.ID()] = tl
 	}
-	for _, tl := range mcpstore.NewTools(nil, 0) {
+	for _, tl := range mcpstore.NewTools(nil, 0, 0) {
 		tools[tl.ID()] = tl
 	}
 	for _, tl := range orchestrator.NewTools(nil, 0) {

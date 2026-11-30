@@ -1264,7 +1264,7 @@ func TestExecuteToolCalls_ActivationRejectionWrapsUntrustedSibling(t *testing.T)
 	activated := newGateTool("activated", false)
 	external := &untrustedGateTool{newGateTool("mcp__fake__query", false)}
 	agent := newTestAgent(activated, external)
-	agent.currentActivation = &tool.ActivationGrant{ToolID: activated.ID()}
+	agent.currentActivation = &tool.ActivationGrant{ToolIDs: []string{"another_gate", activated.ID()}}
 	calls := []llmwire.ToolCall{gateCall(activated.ID(), "0"), gateCall(external.ID(), "1")}
 	require.NoError(t, appendTestAssistant(t.Context(), agent.ms, &llmwire.Response{ToolCalls: calls}))
 	require.NoError(t, executeToolCalls(t.Context(), agent, calls))

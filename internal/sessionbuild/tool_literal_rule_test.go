@@ -35,7 +35,7 @@ func TestToolLiteralRule_CoversRegisteredTools(t *testing.T) {
 	literalRegex := toolLiteralRuleRegex(t)
 	reg, _ := realRegistry(t, true, nil, nil)
 	ids := reg.IDs()
-	owners := append(mcpstore.NewTools(nil, 0), budget.NewTool(nil, 0, false))
+	owners := append(mcpstore.NewTools(nil, 0, 0), budget.NewTool(nil, 0, false))
 	for _, owner := range append(owners, orchestrator.NewTools(nil, 0)...) {
 		ids = append(ids, owner.ID())
 	}

@@ -139,7 +139,7 @@ func TestHarnessScenario_DynamicRegistryPromptMatchesEachActivation(t *testing.T
 	fake := newFakeMCPServer(t, "pong from registry", false)
 	wrapped := newRegistryPromptHarness(t, registryPromptRespond(fake))
 	h, schemas, prompts := wrapped.harness, wrapped.schemas, wrapped.prompts
-	parentID := h.send("exercise dynamic registry", map[string]any{
+	parentID := h.send("/config exercise dynamic registry", map[string]any{
 		"channel": "cli",
 	})
 	link := h.waitLink(parentID, "task-registry")

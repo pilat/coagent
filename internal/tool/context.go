@@ -1,6 +1,9 @@
 package tool
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // callIDKey carries the tool_call id of the in-flight tool call through context,
 // set per-goroutine in executeToolCall so concurrent calls never share an id.
@@ -9,10 +12,11 @@ type callIDKey struct{}
 type activationKey struct{}
 
 // ActivationGrant is the one-turn authority the running session holds in memory.
+// ToolIDs lists every tool declaring Command; one successful mutation spends it.
 type ActivationGrant struct {
 	SessionID int64
 	InputID   int64
-	ToolID    string
+	ToolIDs   []string
 	Command   string
 }
 
@@ -38,4 +42,13 @@ func ActivationGrantFromContext(ctx context.Context) (ActivationGrant, bool) {
 	grant, ok := ctx.Value(activationKey{}).(ActivationGrant)
 
 	return grant, ok
+}
+
+// ActivationGranted is the execution-time grant check every gated mutation runs:
+// ctx must carry sessionID's grant of command naming toolID.
+func ActivationGranted(ctx context.Context, sessionID int64, toolID, command string) bool {
+	grant, ok := ActivationGrantFromContext(ctx)
+
+	return ok && sessionID > 0 && grant.SessionID == sessionID && grant.Command == command &&
+		slices.Contains(grant.ToolIDs, toolID)
 }

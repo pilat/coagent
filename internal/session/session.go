@@ -63,7 +63,7 @@ type Session struct {
 	registry          *tool.Registry
 	callHooks         tool.CallHooks
 	stopHook          StopHook
-	activationIndex   map[string]string
+	activationIndex   map[string][]string
 	currentActivation *tool.ActivationGrant
 	agentsMD          string
 	store             Store

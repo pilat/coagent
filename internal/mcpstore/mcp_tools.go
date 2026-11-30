@@ -18,6 +18,13 @@ const secretsDisplayPath = "~/" + coagenthome.DirName + "/" + coagenthome.Secret
 // next run, never the current one.
 const nextRunNotice = "Takes effect from the next run."
 
+// configTurnNotice keeps the model asking the user instead of retrying a refused change.
+const configTurnNotice = "Runs only when the current user message begins with " + tool.ConfigCommand +
+	", and that message authorizes a single change; otherwise ask the user to send one instead of calling this tool."
+
+const noConfigActivationMessage = "This change requires a current user message beginning with " +
+	tool.ConfigCommand + "."
+
 const scopeParamDoc = "Where the server lives: \"global\" (every project) or \"project\" (this project only). " +
 	"A project server of the same name overrides the global one."
 
@@ -30,18 +37,19 @@ const argsParamDoc = "Command arguments. Never put a credential here — args ar
 	"mcp_list. A server that wants a key as a flag should read it from env instead."
 
 var (
-	_ tool.Tool = (*mcpAddTool)(nil)
-	_ tool.Tool = (*mcpRemoveTool)(nil)
-	_ tool.Tool = (*mcpEnableTool)(nil)
-	_ tool.Tool = (*mcpDisableTool)(nil)
-	_ tool.Tool = (*mcpListTool)(nil)
+	_ tool.ActivationDeclarer = (*mcpAddTool)(nil)
+	_ tool.ActivationDeclarer = (*mcpRemoveTool)(nil)
+	_ tool.ActivationDeclarer = (*mcpEnableTool)(nil)
+	_ tool.ActivationDeclarer = (*mcpDisableTool)(nil)
+	_ tool.Tool               = (*mcpListTool)(nil)
 )
 
 type (
-	// mcpDeps is what every registry tool needs: the store to write and the
-	// project it speaks for.
+	// mcpDeps is what every registry tool needs: the store to write, the
+	// session whose /config grant authorizes it and the project it speaks for.
 	mcpDeps struct {
 		store     Store
+		sessionID int64
 		projectID int64
 	}
 
@@ -72,8 +80,8 @@ type (
 	}
 )
 
-func NewTools(store Store, projectID int64) []tool.Tool {
-	deps := mcpDeps{store: store, projectID: projectID}
+func NewTools(store Store, sessionID, projectID int64) []tool.Tool {
+	deps := mcpDeps{store: store, sessionID: sessionID, projectID: projectID}
 
 	return []tool.Tool{
 		&mcpAddTool{deps},
@@ -89,8 +97,10 @@ func (t *mcpAddTool) ID() string { return tool.IDMCPAdd }
 func (t *mcpAddTool) ParallelSafe() bool { return false }
 
 func (t *mcpAddTool) Description() string {
-	return "Register an MCP server. " + nextRunNotice
+	return "Register an MCP server. " + nextRunNotice + " " + configTurnNotice
 }
+
+func (t *mcpAddTool) ActivationCommands() []string { return []string{tool.ConfigCommand} }
 
 func (t *mcpAddTool) Parameters() json.RawMessage {
 	return json.RawMessage(`{
@@ -115,6 +125,10 @@ func (t *mcpAddTool) Execute(ctx context.Context, params json.RawMessage) (*tool
 		return nil, fmt.Errorf("parse parameters: %w", err)
 	}
 
+	if err := t.requireConfigTurn(ctx, t.ID()); err != nil {
+		return nil, err
+	}
+
 	scope, err := t.scopeOf(p.Scope)
 	if err != nil {
 		return nil, err
@@ -135,7 +149,7 @@ func (t *mcpAddTool) Execute(ctx context.Context, params json.RawMessage) (*tool
 		return nil, fmt.Errorf("add mcp server: %w", err)
 	}
 
-	return textResult(fmt.Sprintf("Added MCP server %q in %s scope. %s", p.Name, scope.label, nextRunNotice)), nil
+	return receiptResult(fmt.Sprintf("Added MCP server %q in %s scope. %s", p.Name, scope.label, nextRunNotice)), nil
 }
 
 func (t *mcpRemoveTool) ID() string { return tool.IDMCPRemove }
@@ -143,13 +157,15 @@ func (t *mcpRemoveTool) ID() string { return tool.IDMCPRemove }
 func (t *mcpRemoveTool) ParallelSafe() bool { return false }
 
 func (t *mcpRemoveTool) Description() string {
-	return "Delete a registered MCP server. " + nextRunNotice
+	return "Delete a registered MCP server. " + nextRunNotice + " " + configTurnNotice
 }
+
+func (t *mcpRemoveTool) ActivationCommands() []string { return []string{tool.ConfigCommand} }
 
 func (t *mcpRemoveTool) Parameters() json.RawMessage { return nameScopeSchema() }
 
 func (t *mcpRemoveTool) Execute(ctx context.Context, params json.RawMessage) (*tool.Result, error) {
-	p, scope, err := t.parseNameScope(params)
+	p, scope, err := t.parseGatedNameScope(ctx, t.ID(), params)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +174,9 @@ func (t *mcpRemoveTool) Execute(ctx context.Context, params json.RawMessage) (*t
 		return nil, fmt.Errorf("remove mcp server: %w", err)
 	}
 
-	return textResult(fmt.Sprintf("Removed MCP server %q from %s scope. %s", p.Name, scope.label, nextRunNotice)), nil
+	return receiptResult(
+		fmt.Sprintf("Removed MCP server %q from %s scope. %s", p.Name, scope.label, nextRunNotice),
+	), nil
 }
 
 func (t *mcpEnableTool) ID() string { return tool.IDMCPEnable }
@@ -166,13 +184,15 @@ func (t *mcpEnableTool) ID() string { return tool.IDMCPEnable }
 func (t *mcpEnableTool) ParallelSafe() bool { return false }
 
 func (t *mcpEnableTool) Description() string {
-	return "Switch a registered MCP server back on. " + nextRunNotice
+	return "Switch a registered MCP server back on. " + nextRunNotice + " " + configTurnNotice
 }
+
+func (t *mcpEnableTool) ActivationCommands() []string { return []string{tool.ConfigCommand} }
 
 func (t *mcpEnableTool) Parameters() json.RawMessage { return nameScopeSchema() }
 
 func (t *mcpEnableTool) Execute(ctx context.Context, params json.RawMessage) (*tool.Result, error) {
-	p, scope, err := t.parseNameScope(params)
+	p, scope, err := t.parseGatedNameScope(ctx, t.ID(), params)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +201,7 @@ func (t *mcpEnableTool) Execute(ctx context.Context, params json.RawMessage) (*t
 		return nil, fmt.Errorf("enable mcp server: %w", err)
 	}
 
-	return textResult(fmt.Sprintf("Enabled MCP server %q in %s scope. %s", p.Name, scope.label, nextRunNotice)), nil
+	return receiptResult(fmt.Sprintf("Enabled MCP server %q in %s scope. %s", p.Name, scope.label, nextRunNotice)), nil
 }
 
 func (t *mcpDisableTool) ID() string { return tool.IDMCPDisable }
@@ -189,13 +209,15 @@ func (t *mcpDisableTool) ID() string { return tool.IDMCPDisable }
 func (t *mcpDisableTool) ParallelSafe() bool { return false }
 
 func (t *mcpDisableTool) Description() string {
-	return "Switch a registered MCP server off without deleting it. " + nextRunNotice
+	return "Switch a registered MCP server off without deleting it. " + nextRunNotice + " " + configTurnNotice
 }
+
+func (t *mcpDisableTool) ActivationCommands() []string { return []string{tool.ConfigCommand} }
 
 func (t *mcpDisableTool) Parameters() json.RawMessage { return nameScopeSchema() }
 
 func (t *mcpDisableTool) Execute(ctx context.Context, params json.RawMessage) (*tool.Result, error) {
-	p, scope, err := t.parseNameScope(params)
+	p, scope, err := t.parseGatedNameScope(ctx, t.ID(), params)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +226,7 @@ func (t *mcpDisableTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, fmt.Errorf("disable mcp server: %w", err)
 	}
 
-	return textResult(fmt.Sprintf("Disabled MCP server %q in %s scope. %s", p.Name, scope.label, nextRunNotice)), nil
+	return receiptResult(fmt.Sprintf("Disabled MCP server %q in %s scope. %s", p.Name, scope.label, nextRunNotice)), nil
 }
 
 func (t *mcpListTool) ID() string { return tool.IDMCPList }

@@ -201,13 +201,17 @@ func TestRun_ExternalCallOwnership(t *testing.T) {
 func TestActivationInstruction_AllowsPreparationButIsolatesTheMutation(t *testing.T) {
 	t.Parallel()
 
-	text := activationInstruction(tool.IDConfigEdit, "/config")
+	text := activationInstruction([]string{tool.IDConfigEdit}, "/config")
 
 	assert.Contains(t, text, "authorizes config_edit to handle /config")
 	assert.Contains(t, text, "Earlier responses in this turn may use other tools to gather what config_edit needs")
 	assert.Contains(t, text, "the response that calls config_edit must contain no other tool call")
 	assert.Contains(t, text, "No change has occurred until the host emits its receipt")
 	assert.NotContains(t, text, "%!")
+
+	shared := activationInstruction([]string{tool.IDConfigEdit, tool.IDMCPAdd}, "/config")
+	assert.Contains(t, shared, "authorizes one of config_edit, mcp_add to handle /config")
+	assert.Contains(t, shared, "the response that calls one of config_edit, mcp_add must contain no other tool call")
 }
 
 func TestBoundaryActivationRequiresHumanInput(t *testing.T) {
@@ -249,7 +253,7 @@ func TestBoundaryActivationRequiresHumanInput(t *testing.T) {
 			if tc.human {
 				assert.Contains(t, content, "[Host activation")
 				assert.Equal(t, &tool.ActivationGrant{
-					SessionID: s.id, InputID: input.Input.ID, ToolID: tool.IDConfigEdit, Command: "/config",
+					SessionID: s.id, InputID: input.Input.ID, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config",
 				}, s.currentActivation)
 			} else {
 				assert.NotContains(t, content, "[Host activation")

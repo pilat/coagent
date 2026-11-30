@@ -78,7 +78,7 @@ func TestScenario_MCPToggleRestartsAllSessionServersInTheNextRun(t *testing.T) {
 			toggle: func(t *testing.T, f *toggleFixture, holder int64) {
 				f.holdThroughDisable(t, holder)
 				f.waitAnswer(holder, "held run done")
-				f.reply(holder, "ENABLE_IT again", "enabled")
+				f.reply(holder, "/config ENABLE_IT again", "enabled")
 			},
 		},
 		{
@@ -86,7 +86,7 @@ func TestScenario_MCPToggleRestartsAllSessionServersInTheNextRun(t *testing.T) {
 			toggle: func(t *testing.T, f *toggleFixture, holder int64) {
 				f.holdThroughDisable(t, holder)
 				require.True(t, closedInTime(f.answering), "the held run never reached its answer")
-				require.NoError(t, f.mgr.sendToSession(f.ctx, holder, "ENABLE_IT again"))
+				require.NoError(t, f.mgr.sendToSession(f.ctx, holder, "/config ENABLE_IT again"))
 				f.release()
 				f.waitAnswer(holder, "enabled")
 			},
@@ -94,20 +94,22 @@ func TestScenario_MCPToggleRestartsAllSessionServersInTheNextRun(t *testing.T) {
 		{
 			name: "another session toggles while this one is idle", wantRestart: true,
 			toggle: func(t *testing.T, f *toggleFixture, _ int64) {
-				other := f.ask("DISABLE_IT now", "disabled")
-				f.reply(other, "ENABLE_IT again", "enabled")
+				other := f.ask("/config DISABLE_IT now", "disabled")
+				f.reply(other, "/config ENABLE_IT again", "enabled")
 			},
 		},
 		{
-			name: "one run switches it off and on", wantRestart: true,
-			toggle: func(t *testing.T, f *toggleFixture, holder int64) {
-				f.reply(holder, "BOUNCE_IT", "bounced")
+			// A /config message authorizes one change, so the bounce writes the registry directly.
+			name: "the registry switches it off and on between runs", wantRestart: true,
+			toggle: func(t *testing.T, f *toggleFixture, _ int64) {
+				require.NoError(t, f.mgr.mcpStore.SetEnabled(f.ctx, &f.projectID, "toggled", false))
+				require.NoError(t, f.mgr.mcpStore.SetEnabled(f.ctx, &f.projectID, "toggled", true))
 			},
 		},
 		{
 			name: "enabling an enabled server changes nothing",
 			toggle: func(t *testing.T, f *toggleFixture, holder int64) {
-				f.reply(holder, "ENABLE_IT again", "enabled")
+				f.reply(holder, "/config ENABLE_IT again", "enabled")
 			},
 		},
 		{name: "nobody toggles", toggle: func(*testing.T, *toggleFixture, int64) {}},
@@ -115,7 +117,8 @@ func TestScenario_MCPToggleRestartsAllSessionServersInTheNextRun(t *testing.T) {
 	for _, tt := range flows {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newToggleFixture(t, tt.held, tt.gated)
-			holder := f.ask("REGISTER both servers", "registered")
+			holder := f.ask("/config ADD_TOGGLED", "registered toggled")
+			f.reply(holder, "/config ADD_NEIGHBOUR", "registered neighbour")
 			if tt.held {
 				f.reply(holder, "USE_NEIGHBOUR now", "used neighbour")
 			} else {
@@ -167,10 +170,14 @@ func (f *toggleFixture) release() { f.released.Do(func() { close(f.proceed) }) }
 
 func (f *toggleFixture) turns() scriptTurns {
 	return scriptTurns{
-		{"REGISTER", []scriptCall{
-			{"add-toggled", tool.IDMCPAdd, f.toggled.addParams("toggled", "project")},
+		{
+			"ADD_TOGGLED",
+			[]scriptCall{{"add-toggled", tool.IDMCPAdd, f.toggled.addParams("toggled", "project")}},
+			"registered toggled",
+		},
+		{"ADD_NEIGHBOUR", []scriptCall{
 			{"add-neighbour", tool.IDMCPAdd, f.neighbour.addParams("neighbour", "project")},
-		}, "registered"},
+		}, "registered neighbour"},
 		{"USE_NEIGHBOUR", []scriptCall{{"before-neighbour", neighbourPing, `{}`}}, "used neighbour"},
 		{"USE_BEFORE", []scriptCall{
 			{"before-toggled", toggledPing, `{}`},
@@ -179,10 +186,6 @@ func (f *toggleFixture) turns() scriptTurns {
 		{"HOLD_IT", []scriptCall{{"before-toggled", toggledPing, `{}`}}, "held run done"},
 		{"DISABLE_IT", []scriptCall{{"disable-1", tool.IDMCPDisable, toggledParams}}, "disabled"},
 		{"ENABLE_IT", []scriptCall{{"enable-1", tool.IDMCPEnable, toggledParams}}, "enabled"},
-		{"BOUNCE_IT", []scriptCall{
-			{"bounce-off", tool.IDMCPDisable, toggledParams},
-			{"bounce-on", tool.IDMCPEnable, toggledParams},
-		}, "bounced"},
 		{"USE_AFTER", []scriptCall{
 			{"after-toggled", toggledPing, `{}`},
 			{"after-neighbour", neighbourPing, `{}`},
@@ -217,7 +220,7 @@ func (f *toggleFixture) holdThroughDisable(t *testing.T, holder int64) {
 	t.Helper()
 	require.NoError(t, f.mgr.sendToSession(f.ctx, holder, "HOLD_IT while I reconfigure"))
 	f.waitUntil("the held call reaches the server", func() bool { return f.toggled.count(t, "call") == 1 })
-	f.ask("DISABLE_IT now", "disabled")
+	f.ask("/config DISABLE_IT now", "disabled")
 	assert.True(t, f.mgr.HasActiveLoop(holder), "a registry change must not tear down the active call")
 	f.toggled.unblock(t)
 }

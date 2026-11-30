@@ -21,7 +21,7 @@ func TestConfigRead_SharesEditGrantAndReturnsCurrentDocumentVerbatim(t *testing.
 	service := New(configops.New(path, "unused-test-secrets"))
 	read := NewConfigRead(7, service)
 	ctx := tool.WithActivationGrant(tool.WithCallID(t.Context(), "read-1"), tool.ActivationGrant{
-		SessionID: 7, ToolID: tool.IDConfigEdit, Command: ConfigEditCommand,
+		SessionID: 7, ToolIDs: []string{tool.IDConfigEdit}, Command: ConfigEditCommand,
 	})
 	result, err := read.Execute(ctx, json.RawMessage(`{}`))
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestConfigRead_SharesEditGrantAndReturnsCurrentDocumentVerbatim(t *testing.
 	registry.Register(read)
 	index, err := tool.ActivationIndex(registry)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{ConfigEditCommand: tool.IDConfigEdit}, index)
+	assert.Equal(t, map[string][]string{ConfigEditCommand: {tool.IDConfigEdit}}, index)
 }
 
 func TestConfigRead_RefusesMissingForeignAndBoundGrantsBeforeReading(t *testing.T) {
@@ -50,10 +50,10 @@ func TestConfigRead_RefusesMissingForeignAndBoundGrantsBeforeReading(t *testing.
 	_, err := read.Execute(t.Context(), json.RawMessage(`{}`))
 	require.EqualError(t, err, noConfigActivationMessage)
 	for _, grant := range []tool.ActivationGrant{
-		{SessionID: 8, ToolID: tool.IDConfigEdit, Command: ConfigEditCommand},
-		{SessionID: 7, ToolID: tool.IDConfigRead, Command: ConfigEditCommand},
-		{SessionID: 7, ToolID: tool.IDConfigEdit, Command: "/configx"},
-		{SessionID: 0, ToolID: tool.IDConfigEdit, Command: ConfigEditCommand},
+		{SessionID: 8, ToolIDs: []string{tool.IDConfigEdit}, Command: ConfigEditCommand},
+		{SessionID: 7, ToolIDs: []string{tool.IDConfigRead}, Command: ConfigEditCommand},
+		{SessionID: 7, ToolIDs: []string{tool.IDConfigEdit}, Command: "/configx"},
+		{SessionID: 0, ToolIDs: []string{tool.IDConfigEdit}, Command: ConfigEditCommand},
 	} {
 		ctx := tool.WithActivationGrant(tool.WithCallID(t.Context(), "read-1"), grant)
 		_, err := read.Execute(ctx, json.RawMessage(`{}`))
@@ -64,7 +64,7 @@ func TestConfigRead_RefusesMissingForeignAndBoundGrantsBeforeReading(t *testing.
 func TestConfigRead_ReportsUnavailableAndMissingConfiguration(t *testing.T) {
 	t.Parallel()
 	ctx := tool.WithActivationGrant(tool.WithCallID(t.Context(), "read-1"), tool.ActivationGrant{
-		SessionID: 7, ToolID: tool.IDConfigEdit, Command: ConfigEditCommand,
+		SessionID: 7, ToolIDs: []string{tool.IDConfigEdit}, Command: ConfigEditCommand,
 	})
 	_, err := NewConfigRead(7, nil).Execute(ctx, json.RawMessage(`{}`))
 	require.ErrorContains(t, err, "cannot read its configuration")

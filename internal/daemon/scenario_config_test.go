@@ -518,7 +518,7 @@ func newConfigHarness(t *testing.T) *configHarness {
 func grantedCall(ctx context.Context, sessionID int64, callID string) context.Context {
 	ctx = tool.WithCallID(ctx, callID)
 	return tool.WithActivationGrant(ctx, tool.ActivationGrant{
-		SessionID: sessionID, ToolID: tool.IDConfigEdit, Command: "/config",
+		SessionID: sessionID, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config",
 	})
 }
 

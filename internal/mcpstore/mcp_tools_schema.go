@@ -1,6 +1,7 @@
 package mcpstore
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,10 +34,27 @@ func (d mcpDeps) scopeOf(scope string) (mcpScope, error) {
 	}
 }
 
-func (d mcpDeps) parseNameScope(params json.RawMessage) (mcpNameParams, mcpScope, error) {
+func (d mcpDeps) requireConfigTurn(ctx context.Context, toolID string) error {
+	if tool.ActivationGranted(ctx, d.sessionID, toolID, tool.ConfigCommand) {
+		return nil
+	}
+
+	//nolint:staticcheck // Exact activation refusal is the model-facing authority contract.
+	return errors.New(noConfigActivationMessage)
+}
+
+func (d mcpDeps) parseGatedNameScope(
+	ctx context.Context,
+	toolID string,
+	params json.RawMessage,
+) (mcpNameParams, mcpScope, error) {
 	var p mcpNameParams
 	if err := json.Unmarshal(params, &p); err != nil {
 		return p, mcpScope{}, fmt.Errorf("parse parameters: %w", err)
+	}
+
+	if err := d.requireConfigTurn(ctx, toolID); err != nil {
+		return p, mcpScope{}, err
 	}
 
 	if p.Name == "" {
@@ -106,6 +124,11 @@ func nameScopeSchema() json.RawMessage {
 
 func textResult(text string) *tool.Result {
 	return &tool.Result{Output: text}
+}
+
+// receiptResult tells the user too; the receipt is what spends the /config grant.
+func receiptResult(text string) *tool.Result {
+	return &tool.Result{Output: text, DirectMessages: []string{text}}
 }
 
 func quote(s string) string {

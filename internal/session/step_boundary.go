@@ -399,13 +399,18 @@ func leadingSlashCommand(content string) string {
 	return trimmed
 }
 
-func activationInstruction(toolID, command string) string {
+func activationInstruction(toolIDs []string, command string) string {
+	tools := toolIDs[0]
+	if len(toolIDs) > 1 {
+		tools = "one of " + strings.Join(toolIDs, ", ")
+	}
+
 	return fmt.Sprintf(
 		"\n\n[Host activation: this turn authorizes %[1]s to handle %[2]s. "+
 			"Earlier responses in this turn may use other tools to gather what %[1]s needs; "+
 			"the response that calls %[1]s must contain no other tool call. "+
 			"No change has occurred until the host emits its receipt.]",
-		toolID,
+		tools,
 		command,
 	)
 }
@@ -557,13 +562,13 @@ func (s *Session) acceptBoundaryText(
 		accept.Receipt = loader.SkillReceipt(prepared.SkillName)
 	}
 
-	if toolID := s.activationIndex[command]; toolID != "" && input.Source == sessionstore.InputSourceUser &&
+	if toolIDs := s.activationIndex[command]; len(toolIDs) > 0 && input.Source == sessionstore.InputSourceUser &&
 		s.outputEnabled {
-		accept.Content += activationInstruction(toolID, command)
+		accept.Content += activationInstruction(toolIDs, command)
 		batch.grant = &tool.ActivationGrant{
 			SessionID: s.id,
 			InputID:   input.ID,
-			ToolID:    toolID,
+			ToolIDs:   toolIDs,
 			Command:   command,
 		}
 	}

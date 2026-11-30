@@ -3,6 +3,7 @@ package tool
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 )
 
@@ -81,14 +82,46 @@ func TestRegistry_Register_Overwrite(t *testing.T) {
 	}
 }
 
-func TestActivationIndex_RejectsDuplicateExactCommand(t *testing.T) {
+// /config is shared by config_edit and the MCP registry mutations; the grant
+// must name every declarer in an order independent of registration.
+func TestActivationIndex_GroupsToolsSharingAnExactCommand(t *testing.T) {
 	registry := NewRegistry()
-	registry.Register(&activatedMockTool{mockTool: newMockTool("one", "one"), commands: []string{"/budget"}})
-	registry.Register(&activatedMockTool{mockTool: newMockTool("two", "two"), commands: []string{"/budget"}})
+	registry.Register(&activatedMockTool{mockTool: newMockTool("two", "two"), commands: []string{"/config"}})
+	registry.Register(&activatedMockTool{mockTool: newMockTool("one", "one"), commands: []string{"/config"}})
+	registry.Register(&activatedMockTool{mockTool: newMockTool("budget", "budget"), commands: []string{"/budget"}})
 
-	_, err := ActivationIndex(registry)
-	if err == nil {
-		t.Fatal("duplicate activation command was accepted")
+	index, err := ActivationIndex(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := index["/config"]; !slices.Equal(got, []string{"one", "two"}) {
+		t.Errorf("/config owners = %v, want [one two]", got)
+	}
+	if got := index["/budget"]; !slices.Equal(got, []string{"budget"}) {
+		t.Errorf("/budget owners = %v, want [budget]", got)
+	}
+}
+
+func TestActivationGranted_RequiresTheSessionsGrantOfTheCommandNamingTheTool(t *testing.T) {
+	grant := ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{"one", "two"}, Command: "/config"}
+	ctx := WithActivationGrant(context.Background(), grant)
+
+	for _, toolID := range []string{"one", "two"} {
+		if !ActivationGranted(ctx, 7, toolID, "/config") {
+			t.Errorf("%s is named by its session's /config grant", toolID)
+		}
+	}
+	unbound := WithActivationGrant(context.Background(), ActivationGrant{ToolIDs: []string{"one"}, Command: "/config"})
+	for name, granted := range map[string]bool{
+		"no grant":       ActivationGranted(context.Background(), 7, "one", "/config"),
+		"other session":  ActivationGranted(ctx, 8, "one", "/config"),
+		"other command":  ActivationGranted(ctx, 7, "one", "/budget"),
+		"unnamed tool":   ActivationGranted(ctx, 7, "three", "/config"),
+		"unbound caller": ActivationGranted(unbound, 0, "one", "/config"),
+	} {
+		if granted {
+			t.Errorf("%s must not authorize", name)
+		}
 	}
 }
 
