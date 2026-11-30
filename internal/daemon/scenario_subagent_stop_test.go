@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -210,4 +213,127 @@ func TestHarnessScenario_StopSubagentOverYieldedChildCancelsItsProcess(t *testin
 		[]sessionstore.SessionStatus{sessionstore.SessionStatusStopped, sessionstore.SessionStatusStopping},
 		h.session(parentID).Status,
 	)
+}
+
+// /stop under a foreground task settles the call once; later input answers from it and never wakes the child.
+func TestScenario_StopOnForegroundTaskSettlesOnceForNewInputOrRestart(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		t.Run(map[bool]string{false: "same daemon", true: "after restart"}[restart], func(t *testing.T) {
+			runs := filepath.Join(t.TempDir(), "runs")
+			holding, release := make(chan struct{}), make(chan struct{})
+			defer close(release)
+			var holdOnce sync.Once
+			var childCalls, staleRootCalls atomic.Int64
+			var mu sync.Mutex
+			var followUp []llmwire.Message
+			respond := func(_ string, msgs []llmwire.Message) *llmwire.Response {
+				switch {
+				case hasUserContaining(msgs, "CHILD_FG"):
+					childCalls.Add(1)
+					if !hasToolResultFor(msgs, "bash") {
+						command := "echo run >> '" + runs + "'"
+						return callReply("child-bash", "bash", `{"command":`+mustQuoteJSON(command)+`}`)
+					}
+					holdOnce.Do(func() { close(holding) })
+					<-release
+					return textReply("child must never finish")
+				case hasUserContaining(msgs, "what happened?"):
+					mu.Lock()
+					if followUp == nil {
+						followUp = slices.Clone(msgs)
+					}
+					mu.Unlock()
+					return textReply("fresh answer")
+				case hasToolResultFor(msgs, tool.IDTask):
+					staleRootCalls.Add(1)
+					return textReply("continued without new input")
+				}
+				return callReply(taskCallID, tool.IDTask,
+					`{"prompt":"CHILD_FG hold","description":"hold","subagent_type":"general"}`)
+			}
+			h := newHarness(t, harnessOptions{dbPath: filepath.Join(t.TempDir(), "fg-stop.db"), respond: respond})
+			rootID, link := parkOnBlockingChild(t, h)
+			h.waitUntil("child inside its second model call", func() bool {
+				select {
+				case <-holding:
+					return true
+				default:
+					return false
+				}
+			})
+			stopped := make(chan error, 1)
+			go func() { stopped <- h.mgr.sendToSession(h.ctx, rootID, "/stop") }()
+			select {
+			case err := <-stopped:
+				require.NoError(t, err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("/stop did not return")
+			}
+			h.waitUntil("whole tree stopped", func() bool {
+				return h.session(rootID).Status == sessionstore.SessionStatusStopped &&
+					h.session(link.ChildID).Status == sessionstore.SessionStatusStopped &&
+					!h.mgr.HasActiveLoop(rootID) && !h.mgr.HasActiveLoop(link.ChildID)
+			})
+			parked := h.link(link.ChildID)
+			require.NotNil(t, parked)
+			assert.Equal(t, subagent.StateStopped, parked.State)
+			assert.False(t, parked.Blocking)
+			root := h.messages(rootID)
+			require.NoError(t, llmtest.ValidateToolPairing(root))
+			settled := toolResultForCallID(root, taskCallID)
+			require.NotNil(t, settled, "stop settles the pending task call")
+			assert.Equal(t, "Stopped by user.", settled.Content)
+			for _, id := range []int64{rootID, link.ChildID} {
+				h.requireInboxDrained(id)
+			}
+
+			d := h
+			if restart {
+				d = h.restart(nil)
+				require.NoError(t, d.mgr.Start(d.ctx))
+				d.resume()
+			}
+			d.say(rootID, "what happened?")
+			d.waitAnswer(rootID, "fresh answer")
+			mu.Lock()
+			request := followUp
+			mu.Unlock()
+			require.NoError(t, llmtest.ValidateToolPairing(request))
+			settledAt := slices.IndexFunc(request, func(m llmwire.Message) bool {
+				return m.Role == llmwire.RoleTool && m.ToolCallID == taskCallID
+			})
+			askedAt := slices.IndexFunc(request, func(m llmwire.Message) bool {
+				return m.Role == llmwire.RoleUser && strings.Contains(m.Content, "what happened?")
+			})
+			require.GreaterOrEqual(t, settledAt, 0, "the new activation's request carries the settled task call")
+			assert.Equal(t, "Stopped by user.", request[settledAt].Content)
+			assert.Greater(t, askedAt, settledAt, "the new message follows the settled call")
+			final := d.messages(rootID)
+			require.NoError(t, llmtest.ValidateToolPairing(final))
+			assert.Equal(t, 1, countAssistantToolCallsFor(final, tool.IDTask), "the stopped task is never re-executed")
+			assert.Equal(t, 1, countToolResultsFor(final, tool.IDTask))
+			assert.NotContains(
+				t,
+				[]sessionstore.SessionStatus{sessionstore.SessionStatusStopped, sessionstore.SessionStatusStopping},
+				d.session(rootID).Status,
+			)
+			assert.Zero(t, staleRootCalls.Load(), "the stopped root waits for new input")
+
+			assert.Never(t, func() bool {
+				current, err := d.links.GetLink(d.ctx, link.ChildID)
+				return err != nil || current == nil || current.State != subagent.StateStopped ||
+					current.DeliveredAt != 0 || childCalls.Load() != 2 || d.mgr.HasActiveLoop(link.ChildID)
+			}, 300*time.Millisecond, 10*time.Millisecond, "the stopped child stays parked")
+			assert.Equal(t, sessionstore.SessionStatusStopped, d.session(link.ChildID).Status)
+			child := d.messages(link.ChildID)
+			require.NoError(t, llmtest.ValidateToolPairing(child))
+			assert.Equal(t, 1, countAssistantToolCallsFor(child, "bash"))
+			assert.Equal(t, 1, countToolResultsFor(child, "bash"))
+			assert.Empty(t, lastAssistantTextDTO(child), "the cancelled child turn is never committed")
+			ran, err := os.ReadFile(runs)
+			require.NoError(t, err)
+			assert.Equal(t, "run\n", string(ran), "the child's pre-stop command is never replayed")
+			assert.Zero(t, d.parentDeliveries(rootID, link.ChildID))
+		})
+	}
 }
