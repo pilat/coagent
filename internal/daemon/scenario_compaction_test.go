@@ -398,18 +398,8 @@ func TestHarnessScenario_CompactSuccessChain(t *testing.T) {
 	// Wait for teardown so compaction deterministically re-announces the session.
 	h.waitUntil("first runner gone", func() bool { return !h.mgr.HasActiveLoop(root) })
 	h.say(root, "/compact keep the TODO state")
-	collector.waitFor(t, "compaction finished", func(events []controllerapi.SessionNotification) bool {
-		for _, event := range events {
-			if event.SessionID == root && event.Notification.Message == "✅ Context compacted" {
-				return true
-			}
-		}
-		return false
-	})
-	collector.waitFor(t, "idle after compact", func(events []controllerapi.SessionNotification) bool {
-		return hasStateEvent(events, root, sessionevent.StateIdle)
-	})
-	assertHarnessTrace(t, h, "compact_success_chain.json", collector.snapshot(), root)
+	turn := collector.waitIdleAfter(root, noticeCompacted)
+	assertHarnessTrace(t, h, "compact_success_chain.json", turn, root)
 }
 
 // Usage exceeds the 85% threshold of the 200k window while leaving the transcript small enough to summarize.
