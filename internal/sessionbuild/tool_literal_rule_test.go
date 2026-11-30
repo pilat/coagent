@@ -40,7 +40,7 @@ func TestToolLiteralRule_CoversRegisteredTools(t *testing.T) {
 		ids = append(ids, owner.ID())
 	}
 	coreForever := []string{
-		"sleep", "schedule", "task", "send_to_subagent", "get_subagent_result",
+		"sleep", "schedule", "task", "send_to_subagent", "stop_subagent", "get_subagent_result",
 		"batch", "cancel_process", "config_edit", "config_read",
 	}
 

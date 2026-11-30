@@ -189,6 +189,10 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 
 	infos := make([]sessionprompt.ActiveSubagentInfo, 0, len(links))
 	for _, l := range links {
+		if l.State == subagent.StateStopped {
+			continue
+		}
+
 		infos = append(infos, sessionprompt.ActiveSubagentInfo{
 			ChildID:  l.ChildID,
 			Blocking: l.Blocking,
@@ -226,6 +230,7 @@ func (s *Service) ownerTools(rec *sessionstore.SessionRecord, ldr *loader.Servic
 	tools := []tool.Tool{
 		subagent.NewTaskTool(subagent.Spawner(s), rec.ID, ldr, s.models.infos, s.browser),
 		subagent.NewGetSubagentResultTool(subagent.Spawner(s)), subagent.NewSendToSubagentTool(subagent.Spawner(s)),
+		subagent.NewStopSubagentTool(subagent.Spawner(s), rec.ID),
 	}
 
 	if rec.ParentID == 0 {

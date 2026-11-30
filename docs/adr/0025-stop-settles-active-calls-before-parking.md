@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-21
+- **Amended by:** [ADR-0113](0113-a-parent-stops-its-own-subagent-through-the-stop-boundary.md) — a parent stops its own subagent's subtree
 
 ## Context
 

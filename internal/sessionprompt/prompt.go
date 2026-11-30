@@ -28,7 +28,11 @@ var toolGroups = []struct {
 	{tool.PromptGroupCodeIntelligence, "Code intelligence", nil},
 	{tool.PromptGroupTaskTracking, "Task tracking", nil},
 	{tool.PromptGroupMemory, "Memory", nil},
-	{tool.PromptGroupNone, "Sub-agents", []string{tool.IDTask, "send_to_subagent", "get_subagent_result"}},
+	{
+		tool.PromptGroupNone,
+		"Sub-agents",
+		[]string{tool.IDTask, "send_to_subagent", "stop_subagent", "get_subagent_result"},
+	},
 	{tool.PromptGroupNone, "Parallel execution", []string{batchToolName}},
 	{tool.PromptGroupSkills, "Skills", nil},
 	{tool.PromptGroupWeb, "Web", nil},
@@ -39,6 +43,7 @@ var toolGroups = []struct {
 var coreToolDescriptions = map[string]string{
 	tool.IDTask:           "start a subagent assignment",
 	"send_to_subagent":    "continue/resume an existing subagent",
+	"stop_subagent":       "stop a subagent you launched",
 	"get_subagent_result": "diagnostic snapshot",
 	batchToolName:         "group tool calls (fallback)",
 	"schedule":            "wake-up timer",

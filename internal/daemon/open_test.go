@@ -105,6 +105,7 @@ func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 		tool.IDTask:           subagent.NewTaskTool(nil, 0, nil, nil, registry.BrowserSettings{}),
 		tool.IDSendToSubagent: subagent.NewSendToSubagentTool(nil),
 		"get_subagent_result": subagent.NewGetSubagentResultTool(nil),
+		"stop_subagent":       subagent.NewStopSubagentTool(nil, 0),
 		tool.IDSchedule:       schedule.NewScheduleTool(0, nil, nil),
 		tool.IDSleep:          schedule.NewSleepTool(nil, 0),
 		budget.ToolID:         budget.NewTool(nil, 0, false),

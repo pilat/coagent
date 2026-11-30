@@ -164,6 +164,34 @@ func TestSweep_CleanRunReportsDone(t *testing.T) {
 	assert.Len(t, logs.FilterMessage("sweep_done").All(), 1)
 }
 
+func TestStartFinishesInterruptedSubagentStopWithoutStoppingParent(t *testing.T) {
+	h := newHarness(t, harnessOptions{configure: withTestModels, clientFor: (&mockFactory{}).client})
+	parent := h.createRoot(nil)
+	childID, err := h.mgr.links.Create(h.ctx, subagent.Create{
+		ProjectID: h.projectID, ParentID: parent, RootID: parent,
+		Model: "fake-model", TaskCallID: "background", State: subagent.StateRunning,
+	})
+	require.NoError(t, err)
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, childID, sessionstore.SessionStatusStopping))
+	outputPath := filepath.Join(t.TempDir(), "stopping.output")
+	require.NoError(t, os.WriteFile(outputPath, []byte("partial"), 0o600))
+	now := time.Now().UTC()
+	require.NoError(t, h.mgr.processStore.InsertProcess(h.ctx, backgroundprocess.Process{
+		ID: "stopping-child-process", SessionID: childID, RootSessionID: parent,
+		ToolCallID: "stopping-call", OutputPath: outputPath, CreatedAt: now,
+		Deadline: now.Add(time.Minute), AdvertisedAt: &now, State: backgroundprocess.StateRunning,
+	}))
+	require.NoError(t, h.mgr.Start(h.ctx))
+	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(childID).Status)
+	assert.Equal(t, subagent.StateStopped, h.link(childID).State)
+	assert.False(t, h.link(childID).Blocking)
+	process, err := h.mgr.processStore.GetProcess(h.ctx, "stopping-child-process")
+	require.NoError(t, err)
+	assert.Equal(t, backgroundprocess.StateCancelled, process.State)
+	assert.Equal(t, sessionstore.SessionStatusActive, h.session(parent).Status)
+	h.mgr.Shutdown(t.Context(), 3*time.Second)
+}
+
 func storedAssistant(toolCalls string) *transcript.Message {
 	return &transcript.Message{Role: "assistant", ToolCalls: []byte(toolCalls)}
 }

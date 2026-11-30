@@ -146,7 +146,7 @@ For explore, request one self-contained answer with file:line evidence and mater
 
 Example research prompt: "Trace refresh-token deletion and session persistence in internal/auth/service.go and store.go. Determine their order and what happens if persistence fails. Return the answer, file:line evidence, and any gaps. Do not edit code."
 
-For related follow-up work on a %s subagent's assignment, use send_to_subagent with the numeric subagent_id shown in the task result to retain its context. Review changed code and relevant verification before integrating its work.%s%s`, typeList.String(), contextOmission, followupTypes, modelList, browserGuidance)
+For related follow-up work on a %s subagent's assignment, use send_to_subagent with the numeric subagent_id shown in the task result to retain its context. Use stop_subagent to end a background subagent that is no longer needed or runs away. Review changed code and relevant verification before integrating its work.%s%s`, typeList.String(), contextOmission, followupTypes, modelList, browserGuidance)
 }
 
 func (t *taskTool) Parameters() json.RawMessage {

@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGetSubagentResultTool_NilSpawner(t *testing.T) {
@@ -187,4 +191,101 @@ func TestSendToSubagentTool_SpawnerError(t *testing.T) {
 	if _, err := tt.Execute(context.Background(), json.RawMessage(`{"id":3,"message":"x"}`)); err == nil {
 		t.Fatal("expected spawner error to propagate")
 	}
+}
+
+func TestStopSubagentTool_NilSpawner(t *testing.T) {
+	t.Parallel()
+	_, err := NewStopSubagentTool(nil, 7).Execute(t.Context(), json.RawMessage(`{"id":42}`))
+	require.EqualError(t, err, "subagents are not available in this context")
+}
+
+func TestStopSubagentTool_Validation(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		params string
+		want   string
+	}{
+		{name: "bad json", params: `{`, want: "invalid parameters:"},
+		{name: "zero id", params: `{"id":0}`, want: "id is required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sp := &mockSpawner{}
+			_, err := NewStopSubagentTool(sp, 7).Execute(t.Context(), json.RawMessage(tc.params))
+			require.ErrorContains(t, err, tc.want)
+			assert.Zero(t, sp.lastStopParent)
+		})
+	}
+}
+
+func TestStopSubagentTool_PassesParentAndChild(t *testing.T) {
+	t.Parallel()
+	sp := &mockSpawner{}
+	tl := NewStopSubagentTool(sp, 7)
+	assert.Equal(t, "stop_subagent", tl.ID())
+	assert.False(t, tl.ParallelSafe())
+	assert.True(t, json.Valid(tl.Parameters()))
+	_, err := tl.Execute(t.Context(), json.RawMessage(`{"id":42}`))
+	require.NoError(t, err)
+	assert.Equal(t, int64(7), sp.lastStopParent)
+	assert.Equal(t, int64(42), sp.lastStopID)
+}
+
+func TestStopSubagentTool_RendersOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		state   State
+		changed bool
+	}{
+		{state: StateRunning, changed: true},
+		{state: StateCompleted},
+		{state: StateError},
+		{state: StateStopped},
+		{state: StateKilled},
+	} {
+		t.Run(string(tc.state), func(t *testing.T) {
+			t.Parallel()
+			sp := &mockSpawner{stopFn: func(_ context.Context, _, id int64) (Stopped, error) {
+				return Stopped{ChildID: id, State: tc.state, Changed: tc.changed}, nil
+			}}
+			out, err := NewStopSubagentTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42}`))
+			require.NoError(t, err)
+			want := fmt.Sprintf("Subagent #42 is %s; nothing to stop.", tc.state)
+			if tc.changed {
+				want = "Stopped subagent #42: whatever it was running — model and tool calls, its own subagents, its background processes and queued work — was cancelled. It keeps its history: send_to_subagent starts a new round on it. No result will arrive for the stopped round."
+			}
+			assert.Equal(t, want, out.Output)
+			assert.Equal(t, "stop subagent #42", out.Title)
+			assert.Equal(t, map[string]any{"id": int64(42), "state": tc.state, "changed": tc.changed}, out.Metadata)
+		})
+	}
+}
+
+func TestStopSubagentTool_SpawnerError(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("stop failed")
+	sp := &mockSpawner{stopFn: func(context.Context, int64, int64) (Stopped, error) {
+		return Stopped{}, cause
+	}}
+	_, err := NewStopSubagentTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42}`))
+	require.EqualError(t, err, "stop subagent: stop failed")
+	require.ErrorIs(t, err, cause)
+}
+
+func TestGetSubagentResultTool_StoppedSaysNoResultArrives(t *testing.T) {
+	t.Parallel()
+	sp := &mockSpawner{resultFn: func(_ context.Context, id int64) (ChildResult, error) {
+		return ChildResult{ChildID: id, State: StateStopped, Iteration: 3}, nil
+	}}
+	out, err := NewGetSubagentResultTool(sp).Execute(t.Context(), json.RawMessage(`{"id":42}`))
+	require.NoError(t, err)
+	assert.Equal(
+		t,
+		"Subagent #42 is stopped (3 iterations). No result will arrive for its stopped round; send_to_subagent starts a new round on its history.",
+		out.Output,
+	)
+	assert.NotContains(t, out.Output, "will arrive automatically")
+	assert.Equal(t, "subagent #42: stopped", out.Title)
+	assert.Equal(t, map[string]any{
+		"id": int64(42), "state": StateStopped, "outcome": Outcome(""), "terminal": false, "iteration": 3,
+	}, out.Metadata)
 }
