@@ -305,7 +305,7 @@ func TestStopParksWholeTreeAndExplicitFollowUpResumesOnlyChild(t *testing.T) {
 	assert.False(
 		t, link.Blocking, "the resolved foreground task becomes an explicitly resumable background continuation",
 	)
-	require.NoError(t, mgr.SendToChild(ctx, childID, "resume just this child"))
+	h.followUp(parent, childID, "resume just this child")
 	h.waitUntil("child resumed", func() bool {
 		resumed, getErr := mgr.links.GetLink(ctx, childID)
 		return getErr == nil && resumed != nil && resumed.State == subagent.StateRunning

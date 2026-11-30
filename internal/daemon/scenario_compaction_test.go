@@ -214,7 +214,7 @@ func TestScenario_ParentSlashTextReachesTheChildAsText(t *testing.T) {
 	h.waitAnswer(parentID, "")
 	before := len(h.messages(link.ChildID))
 	const content = "/compact keep the todos"
-	require.NoError(t, h.mgr.SendToChild(h.ctx, link.ChildID, "/compact keep the todos"))
+	h.followUp(link.ParentID, link.ChildID, "/compact keep the todos")
 	h.waitUntil("child answered the slash text", func() bool {
 		return !h.mgr.HasActiveLoop(link.ChildID) && hasUserContaining(h.messages(link.ChildID), content)
 	})
@@ -305,7 +305,7 @@ func TestScenario_CompactWaitsForABlockingChildThenRuns(t *testing.T) {
 	// The newest settled launch pair must remain in the nonempty verbatim tail.
 	assert.True(t, (countAssistantToolCallsFor(final, "task") > 0), "the settled pair stays verbatim in the tail")
 	assert.Equal(t, 1, countToolResultsFor(final, "task"), "the result landed before the deferred compact ran")
-	res, err := h.mgr.Result(h.ctx, link.ChildID)
+	res, err := h.mgr.Result(h.ctx, link.ParentID, link.ChildID)
 	require.NoError(t, err)
 	assert.Equal(t, subagent.StateCompleted, res.State, "no zombie link")
 }

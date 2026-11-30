@@ -53,8 +53,10 @@ type ModelInfo struct {
 // can release its run slot before waiting for a foreground result.
 type Spawner interface {
 	Spawn(ctx context.Context, req SpawnRequest) (ChildResult, error)
-	Result(ctx context.Context, childID int64) (ChildResult, error)
-	SendToChild(ctx context.Context, childID int64, msg string) error
+	// Result and SendToChild treat a child outside callerID's descendants as unknown;
+	// SendToChild returns the child's parent, which receives the child's result.
+	Result(ctx context.Context, callerID, childID int64) (ChildResult, error)
+	SendToChild(ctx context.Context, callerID, childID int64, msg string) (int64, error)
 	StopChild(ctx context.Context, parentID, childID int64) (Stopped, error)
 	LinkPending(ctx context.Context, parentID int64, taskCallID string) (bool, error)
 }

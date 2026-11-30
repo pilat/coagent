@@ -103,8 +103,8 @@ func TestResolveChildEffort(t *testing.T) {
 func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 	tools := map[string]tool.Tool{
 		tool.IDTask:           subagent.NewTaskTool(nil, 0, nil, nil, registry.BrowserSettings{}),
-		tool.IDSendToSubagent: subagent.NewSendToSubagentTool(nil),
-		"get_subagent_result": subagent.NewGetSubagentResultTool(nil),
+		tool.IDSendToSubagent: subagent.NewSendToSubagentTool(nil, 0),
+		"get_subagent_result": subagent.NewGetSubagentResultTool(nil, 0),
 		"stop_subagent":       subagent.NewStopSubagentTool(nil, 0),
 		tool.IDSchedule:       schedule.NewScheduleTool(0, nil, nil),
 		tool.IDSleep:          schedule.NewSleepTool(nil, 0),

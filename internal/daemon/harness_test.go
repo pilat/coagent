@@ -391,6 +391,12 @@ func (h *harness) say(id int64, prompt string) {
 	require.NoError(h.t, h.mgr.sendToSession(h.ctx, id, prompt))
 }
 
+func (h *harness) followUp(callerID, childID int64, msg string) {
+	h.t.Helper()
+	_, err := h.mgr.SendToChild(h.ctx, callerID, childID, msg)
+	require.NoError(h.t, err)
+}
+
 func (h *harness) waitAnswer(id int64, answer string) {
 	h.t.Helper()
 	if answer != "" {

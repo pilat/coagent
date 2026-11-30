@@ -117,7 +117,7 @@ func TestHarnessScenario_BackgroundChildSleepInterruptedBySendToChild(t *testing
 		entries, scheduleErr := h.schedules.ListSchedules(h.ctx, childID)
 		return scheduleErr == nil && len(entries) == 1 && !h.mgr.HasActiveLoop(childID)
 	})
-	require.NoError(t, h.mgr.SendToChild(h.ctx, childID, "wake up early"))
+	h.followUp(parentID, childID, "wake up early")
 	var link *subagent.Link
 	h.waitUntil("child terminal", func() bool {
 		var linkErr error

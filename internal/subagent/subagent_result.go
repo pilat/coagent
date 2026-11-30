@@ -16,14 +16,15 @@ type getSubagentResultParams struct {
 
 // getSubagentResultTool reads a diagnostic snapshot of a subagent.
 type getSubagentResultTool struct {
-	spawner Spawner
+	spawner  Spawner
+	callerID int64
 }
 
 var _ tool.Tool = (*getSubagentResultTool)(nil)
 
-// NewGetSubagentResultTool creates the get_subagent_result tool.
-func NewGetSubagentResultTool(sp Spawner) tool.Tool {
-	return &getSubagentResultTool{spawner: sp}
+// NewGetSubagentResultTool binds reading authority to callerID's descendants.
+func NewGetSubagentResultTool(sp Spawner, callerID int64) tool.Tool {
+	return &getSubagentResultTool{spawner: sp, callerID: callerID}
 }
 
 func (t *getSubagentResultTool) ID() string { return "get_subagent_result" }
@@ -63,7 +64,7 @@ func (t *getSubagentResultTool) Execute(ctx context.Context, params json.RawMess
 		return nil, errors.New("id is required")
 	}
 
-	res, err := t.spawner.Result(ctx, p.ID)
+	res, err := t.spawner.Result(ctx, t.callerID, p.ID)
 	if err != nil {
 		return nil, fmt.Errorf("get subagent result: %w", err)
 	}

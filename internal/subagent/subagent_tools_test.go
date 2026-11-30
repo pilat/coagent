@@ -13,7 +13,7 @@ import (
 )
 
 func TestGetSubagentResultTool_NilSpawner(t *testing.T) {
-	tt := NewGetSubagentResultTool(nil)
+	tt := NewGetSubagentResultTool(nil, 7)
 
 	_, err := tt.Execute(context.Background(), json.RawMessage(`{"id":1}`))
 	if err == nil || !strings.Contains(err.Error(), "not available") {
@@ -22,7 +22,7 @@ func TestGetSubagentResultTool_NilSpawner(t *testing.T) {
 }
 
 func TestGetSubagentResultTool_Validation(t *testing.T) {
-	tt := NewGetSubagentResultTool(&mockSpawner{})
+	tt := NewGetSubagentResultTool(&mockSpawner{}, 7)
 
 	if _, err := tt.Execute(context.Background(), json.RawMessage(`{"id":0}`)); err == nil {
 		t.Fatal("expected error for id=0")
@@ -110,7 +110,7 @@ func TestGetSubagentResultTool_TerminalAndRunning(t *testing.T) {
 			sp := &mockSpawner{resultFn: func(_ context.Context, _ int64) (ChildResult, error) {
 				return tc.res, nil
 			}}
-			tt := NewGetSubagentResultTool(sp)
+			tt := NewGetSubagentResultTool(sp, 7)
 
 			out, err := tt.Execute(context.Background(), json.RawMessage(`{"id":42}`))
 			if err != nil {
@@ -136,7 +136,7 @@ func TestGetSubagentResultTool_SpawnerError(t *testing.T) {
 	sp := &mockSpawner{resultFn: func(_ context.Context, _ int64) (ChildResult, error) {
 		return ChildResult{}, errors.New("boom")
 	}}
-	tt := NewGetSubagentResultTool(sp)
+	tt := NewGetSubagentResultTool(sp, 7)
 
 	if _, err := tt.Execute(context.Background(), json.RawMessage(`{"id":7}`)); err == nil {
 		t.Fatal("expected spawner error to propagate")
@@ -144,7 +144,7 @@ func TestGetSubagentResultTool_SpawnerError(t *testing.T) {
 }
 
 func TestSendToSubagentTool_NilSpawner(t *testing.T) {
-	tt := NewSendToSubagentTool(nil)
+	tt := NewSendToSubagentTool(nil, 7)
 
 	_, err := tt.Execute(context.Background(), json.RawMessage(`{"id":1,"message":"go"}`))
 	if err == nil || !strings.Contains(err.Error(), "not available") {
@@ -153,7 +153,7 @@ func TestSendToSubagentTool_NilSpawner(t *testing.T) {
 }
 
 func TestSendToSubagentTool_Validation(t *testing.T) {
-	tt := NewSendToSubagentTool(&mockSpawner{})
+	tt := NewSendToSubagentTool(&mockSpawner{}, 7)
 
 	if _, err := tt.Execute(context.Background(), json.RawMessage(`{"id":0,"message":"go"}`)); err == nil {
 		t.Fatal("expected error for id=0")
@@ -166,7 +166,7 @@ func TestSendToSubagentTool_Validation(t *testing.T) {
 
 func TestSendToSubagentTool_Delivers(t *testing.T) {
 	sp := &mockSpawner{}
-	tt := NewSendToSubagentTool(sp)
+	tt := NewSendToSubagentTool(sp, 7)
 
 	out, err := tt.Execute(context.Background(), json.RawMessage(`{"id":9,"message":"more work"}`))
 	if err != nil {
@@ -186,11 +186,39 @@ func TestSendToSubagentTool_SpawnerError(t *testing.T) {
 	sp := &mockSpawner{sendFn: func(_ context.Context, _ int64, _ string) error {
 		return errors.New("boom")
 	}}
-	tt := NewSendToSubagentTool(sp)
+	tt := NewSendToSubagentTool(sp, 7)
 
 	if _, err := tt.Execute(context.Background(), json.RawMessage(`{"id":3,"message":"x"}`)); err == nil {
 		t.Fatal("expected spawner error to propagate")
 	}
+}
+
+func TestSubagentFollowUpTools_BindTheCallingSession(t *testing.T) {
+	t.Parallel()
+	refused := errors.New("subagent 42 not found")
+	sp := &mockSpawner{
+		resultFn: func(context.Context, int64) (ChildResult, error) { return ChildResult{}, refused },
+		sendFn:   func(context.Context, int64, string) error { return refused },
+	}
+	_, err := NewSendToSubagentTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42,"message":"go"}`))
+	require.EqualError(t, err, "send to subagent: subagent 42 not found")
+	_, err = NewGetSubagentResultTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42}`))
+	require.EqualError(t, err, "get subagent result: subagent 42 not found")
+	assert.Equal(t, [2]int64{7, 42}, [2]int64{sp.lastSentCaller, sp.lastSentID})
+	assert.Equal(t, [2]int64{7, 42}, [2]int64{sp.lastResultCaller, sp.lastResultID})
+}
+
+func TestSendToSubagentTool_NamesTheParentOfADeeperDescendant(t *testing.T) {
+	t.Parallel()
+	out, err := NewSendToSubagentTool(&mockSpawner{sendParent: 9}, 7).
+		Execute(t.Context(), json.RawMessage(`{"id":42,"message":"go"}`))
+	require.NoError(t, err)
+	assert.Equal(
+		t,
+		"Message queued for subagent #42. Its result goes to its parent #9, not to you; #9 reports to you as usual.",
+		out.Output,
+	)
+	assert.Equal(t, "sent to subagent #42", out.Title)
 }
 
 func TestStopSubagentTool_NilSpawner(t *testing.T) {
@@ -276,7 +304,7 @@ func TestGetSubagentResultTool_StoppedSaysNoResultArrives(t *testing.T) {
 	sp := &mockSpawner{resultFn: func(_ context.Context, id int64) (ChildResult, error) {
 		return ChildResult{ChildID: id, State: StateStopped, Iteration: 3}, nil
 	}}
-	out, err := NewGetSubagentResultTool(sp).Execute(t.Context(), json.RawMessage(`{"id":42}`))
+	out, err := NewGetSubagentResultTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42}`))
 	require.NoError(t, err)
 	assert.Equal(
 		t,

@@ -125,7 +125,7 @@ func TestScenario_BrowserFramesStayStoredAndProjectToLatest(t *testing.T) {
 	require.NoError(t, h.db.Close())
 	second := h.restart(nil)
 	second.startInboxWake()
-	require.NoError(t, second.mgr.SendToChild(second.ctx, childID, "BROWSER_CHILD follow-up after restart"))
+	second.followUp(rootID, childID, "BROWSER_CHILD follow-up after restart")
 	second.waitUntil("browser follow-up after restart", func() bool {
 		mu.Lock()
 		defer mu.Unlock()
@@ -171,7 +171,7 @@ func TestScenario_BrowserFramesProjectAfterBoundServerIsDisabled(t *testing.T) {
 	second := h.restart(nil)
 	require.NoError(t, second.mgr.mcpStore.SetEnabled(second.ctx, &second.projectID, "remote", false))
 	second.startInboxWake()
-	require.NoError(t, second.mgr.SendToChild(second.ctx, childID, "BROWSER_CHILD follow-up after restart"))
+	second.followUp(rootID, childID, "BROWSER_CHILD follow-up after restart")
 	second.waitUntil("browser follow-up after restart", func() bool {
 		mu.Lock()
 		defer mu.Unlock()

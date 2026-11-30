@@ -61,7 +61,7 @@ func TestScenario_CompletedSubagentStopsItsMCPProcesses(t *testing.T) {
 		return live == 1
 	})
 	spawnsBefore, _ := counts()
-	require.NoError(t, h.mgr.SendToChild(h.ctx, link.ChildID, "FOLLOW_UP one more"))
+	h.followUp(link.ParentID, link.ChildID, "FOLLOW_UP one more")
 	h.waitUntil("parent received follow-up", func() bool {
 		return lastAssistantTextDTO(h.messages(root)) == "parent received follow-up"
 	})
