@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"go.uber.org/zap"
 
@@ -38,18 +39,25 @@ func (s *Service) Spawn(ctx context.Context, req subagent.SpawnRequest) (subagen
 	return subagent.ChildResult{ChildID: childID, State: subagent.StateSpawned}, nil
 }
 
-// Result returns a snapshot of a child's state and (once terminal) its output.
-func (s *Service) Result(ctx context.Context, childID int64) (subagent.ChildResult, error) {
+// Result returns a descendant's state and, once terminal, its output.
+// Ancestry is write-once, so the check needs no tree fence.
+func (s *Service) Result(ctx context.Context, callerID, childID int64) (subagent.ChildResult, error) {
+	if err := s.requireDescendant(ctx, callerID, childID); err != nil {
+		return subagent.ChildResult{}, err
+	}
+
 	return s.childSnapshot(ctx, childID)
 }
 
 // SendToChild preserves completion delivery before rearming a terminal child.
-func (s *Service) SendToChild(ctx context.Context, childID int64, msg string) error {
+// It returns the child's parent, which receives the child's result.
+func (s *Service) SendToChild(ctx context.Context, callerID, childID int64, msg string) (int64, error) {
 	requestCtx := ctx
 
-	unlock, err := s.lockSessionTree(ctx, childID)
+	// Every descendant shares the caller's fence; any other id then fails as unknown.
+	unlock, err := s.lockSessionTree(ctx, callerID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	locked := true
@@ -61,17 +69,21 @@ func (s *Service) SendToChild(ctx context.Context, childID int64, msg string) er
 
 	ctx = context.WithoutCancel(ctx)
 
+	if err := s.requireDescendant(ctx, callerID, childID); err != nil {
+		return 0, err
+	}
+
 	link, err := s.enqueueChildFollowUpLocked(ctx, childID, msg)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	if link.State == subagent.StateStopped {
-		return s.resumeStoppedChildLocked(ctx, childID)
+		return link.ParentID, s.resumeStoppedChildLocked(ctx, childID)
 	}
 
 	if link.State == subagent.StateError && link.DeliveredAt != 0 {
-		return s.resumeChildWithPendingInputLocked(ctx, childID)
+		return link.ParentID, s.resumeChildWithPendingInputLocked(ctx, childID)
 	}
 
 	unlock()
@@ -79,10 +91,10 @@ func (s *Service) SendToChild(ctx context.Context, childID int64, msg string) er
 	locked = false
 
 	if link.Terminal() {
-		return s.finishChildFollowUp(requestCtx, *link)
+		return link.ParentID, s.finishChildFollowUp(requestCtx, *link)
 	}
 
-	return s.start(requestCtx, childID)
+	return link.ParentID, s.start(requestCtx, childID)
 }
 
 func (s *Service) enqueueChildFollowUpLocked(ctx context.Context, childID int64, msg string) (*subagent.Link, error) {
@@ -240,6 +252,24 @@ func (s *Service) resumeChildWithPendingInputLocked(ctx context.Context, childID
 	}
 
 	return s.startLocked(ctx, childID)
+}
+
+func (s *Service) requireDescendant(ctx context.Context, callerID, childID int64) error {
+	t, err := s.loadTree(ctx, callerID)
+	if err != nil {
+		return err
+	}
+
+	ids, err := t.subtree(callerID)
+	if err != nil {
+		return err
+	}
+
+	if childID == callerID || !slices.Contains(ids, childID) {
+		return fmt.Errorf("subagent %d not found", childID)
+	}
+
+	return nil
 }
 
 func (s *Service) childSnapshot(ctx context.Context, childID int64) (subagent.ChildResult, error) {

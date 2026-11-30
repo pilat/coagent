@@ -597,6 +597,8 @@ The subagent package's durable record (`subagent_links` table) of parent↔child
 relationships, serialized activation state (`activation_seq`), and
 parent-delivery state. A stopped link preserves the child session for explicit
 follow-up without making startup resume it. A parent's `stop_subagent` stops only links it owns.
+`send_to_subagent` and `get_subagent_result` reach only the caller's descendants (children,
+grandchildren and deeper); any other id reads as unknown.
 
 **pending external call**:
 A tool call whose outcome comes from outside the loop — a sleep timer or a subagent. The loop never re-executes one and never advances past it; transcript repair never stubs one. Exact call-result inbox rows and producer ledgers establish ownership; only that producer, stop or the boot orphan sweep resolves it.

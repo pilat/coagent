@@ -18,14 +18,15 @@ type SendToSubagentParams struct {
 // sendToSubagentTool durably queues follow-up work for an existing
 // subagent session, re-engaging it when necessary.
 type sendToSubagentTool struct {
-	spawner Spawner
+	spawner  Spawner
+	callerID int64
 }
 
 var _ tool.Tool = (*sendToSubagentTool)(nil)
 
-// NewSendToSubagentTool creates the send_to_subagent tool.
-func NewSendToSubagentTool(sp Spawner) tool.Tool {
-	return &sendToSubagentTool{spawner: sp}
+// NewSendToSubagentTool binds follow-up authority to callerID's descendants.
+func NewSendToSubagentTool(sp Spawner, callerID int64) tool.Tool {
+	return &sendToSubagentTool{spawner: sp, callerID: callerID}
 }
 
 func (t *sendToSubagentTool) ID() string { return tool.IDSendToSubagent }
@@ -73,19 +74,29 @@ func (t *sendToSubagentTool) Execute(ctx context.Context, params json.RawMessage
 		return nil, errors.New("message is required")
 	}
 
-	if err := t.spawner.SendToChild(ctx, p.ID, p.Message); err != nil {
+	parentID, err := t.spawner.SendToChild(ctx, t.callerID, p.ID, p.Message)
+	if err != nil {
 		return nil, fmt.Errorf("send to subagent: %w", err)
 	}
 
-	return &tool.Result{
-		Title: fmt.Sprintf("sent to subagent #%d", p.ID),
-		Output: fmt.Sprintf(
-			"Follow-up durably accepted for subagent session #%d. Its next result will arrive automatically in a new turn; do not poll. "+
-				"Do not poll with sleep, schedule, or get_subagent_result. "+
-				"Do not poll with tools; continue only useful independent work. "+
-				"When no useful independent work remains, briefly report what is still running and end the response",
+	output := fmt.Sprintf(
+		"Follow-up durably accepted for subagent session #%d. Its next result will arrive automatically in a new turn; do not poll. "+
+			"Do not poll with sleep, schedule, or get_subagent_result. "+
+			"Do not poll with tools; continue only useful independent work. "+
+			"When no useful independent work remains, briefly report what is still running and end the response",
+		p.ID,
+	)
+	if parentID != t.callerID {
+		output = fmt.Sprintf(
+			"Message queued for subagent #%d. Its result goes to its parent #%d, not to you; #%[2]d reports to you as usual.",
 			p.ID,
-		),
+			parentID,
+		)
+	}
+
+	return &tool.Result{
+		Title:  fmt.Sprintf("sent to subagent #%d", p.ID),
+		Output: output,
 		Metadata: map[string]any{
 			"id": p.ID,
 		},

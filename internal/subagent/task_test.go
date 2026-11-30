@@ -18,17 +18,21 @@ import (
 
 // mockSpawner implements the daemon spawner interface for task-tool tests.
 type mockSpawner struct {
-	lastReq        SpawnRequest
-	spawnCount     int
-	spawnFn        func(ctx context.Context, req SpawnRequest) (ChildResult, error)
-	linkPendingFn  func(ctx context.Context, parentID int64, taskCallID string) (bool, error)
-	resultFn       func(ctx context.Context, childID int64) (ChildResult, error)
-	sendFn         func(ctx context.Context, childID int64, msg string) error
-	lastSentID     int64
-	lastSentMsg    string
-	stopFn         func(ctx context.Context, parentID, childID int64) (Stopped, error)
-	lastStopParent int64
-	lastStopID     int64
+	lastReq          SpawnRequest
+	spawnCount       int
+	spawnFn          func(ctx context.Context, req SpawnRequest) (ChildResult, error)
+	linkPendingFn    func(ctx context.Context, parentID int64, taskCallID string) (bool, error)
+	resultFn         func(ctx context.Context, childID int64) (ChildResult, error)
+	lastResultCaller int64
+	lastResultID     int64
+	sendFn           func(ctx context.Context, childID int64, msg string) error
+	sendParent       int64 // 0: the target is the caller's own child
+	lastSentCaller   int64
+	lastSentID       int64
+	lastSentMsg      string
+	stopFn           func(ctx context.Context, parentID, childID int64) (Stopped, error)
+	lastStopParent   int64
+	lastStopID       int64
 }
 
 func (m *mockSpawner) Spawn(ctx context.Context, req SpawnRequest) (ChildResult, error) {
@@ -42,7 +46,10 @@ func (m *mockSpawner) Spawn(ctx context.Context, req SpawnRequest) (ChildResult,
 	return ChildResult{ChildID: 123, State: "spawned"}, nil
 }
 
-func (m *mockSpawner) Result(ctx context.Context, childID int64) (ChildResult, error) {
+func (m *mockSpawner) Result(ctx context.Context, callerID, childID int64) (ChildResult, error) {
+	m.lastResultCaller = callerID
+	m.lastResultID = childID
+
 	if m.resultFn != nil {
 		return m.resultFn(ctx, childID)
 	}
@@ -50,15 +57,21 @@ func (m *mockSpawner) Result(ctx context.Context, childID int64) (ChildResult, e
 	return ChildResult{ChildID: childID, State: "completed", Terminal: true}, nil
 }
 
-func (m *mockSpawner) SendToChild(ctx context.Context, childID int64, msg string) error {
+func (m *mockSpawner) SendToChild(ctx context.Context, callerID, childID int64, msg string) (int64, error) {
+	m.lastSentCaller = callerID
 	m.lastSentID = childID
 	m.lastSentMsg = msg
 
-	if m.sendFn != nil {
-		return m.sendFn(ctx, childID, msg)
+	parentID := callerID
+	if m.sendParent != 0 {
+		parentID = m.sendParent
 	}
 
-	return nil
+	if m.sendFn != nil {
+		return parentID, m.sendFn(ctx, childID, msg)
+	}
+
+	return parentID, nil
 }
 
 func (m *mockSpawner) LinkPending(ctx context.Context, parentID int64, taskCallID string) (bool, error) {
@@ -321,7 +334,7 @@ func TestSubagentToolDescriptionsTeachExecutionContract(t *testing.T) {
 		}
 	}
 
-	resultTool := NewGetSubagentResultTool(&mockSpawner{})
+	resultTool := NewGetSubagentResultTool(&mockSpawner{}, 7)
 	resultDescription := resultTool.Description()
 	for _, want := range []string{
 		"one-off diagnostic snapshot",
@@ -340,7 +353,7 @@ func TestSubagentToolDescriptionsTeachExecutionContract(t *testing.T) {
 		}
 	}
 
-	sendTool := NewSendToSubagentTool(&mockSpawner{})
+	sendTool := NewSendToSubagentTool(&mockSpawner{}, 7)
 	sendDescription := sendTool.Description()
 	for _, want := range []string{
 		"same subagent session previously launched with task, whether it was foreground or background",
@@ -363,7 +376,7 @@ func TestGetSubagentResult_RunningOutputIsDiagnosticNotPollingPrompt(t *testing.
 			return ChildResult{ChildID: childID, State: "running", Iteration: 2}, nil
 		},
 	}
-	result, err := NewGetSubagentResultTool(sp).Execute(context.Background(), []byte(`{"id":123}`))
+	result, err := NewGetSubagentResultTool(sp, 7).Execute(context.Background(), []byte(`{"id":123}`))
 	if err != nil {
 		t.Fatalf("Execute failed: %v", err)
 	}
@@ -381,7 +394,7 @@ func TestGetSubagentResult_RunningOutputIsDiagnosticNotPollingPrompt(t *testing.
 }
 
 func TestSendToSubagent_OutputConfirmsDurableAcceptance(t *testing.T) {
-	result, err := NewSendToSubagentTool(&mockSpawner{}).Execute(
+	result, err := NewSendToSubagentTool(&mockSpawner{}, 7).Execute(
 		context.Background(),
 		[]byte(`{"id":123,"message":"do more"}`),
 	)

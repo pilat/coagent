@@ -103,7 +103,7 @@ func TestFollowUpAcceptedBeforeTerminalBoundaryStaysInSameActivation(t *testing.
 		require.True(t, mgr.runners.tryAdmit(true, int64(10_000+i)))
 		defer mgr.runners.release(true, int64(10_000+i))
 	}
-	require.NoError(t, mgr.SendToChild(ctx, childID, "one more question"))
+	h.followUp(parent, childID, "one more question")
 	finalizeTestChild(ctx, t, mgr, childID)
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
@@ -127,7 +127,7 @@ func TestTerminalChildDeliversPreviousOutcomeBeforeRearm(t *testing.T) {
 	)
 	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
 	mgr.startWake()
-	require.NoError(t, mgr.SendToChild(ctx, childID, "follow-up after completion"))
+	h.followUp(parent, childID, "follow-up after completion")
 	h.waitUntil("prior outcome delivered", func() bool {
 		link, linkErr := mgr.links.GetLink(ctx, childID)
 		if linkErr != nil || link == nil || link.State != subagent.StateRunning || link.DeliveredAt != 0 {

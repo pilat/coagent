@@ -682,6 +682,8 @@ A parent may stop its own non-foreground child with `stop_subagent`: the daemon
 runs the same stop boundary on that child's subtree under the tree fence, without
 a command row, and the tool result is the parent's outcome
 ([ADR-0113](docs/adr/0113-a-parent-stops-its-own-subagent-through-the-stop-boundary.md)).
+`send_to_subagent` and `get_subagent_result` reach only the caller's descendants (a follow-up
+checks this under the caller's tree fence); any other id fails as unknown.
 Finalization leaves a successful activation open while the child owns a live
 advertised process, so
 its process completion resumes the same activation and the parent receives one

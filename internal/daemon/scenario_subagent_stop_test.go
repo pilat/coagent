@@ -86,7 +86,7 @@ func TestHarnessScenario_ParentStopsRunningBackgroundSubagent(t *testing.T) {
 	}
 	assert.Equal(t, 1, results)
 	h.waitAnswer(parentID, "")
-	require.NoError(t, h.mgr.SendToChild(h.ctx, link.ChildID, "CHILD_RESUMED continue"))
+	h.followUp(link.ParentID, link.ChildID, "CHILD_RESUMED continue")
 	collector.waitMessage(parentID, "resumed child delivered")
 	collector.waitIdleAfter(parentID, "resumed child delivered")
 	assert.True(t, hasUserContaining(h.messages(link.ChildID), "CHILD_STOP_TARGET"))

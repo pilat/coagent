@@ -72,7 +72,7 @@ func TestIntegration_BlockingTaskSuspendsAndResumes(t *testing.T) {
 	// A fresh parent Chat must consume the delivered result instead of silently suspending on the old task again.
 	assert.Equal(t, "parent got the child result", lastAssistantTextDTO(msgs),
 		"parent consumed the completion instead of re-suspending")
-	res, err := h.mgr.Result(h.ctx, link.ChildID)
+	res, err := h.mgr.Result(h.ctx, link.ParentID, link.ChildID)
 	require.NoError(t, err)
 	assert.Equal(t, subagent.StateCompleted, res.State)
 	assert.Equal(t, subagent.OutcomeCompleted, res.Outcome, "clean finish → completed outcome")
@@ -101,7 +101,7 @@ func TestIntegration_CompletedForegroundChildAcceptsFollowUpInSameSession(t *tes
 	require.True(t, link.Blocking)
 	h.waitDelivered(link.ChildID)
 	h.waitAnswer(parentID, "")
-	require.NoError(t, h.mgr.SendToChild(h.ctx, link.ChildID, "FOLLOW_UP answer one more thing"))
+	h.followUp(link.ParentID, link.ChildID, "FOLLOW_UP answer one more thing")
 	h.waitUntil("continuation delivered", func() bool {
 		current, linkErr := h.links.GetLink(h.ctx, link.ChildID)
 		return linkErr == nil && current != nil && current.Terminal() &&
@@ -148,7 +148,7 @@ func TestScenario_SubagentContinuedCheckPublishesLastAnswerAndRenudgesOnFollowUp
 	assert.NotContains(t, h.link(childID).Result, "initial child candidate")
 	assert.Equal(t, 1, countToolResultsFor(h.messages(childID), "read"))
 	assert.Equal(t, 1, countUserCompletions(h.messages(childID), "You ended your previous response"))
-	require.NoError(t, h.mgr.SendToChild(h.ctx, childID, "FOLLOW_UP answer another question"))
+	h.followUp(parentID, childID, "FOLLOW_UP answer another question")
 	h.waitUntil("follow-up delivered", func() bool {
 		link := h.link(childID)
 		return link != nil && link.ActivationSeq == 2 && link.DeliveredAt != 0 &&
@@ -312,7 +312,7 @@ func TestIntegration_ChildPanicMarksError(t *testing.T) {
 		return countToolResultsFor(h.messages(parentID), "task") == 1
 	})
 	h.waitAnswer(parentID, "")
-	res, err := h.mgr.Result(h.ctx, link.ChildID)
+	res, err := h.mgr.Result(h.ctx, link.ParentID, link.ChildID)
 	require.NoError(t, err)
 	assert.Equal(t, subagent.StateError, res.State)
 	assert.Equal(t, subagent.OutcomeError, res.Outcome, "a panicked child reports the error outcome")
@@ -1018,7 +1018,7 @@ func TestIntegration_BackgroundSubagentCompletes(t *testing.T) {
 	assert.Equal(t, 1, countSubagentCompletions(msgs, link.ChildID), "exactly one completion record")
 
 	// Automatic delivery and get_subagent_result must expose the same completed output.
-	res, err := h.mgr.Result(h.ctx, link.ChildID)
+	res, err := h.mgr.Result(h.ctx, link.ParentID, link.ChildID)
 	require.NoError(t, err)
 	assert.True(t, res.Terminal)
 	assert.Equal(t, subagent.StateCompleted, res.State)
@@ -1113,7 +1113,7 @@ func TestIntegration_SendToSubagentReNotifies(t *testing.T) {
 	)
 
 	// Re-engage the finished child with follow-up work.
-	require.NoError(t, h.mgr.SendToChild(h.ctx, link.ChildID, "MORE_WORK for the CHILD_TASK"))
+	h.followUp(link.ParentID, link.ChildID, "MORE_WORK for the CHILD_TASK")
 
 	// A new completion is owed and re-delivered.
 	h.waitDelivered(link.ChildID)
@@ -1146,7 +1146,7 @@ func TestResponseIntegrity_ReusedChildReportsCurrentErrorInsteadOfPriorAnswer(t 
 	link := h.waitLink(parentID, taskCallID)
 	h.waitDelivered(link.ChildID)
 	h.waitAnswer(parentID, "")
-	require.NoError(t, h.mgr.SendToChild(h.ctx, link.ChildID, "FAIL_CURRENT_ROUND"))
+	h.followUp(link.ParentID, link.ChildID, "FAIL_CURRENT_ROUND")
 	h.waitUntil("integrity result delivered", func() bool {
 		current, linkErr := h.links.GetLink(h.ctx, link.ChildID)
 		return linkErr == nil && current != nil && current.Terminal() && current.DeliveredAt != 0 &&
