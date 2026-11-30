@@ -44,6 +44,10 @@
     {
       "type": "message",
       "message": "✅ Context compacted"
+    },
+    {
+      "type": "state_changed",
+      "status": "idle"
     }
   ],
   "outputs": [
