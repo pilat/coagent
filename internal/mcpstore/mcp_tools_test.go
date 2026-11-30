@@ -13,6 +13,26 @@ import (
 	"github.com/pilat/coagent/internal/tool"
 )
 
+const testSessionID int64 = 7
+
+var (
+	configTurnTools = []string{tool.IDConfigEdit, tool.IDMCPAdd, tool.IDMCPDisable, tool.IDMCPEnable, tool.IDMCPRemove}
+
+	registryMutations = []struct{ id, params string }{
+		{tool.IDMCPAdd, `{"name":"added","scope":"project","command":"run"}`},
+		{tool.IDMCPRemove, `{"name":"seeded","scope":"project"}`},
+		{tool.IDMCPEnable, `{"name":"seeded","scope":"project"}`},
+		{tool.IDMCPDisable, `{"name":"seeded","scope":"project"}`},
+	}
+)
+
+// configTurn is the context a root's /config turn hands every call.
+func configTurn() context.Context {
+	return tool.WithActivationGrant(context.Background(), tool.ActivationGrant{
+		SessionID: testSessionID, InputID: 3, ToolIDs: configTurnTools, Command: "/config",
+	})
+}
+
 func newMCPToolSet(t *testing.T) (map[string]tool.Tool, Store, int64) {
 	t.Helper()
 
@@ -36,7 +56,7 @@ func newMCPToolSet(t *testing.T) (map[string]tool.Tool, Store, int64) {
 
 	store := NewStore(db)
 	tools := make(map[string]tool.Tool)
-	for _, tl := range NewTools(store, projectID) {
+	for _, tl := range NewTools(store, testSessionID, projectID) {
 		tools[tl.ID()] = tl
 	}
 
@@ -46,7 +66,14 @@ func newMCPToolSet(t *testing.T) (map[string]tool.Tool, Store, int64) {
 func run(t *testing.T, tl tool.Tool, params string) (*tool.Result, error) {
 	t.Helper()
 
-	return tl.Execute(context.Background(), json.RawMessage(params))
+	return tl.Execute(configTurn(), json.RawMessage(params))
+}
+
+func seedRegistryRow(t *testing.T, store Store, projectID int64, mutation string) {
+	t.Helper()
+
+	seeded := ServerDef{Name: "seeded", Command: "run", Enabled: mutation != tool.IDMCPEnable}
+	require.NoError(t, store.Add(context.Background(), &projectID, seeded))
 }
 
 func TestMCPAddWritesToTheRequestedScope(t *testing.T) {
@@ -70,6 +97,67 @@ func TestMCPAddWritesToTheRequestedScope(t *testing.T) {
 	assert.Equal(t, "tavily", project[0].Name)
 	assert.Equal(t, map[string]string{"TAVILY_API_KEY": "${TAVILY_KEY}"}, project[0].Env,
 		"references are stored literally and resolved at acquire time")
+}
+
+// A model-added server persists across sessions and its skills carry operator
+// trust, so every registry mutation needs the human's /config turn.
+func TestMCPRegistryMutationsRequireAConfigTurn(t *testing.T) {
+	for _, tc := range registryMutations {
+		t.Run(tc.id, func(t *testing.T) {
+			tools, store, projectID := newMCPToolSet(t)
+			ctx := context.Background()
+			seedRegistryRow(t, store, projectID, tc.id)
+			_, before, err := store.ListAll(ctx, projectID)
+			require.NoError(t, err)
+
+			_, err = tools[tc.id].Execute(ctx, json.RawMessage(tc.params))
+			require.EqualError(t, err, "This change requires a current user message beginning with /config.")
+
+			_, after, err := store.ListAll(ctx, projectID)
+			require.NoError(t, err)
+			assert.Equal(t, before, after, "a refused call leaves the registry unchanged")
+		})
+	}
+}
+
+// The grant must be this session's /config grant naming the tool, as for config_edit.
+func TestMCPRegistryMutationsRunUnderTheirSessionsConfigGrant(t *testing.T) {
+	for _, tc := range registryMutations {
+		t.Run(tc.id, func(t *testing.T) {
+			tools, store, projectID := newMCPToolSet(t)
+			seedRegistryRow(t, store, projectID, tc.id)
+			declarer, ok := tools[tc.id].(tool.ActivationDeclarer)
+			require.True(t, ok)
+			assert.Equal(t, []string{"/config"}, declarer.ActivationCommands())
+			assert.Contains(t, declarer.Description(), "begins with /config")
+			assert.Contains(t, declarer.Description(), "ask the user to send one")
+
+			for _, grant := range []tool.ActivationGrant{
+				{SessionID: testSessionID + 1, ToolIDs: configTurnTools, Command: "/config"},
+				{SessionID: testSessionID, ToolIDs: configTurnTools, Command: "/budget"},
+				{SessionID: testSessionID, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"},
+			} {
+				foreign := tool.WithActivationGrant(context.Background(), grant)
+				_, err := tools[tc.id].Execute(foreign, json.RawMessage(tc.params))
+				require.EqualError(t, err, noConfigActivationMessage, "grant %+v must not authorize", grant)
+			}
+
+			res, err := run(t, tools[tc.id], tc.params)
+			require.NoError(t, err)
+			assert.Equal(t, []string{res.Output}, res.DirectMessages, "the user's receipt spends the grant")
+		})
+	}
+}
+
+func TestMCPListNeedsNoConfigTurn(t *testing.T) {
+	tools, _, _ := newMCPToolSet(t)
+
+	_, declares := tools[tool.IDMCPList].(tool.ActivationDeclarer)
+	assert.False(t, declares, "mcp_list opens no /config route")
+	res, err := tools[tool.IDMCPList].Execute(context.Background(), json.RawMessage(`{}`))
+	require.NoError(t, err)
+	assert.Contains(t, res.Output, "Global:")
+	assert.Empty(t, res.DirectMessages)
 }
 
 func TestMCPAddRejectsBadInput(t *testing.T) {
@@ -200,7 +288,7 @@ func TestMCPListOnAnEmptyRegistry(t *testing.T) {
 
 func TestMCPProjectScopeNeedsAProject(t *testing.T) {
 	tools := make(map[string]tool.Tool)
-	for _, tl := range NewTools(&fakeRegistryStore{}, 0) {
+	for _, tl := range NewTools(&fakeRegistryStore{}, testSessionID, 0) {
 		tools[tl.ID()] = tl
 	}
 
@@ -212,7 +300,7 @@ func TestMCPProjectScopeNeedsAProject(t *testing.T) {
 // Every tool schema is a hand-written JSON literal with interpolated descriptions,
 // so a malformed one would only surface as a provider 400 at runtime.
 func TestMCPToolSchemasAreValidJSON(t *testing.T) {
-	for _, tl := range NewTools(&fakeRegistryStore{}, 1) {
+	for _, tl := range NewTools(&fakeRegistryStore{}, testSessionID, 1) {
 		t.Run(tl.ID(), func(t *testing.T) {
 			var schema map[string]any
 			require.NoError(t, json.Unmarshal(tl.Parameters(), &schema))

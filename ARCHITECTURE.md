@@ -93,7 +93,7 @@ does not imply a tier except where it expresses an implementation variant.
   delivery. Each manager owns one bot account, one chat and polling loop;
   failures remain isolated at startup.
 - `internal/mcp` — session-owned external MCP process lifecycle, tool discovery, Skills-extension listing and verified skill-file reads, and structured content conversion.
-- `internal/mcpstore` — durable MCP server definitions, scope precedence and registry tools.
+- `internal/mcpstore` — durable MCP server definitions, scope precedence and `/config`-gated registry tools.
 - `internal/memory` — curated per-project long-term memory.
 - `internal/managerdelivery` — transport-neutral chat entry, ordered cursor delivery and retry policy.
 - `internal/managercontrol` — operator and app controller capabilities, project-scoped delegation and manager chat adaptation.
@@ -310,8 +310,8 @@ stable environment and registry context, while new timestamped input carries
 local time, zone abbreviation and numeric offset.
 The session boundary resolves FIFO inbox rows and command outputs in one commit.
 After acceptance commits, a matching human command on a root creates a
-one-turn grant held only by the running session. Its turn blocks later input;
-the first matching mutation's receipt spends it. An unspent grant produces a
+one-turn grant held only by the running session, naming every tool that declares
+the command. Its turn blocks later input; the first receipt from any of them spends it. An unspent grant produces a
 releasing unchanged notice at run end; cancellation or restart simply loses it.
 Exact call results are handled before ordinary rows;
 non-sleep external work defers new model input. Every producer uses the same
@@ -963,7 +963,7 @@ host stamps on the input. An `operator` sends human input, `/config` included;
 an `app` sends plain-text sent messages with host-stamped program provenance.
 The composition root binds the appropriate controller capability; the API server reads no role and interprets
 no session commands.
-A configuration change therefore still runs only through a
+A configuration or MCP registry change therefore still runs only through a
 session's `/config` flow; no RPC mutates configuration, carries secrets or
 streams model tokens. With the sandbox off a session already has the user's
 authority. An operator client's plaintext token file is as readable from the sandbox as
@@ -1049,12 +1049,16 @@ exact canonical name, including for model-hidden skills, without activating it.
 Manager discovery lists disk and marketplace skills only; a root's own `/help`
 also lists the MCP skills visible in its activation.
 
-Every root exposes `config_read` and `config_edit` under the
-same one-turn `/config` grant. Only edit
-declares the activation route; read returns the exact trusted configuration document without consuming the grant.
+Every root exposes `config_read`, `config_edit` and the MCP registry tools under the
+same one-turn `/config` grant. Edit and the registry mutations (`mcp_add`, `mcp_remove`,
+`mcp_enable`, `mcp_disable`) declare the activation route, so one `/config` message
+authorizes one of them; read returns the exact trusted configuration document without
+consuming the grant, and `mcp_list` needs none. A registry change persists across
+sessions and projects and its server's skills carry operator trust, so the model never
+makes one on its own judgment ([ADR-0114](docs/adr/0114-mcp-registry-changes-take-the-config-grant.md)).
 An edit replaces the complete document, restarts, boot-validates and rolls back
 on failure. A configuration question or bare activation is not a change request.
-Subagents receive neither tool. Explicit manager lists have retired transport
+Subagents receive none of these tools. Explicit manager lists have retired transport
 config keys stripped and reported before strict typed decoding; unrelated
 unknown fields remain errors.
 

@@ -74,7 +74,7 @@ func TestConfigEditTool_RequiresCurrentConfigGrant(t *testing.T) {
 	assert.False(t, stager.called)
 	assert.False(t, *applied, "no apply starts without a grant")
 
-	grant := tool.ActivationGrant{SessionID: 7, InputID: 3, ToolID: tool.IDConfigEdit, Command: "/config"}
+	grant := tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"}
 	authoredCtx := func() context.Context {
 		return tool.WithActivationGrant(tool.WithCallID(ctx, "call-1"), grant)
 	}
@@ -96,9 +96,9 @@ func TestConfigEditTool_RejectsForeignGrants(t *testing.T) {
 	params := mustJSON(t, map[string]any{"document": "providers: {}"})
 
 	refused := []tool.ActivationGrant{
-		{SessionID: 7, InputID: 3, ToolID: "set_budget", Command: "/budget"},
-		{SessionID: 7, InputID: 3, ToolID: tool.IDConfigEdit, Command: "/configx"},
-		{SessionID: 8, InputID: 3, ToolID: tool.IDConfigEdit, Command: "/config"},
+		{SessionID: 7, InputID: 3, ToolIDs: []string{"set_budget"}, Command: "/budget"},
+		{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/configx"},
+		{SessionID: 8, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"},
 	}
 
 	for _, grant := range refused {
@@ -120,7 +120,7 @@ func TestConfigEditTool_InvalidCandidateReturnsOrdinaryError(t *testing.T) {
 	stager.verdict = configops.Reject("", errors.New("parsing config file: bad yaml"))
 
 	authored := tool.WithActivationGrant(tool.WithCallID(ctx, "call-1"),
-		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolID: tool.IDConfigEdit, Command: "/config"})
+		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"})
 
 	_, err := tl.Execute(authored, mustJSON(t, map[string]any{"document": "bad: [yaml"}))
 	require.EqualError(t, err, "parsing config file: bad yaml\n"+RefusalReminder)
@@ -190,7 +190,7 @@ func TestConfigEditTool_MissingDocumentParameter(t *testing.T) {
 	tl, stager, _ := newConfigEditFixture()
 
 	authored := tool.WithActivationGrant(tool.WithCallID(context.Background(), "call-1"),
-		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolID: tool.IDConfigEdit, Command: "/config"})
+		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"})
 
 	_, err := tl.Execute(authored, mustJSON(t, map[string]any{}))
 	require.Error(t, err)

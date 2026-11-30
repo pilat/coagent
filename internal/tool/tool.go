@@ -31,6 +31,9 @@ const (
 	IDConfigRead = "config_read"
 )
 
+// ConfigCommand is the user command authorizing configuration and MCP registry changes.
+const ConfigCommand = "/config"
+
 // FrameAvailability configures the task tool after MCP discovery.
 type FrameAvailability interface { //nolint:iface // Its implementation and consumer are in other packages.
 	SetFramesAvailable(bool)
@@ -93,7 +96,7 @@ type SkillLoader interface { //nolint:iface // Declared by builtin, consulted by
 }
 
 // ActivationDeclarer marks mutations that require an exact user command turn.
-// Execution must revalidate the grant carried by the tool context.
+// Execution must revalidate the grant carried by the tool context (ActivationGranted).
 type ActivationDeclarer interface {
 	Tool
 	ActivationCommands() []string
@@ -147,11 +150,10 @@ type Result struct {
 	HookFeedback []string `json:"-"`
 }
 
-// ActivationIndex returns the exact command owner map for a registry. Duplicate
-// ownership fails session setup instead of making command routing depend on
-// registration order.
-func ActivationIndex(reg *Registry) (map[string]string, error) {
-	index := make(map[string]string)
+// ActivationIndex maps each exact command to its declaring tools, sorted by ID,
+// so a shared command's grant never depends on registration order.
+func ActivationIndex(reg *Registry) (map[string][]string, error) {
+	index := make(map[string][]string)
 
 	for _, candidate := range reg.List() {
 		declarer, ok := candidate.(ActivationDeclarer)
@@ -169,16 +171,7 @@ func ActivationIndex(reg *Registry) (map[string]string, error) {
 				return nil, fmt.Errorf("tool %s has invalid activation command %q", candidate.ID(), command)
 			}
 
-			if owner, exists := index[command]; exists {
-				return nil, fmt.Errorf(
-					"activation command %s is declared by both %s and %s",
-					command,
-					owner,
-					candidate.ID(),
-				)
-			}
-
-			index[command] = candidate.ID()
+			index[command] = append(index[command], candidate.ID())
 		}
 	}
 

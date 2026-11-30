@@ -50,11 +50,11 @@ lines cmd/coagent 1363
 lines cmd/releasebuilder 251
 lines internal/backgroundprocess 2256
 lines internal/bashsandbox 1767
-lines internal/budget 446
+lines internal/budget 442
 lines internal/catalog 545
 lines internal/coagenthome 145
 lines internal/config 1633
-lines internal/configapply 290
+lines internal/configapply 268
 lines internal/configops 518
 lines internal/controllerapi 337
 lines internal/daemon 5873
@@ -76,7 +76,7 @@ lines internal/managerdiscovery 237
 lines internal/managers 210
 lines internal/managers/telegram 3063
 lines internal/mcp 1500
-lines internal/mcpstore 680
+lines internal/mcpstore 725
 lines internal/memory 139
 lines internal/migrate 695
 lines internal/orchestrator 639
@@ -88,7 +88,7 @@ lines internal/registry 468
 lines internal/safefile 926
 lines internal/sandboxpolicy 785
 lines internal/schedule 1364
-lines internal/session 5371
+lines internal/session 5377
 lines internal/sessionbuild 889
 lines internal/sessionbus 160
 lines internal/sessionevent 263
@@ -98,7 +98,7 @@ lines internal/sessionstore/sessionstoretest 42
 lines internal/shellenv 975
 lines internal/subagent 1719
 lines internal/todo 226
-lines internal/tool 901
+lines internal/tool 907
 lines internal/tool/builtin 8131
 lines internal/transcript 30
 lines internal/version 8

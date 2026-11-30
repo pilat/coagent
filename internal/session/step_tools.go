@@ -102,12 +102,13 @@ func executeToolCallsInternal(ctx context.Context, agent *Session, toolCalls []l
 	if agent.currentActivation != nil {
 		ctx = tool.WithActivationGrant(ctx, *agent.currentActivation)
 
-		if len(toolCalls) > 1 && slices.ContainsFunc(toolCalls, func(call llmwire.ToolCall) bool {
-			return call.Name == agent.currentActivation.ToolID
-		}) {
+		activated := slices.IndexFunc(toolCalls, func(call llmwire.ToolCall) bool {
+			return slices.Contains(agent.currentActivation.ToolIDs, call.Name)
+		})
+		if len(toolCalls) > 1 && activated >= 0 {
 			for i, call := range toolCalls {
 				inv := failedItem(i, call, agent.registry.Get(call.Name), fmt.Errorf(
-					"%s must be invoked alone in its activated command turn", agent.currentActivation.ToolID,
+					"%s must be invoked alone in its activated command turn", toolCalls[activated].Name,
 				), contextWindow)
 				results[i] = inv
 			}
@@ -421,7 +422,7 @@ func commitToolState(
 
 func consumeActivation(agent *Session, r toolCallResultItem) {
 	activatedDirect := len(r.directMessages) > 0 && agent.currentActivation != nil &&
-		r.toolCall.Name == agent.currentActivation.ToolID
+		slices.Contains(agent.currentActivation.ToolIDs, r.toolCall.Name)
 
 	if activatedDirect {
 		agent.currentActivation = nil

@@ -166,17 +166,13 @@ func (t *budgetTool) mutation(ctx context.Context) (Mutation, error) {
 }
 
 func currentGrant(ctx context.Context, rootID int64) (Grant, error) {
-	value, ok := tool.ActivationGrantFromContext(ctx)
-
-	callID := tool.CallIDFromContext(ctx)
-
-	if !ok || value.SessionID != rootID || value.ToolID != ToolID || value.Command != budgetCommand {
+	if !tool.ActivationGranted(ctx, rootID, ToolID, budgetCommand) {
 		//nolint:staticcheck // Exact user-facing contract includes punctuation.
 		return Grant{}, errors.New(noActivationMessage)
 	}
 
 	return Grant{
-		RootID: rootID, ToolCallID: callID,
+		RootID: rootID, ToolCallID: tool.CallIDFromContext(ctx),
 	}, nil
 }
 

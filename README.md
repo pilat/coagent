@@ -128,7 +128,8 @@ framework with a public plugin API.
   intelligence, web fetch, parallel batches, todos, and persistent per-project
   memory. Language servers are supplied by the project or user toolchain and
   must be available on the activated project `PATH`.
-- **MCP:** global and project-scoped servers stored in SQLite. Each session keeps
+- **MCP:** global and project-scoped servers stored in SQLite, changed only under
+  your `/config` message. Each session keeps
   its own connections across replies and sleep/resume; policy, configuration or
   shell activation changes replace them. Stop and shutdown close them.
 - **Skills and subagents:** project and user `SKILL.md` files, project-defined
@@ -228,8 +229,11 @@ underlying state is intentionally inspectable:
   and delivery ledgers.
 - `~/.coagent/cache` — model catalogs and marketplace checkouts.
 
-MCP servers are managed with `mcp_add`, `mcp_remove`, `mcp_enable`,
-`mcp_disable`, and `mcp_list`; they do not live in `config.yaml`.
+MCP servers do not live in `config.yaml`. Ask for a change in a message that
+begins with `/config` (for example `/config add the tavily MCP server to this
+project`): the model adds, removes, enables or disables one server per such
+message with `mcp_add`, `mcp_remove`, `mcp_enable` or `mcp_disable`, and you get
+a receipt. Without `/config` it can only list them with `mcp_list`.
 
 OpenRouter routing preferences are configured per model. Omitted fields are not
 sent, so OpenRouter's account and request defaults remain authoritative:
@@ -423,7 +427,7 @@ Telegram commands operate on the selected session unless they name an ID:
 | `/model [N [effort]]` | List configured models or select one by its number |
 | `/status`, `/budget <request>`, `/schedules` | Inspect status, authorize a budget change, or list schedules |
 | `/clear`, `/compact [focus]` | Replace a root or compact its context |
-| `/config <request>` | Authorize configuration work in the selected session |
+| `/config <request>` | Authorize one configuration or MCP server change in the selected session |
 | `/skill <name> [args]` | Activate a skill in the selected session |
 | `/help`, `/start` | Show command help |
 

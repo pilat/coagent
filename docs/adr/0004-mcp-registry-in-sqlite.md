@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-07
+- **Amended by:** [ADR-0114](0114-mcp-registry-changes-take-the-config-grant.md) — registry mutations need the human's `/config` turn
 
 ## Context
 

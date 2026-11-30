@@ -49,7 +49,7 @@ func TestScenario_CompletedSubagentStopsItsMCPProcesses(t *testing.T) {
 		spawn := strings.Count(events, "spawn\n")
 		return spawn, spawn - strings.Count(events, "exit\n")
 	}
-	root := h.ask("register the fake mcp server", "registered")
+	root := h.ask("/config register the fake mcp server", "registered")
 	h.reply(root, "SPAWN_CHILD now", "parent received child")
 	link := h.waitLink(root, taskCallID)
 	h.waitDelivered(link.ChildID)
@@ -88,7 +88,7 @@ func TestScenario_NextMCPStackReusesProcessAndRefreshesTools(t *testing.T) {
 		{"", []scriptCall{{"add-1", tool.IDMCPAdd, fake.addParams("fake", "project")}}, "registered"},
 	}.respond
 	h := newHarness(t, harnessOptions{respond: respond})
-	sessionID := h.ask("register the fake mcp server", "registered")
+	sessionID := h.ask("/config register the fake mcp server", "registered")
 	h.reply(sessionID, "USE_FIRST now", "used first")
 	firstSpawns := fake.count(t, "spawn")
 	assert.GreaterOrEqual(t, firstSpawns, 1)
@@ -129,7 +129,7 @@ func TestScenario_MCPDisableDoesNotBreakAnInFlightStack(t *testing.T) {
 		{"", []scriptCall{{"add-1", tool.IDMCPAdd, fake.addParams("fake", "project")}}, "registered"},
 	}.respond
 	h := newHarness(t, harnessOptions{respond: respond})
-	holder := h.ask("register the fake mcp server", "registered")
+	holder := h.ask("/config register the fake mcp server", "registered")
 
 	// The holder's next run parks inside tools/call.
 	h.say(holder, "HOLD_IT while I reconfigure")
@@ -137,7 +137,7 @@ func TestScenario_MCPDisableDoesNotBreakAnInFlightStack(t *testing.T) {
 	require.GreaterOrEqual(t, fake.count(t, "spawn"), 1)
 
 	// A second session disables the server while the holder is mid-call.
-	disabler := h.ask("DISABLE_IT now", "disabled")
+	disabler := h.ask("/config DISABLE_IT now", "disabled")
 	assert.True(t, h.mgr.HasActiveLoop(holder), "the registry change must not tear down the active call")
 	fake.unblock(t)
 	h.waitUntil("the held run completes", func() bool {
@@ -149,7 +149,7 @@ func TestScenario_MCPDisableDoesNotBreakAnInFlightStack(t *testing.T) {
 		"the in-flight call answers normally despite the registry change")
 	require.NoError(t, llmtest.ValidateToolPairing(h.messages(disabler)))
 	spawnsBeforeResume := fake.count(t, "spawn")
-	h.reply(holder, "ENABLE_IT again", "enabled")
+	h.reply(holder, "/config ENABLE_IT again", "enabled")
 	h.reply(holder, "USE_AGAIN please", "used again")
 	msgs := h.messages(holder)
 	require.NoError(t, llmtest.ValidateToolPairing(msgs))
@@ -166,11 +166,11 @@ func TestScenario_MCPDisableRemovesTheToolFromTheNextRun(t *testing.T) {
 		{"", []scriptCall{{"add-1", tool.IDMCPAdd, fake.addParams("fake", "project")}}, "registered"},
 	}.respond
 	h := newHarness(t, harnessOptions{respond: respond})
-	sessionID := h.send("register the fake mcp server", nil)
+	sessionID := h.send("/config register the fake mcp server", nil)
 	h.waitUntil("registration lands", func() bool {
 		return lastAssistantTextDTO(h.messages(sessionID)) == "registered"
 	})
-	require.NoError(t, h.mgr.sendToSession(h.ctx, sessionID, "DISABLE_IT now"))
+	require.NoError(t, h.mgr.sendToSession(h.ctx, sessionID, "/config DISABLE_IT now"))
 	h.waitAnswer(sessionID, "disabled")
 
 	// The disabling run still had the server, so it spawned one; the next one must not.
@@ -228,11 +228,19 @@ func TestScenario_MCPAddReachesTheNextRunOnly(t *testing.T) {
 		},
 	}.respond
 	h := newHarness(t, harnessOptions{respond: respond})
-	sessionID := h.ask("register the fake mcp server", "registered")
+	sessionID := h.ask("/config register the fake mcp server", "registered")
 	msgs := h.messages(sessionID)
 	require.NoError(t, llmtest.ValidateToolPairing(msgs))
 	toolOutput := lastToolResultContent(msgs, tool.IDMCPAdd)
 	assert.Contains(t, toolOutput, "next run")
+	var receipts int
+	for _, row := range h.outbox(sessionID) {
+		if strings.HasPrefix(row.Content, `Added MCP server "fake"`) {
+			receipts++
+		}
+		assert.NotContains(t, row.Content, "was not changed", "the receipt spends the /config grant")
+	}
+	assert.Equal(t, 1, receipts, "the user sees the registry change")
 	assert.Contains(t, toolResultForCallID(msgs, "ping-same-run").Content, "unknown tool",
 		"the run that registered the server must not gain its tools")
 	assert.Equal(t, 0, fake.count(t, "call"), "a mid-run registration executes nothing")
@@ -251,16 +259,16 @@ func TestScenario_ProjectMCPServerOverridesTheGlobalOfTheSameName(t *testing.T) 
 	respond := scriptTurns{
 		{"USE_IT", []scriptCall{{"ping-override", "mcp__fake__ping", `{}`}}, "used it"},
 		{
-			"",
-			[]scriptCall{
-				{"add-global", tool.IDMCPAdd, global.addParams("fake", "global")},
-				{"add-project", tool.IDMCPAdd, project.addParams("fake", "project")},
-			},
-			"registered both",
+			"ADD_GLOBAL",
+			[]scriptCall{{"add-global", tool.IDMCPAdd, global.addParams("fake", "global")}},
+			"registered global",
 		},
+		{"", []scriptCall{{"add-project", tool.IDMCPAdd, project.addParams("fake", "project")}}, "registered project"},
 	}.respond
 	h := newHarness(t, harnessOptions{respond: respond})
-	sessionID := h.ask("register both scopes", "registered both")
+	// Project first: the run between the two /config changes must not spawn the global.
+	sessionID := h.ask("/config register the project server", "registered project")
+	h.reply(sessionID, "/config ADD_GLOBAL now", "registered global")
 	h.reply(sessionID, "USE_IT now", "used it")
 	msgs := h.messages(sessionID)
 	require.NoError(t, llmtest.ValidateToolPairing(msgs))
@@ -275,12 +283,12 @@ func TestScenario_MCPDisablePersistsAcrossDaemonRestart(t *testing.T) {
 	workDir := t.TempDir()
 	respond := disableScenarioResponder(fake)
 	first := newScheduleRestartHarness(t, dbPath, workDir, respond)
-	sessionID := first.send("register the fake server", nil)
+	sessionID := first.send("/config register the fake server", nil)
 	// Wait for teardown: candidate and confirmation texts match, so visible text alone can race the check.
 	first.waitAnswer(sessionID, "registered")
 	first.reply(sessionID, "USE_IT now", "used before restart")
 	assert.GreaterOrEqual(t, fake.count(t, "spawn"), 1)
-	first.reply(sessionID, "DISABLE_IT now", "disabled")
+	first.reply(sessionID, "/config DISABLE_IT now", "disabled")
 	defs, err := first.mgr.mcpStore.ListForProject(first.ctx, first.projectID)
 	require.NoError(t, err)
 	assert.Empty(t, defs, "the disabled row is absent from the session's enabled projection")
@@ -302,10 +310,10 @@ func TestScenario_MCPRemoveClosesStackProcessBeforeTheNextRun(t *testing.T) {
 	workDir := t.TempDir()
 	respond := removeScenarioResponder(t, fake)
 	h := newScheduleRestartHarness(t, dbPath, workDir, respond)
-	sessionID := h.ask("register the fake server", "registered")
+	sessionID := h.ask("/config register the fake server", "registered")
 	h.reply(sessionID, "USE_IT now", "used before remove")
 	assert.GreaterOrEqual(t, fake.count(t, "spawn"), 1)
-	h.reply(sessionID, "REMOVE_IT now", "removed")
+	h.reply(sessionID, "/config REMOVE_IT now", "removed")
 	h.waitUntil("MCP process exit", func() bool { return fake.count(t, "exit") >= 1 })
 	spawnsAfterRemove := fake.count(t, "spawn")
 	h.reply(sessionID, "USE_AFTER_REMOVE now", "used after remove")

@@ -303,7 +303,7 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 
 	authoredCtx := func(grant budget.Grant) context.Context {
 		return tool.WithActivationGrant(tool.WithCallID(ctx, grant.ToolCallID), tool.ActivationGrant{
-			SessionID: grant.RootID, ToolID: budget.ToolID, Command: "/budget",
+			SessionID: grant.RootID, ToolIDs: []string{budget.ToolID}, Command: "/budget",
 		})
 	}
 
@@ -341,12 +341,12 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 		}
 
 		base := f2.grant()
-		refused(t, tool.ActivationGrant{SessionID: f2.rootID, ToolID: "other_tool", Command: "/budget"})
-		refused(t, tool.ActivationGrant{SessionID: f2.rootID, ToolID: budget.ToolID, Command: "/budgetx"})
+		refused(t, tool.ActivationGrant{SessionID: f2.rootID, ToolIDs: []string{"other_tool"}, Command: "/budget"})
+		refused(t, tool.ActivationGrant{SessionID: f2.rootID, ToolIDs: []string{budget.ToolID}, Command: "/budgetx"})
 
 		wrongSessionCtx := tool.WithActivationGrant(tool.WithCallID(ctx, base.ToolCallID),
 			tool.ActivationGrant{
-				SessionID: f2.rootID + 1, ToolID: budget.ToolID, Command: "/budget",
+				SessionID: f2.rootID + 1, ToolIDs: []string{budget.ToolID}, Command: "/budget",
 			})
 		_, err := f2Tool.Execute(wrongSessionCtx, mustJSON(t, map[string]any{
 			"action": "set", "cost_usd": 1.0,

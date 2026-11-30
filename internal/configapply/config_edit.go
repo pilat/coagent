@@ -11,7 +11,7 @@ import (
 )
 
 // ConfigEditCommand is the exact user token whose turn grants edit authority.
-const ConfigEditCommand = "/config"
+const ConfigEditCommand = tool.ConfigCommand
 
 const noConfigActivationMessage = "This change requires a current user message beginning with /config."
 
@@ -101,12 +101,7 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, fmt.Errorf("parse parameters: %w", err)
 	}
 
-	if err := requireActivation(ctx); err != nil {
-		return nil, err
-	}
-
-	grant, _ := tool.ActivationGrantFromContext(ctx)
-	if grant.SessionID != t.sessionID {
+	if !tool.ActivationGranted(ctx, t.sessionID, tool.IDConfigEdit, ConfigEditCommand) {
 		//nolint:staticcheck // Exact activation refusal is the model-facing authority contract.
 		return nil, errors.New(noConfigActivationMessage)
 	}
@@ -125,16 +120,4 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 	}
 
 	return t.service.apply(ctx, t.sessionID, staged)
-}
-
-func requireActivation(ctx context.Context) error {
-	grant, ok := tool.ActivationGrantFromContext(ctx)
-
-	if !ok || grant.ToolID != tool.IDConfigEdit || grant.Command != ConfigEditCommand ||
-		grant.SessionID <= 0 {
-		//nolint:staticcheck // Exact activation refusal is the model-facing authority contract.
-		return errors.New(noConfigActivationMessage)
-	}
-
-	return nil
 }

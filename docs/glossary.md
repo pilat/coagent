@@ -358,7 +358,7 @@ link, stop/kill and daemon shutdown close it. Distinct from the **MCP registry**
 _Avoid_: MCP pool, MCP catalog (neither has a separate lifetime).
 
 **MCP registry**:
-The DB-backed set of MCP server *definitions* (`mcp_servers` table, `internal/mcpstore`), managed conversationally with `mcp_add` / `mcp_remove` / `mcp_enable` / `mcp_disable` / `mcp_list`. Rows carry an `enabled` flag; env values hold `${VAR}` references literally and are resolved at acquire time. Changes reach a session at its next run, never mid-run.
+The DB-backed set of MCP server *definitions* (`mcp_servers` table, `internal/mcpstore`). `mcp_add` / `mcp_remove` / `mcp_enable` / `mcp_disable` change it only under the human's `/config` **tool activation grant**, the same one `config_edit` takes, and post a receipt; `mcp_list` reads it in any turn ([ADR-0114](adr/0114-mcp-registry-changes-take-the-config-grant.md)). Rows carry an `enabled` flag; env values hold `${VAR}` references literally and are resolved at acquire time. Changes reach a session at its next run, never mid-run.
 _Avoid_: "MCP config" (there is no longer a `mcp:` YAML section).
 
 **reasoning effort**:
@@ -533,8 +533,9 @@ _Avoid_: real user message (authority follows the source field).
 **tool activation grant**:
 One-turn authority held by the running session, created only by a **human input** that reaches a
 root and whose leading command matches a tool's declared activation
-command. It is bound to that input, session, tool and command; spent once the first
-matching mutation executes; gone when the run ends or the daemon restarts.
+command. It is bound to that input, session and command and names every tool declaring
+the command (`/config`: `config_edit` and the MCP registry mutations); spent once the first
+of them executes a mutation; gone when the run ends or the daemon restarts.
 Prompt text is never authority.
 _Avoid_: command text authorization, hidden tool.
 
