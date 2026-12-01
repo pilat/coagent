@@ -26,6 +26,10 @@ func (t *bashTool) waitForegroundTerminal(
 	var lastErr error
 
 	for {
+		if ctx.Err() != nil {
+			return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentSessionStopped, ctx.Err())
+		}
+
 		current, err := t.process.Store().GetProcess(lifecycleCtx, record.ID)
 		if err != nil {
 			lastErr = err
@@ -34,6 +38,8 @@ func (t *bashTool) waitForegroundTerminal(
 		}
 
 		select {
+		case <-ctx.Done():
+			return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentSessionStopped, ctx.Err())
 		case <-ticker.C:
 		case <-timer.C:
 			cause := errors.New("foreground process did not terminalize after its deadline")
@@ -41,7 +47,7 @@ func (t *bashTool) waitForegroundTerminal(
 				cause = fmt.Errorf("load foreground process: %w", lastErr)
 			}
 
-			return nil, t.abortCandidate(lifecycleCtx, record, cause)
+			return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentDaemonShutdown, cause)
 		}
 	}
 }
@@ -53,30 +59,32 @@ func (t *bashTool) waitForeground(
 	record backgroundprocess.Process,
 	until time.Time,
 	command string,
-) (*tool.Result, bool) {
+) (*tool.Result, bool, error) {
 	ledgerCtx := context.WithoutCancel(ctx)
 
-	for time.Now().Before(until) {
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		if ctx.Err() != nil {
+			return nil, false, t.abortCandidate(ledgerCtx, record, backgroundprocess.IntentSessionStopped, ctx.Err())
+		}
+
 		current, err := t.process.Store().GetProcess(ledgerCtx, record.ID)
-		if err != nil {
-			time.Sleep(25 * time.Millisecond)
-
-			continue
+		if err == nil && current.State.Terminal() {
+			return t.foregroundResult(ctx, current, command), true, nil
 		}
 
-		if current.State.Terminal() {
-			return t.foregroundResult(ctx, current, command), true
+		if !time.Now().Before(until) {
+			return nil, false, nil
 		}
 
-		time.Sleep(25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return nil, false, t.abortCandidate(ledgerCtx, record, backgroundprocess.IntentSessionStopped, ctx.Err())
+		case <-ticker.C:
+		}
 	}
-
-	current, err := t.process.Store().GetProcess(ledgerCtx, record.ID)
-	if err == nil && current.State.Terminal() {
-		return t.foregroundResult(ctx, current, command), true
-	}
-
-	return nil, false
 }
 
 func (t *bashTool) foregroundResult(

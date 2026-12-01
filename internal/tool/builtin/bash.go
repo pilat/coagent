@@ -244,8 +244,8 @@ func (t *bashTool) finishForegroundGrace(
 	command string,
 	until time.Time,
 ) (*tool.Result, error) {
-	if result, ok := t.waitForeground(ctx, record, until, command); ok {
-		return result, nil
+	if result, ok, err := t.waitForeground(ctx, record, until, command); ok || err != nil {
+		return result, err
 	}
 
 	lifecycleCtx := context.WithoutCancel(ctx)
@@ -255,7 +255,7 @@ func (t *bashTool) finishForegroundGrace(
 		return t.waitForegroundTerminal(ctx, record, command)
 	}
 	if err != nil {
-		return nil, t.abortCandidate(lifecycleCtx, record,
+		return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentDaemonShutdown,
 			fmt.Errorf("promote background process: %w", err))
 	}
 
@@ -266,7 +266,7 @@ func (t *bashTool) finishForegroundGrace(
 	}
 
 	if err != nil {
-		return nil, t.abortCandidate(lifecycleCtx, record,
+		return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentDaemonShutdown,
 			fmt.Errorf("load promoted process: %w", err))
 	}
 
@@ -280,9 +280,10 @@ func (t *bashTool) finishForegroundGrace(
 func (t *bashTool) abortCandidate(
 	ctx context.Context,
 	record backgroundprocess.Process,
+	intent backgroundprocess.HostIntent,
 	cause error,
 ) error {
-	_, cancelErr := t.process.CancelProcess(ctx, record.ID, backgroundprocess.IntentDaemonShutdown)
+	_, cancelErr := t.process.CancelProcess(ctx, record.ID, intent)
 	removeErr := t.process.RemoveOutput(ctx, record.ID)
 
 	return errors.Join(cause, cancelErr, removeErr)

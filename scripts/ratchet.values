@@ -98,8 +98,8 @@ lines internal/sessionstore/sessionstoretest 42
 lines internal/shellenv 975
 lines internal/subagent 1733
 lines internal/todo 226
-lines internal/tool 907
-lines internal/tool/builtin 8131
+lines internal/tool 909
+lines internal/tool/builtin 8140
 lines internal/transcript 30
 lines internal/version 8
 lines internal/worktree 206
