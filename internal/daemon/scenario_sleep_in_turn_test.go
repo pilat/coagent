@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionevent"
@@ -128,4 +130,78 @@ func TestScenario_StopEndsShortSleepAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, schedules)
 	assert.EqualValues(t, 1, modelCalls.Load())
+}
+
+func TestScenario_StopEndsForegroundBashAtOnce(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		name := "new input"
+		if restart {
+			name = "restart then new input"
+		}
+		t.Run(name, func(t *testing.T) {
+			var modelCalls atomic.Int32
+			respond := func(_ string, msgs []llmwire.Message) *llmwire.Response {
+				modelCalls.Add(1)
+				if hasUserContaining(msgs, "continue after stop") {
+					result := toolResultForCallID(msgs, "foreground-bash")
+					if result != nil && result.Content == "Stopped by user." {
+						return textReply("saw interrupted bash")
+					}
+					return textReply("missing stop result")
+				}
+				return callReply("foreground-bash", "bash", `{"command":"sleep 30"}`)
+			}
+			h := newHarness(t, harnessOptions{respond: respond})
+			root := h.send("run bash until stopped", nil)
+			var process backgroundprocess.Process
+			h.waitUntil("foreground bash running", func() bool {
+				running, err := h.mgr.processStore.ListRunningByRoot(h.ctx, root)
+				if err != nil || len(running) != 1 {
+					return false
+				}
+				process = running[0]
+				return process.ToolCallID == "foreground-bash" && process.AdvertisedAt == nil
+			})
+			stopDone := make(chan error, 1)
+			go func() { stopDone <- h.mgr.sendToSession(h.ctx, root, "/stop") }()
+			h.waitUntil("root stopped", func() bool {
+				return h.session(root).Status == sessionstore.SessionStatusStopped
+			})
+			select {
+			case err := <-stopDone:
+				require.NoError(t, err)
+			case <-time.After(time.Second):
+				t.Fatal("stop did not return after settling the session")
+			}
+			msgs := h.messages(root)
+			assert.Equal(t, 1, countToolResultsFor(msgs, "bash"))
+			result := toolResultForCallID(msgs, "foreground-bash")
+			require.NotNil(t, result)
+			assert.Equal(t, "Stopped by user.", result.Content)
+			assert.True(t, result.ToolError)
+			require.NoError(t, llmtest.ValidateToolPairing(msgs))
+			final, err := h.mgr.processStore.GetProcess(h.ctx, process.ID)
+			require.NoError(t, err)
+			assert.Equal(t, backgroundprocess.StateCancelled, final.State)
+			assert.Nil(t, final.AdvertisedAt)
+			_, err = os.Stat(process.OutputPath)
+			assert.True(t, os.IsNotExist(err), "candidate output removed")
+			var completions int
+			require.NoError(t, h.db.QueryRowContext(h.ctx,
+				"SELECT COUNT(*) FROM session_inbox WHERE session_id = ? AND source = ?",
+				root, sessionstore.InputSourceProcess).Scan(&completions))
+			assert.Zero(t, completions)
+			assert.EqualValues(t, 1, modelCalls.Load())
+			if restart {
+				h = h.restart(nil)
+				require.NoError(t, h.mgr.Start(h.ctx))
+				h.resume()
+			}
+			h.reply(root, "continue after stop", "saw interrupted bash")
+			msgs = h.messages(root)
+			assert.Equal(t, 1, countAssistantToolCallsFor(msgs, "bash"))
+			assert.Equal(t, 1, countToolResultsFor(msgs, "bash"))
+			require.NoError(t, llmtest.ValidateToolPairing(msgs))
+		})
+	}
 }

@@ -357,6 +357,52 @@ func TestBashTool_AutomaticPromotion(t *testing.T) {
 	_, _ = bash.process.CancelTree(context.Background(), 1, backgroundprocess.IntentSessionKilled)
 }
 
+func TestBashTool_CancelForeground(t *testing.T) {
+	for _, timeout := range []int{0, 9000} {
+		t.Run(fmt.Sprintf("timeout_%d", timeout), func(t *testing.T) {
+			bash, service := newTestBashTool(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			params, err := json.Marshal(bashParams{Command: "sleep 30", Timeout: timeout})
+			require.NoError(t, err)
+			done := make(chan tool.Report, 1)
+			go func() {
+				done <- tool.Schedule(ctx, []tool.Call{{Tool: bash, Name: "bash", ID: "cancel-foreground", Arguments: params}})
+			}()
+			var process backgroundprocess.Process
+			require.Eventually(t, func() bool {
+				running, loadErr := service.Store().ListRunning(ctx)
+				if loadErr != nil || len(running) != 1 {
+					return false
+				}
+				process = running[0]
+				return true
+			}, time.Second, 10*time.Millisecond)
+			cancel()
+			select {
+			case report := <-done:
+				require.Len(t, report.Results, 1)
+				assert.Equal(t, tool.OutcomeCancelled, report.Results[0].Outcome)
+				assert.Nil(t, report.Results[0].Result)
+				require.ErrorIs(t, report.Results[0].Err, context.Canceled)
+			case <-time.After(time.Second):
+				t.Fatal("foreground bash did not return promptly after cancellation")
+			}
+			final, err := service.Store().GetProcess(context.Background(), process.ID)
+			require.NoError(t, err)
+			assert.Equal(t, backgroundprocess.StateCancelled, final.State)
+			assert.Equal(t, backgroundprocess.IntentSessionStopped, final.HostIntent)
+			assert.Nil(t, final.AdvertisedAt)
+			_, err = os.Stat(process.OutputPath)
+			assert.True(t, os.IsNotExist(err), "candidate output removed")
+			result, err := bash.Execute(tool.WithCallID(context.Background(), "next-candidate"),
+				json.RawMessage(`{"command":"printf next"}`))
+			require.NoError(t, err)
+			assert.Equal(t, "next", result.Output, "foreground candidate slot released")
+		})
+	}
+}
+
 func TestBashTool_ProcessSlotLimitRedirectsToBackgroundWait(t *testing.T) {
 	bash, _ := newTestBashTool(t)
 	params, _ := json.Marshal(bashParams{Command: "sleep 30", Background: true})

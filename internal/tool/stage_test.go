@@ -434,6 +434,29 @@ func TestSchedule_PanicBecomesFailureAndSkipsLaterStages(t *testing.T) {
 	assert.Equal(t, 1, report.Summary.Failed)
 }
 
+func TestSchedule_CancellationErrorRequiresCancelledContext(t *testing.T) {
+	for _, cancelCaller := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancel_caller_%t", cancelCaller), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			report := runStaging(ctx, safeCalls("running"), func(context.Context, int, string) stageOutcome {
+				if cancelCaller {
+					cancel()
+				}
+				return stageOutcome{Outcome: OutcomeFailed, Err: fmt.Errorf("interrupted: %w", context.Canceled)}
+			})
+			require.Len(t, report.Results, 1)
+			want := OutcomeFailed
+			if cancelCaller {
+				want = OutcomeCancelled
+			}
+			assert.Equal(t, want, report.Results[0].Outcome)
+			assert.Nil(t, report.Results[0].Result)
+			require.ErrorIs(t, report.Results[0].Err, context.Canceled)
+		})
+	}
+}
+
 func TestSchedule_TypedFailureCarriesPartialResult(t *testing.T) {
 	exec := func(_ context.Context, _ int, _ string) stageOutcome {
 		return stageOutcome{Outcome: OutcomeFailed, Result: "partial output", Err: errors.New("typed")}

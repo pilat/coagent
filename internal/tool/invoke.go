@@ -104,7 +104,9 @@ func executeCall(ctx context.Context, call Call) CallResult {
 	result, err := call.Tool.Execute(ctx, call.Arguments)
 	if err != nil {
 		out.Err = fmt.Errorf("execute tool %s: %w", call.Name, err)
-		if errors.Is(err, ErrSuspend) {
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			out.Outcome = OutcomeCancelled
+		} else if errors.Is(err, ErrSuspend) {
 			out.Outcome = OutcomeSuspended
 		}
 

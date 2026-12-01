@@ -521,6 +521,10 @@ unadvertised foreground candidate for ten seconds, then promotion atomically
 switches admission class with the durable compare-and-swap when background
 capacity remains. A refused promotion stays foreground; only advertised
 processes appear in progress or produce completion input.
+Any runner cancellation (stop, kill, shutdown) immediately cancels and joins a
+foreground candidate's process group under the `session_stopped` intent and
+removes its output. The tool returns no result; stop settles the
+unresolved call after runner join, while boot recovery covers interrupted calls.
 
 Process admission and root-tree stop share the daemon tree fence. Natural
 session completion leaves processes running, while explicit stop or kill records
@@ -620,7 +624,8 @@ response is one stage executed through a four-slot rolling window; every other
 call is a singleton barrier. Results keep assistant call order regardless of
 completion order. A Go error, recovered panic, typed `Result.IsError` or
 suspension blocks every later stage, which persists explicit skipped results;
-cancellation marks unadmitted calls cancelled — neither fabricates model-visible
+cancellation marks unadmitted calls, and in-flight calls that return the
+cancelled context's error, cancelled — neither fabricates model-visible
 failures. The session commits one turn's complete non-pending result set, with
 its direct outputs, in a single transaction ([ADR-0040](docs/adr/0040-tool-calls-use-declared-ordered-scheduling.md)),
 so a crash cannot separate a persisted failure from its decided skips; a typed

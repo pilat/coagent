@@ -58,7 +58,7 @@ func TestHarnessScenario_ParentStopsRunningBackgroundSubagent(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: respond})
 	collector := h.collect()
 	parentID := h.send("start and stop a background child", nil)
-	collector.waitMessage(parentID, "parent continues after stop", tool.InTurnWaitLimit+5*time.Second)
+	collector.waitMessage(parentID, "parent continues after stop")
 	link := h.linkByCall(parentID, taskCallID)
 	require.NotNil(t, link)
 	stopResult := lastToolResultContent(h.messages(parentID), "stop_subagent")
