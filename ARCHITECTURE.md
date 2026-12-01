@@ -522,9 +522,9 @@ switches admission class with the durable compare-and-swap when background
 capacity remains. A refused promotion stays foreground; only advertised
 processes appear in progress or produce completion input.
 Any runner cancellation (stop, kill, shutdown) immediately cancels and joins a
-foreground candidate's process group under the `session_stopped` intent and
-removes its output. The tool returns no result; stop settles the
-unresolved call after runner join, while boot recovery covers interrupted calls.
+foreground candidate's process group and removes its output. The tool returns
+no result; stop settles the unresolved call after runner join, while boot
+recovery covers interrupted calls.
 
 Process admission and root-tree stop share the daemon tree fence. Natural
 session completion leaves processes running, while explicit stop or kill records
