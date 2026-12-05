@@ -24,7 +24,9 @@ runner state, with no new log, cursor or event stream:
 
 - `ListSessions` returns one row per live root with everything a list shows (project, title, settings, newest
   output preview, runtime state, `turn_over` as `GetTurnOutcome` computes it, the temporary flag), paged by
-  `(last_activity, id)`. `ListOutput` also pages backwards (`newest`, `before_id`). `OutputRow` gains
+  `(last_activity, id)`. A root in a coagent-created worktree is listed, with its worktree's name, under the project
+  registered at its attested `repo_root` (or its own when none is), and counts for that project in `ListProjects`;
+  it still runs in its own project. `ListOutput` also pages backwards (`newest`, `before_id`). `OutputRow` gains
   `created_at` and a `kind` (step, answer, notice) derived from the row's existing source key, the
   classification `read_session` already uses.
 - `ListInputs` pages backwards through a root's human, app, orchestrator and scheduled inputs, slash commands

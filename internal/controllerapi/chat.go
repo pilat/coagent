@@ -51,9 +51,10 @@ type ChatOutput struct {
 
 // ChatSessionInfo describes a live root as a session list shows it.
 type ChatSessionInfo struct {
-	ID             int64          `json:"id"`
-	Name           string         `json:"name"`
-	Scheduled      bool           `json:"scheduled"`
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Scheduled bool   `json:"scheduled"`
+	// ProjectName is where the root is listed: a worktree root's repository project when one is registered.
 	ProjectName    string         `json:"project_name"`
 	Title          string         `json:"title,omitempty"`
 	WorkDir        string         `json:"work_dir"`
@@ -72,6 +73,8 @@ type ChatSessionInfo struct {
 	ContextWindow int `json:"context_window,omitempty"`
 	// Temporary reports that the root's project lives under the temporary root.
 	Temporary bool `json:"temporary,omitempty"`
+	// WorktreeName names the coagent-created worktree the root runs in; empty otherwise.
+	WorktreeName string `json:"worktree_name,omitempty"`
 }
 
 // Subagent states as served to clients: link states, with a killed child session reading as killed.

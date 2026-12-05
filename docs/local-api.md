@@ -282,7 +282,9 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   schedule and orchestrator flags, last activity, a one-line preview of its newest output row, runtime state
   and `turn_over` as `GetTurnOutcome` reports it: one call feeds a session list. An optional `limit` pages
   it; `has_more` means ask again with the last root's `last_activity` and `id` as `before_activity` and
-  `before_id`. `ListSessionDetails` lists every root, killed ones included;
+  `before_id`. A root in a coagent-created worktree carries `worktree_name` and is listed under the project
+  registered at its repository, or its own project when none is; `name` and `work_dir` stay its own.
+  `ListSessionDetails` lists every root, killed ones included;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
   a live root has orchestrator mode; `SetOrchestratorMode` turns it on or off.
@@ -370,7 +372,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   sent, even mid-run. Manager navigation (`/new`, `/switch`, `/model`, `/title`, ...) is not session input and is
   not listed.
   `ListProjects` lists daemon-managed projects, most
-  recently active first; `ListSpawnFavorites` lists configured favorite project paths. `CreateProject` creates
+  recently active first, a live worktree root counting for its repository's project as `ListSessions` lists it;
+  `ListSpawnFavorites` lists configured favorite project paths. `CreateProject` creates
   a folder project under the projects root, or opens an existing one, and returns its `path` and `name`.
   With `temporary` it creates or opens a temporary project instead: a direct child of `.temporary` under the
   projects root, where sessions get the same project confinement as anywhere else. An empty `name` with

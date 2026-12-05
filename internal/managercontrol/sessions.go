@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionevent"
@@ -226,6 +227,20 @@ func (s *service) runtimeState(row sessionstore.ChatSession) (sessionevent.State
 	return state, !row.PendingInput && !row.BackgroundWake
 }
 
+func (s *service) projectNamesByDir(ctx context.Context) (map[string]string, error) {
+	projects, err := s.store.ListProjects(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list projects: %w", err)
+	}
+
+	names := make(map[string]string, len(projects))
+	for _, project := range projects {
+		names[project.WorkDir] = project.Name
+	}
+
+	return names, nil
+}
+
 // contextWindows maps configured model ids to their catalog context windows.
 func (s *service) contextWindows(ctx context.Context) map[string]int {
 	windows := map[string]int{}
@@ -243,4 +258,20 @@ func (s *service) contextWindows(ctx context.Context) map[string]int {
 	}
 
 	return windows
+}
+
+// listedProject lists a coagent-created worktree root under the project registered at its repository, or under
+// its own project when none is, and names the worktree.
+func listedProject(row sessionstore.ChatSession, projectsByDir map[string]string) (string, string) {
+	repo := controllerapi.WorktreeRepoRoot(row.Attributes)
+	if repo == "" {
+		return row.ProjectName, ""
+	}
+
+	project, ok := projectsByDir[repo]
+	if !ok {
+		project = row.ProjectName
+	}
+
+	return project, filepath.Base(row.WorkDir)
 }

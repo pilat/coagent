@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ProjectRow is a project registry row.
@@ -14,6 +15,13 @@ type ProjectRow struct {
 	Name    string
 	WorkDir string
 	Hidden  bool
+}
+
+// LiveRoot is one root the session list shows.
+type LiveRoot struct {
+	ProjectID  int64
+	Attributes map[string]any
+	UpdatedAt  time.Time
 }
 
 func (s *Store) GetOrCreateProject(ctx context.Context, workDir string) (int64, error) {
@@ -94,39 +102,39 @@ func (s *Store) ListProjects(ctx context.Context) ([]ProjectRow, error) {
 	return projects, nil
 }
 
-// ProjectsWithLiveRoot returns which of projectIDs have a live root, as the session list defines it.
-func (s *Store) ProjectsWithLiveRoot(ctx context.Context, projectIDs []int64) (map[int64]bool, error) {
-	live := make(map[int64]bool, len(projectIDs))
-	if len(projectIDs) == 0 {
-		return live, nil
-	}
-
-	ids, err := json.Marshal(projectIDs)
+// LiveRoots lists every live root, as the session list defines it, with what project listings read from it.
+func (s *Store) LiveRoots(ctx context.Context) ([]LiveRoot, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.project_id, COALESCE(s.attributes, '{}'), s.updated_at
+		FROM sessions s WHERE `+liveChatRootSQL)
 	if err != nil {
-		return nil, fmt.Errorf("encode project ids: %w", err)
-	}
-
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT s.project_id FROM sessions s
-		WHERE s.project_id IN (SELECT value FROM json_each(?)) AND `+liveChatRootSQL, string(ids))
-	if err != nil {
-		return nil, fmt.Errorf("list projects with live roots: %w", err)
+		return nil, fmt.Errorf("list live roots: %w", err)
 	}
 	defer rows.Close()
 
+	var roots []LiveRoot
+
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan project with live root: %w", err)
+		var (
+			root  LiveRoot
+			attrs string
+		)
+
+		if err := rows.Scan(&root.ProjectID, &attrs, &root.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan live root: %w", err)
 		}
 
-		live[id] = true
+		if err := json.Unmarshal([]byte(attrs), &root.Attributes); err != nil {
+			return nil, fmt.Errorf("decode live root attributes: %w", err)
+		}
+
+		roots = append(roots, root)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate projects with live roots: %w", err)
+		return nil, fmt.Errorf("iterate live roots: %w", err)
 	}
 
-	return live, nil
+	return roots, nil
 }
 
 func (s *Store) getOrCreateProject(ctx context.Context, absPath, name string) (int64, error) {

@@ -151,12 +151,9 @@ func (s *Service) sessionEnvironment(
 	}
 
 	env := controllerapi.SessionEnvironmentInfo{
-		WorkDir: workDir, Model: rec.Model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
+		WorkDir: workDir, WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),
+		Model: rec.Model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
 		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes),
-	}
-
-	if rec.Attributes[controllerapi.SessionAttributeWorktreeOrigin] == controllerapi.WorktreeOriginController {
-		env.WorktreeRepoRoot, _ = rec.Attributes["repo_root"].(string)
 	}
 
 	if cfg := s.build.Config; cfg != nil && cfg.UnifiedConfig != nil {

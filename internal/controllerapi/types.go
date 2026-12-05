@@ -204,3 +204,15 @@ func SpawnedByApp(attrs map[string]any) string {
 
 	return id
 }
+
+// WorktreeRepoRoot is the repository a coagent-created worktree root was forked from, read only under the
+// daemon's origin attestation; empty for any other root.
+func WorktreeRepoRoot(attrs map[string]any) string {
+	if attrs[SessionAttributeWorktreeOrigin] != WorktreeOriginController {
+		return ""
+	}
+
+	repo, _ := attrs["repo_root"].(string)
+
+	return repo
+}

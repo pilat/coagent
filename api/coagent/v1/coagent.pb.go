@@ -1966,10 +1966,12 @@ func (x *ListSessionsResponse) GetHasMore() bool {
 type SessionSummary struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// "<project> · <title>", or the project name while the root is untitled.
+	// "<project> · <title>" with the project the root runs in, or that project's name while the root is untitled.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// The root has a schedule.
-	Scheduled   bool   `protobuf:"varint,3,opt,name=scheduled,proto3" json:"scheduled,omitempty"`
+	Scheduled bool `protobuf:"varint,3,opt,name=scheduled,proto3" json:"scheduled,omitempty"`
+	// The project the root is listed under: for a root in a coagent-created worktree, the project registered at the
+	// repository the worktree was forked from, or the worktree's own project when none is registered there.
 	ProjectName string `protobuf:"bytes,4,opt,name=project_name,json=projectName,proto3" json:"project_name,omitempty"`
 	// Empty while the root is untitled.
 	Title string `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
@@ -1993,7 +1995,9 @@ type SessionSummary struct {
 	// Tokens of the current model's context window; 0 when the catalog does not know it.
 	ContextWindow int64 `protobuf:"varint,16,opt,name=context_window,json=contextWindow,proto3" json:"context_window,omitempty"`
 	// The root runs in a temporary project.
-	Temporary     bool `protobuf:"varint,17,opt,name=temporary,proto3" json:"temporary,omitempty"`
+	Temporary bool `protobuf:"varint,17,opt,name=temporary,proto3" json:"temporary,omitempty"`
+	// The name of the coagent-created worktree the root runs in, its directory's base name; empty otherwise.
+	WorktreeName  string `protobuf:"bytes,18,opt,name=worktree_name,json=worktreeName,proto3" json:"worktree_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2145,6 +2149,13 @@ func (x *SessionSummary) GetTemporary() bool {
 		return x.Temporary
 	}
 	return false
+}
+
+func (x *SessionSummary) GetWorktreeName() string {
+	if x != nil {
+		return x.WorktreeName
+	}
+	return ""
 }
 
 type OutputPreview struct {
@@ -5159,9 +5170,10 @@ func (x *ListProjectsResponse) GetProjects() []*Project {
 type Project struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// Absent while the project has no sessions.
+	// Absent while the project has no sessions. A live root listed under it from a worktree counts.
 	LastActivity *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_activity,json=lastActivity,proto3" json:"last_activity,omitempty"`
-	// The project lives under the temporary directory; listed only while it has a live root.
+	// The project lives under the temporary directory; listed only while it has a live root, worktree roots
+	// listed under it included.
 	Temporary     bool `protobuf:"varint,3,opt,name=temporary,proto3" json:"temporary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6497,7 +6509,7 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\tbefore_id\x18\x03 \x01(\x03R\bbeforeId\"i\n" +
 	"\x14ListSessionsResponse\x126\n" +
 	"\bsessions\x18\x01 \x03(\v2\x1a.coagent.v1.SessionSummaryR\bsessions\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xca\x04\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xef\x04\n" +
 	"\x0eSessionSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -6516,7 +6528,8 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\tturn_over\x18\x0e \x01(\bR\bturnOver\x12%\n" +
 	"\x0econtext_tokens\x18\x0f \x01(\x03R\rcontextTokens\x12%\n" +
 	"\x0econtext_window\x18\x10 \x01(\x03R\rcontextWindow\x12\x1c\n" +
-	"\ttemporary\x18\x11 \x01(\bR\ttemporary\"\xcc\x01\n" +
+	"\ttemporary\x18\x11 \x01(\bR\ttemporary\x12#\n" +
+	"\rworktree_name\x18\x12 \x01(\tR\fworktreeName\"\xcc\x01\n" +
 	"\rOutputPreview\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12*\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x16.coagent.v1.OutputTypeR\x04type\x12*\n" +
