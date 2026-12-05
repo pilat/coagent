@@ -291,6 +291,9 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   Each `ListSessions` row also carries `context_tokens`, the root's last provider-measured request on its current
   model, and `context_window`, that model's window, both in tokens and 0 when unknown; `ListModels` carries
   `context_window` too. Lifetime cost is not on the row: it is a per-tree sum.
+  `last_ask_sender` says whom the root's answer belongs to: the sender of its newest pending or model-accepted
+  human, app, orchestrator or scheduled input, with `last_ask_sender_session_id` naming the orchestrator root.
+  Completion facts, outcome signals, call results, handled commands and dropped input never count.
 - `SessionService.GetSessionStatus` returns what `/status` renders for a root, as data, authorized as `ListOutput`.
   `context` holds `used_tokens` and `window_tokens`, the `output_reserve_tokens` kept for the response and the
   `compaction_at_tokens` where compaction fires. While a runner is live, `used_tokens` is the compaction projection
@@ -350,6 +353,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   above `after_id`, oldest first. With `newest` it returns the newest `limit` rows instead, and with
   `before_id` the newest `limit` rows below that id, so a client opens a root at its end and pages back
   toward the beginning; rows stay oldest first. `has_more` reports rows beyond the page in its direction.
+  An orchestrator's `🔔` outcome signal row carries `signal_session_id`, the root it reports on (for `/clear`, the
+  replacement), read from the inbox row its source key names; every other row carries 0.
   Tail from the id of the newest row received. `ReadEntry` returns the newest renderable rows and newest output id from one
   read, oldest first, leaving out `session_opened` and `session_replaced` rows. Both require `limit` in 1–100.
   `StreamSessionEvents` streams root ids with activity or heartbeat, never content. Its first event is `ACTIVITY`

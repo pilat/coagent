@@ -1,11 +1,58 @@
 package sessionstore
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// An outcome signal row names its target from the inbox row its key points at, in every read of the log; a row
+// keyed by the same input for another purpose, and every other row, names none.
+func TestChatOutputs_SignalRowsNameTheirTarget(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _, project := newTestStore(t)
+	watcher := chatTestRoot(t, store, project)
+	target := chatTestRoot(t, store, project)
+	input, err := enqueueFact(ctx, store, watcher.ID, InputSourceSubagent, "host line",
+		map[string]any{InputAttributeSignalTargetID: target.ID, InputAttributeSignalNotice: "🔔 notice"})
+	require.NoError(t, err)
+	row := func(content, suffix string) Output {
+		return Output{
+			Type: OutputMessage, Content: content, PersistOnly: true, MessageRef: -1,
+			Key: fmt.Sprintf("input:%d:%s", input.ID, suffix),
+		}
+	}
+	_, err = store.Commit(ctx, Commit{
+		SessionID: watcher.ID,
+		Accept: []Accept{{
+			InputID: input.ID, State: InputStateAccepted, Content: "host line", LinkRef: -1, ModelBound: true,
+		}},
+		Outputs: []Output{row("🔔 notice", "signal"), row("↪ sent", "sent")},
+	})
+	require.NoError(t, err)
+	chatTestOutput(t, store, watcher.ID, "answer")
+
+	targets := func(rows []ChatOutput) map[string]int64 {
+		got := make(map[string]int64)
+		for _, row := range rows {
+			got[row.Content] = row.SignalTargetID
+		}
+		return got
+	}
+	want := map[string]int64{"🔔 notice": target.ID, "↪ sent": 0, "answer": 0}
+	after, err := store.ChatOutputs(ctx, watcher.ID, 0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, want, targets(after), "ChatOutputs")
+	before, _, err := store.ChatOutputsBefore(ctx, watcher.ID, 0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, want, targets(before), "ChatOutputsBefore")
+	entry, _, err := store.ChatEntry(ctx, watcher.ID, 10)
+	require.NoError(t, err)
+	assert.Equal(t, want, targets(entry), "ChatEntry")
+}
 
 func TestChatOutputs_DisplayNameSurvivesKill(t *testing.T) {
 	t.Parallel()

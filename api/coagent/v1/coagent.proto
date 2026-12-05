@@ -145,6 +145,9 @@ message OutputRow {
   google.protobuf.Timestamp created_at = 6;
   // Unspecified from a daemon that predates the field.
   OutputKind kind = 7;
+  // On an outcome signal row in an orchestrator's log: the watched root it reports on, for /clear the replacement.
+  // 0 on every other row.
+  int64 signal_session_id = 8;
 }
 
 // What a message row is, from the daemon's own record of how it wrote it.
@@ -302,6 +305,11 @@ message SessionSummary {
   bool temporary = 17;
   // The name of the coagent-created worktree the root runs in, its directory's base name; empty otherwise.
   string worktree_name = 18;
+  // Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, orchestrator or
+  // scheduled input; unspecified while it has none. Completion facts, outcome signals and call results never count.
+  InputSender last_ask_sender = 19;
+  // SESSION: the orchestrator root that sent that input.
+  int64 last_ask_sender_session_id = 20;
 }
 
 message OutputPreview {

@@ -20,6 +20,9 @@ const (
 // newestConversationalInput walks a partial inbox index backwards; handled or rejected input is not activity.
 const newestConversationalInput = `source IN ('user', 'agent') ORDER BY id DESC LIMIT 1`
 
+// newestAsk picks the input an answer replies to: completion facts, signals and call results never ask.
+const newestAsk = `source IN ('user', 'agent', 'schedule') ORDER BY id DESC LIMIT 1`
+
 // ChatSessions lists live roots by their last output or conversational input, with what a session list shows.
 func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH scheduled AS MATERIALIZED (
@@ -42,10 +45,17 @@ func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
 			AND blocking = FALSE AND state IN ('spawned', 'running', 'completed', 'error'))
 		OR (`+armedWaitOfSessionSQL+`),
 		EXISTS (SELECT 1 FROM session_budgets WHERE root_session_id = s.id AND state = 'fired'),
-		CASE WHEN s.context_baseline_model = s.model THEN s.context_baseline_prompt_tokens ELSE 0 END
+		CASE WHEN s.context_baseline_model = s.model THEN s.context_baseline_prompt_tokens ELSE 0 END,
+		COALESCE(ask.source, ''),
+		COALESCE(json_extract(ask.attributes, '$.`+InputAttributeSenderSessionID+`'), 0),
+		COALESCE(json_extract(ask.attributes, '$.`+InputAttributeSenderApp+`'), '')
 	FROM sessions s
 	JOIN projects p ON p.id = s.project_id
 	LEFT JOIN session_outbox output ON output.id = (SELECT MAX(id) FROM session_outbox WHERE session_id = s.id)
+	LEFT JOIN session_inbox ask ON ask.id = MAX(
+		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'accepted'
+			AND accepted_message_id IS NOT NULL AND `+newestAsk+`), 0),
+		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'pending' AND `+newestAsk+`), 0))
 	WHERE `+liveChatRootSQL, chatPreviewReadRunes)
 	if err != nil {
 		return nil, fmt.Errorf("load chat session summaries: %w", err)
@@ -96,15 +106,21 @@ func scanChatSession(rows *sql.Rows) (ChatSession, error) {
 
 	var accepted, pending, errorWake any
 
+	var ask SessionInput
+
 	if err := rows.Scan(
 		&session.ID, &session.ProjectName, &session.WorkDir, &session.Title, &attrs,
 		&session.Model, &session.ReasoningLevel, &session.Status, &created, &updated,
 		&session.Scheduled,
 		&outputID, &outputType, &outputKey, &outputContent, &outputAt,
 		&accepted, &pending, &session.PendingInput, &errorWake, &session.BackgroundWake, &session.BudgetFired,
-		&session.ContextTokens,
+		&session.ContextTokens, &ask.Source, &ask.SenderSessionID, &ask.SenderApp,
 	); err != nil {
 		return ChatSession{}, fmt.Errorf("scan chat session summary: %w", err)
+	}
+
+	if ask.Source != "" {
+		session.LastAsk = &ask
 	}
 
 	session.Name = ChatDisplayName(session.ProjectName, session.Title)

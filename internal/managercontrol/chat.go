@@ -140,6 +140,11 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 			info.Latest = &latest
 		}
 
+		if row.LastAsk != nil {
+			ask := sessionInputInfo(*row.LastAsk)
+			info.LastAskSender, info.LastAskSenderSessionID = ask.Sender, ask.SenderSessionID
+		}
+
 		sessions = append(sessions, info)
 	}
 
@@ -416,7 +421,7 @@ func (c *controller) chatSession(ctx context.Context, sessionID int64) (*session
 func chatOutput(record *sessionstore.SessionRecord, row sessionstore.ChatOutput) controllerapi.ChatOutput {
 	return controllerapi.ChatOutput{
 		ID: row.ID, SessionID: record.ID, Name: row.Name, Type: string(row.Type), Content: row.Content,
-		CreatedAt: row.CreatedAt, Kind: row.Kind,
+		CreatedAt: row.CreatedAt, Kind: row.Kind, SignalSessionID: row.SignalTargetID,
 	}
 }
 

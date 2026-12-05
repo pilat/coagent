@@ -47,6 +47,8 @@ type ChatOutput struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Kind is "step", "answer" or another output-log row kind; empty when unknown.
 	Kind string `json:"kind,omitempty"`
+	// SignalSessionID is the watched root an outcome signal row reports on; 0 for other rows.
+	SignalSessionID int64 `json:"signal_session_id,omitempty"`
 }
 
 // ChatSessionInfo describes a live root as a session list shows it.
@@ -75,6 +77,10 @@ type ChatSessionInfo struct {
 	Temporary bool `json:"temporary,omitempty"`
 	// WorktreeName names the coagent-created worktree the root runs in; empty otherwise.
 	WorktreeName string `json:"worktree_name,omitempty"`
+	// LastAskSender is the InputSender* of the newest pending or model-accepted sent input; empty when none.
+	LastAskSender string `json:"last_ask_sender,omitempty"`
+	// LastAskSenderSessionID is that input's orchestrator root when LastAskSender is InputSenderSession.
+	LastAskSenderSessionID int64 `json:"last_ask_sender_session_id,omitempty"`
 }
 
 // Subagent states as served to clients: link states, with a killed child session reading as killed.

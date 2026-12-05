@@ -580,6 +580,12 @@ session; “steering” and “waking” are no longer separate data transports.
 `ListInputs` serves a root's sent inputs by inbox id, an id space separate from output-log ids.
 _Avoid_: steering message, wake message, in-memory inbox.
 
+**last ask**:
+A root's newest pending or model-accepted human, app, orchestrator or scheduled input: whom its answer belongs to.
+`ListSessions` serves its sender. Completion facts, outcome signals, call results, handled commands and dropped
+input never ask.
+_Avoid_: last input (completion facts are input too), requester.
+
 **waiting projection**:
 A structured `NotifyWaiting` session event projected from authoritative ledgers: pending sleep rows that own an exact `metadata.tool_call_id`, plus foreground subagent links. One-shot schedules without `tool_call_id` are future inputs, not waits. Managers render that projection; they never infer “sleeping” from a generic suspension or transcript text. Multiple foreground children currently form an all-wait set.
 _Avoid_: synthetic sleep notice, polling message.

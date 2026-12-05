@@ -80,6 +80,70 @@ func TestChatSessions_LiveOwnedRootsInActivityOrder(t *testing.T) {
 	assert.Equal(t, stopped.ID, sessions[0].ID)
 }
 
+// The asker is the sender of the newest pending or model-accepted sent input. Completion facts, outcome signals,
+// call results, handled commands and cancelled input never take its place.
+func TestChatSessions_LastAskIsTheNewestSentInput(t *testing.T) {
+	orchestrator := map[string]any{InputAttributeSenderSessionID: 42, InputAttributeSenderName: "test · lead"}
+	app := map[string]any{InputAttributeSenderApp: "bot"}
+	signal := map[string]any{InputAttributeSignalTargetID: 7, InputAttributeSignalNotice: "🔔 #7 test answered"}
+	call := map[string]any{"call_id": "c", "tool_id": "task"}
+	type step struct {
+		source InputSource
+		attrs  map[string]any
+		state  InputState
+	}
+	for _, tt := range []struct {
+		name  string
+		steps []step
+		want  *SessionInput
+	}{
+		{name: "no input"},
+		{name: "human", steps: []step{{InputSourceUser, nil, InputStateAccepted}}, want: &SessionInput{Source: "user"}},
+		{name: "orchestrator, then host facts", steps: []step{
+			{InputSourceAgent, orchestrator, InputStateAccepted},
+			{InputSourceProcess, nil, InputStateAccepted},
+			{InputSourceSubagent, signal, InputStateAccepted},
+			{InputSourceCallResult, call, InputStatePending},
+		}, want: &SessionInput{Source: "agent", SenderSessionID: 42}},
+		{name: "queued app message after a human one", steps: []step{
+			{InputSourceUser, nil, InputStateAccepted},
+			{InputSourceAgent, app, InputStatePending},
+		}, want: &SessionInput{Source: "agent", SenderApp: "bot"}},
+		{
+			name: "scheduled turn", steps: []step{{InputSourceSchedule, nil, InputStateAccepted}},
+			want: &SessionInput{Source: "schedule"},
+		},
+		{name: "handled command and cancelled message after an orchestrator", steps: []step{
+			{InputSourceAgent, orchestrator, InputStateAccepted},
+			{InputSourceUser, nil, InputStateHandled},
+			{InputSourceUser, nil, InputStateCancelled},
+		}, want: &SessionInput{Source: "agent", SenderSessionID: 42}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			store, _, project := newTestStore(t)
+			root := chatTestRoot(t, store, project)
+			for _, step := range tt.steps {
+				input, err := enqueueFact(ctx, store, root.ID, step.source, "input", step.attrs)
+				require.NoError(t, err)
+				if step.state == InputStatePending {
+					continue
+				}
+				_, err = store.Commit(ctx, Commit{SessionID: root.ID, Accept: []Accept{{
+					InputID: input.ID, State: step.state, Content: "input", Reason: "resolved", LinkRef: -1,
+					ModelBound: step.state == InputStateAccepted,
+				}}})
+				require.NoError(t, err)
+			}
+			sessions, err := store.ChatSessions(ctx)
+			require.NoError(t, err)
+			require.Len(t, sessions, 1)
+			assert.Equal(t, tt.want, sessions[0].LastAsk)
+		})
+	}
+}
+
 func TestChatSessions_SessionTitle(t *testing.T) {
 	t.Parallel()
 	store, _, project := newTestStore(t)
