@@ -34,7 +34,7 @@ func (s *Service) liveContextProjection(ctx context.Context, rootID int64) (prog
 
 	return progress.Context{
 		Used: projection.Used, Max: projection.Max,
-		Approximate: projection.Approximate, Available: projection.Available,
+		Approximate: projection.Approximate, Available: projection.Available, Parts: projection.Parts,
 	}, true
 }
 

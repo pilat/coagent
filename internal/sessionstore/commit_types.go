@@ -63,6 +63,7 @@ type StatePatch struct {
 	TodoItems            *json.RawMessage
 	ContextBaseline      *ContextBaseline
 	ClearContextBaseline bool
+	ContextOverhead      *ContextOverhead
 	Candidate            *CandidateChange
 	MarkCompletionNudge  bool
 	ConfirmedAnswerID    *int64

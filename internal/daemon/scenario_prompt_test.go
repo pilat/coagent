@@ -227,7 +227,7 @@ func TestHarnessScenario_UntrustedToolOutputCarriesWrapperAndGuidance(t *testing
 	assert.Contains(t, prompt, "same ID")
 }
 
-func TestHarnessScenario_HelpIncludesGWT(t *testing.T) {
+func TestHarnessScenario_HelpListsSessionCommands(t *testing.T) {
 	var modelCalls atomic.Int64
 	h := newHarness(t, harnessOptions{respond: func(string, []llmwire.Message) *llmwire.Response {
 		modelCalls.Add(1)
@@ -240,12 +240,12 @@ func TestHarnessScenario_HelpIncludesGWT(t *testing.T) {
 	collector.waitMessage(sessionID, "session ready")
 	h.waitAnswer(sessionID, "")
 	h.say(sessionID, "/help")
-	collector.waitMessage(sessionID, helpWithGWT)
-	collector.waitIdleAfter(sessionID, helpWithGWT)
+	collector.waitMessage(sessionID, sessionHelp)
+	collector.waitIdleAfter(sessionID, sessionHelp)
 
 	// The opener completes its candidate/confirmation pair; help itself must never invoke the model.
 	assert.Equal(t, int64(2), modelCalls.Load(), "/help must not invoke the model")
-	assertHarnessTrace(t, h, "help_includes_gwt.json", collector.snapshot(), sessionID)
+	assertHarnessTrace(t, h, "help_lists_session_commands.json", collector.snapshot(), sessionID)
 }
 
 const promptReviewerAgentFile = `---
@@ -471,12 +471,12 @@ func (r *requestRecorder) lastMessages(t *testing.T) []llmwire.Message {
 	return r.msgs[len(r.msgs)-1]
 }
 
-const helpWithGWT = "## Session commands\n" +
-	"`/status` — show session status\n" +
-	"`/stop` — stop the current run\n" +
-	"`/clear` — start a fresh session\n" +
-	"`/kill` — close this session\n" +
-	"`/compact [focus]` — compact the context\n" +
-	"`/schedules` — list schedules\n" +
-	"`/budget <request>` — arm, replace, inspect, or clear a one-shot cost/wall-time checkpoint\n" +
-	"`/gwt <name>` — fork into a worktree"
+const sessionHelp = "## Session commands\n" +
+	"`/status` — Show session status\n" +
+	"`/stop` — Stop the current run\n" +
+	"`/clear` — Start a fresh session\n" +
+	"`/kill` — Close this session\n" +
+	"`/compact [focus]` — Compact the context\n" +
+	"`/schedules` — List schedules\n" +
+	"`/budget <request>` — Arm, inspect or clear a one-shot cost/wall-time checkpoint\n" +
+	"`/config <request>` — Change the daemon configuration or MCP servers"

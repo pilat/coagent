@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/subagent"
@@ -227,12 +228,26 @@ func TestHarnessScenario_SubagentBackgroundYieldSurvivesRestart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, backgroundprocess.StateInterrupted, process.State)
 	assert.Zero(t, first.parentDeliveries(parentID, link.ChildID))
+	first.requireRoundsAgree(link.ChildID)
+	var started int64
+	require.NoError(t, first.db.QueryRowContext(first.ctx, `SELECT started_at FROM subagent_rounds
+		WHERE child_id = ? AND seq = 1 AND end_state IS NULL`, link.ChildID).Scan(&started),
+		"the yielded round stays open across the shutdown")
 
 	second := newHarness(t, harnessOptions{dbPath: dbPath, respond: script.respond})
 	require.NoError(t, second.mgr.Start(second.ctx))
 	second.waitParentAnswer(parentID)
 	assertOneChildResult(t, second, parentID, link, "final report with search")
 	assert.True(t, hasUserContaining(second.messages(link.ChildID), "state: interrupted"))
+
+	// The restarted runner closed and delivered the same round instead of opening another.
+	second.requireRoundsAgree(link.ChildID)
+	info := second.subagentOf(parentID, link.ChildID)
+	require.Len(t, info.Rounds, 1)
+	assert.Equal(t, started, info.Rounds[0].StartedAt.UnixMilli())
+	assert.Equal(t, controllerapi.RoundEndCompleted, info.Rounds[0].End)
+	assert.NotNil(t, info.Rounds[0].DeliveredAt)
+	assert.NotZero(t, info.Rounds[0].ToOutputID)
 }
 
 func TestHarnessScenario_RootBackgroundYieldIsUnchanged(t *testing.T) {

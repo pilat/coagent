@@ -19,6 +19,8 @@ type ProgressFacts struct {
 	TodoItems           json.RawMessage
 	PromptTokens        int
 	CompletionTokens    int
+	CacheReadTokens     int
+	CacheWriteTokens    int
 	CostUSD             float64
 	ChildCount          int
 	ChildIterations     int
@@ -60,6 +62,10 @@ func (s *Store) CaptureProgress(ctx context.Context, rootID int64) (*ProgressFac
 		return nil, err
 	}
 
+	if err := s.captureTreeUsage(ctx, tx, facts); err != nil {
+		return nil, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit progress capture: %w", err)
 	}
@@ -71,16 +77,6 @@ func captureProgressTx(ctx context.Context, tx *sql.Tx, rootID int64) (*Progress
 	facts := &ProgressFacts{RootID: rootID}
 	if err := captureProgressRoot(ctx, tx, facts); err != nil {
 		return nil, err
-	}
-
-	if err := tx.QueryRowContext(ctx, `SELECT
-		COALESCE(SUM(json_extract(messages.usage, '$.promptTokens')), 0),
-		COALESCE(SUM(json_extract(messages.usage, '$.completionTokens')), 0),
-		COALESCE(SUM(messages.cost_usd), 0)
-		FROM sessions LEFT JOIN messages ON messages.session_id = sessions.id
-		WHERE sessions.id = ? OR sessions.root_id = ?`, rootID, rootID).
-		Scan(&facts.PromptTokens, &facts.CompletionTokens, &facts.CostUSD); err != nil {
-		return nil, fmt.Errorf("load progress tree usage: %w", err)
 	}
 
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(iteration), 0)

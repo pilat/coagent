@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -295,6 +296,13 @@ func TestIntegration_CascadeKillsBlockingChild(t *testing.T) {
 	childLink := h.link(link.ChildID)
 	assert.Equal(t, subagent.StateKilled, childLink.State)
 	assert.Equal(t, subagent.OutcomeKilled, childLink.Outcome, "a killed child reports the killed outcome")
+	h.requireRoundsAgree(link.ChildID)
+	var end string
+	var endedAt sql.NullInt64
+	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT end_state, ended_at FROM subagent_rounds
+		WHERE child_id = ? AND seq = 1`, link.ChildID).Scan(&end, &endedAt))
+	assert.Equal(t, "killed", end)
+	assert.True(t, endedAt.Valid, "a killed round records when it ended")
 }
 
 func TestIntegration_ChildPanicMarksError(t *testing.T) {
@@ -694,6 +702,11 @@ func TestHarnessScenario_SubagentTextWithToolsCompletes(t *testing.T) {
 			return event.SessionID == parentID && event.Notification.Type == sessionevent.NotifyWaiting
 		})
 	})
+	running := h.linkByCall(parentID, taskCallID)
+	require.NotNil(t, running)
+	h.waitUntil("child runner admitted", func() bool { return h.mgr.HasActiveLoop(running.ChildID) })
+	assert.Equal(t, controllerapi.SubagentRunning, h.subagentOf(parentID, running.ChildID).State,
+		"an admitted active link reads running, whatever its link state")
 	close(childRelease)
 	collector.waitMessage(parentID, "child completion delivered")
 	collector.waitIdleAfter(parentID, "child completion delivered")
@@ -791,6 +804,33 @@ func TestHarnessScenario_ForegroundChildContinuesWithoutSleep(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, schedules, "rejected sleep must not leave a competing wake-up")
 	assertHarnessTrace(t, h, "foreground_followup_no_sleep.json", collector.snapshot(), parentID)
+
+	// Round 1 leaves and rejoins the spine at the step holding its task call; the follow-up round
+	// leaves at the send_to_subagent step and rejoins after its background result.
+	h.requireRoundsAgree(link.ChildID)
+	info := h.subagentOf(parentID, link.ChildID)
+	require.Len(t, info.Rounds, 2)
+	taskStep := h.outputContaining(parentID, "→ task")
+	spawn := info.Rounds[0]
+	assert.Equal(t, controllerapi.RoundStartSpawn, spawn.Start)
+	assert.False(t, spawn.Background)
+	assert.False(t, spawn.Reconstructed)
+	assert.Equal(t, parentID, spawn.FromSessionID)
+	assert.Equal(t, taskStep, spawn.FromOutputID)
+	assert.Equal(t, taskStep, spawn.ToOutputID, "a foreground result lands in the step that made the call")
+	assert.Equal(t, controllerapi.RoundEndCompleted, spawn.End)
+	assert.NotNil(t, spawn.StartedAt)
+	assert.NotNil(t, spawn.EndedAt)
+	assert.NotNil(t, spawn.DeliveredAt)
+	followUp := info.Rounds[1]
+	assert.Equal(t, controllerapi.RoundStartFollowUp, followUp.Start)
+	assert.True(t, followUp.Background)
+	assert.Equal(t, parentID, followUp.FromSessionID)
+	assert.Equal(t, h.outputContaining(parentID, "→ send_to_subagent"), followUp.FromOutputID)
+	assert.Equal(t, h.outputContaining(parentID, "continuation delivered"), followUp.ToOutputID,
+		"a background result rejoins at the first row after the parent accepted it")
+	assert.Equal(t, controllerapi.RoundEndCompleted, followUp.End)
+	assert.Equal(t, controllerapi.SubagentCompleted, info.State)
 }
 
 func TestHarnessScenario_BackgroundChildIsTheWakeSource(t *testing.T) {

@@ -2,7 +2,9 @@ package managercontrol
 
 import (
 	"context"
+	"encoding/json"
 
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionevent"
 )
 
@@ -17,4 +19,12 @@ type Backend interface {
 	SetModel(context.Context, int64, string, string) error
 	HasActiveLoop(int64) bool
 	NotifySession(int64, sessionevent.Notification)
+	SessionStatus(context.Context, int64) (controllerapi.SessionStatusInfo, error)
+	transcriptRenderer
+}
+
+// transcriptRenderer turns stored transcript rows into what a chat client displays.
+type transcriptRenderer interface {
+	TrailCalls(json.RawMessage, string) []controllerapi.ToolCallInfo
+	CompactionSummary(string) (string, bool)
 }

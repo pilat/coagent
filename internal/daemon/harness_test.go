@@ -663,7 +663,16 @@ func insertChildLink(ctx context.Context, tx *sql.Tx, link subagent.Link) error 
 		(parent_id,child_id,task_call_id,blocking,depth,state,created_at,result,outcome) VALUES (?,?,?,?,?,?,?,?,?)`,
 		link.ParentID, link.ChildID, link.TaskCallID, link.Blocking, link.Depth, link.State,
 		time.Now().UTC().Unix(), link.Result, link.Outcome)
-	return err
+	if err != nil {
+		return err
+	}
+	// Round 1 as Create writes it; the transitions fail closed without it.
+	_, err = tx.ExecContext(ctx, `INSERT INTO subagent_rounds (child_id, seq, blocking, start_kind, started_at)
+		VALUES (?, 1, ?, 'spawn', ?)`, link.ChildID, link.Blocking, time.Now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	return syncCurrentRoundTx(ctx, tx, link.ChildID, link.State, link.Outcome)
 }
 
 func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childID int64,
@@ -672,8 +681,36 @@ func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childI
 	return sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE subagent_links SET state=?,result=?,outcome=? WHERE child_id=?`,
 			state, result, outcome, childID)
-		return err
+		if err != nil {
+			return err
+		}
+		return syncCurrentRoundTx(ctx, tx, childID, state, outcome)
 	})
+}
+
+// setLinkState writes a link state directly and makes its current round agree, as the transition would.
+func (h *harness) setLinkState(childID int64, state subagent.State, outcome subagent.Outcome) {
+	h.t.Helper()
+	require.NoError(h.t, h.store.WithTx(h.ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(h.ctx, `UPDATE subagent_links SET state = ?, outcome = ? WHERE child_id = ?`,
+			state, outcome, childID); err != nil {
+			return err
+		}
+		return syncCurrentRoundTx(h.ctx, tx, childID, state, outcome)
+	}))
+}
+
+// syncCurrentRoundTx makes the link's current round open or ended to match a state a fixture wrote directly.
+func syncCurrentRoundTx(
+	ctx context.Context, tx *sql.Tx, childID int64, state subagent.State, outcome subagent.Outcome,
+) error {
+	open := state == subagent.StateSpawned || state == subagent.StateRunning
+	_, err := tx.ExecContext(ctx, `UPDATE subagent_rounds
+		SET end_state = CASE WHEN ? THEN NULL ELSE ? END, outcome = CASE WHEN ? THEN '' ELSE ? END,
+			ended_at = CASE WHEN ? THEN NULL ELSE ? END, delivered_at = NULL, delivered_input_id = NULL
+		WHERE child_id = ? AND seq = (SELECT activation_seq FROM subagent_links WHERE child_id = ?)`,
+		open, state, open, outcome, open, time.Now().UnixMilli(), childID, childID)
+	return err
 }
 
 func finalizeTestChild(ctx context.Context, t *testing.T, manager *Service, childID int64) {

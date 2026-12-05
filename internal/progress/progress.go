@@ -7,11 +7,15 @@ type Context struct {
 	Max         int
 	Approximate bool
 	Available   bool
+	// Parts is a len/4 estimate by request part; nil without a live runner.
+	Parts map[string]int
 }
 
 type Usage struct {
 	PromptTokens     int
 	CompletionTokens int
+	CacheReadTokens  int
+	CacheWriteTokens int
 	CostUSD          float64
 	Available        bool
 }
@@ -45,6 +49,7 @@ type Budget struct {
 // status. Command text and captured output never appear here.
 type ProcessStatus struct {
 	ProcessID  string
+	OwnerID    int64
 	Owner      string
 	State      string
 	Elapsed    time.Duration

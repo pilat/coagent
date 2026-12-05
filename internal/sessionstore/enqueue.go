@@ -6,9 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/pilat/coagent/internal/controllerapi"
 )
 
 var enqueueTransactions sync.Map
@@ -252,16 +253,7 @@ func (s *Store) recordWoken(id int64) {
 }
 
 func isExactControlCommand(content string) bool {
-	if readOnlyCommandReceipt(content) {
-		return true
-	}
-
-	switch strings.TrimSpace(content) {
-	case "/stop", "/clear", "/kill":
-		return true
-	default:
-		return false
-	}
+	return controllerapi.IsReadOnlyCommand(content) || controllerapi.IsImmediateCommand(content)
 }
 
 func prepareRootModelInputTx(ctx context.Context, tx *sql.Tx, id int64, now time.Time) error {

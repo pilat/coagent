@@ -20,6 +20,12 @@ import (
 
 const (
 	compactCommand           = "/compact"
+	helpCommand              = "/help"
+	statusCommand            = "/status"
+	schedulesCommand         = "/schedules"
+	stopCommand              = "/stop"
+	clearCommand             = "/clear"
+	killCommand              = "/kill"
 	sleepInterruptedMessage  = "Sleep interrupted — user sent a message."
 	compactionDeferredNotice = "⏳ Compaction deferred until the session finishes waiting"
 )
@@ -158,7 +164,7 @@ func (s *Session) handleBoundaryInput(
 		return boundaryContinue, nil
 	}
 
-	if trimmed == "/help" || trimmed == "/status" || trimmed == "/schedules" {
+	if trimmed == helpCommand || trimmed == statusCommand || trimmed == schedulesCommand {
 		return boundaryContinue, s.acceptBoundaryCommand(ctx, r, batch, input, trimmed)
 	}
 
@@ -204,7 +210,7 @@ func (s *Session) boundaryInputBlocked(
 	sleepsOnly bool,
 ) bool {
 	if input.Source == sessionstore.InputSourceUser &&
-		(trimmed == "/stop" || trimmed == "/clear" || trimmed == "/kill") {
+		(trimmed == stopCommand || trimmed == clearCommand || trimmed == killCommand) {
 		return true
 	}
 
@@ -321,12 +327,12 @@ func (s *Session) boundaryCommandContent(ctx context.Context, input *sessionstor
 	output := s.renderSessionHelp()
 
 	switch command {
-	case "/schedules":
+	case schedulesCommand:
 		output = s.schedules
 		if snapshot, ok := input.Attributes["schedules"].(string); ok {
 			output = snapshot
 		}
-	case "/status":
+	case statusCommand:
 		output = renderStatus(s.buildSessionStatus(ctx))
 		if s.status != "" {
 			output = s.status

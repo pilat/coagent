@@ -6,14 +6,17 @@ import (
 	"time"
 )
 
-const armedWaitSQL = `SELECT EXISTS(SELECT 1 FROM session_watches w
-	JOIN sessions me ON me.id = w.watcher_id WHERE w.watcher_id = ?
+// armedWaitOfSessionSQL reports an armed one-way wait of the session its enclosing query aliases s.
+const armedWaitOfSessionSQL = `SELECT EXISTS(SELECT 1 FROM session_watches w
+	JOIN sessions me ON me.id = w.watcher_id WHERE w.watcher_id = s.id
 	AND w.armed = 1 AND w.signalled = 0 AND me.killed_at IS NULL AND me.parent_id = 0
 	AND json_type(me.attributes, '$.orchestrator') = 'true' AND NOT EXISTS
 	(SELECT 1 FROM session_watches back JOIN sessions peer ON peer.id = back.watcher_id
 	WHERE back.watcher_id = w.target_id AND back.target_id = w.watcher_id
 	AND back.armed = 1 AND back.signalled = 0 AND peer.killed_at IS NULL AND peer.parent_id = 0
 	AND json_type(peer.attributes, '$.orchestrator') = 'true'))`
+
+const armedWaitSQL = `SELECT (` + armedWaitOfSessionSQL + `) FROM (SELECT ? AS id) s`
 
 // LiveProcess is an advertised running background process of one exact session.
 type LiveProcess struct {

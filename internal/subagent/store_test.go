@@ -728,8 +728,23 @@ func seedChildLink(ctx context.Context, sessions *sessionstore.Store, link Link)
 			link.Outcome,
 			link.ChildID,
 		)
-		return err
+		if err != nil {
+			return err
+		}
+		return seedCurrentRoundTx(ctx, tx, link.ChildID, link.State, link.Outcome)
 	})
+}
+
+// seedCurrentRoundTx makes the current round agree with a link state a fixture wrote directly,
+// as the transition that would have produced that state does.
+func seedCurrentRoundTx(ctx context.Context, tx *sql.Tx, childID int64, state State, outcome Outcome) error {
+	open := state == StateSpawned || state == StateRunning
+	_, err := tx.ExecContext(ctx, `UPDATE subagent_rounds
+		SET end_state = CASE WHEN ? THEN NULL ELSE ? END, outcome = CASE WHEN ? THEN '' ELSE ? END,
+			ended_at = CASE WHEN ? THEN NULL ELSE ? END, delivered_at = NULL, delivered_input_id = NULL
+		WHERE child_id = ? AND seq = (SELECT activation_seq FROM subagent_links WHERE child_id = ?)`,
+		open, state, open, outcome, open, time.Now().UnixMilli(), childID, childID)
+	return err
 }
 
 func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childID int64,
@@ -738,7 +753,10 @@ func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childI
 	return sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE subagent_links SET state=?,result=?,outcome=? WHERE child_id=?`,
 			state, result, outcome, childID)
-		return err
+		if err != nil {
+			return err
+		}
+		return seedCurrentRoundTx(ctx, tx, childID, state, outcome)
 	})
 }
 

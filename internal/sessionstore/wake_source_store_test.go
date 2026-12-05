@@ -127,6 +127,7 @@ func TestWakeSource_UndeliveredBackgroundLinkStates(t *testing.T) {
 			(parent_id, child_id, task_call_id, blocking, depth, state, created_at)
 			VALUES (?, ?, ?, 0, 0, ?, ?)`, parent.ID, childID, "task-1", state, time.Now().UTC().Unix())
 		require.NoError(t, err)
+		sessionstoretest.LinkRound(t, db, childID, state, "")
 
 		has, err := store.HasBackgroundWakeSource(ctx, parent.ID)
 		require.NoError(t, err)
@@ -142,6 +143,7 @@ func TestWakeSource_UndeliveredBackgroundLinkStates(t *testing.T) {
 			(parent_id, child_id, task_call_id, blocking, depth, state, created_at)
 			VALUES (?, ?, ?, 0, 0, ?, ?)`, parent, childID, "task-1", state, time.Now().UTC().Unix())
 		require.NoError(t, err)
+		sessionstoretest.LinkRound(t, db, childID, state, "")
 
 		has, err := store.HasBackgroundWakeSource(ctx, parent)
 		require.NoError(t, err)

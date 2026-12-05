@@ -11,11 +11,12 @@ import (
 )
 
 const (
-	ToolID        = "set_budget"
-	budgetCommand = "/budget"
+	ToolID = "set_budget"
+	// Command is the user command authorizing budget changes.
+	Command = "/budget"
 )
 
-const noActivationMessage = "This change requires a current user message beginning with /budget."
+const noActivationMessage = "This change requires a current user message beginning with " + Command + "."
 
 var (
 	_ tool.Tool               = (*budgetTool)(nil)
@@ -44,10 +45,10 @@ func (t *budgetTool) ParallelSafe() bool { return false }
 
 func (t *budgetTool) Description() string {
 	return "Reads or changes the root session's one-shot cost/wall-time checkpoint. " +
-		"action=get is read-only; set and clear require the current real user message to begin with /budget."
+		"action=get is read-only; set and clear require the current real user message to begin with " + Command + "."
 }
 
-func (t *budgetTool) ActivationCommands() []string { return []string{budgetCommand} }
+func (t *budgetTool) ActivationCommands() []string { return []string{Command} }
 
 func (t *budgetTool) Parameters() json.RawMessage {
 	return json.RawMessage(
@@ -166,7 +167,7 @@ func (t *budgetTool) mutation(ctx context.Context) (Mutation, error) {
 }
 
 func currentGrant(ctx context.Context, rootID int64) (Grant, error) {
-	if !tool.ActivationGranted(ctx, rootID, ToolID, budgetCommand) {
+	if !tool.ActivationGranted(ctx, rootID, ToolID, Command) {
 		//nolint:staticcheck // Exact user-facing contract includes punctuation.
 		return Grant{}, errors.New(noActivationMessage)
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -75,6 +76,12 @@ func TestHarnessScenario_ParentStopsRunningBackgroundSubagent(t *testing.T) {
 		h.session(parentID).Status,
 	)
 	assert.Zero(t, h.parentDeliveries(parentID, link.ChildID))
+	h.requireRoundsAgree(link.ChildID)
+	stopped := h.subagentOf(parentID, link.ChildID).Rounds
+	require.Len(t, stopped, 1)
+	assert.Equal(t, controllerapi.RoundEndStopped, stopped[0].End)
+	assert.Nil(t, stopped[0].DeliveredAt, "a stopped round delivers nothing")
+	assert.Zero(t, stopped[0].ToOutputID)
 	childMessages := h.messages(link.ChildID)
 	require.NoError(t, llmtest.ValidateToolPairing(childMessages))
 	results := 0
@@ -166,8 +173,7 @@ func TestStopChildFinishedIsANoOp(t *testing.T) {
 	} {
 		t.Run(string(state), func(t *testing.T) {
 			h, root, child, _ := stopChildFixture(t, false)
-			_, err := h.db.ExecContext(h.ctx, "UPDATE subagent_links SET state = ? WHERE child_id = ?", state, child)
-			require.NoError(t, err)
+			h.setLinkState(child, state, "")
 			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, child, sessionstore.SessionStatus(state)))
 			status := h.session(child).Status
 			result, err := h.mgr.StopChild(h.ctx, root, child)

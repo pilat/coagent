@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/sessionstore"
 )
 
 func TestCreateSession_RejectsCallerSuppliedSpawnedByApp(t *testing.T) {
@@ -20,6 +21,19 @@ func TestCreateSession_RejectsCallerSuppliedSpawnedByApp(t *testing.T) {
 			})
 			require.EqualError(t, err, "spawned_by_app attribute is reserved")
 		}
+	}
+	assert.Empty(t, f.backend.calls)
+}
+
+func TestCreateSession_RejectsCallerSuppliedContextOverhead(t *testing.T) {
+	t.Parallel()
+	f := newAppFixture(t)
+	for _, control := range []controllerapi.Controller{f.factory.ForManager("owner"), f.control(t, nil)} {
+		_, err := control.CreateSession(t.Context(), controllerapi.SessionCreateData{
+			WorkDir:    f.p,
+			Attributes: map[string]any{sessionstore.ContextOverheadAttribute: map[string]any{"system": 1}},
+		})
+		require.EqualError(t, err, "context_overhead attribute is reserved")
 	}
 	assert.Empty(t, f.backend.calls)
 }
@@ -114,7 +128,8 @@ func TestAppControllerHandlesEveryCapabilityMethod(t *testing.T) {
 		"SetSessionModel", "CreateProject", "SpawnFavorites", "ListSkills", "ListRecentProjects",
 		"BindChat", "ChatFocus", "ChatCursor", "ChatEntry", "EnterChat", "AdvanceChat", "SetChatFocus",
 		"SetSessionTitle", "Orchestrator", "SetOrchestrator", "ResetChatFocus", "ChatOutputs", "ChatSessions",
-		"SessionKilled", "Successor",
+		"SessionKilled", "Successor", "ChatOutputsBefore", "Subagents", "SubagentMessages", "SessionStatus",
+		"SessionInputs",
 	}
 	appPassThrough := []string{"Subscribe", "Unsubscribe", "ListModels"}
 	var actual []string

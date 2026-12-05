@@ -119,6 +119,28 @@ func TestHandleNew_ListsProjectsWithAge(t *testing.T) {
 	assert.Contains(t, messages[2], "Failed to list projects")
 }
 
+// /new <name> reopens only the projects root, so a temporary project is never offered as a pick.
+func TestHandleNew_PickerSkipsTemporaryProjects(t *testing.T) {
+	var messages []string
+	ctrl := &fakeController{recentProjects: []controllerapi.RecentProjectInfo{
+		{ID: 7, Name: "tmp-1205-1010-ab12", Temporary: true},
+		{ID: 5, Name: "posts"},
+		{ID: 4, Name: "scratch", Temporary: true},
+		{ID: 3, Name: "blog"},
+	}}
+	m := newCmdTestManager(t, ctrl, &messages)
+	m.handleChatText(t.Context(), "/new")
+	require.Len(t, messages, 1)
+	assert.Contains(t, messages[0], "1. posts · new", "numbering counts only offered projects")
+	assert.Contains(t, messages[0], "2. blog · new")
+	assert.NotContains(t, messages[0], "tmp-1205")
+	assert.NotContains(t, messages[0], "scratch")
+
+	ctrl.recentProjects = []controllerapi.RecentProjectInfo{{ID: 7, Name: "tmp-only", Temporary: true}}
+	m.handleChatText(t.Context(), "/new")
+	assert.Contains(t, messages[1], "No projects yet", "only temporary projects is the empty picker")
+}
+
 func TestSpawn_PathCreatesAndBareListsFavorites(t *testing.T) {
 	var messages []string
 	ctrl := &fakeController{

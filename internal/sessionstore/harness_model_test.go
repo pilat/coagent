@@ -43,8 +43,14 @@ const (
 	harnessProcessComplete
 )
 
+// harnessRound is one recorded subagent round's phase.
+type harnessRound struct {
+	ended, delivered bool
+}
+
 type harnessModel struct {
 	activationSeq   int64
+	rounds          []harnessRound
 	state           string
 	delivered       bool
 	pendingInputs   int
@@ -56,8 +62,18 @@ type harnessModel struct {
 }
 
 func newHarnessModel() *harnessModel {
-	return &harnessModel{activationSeq: 1, state: "spawned"}
+	return &harnessModel{activationSeq: 1, state: "spawned", rounds: []harnessRound{{}}}
 }
+
+// rearm opens the next activation and its round.
+func (m *harnessModel) rearm() {
+	m.activationSeq++
+	m.state = "running"
+	m.delivered = false
+	m.rounds = append(m.rounds, harnessRound{})
+}
+
+func (m *harnessModel) current() *harnessRound { return &m.rounds[len(m.rounds)-1] }
 
 func (m *harnessModel) apply(command harnessCommand) {
 	switch command {
@@ -73,24 +89,22 @@ func (m *harnessModel) apply(command harnessCommand) {
 			}
 
 			m.state = "completed"
+			m.current().ended = true
 		}
 		if m.state != "completed" && m.state != "error" {
 			return
 		}
 
 		m.delivered = true
+		m.current().delivered = true
 		m.parentResults = append(m.parentResults, harnessCompletionText(m.activationSeq))
 		if m.pendingInputs > 0 {
-			m.activationSeq++
-			m.state = "running"
-			m.delivered = false
+			m.rearm()
 		}
 	case harnessEnqueueFollowUp:
 		m.pendingInputs++
 		if m.delivered && (m.state == "completed" || m.state == "error") {
-			m.activationSeq++
-			m.state = "running"
-			m.delivered = false
+			m.rearm()
 		}
 	case harnessConsumeInput:
 		if m.pendingInputs > 0 {
@@ -99,6 +113,7 @@ func (m *harnessModel) apply(command harnessCommand) {
 	case harnessFinalizeBeforeCrash:
 		if m.pendingInputs == 0 && m.liveProcesses == 0 && (m.state == "spawned" || m.state == "running") {
 			m.state = "completed"
+			m.current().ended = true
 		}
 	case harnessLaunchProcess:
 		if m.state == "spawned" || m.state == "running" {
@@ -112,9 +127,7 @@ func (m *harnessModel) apply(command harnessCommand) {
 		m.liveProcesses--
 		m.pendingInputs++
 		if m.delivered && m.state == "completed" {
-			m.activationSeq++
-			m.state = "running"
-			m.delivered = false
+			m.rearm()
 		}
 	case harnessScheduleTick:
 		if !m.tickDelivered {
@@ -416,6 +429,7 @@ func (p *harnessProduction) completeProcess(snapshot harnessSnapshot) {
 
 type harnessSnapshot struct {
 	activationSeq   int64
+	rounds          []harnessRound
 	state           string
 	delivered       bool
 	pendingInputs   int
@@ -436,6 +450,7 @@ func (p *harnessProduction) snapshot() harnessSnapshot {
 		FROM subagent_links WHERE child_id = ?`, p.child,
 	).Scan(&snapshot.activationSeq, &snapshot.state, &deliveredAt))
 	snapshot.delivered = deliveredAt.Valid
+	snapshot.rounds = p.rounds()
 	require.NoError(p.t, p.db.QueryRowContext(p.ctx, `
 		SELECT COUNT(*) FROM session_inbox
 		WHERE session_id = ? AND state = 'pending'`, p.child,
@@ -475,6 +490,26 @@ func (p *harnessProduction) snapshot() harnessSnapshot {
 	return snapshot
 }
 
+// rounds reads the child's recorded rounds in order, as phases.
+func (p *harnessProduction) rounds() []harnessRound {
+	p.t.Helper()
+
+	rows, err := p.db.QueryContext(p.ctx, `SELECT end_state IS NOT NULL, delivered_at IS NOT NULL
+		FROM subagent_rounds WHERE child_id = ? ORDER BY seq`, p.child)
+	require.NoError(p.t, err)
+	defer rows.Close()
+
+	var rounds []harnessRound
+	for rows.Next() {
+		var round harnessRound
+		require.NoError(p.t, rows.Scan(&round.ended, &round.delivered))
+		rounds = append(rounds, round)
+	}
+	require.NoError(p.t, rows.Err())
+
+	return rounds
+}
+
 func harnessCompletionText(activationSeq int64) string {
 	return fmt.Sprintf("activation %d completed", activationSeq)
 }
@@ -484,6 +519,7 @@ func assertHarnessMatchesModel(t *testing.T, model *harnessModel, production *ha
 
 	actual := production.snapshot()
 	assert.Equal(t, model.activationSeq, actual.activationSeq, "activation generation")
+	assert.Equal(t, model.rounds, actual.rounds, "recorded rounds")
 	assert.Equal(t, model.state, actual.state, "link state")
 	assert.Equal(t, model.delivered, actual.delivered, "completion delivery marker")
 	assert.Equal(t, model.pendingInputs, actual.pendingInputs, "pending durable inputs")
@@ -523,6 +559,7 @@ func assertHarnessMatchesModelAt(
 	actual := production.snapshot()
 	step := fmt.Sprintf("step %d command %d", index, command)
 	matched := assert.Equal(t, model.activationSeq, actual.activationSeq, step+": activation")
+	matched = assert.Equal(t, model.rounds, actual.rounds, step+": rounds") && matched
 	matched = assert.Equal(t, model.state, actual.state, step+": state") && matched
 	matched = assert.Equal(t, model.delivered, actual.delivered, step+": delivery") && matched
 	matched = assert.Equal(t, model.pendingInputs, actual.pendingInputs, step+": inbox") && matched
@@ -561,6 +598,30 @@ func TestHarnessModel_FollowUpAfterTerminalBeforeDeliveryPreservesBothActivation
 		byte(harnessEnqueueFollowUp),
 		byte(harnessRestart),
 		byte(harnessFinish), // deliver activation one, then re-arm behind that barrier
+		byte(harnessConsumeInput),
+		byte(harnessFinish),
+	}, nil)
+}
+
+// Every activation has exactly one recorded round, ended and delivered with the link, across
+// rearm, a crash between finalization and delivery, restart, stale completions and process wakes.
+func TestHarnessModel_RoundsAgreeWithLink(t *testing.T) {
+	runHarnessCommands(t, []byte{
+		byte(harnessConsumeInput),
+		byte(harnessFinalizeBeforeCrash),
+		byte(harnessRestart),
+		byte(harnessFinish),
+		byte(harnessEnqueueFollowUp),
+		byte(harnessStaleCompletion),
+		byte(harnessConsumeInput),
+		byte(harnessLaunchProcess),
+		byte(harnessFinish),
+		byte(harnessProcessComplete),
+		byte(harnessRestart),
+		byte(harnessConsumeInput),
+		byte(harnessFinish),
+		byte(harnessEnqueueFollowUp),
+		byte(harnessFinish),
 		byte(harnessConsumeInput),
 		byte(harnessFinish),
 	}, nil)

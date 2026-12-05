@@ -65,7 +65,10 @@ type runner struct {
 }
 
 func (s *Service) HasActiveLoop(id int64) bool { _, ok := s.runners.load(id); return ok }
-func (r refusal) Error() string                { return string(r) }
+
+// WaitingForAdmission reports a root whose runner waits for a free run slot.
+func (s *Service) WaitingForAdmission(id int64) bool { return s.runners.waitingForAdmission(id) }
+func (r refusal) Error() string                      { return string(r) }
 
 func newRunnerSet() *runnerSet {
 	return &runnerSet{byID: make(map[int64]*runner), perParent: make(map[int64]int), deferred: make(map[int64]bool)}

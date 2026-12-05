@@ -159,7 +159,7 @@ func TestListRecentProjects_ExcludesNestedProjects(t *testing.T) {
 	nested, err := store.GetOrCreateProject(ctx, filepath.Join(root, "posts", "sub"))
 	require.NoError(t, err)
 
-	got, err := listRecentProjects(ctx, store, root)
+	got, err := listRecentProjects(ctx, store, root, filepath.Join(root, projectpath.TemporaryDirName))
 	require.NoError(t, err)
 
 	ids := make([]int64, len(got))
@@ -234,7 +234,7 @@ func TestListRecentProjects_Ordering(t *testing.T) {
 	require.NoError(t, err)
 	addSession(pOutside, base.Add(100*time.Minute), false)
 
-	got, err := listRecentProjects(ctx, store, root)
+	got, err := listRecentProjects(ctx, store, root, filepath.Join(root, projectpath.TemporaryDirName))
 	require.NoError(t, err)
 
 	gotIDs := make([]int64, len(got))

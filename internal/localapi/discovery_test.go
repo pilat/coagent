@@ -28,13 +28,14 @@ type apiStubFactory struct {
 type discoveryStub struct {
 	controllerapi.Controller
 	controllerapi.ChatFocusController
-	models   []controllerapi.ConfigModelInfo
-	skills   []controllerapi.ConfigSkillInfo
-	projects []controllerapi.RecentProjectInfo
-	paths    []string
-	created  string
-	skillID  int64
-	name     string
+	models    []controllerapi.ConfigModelInfo
+	skills    []controllerapi.ConfigSkillInfo
+	projects  []controllerapi.RecentProjectInfo
+	paths     []string
+	created   string
+	skillID   int64
+	name      string
+	temporary bool
 }
 
 func (f apiStubFactory) ForManager(string) controllerapi.Controller {
@@ -73,8 +74,8 @@ func (s *discoveryStub) CreateProject(
 	_ context.Context,
 	data controllerapi.ProjectCreateData,
 ) (*controllerapi.ProjectCreateResultData, error) {
-	s.name = data.Name
-	return &controllerapi.ProjectCreateResultData{Path: s.created}, nil
+	s.name, s.temporary = data.Name, data.Temporary
+	return &controllerapi.ProjectCreateResultData{Path: s.created, Name: data.Name}, nil
 }
 
 func TestDiscoveryService_MapsEveryRenderedField(t *testing.T) {

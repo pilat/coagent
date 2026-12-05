@@ -55,6 +55,45 @@ func (discoveryService) ListSkills(
 	return response, nil
 }
 
+func (discoveryService) ListCommands(
+	ctx context.Context,
+	req *coagentv1.ListCommandsRequest,
+) (*coagentv1.ListCommandsResponse, error) {
+	author, err := clientFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// The skills read carries the root check and authorization for the whole response.
+	result, err := author.control.ListSkills(ctx, controllerapi.ConfigSkillsData{SessionID: req.GetSessionId()})
+	if err != nil {
+		return nil, refusal(ctx, err)
+	}
+
+	response := &coagentv1.ListCommandsResponse{}
+	for _, command := range controllerapi.SessionCommands {
+		response.Commands = append(response.Commands, &coagentv1.SlashCommand{
+			Text:           command.Name,
+			ArgumentHint:   command.ArgumentHint,
+			Description:    command.Description,
+			TakesArguments: command.Arguments,
+			ReadOnly:       command.ReadOnly,
+			Immediate:      command.Immediate,
+		})
+	}
+
+	for _, entry := range result.Skills {
+		response.Skills = append(response.Skills, &coagentv1.SlashCommand{
+			Text:           controllerapi.CommandSkill + " " + entry.Name,
+			ArgumentHint:   "[args]",
+			Description:    entry.Description,
+			TakesArguments: true,
+		})
+	}
+
+	return response, nil
+}
+
 func (discoveryService) ListProjects(
 	ctx context.Context,
 	_ *coagentv1.ListProjectsRequest,
@@ -103,12 +142,14 @@ func (discoveryService) CreateProject(
 		return nil, err
 	}
 
-	result, err := author.control.CreateProject(ctx, controllerapi.ProjectCreateData{Name: req.GetName()})
+	result, err := author.control.CreateProject(ctx, controllerapi.ProjectCreateData{
+		Name: req.GetName(), Temporary: req.GetTemporary(),
+	})
 	if err != nil {
 		return nil, refusal(ctx, err)
 	}
 
-	return &coagentv1.CreateProjectResponse{Path: result.Path}, nil
+	return &coagentv1.CreateProjectResponse{Path: result.Path, Name: result.Name}, nil
 }
 
 func model(entry controllerapi.ConfigModelInfo) *coagentv1.Model {
@@ -116,6 +157,7 @@ func model(entry controllerapi.ConfigModelInfo) *coagentv1.Model {
 		Id: entry.ID, Name: entry.Name, DisplayName: entry.DisplayName,
 		InputPrice: entry.InputPrice, OutputPrice: entry.OutputPrice,
 		EffortLevels: entry.EffortLevels, DefaultEffort: entry.DefaultEffort, CatalogStale: entry.CatalogStale,
+		ContextWindow: int64(entry.ContextWindow),
 	}
 }
 
@@ -124,7 +166,7 @@ func skill(entry controllerapi.ConfigSkillInfo) *coagentv1.Skill {
 }
 
 func project(entry controllerapi.RecentProjectInfo) *coagentv1.Project {
-	result := &coagentv1.Project{Name: entry.Name}
+	result := &coagentv1.Project{Name: entry.Name, Temporary: entry.Temporary}
 	if entry.LastActivity != nil {
 		result.LastActivity = timestamppb.New(*entry.LastActivity)
 	}

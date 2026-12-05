@@ -65,6 +65,8 @@ type runState struct {
 type Context struct {
 	Used, Max              int
 	Approximate, Available bool
+	// Parts is a len/4 estimate of the next request by part, keyed by ContextPart* names.
+	Parts map[string]int
 }
 
 // sessionStatus holds session statistics for /status command. Two honest numbers:
@@ -109,7 +111,7 @@ func (s *Session) ContextProjection(ctx context.Context) Context {
 
 	return Context{
 		Used: status.ContextUsed, Max: status.ContextMax, Approximate: status.ContextIsEst,
-		Available: status.ContextMax > 0 && status.ContextUsed > 0,
+		Available: status.ContextMax > 0 && status.ContextUsed > 0, Parts: s.contextParts(),
 	}
 }
 
@@ -268,6 +270,10 @@ func (s *Session) commit(ctx context.Context, c sessionstore.Commit) (*sessionst
 	}
 
 	s.budgetFired = s.budgetFired || result.BudgetFired
+	if overhead := c.State.ContextOverhead; overhead != nil {
+		s.overhead = [2]int{overhead.SystemPrompt, overhead.Tools}
+	}
+
 	if err := s.ms.reloadMessages(ctx); err != nil {
 		return nil, err
 	}

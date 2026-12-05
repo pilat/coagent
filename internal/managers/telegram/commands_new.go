@@ -44,13 +44,22 @@ func (m *Manager) listProjects(ctx context.Context) {
 		return
 	}
 
-	if len(result.GetProjects()) == 0 {
+	// /new <name> reopens only the projects root, so temporary projects stay out of the picker.
+	var projects []*coagentv1.Project
+
+	for _, project := range result.GetProjects() {
+		if !project.GetTemporary() {
+			projects = append(projects, project)
+		}
+	}
+
+	if len(projects) == 0 {
 		m.reply(ctx, "/new", strings.ReplaceAll("No projects yet. Create one with /new <name>.", "\n", " "))
 		return
 	}
 
 	lines := []string{"Projects — open with /new <name>:"}
-	for i, project := range result.GetProjects() {
+	for i, project := range projects {
 		lines = append(lines, fmt.Sprintf("%d. %s · %s", i+1, project.GetName(), relativeAge(projectActivity(project))))
 	}
 

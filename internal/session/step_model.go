@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
@@ -101,7 +102,19 @@ func (s *Session) modelResponseCommit(
 		}
 	}
 
+	c.State.ContextOverhead = s.changedOverhead(c.At)
+
 	return c, nil
+}
+
+// changedOverhead returns the overhead to remember when it differs from the last one remembered.
+func (s *Session) changedOverhead(at time.Time) *sessionstore.ContextOverhead {
+	current := [2]int{estimateText(s.prompt.SystemPrompt()), estimateSchemas(tool.ToSchemas(s.registry.List()))}
+	if current == s.overhead {
+		return nil
+	}
+
+	return &sessionstore.ContextOverhead{SystemPrompt: current[0], Tools: current[1], MeasuredAt: at}
 }
 
 func (s *Session) prepareRejectedAttempt(

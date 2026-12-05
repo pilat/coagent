@@ -286,6 +286,48 @@ func (f *fakeController) ChatSessions(context.Context, string) ([]controllerapi.
 	return rows, nil
 }
 
+func (f *fakeController) ChatOutputsBefore(
+	_ context.Context,
+	id, before int64,
+	limit int,
+) ([]controllerapi.ChatOutput, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var rows []controllerapi.ChatOutput
+	for _, row := range f.outputs[id] {
+		if before <= 0 || row.ID < before {
+			row.Name = f.chatName(id)
+			rows = append(rows, row)
+		}
+	}
+	more := len(rows) > limit
+	if more {
+		rows = rows[len(rows)-limit:]
+	}
+	return rows, more, nil
+}
+
+// The web-client reads below are not used by the Telegram manager.
+func (f *fakeController) Subagents(context.Context, int64) ([]controllerapi.SubagentInfo, error) {
+	return nil, nil
+}
+
+func (f *fakeController) SessionStatus(context.Context, int64) (controllerapi.SessionStatusInfo, error) {
+	return controllerapi.SessionStatusInfo{}, nil
+}
+
+func (f *fakeController) SessionInputs(
+	context.Context, int64, int64, int,
+) ([]controllerapi.SessionInputInfo, bool, error) {
+	return nil, false, nil
+}
+
+func (f *fakeController) SubagentMessages(
+	context.Context, int64, int64, int,
+) ([]controllerapi.SubagentMessageInfo, bool, error) {
+	return nil, false, nil
+}
+
 func (f *fakeController) SessionKilled(_ context.Context, id int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

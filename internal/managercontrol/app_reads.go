@@ -33,6 +33,63 @@ func (c *appController) ChatEntry(
 	return c.operator.ChatEntry(ctx, chat, id, limit)
 }
 
+func (c *appController) ChatOutputsBefore(
+	ctx context.Context,
+	id, before int64,
+	limit int,
+) ([]controllerapi.ChatOutput, bool, error) {
+	if _, err := c.root(ctx, id); err != nil {
+		return nil, false, err
+	}
+
+	return c.operator.ChatOutputsBefore(ctx, id, before, limit)
+}
+
+func (c *appController) Subagents(ctx context.Context, id int64) ([]controllerapi.SubagentInfo, error) {
+	if _, err := c.root(ctx, id); err != nil {
+		return nil, err
+	}
+
+	return c.operator.Subagents(ctx, id)
+}
+
+func (c *appController) SubagentMessages(
+	ctx context.Context,
+	subagentID, before int64,
+	limit int,
+) ([]controllerapi.SubagentMessageInfo, bool, error) {
+	child, err := c.operator.app.subagentRecord(ctx, subagentID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	if _, err := c.root(ctx, child.RootID); err != nil {
+		return nil, false, fmt.Errorf("subagent %d not found", subagentID)
+	}
+
+	return c.operator.SubagentMessages(ctx, subagentID, before, limit)
+}
+
+func (c *appController) SessionStatus(ctx context.Context, id int64) (controllerapi.SessionStatusInfo, error) {
+	if _, err := c.root(ctx, id); err != nil {
+		return controllerapi.SessionStatusInfo{}, err
+	}
+
+	return c.operator.SessionStatus(ctx, id)
+}
+
+func (c *appController) SessionInputs(
+	ctx context.Context,
+	id, before int64,
+	limit int,
+) ([]controllerapi.SessionInputInfo, bool, error) {
+	if _, err := c.root(ctx, id); err != nil {
+		return nil, false, err
+	}
+
+	return c.operator.SessionInputs(ctx, id, before, limit)
+}
+
 func (c *appController) SessionKilled(ctx context.Context, id int64) (bool, error) {
 	if _, err := c.root(ctx, id); err != nil {
 		return false, err
@@ -96,17 +153,7 @@ func (c *appController) ChatSessions(ctx context.Context, chat string) ([]contro
 	var result []controllerapi.ChatSessionInfo
 
 	for _, row := range rows {
-		record, err := c.operator.app.store.GetSession(ctx, row.ID)
-		if err != nil {
-			return nil, fmt.Errorf("load listed session %d: %w", row.ID, err)
-		}
-
-		dir, err := c.operator.app.store.GetProjectWorkDir(ctx, record.ProjectID)
-		if err != nil {
-			return nil, fmt.Errorf("read listed session %d project: %w", row.ID, err)
-		}
-
-		if c.scope.coversRoot(dir, record.Attributes) {
+		if c.scope.coversRoot(row.WorkDir, row.Attributes) {
 			result = append(result, row)
 		}
 	}

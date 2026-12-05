@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -445,7 +446,8 @@ const (
 	wakePlaceholder    = "<wake>"
 	workDirPlaceholder = "<workdir>"
 	// Normalize the temporary project path; it carries no scenario meaning.
-	namePlaceholder = "<name>"
+	namePlaceholder            = "<name>"
+	contextOverheadPlaceholder = "<context_overhead>"
 )
 
 // The -update-traces flag records new golden traces instead of asserting existing ones.
@@ -585,7 +587,11 @@ func normalizeHarnessTrace(
 			Source: n.Source,
 		}
 		if len(n.Attributes) > 0 {
-			recorded.Attributes = n.Attributes
+			recorded.Attributes = maps.Clone(n.Attributes)
+			// The remembered overhead carries a wall-clock time and path-dependent sizes; its presence stays pinned.
+			if _, ok := recorded.Attributes[sessionstore.ContextOverheadAttribute]; ok {
+				recorded.Attributes[sessionstore.ContextOverheadAttribute] = contextOverheadPlaceholder
+			}
 		}
 		if n.Name != "" {
 			recorded.Name = namePlaceholder

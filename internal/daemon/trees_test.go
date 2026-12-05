@@ -324,9 +324,7 @@ func TestStopParksActiveDescendantBelowCompletedChild(t *testing.T) {
 	completedID := createBackgroundChild(t, mgr, projectID, root)
 	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, completedID, sessionstore.SessionStatusCompleted))
 	// A completed session with an open link is a yield (ADR-0071), so the ancestor's activation is terminal too.
-	_, err := h.db.ExecContext(ctx, `UPDATE subagent_links SET state = 'completed', outcome = 'completed'
-		WHERE child_id = ?`, completedID)
-	require.NoError(t, err)
+	h.setLinkState(completedID, subagent.StateCompleted, subagent.OutcomeCompleted)
 	activeID := createBackgroundChild(t, mgr, projectID, completedID)
 	require.NoError(t, mgr.sendToSession(ctx, root, "/stop"))
 	completed := h.session(completedID)

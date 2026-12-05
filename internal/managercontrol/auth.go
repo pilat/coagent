@@ -33,3 +33,21 @@ func (s *service) requireRoot(ctx context.Context, sessionID int64) (*sessionsto
 
 	return record, nil
 }
+
+// subagentRecord loads a subagent; a root or an unknown id is not found.
+func (s *service) subagentRecord(ctx context.Context, sessionID int64) (*sessionstore.SessionRecord, error) {
+	if sessionID <= 0 {
+		return nil, fmt.Errorf("subagent %d not found", sessionID)
+	}
+
+	record, err := s.store.GetSession(ctx, sessionID)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (record.ParentID == 0 || record.RootID == 0) {
+		return nil, fmt.Errorf("subagent %d not found", sessionID)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("load subagent %d: %w", sessionID, err)
+	}
+
+	return record, nil
+}

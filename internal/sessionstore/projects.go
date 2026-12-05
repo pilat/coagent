@@ -2,6 +2,7 @@ package sessionstore
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -91,6 +92,41 @@ func (s *Store) ListProjects(ctx context.Context) ([]ProjectRow, error) {
 	}
 
 	return projects, nil
+}
+
+// ProjectsWithLiveRoot returns which of projectIDs have a live root, as the session list defines it.
+func (s *Store) ProjectsWithLiveRoot(ctx context.Context, projectIDs []int64) (map[int64]bool, error) {
+	live := make(map[int64]bool, len(projectIDs))
+	if len(projectIDs) == 0 {
+		return live, nil
+	}
+
+	ids, err := json.Marshal(projectIDs)
+	if err != nil {
+		return nil, fmt.Errorf("encode project ids: %w", err)
+	}
+
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT s.project_id FROM sessions s
+		WHERE s.project_id IN (SELECT value FROM json_each(?)) AND `+liveChatRootSQL, string(ids))
+	if err != nil {
+		return nil, fmt.Errorf("list projects with live roots: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan project with live root: %w", err)
+		}
+
+		live[id] = true
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate projects with live roots: %w", err)
+	}
+
+	return live, nil
 }
 
 func (s *Store) getOrCreateProject(ctx context.Context, absPath, name string) (int64, error) {

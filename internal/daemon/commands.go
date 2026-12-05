@@ -331,7 +331,7 @@ func (s *Service) sessionInputAttributes(ctx context.Context, sessionID int64, p
 	attributes := make(map[string]any)
 
 	switch strings.TrimSpace(prompt) {
-	case "/schedules":
+	case controllerapi.CommandSchedules:
 		content, err := s.schedules.Render(ctx, sessionID)
 		if err != nil {
 			return nil, fmt.Errorf("render schedules: %w", err)

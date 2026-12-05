@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -34,6 +33,9 @@ const (
 	InputAttributeSenderTitle     = "sender_title"
 	InputAttributeSignalTargetID  = "signal_target_id"
 	InputAttributeSignalNotice    = "signal_notice"
+	// InputAttributeFollowUp* name the session and tool call that sent a subagent follow-up; never rendered to the model.
+	InputAttributeFollowUpSessionID = "follow_up_session_id"
+	InputAttributeFollowUpCallID    = "follow_up_call_id"
 )
 
 const inboxColumns = `id, session_id, source, raw_content, attributes, received_at, state, resolved_at, resolution_reason, accepted_message_id, COALESCE(delivery_key, '')`
@@ -101,7 +103,12 @@ func (s *Store) PeekPending(ctx context.Context, sessionID int64) (*InboxInput, 
 }
 
 func (s *Store) ListSessionsWithRecoverableInput(ctx context.Context) ([]int64, error) {
-	rows, err := s.db.QueryContext(ctx, recoverableInputQuery)
+	args, err := readOnlyCommandArgs()
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, recoverableInputQuery, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions with recoverable input: %w", err)
 	}
@@ -193,18 +200,4 @@ func (s *Store) CancelPendingInputsForStop(
 	}
 
 	return affected, nil
-}
-
-// readOnlyCommandReceipts mirrors the recovery query's read-only set: these
-// inputs to a root answer the caller directly and owe no model reply.
-func readOnlyCommandReceipt(content string) bool {
-	trimmed := strings.TrimSpace(content)
-
-	switch {
-	case trimmed == "/status", trimmed == "/help", trimmed == "/schedules",
-		trimmed == "/compact", strings.HasPrefix(trimmed, "/compact "):
-		return true
-	default:
-		return false
-	}
 }

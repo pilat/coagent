@@ -9,6 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/subagent"
@@ -16,26 +17,16 @@ import (
 )
 
 const (
-	statusCommand    = "/status"
-	helpCommand      = "/help"
-	schedulesCommand = "/schedules"
-	compactCommand   = "/compact"
-	stopCommand      = "/stop"
-	clearCommand     = "/clear"
-	killCommand      = "/kill"
+	statusCommand  = controllerapi.CommandStatus
+	compactCommand = controllerapi.CommandCompact
+	stopCommand    = controllerapi.CommandStop
+	clearCommand   = controllerapi.CommandClear
+	killCommand    = controllerapi.CommandKill
 )
 
-func isReadOnlyCommand(content string) bool {
-	content = strings.TrimSpace(content)
+func isReadOnlyCommand(content string) bool { return controllerapi.IsReadOnlyCommand(content) }
 
-	return content == statusCommand || content == helpCommand || content == schedulesCommand ||
-		content == compactCommand || strings.HasPrefix(content, compactCommand+" ")
-}
-
-func isEnqueueCommand(content string) bool {
-	content = strings.TrimSpace(content)
-	return content == statusCommand || content == stopCommand || content == clearCommand || content == killCommand
-}
+func isEnqueueCommand(content string) bool { return controllerapi.IsImmediateCommand(content) }
 
 func (s *Service) startWake() {
 	s.life.Go("daemon.input", func(ctx context.Context) {

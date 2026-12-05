@@ -74,7 +74,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/config` — typed configuration and secrets resolution policy.
 - `internal/configapply` — activation-gated config read/edit tools, serialized commit claim and restart trigger.
 - `internal/configops` — guarded whole-document configuration staging, backups and the boot-rollback marker.
-- `internal/controllerapi` — private author-bound controller contract behind the local API server and shared DTO vocabulary.
+- `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, confined execution, Claude Code payloads and decisions around tool calls and a root's stop.
@@ -97,12 +97,12 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/memory` — curated per-project long-term memory.
 - `internal/managerdelivery` — transport-neutral chat entry, ordered cursor delivery and retry policy.
 - `internal/managercontrol` — operator and app controller capabilities, project-scoped delegation and manager chat adaptation.
-- `internal/managerdiscovery` — manager-facing project, model, skill and spawn-favorites discovery.
+- `internal/managerdiscovery` — manager-facing project (temporary ones included), model, skill and spawn-favorites discovery.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
 - `internal/orchestrator` — orchestrator-mode tools (list, send, spawn, read, subscribe, unsubscribe, stop, kill) over a daemon-implemented host; schemas, validation and result text only.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
-- `internal/projectpath` — canonical project-root paths and project-name validation.
+- `internal/projectpath` — canonical project-root paths, the temporary-project path rule and project-name validation.
 - `internal/backgroundprocess` — session-owned background Bash process ledger: per-session admission, combined bounded output capture, deadline/overflow/stop terminalization, and completion-fact emission.
 - `internal/procexec` — implementation-neutral process request and confinement-runner contract.
 - `internal/safefile` — filesystem access under the compiled ordered policy, with pinned writable roots, exact-file identity checks and separate project-confined instruction loading.
@@ -137,7 +137,7 @@ does not imply a tier except where it expresses an implementation variant.
 
 SQLite is the source of truth for runtime facts that must survive restart:
 projects, sessions, append-only messages, durable inbox entries, delivery
-identity, subagent links, schedules, curated memory, MCP definitions, producer
+identity, subagent links and their per-round history, schedules, curated memory, MCP definitions, producer
 delivery records, append-only manager output, chat focus and its cursor,
 root-tree budgets, durable
 TODO state, per-session file-read ledger (storing `{mtime_unix_nano, size, hash}`
@@ -175,7 +175,8 @@ Rows keep a stable source-key identity; there are no
 attempts, transport receipts, delivery states or external-message edits.
 Every accepted tool-calling step of a root publishes one message:
 model text when present, then a tool trail, including steps with no text.
-Subagents publish nothing. The trail stays out of the model transcript.
+Subagents publish nothing; API clients see them only through the subagent reads of the local
+control boundary. The trail stays out of the model transcript.
 Confirmed finals and compaction/stop notices also append;
 model answers have no footer. A completion candidate stays hidden until confirmed.
 Budget observation and response output share the step transaction.
@@ -185,6 +186,7 @@ An API client's input carries its idempotency key as the inbox delivery key
 A repeated key from the same author for the same root enqueues nothing, through the
 per-session delivery-key uniqueness producers already use. A tailing client holds its
 own output-log position; only `ChatService` calls store one, as a chat's cursor in `chat_focus`.
+`ListInputs` pages the inbox in its own id space, so tail positions and chat cursors stay output ids.
 
 Each `chat_focus` row holds one manager or operator API client/chat's selection and
 `last_sent_id`. A NULL session means no focus; a NULL cursor means entry is
@@ -257,6 +259,8 @@ extended only additively within v1. MCP servers are external processes;
 marketplace content is loadable instruction/definition data, not executable
 code with privileged integration rights. New managers and drivers are source
 contributions governed by the internal dependency graph.
+`controllerapi` holds the one table of slash commands the daemon handles as session
+input; input classification, boot recovery SQL, `/help` and `ListCommands` all read it.
 An enabled MCP server's skills and their supporting files are operator-trusted
 instruction data, with the same weight as disk skills; ordinary MCP tool output
 remains untrusted ([ADR-0112](docs/adr/0112-mcp-skills-load-like-disk-skills-from-verified-copies.md)).
@@ -565,6 +569,11 @@ and holds reconstructible runner/model/context state; `progress` renders it.
 Neither package publishes automatic output or owns delivery readiness. The
 daemon publishes idle for a completed, parked, stopped or killed root when its
 runner is no longer active, regardless of whether its output has been sent.
+`GetSessionStatus` serves the same capture as data. Its context breakdown is a len/4
+estimate per request part: live from the runner, or for an idle root from the stored
+conversation plus the system-prompt and tool sizes the session remembers in its
+`context_overhead` attribute, written in the step commit only when they change
+([ADR-0118](docs/adr/0118-the-context-breakdown-is-an-estimate-with-remembered-overhead.md)).
 
 On a root, `/budget` grants one exact human input authority to arm, replace or clear
 a one-shot root-tree cost/duration checkpoint. The budget mutation and its keyed
@@ -664,6 +673,12 @@ The `subagent` package owns link vocabulary and persistence through one
 `subagent.Store`. Creation, finalization, kill, resume, re-arming and delivery
 each commit their link mutation with the required session or inbox changes in
 one transaction ([ADR-0066](docs/adr/0066-daemon-bounded-orchestration-core.md)).
+The same transaction writes the round history (`subagent_rounds`, one row per round): opening a
+round, ending it and delivering its result each update that row or fail the whole transition,
+so the history cannot drift from the link. Rows store the opening input, the caller's message and the
+parent's result input; `sessionstore` derives output-row and round anchors from them at read time. Upgrade
+rebuilt older rounds from durable evidence only and marked the rest unrecorded
+([ADR-0115](docs/adr/0115-subagent-rounds-are-recorded-per-round-and-backfilled-from-evidence.md)).
 
 The daemon owns runner admission and completion ordering, while the child session owns its own
 loop and transcript. Link creation records the parent, child, activation
@@ -1006,6 +1021,15 @@ pending input newer than its error `updated_at` keeps it not over when the exist
 that input, even before the wake goroutine runs; input from during the failed run does not restart it. Unknown API
 roles are refused by validation and also skipped and logged at binding. No output row or migration is added
 ([ADR-0108](docs/adr/0108-an-app-acts-with-delegated-authority.md)).
+
+Besides the two ledgers, the API serves read projections of a root tree computed on demand from durable
+rows and runner state: the session list with previews and turn outcome, backward output paging, the root's
+inputs (inbox ids), `/status` as data with the root's environment, its subagents with their round history, and a
+subagent's stored conversation (message ids, reasoning withheld, results clipped). Each read naming a root is
+authorized as `ListOutput`; a subagent's conversation as `ListSubagents` for its root, and anything outside an
+app's project scope reads as not found. An app that may read a root therefore reads its whole tree, operator
+input included. Subagents still raise no wake hints
+([ADR-0117](docs/adr/0117-the-local-api-serves-read-projections-of-a-root-tree.md)).
 
 ## Configuration and product surfaces
 
@@ -1370,6 +1394,11 @@ owned by `managerdelivery`. `managercontrol` owns root validation,
 liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution;
 `managerdiscovery` owns project, model, skill and spawn-favorites discovery. The
 composition root supplies the daemon backend, store, discovery and session bus.
+A project is temporary exactly when its work directory is a direct child of
+`<projects root>/.temporary`; nothing is stored. Its sessions get ordinary project
+confinement, `ListProjects` lists it only while it has a live root, Telegram's picker
+omits it, and nothing deletes it
+([ADR-0116](docs/adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
 
 Each Telegram manager owns one private chat with its sole allowed user. Startup
 validates the bot and chat, binds the chat without overwriting its selection or
