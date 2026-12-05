@@ -79,7 +79,7 @@ func (s *Store) SubagentTree(ctx context.Context, rootID int64) ([]SubagentNode,
 func (s *Store) subagentNodes(ctx context.Context, rootID int64) ([]SubagentNode, error) {
 	// Round 1 names the message carrying the spawn call, so the description costs one message read.
 	rows, err := s.db.QueryContext(ctx, `SELECT links.child_id, links.parent_id, links.depth, links.state,
-		links.blocking, links.created_at, substr(links.result, 1, ?), child.agent_type, child.model,
+		links.blocking, links.created_at, substr(links.result, 1, ?), child.agent_type, COALESCE(child.model, ''),
 		child.killed_at IS NOT NULL, links.task_call_id, COALESCE(call.tool_calls, ''),
 		CASE WHEN links.state = 'running' THEN COALESCE((SELECT latest.tool_calls FROM messages latest
 			WHERE latest.session_id = child.id AND latest.role = 'assistant' AND latest.tool_calls IS NOT NULL

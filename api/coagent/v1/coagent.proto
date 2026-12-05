@@ -284,7 +284,8 @@ message SessionSummary {
   // The persisted session status, such as "active" or "completed".
   string status = 9;
   bool orchestrator = 10;
-  // The newer of the last output row and the last user or agent input; creation time when neither exists.
+  // The newest of the last output row and the last accepted or pending user or agent input; creation time when
+  // none exists. Handled, rejected and cancelled input is not activity.
   google.protobuf.Timestamp last_activity = 11;
   // The root's newest output row; absent while it has none.
   OutputPreview latest_output = 12;

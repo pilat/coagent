@@ -190,6 +190,22 @@ func TestWebReads_OperatorReadsEveryTree(t *testing.T) {
 	assert.Equal(t, "session "+strconv.FormatInt(second.child, 10)+" is not a root session", refusalMessage(t, err))
 }
 
+func TestWebReads_ListSubagentsReadsLegacyNullModelAsEmpty(t *testing.T) {
+	t.Parallel()
+	f := newAPIFixture(t)
+	tree := f.webTree(t)
+	ctx := t.Context()
+	_, err := f.db.ExecContext(ctx, `UPDATE sessions SET model = NULL WHERE id = ?`, tree.child)
+	require.NoError(t, err)
+
+	sessions := coagentv1connect.NewSessionServiceClient(inProcessClient(t, f, "alpha"))
+	listed, err := sessions.ListSubagents(ctx, &coagentv1.ListSubagentsRequest{SessionId: tree.root})
+	require.NoError(t, err)
+	require.Len(t, listed.GetSubagents(), 1)
+	assert.Equal(t, tree.child, listed.GetSubagents()[0].GetSessionId())
+	assert.Empty(t, listed.GetSubagents()[0].GetModel())
+}
+
 func TestWebReads_ListOutputPagesBackwardsAndForwardStaysUnchanged(t *testing.T) {
 	t.Parallel()
 	f := newAPIFixture(t)

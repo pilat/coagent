@@ -1980,7 +1980,8 @@ type SessionSummary struct {
 	// The persisted session status, such as "active" or "completed".
 	Status       string `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"`
 	Orchestrator bool   `protobuf:"varint,10,opt,name=orchestrator,proto3" json:"orchestrator,omitempty"`
-	// The newer of the last output row and the last user or agent input; creation time when neither exists.
+	// The newest of the last output row and the last accepted or pending user or agent input; creation time when
+	// none exists. Handled, rejected and cancelled input is not activity.
 	LastActivity *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=last_activity,json=lastActivity,proto3" json:"last_activity,omitempty"`
 	// The root's newest output row; absent while it has none.
 	LatestOutput *OutputPreview `protobuf:"bytes,12,opt,name=latest_output,json=latestOutput,proto3" json:"latest_output,omitempty"`
