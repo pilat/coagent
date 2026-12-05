@@ -57,6 +57,7 @@ const inDate = (x: SessionInput) => tsDate(x.receivedAt) ?? new Date(0);
  * Output rows and the root's inputs merged by time; this browser's unconfirmed sends are placed after the row
  * that was newest when they were sent. Runs of step rows fold into one block; a time prints where the minute changes.
  * Nothing older than `floor` is drawn, so a list loaded less far back never leaves a gap in the other.
+ * The host's copy of a sent message is left out while the input it mirrors is drawn.
  */
 export function buildItems(
   allRows: OutputRow[],
@@ -66,8 +67,9 @@ export function buildItems(
   floor: number,
   unreadAfter: bigint | null,
 ): Item[] {
-  const rows = allRows.filter((r) => rowDate(r).getTime() >= floor);
   const inputs = allInputs.filter((x) => inDate(x).getTime() >= floor);
+  const drawn = new Set(inputs.map((x) => x.id));
+  const rows = allRows.filter((r) => rowDate(r).getTime() >= floor && !(r.inputId && drawn.has(r.inputId)));
   const out: Item[] = [];
   const queue = [...mine].sort((a, b) => {
     const x = BigInt(a.after),
