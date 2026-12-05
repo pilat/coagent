@@ -173,7 +173,8 @@ export function closeSearch() {
 
 /** The project's folder: a root's work dir named like it, then a favorite, then CreateProject (opens an existing one). */
 export async function projectDir(name: string, temporary = false): Promise<string> {
-  const rs = [...S.roots.values()].filter((r) => r.project === name && r.workDir);
+  // A worktree root's work dir is its worktree, not the project it is listed under.
+  const rs = [...S.roots.values()].filter((r) => r.project === name && r.workDir && !r.worktree);
   const exact = rs.find((r) => r.workDir.split("/").filter(Boolean).pop() === name);
   if (exact) return exact.workDir;
   if (rs.length) return [...rs].sort((a, b) => a.workDir.length - b.workDir.length)[0].workDir;

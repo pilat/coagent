@@ -27,6 +27,8 @@ export type Root = {
   orch: boolean;
   /** The root runs in a temporary project, as the daemon says. */
   temp: boolean;
+  /** The coagent-created worktree the root runs in; `project` is then the repository's project. Empty otherwise. */
+  worktree: string;
   latest?: OutputPreview;
   /** Last activity in ms: newest output row or input. */
   at: number;
@@ -225,6 +227,7 @@ function toRoot(x: SessionSummary, old?: Root): Root {
     over: x.turnOver,
     orch: x.orchestrator,
     temp: x.temporary,
+    worktree: x.worktreeName,
     latest: x.latestOutput,
     at: tsDate(x.lastActivity)?.getTime() ?? 0,
     state: x.state,

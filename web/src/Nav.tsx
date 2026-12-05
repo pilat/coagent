@@ -22,6 +22,7 @@ import {
 } from "./lib/navstate";
 import { S, emit, mono, needs, stateOf, type Root } from "./lib/store";
 import { forgetToken } from "./lib/token";
+import { WorktreeChip } from "./ui";
 
 /** How long an idle root has been quiet, for the list's cooling steps. */
 export function ageOf(r: Root): "m" | "h" | "d" | undefined {
@@ -70,6 +71,7 @@ function SRow({ r }: { r: Root }) {
         <i className="lamp" />
         <span className="nm">{name}</span>
         <span className="aux">
+          {r.worktree ? <WorktreeChip name={r.worktree} /> : null}
           <span className="stw">{rowWord(r)}</span>
         </span>
       </button>

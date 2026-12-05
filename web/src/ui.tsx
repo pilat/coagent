@@ -48,6 +48,15 @@ export function Menu({ label, items, cls }: { label: string; items: [string, () 
   );
 }
 
+/** The coagent-created worktree a root runs in, on its row under the repository's project. */
+export function WorktreeChip({ name }: { name: string }) {
+  return (
+    <code className="br" title={"In worktree " + name}>
+      {name}
+    </code>
+  );
+}
+
 /** A slot: a button that shows its value and opens a list of choices. */
 export function Pick({ v, opts, label, onPick }: { v: string; opts: { v: string; t: string }[]; label: string; onPick: (v: string) => void }) {
   const [o, setO] = useState(false);

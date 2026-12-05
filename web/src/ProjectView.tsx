@@ -3,6 +3,7 @@ import { handleApiError, sessions } from "./lib/client";
 import { CAP, HOLD, STEP, capped, goThread, hold, orderedRoots, projectDir, projectNode, rowName, rowWord, showMore } from "./lib/navstate";
 import { sendLocal } from "./lib/send";
 import { S, hhmm, loadAll, needs, openThread, previewLine, stateOf, toNav, tsDate, type Root } from "./lib/store";
+import { WorktreeChip } from "./ui";
 
 const H = 3600_000;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -38,7 +39,10 @@ function PRow({ r, clock }: { r: Root; clock: { w0: number; w1: number } | null 
     <button className={`pj st-${st.k}`} onClick={() => goThread(r.key)} title={rowName(r)}>
       <span className="pj-t">
         <i className="lamp" />
-        <span className="nm">{rowName(r)}</span>
+        <span className="nm">
+          {rowName(r)}
+          {r.worktree ? <WorktreeChip name={r.worktree} /> : null}
+        </span>
         <b className="stw">{rowWord(r)}</b>
         <span className="ll">
           {d ? <time className="pj-at">{hhmm(d)}</time> : null}
@@ -74,7 +78,7 @@ export function ProjectView({ phone }: { phone: boolean }) {
   const parts = [n ? `${n} ${n === 1 ? "needs" : "need"} you` : "", w ? `${w} working` : "", rest ? `${rest} at rest` : ""]
     .filter(Boolean)
     .join(", ");
-  const dir = rs.find((r) => r.workDir.split("/").filter(Boolean).pop() === name)?.workDir;
+  const dir = rs.find((r) => !r.worktree && r.workDir.split("/").filter(Boolean).pop() === name)?.workDir;
   const now = Date.now();
   const w0 = Math.floor(now / H) * H - 6 * H;
   const clock = phone ? null : { w0, w1: w0 + 9 * H };
