@@ -7,51 +7,52 @@ import {
   type BackgroundProcess,
   type GetSessionStatusResponse,
 } from "../gen/coagent/v1/coagent_pb";
-import { handleApiError, isAbort, sessions } from "../lib/client";
+import { handleApiError, sessions } from "../lib/client";
 import { S, emit, tsDate, useSlice, type Root } from "../lib/store";
 
-/* The session Status panel: the root's meters from GetSessionStatus, read only while its thread is open. */
+/* The session Status panel: the root's meters from GetSessionStatus, read while its thread or Home shows it. */
 
 type Got = { res: GetSessionStatusResponse | null };
 const STATUS = new Map<string, Got>();
+const READ_AT = new Map<string, number>();
+const reading = new Set<string>();
 const GAP = 4000;
+
+/** Reads the root's status into the cache its thread and Home share; one read per root at a time. */
+export async function loadStatus(rootKey: string, rootId: bigint) {
+  if (reading.has(rootKey)) return;
+  reading.add(rootKey);
+  READ_AT.set(rootKey, Date.now());
+  try {
+    STATUS.set(rootKey, { res: await sessions.getSessionStatus({ sessionId: rootId }) });
+  } catch (e) {
+    handleApiError(e);
+    if (!STATUS.has(rootKey)) STATUS.set(rootKey, { res: null });
+  } finally {
+    reading.delete(rootKey);
+    emit();
+  }
+}
+/** When the root's last status read started; 0 before any. */
+export const statusReadAt = (rootKey: string) => READ_AT.get(rootKey) ?? 0;
+export const statusOf = (rootKey: string) => STATUS.get(rootKey)?.res ?? null;
 
 /** Reads the root's status when its thread opens, then on its activity hints, at most once per GAP. */
 export function useStatus(rootKey: string, rootId: bigint) {
   useEffect(() => {
-    const ac = new AbortController();
-    let inflight = false;
-    let last = 0;
     let timer = 0;
-    const load = async () => {
-      if (ac.signal.aborted || inflight) return;
-      inflight = true;
-      last = Date.now();
-      try {
-        const res = await sessions.getSessionStatus({ sessionId: rootId }, { signal: ac.signal });
-        STATUS.set(rootKey, { res });
-      } catch (e) {
-        if (isAbort(e)) return;
-        handleApiError(e);
-        if (!STATUS.has(rootKey)) STATUS.set(rootKey, { res: null });
-      } finally {
-        inflight = false;
-        if (!ac.signal.aborted) emit();
-      }
-    };
-    void load();
+    void loadStatus(rootKey, rootId);
     const onHint = (type: SessionEventType) => {
       if (type !== SessionEventType.ACTIVITY || timer) return;
       timer = window.setTimeout(() => {
         timer = 0;
-        void load();
-      }, Math.max(250, GAP - (Date.now() - last)));
+        void loadStatus(rootKey, rootId);
+      }, Math.max(250, GAP - (Date.now() - statusReadAt(rootKey))));
     };
     const set = S.hint.get(rootKey) ?? new Set();
     set.add(onHint);
     S.hint.set(rootKey, set);
     return () => {
-      ac.abort();
       set.delete(onHint);
       window.clearTimeout(timer);
     };
