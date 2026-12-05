@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/progress"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -153,7 +154,7 @@ func (s *Service) sessionEnvironment(
 	env := controllerapi.SessionEnvironmentInfo{
 		WorkDir: workDir, WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),
 		Model: rec.Model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
-		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes),
+		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes), Branch: s.workDirBranch(ctx, workDir),
 	}
 
 	if cfg := s.build.Config; cfg != nil && cfg.UnifiedConfig != nil {
@@ -172,6 +173,20 @@ func (s *Service) sessionEnvironment(
 	}
 
 	return env, nil
+}
+
+// workDirBranch reads no branch for a non-repository or a failed probe: status must not fail on git.
+func (s *Service) workDirBranch(ctx context.Context, workDir string) string {
+	if s.build.GitClient == nil {
+		return ""
+	}
+
+	state, err := s.build.GitClient.RepositoryState(ctx, workDir)
+	if err != nil || state.Status != git.RepositoryAvailable {
+		return ""
+	}
+
+	return state.Branch
 }
 
 func budgetInfo(value *progress.Budget) *controllerapi.BudgetInfo {

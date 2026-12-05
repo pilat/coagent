@@ -6097,7 +6097,10 @@ type SessionEnvironment struct {
 	// The daemon-wide sandbox switch.
 	SandboxEnabled bool `protobuf:"varint,7,opt,name=sandbox_enabled,json=sandboxEnabled,proto3" json:"sandbox_enabled,omitempty"`
 	// Enabled MCP servers of the project and global scope by name, as the next activation attaches them.
-	McpServers    []string `protobuf:"bytes,8,rep,name=mcp_servers,json=mcpServers,proto3" json:"mcp_servers,omitempty"`
+	McpServers []string `protobuf:"bytes,8,rep,name=mcp_servers,json=mcpServers,proto3" json:"mcp_servers,omitempty"`
+	// The git branch work_dir has checked out, read on each call; "detached HEAD" when detached, empty when work_dir
+	// is not a git work tree or the read fails.
+	Branch        string `protobuf:"bytes,9,opt,name=branch,proto3" json:"branch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6186,6 +6189,13 @@ func (x *SessionEnvironment) GetMcpServers() []string {
 		return x.McpServers
 	}
 	return nil
+}
+
+func (x *SessionEnvironment) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
 }
 
 type ListInputsRequest struct {
@@ -6832,7 +6842,7 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\bTodoItem\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\tR\acontent\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1a\n" +
-	"\bpriority\x18\x03 \x01(\tR\bpriority\"\x98\x02\n" +
+	"\bpriority\x18\x03 \x01(\tR\bpriority\"\xb0\x02\n" +
 	"\x12SessionEnvironment\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12,\n" +
 	"\x12worktree_repo_root\x18\x02 \x01(\tR\x10worktreeRepoRoot\x12\x14\n" +
@@ -6843,7 +6853,8 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\forchestrator\x18\x06 \x01(\bR\forchestrator\x12'\n" +
 	"\x0fsandbox_enabled\x18\a \x01(\bR\x0esandboxEnabled\x12\x1f\n" +
 	"\vmcp_servers\x18\b \x03(\tR\n" +
-	"mcpServers\"e\n" +
+	"mcpServers\x12\x16\n" +
+	"\x06branch\x18\t \x01(\tR\x06branch\"e\n" +
 	"\x11ListInputsRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x14\n" +

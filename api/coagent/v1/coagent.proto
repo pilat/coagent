@@ -880,6 +880,9 @@ message SessionEnvironment {
   bool sandbox_enabled = 7;
   // Enabled MCP servers of the project and global scope by name, as the next activation attaches them.
   repeated string mcp_servers = 8;
+  // The git branch work_dir has checked out, read on each call; "detached HEAD" when detached, empty when work_dir
+  // is not a git work tree or the read fails.
+  string branch = 9;
 }
 
 message ListInputsRequest {

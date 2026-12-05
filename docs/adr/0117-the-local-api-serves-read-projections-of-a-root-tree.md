@@ -36,8 +36,8 @@ runner state, with no new log, cursor or event stream:
   idempotency key, which no index covers, are left out.
 - `GetSessionStatus` returns the facts `/status` renders as data, through the same `/status` capture, plus the
   root's environment: work directory, worktree origin, model, effort, agent type, orchestrator mode, the
-  daemon-wide sandbox switch and enabled MCP server names. Background processes appear without their command text
-  or output, as in `/status`.
+  daemon-wide sandbox switch, enabled MCP server names and the work directory's git branch. Background processes
+  appear without their command text or output, as in `/status`.
 - `ListSubagents` lists every subagent of a root at all depths with its rounds from `subagent_rounds`
   ([ADR-0115](0115-subagent-rounds-are-recorded-per-round-and-backfilled-from-evidence.md)) and, while running,
   its newest tool call as a tool trail line shows it. `ListSubagentMessages` pages backwards through one

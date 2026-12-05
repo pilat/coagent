@@ -255,6 +255,7 @@ type SessionEnvironmentInfo struct {
 	Orchestrator     bool     `json:"orchestrator"`
 	SandboxEnabled   bool     `json:"sandbox_enabled"`
 	MCPServers       []string `json:"mcp_servers,omitempty"`
+	Branch           string   `json:"branch,omitempty"`
 }
 
 // Input senders as served to clients.
