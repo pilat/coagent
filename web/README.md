@@ -44,7 +44,11 @@ By default the dev server listens on `127.0.0.1` only. With `COAGENT_WEB_HOST=0.
 
 ## Daemon configuration
 
-In `~/.coagent/config.yaml` (see `docs/local-api.md`):
+Run `coagent web`: it adds `api.listen` and an operator client `web` to `~/.coagent/config.yaml` when missing,
+keeps the token in `~/.coagent/web.token`, restarts the service if the config changed and prints
+`http://<api.listen>/#token=…`. Opening that link signs the page in. `coagent install` does the same.
+
+By hand instead, in `~/.coagent/config.yaml` (see `docs/local-api.md`):
 
 - `api.clients`: at least one entry with `id`, `role` and `token_sha256`. Create it with `coagent token <id>`, which prints the token once and the block to paste. Use `role: operator` for the full UI.
 - `api.listen`: a loopback `host:port` literal. The embedded client is served there; the dev server's default `COAGENT_API` points at it too. Not needed with `COAGENT_API=unix:...`, which uses `api.sock` (bound when `api.clients` is non-empty).
@@ -54,7 +58,7 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 ## Code map
 
-- `src/lib/token.ts`: token store (sessionStorage `coagent.token`), `forgetToken`, `useAuth`.
+- `src/lib/token.ts`: token store (localStorage `coagent.token`), adoption of a `#token=` fragment at load, `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
 - `src/lib/store.ts`: tree state, per-root reads, event stream, root state words, hash routing; `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them.
 - `src/Nav.tsx`, `src/Home.tsx`, `src/ProjectView.tsx`, `src/Thread.tsx`, `src/Subagents.tsx`, `src/Md.tsx` (markdown-to-jsx, raw HTML off, fence attributes dropped, links only to `http`, `https`, `mailto` and `#`, images as links): the screens.

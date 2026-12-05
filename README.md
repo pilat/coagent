@@ -45,6 +45,11 @@ start the daemon as a system service:
 ./coagent status    # exit code 0 means running
 ```
 
+`coagent install` ends by printing a link like `http://127.0.0.1:7878/#token=…`. Opening it signs the browser
+into the web client; new tabs and bookmarks stay signed in. `coagent web` prints the link again, adding
+`api.listen` and the `web` API client to `config.yaml` if they are missing; `coagent web --new-token` replaces
+the token.
+
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
 your login user with no added capabilities. Beyond Git and a model provider, the
 sandbox needs only `bwrap` (Bubblewrap) on the host.
@@ -411,6 +416,7 @@ browser:
 ```text
 coagent                 print command usage
 coagent status          report daemon state
+coagent web [--new-token]   print a signed-in link to the web client
 coagent version         print the binary version
 coagent install         install and start the service
 coagent uninstall|start|stop|restart   manage the service

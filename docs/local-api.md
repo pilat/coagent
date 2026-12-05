@@ -17,7 +17,8 @@ author and no socket or token.
 
 A browser cannot open a Unix socket. Set `api.listen` to serve the API socket's same token-guarded handler
 on a loopback address. It is off by default; it also serves the embedded [web client](#web-client) and adds no
-RPC or authority. There is no TLS or cookie authentication in the daemon.
+RPC or authority. There is no TLS or cookie authentication in the daemon. `coagent web` sets `listen` and a client
+up and prints a signed-in link to the page (see [Clients and tokens](#clients-and-tokens)).
 
 ```yaml
 api:
@@ -113,8 +114,8 @@ tunnel or proxy. See [ADR-0110](adr/0110-an-opt-in-loopback-listener-carries-the
 
 After the guard's host and origin checks, `GET` and `HEAD` whose path does not start with `/coagent.v1.` are
 served from the web client embedded in the binary, without a token; every other request meets the token check.
-Open `http://127.0.0.1:7878/` and paste an operator token. The page calls `coagent.v1` on its own origin, so it
-needs no `origins` entry. Every static response carries this policy, `X-Content-Type-Options: nosniff` and
+Open the link `coagent web` prints, or open `http://127.0.0.1:7878/` and paste an operator token. The page keeps the
+token in `localStorage` and calls `coagent.v1` on its own origin, so it needs no `origins` entry. Every static response carries this policy, `X-Content-Type-Options: nosniff` and
 `Referrer-Policy: no-referrer`:
 
 ```text
@@ -213,6 +214,18 @@ RPC or not, is refused without a valid token in `Authorization: Bearer <token>`.
 Config keeps only the token's SHA-256.
 Removing the entry and restarting revokes it. Every operator client reaches every root, as every manager does;
 each keeps its own chat focus and cursor. An app holds delegated authority and keeps no chat.
+
+`coagent web [--new-token]`, run as the login user, provisions the web client without hand edits. It adds
+`api.listen: "127.0.0.1:7878"` when `listen` is absent (refusing if that port cannot be bound) and an operator client
+`web`, or replaces that client's `token_sha256`, by inserting or replacing whole lines: comments, blank lines and
+every other section stay byte for byte. The edit is staged and committed like a `/config` edit, with a backup and
+boot rollback. The plaintext token lives in `~/.coagent/web.token` (0600) and is reused while it matches the hash;
+`--new-token` replaces it. With the service installed, a change restarts it through `sudo`; the command then waits
+for the daemon and the listener and prints `http://<listen>/#token=<token>`. The page stores the token and removes the
+fragment from the URL. `coagent install` does the same before and after its own restart. A `web` client with role
+`app` is refused and left alone, and an `api` section in flow style or built from aliases or merge keys is refused
+with a request to rewrite it in block style. As with any operator client, a sandboxed session can read the token file
+([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 `operator` names the person who owns the machine, config and sandbox rules. Its input is human input,
 including session commands and `/config`; the host stamps its source, never the request.

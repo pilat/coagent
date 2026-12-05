@@ -73,7 +73,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including each project's process output.
 - `internal/config` — typed configuration and secrets resolution policy.
 - `internal/configapply` — activation-gated config read/edit tools, serialized commit claim and restart trigger.
-- `internal/configops` — guarded whole-document configuration staging, backups and the boot-rollback marker.
+- `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition.
 - `internal/git` — Git operations used by repository-facing features.
@@ -769,6 +769,9 @@ a pending-apply marker and publishes the new file atomically. The ordinary tool
 returns a result and receipt; the daemon requests one restart when the applying
 session's run ends, after its reply commits. A successful write holds the slot
 for the rest of the process image.
+Config operations also stage the operator CLI's line-level `api` edit, verified by re-parsing to change only
+`api.listen` and one operator client, without the models guard; the CLI commits it with an unattended marker
+and restarts the service itself ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 The marker names the session to notify on rollback, its backup and the intended
 configuration hash. Boot rolls back a failed start and posts one plain chat
@@ -992,7 +995,7 @@ an `app` sends plain-text sent messages with host-stamped program provenance.
 The composition root binds the appropriate controller capability; the API server reads no role and interprets
 no session commands.
 A configuration or MCP registry change therefore still runs only through a
-session's `/config` flow; no RPC mutates configuration, carries secrets or
+session's `/config` flow, except the operator's own `coagent web`; no RPC mutates configuration, carries secrets or
 streams model tokens. With the sandbox off a session already has the user's
 authority. An operator client's plaintext token file is as readable from the sandbox as
 any operator credential, and with it a session can reach `/config` and every
@@ -1017,6 +1020,11 @@ Every local OS user and host-network container can connect: on TCP the token is
 the only boundary. `GetStatus` is not served there. A failed bind is logged and
 leaves the daemon and API socket running
 ([ADR-0110](docs/adr/0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md)).
+`coagent web`, also run by `coagent install` as the login user before its privileged re-exec, adds `api.listen` and
+the operator client `web` through config operations, keeps the plaintext token in `~/.coagent/web.token` (0600),
+restarts the service through the escalation gate and prints `http://<listen>/#token=…` once the listener accepts; it
+opens no browser. The client stores the fragment's token and removes it from the URL
+([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
 a root by its project's work directory or an attested coagent worktree's listed `repo_root`; an out-of-project-scope root reads as missing.
@@ -1375,7 +1383,7 @@ while later opening turns read the updated store.
 
 Config owns parsing and secret-sink resolution; config operations own
 whole-document staging that accepts literal credential values and `${VAR}`
-references alike, backup retention and pending-apply recovery. Config apply owns
+references alike, the operator CLI's verified api-client line edit, backup retention and pending-apply recovery. Config apply owns
 the agent-facing schema and strict argument parsing; the `/config`
 read/edit tools register on every root; an edit commits only
 under the running session's one-turn `/config` grant. Config apply owns the

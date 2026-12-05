@@ -197,13 +197,16 @@ _Avoid_: TCP port, HTTP server, web server.
 
 **web client**:
 The browser client in `web/`, embedded in the binary by `internal/webui` and served by the **loopback listener**
-as a same-origin page. It holds an operator **API client** token in browser storage
-([ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)).
+as a same-origin page. It holds an operator **API client** token in `localStorage`
+([ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)). `coagent web` prints a link that
+signs it in through a `#token=` fragment, which the client stores and removes from the URL
+([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
 _Avoid_: Web UI as a component name, frontend, dashboard, SPA.
 
 **API client**:
 One `api.clients` entry (`id`, `role`, `token_sha256`, optional `projects`) and the program holding its
-token, which `coagent token <id>` prints once. An operator client's id keys its chat rows; an app keeps no chat.
+token, which `coagent token <id>` prints once. `coagent web` provisions the operator client `web` and keeps its
+token in `~/.coagent/web.token`. An operator client's id keys its chat rows; an app keeps no chat.
 The token authenticates
 an author and grants nothing itself: authority follows the source the host
 stamps on its input. The role `operator` names who holds the token: the person
@@ -743,7 +746,7 @@ _Avoid_: "image message", inline base64, upload-attached media.
 ## Configuration & isolation
 
 **coagent home**:
-`~/.coagent` — the daemon's own state directory: config, secrets, control socket, DB, caches and `projects/`. Resolved exclusively by `internal/coagenthome`, which also names everything inside it. Tests isolate resolution under `t.TempDir()` through `HOME`; test binaries reject the inherited user home and its descendants. Distinct from a task repo's project-level `.coagent/` context dir (`config.ProjectCoagentDir`) — same directory name, different scope.
+`~/.coagent` — the daemon's own state directory: config, secrets, the web token, control socket, DB, caches and `projects/`. Resolved exclusively by `internal/coagenthome`, which also names everything inside it. Tests isolate resolution under `t.TempDir()` through `HOME`; test binaries reject the inherited user home and its descendants. Distinct from a task repo's project-level `.coagent/` context dir (`config.ProjectCoagentDir`) — same directory name, different scope.
 _Avoid_: "config dir" for the whole directory; conflating it with the project-level `.coagent/`.
 
 **LSP server**:
@@ -798,7 +801,7 @@ unit once; the binary stays user-owned so updates need none.
 _Avoid_: install scope, user install, `--user` (there is no second mode — "scope" belongs to the MCP registry).
 
 **escalation gate**:
-`runDaemonVerb` — the single place that decides a `coagent <verb>` (install/uninstall/start/stop/restart) needs root and re-execs itself under `sudo`. Everything below it is privilege-blind.
+`runDaemonVerb` — the single place that decides a `coagent <verb>` (install/uninstall/start/stop/restart) needs root and re-execs itself under `sudo`. Everything below it is privilege-blind. Before re-executing `install` it runs the `coagent web` step as the login user.
 _Avoid_: sudo wrapper, privilege helper (nothing here is a persistent helper process).
 
 ---
