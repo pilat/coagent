@@ -1,14 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SubagentRoundEnd, type Subagent } from "../gen/coagent/v1/coagent_pb";
-import { MOCK } from "../lib/client";
 import { S, closeHelper, openHelper, useSlice } from "../lib/store";
 import { subagentsOf } from "../Subagents";
 import { ToolLine } from "./Fold";
 import type { Item } from "./items";
 import { END, OUT_WORD, START_WORD, assignLanes, atId, clockOf, dur, nameOf, placeRounds, span, type Clock, type Rd } from "./rounds";
-
-// `?mock&hover=<subagent id>:<round>` poses one round lit, for screenshots.
-const FORCE = MOCK ? new URLSearchParams(window.location.search).get("hover") : null;
 
 type Geo = {
   r: Rd;
@@ -206,8 +202,8 @@ function draw(m: M, svg: SVGSVGElement, list: Item[], clock: Clock, phone: boole
     const w = t.length > 1 ? 16 : 12;
     return `<g class="pill"><rect x="${x - w / 2}" y="${y - 6}" width="${w}" height="12" rx="6"/><text x="${x}" y="${y + 3}">${t}</text></g>`;
   };
-  const grp = (gs: Geo[], cls: string, k: number, inner: string, top = false) =>
-    `<g class="lp ${cls}" data-rs="${gs.map((g) => g.r.key).join(",")}" style="--k:${k.toFixed(3)}"${top ? ' mask="url(#gfade)"' : ""}>${inner}</g>`;
+  const grp = (gs: Geo[], cls: string, inner: string, top = false) =>
+    `<g class="lp ${cls}" data-rs="${gs.map((g) => g.r.key).join(",")}"${top ? ' mask="url(#gfade)"' : ""}>${inner}</g>`;
   const P = (c: string, d: string, x = "") => `<path class="${c}" d="${d}"${x}/>`;
 
   // The bundle: one round alone is a fibre, several overlapping are a band with a count.
@@ -221,7 +217,7 @@ function draw(m: M, svg: SVGSVGElement, list: Item[], clock: Clock, phone: boole
     if (mm.length === 1) mm[0].segs.push([a, b]);
     else if (mm.length > 1) {
       const run = mm.some((g) => g.r.out === "running");
-      bands += grp(mm, "band" + (run ? " s-running" : ""), 0, P("bp", `M${lx(B)},${a}V${b}`) + (b - a >= 34 ? pill(lx(B), a + 17, (B > 1 ? "+" : "") + mm.length) : ""));
+      bands += grp(mm, "band" + (run ? " s-running" : ""), P("bp", `M${lx(B)},${a}V${b}`) + (b - a >= 34 ? pill(lx(B), a + 17, (B > 1 ? "+" : "") + mm.length) : ""));
     }
   }
 
@@ -269,7 +265,7 @@ function draw(m: M, svg: SVGSVGElement, list: Item[], clock: Clock, phone: boole
     if (run) o += `<circle class="hd0" cx="${g.x}" cy="${g.y1}" r="8"/><circle class="hd1" cx="${g.x}" cy="${g.y1}" r="4.5"/>`;
     if (r.seq > 1 && !inB) o += pill(g.x, g.a + 9, "r" + r.seq);
     o += P("hit", full(g));
-    return grp([g], "s-" + r.out, 0, o, !g.fe && !r.p);
+    return grp([g], "s-" + r.out, o, !g.fe && !r.p);
   };
   const ordered = drawn.toSorted((a, b) => a.r.lane - b.r.lane || a.r.i - b.r.i);
   for (const g of ordered) if (g.r.lane < B) s += one(g);
@@ -284,7 +280,7 @@ function draw(m: M, svg: SVGSVGElement, list: Item[], clock: Clock, phone: boole
     const x = sx + bw * 1.34;
     const st = sl.eye.some((g) => g.r.out === "running") ? "running" : sl.eye.some((g) => g.r.out === "failed" || g.r.out === "killed") ? "failed" : sl.eye.every((g) => g.r.out === "stopped") ? "stopped" : "completed";
     const d = `M${sx},${y - 6.5}C${x},${y - 9.5} ${x},${y + 9.5} ${sx},${y + 6.5}`;
-    s += grp(sl.eye, "s-" + st, 0, P("ey", d) + (sl.eye.length > 1 ? `<text class="ey-n" x="${sx + bw + 7}" y="${y + 3}">${sl.eye.length}</text>` : "") + P("hit", d));
+    s += grp(sl.eye, "s-" + st, P("ey", d) + (sl.eye.length > 1 ? `<text class="ey-n" x="${sx + bw + 7}" y="${y + 3}">${sl.eye.length}</text>` : "") + P("hit", d));
   }
   // Identity thread, lit on hover: joins rounds of one subagent that kept their lane.
   const bySub = new Map<bigint, Geo[]>();
@@ -377,10 +373,6 @@ export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working
   run.current = () => {
     if (!svg.current || !wash.current || !plate.current) return;
     draw(m, svg.current, list, clock, phone, working);
-    if (FORCE && !m.hot && m.geo.has(FORCE)) {
-      m.hot = { key: FORCE };
-      m.pin = true;
-    }
     if (m.hot && !m.byKey.has(m.hot.key)) m.hot = null;
     paint(m, svg.current, wash.current, plate.current);
   };
@@ -410,7 +402,6 @@ export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working
   // The card pins its subagent's light until it closes (Esc closes it).
   useEffect(() => {
     if (!svg.current || !wash.current || !plate.current) return;
-    if (FORCE && m.pin && m.hot?.key === FORCE) return;
     const r = rds.findLast((q) => String(q.x.sessionId) === helper && m.geo.has(q.key));
     m.hot = r ? { key: r.key, all: true } : null;
     m.pin = !!r;

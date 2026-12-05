@@ -8,7 +8,7 @@ import {
   type Subagent,
   type SubagentMessage,
 } from "../gen/coagent/v1/coagent_pb";
-import { MOCK, handleApiError, sessions } from "../lib/client";
+import { handleApiError, sessions } from "../lib/client";
 import { S, hhmm, tsDate } from "../lib/store";
 import { Md } from "../Md";
 import { FoldView, type FoldStep } from "./Fold";
@@ -17,8 +17,6 @@ import { OUT_WORD, START_WORD, outOf } from "./rounds";
 import { DayRow, OutRow } from "./Rows";
 
 const PAGE = 60;
-// `?mock&top` opens the conversation at its top too, for screenshots.
-const TOP = MOCK && new URLSearchParams(window.location.search).has("top");
 
 type Conv = { msgs: SubagentMessage[]; more: boolean; loading: boolean; earlier: boolean; error: string | null };
 
@@ -280,7 +278,7 @@ export function SubThread({ x, rootKey, parent, running }: { x: Subagent; rootKe
   const { c, earlier } = useConv(x.sessionId, rootKey, running);
   const list = useMemo(() => build(c.msgs, x, parent, !c.more), [c.msgs, c.more, x, parent]);
   const tl = useRef<HTMLDivElement>(null);
-  const pin = useRef(!TOP);
+  const pin = useRef(true);
   const prev = useRef({ first: "", h: 0 });
   useLayoutEffect(() => {
     const el = tl.current;

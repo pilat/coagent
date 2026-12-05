@@ -24,6 +24,16 @@ function Table({ children }: { children?: ReactNode }) {
   );
 }
 
+// A remote image would load from a host the model chose, so an image is a link the reader may follow.
+function Img({ alt, src }: { alt?: string; src?: string }) {
+  if (!src) return alt ?? null;
+  return (
+    <a href={src} target="_blank" rel="noreferrer noopener">
+      {alt || src}
+    </a>
+  );
+}
+
 const OPTIONS: MarkdownToJSX.Options = {
   // Raw HTML in agent output stays text: nothing from the log becomes markup.
   disableParsingRawHTML: true,
@@ -33,6 +43,7 @@ const OPTIONS: MarkdownToJSX.Options = {
     pre: Pre,
     table: Table,
     a: { props: { target: "_blank", rel: "noreferrer noopener" } },
+    img: Img,
   },
 };
 

@@ -1,15 +1,11 @@
 import { memo, useState, type ReactNode } from "react";
 import { subagentsOf } from "../Subagents";
 import type { OutputRow } from "../gen/coagent/v1/coagent_pb";
-import { MOCK } from "../lib/client";
 import { hhmm, sameList, useSlice } from "../lib/store";
 import { Md } from "../Md";
 import { parseStep, rowDate, type Tool } from "./items";
 import { Rail, railStyle } from "./Rail";
 import { dur, handedOut, nameOf, outOf } from "./rounds";
-
-// `?mock&unfold` opens every fold, for screenshots.
-const UNFOLD = MOCK && new URLSearchParams(window.location.search).has("unfold");
 
 export function ToolLine({ t, full }: { t: Tool; full?: boolean }) {
   return (
@@ -88,7 +84,7 @@ function Chips({ rootKey, steps }: { rootKey: string; steps: OutputRow[] }) {
 
 /** A run of steps behind one line: counts, and the latest tool while the work runs. */
 export function FoldView({ steps, live, chips, cls }: { steps: FoldStep[]; live: boolean; chips?: ReactNode; cls?: string }) {
-  const [open, setOpen] = useState(UNFOLD);
+  const [open, setOpen] = useState(false);
   const tools = steps.reduce((n, s) => n + s.tools.length, 0);
   const errs = steps.reduce((n, s) => n + s.tools.filter((t) => t.err).length, 0);
   const lastTool = steps[steps.length - 1]?.tools.at(-1);

@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
-import { MOCK } from "../lib/client";
 import { suggest, useCommands } from "../lib/commands";
 import { sendLocal } from "../lib/send";
 import type { Root } from "../lib/store";
 
-// `?mock&slash=/co` pre-fills the field so a screenshot shows the open list.
-const SLASH = MOCK ? (new URLSearchParams(window.location.search).get("slash") ?? "") : "";
-
 export function Composer({ r, sid, newest, disabled }: { r: Root; sid: bigint; newest: bigint; disabled: boolean }) {
-  const [v, setV] = useState(SLASH);
+  const [v, setV] = useState("");
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);

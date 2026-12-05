@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { SubagentState, type Subagent } from "./gen/coagent/v1/coagent_pb";
-import { MOCK, handleApiError, sessions } from "./lib/client";
+import { handleApiError, sessions } from "./lib/client";
 import { S, closeHelper, displayTitle, emit, openHelper, tsDate, useSlice } from "./lib/store";
 import { OUT_WORD, START_WORD, outOf, span } from "./thread/rounds";
 import { SubThread } from "./thread/SubThread";
@@ -205,7 +205,7 @@ const EMPTY: Subagent[] = [];
 /** Tiles beside the thread (a horizontal strip on the phone); nothing when the root has none. */
 export const SubagentRail = memo(function SubagentRail({ rootKey, rootId, phone }: { rootKey: string; rootId: bigint; phone: boolean }) {
   const v = useSlice(() => SUBS.get(rootKey));
-  const [all, setAll] = useState(MOCK && new URLSearchParams(window.location.search).has("allsubs"));
+  const [all, setAll] = useState(false);
   const [open, setOpen] = useState(() => new Map<bigint, boolean>());
   const list = v ?? EMPTY;
   const top = useMemo(() => tree(list, rootId), [list, rootId]);

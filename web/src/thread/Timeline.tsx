@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { OutputRow } from "../gen/coagent/v1/coagent_pb";
-import { MOCK } from "../lib/client";
 import type { RootState } from "../lib/store";
 import { Fold } from "./Fold";
 import { Dock, Gutter } from "./Gutter";
@@ -33,15 +32,12 @@ function ItemView({ it, rootKey, sid, live }: { it: Item; rootKey: string; sid: 
   return <OutRow row={it.row} at={it.at} />;
 }
 
-// `?mock&top` opens a thread scrolled to its top, for screenshots of the "Earlier" control.
-const TOP = MOCK && new URLSearchParams(window.location.search).has("top");
-
 type Anchor = { el: Element; top: number }[];
 
 /** The scrolling log: sticks to the end while the reader is there, counts new blocks otherwise. */
 export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, loadingEarlier, onEarlier, error, last, phone, aside, onUp }: Props) {
   const tl = useRef<HTMLDivElement>(null);
-  const pin = useRef(!TOP);
+  const pin = useRef(true);
   const seen = useRef({ n: 0, first: "", last: "" });
   const anchor = useRef<Anchor | null>(null);
   const [up, setUp] = useState(false);
@@ -84,10 +80,10 @@ export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, load
     const first = list[0]?.key ?? "";
     const lastKey = list[list.length - 1]?.key ?? "";
     if (!s.n) {
-      if (list.length) el.scrollTop = TOP ? 0 : el.scrollHeight;
+      if (list.length) el.scrollTop = el.scrollHeight;
       // Unread replies taller than the view open at their start, not at their end.
       const divider = el.querySelector(".row.k-new");
-      if (!TOP && divider) {
+      if (divider) {
         const off = divider.getBoundingClientRect().top - el.getBoundingClientRect().top - 24;
         if (off < 0) el.scrollTop += off;
       }

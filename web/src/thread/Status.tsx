@@ -7,7 +7,7 @@ import {
   type BackgroundProcess,
   type GetSessionStatusResponse,
 } from "../gen/coagent/v1/coagent_pb";
-import { MOCK, handleApiError, isAbort, sessions } from "../lib/client";
+import { handleApiError, isAbort, sessions } from "../lib/client";
 import { S, emit, tsDate, useSlice, type Root } from "../lib/store";
 
 /* The session Status panel: the root's meters from GetSessionStatus, read only while its thread is open. */
@@ -15,8 +15,6 @@ import { S, emit, tsDate, useSlice, type Root } from "../lib/store";
 type Got = { res: GetSessionStatusResponse | null };
 const STATUS = new Map<string, Got>();
 const GAP = 4000;
-// `?mock&status` opens the tile and the chip's panel, for screenshots.
-const SHOW = MOCK && new URLSearchParams(window.location.search).has("status");
 
 /** Reads the root's status when its thread opens, then on its activity hints, at most once per GAP. */
 export function useStatus(rootKey: string, rootId: bigint) {
@@ -432,7 +430,6 @@ const empty = (g: Glance) => !g.res && !g.ctx;
 /* ---------- the three ways it is shown ---------- */
 
 function lsOpen(): boolean {
-  if (SHOW) return true;
   try {
     return localStorage.getItem("coagent.status.open") === "1";
   } catch {
@@ -477,7 +474,7 @@ export function StatusPanel({ r }: { r: Root }) {
 /** The header chip on a narrow pane or the phone: a popover under the header, or the full-screen sheet. */
 export function StatusChip({ r, phone }: { r: Root; phone: boolean }) {
   const g = useGlance(r);
-  const [open, setOpen] = useState(SHOW);
+  const [open, setOpen] = useState(false);
   const pop = useRef<HTMLElement>(null);
   const chip = useRef<HTMLButtonElement>(null);
   useEffect(() => {

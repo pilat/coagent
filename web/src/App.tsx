@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Gate } from "./Gate";
-import { MOCK } from "./lib/client";
 import { N, closeSearch, openSearch, projectNodes } from "./lib/navstate";
 import { S, emit, startLive, useStore } from "./lib/store";
 import { useAuth } from "./lib/token";
@@ -13,7 +12,7 @@ import { ThreadPane } from "./Thread";
 
 export function App() {
   const { token, notice } = useAuth();
-  if (!token && !MOCK) {
+  if (!token) {
     return (
       <div className="page">
         <div className="proof-scroll">

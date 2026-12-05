@@ -1,4 +1,3 @@
-import { MOCK } from "./lib/client";
 import {
   CAP,
   N,
@@ -260,15 +259,11 @@ export function Nav({ phone }: { phone: boolean }) {
       <div className="sb-foot">
         <span className="cst">
           <i className={`conn c-${S.conn === "live" ? "ok" : S.conn === "retry" ? "retry" : "none"}`} />
-          <span>
-            {MOCK ? "mock data, no daemon" : S.conn === "live" ? "live" : S.conn === "retry" ? "reconnecting…" : "connecting…"}
-          </span>
+          <span>{S.conn === "live" ? "live" : S.conn === "retry" ? "reconnecting…" : "connecting…"}</span>
         </span>
-        {MOCK ? null : (
-          <button className="setb" onClick={() => forgetToken()}>
-            Forget token
-          </button>
-        )}
+        <button className="setb" onClick={() => forgetToken()}>
+          Forget token
+        </button>
       </div>
     </aside>
   );
