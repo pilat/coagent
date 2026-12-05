@@ -4,14 +4,35 @@ const KEY = "coagent.token";
 
 type State = { token: string | null; notice: string | null };
 
-let state: State = { token: read(), notice: null };
+let state: State = { token: adoptFragment() ?? read(), notice: null };
 const listeners = new Set<() => void>();
+
+// `coagent web` prints the page with `#token=`; adopt it before store.ts reads the hash.
+function adoptFragment(): string | null {
+  const m = window.location.hash.match(/^#token=([A-Za-z0-9_-]+)$/);
+  if (!m) return null;
+  persist(m[1]);
+  try {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  } catch {
+    // a refusing frame keeps the hash; the token is still adopted
+  }
+  return m[1];
+}
 
 function read(): string | null {
   try {
-    return sessionStorage.getItem(KEY);
+    return localStorage.getItem(KEY);
   } catch {
     return null;
+  }
+}
+
+function persist(token: string) {
+  try {
+    localStorage.setItem(KEY, token);
+  } catch {
+    // The token then lives in memory only and is gone on reload.
   }
 }
 
@@ -25,18 +46,14 @@ export function getToken(): string | null {
 }
 
 export function saveToken(token: string) {
-  try {
-    sessionStorage.setItem(KEY, token);
-  } catch {
-    // The token then lives in memory only and is gone on reload.
-  }
+  persist(token);
   set({ token, notice: null });
 }
 
 /** Drops the token and returns the UI to the gate; `notice` is shown there. */
 export function forgetToken(notice: string | null = null) {
   try {
-    sessionStorage.removeItem(KEY);
+    localStorage.removeItem(KEY);
   } catch {
     // nothing stored
   }

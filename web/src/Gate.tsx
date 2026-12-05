@@ -15,8 +15,9 @@ export function Gate({ notice }: { notice: string | null }) {
     <form className="proof-card" onSubmit={submit}>
       <h1>coagent</h1>
       <p className="proof-dim">
-        Paste an API token (from <code>coagent token &lt;id&gt;</code>). It stays in this tab&apos;s
-        sessionStorage.
+        Run <code>coagent web</code> and open the link it prints, or paste the token from{" "}
+        <code>~/.coagent/web.token</code> (or one from <code>coagent token &lt;id&gt;</code>). It
+        stays in this browser&apos;s localStorage.
       </p>
       {notice && <p className="proof-err">{notice}</p>}
       {isHash && (
