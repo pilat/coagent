@@ -45,6 +45,10 @@ type Client interface {
 	// state. A non-repository is (NotRepository, nil); a failed probe is
 	// (Unavailable, err) where err never carries raw command output.
 	RepositoryState(ctx context.Context, workDir string) (RepositoryState, error)
+
+	// Branch reads only workDir's branch as RepositoryState names it, in one git process. A
+	// non-repository is an error like any failed read; err never carries raw command output.
+	Branch(ctx context.Context, workDir string) (string, error)
 }
 
 var _ Client = (*client)(nil)

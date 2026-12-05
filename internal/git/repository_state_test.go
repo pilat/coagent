@@ -212,6 +212,27 @@ func TestRepositoryState_BranchCappedAtMaxRunes(t *testing.T) {
 	assert.Len(t, []rune(state.Branch), 128)
 }
 
+func TestBranch_NamesTheBranchAsRepositoryStateDoes(t *testing.T) {
+	dir := newTestRepo(t)
+
+	branch, err := New().Branch(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, "main", branch, "an unborn branch is still named")
+
+	createFile(t, dir, "README.md", "# Test")
+	commitAll(t, dir, "initial")
+	gitCmd(t, dir, "checkout", "--detach")
+
+	branch, err = New().Branch(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, DetachedHeadMarker, branch)
+
+	branch, err = New().Branch(context.Background(), t.TempDir())
+	require.Error(t, err, "a non-repository is a failed read")
+	assert.Empty(t, branch)
+	assert.NotContains(t, err.Error(), "fatal:", "raw git output must not reach callers")
+}
+
 func TestRepositoryState_LinkedWorktreeReportsItsOwnState(t *testing.T) {
 	main := newTestRepo(t)
 	createFile(t, main, "README.md", "# Test")

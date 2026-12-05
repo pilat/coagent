@@ -68,7 +68,8 @@ conversations. The app controller implements each read explicitly, as ADR-0108 r
 - Subagent conversations raise no wake hints. A client re-reads on the root's hints and periodically while a
   subagent runs.
 - Each `ListSessions` row costs a turn-outcome computation and a preview lookup; each running subagent costs one
-  indexed lookup for its latest tool call; each `GetSessionStatus` costs one `/status` capture.
+  indexed lookup for its latest tool call; each `GetSessionStatus` costs one `/status` capture and one git branch
+  read.
 - Inputs resolved without an idempotency key (a `StopSession` `/stop`, an orchestrator message cancelled by
   `/stop`) are not listed.
 - A non-message output row committed between a subagent result's acceptance and the next step may sit on either

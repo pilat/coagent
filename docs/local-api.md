@@ -307,7 +307,7 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   Subagent counts, running background processes (never their command text), TODOs, waits, iterations, the episode
   start and the root's environment (work directory, worktree origin, model, effort, agent type, orchestrator mode,
   the daemon-wide sandbox switch, the enabled MCP server names and the work directory's checked-out `branch`)
-  complete it. It costs one `/status` capture and one git probe of the work directory.
+  complete it. It costs one `/status` capture and one git branch read.
 - `SessionService.ListInputs` pages backwards through the human, app, orchestrator-session and scheduled inputs a
   root received, slash commands included: `limit` 1–100, `before_id` 0 for the newest page, then the first id
   received; inputs are oldest first and `has_more` means older ones remain. Ids are inbox ids, a separate id space

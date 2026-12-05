@@ -62,6 +62,10 @@ func (f *recoveryGitClient) RepositoryState(_ context.Context, _ string) (git.Re
 	return git.RepositoryState{Status: git.RepositoryNotRepository}, nil
 }
 
+func (f *recoveryGitClient) Branch(_ context.Context, _ string) (string, error) {
+	return "", git.ErrNotARepo
+}
+
 func recoveryTestResolver(t *testing.T, gc *recoveryGitClient) (RepositoryResolver, string) {
 	t.Helper()
 

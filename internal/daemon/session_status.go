@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/progress"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -181,12 +180,12 @@ func (s *Service) workDirBranch(ctx context.Context, workDir string) string {
 		return ""
 	}
 
-	state, err := s.build.GitClient.RepositoryState(ctx, workDir)
-	if err != nil || state.Status != git.RepositoryAvailable {
+	branch, err := s.build.GitClient.Branch(ctx, workDir)
+	if err != nil {
 		return ""
 	}
 
-	return state.Branch
+	return branch
 }
 
 func budgetInfo(value *progress.Budget) *controllerapi.BudgetInfo {
