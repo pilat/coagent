@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { InputSender, InputState, OutputKind, OutputType, type OutputRow, type SessionInput } from "../gen/coagent/v1/coagent_pb";
 import { dropLocal, retryLocal, selfId } from "../lib/send";
-import { S, STATUS_HEAD, displayTitle, hhmm, localMsgs, mono, tsDate, useSlice, type LocalMsg, type RootState } from "../lib/store";
+import { S, STATUS_HEAD, hhmm, localMsgs, openThread, rootLabel, tsDate, useSlice, type LocalMsg, type RootState } from "../lib/store";
 import { Md } from "../Md";
 import { Rail, railStyle } from "./Rail";
 
@@ -52,11 +52,10 @@ export const YouRow = memo(function YouRow({ m, at, rootKey, sid }: { m: LocalMs
 }, (a, b) => a.m.ikey === b.m.ikey && a.at === b.at && a.rootKey === b.rootKey && a.sid === b.sid);
 
 /** Who sent an input: a human (this browser or another surface) gets `.k-you`; a machine gets `.k-in`. */
-type Sender =
-  | { kind: "you" | "human"; device: string }
-  | { kind: "app" | "coordinator" | "schedule"; label: string; mono: string };
+type Sender = { kind: "you" | "human"; device: string } | { kind: "app" | "coordinator" | "schedule"; label: string };
 
-function senderOf(x: SessionInput, self: string): Sender {
+/** `coord` is the sending coordinator's name, read from the tree so the row follows a rename or a late list. */
+function senderOf(x: SessionInput, self: string, coord: string): Sender {
   switch (x.sender) {
     case InputSender.HUMAN: {
       // One operator: every human input is "You". The surface is named only when the daemon
@@ -66,19 +65,18 @@ function senderOf(x: SessionInput, self: string): Sender {
       return { kind: "human", device: id };
     }
     case InputSender.APP:
-      return { kind: "app", label: x.senderName || `app ${x.senderId}`, mono: "" };
-    case InputSender.SESSION: {
-      const r = S.roots.get(String(x.senderSessionId));
-      if (r) return { kind: "coordinator", label: displayTitle(r), mono: mono(r) };
-      const name = x.senderName.split(" · ").pop() || `session #${x.senderSessionId}`;
-      return { kind: "coordinator", label: name, mono: name.split(/\s+/).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase() };
-    }
+      return { kind: "app", label: x.senderName || `app ${x.senderId}` };
+    case InputSender.SESSION:
+      return { kind: "coordinator", label: coord };
     case InputSender.SCHEDULE:
-      return { kind: "schedule", label: "Schedule", mono: "" };
+      return { kind: "schedule", label: "Schedule" };
     default:
       return { kind: "human", device: "" };
   }
 }
+
+const coordName = (x: SessionInput) =>
+  x.sender === InputSender.SESSION ? rootLabel(x.senderSessionId, x.senderName.split(" · ").pop()) : "";
 
 const IN_STATE: Partial<Record<InputState, string>> = {
   [InputState.PENDING]: "queued",
@@ -99,7 +97,7 @@ const isCommand = (t: string) => /^\/[A-Za-z][\w-]*(\s|$)/.test(t) && !t.include
 /** An input the root received, from whoever sent it; the daemon's record, so it redraws only when it changes. */
 export const InRow = memo(
   function InRow({ x, at }: { x: SessionInput; at: string }) {
-    const s = senderOf(x, useSlice(selfId));
+    const s = senderOf(x, useSlice(selfId), useSlice(() => coordName(x)));
     const word = IN_STATE[x.state];
     const quiet = x.state === InputState.REJECTED || x.state === InputState.CANCELLED;
     const cmd = isCommand(x.text);
@@ -121,11 +119,10 @@ export const InRow = memo(
                 <b>You</b>
                 {s.device ? <span className="dev">{s.device}</span> : null}
               </>
+            ) : s.kind === "coordinator" ? (
+              <span className="from">from {s.label}</span>
             ) : (
-              <b>
-                {s.mono ? <i className="cbg">{s.mono}</i> : null}
-                {s.label}
-              </b>
+              <b>{s.label}</b>
             )}
             {at ? <time>{at}</time> : null}
             {word ? <span className="in-st">{word}</span> : null}
@@ -166,6 +163,30 @@ function StatusRow({ row, at }: { row: OutputRow; at: string }) {
   );
 }
 
+/** A coordinator's outcome signal: the root it drove, one click from that root's thread. */
+function SignalRow({ row, at }: { row: OutputRow; at: string }) {
+  const key = String(row.signalSessionId);
+  const held = useSlice(() => S.roots.has(key));
+  const name = useSlice(() => rootLabel(row.signalSessionId));
+  return (
+    <div className="row k-note k-sig" style={railStyle}>
+      <Rail />
+      <div className="bd">
+        {held ? (
+          <button className="lnk" type="button" title={row.content} onClick={() => openThread(key)}>
+            ↩ {name}
+          </button>
+        ) : (
+          <span className="nt-x" title={row.content}>
+            ↩ {name}
+          </span>
+        )}
+        {at ? <time>{at}</time> : null}
+      </div>
+    </div>
+  );
+}
+
 const LIFE: Record<number, string> = {
   [OutputType.SESSION_OPENED]: "Session opened",
   [OutputType.SESSION_REPLACED]: "Replaced by a new session",
@@ -174,6 +195,7 @@ const LIFE: Record<number, string> = {
 
 /** A lifecycle mark or a message the model meant for the operator. */
 export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: string }) {
+  if (row.signalSessionId) return <SignalRow row={row} at={at} />;
   if (isStatusReport(row)) return <StatusRow row={row} at={at} />;
   const life = LIFE[row.type];
   if (life)
@@ -226,7 +248,7 @@ export function NewRow() {
   );
 }
 
-export function EndRow({ st, ended, last }: { st: RootState; ended: boolean; last?: OutputRow }) {
+export function EndRow({ st, ended, last, rootKey }: { st: RootState; ended: boolean; last?: OutputRow; rootKey: string }) {
   if (st.k === "working" && !ended)
     return (
       <div className="row k-live k-main" style={railStyle}>
@@ -242,14 +264,18 @@ export function EndRow({ st, ended, last }: { st: RootState; ended: boolean; las
         </div>
       </div>
     );
+  const r = S.roots.get(rootKey);
+  // An idle root whose last ask came from a coordinator answered that coordinator, not the operator.
+  const to = !ended && st.word === "Idle" && r?.ask === InputSender.SESSION ? rootLabel(r.askFrom) : "";
+  const at = last?.createdAt ? hhmm(tsDate(last.createdAt)!) : "";
   return (
     <div className="row k-end" style={railStyle}>
       <Rail term mark="end" />
       <div className="bd">
         <div className="endr">
           <i className="lamp" />
-          <b>{ended ? "Ended" : st.word}</b>
-          <span>{ended ? "the session was killed" : last?.createdAt ? "since " + hhmm(tsDate(last.createdAt)!) : ""}</span>
+          <b>{ended ? "Ended" : to ? "Answered " + to : st.word}</b>
+          <span>{ended ? "the session was killed" : to || !at ? at : "since " + at}</span>
         </div>
       </div>
     </div>

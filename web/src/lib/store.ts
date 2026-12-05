@@ -1,6 +1,7 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { useEffect, useRef, useState } from "react";
 import {
+  InputSender,
   OutputType,
   RuntimeState,
   SessionEventType,
@@ -36,6 +37,9 @@ export type Root = {
   /** The last measured request and the model's window, in tokens; 0 when unknown. */
   ctx: number;
   win: number;
+  /** Who sent the root's last ask, the input its answer belongs to; `askFrom` is the coordinator for SESSION. */
+  ask: InputSender;
+  askFrom: bigint;
   /** The open thread's tail: fresher than the list's state while it lasts. */
   runtime?: RuntimeState;
   heartbeatAt?: number;
@@ -158,23 +162,34 @@ export const hhmm = (d: Date) => pad(d.getHours()) + ":" + pad(d.getMinutes());
 
 const HEARTBEAT_MS = 3500;
 
+/** The root's answer belongs to a coordinator or an app: its replies and errors are theirs, not the operator's. */
+const delegated = (r: Root) => r.ask === InputSender.SESSION || r.ask === InputSender.APP;
+const sendFailed = (r: Root) => localMsgs(r.key).some((m) => m.status === "failed");
+
 export function stateOf(r: Root): RootState {
   const rt = r.runtime ?? r.state;
   if ((r.heartbeatAt && Date.now() - r.heartbeatAt < HEARTBEAT_MS) || rt === RuntimeState.RUNNING || !r.over)
     return { k: "working", word: "Working" };
-  if (rt === RuntimeState.ERROR) return { k: "blocked", word: "Error" };
-  if (r.status === "terminating") return { k: "quiet", word: "Ending" };
+  if (sendFailed(r)) return { k: "blocked", word: "Not sent" };
   const seen = seenOf(r.key);
-  if (r.latest && seen != null && r.latest.id > seen) return { k: "replied", word: "Replied" };
+  const unread = !!r.latest && seen != null && r.latest.id > seen && !delegated(r);
+  if (rt === RuntimeState.ERROR) return { k: unread ? "blocked" : "quiet", word: "Error" };
+  if (r.status === "terminating") return { k: "quiet", word: "Ending" };
+  if (unread) return { k: "replied", word: "Replied" };
   if (r.scheduled) return { k: "later", word: "Scheduled" };
   return { k: "quiet", word: "Idle" };
 }
 export const needs = (r: Root) => {
   const k = stateOf(r).k;
-  return k === "replied" || k === "blocked";
+  return k === "replied" || k === "blocked" || sendFailed(r);
 };
 
 export const displayTitle = (r: Root) => r.title || "Untitled session";
+/** A root's title as the tree holds it; `fallback`, then its id, when the tree does not hold it. */
+export function rootLabel(id: bigint, fallback = ""): string {
+  const r = S.roots.get(String(id));
+  return r ? displayTitle(r) : fallback || `#${id}`;
+}
 export const mono = (r: Root) =>
   displayTitle(r)
     .split(/\s+/)
@@ -233,6 +248,8 @@ function toRoot(x: SessionSummary, old?: Root): Root {
     state: x.state,
     ctx: Number(x.contextTokens),
     win: Number(x.contextWindow),
+    ask: x.lastAskSender,
+    askFrom: x.lastAskSenderSessionId,
     runtime: old?.runtime,
     heartbeatAt: old?.heartbeatAt,
   };

@@ -122,7 +122,7 @@ export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, load
             <ItemView key={it.key} it={it} rootKey={rootKey} sid={sid} live={working && it.key === tailFold} />
           ))}
           {!loading ? <Dock rootKey={rootKey} /> : null}
-          {!loading ? <EndRow st={st} ended={ended} last={last} /> : null}
+          {!loading ? <EndRow st={st} ended={ended} last={last} rootKey={rootKey} /> : null}
           <Gutter list={list} rootKey={rootKey} phone={phone} more={earlier} working={working} />
         </div>
       </div>

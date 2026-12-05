@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { RuntimeState } from "../gen/coagent/v1/coagent_pb";
+import { InputSender, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { matchLocal, settleLocal } from "../lib/send";
 import { S, displayTitle, emit, localMsgs, markSeen, seenOf, stateOf, type Root } from "../lib/store";
 import { SubagentRail, useSubagents } from "../Subagents";
@@ -30,6 +30,8 @@ function fallbackRoot(key: string): Root {
     state: RuntimeState.UNSPECIFIED,
     ctx: 0,
     win: 0,
+    ask: InputSender.UNSPECIFIED,
+    askFrom: 0n,
   };
 }
 

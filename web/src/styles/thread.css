@@ -188,6 +188,7 @@
 .d-afterglow :is(.k-you,.k-in).k-cmd .bd{padding-top:7px;padding-bottom:8px}
 .d-afterglow :is(.k-you,.k-in).k-cmd .stn{top:36px}
 .k-note .nt-x{white-space:pre-wrap;overflow-wrap:anywhere}
+.k-sig .lnk{white-space:normal;overflow-wrap:anywhere}
 .rc:empty{display:none}
 .stt-h .car{grid-column:5}
 .stt-bar .all{--c:var(--cx-3)}
