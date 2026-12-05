@@ -21,6 +21,7 @@ const (
 	LockFileName         = "daemon.lock"
 	DBFileName           = "daemon.db"
 	PendingApplyFileName = "pending-apply.json"
+	WebTokenFileName     = "web.token"
 
 	ProjectsDirName       = "projects"
 	WorktreesDirName      = "worktrees"

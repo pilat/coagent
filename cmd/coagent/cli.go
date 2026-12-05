@@ -36,6 +36,7 @@ Usage:
   coagent daemon          run the daemon in the foreground
   coagent status          report daemon state
   coagent token ID        mint a local API token for client ID
+  coagent web [--new-token]   print a signed-in link to the web client
   coagent version         print the binary version
 
 The lifecycle verbs need root and re-exec themselves under sudo when they don't
@@ -69,6 +70,10 @@ func dispatch(ctx context.Context, args []string) int {
 		silenceLogs()
 
 		return runToken(args[1:], os.Stdout)
+	case "web":
+		silenceLogs()
+
+		return runWeb(ctx, args[1:])
 	case "version":
 		fmt.Println(version.Version)
 
@@ -102,7 +107,7 @@ func printBuildInfo(ctx context.Context) {
 	}
 
 	if !info.Installed {
-		fmt.Println("installed    not installed — `sudo coagent install` sets it up")
+		fmt.Println("installed    not installed — `coagent install` sets it up")
 
 		return
 	}

@@ -110,10 +110,7 @@ func printStatus(st *coagentv1.GetStatusResponse) {
 		st.GetBinaryVersion(),
 	)
 
-	if skewed(st.GetBinaryVersion(), version.Version) {
-		fmt.Printf("version skew · daemon %s ≠ cli %s — restart the daemon on the new binary\n",
-			st.GetBinaryVersion(), version.Version)
-	}
+	printSkew(st.GetBinaryVersion())
 
 	if !st.ConfigPresent {
 		fmt.Printf("config  none yet — %s\n", st.ConfigPath)
@@ -154,6 +151,13 @@ func managerLine(m *coagentv1.ManagerStatus) string {
 	}
 
 	return line
+}
+
+func printSkew(daemonVersion string) {
+	if skewed(daemonVersion, version.Version) {
+		fmt.Printf("version skew · daemon %s ≠ cli %s — restart the daemon on the new binary\n",
+			daemonVersion, version.Version)
+	}
 }
 
 // skewed compares the daemon's binary version with this one. A "dev" build on
