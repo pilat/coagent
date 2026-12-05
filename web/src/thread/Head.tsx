@@ -2,7 +2,7 @@ import { useState } from "react";
 import { handleApiError, sessions } from "../lib/client";
 import { S, displayTitle, emit, openProject, refreshList, toNav, type Root, type RootState } from "../lib/store";
 import { Menu, Pick } from "../ui";
-import { StatusChip } from "./Status";
+import { StatusChip, useBranch } from "./Status";
 
 export type Ask = "kill" | "coord" | "uncoord" | null;
 
@@ -13,6 +13,7 @@ function modelLabel(r: Root): string {
 export function Head({ r, st, phone, compact, onAsk }: { r: Root; st: RootState; phone: boolean; compact: boolean; onAsk: (a: Ask) => void }) {
   const [edit, setEdit] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const branch = useBranch(r);
   const opts = S.models.map((m) => ({ v: m.id, t: m.displayName || m.name || m.id }));
   const cur = S.models.find((m) => m.id === r.model);
   const levels = cur?.effortLevels ?? [];
@@ -76,6 +77,11 @@ export function Head({ r, st, phone, compact, onAsk }: { r: Root; st: RootState;
         <button className="proj" onClick={() => openProject(r.project)}>
           {r.project}
         </button>
+        {branch ? (
+          <span className="hd-br" title={"Git branch: " + branch}>
+            {branch}
+          </span>
+        ) : null}
         {r.orch ? <span className="by">coordinator</span> : null}
         {opts.length ? (
           <span className="hd-model">

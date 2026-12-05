@@ -348,6 +348,12 @@ function EnvSection({ res }: { res: GetSessionStatusResponse }) {
             </dd>
           </>
         ) : null}
+        {e.branch ? (
+          <>
+            <dt>Branch</dt>
+            <dd title={e.branch}>{e.branch}</dd>
+          </>
+        ) : null}
         {e.worktreeRepoRoot ? (
           <>
             <dt>Worktree of</dt>
@@ -415,6 +421,11 @@ const figure = (c: Ctx | null) => (c ? (c.approx ? "~" : "") + (c.win ? pct(c.us
 function useGlance(r: Root): Glance {
   const got = useSlice(() => STATUS.get(r.key));
   return glanceOf(r, got);
+}
+
+/** The git branch the root's work dir has checked out, from its last status read; empty before one or outside git. */
+export function useBranch(r: Root): string {
+  return useSlice(() => STATUS.get(r.key)?.res?.environment?.branch ?? "");
 }
 const empty = (g: Glance) => !g.res && !g.ctx;
 

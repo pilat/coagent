@@ -713,6 +713,7 @@ function status(r: Root) {
         : [],
     environment: {
       workDir: dirOf(r.project),
+      branch: isTemp(r.project) ? "" : r.id === 214n ? "fix/retry-backoff" : "main",
       model: r.model,
       effort: r.effort,
       agentType: r.orch ? "coordinator" : "general",
