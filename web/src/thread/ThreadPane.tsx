@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { matchLocal, settleLocal } from "../lib/send";
-import { S, displayTitle, emit, localMsgs, markSeen, stateOf, type Root } from "../lib/store";
+import { S, displayTitle, emit, localMsgs, markSeen, seenOf, stateOf, type Root } from "../lib/store";
 import { SubagentRail, useSubagents } from "../Subagents";
 import { AskBar, Head, type Ask } from "./Head";
 import { buildItems, isStep } from "./items";
@@ -36,6 +36,11 @@ export function ThreadPane({ phone }: { phone: boolean }) {
   const key = S.open;
   const r = S.roots.get(key) ?? fallbackRoot(key);
   const log = useLog(r.id);
+  // Read mark as it was on opening, when the root had replies since; it stays put while the thread is open.
+  const [unreadAfter] = useState(() => {
+    const seen = seenOf(key);
+    return seen != null && (r.latest?.id ?? 0n) > seen ? seen : null;
+  });
   // The open thread's tail is the freshest runtime signal; the tree reads it from the root.
   useEffect(() => {
     const root = S.roots.get(key);
@@ -57,8 +62,8 @@ export function ThreadPane({ phone }: { phone: boolean }) {
   const shownMine = mine.filter((m) => !matched.has(m.ikey) && (m.status !== "sent" || m.at >= log.floor));
   const shownSig = shownMine.map((m) => m.ikey).join();
   const list = useMemo(
-    () => buildItems(log.rows, log.inputs, shownMine, log.breaks, log.floor),
-    [log.rows, log.inputs, shownSig, log.breaks, log.floor],
+    () => buildItems(log.rows, log.inputs, shownMine, log.breaks, log.floor, unreadAfter),
+    [log.rows, log.inputs, shownSig, log.breaks, log.floor, unreadAfter],
   );
   const newest = log.rows.length ? log.rows[log.rows.length - 1].id : 0n;
   const last = log.rows.findLast((x) => !isStep(x)) ?? log.rows[log.rows.length - 1];

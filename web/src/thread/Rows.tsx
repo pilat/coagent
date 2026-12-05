@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { InputSender, InputState, OutputKind, OutputType, type OutputRow, type SessionInput } from "../gen/coagent/v1/coagent_pb";
 import { dropLocal, retryLocal, selfId } from "../lib/send";
-import { S, STATUS_HEAD, displayTitle, firstLine, localMsgs, mono, useSlice, type LocalMsg, type RootState } from "../lib/store";
+import { S, STATUS_HEAD, displayTitle, hhmm, localMsgs, mono, tsDate, useSlice, type LocalMsg, type RootState } from "../lib/store";
 import { Md } from "../Md";
 import { Rail, railStyle } from "./Rail";
 
@@ -214,6 +214,18 @@ export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: st
   );
 });
 
+/** Where the replies this reader has not seen begin. */
+export function NewRow() {
+  return (
+    <div className="row k-new" style={railStyle}>
+      <Rail />
+      <div className="bd">
+        <span className="lbl">New</span>
+      </div>
+    </div>
+  );
+}
+
 export function EndRow({ st, ended, last }: { st: RootState; ended: boolean; last?: OutputRow }) {
   if (st.k === "working" && !ended)
     return (
@@ -237,7 +249,7 @@ export function EndRow({ st, ended, last }: { st: RootState; ended: boolean; las
         <div className="endr">
           <i className="lamp" />
           <b>{ended ? "Ended" : st.word}</b>
-          <span>{ended ? "the session was killed" : firstLine(last)}</span>
+          <span>{ended ? "the session was killed" : last?.createdAt ? "since " + hhmm(tsDate(last.createdAt)!) : ""}</span>
         </div>
       </div>
     </div>

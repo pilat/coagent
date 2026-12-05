@@ -9,7 +9,8 @@ export type Item =
   | { k: "fold"; steps: OutputRow[]; key: string }
   | { k: "you"; m: LocalMsg; at: string; key: string }
   | { k: "in"; x: SessionInput; at: string; key: string }
-  | { k: "day"; label: string; key: string };
+  | { k: "day"; label: string; key: string }
+  | { k: "new"; key: string };
 
 /** A tool call as its trail line shows it; `err` and `res` come only where the tool's result is known. */
 export type Tool = { name: string; arg: string; err?: boolean; res?: string };
@@ -63,6 +64,7 @@ export function buildItems(
   mine: LocalMsg[],
   breaks: ReadonlySet<bigint>,
   floor: number,
+  unreadAfter: bigint | null,
 ): Item[] {
   const rows = allRows.filter((r) => rowDate(r).getTime() >= floor);
   const inputs = allInputs.filter((x) => inDate(x).getTime() >= floor);
@@ -110,6 +112,11 @@ export function buildItems(
     // A send waits for the first message after it; lifecycle marks do not push it down.
     if (row.type === OutputType.MESSAGE) flush(row.id);
     day(d);
+    // One mark above the first row that arrived after the reader's last visit.
+    if (unreadAfter != null && row.id > unreadAfter) {
+      if (out.some((x) => x.k !== "day")) out.push({ k: "new", key: "new" });
+      unreadAfter = null;
+    }
     if (isStep(row)) {
       const last = out[out.length - 1];
       // A fold never spans a page boundary: the fold below keeps its key, and with it its place and open state.

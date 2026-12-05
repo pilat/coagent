@@ -5,7 +5,7 @@ import type { RootState } from "../lib/store";
 import { Fold } from "./Fold";
 import { Dock, Gutter } from "./Gutter";
 import type { Item } from "./items";
-import { DayRow, EndRow, InRow, OutRow, YouRow } from "./Rows";
+import { DayRow, EndRow, InRow, NewRow, OutRow, YouRow } from "./Rows";
 
 type Props = {
   list: Item[];
@@ -26,6 +26,7 @@ type Props = {
 
 function ItemView({ it, rootKey, sid, live }: { it: Item; rootKey: string; sid: bigint; live: boolean }) {
   if (it.k === "day") return <DayRow label={it.label} />;
+  if (it.k === "new") return <NewRow />;
   if (it.k === "you") return <YouRow m={it.m} at={it.at} rootKey={rootKey} sid={sid} />;
   if (it.k === "in") return <InRow x={it.x} at={it.at} />;
   if (it.k === "fold") return <Fold steps={it.steps} live={live} rootKey={rootKey} />;
@@ -84,12 +85,24 @@ export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, load
     const lastKey = list[list.length - 1]?.key ?? "";
     if (!s.n) {
       if (list.length) el.scrollTop = TOP ? 0 : el.scrollHeight;
+      // Unread replies taller than the view open at their start, not at their end.
+      const divider = el.querySelector(".row.k-new");
+      if (!TOP && divider) {
+        const off = divider.getBoundingClientRect().top - el.getBoundingClientRect().top - 24;
+        if (off < 0) el.scrollTop += off;
+      }
     } else if (first !== s.first && anchor.current) {
       const a = anchor.current.find((x) => x.el.isConnected);
       if (a) el.scrollTop += a.el.getBoundingClientRect().top - a.top;
       anchor.current = null;
     } else if (lastKey !== s.last || list.length !== s.n) {
       const i = list.findIndex((x) => x.key === s.last);
+      // The operator's own send always brings the log to its end.
+      if (lastKey !== s.last && list[list.length - 1]?.k === "you") {
+        pin.current = true;
+        mark(false);
+        setNn(0);
+      }
       if (pin.current) el.scrollTop = el.scrollHeight;
       else if (lastKey !== s.last) setNn((x) => x + (i >= 0 ? list.length - 1 - i : 1));
     }
