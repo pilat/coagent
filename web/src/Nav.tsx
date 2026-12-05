@@ -3,6 +3,7 @@ import {
   N,
   STEP,
   capped,
+  goHome,
   goProject,
   goThread,
   HOLD,
@@ -176,10 +177,13 @@ export function Nav({ phone }: { phone: boolean }) {
   const temp = tc.shown;
   const temps = new Set(every.filter((n) => n.temp).map((n) => n.name));
   const group = (p: PNode) => <ProjectGroup key={p.name} p={p} phone={phone} />;
+  const home = !phone && S.view === "home" && !N.start;
   return (
     <aside className="sb" aria-label="Projects">
       <div className="sb-top">
-        <div className="brand">coagent</div>
+        <button className={"brand" + (home ? " on" : "")} aria-label="Home" aria-current={home ? "page" : undefined} onClick={goHome}>
+          coagent
+        </button>
         <div className="flts" role="group" aria-label="Show only">
           {flt("needs", nN, nN === 1 ? "needs you" : "need you")}
           {flt("working", nW, "working")}

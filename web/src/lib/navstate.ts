@@ -2,7 +2,7 @@ import { SubagentState } from "../gen/coagent/v1/coagent_pb";
 import { subagentsOf } from "../Subagents";
 import { discovery, handleApiError, sessions } from "./client";
 import { sendLocal } from "./send";
-import { S, emit, loadAll, openHelper, openProject, openThread, stateOf, tsDate, type Root } from "./store";
+import { S, emit, loadAll, openHelper, openHome, openProject, openThread, stateOf, tsDate, type Back, type Root } from "./store";
 
 /* Navigation state the store does not own: the start view, the search panel and row order. */
 
@@ -139,15 +139,20 @@ export function rowWord(r: Root): string {
 
 /* ---------- going somewhere: every jump closes the start view and the search ---------- */
 
+export function goHome() {
+  N.start = null;
+  N.search = false;
+  openHome();
+}
 export function goProject(name: string) {
   N.start = null;
   N.search = false;
   openProject(name);
 }
-export function goThread(key: string, helper?: string) {
+export function goThread(key: string, helper = "", back: Back = "") {
   N.start = null;
   N.search = false;
-  openThread(key);
+  openThread(key, back);
   if (helper) openHelper(helper);
 }
 export function openStart(proj: string = TEMP) {

@@ -64,3 +64,26 @@
 .tl-early{display:block;margin:4px auto 12px;padding:4px 12px;border-radius:6px;font-size:12px;color:var(--ink3)}
 .tl-early:hover:not(:disabled){color:var(--ink);background:var(--hover)}
 .tl{overflow-anchor:none}
+
+/* the logo opens Home */
+.d-afterglow button.brand{height:32px;padding:0 9px;margin-left:-9px;border-radius:9px}
+.d-afterglow button.brand:hover{background:color-mix(in oklab,var(--hover) 55%,transparent)}
+.d-afterglow button.brand.on{background:var(--raise);box-shadow:inset 0 1px 0 var(--edge)}
+.ph.d-afterglow button.brand{height:44px}
+
+/* Home: the project view's rows across projects; amber stays on the lamps */
+.hm-b{max-width:880px}
+.hm-new{justify-self:start;margin-top:10px}
+.hm .pj-t{grid-template-columns:26px minmax(0,1fr) auto}
+.hm .pj-t .lamp,.hm .pj-t .hub{grid-area:l;justify-self:center}
+.hm-w{color:var(--ink3)}
+.hm-f{font-weight:400;color:var(--ink3);margin-right:12px}
+.d-afterglow .hm .st-working .stw{color:var(--ink2)}
+.d-afterglow .hm .st-replied .nm,.d-afterglow .hm .st-blocked .nm{font-weight:600}
+.d-afterglow .hm .pj.st-blocked{box-shadow:inset 2px 0 0 var(--c-block)}
+.d-afterglow .hm .pj:not(.st-quiet) .hub{border-color:var(--sc);box-shadow:var(--lg,none)}
+.d-afterglow .hm .pj.st-quiet[data-age="h"] .hub{border-color:var(--ink3)}
+.d-afterglow .hm .pj.st-quiet[data-age="d"] .hub{border-color:var(--c-quiet)}
+.hm-m{padding:18px 2px 0;font-size:12.5px;line-height:18px;color:var(--ink3)}
+.hm-m b{font:500 12px/18px var(--f-mono);color:var(--ink)}
+.hm-m span{color:var(--ink)}

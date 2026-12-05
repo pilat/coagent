@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Gate } from "./Gate";
-import { N, closeSearch, openSearch, projectNodes } from "./lib/navstate";
-import { S, emit, startLive, useStore } from "./lib/store";
+import { Home } from "./Home";
+import { N, closeSearch, openSearch } from "./lib/navstate";
+import { S, startLive, useStore } from "./lib/store";
 import { useAuth } from "./lib/token";
 import { Nav, RailNav } from "./Nav";
 import { ProjectView } from "./ProjectView";
@@ -38,17 +39,6 @@ function Shell() {
   useStore();
   useEffect(startLive, []);
   const w = useWidth();
-  const landed = useRef(false);
-  useEffect(() => {
-    if (!S.loaded || landed.current) return;
-    landed.current = true;
-    // With no route in the URL, land on the project used most recently.
-    const first = window.location.hash ? undefined : projectNodes().find((n) => !n.coordOnly);
-    if (first && first.name !== S.proj) {
-      S.proj = first.name;
-      emit();
-    }
-  });
   const [treeOpen, setTreeOpen] = useState(false);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -71,7 +61,15 @@ function Shell() {
   const split = helper && !phone;
   const rail = mid && split;
   const v = S.phone === "helper" && !helper ? "main" : S.phone;
-  const main = N.start ? <StartView phone={phone} /> : thread ? <ThreadPane key={S.open} phone={phone} /> : <ProjectView key={S.proj} phone={phone} />;
+  const main = N.start ? (
+    <StartView phone={phone} />
+  ) : thread ? (
+    <ThreadPane key={S.open} phone={phone} />
+  ) : S.view === "home" ? (
+    <Home phone={phone} />
+  ) : (
+    <ProjectView key={S.proj} phone={phone} />
+  );
   return (
     <div className={"page d-afterglow" + (phone ? " ph" : "")}>
       <div className={"app" + (split ? " split" : "") + (mid ? " mid" : "")}>

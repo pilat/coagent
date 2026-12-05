@@ -48,7 +48,8 @@ export type Root = {
 export type StateKind = "working" | "replied" | "blocked" | "later" | "quiet";
 export type RootState = { k: StateKind; word: string };
 
-type View = "project" | "thread";
+type View = "home" | "project" | "thread";
+export type Back = "" | "home";
 
 export const S = {
   loaded: false,
@@ -57,11 +58,13 @@ export const S = {
   projects: [] as Project[],
   roots: new Map<string, Root>(),
   models: [] as Model[],
-  view: "project" as View,
+  view: "home" as View,
   proj: "",
   open: "",
   helper: "",
   phone: "nav" as "nav" | "main" | "helper",
+  /** Where the phone thread's back button goes: set by a Home row, cleared by any other jump. */
+  back: "" as Back,
   filter: null as null | "needs" | "working",
   shut: {} as Record<string, boolean>,
   /** Thread subscriptions, so a hint for the open root reaches it. */
@@ -378,7 +381,14 @@ function loadModels(delay = 2000) {
 /* ---------- navigation: kept in the hash, so a reload or a link lands on the same screen ---------- */
 
 function writeHash() {
-  const h = S.view === "thread" && S.open ? `#/s/${S.open}${S.helper ? "/sub/" + S.helper : ""}` : S.proj ? `#/p/${encodeURIComponent(S.proj)}` : "";
+  const h =
+    S.view === "home"
+      ? "#/home"
+      : S.view === "thread" && S.open
+        ? `#/s/${S.open}${S.helper ? "/sub/" + S.helper : ""}`
+        : S.proj
+          ? `#/p/${encodeURIComponent(S.proj)}`
+          : "";
   try {
     history.replaceState(null, "", h || window.location.pathname + window.location.search);
   } catch {
@@ -386,8 +396,13 @@ function writeHash() {
   }
 }
 
+// A bare URL stays on Home: the phone shows the tree over it until a tap.
 (function readHash() {
   const h = window.location.hash;
+  if (h === "#/home") {
+    S.phone = "main";
+    return;
+  }
   let m = h.match(/^#\/s\/(\d+)(?:\/sub\/(\d+))?$/);
   if (m) {
     S.view = "thread";
@@ -398,25 +413,36 @@ function writeHash() {
   }
   m = h.match(/^#\/p\/(.+)$/);
   if (m) {
+    S.view = "project";
     S.proj = decodeURIComponent(m[1]);
     S.phone = "main";
   }
 })();
 
-export function openProject(name: string) {
-  S.view = "project";
-  S.proj = name;
+export function openHome() {
+  S.view = "home";
   S.helper = "";
+  S.back = "";
   S.phone = "main";
   writeHash();
   emit();
 }
-export function openThread(key: string) {
+export function openProject(name: string) {
+  S.view = "project";
+  S.proj = name;
+  S.helper = "";
+  S.back = "";
+  S.phone = "main";
+  writeHash();
+  emit();
+}
+export function openThread(key: string, back: Back = "") {
   const r = S.roots.get(key);
   S.view = "thread";
   S.open = key;
   if (r) S.proj = r.project;
   S.helper = "";
+  S.back = back;
   S.phone = "main";
   writeHash();
   emit();
@@ -435,6 +461,7 @@ export function closeHelper() {
 }
 export function toNav() {
   S.phone = "nav";
+  S.back = "";
   writeHash();
   emit();
 }

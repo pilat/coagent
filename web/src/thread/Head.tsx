@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { handleApiError, sessions } from "../lib/client";
-import { S, displayTitle, emit, openProject, refreshList, toNav, type Root, type RootState } from "../lib/store";
+import { S, displayTitle, emit, openHome, openProject, refreshList, toNav, type Root, type RootState } from "../lib/store";
 import { Menu, Pick } from "../ui";
 import { StatusChip, useBranch } from "./Status";
 
@@ -67,8 +67,8 @@ export function Head({ r, st, phone, compact, onAsk }: { r: Root; st: RootState;
       {phone ? (
         <button
           className="back"
-          onClick={() => (r.orch ? toNav() : openProject(r.project))}
-          aria-label={r.orch ? "Back to the tree" : `Back to ${r.project}`}
+          onClick={() => (S.back === "home" ? openHome() : r.orch ? toNav() : openProject(r.project))}
+          aria-label={S.back === "home" ? "Back to Home" : r.orch ? "Back to the tree" : `Back to ${r.project}`}
         >
           ‹
         </button>
