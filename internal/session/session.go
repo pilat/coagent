@@ -108,8 +108,10 @@ type Session struct {
 	// window and tokenizer. nil baseline = nothing measured.
 	baseline     *contextBaseline
 	pendingModel *modelSwitch
-	modelClosed  bool
-	modelEpoch   uint64
+	// overhead is the last remembered system-prompt and tool-definition size; loop-only.
+	overhead    [2]int
+	modelClosed bool
+	modelEpoch  uint64
 }
 
 type modelSwitch struct {
@@ -169,6 +171,10 @@ func New(ctx context.Context, in Input) (*Session, error) {
 	}
 	if s.rootID == 0 {
 		s.rootID = s.id
+	}
+
+	if remembered := r.ContextOverhead(); remembered != nil {
+		s.overhead = [2]int{remembered.SystemPrompt, remembered.Tools}
 	}
 
 	s.ms = newMessageStore(in.Store, r.ID, in.Frames)
@@ -421,17 +427,19 @@ func (s *Session) currentLLM() llm.Client {
 }
 
 func (s *Session) renderSessionHelp() string {
+	// Mirrors controllerapi.SessionCommands, which session may not import; a test pins the two together.
 	lines := []string{
 		"## Session commands",
-		"`/status` — show session status",
-		"`/stop` — stop the current run",
-		"`/clear` — start a fresh session",
-		"`/kill` — close this session",
-		"`/compact [focus]` — compact the context",
-		"`/schedules` — list schedules",
-		"`/budget <request>` — arm, replace, inspect, or clear a one-shot cost/wall-time checkpoint",
-		"`/gwt <name>` — fork into a worktree",
+		"`/status` — Show session status",
+		"`/stop` — Stop the current run",
+		"`/clear` — Start a fresh session",
+		"`/kill` — Close this session",
+		"`/compact [focus]` — Compact the context",
+		"`/schedules` — List schedules",
+		"`/budget <request>` — Arm, inspect or clear a one-shot cost/wall-time checkpoint",
+		"`/config <request>` — Change the daemon configuration or MCP servers",
 	}
+
 	if s.loader == nil {
 		return strings.Join(lines, "\n")
 	}

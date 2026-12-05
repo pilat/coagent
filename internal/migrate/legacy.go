@@ -21,5 +21,6 @@ func legacyMigrations() []*goose.Migration {
 		goose.NewGoMigration(6, noop, nil),
 		managerOutboxBackfillMigration(),
 		managementProjectMigration(),
+		subagentRoundsBackfillMigration(),
 	}
 }

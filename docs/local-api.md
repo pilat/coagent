@@ -278,12 +278,76 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   after replacement are not streamed. Runtime state is best effort, sent only on change; a missed wake delays
   output until a fallback read. The client holds its cursor; reconnecting does not replay rows at or below it.
 - `SessionService` also serves session reads and settings. `ListSessions` lists the live roots,
-  newest activity first; `ListSessionDetails` lists every root, killed ones included;
+  newest activity first, each with project, title, work directory, model and effort, persisted status,
+  schedule and orchestrator flags, last activity, a one-line preview of its newest output row, runtime state
+  and `turn_over` as `GetTurnOutcome` reports it: one call feeds a session list. An optional `limit` pages
+  it; `has_more` means ask again with the last root's `last_activity` and `id` as `before_activity` and
+  `before_id`. `ListSessionDetails` lists every root, killed ones included;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
   a live root has orchestrator mode; `SetOrchestratorMode` turns it on or off.
+  Each `ListSessions` row also carries `context_tokens`, the root's last provider-measured request on its current
+  model, and `context_window`, that model's window, both in tokens and 0 when unknown; `ListModels` carries
+  `context_window` too. Lifetime cost is not on the row: it is a per-tree sum.
+- `SessionService.GetSessionStatus` returns what `/status` renders for a root, as data, authorized as `ListOutput`.
+  `context` holds `used_tokens` and `window_tokens`, the `output_reserve_tokens` kept for the response and the
+  `compaction_at_tokens` where compaction fires. While a runner is live, `used_tokens` is the compaction projection
+  (`approximate` when no provider measurement backs it) and `parts` is a len/4 estimate of the next request by part
+  (system prompt, tool definitions, compaction summary, user, assistant, tool calls, tool results, images); the
+  parts need not sum to `used_tokens`, and each part's `source` is `LIVE`. An idle root reports its last measured
+  request with `live` false (or, never measured on its current model, the sum of its parts with `approximate`) and
+  the same parts: conversation parts are estimated the same way from its stored current context (`STORED`); system
+  prompt and tool definitions are the sizes its runner last recorded whenever they changed (`REMEMBERED`, dated by
+  `remembered_at`), or, for a root never recorded, one `UNMEASURED_OVERHEAD` part (`REMAINDER`): the last measured
+  request minus the estimate of the conversation it carried, never negative. `context` is absent when the model's
+  window is unknown or nothing is in context. Tokens and USD `cost_usd` are lifetime sums over the whole root
+  tree, cache reads and writes included in `prompt_tokens`. `budget` is the one-shot budget record when one exists.
+  Subagent counts, running background processes (never their command text), TODOs, waits, iterations, the episode
+  start and the root's environment (work directory, worktree origin, model, effort, agent type, orchestrator mode,
+  the daemon-wide sandbox switch and the enabled MCP server names) complete it. It costs one `/status` capture.
+- `SessionService.ListInputs` pages backwards through the human, app, orchestrator-session and scheduled inputs a
+  root received, slash commands included: `limit` 1–100, `before_id` 0 for the newest page, then the first id
+  received; inputs are oldest first and `has_more` means older ones remain. Ids are inbox ids, a separate id space
+  from output ids, so a client merges the two by `received_at` and `created_at` and keeps its tail cursor on output
+  ids. `sender` names who sent it; `sender_id` carries the manager or API client id for human input and the app id
+  for app input, `sender_session_id` and `sender_name` the orchestrator root. Completion facts, call results and
+  signals are not listed. Inputs that were handled, rejected or cancelled without an idempotency key (a `/stop`
+  through `StopSession`, an orchestrator's message dropped by `/stop`) are not listed: no index covers them. A
+  page seeks partial indexes below `before_id`, so its cost does not grow with the root's history.
+  A send through a manager or operator client fires an `ACTIVITY` hint for the root; other senders' input shows up
+  through the hints of the turn it starts. Re-read the newest page on a hint.
+- `SessionService.ListSubagents` lists every subagent of a root at all depths, oldest first, authorized as
+  `ListOutput`. Each carries its `rounds`, oldest first, the last being the current one; there is no separate
+  round counter or finish time. A round leaves the caller's conversation at the call that handed over work:
+  `from_session_id` names the caller, `from_output_id` the root step row whose tool trail shows the `task` or
+  `send_to_subagent` call when the caller is the root, and `from_round` the caller's round when it is a subagent.
+  It rejoins the parent's conversation where the parent accepted the result: `to_output_id` is the root's first
+  output row after that acceptance when the parent is the root, 0 until one exists; `to_round` is the parent's
+  round when the parent is a subagent. A `WAKE` round was reopened by the subagent's own background process or
+  subagent result and has no caller. A `STOPPED` round delivers nothing; `delivered_at` without a `to_output_id`
+  after the parent ended means the delivery was suppressed. Rounds marked `reconstructed` were rebuilt at upgrade
+  from older records: there an unset time, a 0 anchor, `UNRECORDED` start or `UNRECORDED` end means the fact was
+  never recorded, not that it is pending. A non-message output row (a stop notice, a signal row) committed between
+  the acceptance and the next step may sit on either side of the rejoin; step and answer rows are exact.
+  A running subagent carries `latest_tool_call`, its newest stored tool call as a tool trail line shows it (a
+  batch's last inner call); it costs one indexed lookup per running subagent inside the same read.
+- `SessionService.ListSubagentMessages` pages backwards through one subagent's conversation, the only place its
+  work is visible: subagents publish no output rows. `subagent_id` is the subagent's own session id; `limit`
+  1–100, `before_id` 0 for the newest page, then the first id received; entries are oldest first and `has_more`
+  means older ones remain. Ids are message ids, a third id space. It is authorized as `ListSubagents` for the
+  subagent's root; a root id, an unknown id or a subagent of a root outside an app's scope is not found. An
+  `ASSISTANT` entry carries its text and its `tool_calls` as tool trail lines; a `TOOL` entry the tool, the call
+  id it answers, the error flag and its result clipped to 400 characters; a `USER` entry is input as the model
+  received it (the task prompt, a follow-up, a result); a `SUMMARY` entry is a compaction summary. Other text is
+  clipped at 4000 characters, with `clipped` set. Entries compaction removed from the model's context are still
+  served, marked `compacted`. `round` places each entry in the subagent's `rounds`, from the message that accepted
+  each round's opening input; it is 0 where a reconstructed round's opening was never recorded. Subagents raise no
+  wake hints of their own: re-read the newest page on the root's hints and periodically while it runs.
 - `OutputService` also serves bounded reads and wake hints. `ListOutput` returns up to `limit` rows of a root
-  above `after_id`, oldest first. `ReadEntry` returns the newest renderable rows and newest output id from one
+  above `after_id`, oldest first. With `newest` it returns the newest `limit` rows instead, and with
+  `before_id` the newest `limit` rows below that id, so a client opens a root at its end and pages back
+  toward the beginning; rows stay oldest first. `has_more` reports rows beyond the page in its direction.
+  Tail from the id of the newest row received. `ReadEntry` returns the newest renderable rows and newest output id from one
   read, oldest first, leaving out `session_opened` and `session_replaced` rows. Both require `limit` in 1–100.
   `StreamSessionEvents` streams root ids with activity or heartbeat, never content. Its first event is `ACTIVITY`
   with `session_id` 0: the subscription is live, so state read after it misses no later change. Hints may be
@@ -299,9 +363,22 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
 - `DiscoveryService` lists what the caller can start work with. `ListModels` lists configured models;
   `ListSkills` lists a root's disk and marketplace skills; MCP skills are not listed there,
   while the root's own in-session `/help` lists its visible MCP skills.
+  `ListCommands` lists the slash commands the daemon handles when they arrive through `SendInput`, from the
+  same table its dispatch reads, plus the root's `ListSkills` set typed as `/skill <name>`; it carries the same
+  root check and authorization as `ListSkills`. `takes_arguments` false means only the exact text is the command;
+  `read_only` commands are answered without the model and do not wake a stopped root; `immediate` ones act when
+  sent, even mid-run. Manager navigation (`/new`, `/switch`, `/model`, `/title`, ...) is not session input and is
+  not listed.
   `ListProjects` lists daemon-managed projects, most
   recently active first; `ListSpawnFavorites` lists configured favorite project paths. `CreateProject` creates
-  a folder project under the projects root, or opens an existing one.
+  a folder project under the projects root, or opens an existing one, and returns its `path` and `name`.
+  With `temporary` it creates or opens a temporary project instead: a direct child of `.temporary` under the
+  projects root, where sessions get the same project confinement as anywhere else. An empty `name` with
+  `temporary` generates a fresh `tmp-MMDD-HHMM-xxxx` name and never reopens an existing folder. A project is
+  temporary exactly when its work directory sits there; no flag is stored. `ListProjects` marks such projects
+  `temporary` and lists one only while it has a live root, as `ListSessions` counts them; ordinary projects are
+  listed as before. `ListSessions` rows carry the same `temporary` flag. Nothing deletes a temporary
+  project's folder or registration when its sessions end.
 
 ## App refusals
 

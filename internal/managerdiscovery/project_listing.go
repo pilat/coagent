@@ -15,15 +15,29 @@ import (
 // folder as root/<name>, so a nested project (or a basename collision) would
 // otherwise open the wrong directory. Projects with no sessions sort ahead of all
 // others (a just-provisioned project tops the list); every tie breaks by id desc.
-// root is expected pre-resolved (abs + clean) by the caller.
+// Direct children of temporaryRoot are listed too, flagged, only while they have a live root.
+// Both roots are expected pre-resolved (abs + clean) by the caller.
 func listRecentProjects(
 	ctx context.Context,
 	backend *sessionstore.Store,
-	root string,
+	root, temporaryRoot string,
 ) ([]controllerapi.RecentProjectInfo, error) {
 	rows, err := backend.ListProjects(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
+	}
+
+	var temporaryIDs []int64
+
+	for _, r := range rows {
+		if !r.Hidden && filepath.Dir(r.WorkDir) == temporaryRoot {
+			temporaryIDs = append(temporaryIDs, r.ID)
+		}
+	}
+
+	live, err := backend.ProjectsWithLiveRoot(ctx, temporaryIDs)
+	if err != nil {
+		return nil, fmt.Errorf("temporary projects with live roots: %w", err)
 	}
 
 	var (
@@ -32,7 +46,8 @@ func listRecentProjects(
 	)
 
 	for _, r := range rows {
-		if filepath.Dir(r.WorkDir) != root || r.Hidden {
+		dir := filepath.Dir(r.WorkDir)
+		if r.Hidden || (dir != root && (dir != temporaryRoot || !live[r.ID])) {
 			continue
 		}
 
@@ -48,7 +63,9 @@ func listRecentProjects(
 	projects := make([]controllerapi.RecentProjectInfo, 0, len(filtered))
 
 	for _, r := range filtered {
-		p := controllerapi.RecentProjectInfo{ID: r.ID, Name: r.Name, Path: r.WorkDir}
+		p := controllerapi.RecentProjectInfo{
+			ID: r.ID, Name: r.Name, Path: r.WorkDir, Temporary: filepath.Dir(r.WorkDir) == temporaryRoot,
+		}
 		if t, ok := activity[r.ID]; ok {
 			p.LastActivity = &t
 		}

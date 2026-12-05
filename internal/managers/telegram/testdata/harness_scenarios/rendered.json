@@ -222,8 +222,8 @@
       ]
     },
     {
-      "trace": "help_includes_gwt.json",
-      "source_test": "TestHarnessScenario_HelpIncludesGWT",
+      "trace": "help_lists_session_commands.json",
+      "source_test": "TestHarnessScenario_HelpListsSessionCommands",
       "calls": [
         {
           "method": "sendMessage",
@@ -240,7 +240,7 @@
         {
           "method": "sendMessage",
           "chat_id": 7,
-          "text": "<b>#1 &lt;name&gt;</b>\n\n<b><u>Session commands</u></b>\n<code>/status</code> — show session status\n<code>/stop</code> — stop the current run\n<code>/clear</code> — start a fresh session\n<code>/kill</code> — close this session\n<code>/compact [focus]</code> — compact the context\n<code>/schedules</code> — list schedules\n<code>/budget &lt;request&gt;</code> — arm, replace, inspect, or clear a one-shot cost/wall-time checkpoint\n<code>/gwt &lt;name&gt;</code> — fork into a worktree",
+          "text": "<b>#1 &lt;name&gt;</b>\n\n<b><u>Session commands</u></b>\n<code>/status</code> — Show session status\n<code>/stop</code> — Stop the current run\n<code>/clear</code> — Start a fresh session\n<code>/kill</code> — Close this session\n<code>/compact [focus]</code> — Compact the context\n<code>/schedules</code> — List schedules\n<code>/budget &lt;request&gt;</code> — Arm, inspect or clear a one-shot cost/wall-time checkpoint\n<code>/config &lt;request&gt;</code> — Change the daemon configuration or MCP servers",
           "parse_mode": "HTML"
         }
       ]
@@ -772,7 +772,7 @@
         {
           "method": "sendMessage",
           "chat_id": 7,
-          "text": "<b>#1 &lt;name&gt;</b>\n\n<b><u>Session commands</u></b>\n<code>/status</code> — show session status\n<code>/stop</code> — stop the current run\n<code>/clear</code> — start a fresh session\n<code>/kill</code> — close this session\n<code>/compact [focus]</code> — compact the context\n<code>/schedules</code> — list schedules\n<code>/budget &lt;request&gt;</code> — arm, replace, inspect, or clear a one-shot cost/wall-time checkpoint\n<code>/gwt &lt;name&gt;</code> — fork into a worktree",
+          "text": "<b>#1 &lt;name&gt;</b>\n\n<b><u>Session commands</u></b>\n<code>/status</code> — Show session status\n<code>/stop</code> — Stop the current run\n<code>/clear</code> — Start a fresh session\n<code>/kill</code> — Close this session\n<code>/compact [focus]</code> — Compact the context\n<code>/schedules</code> — List schedules\n<code>/budget &lt;request&gt;</code> — Arm, inspect or clear a one-shot cost/wall-time checkpoint\n<code>/config &lt;request&gt;</code> — Change the daemon configuration or MCP servers",
           "parse_mode": "HTML"
         }
       ]

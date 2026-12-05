@@ -3,6 +3,7 @@ package sessionstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -253,6 +254,17 @@ func appendContextStateFields(sets []string, args []any, state StatePatch) ([]st
 			state.ContextBaseline.PromptTokens,
 			state.ContextBaseline.MessageCount,
 		)
+	}
+
+	if state.ContextOverhead != nil {
+		encoded, err := json.Marshal(state.ContextOverhead)
+		if err == nil {
+			sets = append(
+				sets,
+				"attributes = json_set(COALESCE(attributes,'{}'), '$."+ContextOverheadAttribute+"', json(?))",
+			)
+			args = append(args, string(encoded))
+		}
 	}
 
 	return sets, args

@@ -294,6 +294,7 @@ func TestHarnessModel_CompletionWakeRaceClosed(t *testing.T) {
 		VALUES (?, ?, ?, 0, 0, 'completed', 'completed', ?)`,
 		parent, childID, "task-1", time.Now().UTC().Unix())
 	require.NoError(t, err)
+	sessionstoretest.LinkRound(t, db, childID, "completed", "completed")
 
 	has, err := store.HasBackgroundWakeSource(ctx, parent)
 	require.NoError(t, err)
@@ -318,6 +319,7 @@ func TestHarnessModel_CompletionWakeRaceClosed(t *testing.T) {
 			VALUES (?, ?, ?, 0, 0, ?, ?)`,
 			other, otherChild, "task-1", state, time.Now().UTC().Unix())
 		require.NoError(t, err)
+		sessionstoretest.LinkRound(t, db, otherChild, state, "")
 
 		has, err := store.HasBackgroundWakeSource(ctx, other)
 		require.NoError(t, err)
@@ -343,6 +345,7 @@ func TestHarnessModel_CompletionDeliveryThenPromotionInvalidates(t *testing.T) {
 		VALUES (?, ?, ?, 0, 0, 'completed', 'completed', ?)`,
 		parent, childID, "task-1", time.Now().UTC().Unix())
 	require.NoError(t, err)
+	sessionstoretest.LinkRound(t, db, childID, "completed", "completed")
 
 	seedPendingCheck(t, db, parent)
 

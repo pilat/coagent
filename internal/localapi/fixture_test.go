@@ -2,10 +2,13 @@ package localapi
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -40,9 +43,11 @@ type apiBackend struct {
 	models    []controllerapi.SessionSetModelData
 	sends     []apiSend
 	send      func(context.Context) error
+	status    controllerapi.SessionStatusInfo
 }
 
 type apiFixture struct {
+	db      *sql.DB
 	store   *sessionstore.Store
 	bus     *sessionbus.Bus
 	backend *apiBackend
@@ -117,6 +122,31 @@ func (b *apiBackend) SetModel(_ context.Context, id int64, model, effort string)
 
 func (b *apiBackend) HasActiveLoop(int64) bool { return false }
 
+func (b *apiBackend) SessionStatus(_ context.Context, id int64) (controllerapi.SessionStatusInfo, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	status := b.status
+	status.SessionID = id
+	return status, nil
+}
+
+// TrailCalls names each stored call; the daemon's real trail rendering is pinned in its own package.
+func (*apiBackend) TrailCalls(raw json.RawMessage, _ string) []controllerapi.ToolCallInfo {
+	var calls []struct{ ID, Name string }
+	if json.Unmarshal(raw, &calls) != nil {
+		return nil
+	}
+	infos := make([]controllerapi.ToolCallInfo, 0, len(calls))
+	for _, call := range calls {
+		infos = append(infos, controllerapi.ToolCallInfo{ID: call.ID, Name: call.Name})
+	}
+	return infos
+}
+
+func (*apiBackend) CompactionSummary(content string) (string, bool) {
+	return strings.CutPrefix(content, "summary:")
+}
+
 func (b *apiBackend) NotifySession(id int64, n sessionevent.Notification) {
 	record, err := b.store.GetSession(context.Background(), id)
 	if err == nil {
@@ -137,7 +167,7 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	bus := sessionbus.New()
 	backend := &apiBackend{store: store, bus: bus}
 	f := &apiFixture{
-		store: store, bus: bus, backend: backend,
+		db: db, store: store, bus: bus, backend: backend,
 		factory: managercontrol.New(backend, store, nil, bus, nil),
 		tokens:  make(map[string]string),
 	}

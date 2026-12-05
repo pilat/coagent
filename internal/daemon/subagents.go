@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/tool"
 )
 
 const unresumableChildNotice = "Subagent could not resume: the daemon's session capacity is full. " +
@@ -73,7 +74,7 @@ func (s *Service) SendToChild(ctx context.Context, callerID, childID int64, msg 
 		return 0, err
 	}
 
-	link, err := s.enqueueChildFollowUpLocked(ctx, childID, msg)
+	link, err := s.enqueueChildFollowUpLocked(ctx, callerID, childID, msg)
 	if err != nil {
 		return 0, err
 	}
@@ -97,7 +98,9 @@ func (s *Service) SendToChild(ctx context.Context, callerID, childID int64, msg 
 	return link.ParentID, s.start(requestCtx, childID)
 }
 
-func (s *Service) enqueueChildFollowUpLocked(ctx context.Context, childID int64, msg string) (*subagent.Link, error) {
+func (s *Service) enqueueChildFollowUpLocked(
+	ctx context.Context, callerID, childID int64, msg string,
+) (*subagent.Link, error) {
 	link, err := s.links.GetLink(ctx, childID)
 	if err != nil {
 		return nil, fmt.Errorf("load subagent link: %w", err)
@@ -111,10 +114,14 @@ func (s *Service) enqueueChildFollowUpLocked(ctx context.Context, childID int64,
 		return nil, fmt.Errorf("subagent %d is killed", childID)
 	}
 
-	if _, err := s.store.Enqueue(
-		ctx,
-		sessionstore.Input{SessionID: childID, Source: sessionstore.InputSourceAgent, Content: msg},
-	); err != nil {
+	// The caller and call let the round this input opens point back at the call that sent it.
+	if _, err := s.store.Enqueue(ctx, sessionstore.Input{
+		SessionID: childID, Source: sessionstore.InputSourceAgent, Content: msg,
+		Attributes: map[string]any{
+			sessionstore.InputAttributeFollowUpSessionID: callerID,
+			sessionstore.InputAttributeFollowUpCallID:    tool.CallIDFromContext(ctx),
+		},
+	}); err != nil {
 		return nil, fmt.Errorf("persist subagent follow-up: %w", err)
 	}
 

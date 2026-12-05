@@ -18,23 +18,31 @@ func (r *Runtime) Current(
 	ctx context.Context,
 	rootID int64,
 ) (string, error) {
-	facts, err := r.sessionStore.CaptureProgress(ctx, rootID)
-	if err != nil {
-		return "", fmt.Errorf("capture status: %w", err)
-	}
-
-	now := time.Now().UTC()
-
-	snapshot, err := r.progressSnapshot(facts, now)
+	snapshot, err := r.Snapshot(ctx, rootID)
 	if err != nil {
 		return "", err
+	}
+
+	return progress.RenderFull(snapshot), nil
+}
+
+// Snapshot returns the facts Current renders.
+func (r *Runtime) Snapshot(ctx context.Context, rootID int64) (progress.Snapshot, error) {
+	facts, err := r.sessionStore.CaptureProgress(ctx, rootID)
+	if err != nil {
+		return progress.Snapshot{}, fmt.Errorf("capture status: %w", err)
+	}
+
+	snapshot, err := r.progressSnapshot(facts, time.Now().UTC())
+	if err != nil {
+		return progress.Snapshot{}, err
 	}
 
 	if live := r.liveState(facts.RootID); live.Active {
 		snapshot.Context = live.Context
 	}
 
-	return progress.RenderFull(snapshot), nil
+	return snapshot, nil
 }
 
 func (r *Runtime) progressSnapshot(
@@ -57,6 +65,7 @@ func (r *Runtime) progressSnapshot(
 		Lifetime: progress.Usage{
 			PromptTokens:     facts.PromptTokens,
 			CompletionTokens: facts.CompletionTokens, CostUSD: facts.CostUSD, Available: true,
+			CacheReadTokens: facts.CacheReadTokens, CacheWriteTokens: facts.CacheWriteTokens,
 		},
 		ActiveSubagents: facts.ActiveSubagents, BackgroundSubagents: facts.BackgroundSubagents,
 	}
@@ -91,7 +100,7 @@ func (r *Runtime) progressSnapshot(
 		}
 
 		snapshot.BackgroundProcesses = append(snapshot.BackgroundProcesses, progress.ProcessStatus{
-			ProcessID: process.ProcessID, Owner: owner, State: process.State,
+			ProcessID: process.ProcessID, OwnerID: process.OwnerID, Owner: owner, State: process.State,
 			Elapsed: observedAt.Sub(process.StartedAt), DeadlineAt: process.DeadlineAt,
 			OutputSize: process.OutputSize,
 		})

@@ -95,6 +95,8 @@ type Store struct {
 	wokenMu       sync.Mutex
 	wokenSessions map[int64]struct{}
 	woken         chan struct{}
+	usageMu       sync.Mutex
+	treeUsage     map[int64]treeUsage
 }
 
 // execer is satisfied by both *sql.DB and *sql.Tx.
@@ -117,7 +119,10 @@ type scannedMessageValues struct {
 }
 
 func NewStore(db *sql.DB) *Store {
-	return &Store{db: db, wokenSessions: make(map[int64]struct{}), woken: make(chan struct{}, 1)}
+	return &Store{
+		db: db, wokenSessions: make(map[int64]struct{}), woken: make(chan struct{}, 1),
+		treeUsage: make(map[int64]treeUsage),
+	}
 }
 
 func (s *Store) CreateSubagentSession(

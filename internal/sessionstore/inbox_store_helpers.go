@@ -8,13 +8,20 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-type queryer interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
+const acceptedInputExistsQuery = `
+	SELECT EXISTS (
+		SELECT 1
+		FROM session_inbox
+		WHERE session_id = ?
+			AND state = 'accepted'
+			AND accepted_message_id IS NOT NULL
+	)`
 
+// recoverableInputQuery binds readOnlyCommandArgs as ?1 and ?2.
 const recoverableInputQuery = `
 	WITH candidate_input AS (
 		SELECT id, session_id, source, state, trim(raw_content, char(
@@ -37,13 +44,13 @@ const recoverableInputQuery = `
 					WHERE resumable.session_id = sessions.id AND resumable.state = 'pending'
 						AND (resumable.source IN ('agent', 'schedule') OR (
 							resumable.source = 'user'
-							AND resumable.content NOT IN ('/status', '/help', '/schedules', '/compact')
-							AND resumable.content NOT GLOB '/compact *'
+							AND NOT (resumable.content IN (SELECT value FROM json_each(?1))
+								OR EXISTS (SELECT 1 FROM json_each(?2) WHERE resumable.content GLOB value))
 						))
 				)
 				OR (sessions.status = 'stopped' AND candidate_input.source = 'user'
-					AND (candidate_input.content IN ('/status', '/help', '/schedules', '/compact')
-						OR candidate_input.content GLOB '/compact *')
+					AND (candidate_input.content IN (SELECT value FROM json_each(?1))
+						OR EXISTS (SELECT 1 FROM json_each(?2) WHERE candidate_input.content GLOB value))
 					AND NOT EXISTS (
 						SELECT 1 FROM candidate_input earlier
 						WHERE earlier.session_id = sessions.id AND earlier.state = 'pending'
@@ -77,14 +84,9 @@ const recoverableInputQuery = `
 	)
 	ORDER BY bucket, sort_id, session_id`
 
-const acceptedInputExistsQuery = `
-	SELECT EXISTS (
-		SELECT 1
-		FROM session_inbox
-		WHERE session_id = ?
-			AND state = 'accepted'
-			AND accepted_message_id IS NOT NULL
-	)`
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
 
 func loadInboxInput(ctx context.Context, q queryer, inputID int64) (*InboxInput, error) {
 	input, err := scanInboxInput(q.QueryRowContext(
@@ -304,4 +306,35 @@ func requireOnePendingResolution(
 	}
 
 	return fmt.Errorf("%w: input %d is %s", ErrInputResolved, inputID, input.State)
+}
+
+// readOnlyCommandArgs lists, as JSON arrays, the ReadOnly session commands and GLOB patterns of those taking
+// arguments, matching trimmed content as controllerapi.IsReadOnlyCommand does; names hold no GLOB metacharacter.
+func readOnlyCommandArgs() ([]any, error) {
+	exact := []string{}
+	globs := []string{}
+
+	for _, command := range controllerapi.SessionCommands {
+		if !command.ReadOnly {
+			continue
+		}
+
+		exact = append(exact, command.Name)
+		if command.Arguments {
+			globs = append(globs, command.Name+" *")
+		}
+	}
+
+	args := make([]any, 0, 2)
+
+	for _, list := range [][]string{exact, globs} {
+		encoded, err := json.Marshal(list)
+		if err != nil {
+			return nil, fmt.Errorf("encode read-only commands: %w", err)
+		}
+
+		args = append(args, string(encoded))
+	}
+
+	return args, nil
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/pilat/coagent/internal/sessionstore"
 )
@@ -107,15 +108,27 @@ func (s *store) ListUndeliveredParentLinks(ctx context.Context) ([]Link, error) 
 }
 
 func (s *store) MarkLinkStopped(ctx context.Context, childID int64) error {
-	result, err := s.db.ExecContext(ctx, `
+	err := s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `
 		UPDATE subagent_links SET state = ?
 		WHERE child_id = ? AND state IN ('spawned', 'running')`, StateStopped, childID)
-	if err != nil {
-		return fmt.Errorf("mark link stopped: %w", err)
-	}
+		if err != nil {
+			return fmt.Errorf("mark link stopped: %w", err)
+		}
 
-	if _, err := result.RowsAffected(); err != nil {
-		return fmt.Errorf("stopped link rows affected: %w", err)
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("stopped link rows affected: %w", err)
+		}
+
+		if rows == 0 {
+			return nil
+		}
+
+		return endRoundTx(ctx, tx, childID, roundEndStopped, "", time.Now().UTC(), true)
+	})
+	if err != nil {
+		return fmt.Errorf("stop child link: %w", err)
 	}
 
 	return nil

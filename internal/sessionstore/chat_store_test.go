@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -84,9 +85,9 @@ func TestChatOutputs_OrderedBatchesIncludeLifecycleRows(t *testing.T) {
 	outputs, err := store.ChatOutputs(ctx, root.ID, 0, 2)
 	require.NoError(t, err)
 	require.Equal(t, []ChatOutput{
-		{ID: opened.OutputID, SessionID: root.ID, Name: "test", Type: OutputSessionOpened},
-		{ID: first, SessionID: root.ID, Name: "test", Type: OutputMessage, Content: "first"},
-	}, outputs)
+		{ID: opened.OutputID, SessionID: root.ID, Name: "test", Type: OutputSessionOpened, Kind: WatchKindNotice},
+		{ID: first, SessionID: root.ID, Name: "test", Type: OutputMessage, Content: "first", Kind: WatchKindNotice},
+	}, withoutCreatedAt(t, outputs))
 	require.NoError(t, store.SetChatFocus(ctx, "owner", "chat", root.ID))
 	_, cursor, entered, err := store.ChatCursor(ctx, "owner", "chat")
 	require.NoError(t, err)
@@ -100,12 +101,24 @@ func TestChatOutputs_OrderedBatchesIncludeLifecycleRows(t *testing.T) {
 	outputs, err = store.ChatOutputs(ctx, root.ID, first, 10)
 	require.NoError(t, err)
 	require.Equal(t, []ChatOutput{
-		{ID: second, SessionID: root.ID, Name: "test", Type: OutputMessage, Content: "second"},
+		{ID: second, SessionID: root.ID, Name: "test", Type: OutputMessage, Content: "second", Kind: WatchKindNotice},
 		{
 			ID: closed.OutputID, SessionID: root.ID, Name: "test", Type: OutputSessionClosed,
-			Content: "Session killed. Cancelled background processes: 2",
+			Content: "Session killed. Cancelled background processes: 2", Kind: WatchKindClosed,
 		},
-	}, outputs)
+	}, withoutCreatedAt(t, outputs))
+}
+
+// withoutCreatedAt requires every row to carry its commit time and clears it for an exact comparison.
+func withoutCreatedAt(t *testing.T, outputs []ChatOutput) []ChatOutput {
+	t.Helper()
+
+	for i := range outputs {
+		require.False(t, outputs[i].CreatedAt.IsZero(), "output %d has no created_at", outputs[i].ID)
+		outputs[i].CreatedAt = time.Time{}
+	}
+
+	return outputs
 }
 
 func chatTestRoot(t *testing.T, store *Store, project int64) *SessionRecord {

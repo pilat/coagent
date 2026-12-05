@@ -24,7 +24,8 @@ service SessionService {
   // GetTurnOutcome reports whether a root's turn is over, accounting for admission waits and newly accepted input.
   // Read it after each StreamSessionEvents hint; a root that has had no input yet is over.
   rpc GetTurnOutcome(GetTurnOutcomeRequest) returns (GetTurnOutcomeResponse);
-  // ListSessions lists the live roots, newest activity first.
+  // ListSessions lists the live roots, newest activity first, each with what a session list shows:
+  // project, title, settings, latest output preview, runtime state and turn outcome.
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
   // ListSessionDetails lists every root, killed ones included.
   rpc ListSessionDetails(ListSessionDetailsRequest) returns (ListSessionDetailsResponse);
@@ -38,6 +39,19 @@ service SessionService {
   rpc GetOrchestratorMode(GetOrchestratorModeRequest) returns (GetOrchestratorModeResponse);
   // SetOrchestratorMode turns orchestrator mode on or off for a live root.
   rpc SetOrchestratorMode(SetOrchestratorModeRequest) returns (SetOrchestratorModeResponse);
+  // ListSubagents returns every subagent of a root at all depths, from the subagent link ledger, oldest first.
+  // It is authorized as ListOutput for the same root.
+  rpc ListSubagents(ListSubagentsRequest) returns (ListSubagentsResponse);
+  // GetSessionStatus returns the facts /status renders for a root, as data, plus its environment.
+  // It is authorized as ListOutput for the same root.
+  rpc GetSessionStatus(GetSessionStatusRequest) returns (GetSessionStatusResponse);
+  // ListInputs pages backwards through the human, app, session and scheduled inputs a root received.
+  // Inbox ids are their own id space, unrelated to output ids. It is authorized as ListOutput for the same root.
+  rpc ListInputs(ListInputsRequest) returns (ListInputsResponse);
+  // ListSubagentMessages pages backwards through a subagent's conversation: its inputs, answers, tool calls
+  // and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
+  // a subagent of a root outside an app's scope is not found.
+  rpc ListSubagentMessages(ListSubagentMessagesRequest) returns (ListSubagentMessagesResponse);
 }
 
 // OutputService reads the output log.
@@ -46,7 +60,8 @@ service OutputService {
   // replacements. It ends without error only after a killed root's last row. On UNAVAILABLE or a
   // transport error, call it again with the session_id and id of the last row received.
   rpc TailOutput(TailOutputRequest) returns (stream TailOutputResponse);
-  // ListOutput returns up to limit rows of a root above after_id, oldest first.
+  // ListOutput returns up to limit rows of a root above after_id, oldest first. With newest or
+  // before_id it pages backwards from the end of the log instead; rows stay oldest first.
   rpc ListOutput(ListOutputRequest) returns (ListOutputResponse);
   // ReadEntry returns a root's newest renderable rows and its newest output id from one read.
   rpc ReadEntry(ReadEntryRequest) returns (ReadEntryResponse);
@@ -127,6 +142,20 @@ message OutputRow {
   string session_name = 3;
   OutputType type = 4;
   string content = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // Unspecified from a daemon that predates the field.
+  OutputKind kind = 7;
+}
+
+// What a message row is, from the daemon's own record of how it wrote it.
+enum OutputKind {
+  OUTPUT_KIND_UNSPECIFIED = 0;
+  // One model step: its text, if any, then the tool trail.
+  OUTPUT_KIND_STEP = 1;
+  // A final answer that ends a turn.
+  OUTPUT_KIND_ANSWER = 2;
+  // Anything else: notices, lifecycle rows, scheduled announcements.
+  OUTPUT_KIND_NOTICE = 3;
 }
 
 enum OutputType {
@@ -173,11 +202,13 @@ service DiscoveryService {
   rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
   // ListSkills lists the skills available to a root.
   rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse);
-  // ListProjects lists the daemon-managed projects, most recently active first.
+  // ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
+  rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
+  // ListProjects lists the daemon-managed projects, most recently active first; temporary ones only while they have a live root.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
   // ListSpawnFavorites lists the configured favorite project paths.
   rpc ListSpawnFavorites(ListSpawnFavoritesRequest) returns (ListSpawnFavoritesResponse);
-  // CreateProject creates a folder project under the projects root, or opens an existing one.
+  // CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
 }
 
@@ -223,10 +254,18 @@ message ManagerStatus {
   string error = 5;
 }
 
-message ListSessionsRequest {}
+message ListSessionsRequest {
+  // At most this many roots; 0 lists them all.
+  int32 limit = 1;
+  // The next page: the last_activity and id of the last root received. Unset starts at the newest.
+  google.protobuf.Timestamp before_activity = 2;
+  int64 before_id = 3;
+}
 
 message ListSessionsResponse {
   repeated SessionSummary sessions = 1;
+  // More roots follow the last one; ask again with its last_activity and id.
+  bool has_more = 2;
 }
 
 message SessionSummary {
@@ -235,6 +274,39 @@ message SessionSummary {
   string name = 2;
   // The root has a schedule.
   bool scheduled = 3;
+  string project_name = 4;
+  // Empty while the root is untitled.
+  string title = 5;
+  // Absolute path of the directory the root runs in.
+  string work_dir = 6;
+  string model = 7;
+  string effort = 8;
+  // The persisted session status, such as "active" or "completed".
+  string status = 9;
+  bool orchestrator = 10;
+  // The newest of the last output row and the last accepted or pending user or agent input; creation time when
+  // none exists. Handled, rejected and cancelled input is not activity.
+  google.protobuf.Timestamp last_activity = 11;
+  // The root's newest output row; absent while it has none.
+  OutputPreview latest_output = 12;
+  RuntimeState state = 13;
+  // As GetTurnOutcome reports for the root.
+  bool turn_over = 14;
+  // Tokens of the root's last provider-measured request on its current model; 0 when none was measured.
+  int64 context_tokens = 15;
+  // Tokens of the current model's context window; 0 when the catalog does not know it.
+  int64 context_window = 16;
+  // The root runs in a temporary project.
+  bool temporary = 17;
+}
+
+message OutputPreview {
+  int64 id = 1;
+  OutputType type = 2;
+  OutputKind kind = 3;
+  // The row's content clipped to one line.
+  string preview = 4;
+  google.protobuf.Timestamp created_at = 5;
 }
 
 message ListSessionDetailsRequest {}
@@ -300,15 +372,175 @@ message SetOrchestratorModeResponse {
   bool changed = 1;
 }
 
+message ListSubagentsRequest {
+  // The root; a /clear replacement has its own, separate tree.
+  int64 session_id = 1;
+}
+
+message ListSubagentsResponse {
+  repeated Subagent subagents = 1;
+}
+
+message Subagent {
+  // The subagent's own session id.
+  int64 session_id = 1;
+  // The root or another subagent.
+  int64 parent_id = 2;
+  int32 depth = 3;
+  // The short description the parent gave its task call; empty when the daemon cannot find it.
+  string description = 4;
+  string agent_type = 5;
+  string model = 6;
+  SubagentState state = 7;
+  // The current round's mode. False for a foreground round, which suspends the parent until its result arrives.
+  bool background = 8;
+  // When round 1 started: the parent's spawn.
+  google.protobuf.Timestamp created_at = 9;
+  // The first 200 characters of the latest round's result; empty until one ends.
+  string result_preview = 10;
+  // Every round, oldest first; the last is the current one.
+  repeated SubagentRound rounds = 11;
+  // A running subagent's newest tool call, as its tool trail line would show it; unset otherwise.
+  ToolCall latest_tool_call = 12;
+}
+
+// A tool call as a tool trail line shows it; a batch shows each inner call under the batch's id.
+message ToolCall {
+  string id = 1;
+  string name = 2;
+  // The tool's main argument with whitespace collapsed, clipped to 80 characters; empty when it has none.
+  string argument = 3;
+}
+
+message ListSubagentMessagesRequest {
+  // The subagent's own session id.
+  int64 subagent_id = 1;
+  // 1-100.
+  int32 limit = 2;
+  // The newest limit entries below this message id; 0 starts at the newest.
+  int64 before_id = 3;
+}
+
+message ListSubagentMessagesResponse {
+  // Oldest first.
+  repeated SubagentMessage messages = 1;
+  // Older entries precede the first one; ask again with its id as before_id.
+  bool has_more = 2;
+}
+
+// One entry of a subagent's conversation. Ids are message ids, unrelated to output ids.
+message SubagentMessage {
+  int64 id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  SubagentMessageRole role = 3;
+  // USER: the input as the model received it; ASSISTANT: its text; TOOL: the result; SUMMARY: the summary.
+  // A tool result is clipped to 400 characters, other text to 4000.
+  string text = 4;
+  bool clipped = 5;
+  // ASSISTANT: the calls it made, in order.
+  repeated ToolCall tool_calls = 6;
+  // TOOL: the tool and the call it answers.
+  string tool_name = 7;
+  string tool_call_id = 8;
+  bool tool_error = 9;
+  // ASSISTANT: the model also reasoned; the reasoning itself is not served.
+  bool reasoning = 10;
+  // Compaction replaced it in the model's context; it stays in the history.
+  bool compacted = 11;
+  // The round it belongs to, from 1; 0 when unknown.
+  int64 round = 12;
+}
+
+enum SubagentMessageRole {
+  SUBAGENT_MESSAGE_ROLE_UNSPECIFIED = 0;
+  SUBAGENT_MESSAGE_ROLE_USER = 1;
+  SUBAGENT_MESSAGE_ROLE_ASSISTANT = 2;
+  SUBAGENT_MESSAGE_ROLE_TOOL = 3;
+  // A compaction summary written in place of older entries.
+  SUBAGENT_MESSAGE_ROLE_SUMMARY = 4;
+}
+
+// One subagent round: it leaves the caller's conversation at the call that handed over work
+// and rejoins the parent's conversation where the parent accepted its result.
+message SubagentRound {
+  // From 1.
+  int64 seq = 1;
+  bool background = 2;
+  // Rebuilt at upgrade from older records; an unset time or a 0 anchor then means "not recorded".
+  bool reconstructed = 3;
+  SubagentRoundStart start = 4;
+  google.protobuf.Timestamp started_at = 5;
+  // Whose task or send_to_subagent call handed over the work; 0 when none is known.
+  int64 from_session_id = 6;
+  // When that caller is the root: its step output row whose tool trail shows the call; 0 otherwise.
+  int64 from_output_id = 7;
+  // When that caller is a subagent: its round that made the call; 0 otherwise or when unknown.
+  int64 from_round = 8;
+  SubagentRoundEnd end = 9;
+  // The round ended with outcome incomplete: it stopped without a final answer.
+  bool incomplete = 10;
+  google.protobuf.Timestamp ended_at = 11;
+  // When the result reached the parent's input; also set when delivery was suppressed for a killed parent.
+  google.protobuf.Timestamp delivered_at = 12;
+  // When the parent is the root: its first output row after it accepted the result; 0 until there is one.
+  int64 to_output_id = 13;
+  // When the parent is a subagent: its round that accepted the result; 0 otherwise or when unknown.
+  int64 to_round = 14;
+}
+
+enum SubagentRoundStart {
+  SUBAGENT_ROUND_START_UNSPECIFIED = 0;
+  // The parent's task call spawned the subagent.
+  SUBAGENT_ROUND_START_SPAWN = 1;
+  // A send_to_subagent call, or legacy input, reopened it.
+  SUBAGENT_ROUND_START_FOLLOW_UP = 2;
+  // Its own background process or subagent result reopened it; no caller handed over work.
+  SUBAGENT_ROUND_START_WAKE = 3;
+  // Lost before rounds were recorded.
+  SUBAGENT_ROUND_START_UNRECORDED = 4;
+}
+
+enum SubagentRoundEnd {
+  SUBAGENT_ROUND_END_UNSPECIFIED = 0;
+  // Still running.
+  SUBAGENT_ROUND_END_OPEN = 1;
+  SUBAGENT_ROUND_END_COMPLETED = 2;
+  SUBAGENT_ROUND_END_FAILED = 3;
+  // Stopped by /stop or its parent; no result is delivered for it.
+  SUBAGENT_ROUND_END_STOPPED = 4;
+  SUBAGENT_ROUND_END_KILLED = 5;
+  // Ended before rounds were recorded, and nothing durable says how.
+  SUBAGENT_ROUND_END_UNRECORDED = 6;
+}
+
+enum SubagentState {
+  SUBAGENT_STATE_UNSPECIFIED = 0;
+  // Spawned and waiting for a runner.
+  SUBAGENT_STATE_QUEUED = 1;
+  SUBAGENT_STATE_RUNNING = 2;
+  SUBAGENT_STATE_COMPLETED = 3;
+  SUBAGENT_STATE_FAILED = 4;
+  // Stopped by /stop or its parent; a follow-up can start a new round.
+  SUBAGENT_STATE_STOPPED = 5;
+  SUBAGENT_STATE_KILLED = 6;
+}
+
 message ListOutputRequest {
   int64 session_id = 1;
   int64 after_id = 2;
   // 1-100.
   int32 limit = 3;
+  // Pages backwards: the newest limit rows below this id. Leave after_id 0.
+  int64 before_id = 4;
+  // Returns the newest limit rows of the log; after_id and before_id must be 0.
+  bool newest = 5;
 }
 
 message ListOutputResponse {
+  // Oldest first.
   repeated OutputRow rows = 1;
+  // Paging forwards, rows follow the last one; paging backwards, rows precede the first one.
+  bool has_more = 2;
 }
 
 message ReadEntryRequest {
@@ -426,6 +658,8 @@ message Model {
   string default_effort = 7;
   // The catalog no longer lists the model; the fields above are its last resolution.
   bool catalog_stale = 8;
+  // Tokens; 0 when the catalog does not know it.
+  int64 context_window = 9;
 }
 
 message ListSkillsRequest {
@@ -441,6 +675,30 @@ message Skill {
   string description = 2;
 }
 
+message ListCommandsRequest {
+  int64 session_id = 1;
+}
+
+message ListCommandsResponse {
+  repeated SlashCommand commands = 1;
+  // The root's skills as "/skill <name>", the same set ListSkills returns.
+  repeated SlashCommand skills = 2;
+}
+
+message SlashCommand {
+  // What the operator types, slash included: "/compact", "/skill review".
+  string text = 1;
+  // Placeholder for what follows text, empty when nothing does: "[focus]", "<request>".
+  string argument_hint = 2;
+  string description = 3;
+  // Text may follow, after a space; otherwise only the exact text is the command.
+  bool takes_arguments = 4;
+  // Answered without the model and without waking a stopped root.
+  bool read_only = 5;
+  // Acts when sent, ahead of queued input and during a run.
+  bool immediate = 6;
+}
+
 message ListProjectsRequest {}
 
 message ListProjectsResponse {
@@ -451,6 +709,8 @@ message Project {
   string name = 1;
   // Absent while the project has no sessions.
   google.protobuf.Timestamp last_activity = 2;
+  // The project lives under the temporary directory; listed only while it has a live root.
+  bool temporary = 3;
 }
 
 message ListSpawnFavoritesRequest {}
@@ -460,10 +720,216 @@ message ListSpawnFavoritesResponse {
 }
 
 message CreateProjectRequest {
+  // Required unless temporary is set; empty with temporary generates a fresh name.
   string name = 1;
+  // Create or open the project under the temporary directory instead of the projects root.
+  bool temporary = 2;
 }
 
 message CreateProjectResponse {
   // Absolute path of the created or opened project.
   string path = 1;
+  // The project's name, generated when the request left it empty.
+  string name = 2;
+}
+
+message GetSessionStatusRequest {
+  int64 session_id = 1;
+}
+
+message GetSessionStatusResponse {
+  int64 session_id = 1;
+  // Absent when the daemon has no context figure for the root.
+  ContextUsage context = 2;
+  // Lifetime tokens of the whole root tree as providers reported them, compaction calls included.
+  int64 prompt_tokens = 3;
+  int64 completion_tokens = 4;
+  // Parts of prompt_tokens served from, or written to, the provider's prompt cache.
+  int64 cache_read_tokens = 5;
+  int64 cache_write_tokens = 6;
+  // Lifetime persisted cost of the whole root tree, USD.
+  double cost_usd = 7;
+  // Absent when the root has no one-shot budget record.
+  OneShotBudget budget = 8;
+  // Queued or running subagents at all depths, and how many of those run in the background.
+  int32 subagents_active = 9;
+  int32 subagents_background = 10;
+  // Every subagent the root tree ever spawned.
+  int32 subagents_total = 11;
+  // Running background processes of the root tree; never their command text or output.
+  repeated BackgroundProcess background_processes = 12;
+  repeated TodoItem todos = 13;
+  // Pending sleeps and foreground subagents the root waits on.
+  int32 waits = 14;
+  int64 root_iteration = 15;
+  int64 child_iterations = 16;
+  // Start of the current autonomous episode; unset when none started.
+  google.protobuf.Timestamp episode_started_at = 17;
+  SessionEnvironment environment = 18;
+  google.protobuf.Timestamp observed_at = 19;
+}
+
+message ContextUsage {
+  // The compaction projection while a runner is live; otherwise the last provider-measured request,
+  // or the sum of parts (approximate) when the current model never measured one.
+  int64 used_tokens = 1;
+  int64 window_tokens = 2;
+  // No provider measurement backs used_tokens; /status prefixes it with a tilde.
+  bool approximate = 3;
+  // From the root's live runner; false for an idle root's last measured request.
+  bool live = 4;
+  // The window share kept for the response, and the used_tokens at which compaction fires.
+  int64 output_reserve_tokens = 5;
+  int64 compaction_at_tokens = 6;
+  // A len/4 estimate of the next request by part, live or from the stored conversation; each part says
+  // how it was obtained. Parts need not sum to used_tokens.
+  repeated ContextPart parts = 7;
+}
+
+message ContextPart {
+  ContextPartKind kind = 1;
+  int64 tokens = 2;
+  ContextPartSource source = 3;
+  // When a runner last recorded a REMEMBERED part; unset otherwise.
+  google.protobuf.Timestamp remembered_at = 4;
+}
+
+enum ContextPartSource {
+  CONTEXT_PART_SOURCE_UNSPECIFIED = 0;
+  // Estimated from the live runner's in-memory request.
+  CONTEXT_PART_SOURCE_LIVE = 1;
+  // Estimated from an idle root's stored current context.
+  CONTEXT_PART_SOURCE_STORED = 2;
+  // The last size a runner recorded for a part the transcript does not store.
+  CONTEXT_PART_SOURCE_REMEMBERED = 3;
+  // The last measured request minus its stored conversation estimate, never negative.
+  CONTEXT_PART_SOURCE_REMAINDER = 4;
+}
+
+enum ContextPartKind {
+  CONTEXT_PART_KIND_UNSPECIFIED = 0;
+  CONTEXT_PART_KIND_SYSTEM_PROMPT = 1;
+  CONTEXT_PART_KIND_TOOL_DEFINITIONS = 2;
+  // The marked compaction summary that replaced older history.
+  CONTEXT_PART_KIND_SUMMARY = 3;
+  CONTEXT_PART_KIND_USER_MESSAGES = 4;
+  // Assistant text and reasoning.
+  CONTEXT_PART_KIND_ASSISTANT_MESSAGES = 5;
+  // Arguments of the assistant's tool calls, where file bodies of writes live.
+  CONTEXT_PART_KIND_TOOL_CALLS = 6;
+  CONTEXT_PART_KIND_TOOL_RESULTS = 7;
+  CONTEXT_PART_KIND_IMAGES = 8;
+  // System prompt and tool definitions of a root never remembered separately: see CONTEXT_PART_SOURCE_REMAINDER.
+  CONTEXT_PART_KIND_UNMEASURED_OVERHEAD = 9;
+}
+
+message OneShotBudget {
+  BudgetState state = 1;
+  int64 generation = 2;
+  // USD.
+  optional double cost_limit_usd = 3;
+  double cost_spent_usd = 4;
+  optional double cost_remaining_usd = 5;
+  optional int64 duration_limit_seconds = 6;
+  optional int64 elapsed_seconds = 7;
+  optional int64 duration_remaining_seconds = 8;
+  // Why it fired; empty unless fired.
+  string fired_reason = 9;
+}
+
+enum BudgetState {
+  BUDGET_STATE_UNSPECIFIED = 0;
+  BUDGET_STATE_ARMED = 1;
+  // Fired once and parked the tree; the next model-bound human input releases it.
+  BUDGET_STATE_FIRED = 2;
+  BUDGET_STATE_RELEASED = 3;
+}
+
+message BackgroundProcess {
+  string id = 1;
+  // The root or the subagent that started it.
+  int64 owner_session_id = 2;
+  string state = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp deadline_at = 5;
+  int64 output_bytes = 6;
+}
+
+message TodoItem {
+  string content = 1;
+  // "pending", "in_progress", "completed" or "cancelled".
+  string status = 2;
+  string priority = 3;
+}
+
+message SessionEnvironment {
+  // Absolute path of the directory the root runs in.
+  string work_dir = 1;
+  // The repository a coagent-created worktree was forked from; empty otherwise.
+  string worktree_repo_root = 2;
+  string model = 3;
+  string effort = 4;
+  string agent_type = 5;
+  bool orchestrator = 6;
+  // The daemon-wide sandbox switch.
+  bool sandbox_enabled = 7;
+  // Enabled MCP servers of the project and global scope by name, as the next activation attaches them.
+  repeated string mcp_servers = 8;
+}
+
+message ListInputsRequest {
+  int64 session_id = 1;
+  // 1-100.
+  int32 limit = 2;
+  // The newest limit inputs below this inbox id; 0 starts at the newest.
+  int64 before_id = 3;
+}
+
+message ListInputsResponse {
+  // Oldest first.
+  repeated SessionInput inputs = 1;
+  // Older inputs precede the first one; ask again with its id as before_id.
+  bool has_more = 2;
+}
+
+message SessionInput {
+  // The inbox id; not an output id.
+  int64 id = 1;
+  int64 session_id = 2;
+  // The text as received; a slash command is its own text, an attachment its file note.
+  string text = 3;
+  google.protobuf.Timestamp received_at = 4;
+  InputSender sender = 5;
+  // HUMAN: the manager or API client id, empty for host-written input; APP: the app id.
+  string sender_id = 6;
+  // SESSION: the orchestrator root that sent it.
+  int64 sender_session_id = 7;
+  // SESSION: "<project> · <title>" of the sender as it was then; APP: "app <id>".
+  string sender_name = 8;
+  InputState state = 9;
+}
+
+enum InputSender {
+  INPUT_SENDER_UNSPECIFIED = 0;
+  // The operator through a manager or operator API client: human input.
+  INPUT_SENDER_HUMAN = 1;
+  // An app API client, including the stop or kill the host writes for it.
+  INPUT_SENDER_APP = 2;
+  // Another root acting as orchestrator, including the stop or kill the host writes for it.
+  INPUT_SENDER_SESSION = 3;
+  // A one-shot or cron schedule: a scheduled turn.
+  INPUT_SENDER_SCHEDULE = 4;
+}
+
+enum InputState {
+  INPUT_STATE_UNSPECIFIED = 0;
+  // Queued, not yet consumed.
+  INPUT_STATE_PENDING = 1;
+  // Promoted into the transcript.
+  INPUT_STATE_ACCEPTED = 2;
+  // Handled as a session command without reaching the model.
+  INPUT_STATE_HANDLED = 3;
+  INPUT_STATE_REJECTED = 4;
+  // Dropped, for example by /stop before it was consumed.
+  INPUT_STATE_CANCELLED = 5;
 }

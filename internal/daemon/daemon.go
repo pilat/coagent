@@ -53,6 +53,7 @@ type Service struct {
 	clock        *budgetClock
 	parks        parkSet
 	liveMu       sync.Mutex
+	idleParts    idlePartsCache
 }
 
 func New(

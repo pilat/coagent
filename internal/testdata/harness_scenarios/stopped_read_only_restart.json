@@ -12,7 +12,7 @@
     },
     {
       "type": "message",
-      "message": "## Session commands\n`/status` — show session status\n`/stop` — stop the current run\n`/clear` — start a fresh session\n`/kill` — close this session\n`/compact [focus]` — compact the context\n`/schedules` — list schedules\n`/budget <request>` — arm, replace, inspect, or clear a one-shot cost/wall-time checkpoint\n`/gwt <name>` — fork into a worktree"
+      "message": "## Session commands\n`/status` — Show session status\n`/stop` — Stop the current run\n`/clear` — Start a fresh session\n`/kill` — Close this session\n`/compact [focus]` — Compact the context\n`/schedules` — List schedules\n`/budget <request>` — Arm, inspect or clear a one-shot cost/wall-time checkpoint\n`/config <request>` — Change the daemon configuration or MCP servers"
     }
   ],
   "outputs": [
@@ -20,7 +20,7 @@
       "id": 1,
       "session_id": 1,
       "type": "message",
-      "content": "## Session commands\n`/status` — show session status\n`/stop` — stop the current run\n`/clear` — start a fresh session\n`/kill` — close this session\n`/compact [focus]` — compact the context\n`/schedules` — list schedules\n`/budget <request>` — arm, replace, inspect, or clear a one-shot cost/wall-time checkpoint\n`/gwt <name>` — fork into a worktree",
+      "content": "## Session commands\n`/status` — Show session status\n`/stop` — Stop the current run\n`/clear` — Start a fresh session\n`/kill` — Close this session\n`/compact [focus]` — Compact the context\n`/schedules` — List schedules\n`/budget <request>` — Arm, inspect or clear a one-shot cost/wall-time checkpoint\n`/config <request>` — Change the daemon configuration or MCP servers",
       "source_key": "input:1:help:result"
     }
   ]

@@ -17,6 +17,9 @@ const (
 	defaultRoot          = "~/" + coagenthome.DirName + "/" + coagenthome.ProjectsDirName
 	defaultWorktreesRoot = "~/" + coagenthome.DirName + "/" + coagenthome.WorktreesDirName
 	maxProjectNameRunes  = 64
+	// TemporaryDirName holds temporary projects under the projects root; the dot keeps
+	// it from colliding with a sanitized project name or listing as a direct child.
+	TemporaryDirName = ".temporary"
 	// repoHashLen keeps the per-repo namespace segment short while still
 	// separating same-basename repositories (e.g. two "api" clones).
 	repoHashLen = 8
@@ -29,6 +32,16 @@ func ResolveRoot(unified *config.UnifiedConfig) string {
 	}
 
 	return resolveRoot(root)
+}
+
+// ResolveTemporaryRoot is the directory whose direct children are temporary projects.
+func ResolveTemporaryRoot(unified *config.UnifiedConfig) string {
+	return filepath.Join(ResolveRoot(unified), TemporaryDirName)
+}
+
+// IsTemporaryPath reports whether dir is a direct child of the temporary root.
+func IsTemporaryPath(temporaryRoot, dir string) bool {
+	return filepath.Dir(filepath.Clean(dir)) == filepath.Clean(temporaryRoot)
 }
 
 // ResolveWorktreesRoot resolves the root under which /gwt materializes worktrees,

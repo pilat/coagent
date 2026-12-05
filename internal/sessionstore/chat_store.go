@@ -5,11 +5,25 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
+	"strings"
 	"time"
 )
 
 const liveChatRootSQL = `s.parent_id = 0 AND s.killed_at IS NULL
 	AND s.status NOT IN ('terminating', 'killed')`
+
+// untypedTimeLayouts mirrors the driver's own fallback layouts for a typed time column.
+var untypedTimeLayouts = []string{
+	"2006-01-02 15:04:05.999999999-07:00",
+	"2006-01-02T15:04:05.999999999-07:00",
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02T15:04:05.999999999",
+	"2006-01-02 15:04",
+	"2006-01-02T15:04",
+	"2006-01-02",
+}
 
 // ChatOutput includes non-rendering lifecycle rows that still advance the chat cursor.
 type ChatOutput struct {
@@ -18,14 +32,35 @@ type ChatOutput struct {
 	Name      string
 	Type      OutputType
 	Content   string
+	CreatedAt time.Time
+	// Kind is a WatchKind derived from the row's source key: step, answer, notice and so on.
+	Kind string
 }
 
-// ChatSession describes a live root.
+// ChatSession describes a live root as a session list shows it.
 type ChatSession struct {
-	ID        int64
-	Name      string
-	Scheduled bool
-	Activity  time.Time
+	ID             int64
+	Name           string
+	ProjectName    string
+	Title          string
+	WorkDir        string
+	Model          string
+	ReasoningLevel string
+	Status         SessionStatus
+	Attributes     map[string]any
+	Orchestrator   bool
+	Scheduled      bool
+	Activity       time.Time
+	// Latest is the newest output row with its content clipped to one line; nil while there is none.
+	Latest *ChatOutput
+	// The durable inputs of a turn outcome; the caller adds runner state.
+	PendingInput   bool
+	BackgroundWake bool
+	BudgetFired    bool
+	// ErrorWake: pending schedule or agent input arrived after the root last changed, restarting an errored turn.
+	ErrorWake bool
+	// ContextTokens is the last provider-measured prompt size on the current model; 0 when none.
+	ContextTokens int
 }
 
 // BindChat preserves the user's selection across manager restarts.
@@ -109,28 +144,22 @@ func (s *Store) ChatOutputs(
 		return nil, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT id, session_id, type, content FROM session_outbox
-		WHERE session_id = ? AND id > ? ORDER BY id LIMIT ?`, sessionID, after, limit)
+	rows, err := s.db.QueryContext(
+		ctx,
+		`SELECT id, session_id, type, content, created_at, source_key FROM session_outbox
+		WHERE session_id = ? AND id > ? ORDER BY id LIMIT ?`,
+		sessionID,
+		after,
+		limit,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("load chat outputs: %w", err)
 	}
 	defer rows.Close()
 
-	var outputs []ChatOutput
-
-	for rows.Next() {
-		var output ChatOutput
-		if err := rows.Scan(&output.ID, &output.SessionID, &output.Type, &output.Content); err != nil {
-			return nil, fmt.Errorf("scan chat output: %w", err)
-		}
-
-		output.Name = name
-
-		outputs = append(outputs, output)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate chat outputs: %w", err)
+	outputs, err := scanChatOutputs(rows, name)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := rows.Close(); err != nil {
@@ -138,6 +167,54 @@ func (s *Store) ChatOutputs(
 	}
 
 	return outputs, nil
+}
+
+// ChatOutputsBefore pages backwards through a root's log: the newest limit rows below before
+// (the whole log when before is 0), oldest first, and whether older rows remain.
+func (s *Store) ChatOutputsBefore(
+	ctx context.Context,
+	sessionID, before int64,
+	limit int,
+) ([]ChatOutput, bool, error) {
+	if limit <= 0 {
+		return nil, false, errors.New("chat output limit must be positive")
+	}
+
+	if before <= 0 {
+		before = math.MaxInt64
+	}
+
+	name, err := s.chatOutputName(ctx, sessionID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	rows, err := s.db.QueryContext(
+		ctx,
+		`SELECT id, session_id, type, content, created_at, source_key FROM session_outbox
+		WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`,
+		sessionID,
+		before,
+		limit+1,
+	)
+	if err != nil {
+		return nil, false, fmt.Errorf("load older chat outputs: %w", err)
+	}
+	defer rows.Close()
+
+	outputs, err := scanChatOutputs(rows, name)
+	if err != nil {
+		return nil, false, err
+	}
+
+	more := len(outputs) > limit
+	if more {
+		outputs = outputs[:limit]
+	}
+
+	slices.Reverse(outputs)
+
+	return outputs, more, nil
 }
 
 // ChatCursor reads the focus and its entry obligation in one snapshot.
@@ -171,10 +248,10 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 	rows, err := s.db.QueryContext(ctx, `WITH newest AS (
 		SELECT COALESCE(MAX(id),0) AS id FROM session_outbox WHERE session_id = ?
 	), tail AS (
-		SELECT id,type,content FROM session_outbox WHERE session_id = ?
+		SELECT id,type,content,created_at,source_key FROM session_outbox WHERE session_id = ?
 			AND type NOT IN ('session_opened','session_replaced') ORDER BY id DESC LIMIT ?
 	)
-	SELECT newest.id,tail.id,tail.type,tail.content FROM newest LEFT JOIN tail ON TRUE ORDER BY tail.id`,
+	SELECT newest.id,tail.id,tail.type,tail.content,tail.created_at,tail.source_key FROM newest LEFT JOIN tail ON TRUE ORDER BY tail.id`,
 		sessionID, sessionID, limit)
 	if err != nil {
 		return nil, 0, fmt.Errorf("load chat entry: %w", err)
@@ -186,15 +263,18 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 	for rows.Next() {
 		var id sql.NullInt64
 
-		var kind, content sql.NullString
-		if err := rows.Scan(&newest, &id, &kind, &content); err != nil {
+		var kind, content, key sql.NullString
+
+		var created any
+		if err := rows.Scan(&newest, &id, &kind, &content, &created, &key); err != nil {
 			return nil, 0, fmt.Errorf("scan chat entry: %w", err)
 		}
 
 		if id.Valid {
 			outputs = append(outputs, ChatOutput{
 				ID: id.Int64, SessionID: sessionID,
-				Name: name, Type: OutputType(kind.String), Content: content.String,
+				Name: name, Type: OutputType(kind.String), Content: content.String, CreatedAt: untypedTime(created),
+				Kind: watchKind(OutputType(kind.String), key.String),
 			})
 		}
 	}
@@ -256,4 +336,61 @@ func chatOutputName(ctx context.Context, q execer, sessionID int64) (string, err
 	}
 
 	return ChatDisplayName(project, title), nil
+}
+
+// scanChatOutputs reads id, session_id, type, content, created_at and source_key rows of the root named name.
+func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
+	var outputs []ChatOutput
+
+	for rows.Next() {
+		var output ChatOutput
+
+		var key sql.NullString
+		if err := rows.Scan(
+			&output.ID,
+			&output.SessionID,
+			&output.Type,
+			&output.Content,
+			&output.CreatedAt,
+			&key,
+		); err != nil {
+			return nil, fmt.Errorf("scan chat output: %w", err)
+		}
+
+		output.Name = name
+		output.Kind = watchKind(output.Type, key.String)
+		outputs = append(outputs, output)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate chat outputs: %w", err)
+	}
+
+	return outputs, nil
+}
+
+// untypedTime decodes a time column that lost its declared type (subquery, expression, CTE) and scans as
+// text, accepting the forms the driver itself parses, including its default time.Time.String() encoding.
+func untypedTime(value any) time.Time {
+	switch v := value.(type) {
+	case time.Time:
+		return v
+	case string:
+		if i := strings.Index(v, " m="); i >= 0 {
+			v = v[:i]
+		}
+
+		if parsed, err := time.Parse("2006-01-02 15:04:05.999999999 -0700 MST", v); err == nil {
+			return parsed
+		}
+
+		v = strings.TrimSuffix(v, "Z")
+		for _, layout := range untypedTimeLayouts {
+			if parsed, err := time.Parse(layout, v); err == nil {
+				return parsed
+			}
+		}
+	}
+
+	return time.Time{}
 }

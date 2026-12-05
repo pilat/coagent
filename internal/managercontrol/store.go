@@ -27,5 +27,9 @@ type Store interface { //nolint:interfacebloat // Manager reads and chat state s
 	SetOrchestrator(context.Context, int64, bool) (bool, error)
 	ResetChatFocus(context.Context, string, string, int64) (bool, error)
 	ChatOutputs(context.Context, int64, int64, int) ([]sessionstore.ChatOutput, error)
+	ChatOutputsBefore(context.Context, int64, int64, int) ([]sessionstore.ChatOutput, bool, error)
 	ChatSessions(context.Context) ([]sessionstore.ChatSession, error)
+	SubagentTree(context.Context, int64) ([]sessionstore.SubagentNode, error)
+	SessionInputs(context.Context, int64, int64, int) ([]sessionstore.SessionInput, bool, error)
+	SubagentMessages(context.Context, int64, int64, int) ([]sessionstore.SubagentMessage, bool, error)
 }

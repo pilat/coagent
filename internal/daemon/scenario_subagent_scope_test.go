@@ -155,10 +155,7 @@ func subagentScopeFixture(t *testing.T) (*harness, scopeTree) {
 
 func stopScopeLink(t *testing.T, h *harness, childID int64) {
 	t.Helper()
-	_, err := h.db.ExecContext(
-		h.ctx, "UPDATE subagent_links SET state = ? WHERE child_id = ?", subagent.StateStopped, childID,
-	)
-	require.NoError(t, err)
+	h.setLinkState(childID, subagent.StateStopped, "")
 	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, childID, sessionstore.SessionStatusStopped))
 }
 

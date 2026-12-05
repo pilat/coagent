@@ -32,6 +32,7 @@
       "name": "<name>",
       "work_dir": "<workdir>",
       "attributes": {
+        "context_overhead": "<context_overhead>",
         "title": "sleep"
       }
     },

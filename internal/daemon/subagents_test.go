@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -112,6 +113,11 @@ func TestFollowUpAcceptedBeforeTerminalBoundaryStaysInSameActivation(t *testing.
 	pending, err := mgr.store.PeekPending(ctx, childID)
 	require.NoError(t, err)
 	assert.Equal(t, "one more question", pending.RawContent)
+	h.requireRoundsAgree(childID)
+	info := h.subagentOf(parent, childID)
+	require.Len(t, info.Rounds, 1, "the follow-up joined the open round")
+	assert.Empty(t, info.Rounds[0].End)
+	assert.Equal(t, controllerapi.SubagentQueued, info.State, "queued only while its runner waits for a slot")
 }
 
 func TestTerminalChildDeliversPreviousOutcomeBeforeRearm(t *testing.T) {
@@ -146,6 +152,19 @@ func TestTerminalChildDeliversPreviousOutcomeBeforeRearm(t *testing.T) {
 		return false
 	})
 	mgr.Shutdown(t.Context(), 3*time.Second)
+
+	// The follow-up that raced terminalization opened round 2 only after round 1 was delivered.
+	h.requireRoundsAgree(childID)
+	info := h.subagentOf(parent, childID)
+	require.Len(t, info.Rounds, 2)
+	assert.Equal(t, controllerapi.RoundEndCompleted, info.Rounds[0].End)
+	assert.NotNil(t, info.Rounds[0].DeliveredAt)
+	assert.Equal(t, controllerapi.RoundStartFollowUp, info.Rounds[1].Start)
+	var opening string
+	require.NoError(t, h.db.QueryRowContext(ctx, `SELECT input.raw_content FROM subagent_rounds r
+		JOIN session_inbox input ON input.id = r.start_input_id WHERE r.child_id = ? AND r.seq = 2`, childID).
+		Scan(&opening))
+	assert.Equal(t, "follow-up after completion", opening)
 }
 
 type childStateSessionStore struct {

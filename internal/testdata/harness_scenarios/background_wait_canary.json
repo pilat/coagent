@@ -30,6 +30,7 @@
       "name": "<name>",
       "work_dir": "<workdir>",
       "attributes": {
+        "context_overhead": "<context_overhead>",
         "title": "start canary child"
       }
     },

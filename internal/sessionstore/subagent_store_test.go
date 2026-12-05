@@ -56,6 +56,7 @@ func seedLink(t *testing.T, db *sql.DB, parentID, childID int64, taskCallID stri
 		parentID, childID, taskCallID, false, 0, "spawned", time.Now().UTC().Unix(),
 	)
 	require.NoError(t, err)
+	sessionstoretest.LinkRound(t, db, childID, "spawned", "")
 }
 
 func TestStore_CreateSubagentSession_PersistsRootAndModel(t *testing.T) {

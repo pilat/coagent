@@ -12,8 +12,17 @@ import (
 
 const toolTrailWidth = 80
 
-func renderToolTrail(calls []llmwire.ToolCall, reg *tool.Registry, workDir string) string {
-	var lines []string
+// TrailCall is one tool trail line as data: the tool's label and its clipped main argument.
+type TrailCall struct {
+	ID       string
+	Name     string
+	Argument string
+}
+
+// ToolTrailCalls renders calls as the tool trail does, a batch expanded into its inner calls;
+// reg names each tool's main argument and may hold argument-only declarers.
+func ToolTrailCalls(calls []llmwire.ToolCall, reg *tool.Registry, workDir string) []TrailCall {
+	var lines []TrailCall
 
 	for _, call := range calls {
 		if call.Name == "batch" {
@@ -25,26 +34,46 @@ func renderToolTrail(calls []llmwire.ToolCall, reg *tool.Registry, workDir strin
 			}
 			if err := json.Unmarshal(call.Arguments, &batch); err == nil && len(batch.Calls) > 0 {
 				for _, inner := range batch.Calls {
-					lines = append(lines, toolTrailLine(inner.Tool, inner.Params, reg, workDir))
+					line := toolTrailCall(inner.Tool, inner.Params, reg, workDir)
+					line.ID = call.ID
+					lines = append(lines, line)
 				}
 
 				continue
 			}
 		}
 
-		lines = append(lines, toolTrailLine(call.Name, call.Arguments, reg, workDir))
+		line := toolTrailCall(call.Name, call.Arguments, reg, workDir)
+		line.ID = call.ID
+		lines = append(lines, line)
+	}
+
+	return lines
+}
+
+func renderToolTrail(calls []llmwire.ToolCall, reg *tool.Registry, workDir string) string {
+	trail := ToolTrailCalls(calls, reg, workDir)
+	lines := make([]string, 0, len(trail))
+
+	for _, call := range trail {
+		line := "→ " + call.Name
+		if call.Argument != "" {
+			line += ": `" + call.Argument + "`"
+		}
+
+		lines = append(lines, line)
 	}
 
 	return strings.Join(lines, "\n")
 }
 
-func toolTrailLine(name string, arguments json.RawMessage, reg *tool.Registry, workDir string) string {
+func toolTrailCall(name string, arguments json.RawMessage, reg *tool.Registry, workDir string) TrailCall {
 	label := clipToolTrail(strings.NewReplacer("\n", "", "\r", "", "`", "").Replace(name))
 	if strings.TrimSpace(label) == "" {
 		label = "?"
 	}
 
-	line := "→ " + label
+	line := TrailCall{Name: label}
 
 	argument := toolTrailArgument(reg, name)
 	if argument.Param == "" {
@@ -70,13 +99,9 @@ func toolTrailLine(name string, arguments json.RawMessage, reg *tool.Registry, w
 	}
 
 	value = strings.Join(strings.Fields(value), " ")
+	line.Argument = clipToolTrail(strings.ReplaceAll(value, "`", "'"))
 
-	value = clipToolTrail(strings.ReplaceAll(value, "`", "'"))
-	if value == "" {
-		return line
-	}
-
-	return line + ": `" + value + "`"
+	return line
 }
 
 func toolTrailArgument(reg *tool.Registry, name string) tool.TrailArgument {
@@ -102,4 +127,14 @@ func clipToolTrail(value string) string {
 	}
 
 	return value
+}
+
+// CompactionSummaryText returns the text of a stored compaction summary, possibly clipped, without its marks.
+func CompactionSummaryText(content string) (string, bool) {
+	body, ok := strings.CutPrefix(content, compactionMarkOpen)
+	if !ok {
+		return "", false
+	}
+
+	return strings.TrimSpace(strings.TrimSuffix(body, compactionMarkClose)), true
 }

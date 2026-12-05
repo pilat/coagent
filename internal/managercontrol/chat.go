@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -115,15 +116,51 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 		return nil, fmt.Errorf("read chat sessions: %w", err)
 	}
 
+	windows := c.app.contextWindows(ctx)
+
 	sessions := make([]controllerapi.ChatSessionInfo, 0, len(rows))
 	for _, row := range rows {
-		sessions = append(sessions, controllerapi.ChatSessionInfo{
-			ID: row.ID, Name: row.Name,
-			Scheduled: row.Scheduled,
-		})
+		state, over := c.app.runtimeState(row)
+		info := controllerapi.ChatSessionInfo{
+			ID: row.ID, Name: row.Name, Scheduled: row.Scheduled, ProjectName: row.ProjectName, Title: row.Title,
+			WorkDir: row.WorkDir, Model: row.Model, ReasoningLevel: row.ReasoningLevel, Status: string(row.Status),
+			Orchestrator: row.Orchestrator, Attributes: row.Attributes, Activity: row.Activity,
+			State: state, TurnOver: over, ContextTokens: row.ContextTokens, ContextWindow: windows[row.Model],
+			Temporary: c.app.discovery.IsTemporary(row.WorkDir),
+		}
+
+		if row.Latest != nil {
+			latest := chatOutput(&sessionstore.SessionRecord{ID: row.ID}, *row.Latest)
+			info.Latest = &latest
+		}
+
+		sessions = append(sessions, info)
 	}
 
 	return sessions, nil
+}
+
+func (c *controller) ChatOutputsBefore(
+	ctx context.Context,
+	sessionID, before int64,
+	limit int,
+) ([]controllerapi.ChatOutput, bool, error) {
+	record, err := c.chatSession(ctx, sessionID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	rows, more, err := c.app.store.ChatOutputsBefore(ctx, record.ID, before, limit)
+	if err != nil {
+		return nil, false, fmt.Errorf("read older chat outputs: %w", err)
+	}
+
+	outputs := make([]controllerapi.ChatOutput, 0, len(rows))
+	for _, row := range rows {
+		outputs = append(outputs, chatOutput(record, row))
+	}
+
+	return outputs, more, nil
 }
 
 func (c *controller) SessionKilled(ctx context.Context, sessionID int64) (bool, error) {
@@ -133,6 +170,132 @@ func (c *controller) SessionKilled(ctx context.Context, sessionID int64) (bool, 
 	}
 
 	return record.KilledAt != nil, nil
+}
+
+func (c *controller) Subagents(ctx context.Context, rootID int64) ([]controllerapi.SubagentInfo, error) {
+	record, err := c.chatSession(ctx, rootID)
+	if err != nil {
+		return nil, err
+	}
+
+	nodes, err := c.app.store.SubagentTree(ctx, record.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read subagents: %w", err)
+	}
+
+	workDir, err := c.app.store.GetProjectWorkDir(ctx, record.ProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("read subagents project: %w", err)
+	}
+
+	waiting := func(int64) bool { return false }
+	if admission, ok := c.app.backend.(admissionReader); ok {
+		waiting = admission.WaitingForAdmission
+	}
+
+	subagents := make([]controllerapi.SubagentInfo, 0, len(nodes))
+	for _, node := range nodes {
+		info := subagentInfo(node, waiting(node.SessionID))
+		if calls := c.app.backend.TrailCalls([]byte(node.LatestToolCalls), workDir); len(calls) > 0 {
+			info.LatestToolCall = &calls[len(calls)-1]
+		}
+
+		subagents = append(subagents, info)
+	}
+
+	return subagents, nil
+}
+
+func (c *controller) SubagentMessages(
+	ctx context.Context,
+	subagentID, before int64,
+	limit int,
+) ([]controllerapi.SubagentMessageInfo, bool, error) {
+	child, err := c.app.subagentRecord(ctx, subagentID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	record, err := c.chatSession(ctx, child.RootID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	workDir, err := c.app.store.GetProjectWorkDir(ctx, record.ProjectID)
+	if err != nil {
+		return nil, false, fmt.Errorf("read subagent project: %w", err)
+	}
+
+	rows, more, err := c.app.store.SubagentMessages(ctx, child.ID, before, limit)
+	if err != nil {
+		return nil, false, fmt.Errorf("read subagent messages: %w", err)
+	}
+
+	messages := make([]controllerapi.SubagentMessageInfo, 0, len(rows))
+	for _, row := range rows {
+		messages = append(messages, c.subagentMessage(row, workDir))
+	}
+
+	return messages, more, nil
+}
+
+func (c *controller) subagentMessage(
+	row sessionstore.SubagentMessage,
+	workDir string,
+) controllerapi.SubagentMessageInfo {
+	msg := controllerapi.SubagentMessageInfo{
+		ID: row.ID, CreatedAt: row.CreatedAt, Role: row.Role, Text: row.Content, Clipped: row.Clipped,
+		ToolName: row.ToolName, ToolCallID: row.ToolCallID, ToolError: row.ToolError, Reasoning: row.Reasoning,
+		Compacted: row.Compacted, Round: row.Round,
+	}
+
+	switch row.Role {
+	case controllerapi.MessageRoleAssistant:
+		msg.ToolCalls = c.app.backend.TrailCalls(row.ToolCalls, workDir)
+	case controllerapi.MessageRoleUser:
+		if text, ok := c.app.backend.CompactionSummary(row.Content); ok {
+			msg.Role, msg.Text = controllerapi.MessageRoleSummary, text
+		}
+	}
+
+	return msg
+}
+
+func (c *controller) SessionStatus(ctx context.Context, rootID int64) (controllerapi.SessionStatusInfo, error) {
+	record, err := c.chatSession(ctx, rootID)
+	if err != nil {
+		return controllerapi.SessionStatusInfo{}, err
+	}
+
+	status, err := c.app.backend.SessionStatus(ctx, record.ID)
+	if err != nil {
+		return controllerapi.SessionStatusInfo{}, fmt.Errorf("read session status: %w", err)
+	}
+
+	return status, nil
+}
+
+func (c *controller) SessionInputs(
+	ctx context.Context,
+	rootID, before int64,
+	limit int,
+) ([]controllerapi.SessionInputInfo, bool, error) {
+	record, err := c.chatSession(ctx, rootID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	rows, more, err := c.app.store.SessionInputs(ctx, record.ID, before, limit)
+	if err != nil {
+		return nil, false, fmt.Errorf("read session inputs: %w", err)
+	}
+
+	inputs := make([]controllerapi.SessionInputInfo, 0, len(rows))
+	for _, row := range rows {
+		inputs = append(inputs, sessionInputInfo(row))
+	}
+
+	return inputs, more, nil
 }
 
 func (c *controller) ChatCursor(ctx context.Context, chatID string) (int64, int64, bool, error) {
@@ -247,5 +410,92 @@ func (c *controller) chatSession(ctx context.Context, sessionID int64) (*session
 func chatOutput(record *sessionstore.SessionRecord, row sessionstore.ChatOutput) controllerapi.ChatOutput {
 	return controllerapi.ChatOutput{
 		ID: row.ID, SessionID: record.ID, Name: row.Name, Type: string(row.Type), Content: row.Content,
+		CreatedAt: row.CreatedAt, Kind: row.Kind,
 	}
+}
+
+func subagentInfo(node sessionstore.SubagentNode, queued bool) controllerapi.SubagentInfo {
+	info := controllerapi.SubagentInfo{
+		SessionID: node.SessionID, ParentID: node.ParentID, Depth: node.Depth, Description: node.Description,
+		AgentType: node.AgentType, Model: node.Model, State: subagentState(node, queued), Background: !node.Blocking,
+		CreatedAt: node.CreatedAt, ResultPreview: node.ResultPreview,
+		Rounds: make([]controllerapi.SubagentRound, 0, len(node.Rounds)),
+	}
+
+	for _, round := range node.Rounds {
+		info.Rounds = append(info.Rounds, controllerapi.SubagentRound{
+			Seq: round.Seq, Background: !round.Blocking, Reconstructed: round.Backfilled, Start: round.StartKind,
+			StartedAt: round.StartedAt, FromSessionID: round.FromSessionID, FromOutputID: round.FromOutputID,
+			FromRound: round.FromRound, End: round.EndState, Incomplete: round.Outcome == "incomplete",
+			EndedAt: round.EndedAt, DeliveredAt: round.DeliveredAt, ToOutputID: round.ToOutputID,
+			ToRound: round.ToRound,
+		})
+	}
+
+	return info
+}
+
+// subagentState mirrors subagent.State* link values without importing the ledger package.
+// "spawned" is round 1's active state; queued is the runner's admission wait, not a link state.
+func subagentState(node sessionstore.SubagentNode, queued bool) string {
+	if node.Killed && node.LinkState != "completed" && node.LinkState != "error" {
+		return controllerapi.SubagentKilled
+	}
+
+	switch node.LinkState {
+	case "spawned", "running":
+		if queued {
+			return controllerapi.SubagentQueued
+		}
+
+		return controllerapi.SubagentRunning
+	case "completed":
+		return controllerapi.SubagentCompleted
+	case "error":
+		return controllerapi.SubagentFailed
+	case "stopped":
+		return controllerapi.SubagentStopped
+	case "killed":
+		return controllerapi.SubagentKilled
+	default:
+		return ""
+	}
+}
+
+// sessionInputInfo names the sender from the source and the sender attributes the host stamped.
+func sessionInputInfo(row sessionstore.SessionInput) controllerapi.SessionInputInfo {
+	info := controllerapi.SessionInputInfo{
+		ID: row.ID, SessionID: row.SessionID, Text: row.Content, ReceivedAt: row.ReceivedAt, State: string(row.State),
+		SenderName: row.SenderName,
+	}
+
+	switch {
+	case row.SenderApp != "":
+		info.Sender, info.SenderID = controllerapi.InputSenderApp, row.SenderApp
+	case row.SenderSessionID > 0:
+		info.Sender, info.SenderSessionID = controllerapi.InputSenderSession, row.SenderSessionID
+	case row.Source == sessionstore.InputSourceSchedule:
+		info.Sender = controllerapi.InputSenderSchedule
+	case row.Source == sessionstore.InputSourceUser:
+		info.Sender, info.SenderID = controllerapi.InputSenderHuman, deliveryAuthor(row.DeliveryKey)
+	default:
+		info.Sender = controllerapi.InputSenderSession
+	}
+
+	return info
+}
+
+// deliveryAuthor reads <author> from a user:<author>:<key> delivery key; legacy user:<key> rows have none.
+func deliveryAuthor(key string) string {
+	rest, ok := strings.CutPrefix(key, "user:")
+	if !ok {
+		return ""
+	}
+
+	author, _, ok := strings.Cut(rest, ":")
+	if !ok {
+		return ""
+	}
+
+	return author
 }

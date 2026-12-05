@@ -11,6 +11,9 @@ import (
 	"github.com/pilat/coagent/internal/loader"
 )
 
+// SkillCommand is the user command that expands a session skill.
+const SkillCommand = "/skill"
+
 // PreparedMessage contains transcript text and the canonical activated skill name for its receipt.
 type PreparedMessage struct {
 	Content   string
@@ -58,14 +61,12 @@ func expandSkillCommand(ctx context.Context, ldr *loader.Service, message string
 }
 
 func parseSkillCommand(message string) (string, string, bool, error) {
-	const command = "/skill"
-
 	input := strings.TrimLeftFunc(message, unicode.IsSpace)
-	if !strings.HasPrefix(input, command) {
+	if !strings.HasPrefix(input, SkillCommand) {
 		return "", "", false, nil
 	}
 
-	rest := input[len(command):]
+	rest := input[len(SkillCommand):]
 	if rest != "" {
 		separator, _ := utf8.DecodeRuneInString(rest)
 		if !unicode.IsSpace(separator) {

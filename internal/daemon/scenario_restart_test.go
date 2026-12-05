@@ -840,6 +840,13 @@ func TestScenario_CrashBetweenFinalizationAndDeliveryRedeliversExactlyOnce(t *te
 			assert.Equal(t, 1, tc.completions(msgs, link.ChildID), "the redelivery commits exactly one completion")
 			assert.Equal(t, "parent got the child result", lastAssistantTextDTO(msgs),
 				"the parent resumed and consumed the recovered completion")
+			second.requireRoundsAgree(link.ChildID)
+			var rounds, delivered int
+			require.NoError(t, second.db.QueryRowContext(second.ctx, `SELECT COUNT(*),
+				COUNT(delivered_input_id) FROM subagent_rounds WHERE child_id = ?`, link.ChildID).
+				Scan(&rounds, &delivered))
+			assert.Equal(t, 1, rounds, "the redelivery opens no extra round")
+			assert.Equal(t, 1, delivered, "the round ended before the crash is delivered once after it")
 		})
 	}
 }
@@ -885,6 +892,24 @@ func TestScenario_StoppedChildSurvivesARestartWithoutResurrection(t *testing.T) 
 	assert.Zero(t, countSubagentCompletions(second.messages(parentID), link.ChildID),
 		"a stopped child owes the parent nothing")
 	assert.False(t, second.mgr.HasActiveLoop(link.ChildID), "the sweep must not start a stopped child")
+	second.requireRoundsAgree(link.ChildID)
+	stopped := second.subagentOf(parentID, link.ChildID)
+	require.Len(t, stopped.Rounds, 1)
+	assert.Equal(t, controllerapi.RoundEndStopped, stopped.Rounds[0].End)
+	assert.Nil(t, stopped.Rounds[0].DeliveredAt)
+	assert.Equal(t, controllerapi.SubagentStopped, stopped.State)
+
+	// A follow-up after the restart opens round 2 on the stopped child's history.
+	second.followUp(parentID, link.ChildID, "CHILD_RESUMED after restart")
+	second.waitUntil("second round delivered", func() bool {
+		current := second.link(link.ChildID)
+		return current.ActivationSeq == 2 && current.DeliveredAt != 0
+	})
+	second.requireRoundsAgree(link.ChildID)
+	resumed := second.subagentOf(parentID, link.ChildID)
+	require.Len(t, resumed.Rounds, 2)
+	assert.Equal(t, controllerapi.RoundStartFollowUp, resumed.Rounds[1].Start)
+	assert.Equal(t, controllerapi.RoundEndStopped, resumed.Rounds[0].End, "the stopped round keeps its end")
 }
 
 // A version-30 foreground link keeps ownership after timeout_sec is dropped; its existing child completes once.

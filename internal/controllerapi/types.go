@@ -86,8 +86,10 @@ type ConfigSkillsData struct {
 }
 
 // ProjectCreateData provisions a visible folder-project under the configured root.
+// Temporary places it under the temporary root; an empty Name is then generated.
 type ProjectCreateData struct {
-	Name string `json:"name"`
+	Name      string `json:"name"`
+	Temporary bool   `json:"temporary,omitempty"`
 }
 
 // ProjectCreateResultData is the payload for a created-or-opened project.
@@ -110,6 +112,7 @@ type RecentProjectInfo struct {
 	Name         string     `json:"name"`
 	Path         string     `json:"path"`
 	LastActivity *time.Time `json:"last_activity,omitempty"`
+	Temporary    bool       `json:"temporary,omitempty"`
 }
 
 type SessionInfo struct {
@@ -149,6 +152,8 @@ type ConfigModelInfo struct {
 	DefaultEffort string `json:"default_effort,omitempty"`
 	// CatalogStale means the catalog no longer lists this model; the fields above are its last resolution.
 	CatalogStale bool `json:"catalog_stale,omitempty"`
+	// ContextWindow is in tokens; 0 when the catalog does not know it.
+	ContextWindow int `json:"context_window,omitempty"`
 }
 
 type ConfigSkillsResultData struct {

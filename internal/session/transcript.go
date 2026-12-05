@@ -201,6 +201,23 @@ func (ms *messageStore) reloadMessagesLocked(ctx context.Context) error {
 		return fmt.Errorf("reload messages: %w", err)
 	}
 
+	messages, rowIDs, err := wireMessages(stored)
+	if err != nil {
+		return fmt.Errorf("reload messages: %w", err)
+	}
+
+	if ms.frames != nil {
+		messages = projectBrowserFrames(messages, ms.frames)
+	}
+
+	ms.messages = messages
+	ms.rowIDs = rowIDs
+
+	return nil
+}
+
+// wireMessages decodes stored rows into the in-memory transcript form.
+func wireMessages(stored []*transcript.Message) ([]llmwire.Message, []int64, error) {
 	messages := make([]llmwire.Message, len(stored))
 	rowIDs := make([]int64, len(stored))
 
@@ -220,20 +237,20 @@ func (ms *messageStore) reloadMessagesLocked(ctx context.Context) error {
 
 		if len(sm.ToolCalls) > 0 {
 			if err := json.Unmarshal(sm.ToolCalls, &msg.ToolCalls); err != nil {
-				return fmt.Errorf("unmarshal tool calls for message %d: %w", sm.ID, err)
+				return nil, nil, fmt.Errorf("unmarshal tool calls for message %d: %w", sm.ID, err)
 			}
 		}
 
 		if len(sm.Attachments) > 0 {
 			if err := json.Unmarshal(sm.Attachments, &msg.Images); err != nil {
-				return fmt.Errorf("unmarshal attachments for message %d: %w", sm.ID, err)
+				return nil, nil, fmt.Errorf("unmarshal attachments for message %d: %w", sm.ID, err)
 			}
 		}
 
 		if len(sm.Usage) > 0 {
 			var usage llmwire.MessageUsage
 			if err := json.Unmarshal(sm.Usage, &usage); err != nil {
-				return fmt.Errorf("unmarshal usage for message %d: %w", sm.ID, err)
+				return nil, nil, fmt.Errorf("unmarshal usage for message %d: %w", sm.ID, err)
 			}
 
 			msg.Usage = &usage
@@ -243,14 +260,7 @@ func (ms *messageStore) reloadMessagesLocked(ctx context.Context) error {
 		rowIDs[i] = sm.ID
 	}
 
-	if ms.frames != nil {
-		messages = projectBrowserFrames(messages, ms.frames)
-	}
-
-	ms.messages = messages
-	ms.rowIDs = rowIDs
-
-	return nil
+	return messages, rowIDs, nil
 }
 
 func projectBrowserFrames(messages []llmwire.Message, frames tool.FrameRule) []llmwire.Message {
@@ -649,6 +659,75 @@ func projectContextSize(messages []llmwire.Message, base *contextBaseline, overh
 	}
 
 	return estimateTokens(messages) + overhead
+}
+
+// Context part names, as Context.Parts keys them.
+const (
+	ContextPartSystemPrompt = "system_prompt"
+	ContextPartTools        = "tool_definitions"
+	ContextPartSummary      = "summary"
+	ContextPartUser         = "user_messages"
+	ContextPartAssistant    = "assistant_messages"
+	ContextPartToolCalls    = "tool_calls"
+	ContextPartToolResults  = "tool_results"
+	ContextPartImages       = "images"
+)
+
+// contextParts splits the estimateTokens arithmetic of the next request by part.
+func (s *Session) contextParts() map[string]int {
+	parts := map[string]int{
+		ContextPartSystemPrompt: estimateText(s.prompt.SystemPrompt()),
+		ContextPartTools:        estimateSchemas(tool.ToSchemas(s.registry.List())),
+	}
+
+	addConversationParts(parts, s.ms.getMessages())
+
+	return parts
+}
+
+// ConversationParts estimates a stored transcript's conversation parts exactly
+// as a live runner's Context.Parts does, plus the estimate of its first measured
+// messages (the whole transcript when measured is out of range). Frame projection
+// is skipped: only subagents are frame sessions.
+func ConversationParts(stored []*transcript.Message, measured int) (map[string]int, int, error) {
+	messages, _, err := wireMessages(stored)
+	if err != nil {
+		return nil, 0, fmt.Errorf("conversation parts: %w", err)
+	}
+
+	parts := map[string]int{}
+	addConversationParts(parts, messages)
+
+	if measured <= 0 || measured > len(messages) {
+		measured = len(messages)
+	}
+
+	return parts, estimateTokens(messages[:measured]), nil
+}
+
+func addConversationParts(parts map[string]int, messages []llmwire.Message) {
+	for _, msg := range messages {
+		text := estimateText(msg.Content)
+
+		switch {
+		case msg.Role == llmwire.RoleTool:
+			parts[ContextPartToolResults] += text
+		case msg.Role == llmwire.RoleAssistant:
+			parts[ContextPartAssistant] += text + estimateText(msg.ReasoningContent)
+		case isMarkedSummary(msg.Content):
+			parts[ContextPartSummary] += text
+		default:
+			parts[ContextPartUser] += text
+		}
+
+		for _, tc := range msg.ToolCalls {
+			parts[ContextPartToolCalls] += len(tc.Arguments) / 4
+		}
+
+		for _, ref := range msg.Images {
+			parts[ContextPartImages] += imageTokenEstimate(ref)
+		}
+	}
 }
 
 // requestOverhead is what a request carries besides the conversation. Only the

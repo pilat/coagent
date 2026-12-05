@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-24
+- **Amended by:** [ADR-0117](0117-the-local-api-serves-read-projections-of-a-root-tree.md) — subagents are readable through dedicated local API reads
 - **Amends:** [ADR-0106](0106-one-operator-every-surface-reaches-every-root.md)
 - **Amends:** [ADR-0030](0030-durable-session-outbox.md)
 - **Amends:** [ADR-0032](0032-tools-return-host-owned-persistent-output.md)

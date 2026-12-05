@@ -65,6 +65,17 @@ const (
 	// SessionServiceSetOrchestratorModeProcedure is the procedure name of the SessionService's
 	// SetOrchestratorMode RPC.
 	SessionServiceSetOrchestratorModeProcedure = "/coagent.v1.SessionService/SetOrchestratorMode"
+	// SessionServiceListSubagentsProcedure is the procedure name of the SessionService's ListSubagents
+	// RPC.
+	SessionServiceListSubagentsProcedure = "/coagent.v1.SessionService/ListSubagents"
+	// SessionServiceGetSessionStatusProcedure is the procedure name of the SessionService's
+	// GetSessionStatus RPC.
+	SessionServiceGetSessionStatusProcedure = "/coagent.v1.SessionService/GetSessionStatus"
+	// SessionServiceListInputsProcedure is the procedure name of the SessionService's ListInputs RPC.
+	SessionServiceListInputsProcedure = "/coagent.v1.SessionService/ListInputs"
+	// SessionServiceListSubagentMessagesProcedure is the procedure name of the SessionService's
+	// ListSubagentMessages RPC.
+	SessionServiceListSubagentMessagesProcedure = "/coagent.v1.SessionService/ListSubagentMessages"
 	// OutputServiceTailOutputProcedure is the procedure name of the OutputService's TailOutput RPC.
 	OutputServiceTailOutputProcedure = "/coagent.v1.OutputService/TailOutput"
 	// OutputServiceListOutputProcedure is the procedure name of the OutputService's ListOutput RPC.
@@ -94,6 +105,9 @@ const (
 	// DiscoveryServiceListSkillsProcedure is the procedure name of the DiscoveryService's ListSkills
 	// RPC.
 	DiscoveryServiceListSkillsProcedure = "/coagent.v1.DiscoveryService/ListSkills"
+	// DiscoveryServiceListCommandsProcedure is the procedure name of the DiscoveryService's
+	// ListCommands RPC.
+	DiscoveryServiceListCommandsProcedure = "/coagent.v1.DiscoveryService/ListCommands"
 	// DiscoveryServiceListProjectsProcedure is the procedure name of the DiscoveryService's
 	// ListProjects RPC.
 	DiscoveryServiceListProjectsProcedure = "/coagent.v1.DiscoveryService/ListProjects"
@@ -192,6 +206,34 @@ var (
 			Procedure:  SessionServiceSetOrchestratorModeProcedure,
 		}
 	})
+	sessionServiceListSubagentsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("ListSubagents"),
+			Procedure:  SessionServiceListSubagentsProcedure,
+		}
+	})
+	sessionServiceGetSessionStatusSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("GetSessionStatus"),
+			Procedure:  SessionServiceGetSessionStatusProcedure,
+		}
+	})
+	sessionServiceListInputsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("ListInputs"),
+			Procedure:  SessionServiceListInputsProcedure,
+		}
+	})
+	sessionServiceListSubagentMessagesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("ListSubagentMessages"),
+			Procedure:  SessionServiceListSubagentMessagesProcedure,
+		}
+	})
 )
 
 // SessionServiceClient is a client for the coagent.v1.SessionService service.
@@ -212,7 +254,8 @@ type SessionServiceClient interface {
 	// GetTurnOutcome reports whether a root's turn is over, accounting for admission waits and newly accepted input.
 	// Read it after each StreamSessionEvents hint; a root that has had no input yet is over.
 	GetTurnOutcome(context.Context, *v1.GetTurnOutcomeRequest) (*v1.GetTurnOutcomeResponse, error)
-	// ListSessions lists the live roots, newest activity first.
+	// ListSessions lists the live roots, newest activity first, each with what a session list shows:
+	// project, title, settings, latest output preview, runtime state and turn outcome.
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// ListSessionDetails lists every root, killed ones included.
 	ListSessionDetails(context.Context, *v1.ListSessionDetailsRequest) (*v1.ListSessionDetailsResponse, error)
@@ -226,6 +269,19 @@ type SessionServiceClient interface {
 	GetOrchestratorMode(context.Context, *v1.GetOrchestratorModeRequest) (*v1.GetOrchestratorModeResponse, error)
 	// SetOrchestratorMode turns orchestrator mode on or off for a live root.
 	SetOrchestratorMode(context.Context, *v1.SetOrchestratorModeRequest) (*v1.SetOrchestratorModeResponse, error)
+	// ListSubagents returns every subagent of a root at all depths, from the subagent link ledger, oldest first.
+	// It is authorized as ListOutput for the same root.
+	ListSubagents(context.Context, *v1.ListSubagentsRequest) (*v1.ListSubagentsResponse, error)
+	// GetSessionStatus returns the facts /status renders for a root, as data, plus its environment.
+	// It is authorized as ListOutput for the same root.
+	GetSessionStatus(context.Context, *v1.GetSessionStatusRequest) (*v1.GetSessionStatusResponse, error)
+	// ListInputs pages backwards through the human, app, session and scheduled inputs a root received.
+	// Inbox ids are their own id space, unrelated to output ids. It is authorized as ListOutput for the same root.
+	ListInputs(context.Context, *v1.ListInputsRequest) (*v1.ListInputsResponse, error)
+	// ListSubagentMessages pages backwards through a subagent's conversation: its inputs, answers, tool calls
+	// and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
+	// a subagent of a root outside an app's scope is not found.
+	ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error)
 }
 
 // NewSessionServiceClient constructs a client for the coagent.v1.SessionService service. Multiple
@@ -252,7 +308,8 @@ type SessionServiceHandler interface {
 	// GetTurnOutcome reports whether a root's turn is over, accounting for admission waits and newly accepted input.
 	// Read it after each StreamSessionEvents hint; a root that has had no input yet is over.
 	GetTurnOutcome(context.Context, *v1.GetTurnOutcomeRequest) (*v1.GetTurnOutcomeResponse, error)
-	// ListSessions lists the live roots, newest activity first.
+	// ListSessions lists the live roots, newest activity first, each with what a session list shows:
+	// project, title, settings, latest output preview, runtime state and turn outcome.
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// ListSessionDetails lists every root, killed ones included.
 	ListSessionDetails(context.Context, *v1.ListSessionDetailsRequest) (*v1.ListSessionDetailsResponse, error)
@@ -266,6 +323,19 @@ type SessionServiceHandler interface {
 	GetOrchestratorMode(context.Context, *v1.GetOrchestratorModeRequest) (*v1.GetOrchestratorModeResponse, error)
 	// SetOrchestratorMode turns orchestrator mode on or off for a live root.
 	SetOrchestratorMode(context.Context, *v1.SetOrchestratorModeRequest) (*v1.SetOrchestratorModeResponse, error)
+	// ListSubagents returns every subagent of a root at all depths, from the subagent link ledger, oldest first.
+	// It is authorized as ListOutput for the same root.
+	ListSubagents(context.Context, *v1.ListSubagentsRequest) (*v1.ListSubagentsResponse, error)
+	// GetSessionStatus returns the facts /status renders for a root, as data, plus its environment.
+	// It is authorized as ListOutput for the same root.
+	GetSessionStatus(context.Context, *v1.GetSessionStatusRequest) (*v1.GetSessionStatusResponse, error)
+	// ListInputs pages backwards through the human, app, session and scheduled inputs a root received.
+	// Inbox ids are their own id space, unrelated to output ids. It is authorized as ListOutput for the same root.
+	ListInputs(context.Context, *v1.ListInputsRequest) (*v1.ListInputsResponse, error)
+	// ListSubagentMessages pages backwards through a subagent's conversation: its inputs, answers, tool calls
+	// and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
+	// a subagent of a root outside an app's scope is not found.
+	ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error)
 }
 
 // RegisterSessionServiceHandler registers svc as the coagent.v1.SessionService implementation on
@@ -285,6 +355,10 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 		connect.Method{Spec: sessionServiceSetSessionTitleSpec(), Handler: adapter.setSessionTitle},
 		connect.Method{Spec: sessionServiceGetOrchestratorModeSpec(), Handler: adapter.getOrchestratorMode},
 		connect.Method{Spec: sessionServiceSetOrchestratorModeSpec(), Handler: adapter.setOrchestratorMode},
+		connect.Method{Spec: sessionServiceListSubagentsSpec(), Handler: adapter.listSubagents},
+		connect.Method{Spec: sessionServiceGetSessionStatusSpec(), Handler: adapter.getSessionStatus},
+		connect.Method{Spec: sessionServiceListInputsSpec(), Handler: adapter.listInputs},
+		connect.Method{Spec: sessionServiceListSubagentMessagesSpec(), Handler: adapter.listSubagentMessages},
 	)
 }
 
@@ -337,6 +411,22 @@ func (UnimplementedSessionServiceHandler) GetOrchestratorMode(context.Context, *
 
 func (UnimplementedSessionServiceHandler) SetOrchestratorMode(context.Context, *v1.SetOrchestratorModeRequest) (*v1.SetOrchestratorModeResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.SetOrchestratorMode is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) ListSubagents(context.Context, *v1.ListSubagentsRequest) (*v1.ListSubagentsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.ListSubagents is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) GetSessionStatus(context.Context, *v1.GetSessionStatusRequest) (*v1.GetSessionStatusResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.GetSessionStatus is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) ListInputs(context.Context, *v1.ListInputsRequest) (*v1.ListInputsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.ListInputs is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.ListSubagentMessages is not implemented")
 }
 
 type sessionServiceClient struct {
@@ -434,6 +524,38 @@ func (c *sessionServiceClient) GetOrchestratorMode(ctx context.Context, req *v1.
 func (c *sessionServiceClient) SetOrchestratorMode(ctx context.Context, req *v1.SetOrchestratorModeRequest) (*v1.SetOrchestratorModeResponse, error) {
 	var res v1.SetOrchestratorModeResponse
 	if err := c.client.CallUnary(ctx, sessionServiceSetOrchestratorModeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) ListSubagents(ctx context.Context, req *v1.ListSubagentsRequest) (*v1.ListSubagentsResponse, error) {
+	var res v1.ListSubagentsResponse
+	if err := c.client.CallUnary(ctx, sessionServiceListSubagentsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) GetSessionStatus(ctx context.Context, req *v1.GetSessionStatusRequest) (*v1.GetSessionStatusResponse, error) {
+	var res v1.GetSessionStatusResponse
+	if err := c.client.CallUnary(ctx, sessionServiceGetSessionStatusSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) ListInputs(ctx context.Context, req *v1.ListInputsRequest) (*v1.ListInputsResponse, error) {
+	var res v1.ListInputsResponse
+	if err := c.client.CallUnary(ctx, sessionServiceListInputsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) ListSubagentMessages(ctx context.Context, req *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error) {
+	var res v1.ListSubagentMessagesResponse
+	if err := c.client.CallUnary(ctx, sessionServiceListSubagentMessagesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -585,6 +707,54 @@ func (h sessionServiceHandler) setOrchestratorMode(ctx context.Context, _ connec
 	return stream.Send(res)
 }
 
+func (h sessionServiceHandler) listSubagents(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListSubagentsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListSubagents(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) getSessionStatus(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetSessionStatusRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetSessionStatus(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) listInputs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListInputsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListInputs(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) listSubagentMessages(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListSubagentMessagesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListSubagentMessages(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
 var (
 	outputServiceTailOutputSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
@@ -622,7 +792,8 @@ type OutputServiceClient interface {
 	// replacements. It ends without error only after a killed root's last row. On UNAVAILABLE or a
 	// transport error, call it again with the session_id and id of the last row received.
 	TailOutput(context.Context, *v1.TailOutputRequest) (OutputServiceTailOutputClientStream, error)
-	// ListOutput returns up to limit rows of a root above after_id, oldest first.
+	// ListOutput returns up to limit rows of a root above after_id, oldest first. With newest or
+	// before_id it pages backwards from the end of the log instead; rows stay oldest first.
 	ListOutput(context.Context, *v1.ListOutputRequest) (*v1.ListOutputResponse, error)
 	// ReadEntry returns a root's newest renderable rows and its newest output id from one read.
 	ReadEntry(context.Context, *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error)
@@ -685,7 +856,8 @@ type OutputServiceHandler interface {
 	// replacements. It ends without error only after a killed root's last row. On UNAVAILABLE or a
 	// transport error, call it again with the session_id and id of the last row received.
 	TailOutput(context.Context, *v1.TailOutputRequest, OutputServiceTailOutputServerStream) error
-	// ListOutput returns up to limit rows of a root above after_id, oldest first.
+	// ListOutput returns up to limit rows of a root above after_id, oldest first. With newest or
+	// before_id it pages backwards from the end of the log instead; rows stay oldest first.
 	ListOutput(context.Context, *v1.ListOutputRequest) (*v1.ListOutputResponse, error)
 	// ReadEntry returns a root's newest renderable rows and its newest output id from one read.
 	ReadEntry(context.Context, *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error)
@@ -1135,6 +1307,13 @@ var (
 			Procedure:  DiscoveryServiceListSkillsProcedure,
 		}
 	})
+	discoveryServiceListCommandsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("DiscoveryService").Methods().ByName("ListCommands"),
+			Procedure:  DiscoveryServiceListCommandsProcedure,
+		}
+	})
 	discoveryServiceListProjectsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -1164,11 +1343,13 @@ type DiscoveryServiceClient interface {
 	ListModels(context.Context, *v1.ListModelsRequest) (*v1.ListModelsResponse, error)
 	// ListSkills lists the skills available to a root.
 	ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error)
-	// ListProjects lists the daemon-managed projects, most recently active first.
+	// ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
+	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
+	// ListProjects lists the daemon-managed projects, most recently active first; temporary ones only while they have a live root.
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	// ListSpawnFavorites lists the configured favorite project paths.
 	ListSpawnFavorites(context.Context, *v1.ListSpawnFavoritesRequest) (*v1.ListSpawnFavoritesResponse, error)
-	// CreateProject creates a folder project under the projects root, or opens an existing one.
+	// CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
 	CreateProject(context.Context, *v1.CreateProjectRequest) (*v1.CreateProjectResponse, error)
 }
 
@@ -1184,11 +1365,13 @@ type DiscoveryServiceHandler interface {
 	ListModels(context.Context, *v1.ListModelsRequest) (*v1.ListModelsResponse, error)
 	// ListSkills lists the skills available to a root.
 	ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error)
-	// ListProjects lists the daemon-managed projects, most recently active first.
+	// ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
+	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
+	// ListProjects lists the daemon-managed projects, most recently active first; temporary ones only while they have a live root.
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	// ListSpawnFavorites lists the configured favorite project paths.
 	ListSpawnFavorites(context.Context, *v1.ListSpawnFavoritesRequest) (*v1.ListSpawnFavoritesResponse, error)
-	// CreateProject creates a folder project under the projects root, or opens an existing one.
+	// CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
 	CreateProject(context.Context, *v1.CreateProjectRequest) (*v1.CreateProjectResponse, error)
 }
 
@@ -1199,6 +1382,7 @@ func RegisterDiscoveryServiceHandler(server *connect.Server, svc DiscoveryServic
 	server.Register(
 		connect.Method{Spec: discoveryServiceListModelsSpec(), Handler: adapter.listModels},
 		connect.Method{Spec: discoveryServiceListSkillsSpec(), Handler: adapter.listSkills},
+		connect.Method{Spec: discoveryServiceListCommandsSpec(), Handler: adapter.listCommands},
 		connect.Method{Spec: discoveryServiceListProjectsSpec(), Handler: adapter.listProjects},
 		connect.Method{Spec: discoveryServiceListSpawnFavoritesSpec(), Handler: adapter.listSpawnFavorites},
 		connect.Method{Spec: discoveryServiceCreateProjectSpec(), Handler: adapter.createProject},
@@ -1214,6 +1398,10 @@ func (UnimplementedDiscoveryServiceHandler) ListModels(context.Context, *v1.List
 
 func (UnimplementedDiscoveryServiceHandler) ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.ListSkills is not implemented")
+}
+
+func (UnimplementedDiscoveryServiceHandler) ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.ListCommands is not implemented")
 }
 
 func (UnimplementedDiscoveryServiceHandler) ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error) {
@@ -1243,6 +1431,14 @@ func (c *discoveryServiceClient) ListModels(ctx context.Context, req *v1.ListMod
 func (c *discoveryServiceClient) ListSkills(ctx context.Context, req *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error) {
 	var res v1.ListSkillsResponse
 	if err := c.client.CallUnary(ctx, discoveryServiceListSkillsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *discoveryServiceClient) ListCommands(ctx context.Context, req *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error) {
+	var res v1.ListCommandsResponse
+	if err := c.client.CallUnary(ctx, discoveryServiceListCommandsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1292,6 +1488,18 @@ func (h discoveryServiceHandler) listSkills(ctx context.Context, _ connect.Spec,
 		return err
 	}
 	res, err := h.svc.ListSkills(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h discoveryServiceHandler) listCommands(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListCommandsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListCommands(ctx, &req)
 	if err != nil {
 		return err
 	}

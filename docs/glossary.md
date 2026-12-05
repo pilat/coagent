@@ -127,7 +127,7 @@ An independent session with clean context and a restricted tool set, spawned by 
 _Avoid_: worker, child process (it is a session, not an OS process); using child or descendant when the entity rather than its graph direction is meant.
 
 **subagent round**:
-One bounded activation of an existing subagent session, ending in a completed, failed, or stopped outcome. Follow-ups accepted before terminalization join the active round in FIFO order; a follow-up accepted after terminalization starts the next serialized round, after the previous outcome is delivered. A subagent session may have many rounds while retaining the same conversation history and ID. A round is not a model-facing identity; persistence uses an internal monotonic `activation_seq` only to reject delayed completion signals from older rounds.
+One bounded activation of an existing subagent session, ending in a completed, failed, or stopped outcome. Follow-ups accepted before terminalization join the active round in FIFO order; a follow-up accepted after terminalization starts the next serialized round, after the previous outcome is delivered. A subagent session may have many rounds while retaining the same conversation history and ID. A round is not a model-facing identity; persistence uses an internal monotonic `activation_seq` to reject delayed completion signals from older rounds and to key the round's durable history row (`subagent_rounds`): how it started, how it ended, when its result reached the parent, and the ids that anchor it to the caller's and parent's conversations.
 _Avoid_: run, execution (both are overloaded by the runner and agent loop); treating the subagent session itself as one disposable invocation.
 
 **project**:
@@ -135,6 +135,13 @@ The identity a session runs in: one `projects` row keyed by absolute `work_dir`,
 plus the folder's instructions, skills and curated memory. Any folder can be a
 project, with or without code or Git; many independent sessions can share it.
 _Avoid_: workspace, space; dialog (a dialog is a session in a project).
+
+**temporary project**:
+A project whose work directory is a direct child of `<projects root>/.temporary`, derived from the path with
+nothing stored. Its sessions get ordinary project confinement; `ListProjects` lists it only while it has a live
+root, and nothing deletes it when its sessions end
+([ADR-0116](adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
+_Avoid_: scratch project, temp dir (it is not the system temp directory), ephemeral project (it is never deleted).
 
 **project scope**:
 The optional list of project work directories that limits an **app**'s delegation. A root is covered by its
@@ -159,9 +166,11 @@ _Avoid_: RPC server, API server, IPC channel; local API (that is `coagent.v1` on
 over **in-process connections** by `internal/localapi`, with its one tokenless
 read, `DaemonService.GetStatus`, alone on the **control socket**. It exposes the two durable
 ledgers (keyed input into `session_inbox`, a tail of `session_outbox`), chat focus
-and cursor, session settings and discovery. **Wake hints** tell clients to re-read state
+and cursor, session settings, discovery and read projections of a root tree: inputs, **session status**,
+subagents with their rounds and a subagent's conversation. **Wake hints** tell clients to re-read state
 ([ADR-0104](adr/0104-the-local-api-is-the-two-durable-ledgers.md),
-[ADR-0105](adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
+[ADR-0105](adr/0105-built-in-managers-are-local-api-clients-in-process.md),
+[ADR-0117](adr/0117-the-local-api-serves-read-projections-of-a-root-tree.md)).
 _Avoid_: control API, controller API, RPC server.
 
 **in-process connection**:
@@ -244,6 +253,20 @@ _Avoid_: per-activation notice (the retired behavior).
 **compaction projection**:
 The number the compaction trigger and `/status` both read: the provider's last reported cache-inclusive `PromptTokens` plus a `len/4` estimate of everything appended since that measurement. The measurement persists across restarts and is discarded when the model changed; with no measurement (fresh session, right after a compaction, after a model switch) it is a plain whole-transcript estimate, and `/status` marks it with a tilde.
 _Avoid_: calibration (the removed scale-factor machinery), token budget.
+
+**session status**:
+The facts `/status` renders for a root, served as data by `GetSessionStatus`: context, lifetime tree usage and
+cost, one-shot budget, subagent counts, background processes without their command text, TODOs, waits,
+iterations, episode start and the root's environment. Not the persisted session status column nor **session state**.
+_Avoid_: progress card, session state.
+
+**context breakdown**:
+A len/4 estimate of the next request by part (system prompt, tool definitions, summary, user, assistant, tool
+calls, tool results, images), each part labelled live, stored, remembered or remainder. Parts need not sum to the
+measured total. An idle root's system-prompt and tool sizes are the **remembered overhead**: the last pair its
+runner recorded in the `context_overhead` session attribute
+([ADR-0118](adr/0118-the-context-breakdown-is-an-estimate-with-remembered-overhead.md)).
+_Avoid_: token count, measured breakdown (only the total is ever measured).
 
 **output reserve**:
 The share of a model's context window left for the response — the complement of the compaction threshold (`1 − llmwire.ContextInputFraction`). The OpenAI-compatible client clamps request `max_tokens` to it, so input and output budgets compose without counting input tokens ([ADR-0010](adr/0010-output-budget-clamps-max-tokens.md)).
@@ -485,7 +508,8 @@ The per-call lines of one root's step message: `→ <tool>` or a
 tool name with its main argument in inline code, redacted and clipped to 80
 runes. Batch calls expand one level. The model's text precedes the trail when
 present; a step with no text still publishes its trail. Subagents publish no
-output-log rows.
+output-log rows; `ListSubagents` (a running subagent's **latest tool call**) and `ListSubagentMessages`
+render their stored calls as trail lines at read time.
 _Avoid_: tool result, progress card, one message per call.
 
 **tail**:
@@ -525,7 +549,8 @@ Every session input with `source = 'user'`. Model-bound human input to a root
 can release a fired budget; a matching leading command creates its exact
 tool activation grant.
 Session commands are read only from human input and scheduled turns; other
-sources reach the model as text.
+sources reach the model as text. They are declared once, with their read-only and immediate flags, in
+`controllerapi.SessionCommands`; manager navigation (`/new`, `/switch`, `/gwt`, ...) is not among them.
 The daemon host also writes one: the fixed `/stop` or `/kill` an orchestrator or app issues on a session it started,
 with sender attributes naming it — authority the human delegated through orchestrator mode or an app token.
 _Avoid_: real user message (authority follows the source field).
@@ -552,6 +577,7 @@ actions such as project spawning, pickers and masked secret prompts remain with
 the manager. The same input path handles a live, idle, suspended, or stopped
 session; “steering” and “waking” are no longer separate data transports.
 `source=subagent` carries a host-authored completion fact about another session, delivered to a session waiting on it.
+`ListInputs` serves a root's sent inputs by inbox id, an id space separate from output-log ids.
 _Avoid_: steering message, wake message, in-memory inbox.
 
 **waiting projection**:
@@ -595,7 +621,7 @@ durable-aware FIFO overflow and runner registration.
 **subagent link ledger** (`subagent.Store`):
 The subagent package's durable record (`subagent_links` table) of parent↔child
 relationships, serialized activation state (`activation_seq`), and
-parent-delivery state. A stopped link preserves the child session for explicit
+parent-delivery state, plus the append-only round history (`subagent_rounds`) written in the same transactions. A stopped link preserves the child session for explicit
 follow-up without making startup resume it. A parent's `stop_subagent` stops only links it owns.
 `send_to_subagent` and `get_subagent_result` reach only the caller's descendants (children,
 grandchildren and deeper); any other id reads as unknown.
