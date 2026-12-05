@@ -42,6 +42,8 @@ type ChatOutput struct {
 	Kind string
 	// SignalTargetID is the watched root an outcome signal row reports on; 0 for other rows.
 	SignalTargetID int64
+	// InputID is the inbox row a sent-message copy mirrors; 0 for other rows.
+	InputID int64
 }
 
 // ChatSession describes a live root as a session list shows it.
@@ -285,6 +287,7 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 				ID: id.Int64, SessionID: sessionID,
 				Name: name, Type: OutputType(kind.String), Content: content.String, CreatedAt: untypedTime(created),
 				Kind: watchKind(OutputType(kind.String), key.String), SignalTargetID: signal.Int64,
+				InputID: sentInputID(key.String),
 			})
 		}
 	}
@@ -371,6 +374,7 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 
 		output.Name = name
 		output.Kind = watchKind(output.Type, key.String)
+		output.InputID = sentInputID(key.String)
 		outputs = append(outputs, output)
 	}
 
@@ -379,6 +383,16 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 	}
 
 	return outputs, nil
+}
+
+// sentInputID reads the inbox id from a sent-message copy's input:<id>:sent key; 0 for any other key.
+func sentInputID(key string) int64 {
+	var id int64
+	if _, err := fmt.Sscanf(key, "input:%d:sent", &id); err != nil || !strings.HasSuffix(key, ":sent") {
+		return 0
+	}
+
+	return id
 }
 
 // untypedTime decodes a time column that lost its declared type (subquery, expression, CTE) and scans as

@@ -1414,8 +1414,11 @@ type OutputRow struct {
 	// On an outcome signal row in an orchestrator's log: the watched root it reports on, for /clear the replacement.
 	// 0 on every other row.
 	SignalSessionId int64 `protobuf:"varint,8,opt,name=signal_session_id,json=signalSessionId,proto3" json:"signal_session_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// On the host's "↪ from" copy of an orchestrator's or app's sent message: the SessionInput id it mirrors.
+	// 0 on every other row.
+	InputId       int64 `protobuf:"varint,9,opt,name=input_id,json=inputId,proto3" json:"input_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OutputRow) Reset() {
@@ -1500,6 +1503,13 @@ func (x *OutputRow) GetKind() OutputKind {
 func (x *OutputRow) GetSignalSessionId() int64 {
 	if x != nil {
 		return x.SignalSessionId
+	}
+	return 0
+}
+
+func (x *OutputRow) GetInputId() int64 {
+	if x != nil {
+		return x.InputId
 	}
 	return 0
 }
@@ -6501,7 +6511,7 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\x12TailOutputResponse\x12/\n" +
 	"\x06output\x18\x01 \x01(\v2\x15.coagent.v1.OutputRowH\x00R\x06output\x120\n" +
 	"\x05state\x18\x02 \x01(\v2\x18.coagent.v1.SessionStateH\x00R\x05stateB\a\n" +
-	"\x05event\"\xb6\x02\n" +
+	"\x05event\"\xd1\x02\n" +
 	"\tOutputRow\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
@@ -6512,7 +6522,8 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12*\n" +
 	"\x04kind\x18\a \x01(\x0e2\x16.coagent.v1.OutputKindR\x04kind\x12*\n" +
-	"\x11signal_session_id\x18\b \x01(\x03R\x0fsignalSessionId\"]\n" +
+	"\x11signal_session_id\x18\b \x01(\x03R\x0fsignalSessionId\x12\x19\n" +
+	"\binput_id\x18\t \x01(\x03R\ainputId\"]\n" +
 	"\fSessionState\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\x12.\n" +

@@ -101,3 +101,66 @@ func TestWebReads_OutputRowNamesTheSignalledRoot(t *testing.T) {
 		assert.Equal(t, map[string]int64{"🔔 notice": target, "answer": 0}, got, "%v", req)
 	}
 }
+
+// The host's ↪ copy of a coordinator's or an app's message names the input ListInputs lists for it, read backwards,
+// forwards and on entry alike; other rows name none.
+func TestWebReads_OutputRowNamesTheMirroredInput(t *testing.T) {
+	t.Parallel()
+	f := newAPIFixture(t)
+	lead, driven := inProcessRoot(t, f, "alpha"), inProcessRoot(t, f, "alpha")
+	sentCopy := func(content string, id *int64) func(int64) sessionstore.Output {
+		return func(inputID int64) sessionstore.Output {
+			*id = inputID
+			return sessionstore.Output{
+				Type: sessionstore.OutputMessage, Content: content, PersistOnly: true, MessageRef: -1,
+				Key: fmt.Sprintf("input:%d:sent", inputID),
+			}
+		}
+	}
+	var fromLead, fromApp int64
+	f.acceptInput(t, driven, sessionstore.InputSourceAgent,
+		map[string]any{sessionstore.InputAttributeSenderSessionID: lead},
+		sentCopy("↪ from lead", &fromLead))
+	f.acceptInput(t, driven, sessionstore.InputSourceAgent,
+		map[string]any{sessionstore.InputAttributeSenderApp: "bot"},
+		sentCopy("↪ from app bot", &fromApp))
+	f.append(t, driven, "answer")
+
+	conn := inProcessClient(t, f, "alpha")
+	inputs, err := coagentv1connect.NewSessionServiceClient(conn).ListInputs(t.Context(),
+		&coagentv1.ListInputsRequest{SessionId: driven, Limit: 10})
+	require.NoError(t, err)
+	listed := map[int64]coagentv1.InputSender{}
+	for _, input := range inputs.GetInputs() {
+		listed[input.GetId()] = input.GetSender()
+	}
+	require.Equal(t, map[int64]coagentv1.InputSender{
+		fromLead: coagentv1.InputSender_INPUT_SENDER_SESSION,
+		fromApp:  coagentv1.InputSender_INPUT_SENDER_APP,
+	}, listed)
+
+	want := map[string]int64{"↪ from lead": fromLead, "↪ from app bot": fromApp, "answer": 0}
+	outputs := coagentv1connect.NewOutputServiceClient(conn)
+	for _, req := range []*coagentv1.ListOutputRequest{
+		{SessionId: driven, Limit: 10, Newest: true},
+		{SessionId: driven, Limit: 10},
+	} {
+		page, err := outputs.ListOutput(t.Context(), req)
+		require.NoError(t, err)
+		assert.Equal(t, want, messageInputIDs(page.GetRows()), "%v", req)
+	}
+	entry, err := outputs.ReadEntry(t.Context(), &coagentv1.ReadEntryRequest{SessionId: driven, Limit: 10})
+	require.NoError(t, err)
+	assert.Equal(t, want, messageInputIDs(entry.GetRows()), "ReadEntry")
+}
+
+func messageInputIDs(rows []*coagentv1.OutputRow) map[string]int64 {
+	got := map[string]int64{}
+	for _, row := range rows {
+		if row.GetType() == coagentv1.OutputType_OUTPUT_TYPE_MESSAGE {
+			got[row.GetContent()] = row.GetInputId()
+		}
+	}
+
+	return got
+}

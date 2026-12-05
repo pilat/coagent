@@ -355,6 +355,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   toward the beginning; rows stay oldest first. `has_more` reports rows beyond the page in its direction.
   An orchestrator's `🔔` outcome signal row carries `signal_session_id`, the root it reports on (for `/clear`, the
   replacement), read from the inbox row its source key names; every other row carries 0.
+  The host's `↪ from` copy of an orchestrator's or app's sent message carries `input_id`, the `ListInputs` id of
+  the input it mirrors, read from its source key; every other row carries 0.
   Tail from the id of the newest row received. `ReadEntry` returns the newest renderable rows and newest output id from one
   read, oldest first, leaving out `session_opened` and `session_replaced` rows. Both require `limit` in 1–100.
   `StreamSessionEvents` streams root ids with activity or heartbeat, never content. Its first event is `ACTIVITY`

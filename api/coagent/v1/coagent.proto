@@ -148,6 +148,9 @@ message OutputRow {
   // On an outcome signal row in an orchestrator's log: the watched root it reports on, for /clear the replacement.
   // 0 on every other row.
   int64 signal_session_id = 8;
+  // On the host's "↪ from" copy of an orchestrator's or app's sent message: the SessionInput id it mirrors.
+  // 0 on every other row.
+  int64 input_id = 9;
 }
 
 // What a message row is, from the daemon's own record of how it wrote it.

@@ -49,6 +49,8 @@ type ChatOutput struct {
 	Kind string `json:"kind,omitempty"`
 	// SignalSessionID is the watched root an outcome signal row reports on; 0 for other rows.
 	SignalSessionID int64 `json:"signal_session_id,omitempty"`
+	// InputID is the inbox input a sent-message copy row mirrors; 0 for other rows.
+	InputID int64 `json:"input_id,omitempty"`
 }
 
 // ChatSessionInfo describes a live root as a session list shows it.
