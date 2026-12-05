@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { OutputRow } from "../gen/coagent/v1/coagent_pb";
 import type { RootState } from "../lib/store";
 import { Fold } from "./Fold";
@@ -53,6 +53,8 @@ export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, load
     pin.current = p;
     mark(!p);
     if (p) setNn(0);
+    // Reading upwards pulls in the earlier page before the top is reached.
+    if (el.scrollTop < 400 && earlier && !loadingEarlier && !loading) early();
   };
   const bottom = () => {
     const el = tl.current;
@@ -105,6 +107,11 @@ export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, load
     if (!loadingEarlier) anchor.current = null;
     seen.current = { n: list.length, first, last: lastKey };
   });
+  // A log shorter than the view cannot be scrolled up, so it fills itself.
+  useEffect(() => {
+    const el = tl.current;
+    if (el && earlier && !loadingEarlier && !loading && el.scrollHeight <= el.clientHeight + 400) onEarlier();
+  }, [list.length, earlier, loadingEarlier, loading]);
   const working = st.k === "working" && !ended;
   const tailFold = list.length && list[list.length - 1].k === "fold" ? list[list.length - 1].key : "";
   return (
