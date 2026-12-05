@@ -1,0 +1,58 @@
+# coagent web
+
+Prototype web client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES). Screens: the project tree, a project view, a thread with its subagents. Open `?mock` for an in-memory daemon with demo data (no token).
+
+## Prerequisites
+
+- Node 22.21.1 and pnpm 11.24.0 (`mise install` at the repo root provides both).
+- `buf` on PATH, only for `pnpm gen`.
+
+## Commands
+
+```sh
+cd web
+pnpm install --frozen-lockfile   # exact versions from pnpm-lock.yaml
+pnpm gen                         # regenerate src/gen from ../api/coagent/v1/coagent.proto
+pnpm dev                         # http://0.0.0.0:8888 (strict port)
+pnpm build                       # typecheck, then production bundle in dist/
+pnpm typecheck
+```
+
+`src/gen` is committed so a build does not need `buf`; rerun `pnpm gen` after any proto change.
+
+## Dependencies
+
+Every version is pinned exactly (`saveExact`), the lockfile is committed, and `pnpm-workspace.yaml` sets `minimumReleaseAge: 20160` (minutes, 14 days) with `minimumReleaseAgeStrict: true`: no version younger than 14 days can be resolved or installed, and resolution fails instead of falling back. Do not add `minimumReleaseAgeExclude`. No dependency lifecycle script is allowed or needed.
+
+## Environment variables
+
+- `COAGENT_API`: where the dev server proxies `/coagent.v1.*`. Default `http://127.0.0.1:7878`. Use `unix:/absolute/path/api.sock` for the Unix API socket.
+- `COAGENT_WEB_ALLOWED_HOSTS`: comma-separated extra host names the dev server answers to. Default empty. `localhost` and any IP address are always allowed.
+
+## How it connects
+
+The browser talks only to the dev server. Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
+
+The dev server listens on all interfaces, so anyone on the LAN can reach the page and the proxy. The token is the only boundary. Temporary.
+
+## Daemon configuration
+
+In `~/.coagent/config.yaml` (see `docs/local-api.md`):
+
+- `api.clients`: at least one entry with `id`, `role` and `token_sha256`. Create it with `coagent token <id>`, which prints the token once and the block to paste. Use `role: operator` for the full UI.
+- `api.listen`: a loopback `host:port` literal, to match `COAGENT_API`. Required for the default TCP route. Not needed with `COAGENT_API=unix:...`, which uses `api.sock` (bound when `api.clients` is non-empty).
+- `api.origins`: not needed; the proxy sends no `Origin`.
+
+Restart the daemon after editing the config. Paste the token from `coagent token` into the page.
+
+## Code map
+
+- `src/lib/token.ts`: token store (sessionStorage `coagent.token`), `forgetToken`, `useAuth`.
+- `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
+- `src/lib/store.ts`: tree state, per-root reads, event stream, root state words, hash routing; `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them; `src/lib/mock.ts`: the `?mock` router transport.
+- `src/Nav.tsx`, `src/ProjectView.tsx`, `src/Thread.tsx`, `src/Subagents.tsx`, `src/Md.tsx` (markdown-to-jsx, raw HTML off): the screens.
+- `src/Gate.tsx`, `src/styles/proof.css`: token gate; `src/styles/app.css`: additions to the demo stylesheet.
+- `src/styles/demo.css`: the approved design demo's stylesheet, copied verbatim; reuse its class names.
+- `buf.gen.yaml`: generation template (protoc-gen-es, `target=ts`); the repo's root `buf.gen.yaml` is untouched.
+
+int64 fields are `bigint` in TypeScript; convert with `String()` for display.

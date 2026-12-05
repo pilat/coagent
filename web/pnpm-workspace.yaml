@@ -1,0 +1,4 @@
+# Minutes: 14 days. Strict makes resolution fail instead of falling back to a younger version.
+minimumReleaseAge: 20160
+minimumReleaseAgeStrict: true
+saveExact: true

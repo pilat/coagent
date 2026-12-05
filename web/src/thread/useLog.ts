@@ -1,0 +1,226 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RuntimeState, SessionEventType, type OutputRow, type SessionInput } from "../gen/coagent/v1/coagent_pb";
+import { handleApiError, isAbort, output, sessions } from "../lib/client";
+import { S, tsDate } from "../lib/store";
+
+export type Log = {
+  rows: OutputRow[];
+  /** What the root received, oldest first; inbox ids, unrelated to row ids. */
+  inputs: SessionInput[];
+  loading: boolean;
+  /** Rows or inputs exist before the first ones held. */
+  earlier: boolean;
+  loadingEarlier: boolean;
+  /** First row ids of the pages loaded later than the one above them. */
+  breaks: ReadonlySet<bigint>;
+  /** Nothing older than this (ms) is drawn: one of the two lists is not loaded that far back yet. */
+  floor: number;
+  ended: boolean;
+  error: string | null;
+  sid: bigint;
+};
+
+const PAGE = 100;
+// Input pages read per "Earlier" to reach back as far as the output page; the rest waits for the next press.
+const INPUT_PAGES = 4;
+
+const inAt = (x: SessionInput) => tsDate(x.receivedAt)?.getTime() ?? 0;
+const rowAt = (x: OutputRow) => tsDate(x.createdAt)?.getTime() ?? 0;
+
+/** Merges a page into the held inputs by id: a re-read replaces states, new ids are added, order is kept. */
+function mergeInputs(held: SessionInput[], page: SessionInput[]): SessionInput[] {
+  const m = new Map(held.map((x) => [x.id, x]));
+  page.forEach((x) => m.set(x.id, x));
+  return [...m.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** The output log and the root's inputs from their end: newest pages, the live tail, earlier pages on demand. */
+export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarlier: () => void } {
+  const [log, setLog] = useState<Log>({
+    rows: [],
+    inputs: [],
+    loading: true,
+    earlier: false,
+    loadingEarlier: false,
+    breaks: new Set(),
+    floor: -Infinity,
+    ended: false,
+    error: null,
+    sid: rootId,
+  });
+  const [runtime, setRuntime] = useState<RuntimeState>();
+  const first = useRef(0n);
+  const busy = useRef(false);
+  const ac = useRef<AbortController | null>(null);
+  // Paging cursors of both lists; `*At` is the oldest time held, -Infinity once the list is held from its start.
+  const cur = useRef({ outMore: false, outAt: -Infinity, inFirst: 0n, inMore: false, inAt: -Infinity });
+
+  const floorNow = () => Math.max(cur.current.outAt, cur.current.inAt);
+
+  /** Reads input pages backwards until they reach `to` (ms) or `pages` run out; returns them oldest first. */
+  const readInputsBack = async (to: number, pages: number, signal: AbortSignal): Promise<SessionInput[]> => {
+    const c = cur.current;
+    let got: SessionInput[] = [];
+    for (let i = 0; i < pages && c.inMore && c.inAt > to; i++) {
+      const res = await sessions.listInputs({ sessionId: rootId, limit: PAGE, beforeId: c.inFirst }, { signal });
+      got = [...res.inputs, ...got];
+      if (res.inputs.length) {
+        c.inFirst = res.inputs[0].id;
+        c.inAt = inAt(res.inputs[0]);
+      }
+      c.inMore = res.hasMore && res.inputs.length > 0;
+      if (!c.inMore) c.inAt = -Infinity;
+    }
+    return got;
+  };
+
+  useEffect(() => {
+    const abort = new AbortController();
+    ac.current = abort;
+    first.current = 0n;
+    busy.current = false;
+    cur.current = { outMore: false, outAt: -Infinity, inFirst: 0n, inMore: false, inAt: -Infinity };
+    let after = 0n;
+    let sid = rootId;
+    const add = (rs: OutputRow[]) => {
+      const fresh = rs.filter((r) => r.id > after);
+      if (!fresh.length) return;
+      if (!first.current) first.current = fresh[0].id;
+      after = fresh[fresh.length - 1].id;
+      sid = fresh[fresh.length - 1].sessionId || sid;
+      setLog((l) => ({ ...l, rows: [...l.rows, ...fresh], sid }));
+    };
+
+    // The newest input page again, on the root's hints: new inputs and changed states.
+    let reading = false;
+    let again = false;
+    const rereadInputs = async () => {
+      if (reading) {
+        again = true;
+        return;
+      }
+      reading = true;
+      try {
+        do {
+          again = false;
+          const res = await sessions.listInputs({ sessionId: rootId, limit: PAGE }, { signal: abort.signal });
+          setLog((l) => ({ ...l, inputs: mergeInputs(l.inputs, res.inputs) }));
+        } while (again && !abort.signal.aborted);
+      } catch (e) {
+        if (!isAbort(e)) handleApiError(e);
+      } finally {
+        reading = false;
+      }
+    };
+    let timer = 0;
+    const onHint = (type: SessionEventType) => {
+      if (type === SessionEventType.HEARTBEAT || timer) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        void rereadInputs();
+      }, 250);
+    };
+    const key = String(rootId);
+    const set = S.hint.get(key) ?? new Set();
+    set.add(onHint);
+    S.hint.set(key, set);
+
+    void (async () => {
+      try {
+        const [out, ins] = await Promise.all([
+          output.listOutput({ sessionId: rootId, newest: true, limit: PAGE }, { signal: abort.signal }),
+          sessions.listInputs({ sessionId: rootId, limit: PAGE }, { signal: abort.signal }),
+        ]);
+        const c = cur.current;
+        c.outMore = out.hasMore;
+        c.outAt = out.hasMore && out.rows.length ? rowAt(out.rows[0]) : -Infinity;
+        c.inMore = ins.hasMore && ins.inputs.length > 0;
+        c.inFirst = ins.inputs[0]?.id ?? 0n;
+        c.inAt = c.inMore ? inAt(ins.inputs[0]) : -Infinity;
+        const older = await readInputsBack(c.outAt, INPUT_PAGES - 1, abort.signal);
+        add(out.rows);
+        setLog((l) => ({
+          ...l,
+          inputs: mergeInputs(l.inputs, [...older, ...ins.inputs]),
+          loading: false,
+          earlier: c.outMore || c.inMore,
+          floor: floorNow(),
+        }));
+      } catch (e) {
+        if (isAbort(e)) return;
+        setLog((l) => ({ ...l, loading: false, error: handleApiError(e) }));
+        return;
+      }
+      // Resume from the last row received, under that row's session id (it follows /clear).
+      let delay = 1000;
+      let firstTry = true;
+      while (!abort.signal.aborted) {
+        try {
+          for await (const ev of output.tailOutput({ sessionId: sid, afterId: after }, { signal: abort.signal })) {
+            firstTry = false;
+            delay = 1000;
+            if (ev.event.case === "output") add([ev.event.value]);
+            else if (ev.event.case === "state") setRuntime(ev.event.value.state);
+          }
+          setLog((l) => ({ ...l, ended: true }));
+          setRuntime(undefined);
+          return;
+        } catch (e) {
+          if (isAbort(e) || abort.signal.aborted) return;
+          const c = ConnectError.from(e).code;
+          if (c === Code.Unauthenticated || (firstTry && c !== Code.Unavailable && c !== Code.Unknown && c !== Code.Internal)) {
+            setLog((l) => ({ ...l, error: handleApiError(e) }));
+            return;
+          }
+        }
+        await new Promise((r) => setTimeout(r, delay));
+        delay = Math.min(delay * 2, 15000);
+      }
+    })();
+    return () => {
+      abort.abort();
+      set.delete(onHint);
+      window.clearTimeout(timer);
+    };
+  }, [rootId]);
+
+  const loadEarlier = useCallback(() => {
+    const signal = ac.current?.signal;
+    if (busy.current || !signal) return;
+    busy.current = true;
+    setLog((l) => ({ ...l, loadingEarlier: true }));
+    void (async () => {
+      try {
+        const c = cur.current;
+        let older: OutputRow[] = [];
+        if (c.outMore && first.current) {
+          const res = await output.listOutput({ sessionId: rootId, beforeId: first.current, limit: PAGE }, { signal });
+          older = res.rows.filter((r) => r.id < first.current);
+          c.outMore = res.hasMore && older.length > 0;
+          c.outAt = c.outMore ? rowAt(older[0]) : -Infinity;
+        }
+        // With the output exhausted, one more input page; otherwise inputs catch up to the output page.
+        const ins = await readInputsBack(c.outMore ? c.outAt : c.inAt - 1, c.outMore ? INPUT_PAGES : 1, signal);
+        const was = first.current;
+        if (older.length) first.current = older[0].id;
+        setLog((l) => ({
+          ...l,
+          rows: [...older, ...l.rows],
+          inputs: mergeInputs(l.inputs, ins),
+          breaks: older.length ? new Set(l.breaks).add(was) : l.breaks,
+          earlier: c.outMore || c.inMore,
+          floor: floorNow(),
+          loadingEarlier: false,
+        }));
+      } catch (e) {
+        if (isAbort(e)) return;
+        setLog((l) => ({ ...l, loadingEarlier: false, error: handleApiError(e) }));
+      } finally {
+        busy.current = false;
+      }
+    })();
+  }, [rootId]);
+
+  return { ...log, runtime, loadEarlier };
+}

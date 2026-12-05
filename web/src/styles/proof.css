@@ -1,0 +1,15 @@
+/* Token gate only; the design lives in demo.css, app additions in app.css. */
+.proof-scroll{flex:1;min-height:0;overflow-y:auto;padding:24px 0}
+.proof-wrap{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.proof-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.proof-head h1,.proof-card h1{font-size:20px;font-weight:600}
+.proof-spacer{flex:1}
+.proof-card{max-width:880px;width:100%;margin:0 auto;background:var(--sheet);border-radius:14px;padding:16px 18px;box-shadow:0 0 0 1px var(--line);display:flex;flex-direction:column;gap:10px}
+.proof-card h2{font-size:14px;font-weight:600}
+.proof-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.proof-list li{display:flex;justify-content:space-between;gap:16px}
+.proof-dim{color:var(--ink2)}
+.proof-mono{font-family:var(--f-mono)}
+.proof-err{color:var(--t-block)}
+.proof-input{height:36px;padding:0 12px;border-radius:9px;border:0;background:var(--well);box-shadow:0 0 0 1px var(--line)}
+form.proof-card{max-width:420px;margin-top:12vh}
