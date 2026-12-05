@@ -178,3 +178,45 @@ func TestStageDocument_RejectsSandboxFragmentWithoutChangingLiveConfig(t *testin
 	assert.Equal(t, baseConfig, f.configBytes(t))
 	assert.Empty(t, backupNames(t, f.configPath))
 }
+
+// An api-only document is a fresh install's first config: the operator CLI stages
+// it, while config_edit still refuses it as a fragment.
+func TestStageEdit_StagesAnAPIOnlyDocumentWithoutWriting(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, baseConfig, baseSecrets)
+	candidate := "api:\n  listen: 127.0.0.1:7878\n  clients:\n    - id: web\n      role: operator\n" +
+		"      token_sha256: " + webHash + "\n"
+
+	staged, v := f.svc.StageEdit([]byte(candidate))
+	require.True(t, v.Applied, "stage rejected: %s", v.Reason())
+	assert.Equal(t, candidate, string(staged.Data))
+	assert.NotEmpty(t, staged.Hash)
+	assert.Empty(t, staged.Summary)
+	assert.Equal(t, baseConfig, f.configBytes(t), "staging leaves the on-disk config unchanged")
+
+	_, v = f.svc.StageDocument([]byte(candidate))
+	assert.Contains(t, v.Reason(), "configuration fragments")
+}
+
+func TestStageEdit_RejectsWhatBootWouldRefuse(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]string{
+		"listen without clients": "api:\n  listen: 127.0.0.1:7878\n",
+		"undefined secret reference": baseConfig + "api:\n  clients:\n    - id: web\n      role: operator\n" +
+			"      token_sha256: " + webHash + "\n" + "tools:\n  search:\n    provider: tavily\n    api_key: ${NOPE}\n",
+	}
+
+	for name, candidate := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newFixture(t, baseConfig, baseSecrets)
+			staged, v := f.svc.StageEdit([]byte(candidate))
+			assert.True(t, v.Failed())
+			assert.Nil(t, staged)
+			assert.Equal(t, baseConfig, f.configBytes(t))
+		})
+	}
+}
