@@ -16,8 +16,8 @@ author and no socket or token.
 ## Loopback listener
 
 A browser cannot open a Unix socket. Set `api.listen` to serve the API socket's same token-guarded handler
-on a loopback address. It is off by default; it serves no Web UI or static files and adds no RPC or authority.
-There is no TLS or cookie authentication in the daemon.
+on a loopback address. It is off by default; it also serves the embedded [web client](#web-client) and adds no
+RPC or authority. There is no TLS or cookie authentication in the daemon.
 
 ```yaml
 api:
@@ -50,8 +50,9 @@ The browser guard runs before the shared token check and Connect handler:
    still in `Host` after rebinding, and the attacker controls neither the literal address nor `localhost`.
    For an absolute-form request line, Go takes the request host (`r.Host`) from the request target,
    and the guard checks that value.
-2. A present `Origin` must match an entry exactly. `Origin: null` is always refused. Host and origin
-   refusals have the same plain `forbidden` body and no CORS headers.
+2. A present `Origin` must be the listener's own (`http://<bound address>` or `http://localhost:<same port>`)
+   or match an entry exactly. `Origin: null` is always refused. Host and origin refusals have the same plain
+   `forbidden` body and no CORS headers.
 3. An `OPTIONS` request whose path starts with `/`, with an allowed origin and
    `Access-Control-Request-Method`, is answered with HTTP 204 and no body or token check. Known and unknown
    paths receive the same static response. The browser enforces the allowed method and header lists.
@@ -83,7 +84,8 @@ Vary: Origin
 Neither response sends `Access-Control-Allow-Credentials`; requests without an origin get no CORS headers.
 The [Connect CORS documentation](https://connectrpc.com/docs/cors/) describes the protocol headers.
 No `Access-Control-Allow-Private-Network` answer is provided; public pages may meet the browser's own
-local-network permission prompt. The daemon serves no same-origin page: list every browser caller in `origins`.
+local-network permission prompt. The listener's own origins are always allowed; list every other browser caller
+in `origins`.
 
 For connect-web, use `createConnectTransport` with `baseUrl: "http://127.0.0.1:7878"` and an
 [`Authorization` interceptor](https://connectrpc.com/docs/web/interceptors/) that sets the bearer token on
@@ -106,6 +108,23 @@ There is no peer-UID check, rate limit or token lockout. A sandboxed session rea
 the loopback listener like any loopback service and gains nothing beyond what `api.sock` already gives it:
 with a readable token it can already act through the API socket. Remote access belongs to the operator's
 tunnel or proxy. See [ADR-0110](adr/0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md).
+
+### Web client
+
+After the guard's host and origin checks, `GET` and `HEAD` whose path does not start with `/coagent.v1.` are
+served from the web client embedded in the binary, without a token; every other request meets the token check.
+Open `http://127.0.0.1:7878/` and paste an operator token. The page calls `coagent.v1` on its own origin, so it
+needs no `origins` entry. Every static response carries this policy, `X-Content-Type-Options: nosniff` and
+`Referrer-Policy: no-referrer`:
+
+```text
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+```
+
+Files under `/assets/` are named by content hash and cached as `public, max-age=31536000, immutable`; everything
+else is `no-cache`. A missing file under `/assets/` or with an extension is a plain 404; another path gets
+`index.html`. A binary built without `make web` answers every such request with a 404 notice saying so. See
+[ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md).
 
 ## Daemon status
 

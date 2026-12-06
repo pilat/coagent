@@ -34,7 +34,7 @@ authenticated session, output, chat and discovery services
 ```
 Telegram manager ── coagent.v1 in process ── localapi ── controller ──> daemon
 API client ── coagent.v1 on api.sock ── localapi ── controller ───────┤
-browser ── coagent.v1 on the loopback listener (api.listen) ── localapi ── controller
+browser ── web client and coagent.v1 on the loopback listener (api.listen) ── localapi ── controller
 coagent status ── coagent.v1 GetStatus on daemon.sock ── localapi
                  SQLite <── session lifecycle <── per-task session ───┤
           config, loader, tools, schedules, subagents ────────────────┘
@@ -85,7 +85,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/llm/llmtest` — test-support oracle for provider transcript validity; imported only by tests, never by a binary.
 - `internal/llmwire` — provider-neutral message, response and tool wire vocabulary.
 - `internal/loader` — project context, skills, MCP-skill activation, subagent definitions and marketplace loading.
-- `internal/localapi` — authenticated session, output, chat and discovery services on the API socket and in process, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard.
+- `internal/localapi` — authenticated session, output, chat and discovery services on the API socket and in process, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
 - `internal/logger` — structured logging and registered-secret redaction.
 - `internal/lsp` — language-server process client for code-intelligence tools.
 - `internal/managers` — manager lifecycle coordinator, opening each manager's in-process connection.
@@ -128,6 +128,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/tool/builtin` — built-in tools, MCP-skill files, the browser tool surface and their common stack construction.
 - `internal/transcript` — durable append-only conversation row vocabulary.
 - `internal/version` — build-stamped version vocabulary.
+- `internal/webui` — the embedded web client build and its static handler: security headers, cache policy, and a notice when the binary was built without the client.
 - `internal/worktree` — shared remote-default worktree creation, origin attestation and failure rollback.
 - `migrations` — immutable SQLite schema migration assets.
 
@@ -948,7 +949,7 @@ of the sandbox. An operator who needs a network boundary runs the whole daemon
 inside a container or VM; that is a deployment decision
 ([ADR-0063](docs/adr/0063-explicit-filesystem-boundary.md)).
 Sessions reach the loopback listener when enabled, like any loopback service,
-and need a token there as on `api.sock`.
+and need a token there for every `coagent.v1` call, as on `api.sock`.
 
 Shell environment capture and executable lookup execute through the session's
 confinement runner (`shellenv.ConfinedRunner`), so a project hook or rc file
@@ -964,7 +965,7 @@ is the same authority that session's other processes already have.
 
 The control socket is a mode-0600, same-user Unix socket with no network listener.
 One `localapi.Server` owns two Connect servers, one per socket, and an optional
-loopback listener sharing the authenticated API handler.
+loopback listener sharing the authenticated API handler and serving the embedded web client.
 The anonymous mux registers only `coagent.v1.DaemonService.GetStatus`; other
 procedures are `Unimplemented`, even while starting. The token middleware has no
 exemption ([ADR-0109](docs/adr/0109-status-is-a-coagent-v1-call-on-the-control-socket.md)).
@@ -1005,10 +1006,12 @@ socket or token; configuration binds the author, never request fields
 The opt-in loopback listener (`api.listen`) carries the API socket's same handler
 and token check. Configuration requires a canonical loopback IP literal and port;
 binding independently refuses non-loopback addresses. The browser guard first
-limits the request host (`r.Host`) to the bound address or `localhost:<port>`, then requires an absent
-or explicitly listed `Origin`. For an absolute-form request line, Go takes the request host (`r.Host`)
-from the request target, and the guard checks that value.
+limits the request host (`r.Host`) to the bound address or `localhost:<port>`, then requires an absent,
+own (`http://<bound address>`, `http://localhost:<port>`) or explicitly listed `Origin`. For an absolute-form
+request line, Go takes the request host (`r.Host`) from the request target, and the guard checks that value.
 It answers preflights without a token, before authenticating every other request.
+`GET` and `HEAD` outside `/coagent.v1.` serve the embedded web client after those checks and without a token;
+static files carry no authority ([ADR-0119](docs/adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)).
 There are no cookies, credentials header or TLS.
 Every local OS user and host-network container can connect: on TCP the token is
 the only boundary. `GetStatus` is not served there. A failed bind is logged and
@@ -1484,7 +1487,8 @@ row received.
 Local API owns the socket and loopback binds and readiness; the composition root holds the
 single-instance lock.
 Release builder owns reproducible archive layout and checksum generation; the
-release workflow supplies clean tagged source and platform binaries. Official
+release workflow supplies clean tagged source and platform binaries, and the
+release build embeds the web client. Official
 artifacts target Linux on amd64 and arm64, include a license and sorted
 checksums, and are accompanied by provenance and Sigstore material as described
 in ADR-0019. Windows and container artifacts are not an implied support surface.

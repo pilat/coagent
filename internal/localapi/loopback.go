@@ -4,8 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
+	"strings"
 )
+
+// Connect mounts every procedure under the proto package.
+const apiPathPrefix = "/coagent.v1."
 
 // ListenLoopback refuses addresses other than loopback IP literals before binding.
 func ListenLoopback(ctx context.Context, address string) (net.Listener, error) {
@@ -20,4 +25,17 @@ func ListenLoopback(ctx context.Context, address string) (net.Listener, error) {
 	}
 
 	return listener, nil
+}
+
+// loopbackRoutes sends reads outside the API to the web client; everything else meets the token check.
+func loopbackRoutes(webClient, api http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		read := r.Method == http.MethodGet || r.Method == http.MethodHead
+		if read && !strings.HasPrefix(r.URL.Path, apiPathPrefix) {
+			webClient.ServeHTTP(w, r)
+			return
+		}
+
+		api.ServeHTTP(w, r)
+	})
 }

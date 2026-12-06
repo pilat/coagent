@@ -55,6 +55,7 @@ func TestStartLocalAPI_LoopbackListenerIsOptIn(t *testing.T) {
 				_, port, err := net.SplitHostPort(address)
 				require.NoError(t, err)
 				assert.Equal(t, 403, localAPIHTTPStatus(t, client, address, "evil.example:"+port, token))
+				assert.Contains(t, webClientPolicy(t, client, address), "frame-ancestors 'none'")
 			} else {
 				assertLoopbackClosed(t, address)
 			}
@@ -154,6 +155,19 @@ func localAPIHTTPStatus(t *testing.T, client *http.Client, address, host, token 
 	_, err = io.Copy(io.Discard, response.Body)
 	require.NoError(t, err)
 	return response.StatusCode
+}
+
+// webClientPolicy reads the CSP from GET /, which a binary sets with or without its built client.
+func webClientPolicy(t *testing.T, client *http.Client, address string) string {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+address+"/", nil)
+	require.NoError(t, err)
+	response, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = response.Body.Close() }()
+	_, err = io.Copy(io.Discard, response.Body)
+	require.NoError(t, err)
+	return response.Header.Get("Content-Security-Policy")
 }
 
 func assertLoopbackClosed(t *testing.T, address string) {

@@ -13,6 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/managers"
 	"github.com/pilat/coagent/internal/version"
+	"github.com/pilat/coagent/internal/webui"
 )
 
 var _ localapi.ManagerRuntime = (*managers.Runtime)(nil)
@@ -123,7 +124,7 @@ func attachConfiguredLoopback(ctx context.Context, srv *localapi.Server, api con
 		return
 	}
 
-	srv.AttachLoopback(listener, api.Origins)
+	srv.AttachLoopback(listener, api.Origins, webui.Handler())
 	go func() {
 		if err := srv.ServeLoopback(); err != nil {
 			log.Error("local_api_serve_failed", zap.String("socket", api.Listen), zap.Error(err))

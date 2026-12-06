@@ -17,6 +17,7 @@ allow:
 exclude:
   - tmp
   - ai
+  - web
 
 # Arch rules govern production dependency direction. Test wiring (e.g. tests
 # pulling migrate to build a temp DB) is not an architectural edge.
@@ -42,6 +43,7 @@ components:
   id:             { in: internal/id }
   git:            { in: internal/git }
   version:        { in: internal/version }
+  webui:          { in: internal/webui }
   install:        { in: internal/install }
   migrate:        { in: internal/migrate }
   migrations:     { in: migrations }

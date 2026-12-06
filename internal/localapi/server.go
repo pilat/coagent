@@ -81,13 +81,15 @@ func (s *Server) AttachAPI(listener net.Listener, entries []Client) error {
 	return nil
 }
 
-// AttachLoopback requires a TCP listener and a successfully attached API handler.
-func (s *Server) AttachLoopback(listener net.Listener, origins []string) {
+// AttachLoopback requires a TCP listener and a successfully attached API handler. Behind the browser
+// guard, webClient serves reads outside coagent.v1 without a token; the listener's own origins are always allowed.
+func (s *Server) AttachLoopback(listener net.Listener, origins []string, webClient http.Handler) {
 	address := listener.Addr().String()
 	_, port, _ := net.SplitHostPort(address)
 	hosts := []string{address, "localhost:" + port}
+	allowed := append([]string{"http://" + address, "http://localhost:" + port}, origins...)
 	s.loopbackListener = listener
-	s.loopback.Handler = browserGuard(hosts, origins, s.api.Handler)
+	s.loopback.Handler = browserGuard(hosts, allowed, loopbackRoutes(webClient, s.api.Handler))
 }
 
 // ServeStatus returns nil on an orderly shutdown through Close.

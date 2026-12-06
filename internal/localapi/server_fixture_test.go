@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"testing"
@@ -35,7 +36,7 @@ func (f *apiFixture) serveListeners(
 	require.NoError(t, srv.AttachAPI(listener, f.clients()))
 	h := &apiServer{srv: srv, socket: socket, statusSocket: statusSocket, serving: 2}
 	if loopback != nil {
-		srv.AttachLoopback(loopback, origins)
+		srv.AttachLoopback(loopback, origins, stubWebClient())
 		h.serving++
 		h.addr = loopback.Addr().String()
 	}
@@ -47,6 +48,12 @@ func (f *apiFixture) serveListeners(
 	}
 	t.Cleanup(func() { h.close(t) })
 	return h
+}
+
+func stubWebClient() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "web client")
+	})
 }
 
 func (h *apiServer) httpClient(t *testing.T) *http.Client {
