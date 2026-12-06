@@ -64,6 +64,7 @@ type Snapshot struct {
 	PersistedReason     string
 	ObservedAt          time.Time
 	Model               string
+	RecordedModel       string // Set only when the root's recorded model is no longer configured.
 	RootIteration       int
 	ChildCount          int
 	ChildIterations     int

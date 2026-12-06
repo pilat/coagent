@@ -77,7 +77,7 @@ func (s *Service) openSession(
 
 	in.Schedules = schedules
 
-	status, statusErr := s.progress.Current(ctx, sessionRootID(rec))
+	status, statusErr := s.currentStatus(ctx, sessionRootID(rec))
 	if statusErr != nil {
 		return nil, nil, fmt.Errorf("capture construction status: %w", statusErr)
 	}

@@ -308,8 +308,8 @@ into a mutable policy source.
 The daemon creates or resumes a session, loads its project context and policy,
 constructs the permitted tool stack, then hands control to the session loop.
 A session whose recorded model the operator removed from config runs on the default
-model, as do subagents it spawns without naming one; its record keeps the old id and
-each activation warns.
+model, as do subagents it spawns without naming one; its record keeps the old id,
+`/status` names both, and each activation warns.
 On a fresh opening turn, project instructions and the best-effort curated-memory
 inventory share one marked, persisted user-role row before the exact opening
 task. Resume uses those stored rows unchanged; the system prompt contains only

@@ -7,6 +7,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/progress"
+	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
 
@@ -95,13 +96,15 @@ func (s *Service) idleContextUsage(
 	ctx context.Context,
 	rec *sessionstore.SessionRecord,
 ) (controllerapi.ContextUsageInfo, bool, error) {
-	window := s.models.contextWindow(rec.Model)
+	model := sessionbuild.RunningModel(s.build.Config, rec.Model)
+
+	window := s.models.contextWindow(model)
 	if window <= 0 {
 		return controllerapi.ContextUsageInfo{}, false, nil
 	}
 
 	baseline := rec.ContextBaseline()
-	if baseline != nil && baseline.Model != rec.Model {
+	if baseline != nil && baseline.Model != model {
 		baseline = nil
 	}
 
@@ -150,9 +153,10 @@ func (s *Service) sessionEnvironment(
 		return controllerapi.SessionEnvironmentInfo{}, fmt.Errorf("session environment: %w", err)
 	}
 
+	model := sessionbuild.RunningModel(s.build.Config, rec.Model)
 	env := controllerapi.SessionEnvironmentInfo{
 		WorkDir: workDir, WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),
-		Model: rec.Model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
+		Model: model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
 		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes), Branch: s.workDirBranch(ctx, workDir),
 	}
 

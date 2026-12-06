@@ -156,6 +156,7 @@ func build(
 
 	input := session.Input{
 		Record:                   in.Record,
+		Model:                    in.Config.Model,
 		Client:                   client,
 		Loader:                   in.Loader,
 		Registry:                 reg,
