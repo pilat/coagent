@@ -36,7 +36,7 @@ func (c *client) runProbe(ctx context.Context, dir string, args ...string) (stri
 // probeArgs turns off what session-writable repository config could start during a
 // read; filter drivers have no such switch, so only the session's runner confines them.
 func probeArgs(args []string) []string {
-	return append([]string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}, args...)
+	return append([]string{"-c", fsmonitorOff, "-c", "core.hooksPath=/dev/null"}, args...)
 }
 
 // probeEnv disables prompting and optional index writes and strips directory selectors: an

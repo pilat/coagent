@@ -47,6 +47,10 @@ func TestRepositoryState_StartsNoRepositoryConfiguredProgram(t *testing.T) {
 	gitCmd(t, dir, "config", "core.hooksPath", hooks)
 	gitCmd(t, dir, "config", "core.fsmonitor", monitor)
 	createFile(t, dir, "tracked.txt", "after!")
+	// Git before 2.36 reads core.fsmonitor=false as a hook named "false".
+	shims := t.TempDir()
+	writeMarkerScript(t, filepath.Join(shims, "false"), filepath.Join(markers, "false"), "exit 1")
+	t.Setenv("PATH", shims+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	state, err := New().RepositoryState(context.Background(), dir)
 	require.NoError(t, err)
@@ -93,7 +97,7 @@ func TestSandboxedClient_ProbesRunThroughItsRunner(t *testing.T) {
 	for _, request := range runner.requests {
 		assert.Equal(t, "git", request.Path)
 		assert.Equal(t, dir, request.WorkDir)
-		assert.Subset(t, request.Args, []string{"core.fsmonitor=false", "core.hooksPath=/dev/null"})
+		assert.Subset(t, request.Args, []string{fsmonitorOff, "core.hooksPath=/dev/null"})
 		assert.Contains(t, request.Env, "GIT_OPTIONAL_LOCKS=0")
 	}
 }

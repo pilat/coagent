@@ -157,6 +157,17 @@ func TestCreateWorktree_Fsmonitor(t *testing.T) {
 		return
 	}
 	require.NoError(t, os.Remove(marker))
+	// Git before 2.36 reads core.fsmonitor=false as a hook named "false".
+	shims := t.TempDir()
+	require.NoError(
+		t,
+		os.WriteFile(
+			filepath.Join(shims, "false"),
+			fmt.Appendf(nil, "#!/bin/sh\nprintf called >> %q\nexit 1\n", marker),
+			0o755,
+		),
+	)
+	t.Setenv("PATH", shims+string(os.PathListSeparator)+os.Getenv("PATH"))
 	_, err = Create(t.Context(), serviceWithWorktreesRoot(t), clone, "monitor-guarded", true)
 	require.NoError(t, err)
 	assert.NoFileExists(t, marker)
