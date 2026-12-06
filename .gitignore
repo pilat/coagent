@@ -7,4 +7,4 @@ llm.log
 .claude/settings.local.json
 ai/
 web/node_modules/
-web/dist/
+/internal/webui/dist/client/

@@ -14,7 +14,7 @@ cd web
 pnpm install --frozen-lockfile   # exact versions from pnpm-lock.yaml
 pnpm gen                         # regenerate src/gen from ../api/coagent/v1/coagent.proto
 pnpm dev                         # http://0.0.0.0:8888 (strict port)
-pnpm build                       # typecheck, then production bundle in dist/
+pnpm build                       # typecheck, then the production bundle in ../internal/webui/dist/client
 pnpm typecheck
 ```
 
