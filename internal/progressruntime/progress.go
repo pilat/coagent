@@ -14,19 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/todo"
 )
 
-func (r *Runtime) Current(
-	ctx context.Context,
-	rootID int64,
-) (string, error) {
-	snapshot, err := r.Snapshot(ctx, rootID)
-	if err != nil {
-		return "", err
-	}
-
-	return progress.RenderFull(snapshot), nil
-}
-
-// Snapshot returns the facts Current renders.
+// Snapshot returns the facts the daemon renders as /status.
 func (r *Runtime) Snapshot(ctx context.Context, rootID int64) (progress.Snapshot, error) {
 	facts, err := r.sessionStore.CaptureProgress(ctx, rootID)
 	if err != nil {

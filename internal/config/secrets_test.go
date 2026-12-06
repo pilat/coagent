@@ -37,6 +37,31 @@ func TestLoadSecrets(t *testing.T) {
 	})
 }
 
+// godotenv's own errors quote the file around the fault, so a key pasted without
+// NAME= would reach stderr and config_edit results.
+func TestLoadSecretsFrom_ParseErrorCarriesNoFileContent(t *testing.T) {
+	t.Parallel()
+
+	for name, content := range map[string]string{
+		"key pasted without a name": "GOOD=first-value-0000\nsk-pasted-secret-value-1234\n",
+		"unterminated quote":        "GOOD='sk-pasted-secret-value-1234\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), "secrets")
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+			_, err := LoadSecretsFrom(path)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), path)
+			assert.Contains(t, err.Error(), "not valid dotenv syntax")
+			assert.NotContains(t, err.Error(), "sk-pasted")
+			assert.NotContains(t, err.Error(), "first-value")
+		})
+	}
+}
+
 func TestSecretsEnvironment(t *testing.T) {
 	t.Run("process environment wins over the secrets file", func(t *testing.T) {
 		t.Setenv("COAGENT_AUDIT_KNOB", "from-environment")

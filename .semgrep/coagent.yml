@@ -12,8 +12,8 @@ rules:
     severity: ERROR
     message: >-
       godotenv.Load/Overload export the secrets file into the process environment,
-      which every tool subprocess (bash, MCP, LSP) then inherits. Parse it with
-      godotenv.Read into config.Secrets instead.
+      which every tool subprocess (bash, MCP, LSP) then inherits. Parse it in
+      internal/config into config.Secrets instead.
     patterns:
       - pattern-either:
           - pattern: godotenv.Load(...)

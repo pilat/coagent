@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,6 +34,7 @@ type Events interface {
 type Input struct {
 	ImageAuthorizer          llm.ImageAuthorizer
 	Record                   *sessionstore.SessionRecord
+	Model                    string // The model Client runs; Record.Model can name one removed from config.
 	Client                   llm.Client
 	Loader                   *loader.Service
 	Registry                 *tool.Registry
@@ -154,7 +156,7 @@ func New(ctx context.Context, in Input) (*Session, error) {
 		prompt:                   in.Prompt,
 		agentsMD:                 in.OpeningContext,
 		store:                    in.Store,
-		model:                    r.Model,
+		model:                    cmp.Or(in.Model, r.Model),
 		reasoningLevel:           in.Client.GetReasoningLevel(),
 		stamper:                  sessionprompt.NewTimestamper(r.UpdatedAt),
 		loopDetector:             newLoopDetector(),

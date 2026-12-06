@@ -7,10 +7,13 @@ import (
 	"slices"
 	"strings"
 
+	"go.uber.org/zap"
+
 	"github.com/pilat/coagent/internal/catalog"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/sessionprompt"
 )
@@ -24,6 +27,16 @@ func ResolveReasoningLevel(models []config.ModelEntry, modelID, requested string
 	}
 
 	return "", fmt.Errorf("unknown model: %s", modelID)
+}
+
+// RunningModel names the model a session recorded on id runs on: an id no longer
+// configured runs on the default model, while the record keeps it.
+func RunningModel(cfg *config.Config, id string) string {
+	if id == "" || cfg.UnifiedConfig == nil || !modelConfigured(cfg.UnifiedConfig.Models, id) {
+		return cfg.DefaultModel()
+	}
+
+	return id
 }
 
 // BuildClient applies agent policy and validates a model before its record changes.
@@ -89,9 +102,11 @@ func prepareClientInput(ctx context.Context, in *BuildInput) (*registry.Set, reg
 	cfg := *in.Config
 	cfg.WorkDir, cfg.RepoRoot = in.WorkDir, in.RepoRoot
 
-	cfg.Model = in.Record.Model
-	if cfg.Model == "" {
-		cfg.Model = cfg.DefaultModel()
+	cfg.Model = RunningModel(&cfg, in.Record.Model)
+	if in.Record.Model != "" && cfg.Model != in.Record.Model {
+		logger.Ctx(ctx).Named("session.model").Warn("recorded_model_not_configured",
+			zap.Int64("session_id", in.Record.ID),
+			zap.String("recorded", in.Record.Model), zap.String("running", cfg.Model))
 	}
 
 	in.Config = &cfg

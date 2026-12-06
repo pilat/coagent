@@ -20,9 +20,12 @@ func RenderFull(snapshot Snapshot) string {
 	lines = append(lines, "- State: "+state)
 
 	if snapshot.Model != "" {
-		lines = append(lines, fmt.Sprintf(
-			"- Model: %s · root iteration %d", "`"+snapshot.Model+"`", snapshot.RootIteration,
-		))
+		model := "`" + snapshot.Model + "`"
+		if snapshot.RecordedModel != "" {
+			model += " (recorded model `" + snapshot.RecordedModel + "` is no longer configured)"
+		}
+
+		lines = append(lines, fmt.Sprintf("- Model: %s · root iteration %d", model, snapshot.RootIteration))
 	}
 
 	lines = append(lines, renderContext(snapshot.Context), renderUsage(snapshot.Lifetime))

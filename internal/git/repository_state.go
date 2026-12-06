@@ -1,7 +1,6 @@
 package git
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,8 +9,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/pilat/coagent/internal/procexec"
 )
 
 // RepositoryStateStatus classifies the outcome of a repository-state probe.
@@ -33,10 +30,6 @@ const (
 	maxBranchRunes = 128
 	minHashLen     = 12
 	maxHashLen     = 64
-
-	// probeWaitDelay bounds the pipe-drain grace after a probe kill: the
-	// 10s network drain is disproportionate for a five-second local probe.
-	probeWaitDelay = time.Second
 )
 
 // repositoryProbeTimeout bounds every command of one state collection
@@ -59,7 +52,7 @@ func (c *client) RepositoryState(ctx context.Context, workDir string) (Repositor
 	ctx, cancel := context.WithTimeout(ctx, repositoryProbeTimeout)
 	defer cancel()
 
-	inside, err := isInsideWorkTree(ctx, workDir)
+	inside, err := c.isInsideWorkTree(ctx, workDir)
 	if err != nil {
 		return RepositoryState{Status: RepositoryUnavailable},
 			fmt.Errorf("git repository probe: %w", err)
@@ -71,13 +64,13 @@ func (c *client) RepositoryState(ctx context.Context, workDir string) (Repositor
 
 	state := RepositoryState{Status: RepositoryAvailable}
 
-	state.Branch, err = probeBranch(ctx, workDir)
+	state.Branch, err = c.probeBranch(ctx, workDir)
 	if err != nil {
 		return RepositoryState{Status: RepositoryUnavailable},
 			fmt.Errorf("git branch probe: %w", err)
 	}
 
-	hash, unborn, err := probeHash(ctx, workDir)
+	hash, unborn, err := c.probeHash(ctx, workDir)
 	if err != nil {
 		return RepositoryState{Status: RepositoryUnavailable},
 			fmt.Errorf("git HEAD probe: %w", err)
@@ -89,7 +82,7 @@ func (c *client) RepositoryState(ctx context.Context, workDir string) (Repositor
 		state.Hash = hash
 	}
 
-	counts, err := probeStatus(ctx, workDir)
+	counts, err := c.probeStatus(ctx, workDir)
 	if err != nil {
 		return RepositoryState{Status: RepositoryUnavailable},
 			fmt.Errorf("git status probe: %w", err)
@@ -104,7 +97,7 @@ func (c *client) Branch(ctx context.Context, workDir string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, repositoryProbeTimeout)
 	defer cancel()
 
-	branch, err := probeBranch(ctx, workDir)
+	branch, err := c.probeBranch(ctx, workDir)
 	if err != nil {
 		return "", fmt.Errorf("git branch probe: %w", err)
 	}
@@ -112,44 +105,8 @@ func (c *client) Branch(ctx context.Context, workDir string) (string, error) {
 	return branch, nil
 }
 
-// runGitProbe runs one read-only local git command. Stdout is the parsed
-// input; stderr is classification-only and must never reach callers.
-func runGitProbe(ctx context.Context, dir string, args ...string) (string, string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
-	cmd.Env = probeEnv()
-	cmd.WaitDelay = probeWaitDelay
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	err := procexec.Unprivileged(cmd).Run()
-
-	return stdout.String(), stderr.String(), err
-}
-
-// probeEnv disables prompting/locking and strips directory selectors: an
-// inherited GIT_DIR/GIT_WORK_TREE would point the probes at another repository.
-func probeEnv() []string {
-	base := nonInteractiveGitEnv()
-	env := make([]string, 0, len(base))
-
-	for _, kv := range base {
-		name, _, _ := strings.Cut(kv, "=")
-		switch name {
-		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR":
-			continue
-		}
-
-		env = append(env, kv)
-	}
-
-	return env
-}
-
-func isInsideWorkTree(ctx context.Context, workDir string) (bool, error) {
-	stdout, stderr, err := runGitProbe(ctx, workDir, "rev-parse", "--is-inside-work-tree")
+func (c *client) isInsideWorkTree(ctx context.Context, workDir string) (bool, error) {
+	stdout, stderr, err := c.runProbe(ctx, workDir, "rev-parse", "--is-inside-work-tree")
 	if err != nil {
 		// "not a git repository" is git's classifier for a non-repo
 		// directory; any other failure stays inconclusive.
@@ -163,8 +120,8 @@ func isInsideWorkTree(ctx context.Context, workDir string) (bool, error) {
 	return strings.TrimSpace(stdout) == "true", nil
 }
 
-func probeBranch(ctx context.Context, dir string) (string, error) {
-	stdout, stderr, err := runGitProbe(ctx, dir, "symbolic-ref", "--short", "HEAD")
+func (c *client) probeBranch(ctx context.Context, dir string) (string, error) {
+	stdout, stderr, err := c.runProbe(ctx, dir, "symbolic-ref", "--short", "HEAD")
 	if err == nil {
 		return truncateRunes(strings.TrimSpace(stdout), maxBranchRunes), nil
 	}
@@ -178,8 +135,8 @@ func probeBranch(ctx context.Context, dir string) (string, error) {
 	return "", err
 }
 
-func probeHash(ctx context.Context, dir string) (string, bool, error) {
-	stdout, _, err := runGitProbe(ctx, dir, "rev-parse", "--short=12", "HEAD")
+func (c *client) probeHash(ctx context.Context, dir string) (string, bool, error) {
+	stdout, _, err := c.runProbe(ctx, dir, "rev-parse", "--short=12", "HEAD")
 	if err == nil {
 		h := strings.TrimSpace(stdout)
 		if !validHash(h) {
@@ -192,7 +149,7 @@ func probeHash(ctx context.Context, dir string) (string, bool, error) {
 	// The failure message is version-dependent, so classify unborn HEAD by
 	// protocol instead: --verify --quiet exits 1 exactly when HEAD (still)
 	// points at no commit.
-	if _, _, verifyErr := runGitProbe(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD"); isExitCode(verifyErr, 1) {
+	if _, _, verifyErr := c.runProbe(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD"); isExitCode(verifyErr, 1) {
 		return "", true, nil
 	}
 
@@ -227,9 +184,9 @@ type statusCounts struct {
 	conflicted int
 }
 
-func probeStatus(ctx context.Context, dir string) (statusCounts, error) {
+func (c *client) probeStatus(ctx context.Context, dir string) (statusCounts, error) {
 	// showUntrackedFiles=all pins the count against user config.
-	stdout, _, err := runGitProbe(
+	stdout, _, err := c.runProbe(
 		ctx,
 		dir,
 		"-c", "status.showUntrackedFiles=all",

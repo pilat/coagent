@@ -53,13 +53,19 @@ func LoadSecrets() (Secrets, error) {
 // This is the only door to the secrets file: godotenv is confined to this
 // package so credentials cannot reach the process environment.
 func LoadSecretsFrom(path string) (Secrets, error) {
-	values, err := godotenv.Read(path)
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return Secrets{}, nil
 	}
 
 	if err != nil {
 		return nil, fmt.Errorf("read secrets file %q: %w", path, err)
+	}
+
+	// Never wrap the parser's error: godotenv quotes the file around the fault.
+	values, err := godotenv.UnmarshalBytes(data)
+	if err != nil {
+		return nil, fmt.Errorf("parse secrets file %q: not valid dotenv syntax", path)
 	}
 
 	return values, nil

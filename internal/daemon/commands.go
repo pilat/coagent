@@ -186,7 +186,7 @@ func (s *Service) handleGenericCommand(ctx context.Context, input *sessionstore.
 }
 
 func (s *Service) handleStatusInput(ctx context.Context, input *sessionstore.InboxInput) error {
-	current, err := s.progress.Current(ctx, input.SessionID)
+	current, err := s.currentStatus(ctx, input.SessionID)
 	if err != nil {
 		return fmt.Errorf("current progress: %w", err)
 	}
@@ -339,7 +339,7 @@ func (s *Service) sessionInputAttributes(ctx context.Context, sessionID int64, p
 
 		attributes["schedules"] = content
 	case statusCommand:
-		current, err := s.progress.Current(ctx, sessionID)
+		current, err := s.currentStatus(ctx, sessionID)
 		if err != nil {
 			return nil, fmt.Errorf("current progress: %w", err)
 		}

@@ -133,6 +133,20 @@ func TestModelIdentityMatchesRequestEffort(t *testing.T) {
 	}
 }
 
+func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
+		Models: []config.ModelEntry{{ID: "default"}, {ID: "other"}},
+	}}
+	for stored, want := range map[string]string{"removed": "default", "other": "other", "": "default"} {
+		in := BuildInput{Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, Model: stored}, WorkDir: t.TempDir()}
+		_, _, err := prepareClientInput(t.Context(), &in)
+		require.NoError(t, err)
+		assert.Equal(t, want, in.Config.Model, stored)
+		assert.Equal(t, stored, in.Record.Model, "the record keeps its model")
+	}
+}
+
 func TestBuildClientModelIdentity(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{

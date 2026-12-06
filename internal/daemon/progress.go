@@ -10,6 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/progress"
 	"github.com/pilat/coagent/internal/progressruntime"
+	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/subagent"
 )
@@ -17,6 +18,20 @@ import (
 type waitingProjection struct {
 	wait sessionevent.WaitItem
 	key  string
+}
+
+// currentStatus renders a root's /status text naming the model it runs on.
+func (s *Service) currentStatus(ctx context.Context, rootID int64) (string, error) {
+	snapshot, err := s.progress.Snapshot(ctx, rootID)
+	if err != nil {
+		return "", fmt.Errorf("current status: %w", err)
+	}
+
+	if running := sessionbuild.RunningModel(s.build.Config, snapshot.Model); running != snapshot.Model {
+		snapshot.Model, snapshot.RecordedModel = running, snapshot.Model
+	}
+
+	return progress.RenderFull(snapshot), nil
 }
 
 func (s *Service) liveContextProjection(ctx context.Context, rootID int64) (progress.Context, bool) {

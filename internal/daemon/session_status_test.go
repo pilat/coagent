@@ -135,6 +135,38 @@ func TestSessionStatus_NeverRememberedOverheadIsTheRemainder(t *testing.T) {
 	assert.Nil(t, info.Context, "nothing measured and nothing in context")
 }
 
+// A root left on a removed model reports the model it runs on, its window and measurement, and says so in text.
+func TestSessionStatus_RemovedModelShowsTheModelItRunsOn(t *testing.T) {
+	respond := func(string, []llmwire.Message) *llmwire.Response {
+		return &llmwire.Response{Text: "done", Usage: &llmwire.MessageUsage{PromptTokens: 4321}}
+	}
+	h := newHarness(t, harnessOptions{respond: respond, configure: func(cfg *config.Config) {
+		cfg.UnifiedConfig = &config.UnifiedConfig{
+			Models: []config.ModelEntry{{ID: "fake-model", ContextWindow: 200000}},
+		}
+	}})
+	rootID := sessionstoretest.BareRoot(t, h.db, h.projectID, "removed-model", "", nil)
+	_, err := h.store.Enqueue(h.ctx, sessionstore.Input{
+		SessionID: rootID, Source: sessionstore.InputSourceUser, Content: "hello there",
+	})
+	require.NoError(t, err)
+	h.resume()
+	h.waitAnswer(rootID, "done")
+
+	info, err := h.mgr.SessionStatus(h.ctx, rootID)
+	require.NoError(t, err)
+	assert.Equal(t, "fake-model", info.Environment.Model)
+	require.NotNil(t, info.Context, "the window is the running model's")
+	assert.Equal(t, 200000, info.Context.Window)
+	assert.Equal(t, 4321, info.Context.Used, "the measurement taken on the running model applies")
+	assert.False(t, info.Context.Approximate)
+
+	text, err := h.mgr.currentStatus(h.ctx, rootID)
+	require.NoError(t, err)
+	assert.Contains(t, text, "`fake-model` (recorded model `removed-model` is no longer configured)")
+	assert.Equal(t, "removed-model", h.session(rootID).Model, "the record keeps the operator's choice")
+}
+
 // The environment carries the branch its work dir has checked out, read on each call; a non-git dir has none.
 func TestSessionStatus_EnvironmentCarriesTheWorkDirBranch(t *testing.T) {
 	h := statusTestHarness(t)

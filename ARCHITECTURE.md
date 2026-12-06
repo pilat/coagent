@@ -307,6 +307,9 @@ into a mutable policy source.
 
 The daemon creates or resumes a session, loads its project context and policy,
 constructs the permitted tool stack, then hands control to the session loop.
+A session whose recorded model the operator removed from config runs on the default
+model, as do subagents it spawns without naming one; its record keeps the old id,
+`/status` names both, and each activation warns.
 On a fresh opening turn, project instructions and the best-effort curated-memory
 inventory share one marked, persisted user-role row before the exact opening
 task. Resume uses those stored rows unchanged; the system prompt contains only
@@ -916,7 +919,9 @@ checkout is readable, and so are the operator's own credentials.
 
 Human `/gwt` retains repository hooks, global helpers and filters. Sessions can
 write their repository's `.git` configuration and hooks; those settings can
-also affect ordinary git in the user's terminal.
+also affect ordinary git in the user's terminal. The daemon's repository-state and
+branch reads run with fsmonitor, hooks and optional index writes off, and the
+Git-state probe on incoming input runs inside the session's policy: filter drivers have no off switch.
 
 Before process admission, the Bash tool parses a direct simple `cat` command
 without an explicit working directory and pushes regular project-file operands
