@@ -418,6 +418,12 @@ func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Confi
 		return bashsandbox.Config{}, err
 	}
 
+	// An operator token would let a session send /config and lift its own sandbox.
+	webToken, err := coagenthome.Join(coagenthome.WebTokenFileName)
+	if err != nil {
+		return bashsandbox.Config{}, fmt.Errorf("resolve web token file: %w", err)
+	}
+
 	compiled, err := sandboxpolicy.Compile(sandboxpolicy.Request{
 		ProjectRoot:       canonicalRoot,
 		ProjectID:         cfg.ProjectID,
@@ -426,6 +432,7 @@ func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Confi
 		ProjectRules:      projectRules,
 		WorktreeGitDir:    worktreeGitDir(cfg.RepoRoot),
 		ProcessOutputRoot: outputRoot,
+		Masked:            []string{webToken},
 	})
 	if err != nil {
 		return bashsandbox.Config{}, fmt.Errorf("compile sandbox policy: %w", err)

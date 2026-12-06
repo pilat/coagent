@@ -99,6 +99,49 @@ func TestFilesystemTools_ProcessOutputOverridesDeny(t *testing.T) {
 	}
 }
 
+// The token appears only after the stacks compiled their policies: each launch masks what exists then.
+func TestStack_WebTokenStaysMaskedUnderAnOperatorAllow(t *testing.T) {
+	if _, err := exec.LookPath("bwrap"); err != nil {
+		t.Skip("bwrap is not installed")
+	}
+	t.Setenv("SHELL", "/bin/false")
+	t.Setenv("HOME", t.TempDir())
+	home, err := coagenthome.Dir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(home, 0o700))
+	token, err := coagenthome.Join(coagenthome.WebTokenFileName)
+	require.NoError(t, err)
+	workDir := t.TempDir()
+	unified := &config.UnifiedConfig{Sandbox: config.SandboxConfig{
+		Enabled: true,
+		Projects: map[string]sandboxpolicy.ProjectRules{workDir: {
+			Rules: []sandboxpolicy.Rule{{Allow: home, Mode: sandboxpolicy.ModeReadWrite}},
+		}},
+	}}
+	stacks := make([]*Stack, 0, 2)
+	for _, sessionID := range []int64{1, 2} {
+		stack, err := BuildStack(t.Context(), StackConfig{
+			ProjectID: 1, SessionID: sessionID, RootSessionID: 1, WorkDir: workDir,
+			Unified: unified, Loader: loader.New(), Todo: todo.New(),
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, stack.Close()) })
+		stacks = append(stacks, stack)
+	}
+	require.NoError(t, os.WriteFile(token, []byte("coagent_operator_secret\n"), 0o600))
+
+	command := "cat " + quoteShell(token) + "; ls " + quoteShell(home)
+	for _, stack := range stacks {
+		result, err := stack.Registry.Get("bash").
+			Execute(t.Context(), marshalToolParams(t, bashParams{Command: command}))
+		require.NoError(t, err)
+		assert.NotContains(t, result.Output, "coagent_operator_secret")
+		assert.Contains(t, result.Output, coagenthome.WebTokenFileName, "the operator allow still opens the directory")
+		_, err = stack.access.Open(token)
+		require.Error(t, err)
+	}
+}
+
 func TestMCPSkillFiles_ScriptRunsUnderDenyCoagentHome(t *testing.T) {
 	if _, err := exec.LookPath("bwrap"); err != nil {
 		t.Skip("bwrap is not installed")

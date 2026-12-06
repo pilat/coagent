@@ -19,6 +19,9 @@ type Request struct {
 	// ProcessOutputRoot is daemon-owned and remains readable after operator rules.
 	ProcessOutputRoot string
 
+	// Masked are daemon-owned files denied after every other entry; each may be absent.
+	Masked []string
+
 	// WorktreeGitDir is the main repository's .git directory when this session
 	// runs in a worktree coagent created. Empty otherwise.
 	WorktreeGitDir string
@@ -31,6 +34,8 @@ type Entry struct {
 	Mode    Mode
 	Kind    ObjectKind
 	Present bool
+	// Optional marks a daemon-owned deny that is mounted only while its object exists.
+	Optional bool
 }
 
 // Policy is the compiled, ordered authority for one session.
@@ -58,7 +63,8 @@ func (e Entry) Refresh() (Entry, error) {
 }
 
 // Compile orders global defaults and rules before project defaults and rules.
-// Daemon-owned process output remains read-only after all operator rules.
+// Daemon-owned process output remains read-only after all operator rules, and
+// masked files stay unreadable after everything.
 func Compile(req Request) (Policy, error) {
 	projectRoot, err := resolveExistingDir(req.ProjectRoot, "project root")
 	if err != nil {
@@ -108,6 +114,16 @@ func Compile(req Request) (Policy, error) {
 		entries = append(entries, output)
 	}
 
+	for _, path := range req.Masked {
+		mask, err := resolveRule(Rule{Deny: path})
+		if err != nil {
+			return Policy{}, fmt.Errorf("masked file: %w", err)
+		}
+
+		mask.Optional = true
+		entries = append(entries, mask)
+	}
+
 	policy := Policy{
 		ProjectRoot: projectRoot,
 		ProjectID:   req.ProjectID,
@@ -128,6 +144,10 @@ func (p Policy) ValidateMounts() error {
 	entries := p.EffectiveEntries()
 	for i, entry := range entries {
 		if entry.Present {
+			continue
+		}
+
+		if entry.Action == ActionDeny && entry.Optional {
 			continue
 		}
 

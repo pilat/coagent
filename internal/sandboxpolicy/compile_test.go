@@ -92,6 +92,31 @@ func TestCompile_ProcessOutputOverridesOperatorRules(t *testing.T) {
 	assert.NotEqual(t, withoutOutput.Digest, withOutput.Digest)
 }
 
+func TestCompile_MaskedFileOutranksOperatorRulesAndMayBeAbsent(t *testing.T) {
+	f := newFixture(t)
+	coagentDir := filepath.Join(f.home, ".coagent")
+	require.NoError(t, os.MkdirAll(coagentDir, 0o700))
+	token := filepath.Join(coagentDir, "web.token")
+
+	req := Request{
+		ProjectRoot: f.project, WorkDir: f.project, Masked: []string{token},
+		GlobalRules:  []Rule{{Allow: "~/.coagent", Mode: ModeReadWrite}},
+		ProjectRules: []Rule{{Allow: coagentDir}},
+	}
+
+	absent, err := Compile(req)
+	require.NoError(t, err, "an absent masked file is not an absent operator deny")
+	assert.False(t, absent.AllowsRead(token))
+
+	f.writeFile(t, token, "coagent_token")
+	present, err := Compile(req)
+	require.NoError(t, err)
+	assert.False(t, present.AllowsRead(token))
+	assert.False(t, present.AllowsWrite(token))
+	assert.True(t, present.AllowsRead(filepath.Join(coagentDir, "config.yaml")))
+	assert.Equal(t, absent.Digest, present.Digest, "presence is not policy identity")
+}
+
 func TestCompile_DenyDirectoryThenAllowFileCarvesOutOneFileOnly(t *testing.T) {
 	f := newFixture(t)
 	ssh := f.sshDir(t)
