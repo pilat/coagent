@@ -852,15 +852,15 @@ func TestScenario_StartFailureParksWithoutConsumingInput(t *testing.T) {
 	h := newHarness(
 		t,
 		harnessOptions{
-			configure: withKnownModels([]string{"removed-model", "working-model"}),
+			configure: withKnownModels([]string{"breaking-model", "working-model"}),
 			clientFor: knownModelClient(
-				[]string{"removed-model", "working-model"},
+				[]string{"breaking-model", "working-model"},
 				trivialRespond,
 			),
 		},
 	)
 	h.startInboxWake()
-	id, err := h.mgr.Send(h.ctx, h.projectID, "first", "removed-model", nil)
+	id, err := h.mgr.Send(h.ctx, h.projectID, "first", "breaking-model", nil)
 	require.NoError(t, err)
 	h.waitUntil("first answer", func() bool {
 		replyCount := 0
@@ -872,7 +872,8 @@ func TestScenario_StartFailureParksWithoutConsumingInput(t *testing.T) {
 		return replyCount == 2
 	})
 	h.waitAnswer(id, "")
-	h.mgr.build.Config.UnifiedConfig.Models = h.mgr.build.Config.UnifiedConfig.Models[1:]
+	// Still configured, so no default fallback: its client can no longer be built.
+	h.mgr.build.Config.UnifiedConfig.Models[0].Provider = "missing-provider"
 	h.say(id, "keep this input")
 	h.waitUntil("failure observed", func() bool {
 		record, err := h.store.GetSession(h.ctx, id)
@@ -925,15 +926,17 @@ func TestScenario_RepeatedStartFailureCreatesOneOutput(t *testing.T) {
 func TestScenario_StartFailureRestartKeepsOneReceipt(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "restart.db")
 	respond := trivialRespond
+	// The anthropic/ id is configured but has no max tokens, so its client cannot be built.
+	models := []string{"working-model", "anthropic/unbuildable"}
 	first := newHarness(
 		t, harnessOptions{
 			dbPath:    dbPath,
-			configure: withKnownModels([]string{"working-model"}),
-			clientFor: knownModelClient([]string{"working-model"}, respond),
+			configure: withKnownModels(models),
+			clientFor: knownModelClient(models, respond),
 		},
 	)
 
-	root := sessionstoretest.BareRoot(t, first.db, first.projectID, "removed-model", "", nil)
+	root := sessionstoretest.BareRoot(t, first.db, first.projectID, "anthropic/unbuildable", "", nil)
 	input, err := first.store.Enqueue(
 		first.ctx,
 		sessionstore.Input{SessionID: root, Source: sessionstore.InputSourceUser, Content: "preserved work"},
@@ -955,6 +958,40 @@ func TestScenario_StartFailureRestartKeepsOneReceipt(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, input.Input.ID, pending.ID)
 	}
+}
+
+// A settings apply that removes a model restarts the daemon; roots left on it keep working on the default.
+func TestScenario_RootOnARemovedModelRunsOnTheDefaultAfterRestart(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "removed.db")
+	first := newHarness(t, harnessOptions{
+		dbPath:    dbPath,
+		configure: withKnownModels([]string{"working-model"}),
+		clientFor: knownModelClient([]string{"working-model"}, trivialRespond),
+	})
+	root := sessionstoretest.BareRoot(t, first.db, first.projectID, "removed-model", "", nil)
+	_, err := first.store.Enqueue(first.ctx, sessionstore.Input{
+		SessionID: root, Source: sessionstore.InputSourceUser, Content: "work queued before the restart",
+	})
+	require.NoError(t, err)
+
+	h := first.restart(nil)
+	h.resume()
+	h.waitUntil("queued work answered", func() bool {
+		_, err := h.store.PeekPending(h.ctx, root)
+		return errors.Is(err, sessionstore.ErrNoPendingInput) && lastAssistantTextDTO(h.messages(root)) != ""
+	})
+	h.waitAnswer(root, "")
+	h.say(root, "and the next turn")
+	h.waitUntil("next turn answered", func() bool {
+		_, err := h.store.PeekPending(h.ctx, root)
+		return errors.Is(err, sessionstore.ErrNoPendingInput) &&
+			hasUserContaining(h.messages(root), "and the next turn")
+	})
+	h.waitAnswer(root, "")
+
+	record := h.session(root)
+	assert.NotEqual(t, sessionstore.SessionStatusError, record.Status)
+	assert.Equal(t, "removed-model", record.Model, "the record keeps the model the operator chose")
 }
 
 // Status costs no model turn and cannot claim mid-flight activation; settled tool work still owes a final answer.

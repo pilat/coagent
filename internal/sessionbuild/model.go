@@ -89,8 +89,9 @@ func prepareClientInput(ctx context.Context, in *BuildInput) (*registry.Set, reg
 	cfg := *in.Config
 	cfg.WorkDir, cfg.RepoRoot = in.WorkDir, in.RepoRoot
 
+	// A root whose model was removed from config runs on the default model; its record keeps the old id.
 	cfg.Model = in.Record.Model
-	if cfg.Model == "" {
+	if cfg.Model == "" || cfg.UnifiedConfig == nil || !modelConfigured(cfg.UnifiedConfig.Models, cfg.Model) {
 		cfg.Model = cfg.DefaultModel()
 	}
 
