@@ -53,12 +53,12 @@ lines internal/bashsandbox 1767
 lines internal/budget 443
 lines internal/catalog 545
 lines internal/coagenthome 145
-lines internal/config 1633
+lines internal/config 1639
 lines internal/configapply 268
 lines internal/configops 518
 lines internal/controllerapi 683
-lines internal/daemon 6221
-lines internal/git 879
+lines internal/daemon 6220
+lines internal/git 898
 lines internal/hooks 987
 lines internal/humanize 24
 lines internal/id 17
@@ -89,7 +89,7 @@ lines internal/safefile 926
 lines internal/sandboxpolicy 785
 lines internal/schedule 1364
 lines internal/session 5524
-lines internal/sessionbuild 898
+lines internal/sessionbuild 913
 lines internal/sessionbus 160
 lines internal/sessionevent 263
 lines internal/sessionprompt 1113
