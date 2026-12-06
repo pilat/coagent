@@ -45,8 +45,10 @@ By default the dev server listens on `127.0.0.1` only. With `COAGENT_WEB_HOST=0.
 ## Daemon configuration
 
 Run `coagent web`: it adds `api.listen` and an operator client `web` to `~/.coagent/config.yaml` when missing,
-keeps the token in `~/.coagent/web.token`, restarts the service if the config changed and prints
+keeps the token in `~/.coagent/web/token`, restarts the service if the config changed and prints
 `http://<api.listen>/#token=…`. Opening that link signs the page in. `coagent install` does the same.
+The page keeps the token in the browser profile, which sandboxed sessions on the same host can read: deny the
+profile directory in the sandbox rules or open the page from another device.
 
 By hand instead, in `~/.coagent/config.yaml` (see `docs/local-api.md`):
 

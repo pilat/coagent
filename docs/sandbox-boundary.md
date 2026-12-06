@@ -4,8 +4,9 @@ A sandbox-enabled session runs one compiled policy: an ordered list of
 allow/deny rules. Evaluation walks the list and the **last matching rule
 decides**. Coagent ships no rules of its own about the operator's machine — no
 built-in credential list, no built-in writable directories, no per-tool
-profiles. Every rule names a path on the operator's machine, which is
-knowledge coagent does not have.
+profiles. Every operator rule names a path on the operator's machine, which is
+knowledge coagent does not have. The one rule coagent adds masks its own
+credential directory.
 
 ## The model
 
@@ -20,7 +21,7 @@ invisible rules at the head of two sections:
 5  allow  <worktree .git>     rw     implicit default, only for a worktree coagent created with /gwt
 6  <that project's rules>            written under them
 7  allow  <project process-output dir> ro   mandatory last entry of the PROJECT section
-8  deny   ~/.coagent/web.token          mandatory mask, after everything
+8  deny   ~/.coagent/web/               mandatory mask of coagent's web token, after everything
 ```
 
 The whole host is readable by default and not writable. The session's project
@@ -49,8 +50,11 @@ before process launch so output created later remains visible. Telegram
 attachments in the host temporary directory have no such exception.
 
 The web client's operator token is coagent's own file, so the list ends by
-masking `~/.coagent/web.token`; no `allow` reopens it. Unlike your denies, it may
-be absent: each launch masks it only if it exists then.
+masking the directory that holds it, `~/.coagent/web/`; no `allow` reopens it.
+Coagent creates the directory before any process starts, and the empty mount
+over it also hides a token written later. The browser keeps its own copy of the
+token in its profile, outside this mask: on the daemon's host, deny the browser
+profile directory yourself or open the web client from another device.
 
 ## Grammar
 

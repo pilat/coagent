@@ -848,7 +848,8 @@ invent inconsistent or test-leaking state locations.
 Every sandbox-enabled session runs one compiled **effective policy**
 (`internal/sandboxpolicy`): an ordered list of allow/deny rules, evaluated with
 the last matching rule deciding. Coagent ships no rules about the operator's
-machine — every rule names a path only the operator knows.
+machine — every operator rule names a path only the operator knows; the one
+rule coagent adds masks its own credential directory.
 
 The list carries implicit defaults at the head of two sections. The **global**
 section opens with `allow / ro` — the whole host readable, nothing writable —
@@ -870,9 +871,10 @@ sessions can read and execute them but cannot write them. The exception opens no
 other coagent state or project output; the daemon remains the writer. Shell
 snapshots instead use inherited descriptors,
 and subagent results and context summaries remain database-backed.
-A mandatory `deny` of `~/.coagent/web.token` follows as the last entry, so no rule reopens the operator token; each
-launch masks it only if it exists, and a token written after a process started stays readable to that process
-([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
+A mandatory `deny` of `~/.coagent/web/`, which holds the web client's operator token, follows as the last entry, so no
+rule reopens it. Stack construction creates that directory and moves an earlier build's `~/.coagent/web.token` into
+it; the tmpfs over it also hides tokens written after a process started. The browser profile's copy of the token is
+outside it ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 Operator rules are `config.yaml` data validated before a candidate replaces the
 live file; repository content, MCP registration, model output and shell
@@ -889,7 +891,7 @@ duplicate canonical project keys and traversal
 components, and folds project identity and the ordered rule list into one policy
 digest that identifies a policy generation. Object presence and inode are
 deliberately excluded from that identity; individual mount and open operations
-validate and pin the object at its anchor instead. An absent effective operator deny or
+validate and pin the object at its anchor instead. An absent effective deny or
 read-only exception beneath a writable grant fails compilation or process preparation.
 
 `internal/bashsandbox` turns that policy into one ordered mount-operation list —
@@ -1001,7 +1003,7 @@ no session commands.
 A configuration or MCP registry change therefore still runs only through a
 session's `/config` flow, except the operator's own `coagent web`; no RPC mutates configuration, carries secrets or
 streams model tokens. With the sandbox off a session already has the user's
-authority. An operator client's plaintext token file other than the masked `web.token` is as readable from the
+authority. An operator client's plaintext token file outside the masked `~/.coagent/web/` is as readable from the
 sandbox as any operator credential, and with it a session can reach `/config` and every
 other `coagent.v1` call as that client, `SetOrchestratorMode` and `CreateProject` included
 ([ADR-0104](docs/adr/0104-the-local-api-is-the-two-durable-ledgers.md),
@@ -1025,9 +1027,10 @@ the only boundary. `GetStatus` is not served there. A failed bind is logged and
 leaves the daemon and API socket running
 ([ADR-0110](docs/adr/0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md)).
 `coagent web`, also run by `coagent install` as the login user before its privileged re-exec, adds `api.listen` and
-the operator client `web` through config operations, keeps the plaintext token in `~/.coagent/web.token` (0600),
+the operator client `web` through config operations, keeps the plaintext token in `~/.coagent/web/token` (0600),
 restarts the service through the escalation gate and prints `http://<listen>/#token=…` once the listener accepts; it
-opens no browser. The client stores the fragment's token and removes it from the URL
+opens no browser. The client stores the fragment's token and removes it from the URL; the browser profile keeps that
+copy on disk, readable from a sandbox on the same host unless the operator denies the profile directory
 ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers

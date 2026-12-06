@@ -220,19 +220,23 @@ each keeps its own chat focus and cursor. An app holds delegated authority and k
 `api.listen: "127.0.0.1:7878"` when `listen` is absent (refusing if that port cannot be bound) and an operator client
 `web`, or replaces that client's `token_sha256`, by inserting or replacing whole lines: comments, blank lines and
 every other section stay byte for byte. The edit is staged and committed like a `/config` edit, with a backup and
-boot rollback. The plaintext token lives in `~/.coagent/web.token` (0600) and is reused while it matches the hash;
+boot rollback. The plaintext token lives in `~/.coagent/web/token` (0600) and is reused while it matches the hash;
 `--new-token` replaces it. With the service installed, a change restarts it through `sudo`; the command then waits
 for the daemon and the listener and prints `http://<listen>/#token=<token>`. The page stores the token and removes the
 fragment from the URL. `coagent install` does the same before and after its own restart. A `web` client with role
 `app` is refused and left alone, and an `api` section in flow style or built from aliases or merge keys is refused
-with a request to rewrite it in block style. Every sandboxed session's policy masks `web.token`, so no `allow` lets
-a session read it; a process already running when a new token is written can read it until the restart that applies
-it ([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
+with a request to rewrite it in block style. Every sandboxed session's policy masks the directory `~/.coagent/web/`,
+so no `allow` lets a session read the token, even one written after the session's processes started; a token an
+earlier build kept at `~/.coagent/web.token` is moved there. The browser's copy is not masked: its profile keeps the
+token in `localStorage` and in the history entry of the `#token=` link, and a sandboxed session on the same host can
+find it there, since tokens start with `coagent_`. On the daemon's own host, deny the browser profile directory in the
+sandbox rules, or open the web client from another device
+([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 `operator` names the person who owns the machine, config and sandbox rules. Its input is human input,
 including session commands and `/config`; the host stamps its source, never the request.
 A read-only host mount still permits connecting to a Unix socket, so socket mode alone is no boundary.
-An operator client's plaintext token file other than `web.token` is as readable from the sandbox as any operator
+An operator client's plaintext token file outside `~/.coagent/web/` is as readable from the sandbox as any operator
 credential; with it a session can send `/config` to every root and edit config, or use the chat, session-setting and
 discovery calls on every root. With the sandbox off, a session already has the user's authority.
 See [ADR-0104](adr/0104-the-local-api-is-the-two-durable-ledgers.md) and

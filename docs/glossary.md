@@ -51,7 +51,7 @@ share, built from the **effective policy**: one ordered list of **sandbox
 rule**s, evaluated last-match-wins, with **implicit default**s heading its
 global and project sections. The project section ends with mandatory read-only
 access to that project's process output, after its configured rules; a mandatory
-mask of `~/.coagent/web.token` comes last.
+mask of `~/.coagent/web/`, coagent's own web-token directory, comes last.
 Applies to shell preparation, Bash, LSP, stdio MCP
 processes and the `read`/`glob`/`grep`/`write`/`edit`/`apply_patch` tools alike;
 `sandbox.enabled: false` is the explicit operator opt-out. It is an *integrity*
@@ -207,8 +207,8 @@ _Avoid_: Web UI as a component name, frontend, dashboard, SPA.
 **API client**:
 One `api.clients` entry (`id`, `role`, `token_sha256`, optional `projects`) and the program holding its
 token, which `coagent token <id>` prints once. `coagent web` provisions the operator client `web` and keeps its
-token in `~/.coagent/web.token`, which every sandboxed session's policy masks. An operator client's id keys its
-chat rows; an app keeps no chat. The token authenticates
+token in `~/.coagent/web/token`, inside the directory every sandboxed session's policy masks; the browser's own copy
+is not masked. An operator client's id keys its chat rows; an app keeps no chat. The token authenticates
 an author and grants nothing itself: authority follows the source the host
 stamps on its input. The role `operator` names who holds the token: the person
 who owns the machine, `config.yaml` and the sandbox rules. Its input is

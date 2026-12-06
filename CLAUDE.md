@@ -10,7 +10,7 @@ Key differentiators:
 - **Pluggable LLM backends**: Anthropic, Google Gemini, OpenAI-compatible (including local models)
 - **Unattended execution**: sessions persist to SQLite, survive crashes, and resume automatically
 - **MCP-first**: each session stack owns its MCP clients and discovers their tools at startup
-- **Project confinement via ordered allow/deny rules**: every sandbox-enabled session runs one compiled policy — an ordered list of `allow`/`deny` path rules, last match wins, with the host readable and the project writable by implicit default. The project section ends with mandatory read-only access to its captured process output, and a mandatory mask of `~/.coagent/web.token` follows it. Coagent ships no credential or toolchain path lists and enforces no network boundary: a network boundary is a deployment decision
+- **Project confinement via ordered allow/deny rules**: every sandbox-enabled session runs one compiled policy — an ordered list of `allow`/`deny` path rules, last match wins, with the host readable and the project writable by implicit default. The project section ends with mandatory read-only access to its captured process output, and a mandatory mask of coagent's own web-token directory `~/.coagent/web/` follows it. Coagent ships no credential or toolchain path lists about the operator's machine and enforces no network boundary: a network boundary is a deployment decision
 
 ## Build & Development Commands
 

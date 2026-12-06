@@ -180,8 +180,11 @@ What is enforced:
 - **Process output stays readable.** The project section ends with mandatory
   read-only access to its captured output, including for subagents. Denying `~/.coagent`
   still hides other daemon state and does not block inspection of that output.
-- **The web token stays hidden.** Every sandboxed session's policy ends by masking `~/.coagent/web.token`, so no
-  `allow` reopens the browser's operator token. The copy in your browser profile is yours to deny.
+- **The web token file stays hidden; the browser's copy does not.** Every sandboxed session's policy ends by masking
+  `~/.coagent/web/`, where `coagent web` keeps the web client's operator token, so no `allow` reopens it. The browser
+  also keeps that token in its profile (`localStorage` and the history entry of the `#token=` link), and a sandboxed
+  session on the same host can find it there: tokens start with `coagent_`. On the daemon's own host, deny your
+  browser profile directory in the sandbox rules, or open the web client from another device.
 - **The host is readable, the project is writable, by implicit default.**
   With no configuration at all, the whole host is readable and nothing is
   writable except the session's project — the `projects:` map attaches rules to
