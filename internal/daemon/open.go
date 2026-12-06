@@ -258,10 +258,9 @@ func (s *Service) ownerTools(rec *sessionstore.SessionRecord, ldr *loader.Servic
 
 func (s *Service) administrationTools(rec *sessionstore.SessionRecord, projectID int64) []tool.Tool {
 	tools := mcpstore.NewTools(s.mcpStore, rec.ID, projectID)
+	priced := s.models.priced(sessionbuild.RunningModel(s.build.Config, rec.Model))
 
-	return append(tools,
-		budget.NewTool(budget.Store(s.store), rec.ID, s.models.priced(rec.Model)),
-	)
+	return append(tools, budget.NewTool(budget.Store(s.store), rec.ID, priced))
 }
 
 func (s *Service) pendingResultOwners(ctx context.Context, sessionID int64, actual, calls map[string]string) error {

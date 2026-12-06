@@ -994,6 +994,43 @@ func TestScenario_RootOnARemovedModelRunsOnTheDefaultAfterRestart(t *testing.T) 
 	assert.Equal(t, "removed-model", record.Model, "the record keeps the model the operator chose")
 }
 
+// Its subagents inherit the model it runs on, not the removed one it records.
+func TestScenario_RootOnARemovedModelSpawnsOnTheDefault(t *testing.T) {
+	respond := func(_ string, messages []llmwire.Message) *llmwire.Response {
+		switch {
+		case hasUserContaining(messages, "REMOVED_MODEL_CHILD"):
+			return textReply("child done")
+		case hasToolResultFor(messages, "task"):
+			return textReply("parent done")
+		default:
+			return callReply("removed-model-task", "task",
+				`{"prompt":"REMOVED_MODEL_CHILD","description":"c","subagent_type":"general"}`)
+		}
+	}
+	h := newHarness(t, harnessOptions{
+		configure: withKnownModels([]string{"working-model"}),
+		clientFor: knownModelClient([]string{"working-model"}, respond),
+	})
+	root := sessionstoretest.BareRoot(t, h.db, h.projectID, "removed-model", "", nil)
+	_, err := h.store.Enqueue(h.ctx, sessionstore.Input{
+		SessionID: root, Source: sessionstore.InputSourceUser, Content: "delegate this",
+	})
+	require.NoError(t, err)
+
+	h.resume()
+	h.waitUntil("parent answered after its subagent", func() bool {
+		return lastAssistantTextDTO(h.messages(root)) == "parent done"
+	})
+	h.waitAnswer(root, "")
+
+	var childModel string
+	require.NoError(t, h.db.QueryRowContext(h.ctx,
+		`SELECT model FROM sessions WHERE parent_id = ?`, root).Scan(&childModel))
+	assert.Equal(t, "working-model", childModel)
+	assert.Contains(t, lastToolResultContent(h.messages(root), "task"), "child done")
+	assert.Equal(t, "removed-model", h.session(root).Model)
+}
+
 // Status costs no model turn and cannot claim mid-flight activation; settled tool work still owes a final answer.
 func TestHarnessScenario_StatusMidActivationDoesNotStrandJustExecutedToolResults(t *testing.T) {
 	entered := make(chan struct{})

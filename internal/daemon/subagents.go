@@ -328,7 +328,7 @@ func (s *Service) resolveChildModel(req subagent.SpawnRequest, parentRec *sessio
 	case req.AgentModel != "":
 		return req.AgentModel
 	default:
-		return parentRec.Model
+		return sessionbuild.RunningModel(s.build.Config, parentRec.Model)
 	}
 }
 
