@@ -103,6 +103,11 @@ func (s *svc) StageDocument(candidate []byte) (*Staged, Verdict) {
 }
 
 func (s *svc) StageEdit(candidate []byte) (*Staged, Verdict) {
+	// A candidate that cannot be committed is refused before the caller acts on it.
+	if _, err := configTarget(s.configPath); err != nil {
+		return nil, Reject("", err)
+	}
+
 	secrets, err := config.LoadSecretsFrom(s.secretsPath)
 	if err != nil {
 		return nil, Reject("", err)
@@ -124,6 +129,11 @@ func (s *svc) Commit(staged *Staged, p Pending) Verdict {
 		return Reject("", errors.New("nothing staged"))
 	}
 
+	target, err := configTarget(s.configPath)
+	if err != nil {
+		return Reject("", err)
+	}
+
 	bak, err := backupConfig(s.configPath, s.now().Format(backupStamp))
 	if err != nil {
 		return Reject("", err)
@@ -136,7 +146,7 @@ func (s *svc) Commit(staged *Staged, p Pending) Verdict {
 		return Reject("", err)
 	}
 
-	if err := writeConfigFile(s.configPath, staged.Data); err != nil {
+	if err := writeConfigFile(target, staged.Data); err != nil {
 		return Reject("", err)
 	}
 

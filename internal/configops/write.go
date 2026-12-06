@@ -74,22 +74,16 @@ func pruneBackups(path string) {
 	}
 }
 
-// writeConfigFile writes through a symlinked config.yaml, so a dotfiles link
-// survives and the rename stays atomic in the target's directory.
 func writeConfigFile(path string, data []byte) error {
-	target, err := configTarget(path)
-	if err != nil {
-		return err
-	}
-
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
 
-	return writeFileAtomic(target, data)
+	return writeFileAtomic(path, data)
 }
 
-// configTarget refuses a dangling link rather than replacing it with a file.
+// configTarget is where config.yaml's bytes are written: a symlink's target, so a
+// dotfiles link survives. A dangling link is refused rather than replaced.
 func configTarget(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {

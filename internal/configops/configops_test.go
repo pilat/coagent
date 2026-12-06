@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/coagenthome"
 )
 
 // baseConfig is a valid two-provider, two-model, one-manager config in raw form
@@ -249,14 +251,19 @@ func TestCommit_RefusesADanglingConfigLink(t *testing.T) {
 	f := newFixture(t, "", baseSecrets)
 	require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "gone.yaml"), f.configPath))
 
-	staged := f.stageDocument(t, baseConfig)
-	v := f.svc.Commit(staged, Pending{})
+	staged, v := f.svc.StageDocument([]byte(baseConfig))
+	assert.Nil(t, staged)
+	assert.Contains(t, v.Reason(), "resolve config symlink", "staging refuses before a caller acts on it")
+
+	v = f.svc.Commit(&Staged{Data: []byte(baseConfig)}, Pending{})
 	assert.False(t, v.Applied)
 	assert.Contains(t, v.Reason(), "resolve config symlink")
 
 	info, err := os.Lstat(f.configPath)
 	require.NoError(t, err)
 	assert.NotZero(t, info.Mode()&os.ModeSymlink, "the link is not replaced by a file")
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(f.configPath), coagenthome.PendingApplyFileName))
+	assert.Empty(t, backupNames(t, f.configPath))
 }
 
 func assertFileContent(t *testing.T, path, want string) {
