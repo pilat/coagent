@@ -92,29 +92,28 @@ func TestCompile_ProcessOutputOverridesOperatorRules(t *testing.T) {
 	assert.NotEqual(t, withoutOutput.Digest, withOutput.Digest)
 }
 
-func TestCompile_MaskedFileOutranksOperatorRulesAndMayBeAbsent(t *testing.T) {
+func TestCompile_MaskedPathOutranksOperatorRules(t *testing.T) {
 	f := newFixture(t)
 	coagentDir := filepath.Join(f.home, ".coagent")
-	require.NoError(t, os.MkdirAll(coagentDir, 0o700))
-	token := filepath.Join(coagentDir, "web.token")
+	webDir := filepath.Join(coagentDir, "web")
+	token := filepath.Join(webDir, "token")
 
 	req := Request{
-		ProjectRoot: f.project, WorkDir: f.project, Masked: []string{token},
+		ProjectRoot: f.project, WorkDir: f.project, Masked: []string{webDir},
 		GlobalRules:  []Rule{{Allow: "~/.coagent", Mode: ModeReadWrite}},
-		ProjectRules: []Rule{{Allow: coagentDir}},
+		ProjectRules: []Rule{{Allow: coagentDir}, {Allow: token}},
 	}
 
-	absent, err := Compile(req)
-	require.NoError(t, err, "an absent masked file is not an absent operator deny")
-	assert.False(t, absent.AllowsRead(token))
+	_, err := Compile(req)
+	require.ErrorContains(t, err, "does not exist", "a masked path must exist like any deny")
 
-	f.writeFile(t, token, "coagent_token")
-	present, err := Compile(req)
+	require.NoError(t, os.MkdirAll(webDir, 0o700))
+	policy, err := Compile(req)
 	require.NoError(t, err)
-	assert.False(t, present.AllowsRead(token))
-	assert.False(t, present.AllowsWrite(token))
-	assert.True(t, present.AllowsRead(filepath.Join(coagentDir, "config.yaml")))
-	assert.Equal(t, absent.Digest, present.Digest, "presence is not policy identity")
+	assert.False(t, policy.AllowsRead(token))
+	assert.False(t, policy.AllowsWrite(token))
+	assert.True(t, policy.AllowsRead(filepath.Join(coagentDir, "config.yaml")))
+	assert.Equal(t, webDir, policy.Entries[len(policy.Entries)-1].Path, "the mask is the last entry")
 }
 
 func TestCompile_DenyDirectoryThenAllowFileCarvesOutOneFileOnly(t *testing.T) {

@@ -16,7 +16,7 @@ export function Gate({ notice }: { notice: string | null }) {
       <h1>coagent</h1>
       <p className="proof-dim">
         Run <code>coagent web</code> and open the link it prints, or paste the token from{" "}
-        <code>~/.coagent/web.token</code> (or one from <code>coagent token &lt;id&gt;</code>). It
+        <code>~/.coagent/web/token</code> (or one from <code>coagent token &lt;id&gt;</code>). It
         stays in this browser&apos;s localStorage.
       </p>
       {notice && <p className="proof-err">{notice}</p>}

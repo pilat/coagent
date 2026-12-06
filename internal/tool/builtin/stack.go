@@ -418,10 +418,11 @@ func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Confi
 		return bashsandbox.Config{}, err
 	}
 
-	// An operator token would let a session send /config and lift its own sandbox.
-	webToken, err := coagenthome.Join(coagenthome.WebTokenFileName)
+	// An operator token would let a session send /config and lift its own sandbox. Masking
+	// the directory, not the file, also hides a token written after a process started.
+	webDir, err := coagenthome.PrepareWebDir()
 	if err != nil {
-		return bashsandbox.Config{}, fmt.Errorf("resolve web token file: %w", err)
+		return bashsandbox.Config{}, fmt.Errorf("prepare the masked web directory: %w", err)
 	}
 
 	compiled, err := sandboxpolicy.Compile(sandboxpolicy.Request{
@@ -432,7 +433,7 @@ func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Confi
 		ProjectRules:      projectRules,
 		WorktreeGitDir:    worktreeGitDir(cfg.RepoRoot),
 		ProcessOutputRoot: outputRoot,
-		Masked:            []string{webToken},
+		Masked:            []string{webDir},
 	})
 	if err != nil {
 		return bashsandbox.Config{}, fmt.Errorf("compile sandbox policy: %w", err)

@@ -17,7 +17,7 @@ import (
 )
 
 // prepareWeb makes config.yaml hold api.listen and the operator client web, and
-// web.token its token. apply reports a config the daemon has not booted on yet.
+// ~/.coagent/web/token its token. apply reports a config the daemon has not booted on yet.
 func prepareWeb(ctx context.Context, defaultListen string, newToken bool) (webLink, bool, error) {
 	ops, err := newConfigOps()
 	if err != nil {
@@ -58,14 +58,14 @@ func prepareWeb(ctx context.Context, defaultListen string, newToken bool) (webLi
 		return link, pending != nil, err
 	}
 
-	if err := commitWeb(ops, doc, link, !reused); err != nil {
+	if err := commitWeb(ops, doc, link); err != nil {
 		return webLink{}, false, err
 	}
 
 	return link, true, nil
 }
 
-// webToken returns web.token's token while the operator client web holds its hash,
+// webToken returns the stored token while the operator client web holds its hash,
 // else a new one. A web client with another role is the operator's choice.
 func webToken(clients []config.APIClientEntry, newToken bool) (string, bool, error) {
 	i := slices.IndexFunc(clients, isWebClient)
@@ -88,9 +88,9 @@ func webToken(clients []config.APIClientEntry, newToken bool) (string, bool, err
 	return token, false, err
 }
 
-// commitWeb writes a new token before the config, so a crash between them leaves a
-// mismatch the next run rotates. A reused token stays put: a rename lifts running sandboxes' mask.
-func commitWeb(ops configops.Service, doc []byte, link webLink, writeToken bool) error {
+// commitWeb writes the token before the config, so a crash between them leaves a
+// mismatch the next run detects and rotates.
+func commitWeb(ops configops.Service, doc []byte, link webLink) error {
 	out, err := configops.EnsureAPIClient(doc, configops.APIClientEdit{
 		Listen:      link.listen,
 		ID:          webClientID,
@@ -105,10 +105,8 @@ func commitWeb(ops configops.Service, doc []byte, link webLink, writeToken bool)
 		return errors.New(v.Reason())
 	}
 
-	if writeToken {
-		if err := writeWebToken(link.token); err != nil {
-			return err
-		}
+	if err := writeWebToken(link.token); err != nil {
+		return err
 	}
 
 	if v := ops.Commit(staged, configops.Pending{}); v.Failed() {
@@ -130,12 +128,12 @@ func probeListen(ctx context.Context, address string) error {
 }
 
 func readWebToken() (string, error) {
-	path, err := coagenthome.Join(coagenthome.WebTokenFileName)
+	dir, err := coagenthome.PrepareWebDir()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("read web token: %w", err)
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Join(dir, coagenthome.WebTokenFileName))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
@@ -147,15 +145,12 @@ func readWebToken() (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-// writeWebToken replaces web.token by rename; CreateTemp makes the file 0600.
+// writeWebToken replaces the token by rename inside the masked directory, where
+// the temp file is as hidden as the result; CreateTemp makes it 0600.
 func writeWebToken(token string) error {
-	dir, err := coagenthome.Dir()
+	dir, err := coagenthome.PrepareWebDir()
 	if err != nil {
-		return err
-	}
-
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", dir, err)
+		return fmt.Errorf("write web token: %w", err)
 	}
 
 	f, err := os.CreateTemp(dir, coagenthome.WebTokenFileName+".tmp-*")

@@ -21,7 +21,10 @@ const (
 	LockFileName         = "daemon.lock"
 	DBFileName           = "daemon.db"
 	PendingApplyFileName = "pending-apply.json"
-	WebTokenFileName     = "web.token"
+	// WebTokenFileName lives in WebDirName, which every sandboxed session masks.
+	WebTokenFileName = "token"
+	// legacyWebTokenFileName is where an earlier build kept the web token, directly in the home.
+	legacyWebTokenFileName = "web.token"
 
 	ProjectsDirName       = "projects"
 	WorktreesDirName      = "worktrees"
@@ -31,6 +34,7 @@ const (
 	ProcessesDirName      = "processes"
 	MCPAttachmentsDirName = "mcp-attachments"
 	MCPSkillsDirName      = "mcp-skills"
+	WebDirName            = "web"
 )
 
 var startupUserHome = resolveStartupUserHome()
@@ -69,6 +73,26 @@ func Join(elem ...string) (string, error) {
 	}
 
 	return filepath.Join(append([]string{dir}, elem...)...), nil
+}
+
+// PrepareWebDir creates the web client's 0700 directory and moves a token an
+// earlier build left at ~/.coagent/web.token into it, mode and inode intact.
+func PrepareWebDir() (string, error) {
+	dir, err := Join(WebDirName)
+	if err != nil {
+		return "", err
+	}
+
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create web directory: %w", err)
+	}
+
+	err = os.Rename(filepath.Join(filepath.Dir(dir), legacyWebTokenFileName), filepath.Join(dir, WebTokenFileName))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("move the web token into %s: %w", dir, err)
+	}
+
+	return dir, nil
 }
 
 // ProcessProjectDir returns the process-artifact directory owned by one project.

@@ -5,7 +5,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -81,11 +80,12 @@ func TestPrepareWeb_FreshHomeWritesConfigTokenAndMarker(t *testing.T) {
 	assert.Equal(t, config.APIRoleOperator, web.Role)
 	assert.Equal(t, localapi.TokenHash(link.token), web.TokenSHA256)
 
-	tokenFile := filepath.Join(dir, coagenthome.WebTokenFileName)
+	tokenFile := filepath.Join(dir, coagenthome.WebDirName, coagenthome.WebTokenFileName)
 	data, err := os.ReadFile(tokenFile)
 	require.NoError(t, err)
 	assert.Equal(t, link.token+"\n", string(data))
 	assertMode(t, tokenFile, 0o600)
+	assertMode(t, filepath.Dir(tokenFile), 0o700)
 	assertMode(t, filepath.Join(dir, coagenthome.ConfigFileName), 0o600)
 	assertMode(t, dir, 0o700)
 	assert.FileExists(t, filepath.Join(dir, coagenthome.PendingApplyFileName), "the edit went through Commit")
@@ -145,7 +145,7 @@ func TestPrepareWeb_MissingOrMismatchedTokenFileRotates(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, first.replaced)
 
-	tokenFile := filepath.Join(dir, coagenthome.WebTokenFileName)
+	tokenFile := filepath.Join(dir, coagenthome.WebDirName, coagenthome.WebTokenFileName)
 	require.NoError(t, os.Remove(tokenFile))
 
 	second, apply, err := prepareWeb(context.Background(), freeLoopback(t), false)
@@ -164,35 +164,44 @@ func TestPrepareWeb_MissingOrMismatchedTokenFileRotates(t *testing.T) {
 	assertMode(t, tokenFile, 0o600)
 }
 
-// Re-adding a removed api.listen keeps the token file's inode, so a sandbox mask over it holds.
-func TestPrepareWeb_ReusedTokenFileIsNotRewritten(t *testing.T) {
+// A token an earlier build kept at ~/.coagent/web.token moves into the masked directory and stays valid.
+func TestPrepareWeb_MovesATokenFromTheEarlierPath(t *testing.T) {
 	dir := webHome(t)
 	first, _, err := prepareWeb(context.Background(), freeLoopback(t), false)
 	require.NoError(t, err)
 
-	configPath := filepath.Join(dir, coagenthome.ConfigFileName)
-	doc, err := os.ReadFile(configPath)
-	require.NoError(t, err)
-	listenLine := "  listen: \"" + first.listen + "\"\n"
-	require.Contains(t, string(doc), listenLine)
-	require.NoError(t, os.WriteFile(configPath, []byte(strings.Replace(string(doc), listenLine, "", 1)), 0o600))
-
-	tokenFile := filepath.Join(dir, coagenthome.WebTokenFileName)
-	before, err := os.Stat(tokenFile)
+	tokenFile := filepath.Join(dir, coagenthome.WebDirName, coagenthome.WebTokenFileName)
+	legacy := filepath.Join(dir, "web.token")
+	require.NoError(t, os.Rename(tokenFile, legacy))
+	before, err := os.Stat(legacy)
 	require.NoError(t, err)
 
-	again, apply, err := prepareWeb(context.Background(), freeLoopback(t), false)
+	again, _, err := prepareWeb(context.Background(), freeLoopback(t), false)
 	require.NoError(t, err)
-	assert.True(t, apply)
-	assert.Equal(t, first.token, again.token)
+	assert.Equal(t, first.token, again.token, "the moved token is reused, not rotated")
 	assert.False(t, again.replaced)
+	assert.NoFileExists(t, legacy)
 
 	after, err := os.Stat(tokenFile)
 	require.NoError(t, err)
-	assert.True(t, os.SameFile(before, after))
+	assert.True(t, os.SameFile(before, after), "moved by rename")
+	assertMode(t, tokenFile, 0o600)
+}
 
-	listen, _ := readWebClient(t, dir)
-	assert.Equal(t, again.listen, listen)
+func TestPrepareWeb_RefusesADanglingConfigLinkBeforeTheToken(t *testing.T) {
+	dir := webHome(t)
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	configPath := filepath.Join(dir, coagenthome.ConfigFileName)
+	require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "gone.yaml"), configPath))
+
+	_, _, err := prepareWeb(context.Background(), freeLoopback(t), false)
+	require.ErrorContains(t, err, "resolve config symlink")
+
+	assert.NoFileExists(t, filepath.Join(dir, coagenthome.WebDirName, coagenthome.WebTokenFileName))
+	assert.NoFileExists(t, filepath.Join(dir, coagenthome.PendingApplyFileName))
+	backups, err := filepath.Glob(configPath + ".bak.*")
+	require.NoError(t, err)
+	assert.Empty(t, backups)
 }
 
 func TestPrepareWeb_KeepsAnotherLoopbackListenWithoutProbing(t *testing.T) {
@@ -253,7 +262,7 @@ func TestPrepareWeb_RefusesAndWritesNothing(t *testing.T) {
 			_, _, err := prepareWeb(context.Background(), listen, false)
 			require.ErrorContains(t, err, tt.want)
 
-			assert.NoFileExists(t, filepath.Join(dir, coagenthome.WebTokenFileName))
+			assert.NoFileExists(t, filepath.Join(dir, coagenthome.WebDirName, coagenthome.WebTokenFileName))
 			assert.NoFileExists(t, filepath.Join(dir, coagenthome.PendingApplyFileName))
 
 			if tt.config == "" {

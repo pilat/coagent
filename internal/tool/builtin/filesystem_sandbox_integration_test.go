@@ -3,6 +3,7 @@
 package builtin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -99,7 +100,8 @@ func TestFilesystemTools_ProcessOutputOverridesDeny(t *testing.T) {
 	}
 }
 
-// The token appears only after the stacks compiled their policies: each launch masks what exists then.
+// Stack build moves a token from the earlier path into the masked directory, and a token
+// rotated after a long-lived sandboxed process started stays hidden from it.
 func TestStack_WebTokenStaysMaskedUnderAnOperatorAllow(t *testing.T) {
 	if _, err := exec.LookPath("bwrap"); err != nil {
 		t.Skip("bwrap is not installed")
@@ -109,8 +111,11 @@ func TestStack_WebTokenStaysMaskedUnderAnOperatorAllow(t *testing.T) {
 	home, err := coagenthome.Dir()
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(home, 0o700))
-	token, err := coagenthome.Join(coagenthome.WebTokenFileName)
+	legacy := filepath.Join(home, "web.token")
+	writeTestFile(t, legacy, "coagent_legacy_secret\n")
+	webDir, err := coagenthome.Join(coagenthome.WebDirName)
 	require.NoError(t, err)
+	token := filepath.Join(webDir, coagenthome.WebTokenFileName)
 	workDir := t.TempDir()
 	unified := &config.UnifiedConfig{Sandbox: config.SandboxConfig{
 		Enabled: true,
@@ -128,15 +133,40 @@ func TestStack_WebTokenStaysMaskedUnderAnOperatorAllow(t *testing.T) {
 		t.Cleanup(func() { require.NoError(t, stack.Close()) })
 		stacks = append(stacks, stack)
 	}
-	require.NoError(t, os.WriteFile(token, []byte("coagent_operator_secret\n"), 0o600))
+	assert.NoFileExists(t, legacy)
+	assertTestFileContent(t, token, "coagent_legacy_secret\n")
 
-	command := "cat " + quoteShell(token) + "; ls " + quoteShell(home)
+	command := "cat " + quoteShell(token) + "; ls -A " + quoteShell(webDir) + "; ls " + quoteShell(home)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	ready, proceed := filepath.Join(workDir, "ready"), filepath.Join(workDir, "proceed")
+	running, err := stacks[1].runner.BashCommand(ctx,
+		"touch ready; until [ -e proceed ]; do sleep 0.05; done; "+command, workDir)
+	require.NoError(t, err)
+	defer procexec.CloseExtraFiles(running)
+	var longLived bytes.Buffer
+	running.Stdout, running.Stderr = &longLived, &longLived
+	require.NoError(t, running.Start())
+	require.Eventually(
+		t,
+		func() bool { _, err := os.Stat(ready); return err == nil },
+		10*time.Second,
+		10*time.Millisecond,
+	)
+
+	// Rotate as coagent web does: a temp file in the directory renamed over the token.
+	writeTestFile(t, filepath.Join(webDir, "token.tmp-1"), "coagent_rotated_secret\n")
+	require.NoError(t, os.Rename(filepath.Join(webDir, "token.tmp-1"), token))
+	writeTestFile(t, proceed, "")
+	require.NoError(t, running.Wait(), longLived.String())
+	assert.NotContains(t, longLived.String(), "secret")
+	assert.Contains(t, longLived.String(), coagenthome.ProcessesDirName, "the operator allow still opens the home")
+
 	for _, stack := range stacks {
 		result, err := stack.Registry.Get("bash").
 			Execute(t.Context(), marshalToolParams(t, bashParams{Command: command}))
 		require.NoError(t, err)
-		assert.NotContains(t, result.Output, "coagent_operator_secret")
-		assert.Contains(t, result.Output, coagenthome.WebTokenFileName, "the operator allow still opens the directory")
+		assert.NotContains(t, result.Output, "secret")
 		_, err = stack.access.Open(token)
 		require.Error(t, err)
 	}
