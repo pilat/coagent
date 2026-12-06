@@ -30,6 +30,17 @@ function Table({ children }: { children?: ReactNode }) {
   );
 }
 
+// The sanitizer has already dropped any other href; such a link is its text.
+function A({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) {
+  if (!href) return <>{children}</>;
+  if (href.startsWith("#")) return <a href={href} title={title}>{children}</a>;
+  return (
+    <a href={href} title={title} target="_blank" rel="noreferrer noopener">
+      {children}
+    </a>
+  );
+}
+
 // A remote image would load from a host the model chose, so an image is a link the reader may follow.
 function Img({ alt, src }: { alt?: string; src?: string }) {
   if (!src) return alt ?? null;
@@ -40,16 +51,23 @@ function Img({ alt, src }: { alt?: string; src?: string }) {
   );
 }
 
+// Web and mail links and in-page anchors only: file:, data:, vscode: and other handlers stay text.
+function safeUrl(value: string): string | null {
+  const v = value.trim();
+  return v.startsWith("#") || /^(https?|mailto):/i.test(v) ? v : null;
+}
+
 const OPTIONS: MarkdownToJSX.Options = {
   // Raw HTML in agent output stays text: nothing from the log becomes markup.
   disableParsingRawHTML: true,
   ignoreHTMLBlocks: true,
   forceBlock: true,
+  sanitizer: safeUrl,
   overrides: {
     pre: Pre,
     code: Code,
     table: Table,
-    a: { props: { target: "_blank", rel: "noreferrer noopener" } },
+    a: A,
     img: Img,
   },
 };

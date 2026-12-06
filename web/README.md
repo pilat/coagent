@@ -52,7 +52,7 @@ Restart the daemon after editing the config. Paste the token from `coagent token
 - `src/lib/token.ts`: token store (sessionStorage `coagent.token`), `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
 - `src/lib/store.ts`: tree state, per-root reads, event stream, root state words, hash routing; `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them.
-- `src/Nav.tsx`, `src/Home.tsx`, `src/ProjectView.tsx`, `src/Thread.tsx`, `src/Subagents.tsx`, `src/Md.tsx` (markdown-to-jsx, raw HTML off, fence attributes dropped, images as links): the screens.
+- `src/Nav.tsx`, `src/Home.tsx`, `src/ProjectView.tsx`, `src/Thread.tsx`, `src/Subagents.tsx`, `src/Md.tsx` (markdown-to-jsx, raw HTML off, fence attributes dropped, links only to `http`, `https`, `mailto` and `#`, images as links): the screens.
 - `src/Boundary.tsx`: a render error shows a message's plain text, or a way back to Home for the whole page, instead of unmounting the client.
 - `src/Gate.tsx`, `src/styles/proof.css`: token gate; `src/styles/app.css`: additions to the demo stylesheet.
 - `src/styles/demo.css`: the approved design demo's stylesheet, copied verbatim apart from the self-hosted font names; reuse its class names.
