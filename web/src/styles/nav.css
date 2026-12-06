@@ -1,0 +1,37 @@
+/* Zone placeholders: one quiet row that ends a zone and creates the thing it names. */
+.nrow{color:var(--ink3);text-align:left}
+.nrow .nm{color:inherit}
+.d-afterglow .nrow:hover:not(:disabled){color:var(--ink)}
+.nrow:disabled{opacity:.55;cursor:default}
+.d-afterglow .nrow .lamp{background:none;box-shadow:inset 0 0 0 1.5px currentColor;animation:none;opacity:.7}
+.d-afterglow .ncrd .hub{border-style:dashed;border-color:currentColor;font:400 15px/1 var(--f-text);color:inherit;opacity:.8}
+.ncrd .sen{color:var(--ink3);opacity:.8}
+.nv-err{font-size:12.5px;line-height:18px;color:var(--t-block);padding:4px 9px 0 9px}
+.sec h3 em{white-space:nowrap}
+
+/* Temporary stays pinned under the scrolling list so its placeholder is always in view. */
+.sb-temp{flex:none;max-height:34%;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;border-top:1px solid var(--line)}
+.sb-temp .sec h3{padding-top:12px}
+
+/* ================= session list: hue is state only; idle cools in luminance ================= */
+:root{--t-quiet:light-dark(#586380,#7C89A6)}
+.st-quiet{--st:var(--t-quiet)}
+
+/* needs you: weight; blocked alone gets an edge */
+.d-afterglow .srow.st-replied .nm,.d-afterglow .srow.st-blocked .nm,.d-afterglow .crow.st-replied .nm,.d-afterglow .crow.st-blocked .nm{font-weight:600}
+.d-afterglow .srow.st-blocked{box-shadow:inset 2px 0 0 var(--c-block)}
+.d-afterglow .srow.st-blocked.on{box-shadow:inset 2px 0 0 var(--c-block),inset 0 1px 0 var(--edge)}
+.agg .a-n.blk::before{background:var(--c-block)}
+.d-afterglow .flt.f-needs.blk b::before{background:var(--c-block);box-shadow:0 0 8px var(--c-block)}
+
+/* idle: under an hour, under a day, older */
+.d-afterglow .st-quiet[data-age="m"]{--lg:inset 0 0 0 1.5px var(--ink2)}
+.d-afterglow .st-quiet[data-age="m"] .stw{color:var(--ink2)}
+.d-afterglow .st-quiet[data-age="h"]{--lg:inset 0 0 0 1.5px var(--ink3)}
+.d-afterglow .st-quiet[data-age="d"] .nm{color:var(--ink2)}
+
+/* a coordinator's ring is its lamp; selection is not a state, so it does not glow */
+.d-afterglow .crow.on .hub{border-color:var(--ink2);box-shadow:none}
+.d-afterglow .crow[class*="st-"]:not(.st-quiet) .hub{border-color:var(--sc);box-shadow:var(--lg,none)}
+.d-afterglow .crow.st-quiet[data-age="h"] .hub{border-color:var(--ink3)}
+.d-afterglow .crow.st-quiet[data-age="d"] .hub{border-color:var(--c-quiet)}

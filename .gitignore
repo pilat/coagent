@@ -6,3 +6,5 @@ llm.log
 .lint.stamp
 .claude/settings.local.json
 ai/
+web/node_modules/
+/internal/webui/dist/client/

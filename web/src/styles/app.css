@@ -1,0 +1,90 @@
+/* Additions for the live client, in the demo's Afterglow vocabulary. demo.css stays verbatim. */
+
+/* subagent chips: a rail beside the thread */
+.sar{flex:none;width:clamp(220px,24%,300px);min-height:0;overflow-y:auto;padding:14px 18px 18px 6px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
+.sar-h{font:500 11.5px/1 var(--f-text);color:var(--ink3);padding:4px 0 2px 2px}
+.sar-h span{font-weight:400;margin-left:6px}
+.sar-l{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.sar .hp{max-width:100%;row-gap:2px}
+.sar .hp-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.sar .hp-m{flex-basis:100%;order:4;padding-left:16px;line-height:14px}
+.d-afterglow .hp.on{box-shadow:inset 0 0 0 1px var(--beam)}
+.hs-queued{--sc:var(--c-quiet)}
+.d-afterglow .hs-queued{--lg:inset 0 0 0 1.5px var(--c-quiet);--lb:transparent;--la:none}
+.sar-ph{width:auto;flex-direction:row;align-items:center;padding:4px 0 8px;overflow-x:auto;overflow-y:hidden;gap:8px;scrollbar-width:none}
+.sar-ph .sar-h{flex:none;white-space:nowrap}
+.sar-ph .sar-h span{display:none}
+.sar-ph .sar-l{flex-direction:row;flex:none}
+.sar-ph .hp{flex:none;flex-wrap:nowrap}
+.sar-ph .hp-m{flex-basis:auto;order:3;padding-left:0}
+@container (max-width:720px){.sar:not(.sar-ph){display:none}}
+
+/* split pane: what the API knows */
+.hpn-kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:13.5px;align-self:stretch;padding:2px 2px 6px}
+.hpn-kv dt{color:var(--ink3)}
+.hpn-kv dd{margin:0;font-family:var(--f-mono);font-size:12.5px;color:var(--ink)}
+
+/* thread rows */
+.k-life{padding-top:8px;padding-bottom:8px}
+.k-life .lbl{font-size:12px;color:var(--ink3)}
+.k-life time{font:11px/1 var(--f-mono)}
+.ans-t{display:block;font:11px/1 var(--f-mono);color:var(--ink3);margin:2px 0 6px}
+.d-afterglow .k-ans .rail .dot{top:12px}
+.ans h1,.ans h2,.ans h3,.ans h4{font-size:15px;line-height:24px;font-weight:600;margin:4px 0 6px}
+.ans ol{margin:0 0 10px;padding-left:22px}
+.ans blockquote{margin:0 0 10px;padding-left:12px;border-left:2px solid var(--line);color:var(--ink2)}
+.ans a{color:var(--ink);text-underline-offset:3px}
+.ans pre code{background:none;padding:0;font-size:inherit}
+.ans input[type=checkbox]{margin:0 6px 0 0;vertical-align:-1px}
+.ans li:has(> input[type=checkbox]){list-style:none;margin-left:-18px}
+.ans hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.k-you .loc{margin-left:auto;font-size:11px;color:var(--ink3)}
+.you-x{white-space:pre-wrap}
+.md-raw{white-space:pre-wrap;overflow-wrap:anywhere}
+.you-f{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--t-block)}
+.none.err{color:var(--t-block)}
+.d-afterglow .k-end .endr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px}
+
+/* header: model slot, rename, confirms */
+.hd-model .slot{height:24px;padding:0 8px;font:11px/1 var(--f-mono);color:var(--ink2);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.hd-model .slot:hover{color:var(--ink)}
+.hd .pk-p{bottom:auto;top:calc(100% + 6px)}
+.hd-ren{grid-area:t;display:flex;gap:10px;align-items:center;padding:6px 0 4px;min-width:0}
+.hd-ren input{flex:1;min-width:0;height:38px;border:0;border-radius:9px;background:var(--hover);padding:0 12px;font:600 20px/1 var(--f-disp);color:var(--ink);outline:none}
+.hd-err{color:var(--t-block)}
+.ask-kill{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px color-mix(in oklab,var(--c-block) 55%,transparent)}
+.ask-kill .btn{background:var(--c-block);color:#0B0B0C}
+.ph .hd-model{display:none}
+
+/* project view without the shared clock (older daemons send no created_at) */
+.wf.no-clock .pj{grid-template-columns:minmax(0,1fr)}
+.d-afterglow .wf.no-clock::before,.d-afterglow .wf.no-clock::after{display:none}
+.pj-at{font:11px/19px var(--f-mono);color:var(--ink3);margin-right:8px}
+.cp-err{font-size:12.5px;color:var(--t-block);padding:0 6px 6px}
+.pv-more{margin:8px 0 4px 18px}
+.tl-early{display:block;margin:4px auto 12px;padding:4px 12px;border-radius:6px;font-size:12px;color:var(--ink3)}
+.tl-early:hover:not(:disabled){color:var(--ink);background:var(--hover)}
+.tl{overflow-anchor:none}
+
+/* the logo opens Home */
+.d-afterglow button.brand{height:32px;padding:0 9px;margin-left:-9px;border-radius:9px}
+.d-afterglow button.brand:hover{background:color-mix(in oklab,var(--hover) 55%,transparent)}
+.d-afterglow button.brand.on{background:var(--raise);box-shadow:inset 0 1px 0 var(--edge)}
+.ph.d-afterglow button.brand{height:44px}
+
+/* Home: the project view's rows across projects; amber stays on the lamps */
+.hm-b{max-width:880px}
+.hm-new{justify-self:start;margin-top:10px}
+.hm .pj-t{grid-template-columns:26px minmax(0,1fr) auto}
+.hm .pj-t .lamp,.hm .pj-t .hub{grid-area:l;justify-self:center}
+.hm-w{color:var(--ink3)}
+.hm-f{font-weight:400;color:var(--ink3);margin-right:12px}
+.d-afterglow .hm .st-working .stw{color:var(--ink2)}
+.d-afterglow .hm .st-replied .nm,.d-afterglow .hm .st-blocked .nm{font-weight:600}
+.d-afterglow .hm .pj.st-blocked{box-shadow:inset 2px 0 0 var(--c-block)}
+.d-afterglow .hm .pj:not(.st-quiet) .hub{border-color:var(--sc);box-shadow:var(--lg,none)}
+.d-afterglow .hm .pj.st-quiet[data-age="h"] .hub{border-color:var(--ink3)}
+.d-afterglow .hm .pj.st-quiet[data-age="d"] .hub{border-color:var(--c-quiet)}
+.hm-m{padding:18px 2px 0;font-size:12.5px;line-height:18px;color:var(--ink3)}
+.hm-m b{font:500 12px/18px var(--f-mono);color:var(--ink)}
+.hm-m span{color:var(--ink)}

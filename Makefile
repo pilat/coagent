@@ -1,4 +1,4 @@
-.PHONY: help build test tests test.integration test.live harness-e2e lint lint.paths lint.fix fmt fmt.check generate generate.check all verify verify-offline ci long-fuzz race stress arch ratchet.record semgrep secrets mutation mutation.critical mutation.nightly tools workflow.check
+.PHONY: help build test tests test.integration test.live harness-e2e lint lint.paths lint.fix fmt fmt.check generate generate.check web.gen.check all verify verify-offline ci long-fuzz race stress arch ratchet.record semgrep secrets mutation mutation.critical mutation.nightly tools tools.buf workflow.check
 
 .DEFAULT_GOAL := help
 
@@ -61,6 +61,7 @@ help:
 	@echo "  fmt.check        report formatting drift without modifying files"
 	@echo "  generate         regenerate the local API protobuf bindings"
 	@echo "  generate.check   check protobuf schema and generated bindings"
+	@echo "  web.gen.check    check the web client's generated code (node, pnpm, buf; not in all)"
 	@echo "  build            compile the binary"
 	@echo "  test / tests     fast package suites; CI-owned packages excluded"
 	@echo "  lint             golangci-lint over the whole module"
@@ -168,9 +169,8 @@ stress:
 
 # The only online bootstrap target. Go and uv themselves come from mise; all Go
 # helpers are pinned here, and the online Semgrep invocation warms uv's tool cache.
-tools:
+tools: tools.buf
 	go mod download
-	go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
 	go install google.golang.org/protobuf/cmd/protoc-gen-go connectrpc.com/connect/v2/cmd/protoc-gen-connect-go
 	golangci-lint version
 	go install golang.org/x/tools/gopls@$(GOPLS_VERSION)
@@ -181,6 +181,10 @@ tools:
 	go install github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 	@command -v uv >/dev/null 2>&1 || { echo "✋ uv missing (semgrep runs through it): curl -LsSf https://astral.sh/uv/install.sh | sh"; exit 1; }
 	uv tool run --from semgrep==$(SEMGREP_VERSION) semgrep --version
+
+# Part of tools; CI's web job needs only buf.
+tools.buf:
+	go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
 
 # Architecture boundary and documentation-contract checks. Gates never install.
 arch:
@@ -256,6 +260,13 @@ generate.check:
 	@set -eu; out="$$(mktemp -d)"; trap 'rm -rf "$$out"' EXIT HUP INT TERM; \
 		buf generate --output "$$out"; \
 		diff -r -x '*.proto' api "$$out/api" || { echo "✋ generated code is stale; run make generate"; exit 1; }
+
+# Runs the client's own gen script; needs node, so all never runs it. Install web/ first.
+web.gen.check:
+	@test "$$(buf --version)" = "$(patsubst v%,%,$(BUF_VERSION))" || { echo "✋ buf $(BUF_VERSION) required; run make tools.buf"; exit 1; }
+	@set -eu; out="$$(mktemp -d)"; trap 'rm -rf "$$out"' EXIT HUP INT TERM; \
+		pnpm --dir web run gen --output "$$out"; \
+		diff -r web/src/gen "$$out/src/gen" || { echo "✋ web/src/gen is stale; run pnpm --dir web gen"; exit 1; }
 
 fmt:
 	golangci-lint fmt

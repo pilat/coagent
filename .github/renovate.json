@@ -17,6 +17,10 @@
     {
       "matchDatasources": ["github-runners"],
       "enabled": false
+    },
+    {
+      "matchManagers": ["npm"],
+      "minimumReleaseAge": "14 days"
     }
   ]
 }
