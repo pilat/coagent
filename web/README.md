@@ -19,7 +19,7 @@ pnpm typecheck
 pnpm test                        # unit tests (vitest)
 ```
 
-`src/gen` is committed so a build does not need `buf`; rerun `pnpm gen` after any proto change.
+`src/gen` is committed so a build does not need `buf`; rerun `pnpm gen` after any proto change. `make web.gen.check` at the repo root, also run in CI, fails when `src/gen` differs from what `pnpm gen` writes.
 
 ## Dependencies
 
