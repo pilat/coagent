@@ -19,7 +19,7 @@ import (
 )
 
 // A session can plant a clean filter, which git status runs for a changed file
-// of unchanged size; the prompt's repository probe must run it under the policy.
+// of unchanged size; the Git-state probe must run it under the policy.
 func TestSandboxedGit_RepositoryStateRunsUnderThePolicy(t *testing.T) {
 	if _, err := exec.LookPath("bwrap"); err != nil {
 		t.Skip("bwrap is not installed")
