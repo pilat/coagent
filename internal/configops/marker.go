@@ -92,7 +92,7 @@ func (s *svc) Rollback(p Pending) error {
 		return fmt.Errorf("read backup %s: %w", p.BakPath, err)
 	}
 
-	if err := writeFileAtomic(s.configPath, data); err != nil {
+	if err := writeConfigFile(s.configPath, data); err != nil {
 		return fmt.Errorf("restore backup: %w", err)
 	}
 

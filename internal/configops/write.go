@@ -1,6 +1,7 @@
 package configops
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -73,12 +74,42 @@ func pruneBackups(path string) {
 	}
 }
 
+// writeConfigFile writes through a symlinked config.yaml, so a dotfiles link
+// survives and the rename stays atomic in the target's directory.
 func writeConfigFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	target, err := configTarget(path)
+	if err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
 
-	return writeFileAtomic(path, data)
+	return writeFileAtomic(target, data)
+}
+
+// configTarget refuses a dangling link rather than replacing it with a file.
+func configTarget(path string) (string, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return path, nil
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("inspect config path: %w", err)
+	}
+
+	if info.Mode()&os.ModeSymlink == 0 {
+		return path, nil
+	}
+
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve config symlink: %w", err)
+	}
+
+	return target, nil
 }
 
 // writeFileAtomic writes via a temp file in the same directory plus a rename, so
