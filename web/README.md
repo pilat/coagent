@@ -1,6 +1,6 @@
 # coagent web
 
-Prototype web client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES). Screens: the project tree, a project view, a thread with its subagents. Open `?mock` for an in-memory daemon with demo data (no token).
+The web client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES). Screens: the project tree, a project view, a thread with its subagents. The dev server serves it and proxies the API to the daemon.
 
 ## Prerequisites
 
@@ -22,9 +22,9 @@ pnpm typecheck
 
 ## Dependencies
 
-Every version is pinned exactly (`saveExact`), the lockfile is committed, and `pnpm-workspace.yaml` sets `minimumReleaseAge: 20160` (minutes, 14 days) with `minimumReleaseAgeStrict: true`: no version younger than 14 days can be resolved or installed, and resolution fails instead of falling back. Do not add `minimumReleaseAgeExclude`. No dependency lifecycle script is allowed or needed.
+Every version is pinned exactly (`saveExact`), the lockfile is committed, and `pnpm-workspace.yaml` sets `minimumReleaseAge: 20160` (minutes, 14 days) with `minimumReleaseAgeStrict: true`: no version younger than 14 days can be resolved or installed, and resolution fails instead of falling back. Do not add `minimumReleaseAgeExclude`. No dependency lifecycle script is allowed or needed. The Geist fonts are self-hosted from `@fontsource-variable/*`; the page loads nothing from another host.
 
-## Environment variables
+## Environment variables (dev server)
 
 - `COAGENT_API`: where the dev server proxies `/coagent.v1.*`. Default `http://127.0.0.1:7878`. Use `unix:/absolute/path/api.sock` for the Unix API socket.
 - `COAGENT_WEB_ALLOWED_HOSTS`: comma-separated extra host names the dev server answers to. Default empty. `localhost` and any IP address are always allowed.
@@ -49,10 +49,10 @@ Restart the daemon after editing the config. Paste the token from `coagent token
 
 - `src/lib/token.ts`: token store (sessionStorage `coagent.token`), `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
-- `src/lib/store.ts`: tree state, per-root reads, event stream, root state words, hash routing; `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them; `src/lib/mock.ts`: the `?mock` router transport.
-- `src/Nav.tsx`, `src/ProjectView.tsx`, `src/Thread.tsx`, `src/Subagents.tsx`, `src/Md.tsx` (markdown-to-jsx, raw HTML off): the screens.
+- `src/lib/store.ts`: tree state, per-root reads, event stream, root state words, hash routing; `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them.
+- `src/Nav.tsx`, `src/ProjectView.tsx`, `src/Thread.tsx`, `src/Subagents.tsx`, `src/Md.tsx` (markdown-to-jsx, raw HTML off, images as links): the screens.
 - `src/Gate.tsx`, `src/styles/proof.css`: token gate; `src/styles/app.css`: additions to the demo stylesheet.
-- `src/styles/demo.css`: the approved design demo's stylesheet, copied verbatim; reuse its class names.
+- `src/styles/demo.css`: the approved design demo's stylesheet, copied verbatim apart from the self-hosted font names; reuse its class names.
 - `buf.gen.yaml`: generation template (protoc-gen-es, `target=ts`); the repo's root `buf.gen.yaml` is untouched.
 
 int64 fields are `bigint` in TypeScript; convert with `String()` for display.
