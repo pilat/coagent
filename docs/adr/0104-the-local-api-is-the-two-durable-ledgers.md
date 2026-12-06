@@ -9,6 +9,7 @@
 - **Amended by:** [ADR-0109](0109-status-is-a-coagent-v1-call-on-the-control-socket.md) — daemon.sock serves coagent.v1 GetStatus
 - **Amended by:** [ADR-0110](0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md) — an opt-in loopback listener serves the same API for browsers
 - **Amended by:** [ADR-0117](0117-the-local-api-serves-read-projections-of-a-root-tree.md) — read projections of a root tree, inputs in their own id space
+- **Amended by:** [ADR-0120](0120-coagent-web-provisions-the-browser-client.md) — coagent web edits the api section and keeps the web token
 
 ## Context
 

@@ -24,7 +24,8 @@ Coagent is a self-hosted, headless coding agent. One daemon coordinates durable
 state, session lifecycle and admission. It backs the private controller contract
 implemented by `managercontrol` behind the local API server. Domain packages own
 their ledgers; the daemon owns runner capacity counters and quotas. It accepts no
-network listener unless `api.listen` binds the opt-in loopback listener.
+network listener until `api.listen` binds the loopback listener; the operator sets it, or `coagent web` and
+`coagent install` set it to a loopback address.
 It listens on two same-user Unix sockets through `internal/localapi`: the control
 socket serves only tokenless `coagent.v1` `DaemonService.GetStatus` behind
 `coagent status`; when API clients are configured, the API socket serves the
@@ -73,7 +74,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including each project's process output.
 - `internal/config` — typed configuration and secrets resolution policy.
 - `internal/configapply` — activation-gated config read/edit tools, serialized commit claim and restart trigger.
-- `internal/configops` — guarded whole-document configuration staging, backups and the boot-rollback marker.
+- `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition.
 - `internal/git` — Git operations used by repository-facing features.
@@ -769,6 +770,9 @@ a pending-apply marker and publishes the new file atomically. The ordinary tool
 returns a result and receipt; the daemon requests one restart when the applying
 session's run ends, after its reply commits. A successful write holds the slot
 for the rest of the process image.
+Config operations also stage the operator CLI's line-level `api` edit, verified by re-parsing to change only
+`api.listen` and one operator client, without the models guard; the CLI commits it with an unattended marker
+and restarts the service itself ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 The marker names the session to notify on rollback, its backup and the intended
 configuration hash. Boot rolls back a failed start and posts one plain chat
@@ -844,7 +848,8 @@ invent inconsistent or test-leaking state locations.
 Every sandbox-enabled session runs one compiled **effective policy**
 (`internal/sandboxpolicy`): an ordered list of allow/deny rules, evaluated with
 the last matching rule deciding. Coagent ships no rules about the operator's
-machine — every rule names a path only the operator knows.
+machine — every operator rule names a path only the operator knows; the one
+rule coagent adds masks its own credential directory.
 
 The list carries implicit defaults at the head of two sections. The **global**
 section opens with `allow / ro` — the whole host readable, nothing writable —
@@ -866,6 +871,10 @@ sessions can read and execute them but cannot write them. The exception opens no
 other coagent state or project output; the daemon remains the writer. Shell
 snapshots instead use inherited descriptors,
 and subagent results and context summaries remain database-backed.
+A mandatory `deny` of `~/.coagent/web/`, which holds the web client's operator token, follows as the last entry, so no
+rule reopens it. Stack construction creates that directory and moves an earlier build's `~/.coagent/web.token` into
+it; the tmpfs over it also hides tokens written after a process started. The browser profile's copy of the token is
+outside it ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 Operator rules are `config.yaml` data validated before a candidate replaces the
 live file; repository content, MCP registration, model output and shell
@@ -992,10 +1001,10 @@ an `app` sends plain-text sent messages with host-stamped program provenance.
 The composition root binds the appropriate controller capability; the API server reads no role and interprets
 no session commands.
 A configuration or MCP registry change therefore still runs only through a
-session's `/config` flow; no RPC mutates configuration, carries secrets or
+session's `/config` flow, except the operator's own `coagent web`; no RPC mutates configuration, carries secrets or
 streams model tokens. With the sandbox off a session already has the user's
-authority. An operator client's plaintext token file is as readable from the sandbox as
-any operator credential, and with it a session can reach `/config` and every
+authority. An operator client's plaintext token file outside the masked `~/.coagent/web/` is as readable from the
+sandbox as any operator credential, and with it a session can reach `/config` and every
 other `coagent.v1` call as that client, `SetOrchestratorMode` and `CreateProject` included
 ([ADR-0104](docs/adr/0104-the-local-api-is-the-two-durable-ledgers.md),
 [ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
@@ -1003,8 +1012,8 @@ Built-in managers use the same services over an in-process connection with no
 socket or token; configuration binds the author, never request fields
 ([ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
 
-The opt-in loopback listener (`api.listen`) carries the API socket's same handler
-and token check. Configuration requires a canonical loopback IP literal and port;
+The loopback listener (`api.listen`, off until the operator, `coagent web` or `coagent install` sets it) carries the
+API socket's same handler and token check. Configuration requires a canonical loopback IP literal and port;
 binding independently refuses non-loopback addresses. The browser guard first
 limits the request host (`r.Host`) to the bound address or `localhost:<port>`, then requires an absent,
 own (`http://<bound address>`, `http://localhost:<port>`) or explicitly listed `Origin`. For an absolute-form
@@ -1017,6 +1026,12 @@ Every local OS user and host-network container can connect: on TCP the token is
 the only boundary. `GetStatus` is not served there. A failed bind is logged and
 leaves the daemon and API socket running
 ([ADR-0110](docs/adr/0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md)).
+`coagent web`, also run by `coagent install` as the login user before its privileged re-exec, adds `api.listen` and
+the operator client `web` through config operations, keeps the plaintext token in `~/.coagent/web/token` (0600),
+restarts the service through the escalation gate and prints `http://<listen>/#token=…` once the listener accepts; it
+opens no browser. The client stores the fragment's token and removes it from the URL; the browser profile keeps that
+copy on disk, readable from a sandbox on the same host unless the operator denies the profile directory
+([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
 a root by its project's work directory or an attested coagent worktree's listed `repo_root`; an out-of-project-scope root reads as missing.
@@ -1375,7 +1390,7 @@ while later opening turns read the updated store.
 
 Config owns parsing and secret-sink resolution; config operations own
 whole-document staging that accepts literal credential values and `${VAR}`
-references alike, backup retention and pending-apply recovery. Config apply owns
+references alike, the operator CLI's verified api-client line edit, backup retention and pending-apply recovery. Config apply owns
 the agent-facing schema and strict argument parsing; the `/config`
 read/edit tools register on every root; an edit commits only
 under the running session's one-turn `/config` grant. Config apply owns the

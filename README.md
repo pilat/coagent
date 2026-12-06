@@ -13,7 +13,8 @@ Accepted input, conversations, schedules, and subagent links are persisted in
 SQLite and recovered from durable boundaries after a restart. Telegram uses
 outbound polling; local control and the `coagent.v1` local API use same-user
 Unix sockets by default. There is no IDE extension, and no TCP listener
-unless you set `api.listen` (loopback only), which also serves the embedded web client.
+until `api.listen` is set (loopback only; it also serves the embedded web client). You set it, or
+`coagent web` and `coagent install` set it to `127.0.0.1:7878`.
 
 > Interactive agents are built for steering. coagent is built for handoff.
 
@@ -44,6 +45,11 @@ start the daemon as a system service:
 ./coagent install   # sets up and starts the service; auto-escalates via sudo
 ./coagent status    # exit code 0 means running
 ```
+
+`coagent install` ends by printing a link like `http://127.0.0.1:7878/#token=…`. Opening it signs the browser
+into the web client; new tabs and bookmarks stay signed in. `coagent web` prints the link again, adding
+`api.listen` and the `web` API client to `config.yaml` if they are missing; `coagent web --new-token` replaces
+the token.
 
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
 your login user with no added capabilities. Beyond Git and a model provider, the
@@ -153,7 +159,8 @@ deliberately narrow and explicit.
 
 What is enforced:
 
-- **No TCP listener unless you set `api.listen`.** Telegram is outbound-only. Local operations use same-user
+- **No TCP listener until `api.listen` is set.** You set it, or `coagent web` and `coagent install` set it to a
+  loopback address. Telegram is outbound-only. Local operations use same-user
   Unix sockets created with mode `0600`: `~/.coagent/daemon.sock` for the tokenless `coagent status` read and,
   when API clients are configured, `~/.coagent/api.sock` for the local API, where
   every call carries a bearer token whose SHA-256 is in `config.yaml`.
@@ -173,6 +180,11 @@ What is enforced:
 - **Process output stays readable.** The project section ends with mandatory
   read-only access to its captured output, including for subagents. Denying `~/.coagent`
   still hides other daemon state and does not block inspection of that output.
+- **The web token file stays hidden; the browser's copy does not.** Every sandboxed session's policy ends by masking
+  `~/.coagent/web/`, where `coagent web` keeps the web client's operator token, so no `allow` reopens it. The browser
+  also keeps that token in its profile (`localStorage` and the history entry of the `#token=` link), and a sandboxed
+  session on the same host can find it there: tokens start with `coagent_`. On the daemon's own host, deny your
+  browser profile directory in the sandbox rules, or open the web client from another device.
 - **The host is readable, the project is writable, by implicit default.**
   With no configuration at all, the whole host is readable and nothing is
   writable except the session's project — the `projects:` map attaches rules to
@@ -411,6 +423,7 @@ browser:
 ```text
 coagent                 print command usage
 coagent status          report daemon state
+coagent web [--new-token]   print a signed-in link to the web client
 coagent version         print the binary version
 coagent install         install and start the service
 coagent uninstall|start|stop|restart   manage the service

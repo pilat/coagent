@@ -1,6 +1,7 @@
 package configops
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -79,6 +80,30 @@ func writeConfigFile(path string, data []byte) error {
 	}
 
 	return writeFileAtomic(path, data)
+}
+
+// configTarget is where config.yaml's bytes are written: a symlink's target, so a
+// dotfiles link survives. A dangling link is refused rather than replaced.
+func configTarget(path string) (string, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return path, nil
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("inspect config path: %w", err)
+	}
+
+	if info.Mode()&os.ModeSymlink == 0 {
+		return path, nil
+	}
+
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve config symlink: %w", err)
+	}
+
+	return target, nil
 }
 
 // writeFileAtomic writes via a temp file in the same directory plus a rename, so

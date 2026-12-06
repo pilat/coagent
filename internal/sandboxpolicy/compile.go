@@ -19,6 +19,9 @@ type Request struct {
 	// ProcessOutputRoot is daemon-owned and remains readable after operator rules.
 	ProcessOutputRoot string
 
+	// Masked are existing daemon-owned paths denied after every other entry.
+	Masked []string
+
 	// WorktreeGitDir is the main repository's .git directory when this session
 	// runs in a worktree coagent created. Empty otherwise.
 	WorktreeGitDir string
@@ -58,7 +61,8 @@ func (e Entry) Refresh() (Entry, error) {
 }
 
 // Compile orders global defaults and rules before project defaults and rules.
-// Daemon-owned process output remains read-only after all operator rules.
+// Daemon-owned process output remains read-only after all operator rules, and
+// masked paths stay unreadable after everything.
 func Compile(req Request) (Policy, error) {
 	projectRoot, err := resolveExistingDir(req.ProjectRoot, "project root")
 	if err != nil {
@@ -106,6 +110,15 @@ func Compile(req Request) (Policy, error) {
 		}
 
 		entries = append(entries, output)
+	}
+
+	for _, path := range req.Masked {
+		mask, err := resolveRule(Rule{Deny: path})
+		if err != nil {
+			return Policy{}, fmt.Errorf("masked path: %w", err)
+		}
+
+		entries = append(entries, mask)
 	}
 
 	policy := Policy{

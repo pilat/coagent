@@ -14,14 +14,17 @@ import (
 // semantics so a model cannot read an applied fragment as a merge.
 const ReplaceSummary = "replaced the ENTIRE configuration document — every section or entry absent from it was deleted"
 
-// Service is the whole-document mutation layer: config_edit stages a complete
-// candidate, commits it, and leaves a marker for boot rollback.
+// Service is the whole-document mutation layer: config_edit or the operator CLI
+// stages a candidate, commits it, and leaves a marker for boot rollback.
 type Service interface {
 	// StageDocument validates a caller-supplied complete candidate document —
 	// strict parse, secrets resolved, defaults and semantic checks applied —
 	// and returns the staged candidate without writing. It is the raw-document
 	// editing path for config_edit.
 	StageDocument(candidate []byte) (*Staged, Verdict)
+	// StageEdit validates a host-authored edit of the live document like
+	// StageDocument, without the models guard: the edit keeps whatever models it has.
+	StageEdit(candidate []byte) (*Staged, Verdict)
 	// Commit replaces config.yaml with a staged candidate, leaving behind the
 	// pending-apply marker that lets the daemon roll back a failed boot.
 	Commit(staged *Staged, p Pending) Verdict
@@ -89,6 +92,22 @@ func (s *svc) StageDocument(candidate []byte) (*Staged, Verdict) {
 		)
 	}
 
+	staged, v := s.StageEdit(candidate)
+	if v.Failed() {
+		return nil, v
+	}
+
+	staged.Summary = ReplaceSummary
+
+	return staged, v
+}
+
+func (s *svc) StageEdit(candidate []byte) (*Staged, Verdict) {
+	// A candidate that cannot be committed is refused before the caller acts on it.
+	if _, err := configTarget(s.configPath); err != nil {
+		return nil, Reject("", err)
+	}
+
 	secrets, err := config.LoadSecretsFrom(s.secretsPath)
 	if err != nil {
 		return nil, Reject("", err)
@@ -100,11 +119,7 @@ func (s *svc) StageDocument(candidate []byte) (*Staged, Verdict) {
 
 	sum := sha256.Sum256(candidate)
 
-	return &Staged{
-		Data:    candidate,
-		Hash:    hex.EncodeToString(sum[:]),
-		Summary: ReplaceSummary,
-	}, OK()
+	return &Staged{Data: candidate, Hash: hex.EncodeToString(sum[:])}, OK()
 }
 
 // Commit's write order is the contract — backup, marker, config. The marker's
@@ -112,6 +127,11 @@ func (s *svc) StageDocument(candidate []byte) (*Staged, Verdict) {
 func (s *svc) Commit(staged *Staged, p Pending) Verdict {
 	if staged == nil {
 		return Reject("", errors.New("nothing staged"))
+	}
+
+	target, err := configTarget(s.configPath)
+	if err != nil {
+		return Reject("", err)
 	}
 
 	bak, err := backupConfig(s.configPath, s.now().Format(backupStamp))
@@ -126,7 +146,7 @@ func (s *svc) Commit(staged *Staged, p Pending) Verdict {
 		return Reject("", err)
 	}
 
-	if err := writeConfigFile(s.configPath, staged.Data); err != nil {
+	if err := writeConfigFile(target, staged.Data); err != nil {
 		return Reject("", err)
 	}
 

@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/coagenthome"
 )
 
 // baseConfig is a valid two-provider, two-model, one-manager config in raw form
@@ -211,6 +213,65 @@ models:
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(f.configPath), baks[0]))
 	require.NoError(t, err)
 	assert.Equal(t, baseConfig, string(data), "the backup is the file that was live")
+}
+
+// A dotfiles-managed config.yaml stays a link: commit and rollback write its target.
+func TestCommit_WritesThroughASymlinkedConfig(t *testing.T) {
+	f := newFixture(t, "", baseSecrets)
+	target := filepath.Join(t.TempDir(), "dotfiles", "coagent.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(target), 0o700))
+	require.NoError(t, os.WriteFile(target, []byte(baseConfig), 0o600))
+	require.NoError(t, os.Symlink(target, f.configPath))
+
+	candidate := "providers:\n    work:\n        driver: anthropic\n        api_key: ${WORK_API_KEY}\n" +
+		"models:\n    - id: claude-sonnet-5\n      provider: work\n"
+	f.applied(t, candidate)
+
+	info, err := os.Lstat(f.configPath)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink, "config.yaml is still a link")
+	assertFileContent(t, target, candidate)
+
+	pending, err := f.svc.LoadPending()
+	require.NoError(t, err)
+	require.NotNil(t, pending)
+	assert.Equal(t, filepath.Dir(f.configPath), filepath.Dir(pending.BakPath), "backups stay beside the link")
+	assertFileContent(t, pending.BakPath, baseConfig)
+
+	s, ok := f.svc.(*svc)
+	require.True(t, ok)
+	require.NoError(t, s.Rollback(*pending))
+	info, err = os.Lstat(f.configPath)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink)
+	assertFileContent(t, target, baseConfig)
+}
+
+func TestCommit_RefusesADanglingConfigLink(t *testing.T) {
+	f := newFixture(t, "", baseSecrets)
+	require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "gone.yaml"), f.configPath))
+
+	staged, v := f.svc.StageDocument([]byte(baseConfig))
+	assert.Nil(t, staged)
+	assert.Contains(t, v.Reason(), "resolve config symlink", "staging refuses before a caller acts on it")
+
+	v = f.svc.Commit(&Staged{Data: []byte(baseConfig)}, Pending{})
+	assert.False(t, v.Applied)
+	assert.Contains(t, v.Reason(), "resolve config symlink")
+
+	info, err := os.Lstat(f.configPath)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink, "the link is not replaced by a file")
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(f.configPath), coagenthome.PendingApplyFileName))
+	assert.Empty(t, backupNames(t, f.configPath))
+}
+
+func assertFileContent(t *testing.T, path, want string) {
+	t.Helper()
+
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, want, string(data))
 }
 
 func TestPruneBackups_KeepsTheNewestTwenty(t *testing.T) {

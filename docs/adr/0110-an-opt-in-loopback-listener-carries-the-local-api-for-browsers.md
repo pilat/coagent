@@ -4,6 +4,7 @@
 - **Date:** 2026-11-24
 - **Amends:** [ADR-0104](0104-the-local-api-is-the-two-durable-ledgers.md)
 - **Amended by:** [ADR-0119](0119-the-loopback-listener-serves-the-embedded-web-client.md) — serves the embedded web client; its own origin is implicit
+- **Amended by:** [ADR-0120](0120-coagent-web-provisions-the-browser-client.md) — `coagent web` and `coagent install` set `api.listen`
 
 ## Context
 

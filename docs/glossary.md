@@ -36,8 +36,8 @@ producer ledgers and admission. `managercontrol`
 implements the in-process `controllerapi.Controller` over the daemon's command
 backend and reads persistence and subscriptions from their owners.
 Domain packages own durable ledgers; the daemon owns runner lifecycle and
-capacity counters. It binds no *network* socket unless the operator sets
-`api.listen`, which binds the **loopback listener**. Its same-user Unix sockets
+capacity counters. It binds no *network* socket until `api.listen` is set, by the
+operator or by `coagent web` and `coagent install`; it binds the **loopback listener**. Its same-user Unix sockets
 are the **control socket** and, when API clients are configured, the **API socket**.
 _Avoid_: server, gateway.
 
@@ -50,7 +50,8 @@ The default, sandbox-enabled authority every session's processes and file tools
 share, built from the **effective policy**: one ordered list of **sandbox
 rule**s, evaluated last-match-wins, with **implicit default**s heading its
 global and project sections. The project section ends with mandatory read-only
-access to that project's process output, after its configured rules.
+access to that project's process output, after its configured rules; a mandatory
+mask of `~/.coagent/web/`, coagent's own web-token directory, comes last.
 Applies to shell preparation, Bash, LSP, stdio MCP
 processes and the `read`/`glob`/`grep`/`write`/`edit`/`apply_patch` tools alike;
 `sandbox.enabled: false` is the explicit operator opt-out. It is an *integrity*
@@ -86,8 +87,8 @@ rather than an unwritten rule position).
 
 **effective policy**:
 The compiled authority for one project: the ordered rule list with its
-**implicit default**s resolved and mandatory read-only process output as the
-last entry of the project section. Its **digest** identifies one policy
+**implicit default**s resolved, mandatory read-only process output as the
+last entry of the project section and the web-token mask after it. Its **digest** identifies one policy
 generation — authorized anchors (including declarations whose object is
 absent), permissions and project identity — and never object presence or
 inode. Compiled by `internal/sandboxpolicy`, which owns no process lifetime.
@@ -157,7 +158,7 @@ _Avoid_: role, persona, mode (mode is a separate axis on the same config).
 `~/.coagent/daemon.sock`, mode 0600, served by `internal/localapi` with only
 `coagent.v1.DaemonService.GetStatus` and no token. It answers from the bind and
 reports starting (`Unavailable`) until the daemon is ready. A Unix socket is
-not a network listener; `api.listen` is the opt-in exception to the network listener rule.
+not a network listener; `api.listen` is the one exception to the network listener rule.
 _Avoid_: RPC server, API server, IPC channel; local API (that is `coagent.v1` on the **API socket**).
 
 **local API**:
@@ -190,21 +191,24 @@ every call carries a bearer token (for browsers, the **loopback listener** serve
 _Avoid_: control socket (the other, anonymous status listener).
 
 **loopback listener**:
-The opt-in loopback TCP address `api.listen` binds, serving the API socket's
+The loopback TCP address `api.listen` binds once set, serving the API socket's
 handler behind the browser guard (`Host`, `Origin`, preflight), with a token on
 every call, and the embedded **web client**'s static files, which need no token.
 _Avoid_: TCP port, HTTP server, web server.
 
 **web client**:
 The browser client in `web/`, embedded in the binary by `internal/webui` and served by the **loopback listener**
-as a same-origin page. It holds an operator **API client** token in browser storage
-([ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)).
+as a same-origin page. It holds an operator **API client** token in `localStorage`
+([ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)). `coagent web` prints a link that
+signs it in through a `#token=` fragment, which the client stores and removes from the URL
+([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
 _Avoid_: Web UI as a component name, frontend, dashboard, SPA.
 
 **API client**:
 One `api.clients` entry (`id`, `role`, `token_sha256`, optional `projects`) and the program holding its
-token, which `coagent token <id>` prints once. An operator client's id keys its chat rows; an app keeps no chat.
-The token authenticates
+token, which `coagent token <id>` prints once. `coagent web` provisions the operator client `web` and keeps its
+token in `~/.coagent/web/token`, inside the directory every sandboxed session's policy masks; the browser's own copy
+is not masked. An operator client's id keys its chat rows; an app keeps no chat. The token authenticates
 an author and grants nothing itself: authority follows the source the host
 stamps on its input. The role `operator` names who holds the token: the person
 who owns the machine, `config.yaml` and the sandbox rules. Its input is
@@ -743,7 +747,7 @@ _Avoid_: "image message", inline base64, upload-attached media.
 ## Configuration & isolation
 
 **coagent home**:
-`~/.coagent` — the daemon's own state directory: config, secrets, control socket, DB, caches and `projects/`. Resolved exclusively by `internal/coagenthome`, which also names everything inside it. Tests isolate resolution under `t.TempDir()` through `HOME`; test binaries reject the inherited user home and its descendants. Distinct from a task repo's project-level `.coagent/` context dir (`config.ProjectCoagentDir`) — same directory name, different scope.
+`~/.coagent` — the daemon's own state directory: config, secrets, the web token, control socket, DB, caches and `projects/`. Resolved exclusively by `internal/coagenthome`, which also names everything inside it. Tests isolate resolution under `t.TempDir()` through `HOME`; test binaries reject the inherited user home and its descendants. Distinct from a task repo's project-level `.coagent/` context dir (`config.ProjectCoagentDir`) — same directory name, different scope.
 _Avoid_: "config dir" for the whole directory; conflating it with the project-level `.coagent/`.
 
 **LSP server**:
@@ -798,7 +802,7 @@ unit once; the binary stays user-owned so updates need none.
 _Avoid_: install scope, user install, `--user` (there is no second mode — "scope" belongs to the MCP registry).
 
 **escalation gate**:
-`runDaemonVerb` — the single place that decides a `coagent <verb>` (install/uninstall/start/stop/restart) needs root and re-execs itself under `sudo`. Everything below it is privilege-blind.
+`runDaemonVerb` — the single place that decides a `coagent <verb>` (install/uninstall/start/stop/restart) needs root and re-execs itself under `sudo`. Everything below it is privilege-blind. Before re-executing `install` it runs the `coagent web` step as the login user.
 _Avoid_: sudo wrapper, privilege helper (nothing here is a persistent helper process).
 
 ---

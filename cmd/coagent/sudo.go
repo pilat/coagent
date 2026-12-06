@@ -15,13 +15,17 @@ var geteuid = os.Geteuid
 
 // runDaemonVerb is the single escalation gate: every lifecycle verb writes to
 // /etc/systemd or the user's binary path, so runServiceAction stays
-// privilege-blind.
+// privilege-blind. The web step of install runs only here, as the login user.
 func runDaemonVerb(ctx context.Context, action string) int {
-	if shouldEscalate(action) {
-		return escalate(ctx, action)
+	if !shouldEscalate(action) {
+		return runServiceAction(ctx, action)
 	}
 
-	return runServiceAction(ctx, action)
+	if action == install.ActionInstall {
+		return installAndOpenWeb(ctx)
+	}
+
+	return escalate(ctx, action)
 }
 
 // escalate re-invokes this binary under sudo for one verb. There is no fallback:
