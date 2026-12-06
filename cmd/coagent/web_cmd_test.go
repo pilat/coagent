@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -126,6 +127,7 @@ func TestPrepareWeb_NewTokenRotatesAndBacksUp(t *testing.T) {
 	rotated, apply, err := prepareWeb(context.Background(), freeLoopback(t), true)
 	require.NoError(t, err)
 	assert.True(t, apply)
+	assert.False(t, rotated.replaced, "the operator asked for it")
 	assert.NotEqual(t, first.token, rotated.token)
 	assert.Equal(t, first.listen, rotated.listen, "an existing listen is kept")
 
@@ -137,10 +139,11 @@ func TestPrepareWeb_NewTokenRotatesAndBacksUp(t *testing.T) {
 	assert.NotEmpty(t, backups)
 }
 
-func TestPrepareWeb_LostOrLooseTokenFileRotates(t *testing.T) {
+func TestPrepareWeb_MissingOrMismatchedTokenFileRotates(t *testing.T) {
 	dir := webHome(t)
 	first, _, err := prepareWeb(context.Background(), freeLoopback(t), false)
 	require.NoError(t, err)
+	assert.False(t, first.replaced)
 
 	tokenFile := filepath.Join(dir, coagenthome.WebTokenFileName)
 	require.NoError(t, os.Remove(tokenFile))
@@ -148,6 +151,7 @@ func TestPrepareWeb_LostOrLooseTokenFileRotates(t *testing.T) {
 	second, apply, err := prepareWeb(context.Background(), freeLoopback(t), false)
 	require.NoError(t, err)
 	assert.True(t, apply)
+	assert.True(t, second.replaced, "the output says the existing client's token changed")
 	assert.NotEqual(t, first.token, second.token)
 
 	require.NoError(t, os.WriteFile(tokenFile, []byte("coagent_stale\n"), 0o644))
@@ -155,8 +159,40 @@ func TestPrepareWeb_LostOrLooseTokenFileRotates(t *testing.T) {
 	third, apply, err := prepareWeb(context.Background(), freeLoopback(t), false)
 	require.NoError(t, err)
 	assert.True(t, apply)
+	assert.True(t, third.replaced)
 	assert.NotEqual(t, second.token, third.token)
 	assertMode(t, tokenFile, 0o600)
+}
+
+// Re-adding a removed api.listen keeps the token file's inode, so a sandbox mask over it holds.
+func TestPrepareWeb_ReusedTokenFileIsNotRewritten(t *testing.T) {
+	dir := webHome(t)
+	first, _, err := prepareWeb(context.Background(), freeLoopback(t), false)
+	require.NoError(t, err)
+
+	configPath := filepath.Join(dir, coagenthome.ConfigFileName)
+	doc, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	listenLine := "  listen: \"" + first.listen + "\"\n"
+	require.Contains(t, string(doc), listenLine)
+	require.NoError(t, os.WriteFile(configPath, []byte(strings.Replace(string(doc), listenLine, "", 1)), 0o600))
+
+	tokenFile := filepath.Join(dir, coagenthome.WebTokenFileName)
+	before, err := os.Stat(tokenFile)
+	require.NoError(t, err)
+
+	again, apply, err := prepareWeb(context.Background(), freeLoopback(t), false)
+	require.NoError(t, err)
+	assert.True(t, apply)
+	assert.Equal(t, first.token, again.token)
+	assert.False(t, again.replaced)
+
+	after, err := os.Stat(tokenFile)
+	require.NoError(t, err)
+	assert.True(t, os.SameFile(before, after))
+
+	listen, _ := readWebClient(t, dir)
+	assert.Equal(t, again.listen, listen)
 }
 
 func TestPrepareWeb_KeepsAnotherLoopbackListenWithoutProbing(t *testing.T) {

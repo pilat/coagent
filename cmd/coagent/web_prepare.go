@@ -49,6 +49,7 @@ func prepareWeb(ctx context.Context, defaultListen string, newToken bool) (webLi
 	}
 
 	link.token = token
+	link.replaced = !reused && !newToken && slices.ContainsFunc(cfg.API.Clients, isWebClient)
 
 	if reused && cfg.API.Listen != "" {
 		// A marker left by a declined restart still needs one.
@@ -57,7 +58,7 @@ func prepareWeb(ctx context.Context, defaultListen string, newToken bool) (webLi
 		return link, pending != nil, err
 	}
 
-	if err := commitWeb(ops, doc, link); err != nil {
+	if err := commitWeb(ops, doc, link, !reused); err != nil {
 		return webLink{}, false, err
 	}
 
@@ -67,7 +68,7 @@ func prepareWeb(ctx context.Context, defaultListen string, newToken bool) (webLi
 // webToken returns web.token's token while the operator client web holds its hash,
 // else a new one. A web client with another role is the operator's choice.
 func webToken(clients []config.APIClientEntry, newToken bool) (string, bool, error) {
-	i := slices.IndexFunc(clients, func(c config.APIClientEntry) bool { return c.ID == webClientID })
+	i := slices.IndexFunc(clients, isWebClient)
 	if i >= 0 && clients[i].Role != config.APIRoleOperator {
 		return "", false, fmt.Errorf("api client %q has role %q; coagent web provisions only an operator client "+
 			"— rename or remove it and rerun", webClientID, clients[i].Role)
@@ -87,9 +88,9 @@ func webToken(clients []config.APIClientEntry, newToken bool) (string, bool, err
 	return token, false, err
 }
 
-// commitWeb writes the token before the config, so a crash between them leaves a
-// mismatch the next run detects and rotates.
-func commitWeb(ops configops.Service, doc []byte, link webLink) error {
+// commitWeb writes a new token before the config, so a crash between them leaves a
+// mismatch the next run rotates. A reused token stays put: a rename lifts running sandboxes' mask.
+func commitWeb(ops configops.Service, doc []byte, link webLink, writeToken bool) error {
 	out, err := configops.EnsureAPIClient(doc, configops.APIClientEdit{
 		Listen:      link.listen,
 		ID:          webClientID,
@@ -104,8 +105,10 @@ func commitWeb(ops configops.Service, doc []byte, link webLink) error {
 		return errors.New(v.Reason())
 	}
 
-	if err := writeWebToken(link.token); err != nil {
-		return err
+	if writeToken {
+		if err := writeWebToken(link.token); err != nil {
+			return err
+		}
 	}
 
 	if v := ops.Commit(staged, configops.Pending{}); v.Failed() {
@@ -114,6 +117,8 @@ func commitWeb(ops configops.Service, doc []byte, link webLink) error {
 
 	return nil
 }
+
+func isWebClient(c config.APIClientEntry) bool { return c.ID == webClientID }
 
 func probeListen(ctx context.Context, address string) error {
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)

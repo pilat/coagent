@@ -29,6 +29,8 @@ const (
 type webLink struct {
 	listen string
 	token  string
+	// replaced: an existing web client's token was replaced without --new-token.
+	replaced bool
 }
 
 type webStep int
@@ -168,5 +170,9 @@ func (l webLink) url() string {
 }
 
 func (l webLink) print() {
+	if l.replaced {
+		fmt.Println("replaced the existing web client's token; the old one stops working in every browser")
+	}
+
 	fmt.Printf("web client  %s\n", l.url())
 }
