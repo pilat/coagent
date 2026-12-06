@@ -18,6 +18,8 @@ var (
 		"rewrite api in block style and rerun")
 	errAPIDrift = errors.New("the edit would change more than the api client; " +
 		"rewrite api in block style and rerun")
+	errAPIEmptyListen = errors.New("api.listen is present but empty; " +
+		"set it to a loopback address such as 127.0.0.1:7878 or delete the line, then rerun")
 )
 
 // APIClientEdit is what an operator-run command ensures in config.yaml's api section.
@@ -88,6 +90,10 @@ func editAPI(doc []byte, root *yaml.Node, addListen bool, edit APIClientEdit) ([
 
 	if api.Kind != yaml.MappingNode || api.Style&yaml.FlowStyle != 0 || len(api.Content) == 0 {
 		return nil, errAPIShape
+	}
+
+	if listen, _ := mappingEntry(api, "listen"); addListen && listen != nil {
+		return nil, errAPIEmptyListen
 	}
 
 	indent := api.Content[0].Column - 1

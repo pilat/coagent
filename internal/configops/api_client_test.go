@@ -144,6 +144,8 @@ func TestEnsureAPIClient_RefusesShapesItCannotEditInPlace(t *testing.T) {
 		{name: "flow clients", doc: "api:\n  clients: []\n", want: errAPIShape},
 		{name: "null api", doc: "api:\nsandbox:\n  enabled: false\n", want: errAPIShape},
 		{name: "flow root", doc: "{sandbox: {enabled: false}}\n", want: errAPIShape},
+		{name: "empty listen", doc: "api:\n  listen: \"\"\n  clients:\n" + client, want: errAPIEmptyListen},
+		{name: "null listen", doc: "api:\n  listen: ~\n", want: errAPIEmptyListen},
 		{name: "aliased clients", doc: "api:\n  clients: *missing\n"},
 		{name: "clients merged into api", doc: "api:\n  <<:\n    clients:\n" + client, want: errAPIDrift},
 		{
