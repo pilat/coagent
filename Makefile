@@ -64,7 +64,7 @@ help:
 	@echo "  web.gen.check    check the web client's generated code (node, pnpm, buf; not in all)"
 	@echo "  build            compile the binary"
 	@echo "  web              build the embedded web client (node and pnpm from mise)"
-	@echo "  test / tests    fast package suites; CI-owned packages excluded"
+	@echo "  test / tests     fast package suites; CI-owned packages excluded"
 	@echo "  lint             golangci-lint over the whole module"
 	@echo "  lint.paths       scoped lint (LINT_PATHS=./internal/session/...)"
 	@echo "  lint.fix         apply every golangci-lint autofix"
@@ -113,7 +113,7 @@ build:
 
 # The embedded web client; build stays Go-only so every gate runs without node.
 web:
-	pnpm --dir web install --frozen-lockfile
+	pnpm --dir web install --frozen-lockfile --ignore-scripts
 	pnpm --dir web run build
 
 test tests:

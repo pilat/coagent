@@ -59,10 +59,11 @@ The binary embeds the client's production build and the loopback listener serves
   The policy, raw HTML off and images as links are the defences; a new client feature must keep all three.
 - The dev server keeps working unchanged and is still how the client is developed; it strips `Origin` because its
   origin is not the listener's own.
-- There are no frontend tests. The client is checked by typecheck, build and a manual browser pass. A real
+- The client's unit tests, typecheck, build and generated-code check run in the `Web client` CI job. A real
   browser's CSP and CORS enforcement is not exercised in CI.
+- Another local user or process can bind `[::1]` on the listener's port when the daemon bound `127.0.0.1`; a browser
+  opening `http://localhost:<port>` may reach that server instead. Links and docs use the bound address.
 - Reproducing a release's embedded client relies on Vite and rolldown producing the same files from the same lockfile.
-- `web/src/gen` can drift from `coagent.proto`; nothing in CI compares them.
 - The `Web client` job is not a required check until the owner adds it to branch protection.
 
 ## Alternatives Considered
