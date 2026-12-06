@@ -4,8 +4,8 @@ import { defineConfig, type ProxyOptions } from "vite";
 
 // COAGENT_API: "http://127.0.0.1:7878" (the daemon's api.listen) or "unix:/abs/path/api.sock".
 const api = process.env.COAGENT_API ?? "http://127.0.0.1:7878";
-// HOST=0.0.0.0 opens the page and the proxy to the LAN, where the token is the only boundary.
-const host = process.env.HOST || "127.0.0.1";
+// COAGENT_WEB_HOST=0.0.0.0 opens the page and the proxy to the LAN over plain HTTP, token included.
+const host = process.env.COAGENT_WEB_HOST || "127.0.0.1";
 const extraHosts = (process.env.COAGENT_WEB_ALLOWED_HOSTS ?? "")
   .split(",")
   .map((h) => h.trim())

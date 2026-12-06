@@ -13,7 +13,7 @@ The web client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-
 cd web
 pnpm install --frozen-lockfile   # exact versions from pnpm-lock.yaml
 pnpm gen                         # regenerate src/gen from ../api/coagent/v1/coagent.proto
-pnpm dev                         # http://127.0.0.1:8888 (strict port); HOST=0.0.0.0 pnpm dev for the LAN
+pnpm dev                         # http://127.0.0.1:8888 (strict port); COAGENT_WEB_HOST=0.0.0.0 for the LAN
 pnpm build                       # typecheck, then the production bundle in ../internal/webui/dist/client
 pnpm typecheck
 pnpm test                        # unit tests (vitest)
@@ -27,7 +27,7 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 
 ## Environment variables (dev server)
 
-- `HOST`: the address the dev server binds. Default `127.0.0.1`. `HOST=0.0.0.0` serves the page and the proxy on every interface.
+- `COAGENT_WEB_HOST`: the address the dev server binds. Default `127.0.0.1`. `COAGENT_WEB_HOST=0.0.0.0` serves the page and the proxy on every interface.
 - `COAGENT_API`: where the dev server proxies `/coagent.v1.*`. Default `http://127.0.0.1:7878`. Use `unix:/absolute/path/api.sock` for the Unix API socket.
 - `COAGENT_WEB_ALLOWED_HOSTS`: comma-separated extra host names the dev server answers to. Default empty. `localhost` and any IP address are always allowed.
 
@@ -35,7 +35,7 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 
 The browser talks only to the dev server. Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
-By default the dev server listens on `127.0.0.1` only. With `HOST=0.0.0.0` anyone on the LAN can reach the page and the proxy, and the token is the only boundary.
+By default the dev server listens on `127.0.0.1` only. With `COAGENT_WEB_HOST=0.0.0.0` anyone on the LAN can reach the page and the proxy, and the token is the only boundary. That mode is plain HTTP: the operator token crosses the network in clear text on every call, readable by anyone who can observe that traffic.
 
 ## Daemon configuration
 
