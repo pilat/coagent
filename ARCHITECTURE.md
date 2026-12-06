@@ -24,7 +24,8 @@ Coagent is a self-hosted, headless coding agent. One daemon coordinates durable
 state, session lifecycle and admission. It backs the private controller contract
 implemented by `managercontrol` behind the local API server. Domain packages own
 their ledgers; the daemon owns runner capacity counters and quotas. It accepts no
-network listener unless `api.listen` binds the opt-in loopback listener.
+network listener until `api.listen` binds the loopback listener; the operator sets it, or `coagent web` and
+`coagent install` set it to a loopback address.
 It listens on two same-user Unix sockets through `internal/localapi`: the control
 socket serves only tokenless `coagent.v1` `DaemonService.GetStatus` behind
 `coagent status`; when API clients are configured, the API socket serves the
@@ -869,6 +870,9 @@ sessions can read and execute them but cannot write them. The exception opens no
 other coagent state or project output; the daemon remains the writer. Shell
 snapshots instead use inherited descriptors,
 and subagent results and context summaries remain database-backed.
+A mandatory `deny` of `~/.coagent/web.token` follows as the last entry, so no rule reopens the operator token; each
+launch masks it only if it exists, and a token written after a process started stays readable to that process
+([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 Operator rules are `config.yaml` data validated before a candidate replaces the
 live file; repository content, MCP registration, model output and shell
@@ -885,7 +889,7 @@ duplicate canonical project keys and traversal
 components, and folds project identity and the ordered rule list into one policy
 digest that identifies a policy generation. Object presence and inode are
 deliberately excluded from that identity; individual mount and open operations
-validate and pin the object at its anchor instead. An absent effective deny or
+validate and pin the object at its anchor instead. An absent effective operator deny or
 read-only exception beneath a writable grant fails compilation or process preparation.
 
 `internal/bashsandbox` turns that policy into one ordered mount-operation list —
@@ -997,8 +1001,8 @@ no session commands.
 A configuration or MCP registry change therefore still runs only through a
 session's `/config` flow, except the operator's own `coagent web`; no RPC mutates configuration, carries secrets or
 streams model tokens. With the sandbox off a session already has the user's
-authority. An operator client's plaintext token file is as readable from the sandbox as
-any operator credential, and with it a session can reach `/config` and every
+authority. An operator client's plaintext token file other than the masked `web.token` is as readable from the
+sandbox as any operator credential, and with it a session can reach `/config` and every
 other `coagent.v1` call as that client, `SetOrchestratorMode` and `CreateProject` included
 ([ADR-0104](docs/adr/0104-the-local-api-is-the-two-durable-ledgers.md),
 [ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
@@ -1006,8 +1010,8 @@ Built-in managers use the same services over an in-process connection with no
 socket or token; configuration binds the author, never request fields
 ([ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
 
-The opt-in loopback listener (`api.listen`) carries the API socket's same handler
-and token check. Configuration requires a canonical loopback IP literal and port;
+The loopback listener (`api.listen`, off until the operator, `coagent web` or `coagent install` sets it) carries the
+API socket's same handler and token check. Configuration requires a canonical loopback IP literal and port;
 binding independently refuses non-loopback addresses. The browser guard first
 limits the request host (`r.Host`) to the bound address or `localhost:<port>`, then requires an absent,
 own (`http://<bound address>`, `http://localhost:<port>`) or explicitly listed `Origin`. For an absolute-form

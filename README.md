@@ -13,7 +13,8 @@ Accepted input, conversations, schedules, and subagent links are persisted in
 SQLite and recovered from durable boundaries after a restart. Telegram uses
 outbound polling; local control and the `coagent.v1` local API use same-user
 Unix sockets by default. There is no IDE extension, and no TCP listener
-unless you set `api.listen` (loopback only), which also serves the embedded web client.
+until `api.listen` is set (loopback only; it also serves the embedded web client). You set it, or
+`coagent web` and `coagent install` set it to `127.0.0.1:7878`.
 
 > Interactive agents are built for steering. coagent is built for handoff.
 
@@ -158,7 +159,8 @@ deliberately narrow and explicit.
 
 What is enforced:
 
-- **No TCP listener unless you set `api.listen`.** Telegram is outbound-only. Local operations use same-user
+- **No TCP listener until `api.listen` is set.** You set it, or `coagent web` and `coagent install` set it to a
+  loopback address. Telegram is outbound-only. Local operations use same-user
   Unix sockets created with mode `0600`: `~/.coagent/daemon.sock` for the tokenless `coagent status` read and,
   when API clients are configured, `~/.coagent/api.sock` for the local API, where
   every call carries a bearer token whose SHA-256 is in `config.yaml`.
@@ -178,6 +180,8 @@ What is enforced:
 - **Process output stays readable.** The project section ends with mandatory
   read-only access to its captured output, including for subagents. Denying `~/.coagent`
   still hides other daemon state and does not block inspection of that output.
+- **The web token stays hidden.** Every sandboxed session's policy ends by masking `~/.coagent/web.token`, so no
+  `allow` reopens the browser's operator token. The copy in your browser profile is yours to deny.
 - **The host is readable, the project is writable, by implicit default.**
   With no configuration at all, the whole host is readable and nothing is
   writable except the session's project — the `projects:` map attaches rules to

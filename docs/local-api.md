@@ -6,8 +6,8 @@
 [`api/coagent/v1/coagent.proto`](../api/coagent/v1/coagent.proto). ConnectRPC serves its session, output, chat
 and discovery services on
 `~/.coagent/api.sock`, a same-user Unix socket with mode `0600`, bound only when `api.clients` is non-empty.
-It uses HTTP/1.1 and accepts Connect JSON or binary messages and gRPC-Web. There is no TCP listener unless
-the operator sets `api.listen` to enable the loopback listener.
+It uses HTTP/1.1 and accepts Connect JSON or binary messages and gRPC-Web. There is no TCP listener until
+`api.listen` enables the loopback listener: the operator sets it, or `coagent web` and `coagent install` set it.
 Unary JSON calls work with `curl`; streams use envelopes and need a Connect, gRPC-Web or `buf curl` client.
 The separate `daemon.sock` serves only the tokenless [daemon status](#daemon-status) read.
 Built-in managers use the same services over an in-process connection, with the configured manager id as
@@ -16,9 +16,10 @@ author and no socket or token.
 ## Loopback listener
 
 A browser cannot open a Unix socket. Set `api.listen` to serve the API socket's same token-guarded handler
-on a loopback address. It is off by default; it also serves the embedded [web client](#web-client) and adds no
-RPC or authority. There is no TLS or cookie authentication in the daemon. `coagent web` sets `listen` and a client
-up and prints a signed-in link to the page (see [Clients and tokens](#clients-and-tokens)).
+on a loopback address. It is off until `listen` is set, by hand or by `coagent web` and `coagent install`, which set
+it to `127.0.0.1:7878`; it also serves the embedded [web client](#web-client) and adds no RPC or authority. There is
+no TLS or cookie authentication in the daemon. `coagent web` sets `listen` and a client up and prints a signed-in
+link to the page (see [Clients and tokens](#clients-and-tokens)).
 
 ```yaml
 api:
@@ -224,14 +225,15 @@ boot rollback. The plaintext token lives in `~/.coagent/web.token` (0600) and is
 for the daemon and the listener and prints `http://<listen>/#token=<token>`. The page stores the token and removes the
 fragment from the URL. `coagent install` does the same before and after its own restart. A `web` client with role
 `app` is refused and left alone, and an `api` section in flow style or built from aliases or merge keys is refused
-with a request to rewrite it in block style. As with any operator client, a sandboxed session can read the token file
-([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
+with a request to rewrite it in block style. Every sandboxed session's policy masks `web.token`, so no `allow` lets
+a session read it; a process already running when a new token is written can read it until the restart that applies
+it ([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 `operator` names the person who owns the machine, config and sandbox rules. Its input is human input,
 including session commands and `/config`; the host stamps its source, never the request.
 A read-only host mount still permits connecting to a Unix socket, so socket mode alone is no boundary.
-An operator client's plaintext token file is as readable from the sandbox as any operator credential; with it a
-session can send `/config` to every root and edit config, or use the chat, session-setting and
+An operator client's plaintext token file other than `web.token` is as readable from the sandbox as any operator
+credential; with it a session can send `/config` to every root and edit config, or use the chat, session-setting and
 discovery calls on every root. With the sandbox off, a session already has the user's authority.
 See [ADR-0104](adr/0104-the-local-api-is-the-two-durable-ledgers.md) and
 [ADR-0105](adr/0105-built-in-managers-are-local-api-clients-in-process.md).

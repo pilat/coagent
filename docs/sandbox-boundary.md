@@ -20,6 +20,7 @@ invisible rules at the head of two sections:
 5  allow  <worktree .git>     rw     implicit default, only for a worktree coagent created with /gwt
 6  <that project's rules>            written under them
 7  allow  <project process-output dir> ro   mandatory last entry of the PROJECT section
+8  deny   ~/.coagent/web.token          mandatory mask, after everything
 ```
 
 The whole host is readable by default and not writable. The session's project
@@ -46,6 +47,10 @@ also live there: sessions can read and execute them, while the daemon writes
 them. The directory exists
 before process launch so output created later remains visible. Telegram
 attachments in the host temporary directory have no such exception.
+
+The web client's operator token is coagent's own file, so the list ends by
+masking `~/.coagent/web.token`; no `allow` reopens it. Unlike your denies, it may
+be absent: each launch masks it only if it exists then.
 
 ## Grammar
 

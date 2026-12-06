@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-05
 - **Amends:** [ADR-0104](0104-the-local-api-is-the-two-durable-ledgers.md)
+- **Amends:** [ADR-0110](0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md) — install turns the loopback listener on
 
 ## Context
 
@@ -14,6 +15,14 @@ client, but getting a token into it still took five manual steps: `coagent token
 ADR-0104 says `coagent token <id>` "edits nothing" and that "a configuration change runs only through a session's
 `/config` flow". Provisioning the browser means the operator's own CLI edits `config.yaml` outside `/config` and keeps a
 plaintext token on disk for him. No RPC is involved: "no RPC mutates configuration" stays true.
+
+[ADR-0110](0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md) made the loopback listener opt-in:
+`api.listen` is empty until the operator sets it. Ending `coagent install` with a link means install sets it.
+
+The sandbox leaves the host readable, so a plaintext operator token on disk is readable by every sandboxed session.
+With it a prompt-injected session could send `/config` as the operator and turn its own sandbox off. A token that
+`coagent install` leaves on every machine is coagent's own file, not an operator credential the operator chose to
+expose.
 
 `config.yaml` is hand-written, with comments and the operator's layout. A yaml.v3 round-trip keeps comments but drops
 blank lines and normalizes indentation, so re-encoding the document would rewrite text the operator owns.
@@ -38,8 +47,13 @@ blank lines and normalizes indentation, so re-encoding the document would rewrit
   `token_sha256`. A missing or mismatching file, a missing entry or `--new-token` mints a new token with
   `localapi.NewToken`. A `web` client with role `app` is refused, never rewritten: that authority is the operator's
   choice. An existing `api.listen`, any loopback address, is kept. When absent, `127.0.0.1:7878` is used if it can be
-  bound right now, else the command refuses. The token file is written before the config, so a crash between them
-  leaves a mismatch the next run rotates.
+  bound right now, else the command refuses. A new token's file is written before the config, so a crash between them
+  leaves a mismatch the next run rotates; a reused token's file is never rewritten. When an existing `web` client's
+  token is replaced without `--new-token`, the output says so.
+- **The mask.** Every sandbox-enabled session's compiled policy ends with a coagent-owned `deny` of
+  `~/.coagent/web.token`, after the process-output entry, so no operator or project `allow` reopens it. It covers
+  Bash, MCP, LSP, shell capture and file tools of roots and subagents alike. Unlike an operator `deny`, its target may
+  be absent: each process launch re-probes it and masks it with an empty file only when it exists.
 - **Applying.** With the service installed, a changed config, an outstanding pending-apply marker or an inactive
   service restarts it through the escalation gate (`sudo coagent restart`). The link is printed after `GetStatus`
   answers within 60 seconds and the listener accepts a connection; otherwise the link is printed with the reason and
@@ -57,12 +71,20 @@ blank lines and normalizes indentation, so re-encoding the document would rewrit
 
 - One command turns a fresh machine or an existing config into a signed-in browser; reruns change nothing and print
   the same link.
-- A sandboxed session can read `~/.coagent/web.token` as it can read `~/.coagent/secrets` today: the sandbox is a write
-  boundary, not a read one. The trust model does not change and no read protection is added.
-- The token appears in the terminal's output and scrollback, in the browser's history entry for the `#token=` visit and
-  in the browser profile's `localStorage`, all readable by the same OS user.
+- A sandboxed session cannot read `~/.coagent/web.token`. Other operator token files and `~/.coagent/secrets` stay as
+  readable as the operator's rules leave them; the mask is the one confidentiality rule coagent ships.
+- A mask is a mount over the file as it was at launch. A process already running when `coagent web` writes a new
+  token, by creating the file or renaming over it, can read it until the restart that applies the token ends that
+  process; with no service installed, or a declined restart, that lasts until the operator restarts the daemon.
+- The token also appears in the terminal's output and scrollback and, on disk, in the browser profile: the history
+  entry for the `#token=` visit and `localStorage`. The mask does not reach the profile; a sandboxed session reads it
+  like the rest of the host unless the operator denies the profile directory.
+- With the sandbox disabled a session has the user's authority, token file included.
 - A port squatter on `api.listen` ([ADR-0110](0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md))
-  receives the token when the browser opens the link; nothing checks the daemon's identity on the port first.
+  serves its own page on that origin. It receives the token when the browser opens the link and, since the token stays
+  in that origin's `localStorage`, reads it on any later visit too; nothing checks the daemon's identity on the port.
+- `coagent install` turns the loopback listener on by default; every local OS user can connect to it, and the token
+  remains its only boundary.
 - An unrelated boot failure right after the edit rolls it back as it would a `/config` edit; the listener check then
   fails and says so.
 - A concurrent config edit between the read and the commit can be overwritten, and its pending-apply marker replaced.
@@ -88,3 +110,7 @@ blank lines and normalizes indentation, so re-encoding the document would rewrit
   default with a refusal is predictable.
 - **A daemon-identity check on the port before printing.** Deferred; the token-only boundary of ADR-0110 already
   accepts a squatter.
+- **Leaving the token readable, like `secrets`.** Install would put an operator-authority token within reach of every
+  sandboxed session on every machine.
+- **Keeping the token in its own directory under a tmpfs mask.** That would also hide a token written after a
+  long-lived process started, at the cost of another path; the restart applying a new token already ends such processes.
