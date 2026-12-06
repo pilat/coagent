@@ -93,7 +93,7 @@ lines internal/sessionbuild 898
 lines internal/sessionbus 160
 lines internal/sessionevent 263
 lines internal/sessionprompt 1113
-lines internal/sessionstore 7481
+lines internal/sessionstore 7482
 lines internal/sessionstore/sessionstoretest 66
 lines internal/shellenv 975
 lines internal/subagent 1964

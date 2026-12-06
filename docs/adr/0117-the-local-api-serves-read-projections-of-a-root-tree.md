@@ -24,9 +24,7 @@ runner state, with no new log, cursor or event stream:
 
 - `ListSessions` returns one row per live root with everything a list shows (project, title, settings, newest
   output preview, runtime state, `turn_over` as `GetTurnOutcome` computes it, the temporary flag), paged by
-  `(last_activity, id)`. A root in a coagent-created worktree is listed, with its worktree's name, under the project
-  registered at its attested `repo_root` (or its own when none is), and counts for that project in `ListProjects`;
-  it still runs in its own project. `ListOutput` also pages backwards (`newest`, `before_id`). `OutputRow` gains
+  `(last_activity, id)`. `ListOutput` also pages backwards (`newest`, `before_id`). `OutputRow` gains
   `created_at` and a `kind` (step, answer, notice) derived from the row's existing source key, the
   classification `read_session` already uses.
 - `ListInputs` pages backwards through a root's human, app, orchestrator and scheduled inputs, slash commands
@@ -36,8 +34,8 @@ runner state, with no new log, cursor or event stream:
   idempotency key, which no index covers, are left out.
 - `GetSessionStatus` returns the facts `/status` renders as data, through the same `/status` capture, plus the
   root's environment: work directory, worktree origin, model, effort, agent type, orchestrator mode, the
-  daemon-wide sandbox switch, enabled MCP server names and the work directory's git branch. Background processes
-  appear without their command text or output, as in `/status`.
+  daemon-wide sandbox switch and enabled MCP server names. Background processes appear without their command text
+  or output, as in `/status`.
 - `ListSubagents` lists every subagent of a root at all depths with its rounds from `subagent_rounds`
   ([ADR-0115](0115-subagent-rounds-are-recorded-per-round-and-backfilled-from-evidence.md)) and, while running,
   its newest tool call as a tool trail line shows it. `ListSubagentMessages` pages backwards through one
@@ -68,8 +66,7 @@ conversations. The app controller implements each read explicitly, as ADR-0108 r
 - Subagent conversations raise no wake hints. A client re-reads on the root's hints and periodically while a
   subagent runs.
 - Each `ListSessions` row costs a turn-outcome computation and a preview lookup; each running subagent costs one
-  indexed lookup for its latest tool call; each `GetSessionStatus` costs one `/status` capture and one git branch
-  read.
+  indexed lookup for its latest tool call; each `GetSessionStatus` costs one `/status` capture.
 - Inputs resolved without an idempotency key (a `StopSession` `/stop`, an orchestrator message cancelled by
   `/stop`) are not listed.
 - A non-message output row committed between a subagent result's acceptance and the next step may sit on either

@@ -17,7 +17,8 @@ const liveChatRootSQL = `s.parent_id = 0 AND s.killed_at IS NULL
 // signalTargetSQL reads an outcome signal row's target from the inbox row its input:<id>:signal key names.
 const signalTargetSQL = `CASE WHEN source_key LIKE 'input:%:signal' THEN COALESCE((SELECT
 	json_extract(i.attributes, '$.` + InputAttributeSignalTargetID + `') FROM session_inbox i
-	WHERE i.id = CAST(substr(source_key, 7, length(source_key) - 13) AS INTEGER)), 0) ELSE 0 END`
+	WHERE i.id = CAST(substr(source_key, 7, length(source_key) - 13) AS INTEGER)
+		AND i.session_id = session_outbox.session_id), 0) ELSE 0 END`
 
 // untypedTimeLayouts mirrors the driver's own fallback layouts for a typed time column.
 var untypedTimeLayouts = []string{

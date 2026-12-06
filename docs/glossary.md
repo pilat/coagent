@@ -138,8 +138,8 @@ _Avoid_: workspace, space; dialog (a dialog is a session in a project).
 
 **temporary project**:
 A project whose work directory is a direct child of `<projects root>/.temporary`, derived from the path with
-nothing stored. Its sessions get ordinary project confinement; `ListProjects` lists it only while it has a live
-root, and nothing deletes it when its sessions end
+nothing stored. Its sessions get ordinary project confinement; `ListProjects` lists it only while it, or a worktree
+forked from it, has a live root, and nothing deletes it when its sessions end
 ([ADR-0116](adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
 _Avoid_: scratch project, temp dir (it is not the system temp directory), ephemeral project (it is never deleted).
 
