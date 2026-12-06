@@ -20,6 +20,7 @@ make test           # fast package suites; CI-owned packages excluded
 make lint           # golangci-lint run ./...
 make fmt            # golangci-lint fmt
 make generate       # regenerate api/coagent/v1 from coagent.proto
+pnpm --dir web gen  # after any .proto edit too: make all never checks web/src/gen; CI's make web.gen.check does
 make tools          # online bootstrap for modules and pinned development tools
 make all            # local handoff gate with architecture, Semgrep and fast tests
 make verify-offline # run the everyday gate with Go/uv resolution disabled

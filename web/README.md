@@ -23,7 +23,7 @@ pnpm test                        # unit tests (vitest)
 
 ## Dependencies
 
-Every version is pinned exactly (`saveExact`), the lockfile is committed, and `pnpm-workspace.yaml` sets `minimumReleaseAge: 20160` (minutes, 14 days) with `minimumReleaseAgeStrict: true`: no version younger than 14 days can be resolved or installed, and resolution fails instead of falling back. Do not add `minimumReleaseAgeExclude`. No dependency lifecycle script is allowed or needed. The Geist fonts are self-hosted from `@fontsource-variable/*`; the page loads nothing from another host.
+Every version is pinned exactly (`saveExact`), the lockfile is committed, and `pnpm-workspace.yaml` sets `minimumReleaseAge: 20160` (minutes, 14 days) with `minimumReleaseAgeStrict: true`: no version younger than 14 days can be resolved into the lockfile, and resolution fails instead of falling back. Do not add `minimumReleaseAgeExclude`. No dependency lifecycle script is allowed or needed. The Geist fonts are self-hosted from `@fontsource-variable/*`; the page loads nothing from another host.
 
 ## Environment variables (dev server)
 
