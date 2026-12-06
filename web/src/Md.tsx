@@ -1,5 +1,6 @@
 import Markdown, { type MarkdownToJSX } from "markdown-to-jsx/react";
 import { memo, type ReactNode } from "react";
+import { Boundary } from "./Boundary";
 
 function Pre({ children }: { children?: ReactNode }) {
   // markdown-to-jsx renders a fence as <pre><code class="lang-x">; the demo's block wants a header line.
@@ -14,6 +15,11 @@ function Pre({ children }: { children?: ReactNode }) {
       <pre>{children}</pre>
     </div>
   );
+}
+
+// A fence's info string after the language becomes attributes on <code>; a style string there throws in React.
+function Code({ className, children }: { className?: string; children?: ReactNode }) {
+  return <code className={className}>{children}</code>;
 }
 
 function Table({ children }: { children?: ReactNode }) {
@@ -41,6 +47,7 @@ const OPTIONS: MarkdownToJSX.Options = {
   forceBlock: true,
   overrides: {
     pre: Pre,
+    code: Code,
     table: Table,
     a: { props: { target: "_blank", rel: "noreferrer noopener" } },
     img: Img,
@@ -48,5 +55,9 @@ const OPTIONS: MarkdownToJSX.Options = {
 };
 
 export const Md = memo(function Md({ text }: { text: string }) {
-  return <Markdown options={OPTIONS}>{text}</Markdown>;
+  return (
+    <Boundary reset={text} fallback={<div className="md-raw">{text}</div>}>
+      <Markdown options={OPTIONS}>{text}</Markdown>
+    </Boundary>
+  );
 });

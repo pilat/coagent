@@ -40,6 +40,7 @@
 .ans hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 .k-you .loc{margin-left:auto;font-size:11px;color:var(--ink3)}
 .you-x{white-space:pre-wrap}
+.md-raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .you-f{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--t-block)}
 .none.err{color:var(--t-block)}
 .d-afterglow .k-end .endr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px}
