@@ -916,7 +916,9 @@ checkout is readable, and so are the operator's own credentials.
 
 Human `/gwt` retains repository hooks, global helpers and filters. Sessions can
 write their repository's `.git` configuration and hooks; those settings can
-also affect ordinary git in the user's terminal.
+also affect ordinary git in the user's terminal. The daemon's own reads of that
+repository run with fsmonitor, hooks and optional index writes off, and the
+prompt's state probe runs inside the session's policy: filter drivers have no off switch.
 
 Before process admission, the Bash tool parses a direct simple `cat` command
 without an explicit working directory and pushes regular project-file operands
