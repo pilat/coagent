@@ -131,11 +131,20 @@ func assertOutcomeSignal(t *testing.T, h *harness, watcher, target, readID int64
 		WHERE session_id = ? AND json_extract(attributes, '$.signal_target_id') = ?`, watcher, readID).Scan(&raw, &source))
 	assert.Equal(t, line, raw)
 	assert.Equal(t, "subagent", source)
+	notice := fmt.Sprintf("🔔 #%d %s %s", target, name, chatFact)
 	h.waitUntil("signal accepted in watcher chat", func() bool {
-		return h.countOutbox(watcher, func(content string) bool {
-			return content == fmt.Sprintf("🔔 #%d %s %s", target, name, chatFact)
-		}) == 1
+		return h.countOutbox(watcher, func(content string) bool { return content == notice }) == 1
 	})
+	rows, err := h.store.ChatOutputs(h.ctx, watcher, 0, 1000)
+	require.NoError(t, err)
+	named := 0
+	for _, row := range rows {
+		if row.Content == notice {
+			assert.Equal(t, readID, row.SignalTargetID, "the chat row names the root to open")
+			named++
+		}
+	}
+	assert.Equal(t, 1, named)
 	assert.True(t, hasUserContaining(h.messages(watcher), line))
 	for _, message := range h.messages(watcher) {
 		assert.NotContains(t, message.Content, "🔔")

@@ -138,8 +138,8 @@ _Avoid_: workspace, space; dialog (a dialog is a session in a project).
 
 **temporary project**:
 A project whose work directory is a direct child of `<projects root>/.temporary`, derived from the path with
-nothing stored. Its sessions get ordinary project confinement; `ListProjects` lists it only while it has a live
-root, and nothing deletes it when its sessions end
+nothing stored. Its sessions get ordinary project confinement; `ListProjects` lists it only while it, or a worktree
+forked from it, has a live root, and nothing deletes it when its sessions end
 ([ADR-0116](adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
 _Avoid_: scratch project, temp dir (it is not the system temp directory), ephemeral project (it is never deleted).
 
@@ -579,6 +579,12 @@ session; “steering” and “waking” are no longer separate data transports.
 `source=subagent` carries a host-authored completion fact about another session, delivered to a session waiting on it.
 `ListInputs` serves a root's sent inputs by inbox id, an id space separate from output-log ids.
 _Avoid_: steering message, wake message, in-memory inbox.
+
+**last ask**:
+A root's newest pending or model-accepted human, app, orchestrator or scheduled input: whom its answer belongs to.
+`ListSessions` serves its sender. Completion facts, outcome signals, call results, handled commands and dropped
+input never ask.
+_Avoid_: last input (completion facts are input too), requester.
 
 **waiting projection**:
 A structured `NotifyWaiting` session event projected from authoritative ledgers: pending sleep rows that own an exact `metadata.tool_call_id`, plus foreground subagent links. One-shot schedules without `tool_call_id` are future inputs, not waits. Managers render that projection; they never infer “sleeping” from a generic suspension or transcript text. Multiple foreground children currently form an all-wait set.

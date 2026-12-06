@@ -26,7 +26,7 @@ func outputRow(row controllerapi.ChatOutput) *coagentv1.OutputRow {
 
 	output := &coagentv1.OutputRow{
 		Id: row.ID, SessionId: row.SessionID, SessionName: row.Name, Type: kind, Content: row.Content,
-		Kind: outputKind(row.Kind),
+		Kind: outputKind(row.Kind), SignalSessionId: row.SignalSessionID, InputId: row.InputID,
 	}
 	if !row.CreatedAt.IsZero() {
 		output.CreatedAt = timestamppb.New(row.CreatedAt)

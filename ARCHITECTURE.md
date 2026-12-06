@@ -1030,6 +1030,8 @@ authorized as `ListOutput`; a subagent's conversation as `ListSubagents` for its
 app's project scope reads as not found. An app that may read a root therefore reads its whole tree, operator
 input included. Subagents still raise no wake hints
 ([ADR-0117](docs/adr/0117-the-local-api-serves-read-projections-of-a-root-tree.md)).
+The session and project lists count a coagent-created worktree root for the project registered at its attested
+`repo_root`, the project-scope rule, naming the worktree; the root still runs in its own project.
 
 ## Configuration and product surfaces
 

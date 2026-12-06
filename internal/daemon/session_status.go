@@ -151,12 +151,9 @@ func (s *Service) sessionEnvironment(
 	}
 
 	env := controllerapi.SessionEnvironmentInfo{
-		WorkDir: workDir, Model: rec.Model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
-		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes),
-	}
-
-	if rec.Attributes[controllerapi.SessionAttributeWorktreeOrigin] == controllerapi.WorktreeOriginController {
-		env.WorktreeRepoRoot, _ = rec.Attributes["repo_root"].(string)
+		WorkDir: workDir, WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),
+		Model: rec.Model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
+		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes), Branch: s.workDirBranch(ctx, workDir),
 	}
 
 	if cfg := s.build.Config; cfg != nil && cfg.UnifiedConfig != nil {
@@ -175,6 +172,20 @@ func (s *Service) sessionEnvironment(
 	}
 
 	return env, nil
+}
+
+// workDirBranch reads no branch for a non-repository or a failed probe: status must not fail on git.
+func (s *Service) workDirBranch(ctx context.Context, workDir string) string {
+	if s.build.GitClient == nil {
+		return ""
+	}
+
+	branch, err := s.build.GitClient.Branch(ctx, workDir)
+	if err != nil {
+		return ""
+	}
+
+	return branch
 }
 
 func budgetInfo(value *progress.Budget) *controllerapi.BudgetInfo {

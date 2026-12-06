@@ -71,15 +71,10 @@ func (c *client) RepositoryState(ctx context.Context, workDir string) (Repositor
 
 	state := RepositoryState{Status: RepositoryAvailable}
 
-	branch, detached, err := probeBranch(ctx, workDir)
+	state.Branch, err = probeBranch(ctx, workDir)
 	if err != nil {
 		return RepositoryState{Status: RepositoryUnavailable},
 			fmt.Errorf("git branch probe: %w", err)
-	}
-
-	state.Branch = DetachedHeadMarker
-	if !detached {
-		state.Branch = truncateRunes(branch, maxBranchRunes)
 	}
 
 	hash, unborn, err := probeHash(ctx, workDir)
@@ -103,6 +98,18 @@ func (c *client) RepositoryState(ctx context.Context, workDir string) (Repositor
 	counts.applyTo(&state)
 
 	return state, nil
+}
+
+func (c *client) Branch(ctx context.Context, workDir string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, repositoryProbeTimeout)
+	defer cancel()
+
+	branch, err := probeBranch(ctx, workDir)
+	if err != nil {
+		return "", fmt.Errorf("git branch probe: %w", err)
+	}
+
+	return branch, nil
 }
 
 // runGitProbe runs one read-only local git command. Stdout is the parsed
@@ -156,19 +163,19 @@ func isInsideWorkTree(ctx context.Context, workDir string) (bool, error) {
 	return strings.TrimSpace(stdout) == "true", nil
 }
 
-func probeBranch(ctx context.Context, dir string) (string, bool, error) {
+func probeBranch(ctx context.Context, dir string) (string, error) {
 	stdout, stderr, err := runGitProbe(ctx, dir, "symbolic-ref", "--short", "HEAD")
 	if err == nil {
-		return strings.TrimSpace(stdout), false, nil
+		return truncateRunes(strings.TrimSpace(stdout), maxBranchRunes), nil
 	}
 
 	// "not a symbolic ref" is git's detached-HEAD answer, not a failure
 	// (some git versions exit 128 on it, so the message is the signal).
 	if strings.Contains(stderr, "not a symbolic ref") {
-		return "", true, nil
+		return DetachedHeadMarker, nil
 	}
 
-	return "", false, err
+	return "", err
 }
 
 func probeHash(ctx context.Context, dir string) (string, bool, error) {

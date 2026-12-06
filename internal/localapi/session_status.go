@@ -55,6 +55,7 @@ func (sessionService) GetSessionStatus(
 			Model: status.Environment.Model, Effort: status.Environment.Effort,
 			AgentType: status.Environment.AgentType, Orchestrator: status.Environment.Orchestrator,
 			SandboxEnabled: status.Environment.SandboxEnabled, McpServers: status.Environment.MCPServers,
+			Branch: status.Environment.Branch,
 		},
 	}
 

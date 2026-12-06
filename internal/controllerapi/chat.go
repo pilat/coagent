@@ -47,13 +47,18 @@ type ChatOutput struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Kind is "step", "answer" or another output-log row kind; empty when unknown.
 	Kind string `json:"kind,omitempty"`
+	// SignalSessionID is the watched root an outcome signal row reports on; 0 for other rows.
+	SignalSessionID int64 `json:"signal_session_id,omitempty"`
+	// InputID is the inbox input a sent-message copy row mirrors; 0 for other rows.
+	InputID int64 `json:"input_id,omitempty"`
 }
 
 // ChatSessionInfo describes a live root as a session list shows it.
 type ChatSessionInfo struct {
-	ID             int64          `json:"id"`
-	Name           string         `json:"name"`
-	Scheduled      bool           `json:"scheduled"`
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Scheduled bool   `json:"scheduled"`
+	// ProjectName is where the root is listed: a worktree root's repository project when one is registered.
 	ProjectName    string         `json:"project_name"`
 	Title          string         `json:"title,omitempty"`
 	WorkDir        string         `json:"work_dir"`
@@ -72,6 +77,12 @@ type ChatSessionInfo struct {
 	ContextWindow int `json:"context_window,omitempty"`
 	// Temporary reports that the root's project lives under the temporary root.
 	Temporary bool `json:"temporary,omitempty"`
+	// WorktreeName names the coagent-created worktree the root runs in; empty otherwise.
+	WorktreeName string `json:"worktree_name,omitempty"`
+	// LastAskSender is the InputSender* of the newest pending or model-accepted sent input; empty when none.
+	LastAskSender string `json:"last_ask_sender,omitempty"`
+	// LastAskSenderSessionID is that input's orchestrator root when LastAskSender is InputSenderSession.
+	LastAskSenderSessionID int64 `json:"last_ask_sender_session_id,omitempty"`
 }
 
 // Subagent states as served to clients: link states, with a killed child session reading as killed.
@@ -252,6 +263,7 @@ type SessionEnvironmentInfo struct {
 	Orchestrator     bool     `json:"orchestrator"`
 	SandboxEnabled   bool     `json:"sandbox_enabled"`
 	MCPServers       []string `json:"mcp_servers,omitempty"`
+	Branch           string   `json:"branch,omitempty"`
 }
 
 // Input senders as served to clients.

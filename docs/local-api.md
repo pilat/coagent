@@ -282,13 +282,18 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   schedule and orchestrator flags, last activity, a one-line preview of its newest output row, runtime state
   and `turn_over` as `GetTurnOutcome` reports it: one call feeds a session list. An optional `limit` pages
   it; `has_more` means ask again with the last root's `last_activity` and `id` as `before_activity` and
-  `before_id`. `ListSessionDetails` lists every root, killed ones included;
+  `before_id`. A root in a coagent-created worktree carries `worktree_name` and is listed under the project
+  registered at its repository, or its own project when none is; `name` and `work_dir` stay its own.
+  `ListSessionDetails` lists every root, killed ones included;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
   a live root has orchestrator mode; `SetOrchestratorMode` turns it on or off.
   Each `ListSessions` row also carries `context_tokens`, the root's last provider-measured request on its current
   model, and `context_window`, that model's window, both in tokens and 0 when unknown; `ListModels` carries
   `context_window` too. Lifetime cost is not on the row: it is a per-tree sum.
+  `last_ask_sender` says whom the root's answer belongs to: the sender of its newest pending or model-accepted
+  human, app, orchestrator or scheduled input, with `last_ask_sender_session_id` naming the orchestrator root.
+  Completion facts, outcome signals, call results, handled commands and dropped input never count.
 - `SessionService.GetSessionStatus` returns what `/status` renders for a root, as data, authorized as `ListOutput`.
   `context` holds `used_tokens` and `window_tokens`, the `output_reserve_tokens` kept for the response and the
   `compaction_at_tokens` where compaction fires. While a runner is live, `used_tokens` is the compaction projection
@@ -304,7 +309,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   tree, cache reads and writes included in `prompt_tokens`. `budget` is the one-shot budget record when one exists.
   Subagent counts, running background processes (never their command text), TODOs, waits, iterations, the episode
   start and the root's environment (work directory, worktree origin, model, effort, agent type, orchestrator mode,
-  the daemon-wide sandbox switch and the enabled MCP server names) complete it. It costs one `/status` capture.
+  the daemon-wide sandbox switch, the enabled MCP server names and the work directory's checked-out `branch`)
+  complete it. It costs one `/status` capture and one git branch read.
 - `SessionService.ListInputs` pages backwards through the human, app, orchestrator-session and scheduled inputs a
   root received, slash commands included: `limit` 1–100, `before_id` 0 for the newest page, then the first id
   received; inputs are oldest first and `has_more` means older ones remain. Ids are inbox ids, a separate id space
@@ -347,6 +353,10 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   above `after_id`, oldest first. With `newest` it returns the newest `limit` rows instead, and with
   `before_id` the newest `limit` rows below that id, so a client opens a root at its end and pages back
   toward the beginning; rows stay oldest first. `has_more` reports rows beyond the page in its direction.
+  An orchestrator's `🔔` outcome signal row carries `signal_session_id`, the root it reports on (for `/clear`, the
+  replacement), read from the inbox row its source key names; every other row carries 0.
+  The host's `↪ from` copy of an orchestrator's or app's sent message carries `input_id`, the `ListInputs` id of
+  the input it mirrors, read from its source key; every other row carries 0.
   Tail from the id of the newest row received. `ReadEntry` returns the newest renderable rows and newest output id from one
   read, oldest first, leaving out `session_opened` and `session_replaced` rows. Both require `limit` in 1–100.
   `StreamSessionEvents` streams root ids with activity or heartbeat, never content. Its first event is `ACTIVITY`
@@ -370,7 +380,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   sent, even mid-run. Manager navigation (`/new`, `/switch`, `/model`, `/title`, ...) is not session input and is
   not listed.
   `ListProjects` lists daemon-managed projects, most
-  recently active first; `ListSpawnFavorites` lists configured favorite project paths. `CreateProject` creates
+  recently active first, a live worktree root counting for its repository's project as `ListSessions` lists it;
+  `ListSpawnFavorites` lists configured favorite project paths. `CreateProject` creates
   a folder project under the projects root, or opens an existing one, and returns its `path` and `name`.
   With `temporary` it creates or opens a temporary project instead: a direct child of `.temporary` under the
   projects root, where sessions get the same project confinement as anywhere else. An empty `name` with

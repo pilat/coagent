@@ -19,14 +19,9 @@ func (s projectScope) coversWorkDir(dir string) bool {
 }
 
 func (s projectScope) coversRoot(dir string, attrs map[string]any) bool {
-	if s.coversWorkDir(dir) {
-		return true
-	}
+	repo := controllerapi.WorktreeRepoRoot(attrs)
 
-	repo, _ := attrs["repo_root"].(string)
-
-	return attrs[controllerapi.SessionAttributeWorktreeOrigin] == controllerapi.WorktreeOriginController &&
-		s.coversWorkDir(repo)
+	return s.coversWorkDir(dir) || repo != "" && s.coversWorkDir(repo)
 }
 
 func (c *appController) root(ctx context.Context, id int64) (*sessionstore.SessionRecord, error) {

@@ -11,8 +11,10 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -131,4 +133,29 @@ func TestSessionStatus_NeverRememberedOverheadIsTheRemainder(t *testing.T) {
 	info, err = h.mgr.SessionStatus(h.ctx, empty)
 	require.NoError(t, err)
 	assert.Nil(t, info.Context, "nothing measured and nothing in context")
+}
+
+// The environment carries the branch its work dir has checked out, read on each call; a non-git dir has none.
+func TestSessionStatus_EnvironmentCarriesTheWorkDirBranch(t *testing.T) {
+	h := statusTestHarness(t)
+	h.mgr.build.GitClient = git.New()
+	plain := h.createRoot(nil)
+
+	info, err := h.mgr.SessionStatus(h.ctx, plain)
+	require.NoError(t, err)
+	assert.Empty(t, info.Environment.Branch, "not a git work tree")
+
+	repo := t.TempDir()
+	orchestratorGit(t, repo, "init", "-q", "-b", "feature/status")
+	tracked := sessionstoretest.BareRoot(t, h.db, testProject(t, h.store, repo), "fake-model", "", nil)
+
+	info, err = h.mgr.SessionStatus(h.ctx, tracked)
+	require.NoError(t, err)
+	assert.Equal(t, repo, info.Environment.WorkDir)
+	assert.Equal(t, "feature/status", info.Environment.Branch)
+
+	orchestratorGit(t, repo, "checkout", "-q", "-b", "next")
+	info, err = h.mgr.SessionStatus(h.ctx, tracked)
+	require.NoError(t, err)
+	assert.Equal(t, "next", info.Environment.Branch, "a switch shows on the next read")
 }

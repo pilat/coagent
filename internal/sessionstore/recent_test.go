@@ -59,6 +59,40 @@ func TestLatestActivityByProject_Empty(t *testing.T) {
 	assert.Empty(t, got)
 }
 
+// LiveRoots reads the roots the session list shows, with the attributes and update time project listings need.
+func TestLiveRoots_ReadsTheSessionListRoots(t *testing.T) {
+	t.Parallel()
+	store, db, pid := newTestStore(t)
+	ctx := t.Context()
+	at := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	worktree := sessionstoretest.BareRoot(t, db, pid, "m", "", map[string]any{"repo_root": "/repo"})
+	_, err := db.ExecContext(ctx, `UPDATE sessions SET updated_at = ? WHERE id = ?`, at, worktree)
+	require.NoError(t, err)
+	stopped := sessionstoretest.BareRoot(t, db, pid, "m", "", nil)
+	require.NoError(t, store.UpdateSessionStatus(ctx, stopped, SessionStatusStopped))
+	killed := sessionstoretest.BareRoot(t, db, pid, "m", "", nil)
+	_, err = store.MarkSessionKilledWithOutput(ctx, killed, 0)
+	require.NoError(t, err)
+	terminating := sessionstoretest.BareRoot(t, db, pid, "m", "", nil)
+	_, err = db.ExecContext(ctx, `UPDATE sessions SET status = 'terminating' WHERE id = ?`, terminating)
+	require.NoError(t, err)
+	_, err = store.CreateSubagentSession(ctx, pid, worktree, worktree, "general", "m", "")
+	require.NoError(t, err)
+
+	roots, err := store.LiveRoots(ctx)
+	require.NoError(t, err)
+	var repos []string
+	for _, root := range roots {
+		assert.Equal(t, pid, root.ProjectID)
+		repo, _ := root.Attributes["repo_root"].(string)
+		if repo != "" {
+			assert.True(t, root.UpdatedAt.Equal(at), "%v", root.UpdatedAt)
+		}
+		repos = append(repos, repo)
+	}
+	assert.ElementsMatch(t, []string{"/repo", ""}, repos, "killed, terminating and subagent sessions are not live")
+}
+
 func insertProject(t *testing.T, db *sql.DB, workDir, name string) int64 {
 	t.Helper()
 

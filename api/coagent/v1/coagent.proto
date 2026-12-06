@@ -145,6 +145,12 @@ message OutputRow {
   google.protobuf.Timestamp created_at = 6;
   // Unspecified from a daemon that predates the field.
   OutputKind kind = 7;
+  // On an outcome signal row in an orchestrator's log: the watched root it reports on, for /clear the replacement.
+  // 0 on every other row.
+  int64 signal_session_id = 8;
+  // On the host's "↪ from" copy of an orchestrator's or app's sent message: the SessionInput id it mirrors.
+  // 0 on every other row.
+  int64 input_id = 9;
 }
 
 // What a message row is, from the daemon's own record of how it wrote it.
@@ -270,10 +276,12 @@ message ListSessionsResponse {
 
 message SessionSummary {
   int64 id = 1;
-  // "<project> · <title>", or the project name while the root is untitled.
+  // "<project> · <title>" with the project the root runs in, or that project's name while the root is untitled.
   string name = 2;
   // The root has a schedule.
   bool scheduled = 3;
+  // The project the root is listed under: for a root in a coagent-created worktree, the project registered at the
+  // repository the worktree was forked from, or the worktree's own project when none is registered there.
   string project_name = 4;
   // Empty while the root is untitled.
   string title = 5;
@@ -298,6 +306,13 @@ message SessionSummary {
   int64 context_window = 16;
   // The root runs in a temporary project.
   bool temporary = 17;
+  // The name of the coagent-created worktree the root runs in, its directory's base name; empty otherwise.
+  string worktree_name = 18;
+  // Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, orchestrator or
+  // scheduled input; unspecified while it has none. Completion facts, outcome signals and call results never count.
+  InputSender last_ask_sender = 19;
+  // SESSION: the orchestrator root that sent that input.
+  int64 last_ask_sender_session_id = 20;
 }
 
 message OutputPreview {
@@ -707,9 +722,10 @@ message ListProjectsResponse {
 
 message Project {
   string name = 1;
-  // Absent while the project has no sessions.
+  // Absent while the project has no sessions. A live root listed under it from a worktree counts.
   google.protobuf.Timestamp last_activity = 2;
-  // The project lives under the temporary directory; listed only while it has a live root.
+  // The project lives under the temporary directory; listed only while it has a live root, worktree roots
+  // listed under it included.
   bool temporary = 3;
 }
 
@@ -875,6 +891,9 @@ message SessionEnvironment {
   bool sandbox_enabled = 7;
   // Enabled MCP servers of the project and global scope by name, as the next activation attaches them.
   repeated string mcp_servers = 8;
+  // The git branch work_dir has checked out, read on each call; "detached HEAD" when detached, empty when work_dir
+  // is not a git work tree or the read fails.
+  string branch = 9;
 }
 
 message ListInputsRequest {

@@ -14,6 +14,12 @@ import (
 const liveChatRootSQL = `s.parent_id = 0 AND s.killed_at IS NULL
 	AND s.status NOT IN ('terminating', 'killed')`
 
+// signalTargetSQL reads an outcome signal row's target from the inbox row its input:<id>:signal key names.
+const signalTargetSQL = `CASE WHEN source_key LIKE 'input:%:signal' THEN COALESCE((SELECT
+	json_extract(i.attributes, '$.` + InputAttributeSignalTargetID + `') FROM session_inbox i
+	WHERE i.id = CAST(substr(source_key, 7, length(source_key) - 13) AS INTEGER)
+		AND i.session_id = session_outbox.session_id), 0) ELSE 0 END`
+
 // untypedTimeLayouts mirrors the driver's own fallback layouts for a typed time column.
 var untypedTimeLayouts = []string{
 	"2006-01-02 15:04:05.999999999-07:00",
@@ -35,6 +41,10 @@ type ChatOutput struct {
 	CreatedAt time.Time
 	// Kind is a WatchKind derived from the row's source key: step, answer, notice and so on.
 	Kind string
+	// SignalTargetID is the watched root an outcome signal row reports on; 0 for other rows.
+	SignalTargetID int64
+	// InputID is the inbox row a sent-message copy mirrors; 0 for other rows.
+	InputID int64
 }
 
 // ChatSession describes a live root as a session list shows it.
@@ -61,6 +71,8 @@ type ChatSession struct {
 	ErrorWake bool
 	// ContextTokens is the last provider-measured prompt size on the current model; 0 when none.
 	ContextTokens int
+	// LastAsk is the newest pending or model-accepted sent input, with only its source and sender; nil when none.
+	LastAsk *SessionInput
 }
 
 // BindChat preserves the user's selection across manager restarts.
@@ -146,7 +158,7 @@ func (s *Store) ChatOutputs(
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, session_id, type, content, created_at, source_key FROM session_outbox
+		`SELECT id, session_id, type, content, created_at, source_key, `+signalTargetSQL+` FROM session_outbox
 		WHERE session_id = ? AND id > ? ORDER BY id LIMIT ?`,
 		sessionID,
 		after,
@@ -191,7 +203,7 @@ func (s *Store) ChatOutputsBefore(
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, session_id, type, content, created_at, source_key FROM session_outbox
+		`SELECT id, session_id, type, content, created_at, source_key, `+signalTargetSQL+` FROM session_outbox
 		WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`,
 		sessionID,
 		before,
@@ -248,10 +260,11 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 	rows, err := s.db.QueryContext(ctx, `WITH newest AS (
 		SELECT COALESCE(MAX(id),0) AS id FROM session_outbox WHERE session_id = ?
 	), tail AS (
-		SELECT id,type,content,created_at,source_key FROM session_outbox WHERE session_id = ?
-			AND type NOT IN ('session_opened','session_replaced') ORDER BY id DESC LIMIT ?
+		SELECT id,type,content,created_at,source_key,`+signalTargetSQL+` AS signal_target FROM session_outbox
+			WHERE session_id = ? AND type NOT IN ('session_opened','session_replaced') ORDER BY id DESC LIMIT ?
 	)
-	SELECT newest.id,tail.id,tail.type,tail.content,tail.created_at,tail.source_key FROM newest LEFT JOIN tail ON TRUE ORDER BY tail.id`,
+	SELECT newest.id,tail.id,tail.type,tail.content,tail.created_at,tail.source_key,tail.signal_target
+	FROM newest LEFT JOIN tail ON TRUE ORDER BY tail.id`,
 		sessionID, sessionID, limit)
 	if err != nil {
 		return nil, 0, fmt.Errorf("load chat entry: %w", err)
@@ -261,12 +274,12 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 	var newest int64
 
 	for rows.Next() {
-		var id sql.NullInt64
+		var id, signal sql.NullInt64
 
 		var kind, content, key sql.NullString
 
 		var created any
-		if err := rows.Scan(&newest, &id, &kind, &content, &created, &key); err != nil {
+		if err := rows.Scan(&newest, &id, &kind, &content, &created, &key, &signal); err != nil {
 			return nil, 0, fmt.Errorf("scan chat entry: %w", err)
 		}
 
@@ -274,7 +287,8 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 			outputs = append(outputs, ChatOutput{
 				ID: id.Int64, SessionID: sessionID,
 				Name: name, Type: OutputType(kind.String), Content: content.String, CreatedAt: untypedTime(created),
-				Kind: watchKind(OutputType(kind.String), key.String),
+				Kind: watchKind(OutputType(kind.String), key.String), SignalTargetID: signal.Int64,
+				InputID: sentInputID(key.String),
 			})
 		}
 	}
@@ -338,7 +352,8 @@ func chatOutputName(ctx context.Context, q execer, sessionID int64) (string, err
 	return ChatDisplayName(project, title), nil
 }
 
-// scanChatOutputs reads id, session_id, type, content, created_at and source_key rows of the root named name.
+// scanChatOutputs reads id, session_id, type, content, created_at, source_key and signal target rows of the root
+// named name.
 func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 	var outputs []ChatOutput
 
@@ -353,12 +368,14 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 			&output.Content,
 			&output.CreatedAt,
 			&key,
+			&output.SignalTargetID,
 		); err != nil {
 			return nil, fmt.Errorf("scan chat output: %w", err)
 		}
 
 		output.Name = name
 		output.Kind = watchKind(output.Type, key.String)
+		output.InputID = sentInputID(key.String)
 		outputs = append(outputs, output)
 	}
 
@@ -367,6 +384,16 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 	}
 
 	return outputs, nil
+}
+
+// sentInputID reads the inbox id from a sent-message copy's input:<id>:sent key; 0 for any other key.
+func sentInputID(key string) int64 {
+	var id int64
+	if _, err := fmt.Sscanf(key, "input:%d:sent", &id); err != nil || !strings.HasSuffix(key, ":sent") {
+		return 0
+	}
+
+	return id
 }
 
 // untypedTime decodes a time column that lost its declared type (subquery, expression, CTE) and scans as

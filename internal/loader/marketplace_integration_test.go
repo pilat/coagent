@@ -60,6 +60,10 @@ func (c *localRepoGitClient) RepositoryState(ctx context.Context, workDir string
 	return c.delegate.RepositoryState(ctx, workDir)
 }
 
+func (c *localRepoGitClient) Branch(ctx context.Context, workDir string) (string, error) {
+	return c.delegate.Branch(ctx, workDir)
+}
+
 func TestIntegration_Marketplace_LocalGitRepository(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
