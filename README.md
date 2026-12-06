@@ -12,8 +12,8 @@ finishes or needs a decision.
 Accepted input, conversations, schedules, and subagent links are persisted in
 SQLite and recovered from durable boundaries after a restart. Telegram uses
 outbound polling; local control and the `coagent.v1` local API use same-user
-Unix sockets by default. There is no web UI or IDE extension, and no TCP listener
-unless you set `api.listen` (loopback only).
+Unix sockets by default. There is no IDE extension, and no TCP listener
+unless you set `api.listen` (loopback only), which also serves the embedded web client.
 
 > Interactive agents are built for steering. coagent is built for handoff.
 
@@ -22,15 +22,17 @@ coagent is pre-1.0, single-operator software for Linux.
 ## Quick start
 
 You need Git, Make, [mise](https://mise.jdx.dev/), and credentials for a
-supported model provider. mise installs the pinned Go 1.25.6 toolchain:
+supported model provider. mise installs the pinned Go, Node and pnpm toolchains:
 
 ```bash
 git clone https://github.com/pilat/coagent.git
 cd coagent
 mise install
 mise exec -- go mod download
-mise exec -- make build
+mise exec -- make web build
 ```
+
+`make build` alone skips the web client: such a binary answers its page with a notice instead.
 
 There is no first-run wizard. Author `~/.coagent/config.yaml` by hand — at minimum
 one provider with a model and either a Telegram manager or an
@@ -156,7 +158,8 @@ What is enforced:
   when API clients are configured, `~/.coagent/api.sock` for the local API, where
   every call carries a bearer token whose SHA-256 is in `config.yaml`.
   `api.listen` binds a loopback address for browsers with the same token on every
-  call and an `Origin` allowlist. Every local user can connect, so the token is the boundary.
+  call and an `Origin` allowlist; it also serves the web client's static files, which need no token.
+  Every local user can connect, so the token is the boundary.
 - **Coagent-managed credentials are not injected into tool subprocesses.** The
   secrets file is parsed into memory rather than loaded into the environment.
   Ordinary environment variables inherited by the daemon remain visible to its
@@ -448,6 +451,7 @@ saving it can repeat a message. Killing the focus leaves no session selected;
 
 ```bash
 make tools          # online bootstrap: modules and pinned development tools
+make web            # build the embedded web client (node and pnpm from mise)
 make test           # fast package suites; CI-owned packages excluded
 make all            # local format + build + lint + architecture + Semgrep + fast tests
 make verify-offline # prove a warmed checkout needs no dependency resolution

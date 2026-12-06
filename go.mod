@@ -2,6 +2,8 @@ module github.com/pilat/coagent
 
 go 1.27.1
 
+ignore ./web
+
 require (
 	connectrpc.com/connect/v2 v2.0.2
 	github.com/anthropics/anthropic-sdk-go/v2 v2.9.0

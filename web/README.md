@@ -1,6 +1,6 @@
 # coagent web
 
-The web client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES). Screens: the project tree, Home, a project view, a thread with its subagents. The dev server serves it and proxies the API to the daemon.
+The web client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES). Screens: the project tree, Home, a project view, a thread with its subagents. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
 
 ## Prerequisites
 
@@ -10,6 +10,9 @@ The web client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-
 ## Commands
 
 ```sh
+make web                         # from the repo root: frozen install, typecheck, build into internal/webui/dist/client
+make web build                   # the same, then a coagent binary that embeds it
+
 cd web
 pnpm install --frozen-lockfile   # exact versions from pnpm-lock.yaml
 pnpm gen                         # regenerate src/gen from ../api/coagent/v1/coagent.proto
@@ -19,7 +22,7 @@ pnpm typecheck
 pnpm test                        # unit tests (vitest)
 ```
 
-`src/gen` is committed so a build does not need `buf`; rerun `pnpm gen` after any proto change. `make web.gen.check` at the repo root, also run in CI, fails when `src/gen` differs from what `pnpm gen` writes.
+`src/gen` is committed so a build does not need `buf`; rerun `pnpm gen` after any proto change. `make web.gen.check` at the repo root, also run in CI, fails when `src/gen` differs from what `pnpm gen` writes. A binary built without `make web` answers every page request with a notice that it has no web client.
 
 ## Dependencies
 
@@ -33,7 +36,9 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 
 ## How it connects
 
-The browser talks only to the dev server. Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
+The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The daemon sends the page with a strict Content-Security-Policy: no inline script or style, no `data:` URLs, no other host. Markdown images in agent output render as links and never load.
+
+On the dev server, Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
 By default the dev server listens on `127.0.0.1` only. With `COAGENT_WEB_HOST=0.0.0.0` anyone on the LAN can reach the page and the proxy, and the token is the only boundary. That mode is plain HTTP: the operator token crosses the network in clear text on every call, readable by anyone who can observe that traffic.
 
@@ -42,10 +47,10 @@ By default the dev server listens on `127.0.0.1` only. With `COAGENT_WEB_HOST=0.
 In `~/.coagent/config.yaml` (see `docs/local-api.md`):
 
 - `api.clients`: at least one entry with `id`, `role` and `token_sha256`. Create it with `coagent token <id>`, which prints the token once and the block to paste. Use `role: operator` for the full UI.
-- `api.listen`: a loopback `host:port` literal, to match `COAGENT_API`. Required for the default TCP route. Not needed with `COAGENT_API=unix:...`, which uses `api.sock` (bound when `api.clients` is non-empty).
-- `api.origins`: not needed; the proxy sends no `Origin`.
+- `api.listen`: a loopback `host:port` literal. The embedded client is served there; the dev server's default `COAGENT_API` points at it too. Not needed with `COAGENT_API=unix:...`, which uses `api.sock` (bound when `api.clients` is non-empty).
+- `api.origins`: not needed; the embedded page is same-origin and the proxy sends no `Origin`.
 
-Restart the daemon after editing the config. Paste the token from `coagent token` into the page.
+Restart the daemon after editing the config. Open `http://<api.listen>/` and paste the token from `coagent token`.
 
 ## Code map
 

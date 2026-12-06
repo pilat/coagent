@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,10 +24,14 @@ func TestLoopback_KeepsTheAPISocketGuarantees(t *testing.T) {
 	listener, _ := loopbackListener(t)
 	h := f.serveLoopback(t, listener, []string{"http://localhost:5173"})
 	client := fixtureHTTPClient(t, "tcp", h.addr)
+	_, port, err := net.SplitHostPort(h.addr)
+	require.NoError(t, err)
 	for _, tc := range []struct {
-		name, method, path, origin string
-		token                      bool
-		status                     int
+		name, method, path, host, origin, body string
+		token                                  bool
+		status                                 int
+		// The guard refuses before any CORS header is set.
+		refused bool
 	}{
 		{name: "list without token", path: "/coagent.v1.SessionService/ListSessions", status: 401},
 		{name: "list with token", path: "/coagent.v1.SessionService/ListSessions", token: true, status: 200},
@@ -35,10 +40,24 @@ func TestLoopback_KeepsTheAPISocketGuarantees(t *testing.T) {
 		{name: "unknown with token", path: "/nope.Service/Missing", token: true, status: 404},
 		{name: "unknown without token", path: "/nope.Service/Missing", status: 401},
 		{name: "general options", method: "OPTIONS", path: "*", status: 401},
-		{name: "get root", method: "GET", path: "/", status: 401},
+		{name: "get root", method: "GET", path: "/", status: 200, body: "web client"},
+		{name: "get root with another host", method: "GET", path: "/", host: "evil.example:" + port, status: 403, refused: true},
+		{
+			name: "get root from an unlisted origin", method: "GET", path: "/",
+			origin: "https://evil.example", status: 403, refused: true,
+		},
+		{name: "get list without token", method: "GET", path: "/coagent.v1.SessionService/ListSessions", status: 401},
 		{
 			name: "browser auth refusal", path: "/coagent.v1.SessionService/ListSessions",
 			origin: "http://localhost:5173", status: 401,
+		},
+		{
+			name: "list from the listener's own address", path: "/coagent.v1.SessionService/ListSessions",
+			origin: "http://" + h.addr, token: true, status: 200,
+		},
+		{
+			name: "list from the listener's localhost origin", path: "/coagent.v1.SessionService/ListSessions",
+			origin: "http://localhost:" + port, token: true, status: 200,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -53,6 +72,9 @@ func TestLoopback_KeepsTheAPISocketGuarantees(t *testing.T) {
 			} else {
 				req.URL.Path = tc.path
 			}
+			if tc.host != "" {
+				req.Host = tc.host
+			}
 			req.Header.Set("Content-Type", "application/json")
 			if tc.token {
 				req.Header.Set("Authorization", "Bearer "+f.tokens["alpha"])
@@ -63,11 +85,18 @@ func TestLoopback_KeepsTheAPISocketGuarantees(t *testing.T) {
 			response, err := client.Do(req)
 			require.NoError(t, err)
 			defer func() { _ = response.Body.Close() }()
-			_, err = io.Copy(io.Discard, response.Body)
+			body, err := io.ReadAll(response.Body)
 			require.NoError(t, err)
 			assert.Equal(t, tc.status, response.StatusCode)
-			assert.Equal(t, tc.origin, response.Header.Get("Access-Control-Allow-Origin"))
+			allowOrigin := tc.origin
+			if tc.refused {
+				allowOrigin = ""
+			}
+			assert.Equal(t, allowOrigin, response.Header.Get("Access-Control-Allow-Origin"))
 			assert.Empty(t, response.Header.Get("Access-Control-Allow-Credentials"))
+			if tc.body != "" {
+				assert.Equal(t, tc.body, string(body))
+			}
 		})
 	}
 }

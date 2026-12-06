@@ -192,8 +192,14 @@ _Avoid_: control socket (the other, anonymous status listener).
 **loopback listener**:
 The opt-in loopback TCP address `api.listen` binds, serving the API socket's
 handler behind the browser guard (`Host`, `Origin`, preflight), with a token on
-every call.
+every call, and the embedded **web client**'s static files, which need no token.
 _Avoid_: TCP port, HTTP server, web server.
+
+**web client**:
+The browser client in `web/`, embedded in the binary by `internal/webui` and served by the **loopback listener**
+as a same-origin page. It holds an operator **API client** token in browser storage
+([ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)).
+_Avoid_: Web UI as a component name, frontend, dashboard, SPA.
 
 **API client**:
 One `api.clients` entry (`id`, `role`, `token_sha256`, optional `projects`) and the program holding its

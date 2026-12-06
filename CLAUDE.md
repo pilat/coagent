@@ -1,9 +1,9 @@
 # coagent
 
-Coagent is a self-hosted headless coding agent. It runs as a daemon, receives tasks from its built-in Telegram manager or from schedules, executes them autonomously via a ReAct loop with tool calling and MCP support, and reports results back. Unlike interactive coding assistants (Claude Code, OpenCode, Roo Code), coagent is designed to work unattended — you send a task and get back the result. The local API server is the sole consumer of the daemon's private in-process `controllerapi.Controller` contract; the built-in manager is a `coagent.v1` client over an in-process connection. The public contract is the `coagent.v1` local API (Protocol Buffers, ConnectRPC) on `~/.coagent/api.sock`, bound only when API clients are configured and requiring a bearer token on every call; coagent exposes no plugin API. The binary opens no inbound network listener unless the operator sets `api.listen`, which binds one loopback TCP address serving the same token-guarded `coagent.v1` for browsers. Besides the API socket and optional loopback listener, it listens on `~/.coagent/daemon.sock` (mode 0600), which serves only the tokenless `coagent.v1` `DaemonService.GetStatus` read behind `coagent status`.
+Coagent is a self-hosted headless coding agent. It runs as a daemon, receives tasks from its built-in Telegram manager or from schedules, executes them autonomously via a ReAct loop with tool calling and MCP support, and reports results back. Unlike interactive coding assistants (Claude Code, OpenCode, Roo Code), coagent is designed to work unattended — you send a task and get back the result. The local API server is the sole consumer of the daemon's private in-process `controllerapi.Controller` contract; the built-in manager is a `coagent.v1` client over an in-process connection. The public contract is the `coagent.v1` local API (Protocol Buffers, ConnectRPC) on `~/.coagent/api.sock`, bound only when API clients are configured and requiring a bearer token on every call; coagent exposes no plugin API. The binary opens no inbound network listener unless the operator sets `api.listen`, which binds one loopback TCP address serving the same token-guarded `coagent.v1` and the embedded web client for browsers. Besides the API socket and optional loopback listener, it listens on `~/.coagent/daemon.sock` (mode 0600), which serves only the tokenless `coagent.v1` `DaemonService.GetStatus` read behind `coagent status`.
 
 Key differentiators:
-- **Headless**: no TUI, no IDE extension, no web UI — pure daemon
+- **Headless**: a daemon, not an interactive app: no TUI or IDE extension; the embedded web client is served only on the opt-in loopback listener
 - **Multi-session**: each task runs in an isolated session with its own LLM client, tool registry, and conversation history
 - **Built-in manager**: the Telegram manager and future built-in managers reach the daemon through `coagent.v1` over an in-process connection
 - **Local API**: programs outside the daemon create sessions, send keyed input and tail output over `coagent.v1`, resuming from the last output id after a disconnect
@@ -16,6 +16,7 @@ Key differentiators:
 
 ```bash
 make build          # go build -o coagent ./cmd/coagent
+make web            # build the embedded web client (node and pnpm from mise)
 make test           # fast package suites; CI-owned packages excluded
 make lint           # golangci-lint run ./...
 make fmt            # golangci-lint fmt

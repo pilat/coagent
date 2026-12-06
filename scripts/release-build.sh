@@ -38,6 +38,10 @@ if [ -d "$output_dir" ] && [ -n "$(find "$output_dir" -mindepth 1 -maxdepth 1 -p
 	exit 1
 fi
 
+# Archives carry the web client; Vite empties dist/client first, so no stale build leaks in.
+make web
+test -f internal/webui/dist/client/index.html || { echo "web client build missing"; exit 1; }
+
 release_tmp=$(mktemp -d)
 trap 'rm -rf "$release_tmp"' EXIT HUP INT TERM
 

@@ -2,6 +2,8 @@ package localapi
 
 import (
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,6 +30,39 @@ func TestListenLoopback_BindsLoopback(t *testing.T) {
 	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", address)
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
+}
+
+func TestLoopbackRoutes_SendsOnlyReadsOutsideTheAPIToTheWebClient(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		method, path, want string
+	}{
+		{method: http.MethodGet, path: "/", want: "client"},
+		{method: http.MethodGet, path: "/some/route", want: "client"},
+		{method: http.MethodHead, path: "/assets/x.js", want: "client"},
+		{method: http.MethodGet, path: "/coagent.v1.SessionService/ListSessions", want: "api"},
+		{method: http.MethodGet, path: "/coagent.v1.DaemonService/GetStatus", want: "api"},
+		{method: http.MethodGet, path: "/%63oagent.v1.SessionService/ListSessions", want: "api"},
+		{method: http.MethodHead, path: "/coagent.v1.SessionService/ListSessions", want: "api"},
+		{method: http.MethodPost, path: "/", want: "api"},
+		{method: http.MethodPost, path: "/assets/x.js", want: "api"},
+		{method: http.MethodOptions, path: "/", want: "api"},
+		{method: http.MethodPut, path: "/", want: "api"},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			t.Parallel()
+			routes := loopbackRoutes(namedHandler("client"), namedHandler("api"))
+			response := httptest.NewRecorder()
+			routes.ServeHTTP(response, httptest.NewRequest(tc.method, tc.path, nil))
+			assert.Equal(t, tc.want, response.Header().Get("X-Handler"))
+		})
+	}
+}
+
+func namedHandler(name string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Handler", name)
+	})
 }
 
 func loopbackListener(t *testing.T) (net.Listener, string) {
