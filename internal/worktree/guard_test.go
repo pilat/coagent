@@ -42,6 +42,8 @@ func TestCreateWorktree_ConfigPreflight(t *testing.T) {
 	for _, key := range []string{
 		"filter.x.smudge", "credential.helper", "credential.https://example.invalid.helper",
 		"core.sshCommand", "core.gitProxy", "core.alternateRefsCommand", "core.askPass", "remote.origin.uploadpack", "include.path",
+		"lfs.customtransfer.agent.path", "lfs.customTransfer.Agent.args", "lfs.standalonetransferagent",
+		"lfs.extension.x.clean", "lfs.extension.x.smudge",
 	} {
 		t.Run(key, func(t *testing.T) {
 			clone := setupClone(t)

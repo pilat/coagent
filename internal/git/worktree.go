@@ -6,11 +6,18 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/pilat/coagent/internal/procexec"
 )
+
+// executableConfig matches keys that make git or git-lfs run a program. Subsection
+// names keep their case in git config, so matching ignores case.
+var executableConfig = regexp.MustCompile(`(?i)^(include\.path|includeif\..*\.path|filter\..*|` +
+	`credential(\..*)?\.helper|core\.(sshcommand|gitproxy|alternaterefscommand|askpass)|remote\..*\.uploadpack|` +
+	`lfs\.(customtransfer\..*\.(path|args)|standalonetransferagent|extension\..*\.(clean|smudge)))$`)
 
 // WorktreeClient runs host git with optional repository-execution restrictions.
 type WorktreeClient struct{ noExecution bool }
@@ -174,31 +181,16 @@ func (c *WorktreeClient) RemoveWorktree(ctx context.Context, repoRoot, worktreeP
 }
 
 func (c *WorktreeClient) CheckRepositoryConfig(ctx context.Context, repoRoot string) error {
-	const keys = `^(include\.path|includeif\..*\.path|filter\..*|credential(\..*)?\.helper|core\.(sshcommand|gitproxy|alternaterefscommand|askpass)|remote\..*\.uploadpack)$`
-
 	// An inactive conditional include can become active during the new worktree's checkout.
-	output, err := c.runGit(
-		ctx,
-		repoRoot,
-		"config",
-		"--no-includes",
-		"--show-scope",
-		"--name-only",
-		"--get-regexp",
-		keys,
-	)
-	if isExitCode(err, 1) && output == "" {
-		return nil
-	}
-
+	output, err := c.runGit(ctx, repoRoot, "config", "--no-includes", "--show-scope", "--name-only", "--list")
 	if err != nil {
 		return fmt.Errorf("check repository config: %w", err)
 	}
 
 	for line := range strings.SplitSeq(output, "\n") {
 		scope, key, _ := strings.Cut(line, "\t")
-		if scope == "local" || scope == "worktree" {
-			return fmt.Errorf("repository config defines %s; create the worktree with /gwt", strings.TrimSpace(key))
+		if (scope == "local" || scope == "worktree") && executableConfig.MatchString(key) {
+			return fmt.Errorf("repository config defines %s; create the worktree with /gwt", key)
 		}
 	}
 
