@@ -176,8 +176,14 @@ export function closeSearch() {
 
 /* ---------- creating ---------- */
 
-/** The project's folder: a root's work dir named like it, then a favorite, then CreateProject (opens an existing one). */
+/**
+ * The project's folder. A listed project sits directly under the projects root or the temporary directory, so
+ * CreateProject opens it. Any other project is known by its roots' work dirs, then a favorite named like it.
+ */
 export async function projectDir(name: string, temporary = false): Promise<string> {
+  // A root elsewhere can carry a listed project's name; only CreateProject resolves the listed one.
+  const listed = S.projects.find((p) => p.name === name);
+  if (listed) return (await discovery.createProject({ name, temporary: listed.temporary })).path;
   // A worktree root's work dir is its worktree, not the project it is listed under.
   const rs = [...S.roots.values()].filter((r) => r.project === name && r.workDir && !r.worktree);
   const exact = rs.find((r) => r.workDir.split("/").filter(Boolean).pop() === name);
