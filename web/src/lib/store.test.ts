@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InputSender, OutputKind, OutputPreviewSchema, OutputType, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { markSeen, needs, saveLocalMsgs, stateOf, type Root } from "./store";
 
@@ -114,5 +114,28 @@ describe("needs", () => {
   it("does not hold a working root", () => {
     markSeen(KEY, 9n);
     expect(needs(root({ over: false }))).toBe(false);
+  });
+});
+
+describe("the hash read at load", () => {
+  // The store reads the hash once, when its module loads.
+  const load = async (hash: string) => {
+    location.hash = hash;
+    vi.resetModules();
+    return (await import("./store")).S;
+  };
+
+  afterEach(() => {
+    location.hash = "";
+  });
+
+  it("opens a project named in the hash", async () => {
+    const s = await load("#/p/my%20app");
+    expect([s.view, s.proj]).toEqual(["project", "my app"]);
+  });
+
+  it("stays on Home for a malformed escape", async () => {
+    const s = await load("#/p/%");
+    expect([s.view, s.proj]).toEqual(["home", ""]);
   });
 });

@@ -412,11 +412,14 @@ function writeHash() {
     return;
   }
   m = h.match(/^#\/p\/(.+)$/);
-  if (m) {
-    S.view = "project";
+  if (!m) return;
+  try {
     S.proj = decodeURIComponent(m[1]);
-    S.phone = "main";
+  } catch {
+    return; // a malformed escape such as #/p/% stays on Home
   }
+  S.view = "project";
+  S.phone = "main";
 })();
 
 export function openHome() {
