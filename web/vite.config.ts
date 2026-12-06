@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from "@vitejs/plugin-react";
 import { defineConfig, type ProxyOptions } from "vite";
 
@@ -49,5 +50,8 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: extraHosts, // IPs and localhost are always allowed by Vite
     proxy: { "^/coagent\\.v1\\.": daemonProxy() },
+  },
+  test: {
+    setupFiles: ["src/test/browser.ts"],
   },
 });

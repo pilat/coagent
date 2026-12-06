@@ -16,6 +16,7 @@ pnpm gen                         # regenerate src/gen from ../api/coagent/v1/coa
 pnpm dev                         # http://127.0.0.1:8888 (strict port); HOST=0.0.0.0 pnpm dev for the LAN
 pnpm build                       # typecheck, then the production bundle in ../internal/webui/dist/client
 pnpm typecheck
+pnpm test                        # unit tests (vitest)
 ```
 
 `src/gen` is committed so a build does not need `buf`; rerun `pnpm gen` after any proto change.
@@ -55,5 +56,6 @@ Restart the daemon after editing the config. Paste the token from `coagent token
 - `src/Gate.tsx`, `src/styles/proof.css`: token gate; `src/styles/app.css`: additions to the demo stylesheet.
 - `src/styles/demo.css`: the approved design demo's stylesheet, copied verbatim apart from the self-hosted font names; reuse its class names.
 - `buf.gen.yaml`: generation template (protoc-gen-es, `target=ts`); the repo's root `buf.gen.yaml` is untouched.
+- `src/**/*.test.ts`: unit tests for root state words, thread placement and send matching; `src/test/browser.ts` stands in for the URL and web storage the modules read at load.
 
 int64 fields are `bigint` in TypeScript; convert with `String()` for display.
