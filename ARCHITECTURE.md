@@ -404,8 +404,10 @@ user-role activation context. Each later model-running activation appends its
 own snapshot without deduplication. Compaction independently refreshes the live
 ledger projection inside its marked checkpoint. Later transcript observations
 take precedence over either older view. While a producer owns future completion,
-the schedule-owned sleep guard rejects `sleep` as a competing timer but leaves deliberate
-process-output diagnostics available.
+the schedule-owned wait guard rejects every `sleep` and foreground Bash commands
+whose leading `sleep` is longer than `tool.InTurnWaitLimit`, unless the call's own
+deadline ends below the limit. A stopped subagent owes no completion.
+Deliberate process-output diagnostics stay available.
 
 ### Shutdown and restart
 
@@ -1392,7 +1394,8 @@ the operator-installed origin and treat its instructions like disk skills
 ([ADR-0112](docs/adr/0112-mcp-skills-load-like-disk-skills-from-verified-copies.md)).
 
 Schedule owns cron validation, schedule-list rendering, durable schedule records and execution of sleep
-and schedule tools, including the sleep guard over pending producer obligations.
+and schedule tools, including the wait guard over pending producer obligations.
+Bash consults it through `builtin`'s own contract.
 A sleep up to `tool.InTurnWaitLimit` waits inside its call and writes no record.
 It enqueues through session-store and uses a narrow sender
 only for event publication. Curated memory is distinct from conversation history and scoped

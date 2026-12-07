@@ -151,6 +151,26 @@ func TestWakeSource_UndeliveredBackgroundLinkStates(t *testing.T) {
 	}
 }
 
+func TestWakeSource_PendingBackgroundWaitLinkStates(t *testing.T) {
+	ctx := context.Background()
+	store, db, projectID := newTestStore(t)
+	for _, state := range []string{"spawned", "running", "completed", "error", "stopped", "killed"} {
+		t.Run(state, func(t *testing.T) {
+			parent := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
+			child, err := createChild(ctx, store, projectID, parent, parent, "general", "m", "")
+			require.NoError(t, err)
+			_, err = db.ExecContext(ctx, `INSERT INTO subagent_links
+				(parent_id, child_id, task_call_id, blocking, depth, state, created_at)
+				VALUES (?, ?, ?, 0, 0, ?, ?)`, parent, child, "task-1", state, time.Now().UTC().Unix())
+			require.NoError(t, err)
+			sessionstoretest.LinkRound(t, db, child, state, "")
+			pending, err := store.HasPendingBackgroundWait(ctx, parent)
+			require.NoError(t, err)
+			assert.Equal(t, state != "stopped" && state != "killed", pending)
+		})
+	}
+}
+
 func TestWakeSource_PendingAsyncInboxIsAWakeSource(t *testing.T) {
 	ctx := context.Background()
 	store, _, projectID := newTestStore(t)

@@ -69,6 +69,7 @@ func (s *Service) openSession(
 	in.CompactionDeferAnnounced = s.runners.deferAnnounced(sessionID)
 	in.PreserveStoppedStatus = preserveStopped
 	in.Loader = loader.New(in.MarketplaceCache)
+	in.WaitGuard = s.schedules.WaitGuard(rec.ID)
 
 	schedules, schedulesErr := s.schedules.Render(ctx, sessionID)
 	if schedulesErr != nil {

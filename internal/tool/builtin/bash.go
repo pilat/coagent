@@ -46,13 +46,14 @@ type bashParams struct {
 }
 
 type bashTool struct {
-	workDir string
-	runner  bashsandbox.Runner
-	process backgroundprocess.Service
-	project string
-	session int64
-	root    int64
-	access  *safefile.Access
+	workDir   string
+	runner    bashsandbox.Runner
+	process   backgroundprocess.Service
+	project   string
+	session   int64
+	root      int64
+	access    *safefile.Access
+	waitGuard WaitGuard
 }
 
 func newBashToolWithAccess(
@@ -62,15 +63,17 @@ func newBashToolWithAccess(
 	projectDir string,
 	sessionID, rootID int64,
 	access *safefile.Access,
+	waitGuard WaitGuard,
 ) *bashTool {
 	return &bashTool{
-		workDir: workDir,
-		runner:  runner,
-		process: process,
-		project: projectDir,
-		session: sessionID,
-		root:    rootID,
-		access:  access,
+		workDir:   workDir,
+		runner:    runner,
+		process:   process,
+		project:   projectDir,
+		session:   sessionID,
+		root:      rootID,
+		access:    access,
+		waitGuard: waitGuard,
 	}
 }
 
@@ -142,6 +145,10 @@ func (t *bashTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 				IsError: true,
 			}, nil
 		}
+	}
+
+	if err := t.refuseLongWait(ctx, p); err != nil {
+		return nil, err
 	}
 
 	deadline := processDeadline(p.Timeout)

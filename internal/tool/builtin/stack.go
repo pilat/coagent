@@ -43,6 +43,7 @@ type StackConfig struct {
 	Todo            *todo.Service
 	TodoReplacement TodoReplacement
 	FileReadTracker FileReadTracker
+	WaitGuard       WaitGuard
 	Provider        shellenv.Provider         // optional injected provider; nil creates a stack-owned provider
 	Resources       *Resources                // optional session owner across activations
 	ProcessService  backgroundprocess.Service // session-bound process lifecycle; may be nil
@@ -158,6 +159,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 		cfg.SessionID,
 		rootSessionID(cfg),
 		cfg.FileReadTracker,
+		cfg.WaitGuard,
 	)
 
 	// MCP failure degrades to a builtin-only stack: a broken MCP server must not block sessions.
@@ -277,6 +279,7 @@ func registerCoreTools(
 	processProjectDir string,
 	sessionID, rootID int64,
 	tracker FileReadTracker,
+	waitGuard WaitGuard,
 ) []*http.Transport {
 	registry.Register(newReadToolWithAccess(workDir, access, tracker))
 	registry.Register(newWriteToolWithAccess(workDir, access, lspMgr, fileMutator, tracker))
@@ -295,6 +298,7 @@ func registerCoreTools(
 		sessionID,
 		rootID,
 		access,
+		waitGuard,
 	))
 
 	if processService != nil {

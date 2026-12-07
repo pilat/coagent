@@ -17,6 +17,7 @@ var _ Service = (*svc)(nil)
 type Service interface {
 	Render(ctx context.Context, sessionID int64) (string, error)
 	SleepTool(sessionID int64) tool.Tool
+	WaitGuard(sessionID int64) *WaitGuard
 	ListSchedules(ctx context.Context, sessionID int64) ([]Entry, error)
 	PendingSleeps(ctx context.Context, sessionID int64) ([]PendingSleep, error)
 	RemoveSchedule(ctx context.Context, sessionID int64, scheduleID int64) error
@@ -52,6 +53,10 @@ func NewService(store Store, sessions *sessionstore.Store) Service {
 // SleepTool rejects competing timers while a background producer owns the wake.
 func (s *svc) SleepTool(sessionID int64) tool.Tool {
 	return NewGuardedSleepTool(s, sessionID, s.sessions)
+}
+
+func (s *svc) WaitGuard(sessionID int64) *WaitGuard {
+	return &WaitGuard{sessions: s.sessions, sessionID: sessionID}
 }
 
 func (s *svc) ListSchedules(ctx context.Context, sessionID int64) ([]Entry, error) {

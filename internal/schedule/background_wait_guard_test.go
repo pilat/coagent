@@ -49,7 +49,7 @@ func TestBackgroundWaitGuardRejectsSleepUntilCompletionDelivered(t *testing.T) {
 		TaskCallID: "task-1", State: subagent.StateRunning,
 	})
 	require.NoError(t, err)
-	guard := &backgroundWaitGuard{inner: inner, sessions: sessions, sessionID: parent}
+	guard := &guardedSleepTool{inner: inner, guard: &WaitGuard{sessions: sessions, sessionID: parent}}
 	guarded := NewGuardedSleepTool(NewService(NewStore(db, sessions), sessions), parent, sessions)
 	_, err = guarded.Execute(t.Context(), json.RawMessage(`{"duration":"20ms"}`))
 	require.ErrorContains(t, err, "result arrives automatically in a later turn")

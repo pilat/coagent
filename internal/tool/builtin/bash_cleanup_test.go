@@ -48,6 +48,7 @@ func TestBashTool_RetainsForegroundOutputAfterLifecycleCancellation(t *testing.T
 				sessionID,
 				sessionID,
 				nil,
+				nil,
 			)
 			result := make(chan *tool.Result, 1)
 			errs := make(chan error, 1)
@@ -103,6 +104,7 @@ func TestBashTool_ReportsRetainedCandidateWhenCleanupFails(t *testing.T) {
 		"project-1",
 		sessionID,
 		sessionID,
+		nil,
 		nil,
 	)
 

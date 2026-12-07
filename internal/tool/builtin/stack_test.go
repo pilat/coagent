@@ -255,6 +255,7 @@ func TestRegisterCoreTools_SharesFileMutator(t *testing.T) {
 		1,
 		1,
 		nil,
+		nil,
 	)
 
 	assert.Equal(t, mutator, registry.Get("write").(*writeTool).mutator)

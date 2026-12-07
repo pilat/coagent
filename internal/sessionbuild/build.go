@@ -38,6 +38,7 @@ type BuildInput struct {
 	MCPStore                 mcpstore.Store
 	MarketplaceCache         *loader.MarketplaceCache
 	ProcessService           backgroundprocess.Service
+	WaitGuard                builtin.WaitGuard
 	Resources                *builtin.Resources
 	Loader                   *loader.Service
 	OwnerTools               []tool.Tool
@@ -287,6 +288,7 @@ func buildRegistry(ctx context.Context, in BuildInput, todos *todo.Service) (*to
 			sessionID: in.Record.ID,
 		},
 		ProcessService: in.ProcessService,
+		WaitGuard:      in.WaitGuard,
 		Resources:      in.Resources,
 	})
 	if err != nil {
