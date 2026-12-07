@@ -19,6 +19,7 @@ func executionSocketPaths() []string {
 		"/var/lib/lxd",
 		"/var/snap/lxd/common/lxd",
 		"/var/lib/incus",
+		"/var/snap/multipass/common/multipass_socket",
 		"/run/screen",
 		"/run/screens",
 		"/tmp/.X11-unix",

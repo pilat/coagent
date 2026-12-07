@@ -32,7 +32,8 @@ func TestCompile_ExecutionSocketMasksFollowTheHostDefault(t *testing.T) {
 	assert.Equal(t, operatorDir, policy.Entries[1+len(masks)].Path, "operator rules come after the masks")
 	for _, hidden := range []string{
 		"/run/user/1000/bus", "/tmp/.X11-unix/X0", "/run/libvirt/libvirt-sock", "/var/lib/incus/unix.socket",
-		"/var/snap/lxd/common/lxd/unix.socket", tmuxSocketDir() + "/default", "/run/screens/S-x/1.pts",
+		"/var/snap/lxd/common/lxd/unix.socket", "/var/snap/multipass/common/multipass_socket",
+		tmuxSocketDir() + "/default", "/run/screens/S-x/1.pts",
 		filepath.Join(f.home, ".screen", "1.pts"),
 	} {
 		assert.False(t, policy.AllowsRead(hidden), hidden)
