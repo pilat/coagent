@@ -360,49 +360,80 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   page seeks partial indexes below `before_id`, so its cost does not grow with the root's history.
   A send through a manager or operator client fires an `ACTIVITY` hint for the root; other senders' input shows up
   through the hints of the turn it starts. Re-read the newest page on a hint.
-- `SessionService.ListSubagents` lists every subagent of a root at all depths, oldest first, authorized as
-  `ListOutput`. Each carries its `rounds`, oldest first, the last being the current one; there is no separate
-  round counter or finish time. A round leaves the caller's conversation at the call that handed over work:
-  `from_session_id` names the caller, `from_output_id` the root step row whose tool trail shows the `task` or
-  `send_to_subagent` call when the caller is the root, and `from_round` the caller's round when it is a subagent.
-  It rejoins the parent's conversation where the parent accepted the result: `to_output_id` is the root's first
-  output row after that acceptance when the parent is the root, 0 until one exists; `to_round` is the parent's
-  round when the parent is a subagent. A `WAKE` round was reopened by the subagent's own background process or
-  subagent result and has no caller. A `STOPPED` round delivers nothing; `delivered_at` without a `to_output_id`
-  after the parent ended means the delivery was suppressed. Rounds marked `reconstructed` were rebuilt at upgrade
-  from older records: there an unset time, a 0 anchor, `UNRECORDED` start or `UNRECORDED` end means the fact was
-  never recorded, not that it is pending. A non-message output row (a stop notice, a signal row) committed between
-  the acceptance and the next step may sit on either side of the rejoin; step and answer rows are exact.
-  A running subagent carries `latest_tool_call`, its newest stored tool call as a tool trail line shows it (a
-  batch's last inner call); it costs one indexed lookup per running subagent inside the same read.
-- `SessionService.ListSubagentMessages` pages backwards through one subagent's conversation, the only place its
-  work is visible: subagents publish no output rows. `subagent_id` is the subagent's own session id; `limit`
-  1–100, `before_id` 0 for the newest page, then the first id received; entries are oldest first and `has_more`
-  means older ones remain. Ids are message ids, a third id space. It is authorized as `ListSubagents` for the
-  subagent's root; a root id, an unknown id or a subagent of a root outside an app's scope is not found. An
-  `ASSISTANT` entry carries its text and its `tool_calls` as tool trail lines; a `TOOL` entry the tool, the call
-  id it answers, the error flag and its result clipped to 400 characters; a `USER` entry is input as the model
-  received it (the task prompt, a follow-up, a result); a `SUMMARY` entry is a compaction summary. Other text is
-  clipped at 4000 characters, with `clipped` set. Entries compaction removed from the model's context are still
-  served, marked `compacted`. `round` places each entry in the subagent's `rounds`, from the message that accepted
-  each round's opening input; it is 0 where a reconstructed round's opening was never recorded. Subagents raise no
-  wake hints of their own: re-read the newest page on the root's hints and periodically while it runs.
-- `SessionService.ListBackgroundProcesses` pages backwards through background Bash processes of `session_id`, a root
-  or subagent, and its subagents at every depth. Foreground calls are excluded. `limit` is 1–100; `before_id` is
-  empty for the newest page, then the first process id received. Entries are oldest first; `has_more` means older
-  ones remain. States are `running`, `completed`, `failed`, `timed_out`, `output_limit_exceeded`,
-  `output_drain_timeout`, `cancelled` and `interrupted`. `ended_at` is unset while running; `exit_code` is set only
-  for `completed` and `failed` (-1 for a signal). `tool_call` is the starting call as the tool trail renders it,
-  redacted and clipped; it stays unset when the stored id yields no call or several trail lines, such as a batch.
-  Authorization follows `ListOutput` for the named session's root, including an app's project scope; unknown or
-  foreign sessions are not found. There is no stream: re-read while processes run.
-- `SessionService.GetBackgroundProcessOutput` takes the same root or subagent `session_id`, authorizes it before
-  looking up `process_id`, and refuses a process outside that session's subtree exactly as an unknown process.
-  It returns the process with the same fields as the list and the last `max_bytes` (1–1048576) of captured output
-  as raw bytes, without redaction; `omitted_bytes` counts bytes preceding the returned tail. The row is read before
-  the file, so a terminal row means capture was complete when observed. `output_bytes` can lag while running and
-  remain too low for `interrupted`. A missing output file is refused without exposing its path. This read has the
-  same root and project-scope authorization as the list, and no stream; clients re-read until the process ends.
+- `SessionService.ListSubagents` lists every subagent of a root at all depths, oldest first, authorized
+  as `ListOutput`. `task_call_id` is the spawning `ToolCall.id` in its parent's conversation.
+  Descriptions and result previews have registered secrets masked before clipping. Each carries its
+  `rounds`, oldest first, the last being the current one; there is no separate round counter or finish
+  time. A round leaves the caller's conversation at the call that handed over work: `from_session_id`
+  names the caller, `from_output_id` the root step row whose tool trail shows the `task` or
+  `send_to_subagent` call when the caller is the root, and `from_round` the caller's round when it is a
+  subagent. It rejoins the parent's conversation where the parent accepted the result: `to_output_id` is
+  the root's first output row after that acceptance when the parent is the root, 0 until one exists;
+  `to_round` is the parent's round when the parent is a subagent. A `WAKE` round was reopened by the
+  subagent's own background process or subagent result and has no caller. A `STOPPED` round delivers
+  nothing; `delivered_at` without a `to_output_id` after the parent ended means the delivery was
+  suppressed. Rounds marked `reconstructed` were rebuilt at upgrade from older records: there an unset
+  time, a 0 anchor, `UNRECORDED` start or `UNRECORDED` end means the fact was never recorded, not that
+  it is pending. A non-message output row (a stop notice, a signal row) committed between the acceptance
+  and the next step may sit on either side of the rejoin; step and answer rows are exact. A running
+  subagent carries `latest_tool_call`, its newest stored tool call as a tool trail line shows it (a
+  batch's last inner call), with its call state unspecified; it costs one indexed lookup per running
+  subagent inside the same read.
+- `SessionService.ListSubagentMessages` pages backwards through one subagent's conversation; subagents
+  publish no output rows. `subagent_id` is the subagent's own session id; `limit` 1–100, `before_id` 0
+  for the newest page, then the first id received; entries are oldest first and `has_more` means older
+  ones remain. Ids are message ids, a third id space. It is authorized as `ListSubagents` for the
+  subagent's root; a root id, an unknown id or a subagent of a root outside an app's scope is not found.
+  An `ASSISTANT` entry carries its text and its `tool_calls` as tool trail lines with their result
+  states; a `TOOL` entry the tool, the call id it answers, the error flag and its result clipped to 400
+  characters; a `USER` entry is input as the model received it (the task prompt, a follow-up, a result);
+  a `SUMMARY` entry is a compaction summary. Other text is clipped at 4000 characters, with `clipped`
+  set. Every entry's text has registered secrets masked and invalid UTF-8 replaced before clipping,
+  including user input and summaries. Entries compaction removed from the model's context are still
+  served, marked `compacted`. `round` places each entry in the subagent's `rounds`, from the message
+  that accepted each round's opening input; it is 0 where a reconstructed round's opening was never
+  recorded. Subagents raise no wake hints of their own: re-read the newest page on the root's hints and
+  periodically while it runs.
+- `SessionService.GetToolCall` reads one stored call by `session_id`, the exact root or subagent that
+  made it, and `tool_call_id`. It returns `tool_call` as one trail heading plus `arguments` and the
+  stored textual `result`. A batch stays one `batch` call with all its arguments and its whole result.
+  `max_bytes` is 1–1048576 and bounds the arguments and result separately from their start, at a
+  character boundary. Both texts have registered secrets masked and invalid UTF-8 replaced first;
+  `omitted_argument_bytes` and `omitted_result_bytes` count the bytes left out of those masked, valid
+  texts. `tool_call.state` is `PENDING` while no result is stored (including a call whose session ended
+  first), `COMPLETED` when a stored result has no error mark, or `FAILED` when it does. Refused, skipped
+  and stopped calls can be failed; one failed call inside a batch fails the batch. A foreground `task`
+  whose subagent failed is completed because its stored result has no error mark; `Subagent.state` says
+  the rest. The first result after the response carrying the call determines its state, even after a
+  later assistant response. An unknown id, another session's call or an id carried by more than one
+  accepted response returns `tool call <id> not found`. Authority follows `ListOutput` for the named
+  session's root, including an app's project scope; an unknown or foreign session is not found. Only
+  registered secrets are masked. In arguments, complete JSON strings are decoded before masking, so JSON
+  escapes do not hide a secret; complete strings are handled even in an incomplete document. Other text is
+  matched literally. Masking cannot recover a secret cut in storage or decode JSON escapes embedded inside
+  result text or an argument string. Stored messages, the model's own view, root output-log text and
+  Telegram delivery stay unchanged.
+- `SessionService.ListBackgroundProcesses` pages backwards through background Bash processes of
+  `session_id`, a root or subagent, and its subagents at every depth. Foreground calls are excluded.
+  `limit` is 1–100; `before_id` is empty for the newest page, then the first process id received.
+  Entries are ordered by process id, oldest first; `has_more` means older ones remain. States are
+  `running`, `completed`, `failed`, `timed_out`, `output_limit_exceeded`, `output_drain_timeout`,
+  `cancelled` and `interrupted`. `ended_at` is unset while running; `exit_code` is set only for
+  `completed` and `failed` (-1 for a signal). `tool_call` is the starting call as the tool trail renders
+  it, redacted and clipped; it stays unset when the stored id yields no call or several trail lines,
+  such as a batch. Its call state is unspecified because this read does not look up the result.
+  Authorization follows `ListOutput` for the named session's root, including an app's project scope;
+  unknown or foreign sessions are not found. There is no stream: re-read while processes run.
+- `SessionService.GetBackgroundProcessOutput` takes the same root or subagent `session_id`, authorizes
+  it before looking up `process_id`, and refuses a process outside that session's subtree exactly as an
+  unknown process. It returns the process with the same fields as the list and the last `max_bytes`
+  (1–1048576) of captured output as bytes with registered secrets masked. A secret crossing the window's
+  start is omitted whole. `max_bytes` and `omitted_bytes` count captured bytes; the latter counts bytes
+  preceding the first captured byte returned, before masking changes its length. The row is read before
+  the file, so a terminal row means capture was complete when observed. `output_bytes` can lag while
+  running and remain too low for `interrupted`. A missing output file is refused; every output-read
+  error describes the failure without exposing the file's path. This read has the same root and
+  project-scope authorization as the list, and no stream; clients re-read until the process ends.
 - `OutputService` also serves bounded reads and wake hints. `ListOutput` returns up to `limit` rows of a root
   above `after_id`, oldest first. With `newest` it returns the newest `limit` rows instead, and with
   `before_id` the newest `limit` rows below that id, so a client opens a root at its end and pages back
@@ -411,6 +442,11 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   replacement), read from the inbox row its source key names; every other row carries 0.
   The host's `↪ from` copy of an orchestrator's or app's sent message carries `input_id`, the `ListInputs` id of
   the input it mirrors, read from its source key; every other row carries 0.
+  A `STEP` row carries `tool_calls` in tool trail order, each with its stored call id and result state.
+  A batch's inner lines share its id and state. Other rows carry no calls. A step is published before
+  its calls run, and storing their results raises no wake hint: re-read it with `ListOutput` when the
+  next row arrives, using the step's own `session_id`, `after_id` equal to its id minus one and `limit`
+  1. This also works across `/clear`.
   Tail from the id of the newest row received. `ReadEntry` returns the newest renderable rows and newest output id from one
   read, oldest first, leaving out `session_opened` and `session_replaced` rows. Both require `limit` in 1–100.
   `StreamSessionEvents` streams root ids with activity or heartbeat, never content. Its first event is `ACTIVITY`

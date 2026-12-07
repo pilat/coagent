@@ -10,7 +10,11 @@ import (
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/logger"
 )
+
+// Read ahead so a secret crossing the tail's start can be omitted whole.
+const processOutputRedactionMargin = 64 * 1024
 
 // BackgroundProcesses pages through advertised processes owned by the session's subtree.
 func (s *Service) BackgroundProcesses(
@@ -74,7 +78,7 @@ func (s *Service) BackgroundProcessOutput(
 		return controllerapi.BackgroundProcessOutput{}, err
 	}
 
-	output, omitted, err := backgroundprocess.ReadTail(row.OutputPath, int64(maxBytes))
+	output, omitted, err := backgroundprocess.ReadTail(row.OutputPath, int64(maxBytes)+processOutputRedactionMargin)
 	if errors.Is(err, os.ErrNotExist) {
 		return controllerapi.BackgroundProcessOutput{}, fmt.Errorf(
 			"the captured output of background process %s is no longer on disk", processID,
@@ -82,8 +86,20 @@ func (s *Service) BackgroundProcessOutput(
 	}
 
 	if err != nil {
+		if pathError, ok := errors.AsType[*os.PathError](err); ok {
+			err = pathError.Err
+		}
+
 		return controllerapi.BackgroundProcessOutput{}, fmt.Errorf("read background process output: %w", err)
 	}
 
-	return controllerapi.BackgroundProcessOutput{Process: infos[0], Output: output, OmittedBytes: omitted}, nil
+	masked, dropped := logger.RedactTail(string(output), maxBytes)
+	output = []byte(masked)
+	omitted += int64(dropped)
+
+	return controllerapi.BackgroundProcessOutput{
+		Process:      infos[0],
+		Output:       output,
+		OmittedBytes: omitted,
+	}, nil
 }

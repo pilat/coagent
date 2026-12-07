@@ -8,23 +8,15 @@ import (
 	"math"
 	"slices"
 	"time"
-	"unicode/utf8"
 )
 
-// Clip widths of a subagent conversation entry, in characters.
-const (
-	subagentMessageTextRunes = 4000
-	subagentToolResultRunes  = 400
-)
-
-// SubagentMessage is one stored message of a subagent's conversation, its content clipped.
+// SubagentMessage includes compacted entries so clients can read the complete conversation.
 type SubagentMessage struct {
-	ID         int64
-	CreatedAt  time.Time
-	Role       string
-	Content    string
-	Clipped    bool
-	ToolCalls  json.RawMessage
+	ID        int64
+	CreatedAt time.Time
+	Role      string
+	Content   string
+	StepCalls
 	ToolName   string
 	ToolCallID string
 	ToolError  bool
@@ -49,13 +41,11 @@ func (s *Store) SubagentMessages(
 		before = math.MaxInt64
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT id, role,
-		substr(COALESCE(content, ''), 1, CASE role WHEN 'tool' THEN ?1 ELSE ?2 END + 1),
+	rows, err := s.db.QueryContext(ctx, `SELECT id, role, COALESCE(content, ''),
 		COALESCE(tool_calls, ''), COALESCE(tool_name, ''), COALESCE(tool_call_id, ''), tool_error,
 		COALESCE(reasoning_content, '') <> '', compacted_at IS NOT NULL, created_at
-		FROM messages WHERE session_id = ?3 AND id < ?4 AND rejected_reason IS NULL
-		ORDER BY id DESC LIMIT ?5`,
-		subagentToolResultRunes, subagentMessageTextRunes, childID, before, limit+1)
+		FROM messages WHERE session_id = ? AND id < ? AND rejected_reason IS NULL
+		ORDER BY id DESC LIMIT ?`, childID, before, limit+1)
 	if err != nil {
 		return nil, false, fmt.Errorf("load subagent messages: %w", err)
 	}
@@ -70,15 +60,6 @@ func (s *Store) SubagentMessages(
 		if err := rows.Scan(&msg.ID, &msg.Role, &msg.Content, &calls, &msg.ToolName, &msg.ToolCallID,
 			&msg.ToolError, &msg.Reasoning, &msg.Compacted, &msg.CreatedAt); err != nil {
 			return nil, false, fmt.Errorf("scan subagent message: %w", err)
-		}
-
-		width := subagentMessageTextRunes
-		if msg.Role == "tool" {
-			width = subagentToolResultRunes
-		}
-
-		if utf8.RuneCountInString(msg.Content) > width {
-			msg.Content, msg.Clipped = string([]rune(msg.Content)[:width]), true
 		}
 
 		if calls != "" {
@@ -97,6 +78,19 @@ func (s *Store) SubagentMessages(
 		messages = messages[:limit]
 	}
 
+	var ids []int64
+
+	for _, msg := range messages {
+		if len(msg.ToolCalls) > 0 {
+			ids = append(ids, msg.ID)
+		}
+	}
+
+	calls, err := s.stepCalls(ctx, childID, ids)
+	if err != nil {
+		return nil, false, err
+	}
+
 	openings, err := s.roundOpenings(ctx, childID)
 	if err != nil {
 		return nil, false, err
@@ -104,6 +98,7 @@ func (s *Store) SubagentMessages(
 
 	for i := range messages {
 		messages[i].Round = roundOf(openings, messages[i].ID)
+		messages[i].States = calls[messages[i].ID].States
 	}
 
 	slices.Reverse(messages)

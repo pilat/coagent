@@ -39,6 +39,7 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The daemon sends the page with a strict Content-Security-Policy: no inline script or style, no `data:` URLs, no other host. Markdown images in agent output render as links and never load.
 
 A background process opens beside its root's thread at `#/s/<root>/process/<id>`; reloading that address opens the same captured output.
+A tool call opens at `#/s/<root>/call/<id>` or `#/s/<root>/sub/<subagent>/call/<id>`, with its id percent-encoded.
 
 On the dev server, Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
@@ -64,6 +65,7 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 - `src/thread/Status.tsx`: the Status column and the header chip it collapses to; the browser choice uses `coagent.status.column`.
 - `src/thread/Processes.tsx`: background Bash processes in Status and their captured output in the split, at `#/s/<root>/process/<id>`.
+- `src/thread/CallPane.tsx`: a call's arguments, result and state in the split, over its conversation when opened from a subagent.
 - `src/lib/token.ts`: token store (localStorage `coagent.token`), adoption of a `#token=` fragment at load, `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
 - `src/lib/store.ts`: tree state, per-root reads, event stream, root state words, hash routing; `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them.

@@ -1,9 +1,9 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
-import { InputSender, OutputKind, OutputRowSchema, OutputType, SessionInputSchema } from "../gen/coagent/v1/coagent_pb";
+import { InputSender, OutputKind, OutputRowSchema, OutputType, SessionInputSchema, ToolCallSchema, ToolCallState } from "../gen/coagent/v1/coagent_pb";
 import type { LocalMsg } from "../lib/store";
-import { buildItems, type Item } from "./items";
+import { buildItems, parseStep, toolOf, type Item } from "./items";
 
 // Local time, so every block falls on one day and no day divider is drawn.
 const T0 = new Date(2026, 0, 5, 10, 0).getTime();
@@ -32,6 +32,26 @@ const sent = (ikey: string, after: bigint, min: number): LocalMsg => ({
 
 const keys = (items: Item[]) => items.map((x) => x.key);
 const none = new Set<bigint>();
+
+describe("a step's calls", () => {
+  it("come from the row, with the trail cut from its text", () => {
+    const step = create(OutputRowSchema, {
+      content: "Checking the files.\n\n→ old text: `do not parse me`\n",
+      toolCalls: [{ id: "call:/1", name: "Read", argument: "src/main.go", state: ToolCallState.COMPLETED }],
+    });
+    expect(parseStep(step)).toEqual({
+      text: "Checking the files.", tools: [{ id: "call:/1", name: "Read", arg: "src/main.go", err: false }],
+    });
+    expect(parseStep(create(OutputRowSchema, { content: "→ Read: `legacy`" })).tools).toEqual([]);
+  });
+
+  it("are failed only when the daemon says so", () => {
+    for (const state of [ToolCallState.UNSPECIFIED, ToolCallState.PENDING, ToolCallState.COMPLETED, ToolCallState.FAILED]) {
+      const call = create(ToolCallSchema, { id: "c", name: "Bash", argument: "error failed exit 1", state });
+      expect(toolOf(call).err).toBe(state === ToolCallState.FAILED);
+    }
+  });
+});
 
 describe("buildItems", () => {
   it("merges inputs and rows by time, an input at a row's instant first", () => {

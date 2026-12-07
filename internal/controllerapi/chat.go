@@ -48,6 +48,10 @@ type ChatFocusController interface {
 	// SubagentMessages returns the newest limit entries of a subagent's conversation below before, or of
 	// all when before is 0, oldest first, and whether older ones remain. It is authorized as its root's reads.
 	SubagentMessages(ctx context.Context, subagentID, before int64, limit int) ([]SubagentMessageInfo, bool, error)
+
+	// ToolCall reads a call made by the exact root or subagent session, authorized as its root's reads.
+	// An absent or ambiguous call id reads as not found.
+	ToolCall(ctx context.Context, sessionID int64, callID string, maxBytes int) (ToolCallDetail, error)
 }
 
 type ChatOutput struct {
@@ -58,7 +62,8 @@ type ChatOutput struct {
 	Content   string    `json:"content"`
 	CreatedAt time.Time `json:"created_at"`
 	// Kind is "step", "answer" or another output-log row kind; empty when unknown.
-	Kind string `json:"kind,omitempty"`
+	Kind      string         `json:"kind,omitempty"`
+	ToolCalls []ToolCallInfo `json:"tool_calls,omitempty"`
 	// SignalSessionID is the watched root an outcome signal row reports on; 0 for other rows.
 	SignalSessionID int64 `json:"signal_session_id,omitempty"`
 	// InputID is the inbox input a sent-message copy row mirrors; 0 for other rows.
@@ -111,6 +116,7 @@ const (
 type SubagentInfo struct {
 	SessionID     int64           `json:"session_id"`
 	ParentID      int64           `json:"parent_id"`
+	TaskCallID    string          `json:"task_call_id,omitempty"`
 	Depth         int             `json:"depth"`
 	Description   string          `json:"description"`
 	AgentType     string          `json:"agent_type"`
@@ -122,13 +128,6 @@ type SubagentInfo struct {
 	Rounds        []SubagentRound `json:"rounds"`
 	// LatestToolCall is a running subagent's newest tool call; nil otherwise.
 	LatestToolCall *ToolCallInfo `json:"latest_tool_call,omitempty"`
-}
-
-// ToolCallInfo is one tool call as the tool trail shows it: the tool and its clipped main argument.
-type ToolCallInfo struct {
-	ID       string `json:"id,omitempty"`
-	Name     string `json:"name"`
-	Argument string `json:"argument,omitempty"`
 }
 
 // Subagent conversation entry roles as served to clients.

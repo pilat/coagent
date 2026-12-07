@@ -45,6 +45,8 @@ type ChatOutput struct {
 	SignalTargetID int64
 	// InputID is the inbox row a sent-message copy mirrors; 0 for other rows.
 	InputID int64
+	StepCalls
+	messageID int64
 }
 
 // ChatSession describes a live root as a session list shows it.
@@ -178,6 +180,10 @@ func (s *Store) ChatOutputs(
 		return nil, fmt.Errorf("close chat outputs: %w", err)
 	}
 
+	if err := s.chatStepCalls(ctx, sessionID, outputs); err != nil {
+		return nil, err
+	}
+
 	return outputs, nil
 }
 
@@ -226,6 +232,10 @@ func (s *Store) ChatOutputsBefore(
 
 	slices.Reverse(outputs)
 
+	if err := s.chatStepCalls(ctx, sessionID, outputs); err != nil {
+		return nil, false, err
+	}
+
 	return outputs, more, nil
 }
 
@@ -270,7 +280,9 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 		return nil, 0, fmt.Errorf("load chat entry: %w", err)
 	}
 	defer rows.Close()
+
 	var outputs []ChatOutput
+
 	var newest int64
 
 	for rows.Next() {
@@ -285,16 +297,26 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 
 		if id.Valid {
 			outputs = append(outputs, ChatOutput{
-				ID: id.Int64, SessionID: sessionID,
-				Name: name, Type: OutputType(kind.String), Content: content.String, CreatedAt: untypedTime(created),
-				Kind: watchKind(OutputType(kind.String), key.String), SignalTargetID: signal.Int64,
-				InputID: sentInputID(key.String),
+				ID:             id.Int64,
+				SessionID:      sessionID,
+				Name:           name,
+				Type:           OutputType(kind.String),
+				Content:        content.String,
+				CreatedAt:      untypedTime(created),
+				Kind:           watchKind(OutputType(kind.String), key.String),
+				SignalTargetID: signal.Int64,
+				InputID:        sentInputID(key.String),
+				messageID:      stepMessageID(key.String),
 			})
 		}
 	}
 
 	if err := rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("iterate chat entry: %w", err)
+	}
+
+	if err := s.chatStepCalls(ctx, sessionID, outputs); err != nil {
+		return nil, 0, err
 	}
 
 	return outputs, newest, nil
@@ -376,6 +398,7 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 		output.Name = name
 		output.Kind = watchKind(output.Type, key.String)
 		output.InputID = sentInputID(key.String)
+		output.messageID = stepMessageID(key.String)
 		outputs = append(outputs, output)
 	}
 

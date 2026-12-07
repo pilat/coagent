@@ -1,9 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { SubagentRoundEnd, type Subagent } from "../gen/coagent/v1/coagent_pb";
-import { S, closeHelper, openHelper, useSlice } from "../lib/store";
+import { SubagentRoundEnd, SubagentState, type Subagent } from "../gen/coagent/v1/coagent_pb";
+import { S, closeCall, closeHelper, openHelper, useSlice } from "../lib/store";
 import { subagentsOf } from "../Subagents";
 import { ToolLine } from "./Fold";
-import type { Item } from "./items";
+import { toolOf, type Item } from "./items";
 import { END, OUT_WORD, START_WORD, assignLanes, atId, clockOf, dur, nameOf, placeRounds, span, type Clock, type Rd } from "./rounds";
 
 type Geo = {
@@ -316,7 +316,6 @@ function paint(m: M, svg: SVGSVGElement, wash: HTMLDivElement, plate: HTMLDivEle
     el.classList.toggle("kin", !cs.includes("hot") && cs.includes("kin"));
   });
   svg.querySelectorAll<SVGPathElement>(".idl").forEach((el) => el.classList.toggle("on", on && el.dataset.s === String(h!.x.sessionId)));
-  tl.closest(".app")?.querySelectorAll<HTMLElement>(".sar [data-sid]").forEach((el) => el.toggleAttribute("data-lit", !!h && el.dataset.sid === String(h.x.sessionId)));
   m.rows.forEach((e) => e.removeAttribute("data-in"));
   tlin.classList.toggle("focus", on);
   wash.classList.remove("on");
@@ -413,7 +412,7 @@ export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working
     paint(m, svg.current, wash.current, plate.current);
   }, [helper, ver]);
   useEffect(() => {
-    const tlw = svg.current?.closest<HTMLElement>(".app");
+    const tlw = svg.current?.parentElement?.parentElement;
     if (!tlw) return;
     const set = (h: Hot, y?: number) => {
       if (m.pin || !svg.current || !wash.current || !plate.current) return;
@@ -426,11 +425,6 @@ export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working
       if (g) return { key: g.dataset.rs!.split(",")[0] };
       const b = t.closest<HTMLElement>("[data-rnd]");
       if (b) return { key: b.dataset.rnd! };
-      const s = t.closest<HTMLElement>(".sar [data-sid]");
-      if (s) {
-        const r = m.rds.find((q) => String(q.x.sessionId) === s.dataset.sid && m.geo.has(q.key));
-        return r ? { key: r.key, all: true } : null;
-      }
       return null;
     };
     const over = (e: MouseEvent) => {
@@ -443,7 +437,7 @@ export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working
       if (keyOf(e.target) && keyOf(e.relatedTarget)?.key !== keyOf(e.target)?.key) set(null);
     };
     const click = (e: MouseEvent) => {
-      if (!(e.target instanceof Element) || e.target.closest(".sar")) return;
+      if (!(e.target instanceof Element)) return;
       const k = keyOf(e.target);
       const r = k && m.byKey.get(k.key);
       if (r) openHelper(String(r.x.sessionId));
@@ -456,7 +450,9 @@ export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working
       if (e.target instanceof Element && e.target.closest("[data-rnd]")) set(null);
     };
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && m.pin && S.helper) closeHelper();
+      if (e.key !== "Escape") return;
+      if (S.call) closeCall();
+      else if (m.pin && S.helper) closeHelper();
     };
     tlw.addEventListener("mouseover", over);
     tlw.addEventListener("mouseout", out);
@@ -518,13 +514,13 @@ export function Dock({ rootKey }: { rootKey: string }) {
             <span className="lv-w">
               {x.latestToolCall ? (
                 <span className="lv-t" key={x.latestToolCall.name + x.latestToolCall.argument}>
-                  <ToolLine t={{ name: x.latestToolCall.name, arg: x.latestToolCall.argument }} />
+                  <ToolLine t={toolOf(x.latestToolCall)} />
                 </span>
               ) : (
                 <span className="lv-t">{[x.agentType, x.model, r.background ? "background" : "foreground"].filter(Boolean).join(" · ")}</span>
               )}
             </span>
-            <span className="lv-e">{t0 ? dur(Date.now() - t0) : "running"}</span>
+            <span className="lv-e">{x.state === SubagentState.QUEUED ? "queued" : t0 ? dur(Date.now() - t0) : "running"}</span>
           </div>
         </div>
       </div>

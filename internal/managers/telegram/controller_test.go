@@ -312,6 +312,10 @@ func (f *fakeController) Subagents(context.Context, int64) ([]controllerapi.Suba
 	return nil, nil
 }
 
+func (f *fakeController) ToolCall(context.Context, int64, string, int) (controllerapi.ToolCallDetail, error) {
+	return controllerapi.ToolCallDetail{}, nil
+}
+
 func (f *fakeController) SessionStatus(context.Context, int64) (controllerapi.SessionStatusInfo, error) {
 	return controllerapi.SessionStatusInfo{}, nil
 }

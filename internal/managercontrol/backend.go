@@ -27,10 +27,12 @@ type treeReader interface {
 	SessionStatus(context.Context, int64) (controllerapi.SessionStatusInfo, error)
 	BackgroundProcesses(context.Context, int64, string, int) ([]controllerapi.BackgroundProcessInfo, bool, error)
 	BackgroundProcessOutput(context.Context, int64, string, int) (controllerapi.BackgroundProcessOutput, error)
+	ToolCall(context.Context, int64, string, int) (controllerapi.ToolCallDetail, error)
 }
 
 // transcriptRenderer turns stored transcript rows into what a chat client displays.
 type transcriptRenderer interface {
 	TrailCalls(json.RawMessage, string) []controllerapi.ToolCallInfo
 	CompactionSummary(string) (string, bool)
+	ClientText(string, int) (string, bool)
 }

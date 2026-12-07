@@ -98,9 +98,9 @@ func (c *controller) ChatOutputs(
 		return nil, fmt.Errorf("read chat outputs: %w", err)
 	}
 
-	outputs := make([]controllerapi.ChatOutput, 0, len(rows))
-	for _, row := range rows {
-		outputs = append(outputs, chatOutput(record, row))
+	outputs, err := c.chatOutputs(ctx, record, rows)
+	if err != nil {
+		return nil, err
 	}
 
 	return outputs, nil
@@ -166,9 +166,9 @@ func (c *controller) ChatOutputsBefore(
 		return nil, false, fmt.Errorf("read older chat outputs: %w", err)
 	}
 
-	outputs := make([]controllerapi.ChatOutput, 0, len(rows))
-	for _, row := range rows {
-		outputs = append(outputs, chatOutput(record, row))
+	outputs, err := c.chatOutputs(ctx, record, rows)
+	if err != nil {
+		return nil, false, err
 	}
 
 	return outputs, more, nil
@@ -207,6 +207,12 @@ func (c *controller) Subagents(ctx context.Context, rootID int64) ([]controllera
 	subagents := make([]controllerapi.SubagentInfo, 0, len(nodes))
 	for _, node := range nodes {
 		info := subagentInfo(node, waiting(node.SessionID))
+		// Masked before its whitespace is collapsed, as the tool trail does.
+		description, _ := c.app.backend.ClientText(node.Description, clientTextRunes)
+		info.Description = strings.Join(strings.Fields(description), " ")
+
+		info.ResultPreview, _ = c.app.backend.ClientText(node.ResultPreview, clientResultPreviewRunes)
+
 		if calls := c.app.backend.TrailCalls([]byte(node.LatestToolCalls), workDir); len(calls) > 0 {
 			info.LatestToolCall = &calls[len(calls)-1]
 		}
@@ -255,19 +261,21 @@ func (c *controller) subagentMessage(
 	workDir string,
 ) controllerapi.SubagentMessageInfo {
 	msg := controllerapi.SubagentMessageInfo{
-		ID: row.ID, CreatedAt: row.CreatedAt, Role: row.Role, Text: row.Content, Clipped: row.Clipped,
+		ID: row.ID, CreatedAt: row.CreatedAt, Role: row.Role, Text: row.Content,
 		ToolName: row.ToolName, ToolCallID: row.ToolCallID, ToolError: row.ToolError, Reasoning: row.Reasoning,
 		Compacted: row.Compacted, Round: row.Round,
 	}
 
 	switch row.Role {
 	case controllerapi.MessageRoleAssistant:
-		msg.ToolCalls = c.app.backend.TrailCalls(row.ToolCalls, workDir)
+		msg.ToolCalls = c.stepCalls(row.StepCalls, workDir)
 	case controllerapi.MessageRoleUser:
 		if text, ok := c.app.backend.CompactionSummary(row.Content); ok {
 			msg.Role, msg.Text = controllerapi.MessageRoleSummary, text
 		}
 	}
+
+	msg.Text, msg.Clipped = c.subagentText(row.Role, msg.Text)
 
 	return msg
 }
@@ -344,9 +352,9 @@ func (c *controller) ChatEntry(
 		return nil, 0, fmt.Errorf("read chat entry: %w", err)
 	}
 
-	var outputs []controllerapi.ChatOutput
-	for _, row := range rows {
-		outputs = append(outputs, chatOutput(record, row))
+	outputs, err := c.chatOutputs(ctx, record, rows)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	return outputs, newest, nil
@@ -430,7 +438,8 @@ func subagentInfo(node sessionstore.SubagentNode, queued bool) controllerapi.Sub
 		SessionID: node.SessionID, ParentID: node.ParentID, Depth: node.Depth, Description: node.Description,
 		AgentType: node.AgentType, Model: node.Model, State: subagentState(node, queued), Background: !node.Blocking,
 		CreatedAt: node.CreatedAt, ResultPreview: node.ResultPreview,
-		Rounds: make([]controllerapi.SubagentRound, 0, len(node.Rounds)),
+		TaskCallID: node.TaskCallID,
+		Rounds:     make([]controllerapi.SubagentRound, 0, len(node.Rounds)),
 	}
 
 	for _, round := range node.Rounds {

@@ -44,6 +44,27 @@ func Redact(s string) string {
 	return redact(s, loadRedactedValues())
 }
 
+// RedactTail masks a captured tail without returning a secret split by its start.
+func RedactTail(s string, size int) (string, int) {
+	start := max(0, len(s)-size)
+	secrets := loadRedactedValues()
+
+	for previous := -1; previous != start; {
+		previous = start
+
+		for _, secret := range secrets {
+			left := max(0, start-len(secret)+1)
+			right := min(len(s), start+len(secret)-1)
+
+			if at := strings.Index(s[left:right], secret); at >= 0 {
+				start = left + at + len(secret)
+			}
+		}
+	}
+
+	return redact(s[start:], secrets), start
+}
+
 func (c *redactingCore) Enabled(lvl zapcore.Level) bool {
 	return c.inner.Enabled(lvl)
 }

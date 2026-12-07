@@ -566,8 +566,10 @@ a root's step message and its `NotifyMessage` event to every surface:
 its tool trail includes the bash command after registered-secret redaction and
 clipping to 80 runes. The other is `ListBackgroundProcesses` and
 `GetBackgroundProcessOutput`: authorized reads of a session's subtree, naming
-the starting call with the same trail text and serving bounded raw captured bytes
-([ADR-0122](docs/adr/0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md)).
+the starting call with the same trail text and serving bounded captured bytes
+with registered secrets masked
+([ADR-0122](docs/adr/0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md),
+[ADR-0123](docs/adr/0123-the-local-api-serves-a-tool-call-by-its-id-and-clients-read-tool-output-masked.md)).
 `/status`, process status/previews and other event kinds
 keep the invariant ([ADR-0073](docs/adr/0073-chat-shows-where-each-message-comes-from-and-every-model-step.md)).
 
@@ -1068,13 +1070,19 @@ roles are refused by validation and also skipped and logged at binding. No outpu
 Besides the two ledgers, the API serves read projections of a root tree computed on demand from durable
 rows and runner state: the session list with previews and turn outcome, backward output paging, the root's
 inputs (inbox ids), `/status` as data with the root's environment, its subagents with their round history, a
-subagent's stored conversation (message ids, reasoning withheld, results clipped), and the background Bash processes
-of a root or subagent and its subtree with their captured output (raw, at most 1 MiB per read). Each read naming a
-root is authorized as `ListOutput`; a read naming a subagent by the root of its tree, and anything outside an app's
-project scope reads as not found. An app that may read a root therefore reads its whole tree, operator input and raw
-process output included. Subagents still raise no wake hints
+subagent's stored conversation (message ids, reasoning withheld, texts masked before clipping), a root's
+or subagent's tool call by its own id (full arguments and stored result, each bounded to at most 1 MiB),
+and the background Bash processes of a session's subtree with bounded captured output, registered
+secrets masked. Step rows carry their calls and result states; subagents name their spawning call.
+A call's state comes from its first stored result after the response that made it; storing a result
+raises no wake hint, so clients read a pending step again on the next output row. Each read naming a
+root is authorized as `ListOutput`; a read naming a subagent by the root of its tree, and anything
+outside an app's project scope reads as not found. An app that may read a root therefore reads its whole
+tree, operator input and full bounded tool output included. Masking affects client reads, leaving
+stored rows and the model's view unchanged. Subagents still raise no wake hints
 ([ADR-0117](docs/adr/0117-the-local-api-serves-read-projections-of-a-root-tree.md),
-[ADR-0122](docs/adr/0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md)).
+[ADR-0122](docs/adr/0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md),
+[ADR-0123](docs/adr/0123-the-local-api-serves-a-tool-call-by-its-id-and-clients-read-tool-output-masked.md)).
 The session and project lists count a coagent-created worktree root for the project registered at its attested
 `repo_root`, the project-scope rule, naming the worktree; the root still runs in its own project.
 

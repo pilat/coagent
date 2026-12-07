@@ -32,6 +32,10 @@ func outputRow(row controllerapi.ChatOutput) *coagentv1.OutputRow {
 		output.CreatedAt = timestamppb.New(row.CreatedAt)
 	}
 
+	for _, call := range row.ToolCalls {
+		output.ToolCalls = append(output.ToolCalls, toolCall(call))
+	}
+
 	return output
 }
 
@@ -82,6 +86,7 @@ func subagentRow(info controllerapi.SubagentInfo) *coagentv1.Subagent {
 		Background:    info.Background,
 		CreatedAt:     timestamppb.New(info.CreatedAt),
 		ResultPreview: info.ResultPreview,
+		TaskCallId:    info.TaskCallID,
 	}
 	if info.LatestToolCall != nil {
 		row.LatestToolCall = toolCall(*info.LatestToolCall)
@@ -159,10 +164,6 @@ func subagentState(state string) coagentv1.SubagentState {
 	default:
 		return coagentv1.SubagentState_SUBAGENT_STATE_UNSPECIFIED
 	}
-}
-
-func toolCall(call controllerapi.ToolCallInfo) *coagentv1.ToolCall {
-	return &coagentv1.ToolCall{Id: call.ID, Name: call.Name, Argument: call.Argument}
 }
 
 var subagentMessageRoles = map[string]coagentv1.SubagentMessageRole{

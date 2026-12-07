@@ -76,6 +76,8 @@ const (
 	// SessionServiceListSubagentMessagesProcedure is the procedure name of the SessionService's
 	// ListSubagentMessages RPC.
 	SessionServiceListSubagentMessagesProcedure = "/coagent.v1.SessionService/ListSubagentMessages"
+	// SessionServiceGetToolCallProcedure is the procedure name of the SessionService's GetToolCall RPC.
+	SessionServiceGetToolCallProcedure = "/coagent.v1.SessionService/GetToolCall"
 	// SessionServiceListBackgroundProcessesProcedure is the procedure name of the SessionService's
 	// ListBackgroundProcesses RPC.
 	SessionServiceListBackgroundProcessesProcedure = "/coagent.v1.SessionService/ListBackgroundProcesses"
@@ -240,6 +242,13 @@ var (
 			Procedure:  SessionServiceListSubagentMessagesProcedure,
 		}
 	})
+	sessionServiceGetToolCallSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("GetToolCall"),
+			Procedure:  SessionServiceGetToolCallProcedure,
+		}
+	})
 	sessionServiceListBackgroundProcessesSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -300,9 +309,12 @@ type SessionServiceClient interface {
 	ListInputs(context.Context, *v1.ListInputsRequest) (*v1.ListInputsResponse, error)
 	// ListSubagentMessages pages backwards through a subagent's conversation: its inputs, answers, tool calls
 	// and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
-	// a subagent of a root outside an app's scope is not found.
+	// a subagent of a root outside an app's scope is not found. Registered secrets are masked.
 	ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error)
-	// ListBackgroundProcesses pages backwards through background Bash processes of a session and its subtree.
+	// GetToolCall reads one call of exactly session_id, a root or subagent, authorized as ListOutput for its root.
+	// A call absent or ambiguous in that session is not found; registered secrets are masked before clipping.
+	GetToolCall(context.Context, *v1.GetToolCallRequest) (*v1.GetToolCallResponse, error)
+	// ListBackgroundProcesses pages backwards by process id through background Bash processes of a session and its subtree.
 	// A root or subagent is authorized as ListOutput for its root; a tree outside an app's scope is not found.
 	ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error)
 	// GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
@@ -360,9 +372,12 @@ type SessionServiceHandler interface {
 	ListInputs(context.Context, *v1.ListInputsRequest) (*v1.ListInputsResponse, error)
 	// ListSubagentMessages pages backwards through a subagent's conversation: its inputs, answers, tool calls
 	// and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
-	// a subagent of a root outside an app's scope is not found.
+	// a subagent of a root outside an app's scope is not found. Registered secrets are masked.
 	ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error)
-	// ListBackgroundProcesses pages backwards through background Bash processes of a session and its subtree.
+	// GetToolCall reads one call of exactly session_id, a root or subagent, authorized as ListOutput for its root.
+	// A call absent or ambiguous in that session is not found; registered secrets are masked before clipping.
+	GetToolCall(context.Context, *v1.GetToolCallRequest) (*v1.GetToolCallResponse, error)
+	// ListBackgroundProcesses pages backwards by process id through background Bash processes of a session and its subtree.
 	// A root or subagent is authorized as ListOutput for its root; a tree outside an app's scope is not found.
 	ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error)
 	// GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
@@ -391,6 +406,7 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 		connect.Method{Spec: sessionServiceGetSessionStatusSpec(), Handler: adapter.getSessionStatus},
 		connect.Method{Spec: sessionServiceListInputsSpec(), Handler: adapter.listInputs},
 		connect.Method{Spec: sessionServiceListSubagentMessagesSpec(), Handler: adapter.listSubagentMessages},
+		connect.Method{Spec: sessionServiceGetToolCallSpec(), Handler: adapter.getToolCall},
 		connect.Method{Spec: sessionServiceListBackgroundProcessesSpec(), Handler: adapter.listBackgroundProcesses},
 		connect.Method{Spec: sessionServiceGetBackgroundProcessOutputSpec(), Handler: adapter.getBackgroundProcessOutput},
 	)
@@ -461,6 +477,10 @@ func (UnimplementedSessionServiceHandler) ListInputs(context.Context, *v1.ListIn
 
 func (UnimplementedSessionServiceHandler) ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.ListSubagentMessages is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) GetToolCall(context.Context, *v1.GetToolCallRequest) (*v1.GetToolCallResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.GetToolCall is not implemented")
 }
 
 func (UnimplementedSessionServiceHandler) ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error) {
@@ -598,6 +618,14 @@ func (c *sessionServiceClient) ListInputs(ctx context.Context, req *v1.ListInput
 func (c *sessionServiceClient) ListSubagentMessages(ctx context.Context, req *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error) {
 	var res v1.ListSubagentMessagesResponse
 	if err := c.client.CallUnary(ctx, sessionServiceListSubagentMessagesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) GetToolCall(ctx context.Context, req *v1.GetToolCallRequest) (*v1.GetToolCallResponse, error) {
+	var res v1.GetToolCallResponse
+	if err := c.client.CallUnary(ctx, sessionServiceGetToolCallSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -807,6 +835,18 @@ func (h sessionServiceHandler) listSubagentMessages(ctx context.Context, _ conne
 		return err
 	}
 	res, err := h.svc.ListSubagentMessages(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) getToolCall(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetToolCallRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetToolCall(ctx, &req)
 	if err != nil {
 		return err
 	}

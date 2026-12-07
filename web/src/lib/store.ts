@@ -63,6 +63,7 @@ export const S = {
   open: "",
   helper: "",
   process: "",
+  call: "",
   phone: "nav" as "nav" | "main" | "helper",
   /** Where the phone thread's back button goes: set by a Home row, cleared by any other jump. */
   back: "" as Back,
@@ -392,11 +393,13 @@ function loadModels(delay = 2000) {
 /* ---------- navigation: kept in the hash, so a reload or a link lands on the same screen ---------- */
 
 function writeHash() {
+  const pane = S.helper ? "/sub/" + S.helper : S.process ? "/process/" + S.process : "";
+  const call = S.call ? "/call/" + encodeURIComponent(S.call) : "";
   const h =
     S.view === "home"
       ? "#/home"
       : S.view === "thread" && S.open
-        ? `#/s/${S.open}${S.helper ? "/sub/" + S.helper : S.process ? "/process/" + S.process : ""}`
+        ? `#/s/${S.open}${pane}${call}`
         : S.proj
           ? `#/p/${encodeURIComponent(S.proj)}`
           : "";
@@ -414,13 +417,18 @@ function writeHash() {
     S.phone = "main";
     return;
   }
-  let m = h.match(/^#\/s\/(\d+)(?:\/sub\/(\d+)|\/process\/([^/]+))?$/);
+  let m = h.match(/^#\/s\/(\d+)(?:\/sub\/(\d+)(?:\/call\/([^/]+))?|\/call\/([^/]+)|\/process\/([^/]+))?$/);
   if (m) {
     S.view = "thread";
     S.open = m[1];
     S.helper = m[2] ?? "";
-    S.process = m[3] ?? "";
-    S.phone = m[2] || m[3] ? "helper" : "main";
+    S.process = m[5] ?? "";
+    try {
+      S.call = decodeURIComponent(m[3] ?? m[4] ?? "");
+    } catch {
+      S.call = "";
+    }
+    S.phone = S.helper || S.process ? "helper" : "main";
     return;
   }
   m = h.match(/^#\/p\/(.+)$/);
@@ -438,6 +446,7 @@ export function openHome() {
   S.view = "home";
   S.helper = "";
   S.process = "";
+  S.call = "";
   S.back = "";
   S.phone = "main";
   writeHash();
@@ -448,6 +457,7 @@ export function openProject(name: string) {
   S.proj = name;
   S.helper = "";
   S.process = "";
+  S.call = "";
   S.back = "";
   S.phone = "main";
   writeHash();
@@ -460,6 +470,7 @@ export function openThread(key: string, back: Back = "") {
   if (r) S.proj = r.project;
   S.helper = "";
   S.process = "";
+  S.call = "";
   S.back = back;
   S.phone = "main";
   writeHash();
@@ -468,6 +479,7 @@ export function openThread(key: string, back: Back = "") {
 export function openHelper(key: string) {
   S.helper = key;
   S.process = "";
+  S.call = "";
   S.phone = "helper";
   writeHash();
   emit();
@@ -475,13 +487,27 @@ export function openHelper(key: string) {
 export function openProcess(id: string) {
   S.helper = "";
   S.process = id;
+  S.call = "";
   S.phone = "helper";
+  writeHash();
+  emit();
+}
+export function openCall(owner: string, id: string) {
+  S.helper = owner === S.open ? "" : owner;
+  S.process = "";
+  S.call = id;
+  writeHash();
+  emit();
+}
+export function closeCall() {
+  S.call = "";
   writeHash();
   emit();
 }
 export function closeHelper() {
   S.helper = "";
   S.process = "";
+  S.call = "";
   S.phone = "main";
   writeHash();
   emit();

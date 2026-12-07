@@ -1,23 +1,7 @@
 /* Additions for the live client, in the demo's Afterglow vocabulary. demo.css stays verbatim. */
 
-/* subagent chips: a rail beside the thread */
-.sar{flex:none;width:clamp(220px,24%,300px);min-height:0;overflow-y:auto;padding:14px 18px 18px 6px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
-.sar-h{font:500 11.5px/1 var(--f-text);color:var(--ink3);padding:4px 0 2px 2px}
-.sar-h span{font-weight:400;margin-left:6px}
-.sar-l{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
-.sar .hp{max-width:100%;row-gap:2px}
-.sar .hp-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.sar .hp-m{flex-basis:100%;order:4;padding-left:16px;line-height:14px}
-.d-afterglow .hp.on{box-shadow:inset 0 0 0 1px var(--beam)}
 .hs-queued{--sc:var(--c-quiet)}
 .d-afterglow .hs-queued{--lg:inset 0 0 0 1.5px var(--c-quiet);--lb:transparent;--la:none}
-.sar-ph{width:auto;flex-direction:row;align-items:center;padding:4px 0 8px;overflow-x:auto;overflow-y:hidden;gap:8px;scrollbar-width:none}
-.sar-ph .sar-h{flex:none;white-space:nowrap}
-.sar-ph .sar-h span{display:none}
-.sar-ph .sar-l{flex-direction:row;flex:none}
-.sar-ph .hp{flex:none;flex-wrap:nowrap}
-.sar-ph .hp-m{flex-basis:auto;order:3;padding-left:0}
-@container (max-width:720px){.sar:not(.sar-ph){display:none}}
 
 .app.stat{grid-template-columns:320px minmax(0,1fr) clamp(240px,18%,300px)}
 .app.mid.stat{grid-template-columns:280px minmax(0,1fr) clamp(240px,18%,300px)}
