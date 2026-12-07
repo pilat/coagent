@@ -9,9 +9,3 @@ type ActiveSubagentInfo struct {
 	Blocking bool
 	State    string
 }
-
-// ActiveProcessInfo captures an advertised process at activation start.
-type ActiveProcessInfo struct {
-	ID         string
-	OutputPath string
-}

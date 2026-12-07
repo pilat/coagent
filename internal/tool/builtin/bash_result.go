@@ -203,12 +203,12 @@ func (t *bashTool) inlineOutput(ctx context.Context, record backgroundprocess.Pr
 		return "(text preview unavailable)\nOutput file: " + record.OutputPath, true
 	}
 
-	if strings.TrimSpace(text) == "" {
-		return t.consumeInlineCandidate(ctx, record, noOutput)
-	}
-
 	if truncated {
 		return "(output truncated at the inline limit)\n" + t.spillNotice(record), true
+	}
+
+	if strings.TrimSpace(text) == "" {
+		return t.consumeInlineCandidate(ctx, record, noOutput)
 	}
 
 	return t.consumeInlineCandidate(ctx, record, strings.TrimSuffix(text, "\n"))

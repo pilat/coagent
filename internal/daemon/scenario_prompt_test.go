@@ -102,7 +102,7 @@ func TestHarnessScenario_ActiveProcessPromptAndSleepGuard(t *testing.T) {
 	requestMu.Unlock()
 	matchingMessages := countMessageContentContaining(firstRequest, "# Active background work")
 	require.Equal(t, 1, matchingMessages)
-	assert.True(t, hasUserContaining(firstRequest, "process bgp_prompt_guard (running)"))
+	assert.True(t, hasUserContaining(firstRequest, "process bgp_prompt_guard (started "))
 	assert.True(t, hasUserContaining(firstRequest, "Snapshot from activation start"))
 	messages := h.messages(root)
 	require.Equal(t, 1, countToolResultsFor(messages, tool.IDSleep))

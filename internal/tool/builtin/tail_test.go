@@ -26,7 +26,7 @@ func TestTailToolPreservesOrderAndEmptyLines(t *testing.T) {
 	path := filepath.Join(dir, "output")
 	require.NoError(t, os.WriteFile(path, []byte("a\n\nb\nc\n"), 0o600))
 
-	result, err := newTailTool(dir, nil).Execute(
+	result, err := newTailTool(dir, nil, nil, 0).Execute(
 		context.Background(), json.RawMessage(`{"file_path":"output","lines":4}`),
 	)
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestTailToolTruncatesLongLinesWithinTotalLimit(t *testing.T) {
 	content := strings.Repeat("x", maxLineLength+500) + "\nlast"
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
-	result, err := newTailTool(dir, nil).Execute(
+	result, err := newTailTool(dir, nil, nil, 0).Execute(
 		context.Background(), json.RawMessage(`{"file_path":"output","lines":2}`),
 	)
 	require.NoError(t, err)
@@ -56,7 +56,7 @@ func TestTailToolTruncatesLongMultibyteLineAtRuneBoundary(t *testing.T) {
 	path := filepath.Join(dir, "output")
 	require.NoError(t, os.WriteFile(path, []byte(strings.Repeat("界", maxLineLength)), 0o600))
 
-	result, err := newTailTool(dir, nil).Execute(
+	result, err := newTailTool(dir, nil, nil, 0).Execute(
 		context.Background(), json.RawMessage(`{"file_path":"output","lines":1}`),
 	)
 	require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestTailToolRejectsNonpositiveLines(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
 
 	for _, lines := range []int{0, -1} {
-		_, err := newTailTool(dir, nil).Execute(
+		_, err := newTailTool(dir, nil, nil, 0).Execute(
 			context.Background(),
 			json.RawMessage(fmt.Sprintf(`{"file_path":"output","lines":%d}`, lines)),
 		)
@@ -88,7 +88,7 @@ func TestTailToolCapsVisibleOutput(t *testing.T) {
 	content := strings.Repeat(strings.Repeat("x", 1000)+"\n", 100)
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
-	result, err := newTailTool(dir, nil).Execute(
+	result, err := newTailTool(dir, nil, nil, 0).Execute(
 		context.Background(), json.RawMessage(`{"file_path":"output","lines":2000}`),
 	)
 	require.NoError(t, err)
@@ -103,7 +103,7 @@ func TestTailToolRejectsKnownBinaryExtension(t *testing.T) {
 	path := filepath.Join(dir, "printable.pdf")
 	require.NoError(t, os.WriteFile(path, []byte("printable prefix"), 0o600))
 
-	_, err := newTailTool(dir, nil).Execute(
+	_, err := newTailTool(dir, nil, nil, 0).Execute(
 		context.Background(), json.RawMessage(`{"file_path":"printable.pdf"}`),
 	)
 	require.ErrorContains(t, err, "tail requires a text file")
@@ -118,7 +118,7 @@ func TestTailToolRejectsFIFOWithoutBlocking(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := newTailTool(dir, nil).Execute(
+		_, err := newTailTool(dir, nil, nil, 0).Execute(
 			context.Background(), json.RawMessage(`{"file_path":"output"}`),
 		)
 		done <- err
@@ -146,7 +146,7 @@ func TestTailToolSerializesWithFileMutation(t *testing.T) {
 	done := make(chan *tool.Result, 1)
 	errs := make(chan error, 1)
 	go func() {
-		result, err := newTailTool(dir, nil).Execute(
+		result, err := newTailTool(dir, nil, nil, 0).Execute(
 			context.Background(), json.RawMessage(`{"file_path":"output"}`),
 		)
 		done <- result

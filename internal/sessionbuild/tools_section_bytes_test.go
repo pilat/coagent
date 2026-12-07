@@ -152,6 +152,10 @@ func TestToolsSectionBytes_GoldenInventory(t *testing.T) {
 
 func (bytesProcessService) Store() backgroundprocess.Store { return nil }
 
+func (bytesProcessService) Running(context.Context, int64) ([]backgroundprocess.Process, error) {
+	return nil, nil
+}
+
 func (bytesProcessService) RemoveOutput(context.Context, string) error { return nil }
 
 func (bytesProcessService) Start(

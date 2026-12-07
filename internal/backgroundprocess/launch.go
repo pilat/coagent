@@ -180,7 +180,7 @@ func (s *svc) prepareOutput(
 	record := Process{
 		ID: processID, SessionID: spec.SessionID, RootSessionID: spec.RootSessionID,
 		ToolCallID: spec.ToolCallID, OutputPath: outputPath, Deadline: now.Add(spec.Deadline),
-		CreatedAt: now, State: StateRunning,
+		CreatedAt: now, State: StateRunning, Command: spec.Command,
 	}
 	if spec.Advertise {
 		record.AdvertisedAt = &now
@@ -198,7 +198,7 @@ func (s *svc) newProcessID() string {
 
 	s.ids++
 
-	return fmt.Sprintf("bgp_%d_%d", time.Now().UnixNano(), s.ids)
+	return fmt.Sprintf("%s%d_%d", IDPrefix, time.Now().UnixNano(), s.ids)
 }
 
 func killGroup(cmd *exec.Cmd) error {

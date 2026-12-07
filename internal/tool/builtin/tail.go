@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -43,12 +44,19 @@ type tailParams struct {
 }
 
 type tailTool struct {
-	workDir string
-	access  *safefile.Access
+	workDir   string
+	access    *safefile.Access
+	process   backgroundprocess.Service
+	sessionID int64
 }
 
-func newTailTool(workDir string, access *safefile.Access) *tailTool {
-	return &tailTool{workDir: workDir, access: access}
+func newTailTool(
+	workDir string,
+	access *safefile.Access,
+	process backgroundprocess.Service,
+	sessionID int64,
+) *tailTool {
+	return &tailTool{workDir: workDir, access: access, process: process, sessionID: sessionID}
 }
 
 func (t *tailTool) ID() string          { return "tail" }
@@ -97,7 +105,7 @@ func (t *tailTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 	if t.access != nil {
 		resolved, err := t.access.Resolve(filePath)
 		if err != nil {
-			return nil, fmt.Errorf("authorize read path: %w", err)
+			return nil, t.openError(ctx, filePath, fmt.Errorf("authorize read path: %w", err))
 		}
 
 		lockPath = resolved.Canonical
@@ -108,7 +116,7 @@ func (t *tailTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 
 	file, info, err := t.openRegularFile(filePath)
 	if err != nil {
-		return nil, err
+		return nil, t.openError(ctx, filePath, err)
 	}
 
 	defer file.Close()
@@ -130,6 +138,14 @@ func (t *tailTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 			metaKeyTruncated: truncated,
 		},
 	}, nil
+}
+
+func (t *tailTool) openError(ctx context.Context, path string, err error) error {
+	if !strings.HasPrefix(filepath.Base(path), backgroundprocess.IDPrefix) {
+		return err
+	}
+
+	return runningError(ctx, t.process, t.sessionID, err)
 }
 
 func tailLines(requested *int) (int, error) {

@@ -53,7 +53,6 @@ type BuildInput struct {
 	ToolTrail                bool
 	PreserveStoppedStatus    bool
 	ActiveSubagents          []sessionprompt.ActiveSubagentInfo
-	ActiveProcesses          []sessionprompt.ActiveProcessInfo
 	CompactionDeferAnnounced bool
 }
 
@@ -172,7 +171,8 @@ func build(
 		PreserveStopped:          in.PreserveStoppedStatus,
 		Schedules:                in.Schedules,
 		Status:                   in.Status,
-		BackgroundSnapshot:       sessionprompt.BuildActiveBackgroundSection(in.ActiveProcesses, in.ActiveSubagents),
+		BackgroundSnapshot:       in.backgroundSnapshot(ctx),
+		RunningProcesses:         in.runningProcesses,
 		CompactionDeferAnnounced: in.CompactionDeferAnnounced,
 		ImageAuthorizer:          imageAuthorizer,
 	}

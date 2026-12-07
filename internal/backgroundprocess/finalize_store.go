@@ -74,26 +74,27 @@ func formatCompletion(process Process) string {
 		exitCode = strconv.Itoa(*process.ExitCode)
 	}
 
-	preview, _, readable := ExtractTail(process.OutputPath, TailPreviewLines, TailPreviewBytes)
-
-	status := "empty"
-	if !readable || !ValidEventTail(preview) {
-		status = "binary_omitted"
-		preview = ""
-	} else if preview != "" {
-		status = "text"
-		preview = TruncateTailToBytes(preview, TailPreviewBytes)
-	}
+	preview, status := OutputPreview(process.OutputPath)
 
 	duration := process.FinishedAt.Sub(process.CreatedAt).String()
 
 	lines := []string{
 		"<process_completion>", "process_id: " + html.EscapeString(process.ID),
-		"state: " + html.EscapeString(string(process.State)), "exit_code: " + exitCode,
-		"duration: " + duration, "origin_session_id: " + strconv.FormatInt(process.SessionID, 10),
-		"output_file: " + html.EscapeString(process.OutputPath), "preview_status: " + status,
+		"state: " + html.EscapeString(string(process.State)),
 	}
-	if status == "text" {
+	if reason := process.EndReason(); reason != "" {
+		lines = append(lines, "reason: "+html.EscapeString(reason))
+	}
+
+	lines = append(lines, "exit_code: "+exitCode,
+		"duration: "+duration, "origin_session_id: "+strconv.FormatInt(process.SessionID, 10),
+		"output_file: "+html.EscapeString(process.OutputPath), "preview_status: "+status,
+	)
+	if status == PreviewEmpty {
+		lines = append(lines, NothingCaptured)
+	}
+
+	if status == PreviewText {
 		lines = append(lines, "final_output_preview:", html.EscapeString(preview))
 	}
 

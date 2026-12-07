@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"sort"
 	"time"
 
 	"go.uber.org/zap"
@@ -88,7 +87,6 @@ func (s *Service) openSession(
 	in.OutputEnabled = rec.ParentID == 0
 	in.ToolTrail = in.OutputEnabled
 	in.ActiveSubagents = s.activeSubagentInfos(ctx, sessionID)
-	in.ActiveProcesses = s.activeProcessInfos(ctx, sessionID)
 
 	in.OwnerTools = s.ownerTools(rec, in.Loader)
 
@@ -200,29 +198,6 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 			State:    string(l.State),
 		})
 	}
-
-	return infos
-}
-
-func (s *Service) activeProcessInfos(ctx context.Context, sessionID int64) []sessionprompt.ActiveProcessInfo {
-	processes, err := s.processStore.ListRunningBySessions(ctx, []int64{sessionID})
-	if err != nil {
-		logger.Ctx(ctx).Named("daemon.runner").
-			Warn("list_running_processes", zap.Int64("session_id", sessionID), zap.Error(err))
-
-		return nil
-	}
-
-	infos := make([]sessionprompt.ActiveProcessInfo, 0, len(processes))
-	for _, process := range processes {
-		if process.AdvertisedAt == nil {
-			continue
-		}
-
-		infos = append(infos, sessionprompt.ActiveProcessInfo{ID: process.ID, OutputPath: process.OutputPath})
-	}
-
-	sort.Slice(infos, func(i, j int) bool { return infos[i].ID < infos[j].ID })
 
 	return infos
 }

@@ -200,6 +200,7 @@ func (t *bashTool) run(
 	// starts unadvertised so a command finishing inside the grace never
 	// appears in status/progress, and only becomes visible at the boundary.
 	spec := backgroundprocess.Spec{
+		Command:       p.Command,
 		ProjectDir:    t.project,
 		SessionID:     t.session,
 		RootSessionID: t.root,
@@ -220,14 +221,7 @@ func (t *bashTool) run(
 	})
 	if err != nil {
 		if errors.Is(err, backgroundprocess.ErrSlotLimit) {
-			return nil, fmt.Errorf(
-				"start process: %w; do not retry with another command. "+
-					"Cancel a wrong, stuck, or redundant existing process with cancel_process and its bgp_... ID. "+
-					"Do not use sleep or another timer to poll existing processes. "+
-					"Continue only useful independent work. "+
-					"When none remains, briefly report what is still running and end the response",
-				err,
-			)
+			return nil, t.slotLimitError(ctx, err)
 		}
 
 		return nil, fmt.Errorf("start process: %w", err)
@@ -238,7 +232,7 @@ func (t *bashTool) run(
 	}
 
 	if p.Background {
-		return t.backgroundedResult(record, false), nil
+		return t.startedResult(ctx, record, false), nil
 	}
 
 	return t.finishForegroundGrace(ctx, record, p.Command, start.Add(tool.InTurnWaitLimit))
@@ -269,7 +263,7 @@ func (t *bashTool) finishForegroundGrace(
 	current, err := t.process.Store().GetProcess(lifecycleCtx, record.ID)
 
 	if err != nil && advertised {
-		return t.backgroundedResult(record, true), nil
+		return t.startedResult(lifecycleCtx, record, true), nil
 	}
 
 	if err != nil {
@@ -281,7 +275,7 @@ func (t *bashTool) finishForegroundGrace(
 		return t.foregroundResult(ctx, current, command), nil
 	}
 
-	return t.backgroundedResult(current, true), nil
+	return t.startedResult(lifecycleCtx, current, true), nil
 }
 
 func (t *bashTool) abortCandidate(

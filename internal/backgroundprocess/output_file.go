@@ -15,6 +15,10 @@ func ReadTail(path string, maxBytes int64) ([]byte, int64, error) {
 	}
 	defer file.Close()
 
+	return readTail(file, size, maxBytes)
+}
+
+func readTail(file *os.File, size, maxBytes int64) ([]byte, int64, error) {
 	omitted := max(size-max(maxBytes, 0), 0)
 	output := make([]byte, size-omitted)
 

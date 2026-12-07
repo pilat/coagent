@@ -2,6 +2,9 @@ package backgroundprocess
 
 import "time"
 
+// IDPrefix distinguishes process IDs from operating-system PIDs.
+const IDPrefix = "bgp_"
+
 // State is the durable process lifecycle vocabulary.
 type State string
 
@@ -50,6 +53,8 @@ func IntentToState(intent HostIntent) State {
 
 // Process is the durable background-process ledger row.
 type Process struct {
+	// Command is held only in memory and is not stored in the ledger.
+	Command       string
 	ID            string
 	SessionID     int64
 	RootSessionID int64

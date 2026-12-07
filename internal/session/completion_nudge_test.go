@@ -1,8 +1,8 @@
 package session
 
 import (
+	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,21 +73,26 @@ func TestFinalPartsWithBackgroundWake(t *testing.T) {
 }
 
 func TestPrepareAcceptedAttempt_SubagentBackgroundExit(t *testing.T) {
-	live := []sessionstore.LiveProcess{
-		{ID: "bgp_7", ToolCallID: "search", CreatedAt: time.Now().UTC().Add(-time.Minute)},
-	}
+	const processes = "- process bgp_7 (started 00:00:00, deadline 00:02:00 UTC, running 1m0s, 0 bytes of output): " +
+		"curl -s https://example.test; output file /tmp/bgp_7.output\n"
 	tests := []struct {
 		name      string
 		parentID  int64
-		live      []sessionstore.LiveProcess
+		processes string
 		otherWake bool
 		nudged    bool
 		wantNudge bool
 		wantYield bool
 	}{
-		{name: "subagent with live process is nudged", parentID: 1, live: live, wantNudge: true},
-		{name: "subagent stop after the nudge yields", parentID: 1, live: live, nudged: true, wantYield: true},
-		{name: "root keeps the background yield", live: live, wantYield: true},
+		{name: "subagent with live process is nudged", parentID: 1, processes: processes, wantNudge: true},
+		{
+			name:      "subagent stop after the nudge yields",
+			parentID:  1,
+			processes: processes,
+			nudged:    true,
+			wantYield: true,
+		},
+		{name: "root keeps the background yield", processes: processes, wantYield: true},
 		{name: "subagent waiting on another source yields", parentID: 1, otherWake: true, wantYield: true},
 	}
 
@@ -97,7 +102,8 @@ func TestPrepareAcceptedAttempt_SubagentBackgroundExit(t *testing.T) {
 			agent.id, agent.parentID = 2, tt.parentID
 			store, ok := agent.store.(*mockSessionStore)
 			require.True(t, ok)
-			store.live, store.wake = tt.live, tt.otherWake
+			store.wake = tt.processes != "" || tt.otherWake
+			agent.runningProcesses = func(context.Context) (string, error) { return tt.processes, nil }
 			store.completion = sessionstore.CompletionCheckState{NudgedThisGeneration: tt.nudged}
 			setTestMessages(agent, []llmwire.Message{{
 				Role: llmwire.RoleAssistant,
@@ -121,7 +127,7 @@ func TestPrepareAcceptedAttempt_SubagentBackgroundExit(t *testing.T) {
 				assert.Contains(
 					t,
 					c.Unfired.Messages[0].Content,
-					"- bgp_7 (running 1m0s): curl -s https://example.test",
+					processes,
 				)
 				assert.Empty(t, c.Unfired.Outputs, "a nudged stop publishes nothing")
 				assert.Nil(t, c.Unfired.State.Candidate, "the background nudge opens no completion candidate")

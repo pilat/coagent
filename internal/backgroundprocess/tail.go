@@ -102,7 +102,12 @@ func ExtractTail(path string, maxLines int, maxBytes int64) (string, bool, bool)
 		return "", false, false
 	}
 
-	return joinLines(lines), truncated, true
+	text := joinLines(lines)
+	if truncated && strings.TrimSpace(text) == "" {
+		return boundedTailPreview(file, size, maxLines, maxBytes)
+	}
+
+	return text, truncated, true
 }
 
 type tailScan struct {
@@ -239,36 +244,4 @@ func isBinaryFile(file *os.File) bool {
 	}
 
 	return len(buf) > 0 && nonPrintable*100 > len(buf)*30
-}
-
-// ValidEventTail reports whether the extracted preview may enter a completion
-// event: a non-UTF-8 tail is reported as an omitted binary preview.
-func ValidEventTail(tail string) bool {
-	return utf8.ValidString(tail)
-}
-
-// TruncateTailToBytes shrinks a whole-line tail to maxBytes, keeping whole
-// lines and a UTF-8 boundary.
-func TruncateTailToBytes(text string, maxBytes int64) string {
-	if int64(len(text)) <= maxBytes {
-		return text
-	}
-
-	start := len(text) - int(maxBytes)
-	for start < len(text) && text[start]&0xC0 == 0x80 {
-		start++
-	}
-
-	trimmed := text[start:]
-
-	if start > 0 {
-		idx := strings.IndexByte(trimmed, '\n')
-		if idx < 0 {
-			return ""
-		}
-
-		trimmed = trimmed[idx+1:]
-	}
-
-	return trimmed
 }

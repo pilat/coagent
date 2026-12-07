@@ -305,7 +305,7 @@ func registerCoreTools(
 		registry.Register(newCancelProcessTool(processService, sessionID))
 	}
 
-	registry.Register(newTailTool(workDir, access))
+	registry.Register(newTailTool(workDir, access, processService, sessionID))
 
 	fetch := newWebFetchTool()
 	registry.Register(fetch)
