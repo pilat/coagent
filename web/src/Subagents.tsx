@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
 import { SubagentState, type Subagent } from "./gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "./lib/client";
 import { S, closeHelper, displayTitle, emit, openHelper, tsDate, useSlice } from "./lib/store";
@@ -202,11 +202,12 @@ function Level({ nodes, s }: { nodes: Node[]; s: Show }) {
 
 const EMPTY: Subagent[] = [];
 
+export type RailState = { all: boolean; open: Map<bigint, boolean> };
+
 /** Tiles beside the thread (a horizontal strip on the phone); nothing when the root has none. */
-export const SubagentRail = memo(function SubagentRail({ rootKey, rootId, phone }: { rootKey: string; rootId: bigint; phone: boolean }) {
+export const SubagentRail = memo(function SubagentRail({ rootKey, rootId, phone, state, setState }: { rootKey: string; rootId: bigint; phone: boolean; state: RailState; setState: Dispatch<SetStateAction<RailState>> }) {
   const v = useSlice(() => SUBS.get(rootKey));
-  const [all, setAll] = useState(false);
-  const [open, setOpen] = useState(() => new Map<bigint, boolean>());
+  const { all, open } = state;
   const list = v ?? EMPTY;
   const top = useMemo(() => tree(list, rootId), [list, rootId]);
   const few = useMemo(() => fewIds(list), [list]);
@@ -216,11 +217,11 @@ export const SubagentRail = memo(function SubagentRail({ rootKey, rootId, phone 
   const s: Show = {
     few: all ? null : few,
     open,
-    toggle: (id, o) => setOpen((m) => new Map(m).set(id, o)),
+    toggle: (id, o) => setState((s) => ({ ...s, open: new Map(s.open).set(id, o) })),
   };
   const more =
     hidden > 0 || all ? (
-      <button className="sa-all" type="button" onClick={() => setAll(!all)}>
+      <button className="sa-all" type="button" onClick={() => setState((s) => ({ ...s, all: !s.all }))}>
         {all ? "Show fewer" : `Show all ${list.length}`}
       </button>
     ) : null;

@@ -139,3 +139,26 @@ describe("the hash read at load", () => {
     expect([s.view, s.proj]).toEqual(["home", ""]);
   });
 });
+
+describe("the Status column", () => {
+  const load = async () => {
+    vi.resetModules();
+    return import("./store");
+  };
+
+  it("is expanded in a new browser", async () => {
+    expect((await load()).S.statusOpen).toBe(true);
+  });
+
+  it("stays collapsed, then expanded, across a reload", async () => {
+    const first = await load();
+    first.setStatusOpen(false);
+    expect(first.S.statusOpen).toBe(false);
+    expect(localStorage.getItem("coagent.status.column")).toBe("0");
+    const second = await load();
+    expect(second.S.statusOpen).toBe(false);
+    second.setStatusOpen(true);
+    expect(localStorage.getItem("coagent.status.column")).toBe("1");
+    expect((await load()).S.statusOpen).toBe(true);
+  });
+});
