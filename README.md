@@ -175,8 +175,16 @@ What is enforced:
   descendants, LSP and stdio MCP processes, and the file tools all run under one
   compiled policy: an ordered list of `allow`/`deny` path rules, evaluated with
   the last matching rule deciding. Coagent ships no rules of its own about the
-  operator's machine — every rule names a path only the operator knows. Startup
+  operator's credentials — every rule names a path only the operator knows. Startup
   fails if the backend cannot enforce the policy.
+- **Execution sockets are hidden.** A read-only mount does not stop a connection
+  to a Unix socket, and some services run any command for whoever connects with
+  your uid or group. By default sessions do not see `/run/user` (the user's
+  systemd manager, session bus, rootless containers and agents), Docker, Podman,
+  libvirt, LXD, Incus or Multipass sockets, GNU screen's socket directories,
+  `/tmp/.X11-unix` or `/tmp/tmux-<uid>`. A rule naming one of those paths, or a path beneath it,
+  reopens it; a broader rule does not. Random-named sockets in `/tmp` and
+  sockets elsewhere stay reachable unless you deny them.
 - **Process output stays readable.** The project section ends with mandatory
   read-only access to its captured output, including for subagents. Denying `~/.coagent`
   still hides other daemon state and does not block inspection of that output.
@@ -194,8 +202,9 @@ What is enforced:
   private key is readable — yet Git over SSH still works: a key is used to
   sign, not to be read, and the sandbox reaches the ssh-agent socket rather
   than the key. Only `known_hosts` and `~/.ssh/config` need re-allowing,
-  because host verification and host aliases are not credentials. A bearer
-  token has no such split, so denying it disables the tool that needs it.
+  because host verification and host aliases are not credentials, plus the
+  agent's socket when it lives under `/run/user`. A bearer token has no such
+  split, so denying it disables the tool that needs it.
 - **Confined shell preparation.** Shell activation capture and executable lookup
   run inside the session sandbox; each command sources its snapshot through an
   inherited file descriptor.
@@ -215,7 +224,14 @@ What is not enforced:
   whole public internet. The built-in web tools still refuse link-local and
   cloud-metadata addresses, but Bash does not. If you need a network boundary,
   run the whole daemon inside a container or VM you built — that is a deployment
-  decision, and coagent does not pretend to make it for you.
+  decision, and coagent does not pretend to make it for you. Abstract Unix
+  sockets belong to that shared network, and Linux X servers (Xorg, Xtigervnc,
+  Xwayland) listen on `@/tmp/.X11-unix/X<n>` by default, which libxcb tries
+  first. Debian and Ubuntu X11 desktops also admit any same-uid client without a
+  cookie (`xhost +si:localuser:$USER`), and `~/.Xauthority` is readable by
+  default, so a session can type into your windows. Start the X server with
+  `-nolisten local`, run `xhost -si:localuser:$USER` and deny `~/.Xauthority`.
+  A `dbus-launch` session bus (`unix:abstract=…`) stays reachable the same way.
 - Inherited environment variables and data already inside the project or model
   history are unchanged. The read-only command runtime includes resolver,
   host-name, account, loader, and certificate data needed by system tools.
@@ -302,9 +318,9 @@ sandbox:
           mode: rw
 ```
 
-The policy is one ordered list; the last matching rule decides. Coagent ships
-no rules about the operator's machine — every path above is something the
-operator chose to name. The host is readable and the session's project is
+The policy is one ordered list; the last matching rule decides. Apart from
+hiding the host's execution sockets, coagent ships no rules about the operator's
+machine — every path above is something the operator chose to name. The host is readable and the session's project is
 writable by implicit default even with an empty `rules:` list; `projects:`
 attaches rules to a project, it does not grant it. A read-only `allow` can reopen
 reads after a `deny` or revoke writes from an earlier writable grant. Active

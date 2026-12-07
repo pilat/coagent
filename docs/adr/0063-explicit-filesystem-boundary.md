@@ -4,6 +4,7 @@
 - **Date:** 2026-09-26
 - **Amended by:** [ADR-0096](0096-a-finished-subagent-retires-its-tool-resources.md) — a finished subagent retires its tool resources
 - **Amended by:** [ADR-0120](0120-coagent-web-provisions-the-browser-client.md) — every policy ends by masking coagent's own web-token directory
+- **Amended by:** [ADR-0121](0121-the-sandbox-hides-the-hosts-execution-sockets.md) — the global section opens with masks of the host's execution sockets
 - **Supersedes:** [ADR-0042](0042-work-tree-sessions-write-the-main-repository-git.md) (worktree filesystem grants), [ADR-0044](0044-session-shields-confine-project-filesystem.md) (session shields), [ADR-0045](0045-session-bound-mcp-process-identity.md) (pooled session-bound MCP processes)
 
 ## Context

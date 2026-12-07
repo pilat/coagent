@@ -29,6 +29,16 @@ func TestSandboxSocketClient(t *testing.T) {
 	}
 	//nolint:gosec // The parent test supplies a local Unix socket fixture.
 	conn, err := net.DialTimeout("unix", path, time.Second)
+	if os.Getenv("COAGENT_TEST_SOCKET_HIDDEN") == "1" {
+		if err == nil {
+			_ = conn.Close()
+		}
+
+		require.Error(t, err, "the sandbox reached %s", path)
+
+		return
+	}
+
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 }
@@ -82,15 +92,7 @@ func TestSandboxSocketCarveOut(t *testing.T) {
 			access, err := safefile.New(policy, project)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, access.Close()) })
-			// Coverage teardown needs temporary storage inside the writable project.
-			cmd, err := runner.Command(t.Context(), procexec.Request{
-				Path: os.Args[0], Args: []string{"-test.run=^TestSandboxSocketClient$"}, WorkDir: project,
-				Env: []string{"COAGENT_TEST_SOCKET=" + socket, "TMPDIR=" + project},
-			})
-			require.NoError(t, err)
-			defer procexec.CloseExtraFiles(cmd)
-			output, err := cmd.CombinedOutput()
-			require.NoError(t, err, string(output))
+			dialFromSandbox(t, runner, project, socket, true)
 		})
 	}
 }
@@ -186,6 +188,31 @@ func TestSandboxDenyRuleMasksAPathInsideAWritableGrant(t *testing.T) {
 	content, err := os.ReadFile(key)
 	require.NoError(t, err)
 	assert.Equal(t, "PRIVATE-KEY-MATERIAL", string(content))
+}
+
+// Bubblewrap closes each data descriptor after copying it, so every file mask needs its own.
+func TestSandboxMasksSeveralFilesInOneLaunch(t *testing.T) {
+	home := testSandboxHome(t)
+	project := testDir(t, filepath.Join(home, "project"))
+	secrets := make([]string, 0, 3)
+
+	for _, name := range []string{".netrc", ".git-credentials", ".npmrc"} {
+		path := filepath.Join(home, name)
+		require.NoError(t, os.WriteFile(path, []byte("secret"+name), 0o600))
+		secrets = append(secrets, path)
+	}
+
+	policy := compileFixturePolicy(t, project, func(req *sandboxpolicy.Request) {
+		for _, path := range secrets {
+			req.GlobalRules = append(req.GlobalRules, sandboxpolicy.Rule{Deny: path})
+		}
+	})
+	runner := testRunnerFromPolicy(t, policy, project, "file-masks")
+
+	output, err := runSandboxCommand(t, runner,
+		"cat "+shellQuote(secrets[0])+" "+shellQuote(secrets[1])+" "+shellQuote(secrets[2]), project)
+	require.NoError(t, err, output)
+	assert.Empty(t, output, "every masked file reads as empty")
 }
 
 func TestSandboxCommandsDoNotInheritMountSourceDescriptors(t *testing.T) {

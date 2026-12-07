@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // Request is the input for one session's policy compilation.
@@ -34,6 +35,8 @@ type Entry struct {
 	Mode    Mode
 	Kind    ObjectKind
 	Present bool
+	// Optional marks an execution-socket mask: an absent target masks nothing instead of failing.
+	Optional bool
 }
 
 // Policy is the compiled, ordered authority for one session.
@@ -47,6 +50,10 @@ type Policy struct {
 
 // Refresh inspects the current mount object without changing the rule's authority.
 func (e Entry) Refresh() (Entry, error) {
+	if e.Optional {
+		return e.probeOptional(), nil
+	}
+
 	kind, present, err := probeObject(e.Path)
 	if err != nil {
 		return Entry{}, err
@@ -60,9 +67,8 @@ func (e Entry) Refresh() (Entry, error) {
 	return e, nil
 }
 
-// Compile orders global defaults and rules before project defaults and rules.
-// Daemon-owned process output remains read-only after all operator rules, and
-// masked paths stay unreadable after everything.
+// Compile orders global defaults and rules before project defaults and rules, then
+// read-only process output and the masked paths after every operator rule.
 func Compile(req Request) (Policy, error) {
 	projectRoot, err := resolveExistingDir(req.ProjectRoot, "project root")
 	if err != nil {
@@ -89,19 +95,20 @@ func Compile(req Request) (Policy, error) {
 		return Policy{}, err
 	}
 
-	entries := make([]Entry, 0, 1+len(globalEntries)+len(projectDefaults)+len(projectEntries))
-	entries = append(
-		entries,
-		Entry{Path: string(filepath.Separator), Action: ActionAllow, Mode: ModeReadOnly, Kind: KindDir, Present: true},
-	)
-	entries = append(entries, globalEntries...)
-	entries = append(entries, projectDefaults...)
-	projectRulesStart := len(entries)
-	entries = append(entries, projectEntries...)
+	masks := executionSocketMasks()
+	entries := []Entry{
+		{Path: string(filepath.Separator), Action: ActionAllow, Mode: ModeReadOnly, Kind: KindDir, Present: true},
+	}
+	entries = append(entries, masks...)
+	entries = appendReasserting(entries, globalEntries, masks)
+	entries = appendReasserting(entries, projectDefaults, masks)
 
-	if err := requireProjectWritable(entries, projectRulesStart, projectRoot); err != nil {
+	// Rule indexes in the refusal count operator rules only, before masks are repeated.
+	if err := requireProjectWritable(slices.Concat(entries, projectEntries), len(entries), projectRoot); err != nil {
 		return Policy{}, err
 	}
+
+	entries = appendReasserting(entries, projectEntries, masks)
 
 	if req.ProcessOutputRoot != "" {
 		output, err := processOutputEntry(req.ProcessOutputRoot)
@@ -138,7 +145,11 @@ func Compile(req Request) (Policy, error) {
 
 // ValidateMounts refuses absent objects whose omission would weaken authority.
 func (p Policy) ValidateMounts() error {
-	entries := p.EffectiveEntries()
+	// An absent execution-socket mask mounts nothing, so it cannot cover a carve-out beneath it.
+	entries := slices.DeleteFunc(
+		p.EffectiveEntries(),
+		func(entry Entry) bool { return entry.Optional && !entry.Present },
+	)
 	for i, entry := range entries {
 		if entry.Present {
 			continue

@@ -57,7 +57,8 @@ processes and the `read`/`glob`/`grep`/`write`/`edit`/`apply_patch` tools alike;
 `sandbox.enabled: false` is the explicit operator opt-out. It is an *integrity*
 boundary, not confidentiality: with no rules, another checkout and the
 operator's own credentials are readable, and only the project is writable. It
-governs no network: sessions share the daemon's network namespace.
+governs no network: sessions share the daemon's network namespace, abstract Unix
+sockets included.
 _Avoid_: sandbox (unqualified — implies more isolation than it gives), write
 sandbox (it governs reads as well), allowlist/denylist (the policy is one
 ordered list, not two sets), protected list, execution substrate, session
@@ -74,10 +75,12 @@ _Avoid_: sandbox.denied, sandbox.writable_paths, writable_paths (retired
 schema keys).
 
 **implicit default**:
-An unwritten rule at the head of the global section (`allow / ro`) or a
+An unwritten rule at the head of the global section (`allow / ro`, then the
+denies of the host's execution-socket locations such as `/run/user`) or a
 project's section (`allow <project root> rw`, plus the work directory and a
 `/gwt` worktree's `.git` when applicable) that the operator's own rules are
-written under. Because the project default sits after the global rules, a
+written under. An execution-socket deny is repeated after any broader allow, so
+only a rule naming its path or a path beneath it reopens it. Because the project default sits after the global rules, a
 broad global `deny` cannot make the project unwritable; only a rule inside that
 project's own section can, and a `deny` naming the project root exactly is
 honoured while a broader one that buries it incidentally is a configuration

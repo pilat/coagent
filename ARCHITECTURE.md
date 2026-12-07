@@ -848,12 +848,12 @@ invent inconsistent or test-leaking state locations.
 Every sandbox-enabled session runs one compiled **effective policy**
 (`internal/sandboxpolicy`): an ordered list of allow/deny rules, evaluated with
 the last matching rule deciding. Coagent ships no rules about the operator's
-machine — every operator rule names a path only the operator knows; the one
-rule coagent adds masks its own credential directory.
+credentials — every operator rule names a path only the operator knows; the rules
+coagent adds mask its own credential directory and the host's execution sockets.
 
 The list carries implicit defaults at the head of two sections. The **global**
-section opens with `allow / ro` — the whole host readable, nothing writable —
-under which the operator's global rules sit. The **project** section then opens
+section opens with `allow / ro` — the whole host readable, nothing writable — and
+the execution-socket masks, under which the operator's global rules sit. The **project** section then opens
 with the canonical project read-write, the work directory read-write when it
 differs from the project root, and — for a linked `/gwt` worktree — the main
 repository's `.git` read-write; the project's own rules sit under those. Because
@@ -876,6 +876,20 @@ rule reopens it. Stack construction creates that directory and moves an earlier 
 it; the tmpfs over it also hides tokens written after a process started. The browser profile's copy of the token is
 outside it ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
+A read-only mount does not stop `connect()`, and some host services run commands for any caller with the operator's
+uid or group. The execution-socket masks deny `/run/user`, `/var/run/docker.sock`, `/run/podman`, `/run/libvirt`,
+`/var/lib/lxd`, `/var/snap/lxd/common/lxd`, `/var/lib/incus`, `/var/snap/multipass/common/multipass_socket`,
+`/run/screen`, `/run/screens`, `~/.screen`, `/tmp/.X11-unix` and `/tmp/tmux-<uid>`:
+the user's systemd manager and session bus, container and VM engines, display servers, terminal multiplexers and the
+agents in the runtime directory. Compilation repeats each mask after any later allow naming one of its ancestors, so
+only a rule naming the masked path or a path beneath it reopens it, such as the SSH agent's socket. An absent target
+masks nothing and every launch probes again; compilation creates the tmux directory as tmux would, only a directory or
+socket counts, and the last path component is never resolved. Docker's and Multipass's sockets are masked by their own
+paths, so a running process sees a recreated one. The environment is unchanged. The system bus stays reachable behind
+polkit. Abstract-namespace sockets stay reachable, which on Linux X11 is the default (servers listen on
+`@/tmp/.X11-unix/X<n>` too), as do random-named sockets in `/tmp`; sockets elsewhere are the operator's to deny
+([ADR-0121](docs/adr/0121-the-sandbox-hides-the-hosts-execution-sockets.md)).
+
 Operator rules are `config.yaml` data validated before a candidate replaces the
 live file; repository content, MCP registration, model output and shell
 variables grant nothing.
@@ -891,7 +905,7 @@ duplicate canonical project keys and traversal
 components, and folds project identity and the ordered rule list into one policy
 digest that identifies a policy generation. Object presence and inode are
 deliberately excluded from that identity; individual mount and open operations
-validate and pin the object at its anchor instead. An absent effective deny or
+validate and pin the object at its anchor instead. An absent effective deny, other than an execution-socket mask, or
 read-only exception beneath a writable grant fails compilation or process preparation.
 
 `internal/bashsandbox` turns that policy into one ordered mount-operation list —

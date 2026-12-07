@@ -49,7 +49,7 @@ edges worktree 4
 lines cmd/coagent 1732
 lines cmd/releasebuilder 251
 lines internal/backgroundprocess 2256
-lines internal/bashsandbox 1767
+lines internal/bashsandbox 1759
 lines internal/budget 443
 lines internal/catalog 545
 lines internal/coagenthome 170
@@ -86,7 +86,7 @@ lines internal/progressruntime 173
 lines internal/projectpath 202
 lines internal/registry 468
 lines internal/safefile 926
-lines internal/sandboxpolicy 798
+lines internal/sandboxpolicy 910
 lines internal/schedule 1364
 lines internal/session 5526
 lines internal/sessionbuild 914
