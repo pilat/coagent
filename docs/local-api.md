@@ -387,6 +387,22 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   served, marked `compacted`. `round` places each entry in the subagent's `rounds`, from the message that accepted
   each round's opening input; it is 0 where a reconstructed round's opening was never recorded. Subagents raise no
   wake hints of their own: re-read the newest page on the root's hints and periodically while it runs.
+- `SessionService.ListBackgroundProcesses` pages backwards through background Bash processes of `session_id`, a root
+  or subagent, and its subagents at every depth. Foreground calls are excluded. `limit` is 1–100; `before_id` is
+  empty for the newest page, then the first process id received. Entries are oldest first; `has_more` means older
+  ones remain. States are `running`, `completed`, `failed`, `timed_out`, `output_limit_exceeded`,
+  `output_drain_timeout`, `cancelled` and `interrupted`. `ended_at` is unset while running; `exit_code` is set only
+  for `completed` and `failed` (-1 for a signal). `tool_call` is the starting call as the tool trail renders it,
+  redacted and clipped; it stays unset when the stored id yields no call or several trail lines, such as a batch.
+  Authorization follows `ListOutput` for the named session's root, including an app's project scope; unknown or
+  foreign sessions are not found. There is no stream: re-read while processes run.
+- `SessionService.GetBackgroundProcessOutput` takes the same root or subagent `session_id`, authorizes it before
+  looking up `process_id`, and refuses a process outside that session's subtree exactly as an unknown process.
+  It returns the process with the same fields as the list and the last `max_bytes` (1–1048576) of captured output
+  as raw bytes, without redaction; `omitted_bytes` counts bytes preceding the returned tail. The row is read before
+  the file, so a terminal row means capture was complete when observed. `output_bytes` can lag while running and
+  remain too low for `interrupted`. A missing output file is refused without exposing its path. This read has the
+  same root and project-scope authorization as the list, and no stream; clients re-read until the process ends.
 - `OutputService` also serves bounded reads and wake hints. `ListOutput` returns up to `limit` rows of a root
   above `after_id`, oldest first. With `newest` it returns the newest `limit` rows instead, and with
   `before_id` the newest `limit` rows below that id, so a client opens a root at its end and pages back

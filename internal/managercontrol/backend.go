@@ -19,8 +19,14 @@ type Backend interface {
 	SetModel(context.Context, int64, string, string) error
 	HasActiveLoop(int64) bool
 	NotifySession(int64, sessionevent.Notification)
-	SessionStatus(context.Context, int64) (controllerapi.SessionStatusInfo, error)
+	treeReader
 	transcriptRenderer
+}
+
+type treeReader interface {
+	SessionStatus(context.Context, int64) (controllerapi.SessionStatusInfo, error)
+	BackgroundProcesses(context.Context, int64, string, int) ([]controllerapi.BackgroundProcessInfo, bool, error)
+	BackgroundProcessOutput(context.Context, int64, string, int) (controllerapi.BackgroundProcessOutput, error)
 }
 
 // transcriptRenderer turns stored transcript rows into what a chat client displays.

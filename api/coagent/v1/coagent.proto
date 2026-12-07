@@ -52,6 +52,12 @@ service SessionService {
   // and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
   // a subagent of a root outside an app's scope is not found.
   rpc ListSubagentMessages(ListSubagentMessagesRequest) returns (ListSubagentMessagesResponse);
+  // ListBackgroundProcesses pages backwards through background Bash processes of a session and its subtree.
+  // A root or subagent is authorized as ListOutput for its root; a tree outside an app's scope is not found.
+  rpc ListBackgroundProcesses(ListBackgroundProcessesRequest) returns (ListBackgroundProcessesResponse);
+  // GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
+  // A process outside the requested session's subtree is not found. The row is read before the file.
+  rpc GetBackgroundProcessOutput(GetBackgroundProcessOutputRequest) returns (GetBackgroundProcessOutputResponse);
 }
 
 // OutputService reads the output log.
@@ -865,10 +871,49 @@ message BackgroundProcess {
   string id = 1;
   // The root or the subagent that started it.
   int64 owner_session_id = 2;
+  // running, completed, failed, timed_out, output_limit_exceeded, output_drain_timeout, cancelled or interrupted.
   string state = 3;
   google.protobuf.Timestamp started_at = 4;
   google.protobuf.Timestamp deadline_at = 5;
+  // Lags while running and can remain too low for interrupted processes.
   int64 output_bytes = 6;
+  // Unset while running.
+  google.protobuf.Timestamp ended_at = 7;
+  // Set only for completed and failed; -1 when a signal ended it.
+  optional int32 exit_code = 8;
+  // The starting call as the tool trail renders it; unset in GetSessionStatus or when its id is ambiguous.
+  ToolCall tool_call = 9;
+}
+
+message ListBackgroundProcessesRequest {
+  // A root or subagent; includes its subtree.
+  int64 session_id = 1;
+  // 1-100.
+  int32 limit = 2;
+  // Exclusive process id; empty starts at the newest.
+  string before_id = 3;
+}
+
+message ListBackgroundProcessesResponse {
+  // Oldest first.
+  repeated BackgroundProcess processes = 1;
+  // Older processes precede the first one; use its id as before_id.
+  bool has_more = 2;
+}
+
+message GetBackgroundProcessOutputRequest {
+  // Authorized before looking up process_id; a root or subagent, including its subtree.
+  int64 session_id = 1;
+  string process_id = 2;
+  // 1-1048576; returns the last bytes as captured, without redaction.
+  int32 max_bytes = 3;
+}
+
+message GetBackgroundProcessOutputResponse {
+  BackgroundProcess process = 1;
+  bytes output = 2;
+  // Bytes before output that this read omitted.
+  int64 omitted_bytes = 3;
 }
 
 message TodoItem {

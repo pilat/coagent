@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-05
+- **Amended by:** [ADR-0122](0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md)
 - **Amends:** [ADR-0104](0104-the-local-api-is-the-two-durable-ledgers.md)
 - **Amends:** [ADR-0107](0107-every-root-is-a-root.md)
 

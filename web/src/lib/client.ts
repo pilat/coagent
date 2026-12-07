@@ -36,3 +36,7 @@ export function handleApiError(err: unknown): string {
 export function isAbort(err: unknown): boolean {
   return ConnectError.from(err).code === Code.Canceled;
 }
+
+export function isRefusal(err: unknown): boolean {
+  return ConnectError.from(err).code === Code.FailedPrecondition;
+}

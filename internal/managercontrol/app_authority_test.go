@@ -129,7 +129,7 @@ func TestAppControllerHandlesEveryCapabilityMethod(t *testing.T) {
 		"BindChat", "ChatFocus", "ChatCursor", "ChatEntry", "EnterChat", "AdvanceChat", "SetChatFocus",
 		"SetSessionTitle", "Orchestrator", "SetOrchestrator", "ResetChatFocus", "ChatOutputs", "ChatSessions",
 		"SessionKilled", "Successor", "ChatOutputsBefore", "Subagents", "SubagentMessages", "SessionStatus",
-		"SessionInputs",
+		"SessionInputs", "BackgroundProcesses", "BackgroundProcessOutput",
 	}
 	appPassThrough := []string{"Subscribe", "Unsubscribe", "ListModels"}
 	var actual []string

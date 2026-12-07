@@ -10,6 +10,7 @@ import { SearchPanel } from "./Search";
 import { StartView } from "./Start";
 import { HelperPane, subagentsOf } from "./Subagents";
 import { ThreadPane } from "./Thread";
+import { ProcessPane } from "./thread/Processes";
 import { statusPlace } from "./thread/Status";
 
 export function App() {
@@ -59,10 +60,11 @@ function Shell() {
   const mid = !phone && w < 1200;
   const thread = S.view === "thread" && !!S.open && !N.start;
   const helper = thread && !!S.helper && subagentsOf(S.open).some((x) => String(x.sessionId) === S.helper);
-  const split = helper && !phone;
+  const process = thread && !!S.process;
+  const split = (helper || process) && !phone;
   const place = statusPlace(w, split, S.statusOpen);
   const rail = mid && split;
-  const v = S.phone === "helper" && !helper ? "main" : S.phone;
+  const v = S.phone === "helper" && !helper && !process ? "main" : S.phone;
   const main = N.start ? (
     <StartView phone={phone} />
   ) : thread ? (
@@ -77,7 +79,9 @@ function Shell() {
       <div className={"app" + (split ? " split" : "") + (mid ? " mid" : "") + (thread && place === "column" ? " stat" : "")}>
         {phone ? (v === "nav" ? <Nav phone /> : null) : rail ? <RailNav onOpen={() => setTreeOpen(true)} /> : <Nav phone={false} />}
         {!phone || v === "main" ? main : null}
-        {helper && (!phone || v === "helper") ? <HelperPane phone={phone} /> : null}
+        {!phone || v === "helper" ? (
+          process ? <ProcessPane key={S.process} phone={phone} /> : helper ? <HelperPane phone={phone} /> : null
+        ) : null}
         {rail && treeOpen ? (
           <div className="tree-ov" onClick={() => setTreeOpen(false)}>
             <Nav phone={false} />

@@ -15,7 +15,7 @@ export function subagentsOf(rootKey: string): Subagent[] {
   return SUBS.get(rootKey) ?? NONE;
 }
 
-const active = (x: Subagent) => x.state === SubagentState.RUNNING || x.state === SubagentState.QUEUED;
+export const active = (x: Subagent) => x.state === SubagentState.RUNNING || x.state === SubagentState.QUEUED;
 
 const WORD: Record<number, string> = {
   [SubagentState.QUEUED]: "Queued",

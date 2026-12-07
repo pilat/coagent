@@ -171,7 +171,8 @@ over **in-process connections** by `internal/localapi`, with its one tokenless
 read, `DaemonService.GetStatus`, alone on the **control socket**. It exposes the two durable
 ledgers (keyed input into `session_inbox`, a tail of `session_outbox`), chat focus
 and cursor, session settings, discovery and read projections of a root tree: inputs, **session status**,
-subagents with their rounds and a subagent's conversation. **Wake hints** tell clients to re-read state
+subagents with their rounds, a subagent's conversation and background Bash processes with bounded captured output.
+**Wake hints** tell clients to re-read state
 ([ADR-0104](adr/0104-the-local-api-is-the-two-durable-ledgers.md),
 [ADR-0105](adr/0105-built-in-managers-are-local-api-clients-in-process.md),
 [ADR-0117](adr/0117-the-local-api-serves-read-projections-of-a-root-tree.md)).
@@ -416,6 +417,7 @@ Which sessions a registry row applies to: `global` (`project_id IS NULL` — eve
 **background Bash process**:
 A finite shell command whose lifetime outlives one Bash tool call. It is owned by the exact session (root or subagent) that started it, capped at four advertised processes per owning session independently of the single foreground candidate, captured to one combined output file under `~/.coagent/processes/project-<project-id>/<session-id>/` (100 MiB per process), and killed with its deadline as a complete process group. Its terminal outcome (`completed`, `failed`, `timed_out`, `output_limit_exceeded`, `output_drain_timeout`, `cancelled`, `interrupted`) is a durable ledger row (`background_processes`, `internal/backgroundprocess`), never inferred from output text or a PID. See [ADR-0046](adr/0046-background-bash-process-lifecycle.md).
 The starting session may explicitly cancel it using the advertised opaque `bgp_…` ID; this records `agent_cancelled`, releases the slot and suppresses completion input.
+`ListBackgroundProcesses` lists running and ended processes of a session's subtree with their starting tool calls; `GetBackgroundProcessOutput` reads bounded raw captured bytes under the same root authority.
 _Avoid_: daemon-owned process (the owner is the session, the daemon only administers), job.
 
 **process completion input**:
@@ -521,8 +523,8 @@ The per-call lines of one root's step message: `→ <tool>` or a
 tool name with its main argument in inline code, redacted and clipped to 80
 runes. Batch calls expand one level. The model's text precedes the trail when
 present; a step with no text still publishes its trail. Subagents publish no
-output-log rows; `ListSubagents` (a running subagent's **latest tool call**) and `ListSubagentMessages`
-render their stored calls as trail lines at read time.
+output-log rows; `ListSubagents` (a running subagent's **latest tool call**), `ListSubagentMessages`,
+`ListBackgroundProcesses` and `GetBackgroundProcessOutput` render stored calls as trail lines at read time.
 _Avoid_: tool result, progress card, one message per call.
 
 **tail**:

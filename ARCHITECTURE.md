@@ -561,10 +561,14 @@ inbox cancellation for the complete session tree with its terminal state;
 completion committed later observes the killed root and suppresses its handoff.
 Clear uses the same killed-tree boundary.
 Status and events expose stable IDs, state, timing, size, path and bounded text
-previews, never raw command text or complete output. The deliberate exception is
+previews, never raw command text or complete output. One deliberate exception is
 a root's step message and its `NotifyMessage` event to every surface:
 its tool trail includes the bash command after registered-secret redaction and
-clipping to 80 runes. `/status`, process status/previews and other event kinds
+clipping to 80 runes. The other is `ListBackgroundProcesses` and
+`GetBackgroundProcessOutput`: authorized reads of a session's subtree, naming
+the starting call with the same trail text and serving bounded raw captured bytes
+([ADR-0122](docs/adr/0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md)).
+`/status`, process status/previews and other event kinds
 keep the invariant ([ADR-0073](docs/adr/0073-chat-shows-where-each-message-comes-from-and-every-model-step.md)).
 
 ### Diagnostic status and one-shot budgets
@@ -1063,12 +1067,14 @@ roles are refused by validation and also skipped and logged at binding. No outpu
 
 Besides the two ledgers, the API serves read projections of a root tree computed on demand from durable
 rows and runner state: the session list with previews and turn outcome, backward output paging, the root's
-inputs (inbox ids), `/status` as data with the root's environment, its subagents with their round history, and a
-subagent's stored conversation (message ids, reasoning withheld, results clipped). Each read naming a root is
-authorized as `ListOutput`; a subagent's conversation as `ListSubagents` for its root, and anything outside an
-app's project scope reads as not found. An app that may read a root therefore reads its whole tree, operator
-input included. Subagents still raise no wake hints
-([ADR-0117](docs/adr/0117-the-local-api-serves-read-projections-of-a-root-tree.md)).
+inputs (inbox ids), `/status` as data with the root's environment, its subagents with their round history, a
+subagent's stored conversation (message ids, reasoning withheld, results clipped), and the background Bash processes
+of a root or subagent and its subtree with their captured output (raw, at most 1 MiB per read). Each read naming a
+root is authorized as `ListOutput`; a read naming a subagent by the root of its tree, and anything outside an app's
+project scope reads as not found. An app that may read a root therefore reads its whole tree, operator input and raw
+process output included. Subagents still raise no wake hints
+([ADR-0117](docs/adr/0117-the-local-api-serves-read-projections-of-a-root-tree.md),
+[ADR-0122](docs/adr/0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md)).
 The session and project lists count a coagent-created worktree root for the project registered at its attested
 `repo_root`, the project-scope rule, naming the worktree; the root still runs in its own project.
 

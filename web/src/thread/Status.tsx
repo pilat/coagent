@@ -9,6 +9,8 @@ import {
 } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "../lib/client";
 import { S, emit, setStatusOpen, tsDate, useSlice, type Root } from "../lib/store";
+import { active, subagentsOf } from "../Subagents";
+import { BackgroundSection } from "./Processes";
 
 /* The session Status panel: the root's meters from GetSessionStatus, read while its thread or Home shows it. */
 
@@ -37,26 +39,34 @@ export async function loadStatus(rootKey: string, rootId: bigint) {
 export const statusReadAt = (rootKey: string) => READ_AT.get(rootKey) ?? 0;
 export const statusOf = (rootKey: string) => STATUS.get(rootKey)?.res ?? null;
 
-/** Reads the root's status when its thread opens, then on its activity hints, at most once per GAP. */
-export function useStatus(rootKey: string, rootId: bigint) {
+/** Reads on open and hints, and while the root or a subagent works or a process runs; at most once per GAP.
+ * Polling covers subagent activity that raises no root hints. */
+export function useStatus(rootKey: string, rootId: bigint, rootWorking: boolean) {
   useEffect(() => {
     let timer = 0;
-    void loadStatus(rootKey, rootId);
-    const onHint = (type: SessionEventType) => {
-      if (type !== SessionEventType.ACTIVITY || timer) return;
+    const schedule = (minWait = 250) => {
+      if (timer) return;
       timer = window.setTimeout(() => {
         timer = 0;
         void loadStatus(rootKey, rootId);
-      }, Math.max(250, GAP - (Date.now() - statusReadAt(rootKey))));
+      }, Math.max(minWait, GAP - (Date.now() - statusReadAt(rootKey))));
+    };
+    schedule(0);
+    const onHint = (type: SessionEventType) => {
+      if (type === SessionEventType.ACTIVITY) schedule();
     };
     const set = S.hint.get(rootKey) ?? new Set();
     set.add(onHint);
     S.hint.set(rootKey, set);
+    const iv = window.setInterval(() => {
+      if (rootWorking || subagentsOf(rootKey).some(active) || statusOf(rootKey)?.backgroundProcesses.length) schedule();
+    }, GAP);
     return () => {
       set.delete(onHint);
+      window.clearInterval(iv);
       window.clearTimeout(timer);
     };
-  }, [rootKey, rootId]);
+  }, [rootKey, rootId, rootWorking]);
 }
 
 /* ---------- the figures ---------- */
@@ -154,19 +164,12 @@ function tok(n: number): string {
 const usd = (x: number) => "$" + x.toFixed(2);
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
-function age(ms: number): string {
-  const m = Math.max(0, Math.round(ms / 60000));
-  if (m < 1) return "now";
-  if (m < 60) return `${m} m`;
-  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} m`;
-}
 function secs(s: number): string {
   if (s < 3600) return `${Math.round(s / 60)} m`;
   return `${Math.floor(s / 3600)} h${s % 3600 ? ` ${Math.round((s % 3600) / 60)} m` : ""}`;
 }
 
-const bgClass = (st: string) => (/fail|kill|error|timeout/i.test(st) ? "hs-fail" : /exit|done|complet|finish/i.test(st) ? "hs-done" : "hs-run");
-const running = (g: Glance) => g.bg.filter((p) => bgClass(p.state) === "hs-run").length;
+const running = (g: Glance) => g.bg.length;
 
 /* ---------- sections ---------- */
 
@@ -307,30 +310,6 @@ function SpendSection({ res }: { res: GetSessionStatusResponse }) {
   );
 }
 
-function BackgroundSection({ bg, rootId }: { bg: BackgroundProcess[]; rootId: bigint }) {
-  if (!bg.length) return null;
-  return (
-    <div className="stt-s">
-      <h3>
-        Background <em>{bg.length}</em>
-      </h3>
-      <ul className="stt-bgl">
-        {bg.map((p) => {
-          const at = tsDate(p.startedAt);
-          const by = p.ownerSessionId && p.ownerSessionId !== rootId ? `subagent #${p.ownerSessionId}` : "this session";
-          return (
-            <li key={p.id} className={bgClass(p.state)} title={`${p.id}, ${p.state}, started by ${by}`}>
-              <i className="lamp" />
-              <code>{p.id}</code>
-              <em>{at ? age(Date.now() - at.getTime()) : p.state}</em>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
 function EnvSection({ res }: { res: GetSessionStatusResponse }) {
   const e = res.environment;
   if (!e) return null;
@@ -400,7 +379,7 @@ function Body({ g, rootId }: { g: Glance; rootId: bigint }) {
       <div className="stt-in">
         <ContextSection c={g.ctx} />
         {g.res ? <SpendSection res={g.res} /> : null}
-        <BackgroundSection bg={g.bg} rootId={rootId} />
+        <BackgroundSection rootKey={String(rootId)} rootId={rootId} status={g.res} />
         {g.res ? <EnvSection res={g.res} /> : null}
       </div>
     </div>

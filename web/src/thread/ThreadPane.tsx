@@ -56,7 +56,7 @@ export function ThreadPane({ phone, place }: { phone: boolean; place: StatusPlac
   }, [key, log.runtime]);
   const st = log.ended ? { k: "quiet" as const, word: "Ended" } : stateOf(r);
   useSubagents(key, r.id, st.k === "working");
-  useStatus(key, r.id);
+  useStatus(key, r.id, st.k === "working");
   const mine = localMsgs(key);
   const mineSig = mine.map((m) => m.ikey + m.status).join();
   const matched = useMemo(() => matchLocal(log.inputs, mine), [log.inputs, mineSig]);

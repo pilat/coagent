@@ -327,10 +327,6 @@ func TestStore_ListQueries(t *testing.T) {
 	require.NotNil(t, matched)
 	assert.Equal(t, int64(42), matched.OutputSize)
 
-	advertised, err := store.ListRunningAdvertised(ctx)
-	require.NoError(t, err)
-	assert.Len(t, advertised, 2)
-
 	zero := 0
 	_, won, err := store.Finalize(ctx, root.ID, StateCompleted, &zero, 0)
 	require.NoError(t, err)

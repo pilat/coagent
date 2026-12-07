@@ -18,6 +18,7 @@ type Store interface { //nolint:interfacebloat // Lifecycle commands share atomi
 	ObserveBudget(context.Context, int64, time.Time, string) (*budget.Record, bool, error)
 	StopFiredBudgetRoot(ctx context.Context, rootID int64) (bool, error)
 	LoadActiveMessages(context.Context, int64) ([]*transcript.Message, error)
+	CallMessages(context.Context, []int64, []string) ([]sessionstore.CallMessage, error)
 	ActiveMessagesMark(ctx context.Context, sessionID int64) (count, newest int64, err error)
 	UpdateSessionModel(ctx context.Context, id int64, model, reasoningLevel string) error
 	GetSession(ctx context.Context, id int64) (*sessionstore.SessionRecord, error)

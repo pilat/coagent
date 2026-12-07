@@ -1,6 +1,17 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InputSender, OutputKind, OutputPreviewSchema, OutputType, RuntimeState } from "../gen/coagent/v1/coagent_pb";
+import {
+  InputSender,
+  ListModelsResponseSchema,
+  ListProjectsResponseSchema,
+  ListSessionsResponseSchema,
+  OutputKind,
+  OutputPreviewSchema,
+  OutputType,
+  RuntimeState,
+  SessionEventType,
+  StreamSessionEventsResponseSchema,
+} from "../gen/coagent/v1/coagent_pb";
 import { markSeen, needs, saveLocalMsgs, stateOf, type Root } from "./store";
 
 const KEY = "1";
@@ -138,6 +149,23 @@ describe("the hash read at load", () => {
     const s = await load("#/p/%");
     expect([s.view, s.proj]).toEqual(["home", ""]);
   });
+
+  it("opens a background process named in the hash, never beside a subagent", async () => {
+    const s = await load("#/s/12/process/bgp_123_1");
+    expect([s.view, s.open, s.helper, s.process, s.phone]).toEqual(["thread", "12", "", "bgp_123_1", "helper"]);
+    const nav = await import("./store");
+    nav.openHelper("13");
+    expect([s.helper, s.process]).toEqual(["13", ""]);
+    nav.openProcess("bgp_456_2");
+    expect([s.helper, s.process, s.phone]).toEqual(["", "bgp_456_2", "helper"]);
+    nav.closeHelper();
+    expect([s.helper, s.process, s.phone]).toEqual(["", "", "main"]);
+    for (const jump of [() => nav.openThread("12"), () => nav.openProject("p"), nav.openHome]) {
+      nav.openProcess("bgp_456_2");
+      jump();
+      expect([s.helper, s.process]).toEqual(["", ""]);
+    }
+  });
 });
 
 describe("the Status column", () => {
@@ -160,5 +188,68 @@ describe("the Status column", () => {
     second.setStatusOpen(true);
     expect(localStorage.getItem("coagent.status.column")).toBe("1");
     expect((await load()).S.statusOpen).toBe(true);
+  });
+});
+
+describe("the live connection", () => {
+  it("hints every subscriber once after reconnecting, never on the initial connection", async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    const api = await import("./client");
+    const store = await import("./store");
+    let failFirst!: (error: Error) => void;
+    const first = new Promise<void>((_, reject) => {
+      failFirst = reject;
+    });
+    let finishSecond!: () => void;
+    const second = new Promise<void>((resolve) => {
+      finishSecond = resolve;
+    });
+    const ready = create(StreamSessionEventsResponseSchema, { sessionId: 0n });
+    const streams = vi.spyOn(api.output, "streamSessionEvents")
+      .mockImplementationOnce(async function* () {
+        yield ready;
+        await first;
+      })
+      .mockImplementation(async function* () {
+        yield ready;
+        await second;
+      });
+    vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
+    vi.spyOn(api.discovery, "listModels").mockResolvedValue(create(ListModelsResponseSchema));
+    vi.spyOn(api.sessions, "listSessions").mockResolvedValue(create(ListSessionsResponseSchema, {
+      sessions: [{ id: 1n, title: "Open thread", turnOver: true }],
+    }));
+    const open = vi.fn();
+    const other = vi.fn();
+    store.S.view = "thread";
+    store.S.open = "1";
+    store.S.hint.set("1", new Set([open]));
+    store.S.hint.set("2", new Set([other]));
+    try {
+      store.startLive();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(streams).toHaveBeenCalledTimes(1);
+      expect(store.S.conn).toBe("live");
+      expect(open).not.toHaveBeenCalled();
+      expect(other).not.toHaveBeenCalled();
+
+      failFirst(new Error("the connection was lost"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.S.conn).toBe("retry");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(streams).toHaveBeenCalledTimes(2);
+      expect(store.S.conn).toBe("live");
+      expect(open.mock.calls).toEqual([[SessionEventType.ACTIVITY]]);
+      expect(other.mock.calls).toEqual([[SessionEventType.ACTIVITY]]);
+    } finally {
+      failFirst(new Error("the test finished"));
+      finishSecond();
+      await vi.advanceTimersByTimeAsync(0);
+      vi.clearAllTimers();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      vi.resetModules();
+    }
   });
 });

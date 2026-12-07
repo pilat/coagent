@@ -87,6 +87,19 @@ func rootReads(conn *connect.Client) []rootRead {
 			_, err := sessions.ListInputs(ctx, &coagentv1.ListInputsRequest{SessionId: id, Limit: 10})
 			return err
 		}},
+		{name: "ListBackgroundProcesses", call: func(ctx context.Context, id int64) error {
+			_, err := sessions.ListBackgroundProcesses(
+				ctx,
+				&coagentv1.ListBackgroundProcessesRequest{SessionId: id, Limit: 10},
+			)
+			return err
+		}},
+		{name: "GetBackgroundProcessOutput", call: func(ctx context.Context, id int64) error {
+			_, err := sessions.GetBackgroundProcessOutput(ctx, &coagentv1.GetBackgroundProcessOutputRequest{
+				SessionId: id, ProcessId: "bgp_test", MaxBytes: 1024,
+			})
+			return err
+		}},
 		{"ListCommands", func(ctx context.Context, id int64) error {
 			_, err := discovery.ListCommands(ctx, &coagentv1.ListCommandsRequest{SessionId: id})
 			return err

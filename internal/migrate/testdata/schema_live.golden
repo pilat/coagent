@@ -1,5 +1,6 @@
 index	idx_background_processes_root_running	background_processes	CREATE INDEX idx_background_processes_root_running ON background_processes(root_session_id) WHERE state = 'running'
 index	idx_background_processes_running	background_processes	CREATE INDEX idx_background_processes_running ON background_processes(state) WHERE state = 'running'
+index	idx_background_processes_session_advertised	background_processes	CREATE INDEX idx_background_processes_session_advertised ON background_processes(session_id, id) WHERE advertised_at IS NOT NULL
 index	idx_background_processes_session_running	background_processes	CREATE INDEX idx_background_processes_session_running ON background_processes(session_id) WHERE state = 'running'
 index	idx_mcp_servers_global_name	mcp_servers	CREATE UNIQUE INDEX idx_mcp_servers_global_name ON mcp_servers(name) WHERE project_id IS NULL
 index	idx_mcp_servers_project_name	mcp_servers	CREATE UNIQUE INDEX idx_mcp_servers_project_name ON mcp_servers(project_id, name) WHERE project_id IS NOT NULL
