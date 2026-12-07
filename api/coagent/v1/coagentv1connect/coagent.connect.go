@@ -76,6 +76,12 @@ const (
 	// SessionServiceListSubagentMessagesProcedure is the procedure name of the SessionService's
 	// ListSubagentMessages RPC.
 	SessionServiceListSubagentMessagesProcedure = "/coagent.v1.SessionService/ListSubagentMessages"
+	// SessionServiceListBackgroundProcessesProcedure is the procedure name of the SessionService's
+	// ListBackgroundProcesses RPC.
+	SessionServiceListBackgroundProcessesProcedure = "/coagent.v1.SessionService/ListBackgroundProcesses"
+	// SessionServiceGetBackgroundProcessOutputProcedure is the procedure name of the SessionService's
+	// GetBackgroundProcessOutput RPC.
+	SessionServiceGetBackgroundProcessOutputProcedure = "/coagent.v1.SessionService/GetBackgroundProcessOutput"
 	// OutputServiceTailOutputProcedure is the procedure name of the OutputService's TailOutput RPC.
 	OutputServiceTailOutputProcedure = "/coagent.v1.OutputService/TailOutput"
 	// OutputServiceListOutputProcedure is the procedure name of the OutputService's ListOutput RPC.
@@ -234,6 +240,20 @@ var (
 			Procedure:  SessionServiceListSubagentMessagesProcedure,
 		}
 	})
+	sessionServiceListBackgroundProcessesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("ListBackgroundProcesses"),
+			Procedure:  SessionServiceListBackgroundProcessesProcedure,
+		}
+	})
+	sessionServiceGetBackgroundProcessOutputSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("GetBackgroundProcessOutput"),
+			Procedure:  SessionServiceGetBackgroundProcessOutputProcedure,
+		}
+	})
 )
 
 // SessionServiceClient is a client for the coagent.v1.SessionService service.
@@ -282,6 +302,12 @@ type SessionServiceClient interface {
 	// and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
 	// a subagent of a root outside an app's scope is not found.
 	ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error)
+	// ListBackgroundProcesses pages backwards through background Bash processes of a session and its subtree.
+	// A root or subagent is authorized as ListOutput for its root; a tree outside an app's scope is not found.
+	ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error)
+	// GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
+	// A process outside the requested session's subtree is not found. The row is read before the file.
+	GetBackgroundProcessOutput(context.Context, *v1.GetBackgroundProcessOutputRequest) (*v1.GetBackgroundProcessOutputResponse, error)
 }
 
 // NewSessionServiceClient constructs a client for the coagent.v1.SessionService service. Multiple
@@ -336,6 +362,12 @@ type SessionServiceHandler interface {
 	// and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
 	// a subagent of a root outside an app's scope is not found.
 	ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error)
+	// ListBackgroundProcesses pages backwards through background Bash processes of a session and its subtree.
+	// A root or subagent is authorized as ListOutput for its root; a tree outside an app's scope is not found.
+	ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error)
+	// GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
+	// A process outside the requested session's subtree is not found. The row is read before the file.
+	GetBackgroundProcessOutput(context.Context, *v1.GetBackgroundProcessOutputRequest) (*v1.GetBackgroundProcessOutputResponse, error)
 }
 
 // RegisterSessionServiceHandler registers svc as the coagent.v1.SessionService implementation on
@@ -359,6 +391,8 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 		connect.Method{Spec: sessionServiceGetSessionStatusSpec(), Handler: adapter.getSessionStatus},
 		connect.Method{Spec: sessionServiceListInputsSpec(), Handler: adapter.listInputs},
 		connect.Method{Spec: sessionServiceListSubagentMessagesSpec(), Handler: adapter.listSubagentMessages},
+		connect.Method{Spec: sessionServiceListBackgroundProcessesSpec(), Handler: adapter.listBackgroundProcesses},
+		connect.Method{Spec: sessionServiceGetBackgroundProcessOutputSpec(), Handler: adapter.getBackgroundProcessOutput},
 	)
 }
 
@@ -427,6 +461,14 @@ func (UnimplementedSessionServiceHandler) ListInputs(context.Context, *v1.ListIn
 
 func (UnimplementedSessionServiceHandler) ListSubagentMessages(context.Context, *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.ListSubagentMessages is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.ListBackgroundProcesses is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) GetBackgroundProcessOutput(context.Context, *v1.GetBackgroundProcessOutputRequest) (*v1.GetBackgroundProcessOutputResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.GetBackgroundProcessOutput is not implemented")
 }
 
 type sessionServiceClient struct {
@@ -556,6 +598,22 @@ func (c *sessionServiceClient) ListInputs(ctx context.Context, req *v1.ListInput
 func (c *sessionServiceClient) ListSubagentMessages(ctx context.Context, req *v1.ListSubagentMessagesRequest) (*v1.ListSubagentMessagesResponse, error) {
 	var res v1.ListSubagentMessagesResponse
 	if err := c.client.CallUnary(ctx, sessionServiceListSubagentMessagesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) ListBackgroundProcesses(ctx context.Context, req *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error) {
+	var res v1.ListBackgroundProcessesResponse
+	if err := c.client.CallUnary(ctx, sessionServiceListBackgroundProcessesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) GetBackgroundProcessOutput(ctx context.Context, req *v1.GetBackgroundProcessOutputRequest) (*v1.GetBackgroundProcessOutputResponse, error) {
+	var res v1.GetBackgroundProcessOutputResponse
+	if err := c.client.CallUnary(ctx, sessionServiceGetBackgroundProcessOutputSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -749,6 +807,30 @@ func (h sessionServiceHandler) listSubagentMessages(ctx context.Context, _ conne
 		return err
 	}
 	res, err := h.svc.ListSubagentMessages(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) listBackgroundProcesses(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListBackgroundProcessesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListBackgroundProcesses(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) getBackgroundProcessOutput(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetBackgroundProcessOutputRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetBackgroundProcessOutput(ctx, &req)
 	if err != nil {
 		return err
 	}

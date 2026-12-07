@@ -316,6 +316,24 @@ func (f *fakeController) SessionStatus(context.Context, int64) (controllerapi.Se
 	return controllerapi.SessionStatusInfo{}, nil
 }
 
+func (f *fakeController) BackgroundProcesses(
+	context.Context,
+	int64,
+	string,
+	int,
+) ([]controllerapi.BackgroundProcessInfo, bool, error) {
+	return nil, false, nil
+}
+
+func (f *fakeController) BackgroundProcessOutput(
+	context.Context,
+	int64,
+	string,
+	int,
+) (controllerapi.BackgroundProcessOutput, error) {
+	return controllerapi.BackgroundProcessOutput{}, nil
+}
+
 func (f *fakeController) SessionInputs(
 	context.Context, int64, int64, int,
 ) ([]controllerapi.SessionInputInfo, bool, error) {

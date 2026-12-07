@@ -82,34 +82,22 @@ func ScanTailLines(
 // it from byte zero. ok=false marks unreadable, non-regular, or binary files;
 // truncated marks that older complete lines were dropped for a budget.
 func ExtractTail(path string, maxLines int, maxBytes int64) (string, bool, bool) {
-	// Stat before open: opening a FIFO for reading blocks until a writer
-	// appears, so regularity is checked on metadata first.
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return "", false, false
-	}
-
-	file, err := os.Open(path)
+	file, size, err := openOutputFile(path)
 	if err != nil {
 		return "", false, false
 	}
 
 	defer file.Close()
 
-	info, err = file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return "", false, false
-	}
-
 	if isBinaryFile(file) {
 		return "", false, false
 	}
 
-	if info.Size() == 0 {
+	if size == 0 {
 		return "", false, true
 	}
 
-	lines, truncated, err := ScanTailLines(file, info.Size(), maxLines, maxBytes, 0)
+	lines, truncated, err := ScanTailLines(file, size, maxLines, maxBytes, 0)
 	if err != nil {
 		return "", false, false
 	}

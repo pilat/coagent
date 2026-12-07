@@ -34,16 +34,20 @@ type apiSend struct {
 }
 
 type apiBackend struct {
-	store     *sessionstore.Store
-	bus       *sessionbus.Bus
-	mu        sync.Mutex
-	creates   int
-	create    func(context.Context)
-	worktrees []string
-	models    []controllerapi.SessionSetModelData
-	sends     []apiSend
-	send      func(context.Context) error
-	status    controllerapi.SessionStatusInfo
+	store         *sessionstore.Store
+	bus           *sessionbus.Bus
+	mu            sync.Mutex
+	creates       int
+	create        func(context.Context)
+	worktrees     []string
+	models        []controllerapi.SessionSetModelData
+	sends         []apiSend
+	send          func(context.Context) error
+	status        controllerapi.SessionStatusInfo
+	processes     []controllerapi.BackgroundProcessInfo
+	processesMore bool
+	processOutput controllerapi.BackgroundProcessOutput
+	processReads  []apiProcessRead
 }
 
 type apiFixture struct {

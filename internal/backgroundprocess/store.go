@@ -27,7 +27,7 @@ type Store interface {
 	InsertProcess(ctx context.Context, process Process) error
 	GetProcess(ctx context.Context, id string) (Process, error)
 	ListRunning(ctx context.Context) ([]Process, error)
-	ListRunningAdvertised(ctx context.Context) ([]Process, error)
+	ListAdvertisedBySessions(ctx context.Context, sessionIDs []int64, before string, limit int) ([]Process, bool, error)
 	ListRunningByRoot(ctx context.Context, rootSessionID int64) ([]Process, error)
 	ListRunningBySessions(ctx context.Context, sessionIDs []int64) ([]Process, error)
 	RecordIntent(ctx context.Context, id string, intent HostIntent) (bool, error)
@@ -94,13 +94,6 @@ func (s *store) GetProcess(ctx context.Context, id string) (Process, error) {
 func (s *store) ListRunning(ctx context.Context) ([]Process, error) {
 	return s.list(ctx,
 		`SELECT `+processColumns+` FROM background_processes WHERE state = 'running'`,
-	)
-}
-
-func (s *store) ListRunningAdvertised(ctx context.Context) ([]Process, error) {
-	return s.list(ctx,
-		`SELECT `+processColumns+` FROM background_processes
-		 WHERE state = 'running' AND advertised_at IS NOT NULL`,
 	)
 }
 

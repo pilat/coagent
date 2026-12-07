@@ -60,11 +60,7 @@ func (sessionService) GetSessionStatus(
 	}
 
 	for _, process := range status.BackgroundProcesses {
-		response.BackgroundProcesses = append(response.BackgroundProcesses, &coagentv1.BackgroundProcess{
-			Id: process.ID, OwnerSessionId: process.OwnerSessionID, State: process.State,
-			StartedAt: timestamppb.New(process.StartedAt), DeadlineAt: timestamppb.New(process.DeadlineAt),
-			OutputBytes: process.OutputBytes,
-		})
+		response.BackgroundProcesses = append(response.BackgroundProcesses, backgroundProcess(process))
 	}
 
 	for _, item := range status.Todos {

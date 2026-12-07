@@ -30,6 +30,18 @@ type ChatFocusController interface {
 	SessionKilled(ctx context.Context, sessionID int64) (bool, error)
 	Subagents(ctx context.Context, rootID int64) ([]SubagentInfo, error)
 	SessionStatus(ctx context.Context, rootID int64) (SessionStatusInfo, error)
+	BackgroundProcesses(
+		ctx context.Context,
+		sessionID int64,
+		before string,
+		limit int,
+	) ([]BackgroundProcessInfo, bool, error)
+	BackgroundProcessOutput(
+		ctx context.Context,
+		sessionID int64,
+		processID string,
+		maxBytes int,
+	) (BackgroundProcessOutput, error)
 	// SessionInputs returns the newest limit sent inputs below before, or of all when before is 0,
 	// oldest first, and whether older ones remain.
 	SessionInputs(ctx context.Context, rootID, before int64, limit int) ([]SessionInputInfo, bool, error)
@@ -237,15 +249,6 @@ type BudgetInfo struct {
 	Elapsed           *time.Duration `json:"elapsed,omitempty"`
 	DurationRemaining *time.Duration `json:"duration_remaining,omitempty"`
 	FiredReason       string         `json:"fired_reason,omitempty"`
-}
-
-type BackgroundProcessInfo struct {
-	ID             string    `json:"id"`
-	OwnerSessionID int64     `json:"owner_session_id"`
-	State          string    `json:"state"`
-	StartedAt      time.Time `json:"started_at"`
-	DeadlineAt     time.Time `json:"deadline_at"`
-	OutputBytes    int64     `json:"output_bytes"`
 }
 
 type TodoInfo struct {

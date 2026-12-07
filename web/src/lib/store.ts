@@ -62,6 +62,7 @@ export const S = {
   proj: "",
   open: "",
   helper: "",
+  process: "",
   phone: "nav" as "nav" | "main" | "helper",
   /** Where the phone thread's back button goes: set by a Home row, cleared by any other jump. */
   back: "" as Back,
@@ -348,8 +349,11 @@ export function startLive() {
       try {
         for await (const ev of output.streamSessionEvents({})) {
           if (ev.sessionId === 0n) {
+            const retry = S.conn === "retry";
             delay = 1000;
             S.conn = "live";
+            // Hints raised while the stream was down were lost.
+            if (retry) S.hint.forEach((set) => set.forEach((f) => f(SessionEventType.ACTIVITY)));
             void (S.loaded ? run(false) : loadAll());
             continue;
           }
@@ -392,7 +396,7 @@ function writeHash() {
     S.view === "home"
       ? "#/home"
       : S.view === "thread" && S.open
-        ? `#/s/${S.open}${S.helper ? "/sub/" + S.helper : ""}`
+        ? `#/s/${S.open}${S.helper ? "/sub/" + S.helper : S.process ? "/process/" + S.process : ""}`
         : S.proj
           ? `#/p/${encodeURIComponent(S.proj)}`
           : "";
@@ -410,12 +414,13 @@ function writeHash() {
     S.phone = "main";
     return;
   }
-  let m = h.match(/^#\/s\/(\d+)(?:\/sub\/(\d+))?$/);
+  let m = h.match(/^#\/s\/(\d+)(?:\/sub\/(\d+)|\/process\/([^/]+))?$/);
   if (m) {
     S.view = "thread";
     S.open = m[1];
     S.helper = m[2] ?? "";
-    S.phone = m[2] ? "helper" : "main";
+    S.process = m[3] ?? "";
+    S.phone = m[2] || m[3] ? "helper" : "main";
     return;
   }
   m = h.match(/^#\/p\/(.+)$/);
@@ -432,6 +437,7 @@ function writeHash() {
 export function openHome() {
   S.view = "home";
   S.helper = "";
+  S.process = "";
   S.back = "";
   S.phone = "main";
   writeHash();
@@ -441,6 +447,7 @@ export function openProject(name: string) {
   S.view = "project";
   S.proj = name;
   S.helper = "";
+  S.process = "";
   S.back = "";
   S.phone = "main";
   writeHash();
@@ -452,6 +459,7 @@ export function openThread(key: string, back: Back = "") {
   S.open = key;
   if (r) S.proj = r.project;
   S.helper = "";
+  S.process = "";
   S.back = back;
   S.phone = "main";
   writeHash();
@@ -459,12 +467,21 @@ export function openThread(key: string, back: Back = "") {
 }
 export function openHelper(key: string) {
   S.helper = key;
+  S.process = "";
+  S.phone = "helper";
+  writeHash();
+  emit();
+}
+export function openProcess(id: string) {
+  S.helper = "";
+  S.process = id;
   S.phone = "helper";
   writeHash();
   emit();
 }
 export function closeHelper() {
   S.helper = "";
+  S.process = "";
   S.phone = "main";
   writeHash();
   emit();

@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-30
 - **Amended by:** [ADR-0107](0107-every-root-is-a-root.md)
+- **Amended by:** [ADR-0122](0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md)
 - **Amends:** [ADR-0072](0072-flat-chat-with-a-focus.md)
 
 ## Context
