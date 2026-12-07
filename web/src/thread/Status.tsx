@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BudgetState,
   ContextPartKind,
@@ -425,8 +425,8 @@ function Running({ g }: { g: Glance }) {
   ) : null;
 }
 
-/** The root's meters and subagent list in their own layout column. */
-export function StatusColumn({ r, children, scrollTop }: { r: Root; children: ReactNode; scrollTop: React.RefObject<number> }) {
+/** The column restores its place after it was temporarily collapsed into a chip. */
+export function StatusColumn({ r, scrollTop }: { r: Root; scrollTop: React.RefObject<number> }) {
   const g = useGlance(r);
   const section = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -450,7 +450,6 @@ export function StatusColumn({ r, children, scrollTop }: { r: Root; children: Re
         </button>
         <Body g={g} rootId={r.id} />
       </section>
-      {children}
     </div>
   );
 }

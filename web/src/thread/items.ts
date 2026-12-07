@@ -1,4 +1,4 @@
-import { OutputKind, OutputType, type OutputRow, type SessionInput } from "../gen/coagent/v1/coagent_pb";
+import { OutputKind, OutputType, ToolCallState, type OutputRow, type SessionInput, type ToolCall } from "../gen/coagent/v1/coagent_pb";
 import { hhmm, tsDate, type LocalMsg } from "../lib/store";
 
 export const rowDate = (row: OutputRow) => tsDate(row.createdAt) ?? new Date(0);
@@ -13,8 +13,12 @@ export type Item =
   | { k: "new"; key: string };
 
 /** A tool call as its trail line shows it; `err` and `res` come only where the tool's result is known. */
-export type Tool = { name: string; arg: string; err?: boolean; res?: string };
+export type Tool = { id: string; name: string; arg: string; err?: boolean; res?: string };
 export type Step = { text: string; tools: Tool[] };
+
+export function toolOf(call: ToolCall): Tool {
+  return { id: call.id, name: call.name, arg: call.argument, err: call.state === ToolCallState.FAILED };
+}
 
 const TRAIL = /^→ /;
 
@@ -31,16 +35,7 @@ export const isStep = (row: OutputRow) => row.type === OutputType.MESSAGE && row
 export function parseStep(row: OutputRow): Step {
   const lines = row.content.split("\n");
   const i = trailStart(lines);
-  if (i < 0) return { text: row.content.trim(), tools: [] };
-  const tools = lines
-    .slice(i)
-    .filter((l) => TRAIL.test(l))
-    .map((l) => {
-      const body = l.slice(2);
-      const m = body.match(/^(.*?): `(.*)`$/);
-      return m ? { name: m[1], arg: m[2] } : { name: body, arg: "" };
-    });
-  return { text: lines.slice(0, i).join("\n").trim(), tools };
+  return { text: (i < 0 ? row.content : lines.slice(0, i).join("\n")).trim(), tools: row.toolCalls.map(toolOf) };
 }
 
 function dayLabel(d: Date): string {

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { OutputRow } from "../gen/coagent/v1/coagent_pb";
-import type { RootState } from "../lib/store";
+import { useSlice, type RootState } from "../lib/store";
+import { active, subagentsOf } from "../Subagents";
 import { Fold } from "./Fold";
 import { Dock, Gutter } from "./Gutter";
 import type { Item } from "./items";
@@ -19,7 +20,6 @@ type Props = {
   error: string | null;
   last?: OutputRow;
   phone: boolean;
-  aside: ReactNode;
   onUp: (up: boolean) => void;
 };
 
@@ -49,7 +49,8 @@ function restoreRows(el: HTMLElement, rows: Anchor) {
 }
 
 /** The scrolling log: sticks to the end while the reader is there, counts new blocks otherwise. */
-export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, loadingEarlier, onEarlier, error, last, phone, aside, onUp }: Props) {
+export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, loadingEarlier, onEarlier, error, last, phone, onUp }: Props) {
+  const busy = useSlice(() => subagentsOf(rootKey).filter(active).length);
   const tl = useRef<HTMLDivElement>(null);
   const pin = useRef(true);
   const seen = useRef({ n: 0, first: "", last: "" });
@@ -153,11 +154,11 @@ export function Timeline({ list, rootKey, sid, st, ended, loading, earlier, load
           <Gutter list={list} rootKey={rootKey} phone={phone} more={earlier} working={working} onReflow={restore} />
         </div>
       </div>
-      {aside}
       {up ? (
         <button className="latest" onClick={bottom}>
           <span>Latest</span>
           {nn ? <b>{nn} new</b> : null}
+          {busy ? <span>{busy} {busy === 1 ? "subagent" : "subagents"} working</span> : null}
         </button>
       ) : null}
     </div>

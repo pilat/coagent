@@ -5,13 +5,13 @@ import {
   type GetSessionStatusResponse,
   type ListBackgroundProcessesResponse,
 } from "../gen/coagent/v1/coagent_pb";
-import { handleApiError, isAbort, isRefusal, sessions } from "../lib/client";
+import { handleApiError, sessions } from "../lib/client";
 import { S, closeHelper, displayTitle, emit, openProcess, tsDate, useSlice } from "../lib/store";
+import { useReread } from "../lib/useReread";
 
 const PROCESSES = new Map<string, ListBackgroundProcessesResponse>();
 const reading = new Set<string>();
 const unfolded = new Set<string>();
-const GAP = 4000;
 
 export async function loadProcesses(rootKey: string, rootId: bigint, running: BackgroundProcess[] = []) {
   if (reading.has(rootKey)) return;
@@ -117,7 +117,7 @@ export function plainText(output: Uint8Array, omitted: bigint): string {
   return shown.join("\n");
 }
 
-function outputSize(bytes: bigint): string {
+export function outputSize(bytes: bigint): string {
   const n = Number(bytes);
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
   if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`;
@@ -130,35 +130,16 @@ export function ProcessPane({ phone }: { phone: boolean }) {
   const rootId = BigInt(S.open);
   const id = S.process;
   const [data, setData] = useState<GetBackgroundProcessOutputResponse | null>(null);
-  const [error, setError] = useState("");
   const body = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
-  useEffect(() => {
-    let dead = false;
-    let timer = 0;
-    const abort = new AbortController();
-    const load = async () => {
-      try {
-        const got = await sessions.getBackgroundProcessOutput(
-          { sessionId: rootId, processId: id, maxBytes: 128 * 1024 },
-          { signal: abort.signal },
-        );
-        if (dead) return;
-        setData(got);
-        setError("");
-        if (got.process?.state === "running") timer = window.setTimeout(load, GAP);
-      } catch (e) {
-        if (dead || isAbort(e)) return;
-        setError(handleApiError(e));
-        if (!isRefusal(e)) timer = window.setTimeout(load, GAP);
-      }
-    };
-    void load();
-    return () => {
-      dead = true;
-      abort.abort();
-      window.clearTimeout(timer);
-    };
+  const error = useReread(async (signal) => {
+    const got = await sessions.getBackgroundProcessOutput(
+      { sessionId: rootId, processId: id, maxBytes: 128 * 1024 },
+      { signal },
+    );
+    if (signal.aborted) return false;
+    setData(got);
+    return got.process?.state === "running";
   }, [rootId, id]);
   useLayoutEffect(() => {
     if (follow.current && body.current) body.current.scrollTop = body.current.scrollHeight;

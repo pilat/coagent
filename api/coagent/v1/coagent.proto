@@ -50,9 +50,12 @@ service SessionService {
   rpc ListInputs(ListInputsRequest) returns (ListInputsResponse);
   // ListSubagentMessages pages backwards through a subagent's conversation: its inputs, answers, tool calls
   // and tool results, compacted entries included. It is authorized as ListSubagents for the subagent's root;
-  // a subagent of a root outside an app's scope is not found.
+  // a subagent of a root outside an app's scope is not found. Registered secrets are masked.
   rpc ListSubagentMessages(ListSubagentMessagesRequest) returns (ListSubagentMessagesResponse);
-  // ListBackgroundProcesses pages backwards through background Bash processes of a session and its subtree.
+  // GetToolCall reads one call of exactly session_id, a root or subagent, authorized as ListOutput for its root.
+  // A call absent or ambiguous in that session is not found; registered secrets are masked before clipping.
+  rpc GetToolCall(GetToolCallRequest) returns (GetToolCallResponse);
+  // ListBackgroundProcesses pages backwards by process id through background Bash processes of a session and its subtree.
   // A root or subagent is authorized as ListOutput for its root; a tree outside an app's scope is not found.
   rpc ListBackgroundProcesses(ListBackgroundProcessesRequest) returns (ListBackgroundProcessesResponse);
   // GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
@@ -157,6 +160,8 @@ message OutputRow {
   // On the host's "↪ from" copy of an orchestrator's or app's sent message: the SessionInput id it mirrors.
   // 0 on every other row.
   int64 input_id = 9;
+  // STEP only: its calls in tool trail order, with their stored result states.
+  repeated ToolCall tool_calls = 10;
 }
 
 // What a message row is, from the daemon's own record of how it wrote it.
@@ -408,7 +413,7 @@ message Subagent {
   // The root or another subagent.
   int64 parent_id = 2;
   int32 depth = 3;
-  // The short description the parent gave its task call; empty when the daemon cannot find it.
+  // The parent's task description, with registered secrets masked; empty when the daemon cannot find it.
   string description = 4;
   string agent_type = 5;
   string model = 6;
@@ -417,12 +422,14 @@ message Subagent {
   bool background = 8;
   // When round 1 started: the parent's spawn.
   google.protobuf.Timestamp created_at = 9;
-  // The first 200 characters of the latest round's result; empty until one ends.
+  // The first 200 characters of the latest round's result after masking registered secrets; empty until one ends.
   string result_preview = 10;
   // Every round, oldest first; the last is the current one.
   repeated SubagentRound rounds = 11;
   // A running subagent's newest tool call, as its tool trail line would show it; unset otherwise.
   ToolCall latest_tool_call = 12;
+  // The spawning call's ToolCall.id in the parent's conversation; empty when unrecorded.
+  string task_call_id = 13;
 }
 
 // A tool call as a tool trail line shows it; a batch shows each inner call under the batch's id.
@@ -431,6 +438,37 @@ message ToolCall {
   string name = 2;
   // The tool's main argument with whitespace collapsed, clipped to 80 characters; empty when it has none.
   string argument = 3;
+  // Unspecified for latest_tool_call and BackgroundProcess.tool_call, which do not look up results.
+  ToolCallState state = 4;
+}
+
+enum ToolCallState {
+  TOOL_CALL_STATE_UNSPECIFIED = 0;
+  // No result is stored: running, waiting, or its session ended first.
+  TOOL_CALL_STATE_PENDING = 1;
+  // A result is stored, including a task whose subagent failed.
+  TOOL_CALL_STATE_COMPLETED = 2;
+  // The stored result reports an error, refusal, skip or stop; a batch when any inner call failed.
+  TOOL_CALL_STATE_FAILED = 3;
+}
+
+message GetToolCallRequest {
+  // Exactly the root or subagent that made the call.
+  int64 session_id = 1;
+  string tool_call_id = 2;
+  // 1-1048576, bounding arguments and result separately after masking and UTF-8 replacement.
+  int32 max_bytes = 3;
+}
+
+message GetToolCallResponse {
+  // The stored call, without expanding a batch into its inner calls.
+  ToolCall tool_call = 1;
+  string arguments = 2;
+  // Masked UTF-8 bytes omitted from the end of arguments.
+  int64 omitted_argument_bytes = 3;
+  string result = 4;
+  // Masked UTF-8 bytes omitted from the end of result.
+  int64 omitted_result_bytes = 5;
 }
 
 message ListSubagentMessagesRequest {
@@ -455,7 +493,7 @@ message SubagentMessage {
   google.protobuf.Timestamp created_at = 2;
   SubagentMessageRole role = 3;
   // USER: the input as the model received it; ASSISTANT: its text; TOOL: the result; SUMMARY: the summary.
-  // A tool result is clipped to 400 characters, other text to 4000.
+  // Registered secrets are masked before clipping a tool result to 400 characters, other text to 4000.
   string text = 4;
   bool clipped = 5;
   // ASSISTANT: the calls it made, in order.
@@ -881,7 +919,7 @@ message BackgroundProcess {
   google.protobuf.Timestamp ended_at = 7;
   // Set only for completed and failed; -1 when a signal ended it.
   optional int32 exit_code = 8;
-  // The starting call as the tool trail renders it; unset in GetSessionStatus or when its id is ambiguous.
+  // The starting call as the trail renders it; unset in GetSessionStatus, when ambiguous or when no stored call matches.
   ToolCall tool_call = 9;
 }
 
@@ -905,14 +943,14 @@ message GetBackgroundProcessOutputRequest {
   // Authorized before looking up process_id; a root or subagent, including its subtree.
   int64 session_id = 1;
   string process_id = 2;
-  // 1-1048576; returns the last bytes as captured, without redaction.
+  // 1-1048576 captured bytes from the end, with registered secrets masked; a split secret is omitted whole.
   int32 max_bytes = 3;
 }
 
 message GetBackgroundProcessOutputResponse {
   BackgroundProcess process = 1;
   bytes output = 2;
-  // Bytes before output that this read omitted.
+  // Captured bytes before output that this read omitted, counted before masking.
   int64 omitted_bytes = 3;
 }
 

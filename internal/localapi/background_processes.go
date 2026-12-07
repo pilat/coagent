@@ -74,9 +74,7 @@ func backgroundProcess(info controllerapi.BackgroundProcessInfo) *coagentv1.Back
 	}
 
 	if info.ToolCall != nil {
-		process.ToolCall = &coagentv1.ToolCall{
-			Id: info.ToolCall.ID, Name: info.ToolCall.Name, Argument: info.ToolCall.Argument,
-		}
+		process.ToolCall = toolCall(*info.ToolCall)
 	}
 
 	return process

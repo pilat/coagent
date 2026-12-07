@@ -1,10 +1,10 @@
-import { memo, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
+import { useEffect } from "react";
 import { SubagentState, type Subagent } from "./gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "./lib/client";
-import { S, closeHelper, displayTitle, emit, openHelper, tsDate, useSlice } from "./lib/store";
+import { S, closeHelper, displayTitle, emit, openHelper, tsDate } from "./lib/store";
 import { OUT_WORD, START_WORD, outOf, span } from "./thread/rounds";
 import { SubThread } from "./thread/SubThread";
-import { ToolLine } from "./thread/Fold";
+import { CallPane } from "./thread/CallPane";
 
 /** Per root: the flat descendant list, once read. */
 const SUBS = new Map<string, Subagent[]>();
@@ -16,6 +16,11 @@ export function subagentsOf(rootKey: string): Subagent[] {
 }
 
 export const active = (x: Subagent) => x.state === SubagentState.RUNNING || x.state === SubagentState.QUEUED;
+
+export function spawnedBy(list: Subagent[], owner: string, callId: string): string {
+  const sub = list.find((x) => String(x.parentId) === owner && x.taskCallId === callId);
+  return sub ? String(sub.sessionId) : "";
+}
 
 const WORD: Record<number, string> = {
   [SubagentState.QUEUED]: "Queued",
@@ -96,167 +101,6 @@ export function useSubagents(rootKey: string, rootId: bigint, rootWorking: boole
   }, [rootKey, rootId, rootWorking]);
 }
 
-type Node = { x: Subagent; kids: Node[]; busy: boolean };
-
-/** The spawn tree under the root, children in spawn order; orphans hang off the root. */
-function tree(list: Subagent[], rootId: bigint): Node[] {
-  const nodes = new Map(list.map((x) => [x.sessionId, { x, kids: [] as Node[], busy: false }]));
-  const top: Node[] = [];
-  const born = (x: Subagent) => x.createdAt?.seconds ?? 0n;
-  const sorted = [...nodes.values()].sort((a, b) => Number(born(a.x) - born(b.x)) || Number(a.x.sessionId - b.x.sessionId));
-  for (const n of sorted) {
-    const p = n.x.parentId === rootId ? undefined : nodes.get(n.x.parentId);
-    (p ? p.kids : top).push(n);
-  }
-  const mark = (n: Node): boolean => (n.busy = n.kids.map(mark).some(Boolean) || active(n.x));
-  top.forEach(mark);
-  return top;
-}
-
-const RECENT = 4;
-
-/** Ids shown before "Show all": the working ones, the few newest, and every ancestor of those. */
-function fewIds(list: Subagent[]): Set<bigint> {
-  const byId = new Map(list.map((x) => [x.sessionId, x]));
-  const newest = [...list].sort((a, b) => Number((b.createdAt?.seconds ?? 0n) - (a.createdAt?.seconds ?? 0n)) || Number(b.sessionId - a.sessionId));
-  const pick = [...list.filter(active), ...newest.filter((x) => !active(x)).slice(0, RECENT)];
-  const out = new Set<bigint>();
-  for (const x of pick) for (let p: Subagent | undefined = x; p && !out.has(p.sessionId); p = byId.get(p.parentId)) out.add(p.sessionId);
-  return out;
-}
-
-/** One tile; finished ones are a single compact line. Reads only whether it is the open split. */
-const Tile = memo(function Tile({ x }: { x: Subagent }) {
-  const id = String(x.sessionId);
-  const on = useSlice(() => S.helper === id);
-  const run = active(x);
-  const n = x.rounds.length;
-  return (
-    <button
-      className={`hp ${cls(x)}${on ? " on" : ""}${run ? "" : " cmp"}`}
-      data-sid={id}
-      onClick={() => openHelper(id)}
-      title={x.resultPreview || nameOf(x)}
-    >
-      <span className="hp-n">{nameOf(x)}</span>
-      <span className="hp-t">{x.agentType}</span>
-      <span className="hp-m">
-        <b className="hp-w">{word(x).toLowerCase()}</b>
-        {run ? " · " + [x.model, x.background ? "background" : ""].filter(Boolean).join(", ") : ""}
-        {n > 1 ? ` · ${n} rounds` : ""}
-      </span>
-      {run && x.latestToolCall ? (
-        <span className="hp-l">
-          <ToolLine t={{ name: x.latestToolCall.name, arg: x.latestToolCall.argument }} />
-        </span>
-      ) : null}
-    </button>
-  );
-});
-
-type Show = { few: Set<bigint> | null; open: Map<bigint, boolean>; toggle: (id: bigint, open: boolean) => void };
-
-/** Children a node shows: none when folded, all when opened or in "all", otherwise those in the few. */
-function shownKids(n: Node, s: Show): Node[] {
-  const o = s.open.get(n.x.sessionId);
-  if (o === false) return [];
-  if (o === true || !s.few) return n.kids;
-  return n.kids.filter((k) => s.few!.has(k.x.sessionId));
-}
-
-function Branch({ n, s, lit }: { n: Node; s: Show; lit: boolean }) {
-  const kids = shownKids(n, s);
-  const all = kids.length === n.kids.length;
-  return (
-    <div className={`sa-n${n.busy ? " busy" : ""}${lit ? " lit" : ""}`}>
-      <div className="sa-r">
-        <Tile x={n.x} />
-        {n.kids.length ? (
-          <button
-            className="sa-f"
-            type="button"
-            aria-expanded={kids.length > 0}
-            aria-label={`${all && kids.length ? "Fold" : "Show"} ${n.kids.length} subagents of ${nameOf(n.x)}`}
-            onClick={() => s.toggle(n.x.sessionId, !(all && kids.length > 0))}
-          >
-            {kids.length && !all ? `${kids.length}/${n.kids.length}` : n.kids.length}
-            <i>{all && kids.length ? "▾" : "▸"}</i>
-          </button>
-        ) : null}
-      </div>
-      {kids.length ? <Level nodes={kids} s={s} /> : null}
-    </div>
-  );
-}
-
-function Level({ nodes, s }: { nodes: Node[]; s: Show }) {
-  return (
-    <div className="sa-k">
-      {nodes.map((k, i) => (
-        // The trunk past this child stays lit while a later sibling still works.
-        <Branch key={String(k.x.sessionId)} n={k} s={s} lit={nodes.slice(i + 1).some((y) => y.busy)} />
-      ))}
-    </div>
-  );
-}
-
-const EMPTY: Subagent[] = [];
-
-export type RailState = { all: boolean; open: Map<bigint, boolean> };
-
-/** Tiles beside the thread (a horizontal strip on the phone); nothing when the root has none. */
-export const SubagentRail = memo(function SubagentRail({ rootKey, rootId, phone, state, setState }: { rootKey: string; rootId: bigint; phone: boolean; state: RailState; setState: Dispatch<SetStateAction<RailState>> }) {
-  const v = useSlice(() => SUBS.get(rootKey));
-  const { all, open } = state;
-  const list = v ?? EMPTY;
-  const top = useMemo(() => tree(list, rootId), [list, rootId]);
-  const few = useMemo(() => fewIds(list), [list]);
-  if (!list.length) return null;
-  const run = list.filter(active).length;
-  const hidden = list.length - few.size;
-  const s: Show = {
-    few: all ? null : few,
-    open,
-    toggle: (id, o) => setState((s) => ({ ...s, open: new Map(s.open).set(id, o) })),
-  };
-  const more =
-    hidden > 0 || all ? (
-      <button className="sa-all" type="button" onClick={() => setState((s) => ({ ...s, all: !s.all }))}>
-        {all ? "Show fewer" : `Show all ${list.length}`}
-      </button>
-    ) : null;
-  const summary = run ? `${run} working · ${list.length} in all` : `${list.length} in all`;
-  if (phone) {
-    const flat = (all ? list : list.filter((x) => few.has(x.sessionId))).toSorted((a, b) => Number(active(b)) - Number(active(a)));
-    return (
-      <aside className="sar sar-ph" aria-label="Subagents">
-        <div className="sar-h">Subagents</div>
-        <div className="sar-l">
-          {flat.map((x) => (
-            <Tile key={String(x.sessionId)} x={x} />
-          ))}
-        </div>
-        {more}
-      </aside>
-    );
-  }
-  return (
-    <aside className="sar" aria-label="Subagents">
-      <div className="sar-h">
-        Subagents <span>{summary}</span>
-      </div>
-      <div className="sar-l sa-root">
-        {top
-          .filter((n) => all || few.has(n.x.sessionId))
-          .map((n) => (
-            <Branch key={String(n.x.sessionId)} n={n} s={s} lit={false} />
-          ))}
-      </div>
-      {more}
-    </aside>
-  );
-});
-
 /** The split: one subagent's header, then its own conversation. */
 export function HelperPane({ phone }: { phone: boolean }) {
   const root = S.roots.get(S.open);
@@ -332,6 +176,7 @@ export function HelperPane({ phone }: { phone: boolean }) {
       </div>
       <SubThread key={String(x.sessionId)} x={x} rootKey={S.open} parent={parent} running={running} />
       <div className="hpn-f">Only its parent can message a subagent.</div>
+      {S.call ? <CallPane key={S.call} phone={phone} /> : null}
     </aside>
   );
 }

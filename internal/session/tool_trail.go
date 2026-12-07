@@ -19,6 +19,14 @@ type TrailCall struct {
 	Argument string
 }
 
+// ToolTrailCall keeps the stored call intact, including a batch.
+func ToolTrailCall(call llmwire.ToolCall, reg *tool.Registry, workDir string) TrailCall {
+	line := toolTrailCall(call.Name, call.Arguments, reg, workDir)
+	line.ID = call.ID
+
+	return line
+}
+
 // ToolTrailCalls renders calls as the tool trail does, a batch expanded into its inner calls;
 // reg names each tool's main argument and may hold argument-only declarers.
 func ToolTrailCalls(calls []llmwire.ToolCall, reg *tool.Registry, workDir string) []TrailCall {
@@ -43,9 +51,7 @@ func ToolTrailCalls(calls []llmwire.ToolCall, reg *tool.Registry, workDir string
 			}
 		}
 
-		line := toolTrailCall(call.Name, call.Arguments, reg, workDir)
-		line.ID = call.ID
-		lines = append(lines, line)
+		lines = append(lines, ToolTrailCall(call, reg, workDir))
 	}
 
 	return lines

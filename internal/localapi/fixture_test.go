@@ -48,6 +48,8 @@ type apiBackend struct {
 	processesMore bool
 	processOutput controllerapi.BackgroundProcessOutput
 	processReads  []apiProcessRead
+	call          controllerapi.ToolCallDetail
+	callReads     []apiCallRead
 }
 
 type apiFixture struct {

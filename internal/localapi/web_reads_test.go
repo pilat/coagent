@@ -100,6 +100,12 @@ func rootReads(conn *connect.Client) []rootRead {
 			})
 			return err
 		}},
+		{name: "GetToolCall", call: func(ctx context.Context, id int64) error {
+			_, err := sessions.GetToolCall(ctx, &coagentv1.GetToolCallRequest{
+				SessionId: id, ToolCallId: "call-1", MaxBytes: 1024,
+			})
+			return err
+		}},
 		{"ListCommands", func(ctx context.Context, id int64) error {
 			_, err := discovery.ListCommands(ctx, &coagentv1.ListCommandsRequest{SessionId: id})
 			return err

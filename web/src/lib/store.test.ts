@@ -150,6 +150,52 @@ describe("the hash read at load", () => {
     expect([s.view, s.proj]).toEqual(["home", ""]);
   });
 
+  it("opens a call of the root and a call of a subagent", async () => {
+    const id = "call/one:1";
+    for (const [suffix, helper, phone] of [["", "", "main"], ["/sub/13", "13", "helper"]]) {
+      const s = await load(`#/s/12${suffix}/call/${encodeURIComponent(id)}`);
+      expect([s.view, s.open, s.helper, s.call, s.phone]).toEqual(["thread", "12", helper, id, phone]);
+    }
+    expect((await load("#/s/12/call/%")).call).toBe("");
+    const s = await load("#/s/12");
+    const nav = await import("./store");
+    const write = vi.spyOn(history, "replaceState");
+    try {
+      nav.openCall("12", id);
+      expect([s.helper, s.call, s.phone]).toEqual(["", id, "main"]);
+      expect(write).toHaveBeenLastCalledWith(null, "", "#/s/12/call/call%2Fone%3A1");
+      nav.openCall("99", id);
+      expect([s.helper, s.call, s.phone]).toEqual(["99", id, "main"]);
+      expect(write).toHaveBeenLastCalledWith(null, "", "#/s/12/sub/99/call/call%2Fone%3A1");
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("closing a subagent's call returns to the subagent", async () => {
+    const s = await load("#/s/12/sub/13");
+    const nav = await import("./store");
+    const write = vi.spyOn(history, "replaceState");
+    try {
+      nav.openCall("13", "call");
+      expect([s.helper, s.call, s.process, s.phone]).toEqual(["13", "call", "", "helper"]);
+      nav.closeCall();
+      expect([s.helper, s.call, s.phone]).toEqual(["13", "", "helper"]);
+      expect(write).toHaveBeenLastCalledWith(null, "", "#/s/12/sub/13");
+      nav.openProcess("process");
+      nav.openCall("12", "call");
+      expect([s.helper, s.call, s.process, s.phone]).toEqual(["", "call", "", "helper"]);
+      for (const jump of [nav.openHome, () => nav.openProject("p"), () => nav.openThread("12"),
+        () => nav.openHelper("13"), () => nav.openProcess("process"), nav.closeHelper]) {
+        nav.openCall("12", "call");
+        jump();
+        expect(s.call).toBe("");
+      }
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it("opens a background process named in the hash, never beside a subagent", async () => {
     const s = await load("#/s/12/process/bgp_123_1");
     expect([s.view, s.open, s.helper, s.process, s.phone]).toEqual(["thread", "12", "", "bgp_123_1", "helper"]);

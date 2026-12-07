@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { InputSender, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { matchLocal, settleLocal } from "../lib/send";
 import { S, displayTitle, emit, localMsgs, markSeen, seenOf, stateOf, type Root } from "../lib/store";
-import { SubagentRail, useSubagents, type RailState } from "../Subagents";
+import { useSubagents } from "../Subagents";
 import { AskBar, Head, type Ask } from "./Head";
 import { buildItems, isStep } from "./items";
 import { Timeline } from "./Timeline";
@@ -72,7 +72,6 @@ export function ThreadPane({ phone, place }: { phone: boolean; place: StatusPlac
   const last = log.rows.findLast((x) => !isStep(x)) ?? log.rows[log.rows.length - 1];
   const [ask, setAsk] = useState<Ask>(null);
   const [up, setUp] = useState(false);
-  const [railState, setRailState] = useState<RailState>(() => ({ all: false, open: new Map() }));
   const statusScroll = useRef(0);
   // What this browser has read: the newest row, once the reader is at the end.
   useEffect(() => {
@@ -80,13 +79,11 @@ export function ThreadPane({ phone, place }: { phone: boolean; place: StatusPlac
     if (newest > 0n && !up) markSeen(key, listed > newest ? listed : newest);
   }, [newest, up, key, r.latest?.id]);
 
-  const rail = <SubagentRail rootKey={key} rootId={r.id} phone={phone} state={railState} setState={setRailState} />;
   return (
     <>
       <main className={`pane st-${st.k}`} aria-label={displayTitle(r)}>
         <Head r={r} st={st} phone={phone} place={place} compact={up} onAsk={setAsk} />
         <AskBar ask={ask} r={r} close={() => setAsk(null)} />
-        {phone ? rail : null}
         <Timeline
           list={list}
           rootKey={key}
@@ -100,14 +97,11 @@ export function ThreadPane({ phone, place }: { phone: boolean; place: StatusPlac
           error={log.error}
           last={last}
           phone={phone}
-          aside={!phone && place !== "column" ? rail : null}
           onUp={setUp}
         />
         <Composer r={r} sid={log.sid} newest={newest} disabled={log.ended} />
       </main>
-      {place === "column" ? (
-        <StatusColumn r={r} scrollTop={statusScroll}>{rail}</StatusColumn>
-      ) : null}
+      {place === "column" ? <StatusColumn r={r} scrollTop={statusScroll} /> : null}
     </>
   );
 }

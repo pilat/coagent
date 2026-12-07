@@ -5,16 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 )
-
-const subagentResultPreviewRunes = 200
 
 // SubagentNode is one subagent of a root as the subagent link ledger records it.
 type SubagentNode struct {
 	SessionID     int64
 	ParentID      int64
+	TaskCallID    string
 	Depth         int
 	Description   string
 	AgentType     string
@@ -79,7 +77,7 @@ func (s *Store) SubagentTree(ctx context.Context, rootID int64) ([]SubagentNode,
 func (s *Store) subagentNodes(ctx context.Context, rootID int64) ([]SubagentNode, error) {
 	// Round 1 names the message carrying the spawn call, so the description costs one message read.
 	rows, err := s.db.QueryContext(ctx, `SELECT links.child_id, links.parent_id, links.depth, links.state,
-		links.blocking, links.created_at, substr(links.result, 1, ?), child.agent_type, COALESCE(child.model, ''),
+		links.blocking, links.created_at, links.result, child.agent_type, COALESCE(child.model, ''),
 		child.killed_at IS NOT NULL, links.task_call_id, COALESCE(call.tool_calls, ''),
 		CASE WHEN links.state = 'running' THEN COALESCE((SELECT latest.tool_calls FROM messages latest
 			WHERE latest.session_id = child.id AND latest.role = 'assistant' AND latest.tool_calls IS NOT NULL
@@ -87,7 +85,7 @@ func (s *Store) subagentNodes(ctx context.Context, rootID int64) ([]SubagentNode
 		FROM sessions child JOIN subagent_links links ON links.child_id = child.id
 		LEFT JOIN subagent_rounds spawn ON spawn.child_id = child.id AND spawn.seq = 1
 		LEFT JOIN messages call ON call.id = spawn.from_message_id
-		WHERE child.root_id = ? ORDER BY links.child_id`, subagentResultPreviewRunes, rootID)
+		WHERE child.root_id = ? ORDER BY links.child_id`, rootID)
 	if err != nil {
 		return nil, fmt.Errorf("load subagent tree: %w", err)
 	}
@@ -100,15 +98,15 @@ func (s *Store) subagentNodes(ctx context.Context, rootID int64) ([]SubagentNode
 
 		var created int64
 
-		var callID, calls string
+		var calls string
 		if err := rows.Scan(&node.SessionID, &node.ParentID, &node.Depth, &node.LinkState, &node.Blocking,
-			&created, &node.ResultPreview, &node.AgentType, &node.Model, &node.Killed, &callID, &calls,
+			&created, &node.ResultPreview, &node.AgentType, &node.Model, &node.Killed, &node.TaskCallID, &calls,
 			&node.LatestToolCalls); err != nil {
 			return nil, fmt.Errorf("scan subagent tree: %w", err)
 		}
 
 		node.CreatedAt = time.Unix(created, 0).UTC()
-		node.Description = taskDescription(calls, callID)
+		node.Description = taskDescription(calls, node.TaskCallID)
 		nodes = append(nodes, node)
 	}
 
@@ -135,7 +133,7 @@ func taskDescription(calls, callID string) string {
 			Description string `json:"description"`
 		}
 		if call.ID == callID && json.Unmarshal(call.Arguments, &args) == nil {
-			return strings.Join(strings.Fields(args.Description), " ")
+			return args.Description
 		}
 	}
 

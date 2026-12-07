@@ -1,29 +1,41 @@
 import { memo, useState, type ReactNode } from "react";
-import { subagentsOf } from "../Subagents";
+import { spawnedBy, subagentsOf } from "../Subagents";
 import type { OutputRow } from "../gen/coagent/v1/coagent_pb";
-import { hhmm, sameList, useSlice } from "../lib/store";
+import { S, hhmm, openCall, openHelper, sameList, useSlice } from "../lib/store";
 import { Md } from "../Md";
 import { parseStep, rowDate, type Tool } from "./items";
 import { Rail, railStyle } from "./Rail";
 import { dur, handedOut, nameOf, outOf } from "./rounds";
 
-export function ToolLine({ t, full }: { t: Tool; full?: boolean }) {
+export function marks(tools: Tool[]): boolean[] {
+  const count = Math.min(Math.max(tools.length, 1), 14);
+  const all = Array<boolean>(count).fill(false);
+  tools.forEach((t, i) => {
+    if (t.err) all[Math.floor(i * count / tools.length)] = true;
+  });
+  return all;
+}
+
+export function ToolLine({ t }: { t: Tool }) {
   return (
-    <>
-      <div className={`fd-tl${t.err ? " err" : ""}`} title={t.arg ? `${t.name}: ${t.arg}` : t.name}>
-        <b>{t.name}</b>
-        {t.arg ? <span>{t.arg}</span> : null}
-        {t.err ? <em>error</em> : null}
-      </div>
-      {full && t.res ? <div className={`fd-res${t.err ? " err" : ""}`}>{t.res}</div> : null}
-    </>
+    <div className={`fd-tl${t.err ? " err" : ""}`} title={t.arg ? `${t.name}: ${t.arg}` : t.name}>
+      <b>{t.name}</b>
+      {t.arg ? <span>{t.arg}</span> : null}
+      {t.err ? <em>error</em> : null}
+    </div>
   );
 }
 
 /** One step of a fold: the model's text before its calls, and the calls. `oid` ties it to a root output row. */
-export type FoldStep = { key: string; at: Date; text: string; tools: Tool[]; oid?: string; cls?: string };
+export type FoldStep = { key: string; owner: string; at: Date; text: string; tools: Tool[]; oid?: string; cls?: string };
 
 function Steps({ steps }: { steps: FoldStep[] }) {
+  const selected = useSlice(() => S.call ? `${S.helper || S.open}:${S.call}` : "");
+  const open = (owner: string, id: string) => {
+    const sub = spawnedBy(subagentsOf(S.open), owner, id);
+    if (sub) openHelper(sub);
+    else openCall(owner, id);
+  };
   let last = "";
   return (
     <div className="fd-b">
@@ -41,7 +53,12 @@ function Steps({ steps }: { steps: FoldStep[] }) {
             ) : null}
             <div className="tools">
               {s.tools.map((x, i) => (
-                <ToolLine key={i} t={x} full />
+                <div key={i}>
+                  <button className={`fd-o${selected === `${s.owner}:${x.id}` ? " on" : ""}`} type="button" onClick={() => open(s.owner, x.id)}>
+                    <ToolLine t={x} />
+                  </button>
+                  {x.res ? <div className={`fd-res${x.err ? " err" : ""}`}>{x.res}</div> : null}
+                </div>
               ))}
             </div>
           </div>
@@ -85,8 +102,8 @@ function Chips({ rootKey, steps }: { rootKey: string; steps: OutputRow[] }) {
 /** A run of steps behind one line: counts, and the latest tool while the work runs. */
 export function FoldView({ steps, live, chips, cls }: { steps: FoldStep[]; live: boolean; chips?: ReactNode; cls?: string }) {
   const [open, setOpen] = useState(false);
-  const tools = steps.reduce((n, s) => n + s.tools.length, 0);
-  const errs = steps.reduce((n, s) => n + s.tools.filter((t) => t.err).length, 0);
+  const tools = steps.flatMap((s) => s.tools);
+  const errs = tools.filter((t) => t.err).length;
   const lastTool = steps[steps.length - 1]?.tools.at(-1);
   const n = steps.length;
   return (
@@ -96,12 +113,12 @@ export function FoldView({ steps, live, chips, cls }: { steps: FoldStep[]; live:
         <div className="fl">
           <button className="fold" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
             <span className="tk" aria-hidden="true">
-              {Array.from({ length: Math.min(Math.max(tools, 1), 14) }, (_, i) => (
-                <i key={i} />
+              {marks(tools).map((failed, i) => (
+                <i key={i} className={failed ? "err" : undefined} />
               ))}
             </span>
             <span className="fd-c">
-              {live ? "Working through" : "Worked through"} {n} {n === 1 ? "step" : "steps"} · {tools} {tools === 1 ? "tool" : "tools"}
+              {live ? "Working through" : "Worked through"} {n} {n === 1 ? "step" : "steps"} · {tools.length} {tools.length === 1 ? "tool" : "tools"}
               {errs ? <em className="fd-e"> · {errs} {errs === 1 ? "error" : "errors"}</em> : null}
             </span>
             <span className="car">{open ? "▾" : "▸"}</span>
@@ -121,7 +138,7 @@ export function FoldView({ steps, live, chips, cls }: { steps: FoldStep[]; live:
   );
 }
 
-const rowStep = (row: OutputRow): FoldStep => ({ ...parseStep(row), key: String(row.id), oid: String(row.id), at: rowDate(row) });
+const rowStep = (row: OutputRow): FoldStep => ({ ...parseStep(row), key: String(row.id), owner: String(row.sessionId), oid: String(row.id), at: rowDate(row) });
 
 /** A run of the root's step rows. */
 export const Fold = memo(

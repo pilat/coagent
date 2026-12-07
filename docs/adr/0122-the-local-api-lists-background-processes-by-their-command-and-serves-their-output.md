@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
+- **Amended by:** [ADR-0123](0123-the-local-api-serves-a-tool-call-by-its-id-and-clients-read-tool-output-masked.md)
 - **Amends:** [ADR-0073](0073-chat-shows-where-each-message-comes-from-and-every-model-step.md) — the process list names the starting command as the tool trail does
 - **Amends:** [ADR-0117](0117-the-local-api-serves-read-projections-of-a-root-tree.md) — two more reads of a root tree, one of them captured output
 

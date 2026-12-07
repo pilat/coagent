@@ -12,7 +12,7 @@ import { handleApiError, sessions } from "../lib/client";
 import { S, hhmm, tsDate } from "../lib/store";
 import { Md } from "../Md";
 import { FoldView, type FoldStep } from "./Fold";
-import type { Tool } from "./items";
+import { toolOf, type Tool } from "./items";
 import { OUT_WORD, START_WORD, outOf } from "./rounds";
 import { DayRow, OutRow } from "./Rows";
 
@@ -166,7 +166,7 @@ function build(msgs: SubagentMessage[], x: Subagent, parent: string, atStart: bo
       case Role.TOOL:
         if (!called.has(m.toolCallId)) {
           stamp(d);
-          fold({ key: "t" + m.id, at: d, text: "", tools: [{ name: m.toolName || "tool", arg: "", err: m.toolError, res: m.text }] }, m);
+          fold({ key: "t" + m.id, owner: String(x.sessionId), at: d, text: "", tools: [{ id: m.toolCallId, name: m.toolName || "tool", arg: "", err: m.toolError, res: m.text }] }, m);
         }
         break;
       case Role.ASSISTANT: {
@@ -178,9 +178,9 @@ function build(msgs: SubagentMessage[], x: Subagent, parent: string, atStart: bo
         const tools: Tool[] = m.toolCalls.map((t, i) => {
           const r = results.get(t.id);
           const last = i === m.toolCalls.length - 1 || m.toolCalls[i + 1].id !== t.id;
-          return { name: t.name, arg: t.argument, err: r?.toolError, res: last ? r?.text : undefined };
+          return { ...toolOf(t), res: last ? r?.text : undefined };
         });
-        fold({ key: "m" + m.id, at: d, text: m.text.trim(), tools }, m);
+        fold({ key: "m" + m.id, owner: String(x.sessionId), at: d, text: m.text.trim(), tools }, m);
         break;
       }
     }

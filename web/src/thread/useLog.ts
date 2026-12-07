@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RuntimeState, SessionEventType, type OutputRow, type SessionInput } from "../gen/coagent/v1/coagent_pb";
+import { OutputKind, RuntimeState, SessionEventType, ToolCallState, type OutputRow, type SessionInput } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError, isAbort, output, sessions } from "../lib/client";
 import { S, tsDate } from "../lib/store";
 
@@ -53,10 +53,17 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
   const first = useRef(0n);
   const busy = useRef(false);
   const ac = useRef<AbortController | null>(null);
+  // Storing a result raises no hint, so later output rows trigger reads of these steps.
+  const pending = useRef(new Map<bigint, OutputRow>());
   // Paging cursors of both lists; `*At` is the oldest time held, -Infinity once the list is held from its start.
   const cur = useRef({ outMore: false, outAt: -Infinity, inFirst: 0n, inMore: false, inAt: -Infinity });
 
   const floorNow = () => Math.max(cur.current.outAt, cur.current.inAt);
+  const holdPending = (rows: OutputRow[]) => {
+    for (const row of rows) {
+      if (row.toolCalls.some((call) => call.state === ToolCallState.PENDING)) pending.current.set(row.id, row);
+    }
+  };
 
   /** Reads input pages backwards until they reach `to` (ms) or `pages` run out; returns them oldest first. */
   const readInputsBack = async (to: number, pages: number, signal: AbortSignal): Promise<SessionInput[]> => {
@@ -83,13 +90,32 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     cur.current = { outMore: false, outAt: -Infinity, inFirst: 0n, inMore: false, inAt: -Infinity };
     let after = 0n;
     let sid = rootId;
+    pending.current.clear();
+    // The model goes on only after every call has a result; later work settles the read obligation.
+    const rereadStep = async (row: OutputRow, newest: OutputRow) => {
+      try {
+        const page = await output.listOutput({ sessionId: row.sessionId, afterId: row.id - 1n, limit: 1 }, { signal: abort.signal });
+        const fresh = page.rows[0];
+        if (!fresh || fresh.id !== row.id || !pending.current.has(row.id)) return;
+        setLog((l) => ({ ...l, rows: l.rows.map((r) => r.id === row.id ? fresh : r) }));
+        const advanced = newest.sessionId !== row.sessionId || newest.kind === OutputKind.STEP || newest.kind === OutputKind.ANSWER;
+        if (advanced || !fresh.toolCalls.some((c) => c.state === ToolCallState.PENDING)) pending.current.delete(row.id);
+      } catch (e) {
+        if (!isAbort(e)) handleApiError(e);
+      }
+    };
     const add = (rs: OutputRow[]) => {
       const fresh = rs.filter((r) => r.id > after);
       if (!fresh.length) return;
       if (!first.current) first.current = fresh[0].id;
-      after = fresh[fresh.length - 1].id;
-      sid = fresh[fresh.length - 1].sessionId || sid;
+      const newest = fresh[fresh.length - 1];
+      after = newest.id;
+      holdPending(fresh);
+      sid = newest.sessionId || sid;
       setLog((l) => ({ ...l, rows: [...l.rows, ...fresh], sid }));
+      pending.current.forEach((row) => {
+        if (row.id < newest.id) void rereadStep(row, newest);
+      });
     };
 
     // The newest input page again, on the root's hints: new inputs and changed states.
@@ -197,6 +223,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
         if (c.outMore && first.current) {
           const res = await output.listOutput({ sessionId: rootId, beforeId: first.current, limit: PAGE }, { signal });
           older = res.rows.filter((r) => r.id < first.current);
+          holdPending(older);
           c.outMore = res.hasMore && older.length > 0;
           c.outAt = c.outMore ? rowAt(older[0]) : -Infinity;
         }
