@@ -154,7 +154,6 @@ type mockSessionStore struct {
 	insertErr                 error
 	completion                sessionstore.CompletionCheckState
 	wake                      bool
-	live                      []sessionstore.LiveProcess
 }
 
 type noteEvents struct{ notes *[]string }
@@ -422,11 +421,7 @@ func (*mockSessionStore) ListPending(context.Context, int64) ([]*sessionstore.In
 }
 
 func (m *mockSessionStore) HasBackgroundWakeSource(context.Context, int64) (bool, error) {
-	return m.wake || len(m.live) > 0, nil
-}
-
-func (m *mockSessionStore) ListLiveProcesses(context.Context, int64) ([]sessionstore.LiveProcess, error) {
-	return m.live, nil
+	return m.wake, nil
 }
 
 func (m *mockSessionStore) LoadCompletionCheckState(
@@ -1222,15 +1217,16 @@ func newTestAgent(tools ...tool.Tool) *Session {
 	prompt := sessionprompt.NewBuilder("test", "")
 	prompt.Todos = todo.New()
 	return &Session{
-		id:           1,
-		rootID:       1,
-		llmClient:    &mockLLMRunOnce{response: textResponse("ok")},
-		loader:       loader.New(),
-		store:        store,
-		ms:           newMessageStore(store, 1),
-		loopDetector: newLoopDetector(),
-		registry:     reg,
-		prompt:       prompt,
+		id:               1,
+		rootID:           1,
+		llmClient:        &mockLLMRunOnce{response: textResponse("ok")},
+		loader:           loader.New(),
+		store:            store,
+		ms:               newMessageStore(store, 1),
+		loopDetector:     newLoopDetector(),
+		registry:         reg,
+		prompt:           prompt,
+		runningProcesses: func(context.Context) (string, error) { return "", nil },
 	}
 }
 

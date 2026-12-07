@@ -132,16 +132,16 @@ func TestBuildToolsSection_SubagentsMustNotUseSleepOrPollingToWait(t *testing.T)
 }
 
 func TestBuildActiveBackgroundSection_TeachesAutomaticWakeNotPolling(t *testing.T) {
-	result := BuildActiveBackgroundSection([]ActiveProcessInfo{{
-		ID: "bgp_1", OutputPath: "/tmp/process.out",
-	}}, []ActiveSubagentInfo{{
+	const processes = "- process bgp_1 (started 00:00:00, deadline 00:02:00 UTC, running 14s, 0 bytes of output): " +
+		"go test; output file /tmp/process.out\n"
+	result := BuildActiveBackgroundSection(processes, []ActiveSubagentInfo{{
 		ChildID:  42,
 		Blocking: false,
 		State:    "running",
 	}})
 
 	assert.Contains(t, result, "# Active background work")
-	assert.Contains(t, result, "process bgp_1 (running): output /tmp/process.out")
+	assert.Contains(t, result, processes)
 	assert.Contains(t, result, "#42 (background): running")
 	assert.Contains(t, result, "result arrives automatically in a later turn")
 	assert.Contains(t, result, "do not use timers to poll")

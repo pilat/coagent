@@ -56,22 +56,23 @@ func (t *cancelProcessTool) Execute(ctx context.Context, params json.RawMessage)
 	}
 
 	process, err := t.process.Store().GetProcess(ctx, p.ProcessID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errors.New("background process not found for this agent")
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && process.SessionID != t.sessionID) {
+		return nil, runningError(ctx, t.process, t.sessionID, errors.New("background process not found for this agent"))
 	}
 
 	if err != nil {
 		return nil, fmt.Errorf("load process: %w", err)
 	}
 
-	if process.SessionID != t.sessionID {
-		return nil, errors.New("background process not found for this agent")
-	}
-
 	if process.State.Terminal() {
+		output := fmt.Sprintf("Process %s is already %s; no cancellation was needed.", process.ID, process.State)
+		if reason := process.EndReason(); reason != "" {
+			output += " Reason: " + reason + "."
+		}
+
 		return &tool.Result{
 			Title:  "background process already finished",
-			Output: fmt.Sprintf("Process %s is already %s; no cancellation was needed.", process.ID, process.State),
+			Output: output,
 		}, nil
 	}
 
@@ -93,6 +94,16 @@ func (t *cancelProcessTool) Execute(ctx context.Context, params json.RawMessage)
 			"Cancelled process %s and released its process slot. No completion will arrive for it.",
 			process.ID,
 		),
+	}
+
+	preview, status := backgroundprocess.OutputPreview(process.OutputPath)
+	switch status {
+	case backgroundprocess.PreviewText:
+		result.Output += "\nLast output (all of it is in " + process.OutputPath + "):\n" + preview
+	case backgroundprocess.PreviewEmpty:
+		result.Output += "\nOutput: " + backgroundprocess.NothingCaptured + "."
+	case backgroundprocess.PreviewBinaryOmitted:
+		result.Output += "\nIts output cannot be shown as text: " + process.OutputPath
 	}
 
 	return result, nil

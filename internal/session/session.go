@@ -30,6 +30,9 @@ type Events interface {
 	Emit(sessionevent.Notification)
 }
 
+// RunningProcesses renders the session's own advertised running processes.
+type RunningProcesses func(context.Context) (string, error)
+
 // Input carries the assembled dependencies and durable activation snapshot.
 type Input struct {
 	ImageAuthorizer          llm.ImageAuthorizer
@@ -52,6 +55,7 @@ type Input struct {
 	Schedules                string
 	Status                   string
 	BackgroundSnapshot       string
+	RunningProcesses         RunningProcesses
 	CompactionDeferAnnounced bool
 }
 
@@ -106,6 +110,7 @@ type Session struct {
 	// for (call id → tool name). Loop-read only; set once at construction.
 	stagedCalls              map[string]string
 	activeBackgroundSnapshot string
+	runningProcesses         RunningProcesses
 	// Under modelMu with the model triplet: a measurement describes one model's
 	// window and tokenizer. nil baseline = nothing measured.
 	baseline     *contextBaseline
@@ -127,7 +132,6 @@ type Store interface {
 	ListPending(context.Context, int64) ([]*sessionstore.InboxInput, error)
 
 	HasBackgroundWakeSource(context.Context, int64) (bool, error)
-	ListLiveProcesses(context.Context, int64) ([]sessionstore.LiveProcess, error)
 	LoadActiveMessages(context.Context, int64) ([]*transcript.Message, error)
 	LoadCompletionCheckState(context.Context, int64) (*sessionstore.CompletionCheckState, error)
 	HasOutstandingResponseRecovery(context.Context, int64) (bool, error)
@@ -168,6 +172,7 @@ func New(ctx context.Context, in Input) (*Session, error) {
 		toolTrail:                in.ToolTrail,
 		preserveStopped:          in.PreserveStopped,
 		activeBackgroundSnapshot: in.BackgroundSnapshot,
+		runningProcesses:         in.RunningProcesses,
 		compactionDeferAnnounced: in.CompactionDeferAnnounced,
 		iterationOffset:          r.Iteration,
 	}

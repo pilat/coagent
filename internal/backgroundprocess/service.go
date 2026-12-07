@@ -43,6 +43,7 @@ var _ Service = (*svc)(nil)
 
 // Spec describes process ownership and execution limits.
 type Spec struct {
+	Command       string
 	ProjectDir    string
 	SessionID     int64
 	RootSessionID int64
@@ -82,6 +83,7 @@ type Options struct {
 // Service owns process execution and durable lifecycle transitions.
 type Service interface {
 	Store() Store
+	Running(ctx context.Context, sessionID int64) ([]Process, error)
 	RemoveOutput(ctx context.Context, processID string) error
 	Start(ctx context.Context, spec Spec, spawn func(context.Context) (*exec.Cmd, error)) (Process, error)
 	Advertise(ctx context.Context, processID string) (bool, error)

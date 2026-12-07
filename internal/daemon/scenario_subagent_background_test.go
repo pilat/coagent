@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -38,6 +39,7 @@ type backgroundChildScript struct {
 	beforeNudgeReply func()
 	nudgeOnce        atomic.Bool
 	processID        atomic.Value
+	readNudge        atomic.Value
 	childCalls       atomic.Int64
 }
 
@@ -68,6 +70,11 @@ func (s *backgroundChildScript) respond(_ string, messages []llmwire.Message) *l
 
 func (s *backgroundChildScript) child(messages []llmwire.Message) *llmwire.Response {
 	nudged := hasUserContaining(messages, backgroundExitNudgeMarker)
+	for _, message := range messages {
+		if message.Role == llmwire.RoleUser && strings.Contains(message.Content, backgroundExitNudgeMarker) {
+			s.readNudge.Store(message.Content)
+		}
+	}
 	if nudged && s.beforeNudgeReply != nil && s.nudgeOnce.CompareAndSwap(false, true) {
 		s.beforeNudgeReply()
 	}
@@ -162,6 +169,14 @@ func TestHarnessScenario_ForegroundSubagentBackgroundWorkDeliversOneResult(t *te
 	assert.Zero(t, link.DeliveredAt)
 	assert.Zero(t, h.parentDeliveries(parentID, link.ChildID), "the parent's task call stays pending")
 	assert.Zero(t, countToolResultsFor(h.messages(parentID), tool.IDTask))
+
+	id, _ := script.processID.Load().(string)
+	require.NotEmpty(t, id)
+	nudge, ok := script.readNudge.Load().(string)
+	require.True(t, ok, "the subagent must read the background-exit nudge")
+	line := requireProcessLine(t, nudge, id)
+	assert.Contains(t, line, ", running ")
+	assert.Contains(t, line, " bytes of output): while [ ! -e '")
 
 	script.releaseSearch(t)
 	h.waitParentAnswer(parentID)

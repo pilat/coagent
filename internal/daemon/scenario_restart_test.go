@@ -555,6 +555,8 @@ func TestHarnessScenario_ProcessCrashRestartDeliversInterruptedOnce(t *testing.T
 		modelCalls.Add(1)
 		require.True(t, hasUserContaining(messages, "<process_completion>"))
 		require.True(t, hasUserContaining(messages, "state: interrupted"))
+		assert.True(t, hasUserContaining(messages, "reason: the coagent daemon stopped while it was running"))
+		assert.True(t, hasUserContaining(messages, "final_output_preview:\npartial output"))
 		return textReply("interrupted process recovered")
 	}
 	first := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})

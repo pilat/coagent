@@ -207,8 +207,8 @@ func BuildSkillsSection(ldr *loader.Service) string {
 }
 
 // BuildActiveBackgroundSection keeps live process and subagent context across compaction.
-func BuildActiveBackgroundSection(processes []ActiveProcessInfo, links []ActiveSubagentInfo) string {
-	if len(processes) == 0 && len(links) == 0 {
+func BuildActiveBackgroundSection(processes string, links []ActiveSubagentInfo) string {
+	if processes == "" && len(links) == 0 {
 		return ""
 	}
 
@@ -221,9 +221,7 @@ func BuildActiveBackgroundSection(processes []ActiveProcessInfo, links []ActiveS
 			"Continue useful independent work; when none remains, briefly report what is still running and end the response.\n",
 	)
 
-	for _, process := range processes {
-		fmt.Fprintf(&b, "- process %s (running): output %s\n", process.ID, process.OutputPath)
-	}
+	b.WriteString(processes)
 
 	for _, l := range links {
 		kind := "background"

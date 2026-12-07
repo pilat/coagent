@@ -3,7 +3,6 @@ package sessionprompt
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,18 +11,13 @@ import (
 func TestRenderBackgroundExitNudge_ListsProcessesAndBothExits(t *testing.T) {
 	t.Parallel()
 
-	long := "curl -s 'https://example.test/search?q=" + strings.Repeat("x", 120) + "'"
-	nudge := RenderBackgroundExitNudge([]LiveProcess{
-		{ID: "bgp_1", Command: "go test\n  ./...", Running: 14*time.Second + 400*time.Millisecond},
-		{ID: "bgp_2", Command: long, Running: 5 * time.Minute},
-		{ID: "bgp_3", Running: time.Second},
-	})
+	const processes = "- process bgp_1 (started 00:00:00, deadline 00:02:00 UTC, running 14s, 0 bytes of output): " +
+		"go test ./...; output file /tmp/bgp_1.output\n" +
+		"- process bgp_2 (started 00:00:00, deadline 00:02:00 UTC, running 1s, 0 bytes of output); " +
+		"output file /tmp/bgp_2.output\n"
+	nudge := RenderBackgroundExitNudge(processes)
 
-	assert.Contains(t, nudge, "- bgp_1 (running 14s): go test ./...\n")
-	assert.Contains(t, nudge, "- bgp_2 (running 5m0s): curl -s 'https://example.test/search?q=xxx")
-	assert.Contains(t, nudge, "…\n")
-	assert.NotContains(t, nudge, strings.Repeat("x", 120), "a long command is cut to an excerpt")
-	assert.Contains(t, nudge, "- bgp_3 (running 1s)\n")
+	assert.Contains(t, nudge, processes+"\nIf you are waiting")
 	assert.Contains(
 		t,
 		nudge,

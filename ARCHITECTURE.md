@@ -104,7 +104,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
 - `internal/projectpath` — canonical project-root paths, the temporary-project path rule and project-name validation.
-- `internal/backgroundprocess` — session-owned background Bash process ledger: per-session admission, combined bounded output capture, deadline/overflow/stop terminalization, and completion-fact emission.
+- `internal/backgroundprocess` — session-owned background Bash process ledger: per-session admission, combined bounded output capture, deadline/overflow/stop terminalization, completion-fact emission, and the model-facing list of running processes.
 - `internal/procexec` — implementation-neutral process request and confinement-runner contract.
 - `internal/safefile` — filesystem access under the compiled ordered policy, with pinned writable roots, exact-file identity checks and separate project-confined instruction loading.
 - `internal/sandboxpolicy` — pure compilation of the operator's ordered allow/deny rules into an effective policy and its digest, with the implicit global and project defaults, operator path validation, and last-match-wins evaluation. Owns the single deny decision both the launcher and the file tools consult. Holds no process lifetime.
@@ -548,7 +548,11 @@ leftover advertised process to `interrupted` with its completion input.
 The model may cancel one process owned by its exact session using the opaque
 `bgp_…` ID advertised at background start. Cancellation records the distinct
 `agent_cancelled` host intent, joins the process group, releases its session slot
-and suppresses completion input; operating-system PIDs are never model-facing.
+and suppresses completion input; its tool result returns the captured tail, and
+operating-system PIDs are never model-facing.
+`backgroundprocess` reads and renders a session's own running processes for every
+model-facing list. Errors carry only facts that do not change, because the loop
+detector compares their text.
 
 The winning running-to-terminal transaction inserts one bounded
 `source=process` row into the exact owning session's `session_inbox`. That insert

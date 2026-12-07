@@ -102,8 +102,16 @@ func TestHarnessScenario_ActiveProcessPromptAndSleepGuard(t *testing.T) {
 	requestMu.Unlock()
 	matchingMessages := countMessageContentContaining(firstRequest, "# Active background work")
 	require.Equal(t, 1, matchingMessages)
-	assert.True(t, hasUserContaining(firstRequest, "process bgp_prompt_guard (running)"))
-	assert.True(t, hasUserContaining(firstRequest, "Snapshot from activation start"))
+	var snapshot string
+	for _, message := range firstRequest {
+		if message.Role == llmwire.RoleUser && strings.Contains(message.Content, "# Active background work") {
+			snapshot = message.Content
+		}
+	}
+	line := requireProcessLine(t, snapshot, "bgp_prompt_guard")
+	assert.Contains(t, line, ", running ")
+	assert.Contains(t, line, " bytes of output)")
+	assert.Contains(t, snapshot, "Snapshot from activation start")
 	messages := h.messages(root)
 	require.Equal(t, 1, countToolResultsFor(messages, tool.IDSleep))
 	assert.Contains(t, lastToolResultContent(messages, tool.IDSleep), "sleep is unavailable")
@@ -447,6 +455,17 @@ func newRegistryPromptHarness(
 func firstLine(s string) string {
 	head, _, _ := strings.Cut(s, "\n")
 	return head
+}
+
+func requireProcessLine(t *testing.T, message, processID string) string {
+	t.Helper()
+	for line := range strings.SplitSeq(message, "\n") {
+		if strings.HasPrefix(line, "- process "+processID+" (started ") {
+			return line
+		}
+	}
+	t.Fatalf("no line for process %s in message:\n%s", processID, message)
+	return ""
 }
 
 const untrustedProbeMarker = "PROBE_UNTRUSTED"
