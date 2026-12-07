@@ -25,9 +25,9 @@ daemon by ADR-0063.
 - **The masks.** Every compiled policy carries coagent-owned denies right after `allow / ro`: `/run/user` (every login
   user's runtime directory, with the user systemd manager, the session D-Bus, rootless Podman and Docker, Wayland,
   audio servers and the gpg and ssh agents), `/var/run/docker.sock`, `/run/podman`, `/run/libvirt`, `/var/lib/lxd`,
-  `/var/snap/lxd/common/lxd`, `/var/lib/incus`, `/run/screen`, `/run/screens`, `~/.screen`, `/tmp/.X11-unix` and
-  `/tmp/tmux-<uid>`. A directory becomes an empty tmpfs and a socket an empty file. A masked directory also hides what
-  the host creates in it later.
+  `/var/snap/lxd/common/lxd`, `/var/lib/incus`, `/var/snap/multipass/common/multipass_socket`, `/run/screen`,
+  `/run/screens`, `~/.screen`, `/tmp/.X11-unix` and `/tmp/tmux-<uid>`. A directory becomes an empty tmpfs and a socket
+  an empty file. A masked directory also hides what the host creates in it later.
 - **Position.** These are implicit defaults, not tail masks like the web-token directory: an operator rule naming a
   masked path or a path beneath it reopens just that, for example `allow: /run/user/1000/gnupg/S.gpg-agent.ssh`. A
   broader allow does not: compilation repeats each mask after any allow naming one of its ancestors, so `allow: /`,
@@ -41,9 +41,10 @@ daemon by ADR-0063.
   are the only effective denies whose absent target is not refused, and an absent one never stands between a writable
   grant and a read-only carve-out beneath it.
 - **Environment.** The sandboxed environment is unchanged. `SSH_AUTH_SOCK`, `DBUS_SESSION_BUS_ADDRESS`,
-  `XDG_RUNTIME_DIR` and `DISPLAY` keep their values and a hidden target fails at `connect()`. A variable is not a
-  boundary, since a session can set it, and clearing `SSH_AUTH_SOCK` would undo the operator's rule reopening the
-  agent.
+  `XDG_RUNTIME_DIR` and `DISPLAY` keep their values. A variable naming a hidden path fails at `connect()`; one naming
+  an abstract address, such as `DISPLAY` for most X servers or a `unix:abstract=` bus from `dbus-launch`, still
+  connects (see Consequences). A variable is not a boundary, since a session can set it, and clearing `SSH_AUTH_SOCK`
+  would undo the operator's rule reopening the agent.
 - **Scope.** The system D-Bus stays reachable: polkit refuses a session's `systemd-run` without `--user` with
   "Interactive authentication required", while read-only `systemctl status`, `resolvectl` and `hostnamectl` keep
   working. The daemon's `api.sock` and `daemon.sock` stay reachable; the token remains their boundary. With the
@@ -51,8 +52,9 @@ daemon by ADR-0063.
 
 ## Consequences
 
-- A session no longer reaches the user's systemd manager, the session bus, Podman, Docker, LXD, Incus or libvirt, X11
-  or Wayland pathname sockets, or tmux and screen servers at their standard locations. File tools refuse reads there.
+- A session no longer reaches the user's systemd manager, the session bus, Podman, Docker, LXD, Incus, Multipass or
+  libvirt, X11 or Wayland pathname sockets, or tmux and screen servers at their standard locations. File tools refuse
+  reads there.
 - **The SSH and GPG agents are hidden as well.** Where the agent lives in the runtime directory, sessions lose
   `git push` over SSH and SSH- or GPG-signed commits until the operator allows the agent socket by its exact path, in
   the global rules so marketplace Git gets it too. That rule lets a session sign as the operator wherever the key is
@@ -62,7 +64,7 @@ daemon by ADR-0063.
   session unless the operator reopens the socket.
 - A masked location a service creates after a long-lived process started, such as `/run/podman` or `/run/libvirt`,
   stays visible to that process until it is relaunched; new commands mask it.
-- **Docker's socket is masked by its own path.** When dockerd recreates `/var/run/docker.sock`, processes already
+- **Docker's and Multipass's sockets are masked by their own paths.** When the daemon recreates one, processes already
   running in a sandbox (background processes, MCP and language servers) see the new socket until relaunched;
   socket-activated Docker keeps the socket across service restarts. Removing and recreating a masked directory on the
   host has the same effect, as ADR-0120 notes for its own mask.
@@ -71,14 +73,20 @@ daemon by ADR-0063.
   sockets. Rules name fixed paths, so the operator cannot deny them one by one; a fixed agent path (`ssh-agent -a`) or
   `deny: /tmp` are the levers. So does any socket in another place, such as an IDE daemon under the home directory, a
   `TMUX_TMPDIR` or a custom `DOCKER_HOST` path.
-- **Abstract-namespace sockets stay reachable.** An X server listening on `@/tmp/.X11-unix/X<n>`, as the owner's
-  Xtigervnc does, accepts a session that sets `DISPLAY`; without a cookie check it lets the session send input to the
-  operator's windows. The operator closes it in the X server (`-nolisten local`) or the deployment. Where
-  `/tmp/.X11-unix` is itself a link, as under WSLg, the pathname sockets stay reachable too.
-- A daemon started by hand inside a desktop session puts sandboxed processes in that session, where polkit may grant
-  what it refuses the installed service.
+- **Abstract-namespace sockets stay reachable, and on Linux X11 that is the default.** Xorg, Xtigervnc and Xwayland
+  listen on `@/tmp/.X11-unix/X<n>` as well as the path, and libxcb tries the abstract socket first, so masking
+  `/tmp/.X11-unix` does not stop a session that sets `DISPLAY`. Debian and Ubuntu X11 desktops grant
+  `xhost +si:localuser:$USER`, which admits any client with the operator's uid without a cookie, and `~/.Xauthority` is
+  readable under the host default; either lets a session send input to the operator's windows. A session bus started
+  by `dbus-launch` listens on `unix:abstract=…` and stays reachable the same way. The levers are the operator's: start
+  the X server with `-nolisten local`, run `xhost -si:localuser:$USER`, add `deny: ~/.Xauthority`. Landlock ABI 6 on a
+  6.12+ kernel can close it in coagent later. Where `/tmp/.X11-unix` is itself a link, as under WSLg, the pathname
+  sockets stay reachable too.
+- Polkit's answer depends on the caller's login session. The refusal above was checked for the installed service
+  only; a daemon started by hand inside a desktop session may be granted more.
 - `XDG_RUNTIME_DIR` names a directory that does not exist inside the sandbox; tools behave as they do without a login
-  session.
+  session. A daemon running with `TMPDIR` under `$XDG_RUNTIME_DIR` leaves sandboxed tools without a temporary
+  directory.
 
 ## Alternatives Considered
 

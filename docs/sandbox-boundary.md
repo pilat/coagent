@@ -74,6 +74,7 @@ section opens with denies of their standard locations:
 /var/lib/lxd               LXD
 /var/snap/lxd/common/lxd   LXD from the snap
 /var/lib/incus             Incus
+/var/snap/multipass/common/multipass_socket   Multipass
 /run/screen, /run/screens, ~/.screen   GNU screen, by distribution and version
 /tmp/.X11-unix             X11
 /tmp/tmux-<uid>            tmux; coagent creates it, as tmux would, so a later server is covered
@@ -81,26 +82,37 @@ section opens with denies of their standard locations:
 
 A location that does not exist masks nothing and is checked again at every
 launch, so starting Docker later is covered for new commands, not for a process
-that was already running, such as an MCP server. Docker's socket is masked by
-its own path: when dockerd recreates it, running processes see the new one.
+that was already running, such as an MCP server. Docker's and Multipass's
+sockets are masked by their own paths: when the daemon recreates one, running
+processes see the new one.
 
 These are defaults, not mandatory masks: a rule naming a masked path or a path
 beneath it reopens exactly that. A broader rule does not — `allow: /` or a
 writable `/tmp` leaves every mask in place, and covers a reopening rule written
 above it again, so put reopening rules after broad ones. The environment is not
-touched: `SSH_AUTH_SOCK` or `DBUS_SESSION_BUS_ADDRESS` still name their sockets,
-and a hidden one fails to connect.
+touched: `SSH_AUTH_SOCK` or `DBUS_SESSION_BUS_ADDRESS` still name their sockets.
+A hidden path fails to connect; an abstract address does not (see below).
 
 The list covers standard locations, not every service. A socket under your home
 directory (an IDE daemon, Docker Desktop), a custom `TMUX_TMPDIR` or a
 `DOCKER_HOST` path is yours to deny. Sockets with random names in `/tmp` — the
 default `ssh-agent` directory `/tmp/ssh-*`, Java's `/tmp/.java_pid<pid>` attach
 sockets — cannot be named in a rule; give the agent a fixed path with
-`ssh-agent -a`, or deny `/tmp`. Abstract-namespace sockets are not files at
-all: they belong to the network namespace sessions share, so an X server that
-listens on `@/tmp/.X11-unix/X0` stays reachable. Start it with `-nolisten local`,
-or do not run one on the daemon's host. The system D-Bus stays reachable because
+`ssh-agent -a`, or deny `/tmp`. The system D-Bus stays reachable because
 polkit already refuses to start units for the installed service.
+
+Abstract-namespace sockets are not files at all: they belong to the network
+namespace sessions share, and on Linux X11 they are the default. Xorg,
+Xtigervnc and Xwayland listen on `@/tmp/.X11-unix/X<n>` as well as the path,
+and libxcb tries the abstract one first, so the `/tmp/.X11-unix` mask does not
+stop a session that sets `DISPLAY`. Debian and Ubuntu X11 desktops grant
+`xhost +si:localuser:$USER`, which lets in any process with your uid without a
+cookie, and `~/.Xauthority` is readable under the host default; either way a
+session can type into your windows. A session bus started by `dbus-launch`
+(`unix:abstract=…`) is reachable the same way. To close X11, start the X server
+with `-nolisten local`, run `xhost -si:localuser:$USER` and add
+`deny: ~/.Xauthority`, or do not run one on the daemon's host. Landlock ABI 6
+on a 6.12+ kernel could close abstract sockets in coagent later.
 
 ## Grammar
 
@@ -161,7 +173,7 @@ keyring, systemd's `ssh-agent.socket`) is behind the execution-socket mask, so
 `git push` over SSH and SSH-signed commits stop working until you allow the
 agent's socket by its exact path, as in the starting block below. That rule lets
 a session sign as you wherever the key is accepted, an sshd on the same host
-included.
+included, and add keys to the agent or remove them (`ssh-add`, `ssh-add -D`).
 
 A read-only mount does not prevent connecting to a Unix socket. Filesystem
 permissions on the socket still apply, and access to it grants use of the
@@ -182,7 +194,7 @@ here.
   operator's keys and coagent's own secrets file. Writes are confined to the
   project.
 - It hides the standard execution sockets, not every socket: abstract-namespace
-  sockets and sockets in other places stay reachable unless you deny them.
+  sockets stay reachable, and sockets in other places do unless you deny them.
 - There is **no network boundary**. The LAN, host services and the public
   internet are all reachable. The built-in web fetch and REST search tools
   refuse link-local and cloud-metadata addresses at dial time, but that is a
@@ -206,7 +218,9 @@ sandbox:
     - deny: ~/.ssh                    # no private key readable under any filename
     - allow: ~/.ssh/known_hosts       # host verification, not a credential
     - allow: ~/.ssh/config            # host aliases, not a credential
-    - allow: /run/user/1000/gnupg/S.gpg-agent.ssh  # your SSH agent's socket, for git push and signing
+    # For git push and signing, allow the path your $SSH_AUTH_SOCK names (gpg-agent's shown);
+    # the socket also lets a session add or remove agent keys (ssh-add, ssh-add -D).
+    - allow: /run/user/1000/gnupg/S.gpg-agent.ssh
     - deny: ~/.gnupg                  # signing/decryption keys
     - deny: ~/.aws                    # cloud credentials
     - deny: ~/.kube                   # cluster credentials

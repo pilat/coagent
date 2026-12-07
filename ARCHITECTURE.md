@@ -878,16 +878,17 @@ outside it ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.m
 
 A read-only mount does not stop `connect()`, and some host services run commands for any caller with the operator's
 uid or group. The execution-socket masks deny `/run/user`, `/var/run/docker.sock`, `/run/podman`, `/run/libvirt`,
-`/var/lib/lxd`, `/var/snap/lxd/common/lxd`, `/var/lib/incus`, `/run/screen`, `/run/screens`, `~/.screen`,
-`/tmp/.X11-unix` and `/tmp/tmux-<uid>`:
+`/var/lib/lxd`, `/var/snap/lxd/common/lxd`, `/var/lib/incus`, `/var/snap/multipass/common/multipass_socket`,
+`/run/screen`, `/run/screens`, `~/.screen`, `/tmp/.X11-unix` and `/tmp/tmux-<uid>`:
 the user's systemd manager and session bus, container and VM engines, display servers, terminal multiplexers and the
 agents in the runtime directory. Compilation repeats each mask after any later allow naming one of its ancestors, so
 only a rule naming the masked path or a path beneath it reopens it, such as the SSH agent's socket. An absent target
 masks nothing and every launch probes again; compilation creates the tmux directory as tmux would, only a directory or
-socket counts, and the last path component is never resolved. Docker's socket is masked by its own path, so a running
-process sees a recreated one. The environment is unchanged. The system bus stays reachable behind polkit.
-Abstract-namespace sockets and random-named sockets in `/tmp` stay reachable; sockets elsewhere are the operator's to
-deny ([ADR-0121](docs/adr/0121-the-sandbox-hides-the-hosts-execution-sockets.md)).
+socket counts, and the last path component is never resolved. Docker's and Multipass's sockets are masked by their own
+paths, so a running process sees a recreated one. The environment is unchanged. The system bus stays reachable behind
+polkit. Abstract-namespace sockets stay reachable, which on Linux X11 is the default (servers listen on
+`@/tmp/.X11-unix/X<n>` too), as do random-named sockets in `/tmp`; sockets elsewhere are the operator's to deny
+([ADR-0121](docs/adr/0121-the-sandbox-hides-the-hosts-execution-sockets.md)).
 
 Operator rules are `config.yaml` data validated before a candidate replaces the
 live file; repository content, MCP registration, model output and shell

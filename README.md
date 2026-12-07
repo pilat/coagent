@@ -181,7 +181,7 @@ What is enforced:
   to a Unix socket, and some services run any command for whoever connects with
   your uid or group. By default sessions do not see `/run/user` (the user's
   systemd manager, session bus, rootless containers and agents), Docker, Podman,
-  libvirt, LXD or Incus sockets, GNU screen's socket directories,
+  libvirt, LXD, Incus or Multipass sockets, GNU screen's socket directories,
   `/tmp/.X11-unix` or `/tmp/tmux-<uid>`. A rule naming one of those paths, or a path beneath it,
   reopens it; a broader rule does not. Random-named sockets in `/tmp` and
   sockets elsewhere stay reachable unless you deny them.
@@ -225,8 +225,13 @@ What is not enforced:
   cloud-metadata addresses, but Bash does not. If you need a network boundary,
   run the whole daemon inside a container or VM you built — that is a deployment
   decision, and coagent does not pretend to make it for you. Abstract Unix
-  sockets belong to that shared network, so an X server listening on
-  `@/tmp/.X11-unix/X0` stays reachable; start it with `-nolisten local`.
+  sockets belong to that shared network, and Linux X servers (Xorg, Xtigervnc,
+  Xwayland) listen on `@/tmp/.X11-unix/X<n>` by default, which libxcb tries
+  first. Debian and Ubuntu X11 desktops also admit any same-uid client without a
+  cookie (`xhost +si:localuser:$USER`), and `~/.Xauthority` is readable by
+  default, so a session can type into your windows. Start the X server with
+  `-nolisten local`, run `xhost -si:localuser:$USER` and deny `~/.Xauthority`.
+  A `dbus-launch` session bus (`unix:abstract=…`) stays reachable the same way.
 - Inherited environment variables and data already inside the project or model
   history are unchanged. The read-only command runtime includes resolver,
   host-name, account, loader, and certificate data needed by system tools.
