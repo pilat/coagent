@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-05
+- **Amended by:** [ADR-0124](0124-every-registered-project-is-listed-by-its-directory.md)
 
 ## Context
 

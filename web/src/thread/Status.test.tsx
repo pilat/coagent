@@ -33,6 +33,7 @@ describe("the open thread", () => {
     key: "1",
     name: "",
     project: "p",
+    projectDir: "/w",
     title: "t",
     scheduled: false,
     workDir: "/w",

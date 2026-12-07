@@ -842,7 +842,7 @@ func (InputState) EnumDescriptor() ([]byte, []int) {
 
 type CreateSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Absolute path of the project directory.
+	// An existing directory's absolute path; an operator's first session there registers the project.
 	WorkDir string `protobuf:"bytes,1,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
 	// A configured model id; empty selects the default model.
 	Model string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
@@ -2087,8 +2087,10 @@ type SessionSummary struct {
 	LastAskSender InputSender `protobuf:"varint,19,opt,name=last_ask_sender,json=lastAskSender,proto3,enum=coagent.v1.InputSender" json:"last_ask_sender,omitempty"`
 	// SESSION: the orchestrator root that sent that input.
 	LastAskSenderSessionId int64 `protobuf:"varint,20,opt,name=last_ask_sender_session_id,json=lastAskSenderSessionId,proto3" json:"last_ask_sender_session_id,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Absolute path of the directory of the project that project_name names.
+	ProjectWorkDir string `protobuf:"bytes,21,opt,name=project_work_dir,json=projectWorkDir,proto3" json:"project_work_dir,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SessionSummary) Reset() {
@@ -2259,6 +2261,13 @@ func (x *SessionSummary) GetLastAskSenderSessionId() int64 {
 		return x.LastAskSenderSessionId
 	}
 	return 0
+}
+
+func (x *SessionSummary) GetProjectWorkDir() string {
+	if x != nil {
+		return x.ProjectWorkDir
+	}
+	return ""
 }
 
 type OutputPreview struct {
@@ -5438,9 +5447,14 @@ type Project struct {
 	LastActivity *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_activity,json=lastActivity,proto3" json:"last_activity,omitempty"`
 	// The project lives under the temporary directory; listed only while it has a live root, worktree roots
 	// listed under it included.
-	Temporary     bool `protobuf:"varint,3,opt,name=temporary,proto3" json:"temporary,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Temporary bool `protobuf:"varint,3,opt,name=temporary,proto3" json:"temporary,omitempty"`
+	// Absolute path of the project's directory, its identity: two projects may share a name.
+	// CreateSession takes it as work_dir.
+	WorkDir string `protobuf:"bytes,4,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
+	// Directly under the projects root, where CreateProject creates and opens projects by name.
+	UnderProjectsRoot bool `protobuf:"varint,5,opt,name=under_projects_root,json=underProjectsRoot,proto3" json:"under_projects_root,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -5490,6 +5504,20 @@ func (x *Project) GetLastActivity() *timestamppb.Timestamp {
 func (x *Project) GetTemporary() bool {
 	if x != nil {
 		return x.Temporary
+	}
+	return false
+}
+
+func (x *Project) GetWorkDir() string {
+	if x != nil {
+		return x.WorkDir
+	}
+	return ""
+}
+
+func (x *Project) GetUnderProjectsRoot() bool {
+	if x != nil {
+		return x.UnderProjectsRoot
 	}
 	return false
 }
@@ -7057,7 +7085,7 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\tbefore_id\x18\x03 \x01(\x03R\bbeforeId\"i\n" +
 	"\x14ListSessionsResponse\x126\n" +
 	"\bsessions\x18\x01 \x03(\v2\x1a.coagent.v1.SessionSummaryR\bsessions\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xec\x05\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\x96\x06\n" +
 	"\x0eSessionSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -7079,7 +7107,8 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\ttemporary\x18\x11 \x01(\bR\ttemporary\x12#\n" +
 	"\rworktree_name\x18\x12 \x01(\tR\fworktreeName\x12?\n" +
 	"\x0flast_ask_sender\x18\x13 \x01(\x0e2\x17.coagent.v1.InputSenderR\rlastAskSender\x12:\n" +
-	"\x1alast_ask_sender_session_id\x18\x14 \x01(\x03R\x16lastAskSenderSessionId\"\xcc\x01\n" +
+	"\x1alast_ask_sender_session_id\x18\x14 \x01(\x03R\x16lastAskSenderSessionId\x12(\n" +
+	"\x10project_work_dir\x18\x15 \x01(\tR\x0eprojectWorkDir\"\xcc\x01\n" +
 	"\rOutputPreview\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12*\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x16.coagent.v1.OutputTypeR\x04type\x12*\n" +
@@ -7314,11 +7343,13 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\timmediate\x18\x06 \x01(\bR\timmediate\"\x15\n" +
 	"\x13ListProjectsRequest\"G\n" +
 	"\x14ListProjectsResponse\x12/\n" +
-	"\bprojects\x18\x01 \x03(\v2\x13.coagent.v1.ProjectR\bprojects\"|\n" +
+	"\bprojects\x18\x01 \x03(\v2\x13.coagent.v1.ProjectR\bprojects\"\xc7\x01\n" +
 	"\aProject\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12?\n" +
 	"\rlast_activity\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\flastActivity\x12\x1c\n" +
-	"\ttemporary\x18\x03 \x01(\bR\ttemporary\"\x1b\n" +
+	"\ttemporary\x18\x03 \x01(\bR\ttemporary\x12\x19\n" +
+	"\bwork_dir\x18\x04 \x01(\tR\aworkDir\x12.\n" +
+	"\x13under_projects_root\x18\x05 \x01(\bR\x11underProjectsRoot\"\x1b\n" +
 	"\x19ListSpawnFavoritesRequest\"2\n" +
 	"\x1aListSpawnFavoritesResponse\x12\x14\n" +
 	"\x05paths\x18\x01 \x03(\tR\x05paths\"H\n" +

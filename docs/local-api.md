@@ -272,8 +272,11 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
 ## Calls
 
 - `SessionService.CreateSession` takes an absolute `work_dir`, optional configured `model` id and optional
-  `worktree_name`. A worktree name forks the directory's repository into that named worktree and runs the root
-  there; empty runs in `work_dir`. It creates an empty root; send the first input separately. Retrying a lost
+  `worktree_name`. `work_dir` must be an existing directory: a missing path is refused with
+  `directory "<path>" does not exist`, and a file with `"<path>" is not a directory`, before registration.
+  An operator's first session there registers the project. A worktree name forks the directory's repository
+  into that named worktree and runs the root there; empty runs in `work_dir`. It creates an empty root;
+  send the first input separately. Retrying a lost
   create response can leave an extra empty root. An app may create only in an existing, visible registered
   project within its project scope that is not itself a coagent worktree. Its model is the default or a tagged
   candidate, at that model's default effort; the orchestrator's capacity headroom check applies.
@@ -322,6 +325,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   it; `has_more` means ask again with the last root's `last_activity` and `id` as `before_activity` and
   `before_id`. A root in a coagent-created worktree carries `worktree_name` and is listed under the project
   registered at its repository, or its own project when none is; `name` and `work_dir` stay its own.
+  `project_work_dir` is the directory of the project that `project_name` names, including the repository's
+  directory when a worktree root is listed under it. Clients group roots by this directory rather than the name.
   `ListSessionDetails` lists every root, killed ones included;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
@@ -469,16 +474,21 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   `read_only` commands are answered without the model and do not wake a stopped root; `immediate` ones act when
   sent, even mid-run. Manager navigation (`/new`, `/switch`, `/model`, `/title`, ...) is not session input and is
   not listed.
-  `ListProjects` lists daemon-managed projects, most
-  recently active first, a live worktree root counting for its repository's project as `ListSessions` lists it;
+  `ListProjects` lists registered, non-hidden projects whose directories exist, except coagent worktrees,
+  most recently active first, a live worktree root counting for its repository's project as `ListSessions` lists it.
+  Each project's `work_dir` identifies its directory; two projects may share a name. `under_projects_root`
+  says the directory is directly under the projects root, where `CreateProject` creates and opens projects
+  by name. Start in a listed project by passing its `work_dir` to `CreateSession`. For an ordinary project
+  without `under_projects_root`, `CreateProject` with its name opens or creates a different folder,
+  `<projects root>/<name>`.
   `ListSpawnFavorites` lists configured favorite project paths. `CreateProject` creates
   a folder project under the projects root, or opens an existing one, and returns its `path` and `name`.
   With `temporary` it creates or opens a temporary project instead: a direct child of `.temporary` under the
   projects root, where sessions get the same project confinement as anywhere else. An empty `name` with
   `temporary` generates a fresh `tmp-MMDD-HHMM-xxxx` name and never reopens an existing folder. A project is
   temporary exactly when its work directory sits there; no flag is stored. `ListProjects` marks such projects
-  `temporary` and lists one only while it has a live root, as `ListSessions` counts them; ordinary projects are
-  listed as before. `ListSessions` rows carry the same `temporary` flag. Nothing deletes a temporary
+  `temporary` and lists one only while it has a live root, as `ListSessions` counts them.
+  `ListSessions` rows carry the same `temporary` flag. Nothing deletes a temporary
   project's folder or registration when its sessions end.
 
 ## App refusals

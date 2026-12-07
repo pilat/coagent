@@ -1,7 +1,7 @@
 package managerdiscovery
 
 import (
-	"path/filepath"
+	"os"
 	"testing"
 	"time"
 
@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 )
 
@@ -18,7 +19,9 @@ import (
 func TestListRecentProjects_CountsWorktreeRootsForTheirRepository(t *testing.T) {
 	store, db := newProjectTestManager(t)
 	root, worktrees := t.TempDir(), t.TempDir()
-	svc := New(store, &config.Config{UnifiedConfig: &config.UnifiedConfig{ProjectsRoot: root}}, nil)
+	svc := New(store, &config.Config{UnifiedConfig: &config.UnifiedConfig{
+		ProjectsRoot: root, WorktreesRoot: worktrees,
+	}}, nil)
 	ctx := t.Context()
 	base := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	session := func(project int64, at time.Time, attrs map[string]any) int64 {
@@ -28,7 +31,9 @@ func TestListRecentProjects_CountsWorktreeRootsForTheirRepository(t *testing.T) 
 		return id
 	}
 	worktree := func(name, repo string, at time.Time, attested bool) (int64, int64) {
-		project, err := store.GetOrCreateNamedProject(ctx, filepath.Join(worktrees, name), name)
+		dir := projectpath.WorktreePath(worktrees, repo, name)
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		project, err := store.GetOrCreateNamedProject(ctx, dir, name)
 		require.NoError(t, err)
 		attrs := map[string]any{"repo_root": repo}
 		if attested {

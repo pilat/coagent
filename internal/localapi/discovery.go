@@ -166,7 +166,9 @@ func skill(entry controllerapi.ConfigSkillInfo) *coagentv1.Skill {
 }
 
 func project(entry controllerapi.RecentProjectInfo) *coagentv1.Project {
-	result := &coagentv1.Project{Name: entry.Name, Temporary: entry.Temporary}
+	result := &coagentv1.Project{
+		Name: entry.Name, Temporary: entry.Temporary, WorkDir: entry.Path, UnderProjectsRoot: entry.UnderProjectsRoot,
+	}
 	if entry.LastActivity != nil {
 		result.LastActivity = timestamppb.New(*entry.LastActivity)
 	}

@@ -22,6 +22,7 @@ function root(over: Partial<Root> = {}): Root {
     key: KEY,
     name: "",
     project: "p",
+    projectDir: "/w",
     title: "t",
     scheduled: false,
     workDir: "/w",
@@ -140,6 +141,11 @@ describe("the hash read at load", () => {
     location.hash = "";
   });
 
+  it("opens a project by its directory", async () => {
+    const s = await load("#/p/%2Fsrv%2Foss%2Fapi");
+    expect([s.view, s.proj]).toEqual(["project", "/srv/oss/api"]);
+  });
+
   it("opens a project named in the hash", async () => {
     const s = await load("#/p/my%20app");
     expect([s.view, s.proj]).toEqual(["project", "my app"]);
@@ -238,6 +244,41 @@ describe("the Status column", () => {
 });
 
 describe("the live connection", () => {
+  it("re-reads the projects with the sessions", async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    const api = await import("./client");
+    const store = await import("./store");
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    vi.spyOn(api.output, "streamSessionEvents").mockImplementation(async function* () {
+      yield create(StreamSessionEventsResponseSchema, { sessionId: 0n });
+      await pending;
+    });
+    const projects = vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
+    const sessions = vi.spyOn(api.sessions, "listSessions").mockResolvedValue(create(ListSessionsResponseSchema, {
+      sessions: [{ id: 1n, projectName: "api", projectWorkDir: "/srv/oss/api" }],
+    }));
+    vi.spyOn(api.discovery, "listModels").mockResolvedValue(create(ListModelsResponseSchema));
+    try {
+      store.startLive();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(projects).toHaveBeenCalledTimes(1);
+      expect(sessions).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(projects).toHaveBeenCalledTimes(2);
+      expect(sessions).toHaveBeenCalledTimes(2);
+      expect(store.S.roots.get("1")?.projectDir).toBe("/srv/oss/api");
+    } finally {
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      vi.clearAllTimers();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      vi.resetModules();
+    }
+  });
+
   it("hints every subscriber once after reconnecting, never on the initial connection", async () => {
     vi.useFakeTimers();
     vi.resetModules();

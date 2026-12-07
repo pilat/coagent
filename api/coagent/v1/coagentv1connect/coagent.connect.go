@@ -1467,7 +1467,8 @@ type DiscoveryServiceClient interface {
 	ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error)
 	// ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
 	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
-	// ListProjects lists the daemon-managed projects, most recently active first; temporary ones only while they have a live root.
+	// ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
+	// Temporary projects are listed only while they have a live root.
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	// ListSpawnFavorites lists the configured favorite project paths.
 	ListSpawnFavorites(context.Context, *v1.ListSpawnFavoritesRequest) (*v1.ListSpawnFavoritesResponse, error)
@@ -1489,7 +1490,8 @@ type DiscoveryServiceHandler interface {
 	ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error)
 	// ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
 	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
-	// ListProjects lists the daemon-managed projects, most recently active first; temporary ones only while they have a live root.
+	// ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
+	// Temporary projects are listed only while they have a live root.
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	// ListSpawnFavorites lists the configured favorite project paths.
 	ListSpawnFavorites(context.Context, *v1.ListSpawnFavoritesRequest) (*v1.ListSpawnFavoritesResponse, error)

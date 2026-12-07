@@ -3,6 +3,7 @@ package managercontrol
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -90,8 +91,10 @@ func newAppFixture(t *testing.T) *appFixture {
 	_, store, _, db := newChatControl(t)
 	projects := t.TempDir()
 	p, q := filepath.Join(projects, "p"), filepath.Join(projects, "q")
+	require.NoError(t, os.MkdirAll(p, 0o755))
+	require.NoError(t, os.MkdirAll(q, 0o755))
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
-		ProjectsRoot: projects, SpawnFavorites: []string{p, q},
+		ProjectsRoot: projects, WorktreesRoot: t.TempDir(), SpawnFavorites: []string{p, q},
 	}}
 	backend := &appTestBackend{}
 	factory := New(backend, store, managerdiscovery.New(store, cfg, nil), sessionbus.New(), nil)

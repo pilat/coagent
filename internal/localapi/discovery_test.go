@@ -96,7 +96,8 @@ func TestDiscoveryService_MapsEveryRenderedField(t *testing.T) {
 			{Name: "build", Description: "Build a project"}, {Name: "inspect"},
 		},
 		projects: []controllerapi.RecentProjectInfo{
-			{Name: "active", LastActivity: &activity}, {Name: "empty"},
+			{Name: "active", Path: "/projects/active", UnderProjectsRoot: true, LastActivity: &activity},
+			{Name: "empty", Path: "/elsewhere/empty"},
 		},
 		paths: []string{"/projects/first", "/projects/second"}, created: "/projects/new",
 	}
@@ -129,9 +130,13 @@ func TestDiscoveryService_MapsEveryRenderedField(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, projects.GetProjects(), 2)
 	assert.Equal(t, "active", projects.GetProjects()[0].GetName())
+	assert.Equal(t, "/projects/active", projects.GetProjects()[0].GetWorkDir())
+	assert.True(t, projects.GetProjects()[0].GetUnderProjectsRoot())
 	require.NotNil(t, projects.GetProjects()[0].GetLastActivity())
 	assert.Equal(t, activity, projects.GetProjects()[0].GetLastActivity().AsTime())
 	assert.Equal(t, "empty", projects.GetProjects()[1].GetName())
+	assert.Equal(t, "/elsewhere/empty", projects.GetProjects()[1].GetWorkDir())
+	assert.False(t, projects.GetProjects()[1].GetUnderProjectsRoot())
 	assert.Nil(t, projects.GetProjects()[1].GetLastActivity())
 	favorites, err := client.ListSpawnFavorites(t.Context(), &coagentv1.ListSpawnFavoritesRequest{})
 	require.NoError(t, err)

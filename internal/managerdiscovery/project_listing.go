@@ -8,21 +8,20 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
 
-// ListRecentProjects returns the folder-projects that are direct children of
-// root, newest activity first. Only direct children: a pick reconstructs the
-// folder as root/<name>, so a nested project (or a basename collision) would
-// otherwise open the wrong directory. Projects with no sessions sort ahead of all
-// others (a just-provisioned project tops the list); every tie breaks by id desc.
-// Direct children of temporaryRoot are listed too, flagged, only while they have a live root.
-// A live coagent-created worktree root counts for the project registered at its repository.
-// Both roots are expected pre-resolved (abs + clean) by the caller.
+type projectRoots struct {
+	projects, temporary, worktrees string
+}
+
+// listRecentProjects lists visible registered directories except worktrees, newest activity first;
+// temporary projects need a live root, with worktree roots counting for their repository.
 func listRecentProjects(
 	ctx context.Context,
 	backend *sessionstore.Store,
-	root, temporaryRoot string,
+	roots projectRoots,
 ) ([]controllerapi.RecentProjectInfo, error) {
 	rows, err := backend.ListProjects(ctx)
 	if err != nil {
@@ -40,8 +39,7 @@ func listRecentProjects(
 	)
 
 	for _, r := range rows {
-		dir := filepath.Dir(r.WorkDir)
-		if r.Hidden || (dir != root && (dir != temporaryRoot || !live[r.ID])) {
+		if !roots.includes(r, live[r.ID]) {
 			continue
 		}
 
@@ -64,7 +62,9 @@ func listRecentProjects(
 
 	for _, r := range filtered {
 		p := controllerapi.RecentProjectInfo{
-			ID: r.ID, Name: r.Name, Path: r.WorkDir, Temporary: filepath.Dir(r.WorkDir) == temporaryRoot,
+			ID: r.ID, Name: r.Name, Path: r.WorkDir,
+			Temporary:         projectpath.IsTemporaryPath(roots.temporary, r.WorkDir),
+			UnderProjectsRoot: filepath.Dir(r.WorkDir) == roots.projects,
 		}
 		if t, ok := activity[r.ID]; ok {
 			p.LastActivity = &t
@@ -76,6 +76,18 @@ func listRecentProjects(
 	sortRecentProjects(projects)
 
 	return projects, nil
+}
+
+func (r projectRoots) includes(project sessionstore.ProjectRow, live bool) bool {
+	if project.Hidden || projectpath.IsWorktreePath(r.worktrees, project.WorkDir) {
+		return false
+	}
+
+	if projectpath.IsTemporaryPath(r.temporary, project.WorkDir) && !live {
+		return false
+	}
+
+	return projectpath.RequireDirectory(project.WorkDir) == nil
 }
 
 // liveProjects reports which projects have a live root, a worktree root counting for its repository's project,

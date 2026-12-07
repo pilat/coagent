@@ -77,6 +77,7 @@ type ChatSessionInfo struct {
 	Scheduled bool   `json:"scheduled"`
 	// ProjectName is where the root is listed: a worktree root's repository project when one is registered.
 	ProjectName    string         `json:"project_name"`
+	ProjectWorkDir string         `json:"project_work_dir"`
 	Title          string         `json:"title,omitempty"`
 	WorkDir        string         `json:"work_dir"`
 	Model          string         `json:"model,omitempty"`

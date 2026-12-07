@@ -56,7 +56,7 @@ lines internal/coagenthome 170
 lines internal/config 1639
 lines internal/configapply 268
 lines internal/configops 808
-lines internal/controllerapi 734
+lines internal/controllerapi 735
 lines internal/daemon 6544
 lines internal/git 890
 lines internal/hooks 987
@@ -67,12 +67,12 @@ lines internal/llm 4569
 lines internal/llm/llmtest 56
 lines internal/llmwire 180
 lines internal/loader 1778
-lines internal/localapi 2367
+lines internal/localapi 2370
 lines internal/logger 390
 lines internal/lsp 3093
-lines internal/managercontrol 1789
+lines internal/managercontrol 1795
 lines internal/managerdelivery 451
-lines internal/managerdiscovery 347
+lines internal/managerdiscovery 362
 lines internal/managers 210
 lines internal/managers/telegram 3072
 lines internal/mcp 1500
@@ -83,7 +83,7 @@ lines internal/orchestrator 639
 lines internal/procexec 277
 lines internal/progress 293
 lines internal/progressruntime 173
-lines internal/projectpath 202
+lines internal/projectpath 221
 lines internal/registry 468
 lines internal/safefile 926
 lines internal/sandboxpolicy 910

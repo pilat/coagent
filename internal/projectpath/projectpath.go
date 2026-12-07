@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -24,6 +25,24 @@ const (
 	// separating same-basename repositories (e.g. two "api" clones).
 	repoHashLen = 8
 )
+
+// RequireDirectory refuses paths that cannot be used as an existing directory.
+func RequireDirectory(dir string) error {
+	info, err := os.Stat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("directory %q does not exist", dir)
+	}
+
+	if err != nil {
+		return fmt.Errorf("inspect directory %q: %w", dir, err)
+	}
+
+	if !info.IsDir() {
+		return fmt.Errorf("%q is not a directory", dir)
+	}
+
+	return nil
+}
 
 func ResolveRoot(unified *config.UnifiedConfig) string {
 	root := defaultRoot

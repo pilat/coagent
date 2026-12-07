@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { N, TEMP, closeStart, projectNodes, startTask } from "./lib/navstate";
+import { FOLDER, N, TEMP, closeStart, projectNodes, startReady, startTask } from "./lib/navstate";
 import { S, emit, toNav } from "./lib/store";
 import { Pick } from "./ui";
 
@@ -7,14 +7,19 @@ import { Pick } from "./ui";
 export function StartView({ phone }: { phone: boolean }) {
   const st = N.start;
   useEffect(() => document.getElementById("sv-msg")?.focus(), []);
+  useEffect(() => {
+    if (st?.proj === FOLDER) document.getElementById("sv-path")?.focus();
+  }, [st?.proj]);
   if (!st) return null;
   const projects = projectNodes().filter((n) => !n.temp && !n.coordOnly);
-  const opts = [...projects.map((n) => ({ v: n.name, t: n.name })), { v: TEMP, t: "a temporary project" }];
+  const opts = [{ v: TEMP, t: "a temporary project" }, { v: FOLDER, t: "another folder…" }, ...projects.map((n) => ({ v: n.dir, t: n.label }))];
   const models = [{ v: "", t: "default model" }, ...S.models.map((m) => ({ v: m.id, t: m.displayName || m.id }))];
   const note =
     st.proj === TEMP
       ? "The daemon creates a temporary project for it, listed under Temporary while a session in it lives."
-      : `Starts in the ${st.proj} project folder.`;
+      : st.proj === FOLDER
+        ? "An existing folder on the daemon's host. It becomes a project and stays in the list."
+        : `Starts in ${st.proj}.`;
   const set = (f: () => void) => {
     f();
     emit();
@@ -43,6 +48,25 @@ export function StartView({ phone }: { phone: boolean }) {
             <span className="w">In</span>
             <Pick v={st.proj} opts={opts} label="project" onPick={(v) => set(() => (st.proj = v))} />
           </span>
+          {st.proj === FOLDER ? (
+            <input
+              id="sv-path"
+              className="slot-in mono sv-path"
+              aria-label="Folder path"
+              value={st.path}
+              placeholder="/absolute/path"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              onChange={(e) => set(() => (st.path = e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void startTask();
+                }
+              }}
+            />
+          ) : null}
           <span className="bld-g">
             <span className="w">Model</span>
             <Pick v={st.model} opts={models} label="model" onPick={(v) => set(() => (st.model = v))} />
@@ -70,7 +94,7 @@ export function StartView({ phone }: { phone: boolean }) {
                 }
               }}
             />
-            <button className="send" type="submit" disabled={!st.text.trim() || st.busy}>
+            <button className="send" type="submit" disabled={!startReady(st)}>
               {st.busy ? "Starting…" : "Start"}
             </button>
           </div>

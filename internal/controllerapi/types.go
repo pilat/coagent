@@ -99,20 +99,20 @@ type ProjectCreateResultData struct {
 	Path string `json:"path"`
 }
 
-// ProjectListResultData is the payload for a recency-sorted listing of
-// daemon-managed folder-projects (the /new picker).
+// ProjectListResultData holds eligible registered projects, ordered by most recent activity.
 type ProjectListResultData struct {
 	Projects []RecentProjectInfo `json:"projects"`
 }
 
-// RecentProjectInfo describes one daemon-managed project in a recency listing.
+// RecentProjectInfo carries a listed project's directory, name, activity and path-derived flags.
 // LastActivity is nil when the project has no sessions yet (sorts as newest).
 type RecentProjectInfo struct {
-	ID           int64      `json:"id"`
-	Name         string     `json:"name"`
-	Path         string     `json:"path"`
-	LastActivity *time.Time `json:"last_activity,omitempty"`
-	Temporary    bool       `json:"temporary,omitempty"`
+	ID                int64      `json:"id"`
+	Name              string     `json:"name"`
+	Path              string     `json:"path"`
+	LastActivity      *time.Time `json:"last_activity,omitempty"`
+	Temporary         bool       `json:"temporary,omitempty"`
+	UnderProjectsRoot bool       `json:"under_projects_root,omitempty"`
 }
 
 type SessionInfo struct {
