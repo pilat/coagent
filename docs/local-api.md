@@ -408,9 +408,11 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   later assistant response. An unknown id, another session's call or an id carried by more than one
   accepted response returns `tool call <id> not found`. Authority follows `ListOutput` for the named
   session's root, including an app's project scope; an unknown or foreign session is not found. Only
-  registered secrets are masked. A registered secret is recognised only where the text holds it literally,
-  not where it was cut when the result was stored or where the arguments write it with JSON escapes.
-  Stored messages, the model's own view, root output-log text and Telegram delivery stay unchanged.
+  registered secrets are masked. In arguments, complete JSON strings are decoded before masking, so JSON
+  escapes do not hide a secret; complete strings are handled even in an incomplete document. Other text is
+  matched literally. Masking cannot recover a secret cut in storage or decode JSON escapes embedded inside
+  result text or an argument string. Stored messages, the model's own view, root output-log text and
+  Telegram delivery stay unchanged.
 - `SessionService.ListBackgroundProcesses` pages backwards through background Bash processes of
   `session_id`, a root or subagent, and its subagents at every depth. Foreground calls are excluded.
   `limit` is 1–100; `before_id` is empty for the newest page, then the first process id received.

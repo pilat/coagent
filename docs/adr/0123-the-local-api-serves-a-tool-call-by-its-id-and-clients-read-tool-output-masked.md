@@ -41,10 +41,13 @@ Authority follows the root, as for every read in ADR-0117. A call that the named
 
 - An `app` token scoped to a project can read the complete arguments and the stored result of every tool call in that
   project's root trees. That includes the contents of files the models read and wrote, and what commands printed.
-- Only registered secrets are masked. A registered secret is recognised only where the text holds it literally,
-  not where it was cut when the result was stored or where the arguments write it with JSON escapes.
-  Any other credential in a file or in a command's output is served as stored. Text that a root's model wrote
-  itself is published in the output log as written, as before.
+  An orchestrator root in the app's scope also serves its stored `read_session` and `list_sessions` results,
+  which can include other roots' conversations outside that scope.
+- Only registered secrets are masked. In arguments, complete JSON strings are decoded before masking, so JSON
+  escapes do not hide a secret; complete strings are handled even in an incomplete document. Other text is matched
+  literally. Masking cannot recover a secret cut in storage or decode JSON escapes embedded inside result text
+  or an argument string. Any other credential in a file or in a command's output is served as stored. Text that
+  a root's model wrote itself is published in the output log as written, as before.
 - `ListSubagentMessages`, `ListSubagents` and `GetBackgroundProcessOutput` return `[REDACTED]` where they returned a
   registered secret before.
 - `FAILED` is what the stored result says. A `batch` is one call, so one failed call inside it makes it `FAILED`. A

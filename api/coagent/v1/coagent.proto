@@ -463,9 +463,11 @@ message GetToolCallRequest {
 message GetToolCallResponse {
   // The stored call, without expanding a batch into its inner calls.
   ToolCall tool_call = 1;
+  // Stored JSON arguments with registered secrets masked; clipping may end inside the JSON document.
   string arguments = 2;
   // Masked UTF-8 bytes omitted from the end of arguments.
   int64 omitted_argument_bytes = 3;
+  // Stored result text with registered secrets masked; empty while the call is PENDING.
   string result = 4;
   // Masked UTF-8 bytes omitted from the end of result.
   int64 omitted_result_bytes = 5;

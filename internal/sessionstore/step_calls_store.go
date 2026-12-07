@@ -23,13 +23,16 @@ func (s *Store) stepCalls(ctx context.Context, sessionID int64, messageIDs []int
 		return nil, fmt.Errorf("encode step messages: %w", err)
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT m.id, m.tool_calls, json_extract(call.value, '$.ID'),
-		COALESCE((SELECT CASE WHEN result.tool_error THEN 'failed' ELSE 'completed' END FROM messages result
-			WHERE result.session_id = m.session_id AND result.role = 'tool' AND result.id > m.id
-			AND result.tool_call_id = json_extract(call.value, '$.ID') ORDER BY result.id LIMIT 1), 'pending')
-		FROM messages m JOIN json_each(m.tool_calls) call
+	rows, err := s.db.QueryContext(ctx, `SELECT m.id, m.tool_calls,
+		(SELECT json_group_object(json_extract(call.value, '$.ID'),
+			COALESCE((SELECT CASE WHEN result.tool_error THEN 'failed' ELSE 'completed' END FROM messages result
+				WHERE result.session_id = m.session_id AND result.role = 'tool' AND result.id > m.id
+				AND result.tool_call_id = json_extract(call.value, '$.ID') ORDER BY result.id LIMIT 1), 'pending'))
+			FROM json_each(m.tool_calls) call)
+		FROM messages m
 		WHERE m.session_id = ? AND m.id IN (SELECT value FROM json_each(?))
-		AND m.role = 'assistant' AND m.rejected_reason IS NULL ORDER BY m.id, call.key`, sessionID, ids)
+		AND m.role = 'assistant' AND m.rejected_reason IS NULL AND json_array_length(m.tool_calls) > 0
+		ORDER BY m.id`, sessionID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read step calls: %w", err)
 	}
@@ -40,21 +43,17 @@ func (s *Store) stepCalls(ctx context.Context, sessionID int64, messageIDs []int
 	for rows.Next() {
 		var messageID int64
 
-		var raw, callID, state string
+		var raw, states string
 
-		if err := rows.Scan(&messageID, &raw, &callID, &state); err != nil {
+		if err := rows.Scan(&messageID, &raw, &states); err != nil {
 			return nil, fmt.Errorf("scan step calls: %w", err)
 		}
 
-		step, ok := steps[messageID]
-		if !ok {
-			step = StepCalls{
-				ToolCalls: json.RawMessage(raw),
-				States:    make(map[string]string),
-			}
+		step := StepCalls{ToolCalls: json.RawMessage(raw)}
+		if err := json.Unmarshal([]byte(states), &step.States); err != nil {
+			return nil, fmt.Errorf("decode step call states: %w", err)
 		}
 
-		step.States[callID] = state
 		steps[messageID] = step
 	}
 

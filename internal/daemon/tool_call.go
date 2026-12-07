@@ -4,12 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/session"
 )
+
+var argumentStrings = regexp.MustCompile(`(?s)"(?:[^"\\]|\\.)*"`)
 
 // ToolCall reads a call in the conversation of the session that made it.
 func (s *Service) ToolCall(
@@ -47,7 +52,7 @@ func (s *Service) ToolCall(
 			Argument: line.Argument,
 			State:    state,
 		},
-		Arguments: clippedClientText(string(call.Arguments), maxBytes),
+		Arguments: clippedClientText(maskedArguments(string(call.Arguments)), maxBytes),
 		Result:    clippedClientText(result, maxBytes),
 	}, nil
 }
@@ -89,4 +94,27 @@ func clippedClientText(text string, size int) controllerapi.ClippedText {
 	}
 
 	return controllerapi.ClippedText{Text: text[:end], OmittedBytes: int64(len(text) - end)}
+}
+
+// maskedArguments decodes each JSON string because escapes hide a secret from a literal match;
+// a string without one keeps its stored spelling.
+func maskedArguments(text string) string {
+	return argumentStrings.ReplaceAllStringFunc(text, func(literal string) string {
+		var value string
+		if err := json.Unmarshal([]byte(literal), &value); err != nil {
+			return literal
+		}
+
+		masked := logger.Redact(value)
+		if masked == value {
+			return literal
+		}
+
+		var encoded strings.Builder
+		encoder := json.NewEncoder(&encoded)
+		encoder.SetEscapeHTML(false)
+		_ = encoder.Encode(masked)
+
+		return strings.TrimSuffix(encoded.String(), "\n")
+	})
 }

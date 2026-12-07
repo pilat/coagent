@@ -3338,11 +3338,13 @@ func (x *GetToolCallRequest) GetMaxBytes() int32 {
 type GetToolCallResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The stored call, without expanding a batch into its inner calls.
-	ToolCall  *ToolCall `protobuf:"bytes,1,opt,name=tool_call,json=toolCall,proto3" json:"tool_call,omitempty"`
-	Arguments string    `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	ToolCall *ToolCall `protobuf:"bytes,1,opt,name=tool_call,json=toolCall,proto3" json:"tool_call,omitempty"`
+	// Stored JSON arguments with registered secrets masked; clipping may end inside the JSON document.
+	Arguments string `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
 	// Masked UTF-8 bytes omitted from the end of arguments.
-	OmittedArgumentBytes int64  `protobuf:"varint,3,opt,name=omitted_argument_bytes,json=omittedArgumentBytes,proto3" json:"omitted_argument_bytes,omitempty"`
-	Result               string `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
+	OmittedArgumentBytes int64 `protobuf:"varint,3,opt,name=omitted_argument_bytes,json=omittedArgumentBytes,proto3" json:"omitted_argument_bytes,omitempty"`
+	// Stored result text with registered secrets masked; empty while the call is PENDING.
+	Result string `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
 	// Masked UTF-8 bytes omitted from the end of result.
 	OmittedResultBytes int64 `protobuf:"varint,5,opt,name=omitted_result_bytes,json=omittedResultBytes,proto3" json:"omitted_result_bytes,omitempty"`
 	unknownFields      protoimpl.UnknownFields

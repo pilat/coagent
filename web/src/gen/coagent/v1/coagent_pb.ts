@@ -1243,6 +1243,8 @@ export type GetToolCallResponse = Message<"coagent.v1.GetToolCallResponse"> & {
   toolCall?: ToolCall | undefined;
 
   /**
+   * Stored JSON arguments with registered secrets masked; clipping may end inside the JSON document.
+   *
    * @generated from field: string arguments = 2;
    */
   arguments: string;
@@ -1255,6 +1257,8 @@ export type GetToolCallResponse = Message<"coagent.v1.GetToolCallResponse"> & {
   omittedArgumentBytes: bigint;
 
   /**
+   * Stored result text with registered secrets masked; empty while the call is PENDING.
+   *
    * @generated from field: string result = 4;
    */
   result: string;

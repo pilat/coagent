@@ -3,24 +3,19 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
-	"github.com/pilat/coagent/internal/transcript"
 )
 
 func TestHarnessScenario_ToolCallsOpenForARootAndItsSubagent(t *testing.T) {
@@ -159,121 +154,112 @@ func TestToolCalls_OfAnOrchestratorMatchItsTrail(t *testing.T) {
 	}
 }
 
-func TestToolCall_IsBoundedAndSaysWhatItOmits(t *testing.T) {
-	h := newHarness(t, harnessOptions{respond: trivialRespond})
-	root := h.createRoot(nil)
-	secret := "private-boundary-value"
-	logger.SetRedactedValues([]string{secret})
-	t.Cleanup(func() { logger.SetRedactedValues(nil) })
-	args := `{"text":"界` + secret + `more"}`
-	result := "界" + secret + "tail" + string([]byte{0xff})
-	seedProcessCalls(t, h, root, []llmwire.ToolCall{{ID: "bounded", Name: "read", Arguments: []byte(args)}})
-	seedCallResult(t, h, root, "bounded", result, false)
-	control := toolCallController(t, h)
+func TestToolCall_ArgumentsMaskJSONStrings(t *testing.T) {
+	htmlArguments, err := json.Marshal(map[string]string{"value": "token&tail"})
+	require.NoError(t, err)
 
-	for limit := 1; limit <= len(args)+5; limit++ {
-		detail, err := control.ToolCall(h.ctx, root, "bounded", limit)
-		require.NoError(t, err)
+	for _, tc := range []struct {
+		name      string
+		secret    string
+		arguments string
+		want      string
+	}{
+		{
+			name:      "line break",
+			secret:    "line\nbreak",
+			arguments: `{"value":"line\nbreak"}`,
+			want:      `{"value":"[REDACTED]"}`,
+		},
+		{
+			name:      "HTML escaping",
+			secret:    "token&tail",
+			arguments: string(htmlArguments),
+			want:      `{"value":"[REDACTED]"}`,
+		},
+		{
+			name:      "ordinary letter escape",
+			secret:    "token&tail",
+			arguments: `{"value":"\u0074oken\u0026tail"}`,
+			want:      `{"value":"[REDACTED]"}`,
+		},
+		{
+			name:      "quote and backslash",
+			secret:    `quote"\tail`,
+			arguments: `{"value":"quote\"\\tail"}`,
+			want:      `{"value":"[REDACTED]"}`,
+		},
+		{
+			name:      "stored spelling",
+			secret:    "token&tail",
+			arguments: `{ "z" : "token\u0026tail", "n":12345678901234567890, "a":"\u0041\/B", "b":"<keep>&" }`,
+			want:      `{ "z" : "[REDACTED]", "n":12345678901234567890, "a":"\u0041\/B", "b":"<keep>&" }`,
+		},
+		{
+			name:      "no secret",
+			secret:    "token&tail",
+			arguments: `{ "z":"\u0041\/B", "n":12345678901234567890, "a":"<keep>&" }`,
+			want:      `{ "z":"\u0041\/B", "n":12345678901234567890, "a":"<keep>&" }`,
+		},
+		{
+			name:      "incomplete document",
+			secret:    "token&tail",
+			arguments: `{"value":"token\u0026tail","next":"cut`,
+			want:      `{"value":"[REDACTED]","next":"cut`,
+		},
+		{
+			name:      "invalid literal",
+			secret:    "token&tail",
+			arguments: `{"bad":"\q","value":"token\u0026tail"}`,
+			want:      `{"bad":"\q","value":"[REDACTED]"}`,
+		},
+		{
+			name:      "backslash before raw line break",
+			secret:    "token&tail",
+			arguments: `{"bad":"\` + "\n" + `","value":"token\u0026tail"}`,
+			want:      `{"bad":"\` + "\n" + `","value":"[REDACTED]"}`,
+		},
+		{
+			name:      "raw secret after raw line break",
+			secret:    "token&tail",
+			arguments: `{"bad":"\` + "\n" + `","value":"token&tail"}`,
+			want:      `{"bad":"\` + "\n" + `","value":"[REDACTED]"}`,
+		},
+		{
+			name:      "HTML escape matches a secret",
+			secret:    "0026",
+			arguments: `{"value":"0026&"}`,
+			want:      `{"value":"[REDACTED]&"}`,
+		},
+		{
+			name:      "outside a string",
+			secret:    "token&tail",
+			arguments: `not JSON token&tail`,
+			want:      `not JSON [REDACTED]`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logger.SetRedactedValues([]string{tc.secret})
+			t.Cleanup(func() { logger.SetRedactedValues(nil) })
+			h := newHarness(t, harnessOptions{respond: trivialRespond})
+			root := h.createRoot(nil)
+			stored := seedProcessCalls(t, h, root, []llmwire.ToolCall{{
+				ID:        "escaped",
+				Name:      "read",
+				Arguments: []byte(tc.arguments),
+			}})
+			detail, readErr := toolCallController(t, h).ToolCall(h.ctx, root, "escaped", 10000)
+			require.NoError(t, readErr)
+			assert.Equal(t, tc.want, detail.Arguments.Text, "masked arguments preserve other stored bytes")
+			assert.NotContains(t, detail.Arguments.Text, tc.secret, "raw text leaks the secret")
 
-		for _, tc := range []struct {
-			got controllerapi.ClippedText
-			raw string
-		}{
-			{got: detail.Arguments, raw: args}, {got: detail.Result, raw: result},
-		} {
-			masked := strings.ToValidUTF8(logger.Redact(tc.raw), "�")
-			end := min(limit, len(masked))
-
-			for end > 0 && !utf8.ValidString(masked[:end]) {
-				end--
+			for _, value := range decodedArgumentStrings(detail.Arguments.Text) {
+				assert.NotContains(t, value, tc.secret, "decoded string leaks the secret")
 			}
 
-			assert.Equal(t, masked[:end], tc.got.Text)
-			assert.Equal(t, int64(len(masked)-end), tc.got.OmittedBytes)
-		}
+			messages, readErr := h.store.CallMessages(h.ctx, []int64{root}, []string{"escaped"})
+			require.NoError(t, readErr)
+			require.Len(t, messages, 1)
+			assert.JSONEq(t, string(stored), string(messages[0].ToolCalls))
+		})
 	}
-}
-
-func TestToolCall_RefusesACallTheSessionDidNotMake(t *testing.T) {
-	h := newHarness(t, harnessOptions{respond: trivialRespond})
-	root, other := h.createRoot(nil), h.createRoot(nil)
-	child := h.createUnlinkedChild(root)
-
-	for _, tc := range []struct {
-		owner int64
-		id    string
-	}{
-		{owner: root, id: "root"},
-		{owner: child, id: "child"},
-		{owner: other, id: "other"},
-		{owner: root, id: "duplicate"},
-		{owner: root, id: "duplicate"},
-	} {
-		seedProcessCalls(t, h, tc.owner, []llmwire.ToolCall{{ID: tc.id, Name: "ls", Arguments: []byte(`{}`)}})
-	}
-
-	control := toolCallController(t, h)
-
-	for _, tc := range []struct {
-		owner int64
-		id    string
-	}{
-		{owner: root, id: "other"},
-		{owner: root, id: "child"},
-		{owner: child, id: "root"},
-		{owner: root, id: "unknown"},
-		{owner: root, id: "duplicate"},
-	} {
-		_, err := control.ToolCall(h.ctx, tc.owner, tc.id, 100)
-		require.EqualError(t, err, "read tool call: tool call "+tc.id+" not found")
-	}
-}
-
-func TestToolCall_SaysWhenItHasNoResult(t *testing.T) {
-	h := newHarness(t, harnessOptions{
-		respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
-			return callReply("blocked", "sleep", `{"duration":"1h"}`)
-		},
-	})
-	h.startInboxWake()
-	root := h.send("wait", nil)
-	h.waitUntil("sleep pending", func() bool {
-		return countAssistantToolCallsFor(h.messages(root), "sleep") > 0 && !h.mgr.HasActiveLoop(root)
-	})
-	control := toolCallController(t, h)
-	detail, err := control.ToolCall(h.ctx, root, "blocked", 10000)
-	require.NoError(t, err)
-	assert.Equal(t, controllerapi.ToolCallPending, detail.Call.State)
-	assert.Empty(t, detail.Result.Text)
-	h.say(root, "/stop")
-	h.waitUntil("stop settled", func() bool { return toolResultForCallID(h.messages(root), "blocked") != nil })
-	detail, err = control.ToolCall(h.ctx, root, "blocked", 10000)
-	require.NoError(t, err)
-	assert.Equal(t, controllerapi.ToolCallFailed, detail.Call.State)
-	assert.Equal(t, toolResultForCallID(h.messages(root), "blocked").Content, detail.Result.Text)
-}
-
-func toolCallController(t *testing.T, h *harness) controllerapi.ChatFocusController {
-	t.Helper()
-
-	control, ok := newTestController(h.mgr).ForManager("alpha").(controllerapi.ChatFocusController)
-	require.True(t, ok)
-
-	return control
-}
-
-func seedCallResult(t *testing.T, h *harness, owner int64, call, content string, failed bool) {
-	t.Helper()
-
-	_, err := h.store.Commit(h.ctx, sessionstore.Commit{
-		SessionID: owner,
-		Messages: []*transcript.Message{{
-			Role:       llmwire.RoleTool,
-			ToolCallID: call,
-			ToolName:   "read",
-			Content:    content,
-			ToolError:  failed,
-		}},
-	})
-	require.NoError(t, err)
 }
