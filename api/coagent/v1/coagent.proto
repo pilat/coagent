@@ -81,7 +81,7 @@ service OutputService {
 }
 
 message CreateSessionRequest {
-  // Absolute path of the project directory.
+  // An existing directory's absolute path; an operator's first session there registers the project.
   string work_dir = 1;
   // A configured model id; empty selects the default model.
   string model = 2;
@@ -221,7 +221,8 @@ service DiscoveryService {
   rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse);
   // ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
   rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
-  // ListProjects lists the daemon-managed projects, most recently active first; temporary ones only while they have a live root.
+  // ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
+  // Temporary projects are listed only while they have a live root.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
   // ListSpawnFavorites lists the configured favorite project paths.
   rpc ListSpawnFavorites(ListSpawnFavoritesRequest) returns (ListSpawnFavoritesResponse);
@@ -324,6 +325,8 @@ message SessionSummary {
   InputSender last_ask_sender = 19;
   // SESSION: the orchestrator root that sent that input.
   int64 last_ask_sender_session_id = 20;
+  // Absolute path of the directory of the project that project_name names.
+  string project_work_dir = 21;
 }
 
 message OutputPreview {
@@ -773,6 +776,11 @@ message Project {
   // The project lives under the temporary directory; listed only while it has a live root, worktree roots
   // listed under it included.
   bool temporary = 3;
+  // Absolute path of the project's directory, its identity: two projects may share a name.
+  // CreateSession takes it as work_dir.
+  string work_dir = 4;
+  // Directly under the projects root, where CreateProject creates and opens projects by name.
+  bool under_projects_root = 5;
 }
 
 message ListSpawnFavoritesRequest {}

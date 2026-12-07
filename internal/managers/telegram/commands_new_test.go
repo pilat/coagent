@@ -102,7 +102,8 @@ func TestHandleNew_ListsProjectsWithAge(t *testing.T) {
 	var messages []string
 	old := time.Now().Add(-2 * time.Hour)
 	ctrl := &fakeController{recentProjects: []controllerapi.RecentProjectInfo{
-		{ID: 5, Name: "посты"}, {ID: 3, Name: "blog", LastActivity: &old},
+		{ID: 5, Name: "посты", UnderProjectsRoot: true},
+		{ID: 3, Name: "blog", UnderProjectsRoot: true, LastActivity: &old},
 	}}
 	m := newCmdTestManager(t, ctrl, &messages)
 	m.handleChatText(t.Context(), "/new")
@@ -124,9 +125,9 @@ func TestHandleNew_PickerSkipsTemporaryProjects(t *testing.T) {
 	var messages []string
 	ctrl := &fakeController{recentProjects: []controllerapi.RecentProjectInfo{
 		{ID: 7, Name: "tmp-1205-1010-ab12", Temporary: true},
-		{ID: 5, Name: "posts"},
+		{ID: 5, Name: "posts", UnderProjectsRoot: true},
 		{ID: 4, Name: "scratch", Temporary: true},
-		{ID: 3, Name: "blog"},
+		{ID: 3, Name: "blog", UnderProjectsRoot: true},
 	}}
 	m := newCmdTestManager(t, ctrl, &messages)
 	m.handleChatText(t.Context(), "/new")
@@ -139,6 +140,24 @@ func TestHandleNew_PickerSkipsTemporaryProjects(t *testing.T) {
 	ctrl.recentProjects = []controllerapi.RecentProjectInfo{{ID: 7, Name: "tmp-only", Temporary: true}}
 	m.handleChatText(t.Context(), "/new")
 	assert.Contains(t, messages[1], "No projects yet", "only temporary projects is the empty picker")
+}
+
+func TestHandleNew_PickerSkipsProjectsElsewhere(t *testing.T) {
+	var messages []string
+	ctrl := &fakeController{recentProjects: []controllerapi.RecentProjectInfo{
+		{ID: 7, Name: "elsewhere", Path: "/srv/elsewhere"},
+		{ID: 6, Name: "scratch", Temporary: true},
+		{ID: 5, Name: "posts", UnderProjectsRoot: true},
+	}}
+	m := newCmdTestManager(t, ctrl, &messages)
+	m.handleChatText(t.Context(), "/new")
+
+	require.Len(t, messages, 1)
+	assert.Contains(t, messages[0], "1. posts · new")
+	assert.NotContains(t, messages[0], "elsewhere")
+	assert.NotContains(t, messages[0], "scratch")
+	assert.NotContains(t, messages[0], "2.")
+	assert.Empty(t, ctrl.createSessionCalls)
 }
 
 func TestSpawn_PathCreatesAndBareListsFavorites(t *testing.T) {

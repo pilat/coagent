@@ -16,6 +16,7 @@ function fallbackRoot(key: string): Root {
     key,
     name: "",
     project: "",
+    projectDir: "",
     title: "",
     scheduled: false,
     workDir: "",

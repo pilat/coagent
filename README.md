@@ -50,6 +50,7 @@ start the daemon as a system service:
 into the web client; new tabs and bookmarks stay signed in. `coagent web` prints the link again, adding
 `api.listen` and the `web` API client to `config.yaml` if they are missing; `coagent web --new-token` replaces
 the token.
+The web client starts a task in any existing folder by its path.
 
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
 your login user with no added capabilities. Beyond Git and a model provider, the

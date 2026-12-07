@@ -103,7 +103,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/orchestrator` — orchestrator-mode tools (list, send, spawn, read, subscribe, unsubscribe, stop, kill) over a daemon-implemented host; schemas, validation and result text only.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
-- `internal/projectpath` — canonical project-root paths, the temporary-project path rule and project-name validation.
+- `internal/projectpath` — canonical project-root paths, the temporary-project path rule, the existing-directory check and project-name validation.
 - `internal/backgroundprocess` — session-owned background Bash process ledger: per-session admission, combined bounded output capture, deadline/overflow/stop terminalization, completion-fact emission, and the model-facing list of running processes.
 - `internal/procexec` — implementation-neutral process request and confinement-runner contract.
 - `internal/safefile` — filesystem access under the compiled ordered policy, with pinned writable roots, exact-file identity checks and separate project-confined instruction loading.
@@ -1454,6 +1454,11 @@ owned by `managerdelivery`. `managercontrol` owns root validation,
 liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution;
 `managerdiscovery` owns project, model, skill and spawn-favorites discovery. The
 composition root supplies the daemon backend, store, discovery and session bus.
+Projects are identified by directory. `ListProjects` returns registered, non-hidden
+projects whose folders exist, except coagent worktrees. An operator's `CreateSession`
+refuses a path that is not an existing directory before registering it. Telegram's
+picker shows only direct children of the projects root
+([ADR-0124](docs/adr/0124-every-registered-project-is-listed-by-its-directory.md)).
 A project is temporary exactly when its work directory is a direct child of
 `<projects root>/.temporary`; nothing is stored. Its sessions get ordinary project
 confinement, `ListProjects` lists it only while it has a live root, Telegram's picker

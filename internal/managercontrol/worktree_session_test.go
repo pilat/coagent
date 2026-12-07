@@ -69,13 +69,13 @@ func TestCreateSession_HandsTheWorktreeToTheBackend(t *testing.T) {
 	backend := &stubWorktreeBackend{}
 	s := worktreeSessionService(t, backend)
 	data := controllerapi.SessionCreateData{
-		WorkDir: "/repo/work", WorktreeName: "api", Attributes: map[string]any{"channel": "telegram"},
+		WorkDir: t.TempDir(), WorktreeName: "api", Attributes: map[string]any{"channel": "telegram"},
 	}
 	id, err := s.createSession(t.Context(), "telegram", data)
 	require.NoError(t, err)
 	assert.Equal(t, int64(77), id)
 	assert.Equal(t, int64(9), backend.sentProjectID)
-	assert.Equal(t, "/repo/work", backend.workDir)
+	assert.Equal(t, data.WorkDir, backend.workDir)
 	assert.Equal(t, "api", backend.sentWorktree)
 	assert.Empty(t, backend.sentPrompt)
 	assert.NotContains(t, backend.sentAttrs, "manager_id")

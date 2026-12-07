@@ -147,30 +147,6 @@ func TestResolveProjectsRoot(t *testing.T) {
 	assert.Equal(t, "relnotes", filepath.Base(got))
 }
 
-func TestListRecentProjects_ExcludesNestedProjects(t *testing.T) {
-	ctx := context.Background()
-	store, _ := newProjectTestManager(t)
-	root := t.TempDir()
-
-	direct, err := store.GetOrCreateProject(ctx, filepath.Join(root, "posts"))
-	require.NoError(t, err)
-	// A session /spawn-ed into a subdir of the root is not a /new project; listing
-	// it would let a pick reconstruct root/<basename> = the wrong folder.
-	nested, err := store.GetOrCreateProject(ctx, filepath.Join(root, "posts", "sub"))
-	require.NoError(t, err)
-
-	got, err := listRecentProjects(ctx, store, root, filepath.Join(root, projectpath.TemporaryDirName))
-	require.NoError(t, err)
-
-	ids := make([]int64, len(got))
-	for i, p := range got {
-		ids[i] = p.ID
-	}
-
-	assert.Contains(t, ids, direct)
-	assert.NotContains(t, ids, nested, "only direct children of root are listed")
-}
-
 func TestListProjects_ReturnsIDNameWorkDir(t *testing.T) {
 	ctx := context.Background()
 	store, _ := newProjectTestManager(t)
@@ -193,7 +169,9 @@ func TestListRecentProjects_Ordering(t *testing.T) {
 	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 	mkProject := func(name string) int64 {
-		pid, err := store.GetOrCreateProject(ctx, filepath.Join(root, name))
+		dir := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		pid, err := store.GetOrCreateProject(ctx, dir)
 		require.NoError(t, err)
 
 		return pid
@@ -229,22 +207,24 @@ func TestListRecentProjects_Ordering(t *testing.T) {
 	// Only-killed project → falls back to the newest killed session.
 	addSession(pAllKilled, base.Add(-30*time.Minute), true)
 
-	// A project outside the root must never appear.
-	pOutside, err := store.GetOrCreateProject(ctx, filepath.Join(t.TempDir(), "outside"))
+	pOutside, err := store.GetOrCreateProject(ctx, t.TempDir())
 	require.NoError(t, err)
 	addSession(pOutside, base.Add(100*time.Minute), false)
 
-	got, err := listRecentProjects(ctx, store, root, filepath.Join(root, projectpath.TemporaryDirName))
+	svc := New(store, &config.Config{UnifiedConfig: &config.UnifiedConfig{
+		ProjectsRoot: root, WorktreesRoot: t.TempDir(),
+	}}, nil)
+	result, err := svc.ListRecentProjects(ctx)
 	require.NoError(t, err)
+	got := result.Projects
 
 	gotIDs := make([]int64, len(got))
 	for i, p := range got {
 		gotIDs[i] = p.ID
 	}
 
-	want := []int64{pNoSessB, pNoSessA, pNew, pKillExcl, pOld, pAllKilled}
+	want := []int64{pNoSessB, pNoSessA, pOutside, pNew, pKillExcl, pOld, pAllKilled}
 	assert.Equal(t, want, gotIDs)
-	assert.NotContains(t, gotIDs, pOutside)
 
 	// nil LastActivity for no-session projects; set for the rest.
 	byID := make(map[int64]*time.Time, len(got))

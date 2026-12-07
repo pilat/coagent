@@ -2,6 +2,7 @@
 
 .hs-queued{--sc:var(--c-quiet)}
 .d-afterglow .hs-queued{--lg:inset 0 0 0 1.5px var(--c-quiet);--lb:transparent;--la:none}
+.sv-path{width:min(360px,100%)}
 
 .app.stat{grid-template-columns:320px minmax(0,1fr) clamp(240px,18%,300px)}
 .app.mid.stat{grid-template-columns:280px minmax(0,1fr) clamp(240px,18%,300px)}

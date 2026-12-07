@@ -138,7 +138,14 @@ _Avoid_: run, execution (both are overloaded by the runner and agent loop); trea
 The identity a session runs in: one `projects` row keyed by absolute `work_dir`,
 plus the folder's instructions, skills and curated memory. Any folder can be a
 project, with or without code or Git; many independent sessions can share it.
+An operator's first session in a folder registers it. Ordinary projects are listed
+while their folders exist, unless hidden or coagent worktrees; names may repeat.
 _Avoid_: workspace, space; dialog (a dialog is a session in a project).
+
+**projects root**:
+The configured directory (`projects_root`) whose direct children `CreateProject`
+and Telegram's `/new` create and open by name.
+_Avoid_: workspace root, managed directory.
 
 **temporary project**:
 A project whose work directory is a direct child of `<projects root>/.temporary`, derived from the path with

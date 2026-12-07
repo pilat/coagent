@@ -13,6 +13,12 @@ import (
 func TestAppScope(t *testing.T) {
 	t.Parallel()
 	f := newAppFixture(t)
+	initial, err := f.store.ListProjects(t.Context())
+	require.NoError(t, err)
+	require.Len(t, initial, 1)
+	external := t.TempDir()
+	_, err = f.store.GetOrCreateProject(t.Context(), external)
+	require.NoError(t, err)
 	in := f.root(t, f.p, nil)
 	out := f.root(t, f.q, nil)
 	worktree := f.root(t, "/worktrees/attested", map[string]any{
@@ -88,12 +94,18 @@ func TestAppScope(t *testing.T) {
 	assert.Equal(t, int64(77), id)
 	assert.Equal(t, f.p, f.backend.calls[len(f.backend.calls)-1].text)
 	for _, test := range []struct {
-		name    string
-		control appTestControl
-		want    []int64
+		name      string
+		control   appTestControl
+		want      []int64
+		projects  []string
+		favorites []string
 	}{
-		{name: "scoped", control: app, want: []int64{in, worktree}},
-		{name: "unscoped", control: f.control(t, nil), want: []int64{in, out, worktree, unattested}},
+		{name: "scoped", control: app, want: []int64{in, worktree}, projects: []string{f.p}, favorites: []string{f.p}},
+		{
+			name: "unscoped", control: f.control(t, nil), want: []int64{in, out, worktree, unattested},
+			projects: []string{initial[0].WorkDir, f.p, f.q, external}, favorites: []string{f.p, f.q},
+		},
+		{name: "external", control: f.control(t, []string{external}), projects: []string{external}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			rows, err := test.control.ListSessions(t.Context())
@@ -114,16 +126,12 @@ func TestAppScope(t *testing.T) {
 			require.NoError(t, err)
 			paths, err := test.control.SpawnFavorites(t.Context())
 			require.NoError(t, err)
-			wantPaths := []string{f.p}
-			if test.name == "unscoped" {
-				wantPaths = append(wantPaths, f.q)
-			}
-			assert.ElementsMatch(t, wantPaths, paths)
+			assert.ElementsMatch(t, test.favorites, paths)
 			paths = nil
 			for _, project := range projects.Projects {
 				paths = append(paths, project.Path)
 			}
-			assert.ElementsMatch(t, wantPaths, paths)
+			assert.ElementsMatch(t, test.projects, paths)
 		})
 	}
 	_, err = f.control(t, nil).SessionKilled(t.Context(), out)

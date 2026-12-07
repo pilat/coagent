@@ -446,22 +446,28 @@ func TestWebReads_ListSessionsListsWorktreeRootsUnderTheirRepository(t *testing.
 	sessions := coagentv1connect.NewSessionServiceClient(inProcessClient(t, f, "alpha"))
 	response, err := sessions.ListSessions(ctx, &coagentv1.ListSessionsRequest{})
 	require.NoError(t, err)
-	type row struct{ name, project, worktree, workDir string }
+	type row struct{ name, project, worktree, workDir, projectDir string }
 	got := map[int64]row{}
 	for _, session := range response.GetSessions() {
 		got[session.GetId()] = row{
-			session.GetName(), session.GetProjectName(), session.GetWorktreeName(), session.GetWorkDir(),
+			name: session.GetName(), project: session.GetProjectName(), worktree: session.GetWorktreeName(),
+			workDir: session.GetWorkDir(), projectDir: session.GetProjectWorkDir(),
 		}
 	}
 	assert.Equal(t, map[int64]row{
 		listed: {
-			"coagent-0d5355a4/depcheck", "coagent", "depcheck",
-			filepath.Join(worktrees, "coagent-0d5355a4", "depcheck"),
+			name: "coagent-0d5355a4/depcheck", project: "coagent", worktree: "depcheck",
+			workDir: filepath.Join(worktrees, "coagent-0d5355a4", "depcheck"), projectDir: repo,
 		},
-		orphan: {"gone-1a2b3c4d/fix", "gone-1a2b3c4d/fix", "fix", filepath.Join(worktrees, "gone-1a2b3c4d", "fix")},
+		orphan: {
+			name: "gone-1a2b3c4d/fix", project: "gone-1a2b3c4d/fix", worktree: "fix",
+			workDir:    filepath.Join(worktrees, "gone-1a2b3c4d", "fix"),
+			projectDir: filepath.Join(worktrees, "gone-1a2b3c4d", "fix"),
+		},
 		unattested: {
-			"coagent-0d5355a4/manual", "coagent-0d5355a4/manual", "",
-			filepath.Join(worktrees, "coagent-0d5355a4", "manual"),
+			name: "coagent-0d5355a4/manual", project: "coagent-0d5355a4/manual",
+			workDir:    filepath.Join(worktrees, "coagent-0d5355a4", "manual"),
+			projectDir: filepath.Join(worktrees, "coagent-0d5355a4", "manual"),
 		},
 	}, got, "name and work_dir stay the worktree's own; only the listing project moves")
 }

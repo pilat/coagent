@@ -18,6 +18,7 @@ export type Root = {
   key: string;
   name: string;
   project: string;
+  projectDir: string;
   title: string;
   scheduled: boolean;
   workDir: string;
@@ -245,6 +246,7 @@ function toRoot(x: SessionSummary, old?: Root): Root {
     key,
     name: x.name,
     project: x.projectName,
+    projectDir: x.projectWorkDir,
     title: x.title,
     scheduled: x.scheduled,
     workDir: x.workDir,
@@ -371,8 +373,8 @@ export function startLive() {
     }
   })();
   loadModels();
-  // Hints may be dropped: re-read the list now and then, and expire heartbeats.
-  window.setInterval(() => refreshList(0), 30000);
+  // No hint announces a project: re-read projects with sessions, and expire heartbeats.
+  window.setInterval(() => void loadAll(), 30000);
   window.setInterval(emit, 1000);
 }
 
@@ -452,9 +454,9 @@ export function openHome() {
   writeHash();
   emit();
 }
-export function openProject(name: string) {
+export function openProject(dir: string) {
   S.view = "project";
-  S.proj = name;
+  S.proj = dir;
   S.helper = "";
   S.process = "";
   S.call = "";
@@ -467,7 +469,7 @@ export function openThread(key: string, back: Back = "") {
   const r = S.roots.get(key);
   S.view = "thread";
   S.open = key;
-  if (r) S.proj = r.project;
+  if (r) S.proj = r.projectDir;
   S.helper = "";
   S.process = "";
   S.call = "";

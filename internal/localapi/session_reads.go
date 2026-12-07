@@ -125,6 +125,7 @@ func sessionSummary(session controllerapi.ChatSessionInfo) *coagentv1.SessionSum
 		TurnOver: session.TurnOver, ContextTokens: int64(session.ContextTokens),
 		ContextWindow: int64(session.ContextWindow), Temporary: session.Temporary, WorktreeName: session.WorktreeName,
 		LastAskSender: inputSenders[session.LastAskSender], LastAskSenderSessionId: session.LastAskSenderSessionID,
+		ProjectWorkDir: session.ProjectWorkDir,
 	}
 	if !session.Activity.IsZero() {
 		summary.LastActivity = timestamppb.New(session.Activity)

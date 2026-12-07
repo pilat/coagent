@@ -7,9 +7,10 @@ import { S, emit, loadAll, openHelper, openHome, openProject, openThread, stateO
 /* Navigation state the store does not own: the start view, the search panel and row order. */
 
 export const TEMP = "temp";
+export const FOLDER = "folder";
 
-export type StartDraft = { proj: string; model: string; text: string; busy: boolean; err: string | null };
-export type PNode = { name: string; at: number; temp: boolean; coordOnly: boolean };
+export type StartDraft = { proj: string; path: string; model: string; text: string; busy: boolean; err: string | null };
+export type PNode = { name: string; dir: string; label: string; at: number; temp: boolean; coordOnly: boolean };
 
 export const N = {
   start: null as StartDraft | null,
@@ -32,22 +33,28 @@ const rootAt = (r: Root) => r.at;
 function rawNodes(): PNode[] {
   const m = new Map<string, PNode>();
   S.projects.forEach((p) =>
-    m.set(p.name, { name: p.name, at: tsDate(p.lastActivity)?.getTime() ?? 0, temp: p.temporary, coordOnly: false }),
+    m.set(p.workDir, {
+      name: p.name, dir: p.workDir, label: p.name,
+      at: tsDate(p.lastActivity)?.getTime() ?? 0, temp: p.temporary, coordOnly: false,
+    }),
   );
   const seen = new Map<string, { any: boolean; plain: boolean }>();
   S.roots.forEach((r) => {
     // A root whose project the list does not know still needs a home in the tree.
-    if (!m.has(r.project)) m.set(r.project, { name: r.project, at: 0, temp: r.temp, coordOnly: false });
-    const n = m.get(r.project)!;
+    if (!m.has(r.projectDir))
+      m.set(r.projectDir, { name: r.project, dir: r.projectDir, label: r.project, at: 0, temp: r.temp, coordOnly: false });
+    const n = m.get(r.projectDir)!;
     n.at = Math.max(n.at, rootAt(r));
-    const s = seen.get(r.project) ?? { any: false, plain: false };
+    const s = seen.get(r.projectDir) ?? { any: false, plain: false };
     s.any = true;
     s.plain ||= !r.orch;
-    seen.set(r.project, s);
+    seen.set(r.projectDir, s);
   });
   m.forEach((n) => {
-    const s = seen.get(n.name);
+    const s = seen.get(n.dir);
     n.coordOnly = !!s && s.any && !s.plain;
+    if ([...m.values()].some((p) => p.dir !== n.dir && p.name === n.name))
+      n.label = n.dir.split("/").filter(Boolean).slice(-2).join("/");
   });
   return [...m.values()];
 }
@@ -57,7 +64,7 @@ function recompute() {
   const nodes = rawNodes();
   [...nodes.keys()]
     .sort((a, b) => nodes[b].at - nodes[a].at || a - b)
-    .forEach((i, k) => rank.set("p:" + nodes[i].name, k));
+    .forEach((i, k) => rank.set("p:" + nodes[i].dir, k));
   const roots = [...S.roots.values()];
   [...roots.keys()]
     .sort((a, b) => rootAt(roots[b]) - rootAt(roots[a]) || a - b)
@@ -84,14 +91,14 @@ function byRank<T>(xs: T[], id: (x: T) => string): T[] {
 
 export function projectNodes(): PNode[] {
   syncOrder();
-  return byRank(rawNodes(), (n) => "p:" + n.name);
+  return byRank(rawNodes(), (n) => "p:" + n.dir);
 }
-export function projectNode(name: string): PNode | undefined {
-  return rawNodes().find((n) => n.name === name);
+export function projectNode(dir: string): PNode | undefined {
+  return rawNodes().find((n) => n.dir === dir);
 }
-export function orderedRoots(project: string): Root[] {
+export function orderedRoots(dir: string): Root[] {
   syncOrder();
-  return byRank([...S.roots.values()].filter((r) => r.project === project && !r.orch), (r) => "r:" + r.key);
+  return byRank([...S.roots.values()].filter((r) => r.projectDir === dir && !r.orch), (r) => "r:" + r.key);
 }
 export function orderedCoords(): Root[] {
   syncOrder();
@@ -144,10 +151,10 @@ export function goHome() {
   N.search = false;
   openHome();
 }
-export function goProject(name: string) {
+export function goProject(dir: string) {
   N.start = null;
   N.search = false;
-  openProject(name);
+  openProject(dir);
 }
 export function goThread(key: string, helper = "", back: Back = "") {
   N.start = null;
@@ -156,7 +163,7 @@ export function goThread(key: string, helper = "", back: Back = "") {
   if (helper) openHelper(helper);
 }
 export function openStart(proj: string = TEMP) {
-  N.start = { proj, model: "", text: "", busy: false, err: null };
+  N.start = { proj, path: "", model: "", text: "", busy: false, err: null };
   N.search = false;
   S.phone = "main";
   emit();
@@ -175,26 +182,6 @@ export function closeSearch() {
 }
 
 /* ---------- creating ---------- */
-
-/**
- * The project's folder. A listed project sits directly under the projects root or the temporary directory, so
- * CreateProject opens it. Any other project is known by its roots' work dirs, then a favorite named like it.
- */
-export async function projectDir(name: string, temporary = false): Promise<string> {
-  // A root elsewhere can carry a listed project's name; only CreateProject resolves the listed one.
-  const listed = S.projects.find((p) => p.name === name);
-  if (listed) return (await discovery.createProject({ name, temporary: listed.temporary })).path;
-  // A worktree root's work dir is its worktree, not the project it is listed under.
-  const rs = [...S.roots.values()].filter((r) => r.project === name && r.workDir && !r.worktree);
-  const exact = rs.find((r) => r.workDir.split("/").filter(Boolean).pop() === name);
-  if (exact) return exact.workDir;
-  if (rs.length) return [...rs].sort((a, b) => a.workDir.length - b.workDir.length)[0].workDir;
-  if (temporary) return (await discovery.createProject({ name, temporary })).path;
-  const fav = await discovery.listSpawnFavorites({});
-  const f = fav.paths.find((p) => p.split("/").filter(Boolean).pop() === name);
-  if (f) return f;
-  return (await discovery.createProject({ name })).path;
-}
 
 // The daemon hides a temporary project until it has a live root: create the session right after.
 async function tempDir(): Promise<string> {
@@ -245,15 +232,17 @@ export const newCoordinator = () =>
     return String(res.sessionId);
   });
 
+export const startReady = (st: StartDraft) => !st.busy && !!st.text.trim() && (st.proj !== FOLDER || !!st.path.trim());
+
 export async function startTask() {
   const st = N.start;
-  const text = st?.text.trim();
-  if (!st || !text || st.busy) return;
+  if (!st || !startReady(st)) return;
+  const text = st.text.trim();
   st.busy = true;
   st.err = null;
   emit();
   try {
-    const workDir = st.proj === TEMP ? await tempDir() : await projectDir(st.proj, !!projectNode(st.proj)?.temp);
+    const workDir = st.proj === TEMP ? await tempDir() : st.proj === FOLDER ? st.path.trim() : st.proj;
     const res = await sessions.createSession({ workDir, model: st.model });
     const key = String(res.sessionId);
     await titled(res.sessionId, firstText(text));
@@ -327,16 +316,16 @@ export function searchHits(q: string): Hit[] {
       run: () => goThread(x.root.key, x.id),
     });
   });
-  match(projectNodes().filter((n) => !n.coordOnly), (n) => n.name).forEach((n) => {
-    const rs = orderedRoots(n.name);
+  match(projectNodes().filter((n) => !n.coordOnly), (n) => n.label).forEach((n) => {
+    const rs = orderedRoots(n.dir);
     out.push({
-      key: "Projects" + n.name,
+      key: "Projects" + n.dir,
       sec: "Projects",
-      name: n.name,
+      name: n.label,
       ctx: n.temp ? "temporary" : "",
       right: `${rs.length} session${rs.length === 1 ? "" : "s"}`,
       proj: n.temp ? "temp" : "perm",
-      run: () => goProject(n.name),
+      run: () => goProject(n.dir),
     });
   });
   return out.slice(0, 60);

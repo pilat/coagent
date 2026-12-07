@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { handleApiError, sessions } from "./lib/client";
-import { CAP, HOLD, STEP, capped, goThread, hold, orderedRoots, projectDir, projectNode, rowName, rowWord, showMore } from "./lib/navstate";
+import { CAP, HOLD, STEP, capped, goThread, hold, orderedRoots, projectNode, rowName, rowWord, showMore } from "./lib/navstate";
 import { sendLocal } from "./lib/send";
 import { S, hhmm, loadAll, needs, openThread, previewLine, stateOf, toNav, tsDate, type Root } from "./lib/store";
 import { WorktreeChip } from "./ui";
@@ -55,9 +55,8 @@ function PRow({ r, clock }: { r: Root; clock: { w0: number; w1: number } | null 
 }
 
 export function ProjectView({ phone }: { phone: boolean }) {
-  const name = S.proj;
-  const p = projectNode(name);
-  const rs = orderedRoots(name);
+  const p = projectNode(S.proj);
+  const rs = orderedRoots(S.proj);
   const [v, setV] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -78,11 +77,11 @@ export function ProjectView({ phone }: { phone: boolean }) {
   const parts = [n ? `${n} ${n === 1 ? "needs" : "need"} you` : "", w ? `${w} working` : "", rest ? `${rest} at rest` : ""]
     .filter(Boolean)
     .join(", ");
-  const dir = rs.find((r) => !r.worktree && r.workDir.split("/").filter(Boolean).pop() === name)?.workDir;
+  const { dir, name } = p;
   const now = Date.now();
   const w0 = Math.floor(now / H) * H - 6 * H;
   const clock = phone ? null : { w0, w1: w0 + 9 * H };
-  const vk = "v:" + name;
+  const vk = "v:" + dir;
   const cap = capped(rs, vk, CAP.view, (r) => needs(r) || stateOf(r).k === "working");
   const nowPct = clock ? ((now - clock.w0) / (clock.w1 - clock.w0)) * 100 : 0;
   const hours = clock ? Array.from({ length: 10 }, (_, i) => w0 + i * H) : [];
@@ -93,8 +92,7 @@ export function ProjectView({ phone }: { phone: boolean }) {
     setBusy(true);
     setErr(null);
     try {
-      const workDir = await projectDir(name, p.temp);
-      const res = await sessions.createSession({ workDir });
+      const res = await sessions.createSession({ workDir: dir });
       const key = String(res.sessionId);
       setV("");
       await loadAll();
@@ -114,7 +112,7 @@ export function ProjectView({ phone }: { phone: boolean }) {
         <div className="pv-k">{p.temp ? "Temporary project" : "Project"}</div>
         <h1>{name}</h1>
         <div className="pv-m">
-          {dir ? <code>{dir}</code> : null}
+          <code>{dir}</code>
           <span className="pv-a">{parts || "nothing here yet"}</span>
         </div>
       </header>

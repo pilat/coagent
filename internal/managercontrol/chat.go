@@ -126,13 +126,13 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 	sessions := make([]controllerapi.ChatSessionInfo, 0, len(rows))
 	for _, row := range rows {
 		state, over := c.app.runtimeState(row)
-		project, worktree := listedProject(row, repoProjects)
+		project, projectDir, worktree := listedProject(row, repoProjects)
 		info := controllerapi.ChatSessionInfo{
 			ID: row.ID, Name: row.Name, Scheduled: row.Scheduled, ProjectName: project, Title: row.Title,
 			WorkDir: row.WorkDir, Model: row.Model, ReasoningLevel: row.ReasoningLevel, Status: string(row.Status),
 			Orchestrator: row.Orchestrator, Attributes: row.Attributes, Activity: row.Activity,
 			State: state, TurnOver: over, ContextTokens: row.ContextTokens, ContextWindow: windows[row.Model],
-			Temporary: c.app.discovery.IsTemporary(row.WorkDir), WorktreeName: worktree,
+			Temporary: c.app.discovery.IsTemporary(row.WorkDir), WorktreeName: worktree, ProjectWorkDir: projectDir,
 		}
 
 		if row.Latest != nil {

@@ -67,14 +67,14 @@ export function Head({ r, st, phone, place, compact, onAsk }: { r: Root; st: Roo
       {phone ? (
         <button
           className="back"
-          onClick={() => (S.back === "home" ? openHome() : r.orch ? toNav() : openProject(r.project))}
+          onClick={() => (S.back === "home" ? openHome() : r.orch ? toNav() : openProject(r.projectDir))}
           aria-label={S.back === "home" ? "Back to Home" : r.orch ? "Back to the tree" : `Back to ${r.project}`}
         >
           ‹
         </button>
       ) : null}
       <div className="hd-a">
-        <button className="proj" onClick={() => openProject(r.project)}>
+        <button className="proj" onClick={() => openProject(r.projectDir)}>
           {r.project}
         </button>
         {branch ? (

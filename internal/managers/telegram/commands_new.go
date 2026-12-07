@@ -44,11 +44,11 @@ func (m *Manager) listProjects(ctx context.Context) {
 		return
 	}
 
-	// /new <name> reopens only the projects root, so temporary projects stay out of the picker.
+	// /new <name> can reopen only direct children of the projects root.
 	var projects []*coagentv1.Project
 
 	for _, project := range result.GetProjects() {
-		if !project.GetTemporary() {
+		if project.GetUnderProjectsRoot() {
 			projects = append(projects, project)
 		}
 	}

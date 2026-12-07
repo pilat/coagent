@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
@@ -28,6 +29,10 @@ func (s *service) createSession(
 
 	if err := reservedAttributes(data.Attributes); err != nil {
 		return 0, err
+	}
+
+	if err := projectpath.RequireDirectory(filepath.Clean(data.WorkDir)); err != nil {
+		return 0, fmt.Errorf("%w", err)
 	}
 
 	projectID, err := s.resolveSessionProject(ctx, data.WorkDir)
@@ -262,16 +267,17 @@ func (s *service) contextWindows(ctx context.Context) map[string]int {
 
 // listedProject lists a coagent-created worktree root under the project registered at its repository, or under
 // its own project when none is, and names the worktree.
-func listedProject(row sessionstore.ChatSession, projectsByDir map[string]string) (string, string) {
+func listedProject(row sessionstore.ChatSession, projectsByDir map[string]string) (string, string, string) {
 	repo := controllerapi.WorktreeRepoRoot(row.Attributes)
 	if repo == "" {
-		return row.ProjectName, ""
+		return row.ProjectName, row.WorkDir, ""
 	}
 
 	project, ok := projectsByDir[repo]
 	if !ok {
 		project = row.ProjectName
+		repo = row.WorkDir
 	}
 
-	return project, filepath.Base(row.WorkDir)
+	return project, repo, filepath.Base(row.WorkDir)
 }

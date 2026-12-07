@@ -47,8 +47,8 @@ function Agg({ rs }: { rs: Root[] }) {
 const lit = (r: Root) => needs(r) || stateOf(r).k === "working" || (S.view === "thread" && S.open === r.key);
 
 /** A project's tree rows: the most recent few, then whatever is lit or open. */
-function treeRoots(name: string) {
-  return capped(orderedRoots(name), "p:" + name, CAP.roots, lit);
+function treeRoots(dir: string) {
+  return capped(orderedRoots(dir), "p:" + dir, CAP.roots, lit);
 }
 
 function MoreRow({ rest, k, base, step, what }: { rest: number; k: string; base: number; step: number; what: string }) {
@@ -81,37 +81,37 @@ function SRow({ r }: { r: Root }) {
 
 function ProjectGroup({ p, phone }: { p: PNode; phone: boolean }) {
   const f = S.filter;
-  const all = orderedRoots(p.name);
+  const all = orderedRoots(p.dir);
   const match = (r: Root) => !f || (f === "needs" ? needs(r) : stateOf(r).k === "working");
   const vis = all.filter(match);
   if (f && !vis.length) return null;
   // The phone tree keeps only what is lit; the rest is one tap away in the project.
-  const open = f ? true : phone ? false : !S.shut[p.name];
-  const cap = open && !f ? treeRoots(p.name) : null;
+  const open = f ? true : phone ? false : !S.shut[p.dir];
+  const cap = open && !f ? treeRoots(p.dir) : null;
   const shown = !open ? vis.filter(lit) : cap ? cap.shown : vis;
   const folded = open || phone ? 0 : vis.length - shown.length;
   return (
     <div className={"pg " + (p.temp ? "k-temp" : "k-perm")}>
-      <div className={`prow${S.view === "project" && S.proj === p.name ? " on" : ""}`}>
+      <div className={`prow${S.view === "project" && S.proj === p.dir ? " on" : ""}`}>
         {phone ? null : (
           <button
             className="tg"
             aria-expanded={open}
-            aria-label={(open ? "Collapse " : "Expand ") + p.name}
+            aria-label={(open ? "Collapse " : "Expand ") + p.label}
             onClick={() => {
-              S.shut[p.name] = !S.shut[p.name];
+              S.shut[p.dir] = !S.shut[p.dir];
               emit();
             }}
           >
             {open ? "▾" : "▸"}
           </button>
         )}
-        <button className="pn" title={p.name} onClick={() => goProject(p.name)}>
-          <span className="nm">{p.name}</span>
+        <button className="pn" title={p.dir} onClick={() => goProject(p.dir)}>
+          <span className="nm">{p.label}</span>
           <Agg rs={all} />
         </button>
         {phone || p.temp ? null : (
-          <button className="padd" aria-label={"New task in " + p.name} title={"New task in " + p.name} onClick={() => openStart(p.name)}>
+          <button className="padd" aria-label={"New task in " + p.label} title={"New task in " + p.label} onClick={() => openStart(p.dir)}>
             +
           </button>
         )}
@@ -123,22 +123,22 @@ function ProjectGroup({ p, phone }: { p: PNode; phone: boolean }) {
         <button
           className="more-l"
           onClick={() => {
-            S.shut[p.name] = false;
+            S.shut[p.dir] = false;
             emit();
           }}
         >
           +{folded} more
         </button>
       ) : null}
-      {cap ? <MoreRow rest={cap.rest} k={"p:" + p.name} base={CAP.roots} step={STEP.roots} what="sessions" /> : null}
+      {cap ? <MoreRow rest={cap.rest} k={"p:" + p.dir} base={CAP.roots} step={STEP.roots} what="sessions" /> : null}
     </div>
   );
 }
 
 /** A project past the cap stays listed while it is open, or has a lit session (or one matching the filter). */
 function keepProject(p: PNode, f: typeof S.filter): boolean {
-  if (S.proj === p.name) return true;
-  return orderedRoots(p.name).some((r) => (f === "working" ? stateOf(r).k === "working" : f === "needs" ? needs(r) : lit(r)));
+  if (S.proj === p.dir) return true;
+  return orderedRoots(p.dir).some((r) => (f === "working" ? stateOf(r).k === "working" : f === "needs" ? needs(r) : lit(r)));
 }
 
 const SEARCH_ICON = (
@@ -175,8 +175,8 @@ export function Nav({ phone }: { phone: boolean }) {
   const tc = capped(nodes.filter((n) => n.temp), "temp", CAP.temp, (n) => keepProject(n, f));
   const perm = pc.shown;
   const temp = tc.shown;
-  const temps = new Set(every.filter((n) => n.temp).map((n) => n.name));
-  const group = (p: PNode) => <ProjectGroup key={p.name} p={p} phone={phone} />;
+  const temps = new Set(every.filter((n) => n.temp).map((n) => n.dir));
+  const group = (p: PNode) => <ProjectGroup key={p.dir} p={p} phone={phone} />;
   const home = !phone && S.view === "home" && !N.start;
   return (
     <aside className="sb" aria-label="Projects">
@@ -209,7 +209,7 @@ export function Nav({ phone }: { phone: boolean }) {
             </h3>
             {cs.map((c) => {
               const st = stateOf(c);
-              const tmp = temps.has(c.project);
+              const tmp = temps.has(c.projectDir);
               return (
                 <button
                   key={c.key}
@@ -290,8 +290,8 @@ export function RailNav({ onOpen }: { onOpen: () => void }) {
   it.push(<b key="zp" className="rz" />);
   const nodes = projectNodes().filter((n) => !n.coordOnly);
   capped(nodes, "projects", CAP.projects, (n) => keepProject(n, null)).shown.forEach((p) => {
-    it.push(<i key={"p" + p.name} className={"rp " + (p.temp ? "k-temp" : "k-perm")} />);
-    treeRoots(p.name).shown.forEach(sess);
+    it.push(<i key={"p" + p.dir} className={"rp " + (p.temp ? "k-temp" : "k-perm")} />);
+    treeRoots(p.dir).shown.forEach(sess);
   });
   return (
     <aside className="sb rnav" aria-label="Projects, words hidden">

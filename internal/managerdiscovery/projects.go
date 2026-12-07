@@ -43,7 +43,10 @@ func (s *Service) ListRecentProjects(ctx context.Context) (*controllerapi.Projec
 	unified := s.unifiedConfig()
 
 	recent, err := listRecentProjects(
-		ctx, s.backend, projectpath.ResolveRoot(unified), projectpath.ResolveTemporaryRoot(unified),
+		ctx, s.backend, projectRoots{
+			projects: projectpath.ResolveRoot(unified), temporary: projectpath.ResolveTemporaryRoot(unified),
+			worktrees: projectpath.ResolveWorktreesRoot(unified),
+		},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list recent projects: %w", err)
