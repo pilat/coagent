@@ -67,6 +67,7 @@ export const S = {
   back: "" as Back,
   filter: null as null | "needs" | "working",
   shut: {} as Record<string, boolean>,
+  statusOpen: lsGet("coagent.status.column") !== "0",
   /** Thread subscriptions, so a hint for the open root reaches it. */
   hint: new Map<string, Set<(type: SessionEventType) => void>>(),
 };
@@ -126,6 +127,12 @@ function lsSet(k: string, v: string) {
   } catch {
     // per-browser convenience only
   }
+}
+
+export function setStatusOpen(open: boolean) {
+  S.statusOpen = open;
+  lsSet("coagent.status.column", open ? "1" : "0");
+  emit();
 }
 
 export function seenOf(key: string): bigint | null {

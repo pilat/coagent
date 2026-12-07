@@ -110,7 +110,8 @@ function draw(m: M, svg: SVGSVGElement, list: Item[], clock: Clock, phone: boole
 
   const T = tlin.getBoundingClientRect();
   m.gx = rows[0].getBoundingClientRect().left - T.left;
-  const H = tlin.scrollHeight;
+  // The old SVG height must not keep the log tall after its text reflows.
+  const H = tlin.offsetHeight;
   svg.style.left = m.gx + "px";
   svg.style.width = gw + "px";
   svg.style.height = H + "px";
@@ -315,7 +316,7 @@ function paint(m: M, svg: SVGSVGElement, wash: HTMLDivElement, plate: HTMLDivEle
     el.classList.toggle("kin", !cs.includes("hot") && cs.includes("kin"));
   });
   svg.querySelectorAll<SVGPathElement>(".idl").forEach((el) => el.classList.toggle("on", on && el.dataset.s === String(h!.x.sessionId)));
-  tl.parentElement?.querySelectorAll<HTMLElement>(".sar [data-sid]").forEach((el) => el.toggleAttribute("data-lit", !!h && el.dataset.sid === String(h.x.sessionId)));
+  tl.closest(".app")?.querySelectorAll<HTMLElement>(".sar [data-sid]").forEach((el) => el.toggleAttribute("data-lit", !!h && el.dataset.sid === String(h.x.sessionId)));
   m.rows.forEach((e) => e.removeAttribute("data-in"));
   tlin.classList.toggle("focus", on);
   wash.classList.remove("on");
@@ -351,13 +352,13 @@ function paint(m: M, svg: SVGSVGElement, wash: HTMLDivElement, plate: HTMLDivEle
   plate.style.top = py + "px";
 }
 
-type Props = { list: Item[]; rootKey: string; phone: boolean; more: boolean; working: boolean };
+type Props = { list: Item[]; rootKey: string; phone: boolean; more: boolean; working: boolean; onReflow: () => void };
 
 /**
  * The spine and every subagent round on it, one SVG over the thread's content box. Layout reruns on a new
  * list, new subagent data or a resize of the content (fold toggles, loaded pages, width); scrolling runs nothing.
  */
-export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working }: Props) {
+export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working, onReflow }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const wash = useRef<HTMLDivElement>(null);
   const plate = useRef<HTMLDivElement>(null);
@@ -370,9 +371,13 @@ export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working
   m.byKey = new Map(rds.map((r) => [r.key, r]));
   const [ver, setVer] = useState(0);
   const run = useRef(() => {});
+  const width = useRef(0);
   run.current = () => {
     if (!svg.current || !wash.current || !plate.current) return;
+    const w = svg.current.parentElement!.parentElement!.clientWidth;
     draw(m, svg.current, list, clock, phone, working);
+    if (width.current && w !== width.current) onReflow();
+    width.current = w;
     if (m.hot && !m.byKey.has(m.hot.key)) m.hot = null;
     paint(m, svg.current, wash.current, plate.current);
   };
@@ -408,7 +413,7 @@ export const Gutter = memo(function Gutter({ list, rootKey, phone, more, working
     paint(m, svg.current, wash.current, plate.current);
   }, [helper, ver]);
   useEffect(() => {
-    const tlw = svg.current?.parentElement?.parentElement?.parentElement;
+    const tlw = svg.current?.closest<HTMLElement>(".app");
     if (!tlw) return;
     const set = (h: Hot, y?: number) => {
       if (m.pin || !svg.current || !wash.current || !plate.current) return;

@@ -102,24 +102,24 @@
 /* ================= status: the session's meters, above the subagent tree ================= */
 :root{--cx-0:light-dark(#E3E8F2,#2A3454);--cx-1:light-dark(#7B89A8,#657498);--cx-2:light-dark(#606E8F,#8392B5);--cx-3:light-dark(#475474,#A4B1CF);--cx-4:light-dark(#2F3A55,#C8D1E5);--cx-5:light-dark(#161E35,#ECF0F9)}
 
-/* the right column: status first, then the subagent rail */
-.rc{flex:none;width:clamp(220px,24%,300px);min-height:0;overflow-y:auto;padding:14px 18px 18px 6px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin}
-.rc .sar{flex:none;width:auto;padding:0;overflow:visible}
+.stt-col{display:flex;flex-direction:column;min-height:0;min-width:0;margin:8px 0 0 8px;border-radius:14px 14px 0 0;overflow:hidden;background:var(--sheet);box-shadow:inset 0 1px 0 var(--edge)}
+.stt-col .stt{flex:0 1 auto;min-height:0;overflow-y:auto;background:none;box-shadow:none;scrollbar-width:thin}
+.stt-col .stt-b{animation:none}
+.stt-col .sar{width:auto;max-height:40%;padding:10px 12px 14px;border-top:1px solid var(--line)}
 .stt{flex:none;border-radius:12px;background:var(--raise);box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--line);font-size:12.5px;line-height:18px;color:var(--ink2)}
 
-/* the head is the closed glance */
-.stt-h{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);align-items:center;gap:8px;width:100%;padding:10px 12px}
+.stt-h{display:flex;position:sticky;top:0;z-index:1;align-items:center;gap:8px;width:100%;padding:10px 12px;background:var(--sheet)}
+.stt-h .stt-t{margin-right:auto}
 .stt-t,.stt-s h3{font:500 11.5px/1 var(--f-text);color:var(--ink3)}
 .stt-h:hover .stt-t{color:var(--ink)}
-.stt-pc,.stt-usd,.stt-bg{font:12px/1 var(--f-mono)}
+.stt-pc,.stt-bg{font:12px/1 var(--f-mono)}
 .stt-pc{font-weight:500;color:var(--ink)}
 .stt-bg{display:inline-flex;align-items:center;gap:5px}
 .stt-bg .lamp,.stt-bgl .lamp{width:7px;height:7px;margin:0 1px}
-.stt-h .car{font-size:10px;color:var(--ink3)}
-.stt-h[aria-expanded="true"] :is(.stt-pc,.stt-usd,.stt-m){display:none}
+.stt-h .car{font-size:18px;color:var(--ink3)}
 
 /* meter: luminance for fullness, rose at the limit, never amber */
-.stt-m{display:block;grid-column:1/-1;height:3px;border-radius:2px;background:var(--cx-0);overflow:hidden}
+.stt-m{display:block;height:3px;border-radius:2px;background:var(--cx-0);overflow:hidden}
 .stt-m i{display:block;width:var(--v,0%);height:100%;border-radius:2px;background:var(--ink3);transition:width .4s ease-out,background-color .2s}
 :is(.stt,.stt-chip)[data-lv="near"] .stt-m i{background:var(--ink)}
 :is(.stt,.stt-chip)[data-lv="full"] .stt-m i{background:var(--c-block)}
@@ -175,10 +175,9 @@
 .stt-bgl .hs-done code{color:var(--ink2)}
 
 /* narrow pane and phone: a chip in the header opens the same panel */
-.stt-chip{display:none;margin-left:auto;align-items:center;gap:8px;height:24px;padding:0 9px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);font:12px/1 var(--f-mono);color:var(--ink2)}
+.stt-chip{display:inline-flex;margin-left:auto;align-items:center;gap:8px;height:24px;padding:0 9px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);font:12px/1 var(--f-mono);color:var(--ink2)}
 .stt-chip:hover{background:var(--hover)}
 .stt-chip .stt-m{width:36px}
-@container (max-width:720px){.rc{display:none}.stt-chip{display:inline-flex}}
 .ph .stt-chip{display:inline-flex;height:32px}
 .stt.pop{position:absolute;right:24px;top:calc(100% - 4px);z-index:30;width:min(340px,calc(100% - 32px));max-height:min(72vh,600px);overflow-y:auto;box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--line),0 14px 40px var(--drop);animation:fadein .12s}
 .sheet .stt{flex:1;min-height:0;overflow-y:auto;background:none;box-shadow:none;font-size:14px;line-height:21px}
@@ -189,15 +188,11 @@
 .d-afterglow :is(.k-you,.k-in).k-cmd .stn{top:36px}
 .k-note .nt-x{white-space:pre-wrap;overflow-wrap:anywhere}
 .k-sig .lnk{white-space:normal;overflow-wrap:anywhere}
-.rc:empty{display:none}
-.stt-h .car{grid-column:5}
 .stt-bar .all{--c:var(--cx-3)}
 .stt-n{margin-top:8px;font-size:11.5px;line-height:16px;color:var(--ink3)}
 .stt-kv dd.path{direction:rtl;text-align:left}
 :is(.stt.pop,.sheet .stt) .stt-in>.stt-s:first-child{border-top:0}
 .stt-chip .stt-bg .lamp{margin:0}
-.stt.pop{display:none}
-@container (max-width:720px){.stt.pop{display:block}}
 
 /* Slash-command suggestions above the composer: neutral highlight, never amber. */
 .sg{position:absolute;left:22px;right:44px;bottom:calc(100% - 4px);z-index:20;max-height:min(360px,52vh);overflow-y:auto;padding:6px;background:var(--raise);border-radius:12px;box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--line),0 12px 40px var(--drop);animation:fadein .12s;scrollbar-width:thin}

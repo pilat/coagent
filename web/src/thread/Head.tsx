@@ -2,7 +2,7 @@ import { useState } from "react";
 import { handleApiError, sessions } from "../lib/client";
 import { S, displayTitle, emit, openHome, openProject, refreshList, toNav, type Root, type RootState } from "../lib/store";
 import { Menu, Pick } from "../ui";
-import { StatusChip, useBranch } from "./Status";
+import { StatusChip, useBranch, type StatusPlace } from "./Status";
 
 export type Ask = "kill" | "coord" | "uncoord" | null;
 
@@ -10,7 +10,7 @@ function modelLabel(r: Root): string {
   return r.model ? r.model + (r.effort ? ", " + r.effort : "") : "default model";
 }
 
-export function Head({ r, st, phone, compact, onAsk }: { r: Root; st: RootState; phone: boolean; compact: boolean; onAsk: (a: Ask) => void }) {
+export function Head({ r, st, phone, place, compact, onAsk }: { r: Root; st: RootState; phone: boolean; place: StatusPlace; compact: boolean; onAsk: (a: Ask) => void }) {
   const [edit, setEdit] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const branch = useBranch(r);
@@ -137,7 +137,7 @@ export function Head({ r, st, phone, compact, onAsk }: { r: Root; st: RootState;
         <i className="lamp" />
         <b className="stw">{st.word}</b>
         {err ? <span className="hd-err">{err}</span> : r.scheduled ? <span className="sen">has a schedule</span> : null}
-        <StatusChip r={r} phone={phone} />
+        {place !== "column" ? <StatusChip key={place} r={r} phone={phone} place={place} /> : null}
       </div>
       <div className="hd-b">
         {st.k === "working" ? (

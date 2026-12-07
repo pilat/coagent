@@ -60,6 +60,7 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 ## Code map
 
+- `src/thread/Status.tsx`: the Status column and the header chip it collapses to; the browser choice uses `coagent.status.column`.
 - `src/lib/token.ts`: token store (localStorage `coagent.token`), adoption of a `#token=` fragment at load, `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
 - `src/lib/store.ts`: tree state, per-root reads, event stream, root state words, hash routing; `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   BudgetState,
   ContextPartKind,
@@ -8,7 +8,7 @@ import {
   type GetSessionStatusResponse,
 } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "../lib/client";
-import { S, emit, tsDate, useSlice, type Root } from "../lib/store";
+import { S, emit, setStatusOpen, tsDate, useSlice, type Root } from "../lib/store";
 
 /* The session Status panel: the root's meters from GetSessionStatus, read while its thread or Home shows it. */
 
@@ -428,52 +428,56 @@ export function useBranch(r: Root): string {
 }
 const empty = (g: Glance) => !g.res && !g.ctx;
 
-/* ---------- the three ways it is shown ---------- */
+export type StatusPlace = "column" | "collapsed" | "chip";
 
-function lsOpen(): boolean {
-  try {
-    return localStorage.getItem("coagent.status.open") === "1";
-  } catch {
-    return false;
-  }
+export function statusPlace(width: number, split: boolean, open: boolean): StatusPlace {
+  // Page padding + navigation + thread: 32 + 280 + 720; with a split: 32 + 320 + 440 + 720.
+  if (width <= (split ? 1512 : 1032)) return "chip";
+  return open ? "column" : "collapsed";
 }
 
-/** The wide pane's tile above the subagent rail; closed by default, its state remembered per browser. */
-export function StatusPanel({ r }: { r: Root }) {
-  const g = useGlance(r);
-  const [open, setOpen] = useState(lsOpen);
-  if (empty(g)) return null;
-  const toggle = () => {
-    setOpen(!open);
-    try {
-      localStorage.setItem("coagent.status.open", open ? "0" : "1");
-    } catch {
-      // per-browser convenience only
-    }
-  };
+function Running({ g }: { g: Glance }) {
   const n = running(g);
+  return n ? (
+    <span className="stt-bg hs-run" title={`${n} background ${n === 1 ? "process" : "processes"} running`}>
+      <i className="lamp" />
+      {n}
+    </span>
+  ) : null;
+}
+
+/** The root's meters and subagent list in their own layout column. */
+export function StatusColumn({ r, children, scrollTop }: { r: Root; children: ReactNode; scrollTop: React.RefObject<number> }) {
+  const g = useGlance(r);
+  const section = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (section.current) section.current.scrollTop = scrollTop.current;
+  }, []);
   return (
-    <section className="stt" data-lv={levelOf(g.ctx)} aria-label="Status">
-      <button className="stt-h" type="button" aria-expanded={open} onClick={toggle}>
-        <span className="stt-t">Status</span>
-        {n ? (
-          <span className="stt-bg hs-run" title={`${n} background ${n === 1 ? "process" : "processes"} running`}>
-            <i className="lamp" />
-            {n}
-          </span>
-        ) : null}
-        {g.ctx ? <b className="stt-pc">{figure(g.ctx)}</b> : null}
-        {g.cost ? <span className="stt-usd">{usd(g.cost)}</span> : null}
-        <i className="car">{open ? "▾" : "▸"}</i>
-        <Meter c={g.ctx} />
-      </button>
-      {open ? <Body g={g} rootId={r.id} /> : null}
-    </section>
+    <div className="stt-col">
+      <section
+        ref={section}
+        className="stt"
+        data-lv={levelOf(g.ctx)}
+        aria-label="Status"
+        onScroll={(e) => {
+          scrollTop.current = e.currentTarget.scrollTop;
+        }}
+      >
+        <button className="stt-h" type="button" aria-expanded title="Collapse" onClick={() => setStatusOpen(false)}>
+          <span className="stt-t">Status</span>
+          <Running g={g} />
+          <i className="car">›</i>
+        </button>
+        <Body g={g} rootId={r.id} />
+      </section>
+      {children}
+    </div>
   );
 }
 
-/** The header chip on a narrow pane or the phone: a popover under the header, or the full-screen sheet. */
-export function StatusChip({ r, phone }: { r: Root; phone: boolean }) {
+/** The header chip: expands a collapsed column; on a narrow window opens a popover, on the phone the full-screen sheet. */
+export function StatusChip({ r, phone, place }: { r: Root; phone: boolean; place: "collapsed" | "chip" }) {
   const g = useGlance(r);
   const [open, setOpen] = useState(false);
   const pop = useRef<HTMLElement>(null);
@@ -492,9 +496,8 @@ export function StatusChip({ r, phone }: { r: Root; phone: boolean }) {
       document.removeEventListener("pointerdown", down);
     };
   }, [open, phone]);
-  if (empty(g)) return null;
+  if (empty(g) && place === "chip") return null;
   const lv = levelOf(g.ctx);
-  const n = running(g);
   return (
     <>
       <button
@@ -504,14 +507,9 @@ export function StatusChip({ r, phone }: { r: Root; phone: boolean }) {
         data-lv={lv}
         aria-expanded={open}
         aria-label="Status"
-        onClick={() => setOpen(!open)}
+        onClick={() => (place === "collapsed" ? setStatusOpen(true) : setOpen(!open))}
       >
-        {n ? (
-          <span className="stt-bg hs-run">
-            <i className="lamp" />
-            {n}
-          </span>
-        ) : null}
+        <Running g={g} />
         <Meter c={g.ctx} />
         {g.ctx ? <b className="stt-pc">{figure(g.ctx)}</b> : null}
         {g.cost ? usd(g.cost) : null}
