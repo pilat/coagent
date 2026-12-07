@@ -72,7 +72,7 @@ func TestBashTool_DirectCatPolicyRunsBeforeProcessAdmission(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, access.Close()) })
 	runner := &bashRunnerStub{}
-	bash := newBashToolWithAccess(root, runner, nil, "project-1", 1, 1, access)
+	bash := newBashToolWithAccess(root, runner, nil, "project-1", 1, 1, access, nil)
 
 	params, _ := json.Marshal(bashParams{Command: "cat a.go"})
 	result, err := bash.Execute(context.Background(), params)
@@ -196,6 +196,7 @@ func newTestBashTool(t *testing.T) (*bashTool, backgroundprocess.Service) {
 		sessionID,
 		sessionID,
 		nil,
+		nil,
 	), service
 }
 
@@ -206,7 +207,7 @@ func newTestBashToolRunner(t *testing.T, workDir string, runner bashsandbox.Runn
 
 	service, sessionID := newTestProcessService(t)
 
-	return newBashToolWithAccess(workDir, runner, service, "project-1", sessionID, sessionID, nil)
+	return newBashToolWithAccess(workDir, runner, service, "project-1", sessionID, sessionID, nil, nil)
 }
 
 func TestBashTool_Execute(t *testing.T) {
@@ -477,7 +478,7 @@ func TestBashTool_DelegatesCommandConstruction(t *testing.T) {
 	service, sessionID := newTestProcessService(t)
 	runner := &bashRunnerStub{}
 	workDir := t.TempDir()
-	bash := newBashToolWithAccess(workDir, runner, service, "project-1", sessionID, sessionID, nil)
+	bash := newBashToolWithAccess(workDir, runner, service, "project-1", sessionID, sessionID, nil, nil)
 
 	params, err := json.Marshal(bashParams{Command: "printf delegated"})
 	require.NoError(t, err)
@@ -498,6 +499,7 @@ func TestBashTool_CommandConstructionError(t *testing.T) {
 		"project-1",
 		sessionID,
 		sessionID,
+		nil,
 		nil,
 	)
 

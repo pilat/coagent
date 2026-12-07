@@ -611,6 +611,13 @@ _Avoid_: one-shot wait (ambiguous), any one-shot is sleep.
 A `sleep` of at most `tool.InTurnWaitLimit` (10 s). It waits on a timer inside its own call and returns `Sleep completed (<duration>).` in the same turn: no schedule row, no suspension, never a **pending sleep**. Input that arrives meanwhile waits for the next step boundary. By name it is still a **pending external call** while it runs, so a restart in that window settles it through the boot orphan sweep, not as an **interrupted in-loop call**. The same limit is how long a foreground Bash command runs before it moves to the background. See [ADR-0102](adr/0102-a-sleep-within-the-in-turn-limit-waits-inside-the-turn.md).
 _Avoid_: inline sleep, foreground sleep.
 
+**wait guard**:
+The `internal/schedule` rule that refuses every `sleep` and a foreground Bash
+command whose leading `sleep` is longer than the in-turn limit while a subagent
+or an advertised process of this session still owes a completion; a Bash call whose
+own deadline ends below the limit still runs. A stopped subagent owes none.
+_Avoid_: sleep guard, poll detector.
+
 **schedule occurrence**:
 One due one-shot or sleep, or one cron minute. An applied occurrence's producer
 acknowledgement commits with its session input: the row is deleted or its last-fired time

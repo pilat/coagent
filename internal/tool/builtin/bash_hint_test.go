@@ -64,6 +64,7 @@ func TestBashTool_SandboxHint(t *testing.T) {
 			sessionID,
 			sessionID,
 			nil,
+			nil,
 		)
 
 		params, err := json.Marshal(bashParams{Command: "echo 'touch: /denied/x: Read-only file system' >&2; exit 1"})
@@ -87,6 +88,7 @@ func TestBashTool_SandboxHint(t *testing.T) {
 			sessionID,
 			sessionID,
 			nil,
+			nil,
 		)
 
 		params, err := json.Marshal(bashParams{Command: "echo 'Read-only file system'"})
@@ -100,7 +102,7 @@ func TestBashTool_SandboxHint(t *testing.T) {
 
 	t.Run("no hint when unconfined", func(t *testing.T) {
 		service, sessionID := newTestProcessService(t)
-		tool := newBashToolWithAccess(tmpDir, &bashRunnerStub{}, service, "project-1", sessionID, sessionID, nil)
+		tool := newBashToolWithAccess(tmpDir, &bashRunnerStub{}, service, "project-1", sessionID, sessionID, nil, nil)
 
 		params, err := json.Marshal(bashParams{Command: "echo 'Read-only file system' >&2; exit 1"})
 		require.NoError(t, err)

@@ -126,12 +126,13 @@ func (s *Store) ListLiveProcesses(ctx context.Context, sessionID int64) ([]LiveP
 	return live, nil
 }
 
-// HasPendingBackgroundWait preserves timer admission across all undelivered child links.
+// HasPendingBackgroundWait reports whether a child link or an advertised process still owes this session a completion.
 func (s *Store) HasPendingBackgroundWait(ctx context.Context, sessionID int64) (bool, error) {
 	var pending bool
 
 	err := s.db.QueryRowContext(ctx, `SELECT
-		EXISTS(SELECT 1 FROM subagent_links WHERE parent_id = ? AND delivered_at IS NULL)
+		EXISTS(SELECT 1 FROM subagent_links WHERE parent_id = ? AND delivered_at IS NULL
+			AND state IN ('spawned', 'running', 'completed', 'error'))
 		OR EXISTS(SELECT 1 FROM background_processes
 			WHERE session_id = ? AND state = 'running' AND advertised_at IS NOT NULL)`,
 		sessionID, sessionID).Scan(&pending)
