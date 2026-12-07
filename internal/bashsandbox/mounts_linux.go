@@ -340,10 +340,8 @@ func kernelOwned(path string) bool {
 	return false
 }
 
-// pinMountPlan opens every bind source before launching Bubblewrap. The
-// descriptors are inherited by the launcher, so a rename after validation
-// cannot redirect a bind to another object. An empty-file mask shares one
-// /dev/null descriptor. Optional ops are dropped on EACCES or ENOENT.
+// pinMountPlan opens every bind source before launch so a later rename cannot redirect a bind, dropping optional
+// ops on EACCES or ENOENT. Bubblewrap closes a data descriptor once copied, so each empty-file mask gets its own.
 func pinMountPlan(plan mountPlan) (mountPlan, []*os.File, error) {
 	const firstFD = 3
 
@@ -358,8 +356,6 @@ func pinMountPlan(plan mountPlan) (mountPlan, []*os.File, error) {
 		return mountPlan{}, nil, err
 	}
 
-	emptyFD := -1
-
 	for _, op := range plan.ops {
 		switch op.kind {
 		case opTmpfs, opProc, opDev:
@@ -367,17 +363,13 @@ func pinMountPlan(plan mountPlan) (mountPlan, []*os.File, error) {
 
 			continue
 		case opEmptyFile:
-			if emptyFD < 0 {
-				file, err := os.Open(os.DevNull)
-				if err != nil {
-					return fail(fmt.Errorf("open %s for mask: %w", os.DevNull, err))
-				}
-
-				emptyFD = firstFD + len(files)
-				files = append(files, file)
+			file, err := os.Open(os.DevNull)
+			if err != nil {
+				return fail(fmt.Errorf("open %s for mask: %w", os.DevNull, err))
 			}
 
-			op.fd = emptyFD
+			op.fd = firstFD + len(files)
+			files = append(files, file)
 			pinned.ops = append(pinned.ops, op)
 
 			continue

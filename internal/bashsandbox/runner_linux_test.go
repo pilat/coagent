@@ -641,6 +641,26 @@ func TestPinMountPlanHoldsOriginalObjectAcrossReplacement(t *testing.T) {
 	assert.True(t, info.IsDir(), "the inherited descriptor still names the original directory")
 }
 
+// Bubblewrap closes a data descriptor after copying it, so two masks cannot share one.
+func TestPinMountPlanGivesEveryEmptyFileMaskItsOwnDescriptor(t *testing.T) {
+	plan := mountPlan{ops: []mountOp{
+		{kind: opEmptyFile, target: "/run/docker.sock"},
+		{kind: opEmptyFile, target: "/home/u/.netrc"},
+		{kind: opEmptyFile, target: "/home/u/.npmrc"},
+	}}
+
+	pinned, files, err := pinMountPlan(plan)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		for _, file := range files {
+			_ = file.Close()
+		}
+	})
+
+	require.Len(t, files, 3)
+	assert.Equal(t, []int{3, 4, 5}, []int{pinned.ops[0].fd, pinned.ops[1].fd, pinned.ops[2].fd})
+}
+
 func TestPinMountPlanSkipsUnreachableHostMount(t *testing.T) {
 	source := unreachableMountSource(t)
 	first, second := t.TempDir(), t.TempDir()

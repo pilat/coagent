@@ -190,6 +190,31 @@ func TestSandboxDenyRuleMasksAPathInsideAWritableGrant(t *testing.T) {
 	assert.Equal(t, "PRIVATE-KEY-MATERIAL", string(content))
 }
 
+// Bubblewrap closes each data descriptor after copying it, so every file mask needs its own.
+func TestSandboxMasksSeveralFilesInOneLaunch(t *testing.T) {
+	home := testSandboxHome(t)
+	project := testDir(t, filepath.Join(home, "project"))
+	secrets := make([]string, 0, 3)
+
+	for _, name := range []string{".netrc", ".git-credentials", ".npmrc"} {
+		path := filepath.Join(home, name)
+		require.NoError(t, os.WriteFile(path, []byte("secret"+name), 0o600))
+		secrets = append(secrets, path)
+	}
+
+	policy := compileFixturePolicy(t, project, func(req *sandboxpolicy.Request) {
+		for _, path := range secrets {
+			req.GlobalRules = append(req.GlobalRules, sandboxpolicy.Rule{Deny: path})
+		}
+	})
+	runner := testRunnerFromPolicy(t, policy, project, "file-masks")
+
+	output, err := runSandboxCommand(t, runner,
+		"cat "+shellQuote(secrets[0])+" "+shellQuote(secrets[1])+" "+shellQuote(secrets[2]), project)
+	require.NoError(t, err, output)
+	assert.Empty(t, output, "every masked file reads as empty")
+}
+
 func TestSandboxCommandsDoNotInheritMountSourceDescriptors(t *testing.T) {
 	home := testSandboxHome(t)
 	project := testDir(t, filepath.Join(home, "project"))

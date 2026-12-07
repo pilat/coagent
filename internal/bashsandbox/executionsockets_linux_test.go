@@ -123,15 +123,21 @@ func runHostSocketChild(t *testing.T) {
 	}
 
 	projectSocket := listenUnix(t, filepath.Join(project, "dev.sock"))
+	netrc := filepath.Join(project, "netrc")
+	require.NoError(t, os.WriteFile(netrc, []byte("secret"), 0o600))
 
-	runner := testRunnerFromPolicy(t, compileFixturePolicy(t, project, nil), project, "host-sockets")
+	// Docker's socket and this file are each masked with an empty file in the same launch.
+	policy := compileFixturePolicy(t, project, func(req *sandboxpolicy.Request) {
+		req.ProjectRules = []sandboxpolicy.Rule{{Deny: netrc}}
+	})
+	runner := testRunnerFromPolicy(t, policy, project, "host-sockets")
 	for _, socket := range hidden {
 		dialFromSandbox(t, runner, project, socket, false)
 	}
 
 	dialFromSandbox(t, runner, project, projectSocket, true)
 
-	output, err := runSandboxCommand(t, runner, "touch written && printf ready", project)
+	output, err := runSandboxCommand(t, runner, "cat netrc && touch written && printf ready", project)
 	require.NoError(t, err, output)
 	assert.Equal(t, "ready", output)
 
