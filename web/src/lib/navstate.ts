@@ -111,8 +111,8 @@ export function recentRoots(n: number): Root[] {
 
 /* ---------- caps: a list shows its first rows, a "Show N more" row, and every lit row past the cap ---------- */
 
-export const CAP = { roots: 5, projects: 12, temp: 5, coords: 6, view: 30 };
-export const STEP = { roots: 10, projects: 12, temp: 10, coords: 10, view: 30 };
+export const CAP = { roots: 5, coords: 6, view: 30 };
+export const STEP = { roots: 10, coords: 10, view: 30 };
 
 export function capped<T>(xs: T[], key: string, base: number, keep: (x: T) => boolean): { shown: T[]; rest: number } {
   const n = N.more[key] ?? base;

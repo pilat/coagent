@@ -9,9 +9,12 @@
 .nv-err{font-size:12.5px;line-height:18px;color:var(--t-block);padding:4px 9px 0 9px}
 .sec h3 em{white-space:nowrap}
 
-/* Temporary stays pinned under the scrolling list so its placeholder is always in view. */
-.sb-temp{flex:none;max-height:34%;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;border-top:1px solid var(--line)}
+.pn .cnt{flex:none;font:500 12px/1 var(--f-mono);color:var(--ink3)}
+
+/* Temporary stays pinned under the scrolling list; its foot sticks, so the placeholder and its error are always in view. */
+.sb-temp{flex:none;max-height:34%;overflow-y:auto;overflow-x:hidden;scroll-padding-bottom:44px;scrollbar-width:thin;border-top:1px solid var(--line)}
 .sb-temp .sec h3{padding-top:12px}
+.sb-temp .tfoot{position:sticky;bottom:0;background:var(--side)}
 
 /* ================= session list: hue is state only; idle cools in luminance ================= */
 :root{--t-quiet:light-dark(#586380,#7C89A6)}

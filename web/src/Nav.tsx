@@ -85,11 +85,11 @@ function ProjectGroup({ p, phone }: { p: PNode; phone: boolean }) {
   const match = (r: Root) => !f || (f === "needs" ? needs(r) : stateOf(r).k === "working");
   const vis = all.filter(match);
   if (f && !vis.length) return null;
-  // The phone tree keeps only what is lit; the rest is one tap away in the project.
   const open = f ? true : phone ? false : !S.shut[p.dir];
   const cap = open && !f ? treeRoots(p.dir) : null;
-  const shown = !open ? vis.filter(lit) : cap ? cap.shown : vis;
-  const folded = open || phone ? 0 : vis.length - shown.length;
+  // The phone tree keeps only what is lit; the rest is one tap away in the project.
+  const shown = cap ? cap.shown : open ? vis : phone ? vis.filter(lit) : [];
+  const count = open || phone ? 0 : vis.length;
   return (
     <div className={"pg " + (p.temp ? "k-temp" : "k-perm")}>
       <div className={`prow${S.view === "project" && S.proj === p.dir ? " on" : ""}`}>
@@ -108,6 +108,11 @@ function ProjectGroup({ p, phone }: { p: PNode; phone: boolean }) {
         )}
         <button className="pn" title={p.dir} onClick={() => goProject(p.dir)}>
           <span className="nm">{p.label}</span>
+          {count ? (
+            <i className="cnt" title={`${count} session${count === 1 ? "" : "s"}`}>
+              {count}
+            </i>
+          ) : null}
           <Agg rs={all} />
         </button>
         {phone || p.temp ? null : (
@@ -119,26 +124,9 @@ function ProjectGroup({ p, phone }: { p: PNode; phone: boolean }) {
       {shown.map((r) => (
         <SRow key={r.key} r={r} />
       ))}
-      {folded ? (
-        <button
-          className="more-l"
-          onClick={() => {
-            S.shut[p.dir] = false;
-            emit();
-          }}
-        >
-          +{folded} more
-        </button>
-      ) : null}
       {cap ? <MoreRow rest={cap.rest} k={"p:" + p.dir} base={CAP.roots} step={STEP.roots} what="sessions" /> : null}
     </div>
   );
-}
-
-/** A project past the cap stays listed while it is open, or has a lit session (or one matching the filter). */
-function keepProject(p: PNode, f: typeof S.filter): boolean {
-  if (S.proj === p.dir) return true;
-  return orderedRoots(p.dir).some((r) => (f === "working" ? stateOf(r).k === "working" : f === "needs" ? needs(r) : lit(r)));
 }
 
 const SEARCH_ICON = (
@@ -171,10 +159,8 @@ export function Nav({ phone }: { phone: boolean }) {
   );
   const every = projectNodes();
   const nodes = every.filter((n) => !n.coordOnly);
-  const pc = capped(nodes.filter((n) => !n.temp), "projects", CAP.projects, (n) => keepProject(n, f));
-  const tc = capped(nodes.filter((n) => n.temp), "temp", CAP.temp, (n) => keepProject(n, f));
-  const perm = pc.shown;
-  const temp = tc.shown;
+  const perm = nodes.filter((n) => !n.temp);
+  const temp = nodes.filter((n) => n.temp);
   const temps = new Set(every.filter((n) => n.temp).map((n) => n.dir));
   const group = (p: PNode) => <ProjectGroup key={p.dir} p={p} phone={phone} />;
   const home = !phone && S.view === "home" && !N.start;
@@ -240,7 +226,6 @@ export function Nav({ phone }: { phone: boolean }) {
                 <span>Projects</span>
               </h3>
               {perm.map(group)}
-              <MoreRow rest={pc.rest} k="projects" base={CAP.projects} step={STEP.projects} what="projects" />
               {perm.length === 0 ? <p className="none">No projects yet.</p> : null}
             </section>
           ) : null}
@@ -252,12 +237,13 @@ export function Nav({ phone }: { phone: boolean }) {
             <span>Temporary</span>
           </h3>
           {temp.map(group)}
-          <MoreRow rest={tc.rest} k="temp" base={CAP.temp} step={STEP.temp} what="temporary projects" />
-          <button className="srow nrow ntmp" disabled={!!N.busy} onClick={() => void newTemporaryChat()}>
-            <i className="lamp" />
-            <span className="nm">{N.busy === "temp" ? "Creating…" : "New temporary chat"}</span>
-          </button>
-          {N.err ? <p className="nv-err">{N.err}</p> : null}
+          <div className="tfoot">
+            <button className="srow nrow ntmp" disabled={!!N.busy} onClick={() => void newTemporaryChat()}>
+              <i className="lamp" />
+              <span className="nm">{N.busy === "temp" ? "Creating…" : "New temporary chat"}</span>
+            </button>
+            {N.err ? <p className="nv-err">{N.err}</p> : null}
+          </div>
         </section>
       </div>
       <div className="sb-foot">
@@ -289,7 +275,7 @@ export function RailNav({ onOpen }: { onOpen: () => void }) {
   }
   it.push(<b key="zp" className="rz" />);
   const nodes = projectNodes().filter((n) => !n.coordOnly);
-  capped(nodes, "projects", CAP.projects, (n) => keepProject(n, null)).shown.forEach((p) => {
+  nodes.forEach((p) => {
     it.push(<i key={"p" + p.dir} className={"rp " + (p.temp ? "k-temp" : "k-perm")} />);
     treeRoots(p.dir).shown.forEach(sess);
   });
