@@ -2,11 +2,11 @@
 
 A sandbox-enabled session runs one compiled policy: an ordered list of
 allow/deny rules. Evaluation walks the list and the **last matching rule
-decides**. Coagent ships no rules of its own about the operator's machine — no
+decides**. Coagent ships no rules of its own about the operator's credentials — no
 built-in credential list, no built-in writable directories, no per-tool
 profiles. Every operator rule names a path on the operator's machine, which is
-knowledge coagent does not have. The one rule coagent adds masks its own
-credential directory.
+knowledge coagent does not have. The rules coagent adds mask its own credential
+directory and the standard locations of the host's execution sockets.
 
 ## The model
 
@@ -15,13 +15,14 @@ invisible rules at the head of two sections:
 
 ```
 1  allow  /                  ro     implicit default — heads the GLOBAL section
-2  <the operator's global rules>     written under it
-3  allow  <project root>      rw     implicit default — heads the PROJECT section
-4  allow  <work directory>    rw     implicit default, only when it differs from the project root
-5  allow  <worktree .git>     rw     implicit default, only for a worktree coagent created with /gwt
-6  <that project's rules>            written under them
-7  allow  <project process-output dir> ro   mandatory last entry of the PROJECT section
-8  deny   ~/.coagent/web/               mandatory mask of coagent's web token, after everything
+2  deny   <execution sockets>        implicit default, repeated after any broader allow
+3  <the operator's global rules>     written under them
+4  allow  <project root>      rw     implicit default — heads the PROJECT section
+5  allow  <work directory>    rw     implicit default, only when it differs from the project root
+6  allow  <worktree .git>     rw     implicit default, only for a worktree coagent created with /gwt
+7  <that project's rules>            written under them
+8  allow  <project process-output dir> ro   mandatory last entry of the PROJECT section
+9  deny   ~/.coagent/web/               mandatory mask of coagent's web token, after everything
 ```
 
 The whole host is readable by default and not writable. The session's project
@@ -55,6 +56,51 @@ Coagent creates the directory before any process starts, and the empty mount
 over it also hides a token written later. The browser keeps its own copy of the
 token in its profile, outside this mask: on the daemon's host, deny the browser
 profile directory yourself or open the web client from another device.
+
+## Execution sockets
+
+A read-only mount does not stop a process from connecting to a Unix socket, and
+some services run any command for whoever connects with your uid or group:
+`systemd-run --user` through the session bus, a container or VM engine, a
+terminal multiplexer, a display server that accepts keystrokes. So the global
+section opens with denies of their standard locations:
+
+```
+/run/user                  every user's runtime directory: systemd --user, the session bus,
+                           rootless Podman and Docker, Wayland, audio, the gpg and ssh agents
+/var/run/docker.sock       Docker
+/run/podman                rootful Podman
+/run/libvirt               libvirt
+/var/lib/lxd               LXD
+/var/snap/lxd/common/lxd   LXD from the snap
+/var/lib/incus             Incus
+/run/screen, /run/screens, ~/.screen   GNU screen, by distribution and version
+/tmp/.X11-unix             X11
+/tmp/tmux-<uid>            tmux; coagent creates it, as tmux would, so a later server is covered
+```
+
+A location that does not exist masks nothing and is checked again at every
+launch, so starting Docker later is covered for new commands, not for a process
+that was already running, such as an MCP server. Docker's socket is masked by
+its own path: when dockerd recreates it, running processes see the new one.
+
+These are defaults, not mandatory masks: a rule naming a masked path or a path
+beneath it reopens exactly that. A broader rule does not — `allow: /` or a
+writable `/tmp` leaves every mask in place, and covers a reopening rule written
+above it again, so put reopening rules after broad ones. The environment is not
+touched: `SSH_AUTH_SOCK` or `DBUS_SESSION_BUS_ADDRESS` still name their sockets,
+and a hidden one fails to connect.
+
+The list covers standard locations, not every service. A socket under your home
+directory (an IDE daemon, Docker Desktop), a custom `TMUX_TMPDIR` or a
+`DOCKER_HOST` path is yours to deny. Sockets with random names in `/tmp` — the
+default `ssh-agent` directory `/tmp/ssh-*`, Java's `/tmp/.java_pid<pid>` attach
+sockets — cannot be named in a rule; give the agent a fixed path with
+`ssh-agent -a`, or deny `/tmp`. Abstract-namespace sockets are not files at
+all: they belong to the network namespace sessions share, so an X server that
+listens on `@/tmp/.X11-unix/X0` stays reachable. Start it with `-nolisten local`,
+or do not run one on the daemon's host. The system D-Bus stays reachable because
+polkit already refuses to start units for the installed service.
 
 ## Grammar
 
@@ -110,6 +156,13 @@ material ever enters it. What ssh still needs from `~/.ssh` is host
 verification and host aliases, neither of which is a credential — hence the
 `known_hosts` and `config` carve-outs above.
 
+An agent in the runtime directory (gpg-agent's `S.gpg-agent.ssh`, a desktop
+keyring, systemd's `ssh-agent.socket`) is behind the execution-socket mask, so
+`git push` over SSH and SSH-signed commits stop working until you allow the
+agent's socket by its exact path, as in the starting block below. That rule lets
+a session sign as you wherever the key is accepted, an sshd on the same host
+included.
+
 A read-only mount does not prevent connecting to a Unix socket. Filesystem
 permissions on the socket still apply, and access to it grants use of the
 service behind it. If an earlier deny hides its directory, allow the socket's
@@ -128,6 +181,8 @@ here.
   session reads every file the daemon's user can read — including the
   operator's keys and coagent's own secrets file. Writes are confined to the
   project.
+- It hides the standard execution sockets, not every socket: abstract-namespace
+  sockets and sockets in other places stay reachable unless you deny them.
 - There is **no network boundary**. The LAN, host services and the public
   internet are all reachable. The built-in web fetch and REST search tools
   refuse link-local and cloud-metadata addresses at dial time, but that is a
@@ -151,6 +206,7 @@ sandbox:
     - deny: ~/.ssh                    # no private key readable under any filename
     - allow: ~/.ssh/known_hosts       # host verification, not a credential
     - allow: ~/.ssh/config            # host aliases, not a credential
+    - allow: /run/user/1000/gnupg/S.gpg-agent.ssh  # your SSH agent's socket, for git push and signing
     - deny: ~/.gnupg                  # signing/decryption keys
     - deny: ~/.aws                    # cloud credentials
     - deny: ~/.kube                   # cluster credentials

@@ -410,6 +410,36 @@ func TestBuildMountPlanInstallsAFreshProcAndDevLast(t *testing.T) {
 	}
 }
 
+// A writable grant re-imports the host mounts beneath it; the repeated mask must land after them.
+func TestBuildMountPlanRepeatedMaskCoversHostMountsAWritableAncestorReimports(t *testing.T) {
+	mask := sandboxpolicy.Entry{
+		Path: "/r/user", Action: sandboxpolicy.ActionDeny, Kind: sandboxpolicy.KindDir, Present: true, Optional: true,
+	}
+	absent := sandboxpolicy.Entry{Path: "/r/absent", Action: sandboxpolicy.ActionDeny, Optional: true}
+	grant := sandboxpolicy.Entry{
+		Path: "/r", Action: sandboxpolicy.ActionAllow, Mode: sandboxpolicy.ModeReadWrite,
+		Kind: sandboxpolicy.KindDir, Present: true,
+	}
+
+	plan, err := buildMountPlan(
+		[]sandboxpolicy.Entry{rootEntry(), mask, absent, grant, mask, absent},
+		[]string{"/", "/r", "/r/user", "/r/user/1000"},
+	)
+	require.NoError(t, err)
+
+	rw := opIndex(plan, opBindRW, "/r")
+	require.NotEqual(t, -1, rw)
+	assert.Equal(t, []mountOp{
+		{kind: opBindRW, source: "/r", target: "/r"},
+		{kind: opBindRO, source: "/r/user", target: "/r/user"},
+		{kind: opBindRO, source: "/r/user/1000", target: "/r/user/1000"},
+		{kind: opTmpfs, target: "/r/user"},
+		{kind: opProc, target: "/proc"},
+		{kind: opDev, target: devPath},
+		{kind: opTmpfs, target: "/dev/shm"},
+	}, plan.ops[rw:], "the repeated mask lands after the re-imported mounts; an absent one mounts nothing")
+}
+
 func TestBuildMountPlanRebindsHostMountsStrictlyInsideAWritableGrant(t *testing.T) {
 	entries := []sandboxpolicy.Entry{
 		rootEntry(),

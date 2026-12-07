@@ -326,7 +326,9 @@ func TestCompile_AssemblesEntriesInTheDocumentedOrder(t *testing.T) {
 
 	paths := make([]string, 0, len(policy.Entries))
 	for _, entry := range policy.Entries {
-		paths = append(paths, entry.Path)
+		if !entry.Optional {
+			paths = append(paths, entry.Path)
+		}
 	}
 
 	assert.Equal(t, []string{
@@ -494,7 +496,7 @@ func TestCompileCanonicalizesRuleAliases(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, policy.AllowsRead(secret))
 	assert.False(t, policy.AllowsRead("relative"))
-	assert.Equal(t, secret, policy.Entries[1].Path)
+	assert.Equal(t, secret, policy.Entries[1+len(executionSocketPaths())].Path)
 }
 
 func TestCompileIgnoresSupersededAbsentDeny(t *testing.T) {

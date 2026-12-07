@@ -29,6 +29,16 @@ func TestSandboxSocketClient(t *testing.T) {
 	}
 	//nolint:gosec // The parent test supplies a local Unix socket fixture.
 	conn, err := net.DialTimeout("unix", path, time.Second)
+	if os.Getenv("COAGENT_TEST_SOCKET_HIDDEN") == "1" {
+		if err == nil {
+			_ = conn.Close()
+		}
+
+		require.Error(t, err, "the sandbox reached %s", path)
+
+		return
+	}
+
 	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 }
@@ -82,15 +92,7 @@ func TestSandboxSocketCarveOut(t *testing.T) {
 			access, err := safefile.New(policy, project)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, access.Close()) })
-			// Coverage teardown needs temporary storage inside the writable project.
-			cmd, err := runner.Command(t.Context(), procexec.Request{
-				Path: os.Args[0], Args: []string{"-test.run=^TestSandboxSocketClient$"}, WorkDir: project,
-				Env: []string{"COAGENT_TEST_SOCKET=" + socket, "TMPDIR=" + project},
-			})
-			require.NoError(t, err)
-			defer procexec.CloseExtraFiles(cmd)
-			output, err := cmd.CombinedOutput()
-			require.NoError(t, err, string(output))
+			dialFromSandbox(t, runner, project, socket, true)
 		})
 	}
 }
