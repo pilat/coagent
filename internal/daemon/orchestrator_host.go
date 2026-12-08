@@ -94,11 +94,12 @@ func (h orchestratorHost) SendToSession(
 		return 0, false, err
 	}
 
-	return h.send(ctx, delegate{root: caller}, targetID, message, "")
+	return h.send(ctx, delegate{root: caller}, targetID, message, "", nil)
 }
 
 func (h orchestratorHost) send(
 	ctx context.Context, from delegate, targetID int64, message, key string,
+	filePaths []string,
 ) (int64, bool, error) {
 	target, err := h.sendTarget(ctx, targetID)
 	if err != nil {
@@ -126,20 +127,27 @@ func (h orchestratorHost) send(
 		return 0, false, err
 	}
 
+	files, note, err := inputFiles(filePaths, "program")
+	if err != nil {
+		return 0, false, err
+	}
+
+	input := sessionstore.Input{
+		SessionID: target.ID, Source: sessionstore.InputSourceAgent, Content: message, Attributes: attrs,
+		DeliveryKey: key, Files: files, FileNote: note,
+	}
+
 	var unread bool
 
 	err = h.s.store.WithTx(ctx, func(tx *sql.Tx) error {
-		queued, err := sessionstore.EnqueueTx(ctx, tx, sessionstore.Input{
-			SessionID: target.ID, Source: sessionstore.InputSourceAgent, Content: message, Attributes: attrs,
-			DeliveryKey: key,
-		})
+		queued, err := sessionstore.EnqueueTx(ctx, tx, input)
 		if err != nil {
 			return fmt.Errorf("enqueue sent message: %w", err)
 		}
 
 		if from.root == nil {
 			if queued.Input != nil && controllerapi.SpawnedByApp(target.Attributes) == from.app {
-				return sessionstore.NameUntitledRootTx(ctx, tx, target.ID, message)
+				return sessionstore.NameUntitledRootTx(ctx, tx, target.ID, input.TitleSource())
 			}
 
 			return nil

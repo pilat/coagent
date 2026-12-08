@@ -84,7 +84,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/install` — Linux systemd service installation and lifecycle integration. Refuses non-Linux hosts before target resolution.
 - `internal/llm` — provider protocol drivers, client creation, retries and cost handling.
 - `internal/llm/llmtest` — test-support oracle for provider transcript validity; imported only by tests, never by a binary.
-- `internal/llmwire` — provider-neutral message, response and tool wire vocabulary.
+- `internal/llmwire` — provider-neutral message, response and tool wire vocabulary, canonical image sniffing and byte limit.
 - `internal/loader` — project context, skills, MCP-skill activation, subagent definitions and marketplace loading.
 - `internal/localapi` — authenticated session, output, chat and discovery services on the API socket and in process, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
 - `internal/logger` — structured logging and registered-secret redaction.
@@ -120,6 +120,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/sessionprompt` — system and transcript prompt rendering, timestamps, skill parsing and todo normalization.
 - `internal/sessionbus` — in-process session-event subscriptions and non-blocking fan-out.
 - `internal/sessionevent` — session-to-controller notification vocabulary.
+- `internal/sessionfile` — storage of daemon-owned input files, regular-file inspection and model-facing notes; depends only on coagenthome, humanize and llmwire.
 - `internal/sessionstore` — project registry, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor, orchestrator read positions and the session-file-read ledger for write-guard checks.
 - `internal/sessionstore/sessionstoretest` — test fixture for a bare root row; imported only by tests, never by a binary.
 - `internal/shellenv` — captured per-worktree shell environment for child processes.
@@ -877,7 +878,7 @@ broader rule that buries it incidentally is refused as a configuration error
 
 The project section ends with mandatory read-only access to its daemon-owned
 process-output directory, after the project's configured rules. Stack construction materializes
-that directory before mounting it, so later process output and MCP attachments
+that directory before mounting it, so later process output, uploaded input files and MCP attachments
 from roots and subagents remain readable. Verified MCP-skill files live there too;
 sessions can read and execute them but cannot write them. The exception opens no
 other coagent state or project output; the daemon remains the writer. Shell
@@ -1062,7 +1063,10 @@ copy on disk, readable from a sandbox on the same host unless the operator denie
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
 a root by its project's work directory or an attested coagent worktree's listed `repo_root`; an out-of-project-scope root reads as missing.
 An app cannot mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
-app cannot send to a root whose newest replacement has orchestrator mode on. Wake hints remain unfiltered root ids.
+app cannot send or upload to a root whose newest replacement has orchestrator mode on. Wake hints remain unfiltered root ids.
+An operator may name any regular file in `SendInput.file_paths`; an app may name only clean paths beneath
+its root project's input-files directory. Outside paths are refused before the daemon looks at them;
+links out of the directory, missing files and non-regular files are refused in the same words.
 The app controller explicitly implements its capabilities without embedding an operator controller, so a new
 interface method needs an explicit authority decision. Keys are per root and author. `GetTurnOutcome` reads durable
 obligations, runner state and the existing admission queue. Every admission wait is not over. For an errored root,
@@ -1184,6 +1188,12 @@ orchestration direction is recorded in
 The subagent package owns the durable parent-child link ledger. The daemon must
 keep transient maps reconstructible and defer to stores for durable ordering/CAS
 decisions.
+
+`sessionfile` keeps uploaded input files beneath the project's process directory and writes their model-facing note.
+The daemon resolves and checks named files for every client, then passes typed text, file metadata and the note
+through the existing inbox enqueue. Session-store composes text followed by the note and preserves typed text and
+files as attributes for client reads. Image advice uses llmwire's shared limit and sniffing
+([ADR-0125](docs/adr/0125-input-files.md)).
 
 The session package owns model-tool iteration, context projection and loop
 detection. `sessionbuild` assembles the client, loader, builtin/MCP stack and
@@ -1482,6 +1492,7 @@ uses the selected root's ordinary activation grant.
 
 Roots carry a one-line session title in their attributes. An inserted non-command user input or sent message
 from its creating app names an untitled root atomically with its inbox row when the text yields a title;
+an input consisting only of files uses the first file's name instead.
 `/title` renames the focused root, and `/clear` starts untitled. Titles do not
 change activity order. Session summaries, entry headers and delivered rows share
 the display name `<project> · <title>`, or `<project>` when untitled.
@@ -1530,6 +1541,10 @@ that event before delivery starts and resubscribes when a stream ends.
 the bound controller with a per-author idempotency key, resolving a replaced
 root to its successor. Accepted sends outlive client disconnects and deadlines,
 ending only with completion or server shutdown; in-process sends end with the daemon.
+`SendInput.file_paths` names input files; the daemon places their note after the sender's text.
+`UploadFile` keeps bytes and returns a path, with the same authority as a send. Its unary HTTP request
+shares the 8 MiB bound; the managers' in-process transport has no such bound. Telegram downloads into memory
+and uses these same calls. `ListInputs` returns typed text and files separately, with legacy notes left in text.
 `TailOutput` reads the output log above the client's id in pages and continues
 through `/clear` replacements, sending a replaced root's rows only up to its
 successor's first row. It ends after a killed root's closing row and wakes on

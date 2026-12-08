@@ -31,7 +31,8 @@ type appBackendCall struct {
 
 type appTestBackend struct {
 	Backend
-	calls []appBackendCall
+	calls         []appBackendCall
+	notifications []controllerapi.SessionNotification
 }
 
 type appFixture struct {
@@ -47,7 +48,13 @@ func (b *appTestBackend) SpawnForApp(_ context.Context, app, dir, worktree, mode
 	return 77, nil
 }
 
-func (b *appTestBackend) SendForApp(_ context.Context, app string, id int64, text, key string) (int64, error) {
+func (b *appTestBackend) SendForApp(
+	_ context.Context,
+	app string,
+	id int64,
+	text, key string,
+	_ []string,
+) (int64, error) {
 	b.calls = append(b.calls, appBackendCall{verb: "send", app: app, id: id, text: text, key: key})
 	return id + 1, nil
 }
@@ -67,7 +74,12 @@ func (b *appTestBackend) TurnOver(_ context.Context, id int64) (int64, bool, err
 	return id + 1, true, nil
 }
 
-func (b *appTestBackend) SendToSessionResolved(_ context.Context, id int64, text, key string) (int64, error) {
+func (b *appTestBackend) SendToSessionResolved(
+	_ context.Context,
+	id int64,
+	text, key string,
+	_ []string,
+) (int64, error) {
 	b.calls = append(b.calls, appBackendCall{verb: "human", id: id, text: text, key: key})
 	return id + 1, nil
 }
@@ -84,7 +96,17 @@ func (b *appTestBackend) SetModel(_ context.Context, id int64, model, effort str
 
 func (*appTestBackend) HasActiveLoop(int64) bool { return false }
 
-func (*appTestBackend) NotifySession(int64, sessionevent.Notification) {}
+func (b *appTestBackend) NotifySession(id int64, notification sessionevent.Notification) {
+	b.notifications = append(
+		b.notifications,
+		controllerapi.SessionNotification{SessionID: id, Notification: notification},
+	)
+}
+
+func (b *appTestBackend) SaveInputFile(_ context.Context, id int64, name string, content []byte) (string, error) {
+	b.calls = append(b.calls, appBackendCall{verb: "upload", id: id, text: name, key: string(content)})
+	return filepath.Join("/uploaded", name), nil
+}
 
 func newAppFixture(t *testing.T) *appFixture {
 	t.Helper()

@@ -2,6 +2,8 @@
 function memoryStorage() {
   const m = new Map<string, string>();
   return {
+    get length() { return m.size; },
+    key: (i: number) => [...m.keys()][i] ?? null,
     getItem: (k: string) => m.get(k) ?? null,
     setItem: (k: string, v: string) => void m.set(k, String(v)),
     removeItem: (k: string) => void m.delete(k),

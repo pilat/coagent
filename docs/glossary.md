@@ -180,6 +180,7 @@ ledgers (keyed input into `session_inbox`, a tail of `session_outbox`), chat foc
 and cursor, session settings, discovery and read projections of a root tree: inputs, **session status**,
 subagents with their rounds, a subagent's conversation, a tool call's bounded arguments and result, and background
 Bash processes with bounded captured output. Tool output read by clients has registered secrets masked.
+`SendInput.file_paths` names **input files**; `UploadFile` keeps bytes and returns a path for clients without a shared filesystem.
 **Wake hints** tell clients to re-read state
 ([ADR-0104](adr/0104-the-local-api-is-the-two-durable-ledgers.md),
 [ADR-0105](adr/0105-built-in-managers-are-local-api-clients-in-process.md),
@@ -605,6 +606,12 @@ session; “steering” and “waking” are no longer separate data transports.
 `ListInputs` serves a root's sent inputs by inbox id, an id space separate from output-log ids.
 _Avoid_: steering message, wake message, in-memory inbox.
 
+**input file**:
+A file given to a root with a **session input**, by `SendInput.file_paths`. The daemon writes a note with its name, size and
+path after the sender's text, and the model opens it with its own tools. Bytes sent with `UploadFile` are kept beneath the
+project's process directory, where sandbox-enabled sessions read and cannot write.
+_Avoid_: attachment (an image reference on a tool-result row), upload (that is the call), media.
+
 **last ask**:
 A root's newest pending or model-accepted human, app, orchestrator or scheduled input: whom its answer belongs to.
 `ListSessions` serves its sender. Completion facts, outcome signals, call results, handled commands and dropped
@@ -761,8 +768,8 @@ canonical read root so later materialization cannot follow a replacement path
 outside the original authority. Produced by `read` on a supported image;
 drivers re-materialize it into content blocks on every request, gated
 fail-closed on the catalog's input modalities, degrading to an inline
-placeholder when unmaterializable. Telegram uploads produce metadata text only;
-seeing pixels always takes a `read` roundtrip
+placeholder when unmaterializable. An **input file** reaches the model through a note;
+seeing its pixels takes a `read` roundtrip
 ([ADR-0034](adr/0034-vision-via-referenced-tool-result-attachments.md)).
 _Avoid_: "image message", inline base64, upload-attached media.
 

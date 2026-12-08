@@ -1,7 +1,6 @@
 package builtin
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"image"
@@ -9,7 +8,6 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"os"
 
 	"go.uber.org/zap"
@@ -19,12 +17,6 @@ import (
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/tool"
 )
-
-// maxImageBytes is the strictest per-image provider limit across driver
-// families, enforced on the base64 length (5 MiB encoded = 3.75 MiB raw), so
-// a slightly-over-cap image must fail here, at read time, rather than enter
-// history and poison every replayed turn (ADR-0034).
-const maxImageBytes = 3932160 // 5 MiB × 3/4
 
 // sniffImageMIME returns the canonical wire MIME for files whose magic bytes
 // match, or "" otherwise. Sniffs bytes, never extensions.
@@ -40,34 +32,9 @@ func sniffImageMIME(path string) string {
 }
 
 func sniffImageMIMEFile(file *os.File) string {
-	buf := make([]byte, 12)
 	_, _ = file.Seek(0, 0)
 
-	// (n>0, io.EOF) is legal for Readers; judge by populated bytes only.
-	n, _ := io.ReadFull(file, buf)
-	if n == 0 {
-		return ""
-	}
-
-	buf = buf[:n]
-
-	return sniffImageMIMEBytes(buf)
-}
-
-func sniffImageMIMEBytes(buf []byte) string {
-	n := len(buf)
-	switch {
-	case bytes.HasPrefix(buf, []byte{0x89, 'P', 'N', 'G'}):
-		return llmwire.MimeImagePng
-	case bytes.HasPrefix(buf, []byte{0xFF, 0xD8, 0xFF}):
-		return llmwire.MimeImageJpeg
-	case bytes.HasPrefix(buf, []byte("GIF8")):
-		return llmwire.MimeImageGif
-	case n >= 12 && bytes.HasPrefix(buf, []byte("RIFF")) && bytes.Equal(buf[8:12], []byte("WEBP")):
-		return llmwire.MimeImageWebp
-	default:
-		return ""
-	}
+	return llmwire.ReadImageMIME(file)
 }
 
 // imageDimensions decodes the image header for pixel dimensions — config only,
@@ -103,10 +70,10 @@ func (t *readTool) readOpenedImage(
 	mime string,
 ) (*tool.Result, error) {
 	log := logger.Ctx(ctx).Named("tool.read")
-	if info.Size() > maxImageBytes {
+	if info.Size() > llmwire.MaxImageBytes {
 		return nil, fmt.Errorf(
 			"cannot read image %s: %d bytes exceeds the %d byte limit; resize or convert it first",
-			opened.Path.Display, info.Size(), maxImageBytes,
+			opened.Path.Display, info.Size(), llmwire.MaxImageBytes,
 		)
 	}
 
@@ -138,12 +105,12 @@ func (t *readTool) readImage(ctx context.Context, filePath, mime string) (*tool.
 		return nil, fmt.Errorf("stat image file: %w", err)
 	}
 
-	if info.Size() > maxImageBytes {
+	if info.Size() > llmwire.MaxImageBytes {
 		log.Warn("image_too_large", zap.String("filePath", filePath), zap.Int64("size", info.Size()))
 
 		return nil, fmt.Errorf(
 			"cannot read image %s: %d bytes exceeds the %d byte limit; resize or convert it first",
-			filePath, info.Size(), maxImageBytes,
+			filePath, info.Size(), llmwire.MaxImageBytes,
 		)
 	}
 

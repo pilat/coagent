@@ -12,6 +12,8 @@ Unary JSON calls work with `curl`; streams use envelopes and need a Connect, gRP
 The separate `daemon.sock` serves only the tokenless [daemon status](#daemon-status) read.
 Built-in managers use the same services over an in-process connection, with the configured manager id as
 author and no socket or token.
+HTTP requests are bounded to 8 MiB (8,388,608 bytes), including the protocol envelope. The in-process
+connection has no such bound.
 
 ## Loopback listener
 
@@ -127,6 +129,12 @@ Files under `/assets/` are named by content hash and cached as `public, max-age=
 else is `no-cache`. A missing file under `/assets/` or with an extension is a plain 404; another path gets
 `index.html`. A binary built without `make web` answers every such request with a 404 notice saying so. See
 [ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md).
+
+Paste a screenshot or copied file into any message box, or use its file picker. Files upload when the message
+is sent, and a message may contain files alone. The browser reserves 4 KiB of the 8 MiB request for the envelope
+and sends file bytes with the binary codec; its other calls remain JSON. A file interrupted by a page reload
+is marked not sent: discard that message and add the file again. Larger files can be placed on the daemon's
+host and named in the message text.
 
 ## Daemon status
 
@@ -280,12 +288,31 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   create response can leave an extra empty root. An app may create only in an existing, visible registered
   project within its project scope that is not itself a coagent worktree. Its model is the default or a tagged
   candidate, at that model's default effort; the orchestrator's capacity headroom check applies.
-- `SessionService.SendInput` takes `session_id`, non-blank `text` and a client-chosen `idempotency_key` of
+- `SessionService.UploadFile` takes a positive `session_id`, `name` and nonempty `content` bytes, and returns
+  `path`. It follows replacements and is authorized as a send, including project scope and the refusal to upload
+  to an orchestrator from a project-scoped app. The daemon keeps the named file beneath
+  `~/.coagent/processes/project-<id>/input-files/<session>/<random>/<name>`, where that project's sandbox-enabled
+  sessions can read and cannot write it. The last element of the returned path is the file's name. Files are not deleted.
+  A client's name shapes only the last path element and is reduced to Unicode letters, combining marks, digits, `.`, `_`,
+  `-` and ASCII space, with every other character replaced by `_`.
+  An upload is one unary call. The HTTP bound covers the whole request: use binary for nearly 8 MiB of file;
+  JSON's base64 encoding leaves about 6 MiB. An oversized request is `ResourceExhausted` with `8388608` in the
+  message; a client sending much more may see a closed connection. The in-process connection has no bound,
+  so Telegram's downloads up to 20 MB use this same call.
+- `SessionService.SendInput` takes `session_id`, `text`, optional `file_paths` and a client-chosen `idempotency_key` of
   1–128 bytes. Reuse a key only to retry the same input. Keys are per root and author: two clients may use the same
-  key without colliding. An operator sends human input; an app sends a sent message, with session commands kept
+  key without colliding. Text may be blank only when files are named. Each path is absolute, has no control
+  characters and names a regular file on the daemon's host. An operator may name any such file; an app may name
+  only files uploaded to the root's project with `UploadFile`. Outside paths are refused before the daemon looks at
+  them. A link out of the directory is refused in the same words as a missing or non-regular file. The daemon
+  appends a note with each file's name, actual size and path after the typed text; the model opens it with its own
+  tools. An operator-named file is not copied and remains subject to the session's policy when opened.
+  Read-only and immediate session commands refuse files, for example `/stop takes no files`; `/skill` can take them.
+  An operator sends human input; an app sends a sent message, with session commands kept
   as plain text. The model sees `[Message from the program "<id>" — sent through the local API, not by the human]`
   before the text; the chat shows `↪ from app <id>`. An inserted sent message from the creating app names an
-  untitled root when its text yields a title. Text beginning with `/` leaves it untitled, so a later message can
+  untitled root when its text yields a title, or from the first file's name when the input contains only files.
+  Text beginning with `/` leaves it untitled, so a later message can
   name it; a `/clear` successor is eligible again. Existing titles, including human-set titles, are preserved.
   An accepted send runs to completion even if the client disconnects or its deadline passes. Uniqueness is
   per root, through the inbox delivery key `user:<author>:<key>` or `app:<author>:<key>`; a retry never appends twice.
@@ -295,7 +322,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   the root clears its
   empty successor too, and a retried `/kill`, or `/stop` while the root is still stopping, is refused because
   the root no longer accepts input. If the first send persisted but could not start the runner, a repeated
-  key succeeds without starting it; fresh input or restart resumes it.
+  key succeeds without starting it; fresh input or restart resumes it. A retry whose named file has disappeared
+  is refused even when the first send landed.
   Built-in managers use the same author prefix with fresh random keys. Their configured ids are not format-validated;
   a colon in a manager id can make its author/key prefix ambiguous with another manager's. Use short word ids.
 - `SessionService.StopSession` and `KillSession` take a positive `session_id` and return the root the command
@@ -363,6 +391,9 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   signals are not listed. Inputs that were handled, rejected or cancelled without an idempotency key (a `/stop`
   through `StopSession`, an orchestrator's message dropped by `/stop`) are not listed: no index covers them. A
   page seeks partial indexes below `before_id`, so its cost does not grow with the root's history.
+  `SessionInput.text` is the sender's typed text, without the file note, and `files` lists each file's `path`
+  and `size_bytes`; the last path element supplies its name. Inputs written before this field keep their note
+  in `text`. An input containing only files has empty `text` and a nonempty `files` list.
   A send through a manager or operator client fires an `ACTIVITY` hint for the root; other senders' input shows up
   through the hints of the turn it starts. Re-read the newest page on a hint.
 - `SessionService.ListSubagents` lists every subagent of a root at all depths, oldest first, authorized
@@ -493,7 +524,7 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
 
 ## App refusals
 
-An app can use session creation, sends, lists, reads and tails, turn outcomes, discovery reads and its own roots'
+An app can use session creation, uploads, sends, lists, reads and tails, turn outcomes, discovery reads and its own roots'
 stop/kill calls. `ListModels` lists every configured model; an explicit create choice must still be tagged,
 and a model refusal lists the tagged candidates. Shared daemon refusals keep their orchestrator wording, such as
 `only the human can resume it` for a budget park and `kill_session` for the corresponding `KillSession` call.
@@ -510,7 +541,7 @@ The remaining calls are refused before any side effect:
 | Every `ChatService` call | `an app keeps no chat; follow a root with TailOutput` |
 
 An app has no `/config`, `/skill`, `/orchestrate` or other human-input authority in its text. The fixed host-written
-stop and kill commands are its only delegated session commands. A project-scoped app's `SendInput` is refused
+stop and kill commands are its only delegated session commands. A project-scoped app's `SendInput` and `UploadFile` are refused
 when the newest root in the replacement chain has orchestrator mode on:
 `orchestrator mode is on for session #N; a project-scoped app cannot send to it`. An unscoped app may send there;
 reads remain allowed. The check and enqueue are separate: enabling orchestrator mode in the instant between them

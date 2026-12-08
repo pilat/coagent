@@ -38,7 +38,7 @@ func (s *mcpAttachmentSink) Store(part mcp.BinaryPart) (mcp.Attachment, error) {
 		return mcp.Attachment{}, fmt.Errorf("create attachment directory: %w", err)
 	}
 
-	sniffed := sniffImageMIMEBytes(part.Data)
+	sniffed := llmwire.ImageMIME(part.Data)
 	ext := ".bin"
 
 	switch sniffed {
@@ -83,7 +83,7 @@ func (s *mcpAttachmentSink) imageAttachment(part mcp.BinaryPart, path, note, sni
 		reason = "unsupported image bytes"
 	case part.MIME != sniffed:
 		reason = "declared MIME does not match image bytes"
-	case len(part.Data) > maxImageBytes:
+	case len(part.Data) > llmwire.MaxImageBytes:
 		reason = "image exceeds attachment limit"
 	}
 

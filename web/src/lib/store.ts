@@ -155,6 +155,7 @@ export type LocalMsg = {
   after: string;
   status: "sending" | "sent" | "failed";
   error?: string;
+  files?: { name: string; size: number; path?: string }[];
 };
 export function localMsgs(key: string): LocalMsg[] {
   try {

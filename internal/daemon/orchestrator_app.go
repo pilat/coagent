@@ -19,12 +19,22 @@ func (s *Service) SpawnForApp(ctx context.Context, app, workDir, worktree, model
 }
 
 // SendForApp persists a sent message without granting human authority or arming a watch.
-func (s *Service) SendForApp(ctx context.Context, app string, sessionID int64, message, key string) (int64, error) {
+func (s *Service) SendForApp(
+	ctx context.Context,
+	app string,
+	sessionID int64,
+	message, key string,
+	filePaths []string,
+) (int64, error) {
+	if err := s.requireUploaded(ctx, sessionID, filePaths); err != nil {
+		return 0, err
+	}
+
 	if key != "" {
 		key = "app:" + key
 	}
 
-	id, _, err := (orchestratorHost{s: s}).send(ctx, delegate{app: app}, sessionID, message, key)
+	id, _, err := (orchestratorHost{s: s}).send(ctx, delegate{app: app}, sessionID, message, key, filePaths)
 
 	return id, err
 }

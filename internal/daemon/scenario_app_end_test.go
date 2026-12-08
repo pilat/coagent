@@ -43,7 +43,7 @@ func TestAppEndsOnlyWhatItStarted(t *testing.T) {
 			if replacement {
 				target = clearReadTarget(t, h, id)
 			}
-			_, err = h.mgr.SendForApp(h.ctx, "bot", id, "queued work", "")
+			_, err = h.mgr.SendForApp(h.ctx, "bot", id, "queued work", "", nil)
 			require.NoError(t, err)
 			resolved, err := h.mgr.StopForApp(h.ctx, "bot", id)
 			require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestAppStopSignalsWatchersWithTheApp(t *testing.T) {
 			require.NoError(t, err)
 			_, _, err = (orchestratorHost{s: h.mgr}).Subscribe(h.ctx, watcher, target)
 			require.NoError(t, err)
-			_, err = h.mgr.SendForApp(h.ctx, "bot", target, "queued work", "")
+			_, err = h.mgr.SendForApp(h.ctx, "bot", target, "queued work", "", nil)
 			require.NoError(t, err)
 			fact, notice := "was stopped by app bot with StopSession", "was stopped by app bot"
 			if kill {
@@ -93,7 +93,7 @@ func TestAppEndCommandSurvivesRestart(t *testing.T) {
 	watcher := modeRoot(t, h)
 	target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", "")
 	require.NoError(t, err)
-	_, err = h.mgr.SendForApp(h.ctx, "bot", target, "queued work", "")
+	_, err = h.mgr.SendForApp(h.ctx, "bot", target, "queued work", "", nil)
 	require.NoError(t, err)
 	host := orchestratorHost{s: h.mgr}
 	_, _, err = host.Subscribe(h.ctx, watcher, target)

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { FileField } from "./FileField";
 import { FOLDER, N, TEMP, closeStart, projectNodes, startReady, startTask } from "./lib/navstate";
 import { S, emit, toNav } from "./lib/store";
 import { Pick } from "./ui";
@@ -79,25 +80,27 @@ export function StartView({ phone }: { phone: boolean }) {
             void startTask();
           }}
         >
-          <div className="cp-box">
-            <textarea
-              id="sv-msg"
-              rows={3}
-              value={st.text}
-              placeholder="What needs doing?"
-              aria-label="What needs doing"
-              onChange={(e) => set(() => (st.text = e.target.value))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void startTask();
-                }
-              }}
-            />
-            <button className="send" type="submit" disabled={!startReady(st)}>
-              {st.busy ? "Starting…" : "Start"}
-            </button>
-          </div>
+          <FileField files={st.files} onChange={(files) => set(() => (st.files = files))} disabled={st.busy}>
+            <div className="cp-box">
+              <textarea
+                id="sv-msg"
+                rows={3}
+                value={st.text}
+                placeholder="What needs doing?"
+                aria-label="What needs doing"
+                onChange={(e) => set(() => (st.text = e.target.value))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void startTask();
+                  }
+                }}
+              />
+              <button className="send" type="submit" disabled={!startReady(st)}>
+                {st.busy ? "Starting…" : "Start"}
+              </button>
+            </div>
+          </FileField>
         </form>
         {st.err ? <p className="cp-err">{st.err}</p> : <p className="sv-n">{note}</p>}
       </div>

@@ -13,16 +13,22 @@ func (b *apiBackend) SpawnForApp(ctx context.Context, _ string, workDir, worktre
 	return b.CreateSession(ctx, project, worktree, "", model, nil)
 }
 
-func (b *apiBackend) SendForApp(ctx context.Context, _ string, id int64, text, key string) (int64, error) {
-	return b.SendToSessionResolved(ctx, id, text, key)
+func (b *apiBackend) SendForApp(
+	ctx context.Context,
+	_ string,
+	id int64,
+	text, key string,
+	paths []string,
+) (int64, error) {
+	return b.SendToSessionResolved(ctx, id, text, key, paths)
 }
 
 func (b *apiBackend) StopForApp(ctx context.Context, _ string, id int64) (int64, error) {
-	return b.SendToSessionResolved(ctx, id, "/stop", "")
+	return b.SendToSessionResolved(ctx, id, "/stop", "", nil)
 }
 
 func (b *apiBackend) KillForApp(ctx context.Context, _ string, id int64) (int64, error) {
-	return b.SendToSessionResolved(ctx, id, "/kill", "")
+	return b.SendToSessionResolved(ctx, id, "/kill", "", nil)
 }
 
 func (*apiBackend) TurnOver(_ context.Context, id int64) (int64, bool, error) {

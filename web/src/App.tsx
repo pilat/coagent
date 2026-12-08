@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Gate } from "./Gate";
 import { Home } from "./Home";
 import { N, closeSearch, openSearch } from "./lib/navstate";
+import { recoverInterruptedUploads } from "./lib/send";
 import { S, startLive, useStore } from "./lib/store";
 import { useAuth } from "./lib/token";
 import { Nav, RailNav } from "./Nav";
@@ -40,7 +41,10 @@ function useWidth() {
 
 function Shell() {
   useStore();
-  useEffect(startLive, []);
+  useEffect(() => {
+    recoverInterruptedUploads();
+    return startLive();
+  }, []);
   const w = useWidth();
   const [treeOpen, setTreeOpen] = useState(false);
   useEffect(() => {

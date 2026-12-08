@@ -30,6 +30,8 @@ type fakeController struct {
 	listSessions []controllerapi.SessionInfo
 	listSkills   []controllerapi.ConfigSkillInfo
 	messageCalls []controllerapi.SessionMessageData
+	uploadCalls  []uploadCall
+	uploadErr    error
 	titleCalls   []struct {
 		id    int64
 		title string
@@ -52,6 +54,12 @@ type fakeController struct {
 	listModelsCalls int
 	setModelCalls   []controllerapi.SessionSetModelData
 	setModelErr     error
+}
+
+type uploadCall struct {
+	sessionID int64
+	name      string
+	content   []byte
 }
 
 type orchestratorRead struct {
@@ -110,6 +118,14 @@ func (f *fakeController) ListSessions(context.Context) ([]controllerapi.SessionI
 func (f *fakeController) SendSessionMessage(_ context.Context, data controllerapi.SessionMessageData) error {
 	f.messageCalls = append(f.messageCalls, data)
 	return nil
+}
+
+func (f *fakeController) UploadFile(_ context.Context, sessionID int64, name string, content []byte) (string, error) {
+	f.uploadCalls = append(f.uploadCalls, uploadCall{sessionID: sessionID, name: name, content: content})
+	if f.uploadErr != nil {
+		return "", f.uploadErr
+	}
+	return "/uploaded/" + name, nil
 }
 
 func (f *fakeController) StopSession(context.Context, controllerapi.SessionStopData) (int64, error) {

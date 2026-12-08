@@ -33,6 +33,7 @@ const (
 	MarketplacesDirName   = "marketplaces"
 	ProcessesDirName      = "processes"
 	MCPAttachmentsDirName = "mcp-attachments"
+	InputFilesDirName     = "input-files"
 	MCPSkillsDirName      = "mcp-skills"
 	WebDirName            = "web"
 )

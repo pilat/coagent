@@ -488,6 +488,9 @@ func sessionInputInfo(row sessionstore.SessionInput) controllerapi.SessionInputI
 		ID: row.ID, SessionID: row.SessionID, Text: row.Content, ReceivedAt: row.ReceivedAt, State: string(row.State),
 		SenderName: row.SenderName,
 	}
+	for _, file := range row.Files {
+		info.Files = append(info.Files, controllerapi.FileInfo{Path: file.Path, Size: file.Size})
+	}
 
 	switch {
 	case row.SenderApp != "":

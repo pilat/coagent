@@ -54,8 +54,13 @@ func (s sessionService) SendInput(
 		return nil, connect.Errorf(connect.CodeInvalidArgument, "session_id must be positive")
 	}
 
-	if strings.TrimSpace(req.GetText()) == "" {
+	text := req.GetText()
+	if strings.TrimSpace(text) == "" && len(req.GetFilePaths()) == 0 {
 		return nil, connect.Errorf(connect.CodeInvalidArgument, "text must not be blank")
+	}
+
+	if strings.TrimSpace(text) == "" {
+		text = ""
 	}
 
 	if req.GetIdempotencyKey() == "" || len(req.GetIdempotencyKey()) > maxIdempotencyKeyBytes {
@@ -66,7 +71,10 @@ func (s sessionService) SendInput(
 	defer cancel()
 
 	err = author.control.SendSessionMessage(ctx, controllerapi.SessionMessageData{
-		SessionID: req.GetSessionId(), Message: req.GetText(), IdempotencyKey: req.GetIdempotencyKey(),
+		SessionID:      req.GetSessionId(),
+		Message:        text,
+		IdempotencyKey: req.GetIdempotencyKey(),
+		FilePaths:      req.GetFilePaths(),
 	})
 	if err != nil {
 		return nil, refusal(ctx, err)

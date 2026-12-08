@@ -15,12 +15,16 @@ import (
 
 const budgetParkingNotice = "session %d is parking after a budget checkpoint — send the message again once it stops"
 
-func (s *Service) sendInput(ctx context.Context, sessionID int64, prompt, key string) error {
+func (s *Service) sendInput(ctx context.Context, sessionID int64, prompt, key string, filePaths []string) error {
+	if len(filePaths) > 0 && (isReadOnlyCommand(prompt) || isEnqueueCommand(prompt)) {
+		return fmt.Errorf("%s takes no files", strings.Fields(prompt)[0])
+	}
+
 	if s.parkRefuses(sessionID, prompt) {
 		return fmt.Errorf(budgetParkingNotice, sessionID)
 	}
 
-	input, err := s.enqueueUserSessionInput(ctx, sessionID, prompt, key)
+	input, err := s.enqueueUserSessionInput(ctx, sessionID, prompt, key, filePaths)
 	if errors.Is(err, sessionstore.ErrSessionNotAcceptingInput) {
 		if record, getErr := s.store.GetSession(ctx, sessionID); getErr == nil && record.KilledAt != nil {
 			return fmt.Errorf("session %d is killed", sessionID)
@@ -79,7 +83,12 @@ func (s *Service) sendToSessionLocked(ctx context.Context, sessionID int64, prom
 	return s.startLocked(ctx, sessionID)
 }
 
-func (s *Service) SendToSessionResolved(ctx context.Context, sessionID int64, prompt, key string) (int64, error) {
+func (s *Service) SendToSessionResolved(
+	ctx context.Context,
+	sessionID int64,
+	prompt, key string,
+	filePaths []string,
+) (int64, error) {
 	resolved, err := s.store.ResolveReplacement(ctx, sessionID)
 	if err != nil {
 		return 0, fmt.Errorf("resolve replacement session: %w", err)
@@ -87,7 +96,7 @@ func (s *Service) SendToSessionResolved(ctx context.Context, sessionID int64, pr
 
 	sessionID = resolved
 
-	if err := s.sendInput(ctx, sessionID, prompt, key); err != nil {
+	if err := s.sendInput(ctx, sessionID, prompt, key, filePaths); err != nil {
 		return 0, err
 	}
 
@@ -300,7 +309,13 @@ func (s *Service) enqueueUserSessionInput(
 	ctx context.Context,
 	sessionID int64,
 	prompt, key string,
+	filePaths []string,
 ) (*sessionstore.InboxInput, error) {
+	files, note, err := inputFiles(filePaths, "user")
+	if err != nil {
+		return nil, err
+	}
+
 	attributes, err := s.sessionInputAttributes(ctx, sessionID, prompt)
 	if err != nil {
 		return nil, err
@@ -318,6 +333,8 @@ func (s *Service) enqueueUserSessionInput(
 			Content:     prompt,
 			Attributes:  attributes,
 			DeliveryKey: key,
+			Files:       files,
+			FileNote:    note,
 		},
 	)
 	if err != nil {

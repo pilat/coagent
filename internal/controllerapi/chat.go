@@ -279,13 +279,14 @@ const (
 
 // SessionInputInfo is one input a root received, in the inbox's own id space.
 type SessionInputInfo struct {
-	ID              int64     `json:"id"`
-	SessionID       int64     `json:"session_id"`
-	Text            string    `json:"text"`
-	ReceivedAt      time.Time `json:"received_at"`
-	Sender          string    `json:"sender"`
-	SenderID        string    `json:"sender_id,omitempty"`
-	SenderSessionID int64     `json:"sender_session_id,omitempty"`
-	SenderName      string    `json:"sender_name,omitempty"`
-	State           string    `json:"state"`
+	ID              int64      `json:"id"`
+	SessionID       int64      `json:"session_id"`
+	Text            string     `json:"text"`
+	ReceivedAt      time.Time  `json:"received_at"`
+	Sender          string     `json:"sender"`
+	SenderID        string     `json:"sender_id,omitempty"`
+	SenderSessionID int64      `json:"sender_session_id,omitempty"`
+	SenderName      string     `json:"sender_name,omitempty"`
+	State           string     `json:"state"`
+	Files           []FileInfo `json:"files,omitempty"`
 }

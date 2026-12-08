@@ -46,7 +46,7 @@ func TestReadImage_ReturnsRefInsteadOfRejecting(t *testing.T) {
 
 func TestReadImage_OversizedFailsNamed(t *testing.T) {
 	dir := t.TempDir()
-	big := make([]byte, maxImageBytes+1)
+	big := make([]byte, llmwire.MaxImageBytes+1)
 	path := pngFile(t, dir, "big.png", big[8:])
 	_ = path
 

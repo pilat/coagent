@@ -79,26 +79,23 @@ type telegramVoiceMessage struct {
 }
 
 // Attachment payloads share a shape: a file_id to resolve via getFile, an
-// optional original name (photos have none), optional mime and byte size.
+// optional original name (photos have none) and optional mime.
 type telegramDocument struct {
 	FileID   string `json:"file_id"`
 	FileName string `json:"file_name,omitempty"`
 	MimeType string `json:"mime_type,omitempty"`
-	FileSize int64  `json:"file_size,omitempty"`
 }
 
 type telegramPhotoSize struct {
-	FileID   string `json:"file_id"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
-	FileSize int64  `json:"file_size,omitempty"`
+	FileID string `json:"file_id"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
 }
 
 type telegramVideo struct {
 	FileID   string `json:"file_id"`
 	FileName string `json:"file_name,omitempty"`
 	MimeType string `json:"mime_type,omitempty"`
-	FileSize int64  `json:"file_size,omitempty"`
 	Duration int    `json:"duration,omitempty"`
 }
 
@@ -106,7 +103,6 @@ type telegramAudio struct {
 	FileID   string `json:"file_id"`
 	FileName string `json:"file_name,omitempty"`
 	MimeType string `json:"mime_type,omitempty"`
-	FileSize int64  `json:"file_size,omitempty"`
 }
 
 func New(

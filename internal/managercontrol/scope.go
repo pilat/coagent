@@ -66,3 +66,20 @@ func (c *appController) newest(ctx context.Context, id int64) (*sessionstore.Ses
 
 	return c.root(ctx, chain[len(chain)-1])
 }
+
+func (c *appController) requireSend(ctx context.Context, id int64) error {
+	if _, err := c.root(ctx, id); err != nil {
+		return err
+	}
+
+	root, err := c.newest(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if len(c.scope) != 0 && controllerapi.OrchestratorMode(root.Attributes) {
+		return fmt.Errorf("orchestrator mode is on for session #%d; a project-scoped app cannot send to it", root.ID)
+	}
+
+	return nil
+}

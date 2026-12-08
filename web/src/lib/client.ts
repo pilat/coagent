@@ -21,6 +21,11 @@ const transport: Transport = createConnectTransport({
 });
 
 export const sessions = createClient(SessionService, transport);
+export const files = createClient(SessionService, createConnectTransport({
+  baseUrl: window.location.origin,
+  interceptors: [bearer],
+  useBinaryFormat: true,
+}));
 export const output = createClient(OutputService, transport);
 export const discovery = createClient(DiscoveryService, transport);
 

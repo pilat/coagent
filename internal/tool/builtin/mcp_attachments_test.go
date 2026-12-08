@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/mcp"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
@@ -67,7 +68,7 @@ func TestMCPAttachmentSinkRejectsUnsupportedAndOversizedImages(t *testing.T) {
 	for _, part := range []mcp.BinaryPart{
 		{Kind: "image", MIME: "image/png", Data: []byte("bad")},
 		{Kind: "image", MIME: "image/jpeg", Data: testMCPPNG(t)},
-		{Kind: "image", MIME: "image/png", Data: append(testMCPPNG(t), make([]byte, maxImageBytes)...)},
+		{Kind: "image", MIME: "image/png", Data: append(testMCPPNG(t), make([]byte, llmwire.MaxImageBytes)...)},
 		{Kind: "audio", MIME: "audio/wav", Data: []byte("sound")},
 	} {
 		attachment, storeErr := sink.Store(part)
