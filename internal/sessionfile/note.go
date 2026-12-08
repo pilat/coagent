@@ -2,7 +2,6 @@ package sessionfile
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,8 +85,5 @@ func readableImage(file File) bool {
 	}
 	defer func() { _ = f.Close() }()
 
-	var head [12]byte
-	n, _ := io.ReadFull(f, head[:])
-
-	return llmwire.ImageMIME(head[:n]) != ""
+	return llmwire.ReadImageMIME(f) != ""
 }

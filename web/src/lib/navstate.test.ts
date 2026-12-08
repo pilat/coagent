@@ -84,6 +84,7 @@ describe("startTask", () => {
     Object.assign(N.start!, { path, text: "Do the work", model: "model" });
     await startTask();
     expect(sessions.createSession).toHaveBeenCalledWith({ workDir, model: "model" });
+    expect(sessions.setSessionTitle).toHaveBeenCalledWith({ sessionId: 7n, title: "Do the work" });
     expect(discovery.createProject).toHaveBeenCalledTimes(proj === "temp" ? 1 : 0);
     if (proj === "temp") expect(discovery.createProject).toHaveBeenCalledWith({ temporary: true });
     expect(send.sendLocal).toHaveBeenCalledWith("7", 7n, "Do the work", 0n, []);
@@ -98,12 +99,12 @@ describe("startTask", () => {
     expect(discovery.createProject).not.toHaveBeenCalled();
   });
 
-  it("starts with only a file and names the task after it", async () => {
+  it("starts with only a file and leaves its stored name to the daemon's title rule", async () => {
     openStart("/src/tool");
     const file = new File(["report"], "report.pdf");
     N.start!.files = [file];
     await startTask();
-    expect(sessions.setSessionTitle).toHaveBeenCalledWith({ sessionId: 7n, title: "report.pdf" });
+    expect(sessions.setSessionTitle).not.toHaveBeenCalled();
     expect(send.sendLocal).toHaveBeenCalledWith("7", 7n, "", 0n, [file]);
     expect(N.start).toBeNull();
   });

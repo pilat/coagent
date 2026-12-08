@@ -1,6 +1,9 @@
 package llmwire
 
-import "bytes"
+import (
+	"bytes"
+	"io"
+)
 
 // MaxImageBytes keeps base64 images within the strictest provider's 5 MiB limit.
 const MaxImageBytes = 3932160
@@ -19,4 +22,12 @@ func ImageMIME(head []byte) string {
 	default:
 		return ""
 	}
+}
+
+// ReadImageMIME sniffs at most twelve bytes, including a short head ending at EOF.
+func ReadImageMIME(reader io.Reader) string {
+	var head [12]byte
+	n, _ := io.ReadFull(reader, head[:])
+
+	return ImageMIME(head[:n])
 }

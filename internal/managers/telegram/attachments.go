@@ -65,6 +65,7 @@ func (m *Manager) uploadAttachment(ctx context.Context, sessionID int64, att *tg
 		SessionId: sessionID, Name: att.nameText(tgPath), Content: content,
 	})
 	if err != nil {
+		// The daemon's text is the refusal shown to the caller.
 		return "", 0, fmt.Errorf("%w", err)
 	}
 

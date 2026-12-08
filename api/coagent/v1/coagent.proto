@@ -18,7 +18,7 @@ service SessionService {
   // to its successor; address the newest session_id received.
   rpc SendInput(SendInputRequest) returns (SendInputResponse);
   // UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
-  // The root's sessions can read the file and cannot change it. It is authorized as SendInput.
+  // The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
   // Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
   rpc UploadFile(UploadFileRequest) returns (UploadFileResponse);
   // StopSession stops a root as /stop does. An operator stops any root; an app stops only roots it started.
@@ -112,6 +112,8 @@ message SendInputResponse {}
 
 message UploadFileRequest {
   int64 session_id = 1;
+  // The client's file name, reduced to Unicode letters, marks, digits, '.', '_', '-', and ASCII space;
+  // it becomes the last element of the returned path. All other characters become '_'.
   string name = 2;
   bytes content = 3;
 }

@@ -609,7 +609,7 @@ _Avoid_: steering message, wake message, in-memory inbox.
 **input file**:
 A file given to a root with a **session input**, by `SendInput.file_paths`. The daemon writes a note with its name, size and
 path after the sender's text, and the model opens it with its own tools. Bytes sent with `UploadFile` are kept beneath the
-project's process directory, where sessions read and cannot write.
+project's process directory, where sandbox-enabled sessions read and cannot write.
 _Avoid_: attachment (an image reference on a tool-result row), upload (that is the call), media.
 
 **last ask**:

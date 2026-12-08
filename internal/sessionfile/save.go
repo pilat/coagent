@@ -11,6 +11,11 @@ import (
 	"github.com/pilat/coagent/internal/coagenthome"
 )
 
+const (
+	maxNameBytes      = 200
+	maxExtensionBytes = 20
+)
+
 // SaveInput preserves a client's name beneath a private, collision-free directory.
 func SaveInput(projectID, sessionID int64, name string, content []byte) (File, error) {
 	project, err := coagenthome.ProcessProjectDir(projectID)
@@ -64,27 +69,33 @@ func Uploaded(projectID int64, path string) bool {
 }
 
 func safeName(name string) string {
-	name = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-
-		return r
-	}, strings.ToValidUTF8(filepath.Base(name), ""))
-
-	name = strings.TrimSpace(name)
-	if name == "" || name == "." || name == ".." || name == string(filepath.Separator) {
+	name = filepath.Base(name)
+	if name == string(filepath.Separator) {
 		return "file"
 	}
 
-	if len(name) <= 200 {
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) ||
+			r == '.' || r == '_' || r == '-' || r == ' ' {
+			return r
+		}
+
+		return '_'
+	}, name)
+
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == ".." {
+		return "file"
+	}
+
+	if len(name) <= maxNameBytes {
 		return name
 	}
 
-	ext := truncateName(filepath.Ext(name), 20)
+	ext := truncateName(filepath.Ext(name), maxExtensionBytes)
 	stem := strings.TrimSuffix(name, filepath.Ext(name))
 
-	return truncateName(stem, 200-len(ext)) + ext
+	return truncateName(stem, maxNameBytes-len(ext)) + ext
 }
 
 func truncateName(name string, limit int) string {

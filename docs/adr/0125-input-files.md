@@ -27,6 +27,10 @@ For a client without the daemon's filesystem, `UploadFile` takes a name and byte
 never writes it. An upload is one unary call; over HTTP the existing 8 MiB request bound applies. The Telegram manager
 uses the same two calls over its in-process connection, which has no such bound, so its files up to 20 MB still pass.
 
+A client's name shapes only the last path element and is reduced to Unicode letters, combining marks, digits, `.`, `_`,
+`-` and ASCII space, with every other character replaced by `_`. The model passes the path to a shell, and a forwarded
+file's name is chosen by a third party, so it must not carry shell syntax.
+
 An operator may name any regular file. An app may name only regular files in that root project's input-files directory.
 Outside paths are refused before the daemon looks at them. A link out of the directory is refused in the same words
 as a missing or non-regular file.

@@ -89,11 +89,7 @@ func (s *service) sendSessionMessage(
 		return 0, fmt.Errorf("send resolved session message: %w", err)
 	}
 
-	message := data.Message
-	if message == "" && len(data.FilePaths) > 0 {
-		message = filepath.Base(data.FilePaths[0])
-	}
-
+	message := sessionstore.TextOrFileName(data.Message, data.FilePaths...)
 	if message != "" {
 		s.publishInputReceived(acceptedID, message, "user")
 	}

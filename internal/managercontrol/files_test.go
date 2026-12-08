@@ -11,6 +11,20 @@ import (
 	"github.com/pilat/coagent/internal/sessionevent"
 )
 
+func TestUploadFile_RejectsAnUnboundManager(t *testing.T) {
+	t.Parallel()
+
+	f := newAppFixture(t)
+	id := f.root(t, f.p, nil)
+	control := f.factory.ForManager("")
+
+	path, err := control.UploadFile(t.Context(), id, "report.pdf", []byte("report"))
+
+	require.EqualError(t, err, "controller has no manager identity")
+	assert.Empty(t, path)
+	assert.Empty(t, f.backend.calls)
+}
+
 func TestAppUploadFile_FollowsSendAuthority(t *testing.T) {
 	t.Parallel()
 

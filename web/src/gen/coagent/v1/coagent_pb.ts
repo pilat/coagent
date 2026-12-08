@@ -126,6 +126,9 @@ export type UploadFileRequest = Message<"coagent.v1.UploadFileRequest"> & {
   sessionId: bigint;
 
   /**
+   * The client's file name, reduced to Unicode letters, marks, digits, '.', '_', '-', and ASCII space;
+   * it becomes the last element of the returned path. All other characters become '_'.
+   *
    * @generated from field: string name = 2;
    */
   name: string;
@@ -3802,7 +3805,7 @@ export const SessionService: GenService<{
   },
   /**
    * UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
-   * The root's sessions can read the file and cannot change it. It is authorized as SendInput.
+   * The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
    * Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
    *
    * @generated from rpc coagent.v1.SessionService.UploadFile

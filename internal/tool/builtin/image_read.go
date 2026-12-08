@@ -8,7 +8,6 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"os"
 
 	"go.uber.org/zap"
@@ -33,18 +32,9 @@ func sniffImageMIME(path string) string {
 }
 
 func sniffImageMIMEFile(file *os.File) string {
-	buf := make([]byte, 12)
 	_, _ = file.Seek(0, 0)
 
-	// (n>0, io.EOF) is legal for Readers; judge by populated bytes only.
-	n, _ := io.ReadFull(file, buf)
-	if n == 0 {
-		return ""
-	}
-
-	buf = buf[:n]
-
-	return llmwire.ImageMIME(buf)
+	return llmwire.ReadImageMIME(file)
 }
 
 // imageDimensions decodes the image header for pixel dimensions — config only,

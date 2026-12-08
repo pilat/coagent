@@ -286,7 +286,7 @@ type SessionServiceClient interface {
 	// to its successor; address the newest session_id received.
 	SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error)
 	// UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
-	// The root's sessions can read the file and cannot change it. It is authorized as SendInput.
+	// The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
 	// Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
 	UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error)
 	// StopSession stops a root as /stop does. An operator stops any root; an app stops only roots it started.
@@ -353,7 +353,7 @@ type SessionServiceHandler interface {
 	// to its successor; address the newest session_id received.
 	SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error)
 	// UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
-	// The root's sessions can read the file and cannot change it. It is authorized as SendInput.
+	// The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
 	// Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
 	UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error)
 	// StopSession stops a root as /stop does. An operator stops any root; an app stops only roots it started.

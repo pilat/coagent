@@ -245,7 +245,7 @@ export async function startTask() {
     const workDir = st.proj === TEMP ? await tempDir() : st.proj === FOLDER ? st.path.trim() : st.proj;
     const res = await sessions.createSession({ workDir, model: st.model });
     const key = String(res.sessionId);
-    await titled(res.sessionId, firstText(text || st.files[0].name));
+    if (text) await titled(res.sessionId, firstText(text));
     await loadAll();
     N.start = null;
     goThread(key);

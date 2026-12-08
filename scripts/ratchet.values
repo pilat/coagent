@@ -66,7 +66,7 @@ lines internal/id 17
 lines internal/install 478
 lines internal/llm 4569
 lines internal/llm/llmtest 56
-lines internal/llmwire 202
+lines internal/llmwire 213
 lines internal/loader 1778
 lines internal/localapi 2421
 lines internal/logger 390
@@ -75,7 +75,7 @@ lines internal/managercontrol 1852
 lines internal/managerdelivery 451
 lines internal/managerdiscovery 362
 lines internal/managers 210
-lines internal/managers/telegram 2857
+lines internal/managers/telegram 2858
 lines internal/mcp 1500
 lines internal/mcpstore 725
 lines internal/memory 139
@@ -93,15 +93,15 @@ lines internal/session 5504
 lines internal/sessionbuild 953
 lines internal/sessionbus 160
 lines internal/sessionevent 263
-lines internal/sessionfile 189
+lines internal/sessionfile 196
 lines internal/sessionprompt 1075
-lines internal/sessionstore 7693
+lines internal/sessionstore 7702
 lines internal/sessionstore/sessionstoretest 66
 lines internal/shellenv 975
 lines internal/subagent 1964
 lines internal/todo 226
 lines internal/tool 909
-lines internal/tool/builtin 8299
+lines internal/tool/builtin 8289
 lines internal/transcript 30
 lines internal/version 8
 lines internal/webui 86

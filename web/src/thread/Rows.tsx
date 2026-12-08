@@ -6,6 +6,8 @@ import { Md } from "../Md";
 import { Rail, railStyle } from "./Rail";
 import { outputSize } from "./Processes";
 
+const pathName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
 export const DayRow = memo(function DayRow({ label }: { label: string }) {
   return (
     <div className="row k-day" style={railStyle}>
@@ -17,13 +19,13 @@ export const DayRow = memo(function DayRow({ label }: { label: string }) {
   );
 });
 
-/** The operator's own send; its status is read from the store so only this row redraws when it changes. */
+/** The operator's own send; its status and files are read from the store so only this row redraws when they change. */
 export const YouRow = memo(function YouRow({ m, at, rootKey, sid }: { m: LocalMsg; at: string; rootKey: string; sid: bigint }) {
   const st = useSlice(() => {
-    const x = localMsgs(rootKey).find((y) => y.ikey === m.ikey);
-    return (x?.status ?? m.status) + "\n" + (x?.error ?? "");
+    const x = localMsgs(rootKey).find((y) => y.ikey === m.ikey) ?? m;
+    return JSON.stringify({ status: x.status, error: x.error, files: x.files });
   });
-  const [status, error] = st.split("\n");
+  const { status, error, files } = JSON.parse(st) as Pick<LocalMsg, "status" | "error" | "files">;
   return (
     <div className="row k-you local" data-from="you" style={railStyle}>
       <Rail mark="you" />
@@ -36,8 +38,8 @@ export const YouRow = memo(function YouRow({ m, at, rootKey, sid }: { m: LocalMs
           ) : null}
         </div>
         <div className="you-x">{m.text}</div>
-        {m.files?.map((f, i) => (
-          <div className="input-file" key={i}>{f.name} · {outputSize(BigInt(f.size))}</div>
+        {files?.map((f, i) => (
+          <div className="input-file" key={i}>{f.path ? pathName(f.path) : f.name} · {outputSize(BigInt(f.size))}</div>
         ))}
         {status === "failed" ? (
           <div className="you-f">
@@ -138,8 +140,8 @@ export const InRow = memo(
           ) : (
             <div className="you-x">{x.text}</div>
           )}
-          {x.files.map((f) => (
-            <div className="input-file" key={f.path}>{f.path.split("/").pop()} · {outputSize(f.sizeBytes)}</div>
+          {x.files.map((f, i) => (
+            <div className="input-file" key={i}>{pathName(f.path)} · {outputSize(f.sizeBytes)}</div>
           ))}
         </div>
       </div>

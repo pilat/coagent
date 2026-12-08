@@ -12,13 +12,22 @@ type File struct {
 	Size int64  `json:"size"`
 }
 
-// TitleSource keeps model-facing file notes out of root titles.
-func (in Input) TitleSource() string {
-	if in.Content == "" && len(in.Files) != 0 {
-		return filepath.Base(in.Files[0].Path)
+// TextOrFileName gives file-only input a name without exposing its model-facing note.
+func TextOrFileName(text string, paths ...string) string {
+	if text == "" && len(paths) != 0 {
+		return filepath.Base(paths[0])
 	}
 
-	return in.Content
+	return text
+}
+
+// TitleSource keeps model-facing file notes out of root titles.
+func (in Input) TitleSource() string {
+	if len(in.Files) == 0 {
+		return in.Content
+	}
+
+	return TextOrFileName(in.Content, in.Files[0].Path)
 }
 
 func (in Input) storedContent() string {

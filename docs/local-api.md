@@ -291,8 +291,10 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
 - `SessionService.UploadFile` takes a positive `session_id`, `name` and nonempty `content` bytes, and returns
   `path`. It follows replacements and is authorized as a send, including project scope and the refusal to upload
   to an orchestrator from a project-scoped app. The daemon keeps the named file beneath
-  `~/.coagent/processes/project-<id>/input-files/<session>/<random>/<name>`, where that project's sessions can
-  read and cannot write it. The last element of the returned path is the file's name. Files are not deleted.
+  `~/.coagent/processes/project-<id>/input-files/<session>/<random>/<name>`, where that project's sandbox-enabled
+  sessions can read and cannot write it. The last element of the returned path is the file's name. Files are not deleted.
+  A client's name shapes only the last path element and is reduced to Unicode letters, combining marks, digits, `.`, `_`,
+  `-` and ASCII space, with every other character replaced by `_`.
   An upload is one unary call. The HTTP bound covers the whole request: use binary for nearly 8 MiB of file;
   JSON's base64 encoding leaves about 6 MiB. An oversized request is `ResourceExhausted` with `8388608` in the
   message; a client sending much more may see a closed connection. The in-process connection has no bound,

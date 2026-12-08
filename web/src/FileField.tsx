@@ -10,6 +10,7 @@ export function FileField({ files, onChange, disabled, children }: {
 }) {
   const [error, setError] = useState({ files, text: "" });
   const take = (added: File[]) => {
+    if (!added.length) return false;
     const result = addFiles(added);
     const next = [...files, ...result.taken];
     onChange(next);
