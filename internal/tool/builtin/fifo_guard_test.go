@@ -39,6 +39,32 @@ func TestReadTool_FIFORejectedPromptly(t *testing.T) {
 	}
 }
 
+func TestSendFile_FIFORejectedPromptly(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "pipe")
+	require.NoError(t, syscall.Mkfifo(fifo, 0o600))
+	access := sentFileAccess(t, dir, nil)
+	params, err := json.Marshal(sendFileParams{FilePath: fifo})
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := (&sendFileTool{workDir: dir, access: access, projectID: 7, sessionID: 42}).Execute(
+			t.Context(),
+			params,
+		)
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		require.ErrorContains(t, err, "requires a regular file")
+		assertNoSentFiles(t)
+	case <-time.After(5 * time.Second):
+		t.Fatal("send_file hung opening a writer-less FIFO")
+	}
+}
+
 func TestGrepTool_FIFOPathRejectedPromptly(t *testing.T) {
 	dir := t.TempDir()
 	fifo := filepath.Join(dir, "pipe")

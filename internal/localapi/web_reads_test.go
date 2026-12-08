@@ -75,6 +75,13 @@ func rootReads(conn *connect.Client) []rootRead {
 	outputs := coagentv1connect.NewOutputServiceClient(conn)
 	discovery := coagentv1connect.NewDiscoveryServiceClient(conn)
 	return []rootRead{
+		{"GetOutputFile", func(ctx context.Context, id int64) error {
+			_, err := outputs.GetOutputFile(
+				ctx,
+				&coagentv1.GetOutputFileRequest{SessionId: id, OutputId: 1, MaxBytes: 1},
+			)
+			return err
+		}},
 		{"ListSubagents", func(ctx context.Context, id int64) error {
 			_, err := sessions.ListSubagents(ctx, &coagentv1.ListSubagentsRequest{SessionId: id})
 			return err

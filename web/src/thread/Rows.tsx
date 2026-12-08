@@ -5,6 +5,7 @@ import { S, STATUS_HEAD, hhmm, localMsgs, openThread, rootLabel, tsDate, useSlic
 import { Md } from "../Md";
 import { Rail, railStyle } from "./Rail";
 import { outputSize } from "./Processes";
+import { FileRow } from "./FileRow";
 
 const pathName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -204,6 +205,7 @@ const LIFE: Record<number, string> = {
 
 /** A lifecycle mark or a message the model meant for the operator. */
 export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: string }) {
+  if (row.file) return <FileRow row={row} at={at} name={pathName(row.file.path)} />;
   if (row.signalSessionId) return <SignalRow row={row} at={at} />;
   if (isStatusReport(row)) return <StatusRow row={row} at={at} />;
   const life = LIFE[row.type];

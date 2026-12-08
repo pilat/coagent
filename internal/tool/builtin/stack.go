@@ -162,6 +162,12 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 		cfg.WaitGuard,
 	)
 
+	if rootSessionID(cfg) == cfg.SessionID {
+		registry.Register(&sendFileTool{
+			workDir: cfg.WorkDir, access: access, projectID: cfg.ProjectID, sessionID: cfg.SessionID,
+		})
+	}
+
 	// MCP failure degrades to a builtin-only stack: a broken MCP server must not block sessions.
 	mcpSvc, err := resources.acquireMCP(ctx, cfg, bashRunner)
 	if err != nil {

@@ -20,12 +20,15 @@ const transport: Transport = createConnectTransport({
   interceptors: [bearer],
 });
 
-export const sessions = createClient(SessionService, transport);
-export const files = createClient(SessionService, createConnectTransport({
+const binaryTransport = createConnectTransport({
   baseUrl: window.location.origin,
   interceptors: [bearer],
   useBinaryFormat: true,
-}));
+});
+
+export const sessions = createClient(SessionService, transport);
+export const files = createClient(SessionService, binaryTransport);
+export const outputFiles = createClient(OutputService, binaryTransport);
 export const output = createClient(OutputService, transport);
 export const discovery = createClient(DiscoveryService, transport);
 

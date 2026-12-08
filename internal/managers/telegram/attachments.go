@@ -16,9 +16,8 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 )
 
-// The Bot API serves files up to 20 MB, bounding the bytes held in memory.
-// Downloads need a deadline independent of polling.
-const attachmentDownloadTimeout = 10 * time.Minute
+// File transfers need a deadline independent of polling.
+const attachmentTransferTimeout = 10 * time.Minute
 
 type tgAttachment struct {
 	fileID   string
@@ -134,10 +133,11 @@ func attachmentOf(msg *telegramMessage) *tgAttachment {
 	}
 }
 
+// The Bot API serves files up to 20 MB, bounding the bytes held in memory.
 func (m *Manager) downloadAttachment(ctx context.Context, tgFilePath string) ([]byte, error) {
 	url := fmt.Sprintf("https://api.telegram.org/file/bot%s/%s", m.cfg.BotToken, tgFilePath)
 
-	dctx, cancel := context.WithTimeout(ctx, attachmentDownloadTimeout)
+	dctx, cancel := context.WithTimeout(ctx, attachmentTransferTimeout)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(dctx, http.MethodGet, url, http.NoBody)

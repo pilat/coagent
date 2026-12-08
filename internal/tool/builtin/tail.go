@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	"go.uber.org/zap"
@@ -114,7 +113,7 @@ func (t *tailTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 	unlock := lockFileRead(lockPath)
 	defer unlock()
 
-	file, info, err := t.openRegularFile(filePath)
+	file, info, err := openRegularFile(filePath, t.access, t.ID())
 	if err != nil {
 		return nil, t.openError(ctx, filePath, err)
 	}
@@ -158,48 +157,6 @@ func tailLines(requested *int) (int, error) {
 	}
 
 	return min(*requested, maxTailLines), nil
-}
-
-func (t *tailTool) openRegularFile(filePath string) (*os.File, os.FileInfo, error) {
-	file, err := t.openFile(filePath)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	info, err := file.Stat()
-	if err != nil {
-		_ = file.Close()
-
-		return nil, nil, fmt.Errorf("stat file: %w", err)
-	}
-
-	if !info.Mode().IsRegular() {
-		_ = file.Close()
-
-		return nil, nil, errors.New("tail requires a regular file")
-	}
-
-	return file, info, nil
-}
-
-func (t *tailTool) openFile(filePath string) (*os.File, error) {
-	flags := os.O_RDONLY | syscall.O_NONBLOCK
-
-	if t.access == nil {
-		file, err := os.OpenFile(filePath, flags, 0)
-		if err != nil {
-			return nil, fmt.Errorf("open file: %w", err)
-		}
-
-		return file, nil
-	}
-
-	opened, err := t.access.OpenFile(filePath, flags, 0)
-	if err != nil {
-		return nil, fmt.Errorf("authorize read path: %w", err)
-	}
-
-	return opened.File, nil
 }
 
 // tailFromFile reads backward in blocks and assembles the bounded final lines

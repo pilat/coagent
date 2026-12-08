@@ -354,3 +354,10 @@
 .cl-b p{margin:0 0 12px;font:12px/18px var(--f-text);color:var(--ink3)}
 .cl-b .err{color:var(--t-block)}
 .hpn>.cl,.ph .app>.cl{position:absolute;inset:0;z-index:10;margin:0}
+
+.k-file .bd{min-width:0}
+.sent-file{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;font-size:13px}
+.sent-file b{min-width:0;overflow-wrap:anywhere;color:var(--ink2);font-weight:500}
+.sent-file>span,.sent-file time{color:var(--ink3);font-size:12px}
+.sent-file button:disabled{cursor:wait;color:var(--ink3)}
+.k-file .err{margin:6px 0 0;color:var(--t-block);font-size:12px;overflow-wrap:anywhere}

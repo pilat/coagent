@@ -32,6 +32,10 @@ func outputRow(row controllerapi.ChatOutput) *coagentv1.OutputRow {
 		output.CreatedAt = timestamppb.New(row.CreatedAt)
 	}
 
+	if row.File != nil {
+		output.File = fileInfo(*row.File)
+	}
+
 	for _, call := range row.ToolCalls {
 		output.ToolCalls = append(output.ToolCalls, toolCall(call))
 	}

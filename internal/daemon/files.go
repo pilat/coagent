@@ -4,10 +4,51 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionfile"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
+
+// OutputFile reads the kept copy named by this session's own output row.
+func (s *Service) OutputFile(
+	ctx context.Context,
+	id, outputID, offset int64,
+	maxBytes int,
+) (controllerapi.OutputFileContent, error) {
+	file, err := s.store.OutputFile(ctx, id, outputID)
+	if err != nil {
+		return controllerapi.OutputFileContent{}, fmt.Errorf("read output file row: %w", err)
+	}
+
+	root, err := s.store.GetSession(ctx, id)
+	if err != nil {
+		return controllerapi.OutputFileContent{}, fmt.Errorf("read output file project: %w", err)
+	}
+
+	content, omitted, err := sessionfile.ReadSent(root.ProjectID, sessionfile.File(*file), offset, maxBytes)
+	if errors.Is(err, sessionfile.ErrChanged) {
+		return controllerapi.OutputFileContent{}, fmt.Errorf("the sent file of output %d has changed on disk", outputID)
+	}
+
+	if errors.Is(err, os.ErrNotExist) {
+		return controllerapi.OutputFileContent{}, fmt.Errorf(
+			"the sent file of output %d is no longer on disk",
+			outputID,
+		)
+	}
+
+	if err != nil {
+		if pathError, ok := errors.AsType[*os.PathError](err); ok {
+			err = pathError.Err
+		}
+
+		return controllerapi.OutputFileContent{}, fmt.Errorf("read sent file: %w", err)
+	}
+
+	return controllerapi.OutputFileContent{Content: content, OmittedBytes: omitted}, nil
+}
 
 // SaveInputFile follows replacements so uploads and sends use the same project's directory.
 func (s *Service) SaveInputFile(ctx context.Context, id int64, name string, content []byte) (string, error) {

@@ -27,6 +27,7 @@ type chatFake struct {
 	sessions   []ChatSession
 	reads      []int64
 	sent       []string
+	files      []ChatRow
 	results    []SendResult
 	markErr    error
 	onSend     func(string)
@@ -405,6 +406,10 @@ func TestChatLoop_PortPanicIsRecoveredAndLogged(t *testing.T) {
 
 func (fn chatSendFunc) Send(ctx context.Context, text string) SendResult { return fn(ctx, text) }
 
+func (fn chatSendFunc) SendFile(ctx context.Context, _ int64, _ ChatRow, caption string) SendResult {
+	return fn(ctx, caption)
+}
+
 func newChatFake() *chatFake {
 	return &chatFake{
 		focus: 7, entered: true, rows: make(map[int64][]ChatRow), killed: make(map[int64]bool),
@@ -571,6 +576,14 @@ func (f *chatFake) Send(_ context.Context, text string) SendResult {
 	f.boundary("after send")
 
 	return result
+}
+
+func (f *chatFake) SendFile(ctx context.Context, _ int64, row ChatRow, caption string) SendResult {
+	f.mu.Lock()
+	f.files = append(f.files, row)
+	f.mu.Unlock()
+
+	return f.Send(ctx, caption)
 }
 
 func (f *chatFake) appendRows(sessionID int64, rows ...ChatRow) {

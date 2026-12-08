@@ -179,7 +179,8 @@ read, `DaemonService.GetStatus`, alone on the **control socket**. It exposes the
 ledgers (keyed input into `session_inbox`, a tail of `session_outbox`), chat focus
 and cursor, session settings, discovery and read projections of a root tree: inputs, **session status**,
 subagents with their rounds, a subagent's conversation, a tool call's bounded arguments and result, and background
-Bash processes with bounded captured output. Tool output read by clients has registered secrets masked.
+Bash processes with bounded captured output. Tool output read by clients has registered secrets masked;
+`GetOutputFile` reads a **sent file**'s exact bytes, addressed by its output row.
 `SendInput.file_paths` names **input files**; `UploadFile` keeps bytes and returns a path for clients without a shared filesystem.
 **Wake hints** tell clients to re-read state
 ([ADR-0104](adr/0104-the-local-api-is-the-two-durable-ledgers.md),
@@ -456,6 +457,12 @@ The append-only `session_outbox` rows for root messages and lifecycle
 facts, with stable source identities. It is neither the model transcript nor a
 delivery queue; a per-chat **chat cursor** records the selected position.
 _Avoid_: output queue, delivery backlog.
+
+**sent file**:
+A file a root sent to its readers with the `send_file` tool: a copy the daemon keeps beneath the project's process
+directory, announced by one **output log** row and read with `GetOutputFile`. It goes the other way than a
+**sent message**, which an orchestrator or app writes *into* a root.
+_Avoid_: attachment, output file (a process's captured output), artifact.
 
 **chat focus**:
 The durable root selected by one manager or operator API client and chat, stored in

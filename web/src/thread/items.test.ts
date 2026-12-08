@@ -54,6 +54,16 @@ describe("a step's calls", () => {
 });
 
 describe("buildItems", () => {
+  it("keeps a sent file between two steps as its own block", () => {
+    const file = row(2n, 1, { kind: OutputKind.NOTICE });
+    file.file = { $typeName: "coagent.v1.File", path: "/sent-files/report.pdf", sizeBytes: 12n };
+    const items = buildItems([
+      row(1n, 0, { kind: OutputKind.STEP }), file, row(3n, 2, { kind: OutputKind.STEP }),
+    ], [], [], none, 0, null);
+    expect(keys(items)).toEqual(["f1", "r2", "f3"]);
+    expect(items[1]).toMatchObject({ k: "row", row: file });
+  });
+
   it("merges inputs and rows by time, an input at a row's instant first", () => {
     const items = buildItems([row(1n, 0), row(2n, 2), row(3n, 3)], [input(7n, 1), input(8n, 3)], [], none, 0, null);
     expect(keys(items)).toEqual(["r1", "i7", "r2", "i8", "r3"]);

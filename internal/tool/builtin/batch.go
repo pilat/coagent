@@ -270,5 +270,6 @@ func mergeBatchResult(output *strings.Builder, combined, nested *tool.Result) {
 	combined.Untrusted = combined.Untrusted || nested.Untrusted
 	combined.Images = append(combined.Images, nested.Images...)
 	combined.DirectMessages = append(combined.DirectMessages, nested.DirectMessages...)
+	combined.SentFiles = append(combined.SentFiles, nested.SentFiles...)
 	combined.HookFeedback = append(combined.HookFeedback, nested.HookFeedback...)
 }

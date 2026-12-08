@@ -268,16 +268,22 @@ type delayedTelegramCall struct {
 	Text      string
 	ChatID    int64
 	ParseMode string
+	FileName  string
+	Content   []byte
 }
 
 type delayedTelegramRecorder struct {
-	mu            sync.Mutex
-	calls         []delayedTelegramCall
-	sendResponses []string
+	mu              sync.Mutex
+	calls           []delayedTelegramCall
+	sendResponses   []string
+	uploadResponses []string
 }
 
 func (r *delayedTelegramRecorder) RoundTrip(request *http.Request) (*http.Response, error) {
 	method := filepath.Base(request.URL.Path)
+	if method == "sendPhoto" || method == "sendDocument" {
+		return r.recordUpload(request, method)
+	}
 	if method == "getUpdates" {
 		<-request.Context().Done()
 		return nil, request.Context().Err()
