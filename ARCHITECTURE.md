@@ -120,7 +120,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/sessionprompt` — system and transcript prompt rendering, timestamps, skill parsing and todo normalization.
 - `internal/sessionbus` — in-process session-event subscriptions and non-blocking fan-out.
 - `internal/sessionevent` — session-to-controller notification vocabulary.
-- `internal/sessionfile` — storage of daemon-owned input files, regular-file inspection and model-facing notes; depends only on coagenthome, humanize and llmwire.
+- `internal/sessionfile` — storage of daemon-owned input and sent files, regular-file inspection and model-facing notes; depends only on coagenthome, humanize and llmwire.
 - `internal/sessionstore` — project registry, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor, orchestrator read positions and the session-file-read ledger for write-guard checks.
 - `internal/sessionstore/sessionstoretest` — test fixture for a bare root row; imported only by tests, never by a binary.
 - `internal/shellenv` — captured per-worktree shell environment for child processes.
@@ -145,7 +145,9 @@ delivery records, append-only manager output, chat focus and its cursor,
 root-tree budgets, durable
 TODO state, per-session file-read ledger (storing `{mtime_unix_nano, size, hash}`
 for write-guard checks), and the background-process lifecycle ledger. Configuration files, their recoverable
-backups and the pending-apply marker are atomic filesystem state owned by config operations.
+backups and the pending-apply marker are atomic filesystem state owned by config operations. Sent files are
+durable filesystem copies beneath the project's process directory; output-log rows hold their paths and sizes.
+Copies have no automatic cleanup, and a crash before the announcing commit can leave an unannounced copy.
 Coordination and caches are reconstructible from durable state; budget parking
 and one-turn tool grants are deliberately process-local. A runtime state label shown by a controller is an in-memory
 projection; persisted session status is the recovery source.
@@ -654,11 +656,12 @@ suspension blocks every later stage, which persists explicit skipped results;
 cancellation marks unadmitted calls, and in-flight calls that return the
 cancelled context's error, cancelled — neither fabricates model-visible
 failures. The session commits one turn's complete non-pending result set, with
-its direct outputs, in a single transaction ([ADR-0040](docs/adr/0040-tool-calls-use-declared-ordered-scheduling.md)),
+its direct outputs and sent-file notices, in a single transaction ([ADR-0040](docs/adr/0040-tool-calls-use-declared-ordered-scheduling.md)),
 so a crash cannot separate a persisted failure from its decided skips; a typed
 failure bit rides the durable row (legacy rows read false). The `batch`
 fallback runs its admissible nested calls through the same executor and the
-same validation, marking its combined result failed when any nested call did.
+same validation, marking its combined result failed when any nested call did; files that
+completed nested calls sent are still announced.
 The shared executor's `invoke` runs operator hooks around dispatched calls,
 including nested batch calls; a refusal is a typed failure.
 It captures each tool's hook projection once before execution for both events;
@@ -853,7 +856,9 @@ references stay literal in storage and resolve when acquired.
 
 Known resolved credentials are registered for structured-log redaction. This is
 a backstop, not permission to log secrets: opaque structured values still require
-call-site discipline. Coagent-home resolution has one owner so packages do not
+call-site discipline. `send_file` refuses literal matches of registered credentials before copying;
+compressed, encoded and unregistered credentials are outside that check.
+Coagent-home resolution has one owner so packages do not
 invent inconsistent or test-leaking state locations.
 
 ### Filesystem boundary
@@ -878,12 +883,15 @@ broader rule that buries it incidentally is refused as a configuration error
 
 The project section ends with mandatory read-only access to its daemon-owned
 process-output directory, after the project's configured rules. Stack construction materializes
-that directory before mounting it, so later process output, uploaded input files and MCP attachments
+that directory before mounting it, so later process output, uploaded input files, sent-file copies and MCP attachments
 from roots and subagents remain readable. Verified MCP-skill files live there too;
 sessions can read and execute them but cannot write them. The exception opens no
 other coagent state or project output; the daemon remains the writer. Shell
 snapshots instead use inherited descriptors,
 and subagent results and context summaries remain database-backed.
+`send_file` shares `read`'s policy authority and `tail`'s nonblocking regular-file open. Kept copies are
+read through rooted opens beneath the project's `sent-files` directory. A copy reached through a link at or
+beneath its project's directory, or whose type or size changed, is refused.
 A mandatory `deny` of `~/.coagent/web/`, which holds the web client's operator token, follows as the last entry, so no
 rule reopens it. Stack construction creates that directory and moves an earlier build's `~/.coagent/web.token` into
 it; the tmpfs over it also hides tokens written after a process started. The browser profile's copy of the token is
@@ -1080,8 +1088,9 @@ rows and runner state: the session list with previews and turn outcome, backward
 inputs (inbox ids), `/status` as data with the root's environment, its subagents with their round history, a
 subagent's stored conversation (message ids, reasoning withheld, texts masked before clipping), a root's
 or subagent's tool call by its own id (full arguments and stored result, each bounded to at most 1 MiB),
-and the background Bash processes of a session's subtree with bounded captured output, registered
-secrets masked. Step rows carry their calls and result states; subagents name their spawning call.
+the background Bash processes of a session's subtree with bounded captured output, registered
+secrets masked, and sent-file bytes addressed by their output row, bounded and served unchanged.
+Step rows carry their calls and result states; subagents name their spawning call.
 A call's state comes from its first stored result after the response that made it; storing a result
 raises no wake hint, so clients read a pending step again on the next output row. Each read naming a
 root is authorized as `ListOutput`; a read naming a subagent by the root of its tree, and anything
@@ -1090,7 +1099,8 @@ tree, operator input and full bounded tool output included. Masking affects clie
 stored rows and the model's view unchanged. Subagents still raise no wake hints
 ([ADR-0117](docs/adr/0117-the-local-api-serves-read-projections-of-a-root-tree.md),
 [ADR-0122](docs/adr/0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md),
-[ADR-0123](docs/adr/0123-the-local-api-serves-a-tool-call-by-its-id-and-clients-read-tool-output-masked.md)).
+[ADR-0123](docs/adr/0123-the-local-api-serves-a-tool-call-by-its-id-and-clients-read-tool-output-masked.md),
+[ADR-0126](docs/adr/0126-sent-files.md)).
 The session and project lists count a coagent-created worktree root for the project registered at its attested
 `repo_root`, the project-scope rule, naming the worktree; the root still runs in its own project.
 
@@ -1203,7 +1213,7 @@ notifications through its sole outward events port. Final answer notifications
 retain the raw answer; durable manager messages carry the same unadorned text.
 Work-step messages and their live notifications include the same tool trail;
 session assembly enables this policy for every root.
-Scheduled announcements, sent messages and tool direct outputs reach managers only through
+Scheduled announcements, sent messages, sent files and tool direct outputs reach managers only through
 the outbox; their commit metadata excludes them from live message events.
 Initial and replacement model clients share agent-policy preparation in session
 assembly. A replacement is constructed before its durable record is written,
@@ -1241,6 +1251,8 @@ holds the same grants as its rooted file access, so direct mutations, reads and
 process launches cannot disagree about declared authority. A suspending tool may
 not be batched with ordinary synchronous tools because its result is delivered
 after the loop exits.
+Only roots register `send_file`, since subagents have no output log. It accepts nonempty files up to 50 MB
+and carries their copies on `tool.Result.SentFiles`; it never writes the output log itself.
 
 `internal/hooks` owns settings, matching, payloads and decisions through the
 `tool.CallHooks` and `session.StopHook` seams, with no session implementation dependency.
@@ -1516,6 +1528,8 @@ acknowledged cursor. Failed entry CAS discards its prelude and restarts the pass
 `/clear` enters the successor, including its `Session cleared.` row.
 Headers are added at delivery and are absent from stored output; display names
 are read once per output batch.
+File rows use the same entry, cursor and retry protocol through `ChatTransport.SendFile`; Telegram fetches
+bytes through the local API. Unreadable copies and upload timeouts are permanent row failures.
 
 Each live row advances the cursor under its focus; failed CAS stops that tail
 before kill/reset handling and immediately requests a new pass. During live

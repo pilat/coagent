@@ -78,11 +78,11 @@ func newAttachmentTestManager(t *testing.T, api *fakeAttachmentAPI, controller *
 	client := &http.Client{Transport: roundTripFunc(api.RoundTrip)}
 
 	return &Manager{
-		id:             "telegram-main",
-		cfg:            config.ManagerEntry{ID: "telegram-main", BotToken: "tok", AllowedUserIDs: []int64{1}},
-		api:            servedAPI(t, controller, controller),
-		httpClient:     client,
-		downloadClient: client,
+		id:         "telegram-main",
+		cfg:        config.ManagerEntry{ID: "telegram-main", BotToken: "tok", AllowedUserIDs: []int64{1}},
+		api:        servedAPI(t, controller, controller),
+		httpClient: client,
+		fileClient: client,
 	}
 }
 

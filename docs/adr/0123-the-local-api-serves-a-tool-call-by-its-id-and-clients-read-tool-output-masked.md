@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
+- **Amended by:** [ADR-0126](0126-sent-files.md) — sent-file bytes are served unchanged after a registered-secret check when sent
 - **Amends:** [ADR-0117](0117-the-local-api-serves-read-projections-of-a-root-tree.md) — a call's full arguments and result can be read, and a subagent's texts are masked
 - **Amends:** [ADR-0122](0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md) — captured output is masked
 

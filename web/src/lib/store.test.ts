@@ -51,6 +51,15 @@ beforeEach(() => {
 });
 
 describe("stateOf", () => {
+  it("keeps a sent file notice working until the turn answers", () => {
+    markSeen(KEY, 9n);
+    const latest = create(OutputPreviewSchema, {
+      id: 10n, type: OutputType.MESSAGE, kind: OutputKind.NOTICE, preview: "📎 report_.txt (10B) → /copy/report_.txt",
+    });
+    expect(needs(root({ latest, over: false }))).toBe(false);
+    expect(stateOf(root({ latest, over: false })).k).toBe("working");
+  });
+
   it("is working while the turn is open, the runtime runs or a heartbeat is fresh", () => {
     expect(stateOf(root({ over: false }))).toEqual({ k: "working", word: "Working" });
     expect(stateOf(root({ runtime: RuntimeState.RUNNING }))).toEqual({ k: "working", word: "Working" });

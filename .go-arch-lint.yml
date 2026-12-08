@@ -191,7 +191,7 @@ deps:
 
   # Capability hub: tool implementations reach into a few leaf services.
   builtin:
-    mayDependOn: [backgroundprocess, bashsandbox, coagenthome, config, git, humanize, llmwire, loader, logger, lsp, mcp, memory, procexec, projectpath, safefile, sandboxpolicy, shellenv, todo, tool]
+    mayDependOn: [backgroundprocess, bashsandbox, coagenthome, config, git, humanize, llmwire, loader, logger, lsp, mcp, memory, procexec, projectpath, safefile, sandboxpolicy, sessionfile, shellenv, todo, tool]
 
   # The loop receives assembled dependencies and only emits live events.
   session:
@@ -211,7 +211,7 @@ deps:
   managerdelivery:
     mayDependOn: [logger]
   telegram:
-    mayDependOn: [coagenthome, coagentv1, config, controllerapi, humanize, logger, managerdelivery]
+    mayDependOn: [coagenthome, coagentv1, config, controllerapi, humanize, llmwire, logger, managerdelivery]
   managers:
     mayDependOn: [config, logger, telegram]
 

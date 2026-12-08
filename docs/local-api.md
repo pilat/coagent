@@ -132,9 +132,13 @@ else is `no-cache`. A missing file under `/assets/` or with an extension is a pl
 
 Paste a screenshot or copied file into any message box, or use its file picker. Files upload when the message
 is sent, and a message may contain files alone. The browser reserves 4 KiB of the 8 MiB request for the envelope
-and sends file bytes with the binary codec; its other calls remain JSON. A file interrupted by a page reload
+and sends file bytes with the binary codec; sent-file downloads use it too, while other calls remain JSON. A file interrupted by a page reload
 is marked not sent: discard that message and add the file again. Larger files can be placed on the daemon's
 host and named in the message text.
+
+A session's sent file appears in its thread with its stored name, size and a Download button. The browser
+reads all parts before saving, shows progress, and leaves nothing saved if a read fails. Pictures download
+as files with their exact bytes; the thread does not show them inline.
 
 ## Daemon status
 
@@ -346,6 +350,17 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   for both tail and send: an id 16 or more replacements old stops resolving. Rows a replaced root commits
   after replacement are not streamed. Runtime state is best effort, sent only on change; a missed wake delays
   output until a fallback read. The client holds its cursor; reconnecting does not replay rows at or below it.
+- `OutputService.GetOutputFile` reads a sent file by its announcing row's `session_id` and positive `output_id`,
+  authorized exactly as `ListOutput`, including app project scope. It takes a nonnegative `offset` and
+  `max_bytes` from 1 through 1048576. `content` contains the exact bytes and `omitted_bytes` counts those
+  after this part; continue at `offset + len(content)` until none remain. An offset at the end returns
+  no bytes; one past the end is refused as `read output file: output <id>: offset exceeds sent file size <size>`.
+  Missing rows and rows without a file have the same refusal, `read output file: output <id> has no file`.
+  A missing copy is `read output file: the sent file of output <id> is no longer on disk`; a different type,
+  size or a copy reached through a link at or beneath its project's directory is refused as
+  `read output file: the sent file of output <id> has changed on disk`, without a path.
+  A file is an ordinary `MESSAGE`/`NOTICE` row with `file.path` and `file.size_bytes`, unset on other rows.
+  Its text is `📎 name (size) → <copy path>`; the stored name is the path's last component. Clients never submit a path.
 - `SessionService` also serves session reads and settings. `ListSessions` lists the live roots,
   newest activity first, each with project, title, work directory, model and effort, persisted status,
   schedule and orchestrator flags, last activity, a one-line preview of its newest output row, runtime state

@@ -67,7 +67,7 @@ func TestHarnessScenario_NoFocusAnswersHintOnce(t *testing.T) {
 		require.NotContains(t, []string{"getFile", "transcriptions"}, method)
 		return h.recorder.RoundTrip(req)
 	})}
-	m.downloadClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	m.fileClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Error("no-focus media must not be downloaded")
 		return nil, fmt.Errorf("unexpected download")
 	})}

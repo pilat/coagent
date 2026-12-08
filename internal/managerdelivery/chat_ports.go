@@ -25,6 +25,12 @@ type ChatRow struct {
 	Name    string
 	Type    string
 	Content string
+	File    *ChatFile
+}
+
+type ChatFile struct {
+	Path string
+	Size int64
 }
 
 // FocusState retains an entry obligation until its cursor is acknowledged.
@@ -54,6 +60,7 @@ type ChatPort interface {
 // ChatTransport owns rendering, chunking and any safe plain-text fallback.
 type ChatTransport interface {
 	Send(context.Context, string) SendResult
+	SendFile(context.Context, int64, ChatRow, string) SendResult
 }
 
 type ChatLoop interface {

@@ -92,6 +92,9 @@ const (
 	OutputServiceListOutputProcedure = "/coagent.v1.OutputService/ListOutput"
 	// OutputServiceReadEntryProcedure is the procedure name of the OutputService's ReadEntry RPC.
 	OutputServiceReadEntryProcedure = "/coagent.v1.OutputService/ReadEntry"
+	// OutputServiceGetOutputFileProcedure is the procedure name of the OutputService's GetOutputFile
+	// RPC.
+	OutputServiceGetOutputFileProcedure = "/coagent.v1.OutputService/GetOutputFile"
 	// OutputServiceStreamSessionEventsProcedure is the procedure name of the OutputService's
 	// StreamSessionEvents RPC.
 	OutputServiceStreamSessionEventsProcedure = "/coagent.v1.OutputService/StreamSessionEvents"
@@ -941,6 +944,13 @@ var (
 			Procedure:  OutputServiceReadEntryProcedure,
 		}
 	})
+	outputServiceGetOutputFileSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("OutputService").Methods().ByName("GetOutputFile"),
+			Procedure:  OutputServiceGetOutputFileProcedure,
+		}
+	})
 	outputServiceStreamSessionEventsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeServer,
@@ -961,6 +971,8 @@ type OutputServiceClient interface {
 	ListOutput(context.Context, *v1.ListOutputRequest) (*v1.ListOutputResponse, error)
 	// ReadEntry returns a root's newest renderable rows and its newest output id from one read.
 	ReadEntry(context.Context, *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error)
+	// GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+	GetOutputFile(context.Context, *v1.GetOutputFileRequest) (*v1.GetOutputFileResponse, error)
 	// StreamSessionEvents streams wake hints for every root. The first event, with session_id 0, means the
 	// subscription is live: state read after it misses no later change. Events carry no content and may be
 	// dropped under load; re-read state on any event and periodically.
@@ -1025,6 +1037,8 @@ type OutputServiceHandler interface {
 	ListOutput(context.Context, *v1.ListOutputRequest) (*v1.ListOutputResponse, error)
 	// ReadEntry returns a root's newest renderable rows and its newest output id from one read.
 	ReadEntry(context.Context, *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error)
+	// GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+	GetOutputFile(context.Context, *v1.GetOutputFileRequest) (*v1.GetOutputFileResponse, error)
 	// StreamSessionEvents streams wake hints for every root. The first event, with session_id 0, means the
 	// subscription is live: state read after it misses no later change. Events carry no content and may be
 	// dropped under load; re-read state on any event and periodically.
@@ -1039,6 +1053,7 @@ func RegisterOutputServiceHandler(server *connect.Server, svc OutputServiceHandl
 		connect.Method{Spec: outputServiceTailOutputSpec(), Handler: adapter.tailOutput},
 		connect.Method{Spec: outputServiceListOutputSpec(), Handler: adapter.listOutput},
 		connect.Method{Spec: outputServiceReadEntrySpec(), Handler: adapter.readEntry},
+		connect.Method{Spec: outputServiceGetOutputFileSpec(), Handler: adapter.getOutputFile},
 		connect.Method{Spec: outputServiceStreamSessionEventsSpec(), Handler: adapter.streamSessionEvents},
 	)
 }
@@ -1089,6 +1104,10 @@ func (UnimplementedOutputServiceHandler) ReadEntry(context.Context, *v1.ReadEntr
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.OutputService.ReadEntry is not implemented")
 }
 
+func (UnimplementedOutputServiceHandler) GetOutputFile(context.Context, *v1.GetOutputFileRequest) (*v1.GetOutputFileResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.OutputService.GetOutputFile is not implemented")
+}
+
 func (UnimplementedOutputServiceHandler) StreamSessionEvents(context.Context, *v1.StreamSessionEventsRequest, OutputServiceStreamSessionEventsServerStream) error {
 	return connect.NewError(connect.CodeUnimplemented, "coagent.v1.OutputService.StreamSessionEvents is not implemented")
 }
@@ -1116,6 +1135,14 @@ func (c *outputServiceClient) ListOutput(ctx context.Context, req *v1.ListOutput
 func (c *outputServiceClient) ReadEntry(ctx context.Context, req *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error) {
 	var res v1.ReadEntryResponse
 	if err := c.client.CallUnary(ctx, outputServiceReadEntrySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *outputServiceClient) GetOutputFile(ctx context.Context, req *v1.GetOutputFileRequest) (*v1.GetOutputFileResponse, error) {
+	var res v1.GetOutputFileResponse
+	if err := c.client.CallUnary(ctx, outputServiceGetOutputFileSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1157,6 +1184,18 @@ func (h outputServiceHandler) readEntry(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.ReadEntry(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h outputServiceHandler) getOutputFile(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetOutputFileRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetOutputFile(ctx, &req)
 	if err != nil {
 		return err
 	}

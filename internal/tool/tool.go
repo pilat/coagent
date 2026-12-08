@@ -141,8 +141,9 @@ type Result struct {
 	// IsError marks a typed failure: the payload is still model-visible, but
 	// every later tool stage stops. Tools set it; the scheduler never parses
 	// output text or metadata to classify results.
-	IsError        bool     `json:"is_error,omitempty"`
-	DirectMessages []string `json:"direct_messages,omitempty"`
+	IsError        bool       `json:"is_error,omitempty"`
+	DirectMessages []string   `json:"direct_messages,omitempty"`
+	SentFiles      []SentFile `json:"sent_files,omitempty"`
 	// Untrusted marks externally sourced content (web, search, MCP) as evidence
 	// rather than authority. Execution-time only: never serialized, never
 	// persisted, so the durable transcript schema stays untouched.

@@ -139,9 +139,15 @@ func (p *chatPort) Advance(ctx context.Context, sessionID, id int64) (bool, erro
 }
 
 func chatRow(row *coagentv1.OutputRow) managerdelivery.ChatRow {
-	return managerdelivery.ChatRow{
+	result := managerdelivery.ChatRow{
 		ID: row.GetId(), Name: row.GetSessionName(), Type: outputRowType(row.GetType()), Content: row.GetContent(),
 	}
+
+	if file := row.GetFile(); file != nil {
+		result.File = &managerdelivery.ChatFile{Path: file.GetPath(), Size: file.GetSizeBytes()}
+	}
+
+	return result
 }
 
 func outputRowType(kind coagentv1.OutputType) string {

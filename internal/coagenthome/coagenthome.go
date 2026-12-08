@@ -34,6 +34,7 @@ const (
 	ProcessesDirName      = "processes"
 	MCPAttachmentsDirName = "mcp-attachments"
 	InputFilesDirName     = "input-files"
+	SentFilesDirName      = "sent-files"
 	MCPSkillsDirName      = "mcp-skills"
 	WebDirName            = "web"
 )

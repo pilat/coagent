@@ -30,12 +30,12 @@ var _ interface {
 } = (*Manager)(nil)
 
 type Manager struct {
-	id             string
-	cfg            config.ManagerEntry
-	unifiedCfg     *config.UnifiedConfig
-	api            apiClients
-	httpClient     *http.Client // poll/API calls: bounded by the poll timeout
-	downloadClient *http.Client // bot-API file downloads: request-scoped deadlines only
+	id         string
+	cfg        config.ManagerEntry
+	unifiedCfg *config.UnifiedConfig
+	api        apiClients
+	httpClient *http.Client // poll/API calls: bounded by the poll timeout
+	fileClient *http.Client // file transfers in both directions: bounded per request, not by the poll timeout
 
 	mu sync.RWMutex
 
@@ -116,13 +116,13 @@ func New(
 	}
 
 	m := &Manager{
-		id:             entry.ID,
-		cfg:            entry,
-		unifiedCfg:     unifiedCfg,
-		api:            newAPI(transport),
-		httpClient:     &http.Client{Timeout: timeout},
-		downloadClient: &http.Client{}, // request-scoped deadlines: bot-API downloads must outlive PollTimeoutSec
-		workDirs:       make(map[int64]string),
+		id:         entry.ID,
+		cfg:        entry,
+		unifiedCfg: unifiedCfg,
+		api:        newAPI(transport),
+		httpClient: &http.Client{Timeout: timeout},
+		fileClient: &http.Client{}, // File transfers must outlive the poll timeout; each request sets its own deadline.
+		workDirs:   make(map[int64]string),
 	}
 
 	chatID, err := m.resolveChatID()

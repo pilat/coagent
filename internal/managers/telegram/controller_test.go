@@ -332,6 +332,14 @@ func (f *fakeController) ToolCall(context.Context, int64, string, int) (controll
 	return controllerapi.ToolCallDetail{}, nil
 }
 
+func (f *fakeController) OutputFile(
+	_ context.Context,
+	_, outputID, _ int64,
+	_ int,
+) (controllerapi.OutputFileContent, error) {
+	return controllerapi.OutputFileContent{}, fmt.Errorf("output %d has no file", outputID)
+}
+
 func (f *fakeController) SessionStatus(context.Context, int64) (controllerapi.SessionStatusInfo, error) {
 	return controllerapi.SessionStatusInfo{}, nil
 }

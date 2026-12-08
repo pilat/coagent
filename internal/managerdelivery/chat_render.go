@@ -43,5 +43,9 @@ func (w *chatLoop) prepare(ctx context.Context, focus int64) error {
 }
 
 func chatRowText(focus int64, row ChatRow) string {
-	return fmt.Sprintf("**#%d %s**\n\n%s", focus, strings.ReplaceAll(row.Name, "*", ""), row.Content)
+	return chatRowHeader(focus, row) + "\n\n" + row.Content
+}
+
+func chatRowHeader(focus int64, row ChatRow) string {
+	return fmt.Sprintf("**#%d %s**", focus, strings.ReplaceAll(row.Name, "*", ""))
 }

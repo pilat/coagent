@@ -427,10 +427,16 @@ func (c *controller) chatSession(ctx context.Context, sessionID int64) (*session
 }
 
 func chatOutput(record *sessionstore.SessionRecord, row sessionstore.ChatOutput) controllerapi.ChatOutput {
-	return controllerapi.ChatOutput{
+	output := controllerapi.ChatOutput{
 		ID: row.ID, SessionID: record.ID, Name: row.Name, Type: string(row.Type), Content: row.Content,
 		CreatedAt: row.CreatedAt, Kind: row.Kind, SignalSessionID: row.SignalTargetID, InputID: row.InputID,
 	}
+
+	if row.File != nil {
+		output.File = &controllerapi.FileInfo{Path: row.File.Path, Size: row.File.Size}
+	}
+
+	return output
 }
 
 func subagentInfo(node sessionstore.SubagentNode, queued bool) controllerapi.SubagentInfo {

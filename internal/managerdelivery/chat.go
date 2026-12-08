@@ -2,7 +2,6 @@ package managerdelivery
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -276,40 +275,6 @@ func (w *chatLoop) tail(ctx context.Context, focus, after int64) (int64, bool, S
 	}
 
 	return after, false, SendResult{Class: SendTransient, Reason: ctx.Err().Error()}
-}
-
-func (w *chatLoop) deliverRow(ctx context.Context, focus int64, row ChatRow) SendResult {
-	if row.Type == "session_opened" || row.Type == "session_replaced" {
-		return SendResult{}
-	}
-
-	result := w.send(ctx, chatRowText(focus, row))
-	if result.Class != SendRowPermanent {
-		return result
-	}
-
-	probe := w.send(ctx, fmt.Sprintf("⚠ output #%d not delivered: %s", row.ID, result.Reason))
-	if probe.Class == SendRowPermanent {
-		probe.Class = SendChatFailure
-	}
-
-	return probe
-}
-
-func (w *chatLoop) send(ctx context.Context, text string) SendResult {
-	var result SendResult
-
-	func() {
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				result = SendResult{Class: SendTransient, Reason: fmt.Sprintf("send panicked: %v", recovered)}
-			}
-		}()
-
-		result = w.transport.Send(ctx, text)
-	}()
-
-	return result
 }
 
 func (w *chatLoop) failed(ctx context.Context, result SendResult) time.Duration {

@@ -50,6 +50,16 @@ them. Input files sent through `UploadFile`, including Telegram's documents, pho
 also live there and remain readable under the same exception. The directory exists
 before process launch so files created later remain visible.
 
+A root's `send_file` tool follows the same effective policy as `read`, opens without blocking on a FIFO,
+and checks the bytes through that handle before copying them into `sent-files` beneath this directory.
+It refuses empty files, files over 50 MB, and literal matches of credentials registered from coagent's
+configuration. It cannot detect encoded or compressed secrets, or credentials not registered there.
+Any file its policy permits may be sent, including a private key unless an operator rule denies it.
+The copy is kept indefinitely. `GetOutputFile` reads its exact bytes under the same root authority as
+`ListOutput`, including app project scope; it keeps a rooted open and refuses a copy reached through a link at
+or beneath its project's directory, or whose size changed. A session with the sandbox off can still overwrite
+a copy's bytes in place, as it can any file of the daemon's user. Later edits to the source do not change the copy.
+
 The web client's operator token is coagent's own file, so the list ends by
 masking the directory that holds it, `~/.coagent/web/`; no `allow` reopens it.
 Coagent creates the directory before any process starts, and the empty mount

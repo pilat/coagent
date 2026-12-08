@@ -58,6 +58,7 @@ type apiBackend struct {
 	processReads  []apiProcessRead
 	call          controllerapi.ToolCallDetail
 	callReads     []apiCallRead
+	outputFile    func(context.Context, int64, int64, int64, int) (controllerapi.OutputFileContent, error)
 }
 
 type apiFixture struct {

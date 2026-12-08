@@ -29,6 +29,7 @@ type appBackend interface {
 }
 
 type treeReader interface {
+	OutputFile(context.Context, int64, int64, int64, int) (controllerapi.OutputFileContent, error)
 	SessionStatus(context.Context, int64) (controllerapi.SessionStatusInfo, error)
 	BackgroundProcesses(context.Context, int64, string, int) ([]controllerapi.BackgroundProcessInfo, bool, error)
 	BackgroundProcessOutput(context.Context, int64, string, int) (controllerapi.BackgroundProcessOutput, error)

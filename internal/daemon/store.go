@@ -20,6 +20,7 @@ type Store interface { //nolint:interfacebloat // Lifecycle commands share atomi
 	LoadActiveMessages(context.Context, int64) ([]*transcript.Message, error)
 	CallMessages(context.Context, []int64, []string) ([]sessionstore.CallMessage, error)
 	CallResult(context.Context, int64, string) (string, string, error)
+	OutputFile(context.Context, int64, int64) (*sessionstore.File, error)
 	ActiveMessagesMark(ctx context.Context, sessionID int64) (count, newest int64, err error)
 	UpdateSessionModel(ctx context.Context, id int64, model, reasoningLevel string) error
 	GetSession(ctx context.Context, id int64) (*sessionstore.SessionRecord, error)

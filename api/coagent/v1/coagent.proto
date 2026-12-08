@@ -78,6 +78,8 @@ service OutputService {
   rpc ListOutput(ListOutputRequest) returns (ListOutputResponse);
   // ReadEntry returns a root's newest renderable rows and its newest output id from one read.
   rpc ReadEntry(ReadEntryRequest) returns (ReadEntryResponse);
+  // GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+  rpc GetOutputFile(GetOutputFileRequest) returns (GetOutputFileResponse);
   // StreamSessionEvents streams wake hints for every root. The first event, with session_id 0, means the
   // subscription is live: state read after it misses no later change. Events carry no content and may be
   // dropped under load; re-read state on any event and periodically.
@@ -189,6 +191,24 @@ message OutputRow {
   int64 input_id = 9;
   // STEP only: its calls in tool trail order, with their stored result states.
   repeated ToolCall tool_calls = 10;
+  // The file the session sent with send_file; unset on every other row. Its path is the daemon's own copy.
+  File file = 11;
+}
+
+message GetOutputFileRequest {
+  // The row's session_id and id.
+  int64 session_id = 1;
+  int64 output_id = 2;
+  // The first byte to read.
+  int64 offset = 3;
+  // 1-1048576.
+  int32 max_bytes = 4;
+}
+
+message GetOutputFileResponse {
+  bytes content = 1;
+  // File bytes after content that this read left out; read on from offset plus the length of content.
+  int64 omitted_bytes = 2;
 }
 
 // What a message row is, from the daemon's own record of how it wrote it.

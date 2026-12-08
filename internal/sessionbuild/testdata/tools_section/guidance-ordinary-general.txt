@@ -3,7 +3,7 @@
 # TOOLS
 
 Available tools for this session:
-- File operations: read (view file), write (create/overwrite), edit (find-replace), apply_patch (unified diff), glob (find by pattern), grep (search contents), ls (list directory)
+- File operations: read (view file), write (create/overwrite), edit (find-replace), apply_patch (unified diff), glob (find by pattern), grep (search contents), ls (list directory), send_file (send a file to the user)
 - Shell: bash, cancel_process (stop an owned background process)
 - Code intelligence: lsp (definitions, references, types, call hierarchy)
 - Memory: memory_save, memory_delete

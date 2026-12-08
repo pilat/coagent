@@ -39,6 +39,8 @@ type ChatOutput struct {
 	Type      OutputType
 	Content   string
 	CreatedAt time.Time
+	// File is the file the row announces; nil for other rows.
+	File *File
 	// Kind is a WatchKind derived from the row's source key: step, answer, notice and so on.
 	Kind string
 	// SignalTargetID is the watched root an outcome signal row reports on; 0 for other rows.
@@ -160,7 +162,7 @@ func (s *Store) ChatOutputs(
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, session_id, type, content, created_at, source_key, `+signalTargetSQL+` FROM session_outbox
+		`SELECT id, session_id, type, content, created_at, source_key, `+signalTargetSQL+`, `+outputFileSQL+` FROM session_outbox
 		WHERE session_id = ? AND id > ? ORDER BY id LIMIT ?`,
 		sessionID,
 		after,
@@ -209,7 +211,7 @@ func (s *Store) ChatOutputsBefore(
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, session_id, type, content, created_at, source_key, `+signalTargetSQL+` FROM session_outbox
+		`SELECT id, session_id, type, content, created_at, source_key, `+signalTargetSQL+`, `+outputFileSQL+` FROM session_outbox
 		WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`,
 		sessionID,
 		before,
@@ -270,10 +272,10 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 	rows, err := s.db.QueryContext(ctx, `WITH newest AS (
 		SELECT COALESCE(MAX(id),0) AS id FROM session_outbox WHERE session_id = ?
 	), tail AS (
-		SELECT id,type,content,created_at,source_key,`+signalTargetSQL+` AS signal_target FROM session_outbox
+		SELECT id,type,content,created_at,source_key,`+signalTargetSQL+` AS signal_target,`+outputFileSQL+` AS file FROM session_outbox
 			WHERE session_id = ? AND type NOT IN ('session_opened','session_replaced') ORDER BY id DESC LIMIT ?
 	)
-	SELECT newest.id,tail.id,tail.type,tail.content,tail.created_at,tail.source_key,tail.signal_target
+	SELECT newest.id,tail.id,tail.type,tail.content,tail.created_at,tail.source_key,tail.signal_target,tail.file
 	FROM newest LEFT JOIN tail ON TRUE ORDER BY tail.id`,
 		sessionID, sessionID, limit)
 	if err != nil {
@@ -288,11 +290,16 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 	for rows.Next() {
 		var id, signal sql.NullInt64
 
-		var kind, content, key sql.NullString
+		var kind, content, key, rawFile sql.NullString
 
 		var created any
-		if err := rows.Scan(&newest, &id, &kind, &content, &created, &key, &signal); err != nil {
+		if err := rows.Scan(&newest, &id, &kind, &content, &created, &key, &signal, &rawFile); err != nil {
 			return nil, 0, fmt.Errorf("scan chat entry: %w", err)
+		}
+
+		file, err := decodeOutputFile(rawFile)
+		if err != nil {
+			return nil, 0, err
 		}
 
 		if id.Valid {
@@ -302,6 +309,7 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 				Name:           name,
 				Type:           OutputType(kind.String),
 				Content:        content.String,
+				File:           file,
 				CreatedAt:      untypedTime(created),
 				Kind:           watchKind(OutputType(kind.String), key.String),
 				SignalTargetID: signal.Int64,
@@ -374,15 +382,15 @@ func chatOutputName(ctx context.Context, q execer, sessionID int64) (string, err
 	return ChatDisplayName(project, title), nil
 }
 
-// scanChatOutputs reads id, session_id, type, content, created_at, source_key and signal target rows of the root
-// named name.
+// scanChatOutputs reads id, session_id, type, content, created_at, source_key, signal target and file
+// columns of rows belonging to the root named name.
 func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 	var outputs []ChatOutput
 
 	for rows.Next() {
 		var output ChatOutput
 
-		var key sql.NullString
+		var key, rawFile sql.NullString
 		if err := rows.Scan(
 			&output.ID,
 			&output.SessionID,
@@ -391,10 +399,17 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 			&output.CreatedAt,
 			&key,
 			&output.SignalTargetID,
+			&rawFile,
 		); err != nil {
 			return nil, fmt.Errorf("scan chat output: %w", err)
 		}
 
+		file, err := decodeOutputFile(rawFile)
+		if err != nil {
+			return nil, err
+		}
+
+		output.File = file
 		output.Name = name
 		output.Kind = watchKind(output.Type, key.String)
 		output.InputID = sentInputID(key.String)

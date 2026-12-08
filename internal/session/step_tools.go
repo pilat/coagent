@@ -31,6 +31,7 @@ type toolCallResultItem struct {
 	untrusted      bool
 	images         []llmwire.ImageRef
 	directMessages []string
+	sentFiles      []tool.SentFile
 	hookFeedback   []string
 	outcome        tool.Outcome
 	// err keeps the raw execution error for logging only.
@@ -252,6 +253,7 @@ func mapExecutorReport(
 				index: i, toolCall: tc, content: formatToolResult(r.Result, agent.contextWindow(), frameLimit),
 				untrusted: r.Result.Untrusted, images: r.Result.Images,
 				directMessages: r.Result.DirectMessages, outcome: r.Outcome,
+				sentFiles:    r.Result.SentFiles,
 				hookFeedback: r.Result.HookFeedback,
 			}
 			if r.Outcome == tool.OutcomeFailed {
@@ -393,6 +395,8 @@ func recordToolResults(
 				},
 			)
 		}
+
+		appendSentFiles(&c, r.toolCall.ID, r.sentFiles)
 	}
 
 	return commitToolState(ctx, agent, c)

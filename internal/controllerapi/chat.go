@@ -30,6 +30,7 @@ type ChatFocusController interface {
 	SessionKilled(ctx context.Context, sessionID int64) (bool, error)
 	Subagents(ctx context.Context, rootID int64) ([]SubagentInfo, error)
 	SessionStatus(ctx context.Context, rootID int64) (SessionStatusInfo, error)
+	OutputFile(ctx context.Context, sessionID, outputID, offset int64, maxBytes int) (OutputFileContent, error)
 	BackgroundProcesses(
 		ctx context.Context,
 		sessionID int64,
@@ -68,6 +69,8 @@ type ChatOutput struct {
 	SignalSessionID int64 `json:"signal_session_id,omitempty"`
 	// InputID is the inbox input a sent-message copy row mirrors; 0 for other rows.
 	InputID int64 `json:"input_id,omitempty"`
+	// File is the file the row announces; nil for other rows.
+	File *FileInfo `json:"file,omitempty"`
 }
 
 // ChatSessionInfo describes a live root as a session list shows it.

@@ -8,7 +8,7 @@ func TrailRegistry() *tool.Registry {
 	reg := tool.NewRegistry()
 	for _, declarer := range []tool.TrailDeclarer{
 		&bashTool{}, &readTool{}, &writeTool{}, &editTool{}, &LsTool{}, &globTool{}, &grepTool{},
-		&webFetchTool{}, &webSearchTool{}, &skillTool{},
+		&webFetchTool{}, &webSearchTool{}, &skillTool{}, &sendFileTool{},
 	} {
 		reg.Register(declarer)
 	}
