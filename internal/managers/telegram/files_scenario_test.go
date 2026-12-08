@@ -70,7 +70,10 @@ func TestHarnessScenario_MissingSentFileDoesNotStopTheChat(t *testing.T) {
 	awaitChatTail(t, h, id)
 	calls := h.recorder.snapshot()
 	assert.True(t, hasTelegramMessage(calls, fmt.Sprintf(
-		"⚠ output #%d not delivered: read sent file: the sent file of output %d is no longer on disk", row.ID, row.ID)))
+		"⚠ output #%d not delivered: read output file: the sent file of output %d is no longer on disk",
+		row.ID,
+		row.ID,
+	)))
 	assert.True(t, hasTelegramMessage(calls, fmt.Sprintf("<b>#%d %s</b>\n\ndelayed telegram answer", id, row.Name)))
 	for _, call := range calls {
 		assert.NotContains(t, []string{"sendDocument", "sendPhoto"}, call.Method)
@@ -86,7 +89,10 @@ func TestHarnessScenario_ChangedSentFileDoesNotStopTheChat(t *testing.T) {
 	awaitChatTail(t, h, id)
 	calls := h.recorder.snapshot()
 	assert.True(t, hasTelegramMessage(calls, fmt.Sprintf(
-		"⚠ output #%d not delivered: read sent file: the sent file of output %d has changed on disk", row.ID, row.ID)))
+		"⚠ output #%d not delivered: read output file: the sent file of output %d has changed on disk",
+		row.ID,
+		row.ID,
+	)))
 	assert.True(t, hasTelegramMessage(calls, fmt.Sprintf("<b>#%d %s</b>\n\ndelayed telegram answer", id, row.Name)))
 	for _, call := range calls {
 		assert.NotContains(t, []string{"sendDocument", "sendPhoto"}, call.Method)

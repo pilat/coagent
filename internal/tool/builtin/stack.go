@@ -163,9 +163,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 	)
 
 	if rootSessionID(cfg) == cfg.SessionID {
-		registry.Register(&sendFileTool{
-			workDir: cfg.WorkDir, access: access, projectID: cfg.ProjectID, sessionID: cfg.SessionID,
-		})
+		registry.Register(newSendFileTool(cfg.WorkDir, access, cfg.ProjectID, cfg.SessionID))
 	}
 
 	// MCP failure degrades to a builtin-only stack: a broken MCP server must not block sessions.

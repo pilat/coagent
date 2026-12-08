@@ -27,7 +27,7 @@ the literal match that masks text elsewhere.
 
 The result commits one ordinary message row in the same transaction as the tool result. The row's `file` has the copy's path and size, and its text names them for readers
 that do not know the field. `GetOutputFile` reads the bytes, addressed by the row, in parts of at most 1 MiB with an offset, and says how many bytes follow.
-The read is addressed by the row and keeps a rooted open beneath the project's `sent-files` directory, refusing any path redirected by a link beneath the resolved project directory or any copy whose size changed on disk.
+The read is addressed by the row and keeps a rooted open beneath the project's `sent-files` directory, refusing a copy reached through a link at or beneath its project's directory or one whose type or size changed on disk.
 
 The tool reports the file as a part of its result (`tool.Result.SentFiles`), beside the direct messages it resembles, and the session writes the row.
 `internal/sessionfile` keeps the copy and reads it. Delivery gets one more method, `ChatTransport.SendFile`.

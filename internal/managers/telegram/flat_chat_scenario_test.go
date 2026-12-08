@@ -291,7 +291,7 @@ func newChatTelegramManager(t *testing.T, h *delayedTelegramHarness) *Manager {
 	}, nil, h.transport)
 	require.NoError(t, err)
 	m.httpClient = &http.Client{Transport: h.recorder}
-	m.downloadClient = m.httpClient
+	m.fileClient = m.httpClient
 	return m
 }
 

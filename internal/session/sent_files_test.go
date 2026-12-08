@@ -25,8 +25,10 @@ func TestSentFiles_TravelWithTheCommittedResult(t *testing.T) {
 			store := s.store.(*sessionstore.Store)
 			file := tool.SentFile{Path: "/kept/report.txt", Size: 7, Text: "📎 report.txt (7B) → /kept/report.txt"}
 			stub.result = &tool.Result{
-				Output:    "Sent report.txt (7B).\n" + strings.Repeat("long sibling output\n", 10000),
-				SentFiles: []tool.SentFile{file}, DirectMessages: []string{"direct"}, IsError: failed,
+				Output:         "Sent report.txt (7B).\n" + strings.Repeat("long sibling output\n", 10000),
+				SentFiles:      []tool.SentFile{file},
+				DirectMessages: []string{"direct"},
+				IsError:        failed,
 			}
 			s.callHooks = postFeedbackHooks{feedback: []string{"hook feedback"}}
 			calls := []llmwire.ToolCall{{ID: "send", Name: "read", Arguments: []byte(`{}`)}}
@@ -60,9 +62,14 @@ func TestSentFiles_AnInterruptedCommitNeverSaysSent(t *testing.T) {
 
 			s, stub := newImagePlumbAgent(t)
 			store := s.store.(*sessionstore.Store)
-			stub.result = &tool.Result{Output: "Sent report.txt (7B).", SentFiles: []tool.SentFile{{
-				Path: "/kept/report.txt", Size: 7, Text: "file notice",
-			}}}
+			stub.result = &tool.Result{
+				Output: "Sent report.txt (7B).",
+				SentFiles: []tool.SentFile{{
+					Path: "/kept/report.txt",
+					Size: 7,
+					Text: "file notice",
+				}},
+			}
 			calls := []llmwire.ToolCall{{ID: "send", Name: "read", Arguments: []byte(`{}`)}}
 			require.NoError(t, appendTestAssistant(t.Context(), s.ms, &llmwire.Response{ToolCalls: calls}))
 			s.store = &toolResultFailureStore{Store: store, err: commitErr}

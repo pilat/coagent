@@ -53,7 +53,7 @@ func TestSendFile(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			result, err := (&sendFileTool{workDir: dir, projectID: 7, sessionID: 42}).Execute(t.Context(), params)
+			result, err := newSendFileTool(dir, nil, 7, 42).Execute(t.Context(), params)
 			if tc.wantError != "" {
 				require.ErrorContains(t, err, tc.wantError)
 				assert.Nil(t, result)
@@ -89,7 +89,7 @@ func TestSendFile_ObeysThePolicy(t *testing.T) {
 	access := sentFileAccess(t, dir, []sandboxpolicy.Rule{{Deny: path}})
 	params, err := json.Marshal(sendFileParams{FilePath: path})
 	require.NoError(t, err)
-	result, err := (&sendFileTool{workDir: dir, access: access, projectID: 7, sessionID: 42}).Execute(
+	result, err := newSendFileTool(dir, access, 7, 42).Execute(
 		t.Context(),
 		params,
 	)
@@ -108,7 +108,7 @@ func TestSendFile_RefusesARegisteredSecret(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("prefix "+secret+" suffix"), 0o600))
 	params, err := json.Marshal(sendFileParams{FilePath: path})
 	require.NoError(t, err)
-	result, err := (&sendFileTool{workDir: dir, projectID: 7, sessionID: 42}).Execute(t.Context(), params)
+	result, err := newSendFileTool(dir, nil, 7, 42).Execute(t.Context(), params)
 	require.ErrorContains(t, err, "contains a credential")
 	assert.NotContains(t, err.Error(), secret)
 	assert.Nil(t, result)
@@ -127,7 +127,11 @@ func TestBuildStack_OnlyRootsSendFiles(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stack, err := BuildStack(t.Context(), StackConfig{
-				WorkDir: t.TempDir(), SessionID: 42, RootSessionID: tc.root, Loader: loader.New(), Todo: todo.New(),
+				WorkDir:       t.TempDir(),
+				SessionID:     42,
+				RootSessionID: tc.root,
+				Loader:        loader.New(),
+				Todo:          todo.New(),
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, stack.Close()) })
@@ -183,7 +187,10 @@ func assertNoSentFiles(t *testing.T) {
 func sentFileAccess(t *testing.T, dir string, rules []sandboxpolicy.Rule) *safefile.Access {
 	t.Helper()
 	policy, err := sandboxpolicy.Compile(sandboxpolicy.Request{
-		ProjectRoot: dir, WorkDir: dir, ProjectID: 7, ProjectRules: rules,
+		ProjectRoot:  dir,
+		WorkDir:      dir,
+		ProjectID:    7,
+		ProjectRules: rules,
 	})
 	require.NoError(t, err)
 	access, err := safefile.New(policy, dir)

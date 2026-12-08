@@ -37,6 +37,10 @@ type sendFileParams struct {
 	FilePath string `json:"file_path"`
 }
 
+func newSendFileTool(workDir string, access *safefile.Access, projectID, sessionID int64) *sendFileTool {
+	return &sendFileTool{workDir: workDir, access: access, projectID: projectID, sessionID: sessionID}
+}
+
 func (t *sendFileTool) ID() string          { return "send_file" }
 func (t *sendFileTool) Description() string { return sendFileDescription }
 func (t *sendFileTool) ParallelSafe() bool  { return false }
@@ -50,9 +54,16 @@ func (t *sendFileTool) PromptDeclaration() tool.PromptDeclaration {
 }
 
 func (t *sendFileTool) Parameters() json.RawMessage {
-	return json.RawMessage(
-		`{"type":"object","properties":{"file_path":{"type":"string","description":"The file to send"}},"required":["file_path"]}`,
-	)
+	return json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"file_path": {
+				"type": "string",
+				"description": "The file to send"
+			}
+		},
+		"required": ["file_path"]
+	}`)
 }
 
 func (t *sendFileTool) Execute(_ context.Context, params json.RawMessage) (*tool.Result, error) {
@@ -90,12 +101,16 @@ func (t *sendFileTool) Execute(_ context.Context, params json.RawMessage) (*tool
 		return nil, fmt.Errorf("save sent file: %w", err)
 	}
 
-	name, size := filepath.Base(file.Path), humanize.FormatSize(file.Size)
+	name := filepath.Base(file.Path)
+	size := humanize.FormatSize(file.Size)
+	text := fmt.Sprintf("📎 %s (%s) → %s", name, size, file.Path)
 
 	return &tool.Result{
 		Output: fmt.Sprintf("Sent %s (%s).", name, size),
 		SentFiles: []tool.SentFile{{
-			Path: file.Path, Size: file.Size, Text: fmt.Sprintf("📎 %s (%s) → %s", name, size, file.Path),
+			Path: file.Path,
+			Size: file.Size,
+			Text: text,
 		}},
 	}, nil
 }

@@ -19,7 +19,10 @@ import (
 const maxPhotoBytes = 10_000_000
 
 func (t *outputTransport) SendFile(
-	ctx context.Context, sessionID int64, row managerdelivery.ChatRow, caption string,
+	ctx context.Context,
+	sessionID int64,
+	row managerdelivery.ChatRow,
+	caption string,
 ) managerdelivery.SendResult {
 	content, err := t.manager.outputFile(ctx, sessionID, row)
 	if err != nil {
@@ -39,7 +42,7 @@ func (t *outputTransport) SendFile(
 
 	if photoFile(content) {
 		err = t.manager.uploadFile(uploadCtx, "sendPhoto", "photo", name, caption, content)
-		if apiErr, ok := errors.AsType[*tgAPIError](err); !ok || apiErr.ErrorCode != http.StatusBadRequest {
+		if err == nil || !isBadRequest(err) {
 			return fileSendResult(ctx, uploadCtx, err)
 		}
 	}
@@ -54,11 +57,14 @@ func (m *Manager) outputFile(ctx context.Context, sessionID int64, row managerde
 
 	for {
 		part, err := m.api.outputs.GetOutputFile(ctx, &coagentv1.GetOutputFileRequest{
-			SessionId: sessionID, OutputId: row.ID, Offset: int64(len(content)),
-			MaxBytes: controllerapi.MaxOutputFileBytes,
+			SessionId: sessionID,
+			OutputId:  row.ID,
+			Offset:    int64(len(content)),
+			MaxBytes:  controllerapi.MaxOutputFileBytes,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("read sent file: %w", err)
+			// The daemon's text is the refusal shown to the caller.
+			return nil, fmt.Errorf("%w", err)
 		}
 
 		content = append(content, part.GetContent()...)
@@ -85,7 +91,7 @@ func (m *Manager) uploadFile(ctx context.Context, method, field, name, caption s
 
 	req.Header.Set("Content-Type", contentType)
 
-	resp, err := m.downloadClient.Do(req)
+	resp, err := m.fileClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("upload telegram file: %w", sanitizeTransportError(err))
 	}
@@ -98,14 +104,16 @@ func fileUploadBody(chatID int64, field, name, caption string, content []byte) (
 	var body bytes.Buffer
 
 	writer := multipart.NewWriter(&body)
-	for key, value := range map[string]string{
-		tgKeyChatID:    strconv.FormatInt(chatID, 10),
-		"caption":      textToTelegramHTML(caption),
-		tgKeyParseMode: tgParseModeHTML,
-	} {
-		if err := writer.WriteField(key, value); err != nil {
-			return nil, "", fmt.Errorf("write telegram upload %s: %w", key, err)
-		}
+	if err := writer.WriteField(tgKeyChatID, strconv.FormatInt(chatID, 10)); err != nil {
+		return nil, "", fmt.Errorf("write telegram upload chat: %w", err)
+	}
+
+	if err := writer.WriteField(tgKeyCaption, textToTelegramHTML(caption)); err != nil {
+		return nil, "", fmt.Errorf("write telegram upload caption: %w", err)
+	}
+
+	if err := writer.WriteField(tgKeyParseMode, tgParseModeHTML); err != nil {
+		return nil, "", fmt.Errorf("write telegram upload parse mode: %w", err)
 	}
 
 	part, err := writer.CreateFormFile(field, name)
@@ -122,6 +130,12 @@ func fileUploadBody(chatID int64, field, name, caption string, content []byte) (
 	}
 
 	return &body, writer.FormDataContentType(), nil
+}
+
+func isBadRequest(err error) bool {
+	apiErr, ok := errors.AsType[*tgAPIError](err)
+
+	return ok && apiErr.ErrorCode == http.StatusBadRequest
 }
 
 func photoFile(content []byte) bool {

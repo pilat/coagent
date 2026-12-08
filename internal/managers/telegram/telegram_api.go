@@ -16,6 +16,7 @@ const (
 	tgKeyCommand     = "command"
 	tgKeyDescription = "description"
 	tgKeyChatID      = "chat_id"
+	tgKeyCaption     = "caption"
 	tgKeyText        = "text"
 	tgKeyParseMode   = "parse_mode"
 	tgKeyLinkPreview = "link_preview_options"

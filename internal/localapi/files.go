@@ -26,7 +26,7 @@ func (outputService) GetOutputFile(
 	case req.GetMaxBytes() < 1 || req.GetMaxBytes() > controllerapi.MaxOutputFileBytes:
 		return nil, connect.Errorf(
 			connect.CodeInvalidArgument,
-			"max_bytes must be 1-%d",
+			"max_bytes must be between 1 and %d",
 			controllerapi.MaxOutputFileBytes,
 		)
 	}

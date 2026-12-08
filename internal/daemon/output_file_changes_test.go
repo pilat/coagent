@@ -23,10 +23,16 @@ func TestOutputFile_RefusesChangedCopiesAndLinks(t *testing.T) {
 			root := h.createRoot(nil)
 			file, err := sessionfile.SaveSent(h.projectID, root, "report.txt", []byte("report"))
 			require.NoError(t, err)
-			_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: root, Outputs: []sessionstore.Output{{
-				Type: sessionstore.OutputMessage, Content: "file", Key: "tool:send:file:0", MessageRef: -1,
-				Attributes: map[string]any{"file": sessionstore.File{Path: file.Path, Size: file.Size}},
-			}}})
+			_, err = h.store.Commit(h.ctx, sessionstore.Commit{
+				SessionID: root,
+				Outputs: []sessionstore.Output{{
+					Type:       sessionstore.OutputMessage,
+					Content:    "file",
+					Key:        "tool:send:file:0",
+					MessageRef: -1,
+					Attributes: map[string]any{sessionstore.OutputAttributeFile: sessionstore.File(file)},
+				}},
+			})
 			require.NoError(t, err)
 			rowID := h.outbox(root)[0].ID
 			replaceSentCopy(t, h.projectID, root, file.Path, kind)
@@ -55,10 +61,16 @@ func TestOutputFile_LinkedHomeKeepsWorking(t *testing.T) {
 			root := h.createRoot(nil)
 			file, err := sessionfile.SaveSent(h.projectID, root, "report.txt", []byte("report"))
 			require.NoError(t, err)
-			_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: root, Outputs: []sessionstore.Output{{
-				Type: sessionstore.OutputMessage, Content: "file", Key: "tool:send:file:0", MessageRef: -1,
-				Attributes: map[string]any{"file": sessionstore.File{Path: file.Path, Size: file.Size}},
-			}}})
+			_, err = h.store.Commit(h.ctx, sessionstore.Commit{
+				SessionID: root,
+				Outputs: []sessionstore.Output{{
+					Type:       sessionstore.OutputMessage,
+					Content:    "file",
+					Key:        "tool:send:file:0",
+					MessageRef: -1,
+					Attributes: map[string]any{sessionstore.OutputAttributeFile: sessionstore.File(file)},
+				}},
+			})
 			require.NoError(t, err)
 			part, err := h.mgr.OutputFile(h.ctx, root, h.outbox(root)[0].ID, 0, 100)
 			require.NoError(t, err)
@@ -83,30 +95,35 @@ func replaceSentCopy(t *testing.T, projectID, root int64, path, kind string) {
 	sent := filepath.Join(project, coagenthome.SentFilesDirName)
 	rel, err := filepath.Rel(sent, path)
 	require.NoError(t, err)
-	target, link := "", ""
+	var target string
+	var link string
 	switch kind {
 	case "project directory link":
 		foreign, locateErr := coagenthome.ProcessProjectDir(projectID + 1)
 		require.NoError(t, locateErr)
-		link, target = project, foreign
+		link = project
+		target = foreign
 		rel, err = filepath.Rel(link, path)
 		require.NoError(t, err)
 	case "sent directory link":
 		foreign, locateErr := coagenthome.ProcessProjectDir(projectID + 1)
 		require.NoError(t, locateErr)
-		link, target = sent, filepath.Join(foreign, coagenthome.SentFilesDirName)
+		link = sent
+		target = filepath.Join(foreign, coagenthome.SentFilesDirName)
 	case "session directory link":
-		link, target = filepath.Join(
+		link = filepath.Join(
 			sent,
 			strconv.FormatInt(root, 10),
-		), filepath.Join(
+		)
+		target = filepath.Join(
 			sent,
 			strconv.FormatInt(root+1, 10),
 		)
 		rel, err = filepath.Rel(link, path)
 		require.NoError(t, err)
 	case "copy link":
-		link, target = path, filepath.Join(sent, strconv.FormatInt(root+1, 10), "other", "report.txt")
+		link = path
+		target = filepath.Join(sent, strconv.FormatInt(root+1, 10), "other", "report.txt")
 		rel = "."
 	}
 	copyPath := filepath.Join(target, rel)

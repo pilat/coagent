@@ -49,7 +49,7 @@ func TestSendFile_FIFORejectedPromptly(t *testing.T) {
 	require.NoError(t, err)
 	done := make(chan error, 1)
 	go func() {
-		_, err := (&sendFileTool{workDir: dir, access: access, projectID: 7, sessionID: 42}).Execute(
+		_, err := newSendFileTool(dir, access, 7, 42).Execute(
 			t.Context(),
 			params,
 		)

@@ -42,9 +42,9 @@ func TestGetOutputFile_Bounds(t *testing.T) {
 		{req: &coagentv1.GetOutputFileRequest{OutputId: 0, MaxBytes: 1}, want: "output_id must be positive"},
 		{req: &coagentv1.GetOutputFileRequest{OutputId: -1, MaxBytes: 1}, want: "output_id must be positive"},
 		{req: &coagentv1.GetOutputFileRequest{OutputId: 1, Offset: -1, MaxBytes: 1}, want: "offset must not be negative"},
-		{req: &coagentv1.GetOutputFileRequest{OutputId: 1}, want: fmt.Sprintf("max_bytes must be 1-%d", controllerapi.MaxOutputFileBytes)},
-		{req: &coagentv1.GetOutputFileRequest{OutputId: 1, MaxBytes: -1}, want: fmt.Sprintf("max_bytes must be 1-%d", controllerapi.MaxOutputFileBytes)},
-		{req: &coagentv1.GetOutputFileRequest{OutputId: 1, MaxBytes: controllerapi.MaxOutputFileBytes + 1}, want: fmt.Sprintf("max_bytes must be 1-%d", controllerapi.MaxOutputFileBytes)},
+		{req: &coagentv1.GetOutputFileRequest{OutputId: 1}, want: fmt.Sprintf("max_bytes must be between 1 and %d", controllerapi.MaxOutputFileBytes)},
+		{req: &coagentv1.GetOutputFileRequest{OutputId: 1, MaxBytes: -1}, want: fmt.Sprintf("max_bytes must be between 1 and %d", controllerapi.MaxOutputFileBytes)},
+		{req: &coagentv1.GetOutputFileRequest{OutputId: 1, MaxBytes: controllerapi.MaxOutputFileBytes + 1}, want: fmt.Sprintf("max_bytes must be between 1 and %d", controllerapi.MaxOutputFileBytes)},
 	} {
 		req := test.req
 		req.SessionId = tree.root
@@ -63,10 +63,16 @@ func TestGetOutputFile_ReturnsTheBytesAndTheRemainder(t *testing.T) {
 	want := bytes.Repeat([]byte("abcdef"), controllerapi.MaxOutputFileBytes/2)
 	file, err := sessionfile.SaveSent(root.ProjectID, root.ID, "report.bin", want)
 	require.NoError(t, err)
-	_, err = f.store.Commit(t.Context(), sessionstore.Commit{SessionID: root.ID, Outputs: []sessionstore.Output{{
-		Type: sessionstore.OutputMessage, Content: "file", Key: "tool:file:file:0", MessageRef: -1,
-		Attributes: map[string]any{"file": sessionstore.File{Path: file.Path, Size: file.Size}},
-	}}})
+	_, err = f.store.Commit(t.Context(), sessionstore.Commit{
+		SessionID: root.ID,
+		Outputs: []sessionstore.Output{{
+			Type:       sessionstore.OutputMessage,
+			Content:    "file",
+			Key:        "tool:file:file:0",
+			MessageRef: -1,
+			Attributes: map[string]any{sessionstore.OutputAttributeFile: sessionstore.File(file)},
+		}},
+	})
 	require.NoError(t, err)
 	rows, err := f.store.ChatOutputs(t.Context(), root.ID, 0, 100)
 	require.NoError(t, err)
@@ -85,7 +91,10 @@ func TestGetOutputFile_ReturnsTheBytesAndTheRemainder(t *testing.T) {
 	var got []byte
 	for offset := int64(0); ; {
 		part, readErr := client.GetOutputFile(t.Context(), &coagentv1.GetOutputFileRequest{
-			SessionId: root.ID, OutputId: row.ID, Offset: offset, MaxBytes: controllerapi.MaxOutputFileBytes,
+			SessionId: root.ID,
+			OutputId:  row.ID,
+			Offset:    offset,
+			MaxBytes:  controllerapi.MaxOutputFileBytes,
 		})
 		require.NoError(t, readErr)
 		require.NotEmpty(t, part.GetContent())

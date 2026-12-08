@@ -8,7 +8,9 @@ import (
 )
 
 func (c *controller) OutputFile(
-	ctx context.Context, id, outputID, offset int64, maxBytes int,
+	ctx context.Context,
+	id, outputID, offset int64,
+	maxBytes int,
 ) (controllerapi.OutputFileContent, error) {
 	record, err := c.chatSession(ctx, id)
 	if err != nil {
@@ -17,15 +19,16 @@ func (c *controller) OutputFile(
 
 	content, err := c.app.backend.OutputFile(ctx, record.ID, outputID, offset, maxBytes)
 	if err != nil {
-		// The daemon's text is the refusal shown to the caller.
-		return controllerapi.OutputFileContent{}, fmt.Errorf("%w", err)
+		return controllerapi.OutputFileContent{}, fmt.Errorf("read output file: %w", err)
 	}
 
 	return content, nil
 }
 
 func (c *appController) OutputFile(
-	ctx context.Context, id, outputID, offset int64, maxBytes int,
+	ctx context.Context,
+	id, outputID, offset int64,
+	maxBytes int,
 ) (controllerapi.OutputFileContent, error) {
 	if _, err := c.root(ctx, id); err != nil {
 		return controllerapi.OutputFileContent{}, err

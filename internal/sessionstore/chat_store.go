@@ -297,15 +297,12 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 			return nil, 0, fmt.Errorf("scan chat entry: %w", err)
 		}
 
-		if id.Valid {
-			var file *File
-			if rawFile.Valid {
-				file, err = decodeOutputFile(rawFile.String)
-				if err != nil {
-					return nil, 0, err
-				}
-			}
+		file, err := decodeOutputFile(rawFile)
+		if err != nil {
+			return nil, 0, err
+		}
 
+		if id.Valid {
 			outputs = append(outputs, ChatOutput{
 				ID:             id.Int64,
 				SessionID:      sessionID,
@@ -385,8 +382,8 @@ func chatOutputName(ctx context.Context, q execer, sessionID int64) (string, err
 	return ChatDisplayName(project, title), nil
 }
 
-// scanChatOutputs reads id, session_id, type, content, created_at, source_key and signal target rows of the root
-// named name.
+// scanChatOutputs reads id, session_id, type, content, created_at, source_key, signal target and file
+// columns of rows belonging to the root named name.
 func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 	var outputs []ChatOutput
 
@@ -407,15 +404,12 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 			return nil, fmt.Errorf("scan chat output: %w", err)
 		}
 
-		if rawFile.Valid {
-			file, err := decodeOutputFile(rawFile.String)
-			if err != nil {
-				return nil, err
-			}
-
-			output.File = file
+		file, err := decodeOutputFile(rawFile)
+		if err != nil {
+			return nil, err
 		}
 
+		output.File = file
 		output.Name = name
 		output.Kind = watchKind(output.Type, key.String)
 		output.InputID = sentInputID(key.String)

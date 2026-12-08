@@ -42,7 +42,7 @@ func TestHarnessScenario_AttachmentBecomesDurableSyntheticMessage(t *testing.T) 
 	require.NoError(t, err)
 	client := &http.Client{Transport: roundTripFunc(api.RoundTrip)}
 	manager.httpClient = client
-	manager.downloadClient = client
+	manager.fileClient = client
 
 	msg := &telegramMessage{
 		Caption: "quarterly numbers",
@@ -113,7 +113,7 @@ func TestHarnessScenario_AttachmentNamesAnUntitledSession(t *testing.T) {
 			require.NoError(t, err)
 			client := &http.Client{Transport: roundTripFunc(api.RoundTrip)}
 			manager.httpClient = client
-			manager.downloadClient = client
+			manager.fileClient = client
 			msg := &telegramMessage{
 				Caption:  caption,
 				Document: &telegramDocument{FileID: "doc-77", FileName: "report.pdf"},
@@ -144,7 +144,7 @@ func TestHarnessScenario_InputFileIsTheSameFromEveryClient(t *testing.T) {
 	require.NoError(t, err)
 	client := &http.Client{Transport: roundTripFunc(api.RoundTrip)}
 	manager.httpClient = client
-	manager.downloadClient = client
+	manager.fileClient = client
 	msg := &telegramMessage{
 		Caption:  "quarterly numbers",
 		Document: &telegramDocument{FileID: "doc-77", FileName: "report.pdf"},

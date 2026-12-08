@@ -32,14 +32,14 @@ func (r *delayedTelegramRecorder) recordUpload(request *http.Request, method str
 		}
 
 		switch part.FormName() {
-		case "chat_id":
+		case tgKeyChatID:
 			call.ChatID, err = strconv.ParseInt(string(content), 10, 64)
 			if err != nil {
 				return nil, fmt.Errorf("read upload chat: %w", err)
 			}
-		case "caption":
+		case tgKeyCaption:
 			call.Text = string(content)
-		case "parse_mode":
+		case tgKeyParseMode:
 			call.ParseMode = string(content)
 		case "document", "photo":
 			if method != "sendDocument" && part.FormName() == "document" ||
@@ -47,7 +47,8 @@ func (r *delayedTelegramRecorder) recordUpload(request *http.Request, method str
 				return nil, fmt.Errorf("wrong file field %s for %s", part.FormName(), method)
 			}
 
-			call.FileName, call.Content = part.FileName(), content
+			call.FileName = part.FileName()
+			call.Content = content
 		default:
 			return nil, fmt.Errorf("unexpected upload field %s", part.FormName())
 		}
@@ -57,7 +58,8 @@ func (r *delayedTelegramRecorder) recordUpload(request *http.Request, method str
 	r.calls = append(r.calls, call)
 	response := `{"ok":true,"result":{"message_id":123}}`
 	if len(r.uploadResponses) > 0 {
-		response, r.uploadResponses = r.uploadResponses[0], r.uploadResponses[1:]
+		response = r.uploadResponses[0]
+		r.uploadResponses = r.uploadResponses[1:]
 	}
 
 	r.mu.Unlock()

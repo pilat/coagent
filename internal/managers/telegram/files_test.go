@@ -53,7 +53,7 @@ func TestSendFile_PictureGoesAsAPhotoAndFallsBack(t *testing.T) {
 
 			recorder := &delayedTelegramRecorder{uploadResponses: test.responses}
 			m := fileTestManager(t, test.content)
-			m.downloadClient = &http.Client{Transport: recorder}
+			m.fileClient = &http.Client{Transport: recorder}
 			result := (&outputTransport{manager: m}).SendFile(
 				t.Context(),
 				7,
@@ -81,7 +81,7 @@ func TestSendFile_PictureGoesAsAPhotoAndFallsBack(t *testing.T) {
 func TestSendFile_UploadDeadlineIsPermanent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := fileTestManager(t, []byte("report"))
-		m.downloadClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		m.fileClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			<-req.Context().Done()
 
 			return nil, req.Context().Err()
@@ -131,7 +131,8 @@ func TestOutputFile_ReadsPartsInOrderAndRejectsAnEmptyRead(t *testing.T) {
 				},
 			}
 			content, err := m.outputFile(t.Context(), 7, managerdelivery.ChatRow{
-				ID: 11, File: &managerdelivery.ChatFile{Size: 6},
+				ID:   11,
+				File: &managerdelivery.ChatFile{Size: 6},
 			})
 			if empty {
 				require.ErrorContains(t, err, "no bytes while bytes remain")
@@ -160,7 +161,8 @@ func fileTestManager(t *testing.T, content []byte) *Manager {
 					end := min(int64(len(content)), req.GetOffset()+int64(req.GetMaxBytes()))
 
 					return &coagentv1.GetOutputFileResponse{
-						Content: content[req.GetOffset():end], OmittedBytes: int64(len(content)) - end,
+						Content:      content[req.GetOffset():end],
+						OmittedBytes: int64(len(content)) - end,
 					}, nil
 				},
 			},

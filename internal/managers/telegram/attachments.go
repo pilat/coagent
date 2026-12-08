@@ -145,7 +145,7 @@ func (m *Manager) downloadAttachment(ctx context.Context, tgFilePath string) ([]
 		return nil, fmt.Errorf("build download request: %w", sanitizeTransportError(err))
 	}
 
-	resp, err := m.downloadClient.Do(req)
+	resp, err := m.fileClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("download telegram file: %w", sanitizeTransportError(err))
 	}

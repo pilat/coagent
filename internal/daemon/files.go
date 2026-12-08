@@ -19,23 +19,28 @@ func (s *Service) OutputFile(
 ) (controllerapi.OutputFileContent, error) {
 	file, err := s.store.OutputFile(ctx, id, outputID)
 	if err != nil {
-		return controllerapi.OutputFileContent{}, fmt.Errorf("read output file row: %w", err)
+		return controllerapi.OutputFileContent{}, fmt.Errorf("output %d: %w", outputID, err)
+	}
+
+	if file == nil {
+		return controllerapi.OutputFileContent{}, fmt.Errorf("output %d has no file", outputID)
 	}
 
 	root, err := s.store.GetSession(ctx, id)
 	if err != nil {
-		return controllerapi.OutputFileContent{}, fmt.Errorf("read output file project: %w", err)
+		return controllerapi.OutputFileContent{}, fmt.Errorf("load session %d: %w", id, err)
 	}
 
 	content, omitted, err := sessionfile.ReadSent(root.ProjectID, sessionfile.File(*file), offset, maxBytes)
 	if errors.Is(err, sessionfile.ErrChanged) {
-		return controllerapi.OutputFileContent{}, fmt.Errorf("the sent file of output %d has changed on disk", outputID)
+		return controllerapi.OutputFileContent{}, fmt.Errorf(
+			"the sent file of output %d has changed on disk", outputID,
+		)
 	}
 
 	if errors.Is(err, os.ErrNotExist) {
 		return controllerapi.OutputFileContent{}, fmt.Errorf(
-			"the sent file of output %d is no longer on disk",
-			outputID,
+			"the sent file of output %d is no longer on disk", outputID,
 		)
 	}
 
@@ -44,7 +49,7 @@ func (s *Service) OutputFile(
 			err = pathError.Err
 		}
 
-		return controllerapi.OutputFileContent{}, fmt.Errorf("read sent file: %w", err)
+		return controllerapi.OutputFileContent{}, fmt.Errorf("output %d: %w", outputID, err)
 	}
 
 	return controllerapi.OutputFileContent{Content: content, OmittedBytes: omitted}, nil

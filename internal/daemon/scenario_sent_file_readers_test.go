@@ -17,7 +17,8 @@ import (
 
 func TestHarnessScenario_SentFileIsANoticeUntilTheAnswer(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	entered, release := make(chan struct{}), make(chan struct{})
+	entered := make(chan struct{})
+	release := make(chan struct{})
 	var once sync.Once
 	h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
 		if !hasUserContaining(messages, "SEND_FILE_READERS") {

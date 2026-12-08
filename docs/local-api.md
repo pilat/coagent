@@ -354,10 +354,11 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   authorized exactly as `ListOutput`, including app project scope. It takes a nonnegative `offset` and
   `max_bytes` from 1 through 1048576. `content` contains the exact bytes and `omitted_bytes` counts those
   after this part; continue at `offset + len(content)` until none remain. An offset at the end returns
-  no bytes; one past the end is refused with the file size. Missing rows and rows without a file have the
-  same refusal, `output <id> has no file`. A missing copy is `the sent file of output <id> is no longer on disk`;
-  a different size or a copy reached through a link at or beneath its project's directory is refused as
-  `the sent file of output <id> has changed on disk`, without a path.
+  no bytes; one past the end is refused as `read output file: output <id>: offset exceeds sent file size <size>`.
+  Missing rows and rows without a file have the same refusal, `read output file: output <id> has no file`.
+  A missing copy is `read output file: the sent file of output <id> is no longer on disk`; a different type,
+  size or a copy reached through a link at or beneath its project's directory is refused as
+  `read output file: the sent file of output <id> has changed on disk`, without a path.
   A file is an ordinary `MESSAGE`/`NOTICE` row with `file.path` and `file.size_bytes`, unset on other rows.
   Its text is `📎 name (size) → <copy path>`; the stored name is the path's last component. Clients never submit a path.
 - `SessionService` also serves session reads and settings. `ListSessions` lists the live roots,

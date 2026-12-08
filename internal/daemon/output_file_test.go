@@ -20,10 +20,16 @@ func TestOutputFile_ExactBytesAndPathlessRefusals(t *testing.T) {
 	root := h.createRoot(nil)
 	file, err := sessionfile.SaveSent(h.projectID, root, "report.txt", []byte("exact bytes"))
 	require.NoError(t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: root, Outputs: []sessionstore.Output{{
-		Type: sessionstore.OutputMessage, Content: "file", Key: "tool:send:file:0", MessageRef: -1,
-		Attributes: map[string]any{"file": sessionstore.File{Path: file.Path, Size: file.Size}},
-	}}})
+	_, err = h.store.Commit(h.ctx, sessionstore.Commit{
+		SessionID: root,
+		Outputs: []sessionstore.Output{{
+			Type:       sessionstore.OutputMessage,
+			Content:    "file",
+			Key:        "tool:send:file:0",
+			MessageRef: -1,
+			Attributes: map[string]any{sessionstore.OutputAttributeFile: sessionstore.File(file)},
+		}},
+	})
 	require.NoError(t, err)
 	rows := h.outbox(root)
 	require.Len(t, rows, 1)

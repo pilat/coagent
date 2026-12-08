@@ -15,8 +15,12 @@ func TestChatOutputs_RowsCarryTheirFile(t *testing.T) {
 	_, err := store.Commit(t.Context(), Commit{
 		SessionID: root.ID,
 		Outputs: []Output{{
-			Type: OutputMessage, Content: "📎 report.txt (42B) → /kept/report.txt", Key: "tool:send:file:0",
-			PersistOnly: true, MessageRef: -1, Attributes: map[string]any{OutputAttributeFile: file},
+			Type:        OutputMessage,
+			Content:     "📎 report.txt (42B) → /kept/report.txt",
+			Key:         "tool:send:file:0",
+			PersistOnly: true,
+			MessageRef:  -1,
+			Attributes:  map[string]any{OutputAttributeFile: file},
 		}},
 	})
 	require.NoError(t, err)
@@ -49,8 +53,12 @@ func TestOutputFile_IsTheRowsOwn(t *testing.T) {
 	_, err := store.Commit(t.Context(), Commit{
 		SessionID: root.ID,
 		Outputs: []Output{{
-			Type: OutputMessage, Content: "📎 report.txt (42B) → /kept/report.txt", Key: "tool:send:file:0",
-			PersistOnly: true, MessageRef: -1, Attributes: map[string]any{OutputAttributeFile: want},
+			Type:        OutputMessage,
+			Content:     "📎 report.txt (42B) → /kept/report.txt",
+			Key:         "tool:send:file:0",
+			PersistOnly: true,
+			MessageRef:  -1,
+			Attributes:  map[string]any{OutputAttributeFile: want},
 		}},
 	})
 	require.NoError(t, err)
@@ -72,7 +80,7 @@ func TestOutputFile_IsTheRowsOwn(t *testing.T) {
 		{session: root.ID, row: rowID + 100},
 	} {
 		file, err := store.OutputFile(t.Context(), tc.session, tc.row)
-		require.ErrorContains(t, err, "has no file")
+		require.NoError(t, err)
 		assert.Nil(t, file)
 	}
 }

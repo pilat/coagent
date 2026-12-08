@@ -13,27 +13,26 @@ const (
 	outputFileSQL       = `json_extract(attributes, '$.` + OutputAttributeFile + `')`
 )
 
-// OutputFile returns only the file announced by this row of this session.
+// OutputFile returns the file that this row of this session announces; nil when the row is missing or has none.
 func (s *Store) OutputFile(ctx context.Context, sessionID, outputID int64) (*File, error) {
 	var raw sql.NullString
 
 	err := s.db.QueryRowContext(ctx, `SELECT `+outputFileSQL+` FROM session_outbox
 		WHERE session_id = ? AND id = ?`, sessionID, outputID).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !raw.Valid) {
-		return nil, fmt.Errorf("output %d has no file", outputID)
-	}
-
-	if err != nil {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load output file: %w", err)
 	}
 
-	return decodeOutputFile(raw.String)
+	// A missing row leaves the column NULL.
+	return decodeOutputFile(raw)
 }
 
-func decodeOutputFile(raw string) (*File, error) {
+func decodeOutputFile(raw sql.NullString) (*File, error) {
 	var file *File
-	if err := json.Unmarshal([]byte(raw), &file); err != nil {
-		return nil, fmt.Errorf("decode output file: %w", err)
+	if raw.Valid {
+		if err := json.Unmarshal([]byte(raw.String), &file); err != nil {
+			return nil, fmt.Errorf("decode file attribute: %w", err)
+		}
 	}
 
 	return file, nil

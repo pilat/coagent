@@ -1,11 +1,9 @@
 package sessionfile
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/pilat/coagent/internal/coagenthome"
@@ -25,7 +23,7 @@ func ReadSent(projectID int64, sent File, offset int64, limit int) ([]byte, int6
 
 	content := make([]byte, min(int64(limit), sent.Size-offset))
 	if _, err := file.ReadAt(content, offset); err != nil {
-		return nil, 0, fmt.Errorf("read sent file: %w", err)
+		return nil, 0, fmt.Errorf("read bytes: %w", err)
 	}
 
 	return content, sent.Size - offset - int64(len(content)), nil
@@ -79,20 +77,4 @@ func openSent(projectID int64, sent File) (*os.File, error) {
 	}
 
 	return file, nil
-}
-
-func projectFileName(projectID int64, directory, path string) (string, string, error) {
-	project, err := coagenthome.ProcessProjectDir(projectID)
-	if err != nil {
-		return "", "", fmt.Errorf("locate project files: %w", err)
-	}
-
-	dir := filepath.Join(project, directory)
-
-	name, inside := strings.CutPrefix(path, dir+string(filepath.Separator))
-	if !inside || path != filepath.Clean(path) {
-		return "", "", errors.New("file is outside the project's directory")
-	}
-
-	return dir, name, nil
 }

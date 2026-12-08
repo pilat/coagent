@@ -25,29 +25,41 @@ func TestSendFile_ClassifiesUploadRefusals(t *testing.T) {
 		retryAfter time.Duration
 	}{
 		{
-			name: "document bad request", content: []byte("%PDF-report"), method: "sendDocument",
+			name:     "document bad request",
+			content:  []byte("%PDF-report"),
+			method:   "sendDocument",
 			response: `{"ok":false,"error_code":400,"description":"bad document"}`,
 			class:    managerdelivery.SendRowPermanent,
 		},
 		{
-			name: "document forbidden", content: []byte("%PDF-report"), method: "sendDocument",
+			name:     "document forbidden",
+			content:  []byte("%PDF-report"),
+			method:   "sendDocument",
 			response: `{"ok":false,"error_code":403,"description":"bot blocked"}`,
 			class:    managerdelivery.SendChatFailure,
 		},
 		{
-			name: "document rate limited", content: []byte("%PDF-report"), method: "sendDocument",
-			response: `{"ok":false,"error_code":429,"description":"retry later","parameters":{"retry_after":17}}`,
-			class:    managerdelivery.SendTransient, retryAfter: 17 * time.Second,
+			name:       "document rate limited",
+			content:    []byte("%PDF-report"),
+			method:     "sendDocument",
+			response:   `{"ok":false,"error_code":429,"description":"retry later","parameters":{"retry_after":17}}`,
+			class:      managerdelivery.SendTransient,
+			retryAfter: 17 * time.Second,
 		},
 		{
-			name: "document server failure", content: []byte("%PDF-report"), method: "sendDocument",
+			name:     "document server failure",
+			content:  []byte("%PDF-report"),
+			method:   "sendDocument",
 			response: `{"ok":false,"error_code":500,"description":"server failed"}`,
 			class:    managerdelivery.SendTransient,
 		},
 		{
-			name: "photo rate limited", content: []byte{0x89, 'P', 'N', 'G'}, method: "sendPhoto",
-			response: `{"ok":false,"error_code":429,"description":"retry later","parameters":{"retry_after":17}}`,
-			class:    managerdelivery.SendTransient, retryAfter: 17 * time.Second,
+			name:       "photo rate limited",
+			content:    []byte{0x89, 'P', 'N', 'G'},
+			method:     "sendPhoto",
+			response:   `{"ok":false,"error_code":429,"description":"retry later","parameters":{"retry_after":17}}`,
+			class:      managerdelivery.SendTransient,
+			retryAfter: 17 * time.Second,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -55,10 +67,11 @@ func TestSendFile_ClassifiesUploadRefusals(t *testing.T) {
 
 			recorder := &delayedTelegramRecorder{uploadResponses: []string{test.response}}
 			manager := fileTestManager(t, test.content)
-			manager.downloadClient = &http.Client{Transport: recorder}
+			manager.fileClient = &http.Client{Transport: recorder}
 			result := (&outputTransport{manager: manager}).SendFile(t.Context(), 7,
 				managerdelivery.ChatRow{
-					ID: 11, File: &managerdelivery.ChatFile{Path: "/copy/report", Size: int64(len(test.content))},
+					ID:   11,
+					File: &managerdelivery.ChatFile{Path: "/copy/report", Size: int64(len(test.content))},
 				}, "**#7 project**")
 
 			assert.Equal(t, test.class, result.Class)
@@ -79,7 +92,7 @@ func TestSendFile_ChatCancellationDuringUploadIsTransient(t *testing.T) {
 	defer cancel()
 	manager := fileTestManager(t, []byte("report"))
 	var uploads int
-	manager.downloadClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+	manager.fileClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 		uploads++
 		assert.Equal(t, "sendDocument", filepath.Base(request.URL.Path))
 		cancel()
@@ -87,9 +100,15 @@ func TestSendFile_ChatCancellationDuringUploadIsTransient(t *testing.T) {
 
 		return nil, request.Context().Err()
 	})}
-	result := (&outputTransport{manager: manager}).SendFile(ctx, 7,
-		managerdelivery.ChatRow{ID: 11, File: &managerdelivery.ChatFile{Path: "/copy/report.txt", Size: 6}},
-		"**#7 project**")
+	result := (&outputTransport{manager: manager}).SendFile(
+		ctx,
+		7,
+		managerdelivery.ChatRow{
+			ID:   11,
+			File: &managerdelivery.ChatFile{Path: "/copy/report.txt", Size: 6},
+		},
+		"**#7 project**",
+	)
 
 	require.ErrorIs(t, ctx.Err(), context.Canceled)
 	assert.Equal(t, managerdelivery.SendTransient, result.Class)

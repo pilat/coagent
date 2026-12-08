@@ -891,7 +891,7 @@ snapshots instead use inherited descriptors,
 and subagent results and context summaries remain database-backed.
 `send_file` shares `read`'s policy authority and `tail`'s nonblocking regular-file open. Kept copies are
 read through rooted opens beneath the project's `sent-files` directory. A copy reached through a link at or
-beneath its project's directory, or whose size changed, is refused.
+beneath its project's directory, or whose type or size changed, is refused.
 A mandatory `deny` of `~/.coagent/web/`, which holds the web client's operator token, follows as the last entry, so no
 rule reopens it. Stack construction creates that directory and moves an earlier build's `~/.coagent/web.token` into
 it; the tmpfs over it also hides tokens written after a process started. The browser profile's copy of the token is
