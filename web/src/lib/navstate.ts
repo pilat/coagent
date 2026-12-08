@@ -9,7 +9,7 @@ import { S, emit, loadAll, openHelper, openHome, openProject, openThread, stateO
 export const TEMP = "temp";
 export const FOLDER = "folder";
 
-export type StartDraft = { proj: string; path: string; model: string; text: string; busy: boolean; err: string | null };
+export type StartDraft = { proj: string; path: string; model: string; text: string; files: File[]; busy: boolean; err: string | null };
 export type PNode = { name: string; dir: string; label: string; at: number; temp: boolean; coordOnly: boolean };
 
 export const N = {
@@ -163,7 +163,7 @@ export function goThread(key: string, helper = "", back: Back = "") {
   if (helper) openHelper(helper);
 }
 export function openStart(proj: string = TEMP) {
-  N.start = { proj, path: "", model: "", text: "", busy: false, err: null };
+  N.start = { proj, path: "", model: "", text: "", files: [], busy: false, err: null };
   N.search = false;
   S.phone = "main";
   emit();
@@ -232,7 +232,7 @@ export const newCoordinator = () =>
     return String(res.sessionId);
   });
 
-export const startReady = (st: StartDraft) => !st.busy && !!st.text.trim() && (st.proj !== FOLDER || !!st.path.trim());
+export const startReady = (st: StartDraft) => !st.busy && (!!st.text.trim() || !!st.files.length) && (st.proj !== FOLDER || !!st.path.trim());
 
 export async function startTask() {
   const st = N.start;
@@ -245,11 +245,11 @@ export async function startTask() {
     const workDir = st.proj === TEMP ? await tempDir() : st.proj === FOLDER ? st.path.trim() : st.proj;
     const res = await sessions.createSession({ workDir, model: st.model });
     const key = String(res.sessionId);
-    await titled(res.sessionId, firstText(text));
+    await titled(res.sessionId, firstText(text || st.files[0].name));
     await loadAll();
     N.start = null;
     goThread(key);
-    void sendLocal(key, res.sessionId, text, 0n);
+    void sendLocal(key, res.sessionId, text, 0n, st.files);
   } catch (e) {
     st.err = handleApiError(e);
     st.busy = false;

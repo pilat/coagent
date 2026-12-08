@@ -50,8 +50,9 @@ type SessionCreateData struct {
 
 // SessionMessageData defines one durable normal message for a session.
 type SessionMessageData struct {
-	SessionID int64  `json:"session_id"`
-	Message   string `json:"message"`
+	SessionID int64    `json:"session_id"`
+	Message   string   `json:"message"`
+	FilePaths []string `json:"file_paths,omitempty"`
 	// A repeated key appends nothing to the same root; empty means unkeyed.
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
 }

@@ -26,6 +26,17 @@
 /* Composer without a recipient chip: field and button only. */
 .cp-box.solo{grid-template-columns:minmax(0,1fr) auto}
 
+.input-files{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.file-pick,.file-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 8px;border-radius:8px;background:var(--hover);font-size:12px}
+.file-pick{cursor:pointer;position:relative}
+.file-pick input{position:absolute;width:1px;height:1px;opacity:0}
+.file-pick:focus-within{outline:2px solid var(--c-work)}
+.file-chip{padding-block:4px}
+.file-chip>span{overflow-wrap:anywhere;min-width:0}
+.file-chip button{min-width:24px;min-height:24px;padding:0 3px;text-align:center}
+.input-file{font-size:12px;color:var(--ink2);overflow-wrap:anywhere;margin-top:6px}
+.file-field .cp-err{white-space:pre-line}
+
 /* Inputs: .k-you for a human from any surface, .k-in[data-from] for an app, a coordinator or a schedule. */
 :is(.k-you,.k-in) .in-st{margin-left:auto;font-size:11px;color:var(--ink3)}
 :is(.k-you,.k-in).in-quiet{opacity:.6}

@@ -189,6 +189,10 @@ func sessionInput(input controllerapi.SessionInputInfo) *coagentv1.SessionInput 
 		SenderSessionId: input.SenderSessionID, SenderName: input.SenderName,
 		Sender: inputSenders[input.Sender], State: inputStates[input.State],
 	}
+	for _, file := range input.Files {
+		row.Files = append(row.Files, fileInfo(file))
+	}
+
 	if !input.ReceivedAt.IsZero() {
 		row.ReceivedAt = timestamppb.New(input.ReceivedAt)
 	}

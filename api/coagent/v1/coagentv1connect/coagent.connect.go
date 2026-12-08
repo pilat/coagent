@@ -37,6 +37,8 @@ const (
 	SessionServiceCreateSessionProcedure = "/coagent.v1.SessionService/CreateSession"
 	// SessionServiceSendInputProcedure is the procedure name of the SessionService's SendInput RPC.
 	SessionServiceSendInputProcedure = "/coagent.v1.SessionService/SendInput"
+	// SessionServiceUploadFileProcedure is the procedure name of the SessionService's UploadFile RPC.
+	SessionServiceUploadFileProcedure = "/coagent.v1.SessionService/UploadFile"
 	// SessionServiceStopSessionProcedure is the procedure name of the SessionService's StopSession RPC.
 	SessionServiceStopSessionProcedure = "/coagent.v1.SessionService/StopSession"
 	// SessionServiceKillSessionProcedure is the procedure name of the SessionService's KillSession RPC.
@@ -142,6 +144,13 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("SendInput"),
 			Procedure:  SessionServiceSendInputProcedure,
+		}
+	})
+	sessionServiceUploadFileSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("UploadFile"),
+			Procedure:  SessionServiceUploadFileProcedure,
 		}
 	})
 	sessionServiceStopSessionSpec = sync.OnceValue(func() connect.Spec {
@@ -276,6 +285,10 @@ type SessionServiceClient interface {
 	// A retried /clear that already replaced the root clears its successor. A replaced root resolves
 	// to its successor; address the newest session_id received.
 	SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error)
+	// UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
+	// The root's sessions can read the file and cannot change it. It is authorized as SendInput.
+	// Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
+	UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error)
 	// StopSession stops a root as /stop does. An operator stops any root; an app stops only roots it started.
 	StopSession(context.Context, *v1.StopSessionRequest) (*v1.StopSessionResponse, error)
 	// KillSession kills a root as /kill does. An operator kills any root; an app kills only roots it started.
@@ -339,6 +352,10 @@ type SessionServiceHandler interface {
 	// A retried /clear that already replaced the root clears its successor. A replaced root resolves
 	// to its successor; address the newest session_id received.
 	SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error)
+	// UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
+	// The root's sessions can read the file and cannot change it. It is authorized as SendInput.
+	// Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
+	UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error)
 	// StopSession stops a root as /stop does. An operator stops any root; an app stops only roots it started.
 	StopSession(context.Context, *v1.StopSessionRequest) (*v1.StopSessionResponse, error)
 	// KillSession kills a root as /kill does. An operator kills any root; an app kills only roots it started.
@@ -392,6 +409,7 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 	server.Register(
 		connect.Method{Spec: sessionServiceCreateSessionSpec(), Handler: adapter.createSession},
 		connect.Method{Spec: sessionServiceSendInputSpec(), Handler: adapter.sendInput},
+		connect.Method{Spec: sessionServiceUploadFileSpec(), Handler: adapter.uploadFile},
 		connect.Method{Spec: sessionServiceStopSessionSpec(), Handler: adapter.stopSession},
 		connect.Method{Spec: sessionServiceKillSessionSpec(), Handler: adapter.killSession},
 		connect.Method{Spec: sessionServiceGetTurnOutcomeSpec(), Handler: adapter.getTurnOutcome},
@@ -421,6 +439,10 @@ func (UnimplementedSessionServiceHandler) CreateSession(context.Context, *v1.Cre
 
 func (UnimplementedSessionServiceHandler) SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.SendInput is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.UploadFile is not implemented")
 }
 
 func (UnimplementedSessionServiceHandler) StopSession(context.Context, *v1.StopSessionRequest) (*v1.StopSessionResponse, error) {
@@ -506,6 +528,14 @@ func (c *sessionServiceClient) CreateSession(ctx context.Context, req *v1.Create
 func (c *sessionServiceClient) SendInput(ctx context.Context, req *v1.SendInputRequest) (*v1.SendInputResponse, error) {
 	var res v1.SendInputResponse
 	if err := c.client.CallUnary(ctx, sessionServiceSendInputSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) UploadFile(ctx context.Context, req *v1.UploadFileRequest) (*v1.UploadFileResponse, error) {
+	var res v1.UploadFileResponse
+	if err := c.client.CallUnary(ctx, sessionServiceUploadFileSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -667,6 +697,18 @@ func (h sessionServiceHandler) sendInput(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	res, err := h.svc.SendInput(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) uploadFile(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UploadFileRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UploadFile(ctx, &req)
 	if err != nil {
 		return err
 	}

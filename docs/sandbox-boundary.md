@@ -46,9 +46,9 @@ rules. This applies to that project's sessions, including subagents, and keeps
 `deny: ~/.coagent`. It does not reopen secrets, the database or other projects'
 output, and sessions cannot alter the captured files. Verified MCP-skill files
 also live there: sessions can read and execute them, while the daemon writes
-them. The directory exists
-before process launch so output created later remains visible. Telegram
-attachments in the host temporary directory have no such exception.
+them. Input files sent through `UploadFile`, including Telegram's documents, photos, videos and audio,
+also live there and remain readable under the same exception. The directory exists
+before process launch so files created later remain visible.
 
 The web client's operator token is coagent's own file, so the list ends by
 masking the directory that holds it, `~/.coagent/web/`; no `allow` reopens it.

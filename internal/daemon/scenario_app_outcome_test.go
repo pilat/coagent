@@ -25,7 +25,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", "")
 		require.NoError(t, err)
 		assertAppTurnOver(t, h, target, target, true)
-		_, err = h.mgr.SendForApp(h.ctx, "bot", target, "work", "")
+		_, err = h.mgr.SendForApp(h.ctx, "bot", target, "work", "", nil)
 		require.NoError(t, err)
 		assertAppTurnOver(t, h, target, target, false)
 		h.startInboxWake()
@@ -89,7 +89,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 			held++
 		}
 		h.startInboxWake()
-		_, err := h.mgr.SendForApp(h.ctx, "bot", target, "retry work", "")
+		_, err := h.mgr.SendForApp(h.ctx, "bot", target, "retry work", "", nil)
 		require.NoError(t, err)
 		h.waitUntil("app retry deferred for admission", func() bool { return runnerWaitingCount(h.mgr.runners) == 1 })
 		assert.False(t, h.mgr.HasActiveLoop(target))
@@ -142,7 +142,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		target := h.createRoot(nil)
 		require.NoError(t, h.mgr.sendToSession(h.ctx, target, "A"))
 		waitForScenarioSignal(t, entered, "failing provider call")
-		_, err := h.mgr.SendForApp(h.ctx, "bot", target, "during failing run", "")
+		_, err := h.mgr.SendForApp(h.ctx, "bot", target, "during failing run", "", nil)
 		require.NoError(t, err)
 		closeOnce(release)
 		h.waitUntil("failed turn settled", func() bool {
@@ -150,7 +150,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		})
 		assertAppTurnOver(t, h, target, target, true)
 		failedAt := h.session(target).UpdatedAt
-		_, err = h.mgr.SendForApp(h.ctx, "bot", target, "retry after error", "")
+		_, err = h.mgr.SendForApp(h.ctx, "bot", target, "retry after error", "", nil)
 		require.NoError(t, err)
 		pending, err := h.store.ListPending(h.ctx, target)
 		require.NoError(t, err)

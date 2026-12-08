@@ -20,6 +20,8 @@ type Input struct {
 	Content     string
 	Attributes  map[string]any
 	DeliveryKey string
+	Files       []File
+	FileNote    string
 }
 
 type Enqueued struct {
@@ -310,7 +312,7 @@ func insertEnqueuedInputTx(
   VALUES (?,?,?,?,?,NULLIF(?,''))`,
 		in.SessionID,
 		in.Source,
-		in.Content,
+		in.storedContent(),
 		string(encoded),
 		now,
 		in.DeliveryKey,
@@ -332,7 +334,7 @@ func insertEnqueuedInputTx(
 		ID:          id,
 		SessionID:   in.SessionID,
 		Source:      in.Source,
-		RawContent:  in.Content,
+		RawContent:  in.storedContent(),
 		Attributes:  attributes,
 		ReceivedAt:  now,
 		State:       InputStatePending,
@@ -341,7 +343,7 @@ func insertEnqueuedInputTx(
 }
 
 func validateEnqueueInput(in Input) error {
-	if in.Content == "" {
+	if in.Content == "" && in.FileNote == "" {
 		return errors.New("empty input content")
 	}
 
@@ -396,12 +398,13 @@ func prepareEnqueueAttributesTx(
 	at time.Time,
 ) (map[string]any, error) {
 	attributes := cloneAttributes(in.Attributes)
+	in.setFileAttributes(attributes)
 
 	if in.Source != InputSourceUser || parentID != 0 {
 		return attributes, nil
 	}
 
-	if err := NameUntitledRootTx(ctx, tx, in.SessionID, in.Content); err != nil {
+	if err := NameUntitledRootTx(ctx, tx, in.SessionID, in.TitleSource()); err != nil {
 		return nil, err
 	}
 

@@ -18,6 +18,7 @@ type ManagerControllerFactory interface {
 type ChatController interface {
 	CreateSession(ctx context.Context, data SessionCreateData) (int64, error)
 	SendSessionMessage(ctx context.Context, data SessionMessageData) error
+	UploadFile(ctx context.Context, sessionID int64, name string, content []byte) (string, error)
 	StopSession(ctx context.Context, data SessionStopData) (int64, error)
 	KillSession(ctx context.Context, data SessionKillData) (int64, error)
 	TurnOver(ctx context.Context, sessionID int64) (int64, bool, error)

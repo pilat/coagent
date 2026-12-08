@@ -2,6 +2,7 @@ package sessionstore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -13,12 +14,14 @@ import (
 const sentInputBranch = ` AND source IN ('user', 'agent', 'schedule') AND id < ?2 ORDER BY id DESC LIMIT ?3)`
 
 // sessionInputsQuery binds the root, the exclusive upper id and the page size plus one.
-const sessionInputsQuery = `SELECT id, session_id, source, raw_content, received_at, state,
+const sessionInputsQuery = `SELECT id, session_id, source,
+	COALESCE(json_extract(attributes, '$.` + InputAttributeText + `'), raw_content), received_at, state,
 	COALESCE(delivery_key, ''),
 	COALESCE(json_extract(attributes, '$.` + InputAttributeSenderSessionID + `'), 0),
 	COALESCE(json_extract(attributes, '$.` + InputAttributeSenderApp + `'), ''),
 	COALESCE(json_extract(attributes, '$.` + InputAttributeSenderName + `'), ''),
-	json_type(attributes, '$.` + InputAttributeSignalTargetID + `') IS NOT NULL
+	json_type(attributes, '$.` + InputAttributeSignalTargetID + `') IS NOT NULL,
+	COALESCE(json_extract(attributes, '$.` + InputAttributeFiles + `'), '[]')
 FROM (
 	SELECT * FROM (SELECT * FROM session_inbox WHERE session_id = ?1 AND state = 'pending'` + sentInputBranch + `
 	UNION ALL
@@ -42,6 +45,7 @@ type SessionInput struct {
 	SenderApp       string
 	SenderName      string
 	Signal          bool
+	Files           []File
 }
 
 // SessionInputs pages backwards through a root's user, agent and schedule inputs: the newest limit below before
@@ -74,11 +78,17 @@ func (s *Store) SessionInputs(
 		var received any
 
 		var senderID float64
+		var files string
+
 		if err := rows.Scan(
 			&input.ID, &input.SessionID, &input.Source, &input.Content, &received, &input.State,
-			&input.DeliveryKey, &senderID, &input.SenderApp, &input.SenderName, &input.Signal,
+			&input.DeliveryKey, &senderID, &input.SenderApp, &input.SenderName, &input.Signal, &files,
 		); err != nil {
 			return nil, false, fmt.Errorf("scan session input: %w", err)
+		}
+
+		if err := json.Unmarshal([]byte(files), &input.Files); err != nil {
+			return nil, false, fmt.Errorf("decode input files: %w", err)
 		}
 
 		input.ReceivedAt = untypedTime(received)

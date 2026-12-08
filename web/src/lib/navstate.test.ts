@@ -86,7 +86,7 @@ describe("startTask", () => {
     expect(sessions.createSession).toHaveBeenCalledWith({ workDir, model: "model" });
     expect(discovery.createProject).toHaveBeenCalledTimes(proj === "temp" ? 1 : 0);
     if (proj === "temp") expect(discovery.createProject).toHaveBeenCalledWith({ temporary: true });
-    expect(send.sendLocal).toHaveBeenCalledWith("7", 7n, "Do the work", 0n);
+    expect(send.sendLocal).toHaveBeenCalledWith("7", 7n, "Do the work", 0n, []);
     expect(N.start).toBeNull();
   });
 
@@ -96,6 +96,16 @@ describe("startTask", () => {
     await startTask();
     expect(sessions.createSession).not.toHaveBeenCalled();
     expect(discovery.createProject).not.toHaveBeenCalled();
+  });
+
+  it("starts with only a file and names the task after it", async () => {
+    openStart("/src/tool");
+    const file = new File(["report"], "report.pdf");
+    N.start!.files = [file];
+    await startTask();
+    expect(sessions.setSessionTitle).toHaveBeenCalledWith({ sessionId: 7n, title: "report.pdf" });
+    expect(send.sendLocal).toHaveBeenCalledWith("7", 7n, "", 0n, [file]);
+    expect(N.start).toBeNull();
   });
 
   it("keeps the draft and shows the refusal", async () => {

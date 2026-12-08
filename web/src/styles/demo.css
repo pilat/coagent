@@ -342,7 +342,7 @@ th{font-weight:600}
 .d-afterglow .to{border-radius:9px;background:var(--hover);font-size:13.5px;font-weight:500}
 .d-afterglow .to span{color:var(--ink3);font-weight:400}
 .d-afterglow .send{border-radius:9px;background:var(--c-work);color:var(--on-work);font-weight:600;font-size:13.5px;box-shadow:0 0 18px var(--glow);transition:background-color .2s,box-shadow .2s}
-.d-afterglow .send:disabled,.d-afterglow .cp-box:has(textarea:placeholder-shown) .send{opacity:1;background:var(--hover);color:var(--ink2);box-shadow:none}
+.d-afterglow .send:disabled,.d-afterglow .file-field:not(:has(.file-chip)) .cp-box:has(textarea:placeholder-shown) .send{opacity:1;background:var(--hover);color:var(--ink2);box-shadow:none}
 .d-afterglow .to-menu{border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px var(--drop)}
 .d-afterglow .latest{height:34px;padding:0 14px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:13px;font-weight:500;box-shadow:0 6px 24px var(--drop)}
 .d-afterglow .tix button{left:4px;width:8px;height:8px;border-radius:50%;background:var(--track)}

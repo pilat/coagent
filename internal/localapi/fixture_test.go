@@ -31,6 +31,13 @@ type apiSend struct {
 	sessionID int64
 	text      string
 	key       string
+	paths     []string
+}
+
+type apiUpload struct {
+	sessionID int64
+	name      string
+	content   []byte
 }
 
 type apiBackend struct {
@@ -42,6 +49,7 @@ type apiBackend struct {
 	worktrees     []string
 	models        []controllerapi.SessionSetModelData
 	sends         []apiSend
+	uploads       []apiUpload
 	send          func(context.Context) error
 	status        controllerapi.SessionStatusInfo
 	processes     []controllerapi.BackgroundProcessInfo
@@ -102,9 +110,14 @@ func (b *apiBackend) CreateSession(
 	return root.ID, nil
 }
 
-func (b *apiBackend) SendToSessionResolved(ctx context.Context, id int64, text, key string) (int64, error) {
+func (b *apiBackend) SendToSessionResolved(
+	ctx context.Context,
+	id int64,
+	text, key string,
+	paths []string,
+) (int64, error) {
 	b.mu.Lock()
-	b.sends = append(b.sends, apiSend{sessionID: id, text: text, key: key})
+	b.sends = append(b.sends, apiSend{sessionID: id, text: text, key: key, paths: paths})
 	send := b.send
 	b.mu.Unlock()
 
@@ -117,6 +130,13 @@ func (b *apiBackend) SendToSessionResolved(ctx context.Context, id int64, text, 
 	}
 
 	return id, nil
+}
+
+func (b *apiBackend) SaveInputFile(_ context.Context, id int64, name string, content []byte) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.uploads = append(b.uploads, apiUpload{sessionID: id, name: name, content: content})
+	return filepath.Join("/uploaded", name), nil
 }
 
 func (b *apiBackend) SetModel(_ context.Context, id int64, model, effort string) error {

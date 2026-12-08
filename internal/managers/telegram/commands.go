@@ -240,9 +240,14 @@ func (m *Manager) handleCommands(ctx context.Context, command string, sessionID 
 	m.replyHTML(ctx, command, strings.Join(lines, "\n"))
 }
 
-func (m *Manager) handleSessionMessage(ctx context.Context, sessionID int64, command, text string) {
+func (m *Manager) handleSessionMessage(
+	ctx context.Context,
+	sessionID int64,
+	command, text string,
+	filePaths ...string,
+) {
 	if _, err := m.api.sessions.SendInput(ctx, &coagentv1.SendInputRequest{
-		SessionId: sessionID, Text: text, IdempotencyKey: rand.Text(),
+		SessionId: sessionID, Text: text, IdempotencyKey: rand.Text(), FilePaths: filePaths,
 	}); err != nil {
 		m.reply(ctx, command, strings.ReplaceAll(err.Error(), "\n", " "))
 	}

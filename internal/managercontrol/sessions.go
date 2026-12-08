@@ -83,13 +83,19 @@ func (s *service) sendSessionMessage(
 		data.SessionID,
 		data.Message,
 		authorKey(managerID, data.IdempotencyKey),
+		data.FilePaths,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("send resolved session message: %w", err)
 	}
 
-	if data.Message != "" {
-		s.publishInputReceived(acceptedID, data.Message, "user")
+	message := data.Message
+	if message == "" && len(data.FilePaths) > 0 {
+		message = filepath.Base(data.FilePaths[0])
+	}
+
+	if message != "" {
+		s.publishInputReceived(acceptedID, message, "user")
 	}
 
 	return acceptedID, nil

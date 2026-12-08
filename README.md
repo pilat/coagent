@@ -51,6 +51,8 @@ into the web client; new tabs and bookmarks stay signed in. `coagent web` prints
 `api.listen` and the `web` API client to `config.yaml` if they are missing; `coagent web --new-token` replaces
 the token.
 The web client starts a task in any existing folder by its path.
+Paste a screenshot or copied file into its message box, or use the file picker, to send files with a message.
+The browser uses an 8 MiB request limit; for a larger file, put it on the daemon's host and write its path.
 
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
 your login user with no added capabilities. Beyond Git and a model provider, the
@@ -62,6 +64,9 @@ For Telegram, create a bot with BotFather, send it `/start`, and configure your
 numeric user ID as the sole entry in the manager's `allowed_user_ids` list. The
 manager uses the private chat with that user. Each enabled manager needs its
 own bot token.
+Documents, photos, videos and audio can accompany a caption. Telegram and the web client use the same local API
+to keep input files in the project's read-only process directory; the daemon adds their names, sizes and paths
+after the message, and the model opens them with its own tools.
 
 One chat holds the sessions you select with `/switch N`. With no session
 in focus, text and media receive `No session in focus. /new, /spawn or /switch N.`
@@ -464,7 +469,7 @@ Telegram commands operate on the selected session unless they name an ID:
 | `/skill <name> [args]` | Activate a skill in the selected session |
 | `/help`, `/start` | Show command help |
 
-Text and attachments go to the selected session. Without focus, the manager
+Text and input files go to the selected session. Without focus, the manager
 replies `No session in focus. /new, /spawn or /switch N.`; voice is not
 transcribed and media is not downloaded. Project/session creation, session
 listing and switching, numbered kill/stop and help remain available.

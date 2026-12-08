@@ -4,6 +4,7 @@ import { dropLocal, retryLocal, selfId } from "../lib/send";
 import { S, STATUS_HEAD, hhmm, localMsgs, openThread, rootLabel, tsDate, useSlice, type LocalMsg, type RootState } from "../lib/store";
 import { Md } from "../Md";
 import { Rail, railStyle } from "./Rail";
+import { outputSize } from "./Processes";
 
 export const DayRow = memo(function DayRow({ label }: { label: string }) {
   return (
@@ -35,10 +36,13 @@ export const YouRow = memo(function YouRow({ m, at, rootKey, sid }: { m: LocalMs
           ) : null}
         </div>
         <div className="you-x">{m.text}</div>
+        {m.files?.map((f, i) => (
+          <div className="input-file" key={i}>{f.name} · {outputSize(BigInt(f.size))}</div>
+        ))}
         {status === "failed" ? (
           <div className="you-f">
             <span>{error}</span>
-            <button className="lnk" onClick={() => retryLocal(rootKey, sid, m)}>
+            <button className="lnk" onClick={() => retryLocal(rootKey, sid, m.ikey)}>
               Retry
             </button>
             <button className="lnk" onClick={() => dropLocal(rootKey, m.ikey)}>
@@ -134,6 +138,9 @@ export const InRow = memo(
           ) : (
             <div className="you-x">{x.text}</div>
           )}
+          {x.files.map((f) => (
+            <div className="input-file" key={f.path}>{f.path.split("/").pop()} · {outputSize(f.sizeBytes)}</div>
+          ))}
         </div>
       </div>
     );

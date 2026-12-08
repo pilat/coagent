@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FileField } from "./FileField";
 import { handleApiError, sessions } from "./lib/client";
 import { CAP, HOLD, STEP, capped, goThread, hold, orderedRoots, projectNode, rowName, rowWord, showMore } from "./lib/navstate";
 import { sendLocal } from "./lib/send";
@@ -58,6 +59,7 @@ export function ProjectView({ phone }: { phone: boolean }) {
   const p = projectNode(S.proj);
   const rs = orderedRoots(S.proj);
   const [v, setV] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   if (!p) {
@@ -88,16 +90,17 @@ export function ProjectView({ phone }: { phone: boolean }) {
 
   const start = async () => {
     const text = v.trim();
-    if (!text || busy) return;
+    if ((!text && !files.length) || busy) return;
     setBusy(true);
     setErr(null);
     try {
       const res = await sessions.createSession({ workDir: dir });
       const key = String(res.sessionId);
-      setV("");
       await loadAll();
+      setV("");
+      setFiles([]);
       openThread(key);
-      void sendLocal(key, res.sessionId, text, 0n);
+      void sendLocal(key, res.sessionId, text, 0n, files);
     } catch (e) {
       setErr(handleApiError(e));
     } finally {
@@ -157,28 +160,30 @@ export function ProjectView({ phone }: { phone: boolean }) {
         }}
       >
         {err ? <p className="cp-err">{err}</p> : null}
-        <div className="cp-box">
-          <span className="to">
-            <span>In</span>
-            <b>{name}</b>
-          </span>
-          <textarea
-            rows={1}
-            value={v}
-            placeholder="Start a session here…"
-            aria-label="First message of a new session"
-            onChange={(e) => setV(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void start();
-              }
-            }}
-          />
-          <button className="send" type="submit" disabled={!v.trim() || busy}>
-            {busy ? "Starting…" : "Start"}
-          </button>
-        </div>
+        <FileField files={files} onChange={setFiles} disabled={busy}>
+          <div className="cp-box">
+            <span className="to">
+              <span>In</span>
+              <b>{name}</b>
+            </span>
+            <textarea
+              rows={1}
+              value={v}
+              placeholder="Start a session here…"
+              aria-label="First message of a new session"
+              onChange={(e) => setV(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void start();
+                }
+              }}
+            />
+            <button className="send" type="submit" disabled={(!v.trim() && !files.length) || busy}>
+              {busy ? "Starting…" : "Start"}
+            </button>
+          </div>
+        </FileField>
       </form>
     </main>
   );

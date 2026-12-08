@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-27
+- **Amended by:** [ADR-0125](0125-input-files.md) — input files use the local API and the project's process directory
 
 ## Context
 

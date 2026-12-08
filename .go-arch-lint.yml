@@ -34,6 +34,7 @@ components:
   configapply:    { in: internal/configapply }
   logger:         { in: internal/logger }
   llmwire:        { in: internal/llmwire }
+  sessionfile:    { in: internal/sessionfile }
   humanize:       { in: internal/humanize }
   hooks:          { in: internal/hooks }
   safefile:       { in: internal/safefile }
@@ -93,6 +94,8 @@ components:
   configops:  { in: internal/configops }
 
 deps:
+  sessionfile:
+    mayDependOn: [coagenthome, humanize, llmwire]
   # The generated bindings import the generated messages.
   coagentv1:
     mayDependOn: [coagentv1]
@@ -208,13 +211,13 @@ deps:
   managerdelivery:
     mayDependOn: [logger]
   telegram:
-    mayDependOn: [coagenthome, coagentv1, config, controllerapi, humanize, llmwire, logger, managerdelivery]
+    mayDependOn: [coagenthome, coagentv1, config, controllerapi, humanize, logger, managerdelivery]
   managers:
     mayDependOn: [config, logger, telegram]
 
   # Lifecycle owner.
   daemon:
-    mayDependOn: [backgroundprocess, budget, coagenthome, config, configapply, controllerapi, git, id, llm, llmwire, loader, logger, mcp, mcpstore, orchestrator, progress, progressruntime, projectpath, registry, schedule, session, sessionbuild, sessionprompt, sessionbus, sessionevent, sessionstore, subagent, todo, tool, transcript, worktree]
+    mayDependOn: [backgroundprocess, budget, coagenthome, config, configapply, controllerapi, git, id, llm, llmwire, loader, logger, mcp, mcpstore, orchestrator, progress, progressruntime, projectpath, registry, schedule, session, sessionbuild, sessionprompt, sessionbus, sessionevent, sessionfile, sessionstore, subagent, todo, tool, transcript, worktree]
 
   configops:
     mayDependOn: [coagenthome, config, logger]

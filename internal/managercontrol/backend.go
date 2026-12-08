@@ -10,17 +10,22 @@ import (
 
 type Backend interface {
 	CreateSession(context.Context, int64, string, string, string, map[string]any) (int64, error)
-	SendToSessionResolved(context.Context, int64, string, string) (int64, error)
-	SpawnForApp(context.Context, string, string, string, string) (int64, error)
-	SendForApp(context.Context, string, int64, string, string) (int64, error)
-	StopForApp(context.Context, string, int64) (int64, error)
-	KillForApp(context.Context, string, int64) (int64, error)
+	SendToSessionResolved(context.Context, int64, string, string, []string) (int64, error)
+	SaveInputFile(context.Context, int64, string, []byte) (string, error)
 	TurnOver(context.Context, int64) (int64, bool, error)
 	SetModel(context.Context, int64, string, string) error
 	HasActiveLoop(int64) bool
 	NotifySession(int64, sessionevent.Notification)
 	treeReader
 	transcriptRenderer
+	appBackend
+}
+
+type appBackend interface {
+	SpawnForApp(context.Context, string, string, string, string) (int64, error)
+	SendForApp(context.Context, string, int64, string, string, []string) (int64, error)
+	StopForApp(context.Context, string, int64) (int64, error)
+	KillForApp(context.Context, string, int64) (int64, error)
 }
 
 type treeReader interface {

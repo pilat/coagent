@@ -43,25 +43,17 @@ func (c *appController) CreateSession(ctx context.Context, data controllerapi.Se
 }
 
 func (c *appController) SendSessionMessage(ctx context.Context, data controllerapi.SessionMessageData) error {
-	if _, err := c.root(ctx, data.SessionID); err != nil {
+	if err := c.requireSend(ctx, data.SessionID); err != nil {
 		return err
 	}
 
-	root, err := c.newest(ctx, data.SessionID)
-	if err != nil {
-		return err
-	}
-
-	if len(c.scope) != 0 && controllerapi.OrchestratorMode(root.Attributes) {
-		return fmt.Errorf("orchestrator mode is on for session #%d; a project-scoped app cannot send to it", root.ID)
-	}
-
-	_, err = c.operator.app.backend.SendForApp(
+	_, err := c.operator.app.backend.SendForApp(
 		ctx,
 		c.operator.managerID,
 		data.SessionID,
 		data.Message,
 		authorKey(c.operator.managerID, data.IdempotencyKey),
+		data.FilePaths,
 	)
 	if err != nil {
 		return fmt.Errorf("send app message: %w", err)

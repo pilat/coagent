@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { FileField } from "../FileField";
 import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
 import { suggest, useCommands } from "../lib/commands";
 import { sendLocal } from "../lib/send";
@@ -6,6 +7,7 @@ import type { Root } from "../lib/store";
 
 export function Composer({ r, sid, newest, disabled }: { r: Root; sid: bigint; newest: bigint; disabled: boolean }) {
   const [v, setV] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -23,9 +25,10 @@ export function Composer({ r, sid, newest, disabled }: { r: Root; sid: bigint; n
 
   const send = () => {
     const t = v.trim();
-    if (!t || disabled) return;
+    if ((!t && !files.length) || disabled) return;
     setV("");
-    void sendLocal(r.key, sid, t, newest);
+    setFiles([]);
+    void sendLocal(r.key, sid, t, newest, files);
   };
   const accept = (c: SlashCommand) => {
     const next = c.text + (c.takesArguments ? " " : "");
@@ -72,55 +75,57 @@ export function Composer({ r, sid, newest, disabled }: { r: Root; sid: bigint; n
           {groups.skills.map((c, i) => option(c, groups.commands.length + i))}
         </div>
       )}
-      <div className="cp-box solo">
-        <textarea
-          ref={field}
-          rows={1}
-          value={v}
-          disabled={disabled}
-          placeholder={disabled ? "This session has ended" : "Message…"}
-          aria-label="Message"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={!!groups}
-          aria-controls="cmd-list"
-          aria-activedescendant={cur >= 0 ? `cmd-${cur}` : undefined}
-          onChange={(e) => {
-            setV(e.target.value);
-            setDismissed(null);
-          }}
-          onKeyDown={(e) => {
-            if (cur >= 0) {
-              const c = flat[cur];
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                const d = e.key === "ArrowDown" ? 1 : -1;
-                setActive((cur + d + flat.length) % flat.length);
-                return;
+      <FileField files={files} onChange={setFiles} disabled={disabled}>
+        <div className="cp-box solo">
+          <textarea
+            ref={field}
+            rows={1}
+            value={v}
+            disabled={disabled}
+            placeholder={disabled ? "This session has ended" : "Message…"}
+            aria-label="Message"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={!!groups}
+            aria-controls="cmd-list"
+            aria-activedescendant={cur >= 0 ? `cmd-${cur}` : undefined}
+            onChange={(e) => {
+              setV(e.target.value);
+              setDismissed(null);
+            }}
+            onKeyDown={(e) => {
+              if (cur >= 0) {
+                const c = flat[cur];
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const d = e.key === "ArrowDown" ? 1 : -1;
+                  setActive((cur + d + flat.length) % flat.length);
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setDismissed(v);
+                  return;
+                }
+                // A command already typed in full sends on Enter instead of re-accepting itself.
+                const typed = c.text === v.trim() && !c.takesArguments;
+                if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !typed)) {
+                  e.preventDefault();
+                  accept(c);
+                  return;
+                }
               }
-              if (e.key === "Escape") {
+              if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                setDismissed(v);
-                return;
+                send();
               }
-              // A command already typed in full sends on Enter instead of re-accepting itself.
-              const typed = c.text === v.trim() && !c.takesArguments;
-              if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !typed)) {
-                e.preventDefault();
-                accept(c);
-                return;
-              }
-            }
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send();
-            }
-          }}
-        />
-        <button className="send" type="submit" disabled={!v.trim() || disabled}>
-          Send
-        </button>
-      </div>
+            }}
+          />
+          <button className="send" type="submit" disabled={(!v.trim() && !files.length) || disabled}>
+            Send
+          </button>
+        </div>
+      </FileField>
     </form>
   );
 }

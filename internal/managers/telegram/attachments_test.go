@@ -3,10 +3,9 @@ package telegram
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -87,11 +86,9 @@ func newAttachmentTestManager(t *testing.T, api *fakeAttachmentAPI, controller *
 	}
 }
 
-func pngPayload() []byte {
-	return []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, 0x0d}
-}
-
 func TestAttachment_DocumentSavedAndInjected(t *testing.T) {
+	t.Parallel()
+
 	api := &fakeAttachmentAPI{getFilePath: "documents/report_1.pdf", payload: []byte("%PDF-1.4 body")}
 	controller := &fakeController{}
 	m := newAttachmentTestManager(t, api, controller)
@@ -99,25 +96,20 @@ func TestAttachment_DocumentSavedAndInjected(t *testing.T) {
 	msg := &telegramMessage{
 		Caption: "please review",
 		Document: &telegramDocument{
-			FileID: "doc-1", FileName: "report.pdf", MimeType: "application/pdf", FileSize: 16,
+			FileID: "doc-1", FileName: "report.pdf", MimeType: "application/pdf",
 		},
 	}
 
 	m.handleAttachment(context.Background(), msg, attachmentOf(msg), 99)
 
 	require.Len(t, controller.messageCalls, 1)
-	text := controller.messageCalls[0].Message
-	assert.Contains(t, text, "- name: report.pdf")
-	assert.Contains(t, text, "- size: 16B")
-	assert.Contains(t, text, "- path: "+filepath.Join(os.TempDir(), "coagent-"))
-	assert.True(t, strings.HasSuffix(text[:len("The user attached a file:")], "The user attached a file:"))
-	assert.Contains(t, text, "\nplease review", "caption rides along verbatim")
-	assert.NotContains(t, text, "read tool on this path", "a pdf earns no viewing advice")
+	assert.Equal(t, "please review", controller.messageCalls[0].Message)
+	assert.Equal(t, []string{"/uploaded/report.pdf"}, controller.messageCalls[0].FilePaths)
+	require.Len(t, controller.uploadCalls, 1)
+	assert.Equal(t, uploadCall{sessionID: 99, name: "report.pdf", content: api.payload}, controller.uploadCalls[0])
 
 	require.NotEmpty(t, api.sentMessages)
-	assert.Contains(t, api.sentMessages[0], "📎 report.pdf")
-
-	t.Cleanup(func() { _ = os.Remove(extractedPath(text)) })
+	assert.Equal(t, "📎 report.pdf (13B) → /uploaded/report.pdf", api.sentMessages[0])
 }
 
 func extractedPath(synthetic string) string {
@@ -131,33 +123,9 @@ func extractedPath(synthetic string) string {
 	return ""
 }
 
-func TestAttachment_NoCaptionOmitsSection(t *testing.T) {
-	api := &fakeAttachmentAPI{getFilePath: "documents/doc.bin", payload: []byte("x")}
-	controller := &fakeController{}
-	m := newAttachmentTestManager(t, api, controller)
-
-	msg := &telegramMessage{
-		Document: &telegramDocument{FileID: "doc-2", FileName: "doc.bin"},
-	}
-
-	m.handleAttachment(context.Background(), msg, attachmentOf(msg), 99)
-
-	require.Len(t, controller.messageCalls, 1)
-	text := controller.messageCalls[0].Message
-	var nonEmpty int
-	for line := range strings.SplitSeq(text, "\n") {
-		if line != "" {
-			nonEmpty++
-		}
-	}
-	assert.Equal(t, 4, nonEmpty, "header + three metadata lines only")
-	assert.NotContains(t, text, "\n\n", "no caption section when there is no caption")
-
-	path := extractedPath(text)
-	t.Cleanup(func() { _ = os.Remove(path) })
-}
-
 func TestAttachment_DownloadFailureRepliesWithoutInjection(t *testing.T) {
+	t.Parallel()
+
 	api := &fakeAttachmentAPI{getFilePath: "documents/x.pdf", downloadCode: http.StatusInternalServerError}
 	controller := &fakeController{}
 	m := newAttachmentTestManager(t, api, controller)
@@ -168,7 +136,7 @@ func TestAttachment_DownloadFailureRepliesWithoutInjection(t *testing.T) {
 
 	assert.Empty(t, controller.messageCalls, "a failed save injects nothing")
 	require.Len(t, api.sentMessages, 1)
-	assert.Contains(t, api.sentMessages[0], "Failed to save x.pdf")
+	assert.Equal(t, "❌ Failed to save x.pdf: download attachment: download failed with status 500", api.sentMessages[0])
 }
 
 func TestAttachment_LargestPhotoSelected(t *testing.T) {
@@ -184,87 +152,70 @@ func TestAttachment_LargestPhotoSelected(t *testing.T) {
 	assert.Equal(t, "big", att.fileID)
 }
 
-func TestAttachment_ImageAdvisoryBoundaries(t *testing.T) {
-	dir := t.TempDir()
-
-	png := filepath.Join(dir, "at-cap.png")
-	// PNG magic + filler == exactly the advisory cap
-	prefix := []byte{0x89, 'P', 'N', 'G'}
-	body := append(prefix, make([]byte, maxImageAdvisorySize-len(prefix))...)
-	require.NoError(t, os.WriteFile(png, body, 0o600))
-
-	withAdvice := buildSyntheticMessage("img.png", "5.0MB", png, "")
-	assert.Contains(t, withAdvice, imageAdvisory, "an at-cap image is readable and gets advice")
-
-	big := filepath.Join(dir, "over.png")
-	bigBody := append([]byte{0x89, 'P', 'N', 'G'}, make([]byte, maxImageAdvisorySize)...)
-	require.NoError(t, os.WriteFile(big, bigBody, 0o600))
-
-	pngOverCap := buildSyntheticMessage("over.png", "5.1MB", big, "")
-	assert.NotContains(t, pngOverCap, imageAdvisory, "above cap there must be no advice")
-
-	pdf := filepath.Join(dir, "doc.pdf")
-	require.NoError(t, os.WriteFile(pdf, []byte("%PDF-1.4 ..."), 0o600))
-
-	noPixels := buildSyntheticMessage("doc.pdf", "12B", pdf, "")
-	assert.NotContains(t, noPixels, imageAdvisory, "sniffed-PDF gets metadata only")
-}
-
-func TestAttachment_SavedImageCarriesReadAdviceAndRealType(t *testing.T) {
-	api := &fakeAttachmentAPI{getFilePath: "photos/file_0.jpg", payload: pngPayload()}
-	controller := &fakeController{}
-	m := newAttachmentTestManager(t, api, controller)
-
-	msg := &telegramMessage{Photo: []telegramPhotoSize{{FileID: "photo-1", Width: 640, Height: 480}}}
-
-	m.handleAttachment(context.Background(), msg, attachmentOf(msg), 99)
-
-	require.Len(t, controller.messageCalls, 1)
-	text := controller.messageCalls[0].Message
-
-	assert.Contains(t, text, "- name: photo.jpg")
-	assert.Contains(t, text, imageAdvisory, "small sniffed image gets exactly one advisory sentence")
-	assert.Equal(t, 1, strings.Count(text, "Use the read tool"), "never double advice")
-}
-
 func TestAttachment_PhotoAndAudioNameFallbacks(t *testing.T) {
-	audio := attachmentOf(&telegramMessage{
-		Audio: &telegramAudio{FileID: "a1", MimeType: "audio/mpeg", FileName: ""},
-	})
-	assert.Equal(t, "audio.mpeg", audio.nameText("/tmp/coagent-whatever"))
+	for _, test := range []struct {
+		name string
+		msg  *telegramMessage
+	}{
+		{name: "photo.jpg", msg: &telegramMessage{Photo: []telegramPhotoSize{{FileID: "p1"}}}},
+		{name: "video.mp4", msg: &telegramMessage{Video: &telegramVideo{FileID: "v1"}}},
+		{name: "audio.mpeg", msg: &telegramMessage{Audio: &telegramAudio{FileID: "a1", MimeType: "audio/mpeg"}}},
+		{name: "audio.x-m4a", msg: &telegramMessage{Audio: &telegramAudio{FileID: "a2", MimeType: "audio/x-m4a"}}},
+		{name: "document", msg: &telegramMessage{Document: &telegramDocument{FileID: "d1"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-	doc := attachmentOf(&telegramMessage{
-		Document: &telegramDocument{FileID: "d1", FileName: "", MimeType: ""},
-	})
-	assert.Equal(t, "coagent-whatever", doc.nameText("/tmp/coagent-whatever"))
+			api := &fakeAttachmentAPI{getFilePath: "files/unnamed", payload: []byte("data")}
+			controller := &fakeController{}
+			m := newAttachmentTestManager(t, api, controller)
+			m.handleAttachment(t.Context(), test.msg, attachmentOf(test.msg), 99)
+			require.Len(t, controller.uploadCalls, 1)
+			assert.Equal(t, test.name, controller.uploadCalls[0].name)
+			require.Len(t, controller.messageCalls, 1)
+			assert.Empty(t, controller.messageCalls[0].Message)
+			assert.Equal(t, []string{"/uploaded/" + test.name}, controller.messageCalls[0].FilePaths)
+		})
+	}
 }
 
 func TestAttachment_UnnamedDocumentDoesNotInheritAudioPrefix(t *testing.T) {
-	doc := attachmentOf(&telegramMessage{
+	t.Parallel()
+
+	msg := &telegramMessage{
 		Document: &telegramDocument{FileID: "d1", FileName: "", MimeType: "application/pdf"},
-	})
-
-	assert.Equal(t, "coagent-whatever", doc.nameText("/tmp/coagent-whatever"),
-		"mime-derived fallback is audio-only per D12; unnamed documents keep the saved-path base")
+	}
+	api := &fakeAttachmentAPI{getFilePath: "documents/file_1.pdf", payload: []byte("pdf")}
+	controller := &fakeController{}
+	m := newAttachmentTestManager(t, api, controller)
+	m.handleAttachment(t.Context(), msg, attachmentOf(msg), 99)
+	require.Len(t, controller.uploadCalls, 1)
+	assert.Equal(t, "document.pdf", controller.uploadCalls[0].name)
 }
 
-func TestSanitizeExtension_StripsNonAlnumAndCapsLength(t *testing.T) {
-	tests := map[string]string{
-		"":                                  "",
-		".pdf":                              ".pdf",
-		"pdf":                               ".pdf",
-		"/../evil!!":                        ".evil",
-		strings.Repeat(".longextension", 2): ".longextens",
-		"日本語":                               "",
-	}
+func TestAttachment_EmptyDownloadRepliesWithoutInjection(t *testing.T) {
+	t.Parallel()
 
-	for raw, want := range tests {
-		assert.Equal(t, want, sanitizeExtension(raw), "raw=%q", raw)
-	}
+	api := &fakeAttachmentAPI{getFilePath: "documents/report.pdf"}
+	controller := &fakeController{}
+	m := newAttachmentTestManager(t, api, controller)
+	msg := &telegramMessage{Document: &telegramDocument{FileID: "doc-6", FileName: "report.pdf"}}
+	m.handleAttachment(t.Context(), msg, attachmentOf(msg), 99)
+	assert.Empty(t, controller.uploadCalls)
+	assert.Empty(t, controller.messageCalls)
+	require.Len(t, api.sentMessages, 1)
+	assert.Equal(t, "❌ Failed to save report.pdf: content must not be empty", api.sentMessages[0])
 }
 
-func TestFirstExtension_PrefersLongestCandidate(t *testing.T) {
-	assert.Equal(t, "jpeg", firstExtension("", "photos/file_0.jpeg"))
-	assert.Equal(t, "pdf", firstExtension("report.pdf", ""))
-	assert.Empty(t, firstExtension("", ""))
+func TestAttachment_UploadFailureRepliesWithoutInjection(t *testing.T) {
+	t.Parallel()
+
+	api := &fakeAttachmentAPI{getFilePath: "documents/report.pdf", payload: []byte("report")}
+	controller := &fakeController{uploadErr: errors.New("session 99 not found")}
+	m := newAttachmentTestManager(t, api, controller)
+	msg := &telegramMessage{Document: &telegramDocument{FileID: "doc-5", FileName: "report.pdf"}}
+	m.handleAttachment(t.Context(), msg, attachmentOf(msg), 99)
+	assert.Empty(t, controller.messageCalls)
+	require.Len(t, api.sentMessages, 1)
+	assert.Equal(t, "❌ Failed to save report.pdf: session 99 not found", api.sentMessages[0])
 }
