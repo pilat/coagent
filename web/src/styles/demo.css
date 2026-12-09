@@ -121,7 +121,7 @@ th{font-weight:600}
 .tix-pos{position:absolute;pointer-events:none}
 
 .cp{flex:none;position:relative;width:100%;max-width:880px;margin:0 auto;padding:8px 44px 14px 22px}
-.cp-box{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:end;padding:6px}
+.cp-box{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:end;padding:6px}
 .cp textarea{display:block;width:100%;min-width:0;height:40px;resize:none;border:0;background:transparent;outline:none;padding:9px 4px;font-size:15px;line-height:22px}
 .to{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;white-space:nowrap;max-width:250px;min-width:0}
 .to b{overflow:hidden;text-overflow:ellipsis;font-weight:inherit}
@@ -721,7 +721,7 @@ input::placeholder,textarea::placeholder{color:var(--ink3);opacity:1}
 .sv-slots{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin-bottom:14px}
 .sv-slots .pk-p{bottom:auto;top:calc(100% + 6px)}
 .sv-slots .slot.ro{background:none;padding:0;color:var(--ink)}
-.sv-box .cp-box{grid-template-columns:minmax(0,1fr) auto;padding:8px}
+.sv-box .cp-box{grid-template-columns:minmax(0,1fr) auto auto;padding:8px}
 .sv-box textarea{display:block;width:100%;min-height:104px;resize:vertical;border:0;background:transparent;outline:none;padding:8px;font-size:16px;line-height:24px}
 .sv-n{margin-top:12px;font-size:13px;color:var(--ink3)}
 
@@ -831,7 +831,7 @@ input::placeholder,textarea::placeholder{color:var(--ink3);opacity:1}
 .d-afterglow.ph .srow{height:40px;padding-left:28px}
 .ph .stg{display:none}
 .ph .cp{padding:8px 0 10px}
-.ph .cp-box{grid-template-columns:minmax(0,1fr) auto}
+.ph .cp-box{grid-template-columns:minmax(0,1fr) auto auto}
 .ph .to{grid-column:1/-1;max-width:none;height:34px}
 .ph .to-menu{left:0;width:100%}
 .ph .hd{padding:10px 0;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"k a b" "k t b" "s s s";column-gap:6px}

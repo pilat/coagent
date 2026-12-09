@@ -76,55 +76,58 @@ export function Composer({ r, sid, newest, disabled }: { r: Root; sid: bigint; n
         </div>
       )}
       <FileField files={files} onChange={setFiles} disabled={disabled}>
-        <div className="cp-box solo">
-          <textarea
-            ref={field}
-            rows={1}
-            value={v}
-            disabled={disabled}
-            placeholder={disabled ? "This session has ended" : "Message…"}
-            aria-label="Message"
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={!!groups}
-            aria-controls="cmd-list"
-            aria-activedescendant={cur >= 0 ? `cmd-${cur}` : undefined}
-            onChange={(e) => {
-              setV(e.target.value);
-              setDismissed(null);
-            }}
-            onKeyDown={(e) => {
-              if (cur >= 0) {
-                const c = flat[cur];
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  const d = e.key === "ArrowDown" ? 1 : -1;
-                  setActive((cur + d + flat.length) % flat.length);
-                  return;
+        {(pick) => (
+          <div className="cp-box solo">
+            <textarea
+              ref={field}
+              rows={1}
+              value={v}
+              disabled={disabled}
+              placeholder={disabled ? "This session has ended" : "Message…"}
+              aria-label="Message"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={!!groups}
+              aria-controls="cmd-list"
+              aria-activedescendant={cur >= 0 ? `cmd-${cur}` : undefined}
+              onChange={(e) => {
+                setV(e.target.value);
+                setDismissed(null);
+              }}
+              onKeyDown={(e) => {
+                if (cur >= 0) {
+                  const c = flat[cur];
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    const d = e.key === "ArrowDown" ? 1 : -1;
+                    setActive((cur + d + flat.length) % flat.length);
+                    return;
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setDismissed(v);
+                    return;
+                  }
+                  // A command already typed in full sends on Enter instead of re-accepting itself.
+                  const typed = c.text === v.trim() && !c.takesArguments;
+                  if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !typed)) {
+                    e.preventDefault();
+                    accept(c);
+                    return;
+                  }
                 }
-                if (e.key === "Escape") {
+                if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  setDismissed(v);
-                  return;
+                  send();
                 }
-                // A command already typed in full sends on Enter instead of re-accepting itself.
-                const typed = c.text === v.trim() && !c.takesArguments;
-                if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !typed)) {
-                  e.preventDefault();
-                  accept(c);
-                  return;
-                }
-              }
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                send();
-              }
-            }}
-          />
-          <button className="send" type="submit" disabled={(!v.trim() && !files.length) || disabled}>
-            Send
-          </button>
-        </div>
+              }}
+            />
+            {pick}
+            <button className="send" type="submit" disabled={(!v.trim() && !files.length) || disabled}>
+              Send
+            </button>
+          </div>
+        )}
       </FileField>
     </form>
   );
