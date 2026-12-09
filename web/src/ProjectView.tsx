@@ -161,28 +161,31 @@ export function ProjectView({ phone }: { phone: boolean }) {
       >
         {err ? <p className="cp-err">{err}</p> : null}
         <FileField files={files} onChange={setFiles} disabled={busy}>
-          <div className="cp-box">
-            <span className="to">
-              <span>In</span>
-              <b>{name}</b>
-            </span>
-            <textarea
-              rows={1}
-              value={v}
-              placeholder="Start a session here…"
-              aria-label="First message of a new session"
-              onChange={(e) => setV(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void start();
-                }
-              }}
-            />
-            <button className="send" type="submit" disabled={(!v.trim() && !files.length) || busy}>
-              {busy ? "Starting…" : "Start"}
-            </button>
-          </div>
+          {(pick) => (
+            <div className="cp-box">
+              <span className="to">
+                <span>In</span>
+                <b>{name}</b>
+              </span>
+              <textarea
+                rows={1}
+                value={v}
+                placeholder="Start a session here…"
+                aria-label="First message of a new session"
+                onChange={(e) => setV(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void start();
+                  }
+                }}
+              />
+              {pick}
+              <button className="send" type="submit" disabled={(!v.trim() && !files.length) || busy}>
+                {busy ? "Starting…" : "Start"}
+              </button>
+            </div>
+          )}
         </FileField>
       </form>
     </main>

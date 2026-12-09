@@ -81,25 +81,28 @@ export function StartView({ phone }: { phone: boolean }) {
           }}
         >
           <FileField files={st.files} onChange={(files) => set(() => (st.files = files))} disabled={st.busy}>
-            <div className="cp-box">
-              <textarea
-                id="sv-msg"
-                rows={3}
-                value={st.text}
-                placeholder="What needs doing?"
-                aria-label="What needs doing"
-                onChange={(e) => set(() => (st.text = e.target.value))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void startTask();
-                  }
-                }}
-              />
-              <button className="send" type="submit" disabled={!startReady(st)}>
-                {st.busy ? "Starting…" : "Start"}
-              </button>
-            </div>
+            {(pick) => (
+              <div className="cp-box">
+                <textarea
+                  id="sv-msg"
+                  rows={3}
+                  value={st.text}
+                  placeholder="What needs doing?"
+                  aria-label="What needs doing"
+                  onChange={(e) => set(() => (st.text = e.target.value))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void startTask();
+                    }
+                  }}
+                />
+                {pick}
+                <button className="send" type="submit" disabled={!startReady(st)}>
+                  {st.busy ? "Starting…" : "Start"}
+                </button>
+              </div>
+            )}
           </FileField>
         </form>
         {st.err ? <p className="cp-err">{st.err}</p> : <p className="sv-n">{note}</p>}

@@ -23,17 +23,18 @@
 .sa-all{align-self:flex-start;margin:2px 0 0 2px;padding:5px 10px;border-radius:8px;font:500 12px/1 var(--f-text);color:var(--ink2);box-shadow:inset 0 0 0 1px var(--line)}
 .sa-all:hover{color:var(--ink);background:var(--hover)}
 
-/* Composer without a recipient chip: field and button only. */
-.cp-box.solo{grid-template-columns:minmax(0,1fr) auto}
+/* The thread's composer has no recipient chip. */
+.cp-box.solo{grid-template-columns:minmax(0,1fr) auto auto}
 
 .input-files{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
-.file-pick,.file-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 8px;border-radius:8px;background:var(--hover);font-size:12px}
-.file-pick{cursor:pointer;position:relative}
-.file-pick input{position:absolute;width:1px;height:1px;opacity:0}
-.file-pick:focus-within{outline:2px solid var(--c-work)}
-.file-chip{padding-block:4px}
+.file-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px;border-radius:8px;background:var(--hover);font-size:12px}
 .file-chip>span{overflow-wrap:anywhere;min-width:0}
 .file-chip button{min-width:24px;min-height:24px;padding:0 3px;text-align:center}
+/* The margin centres the 32px button on the 40px Send beside it. */
+.file-pick{display:grid;place-items:center;width:32px;height:32px;margin:4px 0;border-radius:9px;color:var(--ink3);transition:color .15s,background-color .15s}
+.file-pick:not(:disabled):hover,.file-pick:focus-visible{color:var(--ink);background:var(--hover)}
+.file-pick:disabled{opacity:.42;cursor:default}
+.ph .file-pick{width:40px;height:40px;margin:0}
 .input-file{font-size:12px;color:var(--ink2);overflow-wrap:anywhere;margin-top:6px}
 .file-field .cp-err{white-space:pre-line}
 
