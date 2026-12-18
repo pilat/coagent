@@ -260,21 +260,14 @@ func (s *Service) startLocked(ctx context.Context, id int64) error {
 		return fmt.Errorf("load session %d before start: %w", id, err)
 	}
 
-	if rec.KilledAt != nil || rec.Status == sessionwire.SessionStatusKilled {
-		return refusal(fmt.Sprintf("session %d is killed", id))
-	}
-
-	if rec.Status == sessionwire.SessionStatusStopping || rec.Status == sessionwire.SessionStatusTerminating {
-		return refusal(fmt.Sprintf("session %d is %s", id, rec.Status))
-	}
-
-	preserve, err := s.commandOnlyStoppedRoot(ctx, rec)
+	preserve, err := s.startable(ctx, rec)
 	if err != nil {
 		return err
 	}
 
-	if rec.Status == sessionwire.SessionStatusStopped && !preserve {
-		return refusal(fmt.Sprintf("session %d is stopped", id))
+	settled, err := s.processesSettled(ctx, rec)
+	if err != nil || !settled {
+		return err
 	}
 
 	link, err := s.links.GetLink(ctx, id)

@@ -13,7 +13,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
@@ -22,6 +21,7 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/lsp"
 	"github.com/pilat/coagent/internal/mcp"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
@@ -44,9 +44,9 @@ type StackConfig struct {
 	TodoReplacement TodoReplacement
 	FileReadTracker FileReadTracker
 	WaitGuard       WaitGuard
-	Provider        shellenv.Provider         // optional injected provider; nil creates a stack-owned provider
-	Resources       *Resources                // optional session owner across activations
-	ProcessService  backgroundprocess.Service // session-bound process lifecycle; may be nil
+	Provider        shellenv.Provider            // optional injected provider; nil creates a stack-owned provider
+	Resources       *Resources                   // optional session owner across activations
+	Processes       *processsupervisor.Processes // session-bound process lifecycle; may be nil
 }
 
 // Stack owns activation-local tools and leases session resources until Close.
@@ -132,16 +132,6 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 	registry := tool.NewRegistry()
 	processRunner := procexec.Runner(bashRunner)
 	lspMgr := lsp.NewManagerWithAccess(provider, processRunner, access)
-	processProjectDir := ""
-	if cfg.ProjectID > 0 {
-		processProjectDir, err = coagenthome.ProcessProjectDirName(cfg.ProjectID)
-		if err != nil {
-			_ = access.Close()
-			closeProvider()
-
-			return nil, fmt.Errorf("resolve process project directory: %w", err)
-		}
-	}
 
 	webTransports := registerCoreTools(
 		registry,
@@ -154,10 +144,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 		bashRunner,
 		mutator,
 		cfg.Unified,
-		cfg.ProcessService,
-		processProjectDir,
-		cfg.SessionID,
-		rootSessionID(cfg),
+		cfg.Processes,
 		cfg.FileReadTracker,
 		cfg.WaitGuard,
 	)
@@ -279,9 +266,7 @@ func registerCoreTools(
 	bashRunner bashsandbox.Runner,
 	fileMutator fileMutator,
 	unified *config.UnifiedConfig,
-	processService backgroundprocess.Service,
-	processProjectDir string,
-	sessionID, rootID int64,
+	processes *processsupervisor.Processes,
 	tracker FileReadTracker,
 	waitGuard WaitGuard,
 ) []*http.Transport {
@@ -297,19 +282,16 @@ func registerCoreTools(
 	registry.Register(newBashToolWithAccess(
 		workDir,
 		bashRunner,
-		processService,
-		processProjectDir,
-		sessionID,
-		rootID,
+		processes,
 		access,
 		waitGuard,
 	))
 
-	if processService != nil {
-		registry.Register(newCancelProcessTool(processService, sessionID))
+	if processes != nil {
+		registry.Register(newCancelProcessTool(processes))
 	}
 
-	registry.Register(newTailTool(workDir, access, processService, sessionID))
+	registry.Register(newTailTool(workDir, access, processes))
 
 	fetch := newWebFetchTool()
 	registry.Register(fetch)

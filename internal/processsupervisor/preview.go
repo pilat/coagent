@@ -1,31 +1,26 @@
-package backgroundprocess
+package processsupervisor
 
 import (
 	"os"
 	"strings"
 	"unicode"
 	"unicode/utf8"
-)
 
-const (
-	PreviewText          = "text"
-	PreviewEmpty         = "empty"
-	PreviewBinaryOmitted = "binary_omitted"
-	NothingCaptured      = "nothing was captured: the command printed no text to stdout or stderr"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // OutputPreview returns a bounded text preview and its capture status.
-func OutputPreview(path string) (string, string) {
+func OutputPreview(path string) sessionwire.OutputPreview {
 	preview, _, readable := ExtractTail(path, TailPreviewLines, TailPreviewBytes)
 	if !readable || !utf8.ValidString(preview) {
-		return "", PreviewBinaryOmitted
+		return sessionwire.OutputPreview{Status: sessionwire.PreviewBinaryOmitted}
 	}
 
 	if preview == "" {
-		return "", PreviewEmpty
+		return sessionwire.OutputPreview{Status: sessionwire.PreviewEmpty}
 	}
 
-	return preview, PreviewText
+	return sessionwire.OutputPreview{Status: sessionwire.PreviewText, Text: preview}
 }
 
 func boundedTailPreview(file *os.File, size int64, maxLines int, maxBytes int64) (string, bool, bool) {

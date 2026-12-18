@@ -1,4 +1,4 @@
-package backgroundprocess
+package processsupervisor
 
 import (
 	"errors"

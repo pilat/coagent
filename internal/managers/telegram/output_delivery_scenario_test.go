@@ -38,6 +38,7 @@ import (
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionbuild"
@@ -122,6 +123,10 @@ func newDelayedTelegramHarnessWithClient(
 			func(*config.Config) (llm.Client, error) { return client, nil },
 		)
 	}
+	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
+	require.NoError(t, err)
+	supervisor := processsupervisor.New(outputRoot)
+	build.Supervisor = supervisor
 	bus := sessionbus.New()
 	progress := progressruntime.New(sessions)
 	service := daemon.New(
@@ -131,6 +136,7 @@ func newDelayedTelegramHarnessWithClient(
 		subagent.NewStore(db, sessions),
 		budget.New(sessions),
 		backgroundprocess.NewStore(db, sessions),
+		supervisor,
 		progress,
 		bus,
 		schedule.NewService(schedule.NewStore(db, sessions), sessions),
@@ -139,7 +145,7 @@ func newDelayedTelegramHarnessWithClient(
 		configapply.New(
 			configops.New(filepath.Join(home, "config.yaml"), filepath.Join(home, "secrets.yaml")),
 		),
-		func(server *agentserver.Server, token string) daemon.Agent {
+		func(server *agentserver.Server, token string) sessionbuild.Agent {
 			return agentclient.New(server.Transport(), token)
 		},
 	)

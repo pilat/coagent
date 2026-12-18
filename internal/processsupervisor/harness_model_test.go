@@ -1,4 +1,4 @@
-package backgroundprocess
+package processsupervisor
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestHarnessModel_ConcurrentPromotionAndCancellationReleaseOneClass(t *testing.T) {
@@ -33,7 +35,7 @@ func TestHarnessModel_ConcurrentPromotionAndCancellationReleaseOneClass(t *testi
 		}()
 		go func() {
 			defer wg.Done()
-			_, _ = service.CancelProcess(ctx, process.ID, IntentAgentCancelled)
+			_, _ = service.CancelProcess(ctx, process.SessionID, process.ID, sessionwire.ProcessIntentAgentCancelled)
 		}()
 		wg.Wait()
 		assert.Eventually(t, func() bool {
@@ -43,7 +45,7 @@ func TestHarnessModel_ConcurrentPromotionAndCancellationReleaseOneClass(t *testi
 		service.mu.Lock()
 		assert.Zero(t, service.background[2])
 		assert.Zero(t, service.candidates[2])
-		assert.NotContains(t, service.classes, process.ID)
+		assert.NotContains(t, service.tracked, process.ID)
 		service.mu.Unlock()
 	}
 }

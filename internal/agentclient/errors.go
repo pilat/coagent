@@ -32,6 +32,8 @@ func restoreError(err error) error {
 	var cause error
 
 	switch {
+	case remote.Code() == connect.CodeNotFound:
+		cause = sessionwire.ErrProcessNotFound
 	case remote.Code() == connect.CodeAborted:
 		cause = sessionwire.ErrInputResolved
 	case remote.Code() == connect.CodeCanceled:

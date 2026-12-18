@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -9,9 +10,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
+
+type blockingStartupProcesses struct {
+	ProcessSupervisor
+	entered chan struct{}
+	release chan struct{}
+}
 
 func TestManager_Shutdown(t *testing.T) {
 	h := newHarness(t, harnessOptions{configure: withTestModels, clientFor: (&mockFactory{}).client})
@@ -96,12 +102,19 @@ func TestShutdownCancelsRunnersBeforeWaitingForWorkers(t *testing.T) {
 func TestShutdownWaitsForStartupProcessRecovery(t *testing.T) {
 	h := newHarness(t, harnessOptions{configure: withTestModels, clientFor: (&mockFactory{}).client})
 	mgr := h.mgr
+	root := h.createRoot(nil)
+	now := time.Now().UTC()
+	require.NoError(t, mgr.processStore.InsertProcess(h.ctx, sessionwire.Process{
+		ID: "startup-process", SessionID: root, RootSessionID: root,
+		ToolCallID: "startup-call", OutputPath: filepath.Join(t.TempDir(), "startup.output"),
+		CreatedAt: now, Deadline: now.Add(time.Minute), State: sessionwire.ProcessStateRunning,
+	}))
 	processes := &blockingStartupProcesses{
-		Service: mgr.processes,
-		entered: make(chan struct{}),
-		release: make(chan struct{}),
+		ProcessSupervisor: mgr.supervisor,
+		entered:           make(chan struct{}),
+		release:           make(chan struct{}),
 	}
-	mgr.processes = processes
+	mgr.supervisor = processes
 	startupDone := make(chan error, 1)
 	go func() { startupDone <- mgr.Start(t.Context()) }()
 	requireBarrierSignal(t, processes.entered, "startup did not reach process recovery")
@@ -117,14 +130,11 @@ func TestShutdownWaitsForStartupProcessRecovery(t *testing.T) {
 	requireBarrierSignal(t, shutdownDone, "shutdown did not join startup process recovery")
 }
 
-type blockingStartupProcesses struct {
-	backgroundprocess.Service
-	entered chan struct{}
-	release chan struct{}
-}
-
-func (s *blockingStartupProcesses) InterruptNonterminal(ctx context.Context) (int, error) {
+func (s *blockingStartupProcesses) RecoverProcesses(
+	ctx context.Context,
+	processes []sessionwire.Process,
+) (map[string]sessionwire.OutputPreview, error) {
 	close(s.entered)
 	<-s.release
-	return s.Service.InterruptNonterminal(ctx)
+	return s.ProcessSupervisor.RecoverProcesses(ctx, processes)
 }

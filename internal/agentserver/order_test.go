@@ -26,7 +26,7 @@ func TestCommit_CancelledRightAfterItLandsReturnsItsResult(t *testing.T) {
 	store, _, _, root := protocolDatabase(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	server := New(&cancelAfterCommit{Store: store, cancel: cancel}, nil)
+	server := New(&cancelAfterCommit{Store: store, cancel: cancel}, nil, nil)
 	client := agentclient.New(server.Transport(), server.Open(root))
 	result, err := client.Commit(ctx, sessionwire.Commit{
 		SessionID: root, Messages: []*transcript.Message{{Role: "assistant", Content: "landed"}},
@@ -70,7 +70,7 @@ func TestEmit_ReturnsAfterTheServerHandledIt(t *testing.T) {
 		assert.Equal(t, sessionevent.NotifyModelWorking, event.Type)
 		assert.Equal(t, map[string]any{"working": false}, event.Attributes)
 		appendOrder("closing")
-	}))
+	}), nil)
 	client := agentclient.New(server.Transport(), server.Open(1))
 	sink := client.Events(1)
 	go func() {

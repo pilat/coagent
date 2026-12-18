@@ -1,6 +1,6 @@
 //go:build linux
 
-package backgroundprocess
+package processsupervisor
 
 import (
 	"bufio"
@@ -21,12 +21,13 @@ import (
 
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestGuardian_DaemonDeathKillsGroupAndRestartInterruptsOnce(t *testing.T) {
 	ctx := context.Background()
 	ledger := newTestStore(t)
-	dbPath := sqlitePath(t, ledger.(*store).db)
+	dbPath := sqlitePath(t, ledger.(*fixtureStore).db)
 	outputDir := t.TempDir()
 
 	helper := exec.Command( //nolint:gosec // The current test binary is the hermetic helper.
@@ -51,16 +52,14 @@ func TestGuardian_DaemonDeathKillsGroupAndRestartInterruptsOnce(t *testing.T) {
 	processID := strings.TrimSpace(scanner.Text())
 	require.NotEmpty(t, processID)
 
-	record := waitState(t, ledger, processID, StateRunning, 5*time.Second)
+	record := waitState(t, ledger, processID, sessionwire.ProcessStateRunning, 5*time.Second)
 	commandPID := waitForCapturedPID(t, record.OutputPath)
 
 	require.NoError(t, helper.Process.Kill())
 	_ = helper.Wait()
 	helperDone = true
 
-	restarted := NewService(ledger, Options{
-		OutputDir: outputDir,
-	})
+	restarted := newService(ledger, outputDir)
 	count, err := restarted.InterruptNonterminal(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
@@ -68,10 +67,10 @@ func TestGuardian_DaemonDeathKillsGroupAndRestartInterruptsOnce(t *testing.T) {
 
 	final, err := ledger.GetProcess(ctx, processID)
 	require.NoError(t, err)
-	assert.Equal(t, StateInterrupted, final.State)
+	assert.Equal(t, sessionwire.ProcessStateInterrupted, final.State)
 
 	var inputs int
-	require.NoError(t, ledger.(*store).db.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_inbox
+	require.NoError(t, ledger.(*fixtureStore).db.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_inbox
 		WHERE session_id = ? AND source = 'process'
 			AND json_extract(attributes, '$.process_id') = ?`, record.SessionID, processID).Scan(&inputs))
 	assert.Equal(t, 1, inputs)
@@ -105,9 +104,7 @@ func TestGuardianDaemonHelper(t *testing.T) {
 	}
 	defer db.Close()
 
-	service := NewService(NewStore(db, sessionstore.NewStore(db)), Options{
-		OutputDir: os.Args[separator+2],
-	})
+	service := newService(newFixtureStore(db, sessionstore.NewStore(db)), os.Args[separator+2])
 	record, err := service.Start(context.Background(), testSpec(2), func(ctx context.Context) (*exec.Cmd, error) {
 		return exec.CommandContext(ctx, "sh", "-c", "echo $$; exec sleep 30"), nil
 	})

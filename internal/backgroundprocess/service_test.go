@@ -2,14 +2,9 @@ package backgroundprocess
 
 import (
 	"context"
-	"database/sql"
-	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -21,146 +16,38 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func newTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-
-	db, err := migrate.OpenDB(context.Background(),
-		filepath.Join(t.TempDir(), "bg.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-
-	return db
-}
-
-func newTestStore(t *testing.T) Store {
-	t.Helper()
-
-	ctx := context.Background()
-	db := newTestDB(t)
-
-	provider, err := migrate.NewProvider(db)
-	if err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-
-	_, err = db.ExecContext(ctx,
-		`INSERT INTO projects (id, work_dir, name) VALUES (1, '/tmp/p', 'p')`)
-	require.NoError(t, err)
-
-	_, err = db.ExecContext(ctx, `
-		INSERT INTO sessions (id, project_id, model, agent_type)
-		VALUES (1, 1, 'm', 'build')`)
-	require.NoError(t, err)
-
-	for _, id := range []int{2, 3} {
-		_, err = db.ExecContext(ctx, `
-			INSERT INTO sessions (id, project_id, model, agent_type, parent_id, root_id)
-			VALUES (?, 1, 'm', 'general', 1, 1)`, id)
-		require.NoError(t, err)
-	}
-
-	_, err = db.ExecContext(ctx, `
-		INSERT INTO sessions (id, project_id, model, agent_type)
-		VALUES (4, 1, 'm', 'build')`)
-	require.NoError(t, err)
-
-	return NewStore(db, sessionstore.NewStore(db))
-}
-
-func testSpec(sessionID int64) Spec {
-	return Spec{
-		ProjectDir:    "project-1",
-		SessionID:     sessionID,
-		RootSessionID: 1,
-		ToolCallID:    "call_1",
-		Deadline:      30 * time.Second,
-		Advertise:     true,
-	}
-}
-
-func runningRecord(t *testing.T, store Store, sessionID int64) Process {
-	t.Helper()
-
-	now := time.Now().UTC().Truncate(time.Second)
-	record := Process{
-		ID:            newTestID(),
-		SessionID:     sessionID,
-		RootSessionID: 1,
-		ToolCallID:    "call_1",
-		OutputPath:    filepath.Join(t.TempDir(), "out.output"),
-		Deadline:      now.Add(time.Minute),
-		CreatedAt:     now,
-		AdvertisedAt:  &now,
-		State:         StateRunning,
-	}
-
-	require.NoError(t, store.InsertProcess(context.Background(), record))
-
-	return record
-}
-
-var testIDCounter int
-
-type blockingInsertStore struct {
-	Store
-	reached          chan Process
-	proceed          chan struct{}
-	failRecordIntent bool
-}
-
-func (s *blockingInsertStore) InsertProcess(ctx context.Context, process Process) error {
-	s.reached <- process
-	<-s.proceed
-
-	return s.Store.InsertProcess(ctx, process)
-}
-
-func (s *blockingInsertStore) RecordIntent(
-	ctx context.Context,
-	id string,
-	intent HostIntent,
-) (bool, error) {
-	if s.failRecordIntent {
-		return false, errors.New("injected shutdown intent failure")
-	}
-
-	return s.Store.RecordIntent(ctx, id, intent)
-}
-
-func newTestID() string {
-	testIDCounter++
-
-	return "bgp_test_" + time.Now().Format("150405.000000000") + "_" +
-		string(rune('a'+testIDCounter%26))
-}
-
 func TestStore_FinalizeIntentPrecedence(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t)
 
 	record := runningRecord(t, store, 2)
 
-	won, err := store.RecordIntent(ctx, record.ID, IntentDeadline)
+	won, err := store.RecordIntent(ctx, record.ID, sessionwire.ProcessIntentDeadline)
 	require.NoError(t, err)
 	require.True(t, won)
 
 	// Natural completion arrives after the deadline intent: intent wins.
-	finalized, won, err := store.Finalize(ctx, record.ID, StateCompleted, nil, 12)
+	finalized, won, err := store.Finalize(
+		ctx,
+		record.ID,
+		sessionwire.ProcessEnd{State: sessionwire.ProcessStateCompleted, ExitCode: nil, OutputSize: 12},
+	)
 	require.NoError(t, err)
 	require.True(t, won)
-	assert.Equal(t, StateTimedOut, finalized.State)
+	assert.Equal(t, sessionwire.ProcessStateTimedOut, finalized.State)
 	assert.Nil(t, finalized.ExitCode)
 	assert.NotNil(t, finalized.FinishedAt)
 	assert.Equal(t, int64(12), finalized.OutputSize)
 
 	// A second finalize loses and re-reads the winner.
-	loser, won, err := store.Finalize(ctx, record.ID, StateCompleted, nil, 99)
+	loser, won, err := store.Finalize(
+		ctx,
+		record.ID,
+		sessionwire.ProcessEnd{State: sessionwire.ProcessStateCompleted, ExitCode: nil, OutputSize: 99},
+	)
 	require.NoError(t, err)
 	assert.False(t, won)
-	assert.Equal(t, StateTimedOut, loser.State)
+	assert.Equal(t, sessionwire.ProcessStateTimedOut, loser.State)
 }
 
 func TestStore_FinalizeNaturalExitWithoutIntent(t *testing.T) {
@@ -170,10 +57,14 @@ func TestStore_FinalizeNaturalExitWithoutIntent(t *testing.T) {
 	record := runningRecord(t, store, 2)
 	code := 7
 
-	finalized, won, err := store.Finalize(ctx, record.ID, StateFailed, &code, 42)
+	finalized, won, err := store.Finalize(
+		ctx,
+		record.ID,
+		sessionwire.ProcessEnd{State: sessionwire.ProcessStateFailed, ExitCode: &code, OutputSize: 42},
+	)
 	require.NoError(t, err)
 	require.True(t, won)
-	assert.Equal(t, StateFailed, finalized.State)
+	assert.Equal(t, sessionwire.ProcessStateFailed, finalized.State)
 	require.NotNil(t, finalized.ExitCode)
 	assert.Equal(t, 7, *finalized.ExitCode)
 }
@@ -190,7 +81,11 @@ func TestStore_FinalizeInsertsProcessInboxInput(t *testing.T) {
 	store := NewStore(db, sessionstore.NewStore(db))
 	record := runningRecord(t, store, 2)
 	zero := 0
-	_, won, err := store.Finalize(ctx, record.ID, StateCompleted, &zero, 0)
+	_, won, err := store.Finalize(
+		ctx,
+		record.ID,
+		sessionwire.ProcessEnd{State: sessionwire.ProcessStateCompleted, ExitCode: &zero, OutputSize: 0},
+	)
 	require.NoError(t, err)
 	require.True(t, won)
 
@@ -245,7 +140,11 @@ func TestStore_FinalizeRetainsFactsBySessionStatus(t *testing.T) {
 			ledger := NewStore(db, sessionstore.NewStore(db))
 			record := runningRecord(t, ledger, 2)
 			zero := 0
-			_, won, err := ledger.Finalize(ctx, record.ID, StateCompleted, &zero, 0)
+			_, won, err := ledger.Finalize(
+				ctx,
+				record.ID,
+				sessionwire.ProcessEnd{State: sessionwire.ProcessStateCompleted, ExitCode: &zero, OutputSize: 0},
+			)
 			require.NoError(t, err)
 			require.True(t, won)
 
@@ -265,10 +164,10 @@ func TestFormatCompletionEscapesDynamicValues(t *testing.T) {
 	require.NoError(t, os.WriteFile(output, []byte("<done>&\n"), 0o600))
 	code := 0
 
-	content := formatCompletion(Process{
-		ID: "bgp_<one>", SessionID: 7, State: StateCompleted, ExitCode: &code,
+	content := formatCompletion(sessionwire.Process{
+		ID: "bgp_<one>", SessionID: 7, State: sessionwire.ProcessStateCompleted, ExitCode: &code,
 		OutputPath: output, CreatedAt: created, FinishedAt: &finished,
-	})
+	}, sessionwire.OutputPreview{Status: sessionwire.PreviewText, Text: "<done>&"})
 	assert.Equal(t, strings.Join([]string{
 		"<process_completion>",
 		"process_id: bgp_&lt;one&gt;",
@@ -282,24 +181,6 @@ func TestFormatCompletionEscapesDynamicValues(t *testing.T) {
 		"&lt;done&gt;&amp;",
 		"</process_completion>",
 	}, "\n"), content)
-}
-
-func seedProcessTestSessions(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(
-		ctx,
-		`INSERT INTO projects (id, work_dir, name) VALUES (1, '/tmp/p', 'p')`,
-	); err != nil {
-		return err
-	}
-	if _, err := db.ExecContext(
-		ctx,
-		`INSERT INTO sessions (id, project_id, model, agent_type) VALUES (1, 1, 'm', 'build')`,
-	); err != nil {
-		return err
-	}
-	_, err := db.ExecContext(ctx, `INSERT INTO sessions (id, project_id, parent_id, root_id, model, agent_type)
-		VALUES (2, 1, 1, 1, 'm', 'general')`)
-	return err
 }
 
 func TestStore_ListQueries(t *testing.T) {
@@ -317,7 +198,7 @@ func TestStore_ListQueries(t *testing.T) {
 
 	byRoot2, err := store.ListRunningByRoot(ctx, 1)
 	require.NoError(t, err)
-	var matched *Process
+	var matched *sessionwire.Process
 
 	for i := range byRoot2 {
 		if byRoot2[i].ID == other.ID {
@@ -329,7 +210,11 @@ func TestStore_ListQueries(t *testing.T) {
 	assert.Equal(t, int64(42), matched.OutputSize)
 
 	zero := 0
-	_, won, err := store.Finalize(ctx, root.ID, StateCompleted, &zero, 0)
+	_, won, err := store.Finalize(
+		ctx,
+		root.ID,
+		sessionwire.ProcessEnd{State: sessionwire.ProcessStateCompleted, ExitCode: &zero, OutputSize: 0},
+	)
 	require.NoError(t, err)
 	require.True(t, won)
 
@@ -338,666 +223,42 @@ func TestStore_ListQueries(t *testing.T) {
 	assert.Len(t, byRoot, 1)
 }
 
-// waitState polls the ledger until the process reaches the state.
-func waitState(
-	t *testing.T,
-	store Store,
-	id string,
-	state State,
-	timeout time.Duration,
-) Process {
-	t.Helper()
-
-	deadline := time.Now().Add(timeout)
-
-	for time.Now().Before(deadline) {
-		record, err := store.GetProcess(context.Background(), id)
-		require.NoError(t, err)
-
-		if record.State == state {
-			return record
-		}
-
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	t.Fatalf("process %q did not reach state %q within %s", id, state, timeout)
-
-	return Process{}
-}
-
-type testFence func(context.Context, int64) (func(), error)
-
-func (f testFence) Fence(ctx context.Context, rootID int64) (func(), error) { return f(ctx, rootID) }
-
-func newTestService(t *testing.T, store Store, fence Fence) *svc {
-	t.Helper()
-	return NewService(store, Options{OutputDir: t.TempDir(), Fence: fence}).(*svc)
-}
-
-func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == guardianMode {
-		if os.Getenv("COAGENT_TEST_GUARDIAN_EXEC_FAILURE") == "1" {
-			os.Exit(1)
-		}
-		_, err := RunGuardian(os.Args[1:])
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		os.Exit(0)
-	}
-	os.Exit(m.Run())
-}
-
-func TestProcessGuardianHelper(t *testing.T) {
-	if os.Getenv("COAGENT_TEST_PROCESS_GUARDIAN") != "1" {
-		return
-	}
-
-	separator := -1
-	for i, arg := range os.Args {
-		if arg == "--" {
-			separator = i
-			break
-		}
-	}
-	if separator < 0 {
-		fmt.Fprintln(os.Stderr, "guardian helper separator is missing")
-		os.Exit(1)
-	}
-
-	_, err := RunGuardian(os.Args[separator+1:])
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
-
-func TestService_SlotLimitPerSession(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-	service := newTestService(t, store, nil)
-
-	spawn := func(ctx context.Context) (*exec.Cmd, error) {
-		return exec.CommandContext(ctx, "sleep", "30"), nil
-	}
-
-	for range BackgroundProcessLimit {
-		_, err := service.Start(ctx, testSpec(2), spawn)
-		require.NoError(t, err)
-	}
-
-	_, err := service.Start(ctx, testSpec(2), spawn)
-	require.ErrorIs(t, err, ErrSlotLimit)
-
-	// A different exact session owns an independent allowance.
-	for range BackgroundProcessLimit {
-		_, err := service.Start(ctx, testSpec(3), spawn)
-		require.NoError(t, err)
-	}
-
-	_, err = service.Start(ctx, testSpec(3), spawn)
-	require.ErrorIs(t, err, ErrSlotLimit)
-
-	cancelled, err := service.CancelTree(ctx, 1, IntentSessionKilled)
-	require.NoError(t, err)
-	assert.Equal(t, 8, cancelled)
-
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0 &&
-			func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[3] }() == 0
-	}, 10*time.Second, 20*time.Millisecond)
-}
-
-func TestService_AdmissionSeparatesCandidateAndBackgroundCapacity(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-	service := newTestService(t, store, nil)
-	spawn := func(ctx context.Context) (*exec.Cmd, error) {
-		return exec.CommandContext(ctx, "sleep", "30"), nil
-	}
-
-	for range BackgroundProcessLimit {
-		_, err := service.Start(ctx, testSpec(2), spawn)
-		require.NoError(t, err)
-	}
-
-	candidateSpec := testSpec(2)
-	candidateSpec.Advertise = false
-	candidate, err := service.Start(ctx, candidateSpec, spawn)
-	require.NoError(t, err)
-	_, err = service.Start(ctx, candidateSpec, spawn)
-	require.ErrorIs(t, err, ErrCandidateLimit)
-
-	advertised, err := service.Advertise(ctx, candidate.ID)
-	require.ErrorIs(t, err, ErrSlotLimit)
-	assert.False(t, advertised)
-	stored, err := store.GetProcess(ctx, candidate.ID)
-	require.NoError(t, err)
-	assert.Nil(t, stored.AdvertisedAt)
-
-	_, err = service.CancelTree(ctx, 1, IntentSessionKilled)
-	require.NoError(t, err)
-}
-
-func TestService_AdvertisePromotesCandidateAdmissionClass(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-	service := newTestService(t, store, nil)
-	spawn := func(ctx context.Context) (*exec.Cmd, error) {
-		return exec.CommandContext(ctx, "sleep", "30"), nil
-	}
-
-	for range BackgroundProcessLimit - 1 {
-		_, err := service.Start(ctx, testSpec(2), spawn)
-		require.NoError(t, err)
-	}
-	candidateSpec := testSpec(2)
-	candidateSpec.Advertise = false
-	candidate, err := service.Start(ctx, candidateSpec, spawn)
-	require.NoError(t, err)
-
-	advertised, err := service.Advertise(ctx, candidate.ID)
-	require.NoError(t, err)
-	assert.True(t, advertised)
-	service.mu.Lock()
-	assert.Equal(t, BackgroundProcessLimit, service.background[2])
-	assert.Zero(t, service.candidates[2])
-	assert.Equal(t, admissionBackground, service.classes[candidate.ID])
-	service.mu.Unlock()
-
-	_, err = service.CancelTree(ctx, 1, IntentSessionKilled)
-	require.NoError(t, err)
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0
-	}, 10*time.Second, 20*time.Millisecond)
-}
-
-func TestService_ForegroundCompletion(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-
-	service := newTestService(t, store, nil)
-
-	record, err := service.Start(ctx, testSpec(2),
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sh", "-c",
-				"echo hello; echo oops >&2"), nil
-		})
-	require.NoError(t, err)
-	assert.NotEmpty(t, record.ID)
-	assert.Contains(t, record.OutputPath, filepath.Join("project-1", "2"))
-
-	waitState(t, store, record.ID, StateCompleted, 10*time.Second)
-	inputs, err := processInputs(ctx, store, 2)
-	require.NoError(t, err)
-	require.Len(t, inputs, 1)
-	assert.Equal(t, sessionwire.InputSourceProcess, inputs[0].Source)
-	assert.Equal(t, record.ID, inputs[0].Attributes["process_id"])
-	assert.Contains(t, inputs[0].RawContent, "hello")
-	assert.Contains(t, inputs[0].RawContent, "oops")
-
-	final, err := store.GetProcess(ctx, record.ID)
-	require.NoError(t, err)
-	assert.Equal(t, StateCompleted, final.State)
-
-	data, err := os.ReadFile(record.OutputPath)
-	require.NoError(t, err)
-	assert.Contains(t, string(data), "hello")
-
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0
-	}, 10*time.Second, 20*time.Millisecond)
-}
-
-func TestService_OutputLimitKillsGroupAndKeepsDraining(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-	service := newTestService(t, store, nil)
-
-	record, err := service.Start(ctx, testSpec(2),
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "yes", "0123456789abcdef"), nil
-		})
-	require.NoError(t, err)
-
-	final := waitState(t, store, record.ID, StateOutputLimitExceeded, 60*time.Second)
-	assert.NotNil(t, final.FinishedAt)
-
-	data, err := os.ReadFile(record.OutputPath)
-	require.NoError(t, err)
-	assert.Contains(t, string(data), overflowMarker)
-	assert.LessOrEqual(t, len(data), int(MaxOutputBytes)+len(overflowMarker))
-
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0
-	}, 10*time.Second, 20*time.Millisecond)
-}
-
-func TestService_DeadlineKillsGroup(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-	service := newTestService(t, store, nil)
-
-	spec := testSpec(2)
-	spec.Deadline = 300 * time.Millisecond
-
-	record, err := service.Start(ctx, spec,
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-	require.NoError(t, err)
-
-	final := waitState(t, store, record.ID, StateTimedOut, 15*time.Second)
-	assert.Nil(t, final.ExitCode, "a group-killed deadline has no meaningful exit code")
-
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0
-	}, 10*time.Second, 20*time.Millisecond)
-}
-
-func TestService_CancelTreeSuppressesAndCounts(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-
-	service := newTestService(t, store, nil)
-
-	_, err := service.Start(ctx, testSpec(2),
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-	require.NoError(t, err)
-
-	// A process owned outside the tree is untouched by this stop.
-	outsideSpec := testSpec(4)
-	outsideSpec.RootSessionID = 4
-	_, err = service.Start(ctx, outsideSpec,
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-	require.NoError(t, err)
-
-	cancelled, err := service.CancelTree(ctx, 1, IntentSessionStopped)
-	require.NoError(t, err)
-	assert.Equal(t, 1, cancelled)
-
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0
-	}, 10*time.Second, 20*time.Millisecond)
-
-	inputs, err := processInputs(ctx, store, 2)
-	require.NoError(t, err)
-	assert.Empty(t, inputs, "cancellation must suppress wake inputs")
-
-	// Cleanup for the outside-tree process.
-	_, err = service.CancelTree(ctx, 4, IntentSessionKilled)
-	require.NoError(t, err)
-}
-
-func TestService_TreeFenceRejectsStart(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-
-	service := newTestService(t, store, testFence(func(context.Context, int64) (func(), error) {
-		return nil, ErrFenced
-	}))
-
-	_, err := service.Start(ctx, testSpec(2),
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-	require.ErrorIs(t, err, ErrFenced)
-	assert.Equal(t, 0, func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }())
-}
-
-func TestService_GuardianExecFailureStartsNoCommand(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-	marker := filepath.Join(t.TempDir(), "started")
-	t.Setenv("COAGENT_TEST_GUARDIAN_EXEC_FAILURE", "1")
-	service := NewService(store, Options{OutputDir: t.TempDir()})
-
-	_, err := service.Start(ctx, testSpec(2), func(ctx context.Context) (*exec.Cmd, error) {
-		return exec.CommandContext(ctx, "sh", "-c", "touch "+marker), nil
-	})
-	require.Error(t, err)
-	assert.NoFileExists(t, marker)
-
-	running, err := store.ListRunning(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, running)
-}
-
 func TestService_InterruptNonterminalSweepsAdvertised(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t)
-	service := newTestService(t, store, nil)
+	service := NewService(store)
 
-	spec := testSpec(2)
+	record := runningRecord(t, store, 2)
+	processes := []sessionwire.Process{record}
+	previews := map[string]sessionwire.OutputPreview{record.ID: {Status: sessionwire.PreviewEmpty}}
 
-	record, err := service.Start(ctx, spec,
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-	require.NoError(t, err)
-
-	count, err := service.InterruptNonterminal(ctx)
+	count, err := service.InterruptNonterminal(ctx, processes, previews)
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
 
-	final := waitState(t, store, record.ID, StateInterrupted, 5*time.Second)
+	final := waitState(t, store, record.ID, sessionwire.ProcessStateInterrupted, 5*time.Second)
 	assert.Nil(t, final.ExitCode, "an interrupted sweep never signals a stored PID")
-
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0
-	}, 10*time.Second, 20*time.Millisecond)
-}
-
-func TestCollector_DiscardAfterCap(t *testing.T) {
-	dir := t.TempDir()
-
-	file, err := os.OpenFile(
-		filepath.Join(dir, "out.output"),
-		os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	require.NoError(t, err)
-
-	quotaReady := make(chan bool, 1)
-	quotaReady <- false
-	collector := newCollector(t.Context(), file, 16, nil, "", quotaReady, &exec.Cmd{})
-
-	_, err = collector.Write([]byte("0123456789"))
-	require.NoError(t, err)
-
-	// Crossing the cap does not error and keeps consuming.
-	n, err := collector.Write([]byte("ABCDEFGHIJ"))
-	require.NoError(t, err)
-	assert.Equal(t, 10, n)
-
-	assert.True(t, collector.overflowed())
-
-	require.NoError(t, collector.Close())
-
-	data, err := os.ReadFile(filepath.Join(dir, "out.output"))
-	require.NoError(t, err)
-	// Writes past the cap are discarded; the first write kept its partial fit.
-	assert.Equal(t, "0123456789ABCDEF"+overflowMarker, string(data))
-}
-
-func TestClassifyExitMapsWriterFailureToTypedCaptureOutcome(t *testing.T) {
-	t.Parallel()
-
-	state, exitCode := classifyExit(errors.New("write output: disk full"))
-	assert.Equal(t, StateOutputDrainTimeout, state)
-	assert.Nil(t, exitCode)
-}
-
-func TestExtractTail(t *testing.T) {
-	dir := t.TempDir()
-
-	path := filepath.Join(dir, "big.txt")
-	var content []byte
-
-	for i := range 2000 {
-		content = append(content, []byte("line "+string(rune('a'+i%26))+"\n")...)
-	}
-
-	require.NoError(t, os.WriteFile(path, content, 0o600))
-
-	tail, _, ok := ExtractTail(path, 50, 8*1024)
-	require.True(t, ok)
-
-	lines := splitCount(tail)
-	assert.LessOrEqual(t, lines, 50)
-	assert.Contains(t, tail, "line")
-
-	// Binary files are rejected.
-	binPath := filepath.Join(dir, "bin.output")
-	require.NoError(t, os.WriteFile(binPath, []byte{0, 1, 2, 3, 0, 0, 0, 0}, 0o600))
-
-	_, _, ok = ExtractTail(binPath, 50, 8*1024)
-	assert.False(t, ok)
-
-	// A missing file is rejected.
-	_, _, ok = ExtractTail(filepath.Join(dir, "missing"), 50, 8*1024)
-	assert.False(t, ok)
-}
-
-func splitCount(text string) int {
-	count := 0
-
-	for _, r := range text {
-		if r == '\n' {
-			count++
-		}
-	}
-
-	if len(text) > 0 && text[len(text)-1] != '\n' {
-		count++
-	}
-
-	return count
-}
-
-func TestService_StopRacingStartCannotMissProcess(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-
-	var fence sync.Mutex
-	admitted := make(chan struct{})
-	spawn := make(chan struct{})
-	service := newTestService(t, store, testFence(func(context.Context, int64) (func(), error) {
-		fence.Lock()
-
-		return fence.Unlock, nil
-	}))
-
-	startDone := make(chan error, 1)
-	go func() {
-		_, err := service.Start(ctx, testSpec(2), func(ctx context.Context) (*exec.Cmd, error) {
-			close(admitted)
-			<-spawn
-
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-		startDone <- err
-	}()
-
-	<-admitted
-	cancelled := make(chan int, 1)
-	stopErr := make(chan error, 1)
-	go func() {
-		fence.Lock()
-		defer fence.Unlock()
-
-		count, err := service.CancelTree(ctx, 1, IntentSessionStopped)
-		cancelled <- count
-		stopErr <- err
-	}()
-
-	select {
-	case <-cancelled:
-		t.Fatal("stop crossed process admission before the ledger insert")
-	case <-time.After(50 * time.Millisecond):
-	}
-
-	close(spawn)
-	require.NoError(t, <-startDone)
-	assert.Equal(t, 1, <-cancelled)
-	require.NoError(t, <-stopErr)
-
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0
-	}, 5*time.Second, 20*time.Millisecond)
-}
-
-func TestService_ShutdownRacingInsertCannotMissProcess(t *testing.T) {
-	ctx := context.Background()
-	store := &blockingInsertStore{
-		Store: newTestStore(t), reached: make(chan Process, 1), proceed: make(chan struct{}),
-		failRecordIntent: true,
-	}
-	service := newTestService(t, store, nil)
-	startDone := make(chan error, 1)
-
-	go func() {
-		_, err := service.Start(ctx, testSpec(2), func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-		startDone <- err
-	}()
-
-	record := <-store.reached
-	cancelDone := make(chan int, 1)
-	cancelErr := make(chan error, 1)
-	go func() {
-		cancelled, err := service.CancelAll(ctx, IntentDaemonShutdown)
-		cancelDone <- cancelled
-		cancelErr <- err
-	}()
-
-	select {
-	case <-cancelDone:
-		t.Fatal("shutdown returned while an admitted process had not joined")
-	case <-time.After(50 * time.Millisecond):
-	}
-
-	close(store.proceed)
-	require.ErrorIs(t, <-startDone, ErrFenced)
-	assert.Equal(t, 0, <-cancelDone, "the ledger row was not visible to the initial snapshot")
-	require.NoError(t, <-cancelErr)
-	final := waitState(t, store, record.ID, StateInterrupted, 5*time.Second)
-	assert.Equal(t, IntentDaemonShutdown, final.HostIntent)
-
-	assert.Eventually(t, func() bool {
-		return func() int { service.mu.Lock(); defer service.mu.Unlock(); return service.live[2] }() == 0
-	}, 5*time.Second, 20*time.Millisecond)
-}
-
-func TestService_ShutdownRacingFastInsertInterruptsBeforeSupervision(t *testing.T) {
-	ctx := context.Background()
-	store := &blockingInsertStore{
-		Store: newTestStore(t), reached: make(chan Process, 1), proceed: make(chan struct{}),
-		failRecordIntent: true,
-	}
-	service := newTestService(t, store, nil)
-	startDone := make(chan error, 1)
-
-	go func() {
-		_, err := service.Start(ctx, testSpec(2), func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "true"), nil
-		})
-		startDone <- err
-	}()
-
-	record := <-store.reached
-	cancelDone := make(chan error, 1)
-	go func() {
-		_, err := service.CancelAll(ctx, IntentDaemonShutdown)
-		cancelDone <- err
-	}()
-	require.Eventually(t, func() bool {
-		return service.admissionClosed()
-	}, time.Second, 10*time.Millisecond)
-
-	close(store.proceed)
-	require.ErrorIs(t, <-startDone, ErrFenced)
-	// Shutdown may snapshot before or after the inserted row; a visible row
-	// surfaces the injected persistence error while both paths still converge.
-	if err := <-cancelDone; err != nil {
-		require.ErrorContains(t, err, "injected shutdown intent failure")
-	}
-	final := waitState(t, store, record.ID, StateInterrupted, 5*time.Second)
-	assert.Equal(t, IntentDaemonShutdown, final.HostIntent)
 }
 
 func TestService_RepeatedInterruptIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t)
-	service := newTestService(t, store, nil)
+	service := NewService(store)
 
-	spec := testSpec(2)
+	record := runningRecord(t, store, 2)
+	processes := []sessionwire.Process{record}
+	previews := map[string]sessionwire.OutputPreview{record.ID: {Status: sessionwire.PreviewEmpty}}
 
-	record, err := service.Start(ctx, spec,
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-	require.NoError(t, err)
-
-	first, err := service.InterruptNonterminal(ctx)
+	first, err := service.InterruptNonterminal(ctx, processes, previews)
 	require.NoError(t, err)
 	require.Equal(t, 1, first)
 
-	second, err := service.InterruptNonterminal(ctx)
+	second, err := service.InterruptNonterminal(ctx, processes, previews)
 	require.NoError(t, err)
 	assert.Equal(t, 0, second, "an interrupted record must not re-interrupt")
 
 	final, err := store.GetProcess(ctx, record.ID)
 	require.NoError(t, err)
-	assert.Equal(t, StateInterrupted, final.State)
+	assert.Equal(t, sessionwire.ProcessStateInterrupted, final.State)
 	assert.NotNil(t, final.FinishedAt)
-}
-
-func TestService_RestartSweepDoesNotDuplicateJoinedShutdown(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-	outputDir := t.TempDir()
-
-	first := NewService(store, Options{OutputDir: outputDir})
-	spec := testSpec(2)
-
-	record, err := first.Start(ctx, spec,
-		func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sleep", "30"), nil
-		})
-	require.NoError(t, err)
-
-	_, err = first.CancelAll(ctx, IntentDaemonShutdown)
-	require.NoError(t, err)
-
-	second := NewService(store, Options{OutputDir: outputDir})
-
-	count, err := second.InterruptNonterminal(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, 0, count)
-
-	final, err := store.GetProcess(ctx, record.ID)
-	require.NoError(t, err)
-	assert.Equal(t, StateInterrupted, final.State)
-
-	// Partial output is preserved.
-	data, err := os.ReadFile(record.OutputPath)
-	require.NoError(t, err, "a partial output file survives the restart sweep")
-
-	_ = data
-}
-
-func isolatedGuardianEnv(environ []string, home string) []string {
-	keys := []string{"HOME", "USERPROFILE", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"}
-	replaced := make(map[string]bool, len(keys))
-	for _, key := range keys {
-		replaced[key] = true
-	}
-
-	result := make([]string, 0, len(environ)+len(keys))
-	for _, entry := range environ {
-		key, _, _ := strings.Cut(entry, "=")
-		if !replaced[key] {
-			result = append(result, entry)
-		}
-	}
-
-	values := []string{
-		home,
-		home,
-		filepath.Join(home, ".cache"),
-		filepath.Join(home, ".config"),
-		filepath.Join(home, ".local", "share"),
-		filepath.Join(home, ".local", "state"),
-	}
-	for i, key := range keys {
-		result = append(result, key+"="+values[i])
-	}
-
-	return result
 }

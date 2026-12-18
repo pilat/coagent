@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
@@ -566,11 +565,11 @@ func TestHarnessScenario_ProcessCrashRestartDeliversInterruptedOnce(t *testing.T
 	outputPath := filepath.Join(t.TempDir(), "interrupted.output")
 	require.NoError(t, os.WriteFile(outputPath, []byte("partial output\n"), 0o600))
 	now := time.Now().UTC()
-	process := backgroundprocess.Process{
+	process := sessionwire.Process{
 		ID: "crashed-process", SessionID: root, RootSessionID: root,
 		ToolCallID: "crashed-call", OutputPath: outputPath, CreatedAt: now,
 		Deadline: now.Add(time.Minute), AdvertisedAt: &now, OutputSize: 15,
-		State: backgroundprocess.StateRunning,
+		State: sessionwire.ProcessStateRunning,
 	}
 	require.NoError(t, first.mgr.processStore.InsertProcess(first.ctx, process))
 	second := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
@@ -585,7 +584,7 @@ func TestHarnessScenario_ProcessCrashRestartDeliversInterruptedOnce(t *testing.T
 	collector.waitIdleAfter(root, "interrupted process recovered")
 	final, err := second.mgr.processStore.GetProcess(second.ctx, process.ID)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateInterrupted, final.State)
+	assert.Equal(t, sessionwire.ProcessStateInterrupted, final.State)
 	// The recovered wake opens the two-phase check; the confirmation call publishes the recovery answer.
 	assert.Equal(t, int64(2), modelCalls.Load())
 	var inputs int
@@ -618,11 +617,11 @@ func TestHarnessScenario_ForegroundBashCrashRestartResolvesInterruptedCall(t *te
 	}}})
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	process := backgroundprocess.Process{
+	process := sessionwire.Process{
 		ID: "crashed-fg-bash", SessionID: root, RootSessionID: root,
 		ToolCallID: "fg-bash", OutputPath: filepath.Join(t.TempDir(), "fg-bash.output"),
 		CreatedAt: now, Deadline: now.Add(time.Minute), OutputSize: 0,
-		State: backgroundprocess.StateRunning,
+		State: sessionwire.ProcessStateRunning,
 	}
 	require.NoError(t, first.mgr.processStore.InsertProcess(first.ctx, process))
 	second := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
@@ -637,7 +636,7 @@ func TestHarnessScenario_ForegroundBashCrashRestartResolvesInterruptedCall(t *te
 	collector.waitIdleAfter(root, "interrupted bash resolved")
 	final, err := second.mgr.processStore.GetProcess(second.ctx, process.ID)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateInterrupted, final.State)
+	assert.Equal(t, sessionwire.ProcessStateInterrupted, final.State)
 	// The recovered wake's stop opens the two-phase check; the confirmation call publishes the resolved answer.
 	assert.Equal(t, int64(2), modelCalls.Load())
 	var bashResults, readResults int

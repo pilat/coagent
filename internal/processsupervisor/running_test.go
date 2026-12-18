@@ -1,4 +1,4 @@
-package backgroundprocess
+package processsupervisor
 
 import (
 	"context"
@@ -9,16 +9,18 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestService_RunningListsOwnBackgroundProcesses(t *testing.T) {
 	store := newTestStore(t)
 	service := newTestService(t, store, nil)
 	t.Cleanup(func() {
-		_, err := service.CancelAll(context.Background(), IntentDaemonShutdown)
+		err := service.CancelAll(context.Background())
 		require.NoError(t, err)
 	})
-	start := func(sessionID int64, command string, advertised bool) Process {
+	start := func(sessionID int64, command string, advertised bool) sessionwire.Process {
 		t.Helper()
 		spec := testSpec(sessionID)
 		spec.Command, spec.Advertise = command, advertised
@@ -33,7 +35,7 @@ func TestService_RunningListsOwnBackgroundProcesses(t *testing.T) {
 	start(3, "foreign", true)
 	start(2, "candidate", false)
 	ended := start(2, "ended", true)
-	_, err := service.CancelProcess(t.Context(), ended.ID, IntentAgentCancelled)
+	_, err := service.CancelProcess(t.Context(), ended.SessionID, ended.ID, sessionwire.ProcessIntentAgentCancelled)
 	require.NoError(t, err)
 	unknown := runningRecord(t, store, 2)
 	processes, err := service.Running(t.Context(), 2)
@@ -52,7 +54,7 @@ func TestService_RunningListsOwnBackgroundProcesses(t *testing.T) {
 func TestRenderRunning(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 1, 1, 0, 0, 53, 0, time.UTC).In(time.Local)
-	process := Process{
+	process := sessionwire.Process{
 		ID:         "bgp_6",
 		CreatedAt:  start,
 		Deadline:   start.Add(2 * time.Minute),
@@ -68,22 +70,26 @@ func TestRenderRunning(t *testing.T) {
 	assert.Equal(
 		t,
 		prefix+"): npm view elkjs@0.12.0; output file /tmp/bgp_6.output\n",
-		RenderRunning([]Process{process}),
+		RenderRunning([]sessionwire.Process{process}),
 	)
 	assert.Equal(
 		t,
 		prefix+", running 3m10s, 35 bytes of output): npm view elkjs@0.12.0; output file /tmp/bgp_6.output\n",
-		RenderRunningAt([]Process{process}, start.Add(190400*time.Millisecond)),
+		RenderRunningAt([]sessionwire.Process{process}, start.Add(190400*time.Millisecond)),
 	)
-	stable := RenderRunning([]Process{process})
+	stable := RenderRunning([]sessionwire.Process{process})
 	process.OutputSize = 1000
-	assert.Equal(t, stable, RenderRunning([]Process{process}))
+	assert.Equal(t, stable, RenderRunning([]sessionwire.Process{process}))
 	process.Command = ""
-	assert.Equal(t, prefix+"); output file /tmp/bgp_6.output\n", RenderRunning([]Process{process}))
-	assert.Contains(t, RenderRunningAt([]Process{process}, start.Add(-time.Second)), "running 0s, 1000 bytes of output")
+	assert.Equal(t, prefix+"); output file /tmp/bgp_6.output\n", RenderRunning([]sessionwire.Process{process}))
+	assert.Contains(
+		t,
+		RenderRunningAt([]sessionwire.Process{process}, start.Add(-time.Second)),
+		"running 0s, 1000 bytes of output",
+	)
 	process.Command = "go test\n  ./..."
-	assert.Contains(t, RenderRunning([]Process{process}), "): go test ./...; output file ")
+	assert.Contains(t, RenderRunning([]sessionwire.Process{process}), "): go test ./...; output file ")
 	process.Command = strings.Repeat("界", 81)
-	assert.Contains(t, RenderRunning([]Process{process}), "): "+strings.Repeat("界", 80)+"…; output file ")
-	assert.Equal(t, 1, strings.Count(RenderRunning([]Process{process}), "\n"))
+	assert.Contains(t, RenderRunning([]sessionwire.Process{process}), "): "+strings.Repeat("界", 80)+"…; output file ")
+	assert.Equal(t, 1, strings.Count(RenderRunning([]sessionwire.Process{process}), "\n"))
 }

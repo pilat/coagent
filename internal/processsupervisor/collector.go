@@ -1,15 +1,9 @@
-package backgroundprocess
+package processsupervisor
 
 import (
-	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"sync"
-
-	"go.uber.org/zap"
-
-	"github.com/pilat/coagent/internal/logger"
 )
 
 // overflowMarker is the host-owned terminal marker appended after the cap.
@@ -20,35 +14,15 @@ const overflowMarker = "\n[process output truncated at limit]\n"
 type collector struct {
 	file       *os.File
 	quota      int64
-	ctx        context.Context //nolint:containedctx // Output capture shares the detached process lifetime.
-	store      Store
-	processID  string
-	quotaReady <-chan bool
-	cmd        *exec.Cmd
+	onOverflow func()
 	mu         sync.Mutex
 	written    int64
 	overflow   bool
 	done       bool
 }
 
-func newCollector(
-	ctx context.Context,
-	file *os.File,
-	quota int64,
-	store Store,
-	processID string,
-	quotaReady <-chan bool,
-	cmd *exec.Cmd,
-) *collector {
-	return &collector{
-		ctx:        ctx,
-		file:       file,
-		quota:      quota,
-		store:      store,
-		processID:  processID,
-		quotaReady: quotaReady,
-		cmd:        cmd,
-	}
+func newCollector(file *os.File, quota int64, onOverflow func()) *collector {
+	return &collector{file: file, quota: quota, onOverflow: onOverflow}
 }
 
 func (c *collector) Write(p []byte) (int, error) {
@@ -83,7 +57,7 @@ func (c *collector) Write(p []byte) (int, error) {
 
 	c.written = c.quota
 	c.overflow = true
-	c.quotaReached()
+	c.onOverflow()
 
 	return len(p), nil
 }
@@ -124,16 +98,4 @@ func (c *collector) overflowed() bool {
 	defer c.mu.Unlock()
 
 	return c.overflow
-}
-
-func (c *collector) quotaReached() {
-	if persisted := <-c.quotaReady; persisted {
-		if _, err := c.store.RecordIntent(c.ctx, c.processID, IntentOutputLimit); err != nil {
-			logger.Ctx(c.ctx).Named("backgroundprocess.output").Warn(
-				"output_limit_intent_failed", zap.String("process", c.processID), zap.Error(err),
-			)
-		}
-	}
-
-	_ = killGroup(c.cmd)
 }

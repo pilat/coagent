@@ -1,4 +1,4 @@
-package backgroundprocess
+package processsupervisor
 
 import (
 	"bufio"
@@ -8,18 +8,22 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func (s *svc) launch(
+func (s *Processes) launch(
 	ctx context.Context,
 	spec Spec,
 	spawn func(ctx context.Context) (*exec.Cmd, error),
-) (*launchResult, error) {
+) (*Process, error) {
 	processCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+
+	process := newProcess(s.supervisor, s.ledger, cancel)
 
 	cmd, err := spawn(processCtx)
 	if err != nil {
@@ -35,14 +39,14 @@ func (s *svc) launch(
 		cmd.ExtraFiles = nil
 	}()
 
-	collector, record, quotaReady, err := s.prepareOutput(processCtx, spec, cmd)
+	collector, record, err := s.prepareOutput(spec, func() { process.stop(sessionwire.ProcessIntentOutputLimit) })
 	if err != nil {
 		cancel()
 
 		return nil, err
 	}
 
-	guardian, leaseWriter, err := s.startGuardian(processCtx, record.OutputPath)
+	guardian, leaseWriter, err := s.supervisor.startGuardian(processCtx, record.OutputPath)
 	if err != nil {
 		_ = collector.Close()
 
@@ -65,6 +69,9 @@ func (s *svc) launch(
 	cmd.Stdout = collector
 	cmd.Stderr = collector
 
+	process.cmd, process.guardian, process.leaseWriter = cmd, guardian, leaseWriter
+	process.processGroup, process.collector, process.record = processGroup, collector, record
+
 	if err := cmd.Start(); err != nil {
 		_ = leaseWriter.Close()
 		_ = guardian.Wait()
@@ -75,13 +82,10 @@ func (s *svc) launch(
 		return nil, fmt.Errorf("start background process: %w", err)
 	}
 
-	return &launchResult{
-		cmd: cmd, guardian: guardian, leaseWriter: leaseWriter, processGroup: processGroup,
-		collector: collector, record: record, quotaReady: quotaReady, cancel: cancel,
-	}, nil
+	return process, nil
 }
 
-func (s *svc) startGuardian(ctx context.Context, outputPath string) (*exec.Cmd, *os.File, error) {
+func (s *Supervisor) startGuardian(ctx context.Context, outputPath string) (*exec.Cmd, *os.File, error) {
 	readyReader, readyWriter, err := os.Pipe()
 	if err != nil {
 		return nil, nil, fmt.Errorf("create guardian readiness pipe: %w", err)
@@ -151,54 +155,52 @@ func (s *svc) startGuardian(ctx context.Context, outputPath string) (*exec.Cmd, 
 	}
 }
 
-func (s *svc) prepareOutput(
-	ctx context.Context,
+func (s *Processes) prepareOutput(
 	spec Spec,
-	cmd *exec.Cmd,
-) (*collector, Process, chan<- bool, error) {
-	processID := s.newProcessID()
+	onOverflow func(),
+) (*collector, sessionwire.Process, error) {
+	processID := s.supervisor.newProcessID()
 
-	if spec.ProjectDir == "" || filepath.Base(spec.ProjectDir) != spec.ProjectDir || spec.ProjectDir == "." {
-		return nil, Process{}, nil, errors.New("invalid process project directory")
+	name, err := coagenthome.ProcessOutputName(s.projectID, s.sessionID, processID)
+	if err != nil {
+		return nil, sessionwire.Process{}, fmt.Errorf("name process output: %w", err)
 	}
 
-	outputDir := filepath.Join(s.opts.OutputDir, spec.ProjectDir, strconv.FormatInt(spec.SessionID, 10))
+	outputPath := filepath.Join(s.supervisor.outputRoot, name)
+	outputDir := filepath.Dir(outputPath)
 
 	if err := os.MkdirAll(outputDir, 0o700); err != nil {
-		return nil, Process{}, nil, fmt.Errorf("create process output dir: %w", err)
+		return nil, sessionwire.Process{}, fmt.Errorf("create process output dir: %w", err)
 	}
-
-	outputPath := filepath.Join(outputDir, processID+".output")
 
 	file, err := os.OpenFile(outputPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		return nil, Process{}, nil, fmt.Errorf("create process output file: %w", err)
+		return nil, sessionwire.Process{}, fmt.Errorf("create process output file: %w", err)
 	}
 
 	now := time.Now()
 
-	record := Process{
-		ID: processID, SessionID: spec.SessionID, RootSessionID: spec.RootSessionID,
+	record := sessionwire.Process{
+		ID: processID, SessionID: s.sessionID,
 		ToolCallID: spec.ToolCallID, OutputPath: outputPath, Deadline: now.Add(spec.Deadline),
-		CreatedAt: now, State: StateRunning, Command: spec.Command,
+		CreatedAt: now, State: sessionwire.ProcessStateRunning, Command: spec.Command,
 	}
 	if spec.Advertise {
 		record.AdvertisedAt = &now
 	}
 
-	quotaReady := make(chan bool, 1)
-	collector := newCollector(ctx, file, MaxOutputBytes, s.store, processID, quotaReady, cmd)
+	collector := newCollector(file, sessionwire.MaxProcessOutputBytes, onOverflow)
 
-	return collector, record, quotaReady, nil
+	return collector, record, nil
 }
 
-func (s *svc) newProcessID() string {
+func (s *Supervisor) newProcessID() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.ids++
 
-	return fmt.Sprintf("%s%d_%d", IDPrefix, time.Now().UnixNano(), s.ids)
+	return fmt.Sprintf("%s%d_%d", sessionwire.ProcessIDPrefix, time.Now().UnixNano(), s.ids)
 }
 
 func killGroup(cmd *exec.Cmd) error {

@@ -8,7 +8,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -61,8 +60,8 @@ func (s *Service) Start(ctx context.Context) error {
 		return err
 	}
 
-	if _, err := s.processes.InterruptNonterminal(ctx); err != nil {
-		return fmt.Errorf("recover background process interruptions: interrupt nonterminal processes: %w", err)
+	if err := s.recoverProcesses(ctx); err != nil {
+		return fmt.Errorf("list background processes for startup recovery: %w", err)
 	}
 
 	if err := s.reconcileArmedBudgets(ctx); err != nil {
@@ -88,7 +87,7 @@ func (s *Service) recoveredStopCancellationCount(
 	since time.Time,
 ) (int, error) {
 	count, err := s.processStore.CountTerminalByIntentSince(
-		ctx, rootID, backgroundprocess.IntentSessionStopped, since,
+		ctx, rootID, sessionwire.ProcessIntentSessionStopped, since,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("count stopped processes for session %d: %w", rootID, err)
@@ -120,7 +119,7 @@ func (s *Service) finishInterruptedKills(ctx context.Context) error {
 
 	for _, record := range interrupted {
 		if _, err := s.cancelSessionSubtreeProcesses(
-			cleanupCtx, record.ID, backgroundprocess.IntentSessionKilled,
+			cleanupCtx, record.ID, sessionwire.ProcessIntentSessionKilled,
 		); err != nil {
 			return fmt.Errorf("cancel processes for interrupted kill %d: %w", record.ID, err)
 		}
@@ -128,7 +127,7 @@ func (s *Service) finishInterruptedKills(ctx context.Context) error {
 
 	for _, record := range interrupted {
 		cancelled, err := s.processStore.CountTerminalByIntentSince(
-			cleanupCtx, record.ID, backgroundprocess.IntentSessionKilled, record.UpdatedAt,
+			cleanupCtx, record.ID, sessionwire.ProcessIntentSessionKilled, record.UpdatedAt,
 		)
 		if err != nil {
 			return fmt.Errorf("count processes for interrupted kill %d: %w", record.ID, err)

@@ -3,6 +3,7 @@ package agentserver
 import (
 	"context"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectinprocess"
@@ -33,20 +34,34 @@ type Events interface {
 	Emit(sessionID int64, notification sessionevent.Notification)
 }
 
+// Processes supplies ledger transactions after the handlers have checked the calling session.
+type Processes interface {
+	InsertProcess(context.Context, sessionwire.Process) error
+	GetProcess(context.Context, string) (sessionwire.Process, error)
+	ListRunningBySessions(context.Context, []int64) ([]sessionwire.Process, error)
+	Advertise(context.Context, string, time.Time) (bool, error)
+	Finalize(context.Context, string, sessionwire.ProcessEnd) (sessionwire.Process, bool, error)
+	UpdateOutputSize(context.Context, string, int64) error
+}
+
 // Server checks tree identity before calling the owners of history and events.
 // Token and model mutexes are never held together.
 type Server struct {
-	store   Store
-	events  Events
-	server  *connect.Server
-	mu      sync.Mutex
-	tokens  map[[32]byte]int64
-	modelMu sync.Mutex
-	models  map[int64][]ModelChoice
+	store     Store
+	events    Events
+	processes Processes
+	server    *connect.Server
+	mu        sync.Mutex
+	tokens    map[[32]byte]int64
+	modelMu   sync.Mutex
+	models    map[int64][]ModelChoice
 }
 
-func New(store Store, events Events) *Server {
-	s := &Server{store: store, events: events, tokens: make(map[[32]byte]int64), models: make(map[int64][]ModelChoice)}
+func New(store Store, events Events, processes Processes) *Server {
+	s := &Server{
+		store: store, events: events, processes: processes,
+		tokens: make(map[[32]byte]int64), models: make(map[int64][]ModelChoice),
+	}
 	s.server = connect.NewServer(s.authenticate)
 
 	var sessions agentv1connect.SessionServiceHandler = s
@@ -54,6 +69,8 @@ func New(store Store, events Events) *Server {
 	agentv1connect.RegisterSessionServiceHandler(s.server, sessions)
 	var models agentv1connect.ModelServiceHandler = s
 	agentv1connect.RegisterModelServiceHandler(s.server, models)
+	var processHandler agentv1connect.ProcessServiceHandler = s
+	agentv1connect.RegisterProcessServiceHandler(s.server, processHandler)
 
 	return s
 }

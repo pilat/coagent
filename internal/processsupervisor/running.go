@@ -1,47 +1,26 @@
-package backgroundprocess
+package processsupervisor
 
 import (
-	"cmp"
-	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const commandExcerptRunes = 80
 
-// Running returns the session's own advertised running processes, oldest first.
-func (s *svc) Running(ctx context.Context, sessionID int64) ([]Process, error) {
-	processes, err := s.store.ListRunningBySessions(ctx, []int64{sessionID})
-	if err != nil {
-		return nil, fmt.Errorf("list running processes: %w", err)
-	}
-
-	processes = slices.DeleteFunc(processes, func(p Process) bool { return p.AdvertisedAt == nil })
-
-	s.mu.Lock()
-	for i := range processes {
-		processes[i].Command = s.liveRecords[processes[i].ID].Command
-	}
-	s.mu.Unlock()
-
-	slices.SortFunc(processes, func(a, b Process) int { return cmp.Compare(a.ID, b.ID) })
-
-	return processes, nil
-}
-
 // RenderRunning keeps error text stable because the loop detector compares it.
-func RenderRunning(processes []Process) string {
+func RenderRunning(processes []sessionwire.Process) string {
 	return renderRunning(processes, time.Time{})
 }
 
 // RenderRunningAt includes current running time and captured size.
-func RenderRunningAt(processes []Process, now time.Time) string {
+func RenderRunningAt(processes []sessionwire.Process, now time.Time) string {
 	return renderRunning(processes, now)
 }
 
-func renderRunning(processes []Process, now time.Time) string {
+func renderRunning(processes []sessionwire.Process, now time.Time) string {
 	var out strings.Builder
 
 	for _, process := range processes {

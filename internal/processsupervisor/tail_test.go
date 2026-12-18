@@ -1,4 +1,4 @@
-package backgroundprocess
+package processsupervisor
 
 import (
 	"os"
@@ -69,4 +69,51 @@ func TestScanTailLinesAppliesLineLimitBeforeByteBudget(t *testing.T) {
 	require.Len(t, lines, 2)
 	assert.Equal(t, "aaaaaaaaaa...", string(lines[0]))
 	assert.Equal(t, "last", string(lines[1]))
+}
+
+func TestExtractTail(t *testing.T) {
+	dir := t.TempDir()
+
+	path := filepath.Join(dir, "big.txt")
+	var content []byte
+
+	for i := range 2000 {
+		content = append(content, []byte("line "+string(rune('a'+i%26))+"\n")...)
+	}
+
+	require.NoError(t, os.WriteFile(path, content, 0o600))
+
+	tail, _, ok := ExtractTail(path, 50, 8*1024)
+	require.True(t, ok)
+
+	lines := splitCount(tail)
+	assert.LessOrEqual(t, lines, 50)
+	assert.Contains(t, tail, "line")
+
+	// Binary files are rejected.
+	binPath := filepath.Join(dir, "bin.output")
+	require.NoError(t, os.WriteFile(binPath, []byte{0, 1, 2, 3, 0, 0, 0, 0}, 0o600))
+
+	_, _, ok = ExtractTail(binPath, 50, 8*1024)
+	assert.False(t, ok)
+
+	// A missing file is rejected.
+	_, _, ok = ExtractTail(filepath.Join(dir, "missing"), 50, 8*1024)
+	assert.False(t, ok)
+}
+
+func splitCount(text string) int {
+	count := 0
+
+	for _, r := range text {
+		if r == '\n' {
+			count++
+		}
+	}
+
+	if len(text) > 0 && text[len(text)-1] != '\n' {
+		count++
+	}
+
+	return count
 }

@@ -100,7 +100,7 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 			})
 			require.NoError(t, err)
 			in := h.mgr.build
-			in.Store, in.Events, in.Model = h.mgr.agents.open(record)
+			in = in.WithAgent(h.mgr.agents.open(record), record.ID)
 			choice, err := h.mgr.openModel(h.ctx, record)
 			require.NoError(t, err)
 			in.ModelID, in.Effort = choice.Model, choice.Effort

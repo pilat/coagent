@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -169,9 +168,10 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		service := installScenarioProcessService(t, h)
 		target := h.createRoot(nil)
 		assertAppTurnOver(t, h, target, target, true)
-		process := startScenarioProcess(t, service, target, target, "sleep 30")
+		process := startScenarioProcess(t, h, target, target, "sleep 30")
 		defer func() {
-			_, err := service.CancelProcess(h.ctx, process.ID, backgroundprocess.IntentAgentCancelled)
+			_, err := service.Session(h.mgr.agents.of(target), h.projectID, target).
+				Cancel(h.ctx, process.ID, sessionwire.ProcessIntentAgentCancelled)
 			require.NoError(t, err)
 		}()
 		assertAppTurnOver(t, h, target, target, false)

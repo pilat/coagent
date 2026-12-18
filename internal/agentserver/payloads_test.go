@@ -45,7 +45,9 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	var notification sessionevent.Notification
 	var request llmwire.Request
 	var response llmwire.Response
-	for _, payload := range []any{&commit, &result, &input, &message, &state, &read, &notification, &request, &response} {
+	var process sessionwire.Process
+	var end sessionwire.ProcessEnd
+	for _, payload := range []any{&commit, &result, &input, &message, &state, &read, &notification, &request, &response, &process, &end} {
 		if filled {
 			fillPayload(t, reflect.ValueOf(payload).Elem())
 		}
@@ -60,13 +62,22 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 		state: &state, read: read,
 	}
 	notifications := make(chan sessionevent.Notification, 1)
+	process.Command = ""
+	processes := &protocolProcesses{process: process}
 	server := New(store, eventFunc(func(id int64, event sessionevent.Notification) {
 		assert.Equal(t, int64(1), id)
 		notifications <- event
-	}))
+	}), processes)
 	model := &protocolModel{response: &response}
 	server.OpenModel(1, ModelChoice{Model: request.Model, Effort: request.Effort, Client: model})
 	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
+	gotProcess, err := client.GetProcess(t.Context(), process.SessionID, process.ID)
+	require.NoError(t, err)
+	assert.Equal(t, process, gotProcess)
+	gotProcess, err = client.FinalizeProcess(t.Context(), process.SessionID, process.ID, end)
+	require.NoError(t, err)
+	assert.Equal(t, process, gotProcess)
+	assert.Equal(t, end, processes.end)
 	gotResponse, err := client.Model(1).Chat(t.Context(), request)
 	require.NoError(t, err)
 	model.request.Model, model.request.Effort = request.Model, request.Effort
@@ -193,7 +204,9 @@ func fillStruct(t *testing.T, value reflect.Value) {
 		field := value.Type().Field(i)
 		require.True(t, field.IsExported(), "unsupported private field %s.%s", value.Type(), field.Name)
 		tag, present := field.Tag.Lookup("json")
-		require.True(t, present, "missing JSON tag: %s.%s", value.Type(), field.Name)
+		if value.Type() != reflect.TypeFor[sessionwire.Process]() {
+			require.True(t, present, "missing JSON tag: %s.%s", value.Type(), field.Name)
+		}
 		if tag == "-" {
 			require.Equal(t, reflect.TypeFor[llmwire.ImageRef](), value.Type())
 			require.Equal(t, "Data", field.Name)

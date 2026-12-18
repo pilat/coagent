@@ -138,8 +138,9 @@ func TestSessionRepoRoot_InheritedAcrossDurableSubagentTree(t *testing.T) {
 	grandchildID := h.createUnlinkedChild(childID)
 	for _, sessionID := range []int64{root, childID, grandchildID} {
 		rec := h.session(sessionID)
-		got, rootErr := h.mgr.sessionRepoRoot(h.ctx, rec)
+		rootRecord, rootErr := h.mgr.sessionRoot(h.ctx, rec)
 		require.NoError(t, rootErr)
+		got, _ := rootRecord.Attributes["repo_root"].(string)
 		assert.Equal(t, "/source", got)
 	}
 	child := h.session(childID)
@@ -147,8 +148,9 @@ func TestSessionRepoRoot_InheritedAcrossDurableSubagentTree(t *testing.T) {
 	plainID := sessionstoretest.BareRoot(h.t, h.db, h.projectID, "fake-model", "", nil)
 	plain, err := h.store.GetSession(h.ctx, plainID)
 	require.NoError(t, err)
-	got, err := h.mgr.sessionRepoRoot(h.ctx, plain)
+	rootRecord, err := h.mgr.sessionRoot(h.ctx, plain)
 	require.NoError(t, err)
+	got, _ := rootRecord.Attributes["repo_root"].(string)
 	assert.Empty(t, got)
 }
 
@@ -157,6 +159,6 @@ func TestSessionRepoRoot_RejectsCrossProjectRoot(t *testing.T) {
 	var err error
 	root := h.createRoot(map[string]any{"repo_root": "/source"})
 	other := &sessionwire.SessionRecord{RootID: root, ProjectID: h.projectID + 1}
-	_, err = h.mgr.sessionRepoRoot(h.ctx, other)
+	_, err = h.mgr.sessionRoot(h.ctx, other)
 	require.ErrorContains(t, err, "does not match project")
 }

@@ -17,11 +17,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	agentregistry "github.com/pilat/coagent/internal/registry"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -79,20 +79,24 @@ func TestHarnessScenario_ActiveProcessPromptAndSleepGuard(t *testing.T) {
 	var err error
 	root := h.createRoot(nil)
 	now := time.Now().UTC()
-	require.NoError(t, h.mgr.processStore.InsertProcess(context.Background(), backgroundprocess.Process{
+	require.NoError(t, h.mgr.processStore.InsertProcess(context.Background(), sessionwire.Process{
 		ID: "bgp_prompt_guard", SessionID: root, RootSessionID: root,
 		ToolCallID: "background-bash", OutputPath: filepath.Join(t.TempDir(), "process.out"),
-		Deadline: now.Add(time.Hour), CreatedAt: now, AdvertisedAt: &now, State: backgroundprocess.StateRunning,
+		Deadline: now.Add(time.Hour), CreatedAt: now, AdvertisedAt: &now, State: sessionwire.ProcessStateRunning,
 	}))
 	t.Cleanup(func() {
-		_, _, _ = h.mgr.processStore.FinalizeWithIntent(
-			context.Background(), "bgp_prompt_guard", backgroundprocess.IntentSessionKilled, 0,
+		_, _, _ = h.mgr.processStore.Finalize(
+			context.Background(),
+			"bgp_prompt_guard",
+			sessionwire.ProcessEnd{HostIntent: sessionwire.ProcessIntentSessionKilled},
 		)
 	})
 	h.say(root, "wait for the process")
 	collector.waitMessage(root, "background process polling rejected")
-	_, _, err = h.mgr.processStore.FinalizeWithIntent(
-		context.Background(), "bgp_prompt_guard", backgroundprocess.IntentSessionKilled, 0,
+	_, _, err = h.mgr.processStore.Finalize(
+		context.Background(),
+		"bgp_prompt_guard",
+		sessionwire.ProcessEnd{HostIntent: sessionwire.ProcessIntentSessionKilled},
 	)
 	require.NoError(t, err)
 	prompt := prompts.first(t, "root")

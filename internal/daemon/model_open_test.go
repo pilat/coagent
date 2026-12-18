@@ -20,7 +20,7 @@ import (
 )
 
 type runModelAgent struct {
-	Agent
+	sessionbuild.Agent
 	requests *[]llmwire.Request
 }
 
@@ -55,7 +55,7 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 		},
 		Models: []config.ModelEntry{{ID: "default", Provider: "fixture"}, {ID: "other", Provider: "fixture"}},
 	}}
-	s := &Service{build: sessionbuild.BuildInput{Config: cfg}, agents: newTreeAgents(nil, nil, nil)}
+	s := &Service{build: sessionbuild.BuildInput{Config: cfg}, agents: newTreeAgents(nil, nil, nil, nil)}
 
 	for stored, want := range map[string]string{"removed": "default", "other": "other", "": "default"} {
 		record := &sessionwire.SessionRecord{ID: 1, Model: stored}
@@ -105,7 +105,7 @@ func assertRunModelChoice(t *testing.T, tc runModelCase) {
 	}})
 	var requests []llmwire.Request
 	connect := h.mgr.agents.connect
-	h.mgr.agents.connect = func(server *agentserver.Server, token string) Agent {
+	h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
 		return &runModelAgent{Agent: connect(server, token), requests: &requests}
 	}
 	root := h.createRoot(nil)

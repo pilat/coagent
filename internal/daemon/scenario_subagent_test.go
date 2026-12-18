@@ -25,6 +25,7 @@ import (
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
@@ -313,7 +314,7 @@ func TestIntegration_ChildPanicMarksError(t *testing.T) {
 	})})
 	// A handler panic becomes a protocol error; panic on the runner's client instead.
 	connect := h.mgr.agents.connect
-	h.mgr.agents.connect = func(server *agentserver.Server, token string) Agent {
+	h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
 		return &panickingChildCommitAgent{Agent: connect(server, token), store: h.store}
 	}
 	parentID := h.send("spawn blocking", nil)
@@ -1593,7 +1594,7 @@ func TestSubagentResult_BackgroundYieldFallsBackToYieldText(t *testing.T) {
 }
 
 type panickingChildCommitAgent struct {
-	Agent
+	sessionbuild.Agent
 	store *sessionstore.Store
 	once  sync.Once
 }

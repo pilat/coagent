@@ -40,6 +40,8 @@ type Service struct {
 	budgets      budget.Service
 	processStore backgroundprocess.Store
 	processes    backgroundprocess.Service
+	supervisor   ProcessSupervisor
+	unrecovered  sync.Map
 	progress     *progressruntime.Runtime
 	applier      *configapply.Service
 	mcpStore     mcpstore.Store
@@ -65,6 +67,7 @@ func New(
 	links subagent.Store,
 	budgetSvc budget.Service,
 	processStore backgroundprocess.Store,
+	supervisor ProcessSupervisor,
 	progressSvc *progressruntime.Runtime,
 	pubsub *sessionbus.Bus,
 	scheduleSvc schedule.Service,
@@ -78,6 +81,7 @@ func New(
 		build:        build,
 		store:        store,
 		processStore: processStore,
+		supervisor:   supervisor,
 		mcpStore:     mcpStore,
 		applier:      applier,
 
@@ -94,10 +98,9 @@ func New(
 		clock:     newBudgetClock(),
 	}
 
-	s.agents = newTreeAgents(store, &agentEvents{daemon: s}, connect)
+	s.agents = newTreeAgents(store, &agentEvents{daemon: s}, processLedger{Store: processStore, life: s.life}, connect)
 
-	s.processes = s.newProcessService(ctx)
-	s.build.ProcessService = s.processes
+	s.processes = backgroundprocess.NewService(processStore)
 
 	return s
 }
@@ -116,7 +119,7 @@ func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
 			rs.Cancel()
 		}
 
-		if _, err := s.processes.CancelAll(ctx, backgroundprocess.IntentDaemonShutdown); err != nil {
+		if err := s.supervisor.CancelAll(ctx); err != nil {
 			logger.Ctx(ctx).Named("daemon.process").Warn("shutdown_cancel_failed", zap.Error(err))
 		}
 

@@ -35,6 +35,7 @@ import (
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
@@ -143,7 +144,7 @@ func run() int {
 		runtime.GOOS,
 		os.Args[1:],
 		func(args []string) (bool, error) {
-			if handled, err := backgroundprocess.RunGuardian(args); handled {
+			if handled, err := processsupervisor.RunGuardian(args); handled {
 				return true, err
 			}
 
@@ -491,14 +492,10 @@ func startCore(
 	secrets config.Secrets,
 	ops configops.Service,
 ) (*core, error) {
-	gitClient := git.New()
-
-	marketplaceGitClient, err := newMarketplaceGitClient(ctx, cfg)
+	gitClient, cache, err := newGitResources(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
-
-	cache := loader.NewMarketplaceCache(marketplaceGitClient)
 
 	db, err := migrate.Open(ctx)
 	if err != nil {
@@ -518,8 +515,14 @@ func startCore(
 
 	scheduleSvc := schedule.NewService(scheduleStore, sessionStore)
 
+	supervisor, err := newProcessSupervisor()
+	if err != nil {
+		return nil, err
+	}
+
 	buildInput := sessionbuild.BuildInput{
-		Config: cfg, Secrets: secrets, MemoryStore: curatedStore,
+		Supervisor: supervisor,
+		Config:     cfg, Secrets: secrets, MemoryStore: curatedStore,
 		GitClient: gitClient, MCPStore: mcpRegistry, MarketplaceCache: cache, Resources: builtin.NewResources(),
 	}
 
@@ -532,13 +535,14 @@ func startCore(
 		linkStore,
 		budgetSvc,
 		backgroundprocess.NewStore(db, sessionStore),
+		supervisor,
 		progressSvc,
 		bus,
 		scheduleSvc,
 		cfg,
 		mcpRegistry,
 		applier,
-		func(server *agentserver.Server, token string) daemon.Agent {
+		func(server *agentserver.Server, token string) sessionbuild.Agent {
 			return agentclient.New(server.Transport(), token)
 		},
 	)
@@ -561,6 +565,26 @@ func startCore(
 		sessionStore:   sessionStore,
 		applier:        applier,
 	}, nil
+}
+
+func newGitResources(ctx context.Context, cfg *config.Config) (git.Client, *loader.MarketplaceCache, error) {
+	gitClient := git.New()
+
+	marketplaceGitClient, err := newMarketplaceGitClient(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return gitClient, loader.NewMarketplaceCache(marketplaceGitClient), nil
+}
+
+func newProcessSupervisor() (*processsupervisor.Supervisor, error) {
+	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
+	if err != nil {
+		return nil, fmt.Errorf("resolve process output directory: %w", err)
+	}
+
+	return processsupervisor.New(outputRoot), nil
 }
 
 func newMarketplaceGitClient(_ context.Context, cfg *config.Config) (git.Client, error) {

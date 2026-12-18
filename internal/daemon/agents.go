@@ -5,42 +5,38 @@ import (
 	"sync"
 
 	"github.com/pilat/coagent/internal/agentserver"
-	"github.com/pilat/coagent/internal/session"
+	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// Agent serves a tree's history and binds live events to a calling session.
-type Agent interface {
-	session.Store
-	Events(sessionID int64) session.Events
-	Model(sessionID int64) session.Model
-}
-
 // ConnectAgent binds an agent to the server with its tree's bearer token.
-type ConnectAgent func(server *agentserver.Server, token string) Agent
+type ConnectAgent func(server *agentserver.Server, token string) sessionbuild.Agent
 
 type treeAgents struct {
 	server  *agentserver.Server
 	connect ConnectAgent
 	mu      sync.Mutex
-	byRoot  map[int64]Agent
+	byRoot  map[int64]sessionbuild.Agent
 }
 
-func newTreeAgents(store agentserver.Store, events agentserver.Events, connect ConnectAgent) *treeAgents {
+func newTreeAgents(
+	store agentserver.Store,
+	events agentserver.Events,
+	processes agentserver.Processes,
+	connect ConnectAgent,
+) *treeAgents {
 	return &treeAgents{
-		server:  agentserver.New(store, events),
+		server:  agentserver.New(store, events, processes),
 		connect: connect,
-		byRoot:  make(map[int64]Agent),
+		byRoot:  make(map[int64]sessionbuild.Agent),
 	}
 }
 
-func (a *treeAgents) open(record *sessionwire.SessionRecord) (session.Store, session.Events, session.Model) {
-	agent := a.of(sessionRootID(record))
-
-	return agent, agent.Events(record.ID), agent.Model(record.ID)
+func (a *treeAgents) open(record *sessionwire.SessionRecord) sessionbuild.Agent {
+	return a.of(sessionRootID(record))
 }
 
-func (a *treeAgents) of(rootID int64) Agent {
+func (a *treeAgents) of(rootID int64) sessionbuild.Agent {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 

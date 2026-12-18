@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
@@ -81,7 +80,7 @@ func TestHarnessScenario_CancelAfterNaturalExitDeliversOneResult(t *testing.T) {
 	id, _ := script.processID.Load().(string)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, id)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateCompleted, process.State)
+	assert.Equal(t, sessionwire.ProcessStateCompleted, process.State)
 	assert.Equal(t, 1, h.processInputs(id))
 }
 
@@ -95,7 +94,7 @@ func TestHarnessScenario_StopOverYieldedChildSettlesTheTree(t *testing.T) {
 		return h.session(parentID).Status == sessionwire.SessionStatusStopped
 	})
 	id, _ := script.processID.Load().(string)
-	h.waitProcess(id, backgroundprocess.StateCancelled)
+	h.waitProcess(id, sessionwire.ProcessStateCancelled)
 	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
 	assert.Zero(t, h.processInputs(id), "a stop-caused cancellation wakes nobody")
 
@@ -120,7 +119,7 @@ func TestHarnessScenario_BudgetParkOverYieldedChildKeepsItsProcess(t *testing.T)
 	id, _ := script.processID.Load().(string)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, id)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateRunning, process.State, "parking preserves background work")
+	assert.Equal(t, sessionwire.ProcessStateRunning, process.State, "parking preserves background work")
 
 	script.releaseSearch(t)
 	h.waitUntil("process completion recorded", func() bool { return h.processInputs(id) == 1 })

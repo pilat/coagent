@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -35,19 +35,21 @@ func TestHarnessScenario_TimedOutCompletionSaysWhyAndWhatWasCaptured(t *testing.
 			collector := h.collect()
 			root := h.createRoot(nil)
 			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionwire.SessionStatusCompleted))
-			process, err := service.Start(h.ctx, backgroundprocess.Spec{
-				ProjectDir: "project-test", SessionID: root, RootSessionID: root, ToolCallID: "timeout-facts",
-				Deadline: 3 * time.Second, Advertise: true,
-			}, func(ctx context.Context) (*exec.Cmd, error) {
-				return exec.CommandContext(ctx, "sh", "-c", tc.command), nil
-			})
+			handle, err := service.Session(h.mgr.agents.of(root), h.projectID, root).
+				Start(h.ctx, processsupervisor.Spec{
+					ToolCallID: "timeout-facts",
+					Deadline:   3 * time.Second, Advertise: true,
+				}, func(ctx context.Context) (*exec.Cmd, error) {
+					return exec.CommandContext(ctx, "sh", "-c", tc.command), nil
+				})
 			require.NoError(t, err)
+			process := handle.Record()
 			collector.waitMessage(root, "timeout facts observed")
 			collector.waitIdleAfter(root, "timeout facts observed")
 			assert.Equal(
 				t,
-				backgroundprocess.StateTimedOut,
-				h.waitProcess(process.ID, backgroundprocess.StateTimedOut).State,
+				sessionwire.ProcessStateTimedOut,
+				h.waitProcess(process.ID, sessionwire.ProcessStateTimedOut).State,
 			)
 			messages := h.messages(root)
 			require.Equal(t, 1, countUserCompletions(messages, "<process_completion>"))
@@ -101,7 +103,7 @@ func TestHarnessScenario_CancelledProcessVersusStoppedProcess(t *testing.T) {
 	installScenarioProcessService(t, h)
 	collector := h.collect()
 	root := h.send("start two processes and cancel the first", nil)
-	var first, second backgroundprocess.Process
+	var first, second sessionwire.Process
 	h.waitUntil("both processes started and first output captured", func() bool {
 		messages := h.messages(root)
 		firstResult := toolResultForCallID(messages, "start-first")
@@ -128,15 +130,15 @@ func TestHarnessScenario_CancelledProcessVersusStoppedProcess(t *testing.T) {
 		"Last output (all of it is in "+first.OutputPath+"):\ncaptured-before-cancel")
 	assert.Equal(
 		t,
-		backgroundprocess.IntentAgentCancelled,
-		h.waitProcess(first.ID, backgroundprocess.StateCancelled).HostIntent,
+		sessionwire.ProcessIntentAgentCancelled,
+		h.waitProcess(first.ID, sessionwire.ProcessStateCancelled).HostIntent,
 	)
 	h.say(root, "/stop")
 	h.waitUntil("session stopped", func() bool { return h.session(root).Status == sessionwire.SessionStatusStopped })
 	assert.Equal(
 		t,
-		backgroundprocess.IntentSessionStopped,
-		h.waitProcess(second.ID, backgroundprocess.StateCancelled).HostIntent,
+		sessionwire.ProcessIntentSessionStopped,
+		h.waitProcess(second.ID, sessionwire.ProcessStateCancelled).HostIntent,
 	)
 	h.say(root, "inspect the stopped process")
 	collector.waitMessage(root, "stopped process inspected")
@@ -183,7 +185,7 @@ func TestHarnessScenario_SecondBackgroundStartListsTheFirst(t *testing.T) {
 	assert.Contains(t, list, "- process "+firstID+" (started ")
 	assert.Contains(t, list, "): sleep 30; output file ")
 	assert.NotContains(t, list, secondID)
-	assert.Equal(t, backgroundprocess.StateRunning, h.waitProcess(firstID, backgroundprocess.StateRunning).State)
+	assert.Equal(t, sessionwire.ProcessStateRunning, h.waitProcess(firstID, sessionwire.ProcessStateRunning).State)
 }
 
 func TestHarnessScenario_RestartListsNoDeadProcess(t *testing.T) {
@@ -222,8 +224,8 @@ func TestHarnessScenario_RestartListsNoDeadProcess(t *testing.T) {
 		"background process not found for this agent; this agent has no running background processes")
 	assert.Equal(
 		t,
-		backgroundprocess.StateInterrupted,
-		second.waitProcess(id, backgroundprocess.StateInterrupted).State,
+		sessionwire.ProcessStateInterrupted,
+		second.waitProcess(id, sessionwire.ProcessStateInterrupted).State,
 	)
 	assert.Equal(t, 1, countUserCompletions(messages, "<process_completion>"))
 	assert.Equal(t, 1, second.processInputs(id))

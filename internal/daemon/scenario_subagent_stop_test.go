@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
@@ -211,7 +210,7 @@ func TestHarnessScenario_StopSubagentOverYieldedChildCancelsItsProcess(t *testin
 	require.NoError(t, err)
 	assert.True(t, result.Changed)
 	id, _ := script.processID.Load().(string)
-	h.waitProcess(id, backgroundprocess.StateCancelled)
+	h.waitProcess(id, sessionwire.ProcessStateCancelled)
 	assert.Zero(t, h.processInputs(id))
 	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
 	assert.Zero(t, h.parentDeliveries(parentID, link.ChildID))

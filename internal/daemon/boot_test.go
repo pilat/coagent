@@ -12,7 +12,6 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
@@ -124,16 +123,16 @@ func TestStartFinishesInterruptedStopBeforeRecoverySweep(t *testing.T) {
 		Model: "fake-model", TaskCallID: "background", State: subagent.StateRunning,
 	})
 	require.NoError(t, err)
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, parent, sessionwire.SessionStatusStopping))
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusStopping))
 	outputPath := filepath.Join(t.TempDir(), "stopping.output")
 	require.NoError(t, os.WriteFile(outputPath, []byte("partial"), 0o600))
 	now := time.Now().UTC()
-	require.NoError(t, mgr.processStore.InsertProcess(ctx, backgroundprocess.Process{
+	require.NoError(t, mgr.processStore.InsertProcess(ctx, sessionwire.Process{
 		ID: "stopping-process", SessionID: childID, RootSessionID: parent,
 		ToolCallID: "stopping-call", OutputPath: outputPath, CreatedAt: now,
-		Deadline: now.Add(time.Minute), AdvertisedAt: &now, State: backgroundprocess.StateRunning,
+		Deadline: now.Add(time.Minute), AdvertisedAt: &now, State: sessionwire.ProcessStateRunning,
 	}))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, parent, sessionwire.SessionStatusStopping))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusStopping))
 	require.NoError(t, mgr.Start(ctx))
 	for _, id := range []int64{parent, childID} {
 		rec := h.session(id)
@@ -145,7 +144,7 @@ func TestStartFinishesInterruptedStopBeforeRecoverySweep(t *testing.T) {
 	assert.Equal(t, subagent.StateStopped, link.State)
 	process, err := mgr.processStore.GetProcess(ctx, "stopping-process")
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateCancelled, process.State)
+	assert.Equal(t, sessionwire.ProcessStateCancelled, process.State)
 	messages, err := mgr.store.LoadActiveMessages(ctx, parent)
 	require.NoError(t, err)
 	assert.Equal(t, 0, countToolResultsFor(toDTO(messages), "process_event"))
@@ -176,10 +175,10 @@ func TestStartFinishesInterruptedSubagentStopWithoutStoppingParent(t *testing.T)
 	outputPath := filepath.Join(t.TempDir(), "stopping.output")
 	require.NoError(t, os.WriteFile(outputPath, []byte("partial"), 0o600))
 	now := time.Now().UTC()
-	require.NoError(t, h.mgr.processStore.InsertProcess(h.ctx, backgroundprocess.Process{
+	require.NoError(t, h.mgr.processStore.InsertProcess(h.ctx, sessionwire.Process{
 		ID: "stopping-child-process", SessionID: childID, RootSessionID: parent,
 		ToolCallID: "stopping-call", OutputPath: outputPath, CreatedAt: now,
-		Deadline: now.Add(time.Minute), AdvertisedAt: &now, State: backgroundprocess.StateRunning,
+		Deadline: now.Add(time.Minute), AdvertisedAt: &now, State: sessionwire.ProcessStateRunning,
 	}))
 	require.NoError(t, h.mgr.Start(h.ctx))
 	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(childID).Status)
@@ -187,7 +186,7 @@ func TestStartFinishesInterruptedSubagentStopWithoutStoppingParent(t *testing.T)
 	assert.False(t, h.link(childID).Blocking)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, "stopping-child-process")
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateCancelled, process.State)
+	assert.Equal(t, sessionwire.ProcessStateCancelled, process.State)
 	assert.Equal(t, sessionwire.SessionStatusActive, h.session(parent).Status)
 	h.mgr.Shutdown(t.Context(), 3*time.Second)
 }

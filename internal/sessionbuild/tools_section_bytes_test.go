@@ -6,20 +6,20 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/mcp"
 	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/sessionprompt"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
@@ -49,13 +49,13 @@ var (
 		false,
 		"rewrite testdata/tools_section",
 	)
-	toolsSectionFiles                           = make(map[string]bool)
-	_                 backgroundprocess.Service = bytesProcessService{}
+	toolsSectionFiles                          = make(map[string]bool)
+	_                 processsupervisor.Ledger = bytesProcessLedger{}
 )
 
 type bytesMemoryStore struct{ memory.CuratedStore }
 
-type bytesProcessService struct{}
+type bytesProcessLedger struct{}
 
 func TestMain(m *testing.M) {
 	code := m.Run()
@@ -150,39 +150,34 @@ func TestToolsSectionBytes_GoldenInventory(t *testing.T) {
 	require.ErrorContains(t, checkToolsSectionFiles(dir, written), "stale.txt")
 }
 
-func (bytesProcessService) Store() backgroundprocess.Store { return nil }
+func (bytesProcessLedger) RegisterProcess(context.Context, int64, sessionwire.Process) error {
+	return nil
+}
 
-func (bytesProcessService) Running(context.Context, int64) ([]backgroundprocess.Process, error) {
+func (bytesProcessLedger) UpdateProcessOutput(context.Context, int64, string, int64) error {
+	return nil
+}
+
+func (bytesProcessLedger) AdvertiseProcess(context.Context, int64, string) (bool, error) {
+	return false, nil
+}
+
+func (bytesProcessLedger) FinalizeProcess(
+	context.Context,
+	int64,
+	string,
+	sessionwire.ProcessEnd,
+) (sessionwire.Process, error) {
+	return sessionwire.Process{}, nil
+}
+
+func (bytesProcessLedger) ListRunningProcesses(context.Context, int64) ([]sessionwire.Process, error) {
 	return nil, nil
 }
 
-func (bytesProcessService) RemoveOutput(context.Context, string) error { return nil }
-
-func (bytesProcessService) Start(
-	context.Context, backgroundprocess.Spec, func(context.Context) (*exec.Cmd, error),
-) (backgroundprocess.Process, error) {
-	return backgroundprocess.Process{}, nil
+func (bytesProcessLedger) GetProcess(context.Context, int64, string) (sessionwire.Process, error) {
+	return sessionwire.Process{}, sessionwire.ErrProcessNotFound
 }
-
-func (bytesProcessService) Advertise(context.Context, string) (bool, error) { return false, nil }
-
-func (bytesProcessService) CancelProcess(context.Context, string, backgroundprocess.HostIntent) (int, error) {
-	return 0, nil
-}
-
-func (bytesProcessService) CancelTree(context.Context, int64, backgroundprocess.HostIntent) (int, error) {
-	return 0, nil
-}
-
-func (bytesProcessService) CancelSessions(context.Context, []int64, backgroundprocess.HostIntent) (int, error) {
-	return 0, nil
-}
-
-func (bytesProcessService) CancelAll(context.Context, backgroundprocess.HostIntent) (int, error) {
-	return 0, nil
-}
-
-func (bytesProcessService) InterruptNonterminal(context.Context) (int, error) { return 0, nil }
 
 func coreForeverStubs() []tool.Tool {
 	ids := []string{"task", "send_to_subagent", "stop_subagent", "get_subagent_result", "schedule", "sleep"}
@@ -232,9 +227,11 @@ func realRegistry(
 		unified.Tools.Search = config.SearchToolConfig{Provider: config.SearchProviderTavily, APIKey: "tvly-test"}
 	}
 	ldr := loader.New()
+	supervisor := processsupervisor.New(t.TempDir())
+	t.Cleanup(func() { require.NoError(t, supervisor.CancelAll(context.Background())) })
 	stack, err := builtin.BuildStack(t.Context(), builtin.StackConfig{
 		WorkDir: t.TempDir(), Loader: ldr, Todo: todo.New(), Unified: unified, Servers: servers,
-		ProcessService: bytesProcessService{},
+		Processes: supervisor.Session(bytesProcessLedger{}, 1, 1),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })

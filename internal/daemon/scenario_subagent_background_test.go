@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -219,7 +219,7 @@ func TestHarnessScenario_SubagentCancelsUnneededProcessAfterNudge(t *testing.T) 
 	id, _ := script.processID.Load().(string)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, id)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateCancelled, process.State)
+	assert.Equal(t, sessionwire.ProcessStateCancelled, process.State)
 }
 
 func TestHarnessScenario_SubagentBackgroundYieldSurvivesRestart(t *testing.T) {
@@ -241,7 +241,7 @@ func TestHarnessScenario_SubagentBackgroundYieldSurvivesRestart(t *testing.T) {
 	id, _ := script.processID.Load().(string)
 	process, err := first.mgr.processStore.GetProcess(first.ctx, id)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateInterrupted, process.State)
+	assert.Equal(t, sessionwire.ProcessStateInterrupted, process.State)
 	assert.Zero(t, first.parentDeliveries(parentID, link.ChildID))
 	first.requireRoundsAgree(link.ChildID)
 	var started int64

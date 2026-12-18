@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type rootKey struct{}
@@ -64,9 +66,18 @@ func (s *Server) authenticate(next connect.ServerFunc) connect.ServerFunc {
 }
 
 func (s *Server) caller(ctx context.Context, sessionID int64) (int64, int64, error) {
+	record, root, err := s.callerRecord(ctx, sessionID)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	return record.ID, root, nil
+}
+
+func (s *Server) callerRecord(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, int64, error) {
 	record, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
-		return 0, 0, callError(err)
+		return nil, 0, callError(err)
 	}
 
 	root := record.RootID
@@ -75,8 +86,12 @@ func (s *Server) caller(ctx context.Context, sessionID int64) (int64, int64, err
 	}
 
 	if root != ctx.Value(rootKey{}) {
-		return 0, 0, connect.Errorf(connect.CodePermissionDenied, "session %d is outside this agent's tree", sessionID)
+		return nil, 0, connect.Errorf(
+			connect.CodePermissionDenied,
+			"session %d is outside this agent's tree",
+			sessionID,
+		)
 	}
 
-	return record.ID, root, nil
+	return record, root, nil
 }

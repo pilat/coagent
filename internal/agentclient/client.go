@@ -6,14 +6,20 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/session"
 )
 
-var _ session.Store = (*Client)(nil)
+var (
+	_ session.Store            = (*Client)(nil)
+	_ processsupervisor.Ledger = (*Client)(nil)
+)
 
+// Client carries one tree's token through every history, model and process call.
 type Client struct {
-	sessions agentv1connect.SessionServiceClient
-	models   agentv1connect.ModelServiceClient
+	sessions  agentv1connect.SessionServiceClient
+	models    agentv1connect.ModelServiceClient
+	processes agentv1connect.ProcessServiceClient
 }
 
 func New(transport connect.Transport, token string) *Client {
@@ -29,7 +35,8 @@ func New(transport connect.Transport, token string) *Client {
 	client := connect.NewClient(transport, bearer)
 
 	return &Client{
-		sessions: agentv1connect.NewSessionServiceClient(client),
-		models:   agentv1connect.NewModelServiceClient(client),
+		sessions:  agentv1connect.NewSessionServiceClient(client),
+		models:    agentv1connect.NewModelServiceClient(client),
+		processes: agentv1connect.NewProcessServiceClient(client),
 	}
 }

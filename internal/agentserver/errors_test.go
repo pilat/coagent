@@ -21,6 +21,7 @@ func TestStoreErrorsKeepTheirText(t *testing.T) {
 		identity bool
 	}{
 		{name: "input resolved", err: sessionwire.ErrInputResolved, identity: true},
+		{name: "process missing", err: sessionwire.ErrProcessNotFound, identity: true},
 		{name: "cancelled", err: context.Canceled, identity: true},
 		{name: "deadline", err: context.DeadlineExceeded, identity: true},
 		{name: "stopping", err: sessionstore.ErrSessionStopping},
@@ -34,7 +35,7 @@ func TestStoreErrorsKeepTheirText(t *testing.T) {
 			t.Run(transport+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				wrapped := fmt.Errorf("history operation: %w", tc.err)
-				server := New(&protocolStore{err: wrapped}, nil)
+				server := New(&protocolStore{err: wrapped}, nil, nil)
 				client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
 				_, commitErr := client.Commit(t.Context(), sessionwire.Commit{SessionID: 1})
 				_, _, readErr := client.LookupRead(t.Context(), 1, "file")
