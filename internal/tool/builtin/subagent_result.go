@@ -1,4 +1,4 @@
-package subagent
+package builtin
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -71,8 +72,8 @@ func (t *getSubagentResultTool) Execute(ctx context.Context, params json.RawMess
 
 	var output string
 	if res.Terminal {
-		output = FormatChildResult(res)
-	} else if res.State == StateStopped {
+		output = sessionwire.FormatSubagentResult(res)
+	} else if res.State == sessionwire.SubagentStateStopped {
 		output = fmt.Sprintf(
 			"Subagent #%d is stopped (%d iterations). No result will arrive for its stopped round; send_to_subagent starts a new round on its history.",
 			res.ChildID,

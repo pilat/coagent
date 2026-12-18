@@ -16,6 +16,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 const getSubagentResultID = "get_subagent_result"
@@ -156,13 +157,17 @@ func subagentScopeFixture(t *testing.T) (*harness, scopeTree) {
 
 func stopScopeLink(t *testing.T, h *harness, childID int64) {
 	t.Helper()
-	h.setLinkState(childID, subagent.StateStopped, "")
+	h.setLinkState(childID, sessionwire.SubagentStateStopped, "")
 	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, childID, sessionwire.SessionStatusStopped))
 }
 
 func ownerTool(t *testing.T, h *harness, callerID int64, id string) tool.Tool {
 	t.Helper()
-	for _, candidate := range h.mgr.ownerTools(h.session(callerID), nil) {
+	agent := h.mgr.agents.of(sessionRootID(h.session(callerID)))
+	for _, candidate := range []tool.Tool{
+		builtin.NewGetSubagentResultTool(agent, callerID),
+		builtin.NewSendToSubagentTool(agent, callerID),
+	} {
 		if candidate.ID() == id {
 			return candidate
 		}

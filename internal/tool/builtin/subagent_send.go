@@ -1,4 +1,4 @@
-package subagent
+package builtin
 
 import (
 	"context"
@@ -74,7 +74,7 @@ func (t *sendToSubagentTool) Execute(ctx context.Context, params json.RawMessage
 		return nil, errors.New("message is required")
 	}
 
-	parentID, err := t.spawner.SendToChild(ctx, t.callerID, p.ID, p.Message)
+	parentID, err := t.spawner.SendToChild(ctx, t.callerID, p.ID, tool.CallIDFromContext(ctx), p.Message)
 	if err != nil {
 		return nil, fmt.Errorf("send to subagent: %w", err)
 	}

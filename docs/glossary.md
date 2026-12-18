@@ -779,12 +779,13 @@ sessions plus spawn depth, decided in the runner set together with
 durable-aware FIFO overflow and runner registration.
 
 **subagent link ledger** (`subagent.Store`):
-The subagent package's durable record (`subagent_links` table) of parent↔child
+The **server**'s durable record (`subagent_links` table) of parent↔child
 relationships, serialized activation state (`activation_seq`), and
 parent-delivery state, plus the append-only round history (`subagent_rounds`) written in the same transactions. A stopped link preserves the child session for explicit
-follow-up without making startup resume it. A parent's `stop_subagent` stops only links it owns.
-`send_to_subagent` and `get_subagent_result` reach only the caller's descendants (children,
-grandchildren and deeper); any other id reads as unknown.
+follow-up without making startup resume it.
+`send_to_subagent`, `get_subagent_result` and `stop_subagent` reach only the caller's descendants (children,
+grandchildren and deeper); any other id reads as unknown, and `stop_subagent` further stops only links the caller owns.
+The agent's tools reach the ledger through the **agent protocol**.
 
 **pending external call**:
 A tool call whose outcome comes from outside the loop — a sleep timer or a subagent. The loop never re-executes one and never advances past it; transcript repair never stubs one. Exact call-result inbox rows and producer ledgers establish ownership; only that producer, stop or the boot orphan sweep resolves it.
@@ -957,7 +958,7 @@ Naming conflicts this vocabulary resolves. "Resolved" means the winner above is 
 
 - **controller vs manager** — *Resolved.* `controllerapi.Controller` is the private author-bound interface implemented by `managercontrol` over the daemon backend; a built-in front end is a **manager**. It does not name a public extension point. The public contract is the **local API**, served by `internal/localapi` over that same controller.
 - **task (work-unit) vs `task` tool** — *Resolved.* "task" is prose for a submitted unit of work, realized as a session with no `Task` type; the only code symbol named `task` is the subagent-spawning tool. Qualify in code contexts.
-- **state / status (three vocabularies)** — *Resolved.* Runtime **state** = `controllerapi.State*` (running/idle/error, in-memory); persisted **status** = active/completed/suspended/error; subagent **link state** = `subagent.State*`. Don't treat "running" and "active" as one word.
+- **state / status (three vocabularies)** — *Resolved.* Runtime **state** = `controllerapi.State*` (running/idle/error, in-memory); persisted **status** = active/completed/suspended/error; subagent **link state** = `sessionwire.SubagentState*`. Don't treat "running" and "active" as one word.
 - **agent loop vs ReAct loop vs iteration** — *Resolved.* Canonical is **agent loop** (entered through `Run`); "ReAct loop" is an acceptable doc alias; **iteration** is one turn, not a synonym for the loop.
 - **clearing vs compaction** — *Resolved.* **Compaction** is the whole operation and the only automatic pressure response; clearing (dropping tool-result bodies) was removed with [ADR-0035](adr/0035-compaction-summarizes-a-bounded-head.md) — summarizer evidence is serialized, never erased. The old "context ladder" is retired.
 - **Notification (overloaded type)** — *Resolved.* Use **session event** / `sessionevent.Notification` for live session→controller events; it collides with `lsp.Notification` (JSON-RPC). Durable session input is a `sessionstore.Input` inbox row.

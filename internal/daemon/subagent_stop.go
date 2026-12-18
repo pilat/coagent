@@ -4,46 +4,42 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
 // StopChild stops only a child launched by parentID, preserving its session history.
-func (s *Service) StopChild(ctx context.Context, parentID, childID int64) (subagent.Stopped, error) {
-	link, err := s.links.GetLink(ctx, childID)
-	if err != nil {
-		return subagent.Stopped{}, fmt.Errorf("load subagent link: %w", err)
-	}
-
-	if link == nil {
-		return subagent.Stopped{}, fmt.Errorf("subagent %d not found", childID)
+func (s *Service) StopChild(ctx context.Context, parentID, childID int64) (sessionwire.SubagentStop, error) {
+	if err := s.requireDescendant(ctx, parentID, childID); err != nil {
+		return sessionwire.SubagentStop{}, err
 	}
 
 	unlock, err := s.lockSessionTree(ctx, childID)
 	if err != nil {
-		return subagent.Stopped{}, err
+		return sessionwire.SubagentStop{}, err
 	}
 	defer unlock()
 
 	// Waiting for the fence stays cancellable; an admitted stop must finish.
 	ctx = context.WithoutCancel(ctx)
 
-	link, err = s.stoppableChild(ctx, parentID, childID)
+	link, err := s.stoppableChild(ctx, parentID, childID)
 	if err != nil {
-		return subagent.Stopped{}, err
+		return sessionwire.SubagentStop{}, err
 	}
 
-	result := subagent.Stopped{ChildID: childID, State: link.State}
-	if link.State != subagent.StateSpawned && link.State != subagent.StateRunning {
+	result := sessionwire.SubagentStop{ChildID: childID, State: link.State}
+	if link.State != sessionwire.SubagentStateSpawned && link.State != sessionwire.SubagentStateRunning {
 		return result, nil
 	}
 
 	record, err := s.store.GetSession(ctx, childID)
 	if err != nil {
-		return subagent.Stopped{}, fmt.Errorf("load subagent session: %w", err)
+		return sessionwire.SubagentStop{}, fmt.Errorf("load subagent session: %w", err)
 	}
 
 	if err := s.stopLocked(ctx, record, 0); err != nil {
-		return subagent.Stopped{}, err
+		return sessionwire.SubagentStop{}, err
 	}
 
 	result.Changed = true
@@ -68,7 +64,8 @@ func (s *Service) stoppableChild(ctx context.Context, parentID, childID int64) (
 		)
 	}
 
-	if (link.State == subagent.StateSpawned || link.State == subagent.StateRunning) && link.Blocking {
+	if (link.State == sessionwire.SubagentStateSpawned || link.State == sessionwire.SubagentStateRunning) &&
+		link.Blocking {
 		return nil, fmt.Errorf(
 			"subagent #%d is a foreground task this session is waiting on; it ends when that task returns",
 			childID,

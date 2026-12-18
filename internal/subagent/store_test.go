@@ -25,7 +25,7 @@ func TestDeliverCompletionToStoppingParentSettlesLink(t *testing.T) {
 	parent := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
 	childID, err := links.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent, Model: "m",
-		TaskCallID: "blocking", Blocking: true, State: StateRunning,
+		TaskCallID: "blocking", Blocking: true, State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	link, err := links.Finalize(ctx, childID, false)
@@ -55,7 +55,7 @@ func TestLinkStore_CreateAndRead(t *testing.T) {
 	childID, err := ls.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent, Model: "m",
 		AgentType: "general", TaskCallID: "call-abc", Blocking: true, Depth: 1,
-		State: StateSpawned,
+		State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 
@@ -67,7 +67,7 @@ func TestLinkStore_CreateAndRead(t *testing.T) {
 	assert.Equal(t, "call-abc", got.TaskCallID)
 	assert.True(t, got.Blocking)
 	assert.Equal(t, 1, got.Depth)
-	assert.Equal(t, StateSpawned, got.State)
+	assert.Equal(t, sessionwire.SubagentStateSpawned, got.State)
 	assert.Zero(t, got.DeliveredAt)
 	assert.Positive(t, got.CreatedAt)
 
@@ -87,12 +87,22 @@ func TestLinkStore_DeliverBackgroundCompletionToInbox(t *testing.T) {
 	parent := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
 	childID, err := links.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		AgentType: "general", Model: "m", TaskCallID: "fixture", State: StateSpawned,
+		AgentType: "general", Model: "m", TaskCallID: "fixture", State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 	link := Link{ParentID: parent, ChildID: childID, TaskCallID: "call", Depth: 1}
 	require.NoError(t, seedChildLink(ctx, ss, link))
-	require.NoError(t, seedTerminalChild(ctx, ss, childID, StateCompleted, "done", OutcomeCompleted))
+	require.NoError(
+		t,
+		seedTerminalChild(
+			ctx,
+			ss,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"done",
+			sessionwire.SubagentOutcomeCompleted,
+		),
+	)
 	storedLink, err := links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, storedLink)
@@ -135,7 +145,7 @@ func TestLinkStore_KilledParentRecoversBackgroundCompletionForSuppression(t *tes
 
 		childID, createErr := links.Create(ctx, Create{
 			ProjectID: projectID, ParentID: parent, RootID: parent,
-			AgentType: "general", Model: "m", TaskCallID: "fixture", State: StateSpawned,
+			AgentType: "general", Model: "m", TaskCallID: "fixture", State: sessionwire.SubagentStateSpawned,
 		})
 		require.NoError(t, createErr)
 		require.NoError(t, seedChildLink(ctx, ss, Link{
@@ -143,7 +153,14 @@ func TestLinkStore_KilledParentRecoversBackgroundCompletionForSuppression(t *tes
 		}))
 		require.NoError(
 			t,
-			seedTerminalChild(ctx, ss, childID, StateCompleted, "done", OutcomeCompleted),
+			seedTerminalChild(
+				ctx,
+				ss,
+				childID,
+				sessionwire.SubagentStateCompleted,
+				"done",
+				sessionwire.SubagentOutcomeCompleted,
+			),
 		)
 
 		return childID
@@ -179,13 +196,23 @@ func TestLinkStore_BackgroundCompletionRejectsStaleIdentity(t *testing.T) {
 	otherParent := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
 	childID, err := links.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		AgentType: "general", Model: "m", TaskCallID: "fixture", State: StateSpawned,
+		AgentType: "general", Model: "m", TaskCallID: "fixture", State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 	require.NoError(t, seedChildLink(ctx, ss, Link{
 		ParentID: parent, ChildID: childID, TaskCallID: "call", Depth: 1,
 	}))
-	require.NoError(t, seedTerminalChild(ctx, ss, childID, StateCompleted, "done", OutcomeCompleted))
+	require.NoError(
+		t,
+		seedTerminalChild(
+			ctx,
+			ss,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"done",
+			sessionwire.SubagentOutcomeCompleted,
+		),
+	)
 	link, err := links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
@@ -212,7 +239,7 @@ func TestLinkStore_Finalize(t *testing.T) {
 	parent := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
 	childID, err := links.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent,
-		RootID: parent, Model: "m", TaskCallID: "c1", State: StateRunning,
+		RootID: parent, Model: "m", TaskCallID: "c1", State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	_, err = ss.Commit(
@@ -226,10 +253,10 @@ func TestLinkStore_Finalize(t *testing.T) {
 	link, err := links.Finalize(ctx, childID, false)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, StateCompleted, link.State)
+	assert.Equal(t, sessionwire.SubagentStateCompleted, link.State)
 	assert.True(t, link.Terminal())
 	assert.Equal(t, "the answer is 42", link.Result)
-	assert.Equal(t, OutcomeCompleted, link.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, link.Outcome)
 	rec, err := ss.GetSession(ctx, childID)
 	require.NoError(t, err)
 	assert.Equal(t, sessionwire.SessionStatusCompleted, rec.Status)
@@ -249,7 +276,7 @@ func TestLinkStore_FinalizeYieldsWhileChildOwnsLiveProcess(t *testing.T) {
 	require.NoError(t, err)
 	childID, err := links.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent.ID, RootID: parent.ID, Model: "m",
-		TaskCallID: "c1", Blocking: true, State: StateRunning,
+		TaskCallID: "c1", Blocking: true, State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	_, err = ss.Commit(ctx, sessionwire.Commit{
@@ -274,7 +301,11 @@ func TestLinkStore_FinalizeYieldsWhileChildOwnsLiveProcess(t *testing.T) {
 	require.NotNil(t, link, "only the child's own advertised processes hold its result")
 	require.NoError(
 		t,
-		seedChildLink(ctx, ss, Link{ChildID: childID, TaskCallID: "c1", Blocking: true, State: StateRunning}),
+		seedChildLink(
+			ctx,
+			ss,
+			Link{ChildID: childID, TaskCallID: "c1", Blocking: true, State: sessionwire.SubagentStateRunning},
+		),
 	)
 
 	insert("child-owned", childID, now)
@@ -283,17 +314,21 @@ func TestLinkStore_FinalizeYieldsWhileChildOwnsLiveProcess(t *testing.T) {
 	assert.Nil(t, yielded, "a successful stop with a live child process is a yield, not a result")
 	open, err := links.GetLink(ctx, childID)
 	require.NoError(t, err)
-	assert.Equal(t, StateRunning, open.State)
+	assert.Equal(t, sessionwire.SubagentStateRunning, open.State)
 	assert.Empty(t, open.Result)
 
 	errored, err := links.Finalize(ctx, childID, true)
 	require.NoError(t, err)
 	require.NotNil(t, errored, "a failed activation still terminalizes")
-	assert.Equal(t, StateError, errored.State)
+	assert.Equal(t, sessionwire.SubagentStateError, errored.State)
 
 	require.NoError(
 		t,
-		seedChildLink(ctx, ss, Link{ChildID: childID, TaskCallID: "c1", Blocking: true, State: StateRunning}),
+		seedChildLink(
+			ctx,
+			ss,
+			Link{ChildID: childID, TaskCallID: "c1", Blocking: true, State: sessionwire.SubagentStateRunning},
+		),
 	)
 	require.NoError(t, ss.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	_, err = db.ExecContext(ctx, `UPDATE background_processes SET state = 'cancelled', host_intent = 'agent_cancelled',
@@ -302,7 +337,7 @@ func TestLinkStore_FinalizeYieldsWhileChildOwnsLiveProcess(t *testing.T) {
 	final, err := links.Finalize(ctx, childID, false)
 	require.NoError(t, err)
 	require.NotNil(t, final, "the stop after the last live process ends delivers the one result")
-	assert.Equal(t, StateCompleted, final.State)
+	assert.Equal(t, sessionwire.SubagentStateCompleted, final.State)
 	assert.Equal(t, "interim report", final.Result)
 }
 
@@ -314,7 +349,7 @@ func TestLinkStore_FailResumeKeepsLastAnswerForForegroundOnly(t *testing.T) {
 		t.Helper()
 		childID, err := links.Create(ctx, Create{
 			ProjectID: projectID, ParentID: parent, RootID: parent, Model: "m",
-			TaskCallID: "c" + strconv.FormatBool(blocking), Blocking: blocking, State: StateRunning,
+			TaskCallID: "c" + strconv.FormatBool(blocking), Blocking: blocking, State: sessionwire.SubagentStateRunning,
 		})
 		require.NoError(t, err)
 		_, err = ss.Commit(ctx, sessionwire.Commit{
@@ -334,8 +369,8 @@ func TestLinkStore_FailResumeKeepsLastAnswerForForegroundOnly(t *testing.T) {
 	failed, err := links.FailResume(ctx, foreground, "no capacity")
 	require.NoError(t, err)
 	require.NotNil(t, failed)
-	assert.Equal(t, StateError, failed.State)
-	assert.Equal(t, OutcomeError, failed.Outcome)
+	assert.Equal(t, sessionwire.SubagentStateError, failed.State)
+	assert.Equal(t, sessionwire.SubagentOutcomeError, failed.Outcome)
 	assert.Equal(t, "no capacity\n\nLast answer before the interruption:\nfull report", failed.Result)
 	stored, err := links.GetLink(ctx, foreground)
 	require.NoError(t, err)
@@ -356,7 +391,7 @@ func TestLinkStore_ResetRunning(t *testing.T) {
 	parent := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
 	childID, err := ls.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		AgentType: "general", Model: "m", TaskCallID: "fixture", State: StateSpawned,
+		AgentType: "general", Model: "m", TaskCallID: "fixture", State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 	require.NoError(
@@ -366,7 +401,14 @@ func TestLinkStore_ResetRunning(t *testing.T) {
 
 	require.NoError(
 		t,
-		seedTerminalChild(ctx, ss, childID, StateCompleted, "answer", OutcomeCompleted),
+		seedTerminalChild(
+			ctx,
+			ss,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"answer",
+			sessionwire.SubagentOutcomeCompleted,
+		),
 	)
 	deliverOneLink(t, ls, parent, childID)
 
@@ -374,7 +416,7 @@ func TestLinkStore_ResetRunning(t *testing.T) {
 
 	link, err := ls.GetLink(ctx, childID)
 	require.NoError(t, err)
-	assert.Equal(t, StateRunning, link.State)
+	assert.Equal(t, sessionwire.SubagentStateRunning, link.State)
 	assert.Zero(t, link.DeliveredAt)
 	// result/outcome are intentionally left stale until the next terminalization.
 	assert.Equal(t, "answer", link.Result)
@@ -394,11 +436,11 @@ func TestLinkStore_ListPending(t *testing.T) {
 
 	c1, _ := ls.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		AgentType: "general", Model: "m", TaskCallID: "fixture", State: StateSpawned,
+		AgentType: "general", Model: "m", TaskCallID: "fixture", State: sessionwire.SubagentStateSpawned,
 	})
 	c2, _ := ls.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		AgentType: "general", Model: "m", TaskCallID: "fixture", State: StateSpawned,
+		AgentType: "general", Model: "m", TaskCallID: "fixture", State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, seedChildLink(ctx, ss, Link{ParentID: parent, ChildID: c1, TaskCallID: "c1"}))
 	require.NoError(t, seedChildLink(ctx, ss, Link{ParentID: parent, ChildID: c2, TaskCallID: "c2"}))
@@ -423,11 +465,11 @@ func TestLinkStore_ListRunningAndUndelivered(t *testing.T) {
 
 	running, _ := ls.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		AgentType: "general", Model: "m", TaskCallID: "fixture", State: StateSpawned,
+		AgentType: "general", Model: "m", TaskCallID: "fixture", State: sessionwire.SubagentStateSpawned,
 	})
 	done, _ := ls.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		AgentType: "general", Model: "m", TaskCallID: "fixture", State: StateSpawned,
+		AgentType: "general", Model: "m", TaskCallID: "fixture", State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, seedChildLink(ctx, ss, Link{
 		ParentID: parent, ChildID: running, TaskCallID: "r",
@@ -436,7 +478,14 @@ func TestLinkStore_ListRunningAndUndelivered(t *testing.T) {
 
 	require.NoError(
 		t,
-		seedTerminalChild(ctx, ss, done, StateCompleted, "the result", OutcomeCompleted),
+		seedTerminalChild(
+			ctx,
+			ss,
+			done,
+			sessionwire.SubagentStateCompleted,
+			"the result",
+			sessionwire.SubagentOutcomeCompleted,
+		),
 	)
 
 	runningLinks, err := ls.ListRunningChildLinks(ctx)
@@ -450,7 +499,7 @@ func TestLinkStore_ListRunningAndUndelivered(t *testing.T) {
 	assert.Equal(t, done, undelivered[0].ChildID)
 	// The sl.-aliased join columns carry result/outcome through too.
 	assert.Equal(t, "the result", undelivered[0].Result)
-	assert.Equal(t, OutcomeCompleted, undelivered[0].Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, undelivered[0].Outcome)
 
 	// Once delivered, it drops out of the undelivered set.
 	deliverOneLink(t, ls, parent, done)
@@ -592,41 +641,51 @@ func TestSubagentStore_CreateRollsBackOrphanOnLinkFailure(t *testing.T) {
 func TestStoreTransitionsAreAtomic(t *testing.T) {
 	tests := []struct {
 		name        string
-		state       State
+		state       sessionwire.SubagentState
 		status      sessionwire.SessionStatus
-		outcome     Outcome
+		outcome     sessionwire.SubagentOutcome
 		transition  func(*testing.T, context.Context, *store, int64) error
-		wantState   State
+		wantState   sessionwire.SubagentState
 		wantStatus  sessionwire.SessionStatus
-		wantOutcome Outcome
+		wantOutcome sessionwire.SubagentOutcome
 	}{
 		{
-			name: "Finalize", state: StateRunning, status: sessionwire.SessionStatusActive,
+			name: "Finalize", state: sessionwire.SubagentStateRunning, status: sessionwire.SessionStatusActive,
 			transition: func(_ *testing.T, ctx context.Context, links *store, id int64) error {
 				_, err := links.Finalize(ctx, id, false)
 				return err
 			},
-			wantState: StateCompleted, wantStatus: sessionwire.SessionStatusCompleted,
-			wantOutcome: OutcomeCompleted,
+			wantState: sessionwire.SubagentStateCompleted, wantStatus: sessionwire.SessionStatusCompleted,
+			wantOutcome: sessionwire.SubagentOutcomeCompleted,
 		},
 		{
-			name: "Kill", state: StateRunning, status: sessionwire.SessionStatusActive,
+			name:   "Kill",
+			state:  sessionwire.SubagentStateRunning,
+			status: sessionwire.SessionStatusActive,
 			transition: func(_ *testing.T, ctx context.Context, links *store, id int64) error {
 				return links.Kill(ctx, id)
 			},
-			wantState: StateKilled, wantStatus: sessionwire.SessionStatusKilled, wantOutcome: OutcomeKilled,
+			wantState:   sessionwire.SubagentStateKilled,
+			wantStatus:  sessionwire.SessionStatusKilled,
+			wantOutcome: sessionwire.SubagentOutcomeKilled,
 		},
 		{
-			name: "Resume", state: StateCompleted, status: sessionwire.SessionStatusCompleted,
-			outcome: OutcomeCompleted,
+			name:    "Resume",
+			state:   sessionwire.SubagentStateCompleted,
+			status:  sessionwire.SessionStatusCompleted,
+			outcome: sessionwire.SubagentOutcomeCompleted,
 			transition: func(_ *testing.T, ctx context.Context, links *store, id int64) error {
 				return links.Resume(ctx, id)
 			},
-			wantState: StateRunning, wantStatus: sessionwire.SessionStatusActive, wantOutcome: OutcomeCompleted,
+			wantState:   sessionwire.SubagentStateRunning,
+			wantStatus:  sessionwire.SessionStatusActive,
+			wantOutcome: sessionwire.SubagentOutcomeCompleted,
 		},
 		{
-			name: "Rearm", state: StateCompleted, status: sessionwire.SessionStatusCompleted,
-			outcome: OutcomeCompleted,
+			name:    "Rearm",
+			state:   sessionwire.SubagentStateCompleted,
+			status:  sessionwire.SessionStatusCompleted,
+			outcome: sessionwire.SubagentOutcomeCompleted,
 			transition: func(t *testing.T, ctx context.Context, links *store, id int64) error {
 				rearmed, err := links.Rearm(ctx, id)
 				if err == nil {
@@ -634,7 +693,9 @@ func TestStoreTransitionsAreAtomic(t *testing.T) {
 				}
 				return err
 			},
-			wantState: StateRunning, wantStatus: sessionwire.SessionStatusActive, wantOutcome: OutcomeCompleted,
+			wantState:   sessionwire.SubagentStateRunning,
+			wantStatus:  sessionwire.SessionStatusActive,
+			wantOutcome: sessionwire.SubagentOutcomeCompleted,
 		},
 	}
 	for _, tt := range tests {
@@ -715,7 +776,7 @@ func newTestStore(t *testing.T) (*store, *sessionstore.Store, *sql.DB, int64) {
 
 func seedChildLink(ctx context.Context, sessions *sessionstore.Store, link Link) error {
 	if link.State == "" {
-		link.State = StateSpawned
+		link.State = sessionwire.SubagentStateSpawned
 	}
 	return sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(
@@ -738,8 +799,14 @@ func seedChildLink(ctx context.Context, sessions *sessionstore.Store, link Link)
 
 // seedCurrentRoundTx makes the current round agree with a link state a fixture wrote directly,
 // as the transition that would have produced that state does.
-func seedCurrentRoundTx(ctx context.Context, tx *sql.Tx, childID int64, state State, outcome Outcome) error {
-	open := state == StateSpawned || state == StateRunning
+func seedCurrentRoundTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	childID int64,
+	state sessionwire.SubagentState,
+	outcome sessionwire.SubagentOutcome,
+) error {
+	open := state == sessionwire.SubagentStateSpawned || state == sessionwire.SubagentStateRunning
 	_, err := tx.ExecContext(ctx, `UPDATE subagent_rounds
 		SET end_state = CASE WHEN ? THEN NULL ELSE ? END, outcome = CASE WHEN ? THEN '' ELSE ? END,
 			ended_at = CASE WHEN ? THEN NULL ELSE ? END, delivered_at = NULL, delivered_input_id = NULL
@@ -749,7 +816,7 @@ func seedCurrentRoundTx(ctx context.Context, tx *sql.Tx, childID int64, state St
 }
 
 func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childID int64,
-	state State, result string, outcome Outcome,
+	state sessionwire.SubagentState, result string, outcome sessionwire.SubagentOutcome,
 ) error {
 	return sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE subagent_links SET state=?,result=?,outcome=? WHERE child_id=?`,

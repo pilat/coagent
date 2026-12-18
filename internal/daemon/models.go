@@ -13,16 +13,16 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 )
 
 type models struct {
 	defaultModel string
 	entries      []config.ModelEntry
-	infos        []subagent.ModelInfo
+	candidates   []config.ModelEntry
 }
 
 // SetModel keeps client construction and the persisted model choice consistent under the tree fence.
@@ -76,7 +76,9 @@ func newModels(cfg *config.Config) models {
 	}
 
 	for _, entry := range result.entries {
-		result.infos = append(result.infos, subagent.ModelInfo{ID: entry.ID, Name: entry.Name, Tags: entry.Tags})
+		if len(entry.Tags) != 0 {
+			result.candidates = append(result.candidates, entry)
+		}
 	}
 
 	return result
@@ -173,12 +175,12 @@ func newModelChoice(
 }
 
 func (m models) configured(id string) error {
-	if len(m.infos) == 0 {
+	if len(m.entries) == 0 {
 		return nil
 	}
 
-	for _, info := range m.infos {
-		if info.ID == id {
+	for _, entry := range m.entries {
+		if entry.ID == id {
 			return nil
 		}
 	}
@@ -230,13 +232,34 @@ func (m models) effort(model, requested, inherited string) (string, error) {
 	return level, nil
 }
 
-func (s *Service) resolveChildModel(req subagent.SpawnRequest, parentRec *sessionwire.SessionRecord) string {
-	switch {
-	case req.Model != "":
-		return req.Model
-	case req.AgentModel != "":
-		return req.AgentModel
-	default:
-		return config.RunningModel(s.build.Config, parentRec.Model)
+func (m models) candidate(id string) bool {
+	for _, entry := range m.candidates {
+		if entry.ID == id {
+			return true
+		}
 	}
+
+	return false
+}
+
+// childModel returns the model and the effort to ask of it. A configured browser pin beats the call;
+// a type's model comes from a file, so one that is not configured falls back to the parent's.
+func (s *Service) childModel(req sessionwire.SubagentSpawn, parent *sessionwire.SessionRecord) (string, string, error) {
+	if req.AgentType == string(registry.AgentTypeBrowser) && s.browser.Model != "" {
+		return s.browser.Model, s.browser.Effort, nil
+	}
+
+	if req.Model != "" {
+		if !s.models.candidate(req.Model) {
+			return "", "", errors.New(sessionwire.SubagentModelRefusalText(req.Model))
+		}
+
+		return req.Model, req.ReasoningLevel, nil
+	}
+
+	if req.AgentModel != "" && s.models.configured(req.AgentModel) == nil {
+		return req.AgentModel, req.ReasoningLevel, nil
+	}
+
+	return config.RunningModel(s.build.Config, parent.Model), req.ReasoningLevel, nil
 }

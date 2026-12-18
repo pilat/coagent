@@ -100,9 +100,9 @@ components:
 
 deps:
   agentserver:
-    mayDependOn: [agentv1, coagenthome, llmwire, logger, sessionevent, sessionwire, transcript]
+    mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionwire, transcript]
   agentclient:
-    mayDependOn: [agentv1, llmwire, logger, processsupervisor, session, sessionevent, sessionwire, transcript]
+    mayDependOn: [agentv1, builtin, llmwire, logger, orchestrator, processsupervisor, session, sessionevent, sessionwire, transcript]
   agentv1:
     mayDependOn: [agentv1]
   sessionfile:
@@ -136,9 +136,7 @@ deps:
   sessionwire:
     mayDependOn: [transcript]
   subagent:
-    mayDependOn: [loader, logger, registry, sessionstore, sessionwire, tool, transcript]
-  orchestrator:
-    mayDependOn: [tool]
+    mayDependOn: [logger, sessionstore, sessionwire, tool, transcript]
   mcpstore:
     mayDependOn: [coagenthome, tool]
   sessionbus:
@@ -209,13 +207,13 @@ deps:
 
   # Capability hub: tool implementations reach into a few leaf services.
   builtin:
-    mayDependOn: [processsupervisor, bashsandbox, coagenthome, config, git, humanize, llmwire, loader, logger, lsp, mcp, memory, procexec, projectpath, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
+    mayDependOn: [processsupervisor, bashsandbox, coagenthome, config, git, humanize, llmwire, loader, logger, lsp, mcp, memory, orchestrator, procexec, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
 
   # The loop receives assembled dependencies and only emits live events.
   session:
     mayDependOn: [llmwire, loader, logger, safefile, sessionevent, sessionprompt, sessionwire, tool, transcript]
   sessionbuild:
-    mayDependOn: [processsupervisor, builtin, config, git, hooks, loader, logger, mcp, mcpstore, memory, registry, session, sessionprompt, sessionwire, todo, tool]
+    mayDependOn: [processsupervisor, builtin, config, git, hooks, loader, logger, mcp, mcpstore, memory, orchestrator, registry, session, sessionprompt, sessionwire, todo, tool]
   sessionprompt:
     mayDependOn: [git, llmwire, loader, logger, memory, todo, tool]
   registry:

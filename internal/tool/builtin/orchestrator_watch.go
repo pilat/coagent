@@ -1,28 +1,26 @@
-package orchestrator
+package builtin
 
 import (
 	"context"
 	"fmt"
 	"strings"
 
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 const (
-	IDSubscribe   = "subscribe"
-	IDUnsubscribe = "unsubscribe"
-
 	subscribeDescription   = "Subscribe to another of the owner's root sessions: after each of its turn outcomes (an answer, an error, /stop, a budget park, /kill or /clear) you get one signal line, then none for it until you read it with read_session. A signal never carries the session's text. Refused for this session itself, subagents, killed sessions, and a session already subscribed to you."
 	unsubscribeDescription = "Stop the standing signals that subscribe set up for a session. A signal still owed for a message you sent stays armed."
 	watchParameters        = `{"type":"object","properties":{"session_id":{"type":"integer","description":"Root session id from list_sessions"}},"required":["session_id"]}`
 )
 
-func newWatchTools(host Host, callerID int64) []tool.Tool {
+func newWatchTools(host orchestrator.Host, callerID int64) []tool.Tool {
 	return []tool.Tool{
 		&sessionTool{
 			host:              host,
 			callerID:          callerID,
-			id:                IDSubscribe,
+			id:                orchestrator.IDSubscribe,
 			description:       subscribeDescription,
 			parameters:        watchParameters,
 			promptDescription: "get a signal when a session's turn ends",
@@ -31,7 +29,7 @@ func newWatchTools(host Host, callerID int64) []tool.Tool {
 		&sessionTool{
 			host:              host,
 			callerID:          callerID,
-			id:                IDUnsubscribe,
+			id:                orchestrator.IDUnsubscribe,
 			description:       unsubscribeDescription,
 			parameters:        watchParameters,
 			promptDescription: "stop those signals",
@@ -68,7 +66,7 @@ func (t *sessionTool) unsubscribe(ctx context.Context, targetID int64) (*tool.Re
 	return &tool.Result{Title: fmt.Sprintf("unsubscribed #%d", id), Output: output}, nil
 }
 
-func entryMarkers(entry Entry) string {
+func entryMarkers(entry orchestrator.Entry) string {
 	var markers []string
 
 	if entry.Spawned {

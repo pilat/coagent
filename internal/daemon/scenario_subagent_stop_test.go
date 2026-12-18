@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -67,7 +68,7 @@ func TestHarnessScenario_ParentStopsRunningBackgroundSubagent(t *testing.T) {
 		link.ChildID, link.ChildID)
 	require.True(t, strings.HasPrefix(stopResult, stopPrefix), "stop result: %q", stopResult)
 	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(link.ChildID).Status)
-	assert.Equal(t, subagent.StateStopped, link.State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, link.State)
 	assert.False(t, link.Blocking)
 	assert.False(t, h.mgr.HasActiveLoop(link.ChildID))
 	assert.NotContains(
@@ -107,12 +108,12 @@ func stopChildFixture(t *testing.T, foreground bool) (*harness, int64, int64, in
 	root := h.createRoot(nil)
 	child, err := h.mgr.links.Create(h.ctx, subagent.Create{
 		ProjectID: h.projectID, ParentID: root, RootID: root,
-		Model: "fake-model", TaskCallID: "child", State: subagent.StateRunning, Blocking: foreground,
+		Model: "fake-model", TaskCallID: "child", State: sessionwire.SubagentStateRunning, Blocking: foreground,
 	})
 	require.NoError(t, err)
 	grandchild, err := h.mgr.links.Create(h.ctx, subagent.Create{
 		ProjectID: h.projectID, ParentID: child, RootID: root,
-		Model: "fake-model", TaskCallID: "grandchild", State: subagent.StateRunning, Blocking: true,
+		Model: "fake-model", TaskCallID: "grandchild", State: sessionwire.SubagentStateRunning, Blocking: true,
 	})
 	require.NoError(t, err)
 	return h, root, child, grandchild
@@ -126,10 +127,14 @@ func TestStopChildStopsItsSubtreeAndLeavesTheParentRunning(t *testing.T) {
 	require.NoError(t, err)
 	result, err := h.mgr.StopChild(h.ctx, root, child)
 	require.NoError(t, err)
-	assert.Equal(t, subagent.Stopped{ChildID: child, State: subagent.StateRunning, Changed: true}, result)
+	assert.Equal(
+		t,
+		sessionwire.SubagentStop{ChildID: child, State: sessionwire.SubagentStateRunning, Changed: true},
+		result,
+	)
 	for _, id := range []int64{child, grandchild} {
 		assert.Equal(t, sessionwire.SessionStatusStopped, h.session(id).Status)
-		assert.Equal(t, subagent.StateStopped, h.link(id).State)
+		assert.Equal(t, sessionwire.SubagentStateStopped, h.link(id).State)
 		assert.False(t, h.link(id).Blocking)
 	}
 	assert.Equal(t, sessionwire.SessionStatusActive, h.session(root).Status)
@@ -144,32 +149,65 @@ func TestStopChildRefusesSessionsItDidNotLaunch(t *testing.T) {
 	for _, tc := range []struct {
 		parent int64
 		child  int64
+		want   string
 	}{
-		{parent: other, child: child},
-		{parent: root, child: grandchild},
-		{parent: child, child: child},
+		{
+			parent: other,
+			child:  child,
+			want:   fmt.Sprintf("subagent %d not found", child),
+		},
+		{
+			parent: root,
+			child:  grandchild,
+			want: fmt.Sprintf(
+				"subagent #%d was not started by this session; you can stop only subagents you launched with task",
+				grandchild,
+			),
+		},
+		{
+			parent: child,
+			child:  child,
+			want:   fmt.Sprintf("subagent %d not found", child),
+		},
 	} {
 		_, err := h.mgr.StopChild(h.ctx, tc.parent, tc.child)
-		require.EqualError(
-			t,
-			err,
-			fmt.Sprintf(
-				"subagent #%d was not started by this session; you can stop only subagents you launched with task",
-				tc.child,
-			),
-		)
+		require.EqualError(t, err, tc.want)
 	}
 	_, err := h.mgr.StopChild(h.ctx, root, 999999)
 	require.EqualError(t, err, "subagent 999999 not found")
 	for _, id := range []int64{child, grandchild} {
 		assert.Equal(t, sessionwire.SessionStatusActive, h.session(id).Status)
-		assert.Equal(t, subagent.StateRunning, h.link(id).State)
+		assert.Equal(t, sessionwire.SubagentStateRunning, h.link(id).State)
 	}
 }
 
+func TestStopChildRefusesAnotherTreeBeforeWaitingForItsFence(t *testing.T) {
+	h := newHarness(t, harnessOptions{respond: trivialRespond})
+	caller := h.createRoot(nil)
+	otherRoot := h.createRoot(nil)
+	child := h.createChild(otherRoot, subagent.Link{
+		TaskCallID: "foreign-child",
+		Depth:      1,
+		State:      sessionwire.SubagentStateRunning,
+	})
+	before := *h.link(child)
+	agent := h.mgr.agents.of(caller)
+	unlock, err := h.mgr.trees.lock(h.ctx, otherRoot)
+	require.NoError(t, err)
+	defer unlock()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	_, err = agent.StopChild(ctx, caller, child)
+	require.EqualError(t, err, fmt.Sprintf("subagent %d not found", child))
+	require.NoError(t, ctx.Err())
+	assert.Equal(t, before, *h.link(child))
+}
+
 func TestStopChildFinishedIsANoOp(t *testing.T) {
-	for _, state := range []subagent.State{
-		subagent.StateCompleted, subagent.StateError, subagent.StateKilled, subagent.StateStopped,
+	for _, state := range []sessionwire.SubagentState{
+		sessionwire.SubagentStateCompleted, sessionwire.SubagentStateError, sessionwire.SubagentStateKilled, sessionwire.SubagentStateStopped,
 	} {
 		t.Run(string(state), func(t *testing.T) {
 			h, root, child, _ := stopChildFixture(t, false)
@@ -178,7 +216,7 @@ func TestStopChildFinishedIsANoOp(t *testing.T) {
 			status := h.session(child).Status
 			result, err := h.mgr.StopChild(h.ctx, root, child)
 			require.NoError(t, err)
-			assert.Equal(t, subagent.Stopped{ChildID: child, State: state}, result)
+			assert.Equal(t, sessionwire.SubagentStop{ChildID: child, State: state}, result)
 			assert.Equal(t, status, h.session(child).Status)
 			assert.Equal(t, state, h.link(child).State)
 		})
@@ -197,7 +235,7 @@ func TestStopChildRefusesAForegroundTask(t *testing.T) {
 		),
 	)
 	assert.Equal(t, sessionwire.SessionStatusActive, h.session(child).Status)
-	assert.Equal(t, subagent.StateRunning, h.link(child).State)
+	assert.Equal(t, sessionwire.SubagentStateRunning, h.link(child).State)
 	assert.True(t, h.link(child).Blocking)
 }
 
@@ -212,7 +250,7 @@ func TestHarnessScenario_StopSubagentOverYieldedChildCancelsItsProcess(t *testin
 	id, _ := script.processID.Load().(string)
 	h.waitProcess(id, sessionwire.ProcessStateCancelled)
 	assert.Zero(t, h.processInputs(id))
-	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
 	assert.Zero(t, h.parentDeliveries(parentID, link.ChildID))
 	assert.NotContains(
 		t,
@@ -282,7 +320,7 @@ func TestScenario_StopOnForegroundTaskSettlesOnceForNewInputOrRestart(t *testing
 			})
 			parked := h.link(link.ChildID)
 			require.NotNil(t, parked)
-			assert.Equal(t, subagent.StateStopped, parked.State)
+			assert.Equal(t, sessionwire.SubagentStateStopped, parked.State)
 			assert.False(t, parked.Blocking)
 			root := h.messages(rootID)
 			require.NoError(t, llmtest.ValidateToolPairing(root))
@@ -327,7 +365,7 @@ func TestScenario_StopOnForegroundTaskSettlesOnceForNewInputOrRestart(t *testing
 
 			assert.Never(t, func() bool {
 				current, err := d.links.GetLink(d.ctx, link.ChildID)
-				return err != nil || current == nil || current.State != subagent.StateStopped ||
+				return err != nil || current == nil || current.State != sessionwire.SubagentStateStopped ||
 					current.DeliveredAt != 0 || childCalls.Load() != 2 || d.mgr.HasActiveLoop(link.ChildID)
 			}, 300*time.Millisecond, 10*time.Millisecond, "the stopped child stays parked")
 			assert.Equal(t, sessionwire.SessionStatusStopped, d.session(link.ChildID).Status)

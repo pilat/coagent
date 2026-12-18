@@ -1,16 +1,14 @@
-package orchestrator
+package builtin
 
 import (
 	"context"
 	"fmt"
 
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 const (
-	IDStopSession = "stop_session"
-	IDKillSession = "kill_session"
-
 	stopDescription = "Stop a root session you started with spawn_session, as the human's /stop does: its running turn, sleep, background processes and subagents end; it keeps its conversation, and a later send_to_session wakes it. Refused for sessions you did not spawn (list_sessions marks yours), for this session itself, and for a session running under a budget the human set."
 	killDescription = "Kill a root session you started with spawn_session, as the human's /kill does: everything it runs ends and it leaves /sessions for good; its directory and worktree stay on disk. Refused for sessions you did not spawn (list_sessions marks yours) and for this session itself."
 	stopRunning     = "Stopped session #%d; its running turn was cancelled."
@@ -20,20 +18,12 @@ const (
 	killAlready     = "Session #%d was already killed."
 )
 
-// Ended describes the resolved target and whether its lifecycle command ran.
-type Ended struct {
-	ID      int64
-	State   string
-	Running bool
-	Changed bool
-}
-
-func newEndTools(host Host, callerID int64) []tool.Tool {
+func newEndTools(host orchestrator.Host, callerID int64) []tool.Tool {
 	return []tool.Tool{
 		&sessionTool{
 			host:              host,
 			callerID:          callerID,
-			id:                IDStopSession,
+			id:                orchestrator.IDStopSession,
 			description:       stopDescription,
 			parameters:        watchParameters,
 			promptDescription: "stop a session you spawned",
@@ -42,7 +32,7 @@ func newEndTools(host Host, callerID int64) []tool.Tool {
 		&sessionTool{
 			host:              host,
 			callerID:          callerID,
-			id:                IDKillSession,
+			id:                orchestrator.IDKillSession,
 			description:       killDescription,
 			parameters:        watchParameters,
 			promptDescription: "kill a session you spawned",
@@ -84,7 +74,12 @@ func (t *sessionTool) kill(ctx context.Context, targetID int64) (*tool.Result, e
 
 func needsSessionID(id string) bool {
 	switch id {
-	case IDSendToSession, IDReadSession, IDSubscribe, IDUnsubscribe, IDStopSession, IDKillSession:
+	case orchestrator.IDSendToSession,
+		orchestrator.IDReadSession,
+		orchestrator.IDSubscribe,
+		orchestrator.IDUnsubscribe,
+		orchestrator.IDStopSession,
+		orchestrator.IDKillSession:
 		return true
 	default:
 		return false

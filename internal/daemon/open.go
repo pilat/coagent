@@ -14,13 +14,11 @@ import (
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/mcpstore"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -58,6 +56,8 @@ func (s *Service) openSession(
 	in.PreserveStoppedStatus = preserveStopped
 	in.Loader = loader.New(in.MarketplaceCache)
 	in.WaitGuard = s.schedules.WaitGuard(rec.ID)
+	in.SubagentCandidates = s.models.candidates
+	in.OrchestratorMode = rec.ParentID == 0 && controllerapi.OrchestratorMode(rec.Attributes)
 
 	schedules, schedulesErr := s.schedules.Render(ctx, sessionID)
 	if schedulesErr != nil {
@@ -77,7 +77,7 @@ func (s *Service) openSession(
 	in.ToolTrail = in.OutputEnabled
 	in.ActiveSubagents = s.activeSubagentInfos(ctx, sessionID)
 
-	in.OwnerTools = s.ownerTools(rec, in.Loader)
+	in.OwnerTools = s.ownerTools(rec)
 
 	return s.buildSession(ctx, in)
 }
@@ -188,7 +188,7 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 
 	infos := make([]sessionprompt.ActiveSubagentInfo, 0, len(links))
 	for _, l := range links {
-		if l.State == subagent.StateStopped {
+		if l.State == sessionwire.SubagentStateStopped {
 			continue
 		}
 
@@ -202,13 +202,8 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 	return infos
 }
 
-func (s *Service) ownerTools(rec *sessionwire.SessionRecord, ldr *loader.Service) []tool.Tool {
-	tools := []tool.Tool{
-		subagent.NewTaskTool(subagent.Spawner(s), rec.ID, ldr, s.models.infos, s.browser),
-		subagent.NewGetSubagentResultTool(subagent.Spawner(s), rec.ID),
-		subagent.NewSendToSubagentTool(subagent.Spawner(s), rec.ID),
-		subagent.NewStopSubagentTool(subagent.Spawner(s), rec.ID),
-	}
+func (s *Service) ownerTools(rec *sessionwire.SessionRecord) []tool.Tool {
+	var tools []tool.Tool
 
 	if rec.ParentID == 0 {
 		tools = append(tools, schedule.NewScheduleTool(rec.ID, s.schedules, time.Local))
@@ -218,10 +213,6 @@ func (s *Service) ownerTools(rec *sessionwire.SessionRecord, ldr *loader.Service
 
 	if rec.ParentID == 0 {
 		tools = append(tools, s.administrationTools(rec, rec.ProjectID)...)
-		if controllerapi.OrchestratorMode(rec.Attributes) {
-			tools = append(tools, orchestrator.NewTools(orchestrator.Host(orchestratorHost{s}), rec.ID)...)
-		}
-
 		tools = append(
 			tools,
 			configapply.NewConfigEdit(rec.ID, s.applier),

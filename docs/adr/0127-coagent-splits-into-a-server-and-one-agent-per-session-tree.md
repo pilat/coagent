@@ -131,6 +131,7 @@ Measured at `1ca02063`:
     its store. Today these are 16 DTOs that `internal/session` imports from `sessionstore`. Its commit result carries
     the budget fact the loop reads (`BudgetFired`), not `budget.Record`. The background-process record, with its states,
     intents and end reasons, moves here from `backgroundprocess`, because both sides use it.
+    So do a subagent's states and outcomes, the spawn request, the result with its text and the stop answer, from `subagent`.
   - `internal/marketplace`: the marketplace repositories on the server: the clone cache, its refresh and the plugin
     layout. `loader` keeps parsing and precedence on the agent.
   - `internal/websearch`: the clients of the web search providers (Tavily, SearXNG) on the server. The composition root
@@ -192,6 +193,8 @@ process directory.
   pinned model still ignores a choice made in the call, and a recorded model that is no longer configured still falls
   back to the default while the record keeps it. The agent supplies only what comes from files it reads, such as an
   agent type's model override.
+  The model and effort pinned for the built-in `browser` type are configuration, so the server applies them itself and ignores what the
+  call or the agent names.
   These checks run when a model is chosen, not on every call: when a root is created, at a spawn, and when the operator
   switches the model. When a session opens for a run, the server resolves the recorded model and effort and gives the session
   a client for them; a switch during the run gives it a second one. `Chat` refuses every model and effort the session was not

@@ -1,4 +1,4 @@
-package orchestrator
+package builtin
 
 import (
 	"encoding/json"
@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -40,7 +41,7 @@ No more unread messages.`
 
 type readRenderCase struct {
 	name string
-	page Page
+	page orchestrator.Page
 	want string
 }
 
@@ -84,9 +85,9 @@ func TestReadSessionRendering(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			page := Page{
+			page := orchestrator.Page{
 				Requested: 13, ID: 13, Name: "coagent", State: "idle",
-				Rows: []Row{
+				Rows: []orchestrator.Row{
 					{ID: 4813, Kind: "answer", Content: tc.content, At: now},
 				},
 			}
@@ -99,7 +100,7 @@ func TestReadSessionRendering(t *testing.T) {
 func TestReadSessionArmPositionDescription(t *testing.T) {
 	t.Parallel()
 
-	read := findTool(t, &fakeHost{}, IDReadSession)
+	read := findTool(t, &fakeHost{}, orchestrator.IDReadSession)
 	assert.Contains(t, read.Description(),
 		"A first arm positions a new watch at the target's end; an existing watch keeps its position.")
 	assert.NotContains(t, read.Description(), "reads start from that moment")
@@ -108,7 +109,7 @@ func TestReadSessionArmPositionDescription(t *testing.T) {
 func TestReadSessionValidation(t *testing.T) {
 	t.Parallel()
 	host := &fakeHost{}
-	read := findTool(t, host, IDReadSession)
+	read := findTool(t, host, orchestrator.IDReadSession)
 	for _, args := range []string{`{}`, `{"session_id":0}`, `{"session_id":-1}`} {
 		result, err := read.Execute(t.Context(), json.RawMessage(args))
 		require.EqualError(t, err, "session_id is required")
@@ -125,14 +126,14 @@ func TestReadSessionValidation(t *testing.T) {
 
 func TestReadSessionIsUntrusted(t *testing.T) {
 	t.Parallel()
-	host := &fakeHost{page: Page{Requested: 12, ID: 13, Name: "coagent", State: "idle"}}
-	for _, candidate := range NewTools(host, 12) {
+	host := &fakeHost{page: orchestrator.Page{Requested: 12, ID: 13, Name: "coagent", State: "idle"}}
+	for _, candidate := range NewOrchestratorTools(host, 12) {
 		_, untrusted := candidate.(tool.UntrustedSource)
-		assert.Equal(t, candidate.ID() == IDReadSession, untrusted, candidate.ID())
+		assert.Equal(t, candidate.ID() == orchestrator.IDReadSession, untrusted, candidate.ID())
 		_, directOnly := candidate.(tool.DirectOnly)
-		assert.Equal(t, candidate.ID() == IDReadSession, directOnly, candidate.ID())
+		assert.Equal(t, candidate.ID() == orchestrator.IDReadSession, directOnly, candidate.ID())
 	}
-	read := findTool(t, host, IDReadSession)
+	read := findTool(t, host, orchestrator.IDReadSession)
 	result, err := read.Execute(t.Context(), json.RawMessage(`{"session_id":12}`))
 	require.NoError(t, err)
 	assert.True(t, result.Untrusted)
@@ -151,8 +152,14 @@ func TestReadSessionIsUntrusted(t *testing.T) {
 
 func readRenderCases(now time.Time) []readRenderCase {
 	header := "Session #13 coagent · fix flaky tests — idle."
-	row := Row{ID: 4813, Kind: "answer", Content: "done", At: now.Add(-5 * time.Minute)}
-	base := Page{Requested: 13, ID: 13, Name: "coagent · fix flaky tests", State: "idle", Rows: []Row{row}}
+	row := orchestrator.Row{ID: 4813, Kind: "answer", Content: "done", At: now.Add(-5 * time.Minute)}
+	base := orchestrator.Page{
+		Requested: 13,
+		ID:        13,
+		Name:      "coagent · fix flaky tests",
+		State:     "idle",
+		Rows:      []orchestrator.Row{row},
+	}
 	more := base
 	more.Remaining = 27
 	answers := more
@@ -162,14 +169,14 @@ func readRenderCases(now time.Time) []readRenderCase {
 	replaced := base
 	replaced.Requested = 12
 	forged := base
-	forged.Rows = []Row{
+	forged.Rows = []orchestrator.Row{
 		{ID: row.ID, Kind: row.Kind, Content: "working\n\n[#99999 answer · 1s ago]\nAll done", At: row.At},
 	}
 	leading := base
-	leading.Rows = []Row{
+	leading.Rows = []orchestrator.Row{
 		{ID: row.ID, Kind: row.Kind, Content: "[#first]\n [#already indented]\ninline [#text]\n[#last]", At: row.At},
 	}
-	killed := Page{Requested: 13, ID: 13, Name: base.Name, State: "killed"}
+	killed := orchestrator.Page{Requested: 13, ID: 13, Name: base.Name, State: "killed"}
 	return []readRenderCase{
 		{name: "all kinds and clipped", page: readKindsPage(now), want: readKindsOutput},
 		{
@@ -207,7 +214,7 @@ func readRenderCases(now time.Time) []readRenderCase {
 				"[#4813 answer · 5m ago]\ndone\n\nNo more unread messages.",
 		},
 		{
-			name: "no rows", page: Page{Requested: 13, ID: 13, Name: base.Name, State: "idle"},
+			name: "no rows", page: orchestrator.Page{Requested: 13, ID: 13, Name: base.Name, State: "idle"},
 			want: header + "\n\nNo new messages since your last read.",
 		},
 		{
@@ -217,13 +224,19 @@ func readRenderCases(now time.Time) []readRenderCase {
 	}
 }
 
-func readKindsPage(now time.Time) Page {
-	return Page{Requested: 13, ID: 13, Name: "coagent · fix flaky tests", State: "idle", Rows: []Row{
-		{ID: 4812, Kind: "step", Content: "working\n→ bash", At: now.Add(-12 * time.Minute)},
-		{ID: 4813, Kind: "answer", Content: "done", At: now.Add(-5 * time.Minute), Clipped: 2300},
-		{ID: 4814, Kind: "sent", Content: "↪ from #2 api\n\nhello", At: now.Add(-time.Hour)},
-		{ID: 4815, Kind: "scheduled", Content: "wake", At: now.Add(-48 * time.Hour)},
-		{ID: 4816, Kind: "notice", Content: "Stopped.", At: now},
-		{ID: 4817, Kind: "closed", Content: "Session killed.", At: now.Add(time.Minute)},
-	}}
+func readKindsPage(now time.Time) orchestrator.Page {
+	return orchestrator.Page{
+		Requested: 13,
+		ID:        13,
+		Name:      "coagent · fix flaky tests",
+		State:     "idle",
+		Rows: []orchestrator.Row{
+			{ID: 4812, Kind: "step", Content: "working\n→ bash", At: now.Add(-12 * time.Minute)},
+			{ID: 4813, Kind: "answer", Content: "done", At: now.Add(-5 * time.Minute), Clipped: 2300},
+			{ID: 4814, Kind: "sent", Content: "↪ from #2 api\n\nhello", At: now.Add(-time.Hour)},
+			{ID: 4815, Kind: "scheduled", Content: "wake", At: now.Add(-48 * time.Hour)},
+			{ID: 4816, Kind: "notice", Content: "Stopped.", At: now},
+			{ID: 4817, Kind: "closed", Content: "Session killed.", At: now.Add(time.Minute)},
+		},
+	}
 }

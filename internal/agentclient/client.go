@@ -6,22 +6,29 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/session"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 var (
 	_ session.Store            = (*Client)(nil)
 	_ processsupervisor.Ledger = (*Client)(nil)
+	_ builtin.Spawner          = (*Client)(nil)
+	_ orchestrator.Host        = (*Client)(nil)
 )
 
-// Client carries one tree's token through every history, model and process call.
+// Client carries one tree's token through every protocol call.
 type Client struct {
-	sessions  agentv1connect.SessionServiceClient
-	models    agentv1connect.ModelServiceClient
-	processes agentv1connect.ProcessServiceClient
+	sessions     agentv1connect.SessionServiceClient
+	models       agentv1connect.ModelServiceClient
+	processes    agentv1connect.ProcessServiceClient
+	subagents    agentv1connect.SubagentServiceClient
+	orchestrator agentv1connect.OrchestratorServiceClient
 }
 
+// New carries one tree token through every protocol capability.
 func New(transport connect.Transport, token string) *Client {
 	bearer := func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
@@ -35,8 +42,10 @@ func New(transport connect.Transport, token string) *Client {
 	client := connect.NewClient(transport, bearer)
 
 	return &Client{
-		sessions:  agentv1connect.NewSessionServiceClient(client),
-		models:    agentv1connect.NewModelServiceClient(client),
-		processes: agentv1connect.NewProcessServiceClient(client),
+		sessions:     agentv1connect.NewSessionServiceClient(client),
+		models:       agentv1connect.NewModelServiceClient(client),
+		processes:    agentv1connect.NewProcessServiceClient(client),
+		subagents:    agentv1connect.NewSubagentServiceClient(client),
+		orchestrator: agentv1connect.NewOrchestratorServiceClient(client),
 	}
 }

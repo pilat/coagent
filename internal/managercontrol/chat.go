@@ -462,27 +462,28 @@ func subagentInfo(node sessionstore.SubagentNode, queued bool) controllerapi.Sub
 	return info
 }
 
-// subagentState mirrors subagent.State* link values without importing the ledger package.
+// subagentState mirrors sessionwire.SubagentState link values.
 // "spawned" is round 1's active state; queued is the runner's admission wait, not a link state.
 func subagentState(node sessionstore.SubagentNode, queued bool) string {
-	if node.Killed && node.LinkState != "completed" && node.LinkState != "error" {
+	state := sessionwire.SubagentState(node.LinkState)
+	if node.Killed && state != sessionwire.SubagentStateCompleted && state != sessionwire.SubagentStateError {
 		return controllerapi.SubagentKilled
 	}
 
-	switch node.LinkState {
-	case "spawned", "running":
+	switch state {
+	case sessionwire.SubagentStateSpawned, sessionwire.SubagentStateRunning:
 		if queued {
 			return controllerapi.SubagentQueued
 		}
 
 		return controllerapi.SubagentRunning
-	case "completed":
+	case sessionwire.SubagentStateCompleted:
 		return controllerapi.SubagentCompleted
-	case "error":
+	case sessionwire.SubagentStateError:
 		return controllerapi.SubagentFailed
-	case "stopped":
+	case sessionwire.SubagentStateStopped:
 		return controllerapi.SubagentStopped
-	case "killed":
+	case sessionwire.SubagentStateKilled:
 		return controllerapi.SubagentKilled
 	default:
 		return ""

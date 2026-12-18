@@ -42,7 +42,7 @@ func (f *apiFixture) webTree(t *testing.T) webTree {
 	require.NoError(t, err)
 	tree.child, err = subagent.NewStore(f.db, f.store).Create(ctx, subagent.Create{
 		ProjectID: project, ParentID: tree.root, RootID: tree.root, Model: "model",
-		TaskCallID: "task-1", State: subagent.StateSpawned, InitialInput: "investigate",
+		TaskCallID: "task-1", State: sessionwire.SubagentStateSpawned, InitialInput: "investigate",
 	})
 	require.NoError(t, err)
 	for _, text := range []string{"one", "two", "three"} {

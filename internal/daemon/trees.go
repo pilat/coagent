@@ -680,7 +680,7 @@ func (s *Service) yieldedChildren(
 			return nil, fmt.Errorf("load subagent link for session %d: %w", id, err)
 		}
 
-		if link != nil && !link.Terminal() && link.State != subagent.StateStopped {
+		if link != nil && !link.Terminal() && link.State != sessionwire.SubagentStateStopped {
 			ids = append(ids, id)
 			included[id] = true
 		}

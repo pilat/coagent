@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/orchestrator"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func TestOrchestratorAcknowledgesUnreadSignal(t *testing.T) {
@@ -23,7 +24,8 @@ func TestOrchestratorAcknowledgesUnreadSignal(t *testing.T) {
 			require.NoError(t, err)
 			assertAnswerSignal(t, h, watcher, target)
 			waitSignalTurn(t, h, watcher, "done")
-			for _, candidate := range orchestrator.NewTools(host, watcher) {
+			agent := h.mgr.agents.of(watcher)
+			for _, candidate := range builtin.NewOrchestratorTools(agent, watcher) {
 				if candidate.ID() != id {
 					continue
 				}

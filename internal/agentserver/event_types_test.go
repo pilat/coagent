@@ -37,7 +37,13 @@ func TestEmit_RefusesAnEventTypeTheLoopDoesNotEmit(t *testing.T) {
 				require.NoError(t, event.Validate())
 			}
 			received := 0
-			server := New(&protocolStore{}, eventFunc(func(int64, sessionevent.Notification) { received++ }), nil)
+			server := New(
+				&protocolStore{},
+				eventFunc(func(int64, sessionevent.Notification) { received++ }),
+				nil,
+				nil,
+				nil,
+			)
 			client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(1)))
 			payload, err := json.Marshal(event)
 			require.NoError(t, err)

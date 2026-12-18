@@ -1,4 +1,4 @@
-package orchestrator
+package builtin
 
 import (
 	"encoding/json"
@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -23,7 +24,7 @@ func TestRenderSessionsWatchMarkers(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.November, 17, 12, 0, 0, 0, time.UTC)
-	entries := []Entry{
+	entries := []orchestrator.Entry{
 		{
 			ID: 12, Name: "coagent", State: "idle", Activity: now, Self: true,
 			Subscribed: true, Armed: true, Signalled: true,
@@ -39,7 +40,7 @@ func TestRenderSessionsWatchMarkers(t *testing.T) {
 func testSubscribeDeclarations(t *testing.T) {
 	t.Helper()
 
-	for index, id := range []string{IDSubscribe, IDUnsubscribe} {
+	for index, id := range []string{orchestrator.IDSubscribe, orchestrator.IDUnsubscribe} {
 		host := &fakeHost{}
 		candidate := findTool(t, host, id)
 		for _, args := range []string{`{}`, `{"session_id":0}`, `{"session_id":-1}`} {
@@ -72,11 +73,11 @@ func testSubscribeResults(t *testing.T) {
 		was               bool
 	}{
 		{
-			id: IDSubscribe, title: "subscribed #25",
+			id: orchestrator.IDSubscribe, title: "subscribed #25",
 			output: "Subscribed to session #25. You get one signal per turn outcome, and none again until you read it with read_session.",
 		},
-		{id: IDUnsubscribe, title: "unsubscribed #25", was: true, output: "Unsubscribed from session #25."},
-		{id: IDUnsubscribe, title: "unsubscribed #25", output: "You were not subscribed to session #25."},
+		{id: orchestrator.IDUnsubscribe, title: "unsubscribed #25", was: true, output: "Unsubscribed from session #25."},
+		{id: orchestrator.IDUnsubscribe, title: "unsubscribed #25", output: "You were not subscribed to session #25."},
 	} {
 		host := &fakeHost{was: tc.was}
 		candidate := findTool(t, host, tc.id)

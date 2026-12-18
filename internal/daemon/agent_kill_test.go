@@ -15,7 +15,6 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 )
 
 type childCommitAgent struct {
@@ -40,7 +39,7 @@ func TestKillEndsTheTokenAfterItsSubagentsJoined(t *testing.T) {
 		}
 	}
 	h.startInboxWake()
-	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID: root, AgentType: "general", Prompt: "hold child commit", Blocking: false,
 	})
 	require.NoError(t, err)
@@ -70,12 +69,12 @@ func TestKillKeepsTheTokenOfASubagentThatOutlivesIt(t *testing.T) {
 	defer closeOnce(grandchildRelease)
 	root := h.createRoot(nil)
 	h.startInboxWake()
-	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID: root, AgentType: "general", Prompt: "TOKEN_CHILD", Blocking: false,
 	})
 	require.NoError(t, err)
 	waitForScenarioSignal(t, childEntered, "first subagent model call")
-	grandchild, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	grandchild, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID: child.ChildID, AgentType: "general", Prompt: "TOKEN_GRANDCHILD", Blocking: false,
 	})
 	require.NoError(t, err)
@@ -85,7 +84,7 @@ func TestKillKeepsTheTokenOfASubagentThatOutlivesIt(t *testing.T) {
 	h.waitDelivered(child.ChildID)
 	h.waitAnswer(child.ChildID, "child finished")
 	h.waitAnswer(root, "root awake")
-	assert.Equal(t, subagent.StateCompleted, h.link(child.ChildID).State)
+	assert.Equal(t, sessionwire.SubagentStateCompleted, h.link(child.ChildID).State)
 	h.say(root, "/kill")
 	assert.NotNil(t, h.session(root).KilledAt)
 	assert.True(t, h.mgr.HasActiveLoop(grandchild.ChildID))

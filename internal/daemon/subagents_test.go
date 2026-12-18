@@ -42,7 +42,7 @@ func TestCompletionContentIncludesPersistedIteration(t *testing.T) {
 	t.Parallel()
 	manager := &Service{store: &childStateSessionStore{record: &sessionwire.SessionRecord{ID: 8, Iteration: 4}}}
 	content := manager.completionContent(t.Context(), subagent.Link{
-		ChildID: 8, State: subagent.StateCompleted, Outcome: subagent.OutcomeCompleted,
+		ChildID: 8, State: sessionwire.SubagentStateCompleted, Outcome: sessionwire.SubagentOutcomeCompleted,
 	})
 	assert.Contains(t, content, "(4 iterations)")
 }
@@ -64,7 +64,7 @@ func TestPendingExternalCallsRetainsAtomicChildHandoff(t *testing.T) {
 	childID, err := links.Create(ctx, subagent.Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
 		AgentType: "general", Model: "fake-model", TaskCallID: taskCallID,
-		Blocking: true, Depth: 1, State: subagent.StateSpawned,
+		Blocking: true, Depth: 1, State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 	finalized, err := links.Finalize(ctx, childID, false)
@@ -130,14 +130,21 @@ func TestTerminalChildDeliversPreviousOutcomeBeforeRearm(t *testing.T) {
 	childID := createBackgroundChild(t, mgr, projectID, parent)
 	require.NoError(
 		t,
-		seedTerminalChild(ctx, projects, childID, subagent.StateCompleted, "first outcome", subagent.OutcomeCompleted),
+		seedTerminalChild(
+			ctx,
+			projects,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"first outcome",
+			sessionwire.SubagentOutcomeCompleted,
+		),
 	)
 	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	mgr.startWake()
 	h.followUp(parent, childID, "follow-up after completion")
 	h.waitUntil("prior outcome delivered", func() bool {
 		link, linkErr := mgr.links.GetLink(ctx, childID)
-		if linkErr != nil || link == nil || link.State != subagent.StateRunning || link.DeliveredAt != 0 {
+		if linkErr != nil || link == nil || link.State != sessionwire.SubagentStateRunning || link.DeliveredAt != 0 {
 			return false
 		}
 		messages, msgErr := mgr.store.LoadActiveMessages(ctx, parent)

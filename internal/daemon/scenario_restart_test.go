@@ -166,12 +166,17 @@ func TestScenario_RestartResumesExplicitInputQueuedOnErroredChild(t *testing.T) 
 	root := first.createRoot(nil)
 	childID, err := first.mgr.links.Create(first.ctx, subagent.Create{
 		ProjectID: first.projectID, ParentID: root, RootID: root,
-		Model: "fake-model", TaskCallID: "errored-child", State: subagent.StateRunning,
+		Model: "fake-model", TaskCallID: "errored-child", State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	require.NoError(
 		t, seedTerminalChild(
-			first.ctx, first.store, childID, subagent.StateError, "old failure", subagent.OutcomeError,
+			first.ctx,
+			first.store,
+			childID,
+			sessionwire.SubagentStateError,
+			"old failure",
+			sessionwire.SubagentOutcomeError,
 		),
 	)
 	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, childID, sessionwire.SessionStatusError))
@@ -200,7 +205,7 @@ func TestScenario_RestartResumesExplicitInputQueuedOnErroredChild(t *testing.T) 
 	assert.Equal(t, 1, resumed)
 	link = second.link(childID)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateRunning, link.State)
+	assert.Equal(t, sessionwire.SubagentStateRunning, link.State)
 	assert.Equal(t, int64(2), link.ActivationSeq)
 	pending, err := second.store.PeekPending(second.ctx, childID)
 	require.NoError(t, err)
@@ -334,7 +339,12 @@ func TestIntegration_SweepRedeliversIdempotently(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(
 		t, seedTerminalChild(
-			ctx, h.store, childID, subagent.StateCompleted, "child finished: 99", subagent.OutcomeCompleted,
+			ctx,
+			h.store,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"child finished: 99",
+			sessionwire.SubagentOutcomeCompleted,
 		),
 	)
 	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
@@ -880,7 +890,7 @@ func TestScenario_StoppedChildSurvivesARestartWithoutResurrection(t *testing.T) 
 	first.waitUntil("child loop is live", func() bool { return first.mgr.HasActiveLoop(link.ChildID) })
 	require.NoError(t, first.mgr.sendToSession(first.ctx, link.ChildID, "/stop"))
 	parked := first.link(link.ChildID)
-	require.Equal(t, subagent.StateStopped, parked.State)
+	require.Equal(t, sessionwire.SubagentStateStopped, parked.State)
 
 	second := first.restart(eager)
 	defer second.shutdown()
@@ -889,7 +899,7 @@ func TestScenario_StoppedChildSurvivesARestartWithoutResurrection(t *testing.T) 
 	require.Never(t, func() bool {
 		current, linkErr := second.links.GetLink(second.ctx, link.ChildID)
 		return linkErr == nil && current != nil &&
-			(current.State != subagent.StateStopped || current.DeliveredAt != 0)
+			(current.State != sessionwire.SubagentStateStopped || current.DeliveredAt != 0)
 	}, 500*time.Millisecond, 25*time.Millisecond, "a stopped child stays parked across a restart")
 	assert.Zero(t, countSubagentCompletions(second.messages(parentID), link.ChildID),
 		"a stopped child owes the parent nothing")
@@ -1004,7 +1014,7 @@ func TestScenario_OwnedTaskCallSurvivesSchemaUpgradeAndRestarts(t *testing.T) {
 	assert.Equal(t, 1, spawnCount, "recovery spawns no replacement child")
 	link = h.link(childID)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.OutcomeCompleted, link.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, link.Outcome)
 }
 
 func runAcceptedInputRestartScenario(

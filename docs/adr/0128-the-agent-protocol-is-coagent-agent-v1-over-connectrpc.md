@@ -175,7 +175,7 @@ Measured at `1ca02063`:
 - One round-trip test fills every field of every crossing type by reflection, encodes it, decodes it and compares the
   result, and does the same with each type's zero value. A field added later is covered without anyone remembering. The
   zero value matters because an unset raw JSON field would come back as the literal `null`, so such fields carry
-  `omitempty`. Every field has an explicit JSON tag.
+  `omitempty`. Every field encoded as JSON has an explicit JSON tag.
 - No custom marshal code exists or is allowed in production:
   - time values round-trip as instants;
   - attribute maps hold JSON values, as the store already keeps them;

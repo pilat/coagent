@@ -136,17 +136,17 @@ func TestCaptureProgressCountsActiveSubagentsAcrossRootTree(t *testing.T) {
 	links := subagent.NewStore(db, store)
 	foreground, err := links.Create(ctx, subagent.Create{
 		ProjectID: projectID, ParentID: root.ID, RootID: root.ID, AgentType: "general", Model: "m",
-		TaskCallID: "fg", Blocking: true, State: subagent.StateSpawned,
+		TaskCallID: "fg", Blocking: true, State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 	_, err = links.Create(ctx, subagent.Create{
 		ProjectID: projectID, ParentID: foreground, RootID: root.ID, AgentType: "general", Model: "m",
-		TaskCallID: "nested-fg", Blocking: true, State: subagent.StateSpawned,
+		TaskCallID: "nested-fg", Blocking: true, State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 	_, err = links.Create(ctx, subagent.Create{
 		ProjectID: projectID, ParentID: root.ID, RootID: root.ID, AgentType: "general", Model: "m",
-		TaskCallID: "bg", State: subagent.StateSpawned,
+		TaskCallID: "bg", State: sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 

@@ -2,28 +2,8 @@ package subagent
 
 import (
 	"context"
-)
 
-// State is the durable subagent-link lifecycle vocabulary.
-type State string
-
-const (
-	StateSpawned   State = "spawned"
-	StateRunning   State = "running"
-	StateCompleted State = "completed"
-	StateError     State = "error"
-	StateStopped   State = "stopped"
-	StateKilled    State = "killed"
-)
-
-// Outcome is the parent-facing completion vocabulary.
-type Outcome string
-
-const (
-	OutcomeCompleted  Outcome = "completed"
-	OutcomeError      Outcome = "error"
-	OutcomeKilled     Outcome = "killed"
-	OutcomeIncomplete Outcome = "incomplete"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Link is a durable parent-child relationship and completion obligation.
@@ -33,12 +13,12 @@ type Link struct {
 	TaskCallID    string
 	Blocking      bool
 	Depth         int
-	State         State
+	State         sessionwire.SubagentState
 	DeliveredAt   int64
 	CreatedAt     int64
 	ActivationSeq int64
 	Result        string
-	Outcome       Outcome
+	Outcome       sessionwire.SubagentOutcome
 }
 
 // Create describes the child session, link, and initial input committed together.
@@ -52,7 +32,7 @@ type Create struct {
 	TaskCallID     string
 	Blocking       bool
 	Depth          int
-	State          State
+	State          sessionwire.SubagentState
 	InitialInput   string
 }
 
@@ -80,42 +60,46 @@ type Store interface {
 // Terminal reports whether the current activation has finished.
 func (l Link) Terminal() bool {
 	switch l.State {
-	case StateCompleted, StateError, StateKilled:
+	case sessionwire.SubagentStateCompleted, sessionwire.SubagentStateError, sessionwire.SubagentStateKilled:
 		return true
-	case StateSpawned, StateRunning, StateStopped:
+	case sessionwire.SubagentStateSpawned, sessionwire.SubagentStateRunning, sessionwire.SubagentStateStopped:
 		return false
 	default:
 		return false
 	}
 }
 
-func (s State) valid() bool {
+func validState(s sessionwire.SubagentState) bool {
 	switch s {
-	case StateSpawned, StateRunning, StateCompleted, StateError, StateStopped, StateKilled:
+	case sessionwire.SubagentStateSpawned, sessionwire.SubagentStateRunning, sessionwire.SubagentStateCompleted,
+		sessionwire.SubagentStateError, sessionwire.SubagentStateStopped, sessionwire.SubagentStateKilled:
 		return true
 	default:
 		return false
 	}
 }
 
-func (o Outcome) valid() bool {
+func validOutcome(o sessionwire.SubagentOutcome) bool {
 	switch o {
-	case OutcomeCompleted, OutcomeError, OutcomeKilled, OutcomeIncomplete:
+	case sessionwire.SubagentOutcomeCompleted,
+		sessionwire.SubagentOutcomeError,
+		sessionwire.SubagentOutcomeKilled,
+		sessionwire.SubagentOutcomeIncomplete:
 		return true
 	default:
 		return false
 	}
 }
 
-func validTerminalLink(state State, outcome Outcome) bool {
+func validTerminalLink(state sessionwire.SubagentState, outcome sessionwire.SubagentOutcome) bool {
 	switch state {
-	case StateCompleted:
-		return outcome == OutcomeCompleted || outcome == OutcomeIncomplete
-	case StateError:
-		return outcome == OutcomeError || outcome == OutcomeIncomplete
-	case StateKilled:
-		return outcome == OutcomeKilled
-	case StateSpawned, StateRunning, StateStopped:
+	case sessionwire.SubagentStateCompleted:
+		return outcome == sessionwire.SubagentOutcomeCompleted || outcome == sessionwire.SubagentOutcomeIncomplete
+	case sessionwire.SubagentStateError:
+		return outcome == sessionwire.SubagentOutcomeError || outcome == sessionwire.SubagentOutcomeIncomplete
+	case sessionwire.SubagentStateKilled:
+		return outcome == sessionwire.SubagentOutcomeKilled
+	case sessionwire.SubagentStateSpawned, sessionwire.SubagentStateRunning, sessionwire.SubagentStateStopped:
 		return false
 	default:
 		return false

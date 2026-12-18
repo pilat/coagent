@@ -39,13 +39,13 @@ func TestCascadeKill_BackgroundDescendant(t *testing.T) {
 	ctx := h.ctx
 	root := h.createRoot(nil)
 	h.startInboxWake()
-	child, err := h.mgr.Spawn(ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(ctx, sessionwire.SubagentSpawn{
 		ParentID: root, AgentType: "general", Prompt: "HANG", Blocking: false,
 	})
 	require.NoError(t, err)
 	h.waitUntil("background child running", func() bool { return h.mgr.HasActiveLoop(child.ChildID) })
 	h.waitUntil("child model entered", func() bool { return len(entered) >= 1 })
-	grandchild, err := h.mgr.Spawn(ctx, subagent.SpawnRequest{
+	grandchild, err := h.mgr.Spawn(ctx, sessionwire.SubagentSpawn{
 		ParentID: child.ChildID, AgentType: "general", Prompt: "HANG", Blocking: false,
 	})
 	require.NoError(t, err)
@@ -107,7 +107,7 @@ func TestCascadeKill_RemovesChildSchedules(t *testing.T) {
 	ctx := h.ctx
 	root := h.createRoot(nil)
 	h.startInboxWake()
-	child, err := h.mgr.Spawn(ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(ctx, sessionwire.SubagentSpawn{
 		ParentID: root, AgentType: "general", Prompt: "HANG", Blocking: false,
 	})
 	require.NoError(t, err)
@@ -146,7 +146,15 @@ func TestCascadeKill_KilledTreeSuppressesTerminalBackgroundCompletion(t *testing
 	parent := h.createRoot(nil)
 	childID := h.createChild(parent, subagent.Link{TaskCallID: "background"})
 	require.NoError(
-		t, seedTerminalChild(h.ctx, h.store, childID, subagent.StateCompleted, "done", subagent.OutcomeCompleted),
+		t,
+		seedTerminalChild(
+			h.ctx,
+			h.store,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"done",
+			sessionwire.SubagentOutcomeCompleted,
+		),
 	)
 	require.NoError(
 		t,
@@ -158,9 +166,9 @@ func TestCascadeKill_KilledTreeSuppressesTerminalBackgroundCompletion(t *testing
 	h.mgr.killDescendants(h.ctx, parent, 0)
 	link := h.link(childID)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateCompleted, link.State)
+	assert.Equal(t, sessionwire.SubagentStateCompleted, link.State)
 	assert.Equal(t, "done", link.Result)
-	assert.Equal(t, subagent.OutcomeCompleted, link.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, link.Outcome)
 	assert.Positive(t, link.DeliveredAt)
 	_, err = h.store.PeekPending(h.ctx, parent)
 	require.ErrorIs(t, err, sessionstore.ErrNoPendingInput)

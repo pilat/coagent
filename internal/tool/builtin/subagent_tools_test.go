@@ -1,4 +1,4 @@
-package subagent
+package builtin
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestGetSubagentResultTool_NilSpawner(t *testing.T) {
@@ -33,61 +35,16 @@ func TestGetSubagentResultTool_Validation(t *testing.T) {
 	}
 }
 
-func TestFormatChildResult(t *testing.T) {
-	tests := []struct {
-		name string
-		res  ChildResult
-		want []string
-	}{
-		{
-			name: "completed with text",
-			res:  ChildResult{ChildID: 7, Outcome: "completed", Iteration: 3, Output: "done: 42"},
-			want: []string{"#7", "completed", "3 iterations", "done: 42"},
-		},
-		{
-			name: "incomplete carries the context note",
-			res: ChildResult{
-				ChildID:   7,
-				Outcome:   "incomplete",
-				Iteration: 12,
-				Output:    "ended without a final answer after 12 iterations",
-			},
-			want: []string{"incomplete", "without a final answer"},
-		},
-		{
-			name: "legacy empty outcome falls back to a neutral label",
-			res:  ChildResult{ChildID: 7, Outcome: "", Iteration: 2, Output: "some text"},
-			want: []string{"finished", "some text"},
-		},
-		{
-			name: "empty output falls back to a placeholder, never blank",
-			res:  ChildResult{ChildID: 7, Outcome: "error", Iteration: 0, Output: ""},
-			want: []string{"error", "(no output)"},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := FormatChildResult(tc.res)
-			for _, w := range tc.want {
-				if !strings.Contains(got, w) {
-					t.Errorf("formatChildResult = %q, missing %q", got, w)
-				}
-			}
-		})
-	}
-}
-
 func TestGetSubagentResultTool_TerminalAndRunning(t *testing.T) {
 	tests := []struct {
 		name        string
-		res         ChildResult
+		res         sessionwire.SubagentResult
 		wantInTitle string
 		wantInOut   string
 	}{
 		{
 			name: "terminal completed includes output",
-			res: ChildResult{
+			res: sessionwire.SubagentResult{
 				ChildID:   42,
 				State:     "completed",
 				Terminal:  true,
@@ -99,7 +56,7 @@ func TestGetSubagentResultTool_TerminalAndRunning(t *testing.T) {
 		},
 		{
 			name:        "running has no result yet",
-			res:         ChildResult{ChildID: 42, State: "running", Terminal: false, Iteration: 1},
+			res:         sessionwire.SubagentResult{ChildID: 42, State: "running", Terminal: false, Iteration: 1},
 			wantInTitle: "running",
 			wantInOut:   "No result yet",
 		},
@@ -107,7 +64,7 @@ func TestGetSubagentResultTool_TerminalAndRunning(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			sp := &mockSpawner{resultFn: func(_ context.Context, _ int64) (ChildResult, error) {
+			sp := &mockSpawner{resultFn: func(_ context.Context, _ int64) (sessionwire.SubagentResult, error) {
 				return tc.res, nil
 			}}
 			tt := NewGetSubagentResultTool(sp, 7)
@@ -133,8 +90,8 @@ func TestGetSubagentResultTool_TerminalAndRunning(t *testing.T) {
 }
 
 func TestGetSubagentResultTool_SpawnerError(t *testing.T) {
-	sp := &mockSpawner{resultFn: func(_ context.Context, _ int64) (ChildResult, error) {
-		return ChildResult{}, errors.New("boom")
+	sp := &mockSpawner{resultFn: func(_ context.Context, _ int64) (sessionwire.SubagentResult, error) {
+		return sessionwire.SubagentResult{}, errors.New("boom")
 	}}
 	tt := NewGetSubagentResultTool(sp, 7)
 
@@ -197,8 +154,10 @@ func TestSubagentFollowUpTools_BindTheCallingSession(t *testing.T) {
 	t.Parallel()
 	refused := errors.New("subagent 42 not found")
 	sp := &mockSpawner{
-		resultFn: func(context.Context, int64) (ChildResult, error) { return ChildResult{}, refused },
-		sendFn:   func(context.Context, int64, string) error { return refused },
+		resultFn: func(context.Context, int64) (sessionwire.SubagentResult, error) {
+			return sessionwire.SubagentResult{}, refused
+		},
+		sendFn: func(context.Context, int64, string) error { return refused },
 	}
 	_, err := NewSendToSubagentTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42,"message":"go"}`))
 	require.EqualError(t, err, "send to subagent: subagent 42 not found")
@@ -261,19 +220,19 @@ func TestStopSubagentTool_PassesParentAndChild(t *testing.T) {
 
 func TestStopSubagentTool_RendersOutcomes(t *testing.T) {
 	for _, tc := range []struct {
-		state   State
+		state   sessionwire.SubagentState
 		changed bool
 	}{
-		{state: StateRunning, changed: true},
-		{state: StateCompleted},
-		{state: StateError},
-		{state: StateStopped},
-		{state: StateKilled},
+		{state: sessionwire.SubagentStateRunning, changed: true},
+		{state: sessionwire.SubagentStateCompleted},
+		{state: sessionwire.SubagentStateError},
+		{state: sessionwire.SubagentStateStopped},
+		{state: sessionwire.SubagentStateKilled},
 	} {
 		t.Run(string(tc.state), func(t *testing.T) {
 			t.Parallel()
-			sp := &mockSpawner{stopFn: func(_ context.Context, _, id int64) (Stopped, error) {
-				return Stopped{ChildID: id, State: tc.state, Changed: tc.changed}, nil
+			sp := &mockSpawner{stopFn: func(_ context.Context, _, id int64) (sessionwire.SubagentStop, error) {
+				return sessionwire.SubagentStop{ChildID: id, State: tc.state, Changed: tc.changed}, nil
 			}}
 			out, err := NewStopSubagentTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42}`))
 			require.NoError(t, err)
@@ -291,8 +250,8 @@ func TestStopSubagentTool_RendersOutcomes(t *testing.T) {
 func TestStopSubagentTool_SpawnerError(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("stop failed")
-	sp := &mockSpawner{stopFn: func(context.Context, int64, int64) (Stopped, error) {
-		return Stopped{}, cause
+	sp := &mockSpawner{stopFn: func(context.Context, int64, int64) (sessionwire.SubagentStop, error) {
+		return sessionwire.SubagentStop{}, cause
 	}}
 	_, err := NewStopSubagentTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42}`))
 	require.EqualError(t, err, "stop subagent: stop failed")
@@ -301,8 +260,8 @@ func TestStopSubagentTool_SpawnerError(t *testing.T) {
 
 func TestGetSubagentResultTool_StoppedSaysNoResultArrives(t *testing.T) {
 	t.Parallel()
-	sp := &mockSpawner{resultFn: func(_ context.Context, id int64) (ChildResult, error) {
-		return ChildResult{ChildID: id, State: StateStopped, Iteration: 3}, nil
+	sp := &mockSpawner{resultFn: func(_ context.Context, id int64) (sessionwire.SubagentResult, error) {
+		return sessionwire.SubagentResult{ChildID: id, State: sessionwire.SubagentStateStopped, Iteration: 3}, nil
 	}}
 	out, err := NewGetSubagentResultTool(sp, 7).Execute(t.Context(), json.RawMessage(`{"id":42}`))
 	require.NoError(t, err)
@@ -314,6 +273,10 @@ func TestGetSubagentResultTool_StoppedSaysNoResultArrives(t *testing.T) {
 	assert.NotContains(t, out.Output, "will arrive automatically")
 	assert.Equal(t, "subagent #42: stopped", out.Title)
 	assert.Equal(t, map[string]any{
-		"id": int64(42), "state": StateStopped, "outcome": Outcome(""), "terminal": false, "iteration": 3,
+		"id":        int64(42),
+		"state":     sessionwire.SubagentStateStopped,
+		"outcome":   sessionwire.SubagentOutcome(""),
+		"terminal":  false,
+		"iteration": 3,
 	}, out.Metadata)
 }

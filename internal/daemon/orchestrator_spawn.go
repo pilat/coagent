@@ -13,7 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 )
 
 func (h orchestratorHost) SpawnSession(
@@ -102,12 +101,12 @@ func (h orchestratorHost) spawnModel(requested string) (string, error) {
 		return h.s.models.defaultModel, nil
 	}
 
-	if subagent.IsCandidate(h.s.models.infos, requested) {
+	if h.s.models.candidate(requested) {
 		return requested, nil
 	}
 
 	var ids []string
-	for _, model := range subagent.Candidates(h.s.models.infos) {
+	for _, model := range h.s.models.candidates {
 		ids = append(ids, model.ID)
 	}
 

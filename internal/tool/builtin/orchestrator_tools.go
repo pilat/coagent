@@ -1,4 +1,4 @@
-package orchestrator
+package builtin
 
 import (
 	"context"
@@ -8,14 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 const (
-	IDListSessions  = "list_sessions"
-	IDSendToSession = "send_to_session"
-	IDSpawnSession  = "spawn_session"
-
 	listDescription  = "List the owner's live root sessions, most recently active first (at most 20): id, name (project · title), state and last activity. Use the id with send_to_session. Sessions marked \"spawned by you\" are the ones stop_session and kill_session accept."
 	listParameters   = `{"type":"object","properties":{"filter":{"type":"string","description":"Optional word; lists only sessions whose name contains it, case-insensitive"}}}`
 	sendDescription  = "Write a message to another of the owner's root sessions, including a stopped one, which this wakes. The message is plain text with no human authority: commands and skills are not executed. When that session's turn is over you get one signal line; then read it with read_session. Do not poll. Refused for killed sessions, subagents, this session itself, and sessions parked at a budget checkpoint."
@@ -41,38 +38,6 @@ var (
 	_ tool.PromptDeclarer = (*sessionTool)(nil)
 )
 
-// Host rechecks orchestrator mode on every call; stop and kill also require that the caller spawned the target.
-type Host interface {
-	ListSessions(ctx context.Context, callerID int64, filter string) ([]Entry, int, error)
-	SendToSession(ctx context.Context, callerID, targetID int64, message string) (int64, bool, error)
-	SpawnSession(ctx context.Context, callerID int64, request SpawnRequest) (int64, string, error)
-	ReadSession(ctx context.Context, callerID, targetID int64, latest bool) (Page, error)
-	Subscribe(ctx context.Context, callerID, targetID int64) (int64, bool, error)
-	Unsubscribe(ctx context.Context, callerID, targetID int64) (int64, bool, error)
-	StopSession(ctx context.Context, callerID, targetID int64) (Ended, error)
-	KillSession(ctx context.Context, callerID, targetID int64) (Ended, error)
-}
-
-type Entry struct {
-	ID                           int64
-	Name                         string
-	State                        string
-	Activity                     time.Time
-	Self                         bool
-	Spawned                      bool
-	Subscribed, Armed, Signalled bool
-}
-
-// SpawnRequest is one spawn_session call. An empty Worktree, Model or Effort means no worktree,
-// the default model, or that model's default level.
-type SpawnRequest struct {
-	Project  string
-	Worktree string
-	Prompt   string
-	Model    string
-	Effort   string
-}
-
 type arguments struct {
 	Filter    string `json:"filter"`
 	SessionID int64  `json:"session_id"`
@@ -86,7 +51,7 @@ type arguments struct {
 }
 
 type sessionTool struct {
-	host              Host
+	host              orchestrator.Host
 	callerID          int64
 	id                string
 	description       string
@@ -96,13 +61,13 @@ type sessionTool struct {
 	promptOrder       int
 }
 
-// NewTools binds the session capability to the caller; targets receive no tools.
-func NewTools(host Host, sessionID int64) []tool.Tool {
+// NewOrchestratorTools binds the session capability to the caller; targets receive no tools.
+func NewOrchestratorTools(host orchestrator.Host, sessionID int64) []tool.Tool {
 	return append([]tool.Tool{
 		&sessionTool{
 			host:              host,
 			callerID:          sessionID,
-			id:                IDListSessions,
+			id:                orchestrator.IDListSessions,
 			description:       listDescription,
 			parameters:        listParameters,
 			trailParam:        "filter",
@@ -112,7 +77,7 @@ func NewTools(host Host, sessionID int64) []tool.Tool {
 		&sessionTool{
 			host:              host,
 			callerID:          sessionID,
-			id:                IDSendToSession,
+			id:                orchestrator.IDSendToSession,
 			description:       sendDescription,
 			parameters:        sendParameters,
 			trailParam:        "message",
@@ -122,7 +87,7 @@ func NewTools(host Host, sessionID int64) []tool.Tool {
 		&sessionTool{
 			host:              host,
 			callerID:          sessionID,
-			id:                IDSpawnSession,
+			id:                orchestrator.IDSpawnSession,
 			description:       spawnDescription,
 			parameters:        spawnParameters,
 			trailParam:        "prompt",
@@ -132,8 +97,8 @@ func NewTools(host Host, sessionID int64) []tool.Tool {
 		untrustedTool{sessionTool: &sessionTool{
 			host:              host,
 			callerID:          sessionID,
-			id:                IDReadSession,
-			description:       readDescription,
+			id:                orchestrator.IDReadSession,
+			description:       sessionReadDescription,
 			parameters:        readParameters,
 			promptDescription: "read a session's chat",
 			promptOrder:       4,
@@ -166,28 +131,28 @@ func (t *sessionTool) Execute(ctx context.Context, params json.RawMessage) (*too
 	switch {
 	case needsSessionID(t.id) && args.SessionID <= 0:
 		return nil, errors.New("session_id is required")
-	case t.id == IDSendToSession && strings.TrimSpace(args.Message) == "":
+	case t.id == orchestrator.IDSendToSession && strings.TrimSpace(args.Message) == "":
 		return nil, errors.New("message is required")
-	case t.id == IDSpawnSession && strings.TrimSpace(args.Project) == "":
+	case t.id == orchestrator.IDSpawnSession && strings.TrimSpace(args.Project) == "":
 		return nil, errors.New("project is required")
-	case t.id == IDSpawnSession && strings.TrimSpace(args.Prompt) == "":
+	case t.id == orchestrator.IDSpawnSession && strings.TrimSpace(args.Prompt) == "":
 		return nil, errors.New("prompt is required")
 	}
 
 	switch t.id {
-	case IDListSessions:
+	case orchestrator.IDListSessions:
 		return t.list(ctx, args.Filter)
-	case IDSendToSession:
+	case orchestrator.IDSendToSession:
 		return t.send(ctx, args)
-	case IDReadSession:
+	case orchestrator.IDReadSession:
 		return t.read(ctx, args)
-	case IDSubscribe:
+	case orchestrator.IDSubscribe:
 		return t.subscribe(ctx, args.SessionID)
-	case IDUnsubscribe:
+	case orchestrator.IDUnsubscribe:
 		return t.unsubscribe(ctx, args.SessionID)
-	case IDStopSession:
+	case orchestrator.IDStopSession:
 		return t.stop(ctx, args.SessionID)
-	case IDKillSession:
+	case orchestrator.IDKillSession:
 		return t.kill(ctx, args.SessionID)
 	default:
 		return t.spawn(ctx, args)
@@ -221,7 +186,7 @@ func (t *sessionTool) send(ctx context.Context, args arguments) (*tool.Result, e
 }
 
 func (t *sessionTool) spawn(ctx context.Context, args arguments) (*tool.Result, error) {
-	sessionID, project, err := t.host.SpawnSession(ctx, t.callerID, SpawnRequest{
+	sessionID, project, err := t.host.SpawnSession(ctx, t.callerID, orchestrator.SpawnRequest{
 		Project:  args.Project,
 		Worktree: args.Worktree,
 		Prompt:   args.Prompt,
@@ -238,7 +203,7 @@ func (t *sessionTool) spawn(ctx context.Context, args arguments) (*tool.Result, 
 	}, nil
 }
 
-func renderSessions(entries []Entry, total int, filter string, now time.Time) string {
+func renderSessions(entries []orchestrator.Entry, total int, filter string, now time.Time) string {
 	if len(entries) == 0 {
 		if filter != "" {
 			return fmt.Sprintf("No sessions match %q.", filter)

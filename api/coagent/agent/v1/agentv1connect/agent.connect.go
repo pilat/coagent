@@ -18,6 +18,10 @@ const (
 	ModelServiceName = "coagent.agent.v1.ModelService"
 	// ProcessServiceName is the fully-qualified name of the ProcessService service.
 	ProcessServiceName = "coagent.agent.v1.ProcessService"
+	// SubagentServiceName is the fully-qualified name of the SubagentService service.
+	SubagentServiceName = "coagent.agent.v1.SubagentService"
+	// OrchestratorServiceName is the fully-qualified name of the OrchestratorService service.
+	OrchestratorServiceName = "coagent.agent.v1.OrchestratorService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -75,6 +79,45 @@ const (
 	ProcessServiceListRunningProcessesProcedure = "/coagent.agent.v1.ProcessService/ListRunningProcesses"
 	// ProcessServiceGetProcessProcedure is the procedure name of the ProcessService's GetProcess RPC.
 	ProcessServiceGetProcessProcedure = "/coagent.agent.v1.ProcessService/GetProcess"
+	// SubagentServiceLinkPendingProcedure is the procedure name of the SubagentService's LinkPending
+	// RPC.
+	SubagentServiceLinkPendingProcedure = "/coagent.agent.v1.SubagentService/LinkPending"
+	// SubagentServiceSpawnSubagentProcedure is the procedure name of the SubagentService's
+	// SpawnSubagent RPC.
+	SubagentServiceSpawnSubagentProcedure = "/coagent.agent.v1.SubagentService/SpawnSubagent"
+	// SubagentServiceGetSubagentResultProcedure is the procedure name of the SubagentService's
+	// GetSubagentResult RPC.
+	SubagentServiceGetSubagentResultProcedure = "/coagent.agent.v1.SubagentService/GetSubagentResult"
+	// SubagentServiceSendToSubagentProcedure is the procedure name of the SubagentService's
+	// SendToSubagent RPC.
+	SubagentServiceSendToSubagentProcedure = "/coagent.agent.v1.SubagentService/SendToSubagent"
+	// SubagentServiceStopSubagentProcedure is the procedure name of the SubagentService's StopSubagent
+	// RPC.
+	SubagentServiceStopSubagentProcedure = "/coagent.agent.v1.SubagentService/StopSubagent"
+	// OrchestratorServiceListSessionsProcedure is the procedure name of the OrchestratorService's
+	// ListSessions RPC.
+	OrchestratorServiceListSessionsProcedure = "/coagent.agent.v1.OrchestratorService/ListSessions"
+	// OrchestratorServiceSendToSessionProcedure is the procedure name of the OrchestratorService's
+	// SendToSession RPC.
+	OrchestratorServiceSendToSessionProcedure = "/coagent.agent.v1.OrchestratorService/SendToSession"
+	// OrchestratorServiceSpawnSessionProcedure is the procedure name of the OrchestratorService's
+	// SpawnSession RPC.
+	OrchestratorServiceSpawnSessionProcedure = "/coagent.agent.v1.OrchestratorService/SpawnSession"
+	// OrchestratorServiceReadSessionProcedure is the procedure name of the OrchestratorService's
+	// ReadSession RPC.
+	OrchestratorServiceReadSessionProcedure = "/coagent.agent.v1.OrchestratorService/ReadSession"
+	// OrchestratorServiceSubscribeProcedure is the procedure name of the OrchestratorService's
+	// Subscribe RPC.
+	OrchestratorServiceSubscribeProcedure = "/coagent.agent.v1.OrchestratorService/Subscribe"
+	// OrchestratorServiceUnsubscribeProcedure is the procedure name of the OrchestratorService's
+	// Unsubscribe RPC.
+	OrchestratorServiceUnsubscribeProcedure = "/coagent.agent.v1.OrchestratorService/Unsubscribe"
+	// OrchestratorServiceStopSessionProcedure is the procedure name of the OrchestratorService's
+	// StopSession RPC.
+	OrchestratorServiceStopSessionProcedure = "/coagent.agent.v1.OrchestratorService/StopSession"
+	// OrchestratorServiceKillSessionProcedure is the procedure name of the OrchestratorService's
+	// KillSession RPC.
+	OrchestratorServiceKillSessionProcedure = "/coagent.agent.v1.OrchestratorService/KillSession"
 )
 
 var (
@@ -819,6 +862,543 @@ func (h processServiceHandler) getProcess(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.GetProcess(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	subagentServiceLinkPendingSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("SubagentService").Methods().ByName("LinkPending"),
+			Procedure:  SubagentServiceLinkPendingProcedure,
+		}
+	})
+	subagentServiceSpawnSubagentSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("SubagentService").Methods().ByName("SpawnSubagent"),
+			Procedure:  SubagentServiceSpawnSubagentProcedure,
+		}
+	})
+	subagentServiceGetSubagentResultSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("SubagentService").Methods().ByName("GetSubagentResult"),
+			Procedure:  SubagentServiceGetSubagentResultProcedure,
+		}
+	})
+	subagentServiceSendToSubagentSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("SubagentService").Methods().ByName("SendToSubagent"),
+			Procedure:  SubagentServiceSendToSubagentProcedure,
+		}
+	})
+	subagentServiceStopSubagentSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("SubagentService").Methods().ByName("StopSubagent"),
+			Procedure:  SubagentServiceStopSubagentProcedure,
+		}
+	})
+)
+
+// SubagentServiceClient is a client for the coagent.agent.v1.SubagentService service.
+type SubagentServiceClient interface {
+	// LinkPending reports whether the caller already owns this task call.
+	LinkPending(context.Context, *v1.LinkPendingRequest) (*v1.LinkPendingResponse, error)
+	// SpawnSubagent creates a child of the checked caller and starts its runner.
+	SpawnSubagent(context.Context, *v1.SpawnSubagentRequest) (*v1.SpawnSubagentResponse, error)
+	// GetSubagentResult reads a descendant's state and terminal result.
+	GetSubagentResult(context.Context, *v1.GetSubagentResultRequest) (*v1.GetSubagentResultResponse, error)
+	// SendToSubagent queues follow-up input with its originating call id.
+	SendToSubagent(context.Context, *v1.SendToSubagentRequest) (*v1.SendToSubagentResponse, error)
+	// StopSubagent stops only a background child launched by the checked caller.
+	StopSubagent(context.Context, *v1.StopSubagentRequest) (*v1.StopSubagentResponse, error)
+}
+
+// NewSubagentServiceClient constructs a client for the coagent.agent.v1.SubagentService service.
+// Multiple service clients may share a single connect.Client.
+func NewSubagentServiceClient(client *connect.Client) SubagentServiceClient {
+	return &subagentServiceClient{client: client}
+}
+
+// SubagentServiceHandler is an implementation of the coagent.agent.v1.SubagentService service.
+type SubagentServiceHandler interface {
+	// LinkPending reports whether the caller already owns this task call.
+	LinkPending(context.Context, *v1.LinkPendingRequest) (*v1.LinkPendingResponse, error)
+	// SpawnSubagent creates a child of the checked caller and starts its runner.
+	SpawnSubagent(context.Context, *v1.SpawnSubagentRequest) (*v1.SpawnSubagentResponse, error)
+	// GetSubagentResult reads a descendant's state and terminal result.
+	GetSubagentResult(context.Context, *v1.GetSubagentResultRequest) (*v1.GetSubagentResultResponse, error)
+	// SendToSubagent queues follow-up input with its originating call id.
+	SendToSubagent(context.Context, *v1.SendToSubagentRequest) (*v1.SendToSubagentResponse, error)
+	// StopSubagent stops only a background child launched by the checked caller.
+	StopSubagent(context.Context, *v1.StopSubagentRequest) (*v1.StopSubagentResponse, error)
+}
+
+// RegisterSubagentServiceHandler registers svc as the coagent.agent.v1.SubagentService
+// implementation on server.
+func RegisterSubagentServiceHandler(server *connect.Server, svc SubagentServiceHandler) {
+	adapter := subagentServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: subagentServiceLinkPendingSpec(), Handler: adapter.linkPending},
+		connect.Method{Spec: subagentServiceSpawnSubagentSpec(), Handler: adapter.spawnSubagent},
+		connect.Method{Spec: subagentServiceGetSubagentResultSpec(), Handler: adapter.getSubagentResult},
+		connect.Method{Spec: subagentServiceSendToSubagentSpec(), Handler: adapter.sendToSubagent},
+		connect.Method{Spec: subagentServiceStopSubagentSpec(), Handler: adapter.stopSubagent},
+	)
+}
+
+// UnimplementedSubagentServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSubagentServiceHandler struct{}
+
+func (UnimplementedSubagentServiceHandler) LinkPending(context.Context, *v1.LinkPendingRequest) (*v1.LinkPendingResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SubagentService.LinkPending is not implemented")
+}
+
+func (UnimplementedSubagentServiceHandler) SpawnSubagent(context.Context, *v1.SpawnSubagentRequest) (*v1.SpawnSubagentResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SubagentService.SpawnSubagent is not implemented")
+}
+
+func (UnimplementedSubagentServiceHandler) GetSubagentResult(context.Context, *v1.GetSubagentResultRequest) (*v1.GetSubagentResultResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SubagentService.GetSubagentResult is not implemented")
+}
+
+func (UnimplementedSubagentServiceHandler) SendToSubagent(context.Context, *v1.SendToSubagentRequest) (*v1.SendToSubagentResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SubagentService.SendToSubagent is not implemented")
+}
+
+func (UnimplementedSubagentServiceHandler) StopSubagent(context.Context, *v1.StopSubagentRequest) (*v1.StopSubagentResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SubagentService.StopSubagent is not implemented")
+}
+
+type subagentServiceClient struct {
+	client *connect.Client
+}
+
+func (c *subagentServiceClient) LinkPending(ctx context.Context, req *v1.LinkPendingRequest) (*v1.LinkPendingResponse, error) {
+	var res v1.LinkPendingResponse
+	if err := c.client.CallUnary(ctx, subagentServiceLinkPendingSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *subagentServiceClient) SpawnSubagent(ctx context.Context, req *v1.SpawnSubagentRequest) (*v1.SpawnSubagentResponse, error) {
+	var res v1.SpawnSubagentResponse
+	if err := c.client.CallUnary(ctx, subagentServiceSpawnSubagentSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *subagentServiceClient) GetSubagentResult(ctx context.Context, req *v1.GetSubagentResultRequest) (*v1.GetSubagentResultResponse, error) {
+	var res v1.GetSubagentResultResponse
+	if err := c.client.CallUnary(ctx, subagentServiceGetSubagentResultSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *subagentServiceClient) SendToSubagent(ctx context.Context, req *v1.SendToSubagentRequest) (*v1.SendToSubagentResponse, error) {
+	var res v1.SendToSubagentResponse
+	if err := c.client.CallUnary(ctx, subagentServiceSendToSubagentSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *subagentServiceClient) StopSubagent(ctx context.Context, req *v1.StopSubagentRequest) (*v1.StopSubagentResponse, error) {
+	var res v1.StopSubagentResponse
+	if err := c.client.CallUnary(ctx, subagentServiceStopSubagentSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type subagentServiceHandler struct{ svc SubagentServiceHandler }
+
+func (h subagentServiceHandler) linkPending(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.LinkPendingRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.LinkPending(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h subagentServiceHandler) spawnSubagent(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SpawnSubagentRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SpawnSubagent(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h subagentServiceHandler) getSubagentResult(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetSubagentResultRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetSubagentResult(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h subagentServiceHandler) sendToSubagent(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SendToSubagentRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SendToSubagent(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h subagentServiceHandler) stopSubagent(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StopSubagentRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StopSubagent(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	orchestratorServiceListSessionsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("OrchestratorService").Methods().ByName("ListSessions"),
+			Procedure:  OrchestratorServiceListSessionsProcedure,
+		}
+	})
+	orchestratorServiceSendToSessionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("OrchestratorService").Methods().ByName("SendToSession"),
+			Procedure:  OrchestratorServiceSendToSessionProcedure,
+		}
+	})
+	orchestratorServiceSpawnSessionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("OrchestratorService").Methods().ByName("SpawnSession"),
+			Procedure:  OrchestratorServiceSpawnSessionProcedure,
+		}
+	})
+	orchestratorServiceReadSessionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("OrchestratorService").Methods().ByName("ReadSession"),
+			Procedure:  OrchestratorServiceReadSessionProcedure,
+		}
+	})
+	orchestratorServiceSubscribeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("OrchestratorService").Methods().ByName("Subscribe"),
+			Procedure:  OrchestratorServiceSubscribeProcedure,
+		}
+	})
+	orchestratorServiceUnsubscribeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("OrchestratorService").Methods().ByName("Unsubscribe"),
+			Procedure:  OrchestratorServiceUnsubscribeProcedure,
+		}
+	})
+	orchestratorServiceStopSessionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("OrchestratorService").Methods().ByName("StopSession"),
+			Procedure:  OrchestratorServiceStopSessionProcedure,
+		}
+	})
+	orchestratorServiceKillSessionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("OrchestratorService").Methods().ByName("KillSession"),
+			Procedure:  OrchestratorServiceKillSessionProcedure,
+		}
+	})
+)
+
+// OrchestratorServiceClient is a client for the coagent.agent.v1.OrchestratorService service.
+type OrchestratorServiceClient interface {
+	// ListSessions lists roots visible to a caller whose orchestrator mode remains on.
+	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
+	// SendToSession queues plain input and arms its outcome signal.
+	SendToSession(context.Context, *v1.SendToSessionRequest) (*v1.SendToSessionResponse, error)
+	// SpawnSession starts an independent root under the caller's delegated authority.
+	SpawnSession(context.Context, *v1.SpawnSessionRequest) (*v1.SpawnSessionResponse, error)
+	// ReadSession advances the caller's read position and clears the target's signal.
+	ReadSession(context.Context, *v1.ReadSessionRequest) (*v1.ReadSessionResponse, error)
+	// Subscribe arms standing outcome signals for the checked caller.
+	Subscribe(context.Context, *v1.SubscribeRequest) (*v1.SubscribeResponse, error)
+	// Unsubscribe clears standing signals while preserving any owed one-shot signal.
+	Unsubscribe(context.Context, *v1.UnsubscribeRequest) (*v1.UnsubscribeResponse, error)
+	// StopSession stops only a root the checked caller spawned.
+	StopSession(context.Context, *v1.StopSessionRequest) (*v1.StopSessionResponse, error)
+	// KillSession kills only a root the checked caller spawned.
+	KillSession(context.Context, *v1.KillSessionRequest) (*v1.KillSessionResponse, error)
+}
+
+// NewOrchestratorServiceClient constructs a client for the coagent.agent.v1.OrchestratorService
+// service. Multiple service clients may share a single connect.Client.
+func NewOrchestratorServiceClient(client *connect.Client) OrchestratorServiceClient {
+	return &orchestratorServiceClient{client: client}
+}
+
+// OrchestratorServiceHandler is an implementation of the coagent.agent.v1.OrchestratorService
+// service.
+type OrchestratorServiceHandler interface {
+	// ListSessions lists roots visible to a caller whose orchestrator mode remains on.
+	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
+	// SendToSession queues plain input and arms its outcome signal.
+	SendToSession(context.Context, *v1.SendToSessionRequest) (*v1.SendToSessionResponse, error)
+	// SpawnSession starts an independent root under the caller's delegated authority.
+	SpawnSession(context.Context, *v1.SpawnSessionRequest) (*v1.SpawnSessionResponse, error)
+	// ReadSession advances the caller's read position and clears the target's signal.
+	ReadSession(context.Context, *v1.ReadSessionRequest) (*v1.ReadSessionResponse, error)
+	// Subscribe arms standing outcome signals for the checked caller.
+	Subscribe(context.Context, *v1.SubscribeRequest) (*v1.SubscribeResponse, error)
+	// Unsubscribe clears standing signals while preserving any owed one-shot signal.
+	Unsubscribe(context.Context, *v1.UnsubscribeRequest) (*v1.UnsubscribeResponse, error)
+	// StopSession stops only a root the checked caller spawned.
+	StopSession(context.Context, *v1.StopSessionRequest) (*v1.StopSessionResponse, error)
+	// KillSession kills only a root the checked caller spawned.
+	KillSession(context.Context, *v1.KillSessionRequest) (*v1.KillSessionResponse, error)
+}
+
+// RegisterOrchestratorServiceHandler registers svc as the coagent.agent.v1.OrchestratorService
+// implementation on server.
+func RegisterOrchestratorServiceHandler(server *connect.Server, svc OrchestratorServiceHandler) {
+	adapter := orchestratorServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: orchestratorServiceListSessionsSpec(), Handler: adapter.listSessions},
+		connect.Method{Spec: orchestratorServiceSendToSessionSpec(), Handler: adapter.sendToSession},
+		connect.Method{Spec: orchestratorServiceSpawnSessionSpec(), Handler: adapter.spawnSession},
+		connect.Method{Spec: orchestratorServiceReadSessionSpec(), Handler: adapter.readSession},
+		connect.Method{Spec: orchestratorServiceSubscribeSpec(), Handler: adapter.subscribe},
+		connect.Method{Spec: orchestratorServiceUnsubscribeSpec(), Handler: adapter.unsubscribe},
+		connect.Method{Spec: orchestratorServiceStopSessionSpec(), Handler: adapter.stopSession},
+		connect.Method{Spec: orchestratorServiceKillSessionSpec(), Handler: adapter.killSession},
+	)
+}
+
+// UnimplementedOrchestratorServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedOrchestratorServiceHandler struct{}
+
+func (UnimplementedOrchestratorServiceHandler) ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.OrchestratorService.ListSessions is not implemented")
+}
+
+func (UnimplementedOrchestratorServiceHandler) SendToSession(context.Context, *v1.SendToSessionRequest) (*v1.SendToSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.OrchestratorService.SendToSession is not implemented")
+}
+
+func (UnimplementedOrchestratorServiceHandler) SpawnSession(context.Context, *v1.SpawnSessionRequest) (*v1.SpawnSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.OrchestratorService.SpawnSession is not implemented")
+}
+
+func (UnimplementedOrchestratorServiceHandler) ReadSession(context.Context, *v1.ReadSessionRequest) (*v1.ReadSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.OrchestratorService.ReadSession is not implemented")
+}
+
+func (UnimplementedOrchestratorServiceHandler) Subscribe(context.Context, *v1.SubscribeRequest) (*v1.SubscribeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.OrchestratorService.Subscribe is not implemented")
+}
+
+func (UnimplementedOrchestratorServiceHandler) Unsubscribe(context.Context, *v1.UnsubscribeRequest) (*v1.UnsubscribeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.OrchestratorService.Unsubscribe is not implemented")
+}
+
+func (UnimplementedOrchestratorServiceHandler) StopSession(context.Context, *v1.StopSessionRequest) (*v1.StopSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.OrchestratorService.StopSession is not implemented")
+}
+
+func (UnimplementedOrchestratorServiceHandler) KillSession(context.Context, *v1.KillSessionRequest) (*v1.KillSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.OrchestratorService.KillSession is not implemented")
+}
+
+type orchestratorServiceClient struct {
+	client *connect.Client
+}
+
+func (c *orchestratorServiceClient) ListSessions(ctx context.Context, req *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error) {
+	var res v1.ListSessionsResponse
+	if err := c.client.CallUnary(ctx, orchestratorServiceListSessionsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *orchestratorServiceClient) SendToSession(ctx context.Context, req *v1.SendToSessionRequest) (*v1.SendToSessionResponse, error) {
+	var res v1.SendToSessionResponse
+	if err := c.client.CallUnary(ctx, orchestratorServiceSendToSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *orchestratorServiceClient) SpawnSession(ctx context.Context, req *v1.SpawnSessionRequest) (*v1.SpawnSessionResponse, error) {
+	var res v1.SpawnSessionResponse
+	if err := c.client.CallUnary(ctx, orchestratorServiceSpawnSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *orchestratorServiceClient) ReadSession(ctx context.Context, req *v1.ReadSessionRequest) (*v1.ReadSessionResponse, error) {
+	var res v1.ReadSessionResponse
+	if err := c.client.CallUnary(ctx, orchestratorServiceReadSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *orchestratorServiceClient) Subscribe(ctx context.Context, req *v1.SubscribeRequest) (*v1.SubscribeResponse, error) {
+	var res v1.SubscribeResponse
+	if err := c.client.CallUnary(ctx, orchestratorServiceSubscribeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *orchestratorServiceClient) Unsubscribe(ctx context.Context, req *v1.UnsubscribeRequest) (*v1.UnsubscribeResponse, error) {
+	var res v1.UnsubscribeResponse
+	if err := c.client.CallUnary(ctx, orchestratorServiceUnsubscribeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *orchestratorServiceClient) StopSession(ctx context.Context, req *v1.StopSessionRequest) (*v1.StopSessionResponse, error) {
+	var res v1.StopSessionResponse
+	if err := c.client.CallUnary(ctx, orchestratorServiceStopSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *orchestratorServiceClient) KillSession(ctx context.Context, req *v1.KillSessionRequest) (*v1.KillSessionResponse, error) {
+	var res v1.KillSessionResponse
+	if err := c.client.CallUnary(ctx, orchestratorServiceKillSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type orchestratorServiceHandler struct{ svc OrchestratorServiceHandler }
+
+func (h orchestratorServiceHandler) listSessions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListSessionsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListSessions(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h orchestratorServiceHandler) sendToSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SendToSessionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SendToSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h orchestratorServiceHandler) spawnSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SpawnSessionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SpawnSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h orchestratorServiceHandler) readSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReadSessionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReadSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h orchestratorServiceHandler) subscribe(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SubscribeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Subscribe(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h orchestratorServiceHandler) unsubscribe(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UnsubscribeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Unsubscribe(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h orchestratorServiceHandler) stopSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StopSessionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StopSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h orchestratorServiceHandler) killSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.KillSessionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.KillSession(ctx, &req)
 	if err != nil {
 		return err
 	}

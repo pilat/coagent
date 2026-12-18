@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -28,7 +29,7 @@ func TestKillKeepsProcessAdmissionClosedWhenASurvivorReopens(t *testing.T) {
 			fixture := heldSurvivorBelowKilledRoot(t, marker)
 			first, target, prompt := fixture.h, fixture.survivor, "TOKEN_GRANDCHILD"
 			if newSession {
-				_, err := first.mgr.Spawn(first.ctx, subagent.SpawnRequest{
+				_, err := first.mgr.Spawn(first.ctx, sessionwire.SubagentSpawn{
 					ParentID:  fixture.survivor,
 					AgentType: "general",
 					Prompt:    "too deep",
@@ -49,7 +50,7 @@ func TestKillKeepsProcessAdmissionClosedWhenASurvivorReopens(t *testing.T) {
 					Model:        "fake-model",
 					TaskCallID:   "stored-descendant",
 					Depth:        2,
-					State:        subagent.StateSpawned,
+					State:        sessionwire.SubagentStateSpawned,
 					InitialInput: prompt,
 				})
 				require.NoError(t, err)
@@ -81,7 +82,7 @@ func heldSurvivorBelowKilledRoot(t *testing.T, marker string) killedSurvivorFixt
 	})
 	root := h.createRoot(nil)
 	h.startInboxWake()
-	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID:  root,
 		AgentType: "general",
 		Prompt:    "TOKEN_CHILD",
@@ -89,7 +90,7 @@ func heldSurvivorBelowKilledRoot(t *testing.T, marker string) killedSurvivorFixt
 	})
 	require.NoError(t, err)
 	waitForScenarioSignal(t, childEntered, "intermediate subagent inside its model")
-	survivor, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	survivor, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID:  child.ChildID,
 		AgentType: "general",
 		Prompt:    "TOKEN_GRANDCHILD",
@@ -106,7 +107,7 @@ func heldSurvivorBelowKilledRoot(t *testing.T, marker string) killedSurvivorFixt
 	h.waitDelivered(child.ChildID)
 	h.waitAnswer(child.ChildID, "child finished")
 	h.waitAnswer(root, "root awake")
-	require.Equal(t, subagent.StateCompleted, h.link(child.ChildID).State)
+	require.Equal(t, sessionwire.SubagentStateCompleted, h.link(child.ChildID).State)
 	h.say(root, "/kill")
 	require.NotNil(t, h.session(root).KilledAt)
 	require.True(t, h.mgr.HasActiveLoop(survivor.ChildID))

@@ -89,14 +89,14 @@ func (s *Service) resumeSessionsWithRecoverableInput(ctx context.Context, scope 
 			if started {
 				resumed++
 			}
-		case link.State == subagent.StateStopped:
+		case link.State == sessionwire.SubagentStateStopped:
 			if err := s.resumeRecoverableChild(ctx, sessionID); err != nil {
 				log.Error("resume_stopped_child", zap.Int64("child", sessionID), zap.Error(err))
 				continue
 			}
 
 			resumed++
-		case link.State == subagent.StateError && link.DeliveredAt != 0:
+		case link.State == sessionwire.SubagentStateError && link.DeliveredAt != 0:
 			if err := s.resumeRecoverableChild(ctx, sessionID); err != nil {
 				log.Error("resume_errored_child", zap.Int64("child", sessionID), zap.Error(err))
 				continue
@@ -193,8 +193,8 @@ func (s *Service) resumeRecoverableChild(ctx context.Context, childID int64) err
 		return fmt.Errorf("reload recoverable child link: %w", err)
 	}
 
-	if link == nil || (link.State != subagent.StateStopped &&
-		(link.State != subagent.StateError || link.DeliveredAt == 0)) {
+	if link == nil || (link.State != sessionwire.SubagentStateStopped &&
+		(link.State != sessionwire.SubagentStateError || link.DeliveredAt == 0)) {
 		return nil
 	}
 

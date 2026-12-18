@@ -13,7 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestModelCallsCarryTheTreesProviderSessionID(t *testing.T) {
@@ -45,7 +45,7 @@ func TestModelCallsCarryTheTreesProviderSessionID(t *testing.T) {
 	})
 	root := h.send("root work", nil)
 	waitForScenarioSignal(t, started, "root provider request")
-	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID: root, AgentType: "general", Prompt: "child work", Blocking: false,
 	})
 	require.NoError(t, err)

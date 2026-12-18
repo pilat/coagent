@@ -1,4 +1,4 @@
-package orchestrator
+package builtin
 
 import (
 	"encoding/json"
@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/orchestrator"
 )
 
 func TestUnreadSignalAcknowledgements(t *testing.T) {
@@ -14,8 +16,8 @@ func TestUnreadSignalAcknowledgements(t *testing.T) {
 	for _, tc := range []struct {
 		id, title, prefix string
 	}{
-		{id: IDSendToSession, title: "sent to #25", prefix: "Message queued for session #25. "},
-		{id: IDSubscribe, title: "subscribed #25", prefix: "Subscribed to session #25. "},
+		{id: orchestrator.IDSendToSession, title: "sent to #25", prefix: "Message queued for session #25. "},
+		{id: orchestrator.IDSubscribe, title: "subscribed #25", prefix: "Subscribed to session #25. "},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			host := &fakeHost{unread: true}

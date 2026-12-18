@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -56,7 +57,7 @@ func TestDrainPendingRunners_DerivesPromotedRecoveryAfterCapacityWait(t *testing
 }
 
 func TestStartSkipsTerminalAndStoppedChildren(t *testing.T) {
-	for _, state := range []subagent.State{subagent.StateCompleted, subagent.StateStopped, subagent.StateKilled} {
+	for _, state := range []sessionwire.SubagentState{sessionwire.SubagentStateCompleted, sessionwire.SubagentStateStopped, sessionwire.SubagentStateKilled} {
 		t.Run(string(state), func(t *testing.T) {
 			h := newHarness(t, harnessOptions{configure: withTestModels, clientFor: (&mockFactory{}).client})
 			mgr := h.mgr
@@ -82,7 +83,7 @@ func TestStartRejectsKilledSessionWithRunningChildLink(t *testing.T) {
 	parent := h.createRoot(nil)
 	child := h.createRoot(nil)
 	h.attachChildLink(subagent.Link{
-		ParentID: parent, ChildID: child, TaskCallID: "running", State: subagent.StateRunning,
+		ParentID: parent, ChildID: child, TaskCallID: "running", State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, projects.WithTx(ctx, func(tx *sql.Tx) error {
 		return sessionstore.MarkSessionKilledTx(ctx, tx, child)
@@ -126,7 +127,7 @@ func TestScenario_RunnerAddsNoChildLifetimeDeadline(t *testing.T) {
 	closeOnce(hold.release)
 	require.NoError(t, h.mgr.sendToSession(h.ctx, link.ChildID, "/stop"))
 	waitForScenarioSignal(t, hold.cancelled, "stop cancels the child context")
-	assert.Equal(t, subagent.StateStopped, func() subagent.State {
+	assert.Equal(t, sessionwire.SubagentStateStopped, func() sessionwire.SubagentState {
 		l := h.link(link.ChildID)
 		require.NotNil(t, l)
 		return l.State

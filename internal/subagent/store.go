@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const subagentLinkColumns = `parent_id, child_id, task_call_id, blocking, depth, state, delivered_at, created_at, result, outcome, activation_seq`
@@ -111,7 +112,7 @@ func (s *store) MarkLinkStopped(ctx context.Context, childID int64) error {
 	err := s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, `
 		UPDATE subagent_links SET state = ?
-		WHERE child_id = ? AND state IN ('spawned', 'running')`, StateStopped, childID)
+		WHERE child_id = ? AND state IN ('spawned', 'running')`, sessionwire.SubagentStateStopped, childID)
 		if err != nil {
 			return fmt.Errorf("mark link stopped: %w", err)
 		}
@@ -197,14 +198,14 @@ func scanLinkFrom(sc rowScanner) (*Link, error) {
 	}
 
 	link.DeliveredAt = deliveredAt.Int64
-	link.State = State(state)
+	link.State = sessionwire.SubagentState(state)
 
-	link.Outcome = Outcome(outcome)
-	if !link.State.valid() {
+	link.Outcome = sessionwire.SubagentOutcome(outcome)
+	if !validState(link.State) {
 		return nil, fmt.Errorf("invalid persisted link state %q for child %d", link.State, link.ChildID)
 	}
 
-	if link.Outcome != "" && !link.Outcome.valid() {
+	if link.Outcome != "" && !validOutcome(link.Outcome) {
 		return nil, fmt.Errorf("invalid persisted link outcome %q for child %d", link.Outcome, link.ChildID)
 	}
 

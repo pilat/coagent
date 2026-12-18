@@ -9,7 +9,6 @@ import (
 
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 )
 
 func TestProcessInputRearmsCompletedChildAfterPriorOutcomeHandoff(t *testing.T) {
@@ -25,7 +24,14 @@ func TestProcessInputRearmsCompletedChildAfterPriorOutcomeHandoff(t *testing.T) 
 	}
 	require.NoError(
 		t,
-		seedTerminalChild(ctx, projects, childID, subagent.StateCompleted, "first outcome", subagent.OutcomeCompleted),
+		seedTerminalChild(
+			ctx,
+			projects,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"first outcome",
+			sessionwire.SubagentOutcomeCompleted,
+		),
 	)
 	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	mgr.startWake()
@@ -42,7 +48,7 @@ func TestProcessInputRearmsCompletedChildAfterPriorOutcomeHandoff(t *testing.T) 
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateRunning, link.State)
+	assert.Equal(t, sessionwire.SubagentStateRunning, link.State)
 	assert.Equal(t, int64(2), link.ActivationSeq)
 	assert.False(t, link.Blocking)
 	assert.Zero(t, link.DeliveredAt)
@@ -91,7 +97,14 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 	childID := createBackgroundChild(t, mgr, projectID, root)
 	require.NoError(
 		t,
-		seedTerminalChild(ctx, projects, childID, subagent.StateCompleted, "first outcome", subagent.OutcomeCompleted),
+		seedTerminalChild(
+			ctx,
+			projects,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"first outcome",
+			sessionwire.SubagentOutcomeCompleted,
+		),
 	)
 	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	link, err := mgr.links.GetLink(ctx, childID)
@@ -123,7 +136,7 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 	link, err = mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateCompleted, link.State)
+	assert.Equal(t, sessionwire.SubagentStateCompleted, link.State)
 	assert.Equal(t, int64(1), link.ActivationSeq)
 	pending, err := mgr.store.PeekPending(ctx, childID)
 	require.NoError(t, err)

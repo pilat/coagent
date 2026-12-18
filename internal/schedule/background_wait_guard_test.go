@@ -47,7 +47,7 @@ func TestBackgroundWaitGuardRejectsSleepUntilCompletionDelivered(t *testing.T) {
 	children := subagent.NewStore(db, sessions)
 	childID, err := children.Create(t.Context(), subagent.Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent, Model: "model",
-		TaskCallID: "task-1", State: subagent.StateRunning,
+		TaskCallID: "task-1", State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	guard := &guardedSleepTool{inner: inner, guard: &WaitGuard{sessions: sessions, sessionID: parent}}

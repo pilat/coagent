@@ -129,7 +129,7 @@ func assertOneChildResult(t *testing.T, h *harness, parentID int64, link *subage
 	final := h.link(link.ChildID)
 	require.NotNil(t, final)
 	assert.Equal(t, int64(1), final.ActivationSeq, "the background wait stays inside the first activation")
-	assert.Equal(t, subagent.OutcomeCompleted, final.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, final.Outcome)
 	assert.Equal(t, want, final.Result)
 	assert.Equal(t, 1, h.parentDeliveries(parentID, link.ChildID), "one assignment produces one parent result")
 	parent := h.messages(parentID)

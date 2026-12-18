@@ -47,6 +47,9 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	var response llmwire.Response
 	var process sessionwire.Process
 	var end sessionwire.ProcessEnd
+	for _, payload := range []any{&commit, &result, &input, &message, &state, &read, &notification, &request, &response} {
+		requirePayloadJSONTags(t, reflect.TypeOf(payload))
+	}
 	for _, payload := range []any{&commit, &result, &input, &message, &state, &read, &notification, &request, &response, &process, &end} {
 		if filled {
 			fillPayload(t, reflect.ValueOf(payload).Elem())
@@ -71,7 +74,7 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	server := New(store, eventFunc(func(id int64, event sessionevent.Notification) {
 		assert.Equal(t, int64(1), id)
 		notifications <- event
-	}), processes)
+	}), processes, nil, nil)
 	model := &protocolModel{response: &response}
 	server.OpenModel(1, ModelChoice{Model: request.Model, Effort: request.Effort, Client: model})
 	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
@@ -207,16 +210,39 @@ func fillStruct(t *testing.T, value reflect.Value) {
 	for i := range value.NumField() {
 		field := value.Type().Field(i)
 		require.True(t, field.IsExported(), "unsupported private field %s.%s", value.Type(), field.Name)
-		tag, present := field.Tag.Lookup("json")
-		if value.Type() != reflect.TypeFor[sessionwire.Process]() {
-			require.True(t, present, "missing JSON tag: %s.%s", value.Type(), field.Name)
-		}
-		if tag == "-" {
-			require.Equal(t, reflect.TypeFor[llmwire.ImageRef](), value.Type())
-			require.Equal(t, "Data", field.Name)
+		if field.Tag.Get("json") == "-" {
 			value.Field(i).SetBytes([]byte("image pixels outside JSON"))
 			continue
 		}
 		fillPayload(t, value.Field(i))
+	}
+}
+
+func requirePayloadJSONTags(t *testing.T, shape reflect.Type) {
+	t.Helper()
+	if shape == reflect.TypeFor[time.Time]() {
+		return
+	}
+	if shape.Kind() == reflect.Pointer || shape.Kind() == reflect.Slice || shape.Kind() == reflect.Array {
+		requirePayloadJSONTags(t, shape.Elem())
+		return
+	}
+	if shape.Kind() == reflect.Map {
+		requirePayloadJSONTags(t, shape.Key())
+		requirePayloadJSONTags(t, shape.Elem())
+		return
+	}
+	if shape.Kind() != reflect.Struct {
+		return
+	}
+	for field := range shape.Fields() {
+		tag, present := field.Tag.Lookup("json")
+		require.True(t, present, "missing JSON tag: %s.%s", shape, field.Name)
+		if tag == "-" {
+			require.Equal(t, reflect.TypeFor[llmwire.ImageRef](), shape)
+			require.Equal(t, "Data", field.Name)
+			continue
+		}
+		requirePayloadJSONTags(t, field.Type)
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -225,7 +224,7 @@ func (s *Service) handleTerminalChildInputReady(
 		return false, nil
 	}
 
-	if link.State == subagent.StateError {
+	if link.State == sessionwire.SubagentStateError {
 		return true, nil
 	}
 

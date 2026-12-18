@@ -13,6 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/session"
@@ -27,6 +28,8 @@ import (
 type Agent interface {
 	session.Store
 	processsupervisor.Ledger
+	builtin.Spawner
+	orchestrator.Host
 	Events(sessionID int64) session.Events
 	Model(sessionID int64) session.Model
 }
@@ -46,6 +49,10 @@ type BuildInput struct {
 	MarketplaceCache         *loader.MarketplaceCache
 	Supervisor               *processsupervisor.Supervisor
 	ProcessLedger            processsupervisor.Ledger
+	Subagents                builtin.Spawner
+	SubagentCandidates       []config.ModelEntry
+	Orchestrator             orchestrator.Host
+	OrchestratorMode         bool
 	WaitGuard                builtin.WaitGuard
 	Resources                *builtin.Resources
 	Loader                   *loader.Service
@@ -64,12 +71,14 @@ type BuildInput struct {
 	CompactionDeferAnnounced bool
 }
 
-// WithAgent binds run input to one tree connection for its store, events, model and process ledger.
+// WithAgent binds the activation's capabilities to one tree connection.
 func (in BuildInput) WithAgent(agent Agent, sessionID int64) BuildInput {
 	in.Store = agent
 	in.Events = agent.Events(sessionID)
 	in.Model = agent.Model(sessionID)
 	in.ProcessLedger = agent
+	in.Subagents = agent
+	in.Orchestrator = agent
 
 	return in
 }
@@ -135,14 +144,8 @@ func build(
 	cleanup := func() { once.Do(func() { _ = stack.Close() }) }
 
 	facts := modelFacts(in.Config, in.ModelID, in.Effort)
-	registerSessionTools(reg, in)
-
 	framesAvailable := slices.ContainsFunc(reg.IDs(), stack.Frames().Owns)
-	if taskTool := reg.Get(tool.IDTask); taskTool != nil {
-		if aware, ok := taskTool.(tool.FrameAvailability); ok {
-			aware.SetFramesAvailable(framesAvailable)
-		}
-	}
+	registerSessionTools(reg, in, set, framesAvailable)
 
 	unfiltered := reg
 
@@ -258,19 +261,6 @@ func buildRegistry(ctx context.Context, in BuildInput, todos *todo.Service) (*to
 	}
 
 	return stack.Registry, stack, nil
-}
-
-func registerSessionTools(reg *tool.Registry, in BuildInput) {
-	reg.Register(builtin.NewSkillTool(in.Loader))
-
-	if in.Record.ProjectID != 0 && in.MemoryStore != nil {
-		reg.Register(builtin.NewMemorySaveTool(in.MemoryStore, in.Record.ProjectID))
-		reg.Register(builtin.NewMemoryDeleteTool(in.MemoryStore, in.Record.ProjectID))
-	}
-
-	for _, ownerTool := range in.OwnerTools {
-		reg.Register(ownerTool)
-	}
 }
 
 func filterRegistryForAgent(

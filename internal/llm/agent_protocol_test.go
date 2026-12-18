@@ -57,7 +57,7 @@ func assertProtocolProviderBody(t *testing.T, tc protocolBodyCase, older bool) {
 	client := newProtocolBodyClient(t, httpServer.URL, tc)
 	client.SetReasoningLevel("high")
 	client.SetSessionID("7:9")
-	server := agentserver.New(protocolBodyStore{}, nil, nil)
+	server := agentserver.New(protocolBodyStore{}, nil, nil, nil, nil)
 	server.OpenModel(1, agentserver.ModelChoice{Model: tc.model, Effort: "high", Client: client})
 	t.Cleanup(func() { server.CloseModel(1) })
 	remote := agentclient.New(server.Transport(), server.Open(1)).Model(1)

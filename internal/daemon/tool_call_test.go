@@ -136,7 +136,8 @@ func TestToolCalls_OfAnOrchestratorMatchItsTrail(t *testing.T) {
 	t.Cleanup(func() { _ = stack.Close() })
 	registry := stack.Registry
 
-	for _, candidate := range h.mgr.ownerTools(h.session(root), ldr) {
+	agent := h.mgr.agents.of(root)
+	for _, candidate := range append(h.mgr.ownerTools(h.session(root)), builtin.NewOrchestratorTools(agent, root)...) {
 		registry.Register(candidate)
 	}
 

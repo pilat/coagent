@@ -12,7 +12,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -67,11 +67,11 @@ func (h *harness) requireRoundsAgree(childID int64) {
 		want[i] = int64(i + 1)
 	}
 	require.Equal(h.t, want, seqs, "one round per activation of subagent %d", childID)
-	active := link.State == subagent.StateSpawned || link.State == subagent.StateRunning
+	active := link.State == sessionwire.SubagentStateSpawned || link.State == sessionwire.SubagentStateRunning
 	require.Equal(h.t, !active, end.Valid, "current round open ⇔ link active (%s)", link.State)
 	if end.Valid && end.String != string(link.State) {
-		require.Equal(h.t, subagent.StateKilled, link.State, "only a kill may leave an earlier end")
-		require.Equal(h.t, string(subagent.StateStopped), end.String)
+		require.Equal(h.t, sessionwire.SubagentStateKilled, link.State, "only a kill may leave an earlier end")
+		require.Equal(h.t, string(sessionwire.SubagentStateStopped), end.String)
 	}
 	require.Equal(h.t, link.DeliveredAt != 0, delivered, "round delivered ⇔ link delivered")
 }

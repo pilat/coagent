@@ -1,4 +1,4 @@
-package orchestrator
+package builtin
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -24,17 +25,17 @@ type hostCall struct {
 }
 
 type fakeHost struct {
-	entries []Entry
+	entries []orchestrator.Entry
 	total   int
 	err     error
 	calls   []hostCall
-	page    Page
+	page    orchestrator.Page
 	was     bool
 	unread  bool
-	ended   Ended
+	ended   orchestrator.Ended
 }
 
-func (h *fakeHost) ListSessions(_ context.Context, caller int64, filter string) ([]Entry, int, error) {
+func (h *fakeHost) ListSessions(_ context.Context, caller int64, filter string) ([]orchestrator.Entry, int, error) {
 	h.calls = append(h.calls, hostCall{caller: caller, filter: filter})
 	return h.entries, h.total, h.err
 }
@@ -44,7 +45,7 @@ func (h *fakeHost) SendToSession(_ context.Context, caller, target int64, messag
 	return 25, h.unread, h.err
 }
 
-func (h *fakeHost) ReadSession(_ context.Context, caller, target int64, latest bool) (Page, error) {
+func (h *fakeHost) ReadSession(_ context.Context, caller, target int64, latest bool) (orchestrator.Page, error) {
 	h.calls = append(h.calls, hostCall{caller: caller, target: target, latest: latest})
 	return h.page, h.err
 }
@@ -61,12 +62,12 @@ func (h *fakeHost) Unsubscribe(_ context.Context, caller, target int64) (int64, 
 	return 25, h.was, h.err
 }
 
-func (h *fakeHost) StopSession(_ context.Context, caller, target int64) (Ended, error) {
+func (h *fakeHost) StopSession(_ context.Context, caller, target int64) (orchestrator.Ended, error) {
 	h.calls = append(h.calls, hostCall{caller: caller, target: target})
 	return h.ended, h.err
 }
 
-func (h *fakeHost) KillSession(_ context.Context, caller, target int64) (Ended, error) {
+func (h *fakeHost) KillSession(_ context.Context, caller, target int64) (orchestrator.Ended, error) {
 	h.calls = append(h.calls, hostCall{caller: caller, target: target})
 	return h.ended, h.err
 }
@@ -74,7 +75,7 @@ func (h *fakeHost) KillSession(_ context.Context, caller, target int64) (Ended, 
 func (h *fakeHost) SpawnSession(
 	_ context.Context,
 	caller int64,
-	request SpawnRequest,
+	request orchestrator.SpawnRequest,
 ) (int64, string, error) {
 	h.calls = append(h.calls, hostCall{
 		caller:   caller,
@@ -91,23 +92,23 @@ func TestToolsValidateParameters(t *testing.T) {
 	for _, tc := range []struct {
 		id, args, want string
 	}{
-		{IDListSessions, `{`, "invalid parameters"},
-		{IDListSessions, `{"filter":1}`, "invalid parameters"},
-		{IDSendToSession, `{}`, "session_id is required"},
-		{IDSendToSession, `{"session_id":-1,"message":"hi"}`, "session_id is required"},
-		{IDSendToSession, `{"session_id":1.5,"message":"hi"}`, "invalid parameters"},
-		{IDSendToSession, `{"session_id":"1","message":"hi"}`, "invalid parameters"},
-		{IDSendToSession, `{"session_id":1,"message":true}`, "invalid parameters"},
-		{IDSendToSession, `{"session_id":1}`, "message is required"},
-		{IDSendToSession, `{"session_id":1,"message":" \t "}`, "message is required"},
-		{IDSpawnSession, `{}`, "project is required"},
-		{IDSpawnSession, `{"project":"  ","prompt":"hi"}`, "project is required"},
-		{IDSpawnSession, `{"project":"api"}`, "prompt is required"},
-		{IDSpawnSession, `{"project":"api","prompt":"\n "}`, "prompt is required"},
-		{IDSpawnSession, `{"project":1,"prompt":"hi"}`, "invalid parameters"},
-		{IDSpawnSession, `{"project":"api","worktree":1,"prompt":"hi"}`, "invalid parameters"},
-		{IDSpawnSession, `{"project":"api","prompt":"hi","model":1}`, "invalid parameters"},
-		{IDSpawnSession, `{"project":"api","prompt":"hi","effort":1}`, "invalid parameters"},
+		{orchestrator.IDListSessions, `{`, "invalid parameters"},
+		{orchestrator.IDListSessions, `{"filter":1}`, "invalid parameters"},
+		{orchestrator.IDSendToSession, `{}`, "session_id is required"},
+		{orchestrator.IDSendToSession, `{"session_id":-1,"message":"hi"}`, "session_id is required"},
+		{orchestrator.IDSendToSession, `{"session_id":1.5,"message":"hi"}`, "invalid parameters"},
+		{orchestrator.IDSendToSession, `{"session_id":"1","message":"hi"}`, "invalid parameters"},
+		{orchestrator.IDSendToSession, `{"session_id":1,"message":true}`, "invalid parameters"},
+		{orchestrator.IDSendToSession, `{"session_id":1}`, "message is required"},
+		{orchestrator.IDSendToSession, `{"session_id":1,"message":" \t "}`, "message is required"},
+		{orchestrator.IDSpawnSession, `{}`, "project is required"},
+		{orchestrator.IDSpawnSession, `{"project":"  ","prompt":"hi"}`, "project is required"},
+		{orchestrator.IDSpawnSession, `{"project":"api"}`, "prompt is required"},
+		{orchestrator.IDSpawnSession, `{"project":"api","prompt":"\n "}`, "prompt is required"},
+		{orchestrator.IDSpawnSession, `{"project":1,"prompt":"hi"}`, "invalid parameters"},
+		{orchestrator.IDSpawnSession, `{"project":"api","worktree":1,"prompt":"hi"}`, "invalid parameters"},
+		{orchestrator.IDSpawnSession, `{"project":"api","prompt":"hi","model":1}`, "invalid parameters"},
+		{orchestrator.IDSpawnSession, `{"project":"api","prompt":"hi","effort":1}`, "invalid parameters"},
 	} {
 		t.Run(tc.id+tc.args, func(t *testing.T) {
 			host := &fakeHost{}
@@ -124,24 +125,24 @@ func TestToolsResultsAndHostArguments(t *testing.T) {
 		id, args, title, output string
 		call                    hostCall
 	}{
-		{IDListSessions, `{"filter":"api"}`, "", `No sessions match "api".`, hostCall{caller: 12, filter: "api"}},
+		{orchestrator.IDListSessions, `{"filter":"api"}`, "", `No sessions match "api".`, hostCall{caller: 12, filter: "api"}},
 		{
-			IDSendToSession, `{"session_id":13,"message":" hello\nthere "}`, "sent to #25",
+			orchestrator.IDSendToSession, `{"session_id":13,"message":" hello\nthere "}`, "sent to #25",
 			"Message queued for session #25. You get one signal when its turn is over; then read it with read_session.",
 			hostCall{caller: 12, target: 13, message: " hello\nthere "},
 		},
 		{
-			IDSpawnSession, `{"project":"api","worktree":"login","prompt":" solve login "}`, "spawned #26",
+			orchestrator.IDSpawnSession, `{"project":"api","worktree":"login","prompt":" solve login "}`, "spawned #26",
 			"Started session #26 in api — login. You get one signal when its first turn is over; then read it with read_session.",
 			hostCall{caller: 12, project: "api", worktree: "login", prompt: " solve login "},
 		},
 		{
-			IDSpawnSession, `{"project":"api","prompt":"solve login","model":"fast"}`, "spawned #26",
+			orchestrator.IDSpawnSession, `{"project":"api","prompt":"solve login","model":"fast"}`, "spawned #26",
 			"Started session #26 in api — login. You get one signal when its first turn is over; then read it with read_session.",
 			hostCall{caller: 12, project: "api", prompt: "solve login", model: "fast"},
 		},
 		{
-			IDSpawnSession, `{"project":"api","prompt":"solve login","model":"fast","effort":"high"}`, "spawned #26",
+			orchestrator.IDSpawnSession, `{"project":"api","prompt":"solve login","model":"fast","effort":"high"}`, "spawned #26",
 			"Started session #26 in api — login. You get one signal when its first turn is over; then read it with read_session.",
 			hostCall{caller: 12, project: "api", prompt: "solve login", model: "fast", effort: "high"},
 		},
@@ -169,7 +170,7 @@ func TestSpawnSessionOffersOptionalModel(t *testing.T) {
 		} `json:"properties"`
 		Required []string `json:"required"`
 	}
-	require.NoError(t, json.Unmarshal(findTool(t, &fakeHost{}, IDSpawnSession).Parameters(), &schema))
+	require.NoError(t, json.Unmarshal(findTool(t, &fakeHost{}, orchestrator.IDSpawnSession).Parameters(), &schema))
 	require.Contains(t, schema.Properties, "model")
 	assert.Equal(t, "string", schema.Properties["model"].Type)
 	assert.Equal(t, []string{"project", "prompt"}, schema.Required)
@@ -184,7 +185,7 @@ func TestSpawnSessionOffersOptionalEffort(t *testing.T) {
 		} `json:"properties"`
 		Required []string `json:"required"`
 	}
-	require.NoError(t, json.Unmarshal(findTool(t, &fakeHost{}, IDSpawnSession).Parameters(), &schema))
+	require.NoError(t, json.Unmarshal(findTool(t, &fakeHost{}, orchestrator.IDSpawnSession).Parameters(), &schema))
 	require.Contains(t, schema.Properties, "effort")
 	assert.Equal(t, "string", schema.Properties["effort"].Type)
 	assert.Contains(t, schema.Properties["effort"].Description, "Set only when the user explicitly names a level")
@@ -192,17 +193,17 @@ func TestSpawnSessionOffersOptionalEffort(t *testing.T) {
 }
 
 func TestToolsDeclarations(t *testing.T) {
-	tools := NewTools(nil, 12)
+	tools := NewOrchestratorTools(nil, 12)
 	require.Len(t, tools, 8)
 	for i, tc := range []struct{ id, trail, prompt string }{
-		{IDListSessions, "filter", "list your root sessions"},
-		{IDSendToSession, "message", "write to a session"},
-		{IDSpawnSession, "prompt", "start a session in a project"},
-		{id: IDReadSession, trail: "", prompt: "read a session's chat"},
-		{id: IDSubscribe, prompt: "get a signal when a session's turn ends"},
-		{id: IDUnsubscribe, prompt: "stop those signals"},
-		{id: IDStopSession, prompt: "stop a session you spawned"},
-		{id: IDKillSession, prompt: "kill a session you spawned"},
+		{orchestrator.IDListSessions, "filter", "list your root sessions"},
+		{orchestrator.IDSendToSession, "message", "write to a session"},
+		{orchestrator.IDSpawnSession, "prompt", "start a session in a project"},
+		{id: orchestrator.IDReadSession, trail: "", prompt: "read a session's chat"},
+		{id: orchestrator.IDSubscribe, prompt: "get a signal when a session's turn ends"},
+		{id: orchestrator.IDUnsubscribe, prompt: "stop those signals"},
+		{id: orchestrator.IDStopSession, prompt: "stop a session you spawned"},
+		{id: orchestrator.IDKillSession, prompt: "kill a session you spawned"},
 	} {
 		candidate := tools[i]
 		assert.Equal(t, tc.id, candidate.ID())
@@ -226,7 +227,7 @@ func TestToolsDeclarations(t *testing.T) {
 
 func TestRenderSessions(t *testing.T) {
 	now := time.Date(2026, time.November, 17, 12, 0, 0, 0, time.UTC)
-	entries := []Entry{
+	entries := []orchestrator.Entry{
 		{
 			ID:       12,
 			Name:     "coagent · fix flaky tests",
@@ -243,7 +244,7 @@ func TestRenderSessions(t *testing.T) {
 		renderSessions(entries, 4, "", now))
 	assert.Equal(t, "No sessions.", renderSessions(nil, 0, "", now))
 	assert.Equal(t, `No sessions match "unknown".`, renderSessions(nil, 0, "unknown", now))
-	many := make([]Entry, 20)
+	many := make([]orchestrator.Entry, 20)
 	for i := range many {
 		many[i] = entries[i%len(entries)]
 	}
@@ -252,9 +253,9 @@ func TestRenderSessions(t *testing.T) {
 	assert.Equal(t, 20, strings.Count(listed, "\n"))
 }
 
-func findTool(t *testing.T, host Host, id string) tool.Tool {
+func findTool(t *testing.T, host orchestrator.Host, id string) tool.Tool {
 	t.Helper()
-	for _, candidate := range NewTools(host, 12) {
+	for _, candidate := range NewOrchestratorTools(host, 12) {
 		if candidate.ID() == id {
 			return candidate
 		}

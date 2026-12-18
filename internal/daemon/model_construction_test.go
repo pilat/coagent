@@ -43,7 +43,7 @@ func modelConstructionRefusals() []modelRefusalCase {
 		},
 		{
 			name: "unknown model", model: "missing", want: "construct model missing: unknown model: missing",
-			prepare: func(h *harness, _ int64) { h.mgr.models.infos = nil },
+			prepare: func(h *harness, _ int64) { h.mgr.models.entries = nil },
 		},
 		{
 			name:    "refused effort",

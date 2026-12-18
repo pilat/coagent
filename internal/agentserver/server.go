@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect/v2/connectinprocess"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
@@ -44,26 +45,40 @@ type Processes interface {
 	UpdateOutputSize(context.Context, string, int64) error
 }
 
-// Server checks tree identity before calling the owners of history and events.
-// Token and model mutexes are never held together.
-type Server struct {
-	store     Store
-	events    Events
-	processes Processes
-	server    *connect.Server
-	mu        sync.Mutex
-	tokens    map[[32]byte]int64
-	modelMu   sync.Mutex
-	models    map[int64][]ModelChoice
+// Subagents supplies the server-owned link and runner operations for a checked caller.
+type Subagents interface {
+	Spawn(ctx context.Context, req sessionwire.SubagentSpawn) (sessionwire.SubagentResult, error)
+	Result(ctx context.Context, callerID, childID int64) (sessionwire.SubagentResult, error)
+	SendToChild(ctx context.Context, callerID, childID int64, callID, msg string) (int64, error)
+	StopChild(ctx context.Context, parentID, childID int64) (sessionwire.SubagentStop, error)
+	LinkPending(ctx context.Context, parentID int64, taskCallID string) (bool, error)
 }
 
-func New(store Store, events Events, processes Processes) *Server {
+// Server checks tree identity before calling the owners of state and events.
+// Token and model mutexes are never held together.
+type Server struct {
+	store        Store
+	events       Events
+	processes    Processes
+	subagents    Subagents
+	orchestrator orchestrator.Host
+	server       *connect.Server
+	mu           sync.Mutex
+	tokens       map[[32]byte]int64
+	modelMu      sync.Mutex
+	models       map[int64][]ModelChoice
+}
+
+// New checks every protocol call before dispatching it to the owner of its state.
+func New(store Store, events Events, processes Processes, subagents Subagents, host orchestrator.Host) *Server {
 	s := &Server{
-		store:     store,
-		events:    events,
-		processes: processes,
-		tokens:    make(map[[32]byte]int64),
-		models:    make(map[int64][]ModelChoice),
+		store:        store,
+		events:       events,
+		processes:    processes,
+		subagents:    subagents,
+		orchestrator: host,
+		tokens:       make(map[[32]byte]int64),
+		models:       make(map[int64][]ModelChoice),
 	}
 	s.server = connect.NewServer(s.authenticate)
 
@@ -74,6 +89,10 @@ func New(store Store, events Events, processes Processes) *Server {
 	agentv1connect.RegisterModelServiceHandler(s.server, models)
 	var processHandler agentv1connect.ProcessServiceHandler = s
 	agentv1connect.RegisterProcessServiceHandler(s.server, processHandler)
+	var subagentHandler agentv1connect.SubagentServiceHandler = s
+	agentv1connect.RegisterSubagentServiceHandler(s.server, subagentHandler)
+	var orchestratorHandler agentv1connect.OrchestratorServiceHandler = s
+	agentv1connect.RegisterOrchestratorServiceHandler(s.server, orchestratorHandler)
 
 	return s
 }
