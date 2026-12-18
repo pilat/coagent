@@ -6,8 +6,8 @@
 ## Context
 
 [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) splits coagent into a server and one
-agent per session tree. The agent reaches the server for history, the model, live events and the ledgers behind its
-tools. The server reaches the agent for stop, wake and reads of the files.
+agent per session tree. The agent reaches the server for history, the model, web search, live events and the ledgers
+behind its tools. The server reaches the agent for stop, wake and reads of the files.
 
 Measured at `1ca02063`:
 - **The loop's seams.** `session.Store` has 10 methods, `session.Events` has 1, and `llm.Client` has 10, of which the
@@ -28,8 +28,8 @@ Measured at `1ca02063`:
 - `internal/agentserver` serves it and `internal/agentclient` calls it. `coagent.v1` does not change.
 - In `.go-arch-lint.yml`:
   - agent-side components may depend on `agentv1` and the shared vocabulary, never on `sessionstore`, `migrate`,
-    `llm`, `marketplace`, the ledger packages (`subagent`, `backgroundprocess`, `schedule`, `memory`, `mcpstore`,
-    `budget`, `configapply`), `daemon` or `agentserver`;
+    `llm`, `marketplace`, `websearch`, the ledger packages (`subagent`, `backgroundprocess`, `schedule`, `memory`,
+    `mcpstore`, `budget`, `configapply`), `daemon` or `agentserver`;
   - server-side components never depend on `agent`, `agentclient` or the agent-side packages;
   - only `cmd/coagent` sees both sides.
 
@@ -42,7 +42,9 @@ Measured at `1ca02063`:
   second path.
 - Every call made for a session carries the calling session's id in the proto field `session_id`. The server refuses it
   unless that session's root is the token's root. An orchestration call also names a target root. The server authorizes
-  it by the rules of `orchestrator.Host`, not by the tree.
+  it by the rules of `orchestrator.Host`, not by the tree. The server scopes every other key of a call from that
+  session: a process id must belong to it, and its project and root come from the store
+  ([ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md), Rights).
 - A token ends when its agent stops, for any reason. Later calls with it are unauthenticated, and a new agent gets a
   new token.
 
@@ -71,20 +73,24 @@ Measured at `1ca02063`:
     `HasOutstandingResponseRecovery`, `GetChildSessionStats`, `GetSessionTreeUsage`, `LookupRead`, `RecordRead`;
   - `OpenSession`, which returns the session's part of the activation bundle for one run: the record, external
     calls, memories, boundary facts and active subagents;
-  - `LoadSources`, which returns what today's build re-reads on every run without a restart: the global context,
-    global and marketplace skills with content, global and marketplace subagent definitions, global hook settings, and
-    the tree's MCP servers from the registry with their resolved environment. The agent calls it at the start of every
-    run and for an operator read that needs skills, so a `/config` MCP edit reaches the next run as it does today;
+  - `LoadSources`, which returns what today's build re-reads on every run without a restart: the global context, global
+    and marketplace skills with content, global and marketplace subagent definitions, global hook settings, and the
+    tree's MCP servers from the registry with their resolved environment variables. The agent calls it at the start of
+    every run and for an operator read that needs skills, so a `/config` MCP edit reaches the next run as it does today;
   - `Emit`. An event carries the session's context projection, so the server no longer calls back into the session.
 - **Model:**
-  - `Chat` carries the model, effort, provider session id and chat options with every request, and whether the
-    provider's own web search is off for this session, as it is for the `browser` agent type. The agent holds no client
-    state. The model facts the agent needs (context window, input modalities, effort levels, the provider's own web
-    search) come in the activation bundle and with `SetModel`, so the agent decides which images a model can see, as
-    `classifyImage` does today.
+  - `Chat` carries the model and effort, which the server checks, plus the provider session id and chat options with
+    every request, and whether the provider's own web search is off for this session, as it is for the `browser` agent
+    type. That flag can only switch the search off, never on. The agent holds no client state. The model facts the agent
+    needs (context window, input modalities, effort levels, the provider's own web search) come in the activation bundle
+    and with `SetModel`, so the agent decides which images a model can see, as `classifyImage` does today.
+- **Web search:** `WebSearch` takes the query and the number of results asked for. The server refuses it when the
+  configuration has the tool off, whatever the agent registered. It makes the request to the configured provider with
+  its own key, never returns more results than the configuration allows, and masks registered secrets in an error before
+  it answers, because a provider's error text can repeat the key.
 - **Processes,** re-cut so that waiting is local to the agent:
-  - `RegisterProcess` writes the row after launch. It is refused when the tree is stopping, and the agent then kills
-    the process.
+  - `RegisterProcess` writes the row after launch; the agent sends no path. It is refused when the server is shutting
+    down, or the tree's root is stopping, stopped, terminating, killed or gone, and the agent then kills the process.
   - `UpdateProcessOutput`.
   - `AdvertiseProcess`.
   - `FinalizeProcess` carries the output preview. It keeps today's bounded retry (`finalizeWithRetry`). This is the one
@@ -110,11 +116,11 @@ Measured at `1ca02063`:
 **The control stream, server to agent.**
 - The agent opens `Attach`, a server stream, as its first call and sends its build version. The server refuses a
   mismatch.
-- The first message carries the tree's part of the activation bundle: the work directory, the sandbox projection, the
-  search settings with the resolved search key, the browser settings, and the model catalog facts, including which
-  models are subagent candidates. These
-  come from the configuration file and are fixed for an agent's life, because a change to that file restarts the
-  daemon. An agent started only for an operator read gets the rest from `LoadSources`.
+- The first message carries the tree's part of the activation bundle: the work directory, the sandbox projection,
+  whether the web search tool is on, the browser settings, and the model catalog facts, including which models are
+  subagent candidates. It names no search provider, address or key. These facts come from the configuration file and are
+  fixed for an agent's life, because a change to that file restarts the daemon. An agent started only for an operator
+  read gets the rest from `LoadSources`.
 - Each message carries a sequence number and one of these:
   - `Activate` (run a session once, with the server's facts for the skip decision: pending runnable input, settled
     activation);
@@ -122,7 +128,8 @@ Measured at `1ca02063`:
   - `Stop` (session ids and a reason);
   - `SetModel`;
   - `CancelProcesses`;
-  - `RetireSession` (close a finished subagent's tool resources);
+  - `RetireSession` (close a session's tool resources: a finished subagent's, or those of each session in a tree parked
+    at its budget);
   - `RecoverProcesses` (wait until each named process's old group is gone, and answer with its output preview);
   - `ReadFile` (a sent file or a process's output, by offset, at most 1 MiB a part);
   - `PutFile` (an upload, by offset, at most 1 MiB a part);
@@ -144,7 +151,10 @@ Measured at `1ca02063`:
     10-second grace.
   - A read waits 10 seconds for its answer.
   - An upload part waits 30 seconds.
-- A read that gets no answer fails with the error the same read returns today for a missing file.
+- A read that gets no answer fails as unavailable, which is a different error from a missing file. A chat delivery that
+  needs the file retries it as it retries any transient failure, and the chat's later messages wait behind it. A file
+  that the agent reports missing or changed is failed for good, and so is a read whose agent cannot start, for example
+  because its folder is gone, so that one file cannot hold a chat for ever.
 - A closed `Attach` means the agent is gone. There is no resume in the first version.
 
 **How data crosses.**

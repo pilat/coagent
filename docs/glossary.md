@@ -33,7 +33,8 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
 
 **server**:
 The long-lived coagent process that keeps what must survive or stay secret: conversation history and every ledger,
-provider keys, rights, settings, the **local API** and the built-in managers. It owns runner lifecycle, admission and
+provider keys, the web search key, rights, settings, the **local API** and the built-in managers. It owns runner
+lifecycle, admission and
 capacity counters, creates each tree's **environment** and starts and stops its **agent**. It has no model and no
 model-facing tools: the model is reached through it, and tools run in the agent. It binds no *network* socket until
 `api.listen` is set, by the operator or by `coagent web` and `coagent install`; it binds the **loopback listener**.
@@ -51,7 +52,7 @@ _Avoid_: using "daemon" and "server" for two different things; "daemon" for an a
 **agent**:
 The process that runs the **agent loop** and every tool for one session tree, a root and its subagents, beside the
 tree's files. It assembles each model request, image bytes included, and reaches the **server** only for the
-database and the model, over the **agent protocol** with its **tree token**. It is stateless: a new agent reloads
+database, the model and web search, over the **agent protocol** with its **tree token**. It is stateless: a new agent reloads
 everything from the server. In the first version it is a re-exec of the server's own running image under the
 sandbox; before that it is an object inside the server reached through the in-process transport
 ([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)).
@@ -69,7 +70,11 @@ What the **server** creates for a session tree before its **agent** starts: the 
 An existing folder, a **temporary project** and a `/gwt` worktree are three ways to create one. `internal/environment`
 creates and checks them. With its Git helper `worktree` and with `coagenthome`, it is one of the only server packages
 that may open or resolve a path inside a project.
-_Avoid_: "environment" for a shell environment (that is **shellenv**) or for environment variables; workspace.
+It outlives its agent: a new agent of the tree uses the same environment, and `/clear` moves the old tree's environment
+to the new root.
+_Avoid_: "environment" for environment variables (say environment variables; a captured shell environment is
+**shellenv**) or for `SessionEnvironment` (the facts about a root that `coagent.v1` serves in **session status**, which
+keep their name); workspace.
 
 **wall**:
 The boundary between the **server** and its agents. Below it the server trusts nothing an agent says beyond the
@@ -242,7 +247,8 @@ _Avoid_: notification (the daemon-internal session event), push.
 
 **agent protocol**:
 `coagent.agent.v1`, the private ConnectRPC contract between the **server** and its agents: unary calls from the
-agent for history, the model, events and the ledgers behind its tools, and the **control stream** back. It is not
+agent for history, the model, web search, events and the ledgers behind its tools, and the **control stream** back. It
+is not
 the **local API**, not a public contract and never served to clients
 ([ADR-0128](adr/0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md)).
 _Avoid_: agent API, internal API, RPC server.
@@ -265,11 +271,11 @@ _Avoid_: API socket, control socket (those carry `coagent.v1`).
 
 **activation bundle**:
 Everything a live session is assembled from that the **agent** cannot read itself. It arrives in three parts:
-- **The tree's part** comes with `Attach` and is fixed for the agent's life: the work directory, sandbox rules, search
-  settings with the resolved search key, browser settings, and model facts.
+- **The tree's part** comes with `Attach` and is fixed for the agent's life: the work directory, sandbox rules,
+  whether the web search tool is on, browser settings, and model facts.
 - **The sources** come from `LoadSources` at each run and for a read that needs them: the global context, global and
   marketplace skills, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with
-  their resolved environment.
+  their resolved environment variables.
 - **The session's part** comes from `OpenSession` at each run: the record, external calls, memories and the boundary
   facts (schedules, status, active subagents).
 
@@ -359,9 +365,10 @@ The number the compaction trigger and `/status` both read: the provider's last r
 _Avoid_: calibration (the removed scale-factor machinery), token budget.
 
 **session status**:
-The facts `/status` renders for a root, served as data by `GetSessionStatus`: context, lifetime tree usage and
-cost, one-shot budget, subagent counts, background processes without their command text, TODOs, waits,
-iterations, episode start and the root's environment. Not the persisted session status column nor **session state**.
+The facts `/status` renders for a root, served as data by `GetSessionStatus`: context, lifetime tree usage and cost,
+one-shot budget, subagent counts, background processes without their command text, TODOs, waits, iterations, episode
+start and the root's `SessionEnvironment` (work directory, model, branch and the like). Not the persisted session status
+column nor **session state**.
 _Avoid_: progress card, session state.
 
 **context breakdown**:
@@ -384,7 +391,8 @@ Capping an oversized tool result *before* the tool step commits it to conversati
 _Avoid_: pruning (names the retroactive anti-pattern), clearing (a separate metadata event).
 
 **loop detection**:
-A diversity-based detector that catches repetitive tool-call patterns and forces the agent to break out. The "loop" here means *repetition* — unrelated to the **agent loop** (the execution cycle), despite the shared word.
+A diversity-based detector that catches repetitive tool-call patterns and forces the model to break out. The "loop" here
+means *repetition* — unrelated to the **agent loop** (the execution cycle), despite the shared word.
 
 **browser frame**:
 The whole result of one call to the MCP server bound by `browser.mcp_name` inside a `browser` subagent, regardless of its content. Once a call to that server from a later model turn succeeds, the browser session's projection replaces the earlier frame with a fixed placeholder; failed calls never do, and the stored row never changes. The browser subagent's scoped exception to **insertion-time truncation**: only frames are replaced, never assistant messages or reasoning. Only the first surface call of an assistant message runs, so one turn yields at most one fresh frame, and a frame is truncated against a larger browser budget than other tool results ([ADR-0069](adr/0069-browser-takes-one-action-per-turn.md), amended by [ADR-0088](adr/0088-browser-surface-is-the-configured-mcp-server.md)).
@@ -397,7 +405,10 @@ _Avoid_: memory (that is curated memory), state (a server tool may already have 
 ## Tools, skills & extensions
 
 **tool**:
-A capability the model invokes, run by the session's **agent** — id, description, parameters, execute. Three origins: **built-in** (bash, read, edit, …), **MCP** (discovered from external servers), and **control-plane** (`task`, `schedule` — registered onto the live registry from outside and owned by the package that holds their state).
+A capability the model invokes, run by the session's **agent** — id, description, parameters, execute. Three origins:
+**built-in** (bash, read, edit, …), **MCP** (discovered from external servers), and **control-plane** (`task`,
+`schedule` — registered onto the live registry from outside). Control-plane tools run in the **agent** and act on state
+the **server** holds, through the **agent protocol**.
 
 **untrusted tool output**:
 Text returned by a web page, search provider, MCP server, or network-derived
@@ -450,7 +461,7 @@ its MCP profile, before agent filtering, reaches every session with the skill to
 _Avoid_: tool output, system authority.
 
 **websearch**:
-The builtin search tool (`internal/tool/builtin`), registered only when `tools.search` selects a REST provider — a model never sees a dead tool. Returns SERP-style results (title/url/snippet); page fetching stays `webfetch`'s job. With no `tools.search` section, `openrouter`-driver models instead get the driver's server-side search injection ([ADR-0043](adr/0043-integrated-search-quality-first.md)).
+The builtin search tool (`internal/tool/builtin`), registered only when `tools.search` selects a REST provider — a model never sees a dead tool. The tool runs in the **agent**, and the **server** makes the request to the provider with its own key (`internal/websearch`). Returns SERP-style results (title/url/snippet); page fetching stays `webfetch`'s job. With no `tools.search` section, `openrouter`-driver models instead get the driver's server-side search injection ([ADR-0043](adr/0043-integrated-search-quality-first.md)).
 _Avoid_: web search tool vs MCP search servers (those keep their `mcp__…` tool IDs and coexist).
 
 **tool stage**:
@@ -948,5 +959,6 @@ Naming conflicts this vocabulary resolves. "Resolved" means the winner above is 
   server, an LSP server and the local API server are always qualified.
 - **wall vs wall time** — *Resolved.* **the wall** is the server/agent boundary; wall time is elapsed time in budgets
   and `/status`. Always "the wall", never "wall" as an adjective.
-- **environment vs shell environment** — *Resolved.* **environment** is a tree's box plus its work directory; the
-  captured toolchain variables are the **shellenv** snapshot.
+- **environment vs environment variables vs `SessionEnvironment`** — *Resolved.* **environment** is a tree's box plus
+  its work directory. Say environment variables for variables; a captured shell environment is **shellenv**.
+  `SessionEnvironment` keeps its name for the facts about a root that `coagent.v1` serves in **session status**.
