@@ -94,7 +94,7 @@ func New(
 		clock:     newBudgetClock(),
 	}
 
-	s.agents = newTreeAgents(store, s, connect)
+	s.agents = newTreeAgents(store, &agentEvents{daemon: s}, connect)
 
 	s.processes = s.newProcessService(ctx)
 	s.build.ProcessService = s.processes

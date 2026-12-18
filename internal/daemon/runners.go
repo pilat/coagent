@@ -449,21 +449,3 @@ func (r *runner) SetPreserveStopped(preserve bool) {
 func (r *runner) PreserveStopped() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.preserveStopped }
 func (r *runner) HasRun() bool          { r.mu.Lock(); defer r.mu.Unlock(); return r.hasRun }
 func (r *runner) MarkRun()              { r.mu.Lock(); defer r.mu.Unlock(); r.hasRun = true }
-
-func (r *runner) Context() sessionevent.Context {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if r.projection == nil {
-		return sessionevent.Context{}
-	}
-
-	return *r.projection
-}
-
-func (r *runner) SetContext(projection *sessionevent.Context) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.projection = projection
-}

@@ -17,6 +17,7 @@ import (
 	"github.com/pilat/coagent/internal/agentclient"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -96,6 +97,56 @@ func TestCommit_RefusesAnOutputOfAnotherSession(t *testing.T) {
 	}
 }
 
+func TestCommit_RefusesAnOutputTypeTheLoopDoesNotWrite(t *testing.T) {
+	for _, kind := range []sessionwire.OutputType{
+		sessionwire.OutputSessionOpened, sessionwire.OutputSessionReplaced, sessionwire.OutputSessionClosed, "",
+	} {
+		for _, unfired := range []bool{false, true} {
+			for _, explicitSession := range []bool{false, true} {
+				name := string(kind) + map[bool]string{false: "/outputs", true: "/unfired"}[unfired]
+				name += map[bool]string{false: "/implicit-session", true: "/own-session"}[explicitSession]
+				t.Run(name, func(t *testing.T) {
+					t.Parallel()
+					store, db, project, root := protocolDatabase(t)
+					other := sessionstoretest.BareRoot(t, db, project, "m", "", nil)
+					output := forbiddenLoopOutput(kind, root, other)
+					if explicitSession {
+						output.Session = root
+					}
+
+					commit := sessionwire.Commit{
+						Messages: []*transcript.Message{{Role: "assistant", Content: "must not land"}},
+					}
+					if unfired {
+						commit.Unfired.Outputs = []sessionwire.Output{output}
+					} else {
+						commit.Outputs = []sessionwire.Output{output}
+					}
+
+					server := New(store, nil)
+					client := agentv1connect.NewSessionServiceClient(
+						bearerClient(server.Transport(), server.Open(root)),
+					)
+					payload, err := json.Marshal(commit)
+					require.NoError(t, err)
+					_, err = client.Commit(t.Context(), &agentv1.CommitRequest{SessionId: root, Commit: payload})
+					require.Error(t, err)
+					assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+					messages, err := store.LoadActiveMessages(t.Context(), root)
+					require.NoError(t, err)
+					assert.Empty(t, messages)
+					var outputs int
+					require.NoError(
+						t,
+						db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM session_outbox`).Scan(&outputs),
+					)
+					assert.Zero(t, outputs)
+				})
+			}
+		}
+	}
+}
+
 func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 	t.Parallel()
 	store := &protocolStore{sessions: map[int64]*sessionwire.SessionRecord{
@@ -124,6 +175,12 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 			if field.Kind() == protoreflect.BytesKind {
 				request.Set(field, protoreflect.ValueOfBytes([]byte(`{}`)))
 			}
+		}
+		if method.Name() == "Emit" {
+			request.Set(
+				method.Input().Fields().ByName("notification"),
+				protoreflect.ValueOfBytes([]byte(`{"type":"heartbeat"}`)),
+			)
 		}
 
 		store.clearCalls()
@@ -166,4 +223,21 @@ func TestCallsNeedALiveToken(t *testing.T) {
 	client = agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), next))
 	_, err = client.ListPending(t.Context(), &agentv1.ListPendingRequest{SessionId: 1})
 	require.NoError(t, err)
+}
+
+func forbiddenLoopOutput(kind sessionwire.OutputType, root, other int64) sessionwire.Output {
+	output := sessionwire.Output{Type: kind, Key: "unsupported-loop-output"}
+	if kind == sessionwire.OutputSessionOpened {
+		output.Attributes = map[string]any{"name": "forged root", "work_dir": "/tmp/project"}
+	}
+	if kind == sessionwire.OutputSessionReplaced {
+		output.Attributes = map[string]any{
+			"old_session_id": other, "new_session_id": root, "name": "forged successor", "work_dir": "/tmp/project",
+		}
+	}
+	if kind == sessionwire.OutputSessionClosed {
+		output.Attributes = map[string]any{"reason": "killed", "cancelled_processes": float64(0)}
+	}
+
+	return output
 }

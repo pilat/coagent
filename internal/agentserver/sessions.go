@@ -24,6 +24,14 @@ func (s *Server) Commit(ctx context.Context, request *agentv1.CommitRequest) (*a
 
 	for _, outputs := range [][]sessionwire.Output{commit.Outputs, commit.Unfired.Outputs} {
 		for _, output := range outputs {
+			if output.Type != sessionwire.OutputMessage {
+				return nil, connect.Errorf(
+					connect.CodePermissionDenied,
+					"output type %q is not written by the agent loop",
+					output.Type,
+				)
+			}
+
 			if output.Session != 0 && output.Session != id {
 				return nil, connect.Errorf(
 					connect.CodePermissionDenied,

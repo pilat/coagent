@@ -547,7 +547,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		},
 	)
 	if o.loopStore != nil {
-		h.mgr.agents.server = agentserver.New(o.loopStore(store), h.mgr)
+		h.mgr.agents.server = agentserver.New(o.loopStore(store), &agentEvents{daemon: h.mgr})
 	}
 	t.Cleanup(h.shutdown)
 	return h

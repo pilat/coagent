@@ -2,8 +2,12 @@ package agentserver
 
 import (
 	"context"
+	"encoding/json"
+
+	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *Server) HasBackgroundWakeSource(
@@ -76,4 +80,45 @@ func (s *Server) GetSessionTreeUsage(
 		CompletionTokens: int64(completion),
 		CostUsd:          cost,
 	}, nil
+}
+
+func (s *Server) LookupRead(
+	ctx context.Context,
+	request *agentv1.LookupReadRequest,
+) (*agentv1.LookupReadResponse, error) {
+	id, _, err := s.caller(ctx, request.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+
+	record, found, err := s.store.LookupRead(ctx, id, request.GetPath())
+
+	data, err := encode(record, err)
+	if err != nil {
+		return nil, err
+	}
+
+	return &agentv1.LookupReadResponse{Found: found, Record: data}, nil
+}
+
+func (s *Server) RecordRead(
+	ctx context.Context,
+	request *agentv1.RecordReadRequest,
+) (*agentv1.RecordReadResponse, error) {
+	id, _, err := s.caller(ctx, request.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+
+	var record sessionwire.FileReadRecord
+
+	if err := json.Unmarshal(request.GetRecord(), &record); err != nil {
+		return nil, connect.Errorf(connect.CodeInvalidArgument, "%s", err.Error())
+	}
+
+	if err := s.store.RecordRead(ctx, id, request.GetPath(), record); err != nil {
+		return nil, storeError(err)
+	}
+
+	return &agentv1.RecordReadResponse{}, nil
 }

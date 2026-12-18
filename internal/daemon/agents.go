@@ -6,6 +6,7 @@ import (
 
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/session"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Agent serves a tree's history and binds live events to a calling session.
@@ -30,6 +31,12 @@ func newTreeAgents(store agentserver.Store, events agentserver.Events, connect C
 		connect: connect,
 		byRoot:  make(map[int64]Agent),
 	}
+}
+
+func (a *treeAgents) open(record *sessionwire.SessionRecord) (session.Store, session.Events) {
+	agent := a.of(sessionRootID(record))
+
+	return agent, agent.Events(record.ID)
 }
 
 func (a *treeAgents) of(rootID int64) Agent {
@@ -60,8 +67,12 @@ func (s *Service) endTreeAgent(ctx context.Context, sessionID int64) error {
 		return err
 	}
 
+	if sessionID != tree.rootID {
+		return nil
+	}
+
 	if len(s.liveRunners(tree)) == 0 {
-		s.agents.end(sessionID)
+		s.agents.end(tree.rootID)
 	}
 
 	return nil

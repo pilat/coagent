@@ -670,8 +670,9 @@ func (v scannedMessageValues) apply(msg *transcript.Message) {
 
 	msg.ReasoningContent = v.reasoningContent.String
 
-	if v.reasoningRaw.Valid && v.reasoningRaw.String != "" {
-		msg.ReasoningRaw = json.RawMessage(v.reasoningRaw.String)
+	// Optional provider reasoning must not make the rest of the history unreadable.
+	if raw := json.RawMessage(v.reasoningRaw.String); v.reasoningRaw.Valid && json.Valid(raw) {
+		msg.ReasoningRaw = raw
 	}
 
 	if v.attachmentsRaw.Valid && v.attachmentsRaw.String != "" {

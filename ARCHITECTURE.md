@@ -37,7 +37,7 @@ Telegram manager ── coagent.v1 in process ── localapi ── controller 
 API client ── coagent.v1 on api.sock ── localapi ── controller ───────┤
 browser ── web client and coagent.v1 on the loopback listener (api.listen) ── localapi ── controller
 coagent status ── coagent.v1 GetStatus on daemon.sock ── localapi
-                 SQLite <── sessionstore <── agent protocol <── per-task session
+   SQLite <── sessionstore <── agent protocol <── per-task session ───┤
           config, loader, tools, schedules, subagents ────────────────┘
 ```
 
@@ -1257,7 +1257,9 @@ The daemon retains one connected agent per tree, and the next runner after stop 
 
 Every call reads the calling session and checks its membership in the token's tree.
 The server replaces a commit's session with the checked envelope, its root with the stored root,
-and its mode with loop mode. Outputs, including unfired outputs, may name only that session or none.
+and its mode with loop mode. Outputs, including unfired outputs, may name only that session or none
+and may only be of type `message`; lifecycle rows are written by the server.
+Live events are limited to the four types the loop emits: message, heartbeat, changed context and model working.
 Completion candidate text is read only from a message of the same session.
 Lifecycle commits and the daemon's own reads remain direct server-side store calls.
 Handlers never take the tree fence; session opening already holds it while calling the protocol.

@@ -55,7 +55,7 @@ edges worktree 4
 lines cmd/coagent 1738
 lines cmd/releasebuilder 251
 lines internal/agentclient 269
-lines internal/agentserver 424
+lines internal/agentserver 444
 lines internal/backgroundprocess 2476
 lines internal/bashsandbox 1759
 lines internal/budget 443
@@ -65,7 +65,7 @@ lines internal/config 1639
 lines internal/configapply 268
 lines internal/configops 808
 lines internal/controllerapi 757
-lines internal/daemon 6786
+lines internal/daemon 6801
 lines internal/git 890
 lines internal/hooks 987
 lines internal/humanize 24
@@ -102,7 +102,7 @@ lines internal/sessionbus 160
 lines internal/sessionevent 279
 lines internal/sessionfile 311
 lines internal/sessionprompt 1075
-lines internal/sessionstore 7531
+lines internal/sessionstore 7532
 lines internal/sessionstore/sessionstoretest 66
 lines internal/sessionwire 359
 lines internal/shellenv 975

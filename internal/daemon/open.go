@@ -65,8 +65,7 @@ func (s *Service) openSession(
 	in := s.build
 	in.Record, in.WorkDir, in.RepoRoot = rec, workDir, repoRoot
 	in.ExternalCalls = externalCalls
-	agent := s.agents.of(sessionRootID(rec))
-	in.Store, in.Events = agent, agent.Events(sessionID)
+	in.Store, in.Events = s.agents.open(rec)
 	in.CompactionDeferAnnounced = s.runners.deferAnnounced(sessionID)
 	in.PreserveStoppedStatus = preserveStopped
 	in.Loader = loader.New(in.MarketplaceCache)

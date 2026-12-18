@@ -48,6 +48,7 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	}
 
 	commit.SessionID = 1
+	notification.Type = sessionevent.NotifyMessage
 	wantCommit := commit
 	wantCommit.RootID, wantCommit.Mode = 1, sessionwire.CommitLoop
 	store := &protocolStore{
@@ -91,6 +92,11 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 
 func fillPayload(t *testing.T, value reflect.Value) {
 	t.Helper()
+	if value.Type() == reflect.TypeFor[sessionwire.OutputType]() {
+		value.SetString(string(sessionwire.OutputMessage))
+		return
+	}
+
 	if value.Type() == reflect.TypeFor[json.RawMessage]() {
 		value.SetBytes([]byte(`{"sample":1}`))
 		return

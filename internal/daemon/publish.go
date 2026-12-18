@@ -6,9 +6,16 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionevent"
 )
+
+var _ agentserver.Events = (*agentEvents)(nil)
+
+type agentEvents struct {
+	daemon *Service
+}
 
 type routes struct {
 	mu    sync.Mutex
@@ -78,33 +85,28 @@ func (r *routes) cache(sessionID int64, isChild bool) {
 	r.child[sessionID] = isChild
 }
 
-func (s *Service) Emit(sessionID int64, n sessionevent.Notification) {
-	switch n.Type {
-	case sessionevent.NotifyModelWorking, sessionevent.NotifyContextChanged:
-		if runner, exists := s.runners.load(sessionID); exists {
-			runner.SetContext(n.Context)
+func (e *agentEvents) Emit(sessionID int64, n sessionevent.Notification) {
+	s := e.daemon
 
-			if n.Type == sessionevent.NotifyModelWorking {
-				working, _ := n.Attributes["working"].(bool)
+	if n.Type != sessionevent.NotifyModelWorking && n.Type != sessionevent.NotifyContextChanged {
+		s.publish(sessionID, n)
 
-				runner.SetWorking(working)
+		return
+	}
 
-				if working {
-					runner.SetPreserveStopped(false)
-				}
+	if runner, exists := s.runners.load(sessionID); exists {
+		runner.SetContext(n.Context)
+
+		if n.Type == sessionevent.NotifyModelWorking {
+			working, _ := n.Attributes["working"].(bool)
+
+			runner.SetWorking(working)
+
+			if working {
+				runner.SetPreserveStopped(false)
 			}
 		}
-
-		s.updateLive(sessionID)
-	case sessionevent.NotifyMessage,
-		sessionevent.NotifyHeartbeat,
-		sessionevent.NotifyStateChanged,
-		sessionevent.NotifyInputReceived,
-		sessionevent.NotifySessionCreated,
-		sessionevent.NotifySessionCleared,
-		sessionevent.NotifyWaiting:
-		s.publish(sessionID, n)
-	default:
-		s.publish(sessionID, n)
 	}
+
+	s.updateLive(sessionID)
 }
