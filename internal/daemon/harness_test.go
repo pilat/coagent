@@ -23,6 +23,7 @@ import (
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
@@ -34,8 +35,10 @@ import (
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/schedule"
+	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -377,7 +380,7 @@ func (h *harness) restart(respond func(string, []llmwire.Message) *llmwire.Respo
 func (h *harness) resume() {
 	h.t.Helper()
 	h.startInboxWake()
-	h.mgr.resumeAfterRestart(h.ctx)
+	h.mgr.resumeAfterRestart(h.ctx, nil)
 }
 
 func (h *harness) send(prompt string, attrs map[string]any) int64 {
@@ -442,9 +445,9 @@ func (h *harness) collect() *eventCollector {
 	return c
 }
 
-func (h *harness) waitProcess(id string, state backgroundprocess.State) backgroundprocess.Process {
+func (h *harness) waitProcess(id string, state sessionwire.ProcessState) sessionwire.Process {
 	h.t.Helper()
-	var record backgroundprocess.Process
+	var record sessionwire.Process
 	h.waitUntil("process state", func() bool {
 		var err error
 		record, err = h.mgr.processStore.GetProcess(context.Background(), id)
@@ -533,6 +536,10 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	}
 	registry := mcpstore.NewStore(db)
 	in := scriptedBuildInput(t, cfg, registry, clientFor, o.observeRequest)
+	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
+	require.NoError(t, err)
+	supervisor := processsupervisor.New(outputRoot)
+	in.Supervisor = supervisor
 	budgets := budget.New(store)
 	scheduler := schedule.NewService(schedules, store)
 	bus := sessionbus.New()
@@ -540,14 +547,18 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		configops.New(filepath.Join(cfg.WorkDir, "config.yaml"), filepath.Join(cfg.WorkDir, "secrets")),
 	)
 	h.mgr = New(
-		ctx, in, store, links, budgets, backgroundprocess.NewStore(db, store),
+		ctx, in, store, links, budgets, backgroundprocess.NewStore(db, store), supervisor,
 		progressruntime.New(store), bus, scheduler, cfg, registry, applier,
-		func(server *agentserver.Server, token string) Agent {
+		func(server *agentserver.Server, token string) sessionbuild.Agent {
 			return agentclient.New(server.Transport(), token)
 		},
 	)
 	if o.loopStore != nil {
-		h.mgr.agents.server = agentserver.New(o.loopStore(store), &agentEvents{daemon: h.mgr})
+		h.mgr.agents.server = agentserver.New(
+			o.loopStore(store),
+			&agentEvents{daemon: h.mgr},
+			processLedger{Store: h.mgr.processStore, life: h.mgr.life},
+		)
 	}
 	t.Cleanup(h.shutdown)
 	return h
@@ -744,7 +755,7 @@ func waitForScenarioSignal(t *testing.T, signal <-chan struct{}, description str
 }
 
 func TestMain(m *testing.M) {
-	if handled, err := backgroundprocess.RunGuardian(os.Args[1:]); handled {
+	if handled, err := processsupervisor.RunGuardian(os.Args[1:]); handled {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -895,30 +906,30 @@ func toolResultForCallID(msgs []llmwire.Message, callID string) *llmwire.Message
 	return nil
 }
 
-func installScenarioProcessService(t *testing.T, h *harness) backgroundprocess.Service {
+func installScenarioProcessService(t *testing.T, h *harness) *processsupervisor.Supervisor {
 	t.Helper()
-	service := backgroundprocess.NewService(h.mgr.processStore, backgroundprocess.Options{OutputDir: t.TempDir()})
-	h.mgr.processes = service
-	h.mgr.build.ProcessService = service
 	h.startInboxWake()
-	return service
+	return h.mgr.build.Supervisor
 }
 
 func startScenarioProcess(
 	t *testing.T,
-	service backgroundprocess.Service,
+	h *harness,
 	ownerID, rootID int64,
 	command string,
-) backgroundprocess.Process {
+) sessionwire.Process {
 	t.Helper()
-	record, err := service.Start(context.Background(), backgroundprocess.Spec{
-		ProjectDir: "project-test", SessionID: ownerID, RootSessionID: rootID, ToolCallID: "process-call",
-		Deadline: 30 * time.Second, Advertise: true,
-	}, func(ctx context.Context) (*exec.Cmd, error) {
-		return exec.CommandContext(ctx, "sh", "-c", command), nil
-	})
+	owner, err := h.store.GetSession(h.ctx, ownerID)
 	require.NoError(t, err)
-	return record
+	process, err := h.mgr.build.Supervisor.Session(h.mgr.agents.of(rootID), owner.ProjectID, ownerID).
+		Start(context.Background(), processsupervisor.Spec{
+			ToolCallID: "process-call",
+			Deadline:   30 * time.Second, Advertise: true,
+		}, func(ctx context.Context) (*exec.Cmd, error) {
+			return exec.CommandContext(ctx, "sh", "-c", command), nil
+		})
+	require.NoError(t, err)
+	return process.Record()
 }
 
 // Collect the full notification stream before asserting its order to avoid subscriber races.

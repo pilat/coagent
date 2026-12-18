@@ -146,18 +146,9 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			service, sessionID := newTestProcessService(t)
+			service, _ := newTestProcessService(t)
 			runner := &bashRunnerStub{err: tt.runnerErr}
-			bash := newBashToolWithAccess(
-				t.TempDir(),
-				runner,
-				service,
-				"project-1",
-				sessionID,
-				sessionID,
-				nil,
-				tt.guard,
-			)
+			bash := newBashToolWithAccess(t.TempDir(), runner, service.Processes, nil, tt.guard)
 			params, err := json.Marshal(tt.params)
 			require.NoError(t, err)
 			result, err := bash.Execute(tool.WithCallID(t.Context(), "wait-probe"), params)

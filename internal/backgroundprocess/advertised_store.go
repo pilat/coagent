@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *store) ListAdvertisedBySessions(
@@ -12,7 +14,7 @@ func (s *store) ListAdvertisedBySessions(
 	sessionIDs []int64,
 	before string,
 	limit int,
-) ([]Process, bool, error) {
+) ([]sessionwire.Process, bool, error) {
 	owners, err := json.Marshal(sessionIDs)
 	if err != nil {
 		return nil, false, fmt.Errorf("encode process owner sessions: %w", err)

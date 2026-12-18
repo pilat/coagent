@@ -5,12 +5,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
@@ -27,7 +29,7 @@ func TestCommit_ServerDecidesSessionRootAndMode(t *testing.T) {
 	store, _, project, root := protocolDatabase(t)
 	child, err := store.CreateSubagentSession(t.Context(), project, root, root, "general", "m", "")
 	require.NoError(t, err)
-	server := New(store, nil)
+	server := New(store, nil, nil)
 	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
 	commit := sessionwire.Commit{
 		SessionID: root + 100, RootID: root + 200, Mode: sessionwire.CommitLifecycle,
@@ -53,7 +55,7 @@ func TestCommit_ServerDecidesSessionRootAndMode(t *testing.T) {
 	assert.Len(t, messages, 1)
 
 	recorder := &protocolStore{sessions: map[int64]*sessionwire.SessionRecord{child: {ID: child, RootID: root}}}
-	server = New(recorder, nil)
+	server = New(recorder, nil, nil)
 	client = agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
 	_, err = client.Commit(t.Context(), &agentv1.CommitRequest{SessionId: child, Commit: data})
 	require.NoError(t, err)
@@ -67,7 +69,7 @@ func TestCommit_RefusesAnOutputOfAnotherSession(t *testing.T) {
 		t.Run(map[bool]string{false: "outputs", true: "unfired"}[unfired], func(t *testing.T) {
 			t.Parallel()
 			store, _, _, root := protocolDatabase(t)
-			server := New(store, nil)
+			server := New(store, nil, nil)
 			client := agentclient.New(server.Transport(), server.Open(root))
 			commit := sessionwire.Commit{
 				SessionID: root,
@@ -123,7 +125,7 @@ func TestCommit_RefusesAnOutputTypeTheLoopDoesNotWrite(t *testing.T) {
 						commit.Outputs = []sessionwire.Output{output}
 					}
 
-					server := New(store, nil)
+					server := New(store, nil, nil)
 					client := agentv1connect.NewSessionServiceClient(
 						bearerClient(server.Transport(), server.Open(root)),
 					)
@@ -150,10 +152,16 @@ func TestCommit_RefusesAnOutputTypeTheLoopDoesNotWrite(t *testing.T) {
 func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 	t.Parallel()
 	store := &protocolStore{sessions: map[int64]*sessionwire.SessionRecord{
-		2: {ID: 2, RootID: 1}, 9: {ID: 9, RootID: 9},
+		2: {ID: 2, RootID: 1, ProjectID: 1}, 9: {ID: 9, RootID: 9},
 	}}
 	events := 0
-	server := New(store, eventFunc(func(int64, sessionevent.Notification) { events++ }))
+	processes := &protocolProcesses{process: sessionwire.Process{
+		ID:            "bgp_1_2",
+		SessionID:     2,
+		RootSessionID: 1,
+		State:         sessionwire.ProcessStateRunning,
+	}}
+	server := New(store, eventFunc(func(int64, sessionevent.Notification) { events++ }), processes)
 	server.OpenModel(2, ModelChoice{Client: &protocolModel{}})
 	client := bearerClient(server.Transport(), server.Open(1))
 	count := 0
@@ -177,6 +185,19 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 			if field.Kind() == protoreflect.BytesKind && !field.IsList() {
 				request.Set(field, protoreflect.ValueOfBytes([]byte(`{}`)))
 			}
+			if field.Name() == "process_id" {
+				id := "bgp_1_2"
+				if method.Name() == "RegisterProcess" {
+					id = "bgp_1_3"
+				}
+				request.Set(field, protoreflect.ValueOfString(id))
+			}
+			if field.Name() == "created_at" || field.Name() == "deadline" {
+				request.Set(field, protoreflect.ValueOfMessage(timestamppb.New(time.Now()).ProtoReflect()))
+			}
+			if method.Name() == "FinalizeProcess" && field.Name() == "state" {
+				request.Set(field, protoreflect.ValueOfString(string(sessionwire.ProcessStateCompleted)))
+			}
 		}
 		if method.Name() == "Emit" {
 			request.Set(
@@ -194,13 +215,13 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 12, count)
+	assert.Equal(t, 18, count)
 	assert.Equal(t, 1, events)
 }
 
 func TestCallsNeedALiveToken(t *testing.T) {
 	t.Parallel()
-	server := New(&protocolStore{}, nil)
+	server := New(&protocolStore{}, nil, nil)
 	token := server.Open(1)
 	raw, err := hex.DecodeString(token)
 	require.NoError(t, err)

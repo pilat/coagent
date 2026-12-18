@@ -9,6 +9,7 @@ package agentv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -20,6 +21,786 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+type Process struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	SessionId     int64                  `protobuf:"varint,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	RootSessionId int64                  `protobuf:"varint,3,opt,name=root_session_id,json=rootSessionId,proto3" json:"root_session_id,omitempty"`
+	ToolCallId    string                 `protobuf:"bytes,4,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	OutputPath    string                 `protobuf:"bytes,5,opt,name=output_path,json=outputPath,proto3" json:"output_path,omitempty"`
+	Deadline      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	AdvertisedAt  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=advertised_at,json=advertisedAt,proto3" json:"advertised_at,omitempty"`
+	OutputSize    int64                  `protobuf:"varint,9,opt,name=output_size,json=outputSize,proto3" json:"output_size,omitempty"`
+	ExitCode      *int64                 `protobuf:"varint,10,opt,name=exit_code,json=exitCode,proto3,oneof" json:"exit_code,omitempty"`
+	HostIntent    string                 `protobuf:"bytes,11,opt,name=host_intent,json=hostIntent,proto3" json:"host_intent,omitempty"`
+	State         string                 `protobuf:"bytes,12,opt,name=state,proto3" json:"state,omitempty"`
+	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Process) Reset() {
+	*x = Process{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Process) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Process) ProtoMessage() {}
+
+func (x *Process) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Process.ProtoReflect.Descriptor instead.
+func (*Process) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Process) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Process) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+func (x *Process) GetRootSessionId() int64 {
+	if x != nil {
+		return x.RootSessionId
+	}
+	return 0
+}
+
+func (x *Process) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *Process) GetOutputPath() string {
+	if x != nil {
+		return x.OutputPath
+	}
+	return ""
+}
+
+func (x *Process) GetDeadline() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Deadline
+	}
+	return nil
+}
+
+func (x *Process) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *Process) GetAdvertisedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AdvertisedAt
+	}
+	return nil
+}
+
+func (x *Process) GetOutputSize() int64 {
+	if x != nil {
+		return x.OutputSize
+	}
+	return 0
+}
+
+func (x *Process) GetExitCode() int64 {
+	if x != nil && x.ExitCode != nil {
+		return *x.ExitCode
+	}
+	return 0
+}
+
+func (x *Process) GetHostIntent() string {
+	if x != nil {
+		return x.HostIntent
+	}
+	return ""
+}
+
+func (x *Process) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *Process) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+type RegisterProcessRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ProcessId     string                 `protobuf:"bytes,2,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
+	ToolCallId    string                 `protobuf:"bytes,3,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Deadline      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	Advertised    bool                   `protobuf:"varint,6,opt,name=advertised,proto3" json:"advertised,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterProcessRequest) Reset() {
+	*x = RegisterProcessRequest{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterProcessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterProcessRequest) ProtoMessage() {}
+
+func (x *RegisterProcessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterProcessRequest.ProtoReflect.Descriptor instead.
+func (*RegisterProcessRequest) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RegisterProcessRequest) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+func (x *RegisterProcessRequest) GetProcessId() string {
+	if x != nil {
+		return x.ProcessId
+	}
+	return ""
+}
+
+func (x *RegisterProcessRequest) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *RegisterProcessRequest) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *RegisterProcessRequest) GetDeadline() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Deadline
+	}
+	return nil
+}
+
+func (x *RegisterProcessRequest) GetAdvertised() bool {
+	if x != nil {
+		return x.Advertised
+	}
+	return false
+}
+
+type RegisterProcessResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterProcessResponse) Reset() {
+	*x = RegisterProcessResponse{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterProcessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterProcessResponse) ProtoMessage() {}
+
+func (x *RegisterProcessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterProcessResponse.ProtoReflect.Descriptor instead.
+func (*RegisterProcessResponse) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{2}
+}
+
+type UpdateProcessOutputRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ProcessId     string                 `protobuf:"bytes,2,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
+	OutputSize    int64                  `protobuf:"varint,3,opt,name=output_size,json=outputSize,proto3" json:"output_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateProcessOutputRequest) Reset() {
+	*x = UpdateProcessOutputRequest{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateProcessOutputRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateProcessOutputRequest) ProtoMessage() {}
+
+func (x *UpdateProcessOutputRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateProcessOutputRequest.ProtoReflect.Descriptor instead.
+func (*UpdateProcessOutputRequest) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *UpdateProcessOutputRequest) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+func (x *UpdateProcessOutputRequest) GetProcessId() string {
+	if x != nil {
+		return x.ProcessId
+	}
+	return ""
+}
+
+func (x *UpdateProcessOutputRequest) GetOutputSize() int64 {
+	if x != nil {
+		return x.OutputSize
+	}
+	return 0
+}
+
+type UpdateProcessOutputResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateProcessOutputResponse) Reset() {
+	*x = UpdateProcessOutputResponse{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateProcessOutputResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateProcessOutputResponse) ProtoMessage() {}
+
+func (x *UpdateProcessOutputResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateProcessOutputResponse.ProtoReflect.Descriptor instead.
+func (*UpdateProcessOutputResponse) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{4}
+}
+
+type AdvertiseProcessRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ProcessId     string                 `protobuf:"bytes,2,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdvertiseProcessRequest) Reset() {
+	*x = AdvertiseProcessRequest{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdvertiseProcessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdvertiseProcessRequest) ProtoMessage() {}
+
+func (x *AdvertiseProcessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdvertiseProcessRequest.ProtoReflect.Descriptor instead.
+func (*AdvertiseProcessRequest) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AdvertiseProcessRequest) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+func (x *AdvertiseProcessRequest) GetProcessId() string {
+	if x != nil {
+		return x.ProcessId
+	}
+	return ""
+}
+
+type AdvertiseProcessResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Advertised    bool                   `protobuf:"varint,1,opt,name=advertised,proto3" json:"advertised,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdvertiseProcessResponse) Reset() {
+	*x = AdvertiseProcessResponse{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdvertiseProcessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdvertiseProcessResponse) ProtoMessage() {}
+
+func (x *AdvertiseProcessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdvertiseProcessResponse.ProtoReflect.Descriptor instead.
+func (*AdvertiseProcessResponse) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AdvertiseProcessResponse) GetAdvertised() bool {
+	if x != nil {
+		return x.Advertised
+	}
+	return false
+}
+
+type FinalizeProcessRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ProcessId     string                 `protobuf:"bytes,2,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	ExitCode      *int64                 `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3,oneof" json:"exit_code,omitempty"`
+	HostIntent    string                 `protobuf:"bytes,5,opt,name=host_intent,json=hostIntent,proto3" json:"host_intent,omitempty"`
+	OutputSize    int64                  `protobuf:"varint,6,opt,name=output_size,json=outputSize,proto3" json:"output_size,omitempty"`
+	Preview       string                 `protobuf:"bytes,7,opt,name=preview,proto3" json:"preview,omitempty"`
+	PreviewStatus string                 `protobuf:"bytes,8,opt,name=preview_status,json=previewStatus,proto3" json:"preview_status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinalizeProcessRequest) Reset() {
+	*x = FinalizeProcessRequest{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinalizeProcessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinalizeProcessRequest) ProtoMessage() {}
+
+func (x *FinalizeProcessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinalizeProcessRequest.ProtoReflect.Descriptor instead.
+func (*FinalizeProcessRequest) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *FinalizeProcessRequest) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+func (x *FinalizeProcessRequest) GetProcessId() string {
+	if x != nil {
+		return x.ProcessId
+	}
+	return ""
+}
+
+func (x *FinalizeProcessRequest) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FinalizeProcessRequest) GetExitCode() int64 {
+	if x != nil && x.ExitCode != nil {
+		return *x.ExitCode
+	}
+	return 0
+}
+
+func (x *FinalizeProcessRequest) GetHostIntent() string {
+	if x != nil {
+		return x.HostIntent
+	}
+	return ""
+}
+
+func (x *FinalizeProcessRequest) GetOutputSize() int64 {
+	if x != nil {
+		return x.OutputSize
+	}
+	return 0
+}
+
+func (x *FinalizeProcessRequest) GetPreview() string {
+	if x != nil {
+		return x.Preview
+	}
+	return ""
+}
+
+func (x *FinalizeProcessRequest) GetPreviewStatus() string {
+	if x != nil {
+		return x.PreviewStatus
+	}
+	return ""
+}
+
+type FinalizeProcessResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Process       *Process               `protobuf:"bytes,1,opt,name=process,proto3" json:"process,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinalizeProcessResponse) Reset() {
+	*x = FinalizeProcessResponse{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinalizeProcessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinalizeProcessResponse) ProtoMessage() {}
+
+func (x *FinalizeProcessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinalizeProcessResponse.ProtoReflect.Descriptor instead.
+func (*FinalizeProcessResponse) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *FinalizeProcessResponse) GetProcess() *Process {
+	if x != nil {
+		return x.Process
+	}
+	return nil
+}
+
+type ListRunningProcessesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRunningProcessesRequest) Reset() {
+	*x = ListRunningProcessesRequest{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRunningProcessesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRunningProcessesRequest) ProtoMessage() {}
+
+func (x *ListRunningProcessesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRunningProcessesRequest.ProtoReflect.Descriptor instead.
+func (*ListRunningProcessesRequest) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListRunningProcessesRequest) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+type ListRunningProcessesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Processes     []*Process             `protobuf:"bytes,1,rep,name=processes,proto3" json:"processes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRunningProcessesResponse) Reset() {
+	*x = ListRunningProcessesResponse{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRunningProcessesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRunningProcessesResponse) ProtoMessage() {}
+
+func (x *ListRunningProcessesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRunningProcessesResponse.ProtoReflect.Descriptor instead.
+func (*ListRunningProcessesResponse) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListRunningProcessesResponse) GetProcesses() []*Process {
+	if x != nil {
+		return x.Processes
+	}
+	return nil
+}
+
+type GetProcessRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ProcessId     string                 `protobuf:"bytes,2,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProcessRequest) Reset() {
+	*x = GetProcessRequest{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProcessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProcessRequest) ProtoMessage() {}
+
+func (x *GetProcessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProcessRequest.ProtoReflect.Descriptor instead.
+func (*GetProcessRequest) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetProcessRequest) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+func (x *GetProcessRequest) GetProcessId() string {
+	if x != nil {
+		return x.ProcessId
+	}
+	return ""
+}
+
+type GetProcessResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Process       *Process               `protobuf:"bytes,1,opt,name=process,proto3" json:"process,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProcessResponse) Reset() {
+	*x = GetProcessResponse{}
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProcessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProcessResponse) ProtoMessage() {}
+
+func (x *GetProcessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProcessResponse.ProtoReflect.Descriptor instead.
+func (*GetProcessResponse) Descriptor() ([]byte, []int) {
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetProcessResponse) GetProcess() *Process {
+	if x != nil {
+		return x.Process
+	}
+	return nil
+}
 
 type ChatRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
@@ -33,7 +814,7 @@ type ChatRequest struct {
 
 func (x *ChatRequest) Reset() {
 	*x = ChatRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[0]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45,7 +826,7 @@ func (x *ChatRequest) String() string {
 func (*ChatRequest) ProtoMessage() {}
 
 func (x *ChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[0]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58,7 +839,7 @@ func (x *ChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatRequest.ProtoReflect.Descriptor instead.
 func (*ChatRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{0}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ChatRequest) GetSessionId() int64 {
@@ -91,7 +872,7 @@ type ChatResponse struct {
 
 func (x *ChatResponse) Reset() {
 	*x = ChatResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[1]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -103,7 +884,7 @@ func (x *ChatResponse) String() string {
 func (*ChatResponse) ProtoMessage() {}
 
 func (x *ChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[1]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -116,7 +897,7 @@ func (x *ChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatResponse.ProtoReflect.Descriptor instead.
 func (*ChatResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{1}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ChatResponse) GetResponse() []byte {
@@ -137,7 +918,7 @@ type CommitRequest struct {
 
 func (x *CommitRequest) Reset() {
 	*x = CommitRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[2]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -149,7 +930,7 @@ func (x *CommitRequest) String() string {
 func (*CommitRequest) ProtoMessage() {}
 
 func (x *CommitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[2]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -162,7 +943,7 @@ func (x *CommitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitRequest.ProtoReflect.Descriptor instead.
 func (*CommitRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{2}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CommitRequest) GetSessionId() int64 {
@@ -189,7 +970,7 @@ type CommitResponse struct {
 
 func (x *CommitResponse) Reset() {
 	*x = CommitResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[3]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -201,7 +982,7 @@ func (x *CommitResponse) String() string {
 func (*CommitResponse) ProtoMessage() {}
 
 func (x *CommitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[3]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -214,7 +995,7 @@ func (x *CommitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitResponse.ProtoReflect.Descriptor instead.
 func (*CommitResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{3}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CommitResponse) GetResult() []byte {
@@ -233,7 +1014,7 @@ type ListPendingRequest struct {
 
 func (x *ListPendingRequest) Reset() {
 	*x = ListPendingRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[4]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -245,7 +1026,7 @@ func (x *ListPendingRequest) String() string {
 func (*ListPendingRequest) ProtoMessage() {}
 
 func (x *ListPendingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[4]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -258,7 +1039,7 @@ func (x *ListPendingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPendingRequest.ProtoReflect.Descriptor instead.
 func (*ListPendingRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{4}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListPendingRequest) GetSessionId() int64 {
@@ -278,7 +1059,7 @@ type ListPendingResponse struct {
 
 func (x *ListPendingResponse) Reset() {
 	*x = ListPendingResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[5]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -290,7 +1071,7 @@ func (x *ListPendingResponse) String() string {
 func (*ListPendingResponse) ProtoMessage() {}
 
 func (x *ListPendingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[5]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -303,7 +1084,7 @@ func (x *ListPendingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPendingResponse.ProtoReflect.Descriptor instead.
 func (*ListPendingResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{5}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListPendingResponse) GetInputs() []byte {
@@ -322,7 +1103,7 @@ type LoadActiveMessagesRequest struct {
 
 func (x *LoadActiveMessagesRequest) Reset() {
 	*x = LoadActiveMessagesRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[6]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -334,7 +1115,7 @@ func (x *LoadActiveMessagesRequest) String() string {
 func (*LoadActiveMessagesRequest) ProtoMessage() {}
 
 func (x *LoadActiveMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[6]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -347,7 +1128,7 @@ func (x *LoadActiveMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadActiveMessagesRequest.ProtoReflect.Descriptor instead.
 func (*LoadActiveMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{6}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *LoadActiveMessagesRequest) GetSessionId() int64 {
@@ -367,7 +1148,7 @@ type LoadActiveMessagesResponse struct {
 
 func (x *LoadActiveMessagesResponse) Reset() {
 	*x = LoadActiveMessagesResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -379,7 +1160,7 @@ func (x *LoadActiveMessagesResponse) String() string {
 func (*LoadActiveMessagesResponse) ProtoMessage() {}
 
 func (x *LoadActiveMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -392,7 +1173,7 @@ func (x *LoadActiveMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadActiveMessagesResponse.ProtoReflect.Descriptor instead.
 func (*LoadActiveMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *LoadActiveMessagesResponse) GetMessages() []byte {
@@ -411,7 +1192,7 @@ type LoadCompletionCheckStateRequest struct {
 
 func (x *LoadCompletionCheckStateRequest) Reset() {
 	*x = LoadCompletionCheckStateRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -423,7 +1204,7 @@ func (x *LoadCompletionCheckStateRequest) String() string {
 func (*LoadCompletionCheckStateRequest) ProtoMessage() {}
 
 func (x *LoadCompletionCheckStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -436,7 +1217,7 @@ func (x *LoadCompletionCheckStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadCompletionCheckStateRequest.ProtoReflect.Descriptor instead.
 func (*LoadCompletionCheckStateRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *LoadCompletionCheckStateRequest) GetSessionId() int64 {
@@ -456,7 +1237,7 @@ type LoadCompletionCheckStateResponse struct {
 
 func (x *LoadCompletionCheckStateResponse) Reset() {
 	*x = LoadCompletionCheckStateResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -468,7 +1249,7 @@ func (x *LoadCompletionCheckStateResponse) String() string {
 func (*LoadCompletionCheckStateResponse) ProtoMessage() {}
 
 func (x *LoadCompletionCheckStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -481,7 +1262,7 @@ func (x *LoadCompletionCheckStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadCompletionCheckStateResponse.ProtoReflect.Descriptor instead.
 func (*LoadCompletionCheckStateResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LoadCompletionCheckStateResponse) GetState() []byte {
@@ -500,7 +1281,7 @@ type HasBackgroundWakeSourceRequest struct {
 
 func (x *HasBackgroundWakeSourceRequest) Reset() {
 	*x = HasBackgroundWakeSourceRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -512,7 +1293,7 @@ func (x *HasBackgroundWakeSourceRequest) String() string {
 func (*HasBackgroundWakeSourceRequest) ProtoMessage() {}
 
 func (x *HasBackgroundWakeSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -525,7 +1306,7 @@ func (x *HasBackgroundWakeSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HasBackgroundWakeSourceRequest.ProtoReflect.Descriptor instead.
 func (*HasBackgroundWakeSourceRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *HasBackgroundWakeSourceRequest) GetSessionId() int64 {
@@ -544,7 +1325,7 @@ type HasBackgroundWakeSourceResponse struct {
 
 func (x *HasBackgroundWakeSourceResponse) Reset() {
 	*x = HasBackgroundWakeSourceResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -556,7 +1337,7 @@ func (x *HasBackgroundWakeSourceResponse) String() string {
 func (*HasBackgroundWakeSourceResponse) ProtoMessage() {}
 
 func (x *HasBackgroundWakeSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -569,7 +1350,7 @@ func (x *HasBackgroundWakeSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HasBackgroundWakeSourceResponse.ProtoReflect.Descriptor instead.
 func (*HasBackgroundWakeSourceResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *HasBackgroundWakeSourceResponse) GetHasSource() bool {
@@ -588,7 +1369,7 @@ type HasOutstandingResponseRecoveryRequest struct {
 
 func (x *HasOutstandingResponseRecoveryRequest) Reset() {
 	*x = HasOutstandingResponseRecoveryRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -600,7 +1381,7 @@ func (x *HasOutstandingResponseRecoveryRequest) String() string {
 func (*HasOutstandingResponseRecoveryRequest) ProtoMessage() {}
 
 func (x *HasOutstandingResponseRecoveryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -613,7 +1394,7 @@ func (x *HasOutstandingResponseRecoveryRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use HasOutstandingResponseRecoveryRequest.ProtoReflect.Descriptor instead.
 func (*HasOutstandingResponseRecoveryRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *HasOutstandingResponseRecoveryRequest) GetSessionId() int64 {
@@ -632,7 +1413,7 @@ type HasOutstandingResponseRecoveryResponse struct {
 
 func (x *HasOutstandingResponseRecoveryResponse) Reset() {
 	*x = HasOutstandingResponseRecoveryResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -644,7 +1425,7 @@ func (x *HasOutstandingResponseRecoveryResponse) String() string {
 func (*HasOutstandingResponseRecoveryResponse) ProtoMessage() {}
 
 func (x *HasOutstandingResponseRecoveryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -657,7 +1438,7 @@ func (x *HasOutstandingResponseRecoveryResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use HasOutstandingResponseRecoveryResponse.ProtoReflect.Descriptor instead.
 func (*HasOutstandingResponseRecoveryResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *HasOutstandingResponseRecoveryResponse) GetOutstanding() bool {
@@ -676,7 +1457,7 @@ type GetChildSessionStatsRequest struct {
 
 func (x *GetChildSessionStatsRequest) Reset() {
 	*x = GetChildSessionStatsRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -688,7 +1469,7 @@ func (x *GetChildSessionStatsRequest) String() string {
 func (*GetChildSessionStatsRequest) ProtoMessage() {}
 
 func (x *GetChildSessionStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -701,7 +1482,7 @@ func (x *GetChildSessionStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChildSessionStatsRequest.ProtoReflect.Descriptor instead.
 func (*GetChildSessionStatsRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{14}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetChildSessionStatsRequest) GetSessionId() int64 {
@@ -721,7 +1502,7 @@ type GetChildSessionStatsResponse struct {
 
 func (x *GetChildSessionStatsResponse) Reset() {
 	*x = GetChildSessionStatsResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -733,7 +1514,7 @@ func (x *GetChildSessionStatsResponse) String() string {
 func (*GetChildSessionStatsResponse) ProtoMessage() {}
 
 func (x *GetChildSessionStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -746,7 +1527,7 @@ func (x *GetChildSessionStatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChildSessionStatsResponse.ProtoReflect.Descriptor instead.
 func (*GetChildSessionStatsResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{15}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GetChildSessionStatsResponse) GetCount() int64 {
@@ -772,7 +1553,7 @@ type GetSessionTreeUsageRequest struct {
 
 func (x *GetSessionTreeUsageRequest) Reset() {
 	*x = GetSessionTreeUsageRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -784,7 +1565,7 @@ func (x *GetSessionTreeUsageRequest) String() string {
 func (*GetSessionTreeUsageRequest) ProtoMessage() {}
 
 func (x *GetSessionTreeUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -797,7 +1578,7 @@ func (x *GetSessionTreeUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionTreeUsageRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionTreeUsageRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{16}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GetSessionTreeUsageRequest) GetSessionId() int64 {
@@ -818,7 +1599,7 @@ type GetSessionTreeUsageResponse struct {
 
 func (x *GetSessionTreeUsageResponse) Reset() {
 	*x = GetSessionTreeUsageResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -830,7 +1611,7 @@ func (x *GetSessionTreeUsageResponse) String() string {
 func (*GetSessionTreeUsageResponse) ProtoMessage() {}
 
 func (x *GetSessionTreeUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -843,7 +1624,7 @@ func (x *GetSessionTreeUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionTreeUsageResponse.ProtoReflect.Descriptor instead.
 func (*GetSessionTreeUsageResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{17}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetSessionTreeUsageResponse) GetPromptTokens() int64 {
@@ -877,7 +1658,7 @@ type LookupReadRequest struct {
 
 func (x *LookupReadRequest) Reset() {
 	*x = LookupReadRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -889,7 +1670,7 @@ func (x *LookupReadRequest) String() string {
 func (*LookupReadRequest) ProtoMessage() {}
 
 func (x *LookupReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -902,7 +1683,7 @@ func (x *LookupReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupReadRequest.ProtoReflect.Descriptor instead.
 func (*LookupReadRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *LookupReadRequest) GetSessionId() int64 {
@@ -930,7 +1711,7 @@ type LookupReadResponse struct {
 
 func (x *LookupReadResponse) Reset() {
 	*x = LookupReadResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -942,7 +1723,7 @@ func (x *LookupReadResponse) String() string {
 func (*LookupReadResponse) ProtoMessage() {}
 
 func (x *LookupReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -955,7 +1736,7 @@ func (x *LookupReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupReadResponse.ProtoReflect.Descriptor instead.
 func (*LookupReadResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{19}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *LookupReadResponse) GetFound() bool {
@@ -984,7 +1765,7 @@ type RecordReadRequest struct {
 
 func (x *RecordReadRequest) Reset() {
 	*x = RecordReadRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -996,7 +1777,7 @@ func (x *RecordReadRequest) String() string {
 func (*RecordReadRequest) ProtoMessage() {}
 
 func (x *RecordReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1009,7 +1790,7 @@ func (x *RecordReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordReadRequest.ProtoReflect.Descriptor instead.
 func (*RecordReadRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{20}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RecordReadRequest) GetSessionId() int64 {
@@ -1041,7 +1822,7 @@ type RecordReadResponse struct {
 
 func (x *RecordReadResponse) Reset() {
 	*x = RecordReadResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1053,7 +1834,7 @@ func (x *RecordReadResponse) String() string {
 func (*RecordReadResponse) ProtoMessage() {}
 
 func (x *RecordReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1066,7 +1847,7 @@ func (x *RecordReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordReadResponse.ProtoReflect.Descriptor instead.
 func (*RecordReadResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{34}
 }
 
 type EmitRequest struct {
@@ -1080,7 +1861,7 @@ type EmitRequest struct {
 
 func (x *EmitRequest) Reset() {
 	*x = EmitRequest{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1092,7 +1873,7 @@ func (x *EmitRequest) String() string {
 func (*EmitRequest) ProtoMessage() {}
 
 func (x *EmitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1105,7 +1886,7 @@ func (x *EmitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitRequest.ProtoReflect.Descriptor instead.
 func (*EmitRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{22}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *EmitRequest) GetSessionId() int64 {
@@ -1130,7 +1911,7 @@ type EmitResponse struct {
 
 func (x *EmitResponse) Reset() {
 	*x = EmitResponse{}
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1142,7 +1923,7 @@ func (x *EmitResponse) String() string {
 func (*EmitResponse) ProtoMessage() {}
 
 func (x *EmitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_coagent_agent_v1_agent_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1155,14 +1936,98 @@ func (x *EmitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitResponse.ProtoReflect.Descriptor instead.
 func (*EmitResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{23}
+	return file_coagent_agent_v1_agent_proto_rawDescGZIP(), []int{36}
 }
 
 var File_coagent_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_coagent_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1ccoagent/agent/v1/agent.proto\x12\x10coagent.agent.v1\"^\n" +
+	"\x1ccoagent/agent/v1/agent.proto\x12\x10coagent.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9c\x04\n" +
+	"\aProcess\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\x03R\tsessionId\x12&\n" +
+	"\x0froot_session_id\x18\x03 \x01(\x03R\rrootSessionId\x12 \n" +
+	"\ftool_call_id\x18\x04 \x01(\tR\n" +
+	"toolCallId\x12\x1f\n" +
+	"\voutput_path\x18\x05 \x01(\tR\n" +
+	"outputPath\x126\n" +
+	"\bdeadline\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x129\n" +
+	"\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12?\n" +
+	"\radvertised_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\fadvertisedAt\x12\x1f\n" +
+	"\voutput_size\x18\t \x01(\x03R\n" +
+	"outputSize\x12 \n" +
+	"\texit_code\x18\n" +
+	" \x01(\x03H\x00R\bexitCode\x88\x01\x01\x12\x1f\n" +
+	"\vhost_intent\x18\v \x01(\tR\n" +
+	"hostIntent\x12\x14\n" +
+	"\x05state\x18\f \x01(\tR\x05state\x12;\n" +
+	"\vfinished_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAtB\f\n" +
+	"\n" +
+	"_exit_code\"\x8b\x02\n" +
+	"\x16RegisterProcessRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x1d\n" +
+	"\n" +
+	"process_id\x18\x02 \x01(\tR\tprocessId\x12 \n" +
+	"\ftool_call_id\x18\x03 \x01(\tR\n" +
+	"toolCallId\x129\n" +
+	"\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x126\n" +
+	"\bdeadline\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12\x1e\n" +
+	"\n" +
+	"advertised\x18\x06 \x01(\bR\n" +
+	"advertised\"\x19\n" +
+	"\x17RegisterProcessResponse\"{\n" +
+	"\x1aUpdateProcessOutputRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x1d\n" +
+	"\n" +
+	"process_id\x18\x02 \x01(\tR\tprocessId\x12\x1f\n" +
+	"\voutput_size\x18\x03 \x01(\x03R\n" +
+	"outputSize\"\x1d\n" +
+	"\x1bUpdateProcessOutputResponse\"W\n" +
+	"\x17AdvertiseProcessRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x1d\n" +
+	"\n" +
+	"process_id\x18\x02 \x01(\tR\tprocessId\":\n" +
+	"\x18AdvertiseProcessResponse\x12\x1e\n" +
+	"\n" +
+	"advertised\x18\x01 \x01(\bR\n" +
+	"advertised\"\x9f\x02\n" +
+	"\x16FinalizeProcessRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x1d\n" +
+	"\n" +
+	"process_id\x18\x02 \x01(\tR\tprocessId\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12 \n" +
+	"\texit_code\x18\x04 \x01(\x03H\x00R\bexitCode\x88\x01\x01\x12\x1f\n" +
+	"\vhost_intent\x18\x05 \x01(\tR\n" +
+	"hostIntent\x12\x1f\n" +
+	"\voutput_size\x18\x06 \x01(\x03R\n" +
+	"outputSize\x12\x18\n" +
+	"\apreview\x18\a \x01(\tR\apreview\x12%\n" +
+	"\x0epreview_status\x18\b \x01(\tR\rpreviewStatusB\f\n" +
+	"\n" +
+	"_exit_code\"N\n" +
+	"\x17FinalizeProcessResponse\x123\n" +
+	"\aprocess\x18\x01 \x01(\v2\x19.coagent.agent.v1.ProcessR\aprocess\"<\n" +
+	"\x1bListRunningProcessesRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\x03R\tsessionId\"W\n" +
+	"\x1cListRunningProcessesResponse\x127\n" +
+	"\tprocesses\x18\x01 \x03(\v2\x19.coagent.agent.v1.ProcessR\tprocesses\"Q\n" +
+	"\x11GetProcessRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x1d\n" +
+	"\n" +
+	"process_id\x18\x02 \x01(\tR\tprocessId\"I\n" +
+	"\x12GetProcessResponse\x123\n" +
+	"\aprocess\x18\x01 \x01(\v2\x19.coagent.agent.v1.ProcessR\aprocess\"^\n" +
 	"\vChatRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x18\n" +
@@ -1250,7 +2115,15 @@ const file_coagent_agent_v1_agent_proto_rawDesc = "" +
 	"RecordRead\x12#.coagent.agent.v1.RecordReadRequest\x1a$.coagent.agent.v1.RecordReadResponse\x12E\n" +
 	"\x04Emit\x12\x1d.coagent.agent.v1.EmitRequest\x1a\x1e.coagent.agent.v1.EmitResponse2U\n" +
 	"\fModelService\x12E\n" +
-	"\x04Chat\x12\x1d.coagent.agent.v1.ChatRequest\x1a\x1e.coagent.agent.v1.ChatResponseB7Z5github.com/pilat/coagent/api/coagent/agent/v1;agentv1b\x06proto3"
+	"\x04Chat\x12\x1d.coagent.agent.v1.ChatRequest\x1a\x1e.coagent.agent.v1.ChatResponse2\x8f\x05\n" +
+	"\x0eProcessService\x12f\n" +
+	"\x0fRegisterProcess\x12(.coagent.agent.v1.RegisterProcessRequest\x1a).coagent.agent.v1.RegisterProcessResponse\x12r\n" +
+	"\x13UpdateProcessOutput\x12,.coagent.agent.v1.UpdateProcessOutputRequest\x1a-.coagent.agent.v1.UpdateProcessOutputResponse\x12i\n" +
+	"\x10AdvertiseProcess\x12).coagent.agent.v1.AdvertiseProcessRequest\x1a*.coagent.agent.v1.AdvertiseProcessResponse\x12f\n" +
+	"\x0fFinalizeProcess\x12(.coagent.agent.v1.FinalizeProcessRequest\x1a).coagent.agent.v1.FinalizeProcessResponse\x12u\n" +
+	"\x14ListRunningProcesses\x12-.coagent.agent.v1.ListRunningProcessesRequest\x1a..coagent.agent.v1.ListRunningProcessesResponse\x12W\n" +
+	"\n" +
+	"GetProcess\x12#.coagent.agent.v1.GetProcessRequest\x1a$.coagent.agent.v1.GetProcessResponseB7Z5github.com/pilat/coagent/api/coagent/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_coagent_agent_v1_agent_proto_rawDescOnce sync.Once
@@ -1264,63 +2137,98 @@ func file_coagent_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_coagent_agent_v1_agent_proto_rawDescData
 }
 
-var file_coagent_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_coagent_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_coagent_agent_v1_agent_proto_goTypes = []any{
-	(*ChatRequest)(nil),                            // 0: coagent.agent.v1.ChatRequest
-	(*ChatResponse)(nil),                           // 1: coagent.agent.v1.ChatResponse
-	(*CommitRequest)(nil),                          // 2: coagent.agent.v1.CommitRequest
-	(*CommitResponse)(nil),                         // 3: coagent.agent.v1.CommitResponse
-	(*ListPendingRequest)(nil),                     // 4: coagent.agent.v1.ListPendingRequest
-	(*ListPendingResponse)(nil),                    // 5: coagent.agent.v1.ListPendingResponse
-	(*LoadActiveMessagesRequest)(nil),              // 6: coagent.agent.v1.LoadActiveMessagesRequest
-	(*LoadActiveMessagesResponse)(nil),             // 7: coagent.agent.v1.LoadActiveMessagesResponse
-	(*LoadCompletionCheckStateRequest)(nil),        // 8: coagent.agent.v1.LoadCompletionCheckStateRequest
-	(*LoadCompletionCheckStateResponse)(nil),       // 9: coagent.agent.v1.LoadCompletionCheckStateResponse
-	(*HasBackgroundWakeSourceRequest)(nil),         // 10: coagent.agent.v1.HasBackgroundWakeSourceRequest
-	(*HasBackgroundWakeSourceResponse)(nil),        // 11: coagent.agent.v1.HasBackgroundWakeSourceResponse
-	(*HasOutstandingResponseRecoveryRequest)(nil),  // 12: coagent.agent.v1.HasOutstandingResponseRecoveryRequest
-	(*HasOutstandingResponseRecoveryResponse)(nil), // 13: coagent.agent.v1.HasOutstandingResponseRecoveryResponse
-	(*GetChildSessionStatsRequest)(nil),            // 14: coagent.agent.v1.GetChildSessionStatsRequest
-	(*GetChildSessionStatsResponse)(nil),           // 15: coagent.agent.v1.GetChildSessionStatsResponse
-	(*GetSessionTreeUsageRequest)(nil),             // 16: coagent.agent.v1.GetSessionTreeUsageRequest
-	(*GetSessionTreeUsageResponse)(nil),            // 17: coagent.agent.v1.GetSessionTreeUsageResponse
-	(*LookupReadRequest)(nil),                      // 18: coagent.agent.v1.LookupReadRequest
-	(*LookupReadResponse)(nil),                     // 19: coagent.agent.v1.LookupReadResponse
-	(*RecordReadRequest)(nil),                      // 20: coagent.agent.v1.RecordReadRequest
-	(*RecordReadResponse)(nil),                     // 21: coagent.agent.v1.RecordReadResponse
-	(*EmitRequest)(nil),                            // 22: coagent.agent.v1.EmitRequest
-	(*EmitResponse)(nil),                           // 23: coagent.agent.v1.EmitResponse
+	(*Process)(nil),                                // 0: coagent.agent.v1.Process
+	(*RegisterProcessRequest)(nil),                 // 1: coagent.agent.v1.RegisterProcessRequest
+	(*RegisterProcessResponse)(nil),                // 2: coagent.agent.v1.RegisterProcessResponse
+	(*UpdateProcessOutputRequest)(nil),             // 3: coagent.agent.v1.UpdateProcessOutputRequest
+	(*UpdateProcessOutputResponse)(nil),            // 4: coagent.agent.v1.UpdateProcessOutputResponse
+	(*AdvertiseProcessRequest)(nil),                // 5: coagent.agent.v1.AdvertiseProcessRequest
+	(*AdvertiseProcessResponse)(nil),               // 6: coagent.agent.v1.AdvertiseProcessResponse
+	(*FinalizeProcessRequest)(nil),                 // 7: coagent.agent.v1.FinalizeProcessRequest
+	(*FinalizeProcessResponse)(nil),                // 8: coagent.agent.v1.FinalizeProcessResponse
+	(*ListRunningProcessesRequest)(nil),            // 9: coagent.agent.v1.ListRunningProcessesRequest
+	(*ListRunningProcessesResponse)(nil),           // 10: coagent.agent.v1.ListRunningProcessesResponse
+	(*GetProcessRequest)(nil),                      // 11: coagent.agent.v1.GetProcessRequest
+	(*GetProcessResponse)(nil),                     // 12: coagent.agent.v1.GetProcessResponse
+	(*ChatRequest)(nil),                            // 13: coagent.agent.v1.ChatRequest
+	(*ChatResponse)(nil),                           // 14: coagent.agent.v1.ChatResponse
+	(*CommitRequest)(nil),                          // 15: coagent.agent.v1.CommitRequest
+	(*CommitResponse)(nil),                         // 16: coagent.agent.v1.CommitResponse
+	(*ListPendingRequest)(nil),                     // 17: coagent.agent.v1.ListPendingRequest
+	(*ListPendingResponse)(nil),                    // 18: coagent.agent.v1.ListPendingResponse
+	(*LoadActiveMessagesRequest)(nil),              // 19: coagent.agent.v1.LoadActiveMessagesRequest
+	(*LoadActiveMessagesResponse)(nil),             // 20: coagent.agent.v1.LoadActiveMessagesResponse
+	(*LoadCompletionCheckStateRequest)(nil),        // 21: coagent.agent.v1.LoadCompletionCheckStateRequest
+	(*LoadCompletionCheckStateResponse)(nil),       // 22: coagent.agent.v1.LoadCompletionCheckStateResponse
+	(*HasBackgroundWakeSourceRequest)(nil),         // 23: coagent.agent.v1.HasBackgroundWakeSourceRequest
+	(*HasBackgroundWakeSourceResponse)(nil),        // 24: coagent.agent.v1.HasBackgroundWakeSourceResponse
+	(*HasOutstandingResponseRecoveryRequest)(nil),  // 25: coagent.agent.v1.HasOutstandingResponseRecoveryRequest
+	(*HasOutstandingResponseRecoveryResponse)(nil), // 26: coagent.agent.v1.HasOutstandingResponseRecoveryResponse
+	(*GetChildSessionStatsRequest)(nil),            // 27: coagent.agent.v1.GetChildSessionStatsRequest
+	(*GetChildSessionStatsResponse)(nil),           // 28: coagent.agent.v1.GetChildSessionStatsResponse
+	(*GetSessionTreeUsageRequest)(nil),             // 29: coagent.agent.v1.GetSessionTreeUsageRequest
+	(*GetSessionTreeUsageResponse)(nil),            // 30: coagent.agent.v1.GetSessionTreeUsageResponse
+	(*LookupReadRequest)(nil),                      // 31: coagent.agent.v1.LookupReadRequest
+	(*LookupReadResponse)(nil),                     // 32: coagent.agent.v1.LookupReadResponse
+	(*RecordReadRequest)(nil),                      // 33: coagent.agent.v1.RecordReadRequest
+	(*RecordReadResponse)(nil),                     // 34: coagent.agent.v1.RecordReadResponse
+	(*EmitRequest)(nil),                            // 35: coagent.agent.v1.EmitRequest
+	(*EmitResponse)(nil),                           // 36: coagent.agent.v1.EmitResponse
+	(*timestamppb.Timestamp)(nil),                  // 37: google.protobuf.Timestamp
 }
 var file_coagent_agent_v1_agent_proto_depIdxs = []int32{
-	2,  // 0: coagent.agent.v1.SessionService.Commit:input_type -> coagent.agent.v1.CommitRequest
-	4,  // 1: coagent.agent.v1.SessionService.ListPending:input_type -> coagent.agent.v1.ListPendingRequest
-	6,  // 2: coagent.agent.v1.SessionService.LoadActiveMessages:input_type -> coagent.agent.v1.LoadActiveMessagesRequest
-	8,  // 3: coagent.agent.v1.SessionService.LoadCompletionCheckState:input_type -> coagent.agent.v1.LoadCompletionCheckStateRequest
-	10, // 4: coagent.agent.v1.SessionService.HasBackgroundWakeSource:input_type -> coagent.agent.v1.HasBackgroundWakeSourceRequest
-	12, // 5: coagent.agent.v1.SessionService.HasOutstandingResponseRecovery:input_type -> coagent.agent.v1.HasOutstandingResponseRecoveryRequest
-	14, // 6: coagent.agent.v1.SessionService.GetChildSessionStats:input_type -> coagent.agent.v1.GetChildSessionStatsRequest
-	16, // 7: coagent.agent.v1.SessionService.GetSessionTreeUsage:input_type -> coagent.agent.v1.GetSessionTreeUsageRequest
-	18, // 8: coagent.agent.v1.SessionService.LookupRead:input_type -> coagent.agent.v1.LookupReadRequest
-	20, // 9: coagent.agent.v1.SessionService.RecordRead:input_type -> coagent.agent.v1.RecordReadRequest
-	22, // 10: coagent.agent.v1.SessionService.Emit:input_type -> coagent.agent.v1.EmitRequest
-	0,  // 11: coagent.agent.v1.ModelService.Chat:input_type -> coagent.agent.v1.ChatRequest
-	3,  // 12: coagent.agent.v1.SessionService.Commit:output_type -> coagent.agent.v1.CommitResponse
-	5,  // 13: coagent.agent.v1.SessionService.ListPending:output_type -> coagent.agent.v1.ListPendingResponse
-	7,  // 14: coagent.agent.v1.SessionService.LoadActiveMessages:output_type -> coagent.agent.v1.LoadActiveMessagesResponse
-	9,  // 15: coagent.agent.v1.SessionService.LoadCompletionCheckState:output_type -> coagent.agent.v1.LoadCompletionCheckStateResponse
-	11, // 16: coagent.agent.v1.SessionService.HasBackgroundWakeSource:output_type -> coagent.agent.v1.HasBackgroundWakeSourceResponse
-	13, // 17: coagent.agent.v1.SessionService.HasOutstandingResponseRecovery:output_type -> coagent.agent.v1.HasOutstandingResponseRecoveryResponse
-	15, // 18: coagent.agent.v1.SessionService.GetChildSessionStats:output_type -> coagent.agent.v1.GetChildSessionStatsResponse
-	17, // 19: coagent.agent.v1.SessionService.GetSessionTreeUsage:output_type -> coagent.agent.v1.GetSessionTreeUsageResponse
-	19, // 20: coagent.agent.v1.SessionService.LookupRead:output_type -> coagent.agent.v1.LookupReadResponse
-	21, // 21: coagent.agent.v1.SessionService.RecordRead:output_type -> coagent.agent.v1.RecordReadResponse
-	23, // 22: coagent.agent.v1.SessionService.Emit:output_type -> coagent.agent.v1.EmitResponse
-	1,  // 23: coagent.agent.v1.ModelService.Chat:output_type -> coagent.agent.v1.ChatResponse
-	12, // [12:24] is the sub-list for method output_type
-	0,  // [0:12] is the sub-list for method input_type
-	0,  // [0:0] is the sub-list for extension type_name
-	0,  // [0:0] is the sub-list for extension extendee
-	0,  // [0:0] is the sub-list for field type_name
+	37, // 0: coagent.agent.v1.Process.deadline:type_name -> google.protobuf.Timestamp
+	37, // 1: coagent.agent.v1.Process.created_at:type_name -> google.protobuf.Timestamp
+	37, // 2: coagent.agent.v1.Process.advertised_at:type_name -> google.protobuf.Timestamp
+	37, // 3: coagent.agent.v1.Process.finished_at:type_name -> google.protobuf.Timestamp
+	37, // 4: coagent.agent.v1.RegisterProcessRequest.created_at:type_name -> google.protobuf.Timestamp
+	37, // 5: coagent.agent.v1.RegisterProcessRequest.deadline:type_name -> google.protobuf.Timestamp
+	0,  // 6: coagent.agent.v1.FinalizeProcessResponse.process:type_name -> coagent.agent.v1.Process
+	0,  // 7: coagent.agent.v1.ListRunningProcessesResponse.processes:type_name -> coagent.agent.v1.Process
+	0,  // 8: coagent.agent.v1.GetProcessResponse.process:type_name -> coagent.agent.v1.Process
+	15, // 9: coagent.agent.v1.SessionService.Commit:input_type -> coagent.agent.v1.CommitRequest
+	17, // 10: coagent.agent.v1.SessionService.ListPending:input_type -> coagent.agent.v1.ListPendingRequest
+	19, // 11: coagent.agent.v1.SessionService.LoadActiveMessages:input_type -> coagent.agent.v1.LoadActiveMessagesRequest
+	21, // 12: coagent.agent.v1.SessionService.LoadCompletionCheckState:input_type -> coagent.agent.v1.LoadCompletionCheckStateRequest
+	23, // 13: coagent.agent.v1.SessionService.HasBackgroundWakeSource:input_type -> coagent.agent.v1.HasBackgroundWakeSourceRequest
+	25, // 14: coagent.agent.v1.SessionService.HasOutstandingResponseRecovery:input_type -> coagent.agent.v1.HasOutstandingResponseRecoveryRequest
+	27, // 15: coagent.agent.v1.SessionService.GetChildSessionStats:input_type -> coagent.agent.v1.GetChildSessionStatsRequest
+	29, // 16: coagent.agent.v1.SessionService.GetSessionTreeUsage:input_type -> coagent.agent.v1.GetSessionTreeUsageRequest
+	31, // 17: coagent.agent.v1.SessionService.LookupRead:input_type -> coagent.agent.v1.LookupReadRequest
+	33, // 18: coagent.agent.v1.SessionService.RecordRead:input_type -> coagent.agent.v1.RecordReadRequest
+	35, // 19: coagent.agent.v1.SessionService.Emit:input_type -> coagent.agent.v1.EmitRequest
+	13, // 20: coagent.agent.v1.ModelService.Chat:input_type -> coagent.agent.v1.ChatRequest
+	1,  // 21: coagent.agent.v1.ProcessService.RegisterProcess:input_type -> coagent.agent.v1.RegisterProcessRequest
+	3,  // 22: coagent.agent.v1.ProcessService.UpdateProcessOutput:input_type -> coagent.agent.v1.UpdateProcessOutputRequest
+	5,  // 23: coagent.agent.v1.ProcessService.AdvertiseProcess:input_type -> coagent.agent.v1.AdvertiseProcessRequest
+	7,  // 24: coagent.agent.v1.ProcessService.FinalizeProcess:input_type -> coagent.agent.v1.FinalizeProcessRequest
+	9,  // 25: coagent.agent.v1.ProcessService.ListRunningProcesses:input_type -> coagent.agent.v1.ListRunningProcessesRequest
+	11, // 26: coagent.agent.v1.ProcessService.GetProcess:input_type -> coagent.agent.v1.GetProcessRequest
+	16, // 27: coagent.agent.v1.SessionService.Commit:output_type -> coagent.agent.v1.CommitResponse
+	18, // 28: coagent.agent.v1.SessionService.ListPending:output_type -> coagent.agent.v1.ListPendingResponse
+	20, // 29: coagent.agent.v1.SessionService.LoadActiveMessages:output_type -> coagent.agent.v1.LoadActiveMessagesResponse
+	22, // 30: coagent.agent.v1.SessionService.LoadCompletionCheckState:output_type -> coagent.agent.v1.LoadCompletionCheckStateResponse
+	24, // 31: coagent.agent.v1.SessionService.HasBackgroundWakeSource:output_type -> coagent.agent.v1.HasBackgroundWakeSourceResponse
+	26, // 32: coagent.agent.v1.SessionService.HasOutstandingResponseRecovery:output_type -> coagent.agent.v1.HasOutstandingResponseRecoveryResponse
+	28, // 33: coagent.agent.v1.SessionService.GetChildSessionStats:output_type -> coagent.agent.v1.GetChildSessionStatsResponse
+	30, // 34: coagent.agent.v1.SessionService.GetSessionTreeUsage:output_type -> coagent.agent.v1.GetSessionTreeUsageResponse
+	32, // 35: coagent.agent.v1.SessionService.LookupRead:output_type -> coagent.agent.v1.LookupReadResponse
+	34, // 36: coagent.agent.v1.SessionService.RecordRead:output_type -> coagent.agent.v1.RecordReadResponse
+	36, // 37: coagent.agent.v1.SessionService.Emit:output_type -> coagent.agent.v1.EmitResponse
+	14, // 38: coagent.agent.v1.ModelService.Chat:output_type -> coagent.agent.v1.ChatResponse
+	2,  // 39: coagent.agent.v1.ProcessService.RegisterProcess:output_type -> coagent.agent.v1.RegisterProcessResponse
+	4,  // 40: coagent.agent.v1.ProcessService.UpdateProcessOutput:output_type -> coagent.agent.v1.UpdateProcessOutputResponse
+	6,  // 41: coagent.agent.v1.ProcessService.AdvertiseProcess:output_type -> coagent.agent.v1.AdvertiseProcessResponse
+	8,  // 42: coagent.agent.v1.ProcessService.FinalizeProcess:output_type -> coagent.agent.v1.FinalizeProcessResponse
+	10, // 43: coagent.agent.v1.ProcessService.ListRunningProcesses:output_type -> coagent.agent.v1.ListRunningProcessesResponse
+	12, // 44: coagent.agent.v1.ProcessService.GetProcess:output_type -> coagent.agent.v1.GetProcessResponse
+	27, // [27:45] is the sub-list for method output_type
+	9,  // [9:27] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_coagent_agent_v1_agent_proto_init() }
@@ -1328,15 +2236,17 @@ func file_coagent_agent_v1_agent_proto_init() {
 	if File_coagent_agent_v1_agent_proto != nil {
 		return
 	}
+	file_coagent_agent_v1_agent_proto_msgTypes[0].OneofWrappers = []any{}
+	file_coagent_agent_v1_agent_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_coagent_agent_v1_agent_proto_rawDesc), len(file_coagent_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   37,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   3,
 		},
 		GoTypes:           file_coagent_agent_v1_agent_proto_goTypes,
 		DependencyIndexes: file_coagent_agent_v1_agent_proto_depIdxs,

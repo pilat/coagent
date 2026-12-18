@@ -10,10 +10,11 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/safefile"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -48,10 +49,7 @@ type bashParams struct {
 type bashTool struct {
 	workDir   string
 	runner    bashsandbox.Runner
-	process   backgroundprocess.Service
-	project   string
-	session   int64
-	root      int64
+	process   *processsupervisor.Processes
 	access    *safefile.Access
 	waitGuard WaitGuard
 }
@@ -59,9 +57,7 @@ type bashTool struct {
 func newBashToolWithAccess(
 	workDir string,
 	runner bashsandbox.Runner,
-	process backgroundprocess.Service,
-	projectDir string,
-	sessionID, rootID int64,
+	process *processsupervisor.Processes,
 	access *safefile.Access,
 	waitGuard WaitGuard,
 ) *bashTool {
@@ -69,9 +65,6 @@ func newBashToolWithAccess(
 		workDir:   workDir,
 		runner:    runner,
 		process:   process,
-		project:   projectDir,
-		session:   sessionID,
-		root:      rootID,
 		access:    access,
 		waitGuard: waitGuard,
 	}
@@ -196,22 +189,16 @@ func (t *bashTool) run(
 		return t.runDirect(ctx, p, workDir, deadline)
 	}
 
-	// Explicit background requests advertise at spawn; automatic promotion
-	// starts unadvertised so a command finishing inside the grace never
-	// appears in status/progress, and only becomes visible at the boundary.
-	spec := backgroundprocess.Spec{
-		Command:       p.Command,
-		ProjectDir:    t.project,
-		SessionID:     t.session,
-		RootSessionID: t.root,
-		ToolCallID:    tool.CallIDFromContext(ctx),
-		Deadline:      deadline,
-		Advertise:     p.Background && !foregroundOnly,
+	// Unadvertised candidates produce no completion unless the grace expires.
+	spec := processsupervisor.Spec{
+		Command:    p.Command,
+		ToolCallID: tool.CallIDFromContext(ctx),
+		Deadline:   deadline,
+		Advertise:  p.Background && !foregroundOnly,
 	}
 
-	record, err := t.process.Start(ctx, spec, func(processCtx context.Context) (*exec.Cmd, error) {
-		// The command-construction authority stays with the sandbox runner;
-		// only the lifetime context is owned by the process service.
+	process, err := t.process.Start(ctx, spec, func(processCtx context.Context) (*exec.Cmd, error) {
+		// The sandbox runner keeps command-construction authority.
 		cmd, cmdErr := t.runner.ShellCommand(processCtx, p.Command, workDir)
 		if cmdErr != nil {
 			return nil, fmt.Errorf("create bash command: %w", cmdErr)
@@ -220,7 +207,7 @@ func (t *bashTool) run(
 		return cmd, nil
 	})
 	if err != nil {
-		if errors.Is(err, backgroundprocess.ErrSlotLimit) {
+		if errors.Is(err, processsupervisor.ErrSlotLimit) {
 			return nil, t.slotLimitError(ctx, err)
 		}
 
@@ -228,64 +215,53 @@ func (t *bashTool) run(
 	}
 
 	if foregroundOnly {
-		return t.waitForegroundTerminal(ctx, record, p.Command)
+		return t.waitForegroundTerminal(ctx, process, p.Command)
 	}
 
 	if p.Background {
-		return t.startedResult(ctx, record, false), nil
+		return t.startedResult(ctx, process.Record(), false), nil
 	}
 
-	return t.finishForegroundGrace(ctx, record, p.Command, start.Add(tool.InTurnWaitLimit))
+	return t.finishForegroundGrace(ctx, process, p.Command, start.Add(tool.InTurnWaitLimit))
 }
 
 //nolint:wsl_v5 // Promotion outcomes form one lifecycle decision.
 func (t *bashTool) finishForegroundGrace(
 	ctx context.Context,
-	record backgroundprocess.Process,
+	process *processsupervisor.Process,
 	command string,
 	until time.Time,
 ) (*tool.Result, error) {
-	if result, ok, err := t.waitForeground(ctx, record, until, command); ok || err != nil {
+	if result, ok, err := t.waitForeground(ctx, process, until, command); ok || err != nil {
 		return result, err
 	}
 
 	lifecycleCtx := context.WithoutCancel(ctx)
 
-	advertised, err := t.process.Advertise(lifecycleCtx, record.ID)
-	if errors.Is(err, backgroundprocess.ErrSlotLimit) {
-		return t.waitForegroundTerminal(ctx, record, command)
+	advertised, err := t.process.Advertise(lifecycleCtx, process)
+	if errors.Is(err, processsupervisor.ErrSlotLimit) {
+		return t.waitForegroundTerminal(ctx, process, command)
 	}
 	if err != nil {
-		return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentDaemonShutdown,
+		return nil, t.abortCandidate(lifecycleCtx, process, sessionwire.ProcessIntentDaemonShutdown,
 			fmt.Errorf("promote background process: %w", err))
 	}
 
-	current, err := t.process.Store().GetProcess(lifecycleCtx, record.ID)
-
-	if err != nil && advertised {
-		return t.startedResult(lifecycleCtx, record, true), nil
+	if !advertised {
+		return t.waitForegroundTerminal(ctx, process, command)
 	}
 
-	if err != nil {
-		return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentDaemonShutdown,
-			fmt.Errorf("load promoted process: %w", err))
-	}
-
-	if !advertised && current.State.Terminal() {
-		return t.foregroundResult(ctx, current, command), nil
-	}
-
-	return t.startedResult(lifecycleCtx, current, true), nil
+	return t.startedResult(lifecycleCtx, process.Record(), true), nil
 }
 
 func (t *bashTool) abortCandidate(
 	ctx context.Context,
-	record backgroundprocess.Process,
-	intent backgroundprocess.HostIntent,
+	process *processsupervisor.Process,
+	intent sessionwire.ProcessIntent,
 	cause error,
 ) error {
-	_, cancelErr := t.process.CancelProcess(ctx, record.ID, intent)
-	removeErr := t.process.RemoveOutput(ctx, record.ID)
+	_, cancelErr := t.process.Cancel(ctx, process.Record().ID, intent)
+	removeErr := t.process.RemoveOutput(process)
 
 	return errors.Join(cause, cancelErr, removeErr)
 }

@@ -19,10 +19,12 @@ import (
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -35,7 +37,7 @@ func TestBashTextsNameTheInTurnWaitLimit(t *testing.T) {
 	assert.Contains(t, description, fmt.Sprintf("without the %d-second wait", seconds))
 	assert.Contains(t, description, fmt.Sprintf("a deadline below %d expires in the foreground", millis))
 	assert.Contains(t, string((&bashTool{}).Parameters()), fmt.Sprintf("below %d expires in the foreground", millis))
-	assert.Contains(t, (&bashTool{}).backgroundedResult(backgroundprocess.Process{}, true).Output,
+	assert.Contains(t, (&bashTool{}).backgroundedResult(sessionwire.Process{}, true).Output,
 		fmt.Sprintf("still running after %d seconds", seconds))
 }
 
@@ -72,7 +74,7 @@ func TestBashTool_DirectCatPolicyRunsBeforeProcessAdmission(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, access.Close()) })
 	runner := &bashRunnerStub{}
-	bash := newBashToolWithAccess(root, runner, nil, "project-1", 1, 1, access, nil)
+	bash := newBashToolWithAccess(root, runner, nil, access, nil)
 
 	params, _ := json.Marshal(bashParams{Command: "cat a.go"})
 	result, err := bash.Execute(context.Background(), params)
@@ -139,9 +141,7 @@ func (r *bashRunnerStub) PolicyKey() string                { return "stub" }
 func (r *bashRunnerStub) ReadScope() bashsandbox.ReadScope { return bashsandbox.HostReadable }
 func (r *bashRunnerStub) AllowsRead(string) bool           { return true }
 
-// newTestProcessService builds a real background-process service over a
-// migrated temp SQLite database. It returns the service and a cleanup.
-func newTestProcessService(t *testing.T) (backgroundprocess.Service, int64) {
+func newTestProcessService(t *testing.T) (*testProcessService, int64) {
 	t.Helper()
 
 	service, _ := newTestProcessServiceAt(t, t.TempDir())
@@ -149,7 +149,7 @@ func newTestProcessService(t *testing.T) (backgroundprocess.Service, int64) {
 	return service, 1
 }
 
-func newTestProcessServiceAt(t *testing.T, outputDir string) (backgroundprocess.Service, *sql.DB) {
+func newTestProcessServiceAt(t *testing.T, outputDir string) (*testProcessService, *sql.DB) {
 	t.Helper()
 
 	ctx := context.Background()
@@ -172,32 +172,25 @@ func newTestProcessServiceAt(t *testing.T, outputDir string) (backgroundprocess.
 		VALUES (1, 1, 'm', 'build')`)
 	require.NoError(t, err)
 
-	service := backgroundprocess.NewService(
-		backgroundprocess.NewStore(db, sessionstore.NewStore(db)),
-		backgroundprocess.Options{OutputDir: outputDir},
-	)
+	sessions := sessionstore.NewStore(db)
+	ledger := testProcessLedger{Store: backgroundprocess.NewStore(db, sessions), sessions: sessions}
+	supervisor := processsupervisor.New(outputDir)
+	service := &testProcessService{
+		Processes: supervisor.Session(ledger, 1, 1), supervisor: supervisor, ledger: ledger,
+	}
 	t.Cleanup(func() {
-		_, _ = service.CancelAll(context.Background(), backgroundprocess.IntentSessionKilled)
+		_ = supervisor.CancelAll(context.Background())
 	})
 
 	return service, db
 }
 
-func newTestBashTool(t *testing.T) (*bashTool, backgroundprocess.Service) {
+func newTestBashTool(t *testing.T) (*bashTool, *testProcessService) {
 	t.Helper()
 
-	service, sessionID := newTestProcessService(t)
+	service, _ := newTestProcessService(t)
 
-	return newBashToolWithAccess(
-		t.TempDir(),
-		&bashRunnerStub{},
-		service,
-		"project-1",
-		sessionID,
-		sessionID,
-		nil,
-		nil,
-	), service
+	return newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service.Processes, nil, nil), service
 }
 
 // newTestBashToolRunner builds a bash tool over a caller-supplied sandbox
@@ -205,9 +198,9 @@ func newTestBashTool(t *testing.T) (*bashTool, backgroundprocess.Service) {
 func newTestBashToolRunner(t *testing.T, workDir string, runner bashsandbox.Runner) *bashTool {
 	t.Helper()
 
-	service, sessionID := newTestProcessService(t)
+	service, _ := newTestProcessService(t)
 
-	return newBashToolWithAccess(workDir, runner, service, "project-1", sessionID, sessionID, nil, nil)
+	return newBashToolWithAccess(workDir, runner, service.Processes, nil, nil)
 }
 
 func TestBashTool_Execute(t *testing.T) {
@@ -336,7 +329,7 @@ func TestBashTool_ImmediateBackground(t *testing.T) {
 
 func TestBashTool_AutomaticPromotion(t *testing.T) {
 	ctx := tool.WithCallID(context.Background(), "call_test")
-	bash, _ := newTestBashTool(t)
+	bash, service := newTestBashTool(t)
 
 	start := time.Now()
 
@@ -354,8 +347,7 @@ func TestBashTool_AutomaticPromotion(t *testing.T) {
 	processID, _ := result.Metadata[metaKeyProcessID].(string)
 	require.NotEmpty(t, processID)
 
-	// Cleanup: the service owns the process; cancel via tree intent.
-	_, _ = bash.process.CancelTree(context.Background(), 1, backgroundprocess.IntentSessionKilled)
+	_ = service.supervisor.CancelSessions(context.Background(), []int64{1}, sessionwire.ProcessIntentSessionKilled)
 }
 
 func TestBashTool_CancelForeground(t *testing.T) {
@@ -370,7 +362,7 @@ func TestBashTool_CancelForeground(t *testing.T) {
 			go func() {
 				done <- tool.Schedule(ctx, []tool.Call{{Tool: bash, Name: "bash", ID: "cancel-foreground", Arguments: params}})
 			}()
-			var process backgroundprocess.Process
+			var process sessionwire.Process
 			require.Eventually(t, func() bool {
 				running, loadErr := service.Store().ListRunning(ctx)
 				if loadErr != nil || len(running) != 1 {
@@ -391,8 +383,8 @@ func TestBashTool_CancelForeground(t *testing.T) {
 			}
 			final, err := service.Store().GetProcess(context.Background(), process.ID)
 			require.NoError(t, err)
-			assert.Equal(t, backgroundprocess.StateCancelled, final.State)
-			assert.Equal(t, backgroundprocess.IntentSessionStopped, final.HostIntent)
+			assert.Equal(t, sessionwire.ProcessStateCancelled, final.State)
+			assert.Equal(t, sessionwire.ProcessIntentSessionStopped, final.HostIntent)
 			assert.Nil(t, final.AdvertisedAt)
 			_, err = os.Stat(process.OutputPath)
 			assert.True(t, os.IsNotExist(err), "candidate output removed")
@@ -408,7 +400,7 @@ func TestBashTool_ProcessSlotLimitRedirectsToBackgroundWait(t *testing.T) {
 	bash, _ := newTestBashTool(t)
 	params, _ := json.Marshal(bashParams{Command: "sleep 30", Background: true})
 
-	for i := range backgroundprocess.BackgroundProcessLimit {
+	for i := range processsupervisor.BackgroundProcessLimit {
 		ctx := tool.WithCallID(context.Background(), fmt.Sprintf("slot-%d", i))
 		_, err := bash.Execute(ctx, params)
 		require.NoError(t, err)
@@ -416,7 +408,10 @@ func TestBashTool_ProcessSlotLimitRedirectsToBackgroundWait(t *testing.T) {
 
 	ctx := tool.WithCallID(context.Background(), "slot-overflow")
 	_, err := bash.Execute(ctx, params)
-	require.ErrorIs(t, err, backgroundprocess.ErrSlotLimit)
+	require.ErrorIs(t, err, processsupervisor.ErrSlotLimit)
+	assert.True(t, strings.HasPrefix(err.Error(),
+		"start process: background process slot limit reached for session; do not retry with another command."),
+		"actual error: %s", err)
 	require.ErrorContains(t, err, "do not retry with another command")
 	require.ErrorContains(t, err, "cancel_process and its bgp_... ID")
 	require.ErrorContains(t, err, "end the response")
@@ -426,7 +421,7 @@ func TestBashTool_ForegroundRunsAtBackgroundCapacity(t *testing.T) {
 	bash, _ := newTestBashTool(t)
 	background, _ := json.Marshal(bashParams{Command: "sleep 30", Background: true})
 
-	for i := range backgroundprocess.BackgroundProcessLimit {
+	for i := range processsupervisor.BackgroundProcessLimit {
 		ctx := tool.WithCallID(context.Background(), fmt.Sprintf("background-%d", i))
 		_, err := bash.Execute(ctx, background)
 		require.NoError(t, err)
@@ -441,7 +436,7 @@ func TestBashTool_ForegroundRunsAtBackgroundCapacity(t *testing.T) {
 func TestBashTool_FailedAutomaticPromotionWaitsForForegroundResult(t *testing.T) {
 	bash, _ := newTestBashTool(t)
 	background, _ := json.Marshal(bashParams{Command: "sleep 30", Background: true})
-	for i := range backgroundprocess.BackgroundProcessLimit {
+	for i := range processsupervisor.BackgroundProcessLimit {
 		ctx := tool.WithCallID(context.Background(), fmt.Sprintf("occupied-%d", i))
 		_, err := bash.Execute(ctx, background)
 		require.NoError(t, err)
@@ -475,10 +470,10 @@ func TestBashTool_Metadata(t *testing.T) {
 
 func TestBashTool_DelegatesCommandConstruction(t *testing.T) {
 	ctx := tool.WithCallID(context.Background(), "call_test")
-	service, sessionID := newTestProcessService(t)
+	service, _ := newTestProcessService(t)
 	runner := &bashRunnerStub{}
 	workDir := t.TempDir()
-	bash := newBashToolWithAccess(workDir, runner, service, "project-1", sessionID, sessionID, nil, nil)
+	bash := newBashToolWithAccess(workDir, runner, service.Processes, nil, nil)
 
 	params, err := json.Marshal(bashParams{Command: "printf delegated"})
 	require.NoError(t, err)
@@ -490,18 +485,9 @@ func TestBashTool_DelegatesCommandConstruction(t *testing.T) {
 }
 
 func TestBashTool_CommandConstructionError(t *testing.T) {
-	service, sessionID := newTestProcessService(t)
+	service, _ := newTestProcessService(t)
 	runnerErr := errors.New("sandbox unavailable")
-	bash := newBashToolWithAccess(
-		t.TempDir(),
-		&bashRunnerStub{err: runnerErr},
-		service,
-		"project-1",
-		sessionID,
-		sessionID,
-		nil,
-		nil,
-	)
+	bash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{err: runnerErr}, service.Processes, nil, nil)
 
 	params, err := json.Marshal(bashParams{Command: "true"})
 	require.NoError(t, err)

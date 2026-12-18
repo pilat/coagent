@@ -16,6 +16,8 @@ const (
 	SessionServiceName = "coagent.agent.v1.SessionService"
 	// ModelServiceName is the fully-qualified name of the ModelService service.
 	ModelServiceName = "coagent.agent.v1.ModelService"
+	// ProcessServiceName is the fully-qualified name of the ProcessService service.
+	ProcessServiceName = "coagent.agent.v1.ProcessService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -56,6 +58,23 @@ const (
 	SessionServiceEmitProcedure = "/coagent.agent.v1.SessionService/Emit"
 	// ModelServiceChatProcedure is the procedure name of the ModelService's Chat RPC.
 	ModelServiceChatProcedure = "/coagent.agent.v1.ModelService/Chat"
+	// ProcessServiceRegisterProcessProcedure is the procedure name of the ProcessService's
+	// RegisterProcess RPC.
+	ProcessServiceRegisterProcessProcedure = "/coagent.agent.v1.ProcessService/RegisterProcess"
+	// ProcessServiceUpdateProcessOutputProcedure is the procedure name of the ProcessService's
+	// UpdateProcessOutput RPC.
+	ProcessServiceUpdateProcessOutputProcedure = "/coagent.agent.v1.ProcessService/UpdateProcessOutput"
+	// ProcessServiceAdvertiseProcessProcedure is the procedure name of the ProcessService's
+	// AdvertiseProcess RPC.
+	ProcessServiceAdvertiseProcessProcedure = "/coagent.agent.v1.ProcessService/AdvertiseProcess"
+	// ProcessServiceFinalizeProcessProcedure is the procedure name of the ProcessService's
+	// FinalizeProcess RPC.
+	ProcessServiceFinalizeProcessProcedure = "/coagent.agent.v1.ProcessService/FinalizeProcess"
+	// ProcessServiceListRunningProcessesProcedure is the procedure name of the ProcessService's
+	// ListRunningProcesses RPC.
+	ProcessServiceListRunningProcessesProcedure = "/coagent.agent.v1.ProcessService/ListRunningProcesses"
+	// ProcessServiceGetProcessProcedure is the procedure name of the ProcessService's GetProcess RPC.
+	ProcessServiceGetProcessProcedure = "/coagent.agent.v1.ProcessService/GetProcess"
 )
 
 var (
@@ -550,6 +569,256 @@ func (h modelServiceHandler) chat(ctx context.Context, _ connect.Spec, stream co
 		return err
 	}
 	res, err := h.svc.Chat(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	processServiceRegisterProcessSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProcessService").Methods().ByName("RegisterProcess"),
+			Procedure:  ProcessServiceRegisterProcessProcedure,
+		}
+	})
+	processServiceUpdateProcessOutputSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProcessService").Methods().ByName("UpdateProcessOutput"),
+			Procedure:  ProcessServiceUpdateProcessOutputProcedure,
+		}
+	})
+	processServiceAdvertiseProcessSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProcessService").Methods().ByName("AdvertiseProcess"),
+			Procedure:  ProcessServiceAdvertiseProcessProcedure,
+		}
+	})
+	processServiceFinalizeProcessSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProcessService").Methods().ByName("FinalizeProcess"),
+			Procedure:  ProcessServiceFinalizeProcessProcedure,
+		}
+	})
+	processServiceListRunningProcessesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProcessService").Methods().ByName("ListRunningProcesses"),
+			Procedure:  ProcessServiceListRunningProcessesProcedure,
+		}
+	})
+	processServiceGetProcessSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProcessService").Methods().ByName("GetProcess"),
+			Procedure:  ProcessServiceGetProcessProcedure,
+		}
+	})
+)
+
+// ProcessServiceClient is a client for the coagent.agent.v1.ProcessService service.
+type ProcessServiceClient interface {
+	// RegisterProcess records a launch; the server derives its owner and output path.
+	RegisterProcess(context.Context, *v1.RegisterProcessRequest) (*v1.RegisterProcessResponse, error)
+	// UpdateProcessOutput records the captured byte count.
+	UpdateProcessOutput(context.Context, *v1.UpdateProcessOutputRequest) (*v1.UpdateProcessOutputResponse, error)
+	// AdvertiseProcess promotes a running foreground candidate.
+	AdvertiseProcess(context.Context, *v1.AdvertiseProcessRequest) (*v1.AdvertiseProcessResponse, error)
+	// FinalizeProcess records the end and its completion input atomically.
+	FinalizeProcess(context.Context, *v1.FinalizeProcessRequest) (*v1.FinalizeProcessResponse, error)
+	// ListRunningProcesses lists only advertised running processes the calling session was told about.
+	ListRunningProcesses(context.Context, *v1.ListRunningProcessesRequest) (*v1.ListRunningProcessesResponse, error)
+	// GetProcess reads an owned row; missing rows and another session's processes both return NotFound.
+	GetProcess(context.Context, *v1.GetProcessRequest) (*v1.GetProcessResponse, error)
+}
+
+// NewProcessServiceClient constructs a client for the coagent.agent.v1.ProcessService service.
+// Multiple service clients may share a single connect.Client.
+func NewProcessServiceClient(client *connect.Client) ProcessServiceClient {
+	return &processServiceClient{client: client}
+}
+
+// ProcessServiceHandler is an implementation of the coagent.agent.v1.ProcessService service.
+type ProcessServiceHandler interface {
+	// RegisterProcess records a launch; the server derives its owner and output path.
+	RegisterProcess(context.Context, *v1.RegisterProcessRequest) (*v1.RegisterProcessResponse, error)
+	// UpdateProcessOutput records the captured byte count.
+	UpdateProcessOutput(context.Context, *v1.UpdateProcessOutputRequest) (*v1.UpdateProcessOutputResponse, error)
+	// AdvertiseProcess promotes a running foreground candidate.
+	AdvertiseProcess(context.Context, *v1.AdvertiseProcessRequest) (*v1.AdvertiseProcessResponse, error)
+	// FinalizeProcess records the end and its completion input atomically.
+	FinalizeProcess(context.Context, *v1.FinalizeProcessRequest) (*v1.FinalizeProcessResponse, error)
+	// ListRunningProcesses lists only advertised running processes the calling session was told about.
+	ListRunningProcesses(context.Context, *v1.ListRunningProcessesRequest) (*v1.ListRunningProcessesResponse, error)
+	// GetProcess reads an owned row; missing rows and another session's processes both return NotFound.
+	GetProcess(context.Context, *v1.GetProcessRequest) (*v1.GetProcessResponse, error)
+}
+
+// RegisterProcessServiceHandler registers svc as the coagent.agent.v1.ProcessService implementation
+// on server.
+func RegisterProcessServiceHandler(server *connect.Server, svc ProcessServiceHandler) {
+	adapter := processServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: processServiceRegisterProcessSpec(), Handler: adapter.registerProcess},
+		connect.Method{Spec: processServiceUpdateProcessOutputSpec(), Handler: adapter.updateProcessOutput},
+		connect.Method{Spec: processServiceAdvertiseProcessSpec(), Handler: adapter.advertiseProcess},
+		connect.Method{Spec: processServiceFinalizeProcessSpec(), Handler: adapter.finalizeProcess},
+		connect.Method{Spec: processServiceListRunningProcessesSpec(), Handler: adapter.listRunningProcesses},
+		connect.Method{Spec: processServiceGetProcessSpec(), Handler: adapter.getProcess},
+	)
+}
+
+// UnimplementedProcessServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedProcessServiceHandler struct{}
+
+func (UnimplementedProcessServiceHandler) RegisterProcess(context.Context, *v1.RegisterProcessRequest) (*v1.RegisterProcessResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProcessService.RegisterProcess is not implemented")
+}
+
+func (UnimplementedProcessServiceHandler) UpdateProcessOutput(context.Context, *v1.UpdateProcessOutputRequest) (*v1.UpdateProcessOutputResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProcessService.UpdateProcessOutput is not implemented")
+}
+
+func (UnimplementedProcessServiceHandler) AdvertiseProcess(context.Context, *v1.AdvertiseProcessRequest) (*v1.AdvertiseProcessResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProcessService.AdvertiseProcess is not implemented")
+}
+
+func (UnimplementedProcessServiceHandler) FinalizeProcess(context.Context, *v1.FinalizeProcessRequest) (*v1.FinalizeProcessResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProcessService.FinalizeProcess is not implemented")
+}
+
+func (UnimplementedProcessServiceHandler) ListRunningProcesses(context.Context, *v1.ListRunningProcessesRequest) (*v1.ListRunningProcessesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProcessService.ListRunningProcesses is not implemented")
+}
+
+func (UnimplementedProcessServiceHandler) GetProcess(context.Context, *v1.GetProcessRequest) (*v1.GetProcessResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProcessService.GetProcess is not implemented")
+}
+
+type processServiceClient struct {
+	client *connect.Client
+}
+
+func (c *processServiceClient) RegisterProcess(ctx context.Context, req *v1.RegisterProcessRequest) (*v1.RegisterProcessResponse, error) {
+	var res v1.RegisterProcessResponse
+	if err := c.client.CallUnary(ctx, processServiceRegisterProcessSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *processServiceClient) UpdateProcessOutput(ctx context.Context, req *v1.UpdateProcessOutputRequest) (*v1.UpdateProcessOutputResponse, error) {
+	var res v1.UpdateProcessOutputResponse
+	if err := c.client.CallUnary(ctx, processServiceUpdateProcessOutputSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *processServiceClient) AdvertiseProcess(ctx context.Context, req *v1.AdvertiseProcessRequest) (*v1.AdvertiseProcessResponse, error) {
+	var res v1.AdvertiseProcessResponse
+	if err := c.client.CallUnary(ctx, processServiceAdvertiseProcessSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *processServiceClient) FinalizeProcess(ctx context.Context, req *v1.FinalizeProcessRequest) (*v1.FinalizeProcessResponse, error) {
+	var res v1.FinalizeProcessResponse
+	if err := c.client.CallUnary(ctx, processServiceFinalizeProcessSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *processServiceClient) ListRunningProcesses(ctx context.Context, req *v1.ListRunningProcessesRequest) (*v1.ListRunningProcessesResponse, error) {
+	var res v1.ListRunningProcessesResponse
+	if err := c.client.CallUnary(ctx, processServiceListRunningProcessesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *processServiceClient) GetProcess(ctx context.Context, req *v1.GetProcessRequest) (*v1.GetProcessResponse, error) {
+	var res v1.GetProcessResponse
+	if err := c.client.CallUnary(ctx, processServiceGetProcessSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type processServiceHandler struct{ svc ProcessServiceHandler }
+
+func (h processServiceHandler) registerProcess(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RegisterProcessRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RegisterProcess(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h processServiceHandler) updateProcessOutput(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateProcessOutputRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UpdateProcessOutput(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h processServiceHandler) advertiseProcess(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AdvertiseProcessRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AdvertiseProcess(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h processServiceHandler) finalizeProcess(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.FinalizeProcessRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.FinalizeProcess(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h processServiceHandler) listRunningProcesses(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListRunningProcessesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListRunningProcesses(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h processServiceHandler) getProcess(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetProcessRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetProcess(ctx, &req)
 	if err != nil {
 		return err
 	}

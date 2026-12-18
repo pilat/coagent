@@ -13,8 +13,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/agentclient"
-	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/budget"
@@ -35,6 +33,7 @@ import (
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
@@ -143,7 +142,7 @@ func run() int {
 		runtime.GOOS,
 		os.Args[1:],
 		func(args []string) (bool, error) {
-			if handled, err := backgroundprocess.RunGuardian(args); handled {
+			if handled, err := processsupervisor.RunGuardian(args); handled {
 				return true, err
 			}
 
@@ -519,7 +518,8 @@ func startCore(
 	scheduleSvc := schedule.NewService(scheduleStore, sessionStore)
 
 	buildInput := sessionbuild.BuildInput{
-		Config: cfg, Secrets: secrets, MemoryStore: curatedStore,
+		Supervisor: newProcessSupervisor(ctx),
+		Config:     cfg, Secrets: secrets, MemoryStore: curatedStore,
 		GitClient: gitClient, MCPStore: mcpRegistry, MarketplaceCache: cache, Resources: builtin.NewResources(),
 	}
 
@@ -532,15 +532,14 @@ func startCore(
 		linkStore,
 		budgetSvc,
 		backgroundprocess.NewStore(db, sessionStore),
+		buildInput.Supervisor,
 		progressSvc,
 		bus,
 		scheduleSvc,
 		cfg,
 		mcpRegistry,
 		applier,
-		func(server *agentserver.Server, token string) daemon.Agent {
-			return agentclient.New(server.Transport(), token)
-		},
+		connectAgent,
 	)
 
 	discovery := managerdiscovery.New(sessionStore, cfg, cache)

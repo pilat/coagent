@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -22,15 +22,15 @@ func TestCancelProcessTool_CancelsOwnedProcessAndReleasesSlot(t *testing.T) {
 
 	params, err := json.Marshal(cancelProcessParams{ProcessID: processID})
 	require.NoError(t, err)
-	result, err := newCancelProcessTool(service, 1).Execute(t.Context(), params)
+	result, err := newCancelProcessTool(service.Processes).Execute(t.Context(), params)
 	require.NoError(t, err)
 	assert.Contains(t, result.Output, "released its process slot")
 	assert.Contains(t, result.Output, "No completion will arrive")
 
 	process, err := service.Store().GetProcess(t.Context(), processID)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateCancelled, process.State)
-	assert.Equal(t, backgroundprocess.IntentAgentCancelled, process.HostIntent)
+	assert.Equal(t, sessionwire.ProcessStateCancelled, process.State)
+	assert.Equal(t, sessionwire.ProcessIntentAgentCancelled, process.HostIntent)
 }
 
 func TestCancelProcessTool_RejectsAnotherSessionProcess(t *testing.T) {
@@ -43,23 +43,20 @@ func TestCancelProcessTool_RejectsAnotherSessionProcess(t *testing.T) {
 
 	params, err := json.Marshal(cancelProcessParams{ProcessID: processID})
 	require.NoError(t, err)
-	_, err = newCancelProcessTool(service, 2).Execute(t.Context(), params)
+	_, err = newCancelProcessTool(service.forSession(2)).Execute(t.Context(), params)
 	require.ErrorContains(t, err, "not found for this agent")
 
 	process, err := service.Store().GetProcess(t.Context(), processID)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateRunning, process.State)
+	assert.Equal(t, sessionwire.ProcessStateRunning, process.State)
 }
 
 func TestRegisterCoreTools_ExposesCancelOnlyWithProcessLifecycle(t *testing.T) {
-	service, sessionID := newTestProcessService(t)
+	service, _ := newTestProcessService(t)
 	registry := tool.NewRegistry()
 	mutator, err := newFileMutator(false, nil)
 	require.NoError(t, err)
 
-	registerCoreTools(
-		registry, t.TempDir(), nil, nil, nil, nil, nil, nil, mutator, nil,
-		service, "project-1", sessionID, sessionID, nil, nil,
-	)
+	registerCoreTools(registry, t.TempDir(), nil, nil, nil, nil, nil, nil, mutator, nil, service.Processes, nil, nil)
 	assert.NotNil(t, registry.Get(tool.IDCancelProcess))
 }

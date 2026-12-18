@@ -17,12 +17,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -60,7 +60,7 @@ func TestFilesystemTools_ProcessOutputOverridesDeny(t *testing.T) {
 	for _, sessionID := range []int64{1, 2} {
 		stack, err := BuildStack(t.Context(), StackConfig{
 			ProjectID: 1, SessionID: sessionID, RootSessionID: 1, WorkDir: workDir,
-			Unified: unified, ProcessService: service, Loader: loader.New(), Todo: todo.New(),
+			Unified: unified, Processes: service.forSession(sessionID), Loader: loader.New(), Todo: todo.New(),
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() { require.NoError(t, stack.Close()) })
@@ -74,13 +74,13 @@ func TestFilesystemTools_ProcessOutputOverridesDeny(t *testing.T) {
 		require.NoError(t, err)
 		processID, ok := result.Metadata[metaKeyProcessID].(string)
 		require.True(t, ok)
-		var record backgroundprocess.Process
+		var record sessionwire.Process
 		require.Eventually(t, func() bool {
 			var readErr error
 			record, readErr = service.Store().GetProcess(t.Context(), processID)
 			return readErr == nil && record.State.Terminal()
 		}, 5*time.Second, 10*time.Millisecond)
-		require.Equal(t, backgroundprocess.StateCompleted, record.State)
+		require.Equal(t, sessionwire.ProcessStateCompleted, record.State)
 		for _, reader := range stacks {
 			assertProcessOutputReadable(t, reader, record.OutputPath, workDir)
 		}

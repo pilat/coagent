@@ -18,6 +18,8 @@ func callError(err error) error {
 	code := connect.CodeUnknown
 
 	switch {
+	case errors.Is(err, sessionwire.ErrProcessNotFound):
+		code = connect.CodeNotFound
 	case errors.Is(err, sessionwire.ErrInputResolved):
 		code = connect.CodeAborted
 	case errors.Is(err, context.Canceled):

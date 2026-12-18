@@ -2,6 +2,8 @@ package daemon
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,12 +13,13 @@ import (
 
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
 type childCommitAgent struct {
-	Agent
+	sessionbuild.Agent
 	h         *harness
 	rootID    int64
 	entered   chan struct{}
@@ -30,7 +33,7 @@ func TestKillEndsTheTokenAfterItsSubagentsJoined(t *testing.T) {
 	entered := make(chan struct{})
 	cancelled := make(chan bool, 1)
 	connect := h.mgr.agents.connect
-	h.mgr.agents.connect = func(server *agentserver.Server, token string) Agent {
+	h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
 		return &childCommitAgent{
 			Agent: connect(server, token), h: h, rootID: root,
 			entered: entered, cancelled: cancelled,
@@ -55,12 +58,13 @@ func TestKillEndsTheTokenAfterItsSubagentsJoined(t *testing.T) {
 }
 
 func TestKillKeepsTheTokenOfASubagentThatOutlivesIt(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "survivor-command")
 	childEntered := make(chan struct{})
 	childRelease := make(chan struct{})
 	grandchildEntered := make(chan struct{})
 	grandchildRelease := make(chan struct{})
 	h := newHarness(t, harnessOptions{respond: tokenDescendantReplies(
-		childEntered, childRelease, grandchildEntered, grandchildRelease,
+		childEntered, childRelease, grandchildEntered, grandchildRelease, marker,
 	)})
 	defer closeOnce(childRelease)
 	defer closeOnce(grandchildRelease)
@@ -91,6 +95,12 @@ func TestKillKeepsTheTokenOfASubagentThatOutlivesIt(t *testing.T) {
 	closeOnce(grandchildRelease)
 	h.waitAnswer(grandchild.ChildID, "grandchild survived")
 	assert.Nil(t, h.session(grandchild.ChildID).KilledAt)
+	result := toolResultForCallID(h.messages(grandchild.ChildID), "survivor-bash")
+	require.NotNil(t, result)
+	assert.True(t, result.ToolError)
+	assert.Contains(t, result.Content, "background processes can no longer be started for this session")
+	_, err = os.Stat(marker)
+	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
 func (a *childCommitAgent) Commit(ctx context.Context, c sessionwire.Commit) (*sessionwire.CommitResult, error) {
@@ -106,6 +116,7 @@ func (a *childCommitAgent) Commit(ctx context.Context, c sessionwire.Commit) (*s
 
 func tokenDescendantReplies(
 	childEntered, childRelease, grandchildEntered, grandchildRelease chan struct{},
+	marker string,
 ) func(string, []llmwire.Message) *llmwire.Response {
 	var childOnce, grandchildOnce sync.Once
 	return func(_ string, messages []llmwire.Message) *llmwire.Response {
@@ -114,6 +125,9 @@ func tokenDescendantReplies(
 				close(grandchildEntered)
 				<-grandchildRelease
 			})
+			if !hasToolResultFor(messages, "bash") {
+				return callReply("survivor-bash", "bash", `{"command":`+mustQuoteJSON("touch '"+marker+"'")+`}`)
+			}
 			return textReply("grandchild survived")
 		}
 		if hasUserContaining(messages, "TOKEN_CHILD") {

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -57,7 +57,7 @@ func TestCancelProcessTool_ReturnsWhatWasCaptured(t *testing.T) {
 			}
 			params, err := json.Marshal(cancelProcessParams{ProcessID: process.ID})
 			require.NoError(t, err)
-			result, err := newCancelProcessTool(service, 1).Execute(t.Context(), params)
+			result, err := newCancelProcessTool(service.Processes).Execute(t.Context(), params)
 			require.NoError(t, err)
 			ending := tc.ending
 			if strings.Contains(ending, "%s") {
@@ -80,18 +80,18 @@ func TestCancelProcessTool_SaysWhyAProcessAlreadyEnded(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		command string
-		intent  backgroundprocess.HostIntent
-		state   backgroundprocess.State
+		intent  sessionwire.ProcessIntent
+		state   sessionwire.ProcessState
 		reason  string
 	}{
-		{name: "failed", command: "exit 7", state: backgroundprocess.StateFailed, reason: "exited with code 7"},
-		{name: "stopped", command: "sleep 30", intent: backgroundprocess.IntentSessionStopped, state: backgroundprocess.StateCancelled, reason: "cancelled because its session was stopped"},
+		{name: "failed", command: "exit 7", state: sessionwire.ProcessStateFailed, reason: "exited with code 7"},
+		{name: "stopped", command: "sleep 30", intent: sessionwire.ProcessIntentSessionStopped, state: sessionwire.ProcessStateCancelled, reason: "cancelled because its session was stopped"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bash, service := newTestBashTool(t)
 			process := startProcessFactsCommand(t, bash, service, tc.command)
-			if tc.intent != backgroundprocess.IntentNone {
-				_, err := service.CancelProcess(t.Context(), process.ID, tc.intent)
+			if tc.intent != sessionwire.ProcessIntentNone {
+				_, err := service.Cancel(t.Context(), process.ID, tc.intent)
 				require.NoError(t, err)
 			}
 			require.Eventually(t, func() bool {
@@ -100,7 +100,7 @@ func TestCancelProcessTool_SaysWhyAProcessAlreadyEnded(t *testing.T) {
 			}, 3*time.Second, 10*time.Millisecond)
 			params, err := json.Marshal(cancelProcessParams{ProcessID: process.ID})
 			require.NoError(t, err)
-			result, err := newCancelProcessTool(service, 1).Execute(t.Context(), params)
+			result, err := newCancelProcessTool(service.Processes).Execute(t.Context(), params)
 			require.NoError(t, err)
 			assert.Equal(
 				t,
@@ -119,9 +119,9 @@ func TestCancelProcessTool_SaysWhyAProcessAlreadyEnded(t *testing.T) {
 func startProcessFactsCommand(
 	t *testing.T,
 	bash *bashTool,
-	service backgroundprocess.Service,
+	service *testProcessService,
 	command string,
-) backgroundprocess.Process {
+) sessionwire.Process {
 	t.Helper()
 	params, err := json.Marshal(bashParams{Command: command, Background: true})
 	require.NoError(t, err)

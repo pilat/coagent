@@ -8,12 +8,12 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionprompt"
@@ -22,6 +22,14 @@ import (
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
+
+// Agent keeps a tree's protocol capabilities available across activations.
+type Agent interface {
+	session.Store
+	processsupervisor.Ledger
+	Events(sessionID int64) session.Events
+	Model(sessionID int64) session.Model
+}
 
 // BuildInput combines construction dependencies with one activation snapshot.
 type BuildInput struct {
@@ -36,7 +44,8 @@ type BuildInput struct {
 	GitClient                git.Client
 	MCPStore                 mcpstore.Store
 	MarketplaceCache         *loader.MarketplaceCache
-	ProcessService           backgroundprocess.Service
+	Supervisor               *processsupervisor.Supervisor
+	ProcessLedger            processsupervisor.Ledger
 	WaitGuard                builtin.WaitGuard
 	Resources                *builtin.Resources
 	Loader                   *loader.Service
@@ -53,6 +62,16 @@ type BuildInput struct {
 	PreserveStoppedStatus    bool
 	ActiveSubagents          []sessionprompt.ActiveSubagentInfo
 	CompactionDeferAnnounced bool
+}
+
+// WithAgent binds run input to one tree connection for its store, events, model and process ledger.
+func (in BuildInput) WithAgent(agent Agent, sessionID int64) BuildInput {
+	in.Store = agent
+	in.Events = agent.Events(sessionID)
+	in.Model = agent.Model(sessionID)
+	in.ProcessLedger = agent
+
+	return in
 }
 
 // Build assembles a run around its server-provided model capability.
@@ -230,9 +249,9 @@ func buildRegistry(ctx context.Context, in BuildInput, todos *todo.Service) (*to
 			store:     in.Store,
 			sessionID: in.Record.ID,
 		},
-		ProcessService: in.ProcessService,
-		WaitGuard:      in.WaitGuard,
-		Resources:      in.Resources,
+		Processes: in.processes(),
+		WaitGuard: in.WaitGuard,
+		Resources: in.Resources,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("build tool stack: %w", err)

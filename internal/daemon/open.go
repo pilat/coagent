@@ -37,15 +37,23 @@ func (s *Service) openSession(
 		return nil, nil, err
 	}
 
-	repoRoot, err := s.sessionRepoRoot(ctx, rec)
+	root, err := s.sessionRoot(ctx, rec)
 	if err != nil {
 		return nil, nil, err
 	}
 
+	if root.KilledAt != nil {
+		if err := s.closeProcessAdmission(ctx, rec.ID); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	repoRoot, _ := root.Attributes["repo_root"].(string)
+
 	in := s.build
 	in.Record, in.WorkDir, in.RepoRoot = rec, workDir, repoRoot
 	in.ExternalCalls = externalCalls
-	in.Store, in.Events, in.Model = s.agents.open(rec)
+	in = in.WithAgent(s.agents.open(rec), rec.ID)
 	in.CompactionDeferAnnounced = s.runners.deferAnnounced(sessionID)
 	in.PreserveStoppedStatus = preserveStopped
 	in.Loader = loader.New(in.MarketplaceCache)
@@ -95,25 +103,21 @@ func (s *Service) buildSession(ctx context.Context, in sessionbuild.BuildInput) 
 }
 
 // Subagents do not copy root attributes, so confinement follows the durable root.
-func (s *Service) sessionRepoRoot(ctx context.Context, rec *sessionwire.SessionRecord) (string, error) {
+func (s *Service) sessionRoot(ctx context.Context, rec *sessionwire.SessionRecord) (*sessionwire.SessionRecord, error) {
 	if rec.RootID == 0 {
-		repoRoot, _ := rec.Attributes["repo_root"].(string)
-
-		return repoRoot, nil
+		return rec, nil
 	}
 
 	root, err := s.store.GetSession(ctx, rec.RootID)
 	if err != nil {
-		return "", fmt.Errorf("load root session %d for worktree policy: %w", rec.RootID, err)
+		return nil, fmt.Errorf("load root session %d for worktree policy: %w", rec.RootID, err)
 	}
 
 	if root == nil || root.ProjectID != rec.ProjectID {
-		return "", fmt.Errorf("root session %d does not match project %d", rec.RootID, rec.ProjectID)
+		return nil, fmt.Errorf("root session %d does not match project %d", rec.RootID, rec.ProjectID)
 	}
 
-	repoRoot, _ := root.Attributes["repo_root"].(string)
-
-	return repoRoot, nil
+	return root, nil
 }
 
 // Ownership comes from producer ledgers and exact queued results, never tool names alone.

@@ -2,16 +2,12 @@ package daemon
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"sync"
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
@@ -105,40 +101,6 @@ func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error
 	return nil
 }
 
-func (s *Service) Fence(fenceCtx context.Context, rootSessionID int64) (func(), error) {
-	unlock, err := s.lockSessionTree(fenceCtx, rootSessionID)
-	if err != nil {
-		return nil, fmt.Errorf("lock process tree %d: %w", rootSessionID, err)
-	}
-
-	if s.life.closed() {
-		unlock()
-
-		return nil, backgroundprocess.ErrFenced
-	}
-
-	rec, err := s.store.GetSession(fenceCtx, rootSessionID)
-	if err != nil {
-		unlock()
-
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, backgroundprocess.ErrFenced
-		}
-
-		return nil, fmt.Errorf("fence session %d lookup: %w", rootSessionID, err)
-	}
-
-	if rec.Status == sessionwire.SessionStatusStopping ||
-		rec.Status == sessionwire.SessionStatusTerminating ||
-		rec.KilledAt != nil {
-		unlock()
-
-		return nil, backgroundprocess.ErrFenced
-	}
-
-	return unlock, nil
-}
-
 func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 	rs, ok := s.runners.load(sessionID)
 
@@ -174,7 +136,7 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 	cleanupCtx := context.WithoutCancel(ctx)
 
 	cancelledProcesses, err := s.cancelSessionSubtreeProcesses(
-		cleanupCtx, sessionID, backgroundprocess.IntentSessionKilled,
+		cleanupCtx, sessionID, sessionwire.ProcessIntentSessionKilled,
 	)
 	if err != nil {
 		return fmt.Errorf("cancel background processes: %w", err)
@@ -184,6 +146,10 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 		cleanupCtx, sessionID, cancelledProcesses,
 	); err != nil {
 		return fmt.Errorf("mark session killed with output: %w", err)
+	}
+
+	if rec.ParentID == 0 {
+		s.unrecovered.Delete(sessionID)
 	}
 
 	if err := s.retireTreeToolResources(cleanupCtx, sessionID); err != nil {
@@ -221,6 +187,10 @@ func (s *Service) stopLocked(ctx context.Context, record *sessionwire.SessionRec
 		keepRootStopping: explicit, cancelledProcesses: &cancelledProcesses,
 	}); err != nil {
 		return err
+	}
+
+	if record.ParentID == 0 {
+		s.unrecovered.Delete(sessionID)
 	}
 
 	if explicit {
@@ -269,11 +239,6 @@ func (s *Service) stopTreeCleanup(ctx context.Context, sessionID int64, options 
 	for _, rs := range runners {
 		<-rs.Done()
 	}
-	if !options.preserveBackgroundProcesses {
-		if err := s.endTreeAgent(cleanupCtx, sessionID); err != nil {
-			return err
-		}
-	}
 	if err := s.retireTreeToolResources(cleanupCtx, sessionID); err != nil {
 		return err
 	}
@@ -298,6 +263,11 @@ func (s *Service) stopTreeCleanup(ctx context.Context, sessionID int64, options 
 	if err := s.stopTreeBackgroundProcesses(cleanupCtx, sessionID, options); err != nil {
 		return err
 	}
+	if !options.preserveBackgroundProcesses {
+		if err := s.endTreeAgent(cleanupCtx, sessionID); err != nil {
+			return err
+		}
+	}
 	for _, id := range ids {
 		if _, err := s.schedules.CancelPendingSleeps(cleanupCtx, id); err != nil {
 			return fmt.Errorf("cancel one-shot waits for session %d: %w", id, err)
@@ -311,7 +281,7 @@ func (s *Service) stopTreeBackgroundProcesses(ctx context.Context, sessionID int
 		return nil
 	}
 
-	cancelled, err := s.cancelSessionSubtreeProcesses(ctx, sessionID, backgroundprocess.IntentSessionStopped)
+	cancelled, err := s.cancelSessionSubtreeProcesses(ctx, sessionID, sessionwire.ProcessIntentSessionStopped)
 	if err != nil {
 		return fmt.Errorf("cancel background processes: %w", err)
 	}
@@ -397,23 +367,6 @@ func (s *Service) clearLocked(ctx context.Context, sessionID, inputID int64) (in
 	}
 
 	return newRec.ID, nil
-}
-
-// newProcessService shares the tree lock between process admission and stop.
-func (s *Service) newProcessService(ctx context.Context) backgroundprocess.Service {
-	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
-	if err != nil {
-		logger.Ctx(ctx).Named("daemon.process").Warn("process_output_dir", zap.Error(err))
-
-		return backgroundprocess.NewService(s.processStore, backgroundprocess.Options{
-			Fence: s,
-		})
-	}
-
-	return backgroundprocess.NewService(s.processStore, backgroundprocess.Options{
-		OutputDir: outputRoot,
-		Fence:     s,
-	})
 }
 
 func (s *Service) removeSchedules(ctx context.Context, sessionID int64) {
@@ -743,27 +696,26 @@ func stopActive(status sessionwire.SessionStatus) bool {
 		status == sessionwire.SessionStatusStopped
 }
 
-func (s *Service) cancelSessionSubtreeProcesses(
-	ctx context.Context,
-	sessionID int64,
-	intent backgroundprocess.HostIntent,
-) (int, error) {
-	t, err := s.loadTree(ctx, sessionID)
-	if err != nil {
-		return 0, err
+// startable refuses lifecycle states that cannot run and preserves command-only stopped roots.
+func (s *Service) startable(ctx context.Context, rec *sessionwire.SessionRecord) (bool, error) {
+	if rec.KilledAt != nil || rec.Status == sessionwire.SessionStatusKilled {
+		return false, refusal(fmt.Sprintf("session %d is killed", rec.ID))
 	}
 
-	sessionIDs, err := t.subtree(sessionID)
-	if err != nil {
-		return 0, err
+	if rec.Status == sessionwire.SessionStatusStopping || rec.Status == sessionwire.SessionStatusTerminating {
+		return false, refusal(fmt.Sprintf("session %d is %s", rec.ID, rec.Status))
 	}
 
-	cancelled, err := s.processes.CancelSessions(ctx, sessionIDs, intent)
+	preserve, err := s.commandOnlyStoppedRoot(ctx, rec)
 	if err != nil {
-		return cancelled, fmt.Errorf("cancel subtree processes: %w", err)
+		return false, err
 	}
 
-	return cancelled, nil
+	if rec.Status == sessionwire.SessionStatusStopped && !preserve {
+		return false, refusal(fmt.Sprintf("session %d is stopped", rec.ID))
+	}
+
+	return preserve, nil
 }
 
 func (s *Service) retireTreeToolResources(ctx context.Context, sessionID int64) error {

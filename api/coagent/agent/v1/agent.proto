@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package coagent.agent.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/pilat/coagent/api/coagent/agent/v1;agentv1";
 
 // SessionService carries a tree's history and live events across the wall.
@@ -32,6 +34,97 @@ service SessionService {
 
 service ModelService {
   rpc Chat(ChatRequest) returns (ChatResponse);
+}
+
+service ProcessService {
+  // RegisterProcess records a launch; the server derives its owner and output path.
+  rpc RegisterProcess(RegisterProcessRequest) returns (RegisterProcessResponse);
+  // UpdateProcessOutput records the captured byte count.
+  rpc UpdateProcessOutput(UpdateProcessOutputRequest) returns (UpdateProcessOutputResponse);
+  // AdvertiseProcess promotes a running foreground candidate.
+  rpc AdvertiseProcess(AdvertiseProcessRequest) returns (AdvertiseProcessResponse);
+  // FinalizeProcess records the end and its completion input atomically.
+  rpc FinalizeProcess(FinalizeProcessRequest) returns (FinalizeProcessResponse);
+  // ListRunningProcesses lists only advertised running processes the calling session was told about.
+  rpc ListRunningProcesses(ListRunningProcessesRequest) returns (ListRunningProcessesResponse);
+  // GetProcess reads an owned row; missing rows and another session's processes both return NotFound.
+  rpc GetProcess(GetProcessRequest) returns (GetProcessResponse);
+}
+
+message Process {
+  string id = 1;
+  int64 session_id = 2;
+  int64 root_session_id = 3;
+  string tool_call_id = 4;
+  string output_path = 5;
+  google.protobuf.Timestamp deadline = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp advertised_at = 8;
+  int64 output_size = 9;
+  optional int64 exit_code = 10;
+  string host_intent = 11;
+  string state = 12;
+  google.protobuf.Timestamp finished_at = 13;
+}
+
+message RegisterProcessRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+  string tool_call_id = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp deadline = 5;
+  bool advertised = 6;
+}
+
+message RegisterProcessResponse {}
+
+message UpdateProcessOutputRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+  int64 output_size = 3;
+}
+
+message UpdateProcessOutputResponse {}
+
+message AdvertiseProcessRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+}
+
+message AdvertiseProcessResponse {
+  bool advertised = 1;
+}
+
+message FinalizeProcessRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+  string state = 3;
+  optional int64 exit_code = 4;
+  string host_intent = 5;
+  int64 output_size = 6;
+  string preview = 7;
+  string preview_status = 8;
+}
+
+message FinalizeProcessResponse {
+  Process process = 1;
+}
+
+message ListRunningProcessesRequest {
+  int64 session_id = 1;
+}
+
+message ListRunningProcessesResponse {
+  repeated Process processes = 1;
+}
+
+message GetProcessRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+}
+
+message GetProcessResponse {
+  Process process = 1;
 }
 
 message ChatRequest {

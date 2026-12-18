@@ -11,7 +11,6 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
@@ -190,15 +189,15 @@ func TestHarnessScenario_LiveStopChain(t *testing.T) {
 	defer collector.stop()
 	root := h.send("long work", nil)
 	waitForScenarioSignal(t, entered, "model call")
-	service := installScenarioProcessService(t, h)
-	process := startScenarioProcess(t, service, root, root, "sleep 30")
+	installScenarioProcessService(t, h)
+	process := startScenarioProcess(t, h, root, root, "sleep 30")
 	h.say(root, "/stop")
 	h.waitUntil("root stopped", func() bool {
 		record, loadErr := h.store.GetSession(h.ctx, root)
 		return loadErr == nil && record.Status == sessionwire.SessionStatusStopped
 	})
-	stoppedProcess := h.waitProcess(process.ID, backgroundprocess.StateCancelled)
-	require.Equal(t, backgroundprocess.IntentSessionStopped, stoppedProcess.HostIntent)
+	stoppedProcess := h.waitProcess(process.ID, sessionwire.ProcessStateCancelled)
+	require.Equal(t, sessionwire.ProcessIntentSessionStopped, stoppedProcess.HostIntent)
 	collector.waitFor(
 		t, "stopped without output acknowledgement", func(events []controllerapi.SessionNotification) bool {
 			return containsStateWithReason(events, root, sessionevent.StateIdle, "stopped")

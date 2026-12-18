@@ -2,14 +2,12 @@ package daemon
 
 import (
 	"context"
-	"os/exec"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionevent"
@@ -361,20 +359,12 @@ func TestStopTreeCleanupPreservesBackgroundProcessesForBudgetPark(t *testing.T) 
 	ctx := h.ctx
 	mgr := h.mgr
 	root := h.createRoot(nil)
-	service := backgroundprocess.NewService(mgr.processStore, backgroundprocess.Options{OutputDir: t.TempDir()})
-	mgr.processes = service
-	process, err := service.Start(ctx, backgroundprocess.Spec{
-		ProjectDir: "project-test", SessionID: root, RootSessionID: root, ToolCallID: "budget-process",
-		Deadline: time.Minute, Advertise: true,
-	}, func(ctx context.Context) (*exec.Cmd, error) {
-		return exec.CommandContext(ctx, "sleep", "30"), nil
-	})
-	require.NoError(t, err)
+	process := startScenarioProcess(t, h, root, root, "sleep 30")
 	require.NoError(t, mgr.stopTreeCleanup(ctx, root, stopTreeOptions{preserveBackgroundProcesses: true}))
 	record, err := mgr.processStore.GetProcess(ctx, process.ID)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateRunning, record.State)
-	_, err = service.CancelAll(ctx, backgroundprocess.IntentDaemonShutdown)
+	assert.Equal(t, sessionwire.ProcessStateRunning, record.State)
+	err = mgr.supervisor.CancelAll(ctx)
 	require.NoError(t, err)
 }
 

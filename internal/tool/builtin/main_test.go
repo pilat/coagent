@@ -5,11 +5,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/processsupervisor"
 )
 
 func TestMain(m *testing.M) {
-	if handled, err := backgroundprocess.RunGuardian(os.Args[1:]); handled {
+	if handled, err := processsupervisor.RunGuardian(os.Args[1:]); handled {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

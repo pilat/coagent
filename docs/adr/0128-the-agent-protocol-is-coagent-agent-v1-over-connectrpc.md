@@ -97,10 +97,13 @@ Measured at `1ca02063`:
     down, or the tree's root is stopping, stopped, terminating, killed or gone, and the agent then kills the process.
   - `UpdateProcessOutput`.
   - `AdvertiseProcess`.
-  - `FinalizeProcess` carries the output preview. It keeps today's bounded retry (`finalizeWithRetry`). This is the one
+  - `FinalizeProcess` carries the output preview and the agent's own cause, such as the deadline, the output limit or
+    `cancel_process`. A cause the server recorded first wins over it.
+    It keeps today's bounded retry (`finalizeWithRetry`). This is the one
     retried call: a repeat after an unseen commit finds the row already terminal and changes nothing.
   - `ListRunningProcesses`.
-  - `GetProcess`, one row by id, for `cancel_process` on a process this agent did not start. No wait polls it.
+  - `GetProcess`, one row by id, for `cancel_process` on a process that is not live in this agent: it has ended, or an earlier agent
+    started it. No wait polls it.
   - The tree fence is never held across the wall.
 - **Sent files:** `CheckSentFile`, a client stream of the copy in 1 MiB parts that the server scans for registered
   secrets and answers once. Client streaming works over HTTP/1.1; only bidirectional streams need HTTP/2. The server

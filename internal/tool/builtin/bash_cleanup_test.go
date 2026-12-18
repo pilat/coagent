@@ -3,34 +3,31 @@ package builtin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
-
-type removeFailProcess struct {
-	backgroundprocess.Service
-}
 
 func TestBashTool_RetainsForegroundOutputAfterLifecycleCancellation(t *testing.T) {
 	tests := []struct {
 		name   string
-		cancel func(context.Context, backgroundprocess.Service, int64) error
+		cancel func(context.Context, *testProcessService, int64) error
 	}{
-		{name: "stop", cancel: func(ctx context.Context, service backgroundprocess.Service, owner int64) error {
-			_, err := service.CancelSessions(ctx, []int64{owner}, backgroundprocess.IntentSessionStopped)
+		{name: "stop", cancel: func(ctx context.Context, service *testProcessService, owner int64) error {
+			err := service.supervisor.CancelSessions(ctx, []int64{owner}, sessionwire.ProcessIntentSessionStopped)
 
 			return err
 		}},
-		{name: "shutdown", cancel: func(ctx context.Context, service backgroundprocess.Service, _ int64) error {
-			_, err := service.CancelAll(ctx, backgroundprocess.IntentDaemonShutdown)
+		{name: "shutdown", cancel: func(ctx context.Context, service *testProcessService, _ int64) error {
+			err := service.supervisor.CancelAll(ctx)
 
 			return err
 		}},
@@ -40,16 +37,7 @@ func TestBashTool_RetainsForegroundOutputAfterLifecycleCancellation(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := tool.WithCallID(context.Background(), "call_test")
 			service, sessionID := newTestProcessService(t)
-			bash := newBashToolWithAccess(
-				t.TempDir(),
-				&bashRunnerStub{},
-				service,
-				"project-1",
-				sessionID,
-				sessionID,
-				nil,
-				nil,
-			)
+			bash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service.Processes, nil, nil)
 			result := make(chan *tool.Result, 1)
 			errs := make(chan error, 1)
 
@@ -62,7 +50,7 @@ func TestBashTool_RetainsForegroundOutputAfterLifecycleCancellation(t *testing.T
 				errs <- err
 			}()
 
-			var process backgroundprocess.Process
+			var process sessionwire.Process
 			require.Eventually(t, func() bool {
 				running, err := service.Store().ListRunning(context.Background())
 				if err != nil || len(running) != 1 {
@@ -90,25 +78,20 @@ func TestBashTool_RetainsForegroundOutputAfterLifecycleCancellation(t *testing.T
 	}
 }
 
-func (removeFailProcess) RemoveOutput(context.Context, string) error {
-	return errors.New("injected remove failure")
-}
-
 func TestBashTool_ReportsRetainedCandidateWhenCleanupFails(t *testing.T) {
 	ctx := tool.WithCallID(context.Background(), "call_test")
-	service, sessionID := newTestProcessService(t)
-	bash := newBashToolWithAccess(
-		t.TempDir(),
-		&bashRunnerStub{},
-		removeFailProcess{Service: service},
-		"project-1",
-		sessionID,
-		sessionID,
-		nil,
-		nil,
-	)
+	outputRoot := t.TempDir()
+	service, _ := newTestProcessServiceAt(t, outputRoot)
+	name, err := coagenthome.ProcessOutputName(1, 1, "bgp_0_0")
+	require.NoError(t, err)
+	outputDir := filepath.Dir(filepath.Join(outputRoot, name))
+	require.NoError(t, os.MkdirAll(outputDir, 0o700))
+	original, err := os.Stat(outputDir)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, os.Chmod(outputDir, original.Mode().Perm())) })
+	bash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service.Processes, nil, nil)
 
-	params, _ := json.Marshal(bashParams{Command: "printf retained"})
+	params, _ := json.Marshal(bashParams{Command: "printf retained; chmod 500 " + quoteShell(outputDir)})
 	result, err := bash.Execute(ctx, params)
 	require.NoError(t, err)
 	assert.Contains(t, result.Output, "retained")
