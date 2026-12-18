@@ -34,21 +34,26 @@ type Events interface {
 }
 
 // Server checks tree identity before calling the owners of history and events.
+// Token and model mutexes are never held together.
 type Server struct {
-	store  Store
-	events Events
-	server *connect.Server
-	mu     sync.Mutex
-	tokens map[[32]byte]int64
+	store   Store
+	events  Events
+	server  *connect.Server
+	mu      sync.Mutex
+	tokens  map[[32]byte]int64
+	modelMu sync.Mutex
+	models  map[int64][]ModelChoice
 }
 
 func New(store Store, events Events) *Server {
-	s := &Server{store: store, events: events, tokens: make(map[[32]byte]int64)}
+	s := &Server{store: store, events: events, tokens: make(map[[32]byte]int64), models: make(map[int64][]ModelChoice)}
 	s.server = connect.NewServer(s.authenticate)
 
 	var sessions agentv1connect.SessionServiceHandler = s
 
 	agentv1connect.RegisterSessionServiceHandler(s.server, sessions)
+	var models agentv1connect.ModelServiceHandler = s
+	agentv1connect.RegisterModelServiceHandler(s.server, models)
 
 	return s
 }

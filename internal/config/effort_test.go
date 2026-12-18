@@ -1,4 +1,4 @@
-package catalog
+package config
 
 import (
 	"testing"

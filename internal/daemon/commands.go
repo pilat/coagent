@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -102,61 +101,6 @@ func (s *Service) SendToSessionResolved(
 	}
 
 	return sessionID, nil
-}
-
-// SetModel keeps client construction and the persisted model choice consistent under the tree fence.
-func (s *Service) SetModel(ctx context.Context, sessionID int64, model, reasoningLevel string) error {
-	if err := s.models.configured(model); err != nil {
-		return err
-	}
-
-	unlock, err := s.lockSessionTree(ctx, sessionID)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-
-	record, err := s.store.GetSession(ctx, sessionID)
-	if err != nil {
-		return fmt.Errorf("load session for model switch: %w", err)
-	}
-
-	if err := s.checkBudgetModel(ctx, sessionRootID(record), model); errors.Is(err, errUnpricedModel) {
-		return errors.New("cannot switch an armed budget tree to a model without catalog pricing")
-	} else if err != nil {
-		return fmt.Errorf("load budget for model switch: %w", err)
-	}
-
-	workDir, err := s.store.GetProjectWorkDir(ctx, record.ProjectID)
-	if err != nil {
-		return fmt.Errorf("resolve model-switch project: %w", err)
-	}
-
-	in := s.build
-	in.Record, in.WorkDir, in.Loader = record, workDir, nil
-
-	client, section, err := sessionbuild.BuildClient(ctx, in, model, reasoningLevel)
-	if err != nil {
-		return fmt.Errorf("construct model %s: %w", model, err)
-	}
-
-	level := client.GetReasoningLevel()
-	if err := s.store.UpdateSessionModel(ctx, sessionID, model, level); err != nil {
-		_ = client.Close()
-		return fmt.Errorf("update session model: %w", err)
-	}
-
-	rs, ok := s.runners.load(sessionID)
-	if ok {
-		if sess := rs.Service(); sess != nil {
-			sess.SwitchModel(client, section)
-			return nil
-		}
-	}
-
-	_ = client.Close()
-
-	return nil
 }
 
 // A runner exit also dispatches pending commands, so the second holder of the fence finds this one resolved.

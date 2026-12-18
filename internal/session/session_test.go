@@ -18,59 +18,42 @@ func TestSwitchModel_AdoptionAndRetirement(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		rootID, id int64
-		sessionID  string
-	}{{"root", 7, 7, "7"}, {"child", 7, 9, "7:9"}} {
+	}{
+		{name: "root", rootID: 7, id: 7},
+		{name: "child", rootID: 7, id: 9},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestAgent()
 			s.rootID, s.id = tc.rootID, tc.id
-			old := &trackedClient{}
-			s.llmClient = old
+			old := s.modelFacts
 			s.storeContextBaseline(1000, 1, s.modelGeneration())
 			staleEpoch := s.modelGeneration()
-			first := &trackedClient{}
-			s.SwitchModel(
-				first,
-				sessionprompt.ModelSection{
-					ID:   "first",
-					Text: sessionprompt.BuildModelsSection("First", "first", "low"),
-				},
-			)
-			assert.Same(t, old, s.currentLLM())
-			assert.Zero(t, old.closed)
-			latest := &trackedClient{}
-			s.SwitchModel(
-				latest,
-				sessionprompt.ModelSection{
-					ID:           "latest",
-					Text:         sessionprompt.BuildModelsSection("Latest", "latest", "high"),
-					NativeSearch: true,
-				},
-			)
-			assert.Equal(t, 1, first.closed, "superseded queued client is released")
+			s.SwitchModel(ModelFacts{
+				ID: "first", Effort: "low", PromptSection: sessionprompt.BuildModelsSection("First", "first", "low"),
+			})
+			assert.Equal(t, old, s.modelFacts)
+			latest := ModelFacts{
+				ID:            "latest",
+				Effort:        "high",
+				PromptSection: sessionprompt.BuildModelsSection("Latest", "latest", "high"),
+				NativeSearch:  true,
+			}
+			s.SwitchModel(latest)
 			s.registry.Register(&stubTool{id: "read"})
 			s.applyModelSwitch()
-			assert.Same(t, latest, s.currentLLM())
-			assert.Equal(t, 1, old.closed)
-			assert.Equal(t, tc.sessionID, latest.sessionID)
+			assert.Equal(t, latest, s.modelFacts)
 			assert.Contains(t, s.prompt.SystemPrompt(), "You are running on Latest (latest), effort high.")
 			assert.NotContains(t, s.prompt.SystemPrompt(), "First (first)")
 			assert.Contains(t, s.prompt.SystemPrompt(), "provided natively")
 			assert.Nil(t, s.loadContextBaseline())
 			_, kept := s.storeContextBaseline(5000, 1, staleEpoch)
 			assert.False(t, kept)
-			low := &trackedClient{}
-			s.SwitchModel(low, sessionprompt.ModelSection{
-				ID: "latest", Text: sessionprompt.BuildModelsSection("Latest", "latest", "low"),
+			s.SwitchModel(ModelFacts{
+				ID: "latest", Effort: "low", PromptSection: sessionprompt.BuildModelsSection("Latest", "latest", "low"),
 			})
 			s.applyModelSwitch()
 			assert.Contains(t, s.prompt.SystemPrompt(), "Latest (latest), effort low.")
 			assert.NotContains(t, s.prompt.SystemPrompt(), "effort high")
-			assert.Equal(t, 1, latest.closed)
-			s.Close()
-			assert.Equal(t, 1, low.closed)
-			rejected := &trackedClient{}
-			s.SwitchModel(rejected, sessionprompt.ModelSection{ID: "after-close"})
-			assert.Equal(t, 1, rejected.closed)
 		})
 	}
 }
@@ -103,16 +86,17 @@ func TestNew_PersistedContextBaseline(t *testing.T) {
 			s, err := New(
 				t.Context(),
 				Input{
-					Record:   record,
-					Client:   &trackedClient{},
-					Loader:   loader.New(),
-					Registry: tool.NewRegistry(),
-					Prompt:   prompt,
-					Store:    store,
+					Record:     record,
+					Model:      &mockLLMRunOnce{},
+					ModelFacts: ModelFacts{ID: record.Model},
+					Loader:     loader.New(),
+					Registry:   tool.NewRegistry(),
+					Prompt:     prompt,
+					Store:      store,
 				},
 			)
 			require.NoError(t, err)
-			t.Cleanup(s.Close)
+
 			assert.Equal(t, tc.measured, s.loadContextBaseline() != nil)
 		})
 	}
@@ -135,7 +119,9 @@ func TestContextBaseline_CompactionClearsPersistedState(t *testing.T) {
 		},
 	)
 	require.NoError(t, err)
-	s.installPersistedBaseline(&sessionwire.ContextBaseline{Model: s.model, PromptTokens: 150000, MessageCount: 2})
+	s.installPersistedBaseline(
+		&sessionwire.ContextBaseline{Model: s.modelFacts.ID, PromptTokens: 150000, MessageCount: 2},
+	)
 	ok, err := s.compact(t.Context(), nil)
 	require.NoError(t, err)
 	require.True(t, ok)
@@ -152,11 +138,10 @@ func TestContextBaseline_CompactionClearsPersistedState(t *testing.T) {
 func TestSwitchModel_PreservesReasoningEnvelope(t *testing.T) {
 	s := newTestAgent(&stubTool{id: "read", result: "body"})
 	next := &reasoningSwitchClient{response: textResponse("done")}
-	s.llmClient = &loopScriptLLM{onCall: func(callNumber int, _ []llmwire.Message) (*llmwire.Response, error) {
+	next.before = &loopScriptLLM{onCall: func(callNumber int, _ []llmwire.Message) (*llmwire.Response, error) {
 		require.Equal(t, 1, callNumber)
 		s.SwitchModel(
-			next,
-			sessionprompt.ModelSection{ID: "next", Text: sessionprompt.BuildModelsSection("", "next", "")},
+			ModelFacts{ID: "next", PromptSection: sessionprompt.BuildModelsSection("", "next", "")},
 		)
 		return &llmwire.Response{
 			FinishType:   llmwire.FinishToolCalls,
@@ -164,6 +149,7 @@ func TestSwitchModel_PreservesReasoningEnvelope(t *testing.T) {
 			ReasoningRaw: reasoningBlob,
 		}, nil
 	}}
+	s.model = next
 	result, err := runTestLoop(t, s)
 	require.NoError(t, err)
 	assert.Equal(t, "done", result.Final)

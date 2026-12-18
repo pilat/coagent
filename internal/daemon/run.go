@@ -78,7 +78,6 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 	}
 	defer s.applier.RestartIfApplied(id)
 	defer cleanup()
-	defer sess.Close()
 	defer func() { rs.SetService(nil); s.updateLive(id) }()
 
 	rows, err := s.store.ListPending(ctx, id)
@@ -102,7 +101,7 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 
 	result, runErr := sess.Run(ctx)
 	runErr = s.settleRunBudget(ctx, rec, result, runErr)
-	s.closeRunner(rs, result, sess, cleanup)
+	s.closeRunner(rs, result, cleanup)
 
 	return s.concludeRun(ctx, rs, result, runErr, runOutcome{hadInput: pending}, idle)
 }
@@ -131,13 +130,12 @@ func (s *Service) openRunner(ctx context.Context, rs *runner) (*session.Session,
 }
 
 func (s *Service) closeRunner(rs *runner,
-	result session.RunResult, sess *session.Session, cleanup func(),
+	result session.RunResult, cleanup func(),
 ) {
 	s.runners.recordDefer(rs.sessionID, result.DeferNoticeAnnounced)
 	rs.SetService(nil)
 	s.updateLive(rs.sessionID)
 
-	sess.Close()
 	cleanup()
 }
 

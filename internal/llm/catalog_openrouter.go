@@ -161,7 +161,7 @@ func (m openRouterModel) reasoningSpec() *config.ReasoningSpec {
 		spec.AnyEffort = true
 		spec.NativeEffort = true
 	default:
-		spec.Efforts = catalog.SortEfforts(efforts)
+		spec.Efforts = config.SortEfforts(efforts)
 		spec.NativeEffort = true
 	}
 

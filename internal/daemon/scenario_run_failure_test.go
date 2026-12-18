@@ -113,7 +113,6 @@ func replayFailedRun(t *testing.T, h *harness, root int64) {
 	sess, cleanup, err := h.mgr.openSession(h.ctx, root, h.mgr.build.Config.WorkDir, h.session(root), false)
 	require.NoError(t, err)
 	defer cleanup()
-	defer sess.Close()
 	_, err = sess.Run(h.ctx)
 	require.ErrorContains(t, err, "scripted provider failure")
 }

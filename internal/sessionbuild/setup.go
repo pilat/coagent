@@ -2,7 +2,6 @@ package sessionbuild
 
 import (
 	"context"
-	"slices"
 
 	"go.uber.org/zap"
 
@@ -82,7 +81,7 @@ func subagentConfigs(
 		}
 
 		model := sa.Model
-		if !modelConfigured(models, model) {
+		if !config.ModelConfigured(models, model) {
 			logger.Ctx(ctx).Named("session.setup").Warn(
 				"subagent_model_unknown",
 				zap.String("subagent", sa.Name),
@@ -104,13 +103,4 @@ func subagentConfigs(
 	}
 
 	return configs
-}
-
-// An absent catalog provides no evidence to reject an override.
-func modelConfigured(models []config.ModelEntry, model string) bool {
-	if model == "" || len(models) == 0 {
-		return true
-	}
-
-	return slices.ContainsFunc(models, func(m config.ModelEntry) bool { return m.ID == model })
 }

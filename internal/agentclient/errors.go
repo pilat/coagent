@@ -11,13 +11,13 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-type storeError struct {
+type remoteError struct {
 	message string
 	cause   error
 }
 
-func (e storeError) Error() string { return e.message }
-func (e storeError) Unwrap() error { return e.cause }
+func (e remoteError) Error() string { return e.message }
+func (e remoteError) Unwrap() error { return e.cause }
 
 func restoreError(err error) error {
 	if err == nil {
@@ -40,7 +40,7 @@ func restoreError(err error) error {
 		cause = context.DeadlineExceeded
 	}
 
-	return storeError{message: remote.Message(), cause: cause}
+	return remoteError{message: remote.Message(), cause: cause}
 }
 
 func decode[T any](data []byte) (T, error) {

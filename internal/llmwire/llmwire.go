@@ -74,24 +74,28 @@ type ImageRef struct {
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
 	Digest string `json:"digest,omitempty"`
+
+	// Data and OmitReason belong to one model request and are never stored.
+	Data       []byte `json:"-"`
+	OmitReason string `json:"omit_reason,omitempty"`
 }
 
 type Message struct {
-	Role       string // "user", "assistant", "tool"
-	Content    string
-	ToolCallID string
-	ToolName   string
+	Role       string `json:"role"` // "user", "assistant", "tool"
+	Content    string `json:"content"`
+	ToolCallID string `json:"tool_call_id"`
+	ToolName   string `json:"tool_name"`
 	// ToolError marks a durable typed failure on a tool result row; legacy
 	// rows and ordinary results read as false.
-	ToolError            bool
-	ToolCalls            []ToolCall      // For assistant messages that call tools
-	ReasoningContent     string          // For OpenAI-compatible models that return reasoning_content
-	ReasoningRaw         json.RawMessage `json:"ReasoningRaw,omitempty"` // sealed ReasoningEnvelope; replayed verbatim
-	Images               []ImageRef      `json:"Images,omitempty"`       // referenced-not-stored attachments (tool results)
-	FinishType           string
-	ProviderFinishReason string
-	CostUSD              float64       `json:"CostUSD,omitempty"`
-	Usage                *MessageUsage `json:"Usage,omitempty"`
+	ToolError            bool            `json:"tool_error"`
+	ToolCalls            []ToolCall      `json:"tool_calls"`              // For assistant messages that call tools
+	ReasoningContent     string          `json:"reasoning_content"`       // For OpenAI-compatible models that return reasoning_content
+	ReasoningRaw         json.RawMessage `json:"reasoning_raw,omitempty"` // sealed ReasoningEnvelope; replayed verbatim
+	Images               []ImageRef      `json:"images,omitempty"`        // referenced-not-stored attachments (tool results)
+	FinishType           string          `json:"finish_type"`
+	ProviderFinishReason string          `json:"provider_finish_reason"`
+	CostUSD              float64         `json:"cost_usd,omitempty"`
+	Usage                *MessageUsage   `json:"usage,omitempty"`
 }
 
 // FinishType is the portable outcome vocabulary every driver reports on
@@ -105,15 +109,15 @@ const (
 )
 
 type Response struct {
-	Text                 string
-	Thoughts             string // Model's reasoning/thinking (if available)
-	ToolCalls            []ToolCall
-	FinishType           string          // FinishStop, FinishToolCalls, FinishLength, FinishUnknown
-	ProviderFinishReason string          // Exact native provider finish/stop reason
-	ReasoningContent     string          // For OpenAI-compatible models that return reasoning_content
-	ReasoningRaw         json.RawMessage // sealed ReasoningEnvelope; persisted and replayed verbatim
-	CostUSD              float64
-	Usage                *MessageUsage
+	Text                 string          `json:"text"`
+	Thoughts             string          `json:"thoughts"` // Model's reasoning/thinking (if available)
+	ToolCalls            []ToolCall      `json:"tool_calls"`
+	FinishType           string          `json:"finish_type"`             // FinishStop, FinishToolCalls, FinishLength, FinishUnknown
+	ProviderFinishReason string          `json:"provider_finish_reason"`  // Exact native provider finish/stop reason
+	ReasoningContent     string          `json:"reasoning_content"`       // For OpenAI-compatible models that return reasoning_content
+	ReasoningRaw         json.RawMessage `json:"reasoning_raw,omitempty"` // sealed ReasoningEnvelope; persisted and replayed verbatim
+	CostUSD              float64         `json:"cost_usd"`
+	Usage                *MessageUsage   `json:"usage"`
 }
 
 // ToolCall uses explicit tags to pin its on-disk keys: the struct is persisted

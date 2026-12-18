@@ -4,7 +4,9 @@ package llmwire
 // tighten what the client is already configured for, never widen it.
 type ChatOptions struct {
 	// MaxTokens caps the response length of one request. 0 = no per-call cap.
-	MaxTokens int
+	MaxTokens int `json:"max_tokens"`
+	// NativeSearchOff can only switch the provider's search off.
+	NativeSearchOff bool `json:"native_search_off"`
 }
 
 // ChatOption narrows a single Chat request.

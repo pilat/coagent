@@ -1,0 +1,226 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/llm"
+	"github.com/pilat/coagent/internal/session"
+	"github.com/pilat/coagent/internal/sessionbuild"
+	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/subagent"
+)
+
+type models struct {
+	defaultModel string
+	entries      []config.ModelEntry
+	infos        []subagent.ModelInfo
+}
+
+// SetModel keeps client construction and the persisted model choice consistent under the tree fence.
+func (s *Service) SetModel(ctx context.Context, sessionID int64, model, reasoningLevel string) error {
+	if err := s.models.configured(model); err != nil {
+		return err
+	}
+
+	unlock, err := s.lockSessionTree(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	record, err := s.store.GetSession(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("load session for model switch: %w", err)
+	}
+
+	if err := s.checkBudgetModel(ctx, sessionRootID(record), model); errors.Is(err, errUnpricedModel) {
+		return errors.New("cannot switch an armed budget tree to a model without catalog pricing")
+	} else if err != nil {
+		return fmt.Errorf("load budget for model switch: %w", err)
+	}
+
+	workDir, err := s.store.GetProjectWorkDir(ctx, record.ProjectID)
+	if err != nil {
+		return fmt.Errorf("resolve model-switch project: %w", err)
+	}
+
+	facts, choice, err := s.constructModel(ctx, record, workDir, model, reasoningLevel)
+	if err != nil {
+		return fmt.Errorf("construct model %s: %w", model, err)
+	}
+
+	if err := s.store.UpdateSessionModel(ctx, sessionID, choice.Model, choice.Effort); err != nil {
+		_ = choice.Client.Close()
+
+		return fmt.Errorf("update session model: %w", err)
+	}
+
+	s.switchModel(sessionID, facts, choice)
+
+	return nil
+}
+
+func newModels(cfg *config.Config) models {
+	result := models{defaultModel: cfg.DefaultModel()}
+	if cfg.UnifiedConfig != nil {
+		result.entries = cfg.UnifiedConfig.Models
+	}
+
+	for _, entry := range result.entries {
+		result.infos = append(result.infos, subagent.ModelInfo{ID: entry.ID, Name: entry.Name, Tags: entry.Tags})
+	}
+
+	return result
+}
+
+func (s *Service) constructModel(
+	ctx context.Context,
+	record *sessionwire.SessionRecord,
+	workDir, model, reasoningLevel string,
+) (session.ModelFacts, agentserver.ModelChoice, error) {
+	in := s.build
+	in.Record, in.WorkDir, in.Loader = record, workDir, nil
+
+	if in.Config == nil || in.Config.UnifiedConfig == nil {
+		return session.ModelFacts{}, agentserver.ModelChoice{}, errors.New("no models configured")
+	}
+
+	level, err := config.ResolveReasoningLevel(in.Config.UnifiedConfig.Models, model, reasoningLevel)
+	if err != nil {
+		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("%w", err)
+	}
+
+	effort := config.StoredEffort(level)
+
+	facts, err := sessionbuild.ResolveModelFacts(ctx, in, model, effort)
+	if err != nil {
+		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("%w", err)
+	}
+
+	client, err := llm.NewClientWithModel(in.Config, model)
+	if err != nil {
+		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("build client: %w", err)
+	}
+
+	return facts, newModelChoice(record, model, effort, client), nil
+}
+
+func (s *Service) switchModel(sessionID int64, facts session.ModelFacts, choice agentserver.ModelChoice) {
+	rs, ok := s.runners.load(sessionID)
+	if ok {
+		if sess := rs.Service(); sess != nil {
+			s.agents.server.SwitchModel(sessionID, choice)
+			sess.SwitchModel(facts)
+
+			return
+		}
+	}
+
+	_ = choice.Client.Close()
+}
+
+func (s *Service) openModel(record *sessionwire.SessionRecord) error {
+	model := config.RunningModel(s.build.Config, record.Model)
+
+	client, err := llm.NewClientWithModel(s.build.Config, model)
+	if err != nil {
+		return fmt.Errorf("create LLM client: %w", err)
+	}
+
+	effort := config.StoredEffort(record.ReasoningLevel)
+	s.agents.server.OpenModel(record.ID, newModelChoice(record, model, effort, client))
+
+	return nil
+}
+
+func newModelChoice(
+	record *sessionwire.SessionRecord,
+	model, effort string,
+	client llm.Client,
+) agentserver.ModelChoice {
+	client.SetReasoningLevel(effort)
+
+	sessionID := strconv.FormatInt(record.ID, 10)
+	if record.RootID != 0 && record.RootID != record.ID {
+		sessionID = fmt.Sprintf("%d:%d", record.RootID, record.ID)
+	}
+
+	client.SetSessionID(sessionID)
+
+	return agentserver.ModelChoice{Model: model, Effort: effort, Client: client}
+}
+
+func (m models) configured(id string) error {
+	if len(m.infos) == 0 {
+		return nil
+	}
+
+	for _, info := range m.infos {
+		if info.ID == id {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("unknown model: %s", id)
+}
+
+func (m models) priced(id string) bool {
+	for _, model := range m.entries {
+		if model.ID == id {
+			return model.Pricing != nil
+		}
+	}
+
+	return false
+}
+
+// Explicit effort must fit the model; inherited effort can fall back to its default.
+// Errors name only the model; callers add any operation context.
+func (m models) effort(model, requested, inherited string) (string, error) {
+	if len(m.entries) == 0 {
+		return cmp.Or(requested, inherited), nil
+	}
+
+	if requested != "" {
+		for _, entry := range m.entries {
+			if entry.ID == model && len(entry.EffortLevels) == 0 {
+				return "", fmt.Errorf("model %s accepts no reasoning level; omit effort", model)
+			}
+		}
+
+		level, err := config.ResolveReasoningLevel(m.entries, model, requested)
+		if err != nil {
+			return "", fmt.Errorf("%w", err)
+		}
+
+		return level, nil
+	}
+
+	if level, err := config.ResolveReasoningLevel(m.entries, model, inherited); err == nil {
+		return level, nil
+	}
+
+	level, err := config.ResolveReasoningLevel(m.entries, model, "")
+	if err != nil {
+		return "", fmt.Errorf("%w", err)
+	}
+
+	return level, nil
+}
+
+func (s *Service) resolveChildModel(req subagent.SpawnRequest, parentRec *sessionwire.SessionRecord) string {
+	switch {
+	case req.Model != "":
+		return req.Model
+	case req.AgentModel != "":
+		return req.AgentModel
+	default:
+		return config.RunningModel(s.build.Config, parentRec.Model)
+	}
+}

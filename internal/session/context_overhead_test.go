@@ -61,10 +61,15 @@ func TestContextOverhead_RememberedOnlyAfterACommitLands(t *testing.T) {
 	prompt := sessionprompt.NewBuilder("stable", "")
 	prompt.Todos = todo.New()
 	restarted, err := New(ctx, Input{
-		Record: record, Client: &loopScriptLLM{}, Loader: loader.New(), Registry: tool.NewRegistry(),
-		Prompt: prompt, Store: store,
+		Record:     record,
+		Model:      &loopScriptLLM{},
+		ModelFacts: ModelFacts{ID: record.Model},
+		Loader:     loader.New(),
+		Registry:   tool.NewRegistry(),
+		Prompt:     prompt,
+		Store:      store,
 	})
 	require.NoError(t, err)
-	t.Cleanup(restarted.Close)
+
 	assert.Nil(t, restarted.changedOverhead(at), "the remembered overhead survives a restart")
 }

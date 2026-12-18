@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/progress"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -96,7 +96,7 @@ func (s *Service) idleContextUsage(
 	ctx context.Context,
 	rec *sessionwire.SessionRecord,
 ) (controllerapi.ContextUsageInfo, bool, error) {
-	model := sessionbuild.RunningModel(s.build.Config, rec.Model)
+	model := config.RunningModel(s.build.Config, rec.Model)
 
 	window := s.models.contextWindow(model)
 	if window <= 0 {
@@ -153,7 +153,7 @@ func (s *Service) sessionEnvironment(
 		return controllerapi.SessionEnvironmentInfo{}, fmt.Errorf("session environment: %w", err)
 	}
 
-	model := sessionbuild.RunningModel(s.build.Config, rec.Model)
+	model := config.RunningModel(s.build.Config, rec.Model)
 	env := controllerapi.SessionEnvironmentInfo{
 		WorkDir: workDir, WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),
 		Model: model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,

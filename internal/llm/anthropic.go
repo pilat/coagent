@@ -19,17 +19,15 @@ import (
 var _ Client = (*anthropicClient)(nil)
 
 type anthropicClient struct {
-	client          anthropic.Client
-	model           string
-	apiKey          string
-	usage           *Usage
-	reasoningLevel  ReasoningLevel
-	maxTokens       int
-	contextWindow   int
-	pricing         *config.ModelPricing  // catalog-resolved; nil bills the call at zero
-	reasoning       *config.ReasoningSpec // catalog-resolved reasoning capability
-	inputModalities []string              // catalog-resolved; nil/absent "image" means no pixels are ever sent
-	imageAuthorizer ImageAuthorizer       // session authority re-checked per deferred attachment read
+	client         anthropic.Client
+	model          string
+	apiKey         string
+	usage          *Usage
+	reasoningLevel ReasoningLevel
+	maxTokens      int
+	contextWindow  int
+	pricing        *config.ModelPricing  // catalog-resolved; nil bills the call at zero
+	reasoning      *config.ReasoningSpec // catalog-resolved reasoning capability
 }
 
 // anthropicParams holds parameters for creating an Anthropic client.
@@ -53,15 +51,14 @@ func newAnthropicClient(params anthropicParams) (Client, error) {
 	}
 
 	return &anthropicClient{
-		client:          client,
-		model:           params.Model.ID,
-		apiKey:          params.APIKey,
-		usage:           &Usage{},
-		maxTokens:       params.Model.MaxTokens,
-		contextWindow:   params.Model.ContextWindow,
-		pricing:         params.Model.Pricing,
-		reasoning:       params.Model.Reasoning,
-		inputModalities: params.Model.InputModalities,
+		client:        client,
+		model:         params.Model.ID,
+		apiKey:        params.APIKey,
+		usage:         &Usage{},
+		maxTokens:     params.Model.MaxTokens,
+		contextWindow: params.Model.ContextWindow,
+		pricing:       params.Model.Pricing,
+		reasoning:     params.Model.Reasoning,
 	}, nil
 }
 
@@ -137,11 +134,6 @@ func (c *anthropicClient) GetReasoningLevel() string {
 	}
 
 	return string(c.reasoningLevel)
-}
-
-// SetImageAuthorizer attaches the session's current filesystem authority.
-func (c *anthropicClient) SetImageAuthorizer(authorizer ImageAuthorizer) {
-	c.imageAuthorizer = authorizer
 }
 
 func (c *anthropicClient) SetSessionID(id string) {
@@ -299,19 +291,15 @@ func (c *anthropicClient) userMessageBlocks(msg llmwire.Message) []anthropic.Con
 	return blocks
 }
 
-// imageSlot resolves one image slot: a base64 block when the gate allows and the
-// file materializes, else an inline text placeholder that keeps slot order (D3).
+// Image slots are already authorized and resolved before reaching a driver.
 func (c *anthropicClient) imageSlot(ref llmwire.ImageRef) anthropic.ContentBlockParamUnion {
-	log := logger.Named("llm.client")
-
-	data, reason := resolveImage(c.inputModalities, ref, c.imageAuthorizer, log)
-	if data == nil {
-		return anthropic.NewTextBlock(llmwire.ImagePlaceholder(reason))
+	if ref.OmitReason != "" {
+		return anthropic.NewTextBlock(llmwire.ImagePlaceholder(ref.OmitReason))
 	}
 
 	return anthropic.NewImageBlockBase64(
 		string(anthropicImageMediaType(ref.Mime)),
-		base64.StdEncoding.EncodeToString(data),
+		base64.StdEncoding.EncodeToString(ref.Data),
 	)
 }
 
@@ -372,16 +360,13 @@ func (c *anthropicClient) toolResultBlock(msg llmwire.Message) anthropic.Content
 		{OfText: &anthropic.TextBlockParam{Text: toolResultPayloadJSON(msg.Content)}},
 	}
 
-	log := logger.Named("llm.client")
-
 	for _, ref := range msg.Images {
-		data, reason := resolveImage(c.inputModalities, ref, c.imageAuthorizer, log)
-		if data != nil {
+		if ref.OmitReason == "" {
 			content = append(content, anthropic.ToolResultBlockParamContentUnion{
 				OfImage: &anthropic.ImageBlockParam{
 					Source: anthropic.ImageBlockParamSourceUnion{
 						OfBase64: &anthropic.Base64ImageSourceParam{
-							Data:      base64.StdEncoding.EncodeToString(data),
+							Data:      base64.StdEncoding.EncodeToString(ref.Data),
 							MediaType: anthropicImageMediaType(ref.Mime),
 						},
 					},
@@ -389,7 +374,7 @@ func (c *anthropicClient) toolResultBlock(msg llmwire.Message) anthropic.Content
 			})
 		} else {
 			content = append(content, anthropic.ToolResultBlockParamContentUnion{
-				OfText: &anthropic.TextBlockParam{Text: llmwire.ImagePlaceholder(reason)},
+				OfText: &anthropic.TextBlockParam{Text: llmwire.ImagePlaceholder(ref.OmitReason)},
 			})
 		}
 	}

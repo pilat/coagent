@@ -99,9 +99,9 @@ components:
 
 deps:
   agentserver:
-    mayDependOn: [agentv1, sessionevent, sessionwire, transcript]
+    mayDependOn: [agentv1, llmwire, logger, sessionevent, sessionwire, transcript]
   agentclient:
-    mayDependOn: [agentv1, logger, session, sessionevent, sessionwire, transcript]
+    mayDependOn: [agentv1, llmwire, logger, session, sessionevent, sessionwire, transcript]
   agentv1:
     mayDependOn: [agentv1]
   sessionfile:
@@ -189,7 +189,7 @@ deps:
   catalog:
     mayDependOn: [coagenthome, config, logger]
   llm:
-    mayDependOn: [catalog, config, llmwire, logger, safefile]
+    mayDependOn: [catalog, config, llmwire, logger]
   llmtest:
     mayDependOn: [llmwire]
 
@@ -210,9 +210,9 @@ deps:
 
   # The loop receives assembled dependencies and only emits live events.
   session:
-    mayDependOn: [llm, llmwire, loader, logger, sessionevent, sessionprompt, sessionwire, tool, transcript]
+    mayDependOn: [llmwire, loader, logger, safefile, sessionevent, sessionprompt, sessionwire, tool, transcript]
   sessionbuild:
-    mayDependOn: [backgroundprocess, builtin, catalog, config, git, hooks, llm, loader, logger, mcp, mcpstore, memory, registry, session, sessionprompt, sessionwire, todo, tool]
+    mayDependOn: [backgroundprocess, builtin, config, git, hooks, loader, logger, mcp, mcpstore, memory, registry, session, sessionprompt, sessionwire, todo, tool]
   sessionprompt:
     mayDependOn: [git, llmwire, loader, logger, memory, todo, tool]
   registry:

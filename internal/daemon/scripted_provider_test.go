@@ -134,8 +134,6 @@ func (c *scriptedLLM) ContextWindow() int { return 200000 }
 
 func (c *scriptedLLM) SetReasoningLevel(_ string) {}
 
-func (c *scriptedLLM) SetImageAuthorizer(llm.ImageAuthorizer) {}
-
 func (c *scriptedLLM) GetReasoningLevel() string { return "medium" }
 
 func (c *scriptedLLM) SetSessionID(string) {}

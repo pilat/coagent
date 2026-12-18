@@ -15,14 +15,6 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-type levelClient struct {
-	llm.Client
-	level string
-}
-
-func (c *levelClient) SetReasoningLevel(level string) { c.level = level }
-func (*levelClient) SetSessionID(string)              {}
-
 func TestBuildPromptModelIdentity(t *testing.T) {
 	for _, tc := range []struct {
 		name, display, stored, want string
@@ -47,13 +39,13 @@ func TestBuildPromptModelIdentity(t *testing.T) {
 				cfg.UnifiedConfig.Models[0].Reasoning = &config.ReasoningSpec{Supported: true, Efforts: tc.levels}
 			}
 			in := BuildInput{Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, ReasoningLevel: tc.stored}}
-			client := &levelClient{}
-			level := configureClient(client, in.Record)
-			assert.Equal(t, client.level, level)
+			level := config.StoredEffort(in.Record.ReasoningLevel)
+			facts := modelFacts(in.Config, in.Config.Model, level)
+			assert.Equal(t, level, facts.Effort)
 			for _, agent := range []registry.AgentType{registry.AgentTypeBuild, registry.AgentTypeExplore, registry.AgentTypeBrowser} {
 				cfg, ok := registry.NewSet(nil, registry.BrowserSettings{}).Get(agent)
 				require.True(t, ok)
-				prompt := buildPrompt(in, cfg, nil, level).SystemPrompt()
+				prompt := buildPrompt(in, cfg, nil, facts).SystemPrompt()
 				assert.Contains(t, prompt, "You are running on "+tc.want+". Trust this over anything said earlier")
 				if len(tc.levels) == 0 {
 					assert.NotContains(t, modelSection(in.Config, "model", level), ", effort ")
@@ -118,8 +110,9 @@ func TestModelIdentityMatchesRequestEffort(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, client.Close()) })
 			in := BuildInput{Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, ReasoningLevel: tc.stored}}
-			level := configureClient(client, in.Record)
-			prompt := buildPrompt(in, registry.AgentTypeConfig{}, nil, level).SystemPrompt()
+			facts := modelFacts(in.Config, in.Config.Model, config.StoredEffort(in.Record.ReasoningLevel))
+			client.SetReasoningLevel(facts.Effort)
+			prompt := buildPrompt(in, registry.AgentTypeConfig{}, nil, facts).SystemPrompt()
 			_, err = client.Chat(t.Context(), prompt, nil, nil)
 			require.NoError(t, err)
 			select {
@@ -140,7 +133,7 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 	}}
 	for stored, want := range map[string]string{"removed": "default", "other": "other", "": "default"} {
 		in := BuildInput{Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, Model: stored}, WorkDir: t.TempDir()}
-		_, _, err := prepareClientInput(t.Context(), &in)
+		_, _, err := prepareInput(t.Context(), &in)
 		require.NoError(t, err)
 		assert.Equal(t, want, in.Config.Model, stored)
 		assert.Equal(t, stored, in.Record.Model, "the record keeps its model")
@@ -169,11 +162,12 @@ func TestBuildClientModelIdentity(t *testing.T) {
 		{"model", "high", "Display (model), effort high"},
 		{"plain", "medium", "plain (plain)"},
 	} {
-		client, section, err := BuildClient(t.Context(), BuildInput{
-			Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, AgentType: "build"},
-		}, tc.model, tc.effort)
+		level, err := config.ResolveReasoningLevel(cfg.UnifiedConfig.Models, tc.model, tc.effort)
 		require.NoError(t, err)
-		require.NoError(t, client.Close())
-		assert.Contains(t, section.Text, "You are running on "+tc.want+".")
+		facts, err := ResolveModelFacts(t.Context(), BuildInput{
+			Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, AgentType: "build"},
+		}, tc.model, config.StoredEffort(level))
+		require.NoError(t, err)
+		assert.Contains(t, facts.PromptSection, "You are running on "+tc.want+".")
 	}
 }

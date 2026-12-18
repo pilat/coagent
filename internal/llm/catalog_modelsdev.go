@@ -138,7 +138,7 @@ func (m modelsDevModel) reasoningSpec() *config.ReasoningSpec {
 		switch opt.Type {
 		case reasoningTypeEffort:
 			spec.NativeEffort = true
-			spec.Efforts = catalog.SortEfforts(opt.Values)
+			spec.Efforts = config.SortEfforts(opt.Values)
 		case reasoningTypeBudget:
 			spec.BudgetMin = opt.Min
 		}

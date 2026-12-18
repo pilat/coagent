@@ -7,10 +7,10 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/progress"
 	"github.com/pilat/coagent/internal/progressruntime"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/subagent"
 )
@@ -27,7 +27,7 @@ func (s *Service) currentStatus(ctx context.Context, rootID int64) (string, erro
 		return "", fmt.Errorf("current status: %w", err)
 	}
 
-	if running := sessionbuild.RunningModel(s.build.Config, snapshot.Model); running != snapshot.Model {
+	if running := config.RunningModel(s.build.Config, snapshot.Model); running != snapshot.Model {
 		snapshot.Model, snapshot.RecordedModel = running, snapshot.Model
 	}
 

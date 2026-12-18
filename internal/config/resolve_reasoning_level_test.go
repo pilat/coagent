@@ -1,19 +1,15 @@
-package sessionbuild
+package config
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/pilat/coagent/internal/config"
 )
 
-// The daemon settles a level with this before recording it and then hands the
-// result to the live session, which settles it again — so the second pass must
-// return the first pass unchanged, for every input shape.
+// Resolving a settled choice again must not replace its effort with a different default.
 func TestResolveReasoningLevelIsIdempotent(t *testing.T) {
-	models := []config.ModelEntry{
+	models := []ModelEntry{
 		{ID: "plain"},
 		{ID: "thinker", EffortLevels: []string{"low", "high"}, DefaultEffort: "high"},
 	}
@@ -44,7 +40,7 @@ func TestResolveReasoningLevelIsIdempotent(t *testing.T) {
 }
 
 func TestResolveReasoningLevelRejectsWhatTheModelCannotRun(t *testing.T) {
-	models := []config.ModelEntry{{ID: "thinker", EffortLevels: []string{"low", "high"}, DefaultEffort: "high"}}
+	models := []ModelEntry{{ID: "thinker", EffortLevels: []string{"low", "high"}, DefaultEffort: "high"}}
 
 	_, err := ResolveReasoningLevel(models, "thinker", "ultra")
 	require.Error(t, err)

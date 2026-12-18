@@ -13,6 +13,7 @@ import (
 type Agent interface {
 	session.Store
 	Events(sessionID int64) session.Events
+	Model(sessionID int64) session.Model
 }
 
 // ConnectAgent binds an agent to the server with its tree's bearer token.
@@ -33,10 +34,10 @@ func newTreeAgents(store agentserver.Store, events agentserver.Events, connect C
 	}
 }
 
-func (a *treeAgents) open(record *sessionwire.SessionRecord) (session.Store, session.Events) {
+func (a *treeAgents) open(record *sessionwire.SessionRecord) (session.Store, session.Events, session.Model) {
 	agent := a.of(sessionRootID(record))
 
-	return agent, agent.Events(record.ID)
+	return agent, agent.Events(record.ID), agent.Model(record.ID)
 }
 
 func (a *treeAgents) of(rootID int64) Agent {

@@ -10,7 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func storeError(err error) error {
+func callError(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -31,10 +31,10 @@ func storeError(err error) error {
 
 func encode(value any, err error) ([]byte, error) {
 	if err != nil {
-		return nil, storeError(err)
+		return nil, callError(err)
 	}
 
 	data, err := json.Marshal(value)
 
-	return data, storeError(err)
+	return data, callError(err)
 }

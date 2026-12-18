@@ -143,7 +143,7 @@ func TestStopHookCancelledCommitsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	agent.stopHook = &stopHookFixture{cancel: cancel}
-	agent.llmClient = &loopScriptLLM{responses: []*llmwire.Response{textResponse("answer")}}
+	agent.model = &loopScriptLLM{responses: []*llmwire.Response{textResponse("answer")}}
 	store := agent.store.(*mockSessionStore)
 	store.completion.NudgedThisGeneration = true
 	setTestMessages(agent, []llmwire.Message{usr("request")})

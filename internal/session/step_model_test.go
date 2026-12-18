@@ -131,8 +131,8 @@ func TestImageTurns_ReadThroughDriverProjection(t *testing.T) {
 			require.NoError(t, err)
 
 			t.Cleanup(func() { require.NoError(t, clientV.Close()) })
-			clientV.SetImageAuthorizer(stack.Access())
-			resp, chatErr := clientV.Chat(ctx, "", msgs, nil)
+			s.imageAuthorizer = stack.Access()
+			resp, chatErr := clientV.Chat(ctx, "", s.withImages(ctx, msgs, tt.modalities), nil)
 			require.NoError(t, chatErr)
 			assert.Equal(t, "ok", resp.Text)
 
@@ -153,7 +153,7 @@ func TestImageTurns_ReadThroughDriverProjection(t *testing.T) {
 
 func TestCallLLMRecordsTheProviderBaseline(t *testing.T) {
 	agent := newTestAgent()
-	agent.llmClient = &loopScriptLLM{responses: []*llmwire.Response{
+	agent.model = &loopScriptLLM{responses: []*llmwire.Response{
 		{Text: "done", Usage: &llmwire.MessageUsage{PromptTokens: 5000}},
 	}}
 	setTestMessages(agent, buildMessagesWithTokens(1000))
@@ -174,7 +174,7 @@ func TestCallLLMRecordsTheProviderBaseline(t *testing.T) {
 
 func TestCallLLMLeavesTheProjectionEstimatedWithoutUsage(t *testing.T) {
 	agent := newTestAgent()
-	agent.llmClient = &loopScriptLLM{responses: []*llmwire.Response{
+	agent.model = &loopScriptLLM{responses: []*llmwire.Response{
 		{Text: "done", Usage: &llmwire.MessageUsage{PromptTokens: 0}},
 	}}
 	setTestMessages(agent, buildMessagesWithTokens(1000))
@@ -208,7 +208,7 @@ func TestLoopReplaysReasoningPayloadOnTheNextTurn(t *testing.T) {
 	}}
 
 	agent := newTestAgent(&stubTool{id: "read", result: "content"})
-	agent.llmClient = llmClient
+	agent.model = llmClient
 
 	_, err := runTestLoop(t, agent)
 	require.NoError(t, err)

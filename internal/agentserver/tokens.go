@@ -66,7 +66,7 @@ func (s *Server) authenticate(next connect.ServerFunc) connect.ServerFunc {
 func (s *Server) caller(ctx context.Context, sessionID int64) (int64, int64, error) {
 	record, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
-		return 0, 0, storeError(err)
+		return 0, 0, callError(err)
 	}
 
 	root := record.RootID

@@ -376,7 +376,7 @@ func (s *Session) emitCommitted(outputs []*sessionwire.OutputCommit, fired bool)
 // lifetime tree-sum. A backward usage scan would read 0% right after a compaction.
 func (s *Session) buildSessionStatus(ctx context.Context) sessionStatus {
 	s.modelMu.RLock()
-	model := s.model
+	model := s.modelFacts.ID
 	s.modelMu.RUnlock()
 
 	contextUsed, estimated := s.projectContextSize()

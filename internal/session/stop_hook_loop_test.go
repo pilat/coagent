@@ -23,7 +23,7 @@ func TestStopHookContinuationLoopPublishesReplacementAnswer(t *testing.T) {
 		toolCallResponse("verify-1", "verify"), textResponse("answer B"),
 	}
 	sawReason := false
-	agent.llmClient = &loopScriptLLM{onCall: func(index int, messages []llmwire.Message) (*llmwire.Response, error) {
+	agent.model = &loopScriptLLM{onCall: func(index int, messages []llmwire.Message) (*llmwire.Response, error) {
 		require.LessOrEqual(t, index, len(responses))
 		for _, message := range messages {
 			if message.Role == llmwire.RoleUser && strings.Contains(message.Content, "verify it first") {

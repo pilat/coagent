@@ -20,7 +20,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/migrate"
@@ -46,12 +45,6 @@ const (
 	cmdExecuteTools
 	cmdSupersedeWithUserTurn
 	cmdRunLoopPoint
-)
-
-const (
-	testPrompt       = "test prompt"
-	testReasoningLvl = "medium"
-	testMockModel    = "mock"
 )
 
 // mapOrderTrials is the number of repetitions used to expose logic that depends
@@ -165,7 +158,6 @@ type mockLLMRunOnce struct {
 }
 
 type loopScriptLLM struct {
-	mockLLMRunOnce
 	responses    []*llmwire.Response
 	calls        int
 	err          error
@@ -185,14 +177,9 @@ type stubTool struct {
 	resultIsError bool
 }
 
-type trackedClient struct {
-	mockLLMRunOnce
-	closed    int
-	sessionID string
-}
-
 type reasoningSwitchClient struct {
 	mockLLMRunOnce
+	before   Model
 	requests [][]llmwire.Message
 }
 
@@ -284,51 +271,23 @@ func (s *compactionRecordingStore) Commit(
 	return result, nil
 }
 
-func (m *compactionMockLLM) Chat(
-	_ context.Context,
-	_ string,
-	messages []llmwire.Message,
-	_ []llmwire.ToolSchema,
-	opts ...llmwire.ChatOption,
-) (*llmwire.Response, error) {
+func (m *compactionMockLLM) Chat(_ context.Context, request llmwire.Request) (*llmwire.Response, error) {
 	m.callCount++
-	m.lastOptions = llmwire.ApplyChatOptions(opts)
-	m.lastMessages = messages
-
+	m.lastOptions = request.Options
+	m.lastMessages = request.Messages
 	prompt := ""
-	if len(messages) > 0 {
-		prompt = messages[0].Content
+	if len(request.Messages) > 0 {
+		prompt = request.Messages[0].Content
 	}
-
 	m.prompts = append(m.prompts, prompt)
-
 	if m.chat != nil {
 		return m.chat(m.callCount, prompt)
 	}
-
 	if m.err != nil {
 		return nil, m.err
 	}
 	return m.response, nil
 }
-
-func (m *compactionMockLLM) Model() string { return testMockModel }
-
-func (m *compactionMockLLM) APIKey() string { return "" }
-
-func (m *compactionMockLLM) Close() error { return nil }
-
-func (m *compactionMockLLM) Provider() string { return testMockModel }
-
-func (m *compactionMockLLM) ContextWindow() int { return m.contextWindow }
-
-func (m *compactionMockLLM) SetReasoningLevel(string) {}
-
-func (m *compactionMockLLM) SetImageAuthorizer(llm.ImageAuthorizer) {}
-
-func (m *compactionMockLLM) GetReasoningLevel() string { return testReasoningLvl }
-
-func (m *compactionMockLLM) SetSessionID(id string) {}
 
 func (s *compactionRecordingStore) LoadActiveMessages(
 	_ context.Context,
@@ -450,47 +409,17 @@ func (e noteEvents) Emit(n sessionevent.Notification) {
 	}
 }
 
-func (m *mockLLMRunOnce) Chat(
-	context.Context,
-	string,
-	[]llmwire.Message,
-	[]llmwire.ToolSchema,
-	...llmwire.ChatOption,
-) (*llmwire.Response, error) {
+func (m *mockLLMRunOnce) Chat(context.Context, llmwire.Request) (*llmwire.Response, error) {
 	m.called = true
 	return normalizeScriptedResponse(m.response), nil
 }
 
-func (*mockLLMRunOnce) Model() string { return testMockModel }
-
-func (*mockLLMRunOnce) APIKey() string { return "" }
-
-func (*mockLLMRunOnce) Close() error { return nil }
-
-func (*mockLLMRunOnce) Provider() string { return testMockModel }
-
-func (*mockLLMRunOnce) ContextWindow() int { return 0 }
-
-func (*mockLLMRunOnce) SetReasoningLevel(string) {}
-
-func (*mockLLMRunOnce) GetReasoningLevel() string { return testReasoningLvl }
-
-func (*mockLLMRunOnce) SetSessionID(string) {}
-
-func (*mockLLMRunOnce) SetImageAuthorizer(llm.ImageAuthorizer) {}
-
-func (m *loopScriptLLM) Chat(
-	_ context.Context,
-	_ string,
-	messages []llmwire.Message,
-	tools []llmwire.ToolSchema,
-	_ ...llmwire.ChatOption,
-) (*llmwire.Response, error) {
+func (m *loopScriptLLM) Chat(_ context.Context, request llmwire.Request) (*llmwire.Response, error) {
 	m.calls++
-	m.lastTools = tools
-	m.lastMessages = messages
+	m.lastTools = request.Tools
+	m.lastMessages = request.Messages
 	if m.onCall != nil {
-		r, err := m.onCall(m.calls, messages)
+		r, err := m.onCall(m.calls, request.Messages)
 		return normalizeScriptedResponse(r), err
 	}
 	if m.err != nil {
@@ -530,19 +459,12 @@ func (s *stubTool) Execute(_ context.Context, _ json.RawMessage) (*tool.Result, 
 	return &tool.Result{Output: s.result, IsError: s.resultIsError}, nil
 }
 
-func (c *trackedClient) Close() error { c.closed++; return nil }
-
-func (c *trackedClient) SetSessionID(id string) { c.sessionID = id }
-
-func (c *reasoningSwitchClient) Chat(
-	ctx context.Context,
-	system string,
-	messages []llmwire.Message,
-	tools []llmwire.ToolSchema,
-	options ...llmwire.ChatOption,
-) (*llmwire.Response, error) {
-	c.requests = append(c.requests, messages)
-	return c.mockLLMRunOnce.Chat(ctx, system, messages, tools, options...)
+func (c *reasoningSwitchClient) Chat(ctx context.Context, request llmwire.Request) (*llmwire.Response, error) {
+	if request.Model != "next" {
+		return c.before.Chat(ctx, request)
+	}
+	c.requests = append(c.requests, request.Messages)
+	return c.mockLLMRunOnce.Chat(ctx, request)
 }
 
 func (s *reasoningLoadStore) LoadActiveMessages(
@@ -1168,7 +1090,8 @@ func (s *Session) compactIfNeeded(ctx context.Context, window int) error {
 
 func newCompactionTestSvc(mockLLM *compactionMockLLM) *Session {
 	s := newTestAgent()
-	s.llmClient = mockLLM
+	s.model = mockLLM
+	s.modelFacts.ContextWindow = mockLLM.contextWindow
 	return s
 }
 
@@ -1220,7 +1143,7 @@ func newTestAgent(tools ...tool.Tool) *Session {
 	return &Session{
 		id:               1,
 		rootID:           1,
-		llmClient:        &mockLLMRunOnce{response: textResponse("ok")},
+		model:            &mockLLMRunOnce{response: textResponse("ok")},
 		loader:           loader.New(),
 		store:            store,
 		ms:               newMessageStore(store, 1),

@@ -191,7 +191,12 @@ process directory.
   pricing, and the choice is recorded for a subagent at its spawn and for a root in its record. So an agent type with a
   pinned model still ignores a choice made in the call, and a recorded model that is no longer configured still falls
   back to the default while the record keeps it. The agent supplies only what comes from files it reads, such as an
-  agent type's model override. The stage that moves the model decides when each check runs.
+  agent type's model override.
+  These checks run when a model is chosen, not on every call: when a root is created, at a spawn, and when the operator
+  switches the model. When a session opens for a run, the server resolves the recorded model and effort and gives the session
+  a client for them; a switch during the run gives it a second one. `Chat` refuses every model and effort the session was not
+  given. The first call on a newer model retires the older one, so a turn under way finishes on the model it started with.
+  What the session was given ends with the run.
 - The one-turn grant is created by the server when a commit accepts a human input whose leading command opens one.
   Which commands open a grant, and which server calls each permits, is a table the server owns over its own calls:
   - `/config` permits `ReadConfig`, `EditConfig` and `ChangeMcpServer`;

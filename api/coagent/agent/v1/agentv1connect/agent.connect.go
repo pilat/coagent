@@ -14,6 +14,8 @@ import (
 const (
 	// SessionServiceName is the fully-qualified name of the SessionService service.
 	SessionServiceName = "coagent.agent.v1.SessionService"
+	// ModelServiceName is the fully-qualified name of the ModelService service.
+	ModelServiceName = "coagent.agent.v1.ModelService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -52,6 +54,8 @@ const (
 	SessionServiceRecordReadProcedure = "/coagent.agent.v1.SessionService/RecordRead"
 	// SessionServiceEmitProcedure is the procedure name of the SessionService's Emit RPC.
 	SessionServiceEmitProcedure = "/coagent.agent.v1.SessionService/Emit"
+	// ModelServiceChatProcedure is the procedure name of the ModelService's Chat RPC.
+	ModelServiceChatProcedure = "/coagent.agent.v1.ModelService/Chat"
 )
 
 var (
@@ -478,6 +482,74 @@ func (h sessionServiceHandler) emit(ctx context.Context, _ connect.Spec, stream 
 		return err
 	}
 	res, err := h.svc.Emit(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	modelServiceChatSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ModelService").Methods().ByName("Chat"),
+			Procedure:  ModelServiceChatProcedure,
+		}
+	})
+)
+
+// ModelServiceClient is a client for the coagent.agent.v1.ModelService service.
+type ModelServiceClient interface {
+	Chat(context.Context, *v1.ChatRequest) (*v1.ChatResponse, error)
+}
+
+// NewModelServiceClient constructs a client for the coagent.agent.v1.ModelService service. Multiple
+// service clients may share a single connect.Client.
+func NewModelServiceClient(client *connect.Client) ModelServiceClient {
+	return &modelServiceClient{client: client}
+}
+
+// ModelServiceHandler is an implementation of the coagent.agent.v1.ModelService service.
+type ModelServiceHandler interface {
+	Chat(context.Context, *v1.ChatRequest) (*v1.ChatResponse, error)
+}
+
+// RegisterModelServiceHandler registers svc as the coagent.agent.v1.ModelService implementation on
+// server.
+func RegisterModelServiceHandler(server *connect.Server, svc ModelServiceHandler) {
+	adapter := modelServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: modelServiceChatSpec(), Handler: adapter.chat},
+	)
+}
+
+// UnimplementedModelServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedModelServiceHandler struct{}
+
+func (UnimplementedModelServiceHandler) Chat(context.Context, *v1.ChatRequest) (*v1.ChatResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ModelService.Chat is not implemented")
+}
+
+type modelServiceClient struct {
+	client *connect.Client
+}
+
+func (c *modelServiceClient) Chat(ctx context.Context, req *v1.ChatRequest) (*v1.ChatResponse, error) {
+	var res v1.ChatResponse
+	if err := c.client.CallUnary(ctx, modelServiceChatSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type modelServiceHandler struct{ svc ModelServiceHandler }
+
+func (h modelServiceHandler) chat(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ChatRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Chat(ctx, &req)
 	if err != nil {
 		return err
 	}

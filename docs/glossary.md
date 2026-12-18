@@ -867,9 +867,9 @@ A disk reference stored on a tool-result row in `messages.attachments` — never
 the pixels themselves. Alongside path, MIME, and size, a `read` persists its
 canonical read root so later materialization cannot follow a replacement path
 outside the original authority. Produced by `read` on a supported image;
-drivers re-materialize it into content blocks on every request, gated
-fail-closed on the catalog's input modalities, degrading to an inline
-placeholder when unmaterializable. An **input file** reaches the model through a note;
+the agent loop reads it again for every model request, gated
+fail-closed on the catalog's input modalities, and the driver renders its
+pixels, or an inline placeholder when it could not be read. An **input file** reaches the model through a note;
 seeing its pixels takes a `read` roundtrip
 ([ADR-0034](adr/0034-vision-via-referenced-tool-result-attachments.md)).
 _Avoid_: "image message", inline base64, upload-attached media.

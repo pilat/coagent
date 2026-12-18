@@ -322,17 +322,6 @@ func (s *Service) childDepth(ctx context.Context, parentID int64) (int, error) {
 	return link.Depth + 1, nil
 }
 
-func (s *Service) resolveChildModel(req subagent.SpawnRequest, parentRec *sessionwire.SessionRecord) string {
-	switch {
-	case req.Model != "":
-		return req.Model
-	case req.AgentModel != "":
-		return req.AgentModel
-	default:
-		return sessionbuild.RunningModel(s.build.Config, parentRec.Model)
-	}
-}
-
 func (s *Service) finalizeChildLocked(ctx context.Context, childID int64, errored bool) func() {
 	link, err := s.links.Finalize(ctx, childID, errored)
 	if err != nil {

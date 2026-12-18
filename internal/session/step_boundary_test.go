@@ -77,13 +77,18 @@ func TestRun_BoundarySettlesCallsBeforeContinuation(t *testing.T) {
 				return textResponse("done"), nil
 			}}
 			s, err := New(ctx, Input{
-				Record: record, Client: client, Loader: loader.New(), Registry: registry,
-				Prompt: prompt, Store: store, OutputEnabled: true,
+				Record:             record,
+				Model:              client,
+				ModelFacts:         ModelFacts{ID: record.Model},
+				Loader:             loader.New(),
+				Registry:           registry,
+				Prompt:             prompt,
+				Store:              store,
+				OutputEnabled:      true,
 				ExternalCalls:      map[string]string{"owned-call": tc.toolID},
 				BackgroundSnapshot: "active background producer snapshot",
 			})
 			require.NoError(t, err)
-			t.Cleanup(s.Close)
 			result, err := s.Run(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, "done", result.Final)
@@ -159,7 +164,8 @@ func TestRun_ExternalCallOwnership(t *testing.T) {
 				t.Context(),
 				Input{
 					Record:        record,
-					Client:        client,
+					Model:         client,
+					ModelFacts:    ModelFacts{ID: record.Model},
 					Loader:        loader.New(),
 					Registry:      reg,
 					Prompt:        prompt,
@@ -169,7 +175,6 @@ func TestRun_ExternalCallOwnership(t *testing.T) {
 				},
 			)
 			require.NoError(t, err)
-			t.Cleanup(s.Close)
 			result, err := s.Run(t.Context())
 			require.NoError(t, err)
 			assert.Zero(t, counter.runs.Load(), "an owned call never executes again")
@@ -403,35 +408,6 @@ func TestBoundarySlashBarrierIsHumanOnly(t *testing.T) {
 			}
 		})
 	}
-}
-
-func newBoundaryFixture(t *testing.T, previous []llmwire.Message) (*sql.DB, *sessionstore.Store, *Session) {
-	t.Helper()
-	db, store, id := newAttachmentsStore(t)
-	var rows []*transcript.Message
-	for i := range previous {
-		row, err := storedMessage(&previous[i])
-		require.NoError(t, err)
-		rows = append(rows, row)
-	}
-	_, err := store.Commit(t.Context(), sessionwire.Commit{SessionID: id, Messages: rows})
-	require.NoError(t, err)
-	record, err := store.GetSession(t.Context(), id)
-	require.NoError(t, err)
-	prompt := sessionprompt.NewBuilder("stable", "")
-	prompt.Todos = todo.New()
-	s, err := New(t.Context(), Input{
-		Record:        record,
-		Client:        &loopScriptLLM{responses: []*llmwire.Response{textResponse("done"), textResponse("confirmed")}},
-		Loader:        loader.New(),
-		Registry:      tool.NewRegistry(),
-		Prompt:        prompt,
-		Store:         store,
-		OutputEnabled: true,
-	})
-	require.NoError(t, err)
-	t.Cleanup(s.Close)
-	return db, store, s
 }
 
 func TestBoundarySentMessageCarriesSenderProvenance(t *testing.T) {
