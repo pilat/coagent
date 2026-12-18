@@ -5,9 +5,12 @@ import (
 	"sync"
 
 	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
+
+var _ agentserver.Subagents = (*Service)(nil)
 
 // ConnectAgent binds an agent to the server with its tree's bearer token.
 type ConnectAgent func(server *agentserver.Server, token string) sessionbuild.Agent
@@ -23,10 +26,12 @@ func newTreeAgents(
 	store agentserver.Store,
 	events agentserver.Events,
 	processes agentserver.Processes,
+	subagents agentserver.Subagents,
+	host orchestrator.Host,
 	connect ConnectAgent,
 ) *treeAgents {
 	return &treeAgents{
-		server:  agentserver.New(store, events, processes),
+		server:  agentserver.New(store, events, processes, subagents, host),
 		connect: connect,
 		byRoot:  make(map[int64]sessionbuild.Agent),
 	}

@@ -283,7 +283,7 @@ func TestStopParksWholeTreeAndExplicitFollowUpResumesOnlyChild(t *testing.T) {
 		Model:      "fake-model",
 		TaskCallID: "blocking-task",
 		Blocking:   true,
-		State:      subagent.StateRunning,
+		State:      sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	_, err = mgr.store.Enqueue(
@@ -300,14 +300,14 @@ func TestStopParksWholeTreeAndExplicitFollowUpResumesOnlyChild(t *testing.T) {
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateStopped, link.State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, link.State)
 	assert.False(
 		t, link.Blocking, "the resolved foreground task becomes an explicitly resumable background continuation",
 	)
 	h.followUp(parent, childID, "resume just this child")
 	h.waitUntil("child resumed", func() bool {
 		resumed, getErr := mgr.links.GetLink(ctx, childID)
-		return getErr == nil && resumed != nil && resumed.State == subagent.StateRunning
+		return getErr == nil && resumed != nil && resumed.State == sessionwire.SubagentStateRunning
 	})
 	parentRec := h.session(parent)
 	assert.Equal(t, sessionwire.SessionStatusStopped, parentRec.Status)
@@ -323,7 +323,7 @@ func TestStopParksActiveDescendantBelowCompletedChild(t *testing.T) {
 	completedID := createBackgroundChild(t, mgr, projectID, root)
 	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, completedID, sessionwire.SessionStatusCompleted))
 	// A completed session with an open link is a yield (ADR-0071), so the ancestor's activation is terminal too.
-	h.setLinkState(completedID, subagent.StateCompleted, subagent.OutcomeCompleted)
+	h.setLinkState(completedID, sessionwire.SubagentStateCompleted, sessionwire.SubagentOutcomeCompleted)
 	activeID := createBackgroundChild(t, mgr, projectID, completedID)
 	require.NoError(t, mgr.sendToSession(ctx, root, "/stop"))
 	completed := h.session(completedID)
@@ -340,7 +340,7 @@ func TestStopDirectChildParksItsOwnLinkWithoutStoppingParent(t *testing.T) {
 	parent := h.createRoot(nil)
 	childID, err := mgr.links.Create(ctx, subagent.Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		Model: "fake-model", TaskCallID: "background", State: subagent.StateRunning,
+		Model: "fake-model", TaskCallID: "background", State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	require.NoError(t, mgr.sendToSession(ctx, childID, "/stop"))
@@ -351,7 +351,7 @@ func TestStopDirectChildParksItsOwnLinkWithoutStoppingParent(t *testing.T) {
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateStopped, link.State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, link.State)
 }
 
 func TestStopTreeCleanupPreservesBackgroundProcessesForBudgetPark(t *testing.T) {

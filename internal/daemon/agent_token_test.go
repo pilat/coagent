@@ -14,7 +14,6 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 )
 
 type observedTreeAgent struct {
@@ -97,7 +96,7 @@ func TestStopSubagentKeepsTheTreesToken(t *testing.T) {
 	defer closeOnce(release)
 	root := h.createRoot(nil)
 	h.startInboxWake()
-	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID: root, AgentType: "general", Prompt: "hold child", Blocking: false,
 	})
 	require.NoError(t, err)

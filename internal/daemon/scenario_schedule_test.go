@@ -124,7 +124,7 @@ func TestHarnessScenario_BackgroundChildSleepInterruptedBySendToChild(t *testing
 		link, linkErr = h.links.GetLink(h.ctx, childID)
 		return linkErr == nil && link != nil && link.Terminal()
 	})
-	assert.Equal(t, subagent.StateCompleted, link.State)
+	assert.Equal(t, sessionwire.SubagentStateCompleted, link.State)
 	assert.Equal(t, answer, link.Result)
 }
 

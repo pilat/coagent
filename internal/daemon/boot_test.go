@@ -120,7 +120,7 @@ func TestStartFinishesInterruptedStopBeforeRecoverySweep(t *testing.T) {
 	parent := h.createRoot(nil)
 	childID, err := mgr.links.Create(ctx, subagent.Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		Model: "fake-model", TaskCallID: "background", State: subagent.StateRunning,
+		Model: "fake-model", TaskCallID: "background", State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	outputPath := filepath.Join(t.TempDir(), "stopping.output")
@@ -141,7 +141,7 @@ func TestStartFinishesInterruptedStopBeforeRecoverySweep(t *testing.T) {
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateStopped, link.State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, link.State)
 	process, err := mgr.processStore.GetProcess(ctx, "stopping-process")
 	require.NoError(t, err)
 	assert.Equal(t, sessionwire.ProcessStateCancelled, process.State)
@@ -168,7 +168,7 @@ func TestStartFinishesInterruptedSubagentStopWithoutStoppingParent(t *testing.T)
 	parent := h.createRoot(nil)
 	childID, err := h.mgr.links.Create(h.ctx, subagent.Create{
 		ProjectID: h.projectID, ParentID: parent, RootID: parent,
-		Model: "fake-model", TaskCallID: "background", State: subagent.StateRunning,
+		Model: "fake-model", TaskCallID: "background", State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, childID, sessionwire.SessionStatusStopping))
@@ -182,7 +182,7 @@ func TestStartFinishesInterruptedSubagentStopWithoutStoppingParent(t *testing.T)
 	}))
 	require.NoError(t, h.mgr.Start(h.ctx))
 	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(childID).Status)
-	assert.Equal(t, subagent.StateStopped, h.link(childID).State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(childID).State)
 	assert.False(t, h.link(childID).Blocking)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, "stopping-child-process")
 	require.NoError(t, err)

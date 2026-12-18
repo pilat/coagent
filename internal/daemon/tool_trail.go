@@ -8,22 +8,12 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-var trailRegistry = sync.OnceValue(func() *tool.Registry {
-	registry := sessionbuild.TrailRegistry()
-
-	for _, candidate := range orchestrator.NewTools(nil, 0) {
-		registry.Register(candidate)
-	}
-
-	return registry
-})
+var trailRegistry = sync.OnceValue(sessionbuild.TrailRegistry)
 
 // ClientText masks registered secrets before clipping a client-visible text.
 func (s *Service) ClientText(text string, width int) (string, bool) {

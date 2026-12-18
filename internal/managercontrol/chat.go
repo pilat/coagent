@@ -462,7 +462,7 @@ func subagentInfo(node sessionstore.SubagentNode, queued bool) controllerapi.Sub
 	return info
 }
 
-// subagentState mirrors subagent.State* link values without importing the ledger package.
+// subagentState mirrors sessionwire.SubagentState link values without importing the ledger package.
 // "spawned" is round 1's active state; queued is the runner's admission wait, not a link state.
 func subagentState(node sessionstore.SubagentNode, queued bool) string {
 	if node.Killed && node.LinkState != "completed" && node.LinkState != "error" {

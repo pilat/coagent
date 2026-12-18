@@ -10,7 +10,6 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 )
 
 func TestHarnessScenario_BashLongWaitIsRefusedWhileAProcessIsPending(t *testing.T) {
@@ -64,7 +63,7 @@ func TestScenario_StoppedSubagentNoLongerBlocksSleep(t *testing.T) {
 			}
 			require.NoError(t, err)
 			h.waitUntil("child stopped", func() bool {
-				return h.link(child).State == subagent.StateStopped &&
+				return h.link(child).State == sessionwire.SubagentStateStopped &&
 					h.session(child).Status == sessionwire.SessionStatusStopped
 			})
 			assert.Zero(t, h.link(child).DeliveredAt, "a stopped child owes no completion")

@@ -5,9 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"html"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -92,7 +89,7 @@ func (s *store) Finalize(ctx context.Context, childID int64, errored bool) (*Lin
 		return link, err
 	}
 
-	if link == nil || link.Terminal() || link.State == StateStopped {
+	if link == nil || link.Terminal() || link.State == sessionwire.SubagentStateStopped {
 		return finalized, nil
 	}
 
@@ -105,12 +102,12 @@ func (s *store) Finalize(ctx context.Context, childID int64, errored bool) (*Lin
 		return finalized, nil
 	}
 
-	state := StateCompleted
+	state := sessionwire.SubagentStateCompleted
 	status := sessionwire.SessionStatusCompleted
 
 	if (errored || record.Status == sessionwire.SessionStatusError) &&
 		record.EmptyStopStreak < sessionstore.EmptyStopTerminalStreak {
-		state = StateError
+		state = sessionwire.SubagentStateError
 		status = sessionwire.SessionStatusError
 	}
 
@@ -144,7 +141,8 @@ func (s *store) Finalize(ctx context.Context, childID int64, errored bool) (*Lin
 // The result keeps the child's last answer so its work is not lost.
 func (s *store) FailResume(ctx context.Context, childID int64, reason string) (*Link, error) {
 	link, err := s.GetLink(ctx, childID)
-	if err != nil || link == nil || !link.Blocking || link.Terminal() || link.State == StateStopped {
+	if err != nil || link == nil || !link.Blocking || link.Terminal() ||
+		link.State == sessionwire.SubagentStateStopped {
 		return nil, err
 	}
 
@@ -167,7 +165,7 @@ func (s *store) FailResume(ctx context.Context, childID int64, reason string) (*
     AND EXISTS (SELECT 1 FROM sessions sess
      WHERE sess.id = subagent_links.child_id
       AND sess.status NOT IN ('stopping', 'stopped', 'killed') AND sess.killed_at IS NULL)`,
-			result, OutcomeError, childID)
+			result, sessionwire.SubagentOutcomeError, childID)
 		if err != nil {
 			return fmt.Errorf("fail unresumable subagent activation: %w", err)
 		}
@@ -189,8 +187,8 @@ func (s *store) FailResume(ctx context.Context, childID int64, reason string) (*
 			ctx,
 			tx,
 			childID,
-			string(StateError),
-			string(OutcomeError),
+			string(sessionwire.SubagentStateError),
+			string(sessionwire.SubagentOutcomeError),
 			time.Now().UTC(),
 			true,
 		); err != nil {
@@ -206,7 +204,7 @@ func (s *store) FailResume(ctx context.Context, childID int64, reason string) (*
 	}
 
 	if failed != nil {
-		failed.State, failed.Result, failed.Outcome = StateError, result, OutcomeError
+		failed.State, failed.Result, failed.Outcome = sessionwire.SubagentStateError, result, sessionwire.SubagentOutcomeError
 	}
 
 	return failed, nil
@@ -238,7 +236,15 @@ func (s *store) Kill(ctx context.Context, childID int64) error {
 		}
 
 		// An already-ended round keeps its recorded end; only an open one ends killed.
-		return endRoundTx(ctx, tx, childID, roundEndKilled, string(OutcomeKilled), time.Now().UTC(), false)
+		return endRoundTx(
+			ctx,
+			tx,
+			childID,
+			roundEndKilled,
+			string(sessionwire.SubagentOutcomeKilled),
+			time.Now().UTC(),
+			false,
+		)
 	})
 	if err != nil {
 		return fmt.Errorf("kill child: %w", err)
@@ -318,7 +324,7 @@ func (s *store) Rearm(ctx context.Context, childID int64) (bool, error) {
 		}
 
 		// An errored child reopens only for user or agent input, so only those can open its round.
-		return openNextRoundTx(ctx, tx, childID, prior == string(StateError), time.Now().UTC())
+		return openNextRoundTx(ctx, tx, childID, prior == string(sessionwire.SubagentStateError), time.Now().UTC())
 	})
 	if err != nil {
 		return false, fmt.Errorf("rearm child: %w", err)
@@ -376,7 +382,7 @@ func (s *store) deliver(ctx context.Context, link Link, input sessionstore.Input
 			return nil
 		}
 
-		if blocking != link.Blocking || !validTerminalLink(State(state), link.Outcome) {
+		if blocking != link.Blocking || !validTerminalLink(sessionwire.SubagentState(state), link.Outcome) {
 			return fmt.Errorf("completion link %d changed before delivery", link.ChildID)
 		}
 		var skip bool
@@ -434,29 +440,15 @@ func (s *store) deliver(ctx context.Context, link Link, input sessionstore.Input
 	return won, nil
 }
 
-func formatBackgroundCompletion(link Link, iterations int) string {
-	result := link.Result
-	if result == "" {
-		result = "(no output)"
-	}
-
-	return strings.Join([]string{
-		"<subagent_completion>", "child_id: " + strconv.FormatInt(link.ChildID, 10),
-		"activation_seq: " + strconv.FormatInt(link.ActivationSeq, 10),
-		"outcome: " + html.EscapeString(string(link.Outcome)), "iterations: " + strconv.Itoa(iterations),
-		"result:", html.EscapeString(result), "</subagent_completion>",
-	}, "\n")
-}
-
 // finalizeTx reports whether the open activation was terminalized under the guarded update.
 func finalizeTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	childID int64,
-	state State,
+	state sessionwire.SubagentState,
 	status sessionwire.SessionStatus,
 	result string,
-	outcome Outcome,
+	outcome sessionwire.SubagentOutcome,
 ) (bool, error) {
 	execResult, err := tx.ExecContext(ctx, `UPDATE subagent_links
    SET state = ?, result = ?, outcome = ?
@@ -469,7 +461,7 @@ func finalizeTx(
     AND (? OR NOT EXISTS (SELECT 1 FROM background_processes process
      WHERE process.session_id = subagent_links.child_id AND process.state = 'running'
       AND process.advertised_at IS NOT NULL))`,
-		state, result, outcome, childID, state == StateError)
+		state, result, outcome, childID, state == sessionwire.SubagentStateError)
 	if err != nil {
 		return false, fmt.Errorf("conditionally finalize subagent activation: %w", err)
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/progress"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type waitingProjection struct {
@@ -92,7 +92,7 @@ func (s *Service) collectWaitingProjections(ctx context.Context, sessionID int64
 		log.Warn("list_subagents", zap.Error(err))
 	} else {
 		for _, link := range links {
-			if link.Blocking && !link.Terminal() && link.State != subagent.StateStopped {
+			if link.Blocking && !link.Terminal() && link.State != sessionwire.SubagentStateStopped {
 				projections = append(projections, waitingProjection{
 					wait: sessionevent.WaitItem{Kind: sessionevent.WaitSubagent, ChildID: link.ChildID},
 					key:  fmt.Sprintf("0:%020d:%020d", link.ChildID, link.ActivationSeq),

@@ -14,7 +14,7 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/mcpstore"
-	"github.com/pilat/coagent/internal/orchestrator"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 const toolLiteralRulePath = "../../.semgrep/coagent.yml"
@@ -36,7 +36,7 @@ func TestToolLiteralRule_CoversRegisteredTools(t *testing.T) {
 	reg, _ := realRegistry(t, true, nil, nil)
 	ids := reg.IDs()
 	owners := append(mcpstore.NewTools(nil, 0, 0), budget.NewTool(nil, 0, false))
-	for _, owner := range append(owners, orchestrator.NewTools(nil, 0)...) {
+	for _, owner := range append(owners, builtin.NewOrchestratorTools(nil, 0)...) {
 		ids = append(ids, owner.ID())
 	}
 	coreForever := []string{

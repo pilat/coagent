@@ -13,5 +13,9 @@ func TrailRegistry() *tool.Registry {
 		reg.Register(declarer)
 	}
 
+	for _, candidate := range NewOrchestratorTools(nil, 0) {
+		reg.Register(candidate)
+	}
+
 	return reg
 }

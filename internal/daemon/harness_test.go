@@ -399,7 +399,7 @@ func (h *harness) say(id int64, prompt string) {
 
 func (h *harness) followUp(callerID, childID int64, msg string) {
 	h.t.Helper()
-	_, err := h.mgr.SendToChild(h.ctx, callerID, childID, msg)
+	_, err := h.mgr.SendToChild(h.ctx, callerID, childID, "", msg)
 	require.NoError(h.t, err)
 }
 
@@ -558,6 +558,8 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 			o.loopStore(store),
 			&agentEvents{daemon: h.mgr},
 			processLedger{Store: h.mgr.processStore, life: h.mgr.life},
+			h.mgr,
+			orchestratorHost{h.mgr},
 		)
 	}
 	t.Cleanup(h.shutdown)
@@ -678,7 +680,7 @@ func (h *harness) attachChildLink(link subagent.Link) {
 
 func insertChildLink(ctx context.Context, tx *sql.Tx, link subagent.Link) error {
 	if link.State == "" {
-		link.State = subagent.StateSpawned
+		link.State = sessionwire.SubagentStateSpawned
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO subagent_links
 		(parent_id,child_id,task_call_id,blocking,depth,state,created_at,result,outcome) VALUES (?,?,?,?,?,?,?,?,?)`,
@@ -697,7 +699,7 @@ func insertChildLink(ctx context.Context, tx *sql.Tx, link subagent.Link) error 
 }
 
 func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childID int64,
-	state subagent.State, result string, outcome subagent.Outcome,
+	state sessionwire.SubagentState, result string, outcome sessionwire.SubagentOutcome,
 ) error {
 	return sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE subagent_links SET state=?,result=?,outcome=? WHERE child_id=?`,
@@ -710,7 +712,7 @@ func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childI
 }
 
 // setLinkState writes a link state directly and makes its current round agree, as the transition would.
-func (h *harness) setLinkState(childID int64, state subagent.State, outcome subagent.Outcome) {
+func (h *harness) setLinkState(childID int64, state sessionwire.SubagentState, outcome sessionwire.SubagentOutcome) {
 	h.t.Helper()
 	require.NoError(h.t, h.store.WithTx(h.ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(h.ctx, `UPDATE subagent_links SET state = ?, outcome = ? WHERE child_id = ?`,
@@ -723,9 +725,13 @@ func (h *harness) setLinkState(childID int64, state subagent.State, outcome suba
 
 // syncCurrentRoundTx makes the link's current round open or ended to match a state a fixture wrote directly.
 func syncCurrentRoundTx(
-	ctx context.Context, tx *sql.Tx, childID int64, state subagent.State, outcome subagent.Outcome,
+	ctx context.Context,
+	tx *sql.Tx,
+	childID int64,
+	state sessionwire.SubagentState,
+	outcome sessionwire.SubagentOutcome,
 ) error {
-	open := state == subagent.StateSpawned || state == subagent.StateRunning
+	open := state == sessionwire.SubagentStateSpawned || state == sessionwire.SubagentStateRunning
 	_, err := tx.ExecContext(ctx, `UPDATE subagent_rounds
 		SET end_state = CASE WHEN ? THEN NULL ELSE ? END, outcome = CASE WHEN ? THEN '' ELSE ? END,
 			ended_at = CASE WHEN ? THEN NULL ELSE ? END, delivered_at = NULL, delivered_input_id = NULL
@@ -1212,12 +1218,14 @@ func (h *harness) requireInboxDrained(sessionID int64) {
 
 func withSpawnEffortModels(baseURL string) func(*config.Config) {
 	return func(cfg *config.Config) {
+		child := reasoningModelEntry("child-model", []string{"low", "medium"}, "low")
+		child.Tags = []string{"coding"}
 		cfg.Model = "parent-model"
 		cfg.UnifiedConfig = &config.UnifiedConfig{
 			Providers: map[string]config.ProviderEntry{"or": {Driver: "openrouter", APIKey: "key", BaseURL: baseURL}},
 			Models: []config.ModelEntry{
 				reasoningModelEntry("parent-model", []string{"low", "high"}, "high"),
-				reasoningModelEntry("child-model", []string{"low", "medium"}, "low"),
+				child,
 			},
 		}
 	}
@@ -1265,7 +1273,7 @@ func createBackgroundChild(t *testing.T, mgr *Service, projectID, parentID int64
 		RootID:     rootID,
 		Model:      "fake-model",
 		TaskCallID: "task-follow-up",
-		State:      subagent.StateSpawned,
+		State:      sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 	return childID

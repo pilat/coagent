@@ -34,11 +34,6 @@ const (
 // ConfigCommand is the user command authorizing configuration and MCP registry changes.
 const ConfigCommand = "/config"
 
-// FrameAvailability configures the task tool after MCP discovery.
-type FrameAvailability interface { //nolint:iface // Its implementation and consumer are in other packages.
-	SetFramesAvailable(bool)
-}
-
 // externalCallTools can suspend the loop awaiting an outcome produced outside it.
 // Never re-executed, never stubbed by repair; once pending, only an injection resolves one.
 var externalCallTools = map[string]bool{

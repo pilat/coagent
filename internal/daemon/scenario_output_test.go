@@ -194,7 +194,7 @@ func TestHarnessScenario_CompletionCheckStoppedLinkIsNotAWakeSource(t *testing.T
 			h := newHarness(t, harnessOptions{respond: respond})
 			collector := h.collect()
 			root := h.send("work while child is dead", nil)
-			h.createChild(root, subagent.Link{TaskCallID: "task-dead", State: subagent.State(state)})
+			h.createChild(root, subagent.Link{TaskCallID: "task-dead", State: sessionwire.SubagentState(state)})
 			close(linkSeeded)
 			collector.waitMessage(root, "premature answer over dead child")
 			assert.Equal(t, int64(2), calls.Load(), "a %s link promises no wake: the two-phase check runs", state)

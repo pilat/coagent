@@ -98,7 +98,14 @@ func New(
 		clock:     newBudgetClock(),
 	}
 
-	s.agents = newTreeAgents(store, &agentEvents{daemon: s}, processLedger{Store: processStore, life: s.life}, connect)
+	s.agents = newTreeAgents(
+		store,
+		&agentEvents{daemon: s},
+		processLedger{Store: processStore, life: s.life},
+		s,
+		orchestratorHost{s},
+		connect,
+	)
 
 	s.processes = backgroundprocess.NewService(processStore)
 

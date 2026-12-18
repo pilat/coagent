@@ -91,7 +91,7 @@ func prepareTreeResumeWork(t *testing.T, h *harness, root int64, work, prompt st
 		Model:        "fake-model",
 		TaskCallID:   "resume-child",
 		Depth:        1,
-		State:        subagent.StateRunning,
+		State:        sessionwire.SubagentStateRunning,
 		InitialInput: prompt,
 	})
 	require.NoError(t, err)

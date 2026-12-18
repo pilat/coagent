@@ -71,7 +71,7 @@ func (f *roundsFixture) spawn(parent int64, callID string, blocking bool) int64 
 	f.t.Helper()
 	child, err := f.links.Create(f.ctx, Create{
 		ProjectID: f.project, ParentID: parent, RootID: f.parent, Model: "m",
-		TaskCallID: callID, Blocking: blocking, State: StateSpawned, InitialInput: "do " + callID,
+		TaskCallID: callID, Blocking: blocking, State: sessionwire.SubagentStateSpawned, InitialInput: "do " + callID,
 	})
 	require.NoError(f.t, err)
 	f.requireAgreement(child)
@@ -189,11 +189,16 @@ func (f *roundsFixture) requireAgreement(child int64) {
 		}
 	}
 	current := rounds[len(rounds)-1]
-	active := link.State == StateSpawned || link.State == StateRunning
+	active := link.State == sessionwire.SubagentStateSpawned || link.State == sessionwire.SubagentStateRunning
 	require.Equal(f.t, !active, current.endState.Valid, "current round open ⇔ link active (%s)", link.State)
 	if current.endState.Valid && current.endState.String != string(link.State) {
-		require.Equal(f.t, StateKilled, link.State, "only a kill may leave an earlier end on the round")
-		require.Equal(f.t, string(StateStopped), current.endState.String)
+		require.Equal(
+			f.t,
+			sessionwire.SubagentStateKilled,
+			link.State,
+			"only a kill may leave an earlier end on the round",
+		)
+		require.Equal(f.t, string(sessionwire.SubagentStateStopped), current.endState.String)
 	}
 	require.Equal(f.t, link.DeliveredAt != 0, current.deliveredAt.Valid, "round delivered ⇔ link delivered")
 }
@@ -242,7 +247,7 @@ func TestRounds_NestedSpawnPointsAtTheSubagentCaller(t *testing.T) {
 	call := f.callMessage(child, "task", "inner")
 	grandchild, err := f.links.Create(f.ctx, Create{
 		ProjectID: f.project, ParentID: child, RootID: f.parent, Model: "m",
-		TaskCallID: "inner", Blocking: true, State: StateSpawned, InitialInput: "nested", Depth: 2,
+		TaskCallID: "inner", Blocking: true, State: sessionwire.SubagentStateSpawned, InitialInput: "nested", Depth: 2,
 	})
 	require.NoError(t, err)
 
@@ -448,7 +453,7 @@ func TestRounds_MissingRoundFailsClosed(t *testing.T) {
 		require.NoError(t, f.links.Kill(f.ctx, child), "a kill must always succeed")
 		link, err := f.links.GetLink(f.ctx, child)
 		require.NoError(t, err)
-		assert.Equal(t, StateKilled, link.State)
+		assert.Equal(t, sessionwire.SubagentStateKilled, link.State)
 	})
 }
 
@@ -517,7 +522,7 @@ func TestRounds_FailedRoundWriteRollsBackTheTransition(t *testing.T) {
 		require.NoError(t, err)
 		_, err = f.links.Create(f.ctx, Create{
 			ProjectID: f.project, ParentID: f.parent, RootID: f.parent, Model: "m",
-			TaskCallID: "c", State: StateSpawned, InitialInput: "x",
+			TaskCallID: "c", State: sessionwire.SubagentStateSpawned, InitialInput: "x",
 		})
 		require.ErrorContains(t, err, "injected")
 		var links, children int

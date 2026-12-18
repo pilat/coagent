@@ -56,7 +56,7 @@ func TestProcessCallsStayInsideTheCallingSession(t *testing.T) {
 					own.ID, own.SessionID, own.RootSessionID = "bgp_1_3", root, root
 					own.AdvertisedAt = &now
 					require.NoError(t, ledger.InsertProcess(t.Context(), own))
-					server := New(store, nil, ledger)
+					server := New(store, nil, ledger, nil, nil)
 					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(root))
 					err := callForeignProcess(t.Context(), client, root, foreign.ID, method)
 					require.ErrorIs(t, err, sessionwire.ErrProcessNotFound)
@@ -90,7 +90,7 @@ func TestRegisterProcess_ServerDecidesOwnerAndPath(t *testing.T) {
 			child, err := store.CreateSubagentSession(t.Context(), project, root, root, "general", "m", "")
 			require.NoError(t, err)
 			ledger := backgroundprocess.NewStore(db, store)
-			server := New(store, nil, ledger)
+			server := New(store, nil, ledger, nil, nil)
 			transport := protocolTransport(t, server, overHTTP)
 			token := server.Open(root)
 			client := agentclient.New(transport, token)

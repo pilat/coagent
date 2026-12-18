@@ -9,7 +9,6 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -42,8 +41,8 @@ func TestHarnessScenario_ForegroundYieldFailsWhenCapacityIsFull(t *testing.T) {
 
 	failed := h.link(link.ChildID)
 	require.NotNil(t, failed)
-	assert.Equal(t, subagent.StateError, failed.State)
-	assert.Equal(t, subagent.OutcomeError, failed.Outcome)
+	assert.Equal(t, sessionwire.SubagentStateError, failed.State)
+	assert.Equal(t, sessionwire.SubagentOutcomeError, failed.Outcome)
 	assert.Contains(t, failed.Result, "session capacity is full")
 	assert.Contains(t, failed.Result, "waiting for the search", "the child's last answer is kept")
 	assert.Equal(t, 1, h.parentDeliveries(parentID, link.ChildID))
@@ -95,13 +94,13 @@ func TestHarnessScenario_StopOverYieldedChildSettlesTheTree(t *testing.T) {
 	})
 	id, _ := script.processID.Load().(string)
 	h.waitProcess(id, sessionwire.ProcessStateCancelled)
-	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
 	assert.Zero(t, h.processInputs(id), "a stop-caused cancellation wakes nobody")
 
 	require.NoError(t, h.mgr.sendToSession(h.ctx, parentID, "continue"))
 	h.waitParentAnswer(parentID)
 	assert.Equal(t, 1, countToolResultsFor(h.messages(parentID), tool.IDTask), "the task call is settled once")
-	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
 	assert.Zero(t, h.parentDeliveries(parentID, link.ChildID), "a stopped child delivers no result")
 }
 
@@ -114,7 +113,7 @@ func TestHarnessScenario_BudgetParkOverYieldedChildKeepsItsProcess(t *testing.T)
 	require.NoError(t, err)
 	require.NoError(t, h.mgr.stopTreeCleanup(h.ctx, parentID, stopTreeOptions{preserveBackgroundProcesses: true}))
 	unlock()
-	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
 
 	id, _ := script.processID.Load().(string)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, id)
