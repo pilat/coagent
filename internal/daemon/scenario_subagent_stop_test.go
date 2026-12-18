@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -148,20 +149,29 @@ func TestStopChildRefusesSessionsItDidNotLaunch(t *testing.T) {
 	for _, tc := range []struct {
 		parent int64
 		child  int64
+		want   string
 	}{
-		{parent: other, child: child},
-		{parent: root, child: grandchild},
-		{parent: child, child: child},
+		{
+			parent: other,
+			child:  child,
+			want:   fmt.Sprintf("subagent %d not found", child),
+		},
+		{
+			parent: root,
+			child:  grandchild,
+			want: fmt.Sprintf(
+				"subagent #%d was not started by this session; you can stop only subagents you launched with task",
+				grandchild,
+			),
+		},
+		{
+			parent: child,
+			child:  child,
+			want:   fmt.Sprintf("subagent %d not found", child),
+		},
 	} {
 		_, err := h.mgr.StopChild(h.ctx, tc.parent, tc.child)
-		require.EqualError(
-			t,
-			err,
-			fmt.Sprintf(
-				"subagent #%d was not started by this session; you can stop only subagents you launched with task",
-				tc.child,
-			),
-		)
+		require.EqualError(t, err, tc.want)
 	}
 	_, err := h.mgr.StopChild(h.ctx, root, 999999)
 	require.EqualError(t, err, "subagent 999999 not found")
@@ -169,6 +179,30 @@ func TestStopChildRefusesSessionsItDidNotLaunch(t *testing.T) {
 		assert.Equal(t, sessionwire.SessionStatusActive, h.session(id).Status)
 		assert.Equal(t, sessionwire.SubagentStateRunning, h.link(id).State)
 	}
+}
+
+func TestStopChildRefusesAnotherTreeBeforeWaitingForItsFence(t *testing.T) {
+	h := newHarness(t, harnessOptions{respond: trivialRespond})
+	caller := h.createRoot(nil)
+	otherRoot := h.createRoot(nil)
+	child := h.createChild(otherRoot, subagent.Link{
+		TaskCallID: "foreign-child",
+		Depth:      1,
+		State:      sessionwire.SubagentStateRunning,
+	})
+	before := *h.link(child)
+	agent := h.mgr.agents.of(caller)
+	unlock, err := h.mgr.trees.lock(h.ctx, otherRoot)
+	require.NoError(t, err)
+	defer unlock()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	_, err = agent.StopChild(ctx, caller, child)
+	require.EqualError(t, err, fmt.Sprintf("subagent %d not found", child))
+	require.NoError(t, ctx.Err())
+	assert.Equal(t, before, *h.link(child))
 }
 
 func TestStopChildFinishedIsANoOp(t *testing.T) {

@@ -47,11 +47,11 @@ type Processes interface {
 
 // Subagents supplies the server-owned link and runner operations for a checked caller.
 type Subagents interface {
-	Spawn(context.Context, sessionwire.SubagentSpawn) (sessionwire.SubagentResult, error)
-	Result(context.Context, int64, int64) (sessionwire.SubagentResult, error)
-	SendToChild(context.Context, int64, int64, string, string) (int64, error)
-	StopChild(context.Context, int64, int64) (sessionwire.SubagentStop, error)
-	LinkPending(context.Context, int64, string) (bool, error)
+	Spawn(ctx context.Context, req sessionwire.SubagentSpawn) (sessionwire.SubagentResult, error)
+	Result(ctx context.Context, callerID, childID int64) (sessionwire.SubagentResult, error)
+	SendToChild(ctx context.Context, callerID, childID int64, callID, msg string) (int64, error)
+	StopChild(ctx context.Context, parentID, childID int64) (sessionwire.SubagentStop, error)
+	LinkPending(ctx context.Context, parentID int64, taskCallID string) (bool, error)
 }
 
 // Server checks tree identity before calling the owners of state and events.

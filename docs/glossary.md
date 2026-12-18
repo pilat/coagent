@@ -782,9 +782,9 @@ durable-aware FIFO overflow and runner registration.
 The **server**'s durable record (`subagent_links` table) of parent↔child
 relationships, serialized activation state (`activation_seq`), and
 parent-delivery state, plus the append-only round history (`subagent_rounds`) written in the same transactions. A stopped link preserves the child session for explicit
-follow-up without making startup resume it. A parent's `stop_subagent` stops only links it owns.
-`send_to_subagent` and `get_subagent_result` reach only the caller's descendants (children,
-grandchildren and deeper); any other id reads as unknown.
+follow-up without making startup resume it.
+`send_to_subagent`, `get_subagent_result` and `stop_subagent` reach only the caller's descendants (children,
+grandchildren and deeper); any other id reads as unknown, and `stop_subagent` further stops only links the caller owns.
 The agent's tools reach the ledger through the **agent protocol**.
 
 **pending external call**:

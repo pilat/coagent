@@ -65,7 +65,7 @@ lines internal/config 1786
 lines internal/configapply 268
 lines internal/configops 808
 lines internal/controllerapi 757
-lines internal/daemon 7079
+lines internal/daemon 7074
 lines internal/git 890
 lines internal/hooks 987
 lines internal/humanize 24
@@ -78,7 +78,7 @@ lines internal/loader 1778
 lines internal/localapi 2461
 lines internal/logger 390
 lines internal/lsp 3093
-lines internal/managercontrol 1895
+lines internal/managercontrol 1896
 lines internal/managerdelivery 481
 lines internal/managerdiscovery 362
 lines internal/managers 210
@@ -105,7 +105,7 @@ lines internal/sessionfile 311
 lines internal/sessionprompt 1068
 lines internal/sessionstore 7532
 lines internal/sessionstore/sessionstoretest 66
-lines internal/sessionwire 595
+lines internal/sessionwire 600
 lines internal/shellenv 975
 lines internal/subagent 1139
 lines internal/todo 226

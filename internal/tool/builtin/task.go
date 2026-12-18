@@ -193,7 +193,7 @@ func (t *taskTool) validateParams(p TaskParams) error {
 	if p.Model != "" && !t.pinnedModel(p.SubagentType) && !slices.ContainsFunc(
 		t.candidates, func(model config.ModelEntry) bool { return model.ID == p.Model },
 	) {
-		return fmt.Errorf("model %q is not an advertised tagged subagent candidate", p.Model)
+		return fmt.Errorf("%w", sessionwire.SubagentModelRefusal(p.Model))
 	}
 
 	types := t.availableTypes()

@@ -89,6 +89,10 @@ func agentRightsRejectForeignTargets(t *testing.T, h *harness, tr scopeTree) {
 				_, err := agent.SendToChild(h.ctx, tr.child, target, "rights-send", "must not land")
 				return err
 			})
+			assertAgentRightsRefusal(t, h, tr, want, func() error {
+				_, err := agent.StopChild(h.ctx, tr.child, target)
+				return err
+			})
 		})
 	}
 	t.Run("stop grandchild", func(t *testing.T) {

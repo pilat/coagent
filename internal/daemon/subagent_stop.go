@@ -10,13 +10,8 @@ import (
 
 // StopChild stops only a child launched by parentID, preserving its session history.
 func (s *Service) StopChild(ctx context.Context, parentID, childID int64) (sessionwire.SubagentStop, error) {
-	link, err := s.links.GetLink(ctx, childID)
-	if err != nil {
-		return sessionwire.SubagentStop{}, fmt.Errorf("load subagent link: %w", err)
-	}
-
-	if link == nil {
-		return sessionwire.SubagentStop{}, fmt.Errorf("subagent %d not found", childID)
+	if err := s.requireDescendant(ctx, parentID, childID); err != nil {
+		return sessionwire.SubagentStop{}, err
 	}
 
 	unlock, err := s.lockSessionTree(ctx, childID)
@@ -28,7 +23,7 @@ func (s *Service) StopChild(ctx context.Context, parentID, childID int64) (sessi
 	// Waiting for the fence stays cancellable; an admitted stop must finish.
 	ctx = context.WithoutCancel(ctx)
 
-	link, err = s.stoppableChild(ctx, parentID, childID)
+	link, err := s.stoppableChild(ctx, parentID, childID)
 	if err != nil {
 		return sessionwire.SubagentStop{}, err
 	}
