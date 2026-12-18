@@ -16,7 +16,7 @@ import (
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -37,7 +37,7 @@ func TestHarnessModel_ScheduleCapabilityBoundary(t *testing.T) {
 	require.NoError(t, h.mgr.sendToSession(t.Context(), rootID, "/stop"))
 	subagentID := createScheduleBoundarySubagent(t, h)
 	model := scheduleBoundaryModel{
-		rootStatus: sessionstore.SessionStatusStopped, subagentStatus: sessionstore.SessionStatusCompleted,
+		rootStatus: sessionwire.SessionStatusStopped, subagentStatus: sessionwire.SessionStatusCompleted,
 	}
 	due := time.Now().UTC()
 	rootSchedule := h.addOneShot(rootID, due, "scheduled task", false)
@@ -144,7 +144,7 @@ func TestHarnessScenario_LateWakeAfterInterruptedSleepAddsNoOutput(t *testing.T)
 	outputs := scenarioOutputs(t, h)
 	messages, status, calls := h.messages(id), h.session(id).Status, modelCalls.Load()
 
-	assert.Equal(t, sessionstore.SessionStatusCompleted, status)
+	assert.Equal(t, sessionwire.SessionStatusCompleted, status)
 	contents := make([]string, 0, len(outputs))
 	for _, output := range outputs {
 		contents = append(contents, output.Content)
@@ -411,7 +411,7 @@ func TestScheduledDeliveryToSubagentIsAcknowledgedWithoutMutation(t *testing.T) 
 			assert.False(t, h.mgr.HasActiveLoop(childID))
 			assert.Equal(t, before, h.messages(childID))
 			rec := h.session(childID)
-			assert.Equal(t, sessionstore.SessionStatusCompleted, rec.Status)
+			assert.Equal(t, sessionwire.SessionStatusCompleted, rec.Status)
 			assert.Zero(t, rec.Iteration)
 		})
 	}
@@ -433,7 +433,7 @@ func TestIntegration_LegacySubagentOneShotIsDiscardedWithoutRun(t *testing.T) {
 	assert.False(t, h.mgr.HasActiveLoop(childID))
 	assert.Empty(t, h.messages(childID))
 	rec := h.session(childID)
-	assert.Equal(t, sessionstore.SessionStatusCompleted, rec.Status)
+	assert.Equal(t, sessionwire.SessionStatusCompleted, rec.Status)
 	assert.Zero(t, rec.Iteration)
 }
 
@@ -475,7 +475,7 @@ func TestIntegration_LegacySubagentCronOccurrencesAreAcknowledgedWithoutRun(t *t
 			assert.Equal(t, before, h.messages(childID))
 			assert.Empty(t, collector.snapshot(), "an acknowledged legacy occurrence is not published")
 			rec := h.session(childID)
-			assert.Equal(t, sessionstore.SessionStatusCompleted, rec.Status)
+			assert.Equal(t, sessionwire.SessionStatusCompleted, rec.Status)
 			assert.Zero(t, rec.Iteration)
 		})
 	}
@@ -495,7 +495,7 @@ func TestHarnessScenario_ScheduledTurnChain(t *testing.T) {
 	root := h.send("hello", nil)
 	h.waitUntil("first turn completed", func() bool {
 		record, loadErr := h.store.GetSession(h.ctx, root)
-		return loadErr == nil && record.Status == sessionstore.SessionStatusCompleted
+		return loadErr == nil && record.Status == sessionwire.SessionStatusCompleted
 	})
 	// Wait for teardown so the scheduled turn deterministically re-announces its session.
 	h.waitUntil("first runner gone", func() bool { return !h.mgr.HasActiveLoop(root) })
@@ -521,21 +521,21 @@ const (
 )
 
 type scheduleBoundaryModel struct {
-	rootStatus       sessionstore.SessionStatus
+	rootStatus       sessionwire.SessionStatus
 	rootRuns         int
 	rootClaimed      bool
 	rootPending      int
-	subagentStatus   sessionstore.SessionStatus
+	subagentStatus   sessionwire.SessionStatus
 	subagentMessages int
 }
 
 type scheduleBoundaryObservation struct {
 	applied          bool
 	errored          bool
-	rootStatus       sessionstore.SessionStatus
+	rootStatus       sessionwire.SessionStatus
 	rootRuns         int
 	rootPending      int
-	subagentStatus   sessionstore.SessionStatus
+	subagentStatus   sessionwire.SessionStatus
 	subagentMessages int
 }
 
@@ -549,11 +549,11 @@ func (m *scheduleBoundaryModel) step(command scheduleBoundaryCommand) (bool, boo
 		}
 
 		m.rootClaimed = true
-		m.rootStatus = sessionstore.SessionStatusCompleted
+		m.rootStatus = sessionwire.SessionStatusCompleted
 		m.rootRuns++
 		return true, false
 	case stopRootAgain:
-		m.rootStatus = sessionstore.SessionStatusStopped
+		m.rootStatus = sessionwire.SessionStatusStopped
 		return false, false
 	case deliverDuplicateRoot:
 		return false, false
@@ -762,7 +762,7 @@ func runDueStoppedRootSchedule(
 func assertStoppedRootActive(t *testing.T, h *harness, rootID int64) {
 	t.Helper()
 	rec := h.session(rootID)
-	assert.Equal(t, sessionstore.SessionStatusActive, rec.Status)
+	assert.Equal(t, sessionwire.SessionStatusActive, rec.Status)
 }
 
 func assertStoppedRootScheduleResult(t *testing.T, h *harness, rootID int64, tc stoppedRootScheduleCase) {
@@ -794,14 +794,14 @@ func assertStoppedRootScheduleDuplicate(
 	assert.False(t, applied, "an acknowledged retry must not create another turn")
 	h.waitUntil("duplicate acknowledged", func() bool { return !h.mgr.HasActiveLoop(rootID) })
 	rec := h.session(rootID)
-	assert.Equal(t, sessionstore.SessionStatusStopped, rec.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, rec.Status)
 	assert.Equal(t, episodeStartedAt, sessionEpisodeStart(t, h, rootID))
 	assertStoppedRootScheduleResult(t, h, rootID, tc)
 	_, err = enqueueCallResult(t.Context(), h.mgr.store, rootID, "missing-call", tool.IDSleep, "must stay stopped")
 	require.NoError(t, err)
 	assert.False(t, h.mgr.HasActiveLoop(rootID), "a late call result must not revive a stopped root")
 	record := h.session(rootID)
-	assert.Equal(t, sessionstore.SessionStatusStopped, record.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, record.Status)
 }
 
 func sessionEpisodeStart(t *testing.T, h *harness, rootID int64) time.Time {
@@ -816,7 +816,7 @@ func createScheduleBoundarySubagent(t *testing.T, h *harness) int64 {
 	t.Helper()
 	parent := h.createRoot(nil)
 	childID := h.createUnlinkedChild(parent)
-	require.NoError(t, h.store.UpdateSessionStatus(t.Context(), childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, h.store.UpdateSessionStatus(t.Context(), childID, sessionwire.SessionStatusCompleted))
 	return childID
 }
 

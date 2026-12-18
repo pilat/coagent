@@ -12,7 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/registry"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
@@ -94,7 +94,7 @@ func TestLoadOpeningContext_LeanAndProjectAgents(t *testing.T) {
 			skill := &loader.Skill{Name: "injected", Content: "Injected constraint."}
 			in := BuildInput{
 				Config:      &config.Config{},
-				Record:      &sessionstore.SessionRecord{},
+				Record:      &sessionwire.SessionRecord{},
 				Loader:      ldr,
 				WorkDir:     workDir,
 				ExtraSkills: []*loader.Skill{skill},

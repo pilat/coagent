@@ -10,14 +10,6 @@ import (
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-const (
-	// Caps one tool-result row's direct output; batch aggregation must fit
-	// the same budget because the combined result is a single row.
-	MaxDirectMessages     = 4
-	MaxDirectMessageBytes = 16 * 1024
-	MaxDirectTotalBytes   = 32 * 1024
-)
-
 func insertToolResultOnce(
 	ctx context.Context,
 	tx *sql.Tx,

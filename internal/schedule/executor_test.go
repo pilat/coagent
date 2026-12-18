@@ -16,6 +16,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -63,7 +64,7 @@ func TestExecutor_OneShotFires(t *testing.T) {
 
 	_, err = sessStore.Commit(
 		t.Context(),
-		sessionstore.Commit{
+		sessionwire.Commit{
 			SessionID: rec,
 			Messages: []*transcript.Message{
 				{Role: "assistant", ToolCalls: []byte(`[{"ID":"sleep-call-1","Name":"sleep","Arguments":"e30="}]`)},
@@ -96,7 +97,7 @@ func TestExecutor_OneShotFires(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, calls, 1)
 	assert.Equal(t, rec, calls[0].SessionID)
-	assert.Equal(t, sessionstore.InputSourceCallResult, calls[0].Source)
+	assert.Equal(t, sessionwire.InputSourceCallResult, calls[0].Source)
 	assert.Equal(t, "sleep-call-1", calls[0].Attributes["call_id"])
 	assert.Equal(t, tool.IDSleep, calls[0].Attributes["tool_id"])
 	assert.Equal(t, "wake up and check", calls[0].RawContent)
@@ -136,7 +137,7 @@ func TestExecutor_StandaloneOneShotDeliversFutureInput(t *testing.T) {
 	calls, err := sessStore.ListPending(t.Context(), rec)
 	require.NoError(t, err)
 	require.Len(t, calls, 1)
-	assert.Equal(t, sessionstore.InputSourceSchedule, calls[0].Source)
+	assert.Equal(t, sessionwire.InputSourceSchedule, calls[0].Source)
 	assert.Equal(t, false, calls[0].Attributes["fresh"])
 	assert.Equal(t, "one-time check", calls[0].RawContent)
 
@@ -186,7 +187,7 @@ func TestExecutor_FreshStandaloneOneShotUsesFreshDelivery(t *testing.T) {
 	calls, err := sessStore.ListPending(t.Context(), rec)
 	require.NoError(t, err)
 	require.Len(t, calls, 1)
-	assert.Equal(t, sessionstore.InputSourceSchedule, calls[0].Source)
+	assert.Equal(t, sessionwire.InputSourceSchedule, calls[0].Source)
 	assert.Equal(t, true, calls[0].Attributes["fresh"])
 	assert.Equal(t, "fresh one-time work", calls[0].RawContent)
 }
@@ -221,7 +222,7 @@ func TestExecutor_CronFires(t *testing.T) {
 	calls, err := sessStore.ListPending(t.Context(), rec)
 	require.NoError(t, err)
 	require.Len(t, calls, 1)
-	assert.Equal(t, sessionstore.InputSourceSchedule, calls[0].Source)
+	assert.Equal(t, sessionwire.InputSourceSchedule, calls[0].Source)
 	assert.Equal(t, false, calls[0].Attributes["fresh"])
 	assert.Contains(t, calls[0].RawContent, "Schedule tick #1")
 	assert.Contains(t, calls[0].RawContent, "periodic check")
@@ -251,7 +252,7 @@ func TestExecutor_CronDeliveryFailureIsNotAcknowledged(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	require.NoError(t, sessStore.UpdateSessionStatus(t.Context(), rec, sessionstore.SessionStatusKilled))
+	require.NoError(t, sessStore.UpdateSessionStatus(t.Context(), rec, sessionwire.SessionStatusKilled))
 	executor := schedule.NewExecutor(schedStore, sender)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

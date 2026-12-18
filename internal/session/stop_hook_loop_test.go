@@ -9,12 +9,13 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestStopHookContinuationLoopPublishesReplacementAnswer(t *testing.T) {
 	_, store, agent := newBoundaryFixture(t, nil)
 	_, err := store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: agent.id, Source: sessionstore.InputSourceUser, Content: "complete the request",
+		SessionID: agent.id, Source: sessionwire.InputSourceUser, Content: "complete the request",
 	})
 	require.NoError(t, err)
 	responses := []*llmwire.Response{
@@ -54,7 +55,7 @@ func assertSingleStopHookOutput(t *testing.T, store *sessionstore.Store, id int6
 	require.NoError(t, err)
 	var published []string
 	for _, output := range outputs {
-		if output.Type == sessionstore.OutputMessage {
+		if output.Type == sessionwire.OutputMessage {
 			published = append(published, output.Content)
 		}
 	}

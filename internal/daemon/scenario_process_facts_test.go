@@ -14,7 +14,7 @@ import (
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -34,7 +34,7 @@ func TestHarnessScenario_TimedOutCompletionSaysWhyAndWhatWasCaptured(t *testing.
 			service := installScenarioProcessService(t, h)
 			collector := h.collect()
 			root := h.createRoot(nil)
-			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionstore.SessionStatusCompleted))
+			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionwire.SessionStatusCompleted))
 			process, err := service.Start(h.ctx, backgroundprocess.Spec{
 				ProjectDir: "project-test", SessionID: root, RootSessionID: root, ToolCallID: "timeout-facts",
 				Deadline: 3 * time.Second, Advertise: true,
@@ -132,7 +132,7 @@ func TestHarnessScenario_CancelledProcessVersusStoppedProcess(t *testing.T) {
 		h.waitProcess(first.ID, backgroundprocess.StateCancelled).HostIntent,
 	)
 	h.say(root, "/stop")
-	h.waitUntil("session stopped", func() bool { return h.session(root).Status == sessionstore.SessionStatusStopped })
+	h.waitUntil("session stopped", func() bool { return h.session(root).Status == sessionwire.SessionStatusStopped })
 	assert.Equal(
 		t,
 		backgroundprocess.IntentSessionStopped,

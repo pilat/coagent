@@ -10,6 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type inputBackend struct {
@@ -50,7 +51,7 @@ func (b *inputBackend) CreateSession(
 ) (int64, error) {
 	root, _, err := b.store.CreateRoot(ctx, sessionstore.RootCreate{
 		ProjectID: project, Model: "model", Attributes: attrs, Name: "project", WorkDir: "/project",
-		Input: sessionstore.Input{Source: sessionstore.InputSourceUser, Content: prompt},
+		Input: sessionstore.Input{Source: sessionwire.InputSourceUser, Content: prompt},
 	})
 	if err != nil {
 		return 0, err
@@ -66,7 +67,7 @@ func (b *inputBackend) SendToSessionResolved(
 ) (int64, error) {
 	_, err := b.store.Enqueue(
 		ctx,
-		sessionstore.Input{SessionID: id, Source: sessionstore.InputSourceUser, Content: message},
+		sessionstore.Input{SessionID: id, Source: sessionwire.InputSourceUser, Content: message},
 	)
 	return id, err
 }

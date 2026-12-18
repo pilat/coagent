@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestSessionTitle_FirstAcceptedInput(t *testing.T) {
@@ -27,7 +28,7 @@ func TestSessionTitle_FirstAcceptedInput(t *testing.T) {
 			root := chatTestRoot(t, store, project)
 			_, err := store.Enqueue(
 				t.Context(),
-				Input{SessionID: root.ID, Source: InputSourceUser, Content: tt.content},
+				Input{SessionID: root.ID, Source: sessionwire.InputSourceUser, Content: tt.content},
 			)
 			if tt.content == "" {
 				require.Error(t, err)
@@ -35,7 +36,10 @@ func TestSessionTitle_FirstAcceptedInput(t *testing.T) {
 				require.NoError(t, err)
 			}
 			assertSessionTitle(t, store, root.ID, tt.want)
-			_, err = store.Enqueue(t.Context(), Input{SessionID: root.ID, Source: InputSourceUser, Content: "next"})
+			_, err = store.Enqueue(
+				t.Context(),
+				Input{SessionID: root.ID, Source: sessionwire.InputSourceUser, Content: "next"},
+			)
 			require.NoError(t, err)
 			want := tt.want
 			if want == "" {
@@ -54,22 +58,28 @@ func TestSessionTitle_ExcludedAndDuplicateInputs(t *testing.T) {
 	require.NoError(t, err)
 	ownerless := sessionstoretest.BareRoot(t, store.db, project, "model", "", nil)
 	for _, id := range []int64{child, ownerless} {
-		_, err = store.Enqueue(t.Context(), Input{SessionID: id, Source: InputSourceUser, Content: "no title"})
+		_, err = store.Enqueue(
+			t.Context(),
+			Input{SessionID: id, Source: sessionwire.InputSourceUser, Content: "no title"},
+		)
 		require.NoError(t, err)
 	}
 	assertSessionTitle(t, store, child, "")
 	assertSessionTitle(t, store, ownerless, "no title")
-	_, err = store.Enqueue(t.Context(), Input{SessionID: root.ID, Source: InputSourceSchedule, Content: "scheduled"})
+	_, err = store.Enqueue(
+		t.Context(),
+		Input{SessionID: root.ID, Source: sessionwire.InputSourceSchedule, Content: "scheduled"},
+	)
 	require.NoError(t, err)
 	assertSessionTitle(t, store, root.ID, "")
 	_, err = store.Enqueue(
 		t.Context(),
-		Input{SessionID: root.ID, Source: InputSourceUser, Content: "/model x", DeliveryKey: "same"},
+		Input{SessionID: root.ID, Source: sessionwire.InputSourceUser, Content: "/model x", DeliveryKey: "same"},
 	)
 	require.NoError(t, err)
 	result, err := store.Enqueue(
 		t.Context(),
-		Input{SessionID: root.ID, Source: InputSourceUser, Content: "duplicate", DeliveryKey: "same"},
+		Input{SessionID: root.ID, Source: sessionwire.InputSourceUser, Content: "duplicate", DeliveryKey: "same"},
 	)
 	require.NoError(t, err)
 	assert.False(t, result.Applied)
@@ -90,7 +100,7 @@ func TestSessionTitle_CreateAndClear(t *testing.T) {
 			WorkDir:    "/project",
 			Model:      "model",
 			Attributes: attrs,
-			Input:      Input{Source: InputSourceUser, Content: "first request"},
+			Input:      Input{Source: sessionwire.InputSourceUser, Content: "first request"},
 		})
 		require.NoError(t, err)
 		want := title
@@ -98,7 +108,10 @@ func TestSessionTitle_CreateAndClear(t *testing.T) {
 			want = "first request"
 		}
 		assertSessionTitle(t, store, root.ID, want)
-		input, err := store.Enqueue(t.Context(), Input{SessionID: root.ID, Source: InputSourceUser, Content: "/clear"})
+		input, err := store.Enqueue(
+			t.Context(),
+			Input{SessionID: root.ID, Source: sessionwire.InputSourceUser, Content: "/clear"},
+		)
 		require.NoError(t, err)
 		replacement, _, err := store.ReplaceRootForInput(
 			t.Context(),
@@ -112,7 +125,7 @@ func TestSessionTitle_CreateAndClear(t *testing.T) {
 		assertSessionTitle(t, store, replacement.ID, "")
 		_, err = store.Enqueue(
 			t.Context(),
-			Input{SessionID: replacement.ID, Source: InputSourceUser, Content: "new request"},
+			Input{SessionID: replacement.ID, Source: sessionwire.InputSourceUser, Content: "new request"},
 		)
 		require.NoError(t, err)
 		assertSessionTitle(t, store, replacement.ID, "new request")

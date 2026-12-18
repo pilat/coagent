@@ -10,7 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -78,12 +78,12 @@ func (s *Session) modelResponseCommit(
 	response *llmwire.Response,
 	sentCount int,
 	generation uint64,
-) (sessionstore.Commit, error) {
+) (sessionwire.Commit, error) {
 	wire := assistantTurnMessage(response)
 
 	message, err := storedMessage(&wire)
 	if err != nil {
-		return sessionstore.Commit{}, err
+		return sessionwire.Commit{}, err
 	}
 
 	c := s.newCommit()
@@ -94,7 +94,7 @@ func (s *Session) modelResponseCommit(
 
 	if response.Usage != nil && response.Usage.PromptTokens > 0 {
 		if model, ok := s.storeContextBaseline(response.Usage.PromptTokens, sentCount, generation); ok {
-			c.State.ContextBaseline = &sessionstore.ContextBaseline{
+			c.State.ContextBaseline = &sessionwire.ContextBaseline{
 				Model:        model,
 				PromptTokens: response.Usage.PromptTokens,
 				MessageCount: sentCount,
@@ -108,27 +108,30 @@ func (s *Session) modelResponseCommit(
 }
 
 // changedOverhead returns the overhead to remember when it differs from the last one remembered.
-func (s *Session) changedOverhead(at time.Time) *sessionstore.ContextOverhead {
-	current := [2]int{estimateText(s.prompt.SystemPrompt()), estimateSchemas(tool.ToSchemas(s.registry.List()))}
+func (s *Session) changedOverhead(at time.Time) *sessionwire.ContextOverhead {
+	current := [2]int{
+		transcript.EstimateText(s.prompt.SystemPrompt()),
+		estimateSchemas(tool.ToSchemas(s.registry.List())),
+	}
 	if current == s.overhead {
 		return nil
 	}
 
-	return &sessionstore.ContextOverhead{SystemPrompt: current[0], Tools: current[1], MeasuredAt: at}
+	return &sessionwire.ContextOverhead{SystemPrompt: current[0], Tools: current[1], MeasuredAt: at}
 }
 
 func (s *Session) prepareRejectedAttempt(
 	ctx context.Context,
 	r *runState,
-	c *sessionstore.Commit,
+	c *sessionwire.Commit,
 	response *llmwire.Response,
 ) error {
-	c.Messages[0].RejectedReason = sessionstore.RejectedReasonUnknownFinish
-	notice := sessionstore.UnknownFinishTerminalError
+	c.Messages[0].RejectedReason = sessionwire.RejectedReasonUnknownFinish
+	notice := sessionwire.UnknownFinishTerminalError
 
 	if response.FinishType == llmwire.FinishLength {
-		c.Messages[0].RejectedReason = sessionstore.RejectedReasonOutputLength
-		notice = sessionstore.OutputLengthTerminalError
+		c.Messages[0].RejectedReason = sessionwire.RejectedReasonOutputLength
+		notice = sessionwire.OutputLengthTerminalError
 
 		outstanding, err := s.store.HasOutstandingResponseRecovery(ctx, s.id)
 		if err != nil {
@@ -137,21 +140,21 @@ func (s *Session) prepareRejectedAttempt(
 
 		if !outstanding {
 			c.Unfired.Messages = []*transcript.Message{
-				{Role: llmwire.RoleUser, Content: sessionstore.OutputLengthRecoveryPrompt},
+				{Role: llmwire.RoleUser, Content: sessionwire.OutputLengthRecoveryPrompt},
 			}
 		}
 	}
 
 	if len(c.Unfired.Messages) == 0 {
-		status := sessionstore.SessionStatusError
+		status := sessionwire.SessionStatusError
 		c.Unfired.State.Status = &status
-		c.Unfired.Outputs = []sessionstore.Output{{
-			Type: sessionstore.OutputMessage, Content: sessionstore.IntegrityErrorNotice(notice),
+		c.Unfired.Outputs = []sessionwire.Output{{
+			Type: sessionwire.OutputMessage, Content: sessionwire.IntegrityErrorNotice(notice),
 			Key: fmt.Sprintf("integrity:%d:error", *c.State.Iteration), MessageRef: -1, ReleasesInput: true,
 		}}
 		r.terminal = true
 		r.terminalState = true
-		r.result.ErrorNotice = sessionstore.IntegrityErrorNotice(notice)
+		r.result.ErrorNotice = sessionwire.IntegrityErrorNotice(notice)
 	}
 
 	return nil
@@ -160,7 +163,7 @@ func (s *Session) prepareRejectedAttempt(
 func (s *Session) prepareAcceptedAttempt(
 	ctx context.Context,
 	r *runState,
-	c *sessionstore.Commit,
+	c *sessionwire.Commit,
 	response *llmwire.Response,
 ) error {
 	state, err := s.store.LoadCompletionCheckState(ctx, s.id)
@@ -197,7 +200,7 @@ func (s *Session) prepareAcceptedAttempt(
 	return s.prepareStopResponse(ctx, r, c, response, state, wake)
 }
 
-func (s *Session) commitModelAttempt(ctx context.Context, r *runState, c sessionstore.Commit) error {
+func (s *Session) commitModelAttempt(ctx context.Context, r *runState, c sessionwire.Commit) error {
 	result, err := s.commit(ctx, c)
 	if err != nil {
 		return err
@@ -247,13 +250,13 @@ func projectionErrorNotice(err error) string {
 	)
 }
 
-func (s *Session) commitProjectionFailure(ctx context.Context, r *runState, c sessionstore.Commit, cause error) error {
-	status := sessionstore.SessionStatusError
+func (s *Session) commitProjectionFailure(ctx context.Context, r *runState, c sessionwire.Commit, cause error) error {
+	status := sessionwire.SessionStatusError
 	notice := projectionErrorNotice(cause)
 	c.Unfired.State.Status = &status
-	c.Unfired.Outputs = []sessionstore.Output{
+	c.Unfired.Outputs = []sessionwire.Output{
 		{
-			Type:          sessionstore.OutputMessage,
+			Type:          sessionwire.OutputMessage,
 			Content:       notice,
 			Key:           fmt.Sprintf("projection-error:%d:terminal", s.iterationOffset+r.iterations),
 			MessageRef:    -1,
@@ -279,11 +282,11 @@ func (s *Session) commitProjectionFailure(ctx context.Context, r *runState, c se
 }
 
 func (s *Session) prepareToolResponse(
-	c *sessionstore.Commit,
+	c *sessionwire.Commit,
 	response *llmwire.Response,
-	state *sessionstore.CompletionCheckState,
+	state *sessionwire.CompletionCheckState,
 ) {
-	c.State.Candidate = &sessionstore.CandidateChange{Expected: durableCandidateID(state), NextRef: -1}
+	c.State.Candidate = &sessionwire.CandidateChange{Expected: durableCandidateID(state), NextRef: -1}
 
 	text := response.Text
 	if s.toolTrail {
@@ -296,8 +299,8 @@ func (s *Session) prepareToolResponse(
 	}
 
 	if strings.TrimSpace(text) != "" {
-		c.Unfired.Outputs = []sessionstore.Output{
-			{Type: sessionstore.OutputMessage, Content: text, MessageRef: 0, Phase: sessionstore.OutputPhaseReply},
+		c.Unfired.Outputs = []sessionwire.Output{
+			{Type: sessionwire.OutputMessage, Content: text, MessageRef: 0, Phase: sessionwire.OutputPhaseReply},
 		}
 	}
 }
@@ -305,9 +308,9 @@ func (s *Session) prepareToolResponse(
 func (s *Session) prepareStopResponse(
 	ctx context.Context,
 	r *runState,
-	c *sessionstore.Commit,
+	c *sessionwire.Commit,
 	response *llmwire.Response,
-	state *sessionstore.CompletionCheckState,
+	state *sessionwire.CompletionCheckState,
 	wake bool,
 ) error {
 	if wake {
@@ -322,7 +325,7 @@ func (s *Session) prepareStopResponse(
 
 	candidate := durableCandidateID(state)
 	if candidate == 0 && (state == nil || !state.NudgedThisGeneration) {
-		c.Unfired.State.Candidate = &sessionstore.CandidateChange{Expected: 0, NextRef: 0}
+		c.Unfired.State.Candidate = &sessionwire.CandidateChange{Expected: 0, NextRef: 0}
 		c.Unfired.State.MarkCompletionNudge = true
 		c.Unfired.Messages = []*transcript.Message{
 			hostUserMessage(sessionprompt.RenderCompletionNudge(s.prompt.Todos.List())),
@@ -342,14 +345,14 @@ func (s *Session) prepareStopResponse(
 	}
 
 	if published && candidate != 0 {
-		c.State.Candidate = &sessionstore.CandidateChange{Expected: candidate, NextRef: -1}
+		c.State.Candidate = &sessionwire.CandidateChange{Expected: candidate, NextRef: -1}
 		c.State.ConfirmedAnswerID = &candidate
 	}
 
 	return nil
 }
 
-func prepareEmptyStop(r *runState, c *sessionstore.Commit, state *sessionstore.CompletionCheckState) {
+func prepareEmptyStop(r *runState, c *sessionwire.Commit, state *sessionwire.CompletionCheckState) {
 	next := 1
 	if state != nil {
 		next = state.EmptyStopStreak + 1
@@ -357,10 +360,10 @@ func prepareEmptyStop(r *runState, c *sessionstore.Commit, state *sessionstore.C
 
 	c.State.EmptyStopStreak = &next
 	if next >= emptyResponseBreakThreshold {
-		status := sessionstore.SessionStatusError
+		status := sessionwire.SessionStatusError
 		c.Unfired.State.Status = &status
-		c.Unfired.Outputs = []sessionstore.Output{{
-			Type: sessionstore.OutputMessage, Content: sessionstore.EmptyStopTerminalNotice(next),
+		c.Unfired.Outputs = []sessionwire.Output{{
+			Type: sessionwire.OutputMessage, Content: sessionwire.EmptyStopTerminalNotice(next),
 			Key: fmt.Sprintf("empty:%d:terminal", *c.State.Iteration), MessageRef: -1, ReleasesInput: true,
 		}}
 		r.terminal = true
@@ -380,11 +383,11 @@ func prepareEmptyStop(r *runState, c *sessionstore.Commit, state *sessionstore.C
 	c.Unfired.Messages = []*transcript.Message{hostUserMessage(nudge)}
 }
 
-func (s *Session) prepareProjectionError(r *runState, c *sessionstore.Commit, cause error) {
-	status := sessionstore.SessionStatusError
+func (s *Session) prepareProjectionError(r *runState, c *sessionwire.Commit, cause error) {
+	status := sessionwire.SessionStatusError
 	c.Unfired.State.Status = &status
-	c.Unfired.Outputs = []sessionstore.Output{{
-		Type: sessionstore.OutputMessage, Content: projectionErrorNotice(cause),
+	c.Unfired.Outputs = []sessionwire.Output{{
+		Type: sessionwire.OutputMessage, Content: projectionErrorNotice(cause),
 		Key: fmt.Sprintf("projection-error:%d:terminal", *c.State.Iteration), MessageRef: -1, ReleasesInput: true,
 	}}
 	r.result.ErrorNotice = projectionErrorNotice(cause)
@@ -392,23 +395,23 @@ func (s *Session) prepareProjectionError(r *runState, c *sessionstore.Commit, ca
 	r.terminalState = true
 }
 
-func (s *Session) finalParts(c *sessionstore.Commit, text string) {
+func (s *Session) finalParts(c *sessionwire.Commit, text string) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
 
-	c.Unfired.Outputs = []sessionstore.Output{
+	c.Unfired.Outputs = []sessionwire.Output{
 		{
-			Type:          sessionstore.OutputMessage,
+			Type:          sessionwire.OutputMessage,
 			Content:       text,
 			MessageRef:    0,
-			Phase:         sessionstore.OutputPhaseFinal,
+			Phase:         sessionwire.OutputPhaseFinal,
 			ReleasesInput: true,
 		},
 	}
 }
 
-func durableCandidateID(state *sessionstore.CompletionCheckState) int64 {
+func durableCandidateID(state *sessionwire.CompletionCheckState) int64 {
 	if state == nil || state.CandidateID == nil {
 		return 0
 	}

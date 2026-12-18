@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -87,7 +87,7 @@ func TestService_CreationVariantsKeepExactIdentity(t *testing.T) {
 	require.NoError(t, err)
 	_, err = sessStore.Commit(
 		ctx,
-		sessionstore.Commit{
+		sessionwire.Commit{
 			SessionID: rec,
 			Messages: []*transcript.Message{
 				{Role: "assistant", ToolCalls: []byte(`[{"ID":"sleep-call-7","Name":"sleep","Arguments":"e30="}]`)},

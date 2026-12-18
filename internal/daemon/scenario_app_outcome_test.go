@@ -9,7 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestTurnOverFollowsTheTurn(t *testing.T) {
@@ -36,13 +36,13 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		assertAppTurnOver(t, h, target, target, true)
 		replacement := clearReadTarget(t, h, target)
 		assertAppTurnOver(t, h, target, replacement, true)
-		for _, state := range []sessionstore.SessionStatus{
-			sessionstore.SessionStatusSuspended, sessionstore.SessionStatusStopping,
+		for _, state := range []sessionwire.SessionStatus{
+			sessionwire.SessionStatusSuspended, sessionwire.SessionStatusStopping,
 		} {
 			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, replacement, state))
 			assertAppTurnOver(t, h, target, replacement, false)
 		}
-		require.NoError(t, h.store.UpdateSessionStatus(h.ctx, replacement, sessionstore.SessionStatusStopped))
+		require.NoError(t, h.store.UpdateSessionStatus(h.ctx, replacement, sessionwire.SessionStatusStopped))
 		fireOrchestratorBudget(t, h, replacement)
 		assertAppTurnOver(t, h, target, replacement, true)
 		_, err = h.mgr.KillForApp(h.ctx, "bot", target)
@@ -65,7 +65,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		assertAppTurnOver(t, h, target, target, false)
 		closeOnce(release)
 		h.waitUntil("failed turn settled", func() bool {
-			return h.session(target).Status == sessionstore.SessionStatusError && !h.mgr.HasActiveLoop(target)
+			return h.session(target).Status == sessionwire.SessionStatusError && !h.mgr.HasActiveLoop(target)
 		})
 		pending, err := h.store.ListPending(h.ctx, target)
 		require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 	t.Run("errored root waiting for admission", func(t *testing.T) {
 		h := newHarness(t, harnessOptions{respond: trivialRespond})
 		target := h.createRoot(nil)
-		require.NoError(t, h.store.UpdateSessionStatus(h.ctx, target, sessionstore.SessionStatusError))
+		require.NoError(t, h.store.UpdateSessionStatus(h.ctx, target, sessionwire.SessionStatusError))
 		held := 0
 		t.Cleanup(func() {
 			for held > 0 {
@@ -93,11 +93,11 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		require.NoError(t, err)
 		h.waitUntil("app retry deferred for admission", func() bool { return runnerWaitingCount(h.mgr.runners) == 1 })
 		assert.False(t, h.mgr.HasActiveLoop(target))
-		assert.Equal(t, sessionstore.SessionStatusError, h.session(target).Status)
+		assert.Equal(t, sessionwire.SessionStatusError, h.session(target).Status)
 		pending, err := h.store.ListPending(h.ctx, target)
 		require.NoError(t, err)
 		require.Len(t, pending, 1)
-		assert.Equal(t, sessionstore.InputSourceAgent, pending[0].Source)
+		assert.Equal(t, sessionwire.InputSourceAgent, pending[0].Source)
 		assertAppTurnOver(t, h, target, target, false)
 		h.mgr.runners.release(false, 0)
 		held--
@@ -121,7 +121,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		}
 		require.NoError(t, h.mgr.start(h.ctx, target))
 		assert.True(t, h.mgr.runners.waitingForAdmission(target))
-		assert.Equal(t, sessionstore.SessionStatusActive, h.session(target).Status)
+		assert.Equal(t, sessionwire.SessionStatusActive, h.session(target).Status)
 		pending, err := h.store.ListPending(h.ctx, target)
 		require.NoError(t, err)
 		assert.Empty(t, pending)
@@ -146,7 +146,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		require.NoError(t, err)
 		closeOnce(release)
 		h.waitUntil("failed turn settled", func() bool {
-			return h.session(target).Status == sessionstore.SessionStatusError && !h.mgr.HasActiveLoop(target)
+			return h.session(target).Status == sessionwire.SessionStatusError && !h.mgr.HasActiveLoop(target)
 		})
 		assertAppTurnOver(t, h, target, target, true)
 		failedAt := h.session(target).UpdatedAt

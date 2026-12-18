@@ -13,7 +13,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -52,7 +52,7 @@ func TestSubagentReads_MaskSecretsBeforeTheyClip(t *testing.T) {
 	roles := []string{llmwire.RoleTool, llmwire.RoleUser, llmwire.RoleTool, llmwire.RoleTool}
 
 	for i, text := range texts {
-		_, err = h.store.Commit(h.ctx, sessionstore.Commit{
+		_, err = h.store.Commit(h.ctx, sessionwire.Commit{
 			SessionID: child,
 			Messages: []*transcript.Message{{
 				Role:    roles[i],

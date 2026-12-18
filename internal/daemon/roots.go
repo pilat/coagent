@@ -8,6 +8,7 @@ import (
 
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/worktree"
 )
 
@@ -54,7 +55,7 @@ func (s *Service) CreateSession(
 		Root: sessionstore.RootCreate{
 			ProjectID: projectID, Name: projectName, WorkDir: workDir,
 			Model: model, ReasoningLevel: level, Attributes: attrs,
-			Input: sessionstore.Input{Source: sessionstore.InputSourceUser, Content: prompt},
+			Input: sessionstore.Input{Source: sessionwire.InputSourceUser, Content: prompt},
 		},
 		Worktree: worktreeName, Start: true,
 	})

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/budget"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestEnqueueBudgetCheckpointRequiresHumanInput(t *testing.T) {
@@ -20,7 +21,7 @@ func TestEnqueueBudgetCheckpointRequiresHumanInput(t *testing.T) {
 			require.NoError(t, err)
 			before, _, err := store.FireBudget(t.Context(), root.ID, armed.Generation, "duration", 0, "checkpoint")
 			require.NoError(t, err)
-			input := Input{SessionID: root.ID, Source: InputSourceUser, Content: "continue"}
+			input := Input{SessionID: root.ID, Source: sessionwire.InputSourceUser, Content: "continue"}
 			if kind == "stop" {
 				input.Content = "/stop"
 			}

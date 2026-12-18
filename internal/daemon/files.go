@@ -8,7 +8,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionfile"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // OutputFile reads the kept copy named by this session's own output row.
@@ -89,7 +89,7 @@ func (s *Service) requireUploaded(ctx context.Context, sessionID int64, paths []
 	return nil
 }
 
-func inputFiles(paths []string, sender string) ([]sessionstore.File, string, error) {
+func inputFiles(paths []string, sender string) ([]sessionwire.File, string, error) {
 	if len(paths) == 0 {
 		return nil, "", nil
 	}
@@ -99,9 +99,9 @@ func inputFiles(paths []string, sender string) ([]sessionstore.File, string, err
 		return nil, "", fmt.Errorf("inspect input files: %w", err)
 	}
 
-	files := make([]sessionstore.File, 0, len(inspected))
+	files := make([]sessionwire.File, 0, len(inspected))
 	for _, file := range inspected {
-		files = append(files, sessionstore.File{Path: file.Path, Size: file.Size})
+		files = append(files, sessionwire.File{Path: file.Path, Size: file.Size})
 	}
 
 	return files, sessionfile.Note(sender, inspected), nil

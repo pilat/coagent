@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestPublishGate_RootPasses(t *testing.T) {
@@ -73,7 +73,7 @@ type countingSessionStore struct {
 	getCalls int
 }
 
-func (c *countingSessionStore) GetSession(ctx context.Context, id int64) (*sessionstore.SessionRecord, error) {
+func (c *countingSessionStore) GetSession(ctx context.Context, id int64) (*sessionwire.SessionRecord, error) {
 	c.mu.Lock()
 	c.getCalls++
 	c.mu.Unlock()

@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestHarnessScenario_OutputRightAfterStartIsDeliveredByItsWake(t *testing.T) {
@@ -29,7 +30,7 @@ func TestHarnessScenario_OutputRightAfterStartIsDeliveredByItsWake(t *testing.T)
 	require.NoError(t, manager.Start(t.Context()))
 	t.Cleanup(func() { require.NoError(t, manager.Stop(context.Background())) })
 	_, err = h.sessions.EnqueueOutput(t.Context(), sessionstore.OutputDraft{
-		SessionID: id, Type: sessionstore.OutputMessage, Content: "x",
+		SessionID: id, Type: sessionwire.OutputMessage, Content: "x",
 	})
 	require.NoError(t, err)
 	h.bus.Publish(

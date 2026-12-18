@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/budget"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type ProgressFacts struct {
 	RootID              int64
 	Model               string
 	Iteration           int
-	Status              SessionStatus
+	Status              sessionwire.SessionStatus
 	TodoItems           json.RawMessage
 	PromptTokens        int
 	CompletionTokens    int

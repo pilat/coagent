@@ -21,7 +21,7 @@ import (
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
@@ -29,7 +29,7 @@ import (
 
 // BuildInput combines construction dependencies with one activation snapshot.
 type BuildInput struct {
-	Record                   *sessionstore.SessionRecord
+	Record                   *sessionwire.SessionRecord
 	Config                   *config.Config
 	Secrets                  config.Secrets
 	MemoryStore              memory.CuratedStore
@@ -223,7 +223,7 @@ func restoreTodos(raw string) (*todo.Service, error) {
 	return todos, nil
 }
 
-func configureClient(client llm.Client, record *sessionstore.SessionRecord) string {
+func configureClient(client llm.Client, record *sessionwire.SessionRecord) string {
 	level := catalog.StoredEffort(record.ReasoningLevel)
 	client.SetReasoningLevel(level)
 

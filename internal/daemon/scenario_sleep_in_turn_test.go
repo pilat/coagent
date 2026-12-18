@@ -15,7 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -119,7 +119,7 @@ func TestScenario_StopEndsShortSleepAtOnce(t *testing.T) {
 			countAssistantToolCallsFor(h.messages(root), tool.IDSleep) == 1
 	})
 	h.say(root, "/stop")
-	h.waitUntil("root stopped", func() bool { return h.session(root).Status == sessionstore.SessionStatusStopped })
+	h.waitUntil("root stopped", func() bool { return h.session(root).Status == sessionwire.SessionStatusStopped })
 	msgs := h.messages(root)
 	assert.Equal(t, 1, countToolResultsFor(msgs, tool.IDSleep))
 	result := toolResultForCallID(msgs, "short-sleep")
@@ -165,7 +165,7 @@ func TestScenario_StopEndsForegroundBashAtOnce(t *testing.T) {
 			stopDone := make(chan error, 1)
 			go func() { stopDone <- h.mgr.sendToSession(h.ctx, root, "/stop") }()
 			h.waitUntil("root stopped", func() bool {
-				return h.session(root).Status == sessionstore.SessionStatusStopped
+				return h.session(root).Status == sessionwire.SessionStatusStopped
 			})
 			select {
 			case err := <-stopDone:
@@ -189,7 +189,7 @@ func TestScenario_StopEndsForegroundBashAtOnce(t *testing.T) {
 			var completions int
 			require.NoError(t, h.db.QueryRowContext(h.ctx,
 				"SELECT COUNT(*) FROM session_inbox WHERE session_id = ? AND source = ?",
-				root, sessionstore.InputSourceProcess).Scan(&completions))
+				root, sessionwire.InputSourceProcess).Scan(&completions))
 			assert.Zero(t, completions)
 			assert.EqualValues(t, 1, modelCalls.Load())
 			if restart {

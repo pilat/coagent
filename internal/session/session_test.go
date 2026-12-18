@@ -9,7 +9,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -84,10 +84,10 @@ func TestNew_PersistedContextBaseline(t *testing.T) {
 			_, store, id := newAttachmentsStore(t)
 			_, err := store.Commit(
 				t.Context(),
-				sessionstore.Commit{
+				sessionwire.Commit{
 					SessionID: id,
-					State: sessionstore.StatePatch{
-						ContextBaseline: &sessionstore.ContextBaseline{
+					State: sessionwire.StatePatch{
+						ContextBaseline: &sessionwire.ContextBaseline{
 							Model:        tc.baselineModel,
 							PromptTokens: 150000,
 							MessageCount: 2,
@@ -127,15 +127,15 @@ func TestContextBaseline_CompactionClearsPersistedState(t *testing.T) {
 	setTestMessages(s, oversizedTranscript(32000))
 	_, err := store.Commit(
 		t.Context(),
-		sessionstore.Commit{
+		sessionwire.Commit{
 			SessionID: id,
-			State: sessionstore.StatePatch{
-				ContextBaseline: &sessionstore.ContextBaseline{Model: "model", PromptTokens: 150000, MessageCount: 2},
+			State: sessionwire.StatePatch{
+				ContextBaseline: &sessionwire.ContextBaseline{Model: "model", PromptTokens: 150000, MessageCount: 2},
 			},
 		},
 	)
 	require.NoError(t, err)
-	s.installPersistedBaseline(&sessionstore.ContextBaseline{Model: s.model, PromptTokens: 150000, MessageCount: 2})
+	s.installPersistedBaseline(&sessionwire.ContextBaseline{Model: s.model, PromptTokens: 150000, MessageCount: 2})
 	ok, err := s.compact(t.Context(), nil)
 	require.NoError(t, err)
 	require.True(t, ok)

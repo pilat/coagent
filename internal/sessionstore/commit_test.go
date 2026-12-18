@@ -12,6 +12,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -22,18 +23,18 @@ func TestCommit_Parts(t *testing.T) {
 			store, db, projectID := newTestStore(t)
 			attrs := map[string]any{}
 			root := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", attrs)
-			step := Commit{SessionID: root, At: time.Now().UTC()}
+			step := sessionwire.Commit{SessionID: root, At: time.Now().UTC()}
 			switch name {
 			case "accept and receipt":
 				input, enqueueErr := store.Enqueue(
 					ctx,
-					Input{SessionID: root, Source: InputSourceUser, Content: "task"},
+					Input{SessionID: root, Source: sessionwire.InputSourceUser, Content: "task"},
 				)
 				require.NoError(t, enqueueErr)
-				step.Accept = []Accept{
+				step.Accept = []sessionwire.Accept{
 					{
 						InputID:    input.Input.ID,
-						State:      InputStateAccepted,
+						State:      sessionwire.InputStateAccepted,
 						Content:    "prepared task",
 						Receipt:    "skill activated",
 						LinkRef:    -1,
@@ -44,9 +45,9 @@ func TestCommit_Parts(t *testing.T) {
 				require.NoError(t, commitErr)
 				require.Len(t, first.MessageIDs, 1)
 				require.Len(t, first.Outputs, 1)
-				assertInputState(t, db, input.Input.ID, InputStateAccepted)
+				assertInputState(t, db, input.Input.ID, sessionwire.InputStateAccepted)
 				replay, replayErr := store.Commit(ctx, step)
-				require.ErrorIs(t, replayErr, ErrInputResolved)
+				require.ErrorIs(t, replayErr, sessionwire.ErrInputResolved)
 				assert.Nil(t, replay)
 				var messages, outputs int
 				require.NoError(
@@ -66,29 +67,34 @@ func TestCommit_Parts(t *testing.T) {
 				assert.Equal(t, int64(1), record.ModelInputGeneration)
 				return
 			case "resolutions":
-				for _, state := range []InputState{InputStateHandled, InputStateRejected, InputStateCancelled} {
+				for _, state := range []sessionwire.InputState{sessionwire.InputStateHandled, sessionwire.InputStateRejected, sessionwire.InputStateCancelled} {
 					input, enqueueErr := store.Enqueue(
 						ctx,
-						Input{SessionID: root, Source: InputSourceUser, Content: "command"},
+						Input{SessionID: root, Source: sessionwire.InputSourceUser, Content: "command"},
 					)
 					require.NoError(t, enqueueErr)
 					step.Accept = append(
 						step.Accept,
-						Accept{InputID: input.Input.ID, State: state, Reason: "resolved", LinkRef: -1},
+						sessionwire.Accept{InputID: input.Input.ID, State: state, Reason: "resolved", LinkRef: -1},
 					)
 				}
 			case "linked acceptance":
 				input, enqueueErr := store.Enqueue(
 					ctx,
-					Input{SessionID: root, Source: InputSourceSchedule, Content: "scheduled", DeliveryKey: "tick"},
+					Input{
+						SessionID:   root,
+						Source:      sessionwire.InputSourceSchedule,
+						Content:     "scheduled",
+						DeliveryKey: "tick",
+					},
 				)
 				require.NoError(t, enqueueErr)
 				step.Messages = []*transcript.Message{
 					{Role: "assistant", ToolCalls: commitToolCalls(t, "tick", "schedule")},
 					{Role: "tool", ToolCallID: "tick", ToolName: "schedule", Content: "scheduled"},
 				}
-				step.Accept = []Accept{
-					{InputID: input.Input.ID, State: InputStateAccepted, LinkRef: 1, ModelBound: true},
+				step.Accept = []sessionwire.Accept{
+					{InputID: input.Input.ID, State: sessionwire.InputStateAccepted, LinkRef: 1, ModelBound: true},
 				}
 			case "messages and retry":
 				step.Messages = []*transcript.Message{
@@ -97,17 +103,17 @@ func TestCommit_Parts(t *testing.T) {
 						Content:        "partial",
 						CostUSD:        .25,
 						FinishType:     "length",
-						RejectedReason: RejectedReasonOutputLength,
+						RejectedReason: sessionwire.RejectedReasonOutputLength,
 						Usage:          []byte(`{"completionTokens":4}`),
 					},
 				}
 				step.Unfired.Messages = []*transcript.Message{
-					{Role: "user", Content: OutputLengthRecoveryPrompt},
+					{Role: "user", Content: sessionwire.OutputLengthRecoveryPrompt},
 				}
 			case "call pending":
 				_, writeErr := store.Commit(
 					ctx,
-					Commit{
+					sessionwire.Commit{
 						SessionID: root,
 						Messages: []*transcript.Message{
 							{Role: "assistant", ToolCalls: commitToolCalls(t, "sleep-call", "sleep")},
@@ -124,7 +130,7 @@ func TestCommit_Parts(t *testing.T) {
 				assert.False(t, pending)
 				_, writeErr = store.Commit(
 					ctx,
-					Commit{
+					sessionwire.Commit{
 						SessionID: root,
 						ToolResults: []*transcript.Message{
 							{Role: "tool", ToolCallID: "sleep-call", ToolName: "sleep", Content: "awake"},
@@ -157,24 +163,26 @@ func TestCommit_Parts(t *testing.T) {
 					[]*transcript.Message{{Role: "user", Content: "task"}, {Role: "assistant", Content: "long work"}},
 				)
 				require.NoError(t, insertErr)
-				step.Replace = &Replace{
+				step.Replace = &sessionwire.Replace{
 					HeadIDs: ids,
-					Entries: []CompactionEntry{{Message: &transcript.Message{Role: "user", Content: "summary"}}},
+					Entries: []sessionwire.CompactionEntry{
+						{Message: &transcript.Message{Role: "user", Content: "summary"}},
+					},
 				}
 			case "state":
-				step.State = StatePatch{
+				step.State = sessionwire.StatePatch{
 					Iteration:       new(3),
-					Status:          new(SessionStatusCompleted),
+					Status:          new(sessionwire.SessionStatusCompleted),
 					TodoItems:       new(json.RawMessage(`[{"content":"work","status":"pending"}]`)),
-					ContextBaseline: &ContextBaseline{Model: "model", PromptTokens: 200, MessageCount: 2},
+					ContextBaseline: &sessionwire.ContextBaseline{Model: "model", PromptTokens: 200, MessageCount: 2},
 					EmptyStopStreak: new(2),
 				}
 			case "candidate CAS":
 				step.Messages = []*transcript.Message{{Role: "assistant", Content: "candidate", FinishType: "stop"}}
-				step.State.Candidate = &CandidateChange{NextRef: 0}
+				step.State.Candidate = &sessionwire.CandidateChange{NextRef: 0}
 				result, commitErr := store.Commit(ctx, step)
 				require.NoError(t, commitErr)
-				step.State.Candidate = &CandidateChange{Expected: result.MessageIDs[0] + 1, NextRef: -1}
+				step.State.Candidate = &sessionwire.CandidateChange{Expected: result.MessageIDs[0] + 1, NextRef: -1}
 				_, commitErr = store.Commit(ctx, step)
 				require.ErrorIs(t, commitErr, ErrCompletionCheckConflict)
 				step.Messages = nil
@@ -184,8 +192,8 @@ func TestCommit_Parts(t *testing.T) {
 				require.NoError(t, commitErr)
 				return
 			case "outputs and replay":
-				step.Outputs = []Output{
-					{Type: OutputMessage, Content: "answer", Key: "answer", ReleasesInput: true},
+				step.Outputs = []sessionwire.Output{
+					{Type: sessionwire.OutputMessage, Content: "answer", Key: "answer", ReleasesInput: true},
 				}
 				first, commitErr := store.Commit(ctx, step)
 				require.NoError(t, commitErr)
@@ -200,15 +208,17 @@ func TestCommit_Parts(t *testing.T) {
 					if name == "keyless outputs" {
 						_, err = store.Commit(
 							ctx,
-							Commit{
+							sessionwire.Commit{
 								SessionID: root,
-								Outputs:   []Output{{Type: OutputMessage, Content: "repeatable"}},
+								Outputs: []sessionwire.Output{
+									{Type: sessionwire.OutputMessage, Content: "repeatable"},
+								},
 							},
 						)
 					} else {
 						_, err = store.EnqueueOutput(
 							ctx,
-							OutputDraft{SessionID: root, Type: OutputMessage, Content: "repeatable"},
+							OutputDraft{SessionID: root, Type: sessionwire.OutputMessage, Content: "repeatable"},
 						)
 					}
 					require.NoError(t, err)
@@ -224,11 +234,15 @@ func TestCommit_Parts(t *testing.T) {
 			case "reset context":
 				_, writeErr := store.Commit(
 					ctx,
-					Commit{
+					sessionwire.Commit{
 						SessionID: root,
 						Messages:  []*transcript.Message{{Role: "assistant", Content: "old context"}},
-						State: StatePatch{
-							ContextBaseline: &ContextBaseline{Model: "model", PromptTokens: 100, MessageCount: 1},
+						State: sessionwire.StatePatch{
+							ContextBaseline: &sessionwire.ContextBaseline{
+								Model:        "model",
+								PromptTokens: 100,
+								MessageCount: 1,
+							},
 							EmptyStopStreak: new(4),
 						},
 					},
@@ -246,9 +260,9 @@ func TestCommit_Parts(t *testing.T) {
 					},
 				}
 				step.State.Iteration = new(3)
-				step.Outputs = []Output{
+				step.Outputs = []sessionwire.Output{
 					{
-						Type:          OutputMessage,
+						Type:          sessionwire.OutputMessage,
 						Content:       "answer",
 						MessageRef:    0,
 						Phase:         "final",
@@ -265,21 +279,21 @@ func TestCommit_Parts(t *testing.T) {
 					},
 				}
 				step.ObserveBudget = true
-				step.Unfired = Parts{
+				step.Unfired = sessionwire.Parts{
 					Messages: []*transcript.Message{{Role: "user", Content: "continue"}},
-					State:    StatePatch{Iteration: new(8)},
-					Outputs:  []Output{{Type: OutputMessage, Content: "normal output"}},
+					State:    sessionwire.StatePatch{Iteration: new(8)},
+					Outputs:  []sessionwire.Output{{Type: sessionwire.OutputMessage, Content: "normal output"}},
 				}
 				step.State.EmptyStopStreak = new(3)
 				if name == "budget hidden candidate" {
 					step.Messages[0].ToolCalls = nil
-					step.Unfired.State.Candidate = &CandidateChange{NextRef: 0}
+					step.Unfired.State.Candidate = &sessionwire.CandidateChange{NextRef: 0}
 				}
 				if name == "budget rejected attempt" {
 					step.Messages[0].FinishType = "length"
-					step.Messages[0].RejectedReason = RejectedReasonOutputLength
+					step.Messages[0].RejectedReason = sessionwire.RejectedReasonOutputLength
 					step.Unfired.Messages = []*transcript.Message{
-						{Role: "user", Content: OutputLengthRecoveryPrompt},
+						{Role: "user", Content: sessionwire.OutputLengthRecoveryPrompt},
 					}
 				}
 				if name != "unfired" {
@@ -294,15 +308,15 @@ func TestCommit_Parts(t *testing.T) {
 			case "rollback":
 				step.Messages = []*transcript.Message{{Role: "assistant", Content: "must roll back"}}
 				step.State.Iteration = new(7)
-				step.Outputs = []Output{
-					{Type: OutputMessage, Content: "invalid ref", MessageRef: 99, Phase: "final"},
+				step.Outputs = []sessionwire.Output{
+					{Type: sessionwire.OutputMessage, Content: "invalid ref", MessageRef: 99, Phase: "final"},
 				}
 			case "lifecycle fence":
-				require.NoError(t, store.UpdateSessionStatus(ctx, root, SessionStatusStopping))
+				require.NoError(t, store.UpdateSessionStatus(ctx, root, sessionwire.SessionStatusStopping))
 				step.Messages = []*transcript.Message{{Role: "assistant", Content: "late answer"}}
 				_, commitErr := store.Commit(ctx, step)
 				require.ErrorIs(t, commitErr, ErrSessionStopping)
-				step.Mode = CommitLifecycle
+				step.Mode = sessionwire.CommitLifecycle
 			}
 			result, commitErr := store.Commit(ctx, step)
 			if name == "rollback" {
@@ -358,9 +372,12 @@ func TestCommit_Parts(t *testing.T) {
 				record, getErr := store.GetSession(ctx, root)
 				require.NoError(t, getErr)
 				assert.Equal(t, 3, record.Iteration)
-				assert.Equal(t, SessionStatusCompleted, record.Status)
+				assert.Equal(t, sessionwire.SessionStatusCompleted, record.Status)
 				assert.Equal(t, step.State.ContextBaseline, record.ContextBaseline())
-				_, getErr = store.Commit(ctx, Commit{SessionID: root, State: StatePatch{ClearContextBaseline: true}})
+				_, getErr = store.Commit(
+					ctx,
+					sessionwire.Commit{SessionID: root, State: sessionwire.StatePatch{ClearContextBaseline: true}},
+				)
 				require.NoError(t, getErr)
 				record, getErr = store.GetSession(ctx, root)
 				require.NoError(t, getErr)
@@ -392,7 +409,7 @@ func TestCommit_Parts(t *testing.T) {
 					var cost float64
 					require.NoError(
 						t,
-						db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER(WHERE cost_usd=.75),COUNT(*) FILTER(WHERE role='tool'),COUNT(*) FILTER(WHERE role='user' AND content=?),SUM(cost_usd) FROM messages WHERE session_id=?`, OutputLengthRecoveryPrompt, root).
+						db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER(WHERE cost_usd=.75),COUNT(*) FILTER(WHERE role='tool'),COUNT(*) FILTER(WHERE role='user' AND content=?),SUM(cost_usd) FROM messages WHERE session_id=?`, sessionwire.OutputLengthRecoveryPrompt, root).
 							Scan(&paidRows, &toolRows, &retryRows, &cost),
 					)
 					assert.Equal(t, 1, paidRows)
@@ -432,8 +449,8 @@ func TestCommit_Parts(t *testing.T) {
 }
 
 func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
-	for _, source := range []InputSource{InputSourceUser, InputSourceAgent, InputSourceProcess, InputSourceSubagent, InputSourceSchedule, InputSourceCallResult} {
-		for _, status := range []SessionStatus{SessionStatusActive, SessionStatusStopping, SessionStatusTerminating, SessionStatusKilled} {
+	for _, source := range []sessionwire.InputSource{sessionwire.InputSourceUser, sessionwire.InputSourceAgent, sessionwire.InputSourceProcess, sessionwire.InputSourceSubagent, sessionwire.InputSourceSchedule, sessionwire.InputSourceCallResult} {
+		for _, status := range []sessionwire.SessionStatus{sessionwire.SessionStatusActive, sessionwire.SessionStatusStopping, sessionwire.SessionStatusTerminating, sessionwire.SessionStatusKilled} {
 			t.Run(fmt.Sprintf("%s/%s", source, status), func(t *testing.T) {
 				store, _, projectID := newTestStore(t)
 				rootID := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", map[string]any{})
@@ -448,8 +465,9 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 					Attributes:  map[string]any{"call_id": "call", "tool_id": "sleep"},
 				}
 				result, enqueueErr := store.Enqueue(t.Context(), input)
-				producer := source == InputSourceProcess || source == InputSourceSubagent
-				accepts := status == SessionStatusActive || status == SessionStatusStopping && producer
+				producer := source == sessionwire.InputSourceProcess || source == sessionwire.InputSourceSubagent
+				accepts := status == sessionwire.SessionStatusActive ||
+					status == sessionwire.SessionStatusStopping && producer
 				if !accepts && !producer {
 					require.ErrorIs(t, enqueueErr, ErrSessionNotAcceptingInput)
 				} else {
@@ -473,7 +491,7 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 				pending, pendingErr := store.ListPending(t.Context(), root.ID)
 				require.NoError(t, pendingErr)
 				require.Len(t, pending, 1)
-				if source == InputSourceUser {
+				if source == sessionwire.InputSourceUser {
 					assert.NotContains(t, pending[0].Attributes, "manager_id")
 				}
 			})
@@ -483,7 +501,12 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store, db, projectID := newTestStore(t)
 			root := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-			input := Input{SessionID: root, Source: InputSourceSchedule, Content: "tick", DeliveryKey: "tick"}
+			input := Input{
+				SessionID:   root,
+				Source:      sessionwire.InputSourceSchedule,
+				Content:     "tick",
+				DeliveryKey: "tick",
+			}
 			switch name {
 			case "transaction commit", "transaction rollback":
 				err := store.WithTx(t.Context(), func(tx *sql.Tx) error {
@@ -512,7 +535,7 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 				assert.Equal(t, name == "transaction commit", len(pending) == 1)
 				return
 			case "stop preserves producers":
-				for _, source := range []InputSource{InputSourceUser, InputSourceAgent, InputSourceProcess, InputSourceSubagent, InputSourceSchedule, InputSourceCallResult} {
+				for _, source := range []sessionwire.InputSource{sessionwire.InputSourceUser, sessionwire.InputSourceAgent, sessionwire.InputSourceProcess, sessionwire.InputSourceSubagent, sessionwire.InputSourceSchedule, sessionwire.InputSourceCallResult} {
 					_, enqueueErr := store.Enqueue(
 						t.Context(),
 						Input{
@@ -532,12 +555,16 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 				require.Len(t, pending, 3)
 				assert.Equal(
 					t,
-					[]InputSource{InputSourceProcess, InputSourceSubagent, InputSourceSchedule},
-					[]InputSource{pending[0].Source, pending[1].Source, pending[2].Source},
+					[]sessionwire.InputSource{
+						sessionwire.InputSourceProcess,
+						sessionwire.InputSourceSubagent,
+						sessionwire.InputSourceSchedule,
+					},
+					[]sessionwire.InputSource{pending[0].Source, pending[1].Source, pending[2].Source},
 				)
 				return
 			case "call result recovery":
-				for _, status := range []SessionStatus{SessionStatusActive, SessionStatusSuspended, SessionStatusError, SessionStatusStopped} {
+				for _, status := range []sessionwire.SessionStatus{sessionwire.SessionStatusActive, sessionwire.SessionStatusSuspended, sessionwire.SessionStatusError, sessionwire.SessionStatusStopped} {
 					recordID := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
 					record, createErr := store.GetSession(t.Context(), recordID)
 					require.NoError(t, createErr)
@@ -545,7 +572,7 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 						t.Context(),
 						Input{
 							SessionID:  record.ID,
-							Source:     InputSourceCallResult,
+							Source:     sessionwire.InputSourceCallResult,
 							Content:    "awake",
 							Attributes: map[string]any{"call_id": "sleep", "tool_id": "sleep"},
 						},
@@ -555,7 +582,7 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 					restarted := NewStore(db)
 					runnable, readErr := restarted.ListSessionsWithRecoverableInput(t.Context())
 					require.NoError(t, readErr)
-					if status == SessionStatusActive || status == SessionStatusSuspended {
+					if status == sessionwire.SessionStatusActive || status == sessionwire.SessionStatusSuspended {
 						assert.Contains(t, runnable, record.ID)
 					} else {
 						assert.NotContains(t, runnable, record.ID)
@@ -570,9 +597,9 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 				require.ErrorContains(t, err, "requires WithTx")
 				return
 			case "stopped schedule":
-				require.NoError(t, store.UpdateSessionStatus(t.Context(), root, SessionStatusStopped))
+				require.NoError(t, store.UpdateSessionStatus(t.Context(), root, sessionwire.SessionStatusStopped))
 			case "call result attributes":
-				input.Source = InputSourceCallResult
+				input.Source = sessionwire.InputSourceCallResult
 			case "invalid source":
 				input.Source = "invalid"
 			}
@@ -587,7 +614,7 @@ func TestEnqueue_SourcesDedupAndWaking(t *testing.T) {
 			if name == "stopped schedule" {
 				record, getErr := store.GetSession(t.Context(), root)
 				require.NoError(t, getErr)
-				assert.Equal(t, SessionStatusActive, record.Status)
+				assert.Equal(t, sessionwire.SessionStatusActive, record.Status)
 			}
 		})
 	}

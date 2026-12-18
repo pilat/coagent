@@ -1,0 +1,132 @@
+syntax = "proto3";
+
+package coagent.agent.v1;
+
+option go_package = "github.com/pilat/coagent/api/coagent/agent/v1;agentv1";
+
+// SessionService carries a tree's history and live events across the wall.
+service SessionService {
+  // Commit applies one atomic loop step.
+  rpc Commit(CommitRequest) returns (CommitResponse);
+  // ListPending lists pending inbox input.
+  rpc ListPending(ListPendingRequest) returns (ListPendingResponse);
+  // LoadActiveMessages loads the active transcript.
+  rpc LoadActiveMessages(LoadActiveMessagesRequest) returns (LoadActiveMessagesResponse);
+  // LoadCompletionCheckState loads the completion check and its candidate.
+  rpc LoadCompletionCheckState(LoadCompletionCheckStateRequest) returns (LoadCompletionCheckStateResponse);
+  // HasBackgroundWakeSource reports whether external work can wake the session.
+  rpc HasBackgroundWakeSource(HasBackgroundWakeSourceRequest) returns (HasBackgroundWakeSourceResponse);
+  // HasOutstandingResponseRecovery reports whether a rejected response still needs recovery.
+  rpc HasOutstandingResponseRecovery(HasOutstandingResponseRecoveryRequest) returns (HasOutstandingResponseRecoveryResponse);
+  // GetChildSessionStats counts subagents and their iterations in the calling tree.
+  rpc GetChildSessionStats(GetChildSessionStatsRequest) returns (GetChildSessionStatsResponse);
+  // GetSessionTreeUsage reads lifetime model usage of the calling tree.
+  rpc GetSessionTreeUsage(GetSessionTreeUsageRequest) returns (GetSessionTreeUsageResponse);
+  // LookupRead reads remembered file metadata for the calling session.
+  rpc LookupRead(LookupReadRequest) returns (LookupReadResponse);
+  // RecordRead remembers file metadata for the calling session.
+  rpc RecordRead(RecordReadRequest) returns (RecordReadResponse);
+  // Emit handles one live session event before returning.
+  rpc Emit(EmitRequest) returns (EmitResponse);
+}
+
+message CommitRequest {
+  int64 session_id = 1;
+  // JSON-encoded sessionwire.Commit.
+  bytes commit = 2;
+}
+
+message CommitResponse {
+  // JSON-encoded sessionwire.CommitResult.
+  bytes result = 1;
+}
+
+message ListPendingRequest {
+  int64 session_id = 1;
+}
+
+message ListPendingResponse {
+  // JSON-encoded []*sessionwire.InboxInput.
+  bytes inputs = 1;
+}
+
+message LoadActiveMessagesRequest {
+  int64 session_id = 1;
+}
+
+message LoadActiveMessagesResponse {
+  // JSON-encoded []*transcript.Message.
+  bytes messages = 1;
+}
+
+message LoadCompletionCheckStateRequest {
+  int64 session_id = 1;
+}
+
+message LoadCompletionCheckStateResponse {
+  // JSON-encoded sessionwire.CompletionCheckState.
+  bytes state = 1;
+}
+
+message HasBackgroundWakeSourceRequest {
+  int64 session_id = 1;
+}
+
+message HasBackgroundWakeSourceResponse {
+  bool has_source = 1;
+}
+
+message HasOutstandingResponseRecoveryRequest {
+  int64 session_id = 1;
+}
+
+message HasOutstandingResponseRecoveryResponse {
+  bool outstanding = 1;
+}
+
+message GetChildSessionStatsRequest {
+  int64 session_id = 1;
+}
+
+message GetChildSessionStatsResponse {
+  int64 count = 1;
+  int64 iterations = 2;
+}
+
+message GetSessionTreeUsageRequest {
+  int64 session_id = 1;
+}
+
+message GetSessionTreeUsageResponse {
+  int64 prompt_tokens = 1;
+  int64 completion_tokens = 2;
+  double cost_usd = 3;
+}
+
+message LookupReadRequest {
+  int64 session_id = 1;
+  string path = 2;
+}
+
+message LookupReadResponse {
+  bool found = 1;
+  // JSON-encoded sessionwire.FileReadRecord.
+  bytes record = 2;
+}
+
+message RecordReadRequest {
+  int64 session_id = 1;
+  string path = 2;
+  // JSON-encoded sessionwire.FileReadRecord.
+  bytes record = 3;
+}
+
+message RecordReadResponse {}
+
+message EmitRequest {
+  int64 session_id = 1;
+  // JSON-encoded sessionevent.Notification.
+  bytes notification = 2;
+}
+
+message EmitResponse {}

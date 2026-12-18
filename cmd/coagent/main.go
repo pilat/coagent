@@ -13,6 +13,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/budget"
@@ -40,6 +42,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -463,7 +466,7 @@ func noticeConfigRollback(
 	if outcome.RolledBack && outcome.Pending.SessionID != 0 {
 		_, err := store.EnqueueOutput(ctx, sessionstore.OutputDraft{
 			SessionID: outcome.Pending.SessionID,
-			Type:      sessionstore.OutputMessage,
+			Type:      sessionwire.OutputMessage,
 			Content:   "⚠️ Config change not applied — " + logger.Redact(outcome.Verdict.Reason()),
 			SourceKey: "config_rollback:" + outcome.Pending.BakPath,
 		})
@@ -516,7 +519,7 @@ func startCore(
 	scheduleSvc := schedule.NewService(scheduleStore, sessionStore)
 
 	buildInput := sessionbuild.BuildInput{
-		Config: cfg, Secrets: secrets, MemoryStore: curatedStore, Store: sessionStore,
+		Config: cfg, Secrets: secrets, MemoryStore: curatedStore,
 		GitClient: gitClient, MCPStore: mcpRegistry, MarketplaceCache: cache, Resources: builtin.NewResources(),
 	}
 
@@ -535,6 +538,9 @@ func startCore(
 		cfg,
 		mcpRegistry,
 		applier,
+		func(server *agentserver.Server, token string) daemon.Agent {
+			return agentclient.New(server.Transport(), token)
+		},
 	)
 
 	discovery := managerdiscovery.New(sessionStore, cfg, cache)

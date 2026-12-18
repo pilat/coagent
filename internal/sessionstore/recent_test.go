@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestLatestActivityByProject(t *testing.T) {
@@ -69,7 +70,7 @@ func TestLiveRoots_ReadsTheSessionListRoots(t *testing.T) {
 	_, err := db.ExecContext(ctx, `UPDATE sessions SET updated_at = ? WHERE id = ?`, at, worktree)
 	require.NoError(t, err)
 	stopped := sessionstoretest.BareRoot(t, db, pid, "m", "", nil)
-	require.NoError(t, store.UpdateSessionStatus(ctx, stopped, SessionStatusStopped))
+	require.NoError(t, store.UpdateSessionStatus(ctx, stopped, sessionwire.SessionStatusStopped))
 	killed := sessionstoretest.BareRoot(t, db, pid, "m", "", nil)
 	_, err = store.MarkSessionKilledWithOutput(ctx, killed, 0)
 	require.NoError(t, err)

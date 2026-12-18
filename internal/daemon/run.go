@@ -11,7 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // A stale runnability projection must not spin runners without new input.
@@ -79,7 +79,7 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 	defer s.applier.RestartIfApplied(id)
 	defer cleanup()
 	defer sess.Close()
-	defer func() { rs.SetService(nil); s.updateLive(context.WithoutCancel(ctx), id) }()
+	defer func() { rs.SetService(nil); s.updateLive(id) }()
 
 	rows, err := s.store.ListPending(ctx, id)
 	if err != nil {
@@ -102,7 +102,7 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 
 	result, runErr := sess.Run(ctx)
 	runErr = s.settleRunBudget(ctx, rec, result, runErr)
-	s.closeRunner(ctx, rs, result, sess, cleanup)
+	s.closeRunner(rs, result, sess, cleanup)
 
 	return s.concludeRun(ctx, rs, result, runErr, runOutcome{hadInput: pending}, idle)
 }
@@ -125,17 +125,17 @@ func (s *Service) openRunner(ctx context.Context, rs *runner) (*session.Session,
 	}
 
 	rs.SetService(sess)
-	s.updateLive(ctx, rs.sessionID)
+	s.updateLive(rs.sessionID)
 
 	return sess, cleanup, nil
 }
 
-func (s *Service) closeRunner(ctx context.Context, rs *runner,
+func (s *Service) closeRunner(rs *runner,
 	result session.RunResult, sess *session.Session, cleanup func(),
 ) {
 	s.runners.recordDefer(rs.sessionID, result.DeferNoticeAnnounced)
 	rs.SetService(nil)
-	s.updateLive(ctx, rs.sessionID)
+	s.updateLive(rs.sessionID)
 
 	sess.Close()
 	cleanup()
@@ -167,7 +167,7 @@ func (s *Service) concludeRun(ctx context.Context, rs *runner, result session.Ru
 
 	if rs.PreserveStopped() {
 		rec, err := s.store.GetSession(ctx, rs.sessionID)
-		if err != nil || rec.Status == sessionstore.SessionStatusStopped {
+		if err != nil || rec.Status == sessionwire.SessionStatusStopped {
 			return out
 		}
 	}
@@ -191,7 +191,7 @@ func (s *Service) finishRunner(ctx context.Context, rs *runner, out runOutcome, 
 
 	released := ctx.Err() != nil || closing
 	if released {
-		s.releaseRunner(cleanup, rs)
+		s.releaseRunner(rs)
 	}
 
 	if closing {
@@ -212,7 +212,7 @@ func (s *Service) finishRunner(ctx context.Context, rs *runner, out runOutcome, 
 	}
 
 	if !released {
-		s.removeRunner(cleanup, rs)
+		s.removeRunner(rs)
 	}
 
 	s.finishRunnerState(cleanup, rs, released)
@@ -274,13 +274,13 @@ func (s *Service) finishFence(ctx, cleanup context.Context, rs *runner, released
 		return unlock, false, err
 	}
 	// Stop holds the tree fence while joining, so release the join before waiting again.
-	s.releaseRunner(cleanup, rs)
+	s.releaseRunner(rs)
 	unlock, err = s.lockSessionTree(cleanup, rs.sessionID)
 
 	return unlock, true, err
 }
 
-func (s *Service) announceSession(ctx context.Context, rs *runner, rec *sessionstore.SessionRecord) {
+func (s *Service) announceSession(ctx context.Context, rs *runner, rec *sessionwire.SessionRecord) {
 	projectName, _ := s.store.GetProjectName(ctx, rs.projectID)
 	s.publish(rs.sessionID, sessionevent.Notification{
 		Type: sessionevent.NotifySessionCreated,
@@ -380,17 +380,17 @@ func (s *Service) handleRunError(ctx context.Context, sessionID int64, message s
 
 func (s *Service) preserveRunnerStopped(cleanup context.Context, sessionID int64) {
 	record, loadErr := s.store.GetSession(cleanup, sessionID)
-	if loadErr == nil && record.Status == sessionstore.SessionStatusActive {
+	if loadErr == nil && record.Status == sessionwire.SessionStatusActive {
 		if statusErr := s.store.UpdateSessionStatus(
 			cleanup,
 			sessionID,
-			sessionstore.SessionStatusStopped,
+			sessionwire.SessionStatusStopped,
 		); statusErr != nil {
 			logger.Ctx(cleanup).Named("daemon.runner").Error("preserve_stopped_status", zap.Error(statusErr))
 		}
 	}
 }
 
-func settledActivation(rec *sessionstore.SessionRecord, hasRun bool) bool {
+func settledActivation(rec *sessionwire.SessionRecord, hasRun bool) bool {
 	return hasRun || rec.CompletionCheckConfirmedAnswerID == nil
 }

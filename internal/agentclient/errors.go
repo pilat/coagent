@@ -1,0 +1,54 @@
+package agentclient
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"connectrpc.com/connect/v2"
+
+	"github.com/pilat/coagent/internal/sessionwire"
+)
+
+type storeError struct {
+	message string
+	cause   error
+}
+
+func (e storeError) Error() string { return e.message }
+func (e storeError) Unwrap() error { return e.cause }
+
+func restoreError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	remote, ok := errors.AsType[*connect.Error](err)
+	if !ok {
+		return err
+	}
+
+	var cause error
+
+	switch {
+	case remote.Code() == connect.CodeAborted:
+		cause = sessionwire.ErrInputResolved
+	case remote.Code() == connect.CodeCanceled:
+		cause = context.Canceled
+	case remote.Code() == connect.CodeDeadlineExceeded:
+		cause = context.DeadlineExceeded
+	}
+
+	return storeError{message: remote.Message(), cause: cause}
+}
+
+func decode[T any](data []byte) (T, error) {
+	var value T
+
+	if err := json.Unmarshal(data, &value); err != nil {
+		return value, fmt.Errorf("decode agent response: %w", err)
+	}
+
+	return value, nil
+}

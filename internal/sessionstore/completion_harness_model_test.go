@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -27,17 +28,17 @@ func TestHarnessModel_CompletionCheckRestartAndDelivery(t *testing.T) {
 
 	candidate, err := store.Commit(
 		ctx,
-		sessionstore.Commit{
+		sessionwire.Commit{
 			SessionID:     sessionID,
 			RootID:        sessionID,
 			Messages:      []*transcript.Message{assistantStopMessage("first answer")},
 			ObserveBudget: true,
-			Unfired: sessionstore.Parts{
+			Unfired: sessionwire.Parts{
 				Messages: []*transcript.Message{{Role: "user", Content: "second look"}},
-				State: sessionstore.StatePatch{
+				State: sessionwire.StatePatch{
 					Iteration:       new(1),
 					EmptyStopStreak: new(2),
-					Candidate:       &sessionstore.CandidateChange{Expected: 0, NextRef: 0},
+					Candidate:       &sessionwire.CandidateChange{Expected: 0, NextRef: 0},
 				},
 			},
 		},
@@ -59,25 +60,25 @@ func TestHarnessModel_CompletionCheckRestartAndDelivery(t *testing.T) {
 
 	confirmed, err := restarted.Commit(
 		ctx,
-		sessionstore.Commit{
+		sessionwire.Commit{
 			SessionID:     sessionID,
 			RootID:        sessionID,
 			Messages:      []*transcript.Message{assistantStopMessage("confirmed answer")},
 			ObserveBudget: true,
-			Unfired: sessionstore.Parts{
-				Outputs: []sessionstore.Output{
+			Unfired: sessionwire.Parts{
+				Outputs: []sessionwire.Output{
 					{
-						Type:          sessionstore.OutputMessage,
+						Type:          sessionwire.OutputMessage,
 						Content:       "confirmed answer",
 						MessageRef:    0,
 						Phase:         "final",
 						ReleasesInput: true,
 					},
 				},
-				State: sessionstore.StatePatch{
+				State: sessionwire.StatePatch{
 					Iteration:         new(2),
 					EmptyStopStreak:   new(0),
-					Candidate:         &sessionstore.CandidateChange{Expected: candidate.MessageIDs[0], NextRef: -1},
+					Candidate:         &sessionwire.CandidateChange{Expected: candidate.MessageIDs[0], NextRef: -1},
 					ConfirmedAnswerID: new(candidate.MessageIDs[0]),
 				},
 			},
@@ -106,25 +107,25 @@ func TestHarnessModel_CompletionCheckRestartAndDelivery(t *testing.T) {
 	// transition, not a second publication.
 	_, err = restarted.Commit(
 		ctx,
-		sessionstore.Commit{
+		sessionwire.Commit{
 			SessionID:     sessionID,
 			RootID:        sessionID,
 			Messages:      []*transcript.Message{assistantStopMessage("replayed confirmation")},
 			ObserveBudget: true,
-			Unfired: sessionstore.Parts{
-				Outputs: []sessionstore.Output{
+			Unfired: sessionwire.Parts{
+				Outputs: []sessionwire.Output{
 					{
-						Type:          sessionstore.OutputMessage,
+						Type:          sessionwire.OutputMessage,
 						Content:       "replayed confirmation",
 						MessageRef:    0,
 						Phase:         "final",
 						ReleasesInput: true,
 					},
 				},
-				State: sessionstore.StatePatch{
+				State: sessionwire.StatePatch{
 					Iteration:         new(3),
 					EmptyStopStreak:   new(0),
-					Candidate:         &sessionstore.CandidateChange{Expected: candidate.MessageIDs[0], NextRef: -1},
+					Candidate:         &sessionwire.CandidateChange{Expected: candidate.MessageIDs[0], NextRef: -1},
 					ConfirmedAnswerID: new(candidate.MessageIDs[0]),
 				},
 			},
@@ -141,16 +142,16 @@ func TestHarnessModel_CompletionNudgeGenerationSurvivesToolAndRestart(t *testing
 	ctx := context.Background()
 	store, db, projectID := newTestStore(t)
 	sessionID := seedCompletionSession(t, store, db, projectID)
-	input, err := enqueueInput(ctx, store, sessionID, sessionstore.InputSourceUser, "first task")
+	input, err := enqueueInput(ctx, store, sessionID, sessionwire.InputSourceUser, "first task")
 	require.NoError(t, err)
 	_, err = acceptInput(ctx, store, input.ID, "first task")
 	require.NoError(t, err)
-	_, err = store.Commit(ctx, sessionstore.Commit{
+	_, err = store.Commit(ctx, sessionwire.Commit{
 		SessionID: sessionID, Messages: []*transcript.Message{assistantStopMessage("candidate")},
-		Unfired: sessionstore.Parts{
+		Unfired: sessionwire.Parts{
 			Messages: []*transcript.Message{{Role: "user", Content: "second look"}},
-			State: sessionstore.StatePatch{
-				Candidate: &sessionstore.CandidateChange{NextRef: 0}, MarkCompletionNudge: true,
+			State: sessionwire.StatePatch{
+				Candidate: &sessionwire.CandidateChange{NextRef: 0}, MarkCompletionNudge: true,
 			},
 		},
 	})
@@ -163,7 +164,7 @@ func TestHarnessModel_CompletionNudgeGenerationSurvivesToolAndRestart(t *testing
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT completion_nudge_generation, model_input_generation
 		FROM sessions WHERE id = ?`, sessionID).Scan(&nudgeGeneration, &inputGeneration))
 	assert.Equal(t, inputGeneration, nudgeGeneration)
-	_, err = store.Commit(ctx, sessionstore.Commit{SessionID: sessionID, ToolResults: []*transcript.Message{{
+	_, err = store.Commit(ctx, sessionwire.Commit{SessionID: sessionID, ToolResults: []*transcript.Message{{
 		Role: "tool", ToolCallID: "c1", ToolName: "read", Content: "ran",
 	}}})
 	require.NoError(t, err)
@@ -171,7 +172,7 @@ func TestHarnessModel_CompletionNudgeGenerationSurvivesToolAndRestart(t *testing
 	require.NoError(t, err)
 	assert.Nil(t, state.CandidateID)
 	assert.True(t, state.NudgedThisGeneration)
-	input, err = enqueueInput(ctx, store, sessionID, sessionstore.InputSourceUser, "follow-up")
+	input, err = enqueueInput(ctx, store, sessionID, sessionwire.InputSourceUser, "follow-up")
 	require.NoError(t, err)
 	_, err = acceptInput(ctx, store, input.ID, "follow-up")
 	require.NoError(t, err)
@@ -192,14 +193,14 @@ func TestHarnessModel_CompletionEmptyStopEscalation(t *testing.T) {
 	for attempt := 1; attempt <= 5; attempt++ {
 		result, err := store.Commit(
 			ctx,
-			sessionstore.Commit{
+			sessionwire.Commit{
 				SessionID:     sessionID,
 				RootID:        sessionID,
 				Messages:      []*transcript.Message{{Role: "assistant", Content: "  ", FinishType: "stop"}},
 				ObserveBudget: true,
-				Unfired: sessionstore.Parts{
+				Unfired: sessionwire.Parts{
 					Messages: []*transcript.Message{{Role: "user", Content: "continue"}},
-					State: sessionstore.StatePatch{
+					State: sessionwire.StatePatch{
 						Iteration:       new(attempt),
 						EmptyStopStreak: new(attempt),
 					},
@@ -227,22 +228,22 @@ func TestHarnessModel_CompletionEmptyStopEscalation(t *testing.T) {
 
 	terminal, err := store.Commit(
 		ctx,
-		sessionstore.Commit{
+		sessionwire.Commit{
 			SessionID:     sessionID,
 			RootID:        sessionID,
 			Messages:      []*transcript.Message{{Role: "assistant", Content: "", FinishType: "stop"}},
 			ObserveBudget: true,
-			Unfired: sessionstore.Parts{
-				Outputs: []sessionstore.Output{
+			Unfired: sessionwire.Parts{
+				Outputs: []sessionwire.Output{
 					{
-						Type:          sessionstore.OutputMessage,
-						Content:       sessionstore.EmptyStopTerminalNotice(sessionstore.EmptyStopTerminalStreak),
+						Type:          sessionwire.OutputMessage,
+						Content:       sessionwire.EmptyStopTerminalNotice(sessionstore.EmptyStopTerminalStreak),
 						MessageRef:    0,
 						Phase:         "final",
 						ReleasesInput: true,
 					},
 				},
-				State: sessionstore.StatePatch{
+				State: sessionwire.StatePatch{
 					Iteration:       new(6),
 					EmptyStopStreak: new(sessionstore.EmptyStopTerminalStreak),
 				},
@@ -264,8 +265,8 @@ func TestHarnessModel_CompletionEmptyStopEscalation(t *testing.T) {
 		"the terminal notice is keyed to its attempt for idempotent replay")
 
 	replay, err := store.EnqueueOutput(ctx, sessionstore.OutputDraft{
-		SessionID: sessionID, Type: sessionstore.OutputMessage,
-		Content:   sessionstore.EmptyStopTerminalNotice(sessionstore.EmptyStopTerminalStreak),
+		SessionID: sessionID, Type: sessionwire.OutputMessage,
+		Content:   sessionwire.EmptyStopTerminalNotice(sessionstore.EmptyStopTerminalStreak),
 		SourceKey: sourceKey, ReleasesInput: true,
 	})
 	require.NoError(t, err)

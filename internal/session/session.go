@@ -18,7 +18,7 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -36,7 +36,7 @@ type RunningProcesses func(context.Context) (string, error)
 // Input carries the assembled dependencies and durable activation snapshot.
 type Input struct {
 	ImageAuthorizer          llm.ImageAuthorizer
-	Record                   *sessionstore.SessionRecord
+	Record                   *sessionwire.SessionRecord
 	Model                    string // The model Client runs; Record.Model can name one removed from config.
 	Client                   llm.Client
 	Loader                   *loader.Service
@@ -101,7 +101,7 @@ type Session struct {
 	// Summary row of the last auto compaction; keys its success output
 	// (`compaction:<id>:succeeded`) so a replay is an idempotent no-op.
 	compactionSummaryDBID int64
-	compactionOutputs     []*sessionstore.OutputCommit
+	compactionOutputs     []*sessionwire.OutputCommit
 	// compactionDeferAnnounced survives the session object: the daemon rebuilds
 	// this Session on every wake, so per-run state would re-announce per wake.
 	compactionDeferAnnounced bool
@@ -128,17 +128,17 @@ type modelSwitch struct {
 
 // Store is the persistence view required by session.
 type Store interface {
-	Commit(context.Context, sessionstore.Commit) (*sessionstore.CommitResult, error)
-	ListPending(context.Context, int64) ([]*sessionstore.InboxInput, error)
+	Commit(context.Context, sessionwire.Commit) (*sessionwire.CommitResult, error)
+	ListPending(context.Context, int64) ([]*sessionwire.InboxInput, error)
 
 	HasBackgroundWakeSource(context.Context, int64) (bool, error)
 	LoadActiveMessages(context.Context, int64) ([]*transcript.Message, error)
-	LoadCompletionCheckState(context.Context, int64) (*sessionstore.CompletionCheckState, error)
+	LoadCompletionCheckState(context.Context, int64) (*sessionwire.CompletionCheckState, error)
 	HasOutstandingResponseRecovery(context.Context, int64) (bool, error)
 	GetChildSessionStats(context.Context, int64) (int, int, error)
 	GetSessionTreeUsage(context.Context, int64) (int, int, float64, error)
-	LookupRead(ctx context.Context, sessionID int64, path string) (sessionstore.FileReadRecord, bool, error)
-	RecordRead(ctx context.Context, sessionID int64, path string, record sessionstore.FileReadRecord) error
+	LookupRead(ctx context.Context, sessionID int64, path string) (sessionwire.FileReadRecord, bool, error)
+	RecordRead(ctx context.Context, sessionID int64, path string, record sessionwire.FileReadRecord) error
 }
 
 // New installs a prepared session and restores its durable transcript.
@@ -192,10 +192,12 @@ func New(ctx context.Context, in Input) (*Session, error) {
 	s.installPersistedBaseline(r.ContextBaseline())
 
 	if len(s.ms.getMessages()) == 0 {
-		if err := s.persistState(ctx, 0, sessionstore.SessionStatusActive); err != nil {
+		if err := s.persistState(ctx, 0, sessionwire.SessionStatusActive); err != nil {
 			return nil, err
 		}
 	}
+
+	s.emit(sessionevent.Notification{Type: sessionevent.NotifyContextChanged})
 
 	return s, nil
 }
@@ -345,7 +347,7 @@ func (s *Session) contextWindow() int {
 	return compactionThreshold
 }
 
-func (s *Session) persistState(ctx context.Context, iteration int, status sessionstore.SessionStatus) error {
+func (s *Session) persistState(ctx context.Context, iteration int, status sessionwire.SessionStatus) error {
 	raw, err := json.Marshal(s.prompt.Todos.List())
 	if err != nil {
 		return fmt.Errorf("persist state: %w", err)
@@ -353,7 +355,7 @@ func (s *Session) persistState(ctx context.Context, iteration int, status sessio
 
 	data := json.RawMessage(raw)
 	c := s.newCommit()
-	c.State = sessionstore.StatePatch{Iteration: &iteration, Status: &status, TodoItems: &data}
+	c.State = sessionwire.StatePatch{Iteration: &iteration, Status: &status, TodoItems: &data}
 	_, err = s.commit(ctx, c)
 
 	return err

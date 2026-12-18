@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestChatSessions_ScheduledRoots(t *testing.T) {
@@ -55,7 +57,7 @@ func TestChatSessions_LiveOwnedRootsInActivityOrder(t *testing.T) {
 	chatTestOutput(t, store, root.ID, "first answer")
 	chatTestOutput(t, store, root.ID, "latest answer\nsecond line")
 	stopped := chatTestRoot(t, store, project)
-	require.NoError(t, store.UpdateSessionStatus(ctx, stopped.ID, SessionStatusStopped))
+	require.NoError(t, store.UpdateSessionStatus(ctx, stopped.ID, sessionwire.SessionStatusStopped))
 	killed := chatTestRoot(t, store, project)
 	chatTestOutput(t, store, killed.ID, "killed answer")
 	_, err = store.MarkSessionKilledWithOutput(ctx, killed.ID, 0)
@@ -83,14 +85,20 @@ func TestChatSessions_LiveOwnedRootsInActivityOrder(t *testing.T) {
 // The asker is the sender of the newest pending or model-accepted sent input. Completion facts, outcome signals,
 // call results, handled commands and cancelled input never take its place.
 func TestChatSessions_LastAskIsTheNewestSentInput(t *testing.T) {
-	orchestrator := map[string]any{InputAttributeSenderSessionID: 42, InputAttributeSenderName: "test · lead"}
-	app := map[string]any{InputAttributeSenderApp: "bot"}
-	signal := map[string]any{InputAttributeSignalTargetID: 7, InputAttributeSignalNotice: "🔔 #7 test answered"}
+	orchestrator := map[string]any{
+		sessionwire.InputAttributeSenderSessionID: 42,
+		sessionwire.InputAttributeSenderName:      "test · lead",
+	}
+	app := map[string]any{sessionwire.InputAttributeSenderApp: "bot"}
+	signal := map[string]any{
+		sessionwire.InputAttributeSignalTargetID: 7,
+		sessionwire.InputAttributeSignalNotice:   "🔔 #7 test answered",
+	}
 	call := map[string]any{"call_id": "c", "tool_id": "task"}
 	type step struct {
-		source InputSource
+		source sessionwire.InputSource
 		attrs  map[string]any
-		state  InputState
+		state  sessionwire.InputState
 	}
 	for _, tt := range []struct {
 		name  string
@@ -98,25 +106,25 @@ func TestChatSessions_LastAskIsTheNewestSentInput(t *testing.T) {
 		want  *SessionInput
 	}{
 		{name: "no input"},
-		{name: "human", steps: []step{{InputSourceUser, nil, InputStateAccepted}}, want: &SessionInput{Source: "user"}},
+		{name: "human", steps: []step{{sessionwire.InputSourceUser, nil, sessionwire.InputStateAccepted}}, want: &SessionInput{Source: "user"}},
 		{name: "orchestrator, then host facts", steps: []step{
-			{InputSourceAgent, orchestrator, InputStateAccepted},
-			{InputSourceProcess, nil, InputStateAccepted},
-			{InputSourceSubagent, signal, InputStateAccepted},
-			{InputSourceCallResult, call, InputStatePending},
+			{sessionwire.InputSourceAgent, orchestrator, sessionwire.InputStateAccepted},
+			{sessionwire.InputSourceProcess, nil, sessionwire.InputStateAccepted},
+			{sessionwire.InputSourceSubagent, signal, sessionwire.InputStateAccepted},
+			{sessionwire.InputSourceCallResult, call, sessionwire.InputStatePending},
 		}, want: &SessionInput{Source: "agent", SenderSessionID: 42}},
 		{name: "queued app message after a human one", steps: []step{
-			{InputSourceUser, nil, InputStateAccepted},
-			{InputSourceAgent, app, InputStatePending},
+			{sessionwire.InputSourceUser, nil, sessionwire.InputStateAccepted},
+			{sessionwire.InputSourceAgent, app, sessionwire.InputStatePending},
 		}, want: &SessionInput{Source: "agent", SenderApp: "bot"}},
 		{
-			name: "scheduled turn", steps: []step{{InputSourceSchedule, nil, InputStateAccepted}},
+			name: "scheduled turn", steps: []step{{sessionwire.InputSourceSchedule, nil, sessionwire.InputStateAccepted}},
 			want: &SessionInput{Source: "schedule"},
 		},
 		{name: "handled command and cancelled message after an orchestrator", steps: []step{
-			{InputSourceAgent, orchestrator, InputStateAccepted},
-			{InputSourceUser, nil, InputStateHandled},
-			{InputSourceUser, nil, InputStateCancelled},
+			{sessionwire.InputSourceAgent, orchestrator, sessionwire.InputStateAccepted},
+			{sessionwire.InputSourceUser, nil, sessionwire.InputStateHandled},
+			{sessionwire.InputSourceUser, nil, sessionwire.InputStateCancelled},
 		}, want: &SessionInput{Source: "agent", SenderSessionID: 42}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -127,12 +135,12 @@ func TestChatSessions_LastAskIsTheNewestSentInput(t *testing.T) {
 			for _, step := range tt.steps {
 				input, err := enqueueFact(ctx, store, root.ID, step.source, "input", step.attrs)
 				require.NoError(t, err)
-				if step.state == InputStatePending {
+				if step.state == sessionwire.InputStatePending {
 					continue
 				}
-				_, err = store.Commit(ctx, Commit{SessionID: root.ID, Accept: []Accept{{
+				_, err = store.Commit(ctx, sessionwire.Commit{SessionID: root.ID, Accept: []sessionwire.Accept{{
 					InputID: input.ID, State: step.state, Content: "input", Reason: "resolved", LinkRef: -1,
-					ModelBound: step.state == InputStateAccepted,
+					ModelBound: step.state == sessionwire.InputStateAccepted,
 				}}})
 				require.NoError(t, err)
 			}

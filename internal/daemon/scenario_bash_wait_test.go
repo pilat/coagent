@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -65,7 +65,7 @@ func TestScenario_StoppedSubagentNoLongerBlocksSleep(t *testing.T) {
 			require.NoError(t, err)
 			h.waitUntil("child stopped", func() bool {
 				return h.link(child).State == subagent.StateStopped &&
-					h.session(child).Status == sessionstore.SessionStatusStopped
+					h.session(child).Status == sessionwire.SessionStatusStopped
 			})
 			assert.Zero(t, h.link(child).DeliveredAt, "a stopped child owes no completion")
 			result, err := sleep.Execute(h.ctx, params)

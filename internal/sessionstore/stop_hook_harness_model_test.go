@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -17,7 +18,7 @@ func TestHarnessModel_StopHookBlockSurvivesRestart(t *testing.T) {
 	ctx := context.Background()
 	store, db, projectID := newTestStore(t)
 	sessionID := seedCompletionSession(t, store, db, projectID)
-	input, err := enqueueInput(ctx, store, sessionID, sessionstore.InputSourceUser, "original request")
+	input, err := enqueueInput(ctx, store, sessionID, sessionwire.InputSourceUser, "original request")
 	require.NoError(t, err)
 	_, err = acceptInput(ctx, store, input.ID, "original request")
 	require.NoError(t, err)
@@ -38,11 +39,11 @@ func TestHarnessModel_StopHookBlockSurvivesRestart(t *testing.T) {
 	assert.Nil(t, state.CandidateID)
 	assert.Empty(t, state.CandidateText)
 
-	published, err := restarted.Commit(ctx, sessionstore.Commit{
+	published, err := restarted.Commit(ctx, sessionwire.Commit{
 		SessionID: sessionID,
 		Messages:  []*transcript.Message{assistantStopMessage("replacement answer B")},
-		Unfired: sessionstore.Parts{Outputs: []sessionstore.Output{{
-			Type: sessionstore.OutputMessage, Content: "replacement answer B",
+		Unfired: sessionwire.Parts{Outputs: []sessionwire.Output{{
+			Type: sessionwire.OutputMessage, Content: "replacement answer B",
 			MessageRef: 0, Phase: "final", ReleasesInput: true,
 		}}},
 	})
@@ -54,13 +55,13 @@ func TestHarnessModel_StopHookBlockSurvivesRestart(t *testing.T) {
 func commitStopHookCandidate(t *testing.T, store *sessionstore.Store, sessionID int64) int64 {
 	t.Helper()
 
-	committed, err := store.Commit(context.Background(), sessionstore.Commit{
+	committed, err := store.Commit(context.Background(), sessionwire.Commit{
 		SessionID: sessionID,
 		Messages:  []*transcript.Message{assistantStopMessage("refused answer A")},
-		Unfired: sessionstore.Parts{
+		Unfired: sessionwire.Parts{
 			Messages: []*transcript.Message{{Role: "user", Content: sessionprompt.RenderCompletionNudge(nil)}},
-			State: sessionstore.StatePatch{
-				Candidate: &sessionstore.CandidateChange{NextRef: 0}, MarkCompletionNudge: true,
+			State: sessionwire.StatePatch{
+				Candidate: &sessionwire.CandidateChange{NextRef: 0}, MarkCompletionNudge: true,
 			},
 		},
 	})
@@ -75,15 +76,15 @@ func commitStopHookBlock(t *testing.T, store *sessionstore.Store, sessionID, can
 	t.Helper()
 
 	feedback := sessionprompt.RenderStopHookFeedback("reason R: finish the outstanding work")
-	committed, err := store.Commit(context.Background(), sessionstore.Commit{
+	committed, err := store.Commit(context.Background(), sessionwire.Commit{
 		SessionID: sessionID,
 		Messages:  []*transcript.Message{assistantStopMessage("confirmed")},
-		State: sessionstore.StatePatch{
-			Candidate: &sessionstore.CandidateChange{Expected: candidateID, NextRef: -1},
+		State: sessionwire.StatePatch{
+			Candidate: &sessionwire.CandidateChange{Expected: candidateID, NextRef: -1},
 		},
-		Unfired: sessionstore.Parts{
+		Unfired: sessionwire.Parts{
 			Messages: []*transcript.Message{{Role: "user", Content: feedback}},
-			State:    sessionstore.StatePatch{MarkCompletionNudge: true},
+			State:    sessionwire.StatePatch{MarkCompletionNudge: true},
 		},
 	})
 	require.NoError(t, err)

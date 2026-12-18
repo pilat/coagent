@@ -20,6 +20,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/humanize"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // The manager and daemon must agree on the durable input and the bytes it names.
@@ -31,7 +32,7 @@ func TestHarnessScenario_AttachmentBecomesDurableSyntheticMessage(t *testing.T) 
 	// the durable inbox holds at most that one consumed input.
 	require.Eventually(t, func() bool {
 		rec, err := h.sessions.GetSession(context.Background(), sessionID)
-		return err == nil && rec.Status == sessionstore.SessionStatusCompleted
+		return err == nil && rec.Status == sessionwire.SessionStatusCompleted
 	}, 10*time.Second, 20*time.Millisecond)
 
 	payload := []byte("%PDF-1.4 body")

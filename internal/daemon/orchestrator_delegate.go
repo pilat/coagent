@@ -8,15 +8,16 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // delegate acts with human-delegated authority: an orchestrator root, or an app when root is nil.
 type delegate struct {
-	root *sessionstore.SessionRecord
+	root *sessionwire.SessionRecord
 	app  string
 }
 
-func (d delegate) started(lineage []int64, target *sessionstore.SessionRecord) bool {
+func (d delegate) started(lineage []int64, target *sessionwire.SessionRecord) bool {
 	if d.root != nil {
 		return slices.Contains(lineage, controllerapi.SpawnedBy(target.Attributes))
 	}
@@ -36,8 +37,8 @@ func (h orchestratorHost) provenance(ctx context.Context, from delegate) (map[st
 	actor := from.actor()
 	if from.root == nil {
 		return map[string]any{
-			sessionstore.InputAttributeSenderApp:  actor.App,
-			sessionstore.InputAttributeSenderName: "app " + actor.App,
+			sessionwire.InputAttributeSenderApp:  actor.App,
+			sessionwire.InputAttributeSenderName: "app " + actor.App,
 		}, nil
 	}
 
@@ -49,8 +50,8 @@ func (h orchestratorHost) provenance(ctx context.Context, from delegate) (map[st
 	title, _ := from.root.Attributes[controllerapi.SessionAttributeTitle].(string)
 
 	return map[string]any{
-		sessionstore.InputAttributeSenderSessionID: actor.Session,
-		sessionstore.InputAttributeSenderName:      sessionstore.ChatDisplayName(project, title),
-		sessionstore.InputAttributeSenderTitle:     title,
+		sessionwire.InputAttributeSenderSessionID: actor.Session,
+		sessionwire.InputAttributeSenderName:      sessionstore.ChatDisplayName(project, title),
+		sessionwire.InputAttributeSenderTitle:     title,
 	}, nil
 }

@@ -6,13 +6,15 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestChatSessions_ActivityOrderAndRename(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	store, db, project := newTestStore(t)
-	var roots []*SessionRecord
+	var roots []*sessionwire.SessionRecord
 	for range 4 {
 		roots = append(roots, chatTestRoot(t, store, project))
 	}
@@ -84,7 +86,7 @@ func TestChatSessions_LastActivitySources(t *testing.T) {
 					root.ID, tt.source, attrs, base.Add(2*time.Hour))
 			case tt.output:
 				output, enqueueErr := store.EnqueueOutput(ctx, OutputDraft{
-					SessionID: root.ID, Type: OutputSessionOpened,
+					SessionID: root.ID, Type: sessionwire.OutputSessionOpened,
 					Attributes: map[string]any{"name": "test", "work_dir": "/project"},
 				})
 				require.NoError(t, enqueueErr)

@@ -13,6 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -34,7 +35,7 @@ func TestMigrate_00050_PreventsScheduleClaimReplay(t *testing.T) {
 				f.claim(t, source, f.input.DeliveryKey)
 				require.NoError(
 					t,
-					f.sessions.UpdateSessionStatus(t.Context(), f.entry.SessionID(), sessionstore.SessionStatusStopped),
+					f.sessions.UpdateSessionStatus(t.Context(), f.entry.SessionID(), sessionwire.SessionStatusStopped),
 				)
 				f.sessions.TakeWoken()
 				queries := []string{
@@ -166,7 +167,7 @@ func (f *scheduleClaimUpgrade) addSchedule(t *testing.T, root int64, kind string
 	meta := schedule.ScheduleMetadata{}
 	f.input = sessionstore.Input{
 		SessionID:  root,
-		Source:     sessionstore.InputSourceSchedule,
+		Source:     sessionwire.InputSourceSchedule,
 		Content:    "already delivered",
 		Attributes: map[string]any{"fresh": kind == "fresh one-shot"},
 	}
@@ -175,9 +176,9 @@ func (f *scheduleClaimUpgrade) addSchedule(t *testing.T, root int64, kind string
 	}
 	if kind == "sleep" {
 		meta.ToolCallID = "sleep-call"
-		f.input.Source = sessionstore.InputSourceCallResult
+		f.input.Source = sessionwire.InputSourceCallResult
 		f.input.Attributes = map[string]any{"call_id": "sleep-call", "tool_id": "sleep"}
-		_, err := f.sessions.Commit(t.Context(), sessionstore.Commit{SessionID: root, Messages: []*transcript.Message{
+		_, err := f.sessions.Commit(t.Context(), sessionwire.Commit{SessionID: root, Messages: []*transcript.Message{
 			{Role: "assistant", ToolCalls: []byte(`[{"ID":"sleep-call","Name":"sleep","Arguments":"e30="}]`)},
 		}})
 		require.NoError(t, err)

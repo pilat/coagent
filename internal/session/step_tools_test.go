@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -965,7 +965,7 @@ func TestCapDirectOutput(t *testing.T) {
 
 		capped := capDirectOutput(direct)
 
-		require.Len(t, capped, sessionstore.MaxDirectMessages)
+		require.Len(t, capped, sessionwire.MaxDirectMessages)
 		assert.Equal(t, []string{"dm-a", "dm-b", "dm-c", "[direct output truncated: 3 messages omitted]"}, capped)
 	})
 
@@ -976,7 +976,7 @@ func TestCapDirectOutput(t *testing.T) {
 	})
 
 	t.Run("oversized message is dropped for earlier ones", func(t *testing.T) {
-		huge := strings.Repeat("x", sessionstore.MaxDirectMessageBytes+1)
+		huge := strings.Repeat("x", sessionwire.MaxDirectMessageBytes+1)
 
 		capped := capDirectOutput([]string{"a", huge, "b"})
 
@@ -984,7 +984,7 @@ func TestCapDirectOutput(t *testing.T) {
 	})
 
 	t.Run("total byte overflow stops admission early", func(t *testing.T) {
-		almost := strings.Repeat("x", sessionstore.MaxDirectTotalBytes/2)
+		almost := strings.Repeat("x", sessionwire.MaxDirectTotalBytes/2)
 
 		capped := capDirectOutput([]string{almost, almost, "tail"})
 

@@ -7,24 +7,10 @@ import (
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-const (
-	OutputLengthRecoveryPrompt  = "[AUTOMATED RECOVERY: The previous model response reached its output limit and was discarded. Repeat the current step as a complete, concise response. If tools are needed, split the work into smaller calls.]"
-	OutputLengthTerminalError   = "Model response reached the output limit twice."
-	UnknownFinishTerminalError  = "Model response ended with an unknown finish reason."
-	RejectedReasonOutputLength  = "output_length"
-	RejectedReasonUnknownFinish = "unknown_finish"
-)
-
-const integrityErrorPrefix = "❌ LLM error: "
-
 const lengthRecoveryRow = `recovery.role = 'user' AND (
 	SELECT previous.rejected_reason FROM messages previous
 	WHERE previous.session_id = recovery.session_id AND previous.id < recovery.id
 	ORDER BY previous.id DESC LIMIT 1) = 'output_length'`
-
-func IntegrityErrorNotice(errorText string) string {
-	return integrityErrorPrefix + errorText
-}
 
 func (s *Store) LoadCurrentTerminalRejection(
 	ctx context.Context,

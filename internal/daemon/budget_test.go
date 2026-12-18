@@ -14,6 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -41,7 +42,7 @@ func TestBackgroundObligationProjectsTreeLedgersAndInbox(t *testing.T) {
 	_, err = h.store.Enqueue(
 		h.ctx, sessionstore.Input{
 			SessionID:  other,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "other",
 			Attributes: nil,
 		},

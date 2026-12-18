@@ -5,32 +5,31 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// FileReadRecord captures a file's metadata and content hash when read by a session.
-type FileReadRecord struct {
-	MtimeUnixNano int64
-	Size          int64
-	Hash          string
-}
-
 //nolint:wsl_v5 // Lookup keeps query, not-found handling, and scan errors together.
-func (s *Store) LookupRead(ctx context.Context, sessionID int64, path string) (FileReadRecord, bool, error) {
-	var record FileReadRecord
+func (s *Store) LookupRead(
+	ctx context.Context,
+	sessionID int64,
+	path string,
+) (sessionwire.FileReadRecord, bool, error) {
+	var record sessionwire.FileReadRecord
 	err := s.db.QueryRowContext(ctx, `SELECT mtime_unix_nano, size, hash
 		FROM session_file_reads WHERE session_id = ? AND path = ?`, sessionID, path).
 		Scan(&record.MtimeUnixNano, &record.Size, &record.Hash)
 	if err == sql.ErrNoRows {
-		return FileReadRecord{}, false, nil
+		return sessionwire.FileReadRecord{}, false, nil
 	}
 	if err != nil {
-		return FileReadRecord{}, false, fmt.Errorf("lookup file read: %w", err)
+		return sessionwire.FileReadRecord{}, false, fmt.Errorf("lookup file read: %w", err)
 	}
 
 	return record, true, nil
 }
 
-func (s *Store) RecordRead(ctx context.Context, sessionID int64, path string, record FileReadRecord) error {
+func (s *Store) RecordRead(ctx context.Context, sessionID int64, path string, record sessionwire.FileReadRecord) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO session_file_reads
 		(session_id, path, mtime_unix_nano, size, hash, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?)

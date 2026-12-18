@@ -13,6 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestHarnessScenario_TelegramRendersOnlyItsFocusWhileEveryRootWakesIt(t *testing.T) {
@@ -25,9 +26,9 @@ func TestHarnessScenario_TelegramRendersOnlyItsFocusWhileEveryRootWakesIt(t *tes
 	require.NoError(t, err)
 
 	for _, draft := range []sessionstore.OutputDraft{
-		{SessionID: owned, Type: sessionstore.OutputMessage, Content: "owner answer"},
-		{SessionID: foreign.ID, Type: sessionstore.OutputMessage, Content: "foreign answer"},
-		{SessionID: owned, Type: sessionstore.OutputMessage, Content: "owner barrier"},
+		{SessionID: owned, Type: sessionwire.OutputMessage, Content: "owner answer"},
+		{SessionID: foreign.ID, Type: sessionwire.OutputMessage, Content: "foreign answer"},
+		{SessionID: owned, Type: sessionwire.OutputMessage, Content: "owner barrier"},
 	} {
 		_, err := h.sessions.EnqueueOutput(t.Context(), draft)
 		require.NoError(t, err)
@@ -44,8 +45,8 @@ func TestHarnessScenario_TelegramRendersOnlyItsFocusWhileEveryRootWakesIt(t *tes
 	awaitChatTail(t, h, owned)
 
 	for _, draft := range []sessionstore.OutputDraft{
-		{SessionID: foreign.ID, Type: sessionstore.OutputMessage, Content: "foreign later"},
-		{SessionID: owned, Type: sessionstore.OutputMessage, Content: "owner later"},
+		{SessionID: foreign.ID, Type: sessionwire.OutputMessage, Content: "foreign later"},
+		{SessionID: owned, Type: sessionwire.OutputMessage, Content: "owner later"},
 	} {
 		_, err := h.sessions.EnqueueOutput(t.Context(), draft)
 		require.NoError(t, err)

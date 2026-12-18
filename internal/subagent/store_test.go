@@ -14,6 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -30,7 +31,7 @@ func TestDeliverCompletionToStoppingParentSettlesLink(t *testing.T) {
 	link, err := links.Finalize(ctx, childID, false)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	require.NoError(t, sessions.UpdateSessionStatus(ctx, parent, sessionstore.SessionStatusStopping))
+	require.NoError(t, sessions.UpdateSessionStatus(ctx, parent, sessionwire.SessionStatusStopping))
 
 	won, err := links.DeliverCompletion(ctx, *link, "result")
 	require.NoError(t, err)
@@ -104,7 +105,7 @@ func TestLinkStore_DeliverBackgroundCompletionToInbox(t *testing.T) {
 
 	input, err := ss.PeekPending(ctx, parent)
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.InputSourceSubagent, input.Source)
+	assert.Equal(t, sessionwire.InputSourceSubagent, input.Source)
 	assert.EqualValues(t, childID, input.Attributes["child_id"])
 	assert.EqualValues(t, 1, input.Attributes["activation_seq"])
 	assert.Equal(t, `<subagent_completion>
@@ -216,7 +217,7 @@ func TestLinkStore_Finalize(t *testing.T) {
 	require.NoError(t, err)
 	_, err = ss.Commit(
 		ctx,
-		sessionstore.Commit{
+		sessionwire.Commit{
 			SessionID: childID,
 			Messages:  []*transcript.Message{{Role: "assistant", Content: "the answer is 42"}},
 		},
@@ -231,7 +232,7 @@ func TestLinkStore_Finalize(t *testing.T) {
 	assert.Equal(t, OutcomeCompleted, link.Outcome)
 	rec, err := ss.GetSession(ctx, childID)
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.SessionStatusCompleted, rec.Status)
+	assert.Equal(t, sessionwire.SessionStatusCompleted, rec.Status)
 	duplicate, err := links.Finalize(ctx, childID, true)
 	require.NoError(t, err)
 	assert.Nil(t, duplicate)
@@ -251,7 +252,7 @@ func TestLinkStore_FinalizeYieldsWhileChildOwnsLiveProcess(t *testing.T) {
 		TaskCallID: "c1", Blocking: true, State: StateRunning,
 	})
 	require.NoError(t, err)
-	_, err = ss.Commit(ctx, sessionstore.Commit{
+	_, err = ss.Commit(ctx, sessionwire.Commit{
 		SessionID: childID,
 		Messages:  []*transcript.Message{{Role: "assistant", Content: "interim report"}},
 	})
@@ -294,7 +295,7 @@ func TestLinkStore_FinalizeYieldsWhileChildOwnsLiveProcess(t *testing.T) {
 		t,
 		seedChildLink(ctx, ss, Link{ChildID: childID, TaskCallID: "c1", Blocking: true, State: StateRunning}),
 	)
-	require.NoError(t, ss.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, ss.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	_, err = db.ExecContext(ctx, `UPDATE background_processes SET state = 'cancelled', host_intent = 'agent_cancelled',
 		finished_at = ? WHERE id = 'child-owned'`, now)
 	require.NoError(t, err)
@@ -316,7 +317,7 @@ func TestLinkStore_FailResumeKeepsLastAnswerForForegroundOnly(t *testing.T) {
 			TaskCallID: "c" + strconv.FormatBool(blocking), Blocking: blocking, State: StateRunning,
 		})
 		require.NoError(t, err)
-		_, err = ss.Commit(ctx, sessionstore.Commit{
+		_, err = ss.Commit(ctx, sessionwire.Commit{
 			SessionID: childID,
 			Messages:  []*transcript.Message{{Role: "assistant", Content: "full report"}},
 		})
@@ -341,7 +342,7 @@ func TestLinkStore_FailResumeKeepsLastAnswerForForegroundOnly(t *testing.T) {
 	assert.Equal(t, failed.Result, stored.Result)
 	rec, err := ss.GetSession(ctx, foreground)
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.SessionStatusError, rec.Status)
+	assert.Equal(t, sessionwire.SessionStatusError, rec.Status)
 
 	again, err := links.FailResume(ctx, foreground, "no capacity")
 	require.NoError(t, err)
@@ -498,7 +499,7 @@ func TestSubagentStore_CreateCommitsAggregate(t *testing.T) {
 
 	input, err := s.PeekPending(ctx, childID)
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.InputSourceAgent, input.Source)
+	assert.Equal(t, sessionwire.InputSourceAgent, input.Source)
 	assert.Equal(t, "inspect the repository", input.RawContent)
 }
 
@@ -507,7 +508,7 @@ func TestSubagentStore_CreateRejectsStoppingParent(t *testing.T) {
 	ctx := context.Background()
 
 	parent := sessionstoretest.BareRoot(t, db, projectID, "parent-model", "", nil)
-	require.NoError(t, s.UpdateSessionStatus(ctx, parent, sessionstore.SessionStatusStopping))
+	require.NoError(t, s.UpdateSessionStatus(ctx, parent, sessionwire.SessionStatusStopping))
 
 	_, err := links.Create(ctx, Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
@@ -592,39 +593,39 @@ func TestStoreTransitionsAreAtomic(t *testing.T) {
 	tests := []struct {
 		name        string
 		state       State
-		status      sessionstore.SessionStatus
+		status      sessionwire.SessionStatus
 		outcome     Outcome
 		transition  func(*testing.T, context.Context, *store, int64) error
 		wantState   State
-		wantStatus  sessionstore.SessionStatus
+		wantStatus  sessionwire.SessionStatus
 		wantOutcome Outcome
 	}{
 		{
-			name: "Finalize", state: StateRunning, status: sessionstore.SessionStatusActive,
+			name: "Finalize", state: StateRunning, status: sessionwire.SessionStatusActive,
 			transition: func(_ *testing.T, ctx context.Context, links *store, id int64) error {
 				_, err := links.Finalize(ctx, id, false)
 				return err
 			},
-			wantState: StateCompleted, wantStatus: sessionstore.SessionStatusCompleted,
+			wantState: StateCompleted, wantStatus: sessionwire.SessionStatusCompleted,
 			wantOutcome: OutcomeCompleted,
 		},
 		{
-			name: "Kill", state: StateRunning, status: sessionstore.SessionStatusActive,
+			name: "Kill", state: StateRunning, status: sessionwire.SessionStatusActive,
 			transition: func(_ *testing.T, ctx context.Context, links *store, id int64) error {
 				return links.Kill(ctx, id)
 			},
-			wantState: StateKilled, wantStatus: sessionstore.SessionStatusKilled, wantOutcome: OutcomeKilled,
+			wantState: StateKilled, wantStatus: sessionwire.SessionStatusKilled, wantOutcome: OutcomeKilled,
 		},
 		{
-			name: "Resume", state: StateCompleted, status: sessionstore.SessionStatusCompleted,
+			name: "Resume", state: StateCompleted, status: sessionwire.SessionStatusCompleted,
 			outcome: OutcomeCompleted,
 			transition: func(_ *testing.T, ctx context.Context, links *store, id int64) error {
 				return links.Resume(ctx, id)
 			},
-			wantState: StateRunning, wantStatus: sessionstore.SessionStatusActive, wantOutcome: OutcomeCompleted,
+			wantState: StateRunning, wantStatus: sessionwire.SessionStatusActive, wantOutcome: OutcomeCompleted,
 		},
 		{
-			name: "Rearm", state: StateCompleted, status: sessionstore.SessionStatusCompleted,
+			name: "Rearm", state: StateCompleted, status: sessionwire.SessionStatusCompleted,
 			outcome: OutcomeCompleted,
 			transition: func(t *testing.T, ctx context.Context, links *store, id int64) error {
 				rearmed, err := links.Rearm(ctx, id)
@@ -633,7 +634,7 @@ func TestStoreTransitionsAreAtomic(t *testing.T) {
 				}
 				return err
 			},
-			wantState: StateRunning, wantStatus: sessionstore.SessionStatusActive, wantOutcome: OutcomeCompleted,
+			wantState: StateRunning, wantStatus: sessionwire.SessionStatusActive, wantOutcome: OutcomeCompleted,
 		},
 	}
 	for _, tt := range tests {
@@ -651,7 +652,7 @@ func TestStoreTransitionsAreAtomic(t *testing.T) {
 				tt.outcome, "previous", childID)
 			require.NoError(t, err)
 			if tt.name == "Finalize" {
-				_, err = sessions.Commit(ctx, sessionstore.Commit{
+				_, err = sessions.Commit(ctx, sessionwire.Commit{
 					SessionID: childID,
 					Messages:  []*transcript.Message{{Role: "assistant", Content: "answer"}},
 				})
@@ -661,7 +662,7 @@ func TestStoreTransitionsAreAtomic(t *testing.T) {
 				_, err = db.ExecContext(ctx, `UPDATE subagent_links SET delivered_at=1 WHERE child_id=?`, childID)
 				require.NoError(t, err)
 				_, err = sessions.Enqueue(ctx, sessionstore.Input{
-					SessionID: childID, Source: sessionstore.InputSourceAgent, Content: "follow-up",
+					SessionID: childID, Source: sessionwire.InputSourceAgent, Content: "follow-up",
 				})
 				require.NoError(t, err)
 			}

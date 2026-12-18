@@ -12,7 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -22,7 +22,7 @@ type failingCommitStore struct {
 	err error
 }
 
-func (s *failingCommitStore) Commit(context.Context, sessionstore.Commit) (*sessionstore.CommitResult, error) {
+func (s *failingCommitStore) Commit(context.Context, sessionwire.Commit) (*sessionwire.CommitResult, error) {
 	return nil, s.err
 }
 
@@ -38,8 +38,8 @@ func TestContextOverhead_RememberedOnlyAfterACommitLands(t *testing.T) {
 	assert.Positive(t, owed.SystemPrompt)
 
 	s.store = &failingCommitStore{Store: store, err: errors.New("disk full")}
-	_, err := s.commit(ctx, sessionstore.Commit{
-		SessionID: s.id, State: sessionstore.StatePatch{ContextOverhead: owed},
+	_, err := s.commit(ctx, sessionwire.Commit{
+		SessionID: s.id, State: sessionwire.StatePatch{ContextOverhead: owed},
 	})
 	require.Error(t, err)
 	record, err := store.GetSession(ctx, s.id)
@@ -48,8 +48,8 @@ func TestContextOverhead_RememberedOnlyAfterACommitLands(t *testing.T) {
 	assert.Equal(t, owed, s.changedOverhead(at), "the failed write is carried by the next step")
 
 	s.store = store
-	_, err = s.commit(ctx, sessionstore.Commit{
-		SessionID: s.id, State: sessionstore.StatePatch{ContextOverhead: owed},
+	_, err = s.commit(ctx, sessionwire.Commit{
+		SessionID: s.id, State: sessionwire.StatePatch{ContextOverhead: owed},
 	})
 	require.NoError(t, err)
 	record, err = store.GetSession(ctx, s.id)

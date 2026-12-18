@@ -19,6 +19,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/config"
@@ -38,6 +40,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -483,6 +486,7 @@ type scriptTurn struct {
 type scriptTurns []scriptTurn
 
 type harnessOptions struct {
+	loopStore      func(*sessionstore.Store) agentserver.Store
 	dbPath         string
 	respond        func(string, []llmwire.Message) *llmwire.Response
 	clientFor      func(*config.Config) (llm.Client, error)
@@ -528,7 +532,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		}
 	}
 	registry := mcpstore.NewStore(db)
-	in := scriptedBuildInput(t, cfg, store, registry, clientFor, o.observeRequest)
+	in := scriptedBuildInput(t, cfg, registry, clientFor, o.observeRequest)
 	budgets := budget.New(store)
 	scheduler := schedule.NewService(schedules, store)
 	bus := sessionbus.New()
@@ -538,7 +542,13 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	h.mgr = New(
 		ctx, in, store, links, budgets, backgroundprocess.NewStore(db, store),
 		progressruntime.New(store), bus, scheduler, cfg, registry, applier,
+		func(server *agentserver.Server, token string) Agent {
+			return agentclient.New(server.Transport(), token)
+		},
 	)
+	if o.loopStore != nil {
+		h.mgr.agents.server = agentserver.New(o.loopStore(store), h.mgr)
+	}
 	t.Cleanup(h.shutdown)
 	return h
 }
@@ -1275,7 +1285,7 @@ func callReply(id, name, args string) *llmwire.Response {
 	return &llmwire.Response{ToolCalls: []llmwire.ToolCall{{ID: id, Name: name, Arguments: []byte(args)}}}
 }
 
-func (h *harness) session(id int64) *sessionstore.SessionRecord {
+func (h *harness) session(id int64) *sessionwire.SessionRecord {
 	h.t.Helper()
 	record, err := h.store.GetSession(h.ctx, id)
 	require.NoError(h.t, err)
@@ -1335,13 +1345,13 @@ func newMockHarness(t *testing.T) (*harness, *mockFactory, *eventCollector) {
 func (h *harness) acceptUserInput(sessionID int64, raw, accepted string) int64 {
 	h.t.Helper()
 	input, err := h.store.Enqueue(
-		h.ctx, sessionstore.Input{SessionID: sessionID, Source: sessionstore.InputSourceUser, Content: raw},
+		h.ctx, sessionstore.Input{SessionID: sessionID, Source: sessionwire.InputSourceUser, Content: raw},
 	)
 	require.NoError(h.t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{
 		SessionID: input.Input.SessionID,
-		Accept: []sessionstore.Accept{{
-			InputID: input.Input.ID, State: sessionstore.InputStateAccepted,
+		Accept: []sessionwire.Accept{{
+			InputID: input.Input.ID, State: sessionwire.InputStateAccepted,
 			Content: accepted, LinkRef: -1, ModelBound: true,
 		}},
 	})

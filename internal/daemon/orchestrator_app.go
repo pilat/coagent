@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // SpawnForApp creates an empty ordinary root under the app's delegated authority.
@@ -67,8 +67,8 @@ func (s *Service) TurnOver(ctx context.Context, sessionID int64) (int64, bool, e
 		return 0, false, fmt.Errorf("load turn outcome: %w", err)
 	}
 
-	if record.KilledAt != nil || record.Status == sessionstore.SessionStatusKilled ||
-		record.Status == sessionstore.SessionStatusTerminating {
+	if record.KilledAt != nil || record.Status == sessionwire.SessionStatusKilled ||
+		record.Status == sessionwire.SessionStatusTerminating {
 		return id, true, nil
 	}
 
@@ -82,11 +82,11 @@ func (s *Service) TurnOver(ctx context.Context, sessionID int64) (int64, bool, e
 	}
 
 	switch state {
-	case sessionStateRunning, sessionStateWaiting, string(sessionstore.SessionStatusStopping):
+	case sessionStateRunning, sessionStateWaiting, string(sessionwire.SessionStatusStopping):
 		return id, false, nil
 	case sessionStateParked:
 		return id, true, nil
-	case string(sessionstore.SessionStatusError):
+	case string(sessionwire.SessionStatusError):
 		over, err := s.erroredTurnOver(ctx, record)
 
 		return id, over, err
@@ -97,14 +97,14 @@ func (s *Service) TurnOver(ctx context.Context, sessionID int64) (int64, bool, e
 	return id, over, err
 }
 
-func (s *Service) erroredTurnOver(ctx context.Context, record *sessionstore.SessionRecord) (bool, error) {
+func (s *Service) erroredTurnOver(ctx context.Context, record *sessionwire.SessionRecord) (bool, error) {
 	inputs, err := s.store.ListPending(ctx, record.ID)
 	if err != nil {
 		return false, fmt.Errorf("list errored root inputs: %w", err)
 	}
 
 	// Input received during the failed run does not restart it.
-	fresh := slices.DeleteFunc(inputs, func(input *sessionstore.InboxInput) bool {
+	fresh := slices.DeleteFunc(inputs, func(input *sessionwire.InboxInput) bool {
 		return !input.ReceivedAt.After(record.UpdatedAt)
 	})
 

@@ -14,7 +14,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -386,8 +386,8 @@ func recordToolResults(
 		for j, text := range direct {
 			c.Outputs = append(
 				c.Outputs,
-				sessionstore.Output{
-					Type:        sessionstore.OutputMessage,
+				sessionwire.Output{
+					Type:        sessionwire.OutputMessage,
 					Content:     text,
 					Key:         fmt.Sprintf("tool:%s:direct:%d", r.toolCall.ID, j),
 					PersistOnly: true,
@@ -405,7 +405,7 @@ func recordToolResults(
 func commitToolState(
 	ctx context.Context,
 	agent *Session,
-	c sessionstore.Commit,
+	c sessionwire.Commit,
 ) error {
 	data, err := json.Marshal(agent.prompt.Todos.List())
 	if err != nil {
@@ -459,7 +459,7 @@ func capDirectOutput(direct []string) []string {
 	validBytes := 0
 
 	for _, message := range direct {
-		if message == "" || len(message) > sessionstore.MaxDirectMessageBytes {
+		if message == "" || len(message) > sessionwire.MaxDirectMessageBytes {
 			continue
 		}
 
@@ -470,17 +470,17 @@ func capDirectOutput(direct []string) []string {
 	// Store-valid input within every budget passes through untouched;
 	// anything else goes through capping, which also strips invalid entries.
 	if validCount == len(direct) &&
-		validCount <= sessionstore.MaxDirectMessages &&
-		validBytes <= sessionstore.MaxDirectTotalBytes {
+		validCount <= sessionwire.MaxDirectMessages &&
+		validBytes <= sessionwire.MaxDirectTotalBytes {
 		return direct
 	}
 
 	// Something will be omitted, so the notice occupies the last slot.
-	limit := sessionstore.MaxDirectMessages - 1
+	limit := sessionwire.MaxDirectMessages - 1
 
 	capped := make([]string, 0, limit+1)
 	omitted := len(direct)
-	budget := sessionstore.MaxDirectTotalBytes
+	budget := sessionwire.MaxDirectTotalBytes
 
 	for _, message := range direct {
 		if len(capped) == limit {
@@ -489,7 +489,7 @@ func capDirectOutput(direct []string) []string {
 
 		// Empty and oversized messages are store-rejected individually; skip
 		// them but keep admitting smaller later ones.
-		if message == "" || len(message) > sessionstore.MaxDirectMessageBytes || len(message) > budget {
+		if message == "" || len(message) > sessionwire.MaxDirectMessageBytes || len(message) > budget {
 			continue
 		}
 

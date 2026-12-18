@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -81,39 +82,39 @@ func (s *Service) inputReady(ctx context.Context, id int64) error {
 	return s.start(ctx, id)
 }
 
-func wakeWorthy(rec *sessionstore.SessionRecord, rows []*sessionstore.InboxInput) bool {
-	if rec.KilledAt != nil || rec.Status == sessionstore.SessionStatusKilled ||
-		rec.Status == sessionstore.SessionStatusStopped || rec.Status == sessionstore.SessionStatusStopping ||
-		rec.Status == sessionstore.SessionStatusTerminating {
+func wakeWorthy(rec *sessionwire.SessionRecord, rows []*sessionwire.InboxInput) bool {
+	if rec.KilledAt != nil || rec.Status == sessionwire.SessionStatusKilled ||
+		rec.Status == sessionwire.SessionStatusStopped || rec.Status == sessionwire.SessionStatusStopping ||
+		rec.Status == sessionwire.SessionStatusTerminating {
 		return false
 	}
 
-	if !slices.ContainsFunc(rows, func(row *sessionstore.InboxInput) bool {
-		return row.Source != sessionstore.InputSourceUser || !isEnqueueCommand(row.RawContent)
+	if !slices.ContainsFunc(rows, func(row *sessionwire.InboxInput) bool {
+		return row.Source != sessionwire.InputSourceUser || !isEnqueueCommand(row.RawContent)
 	}) {
 		return false
 	}
 
-	if rec.Status == sessionstore.SessionStatusError {
-		return rec.ParentID == 0 && slices.ContainsFunc(rows, func(row *sessionstore.InboxInput) bool {
-			return row.Source == sessionstore.InputSourceSchedule || row.Source == sessionstore.InputSourceAgent
+	if rec.Status == sessionwire.SessionStatusError {
+		return rec.ParentID == 0 && slices.ContainsFunc(rows, func(row *sessionwire.InboxInput) bool {
+			return row.Source == sessionwire.InputSourceSchedule || row.Source == sessionwire.InputSourceAgent
 		})
 	}
 
 	return true
 }
 
-func (s *Service) pendingRunnable(ctx context.Context, id int64, rows []*sessionstore.InboxInput) (bool, error) {
+func (s *Service) pendingRunnable(ctx context.Context, id int64, rows []*sessionwire.InboxInput) (bool, error) {
 	if len(rows) == 0 {
 		return false, nil
 	}
 
 	for _, row := range rows {
-		if row.Source == sessionstore.InputSourceCallResult {
+		if row.Source == sessionwire.InputSourceCallResult {
 			return true, nil
 		}
 
-		if row.Source == sessionstore.InputSourceUser && isReadOnlyCommand(row.RawContent) {
+		if row.Source == sessionwire.InputSourceUser && isReadOnlyCommand(row.RawContent) {
 			command := strings.TrimSpace(row.RawContent)
 
 			deferred := s.runners.deferAnnounced(id) &&
@@ -138,8 +139,8 @@ func (s *Service) pendingRunnable(ctx context.Context, id int64, rows []*session
 	return true, nil
 }
 
-func (s *Service) commandOnlyStoppedRoot(ctx context.Context, rec *sessionstore.SessionRecord) (bool, error) {
-	if rec.Status != sessionstore.SessionStatusStopped || rec.ParentID != 0 {
+func (s *Service) commandOnlyStoppedRoot(ctx context.Context, rec *sessionwire.SessionRecord) (bool, error) {
+	if rec.Status != sessionwire.SessionStatusStopped || rec.ParentID != 0 {
 		return false, nil
 	}
 
@@ -152,7 +153,7 @@ func (s *Service) commandOnlyStoppedRoot(ctx context.Context, rec *sessionstore.
 		return false, fmt.Errorf("peek stopped root input: %w", err)
 	}
 
-	return head.Source == sessionstore.InputSourceUser && isReadOnlyCommand(head.RawContent), nil
+	return head.Source == sessionwire.InputSourceUser && isReadOnlyCommand(head.RawContent), nil
 }
 
 func (s *Service) recoverableRunnable(ctx context.Context, id int64) (bool, error) {
@@ -161,7 +162,7 @@ func (s *Service) recoverableRunnable(ctx context.Context, id int64) (bool, erro
 		return false, fmt.Errorf("load recoverable session %d: %w", id, err)
 	}
 
-	if rec.Status == sessionstore.SessionStatusStopped || rec.Status == sessionstore.SessionStatusError {
+	if rec.Status == sessionwire.SessionStatusStopped || rec.Status == sessionwire.SessionStatusError {
 		ids, listErr := s.store.ListSessionsWithRecoverableInput(ctx)
 		if listErr != nil {
 			return false, fmt.Errorf("classify recoverable session %d: %w", id, listErr)
@@ -186,7 +187,7 @@ func (s *Service) recoverableRunnable(ctx context.Context, id int64) (bool, erro
 		return false, fmt.Errorf("peek durable input for session %d: %w", id, err)
 	}
 
-	if rec.KilledAt != nil || rec.Status != sessionstore.SessionStatusActive {
+	if rec.KilledAt != nil || rec.Status != sessionwire.SessionStatusActive {
 		return false, nil
 	}
 
@@ -209,7 +210,7 @@ func (s *Service) recoverableRunnable(ctx context.Context, id int64) (bool, erro
 
 func (s *Service) handleTerminalChildInputReady(
 	ctx context.Context,
-	record *sessionstore.SessionRecord,
+	record *sessionwire.SessionRecord,
 ) (bool, error) {
 	if record.ParentID == 0 {
 		return false, nil
@@ -235,7 +236,7 @@ func (s *Service) handleTerminalChildInputReady(
 	return true, s.rearmChildForAsyncInput(ctx, record)
 }
 
-func (s *Service) rearmChildForAsyncInput(ctx context.Context, child *sessionstore.SessionRecord) error {
+func (s *Service) rearmChildForAsyncInput(ctx context.Context, child *sessionwire.SessionRecord) error {
 	unlock, err := s.lockSessionTree(ctx, child.ID)
 	if err != nil {
 		return err
@@ -249,9 +250,9 @@ func (s *Service) rearmChildForAsyncInput(ctx context.Context, child *sessionsto
 		return fmt.Errorf("reload input-ready child %d: %w", child.ID, err)
 	}
 
-	if target.KilledAt != nil || target.Status == sessionstore.SessionStatusStopped ||
-		target.Status == sessionstore.SessionStatusError || target.Status == sessionstore.SessionStatusStopping ||
-		target.Status == sessionstore.SessionStatusTerminating {
+	if target.KilledAt != nil || target.Status == sessionwire.SessionStatusStopped ||
+		target.Status == sessionwire.SessionStatusError || target.Status == sessionwire.SessionStatusStopping ||
+		target.Status == sessionwire.SessionStatusTerminating {
 		return nil
 	}
 
@@ -260,9 +261,9 @@ func (s *Service) rearmChildForAsyncInput(ctx context.Context, child *sessionsto
 		return fmt.Errorf("load input-ready root for child %d: %w", child.ID, err)
 	}
 
-	if root.KilledAt != nil || root.Status == sessionstore.SessionStatusStopped ||
-		root.Status == sessionstore.SessionStatusError || root.Status == sessionstore.SessionStatusStopping ||
-		root.Status == sessionstore.SessionStatusTerminating {
+	if root.KilledAt != nil || root.Status == sessionwire.SessionStatusStopped ||
+		root.Status == sessionwire.SessionStatusError || root.Status == sessionwire.SessionStatusStopping ||
+		root.Status == sessionwire.SessionStatusTerminating {
 		return nil
 	}
 

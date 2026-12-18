@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -19,19 +20,19 @@ func TestInboxStore_PromoteReactivatesOnlyFirstAcceptance(t *testing.T) {
 	ctx := context.Background()
 	store, _, projectID := newTestStore(t)
 	rec := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-	require.NoError(t, store.UpdateSessionStatus(ctx, rec, SessionStatusCompleted))
-	input, err := enqueueInput(ctx, store, rec, InputSourceUser, "durable input")
+	require.NoError(t, store.UpdateSessionStatus(ctx, rec, sessionwire.SessionStatusCompleted))
+	input, err := enqueueInput(ctx, store, rec, sessionwire.InputSourceUser, "durable input")
 	require.NoError(t, err)
 
 	first, err := acceptInput(ctx, store, input.ID, "[stamp] durable input")
 	require.NoError(t, err)
 	reloaded, err := store.GetSession(ctx, rec)
 	require.NoError(t, err)
-	require.Equal(t, SessionStatusActive, reloaded.Status)
+	require.Equal(t, sessionwire.SessionStatusActive, reloaded.Status)
 
-	require.NoError(t, store.UpdateSessionStatus(ctx, rec, SessionStatusCompleted))
+	require.NoError(t, store.UpdateSessionStatus(ctx, rec, sessionwire.SessionStatusCompleted))
 	second, err := acceptInput(ctx, store, input.ID, "ignored retry content")
-	require.ErrorIs(t, err, ErrInputResolved)
+	require.ErrorIs(t, err, sessionwire.ErrInputResolved)
 	assert.Nil(t, second)
 	messages, err := store.LoadActiveMessages(ctx, rec)
 	require.NoError(t, err)
@@ -41,7 +42,7 @@ func TestInboxStore_PromoteReactivatesOnlyFirstAcceptance(t *testing.T) {
 
 	reloaded, err = store.GetSession(ctx, rec)
 	require.NoError(t, err)
-	assert.Equal(t, SessionStatusCompleted, reloaded.Status, "accepted retry must not reopen the session")
+	assert.Equal(t, sessionwire.SessionStatusCompleted, reloaded.Status, "accepted retry must not reopen the session")
 }
 
 func TestInboxStore_PromoteRollsBackWhenLifecycleGuardLoses(t *testing.T) {
@@ -54,19 +55,19 @@ func TestInboxStore_PromoteRollsBackWhenLifecycleGuardLoses(t *testing.T) {
 		{
 			name: "stopping",
 			block: func(t *testing.T, ctx context.Context, store *Store, _ *sql.DB, sessionID int64) {
-				require.NoError(t, store.UpdateSessionStatus(ctx, sessionID, SessionStatusStopping))
+				require.NoError(t, store.UpdateSessionStatus(ctx, sessionID, sessionwire.SessionStatusStopping))
 			},
 		},
 		{
 			name: "terminating",
 			block: func(t *testing.T, ctx context.Context, store *Store, _ *sql.DB, sessionID int64) {
-				require.NoError(t, store.UpdateSessionStatus(ctx, sessionID, SessionStatusTerminating))
+				require.NoError(t, store.UpdateSessionStatus(ctx, sessionID, sessionwire.SessionStatusTerminating))
 			},
 		},
 		{
 			name: "killed status",
 			block: func(t *testing.T, ctx context.Context, store *Store, _ *sql.DB, sessionID int64) {
-				require.NoError(t, store.UpdateSessionStatus(ctx, sessionID, SessionStatusKilled))
+				require.NoError(t, store.UpdateSessionStatus(ctx, sessionID, sessionwire.SessionStatusKilled))
 			},
 		},
 		{
@@ -90,7 +91,7 @@ func TestInboxStore_PromoteRollsBackWhenLifecycleGuardLoses(t *testing.T) {
 			ctx := context.Background()
 			store, db, projectID := newTestStore(t)
 			rec := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-			input, err := enqueueInput(ctx, store, rec, InputSourceUser, "durable input")
+			input, err := enqueueInput(ctx, store, rec, sessionwire.InputSourceUser, "durable input")
 			require.NoError(t, err)
 			tt.block(t, ctx, store, db, rec)
 
@@ -119,13 +120,13 @@ func TestInboxStore_StoppedSessionPromotionRequiresExplicitInput(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		source  InputSource
+		source  sessionwire.InputSource
 		wantErr bool
 	}{
-		{name: "user resumes", source: InputSourceUser},
-		{name: "agent resumes", source: InputSourceAgent},
-		{name: "process stays parked", source: InputSourceProcess, wantErr: true},
-		{name: "subagent stays parked", source: InputSourceSubagent, wantErr: true},
+		{name: "user resumes", source: sessionwire.InputSourceUser},
+		{name: "agent resumes", source: sessionwire.InputSourceAgent},
+		{name: "process stays parked", source: sessionwire.InputSourceProcess, wantErr: true},
+		{name: "subagent stays parked", source: sessionwire.InputSourceSubagent, wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -135,15 +136,15 @@ func TestInboxStore_StoppedSessionPromotionRequiresExplicitInput(t *testing.T) {
 			ctx := context.Background()
 			store, db, projectID := newTestStore(t)
 			record := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-			var input *InboxInput
+			var input *sessionwire.InboxInput
 			var err error
-			if tt.source == InputSourceProcess || tt.source == InputSourceSubagent {
+			if tt.source == sessionwire.InputSourceProcess || tt.source == sessionwire.InputSourceSubagent {
 				input, err = enqueueFact(ctx, store, record, tt.source, "durable input", nil)
 			} else {
 				input, err = enqueueInput(ctx, store, record, tt.source, "durable input")
 			}
 			require.NoError(t, err)
-			require.NoError(t, store.UpdateSessionStatus(ctx, record, SessionStatusStopped))
+			require.NoError(t, store.UpdateSessionStatus(ctx, record, sessionwire.SessionStatusStopped))
 
 			_, err = acceptInput(ctx, store, input.ID, "[stamp] durable input")
 			if tt.wantErr {
@@ -155,7 +156,7 @@ func TestInboxStore_StoppedSessionPromotionRequiresExplicitInput(t *testing.T) {
 			reloaded, err := store.GetSession(ctx, record)
 			require.NoError(t, err)
 			if tt.wantErr {
-				assert.Equal(t, SessionStatusStopped, reloaded.Status)
+				assert.Equal(t, sessionwire.SessionStatusStopped, reloaded.Status)
 				pending, peekErr := store.PeekPending(ctx, record)
 				require.NoError(t, peekErr)
 				assert.Equal(t, input.ID, pending.ID)
@@ -166,7 +167,7 @@ func TestInboxStore_StoppedSessionPromotionRequiresExplicitInput(t *testing.T) {
 				).Scan(&messages))
 				assert.Zero(t, messages)
 			} else {
-				assert.Equal(t, SessionStatusActive, reloaded.Status)
+				assert.Equal(t, sessionwire.SessionStatusActive, reloaded.Status)
 			}
 		})
 	}
@@ -192,23 +193,23 @@ func TestInboxStore_AsyncOnlyErrorAndStoppedSessionsStayParked(t *testing.T) {
 	ctx := context.Background()
 	store, _, projectID := newTestStore(t)
 	errorSession := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-	_, err := enqueueFact(ctx, store, errorSession, InputSourceProcess, "process", nil)
+	_, err := enqueueFact(ctx, store, errorSession, sessionwire.InputSourceProcess, "process", nil)
 	require.NoError(t, err)
-	require.NoError(t, store.UpdateSessionStatus(ctx, errorSession, SessionStatusError))
+	require.NoError(t, store.UpdateSessionStatus(ctx, errorSession, sessionwire.SessionStatusError))
 
 	stopped := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-	_, err = enqueueFact(ctx, store, stopped, InputSourceSubagent, "subagent", nil)
+	_, err = enqueueFact(ctx, store, stopped, sessionwire.InputSourceSubagent, "subagent", nil)
 	require.NoError(t, err)
-	require.NoError(t, store.UpdateSessionStatus(ctx, stopped, SessionStatusStopped))
+	require.NoError(t, store.UpdateSessionStatus(ctx, stopped, sessionwire.SessionStatusStopped))
 
 	recoverable, err := store.ListSessionsWithRecoverableInput(ctx)
 	require.NoError(t, err)
 	assert.NotContains(t, recoverable, errorSession)
 	assert.NotContains(t, recoverable, stopped)
 
-	_, err = enqueueInput(ctx, store, errorSession, InputSourceUser, "retry")
+	_, err = enqueueInput(ctx, store, errorSession, sessionwire.InputSourceUser, "retry")
 	require.NoError(t, err)
-	_, err = enqueueInput(ctx, store, stopped, InputSourceAgent, "resume")
+	_, err = enqueueInput(ctx, store, stopped, sessionwire.InputSourceAgent, "resume")
 	require.NoError(t, err)
 	recoverable, err = store.ListSessionsWithRecoverableInput(ctx)
 	require.NoError(t, err)
@@ -222,11 +223,11 @@ func TestInboxStore_ReadOnlyCommandBehindAsyncInputDoesNotResumeStoppedSession(t
 	ctx := context.Background()
 	store, _, projectID := newTestStore(t)
 	record := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-	_, err := enqueueFact(ctx, store, record, InputSourceProcess, "process", nil)
+	_, err := enqueueFact(ctx, store, record, sessionwire.InputSourceProcess, "process", nil)
 	require.NoError(t, err)
-	_, err = enqueueInput(ctx, store, record, InputSourceUser, "\t/help\n")
+	_, err = enqueueInput(ctx, store, record, sessionwire.InputSourceUser, "\t/help\n")
 	require.NoError(t, err)
-	require.NoError(t, store.UpdateSessionStatus(ctx, record, SessionStatusStopped))
+	require.NoError(t, store.UpdateSessionStatus(ctx, record, sessionwire.SessionStatusStopped))
 
 	recoverable, err := store.ListSessionsWithRecoverableInput(ctx)
 
@@ -240,11 +241,11 @@ func TestInboxStore_ReadOnlyCommandAtFIFOHeadRunsWithoutReleasingAsyncInput(t *t
 	ctx := context.Background()
 	store, _, projectID := newTestStore(t)
 	record := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-	_, err := enqueueInput(ctx, store, record, InputSourceUser, "\t/help\n")
+	_, err := enqueueInput(ctx, store, record, sessionwire.InputSourceUser, "\t/help\n")
 	require.NoError(t, err)
-	_, err = enqueueFact(ctx, store, record, InputSourceProcess, "process", nil)
+	_, err = enqueueFact(ctx, store, record, sessionwire.InputSourceProcess, "process", nil)
 	require.NoError(t, err)
-	require.NoError(t, store.UpdateSessionStatus(ctx, record, SessionStatusStopped))
+	require.NoError(t, store.UpdateSessionStatus(ctx, record, sessionwire.SessionStatusStopped))
 
 	recoverable, err := store.ListSessionsWithRecoverableInput(ctx)
 
@@ -258,22 +259,22 @@ func createPendingRecoveryFixtures(ctx context.Context, t *testing.T, store *Sto
 	var ids []int64
 	for _, content := range []string{"first pending", "second pending"} {
 		rec := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-		_, err := enqueueInput(ctx, store, rec, InputSourceUser, content)
+		_, err := enqueueInput(ctx, store, rec, sessionwire.InputSourceUser, content)
 		require.NoError(t, err)
 		ids = append(ids, rec)
 	}
 
 	stopped := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-	_, err := enqueueInput(ctx, store, stopped, InputSourceUser, "parked pending")
+	_, err := enqueueInput(ctx, store, stopped, sessionwire.InputSourceUser, "parked pending")
 	require.NoError(t, err)
-	require.NoError(t, store.UpdateSessionStatus(ctx, stopped, SessionStatusStopped))
+	require.NoError(t, store.UpdateSessionStatus(ctx, stopped, sessionwire.SessionStatusStopped))
 	ids = append(ids, stopped)
 
 	killedID := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
 
 	killed, err := store.GetSession(ctx, killedID)
 	require.NoError(t, err)
-	_, err = enqueueInput(ctx, store, killed.ID, InputSourceUser, "killed pending")
+	_, err = enqueueInput(ctx, store, killed.ID, sessionwire.InputSourceUser, "killed pending")
 	require.NoError(t, err)
 	require.NoError(t, store.WithTx(ctx, func(tx *sql.Tx) error { return MarkSessionKilledTx(ctx, tx, killed.ID) }))
 
@@ -291,7 +292,7 @@ func createAcceptedRecoveryFixtures(
 	var ids []int64
 	for i, suffix := range []string{"user last", "tool progress", "final assistant persisted"} {
 		rec := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-		input, err := enqueueInput(ctx, store, rec, InputSourceUser, suffix)
+		input, err := enqueueInput(ctx, store, rec, sessionwire.InputSourceUser, suffix)
 		require.NoError(t, err)
 		promoted, err := acceptInput(ctx, store, input.ID, suffix)
 		require.NoError(t, err)
@@ -322,19 +323,19 @@ func createExcludedRecoveryFixtures(ctx context.Context, t *testing.T, store *St
 	t.Helper()
 
 	tests := []struct {
-		status SessionStatus
+		status sessionwire.SessionStatus
 		kill   bool
 	}{
-		{status: SessionStatusCompleted},
-		{status: SessionStatusStopping},
-		{status: SessionStatusStopped},
-		{status: SessionStatusTerminating},
-		{status: SessionStatusKilled},
-		{status: SessionStatusActive, kill: true},
+		{status: sessionwire.SessionStatusCompleted},
+		{status: sessionwire.SessionStatusStopping},
+		{status: sessionwire.SessionStatusStopped},
+		{status: sessionwire.SessionStatusTerminating},
+		{status: sessionwire.SessionStatusKilled},
+		{status: sessionwire.SessionStatusActive, kill: true},
 	}
 	for _, fixture := range tests {
 		rec := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-		input, err := enqueueInput(ctx, store, rec, InputSourceUser, "excluded")
+		input, err := enqueueInput(ctx, store, rec, sessionwire.InputSourceUser, "excluded")
 		require.NoError(t, err)
 		_, err = acceptInput(ctx, store, input.ID, "excluded")
 		require.NoError(t, err)
@@ -356,7 +357,7 @@ func createExcludedRecoveryFixtures(ctx context.Context, t *testing.T, store *St
 	assert.False(t, accepted, "a plain user-role header is not accepted controller input")
 
 	handled := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", nil)
-	input, err := enqueueInput(ctx, store, handled, InputSourceUser, "/status")
+	input, err := enqueueInput(ctx, store, handled, sessionwire.InputSourceUser, "/status")
 	require.NoError(t, err)
 	require.NoError(t, resolveHandled(ctx, store, input.ID, "status command"))
 }

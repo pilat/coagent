@@ -8,7 +8,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/progress"
 	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // SessionStatus returns the /status facts of a root as data, with its environment.
@@ -70,7 +70,7 @@ func (s *Service) SessionStatus(ctx context.Context, rootID int64) (controllerap
 func (s *Service) contextUsage(
 	ctx context.Context,
 	live progress.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 ) (*controllerapi.ContextUsageInfo, error) {
 	usage := &controllerapi.ContextUsageInfo{
 		Used: live.Used, Window: live.Max, Approximate: live.Approximate, Live: true, Parts: live.Parts,
@@ -94,7 +94,7 @@ func (s *Service) contextUsage(
 // idleContextUsage reports false, not an error, for an unknown window or an empty conversation.
 func (s *Service) idleContextUsage(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 ) (controllerapi.ContextUsageInfo, bool, error) {
 	model := sessionbuild.RunningModel(s.build.Config, rec.Model)
 
@@ -146,7 +146,7 @@ func (s *Service) idleContextUsage(
 
 func (s *Service) sessionEnvironment(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 ) (controllerapi.SessionEnvironmentInfo, error) {
 	workDir, err := s.store.GetProjectWorkDir(ctx, rec.ProjectID)
 	if err != nil {

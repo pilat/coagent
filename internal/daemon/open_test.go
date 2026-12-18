@@ -13,8 +13,8 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -156,7 +156,7 @@ func TestSessionRepoRoot_RejectsCrossProjectRoot(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	var err error
 	root := h.createRoot(map[string]any{"repo_root": "/source"})
-	other := &sessionstore.SessionRecord{RootID: root, ProjectID: h.projectID + 1}
+	other := &sessionwire.SessionRecord{RootID: root, ProjectID: h.projectID + 1}
 	_, err = h.mgr.sessionRepoRoot(h.ctx, other)
 	require.ErrorContains(t, err, "does not match project")
 }

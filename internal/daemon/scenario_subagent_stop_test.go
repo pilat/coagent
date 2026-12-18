@@ -19,6 +19,7 @@ import (
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -66,13 +67,13 @@ func TestHarnessScenario_ParentStopsRunningBackgroundSubagent(t *testing.T) {
 	stopPrefix := fmt.Sprintf("[stop subagent #%d]\nStopped subagent #%d: whatever it was running",
 		link.ChildID, link.ChildID)
 	require.True(t, strings.HasPrefix(stopResult, stopPrefix), "stop result: %q", stopResult)
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(link.ChildID).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(link.ChildID).Status)
 	assert.Equal(t, subagent.StateStopped, link.State)
 	assert.False(t, link.Blocking)
 	assert.False(t, h.mgr.HasActiveLoop(link.ChildID))
 	assert.NotContains(
 		t,
-		[]sessionstore.SessionStatus{sessionstore.SessionStatusStopped, sessionstore.SessionStatusStopping},
+		[]sessionwire.SessionStatus{sessionwire.SessionStatusStopped, sessionwire.SessionStatusStopping},
 		h.session(parentID).Status,
 	)
 	assert.Zero(t, h.parentDeliveries(parentID, link.ChildID))
@@ -121,18 +122,18 @@ func stopChildFixture(t *testing.T, foreground bool) (*harness, int64, int64, in
 func TestStopChildStopsItsSubtreeAndLeavesTheParentRunning(t *testing.T) {
 	h, root, child, grandchild := stopChildFixture(t, false)
 	_, err := h.store.Enqueue(h.ctx, sessionstore.Input{
-		SessionID: child, Source: sessionstore.InputSourceAgent, Content: "queued follow-up",
+		SessionID: child, Source: sessionwire.InputSourceAgent, Content: "queued follow-up",
 	})
 	require.NoError(t, err)
 	result, err := h.mgr.StopChild(h.ctx, root, child)
 	require.NoError(t, err)
 	assert.Equal(t, subagent.Stopped{ChildID: child, State: subagent.StateRunning, Changed: true}, result)
 	for _, id := range []int64{child, grandchild} {
-		assert.Equal(t, sessionstore.SessionStatusStopped, h.session(id).Status)
+		assert.Equal(t, sessionwire.SessionStatusStopped, h.session(id).Status)
 		assert.Equal(t, subagent.StateStopped, h.link(id).State)
 		assert.False(t, h.link(id).Blocking)
 	}
-	assert.Equal(t, sessionstore.SessionStatusActive, h.session(root).Status)
+	assert.Equal(t, sessionwire.SessionStatusActive, h.session(root).Status)
 	assert.Empty(t, h.mgr.activeSubagentInfos(h.ctx, root), "stopped children are not active work")
 	_, err = h.store.PeekPending(h.ctx, child)
 	require.ErrorIs(t, err, sessionstore.ErrNoPendingInput)
@@ -162,7 +163,7 @@ func TestStopChildRefusesSessionsItDidNotLaunch(t *testing.T) {
 	_, err := h.mgr.StopChild(h.ctx, root, 999999)
 	require.EqualError(t, err, "subagent 999999 not found")
 	for _, id := range []int64{child, grandchild} {
-		assert.Equal(t, sessionstore.SessionStatusActive, h.session(id).Status)
+		assert.Equal(t, sessionwire.SessionStatusActive, h.session(id).Status)
 		assert.Equal(t, subagent.StateRunning, h.link(id).State)
 	}
 }
@@ -174,7 +175,7 @@ func TestStopChildFinishedIsANoOp(t *testing.T) {
 		t.Run(string(state), func(t *testing.T) {
 			h, root, child, _ := stopChildFixture(t, false)
 			h.setLinkState(child, state, "")
-			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, child, sessionstore.SessionStatus(state)))
+			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, child, sessionwire.SessionStatus(state)))
 			status := h.session(child).Status
 			result, err := h.mgr.StopChild(h.ctx, root, child)
 			require.NoError(t, err)
@@ -196,7 +197,7 @@ func TestStopChildRefusesAForegroundTask(t *testing.T) {
 			child,
 		),
 	)
-	assert.Equal(t, sessionstore.SessionStatusActive, h.session(child).Status)
+	assert.Equal(t, sessionwire.SessionStatusActive, h.session(child).Status)
 	assert.Equal(t, subagent.StateRunning, h.link(child).State)
 	assert.True(t, h.link(child).Blocking)
 }
@@ -216,7 +217,7 @@ func TestHarnessScenario_StopSubagentOverYieldedChildCancelsItsProcess(t *testin
 	assert.Zero(t, h.parentDeliveries(parentID, link.ChildID))
 	assert.NotContains(
 		t,
-		[]sessionstore.SessionStatus{sessionstore.SessionStatusStopped, sessionstore.SessionStatusStopping},
+		[]sessionwire.SessionStatus{sessionwire.SessionStatusStopped, sessionwire.SessionStatusStopping},
 		h.session(parentID).Status,
 	)
 }
@@ -276,8 +277,8 @@ func TestScenario_StopOnForegroundTaskSettlesOnceForNewInputOrRestart(t *testing
 				t.Fatal("/stop did not return")
 			}
 			h.waitUntil("whole tree stopped", func() bool {
-				return h.session(rootID).Status == sessionstore.SessionStatusStopped &&
-					h.session(link.ChildID).Status == sessionstore.SessionStatusStopped &&
+				return h.session(rootID).Status == sessionwire.SessionStatusStopped &&
+					h.session(link.ChildID).Status == sessionwire.SessionStatusStopped &&
 					!h.mgr.HasActiveLoop(rootID) && !h.mgr.HasActiveLoop(link.ChildID)
 			})
 			parked := h.link(link.ChildID)
@@ -320,7 +321,7 @@ func TestScenario_StopOnForegroundTaskSettlesOnceForNewInputOrRestart(t *testing
 			assert.Equal(t, 1, countToolResultsFor(final, tool.IDTask))
 			assert.NotContains(
 				t,
-				[]sessionstore.SessionStatus{sessionstore.SessionStatusStopped, sessionstore.SessionStatusStopping},
+				[]sessionwire.SessionStatus{sessionwire.SessionStatusStopped, sessionwire.SessionStatusStopping},
 				d.session(rootID).Status,
 			)
 			assert.Zero(t, staleRootCalls.Load(), "the stopped root waits for new input")
@@ -330,7 +331,7 @@ func TestScenario_StopOnForegroundTaskSettlesOnceForNewInputOrRestart(t *testing
 				return err != nil || current == nil || current.State != subagent.StateStopped ||
 					current.DeliveredAt != 0 || childCalls.Load() != 2 || d.mgr.HasActiveLoop(link.ChildID)
 			}, 300*time.Millisecond, 10*time.Millisecond, "the stopped child stays parked")
-			assert.Equal(t, sessionstore.SessionStatusStopped, d.session(link.ChildID).Status)
+			assert.Equal(t, sessionwire.SessionStatusStopped, d.session(link.ChildID).Status)
 			child := d.messages(link.ChildID)
 			require.NoError(t, llmtest.ValidateToolPairing(child))
 			assert.Equal(t, 1, countAssistantToolCallsFor(child, "bash"))

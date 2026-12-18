@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 var trailRegistry = sync.OnceValue(func() *tool.Registry {
@@ -53,7 +54,7 @@ func (s *Service) TrailCalls(raw json.RawMessage, workDir string) []controllerap
 
 // CompactionSummary returns a stored compaction summary's text, and false for any other message.
 func (s *Service) CompactionSummary(content string) (string, bool) {
-	return session.CompactionSummaryText(content)
+	return transcript.CompactionSummaryText(content)
 }
 
 func clientText(text string) string {

@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func (s *Store) EnqueueOutput(ctx context.Context, draft OutputDraft) (*OutputCommit, error) {
+func (s *Store) EnqueueOutput(ctx context.Context, draft OutputDraft) (*sessionwire.OutputCommit, error) {
 	if err := validateOutputDraft(draft); err != nil {
 		return nil, err
 	}
@@ -20,7 +22,7 @@ func (s *Store) EnqueueOutput(ctx context.Context, draft OutputDraft) (*OutputCo
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	commit, err := insertOutputTx(ctx, tx, draft, CommitLoop)
+	commit, err := insertOutputTx(ctx, tx, draft, sessionwire.CommitLoop)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +34,12 @@ func (s *Store) EnqueueOutput(ctx context.Context, draft OutputDraft) (*OutputCo
 	return commit, nil
 }
 
-func insertOutputTx(ctx context.Context, tx *sql.Tx, draft OutputDraft, mode CommitMode) (*OutputCommit, error) {
+func insertOutputTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	draft OutputDraft,
+	mode sessionwire.CommitMode,
+) (*sessionwire.OutputCommit, error) {
 	err := requireOutputRoot(ctx, tx, draft.SessionID)
 	if errors.Is(err, ErrOutputNotRoot) {
 		//nolint:nilnil // Subagents have no manager delivery obligations.
@@ -43,7 +50,7 @@ func insertOutputTx(ctx context.Context, tx *sql.Tx, draft OutputDraft, mode Com
 		return nil, err
 	}
 
-	if mode == CommitLoop {
+	if mode == sessionwire.CommitLoop {
 		if err := outputSessionWritable(ctx, tx, draft.SessionID); err != nil {
 			return nil, err
 		}
@@ -76,7 +83,7 @@ func insertOutputTx(ctx context.Context, tx *sql.Tx, draft OutputDraft, mode Com
 			return nil, fmt.Errorf("output id: %w", idErr)
 		}
 
-		return &OutputCommit{OutputID: id, Content: draft.Content}, nil
+		return &sessionwire.OutputCommit{OutputID: id, Content: draft.Content}, nil
 	}
 
 	if draft.SourceKey == "" || !isUniqueConstraintError(err) {
@@ -86,7 +93,7 @@ func insertOutputTx(ctx context.Context, tx *sql.Tx, draft OutputDraft, mode Com
 	return existingOutputTx(ctx, tx, draft)
 }
 
-func existingOutputTx(ctx context.Context, tx *sql.Tx, draft OutputDraft) (*OutputCommit, error) {
+func existingOutputTx(ctx context.Context, tx *sql.Tx, draft OutputDraft) (*sessionwire.OutputCommit, error) {
 	var existingID int64
 	var content string
 
@@ -96,5 +103,5 @@ func existingOutputTx(ctx context.Context, tx *sql.Tx, draft OutputDraft) (*Outp
 		return nil, fmt.Errorf("load existing output: %w", err)
 	}
 
-	return &OutputCommit{OutputID: existingID, Existing: true, Content: content}, nil
+	return &sessionwire.OutputCommit{OutputID: existingID, Existing: true, Content: content}, nil
 }

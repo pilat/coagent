@@ -17,6 +17,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -56,12 +57,12 @@ func newBudgetFixture(ctx context.Context, t *testing.T) *budgetFixture {
 }
 
 // fGrant enqueues the user turn whose running session would hold the grant.
-func fGrant(ctx context.Context, t *testing.T, store *sessionstore.Store, rootID int64) *sessionstore.InboxInput {
+func fGrant(ctx context.Context, t *testing.T, store *sessionstore.Store, rootID int64) *sessionwire.InboxInput {
 	t.Helper()
 
 	input, err := store.Enqueue(
 		ctx,
-		sessionstore.Input{SessionID: rootID, Source: sessionstore.InputSourceUser, Content: "/budget five dollars"},
+		sessionstore.Input{SessionID: rootID, Source: sessionwire.InputSourceUser, Content: "/budget five dollars"},
 	)
 	require.NoError(t, err)
 

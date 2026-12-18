@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestChatFocus_ClearTransfersEveryChatAtomically(t *testing.T) {
@@ -29,14 +31,14 @@ func TestChatFocus_ClearTransfersEveryChatAtomically(t *testing.T) {
 		CREATE TRIGGER fail_focus_transfer BEFORE UPDATE OF session_id ON chat_focus
 		WHEN OLD.chat_id = 'two' BEGIN SELECT RAISE(ABORT, 'interrupted focus transfer'); END`, old.ID)
 	require.NoError(t, err)
-	input, err := enqueueInput(ctx, store, old.ID, InputSourceUser, "/clear")
+	input, err := enqueueInput(ctx, store, old.ID, sessionwire.InputSourceUser, "/clear")
 	require.NoError(t, err)
 	_, _, err = store.ReplaceRootForInput(ctx, old.ID, input.ID, "test", "/project")
 	require.ErrorContains(t, err, "interrupted focus transfer")
 	record, err := store.GetSession(ctx, old.ID)
 	require.NoError(t, err)
-	assert.Equal(t, SessionStatusActive, record.Status)
-	assertInputState(t, db, input.ID, InputStatePending)
+	assert.Equal(t, sessionwire.SessionStatusActive, record.Status)
+	assertInputState(t, db, input.ID, sessionwire.InputStatePending)
 	assertChatFocusRows(t, store, old.ID)
 	var count int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&count))
@@ -54,11 +56,11 @@ func TestChatFocus_ClearTransfersEveryChatAtomically(t *testing.T) {
 		assert.Zero(t, cursor)
 		assert.False(t, entered)
 	}
-	assertInputState(t, db, input.ID, InputStateHandled)
+	assertInputState(t, db, input.ID, sessionwire.InputStateHandled)
 	outputs, err := store.ChatOutputs(ctx, replacement.ID, 0, 10)
 	require.NoError(t, err)
 	require.Len(t, outputs, 2)
-	assert.Equal(t, OutputSessionReplaced, outputs[0].Type)
+	assert.Equal(t, sessionwire.OutputSessionReplaced, outputs[0].Type)
 	assert.Equal(t, "Session cleared.", outputs[1].Content)
 }
 

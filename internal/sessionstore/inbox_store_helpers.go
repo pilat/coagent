@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -88,7 +89,7 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func loadInboxInput(ctx context.Context, q queryer, inputID int64) (*InboxInput, error) {
+func loadInboxInput(ctx context.Context, q queryer, inputID int64) (*sessionwire.InboxInput, error) {
 	input, err := scanInboxInput(q.QueryRowContext(
 		ctx,
 		`SELECT `+inboxColumns+` FROM session_inbox WHERE id = ?`,
@@ -105,8 +106,8 @@ func loadInboxInput(ctx context.Context, q queryer, inputID int64) (*InboxInput,
 	return input, nil
 }
 
-func scanInboxInput(sc rowScanner) (*InboxInput, error) {
-	var input InboxInput
+func scanInboxInput(sc rowScanner) (*sessionwire.InboxInput, error) {
+	var input sessionwire.InboxInput
 	var source, state string
 	var attributes string
 	var resolvedAt sql.NullTime
@@ -130,9 +131,9 @@ func scanInboxInput(sc rowScanner) (*InboxInput, error) {
 		return nil, fmt.Errorf("scan inbox input: %w", err)
 	}
 
-	input.Source = InputSource(source)
+	input.Source = sessionwire.InputSource(source)
 
-	input.State = InputState(state)
+	input.State = sessionwire.InputState(state)
 	if err := json.Unmarshal([]byte(attributes), &input.Attributes); err != nil {
 		return nil, fmt.Errorf("decode inbox attributes: %w", err)
 	}
@@ -150,7 +151,7 @@ func scanInboxInput(sc rowScanner) (*InboxInput, error) {
 func insertPromotedMessage(
 	ctx context.Context,
 	tx *sql.Tx,
-	input *InboxInput,
+	input *sessionwire.InboxInput,
 	preparedContent string,
 ) (*transcript.Message, error) {
 	result, err := tx.ExecContext(ctx, `
@@ -198,7 +199,7 @@ func acceptPendingInput(
 	}
 
 	if affected != 1 {
-		return fmt.Errorf("%w: input %d changed during promotion", ErrInputResolved, inputID)
+		return fmt.Errorf("%w: input %d changed during promotion", sessionwire.ErrInputResolved, inputID)
 	}
 
 	return nil
@@ -305,7 +306,7 @@ func requireOnePendingResolution(
 		return err
 	}
 
-	return fmt.Errorf("%w: input %d is %s", ErrInputResolved, inputID, input.State)
+	return fmt.Errorf("%w: input %d is %s", sessionwire.ErrInputResolved, inputID, input.State)
 }
 
 // readOnlyCommandArgs lists, as JSON arrays, the ReadOnly session commands and GLOB patterns of those taking

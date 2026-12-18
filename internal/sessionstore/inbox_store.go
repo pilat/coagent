@@ -7,35 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
-)
 
-const (
-	InputSourceUser       InputSource = "user"
-	InputSourceAgent      InputSource = "agent"
-	InputSourceProcess    InputSource = "process"
-	InputSourceSubagent   InputSource = "subagent"
-	InputSourceSchedule   InputSource = "schedule"
-	InputSourceCallResult InputSource = "call_result"
-)
-
-const (
-	InputStatePending   InputState = "pending"
-	InputStateAccepted  InputState = "accepted"
-	InputStateHandled   InputState = "handled"
-	InputStateRejected  InputState = "rejected"
-	InputStateCancelled InputState = "cancelled"
-)
-
-const (
-	InputAttributeSenderSessionID = "sender_session_id"
-	InputAttributeSenderApp       = "sender_app"
-	InputAttributeSenderName      = "sender_name"
-	InputAttributeSenderTitle     = "sender_title"
-	InputAttributeSignalTargetID  = "signal_target_id"
-	InputAttributeSignalNotice    = "signal_notice"
-	// InputAttributeFollowUp* name the session and tool call that sent a subagent follow-up; never rendered to the model.
-	InputAttributeFollowUpSessionID = "follow_up_session_id"
-	InputAttributeFollowUpCallID    = "follow_up_call_id"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const inboxColumns = `id, session_id, source, raw_content, attributes, received_at, state, resolved_at, resolution_reason, accepted_message_id, COALESCE(delivery_key, '')`
@@ -43,27 +16,8 @@ const inboxColumns = `id, session_id, source, raw_content, attributes, received_
 var (
 	ErrNoPendingInput           = errors.New("session has no pending input")
 	ErrInputNotFound            = errors.New("session input not found")
-	ErrInputResolved            = errors.New("session input already resolved")
 	ErrSessionNotAcceptingInput = errors.New("session is not accepting input")
 )
-
-type InputSource string
-
-type InputState string
-
-type InboxInput struct {
-	ID                int64
-	SessionID         int64
-	Source            InputSource
-	RawContent        string
-	Attributes        map[string]any
-	ReceivedAt        time.Time
-	State             InputState
-	ResolvedAt        *time.Time
-	ResolutionReason  string
-	AcceptedMessageID int64
-	DeliveryKey       string
-}
 
 // HasPendingAsyncInputByRoot reports process or subagent input addressed to the root tree.
 //
@@ -83,7 +37,7 @@ func (s *Store) HasPendingAsyncInputByRoot(ctx context.Context, rootID int64) (b
 	return exists, nil
 }
 
-func (s *Store) PeekPending(ctx context.Context, sessionID int64) (*InboxInput, error) {
+func (s *Store) PeekPending(ctx context.Context, sessionID int64) (*sessionwire.InboxInput, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT `+inboxColumns+` FROM session_inbox
 		 WHERE session_id = ? AND state = 'pending' ORDER BY id LIMIT 1`,

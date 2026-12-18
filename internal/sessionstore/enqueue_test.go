@@ -9,13 +9,17 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestEnqueueTx_UserCommand(t *testing.T) {
 	t.Parallel()
 	store, _, projectID := newTestStore(t)
 	root := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", map[string]any{})
-	result, err := store.Enqueue(t.Context(), Input{SessionID: root, Source: InputSourceUser, Content: "/budget 5$"})
+	result, err := store.Enqueue(
+		t.Context(),
+		Input{SessionID: root, Source: sessionwire.InputSourceUser, Content: "/budget 5$"},
+	)
 	require.NoError(t, err)
 	require.True(t, result.Applied)
 	assert.Equal(t, "/budget 5$", result.Input.RawContent)
@@ -47,7 +51,7 @@ func TestEnqueueAgentInputActivatesStoppedRoot(t *testing.T) {
 			)
 			require.NoError(t, err)
 			_, err = store.Enqueue(t.Context(), Input{
-				SessionID: id, Source: InputSourceAgent, Content: "hello",
+				SessionID: id, Source: sessionwire.InputSourceAgent, Content: "hello",
 				Attributes: map[string]any{"sender_session_id": 12, "sender_name": "coagent"},
 			})
 			require.NoError(t, err)
@@ -60,10 +64,10 @@ func TestEnqueueAgentInputActivatesStoppedRoot(t *testing.T) {
 					Scan(&episode),
 			)
 			if kind == "stopped root" {
-				assert.Equal(t, SessionStatusActive, record.Status)
+				assert.Equal(t, sessionwire.SessionStatusActive, record.Status)
 				assert.True(t, episode.After(old))
 			} else {
-				assert.Equal(t, SessionStatusStopped, record.Status)
+				assert.Equal(t, sessionwire.SessionStatusStopped, record.Status)
 				assert.WithinDuration(t, old, episode, time.Millisecond)
 			}
 			if kind == "fired budget" {

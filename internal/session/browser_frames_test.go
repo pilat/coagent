@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -69,7 +69,7 @@ func TestProjectBrowserFramesLaterSuccessOnly(t *testing.T) {
 	assert.Equal(t, "frame-three", projected[5].Content)
 	assert.Equal(t, input[0], projected[0])
 	assert.Equal(t, projected, projectBrowserFrames(input, testFrameRule{}))
-	assert.Less(t, estimateTokens(projected), estimateTokens(input))
+	assert.Less(t, transcript.EstimateTokens(projected), transcript.EstimateTokens(input))
 	_, count := imagePressure(projected)
 	assert.Equal(t, 1, count)
 	entries, err := compactionEntries(projected, []int64{1, 2, 3, 4, 5, 6})
@@ -153,11 +153,11 @@ func TestBrowserCheckpointDoesNotPersistProjectedFrames(t *testing.T) {
 	entries, err := compactionEntries(projected[1:], ms.rowIDs[1:])
 	require.NoError(t, err)
 	entries = append(
-		[]sessionstore.CompactionEntry{{Message: &transcript.Message{Role: llmwire.RoleUser, Content: "summary"}}},
+		[]sessionwire.CompactionEntry{{Message: &transcript.Message{Role: llmwire.RoleUser, Content: "summary"}}},
 		entries...)
-	_, err = store.Commit(ctx, sessionstore.Commit{
+	_, err = store.Commit(ctx, sessionwire.Commit{
 		SessionID: sessionID, RootID: sessionID, At: time.Now().UTC(),
-		Replace: &sessionstore.Replace{HeadIDs: []int64{ms.rowIDs[0]}, Entries: entries},
+		Replace: &sessionwire.Replace{HeadIDs: []int64{ms.rowIDs[0]}, Entries: entries},
 	})
 	require.NoError(t, err)
 	rows, err := store.LoadActiveMessages(ctx, sessionID)
@@ -180,10 +180,10 @@ func TestBrowserFrameReplacementClearsMeasuredBaseline(t *testing.T) {
 	s := newTestAgent()
 	s.id, s.rootID, s.model = sessionID, sessionID, "model"
 	s.store, s.ms = store, ms
-	base := &sessionstore.ContextBaseline{Model: "model", PromptTokens: 90000, MessageCount: 2}
+	base := &sessionwire.ContextBaseline{Model: "model", PromptTokens: 90000, MessageCount: 2}
 	_, err := store.Commit(
 		ctx,
-		sessionstore.Commit{SessionID: sessionID, State: sessionstore.StatePatch{ContextBaseline: base}},
+		sessionwire.Commit{SessionID: sessionID, State: sessionwire.StatePatch{ContextBaseline: base}},
 	)
 	require.NoError(t, err)
 	_, kept := s.storeContextBaseline(base.PromptTokens, base.MessageCount, s.modelGeneration())

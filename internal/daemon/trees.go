@@ -15,11 +15,11 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 // keepRootStopping leaves the terminal status and visible output to the caller's transaction.
@@ -31,7 +31,7 @@ type stopTreeOptions struct {
 
 type tree struct {
 	rootID   int64
-	byID     map[int64]*sessionstore.SessionRecord
+	byID     map[int64]*sessionwire.SessionRecord
 	children map[int64][]int64
 }
 
@@ -47,7 +47,7 @@ type stopPlan struct {
 	links      []subagent.Link
 }
 
-func (s *Service) kill(ctx context.Context, input *sessionstore.InboxInput) error {
+func (s *Service) kill(ctx context.Context, input *sessionwire.InboxInput) error {
 	unlock, err := s.lockSessionTree(ctx, input.SessionID)
 	if err != nil {
 		return err
@@ -72,7 +72,7 @@ func (s *Service) kill(ctx context.Context, input *sessionstore.InboxInput) erro
 }
 
 // The already-stopped check and receipt share the fence with tree cleanup.
-func (s *Service) stop(ctx context.Context, input *sessionstore.InboxInput) error {
+func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error {
 	unlock, err := s.lockSessionTree(ctx, input.SessionID)
 	if err != nil {
 		return err
@@ -88,7 +88,7 @@ func (s *Service) stop(ctx context.Context, input *sessionstore.InboxInput) erro
 		return fmt.Errorf("load stop session: %w", err)
 	}
 
-	if record.Status == sessionstore.SessionStatusStopped {
+	if record.Status == sessionwire.SessionStatusStopped {
 		return s.handleStoppedStop(ctx, input)
 	}
 
@@ -128,8 +128,8 @@ func (s *Service) Fence(fenceCtx context.Context, rootSessionID int64) (func(), 
 		return nil, fmt.Errorf("fence session %d lookup: %w", rootSessionID, err)
 	}
 
-	if rec.Status == sessionstore.SessionStatusStopping ||
-		rec.Status == sessionstore.SessionStatusTerminating ||
+	if rec.Status == sessionwire.SessionStatusStopping ||
+		rec.Status == sessionwire.SessionStatusTerminating ||
 		rec.KilledAt != nil {
 		unlock()
 
@@ -194,6 +194,10 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 
 	s.killDescendants(cleanupCtx, sessionID, 0)
 
+	if err := s.endTreeAgent(cleanupCtx, sessionID); err != nil {
+		return err
+	}
+
 	s.publish(sessionID, sessionevent.Notification{
 		Type: sessionevent.NotifyStateChanged, Status: controllerapi.StateIdle, Reason: "killed",
 	})
@@ -201,7 +205,7 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 	return nil
 }
 
-func (s *Service) stopLocked(ctx context.Context, record *sessionstore.SessionRecord, inputID int64) error {
+func (s *Service) stopLocked(ctx context.Context, record *sessionwire.SessionRecord, inputID int64) error {
 	sessionID := record.ID
 	explicit := inputID > 0 && record.ParentID == 0
 
@@ -265,6 +269,11 @@ func (s *Service) stopTreeCleanup(ctx context.Context, sessionID int64, options 
 	for _, rs := range runners {
 		<-rs.Done()
 	}
+	if !options.preserveBackgroundProcesses {
+		if err := s.endTreeAgent(cleanupCtx, sessionID); err != nil {
+			return err
+		}
+	}
 	if err := s.retireTreeToolResources(cleanupCtx, sessionID); err != nil {
 		return err
 	}
@@ -326,7 +335,7 @@ func (s *Service) settleStoppedTree(ctx context.Context, ids []int64) error {
 	return nil
 }
 
-func (s *Service) clear(ctx context.Context, input *sessionstore.InboxInput) (int64, error) {
+func (s *Service) clear(ctx context.Context, input *sessionwire.InboxInput) (int64, error) {
 	unlock, err := s.lockSessionTree(ctx, input.SessionID)
 	if err != nil {
 		return 0, err
@@ -361,7 +370,7 @@ func (s *Service) clearLocked(ctx context.Context, sessionID, inputID int64) (in
 
 	workDir, _ := s.store.GetProjectWorkDir(ctx, rec.ProjectID)
 	projectName, _ := s.store.GetProjectName(ctx, rec.ProjectID)
-	var newRec *sessionstore.SessionRecord
+	var newRec *sessionwire.SessionRecord
 
 	if inputID > 0 {
 		newRec, _, err = s.store.ReplaceRootForInput(ctx, sessionID, inputID, projectName, workDir)
@@ -447,7 +456,7 @@ func (s *Service) commitStoppedSession(ctx context.Context, sessionID int64) err
 		return fmt.Errorf("settle stopped transcript: %w", err)
 	}
 
-	calls, err := session.UnresolvedStoredCalls(messages)
+	calls, err := transcript.UnresolvedStoredCalls(messages)
 	if err != nil {
 		return fmt.Errorf("settle stopped transcript: %w", err)
 	}
@@ -455,12 +464,12 @@ func (s *Service) commitStoppedSession(ctx context.Context, sessionID int64) err
 	return s.settleCalls(ctx, sessionID, calls, "Stopped by user.")
 }
 
-func (s *Service) settleCalls(ctx context.Context, sessionID int64, calls []session.PendingToolCall,
+func (s *Service) settleCalls(ctx context.Context, sessionID int64, calls []transcript.PendingToolCall,
 	notice string,
 ) error {
-	commit := sessionstore.Commit{
-		SessionID: sessionID, Mode: sessionstore.CommitLifecycle,
-		ToolResults: session.SettleResults(calls, notice),
+	commit := sessionwire.Commit{
+		SessionID: sessionID, Mode: sessionwire.CommitLifecycle,
+		ToolResults: transcript.SettleResults(calls, notice),
 	}
 
 	if _, err := s.store.Commit(ctx, commit); err != nil {
@@ -485,7 +494,7 @@ func (s *Service) loadTree(ctx context.Context, sessionID int64) (*tree, error) 
 
 	t := &tree{
 		rootID:   rootID,
-		byID:     make(map[int64]*sessionstore.SessionRecord, len(records)),
+		byID:     make(map[int64]*sessionwire.SessionRecord, len(records)),
 		children: make(map[int64][]int64),
 	}
 	for _, record := range records {
@@ -584,7 +593,7 @@ func (s *Service) beginStop(ctx context.Context, rootID int64) (*stopPlan, error
 	}
 
 	for _, id := range plan.sessionIDs {
-		if err := s.store.UpdateSessionStatus(ctx, id, sessionstore.SessionStatusStopping); err != nil {
+		if err := s.store.UpdateSessionStatus(ctx, id, sessionwire.SessionStatusStopping); err != nil {
 			return nil, fmt.Errorf("mark session %d stopping: %w", id, err)
 		}
 	}
@@ -618,7 +627,7 @@ func (s *Service) finishStop(ctx context.Context, plan *stopPlan, keepRootStoppi
 			continue
 		}
 
-		if err := s.store.UpdateSessionStatus(ctx, id, sessionstore.SessionStatusStopped); err != nil {
+		if err := s.store.UpdateSessionStatus(ctx, id, sessionwire.SessionStatusStopped); err != nil {
 			return fmt.Errorf("mark session %d stopped: %w", id, err)
 		}
 	}
@@ -709,7 +718,7 @@ func (s *Service) yieldedChildren(
 
 	for _, id := range subtree {
 		record := t.byID[id]
-		if included[id] || record.KilledAt != nil || record.Status != sessionstore.SessionStatusCompleted {
+		if included[id] || record.KilledAt != nil || record.Status != sessionwire.SessionStatusCompleted {
 			continue
 		}
 
@@ -727,11 +736,11 @@ func (s *Service) yieldedChildren(
 	return ids, nil
 }
 
-func stopActive(status sessionstore.SessionStatus) bool {
-	return status == sessionstore.SessionStatusActive ||
-		status == sessionstore.SessionStatusSuspended ||
-		status == sessionstore.SessionStatusStopping ||
-		status == sessionstore.SessionStatusStopped
+func stopActive(status sessionwire.SessionStatus) bool {
+	return status == sessionwire.SessionStatusActive ||
+		status == sessionwire.SessionStatusSuspended ||
+		status == sessionwire.SessionStatusStopping ||
+		status == sessionwire.SessionStatusStopped
 }
 
 func (s *Service) cancelSessionSubtreeProcesses(

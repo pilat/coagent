@@ -18,7 +18,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectpath"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOrchestratorListSessions(t *testing.T) {
@@ -35,7 +35,7 @@ func TestOrchestratorListSessions(t *testing.T) {
 	idle := h.createRoot(nil)
 	require.NoError(t, h.store.SetSessionTitle(h.ctx, idle, "needle"))
 	stopped := h.createRoot(nil)
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, stopped, sessionstore.SessionStatusStopped))
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, stopped, sessionwire.SessionStatusStopped))
 	parked := h.createRoot(nil)
 	fireOrchestratorBudget(t, h, parked)
 	foreign := h.createRoot(nil)
@@ -226,9 +226,9 @@ func assertSpawnedRoot(t *testing.T, h *harness, caller, id, project int64, prom
 	assert.Equal(t, prompt, raw)
 	var attributes map[string]any
 	require.NoError(t, json.Unmarshal([]byte(attrs), &attributes))
-	assert.InDelta(t, float64(caller), attributes[sessionstore.InputAttributeSenderSessionID], 0)
-	assert.NotEmpty(t, attributes[sessionstore.InputAttributeSenderName])
-	assert.Contains(t, attributes, sessionstore.InputAttributeSenderTitle)
+	assert.InDelta(t, float64(caller), attributes[sessionwire.InputAttributeSenderSessionID], 0)
+	assert.NotEmpty(t, attributes[sessionwire.InputAttributeSenderName])
+	assert.Contains(t, attributes, sessionwire.InputAttributeSenderTitle)
 	var rows int
 	require.NoError(
 		t,

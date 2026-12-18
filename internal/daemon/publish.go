@@ -15,11 +15,6 @@ type routes struct {
 	child map[int64]bool
 }
 
-type sessionEvents struct {
-	daemon    *Service
-	sessionID int64
-}
-
 func (s *Service) NotifySession(sessionID int64, n sessionevent.Notification) {
 	s.publish(sessionID, n)
 }
@@ -83,24 +78,24 @@ func (r *routes) cache(sessionID int64, isChild bool) {
 	r.child[sessionID] = isChild
 }
 
-func (e *sessionEvents) Emit(n sessionevent.Notification) {
-	s := e.daemon
-	ctx := context.Background()
-
+func (s *Service) Emit(sessionID int64, n sessionevent.Notification) {
 	switch n.Type {
-	case sessionevent.NotifyModelWorking:
-		working, _ := n.Attributes["working"].(bool)
-		if rs, exists := s.runners.load(e.sessionID); exists {
-			rs.SetWorking(working)
+	case sessionevent.NotifyModelWorking, sessionevent.NotifyContextChanged:
+		if runner, exists := s.runners.load(sessionID); exists {
+			runner.SetContext(n.Context)
 
-			if working {
-				rs.SetPreserveStopped(false)
+			if n.Type == sessionevent.NotifyModelWorking {
+				working, _ := n.Attributes["working"].(bool)
+
+				runner.SetWorking(working)
+
+				if working {
+					runner.SetPreserveStopped(false)
+				}
 			}
 		}
 
-		s.updateLive(ctx, e.sessionID)
-	case sessionevent.NotifyContextChanged:
-		s.updateLive(ctx, e.sessionID)
+		s.updateLive(sessionID)
 	case sessionevent.NotifyMessage,
 		sessionevent.NotifyHeartbeat,
 		sessionevent.NotifyStateChanged,
@@ -108,8 +103,8 @@ func (e *sessionEvents) Emit(n sessionevent.Notification) {
 		sessionevent.NotifySessionCreated,
 		sessionevent.NotifySessionCleared,
 		sessionevent.NotifyWaiting:
-		s.publish(e.sessionID, n)
+		s.publish(sessionID, n)
 	default:
-		s.publish(e.sessionID, n)
+		s.publish(sessionID, n)
 	}
 }

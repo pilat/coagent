@@ -4,13 +4,14 @@ import (
 	"context"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Store is the persistence view required by managercontrol.
 type Store interface { //nolint:interfacebloat // Manager reads and chat state share one persistence boundary.
-	GetSession(context.Context, int64) (*sessionstore.SessionRecord, error)
+	GetSession(context.Context, int64) (*sessionwire.SessionRecord, error)
 	ReplacementChain(context.Context, int64) ([]int64, error)
-	ListSessions(context.Context) ([]*sessionstore.SessionRecord, error)
+	ListSessions(context.Context) ([]*sessionwire.SessionRecord, error)
 	ListProjects(context.Context) ([]sessionstore.ProjectRow, error)
 	GetOrCreateProject(context.Context, string) (int64, error)
 	GetProjectWorkDir(context.Context, int64) (string, error)

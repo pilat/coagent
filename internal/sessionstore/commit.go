@@ -6,11 +6,12 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
 // Commit preserves step ordering and fences live-loop writes against lifecycle settlement.
-func (s *Store) Commit(ctx context.Context, c Commit) (*CommitResult, error) {
+func (s *Store) Commit(ctx context.Context, c sessionwire.Commit) (*sessionwire.CommitResult, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin session commit: %w", err)
@@ -22,7 +23,7 @@ func (s *Store) Commit(ctx context.Context, c Commit) (*CommitResult, error) {
 		return nil, err
 	}
 
-	result := &CommitResult{}
+	result := &sessionwire.CommitResult{}
 	if err := applyCommitTx(ctx, tx, c, result); err != nil {
 		return nil, err
 	}
@@ -45,7 +46,7 @@ func appendCommitMessages(
 	tx *sql.Tx,
 	sessionID int64,
 	messages []*transcript.Message,
-	result *CommitResult,
+	result *sessionwire.CommitResult,
 ) error {
 	for _, message := range messages {
 		if message == nil {
@@ -63,7 +64,13 @@ func appendCommitMessages(
 	return nil
 }
 
-func commitOutputsTx(ctx context.Context, tx *sql.Tx, c Commit, outputs []Output, result *CommitResult) error {
+func commitOutputsTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	c sessionwire.Commit,
+	outputs []sessionwire.Output,
+	result *sessionwire.CommitResult,
+) error {
 	for _, output := range outputs {
 		target := output.Session
 		if target == 0 {

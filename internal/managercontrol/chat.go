@@ -8,6 +8,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ controllerapi.ChatFocusController = (*controller)(nil)
@@ -136,7 +137,7 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 		}
 
 		if row.Latest != nil {
-			latest := chatOutput(&sessionstore.SessionRecord{ID: row.ID}, *row.Latest)
+			latest := chatOutput(&sessionwire.SessionRecord{ID: row.ID}, *row.Latest)
 			info.Latest = &latest
 		}
 
@@ -414,7 +415,7 @@ func (c *controller) SetOrchestrator(ctx context.Context, _ string, id int64, on
 	return changed, nil
 }
 
-func (c *controller) chatSession(ctx context.Context, sessionID int64) (*sessionstore.SessionRecord, error) {
+func (c *controller) chatSession(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error) {
 	if err := requireManagerIdentity(c.managerID); err != nil {
 		return nil, err
 	}
@@ -426,7 +427,7 @@ func (c *controller) chatSession(ctx context.Context, sessionID int64) (*session
 	return c.app.requireRoot(ctx, sessionID)
 }
 
-func chatOutput(record *sessionstore.SessionRecord, row sessionstore.ChatOutput) controllerapi.ChatOutput {
+func chatOutput(record *sessionwire.SessionRecord, row sessionstore.ChatOutput) controllerapi.ChatOutput {
 	output := controllerapi.ChatOutput{
 		ID: row.ID, SessionID: record.ID, Name: row.Name, Type: string(row.Type), Content: row.Content,
 		CreatedAt: row.CreatedAt, Kind: row.Kind, SignalSessionID: row.SignalTargetID, InputID: row.InputID,
@@ -503,9 +504,9 @@ func sessionInputInfo(row sessionstore.SessionInput) controllerapi.SessionInputI
 		info.Sender, info.SenderID = controllerapi.InputSenderApp, row.SenderApp
 	case row.SenderSessionID > 0:
 		info.Sender, info.SenderSessionID = controllerapi.InputSenderSession, row.SenderSessionID
-	case row.Source == sessionstore.InputSourceSchedule:
+	case row.Source == sessionwire.InputSourceSchedule:
 		info.Sender = controllerapi.InputSenderSchedule
-	case row.Source == sessionstore.InputSourceUser:
+	case row.Source == sessionwire.InputSourceUser:
 		info.Sender, info.SenderID = controllerapi.InputSenderHuman, deliveryAuthor(row.DeliveryKey)
 	default:
 		info.Sender = controllerapi.InputSenderSession

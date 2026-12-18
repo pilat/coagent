@@ -7,6 +7,7 @@ import (
 
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (h orchestratorHost) ReadSession(
@@ -43,8 +44,8 @@ func (h orchestratorHost) ReadSession(
 		return orchestrator.Page{}, err
 	}
 
-	if record.KilledAt != nil || record.Status == sessionstore.SessionStatusKilled ||
-		record.Status == sessionstore.SessionStatusTerminating {
+	if record.KilledAt != nil || record.Status == sessionwire.SessionStatusKilled ||
+		record.Status == sessionwire.SessionStatusTerminating {
 		state = "killed"
 	}
 

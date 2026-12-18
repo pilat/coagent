@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type toolResultFailureStore struct {
@@ -20,8 +21,8 @@ type toolResultFailureStore struct {
 
 func (s *toolResultFailureStore) Commit(
 	ctx context.Context,
-	c sessionstore.Commit,
-) (*sessionstore.CommitResult, error) {
+	c sessionwire.Commit,
+) (*sessionwire.CommitResult, error) {
 	if len(c.ToolResults) > 0 {
 		return nil, s.err
 	}
@@ -36,7 +37,7 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 			s.registry.Register(budget.NewTool(store, s.id, true))
 			require.NoError(t, s.prepareRun(t.Context()))
 			_, err := store.Enqueue(t.Context(), sessionstore.Input{
-				SessionID: s.id, Source: sessionstore.InputSourceUser, Content: "/budget one minute",
+				SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "/budget one minute",
 			})
 			require.NoError(t, err)
 			_, err = s.boundaryStep(t.Context(), &runState{})

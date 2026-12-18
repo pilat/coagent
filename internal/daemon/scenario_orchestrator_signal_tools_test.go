@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -82,7 +82,7 @@ func TestOrchestratorListShowsWatchState(t *testing.T) {
 	h.say(watcher, "/stop")
 	h.waitUntil(
 		"watcher stopped",
-		func() bool { return h.session(watcher).Status == sessionstore.SessionStatusStopped },
+		func() bool { return h.session(watcher).Status == sessionwire.SessionStatusStopped },
 	)
 	host := orchestratorHost{s: h.mgr}
 	_, _, err := host.Subscribe(h.ctx, watcher, standing)

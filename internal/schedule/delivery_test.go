@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -77,7 +78,7 @@ func TestDeliverCronEnqueueFailureLeavesScheduleUnfired(t *testing.T) {
 	store, sessions, root := newDeliveryStore(t)
 	sched, err := store.AddSchedule(t.Context(), root, "* * * * *", nil, "tick", false, ScheduleMetadata{})
 	require.NoError(t, err)
-	require.NoError(t, sessions.UpdateSessionStatus(t.Context(), root, sessionstore.SessionStatusKilled))
+	require.NoError(t, sessions.UpdateSessionStatus(t.Context(), root, sessionwire.SessionStatusKilled))
 	now := time.Now().UTC()
 	applied, err := store.DeliverCron(t.Context(), sched, "tick", nil, now.Truncate(time.Minute), now)
 	require.ErrorIs(t, err, sessionstore.ErrSessionNotAcceptingInput)
@@ -96,7 +97,7 @@ func TestDeliverCronEnqueueFailureLeavesScheduleUnfired(t *testing.T) {
 func TestDeliverSleepStaleCallDeletesRowOnly(t *testing.T) {
 	t.Parallel()
 	store, sessions, root := newDeliveryStore(t)
-	_, err := sessions.Commit(t.Context(), sessionstore.Commit{SessionID: root, Messages: []*transcript.Message{
+	_, err := sessions.Commit(t.Context(), sessionwire.Commit{SessionID: root, Messages: []*transcript.Message{
 		{Role: "assistant", ToolCalls: []byte(`[{"ID":"sleep-call","Name":"sleep","Arguments":"e30="}]`)},
 	}})
 	require.NoError(t, err)
@@ -114,7 +115,7 @@ func TestDeliverSleepStaleCallDeletesRowOnly(t *testing.T) {
 	due, err := store.ListDueSchedules(t.Context(), now)
 	require.NoError(t, err)
 	require.Len(t, due, 1)
-	_, err = sessions.Commit(t.Context(), sessionstore.Commit{SessionID: root, Messages: []*transcript.Message{
+	_, err = sessions.Commit(t.Context(), sessionwire.Commit{SessionID: root, Messages: []*transcript.Message{
 		{Role: "tool", ToolCallID: "sleep-call", ToolName: "sleep", Content: "interrupted"},
 	}})
 	require.NoError(t, err)
@@ -141,7 +142,7 @@ func TestDeliverOneShotEnqueueFailurePreservesRow(t *testing.T) {
 				meta.ToolCallID = "sleep-call"
 				_, err := sessions.Commit(
 					t.Context(),
-					sessionstore.Commit{SessionID: root, Messages: []*transcript.Message{
+					sessionwire.Commit{SessionID: root, Messages: []*transcript.Message{
 						{
 							Role:      "assistant",
 							ToolCalls: []byte(`[{"ID":"sleep-call","Name":"sleep","Arguments":"e30="}]`),
@@ -153,7 +154,7 @@ func TestDeliverOneShotEnqueueFailurePreservesRow(t *testing.T) {
 			now := time.Now().UTC()
 			sched, err := store.AddSchedule(t.Context(), root, "", &now, "wake", false, meta)
 			require.NoError(t, err)
-			require.NoError(t, sessions.UpdateSessionStatus(t.Context(), root, sessionstore.SessionStatusKilled))
+			require.NoError(t, sessions.UpdateSessionStatus(t.Context(), root, sessionwire.SessionStatusKilled))
 			sessions.TakeWoken()
 			var applied bool
 			if sleep {

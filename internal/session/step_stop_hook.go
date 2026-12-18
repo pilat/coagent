@@ -6,7 +6,7 @@ import (
 
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -20,9 +20,9 @@ type StopHook interface {
 func (s *Session) publishStop(
 	ctx context.Context,
 	r *runState,
-	c *sessionstore.Commit,
+	c *sessionwire.Commit,
 	text string,
-	state *sessionstore.CompletionCheckState,
+	state *sessionwire.CompletionCheckState,
 ) (bool, error) {
 	continued, err := s.continueFromStopHook(ctx, r, c, text, state)
 	if err != nil {
@@ -43,9 +43,9 @@ func (s *Session) publishStop(
 func (s *Session) continueFromStopHook(
 	ctx context.Context,
 	r *runState,
-	c *sessionstore.Commit,
+	c *sessionwire.Commit,
 	text string,
-	state *sessionstore.CompletionCheckState,
+	state *sessionwire.CompletionCheckState,
 ) (bool, error) {
 	if s.stopHook == nil || s.parentID != 0 {
 		return false, nil
@@ -66,7 +66,7 @@ func (s *Session) continueFromStopHook(
 	}
 
 	r.stopHookContinuations++
-	c.State.Candidate = &sessionstore.CandidateChange{
+	c.State.Candidate = &sessionwire.CandidateChange{
 		Expected: durableCandidateID(state),
 		NextRef:  -1,
 	}

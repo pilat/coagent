@@ -10,7 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type stubWorktreeBackend struct {
@@ -22,7 +22,7 @@ type stubWorktreeBackend struct {
 	sentWorktree  string
 	sentPrompt    string
 	sentAttrs     map[string]any
-	session       *sessionstore.SessionRecord
+	session       *sessionwire.SessionRecord
 }
 
 func (f *stubWorktreeBackend) CreateSession(
@@ -49,7 +49,7 @@ func (f *stubWorktreeBackend) SendToSessionResolved(context.Context, int64, stri
 	return 0, nil
 }
 
-func (f *stubWorktreeBackend) GetSession(context.Context, int64) (*sessionstore.SessionRecord, error) {
+func (f *stubWorktreeBackend) GetSession(context.Context, int64) (*sessionwire.SessionRecord, error) {
 	return f.session, nil
 }
 

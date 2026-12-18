@@ -9,6 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -63,7 +64,7 @@ func TestProcessDeliverySurvivesCompactionConcurrentInputAndRetry(t *testing.T) 
 		_, compactErr := replaceTranscript(ctx, store,
 			session,
 			[]int64{oldUser, oldAnswer},
-			[]CompactionEntry{
+			[]sessionwire.CompactionEntry{
 				{Message: &transcript.Message{Role: llmwire.RoleUser, Content: "summary"}},
 				{Message: &transcript.Message{Role: llmwire.RoleAssistant, Content: "ack"}},
 			},

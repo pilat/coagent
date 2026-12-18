@@ -12,7 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -195,7 +195,7 @@ func fireOrchestratorBudget(t *testing.T, h *harness, id int64) {
 	require.NoError(t, err)
 	_, _, err = h.store.FireBudget(h.ctx, id, armed.Generation, "cost", 2, "checkpoint")
 	require.NoError(t, err)
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, id, sessionstore.SessionStatusStopped))
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, id, sessionwire.SessionStatusStopped))
 }
 
 func assertModeToolSchemas(t *testing.T, ids []string, want bool) {

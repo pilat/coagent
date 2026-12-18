@@ -14,7 +14,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionfile"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (b *apiBackend) OutputFile(
@@ -63,14 +63,14 @@ func TestGetOutputFile_ReturnsTheBytesAndTheRemainder(t *testing.T) {
 	want := bytes.Repeat([]byte("abcdef"), controllerapi.MaxOutputFileBytes/2)
 	file, err := sessionfile.SaveSent(root.ProjectID, root.ID, "report.bin", want)
 	require.NoError(t, err)
-	_, err = f.store.Commit(t.Context(), sessionstore.Commit{
+	_, err = f.store.Commit(t.Context(), sessionwire.Commit{
 		SessionID: root.ID,
-		Outputs: []sessionstore.Output{{
-			Type:       sessionstore.OutputMessage,
+		Outputs: []sessionwire.Output{{
+			Type:       sessionwire.OutputMessage,
 			Content:    "file",
 			Key:        "tool:file:file:0",
 			MessageRef: -1,
-			Attributes: map[string]any{sessionstore.OutputAttributeFile: sessionstore.File(file)},
+			Attributes: map[string]any{sessionwire.OutputAttributeFile: sessionwire.File(file)},
 		}},
 	})
 	require.NoError(t, err)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -183,7 +184,7 @@ func (p *generationProduction) apply(command generationProtocolCommand) {
 		_, err := enqueueUser(p.ctx, p.store, p.root, "queued follow-up")
 		require.NoError(p.t, err)
 	case genPromote:
-		if p.rootStatus() == SessionStatusStopping {
+		if p.rootStatus() == sessionwire.SessionStatusStopping {
 			return
 		}
 		input, err := p.store.PeekPending(p.ctx, p.root)
@@ -195,12 +196,12 @@ func (p *generationProduction) apply(command generationProtocolCommand) {
 		_, err = acceptInput(p.ctx, p.store, input.ID, input.RawContent)
 		require.NoError(p.t, err)
 	case genScheduleTick:
-		if p.rootStatus() == SessionStatusStopping {
+		if p.rootStatus() == sessionwire.SessionStatusStopping {
 			_, err := p.store.Enqueue(
 				p.ctx,
 				Input{
 					SessionID:   p.root,
-					Source:      InputSourceSchedule,
+					Source:      sessionwire.InputSourceSchedule,
 					Content:     "scheduled event",
 					DeliveryKey: "schedule:model:tick",
 				},
@@ -225,7 +226,7 @@ func (p *generationProduction) apply(command generationProtocolCommand) {
 		}
 
 		p.inputs++
-		kind := OutputMessage
+		kind := sessionwire.OutputMessage
 
 		key := "model:" + strconv.FormatInt(p.inputs, 10)
 		_, err := p.store.EnqueueOutput(p.ctx, OutputDraft{
@@ -241,7 +242,7 @@ func (p *generationProduction) apply(command generationProtocolCommand) {
 		_, _, err := appendPublished(p.ctx, p.store, p.root, &transcript.Message{
 			Role: "assistant", Content: "reply before tool",
 			ToolCalls: []byte(`[{"ID":"reply-tool","Name":"bash"}]`),
-		}, OutputMessage, "reply before tool", false)
+		}, sessionwire.OutputMessage, "reply before tool", false)
 		require.NoError(p.t, err)
 	case genStopStart:
 		if p.rootStopping() {
@@ -249,7 +250,7 @@ func (p *generationProduction) apply(command generationProtocolCommand) {
 			return
 		}
 
-		input, err := enqueueInput(p.ctx, p.store, p.root, InputSourceUser, "/stop")
+		input, err := enqueueInput(p.ctx, p.store, p.root, sessionwire.InputSourceUser, "/stop")
 		require.NoError(p.t, err)
 		p.lastStopInputID = input.ID
 		_, err = p.store.BeginLifecycleInput(p.ctx, input.ID, "stop", "⏳ Stopping…")
@@ -293,11 +294,11 @@ func (p *generationProduction) currentGeneration() int64 {
 // rootStopping reports the durable fence state the emit path must respect.
 func (p *generationProduction) rootStopping() bool {
 	status := p.rootStatus()
-	return status == SessionStatusStopping || status == SessionStatusStopped
+	return status == sessionwire.SessionStatusStopping || status == sessionwire.SessionStatusStopped
 }
 
-func (p *generationProduction) rootStatus() SessionStatus {
-	var status SessionStatus
+func (p *generationProduction) rootStatus() sessionwire.SessionStatus {
+	var status sessionwire.SessionStatus
 	require.NoError(p.t, p.db.QueryRowContext(p.ctx,
 		`SELECT status FROM sessions WHERE id = ?`, p.root).Scan(&status))
 
@@ -324,7 +325,7 @@ func (p *generationProduction) assertMatches(model *generationProtocolModel, ste
 		require.NoError(p.t, rows.Scan(&kind, &sourceKey, &attributes))
 
 		want := model.rows[i]
-		wantKind := OutputMessage
+		wantKind := sessionwire.OutputMessage
 		assert.Equal(p.t, string(wantKind), kind, "step %d row %d: type", step, i)
 
 		if want.directReply {

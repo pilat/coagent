@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const (
@@ -181,7 +183,7 @@ func watchRows(ctx context.Context, tx *sql.Tx, read WatchRead, placeholders str
 
 func scanWatchRow(scanner rowScanner) (WatchRow, error) {
 	var row WatchRow
-	var kind OutputType
+	var kind sessionwire.OutputType
 	var key sql.NullString
 
 	if err := scanner.Scan(&row.ID, &kind, &row.Content, &key, &row.CreatedAt); err != nil {
@@ -215,13 +217,13 @@ func saveWatchPosition(
 	return nil
 }
 
-func watchKind(kind OutputType, key string) string {
+func watchKind(kind sessionwire.OutputType, key string) string {
 	switch {
-	case kind == OutputSessionClosed:
+	case kind == sessionwire.OutputSessionClosed:
 		return WatchKindClosed
-	case strings.HasPrefix(key, "message:") && strings.HasSuffix(key, ":"+OutputPhaseFinal):
+	case strings.HasPrefix(key, "message:") && strings.HasSuffix(key, ":"+sessionwire.OutputPhaseFinal):
 		return WatchKindAnswer
-	case strings.HasPrefix(key, "message:") && strings.HasSuffix(key, ":"+OutputPhaseReply):
+	case strings.HasPrefix(key, "message:") && strings.HasSuffix(key, ":"+sessionwire.OutputPhaseReply):
 		return WatchKindStep
 	case strings.HasPrefix(key, "input:") && strings.HasSuffix(key, ":sent"):
 		return WatchKindSent

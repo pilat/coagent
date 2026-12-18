@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 func TestParseCheckpointPrefix(t *testing.T) {
@@ -58,7 +59,7 @@ func TestParseCheckpointPrefix(t *testing.T) {
 		msgs := []llmwire.Message{
 			{Role: llmwire.RoleSystem, Content: "sys"},
 			compactionUserMessage("task"),
-			compactionUserMessage(compactionMarkOpen + "\n\nno closing marker"),
+			compactionUserMessage(transcript.SummaryOpen + "\n\nno closing marker"),
 			compactionAssistantCall("c1", "work"),
 		}
 
@@ -85,13 +86,13 @@ func TestMarkedSummaryRoundTrips(t *testing.T) {
 	background := "\n\n# Active background work\n- #42 (background): running\n"
 
 	content := renderMarkedSummary("model text", background)
-	assert.True(t, isMarkedSummary(content))
+	assert.True(t, transcript.IsSummary(content))
 
 	modelText, bg, ok := parseMarkedSummary(content)
 	require.True(t, ok)
 	assert.Equal(t, "model text", modelText)
 	assert.Equal(t, strings.TrimRight(background, "\n"), bg)
-	assert.True(t, isMarkedSummary(content))
+	assert.True(t, transcript.IsSummary(content))
 
 	content = renderMarkedSummary("model text", "")
 	modelText, bg, ok = parseMarkedSummary(content)

@@ -1,0 +1,171 @@
+package agentserver
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/sessionevent"
+	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/transcript"
+)
+
+func TestPayloadsSurviveTheWire(t *testing.T) {
+	for _, overHTTP := range []bool{false, true} {
+		name := "inprocess"
+		if overHTTP {
+			name = "http"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			for _, filled := range []bool{false, true} {
+				t.Run(map[bool]string{false: "zero", true: "filled"}[filled], func(t *testing.T) {
+					roundTripPayloads(t, overHTTP, filled)
+				})
+			}
+		})
+	}
+}
+
+func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
+	t.Helper()
+	var commit sessionwire.Commit
+	var result sessionwire.CommitResult
+	var input sessionwire.InboxInput
+	var message transcript.Message
+	var state sessionwire.CompletionCheckState
+	var read sessionwire.FileReadRecord
+	var notification sessionevent.Notification
+	for _, payload := range []any{&commit, &result, &input, &message, &state, &read, &notification} {
+		if filled {
+			fillPayload(t, reflect.ValueOf(payload).Elem())
+		}
+	}
+
+	commit.SessionID = 1
+	wantCommit := commit
+	wantCommit.RootID, wantCommit.Mode = 1, sessionwire.CommitLoop
+	store := &protocolStore{
+		result: &result, inputs: []*sessionwire.InboxInput{&input}, messages: []*transcript.Message{&message},
+		state: &state, read: read,
+	}
+	notifications := make(chan sessionevent.Notification, 1)
+	server := New(store, eventFunc(func(id int64, event sessionevent.Notification) {
+		assert.Equal(t, int64(1), id)
+		notifications <- event
+	}))
+	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
+	gotResult, err := client.Commit(t.Context(), commit)
+	require.NoError(t, err)
+	assert.Equal(t, wantCommit, store.recordedCommit())
+	assert.Equal(t, &result, gotResult)
+	gotInputs, err := client.ListPending(t.Context(), 1)
+	require.NoError(t, err)
+	assert.Equal(t, store.inputs, gotInputs)
+	gotMessages, err := client.LoadActiveMessages(t.Context(), 1)
+	require.NoError(t, err)
+	assert.Equal(t, store.messages, gotMessages)
+	gotState, err := client.LoadCompletionCheckState(t.Context(), 1)
+	require.NoError(t, err)
+	assert.Equal(t, &state, gotState)
+	gotRead, found, err := client.LookupRead(t.Context(), 1, "file")
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Equal(t, read, gotRead)
+	store.resetRead()
+	require.NoError(t, client.RecordRead(t.Context(), 1, "file", read))
+	assert.Equal(t, read, store.recordedRead())
+	client.Events(1).Emit(notification)
+	select {
+	case got := <-notifications:
+		assert.Equal(t, notification, got)
+	default:
+		t.Fatal("Emit returned without the notification reaching the server")
+	}
+}
+
+func fillPayload(t *testing.T, value reflect.Value) {
+	t.Helper()
+	if value.Type() == reflect.TypeFor[json.RawMessage]() {
+		value.SetBytes([]byte(`{"sample":1}`))
+		return
+	}
+
+	if value.Type() == reflect.TypeFor[time.Time]() {
+		value.Set(reflect.ValueOf(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)))
+		return
+	}
+
+	kind := value.Kind()
+	if kind == reflect.Struct {
+		fillStruct(t, value)
+		return
+	}
+
+	if kind == reflect.Pointer {
+		value.Set(reflect.New(value.Type().Elem()))
+		fillPayload(t, value.Elem())
+		return
+	}
+
+	if kind == reflect.Slice {
+		value.Set(reflect.MakeSlice(value.Type(), 1, 1))
+		fillPayload(t, value.Index(0))
+		return
+	}
+
+	if kind == reflect.String {
+		value.SetString("sample")
+		return
+	}
+
+	if kind == reflect.Bool {
+		value.SetBool(true)
+		return
+	}
+
+	if kind == reflect.Int || kind == reflect.Int8 || kind == reflect.Int16 ||
+		kind == reflect.Int32 || kind == reflect.Int64 {
+		value.SetInt(1)
+		return
+	}
+
+	if kind == reflect.Float32 || kind == reflect.Float64 {
+		value.SetFloat(1.25)
+		return
+	}
+
+	if kind == reflect.Map {
+		value.Set(reflect.MakeMap(value.Type()))
+		key := reflect.New(value.Type().Key()).Elem()
+		item := reflect.New(value.Type().Elem()).Elem()
+		fillPayload(t, key)
+		fillPayload(t, item)
+		value.SetMapIndex(key, item)
+		return
+	}
+
+	if kind == reflect.Interface {
+		value.Set(reflect.ValueOf(float64(1)))
+		return
+	}
+
+	t.Fatalf("unsupported payload kind %s of %s", value.Kind(), value.Type())
+}
+
+func fillStruct(t *testing.T, value reflect.Value) {
+	t.Helper()
+	for i := range value.NumField() {
+		field := value.Type().Field(i)
+		require.True(t, field.IsExported(), "unsupported private field %s.%s", value.Type(), field.Name)
+		tag, present := field.Tag.Lookup("json")
+		require.True(t, present, "missing JSON tag: %s.%s", value.Type(), field.Name)
+		require.NotEqual(t, "-", tag, "hidden payload field: %s.%s", value.Type(), field.Name)
+		fillPayload(t, value.Field(i))
+	}
+}

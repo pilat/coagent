@@ -10,14 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/tool"
-)
-
-// Host-owned checkpoint wrapper. The complete wrapper is what makes a row a
-// recognizable previous summary; delimiter collisions in user content are
-// accepted user-controlled content, not a security boundary.
-const (
-	compactionMarkOpen  = "[CONTEXT SUMMARY of older history — lossy; later verbatim messages are newer and take precedence on conflict]"
-	compactionMarkClose = "[/CONTEXT SUMMARY]"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 // compactionRequestFraction is the normal share of the window the complete
@@ -55,19 +48,14 @@ type selectTailSplitArgs struct {
 	inputFraction       float64
 }
 
-// isMarkedSummary reports whether content carries the complete outer wrapper.
-func isMarkedSummary(content string) bool {
-	return strings.HasPrefix(content, compactionMarkOpen) && strings.HasSuffix(content, compactionMarkClose)
-}
-
 // parseMarkedSummary splits a marked summary row into its model-authored text
 // and host-owned background section. Only the complete outer wrapper qualifies.
 func parseMarkedSummary(content string) (string, string, bool) {
-	if !isMarkedSummary(content) {
+	if !transcript.IsSummary(content) {
 		return "", "", false
 	}
 
-	inner := content[len(compactionMarkOpen) : len(content)-len(compactionMarkClose)]
+	inner := content[len(transcript.SummaryOpen) : len(content)-len(transcript.SummaryClose)]
 	inner = strings.TrimPrefix(inner, "\n\n")
 	inner = strings.TrimSuffix(inner, "\n")
 
@@ -88,12 +76,12 @@ func parseMarkedSummary(content string) (string, string, bool) {
 // renderMarkedSummary wraps model text in the host marker, with the host-owned
 // active-background section inside the wrapper when present.
 func renderMarkedSummary(modelText, background string) string {
-	out := compactionMarkOpen + "\n\n" + modelText
+	out := transcript.SummaryOpen + "\n\n" + modelText
 	if background != "" {
 		out += "\n" + background
 	}
 
-	return out + compactionMarkClose
+	return out + transcript.SummaryClose
 }
 
 // lastEnvelope returns the last canonical skill envelope in content, if any.
@@ -214,7 +202,7 @@ func validateCompactionHeader(header []llmwire.Message) error {
 // headerFitsLocked reports whether compaction can converge at all: the header is
 // never summarized and the system prompt rides along on every request.
 func (s *Session) headerFitsLocked(headerSize int) bool {
-	size := estimateTokens(s.ms.messages[:headerSize]) + estimateText(s.prompt.SystemPrompt())
+	size := transcript.EstimateTokens(s.ms.messages[:headerSize]) + transcript.EstimateText(s.prompt.SystemPrompt())
 
 	return size <= compactionCutoff(s.contextWindow())
 }
@@ -356,7 +344,7 @@ func (s *Session) summarizerBaseEstimateLocked() int {
 	base := s.prompt.SystemPrompt() +
 		compactionInstructionMessage(s.focusSection()).Content
 
-	return estimateText(base) + estimateSchemas(schemas)
+	return transcript.EstimateText(base) + estimateSchemas(schemas)
 }
 
 // tailLevels is the staged relaxation order every split search walks.
@@ -383,7 +371,7 @@ func selectCheckpointSplit(
 		return 0, false
 	}
 
-	minTail := min(window/10, estimateTokens(messages[base:])/2)
+	minTail := min(window/10, transcript.EstimateTokens(messages[base:])/2)
 
 	// The pinned pair's first row defines the hard tail boundary; before it
 	// sits the nudge, and past it nothing may summarize. A candidate at index
@@ -424,7 +412,7 @@ func selectTailSplit(args selectTailSplitArgs) (int, bool) {
 	}
 
 	for ; split > args.base; split-- {
-		if args.limit.floor && estimateTokens(args.messages[split:]) < args.minTail {
+		if args.limit.floor && transcript.EstimateTokens(args.messages[split:]) < args.minTail {
 			continue
 		}
 
@@ -441,7 +429,7 @@ func selectTailSplit(args selectTailSplitArgs) (int, bool) {
 			continue
 		}
 
-		if args.requestBaseEstimate+estimateTokens(repairTranscript(args.messages[:split], nil)) > bound {
+		if args.requestBaseEstimate+transcript.EstimateTokens(repairTranscript(args.messages[:split], nil)) > bound {
 			continue
 		}
 

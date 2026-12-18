@@ -16,7 +16,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -204,7 +204,7 @@ func seedProcessCalls(t *testing.T, h *harness, owner int64, calls []llmwire.Too
 	t.Helper()
 	raw, err := json.Marshal(calls)
 	require.NoError(t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: owner, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{SessionID: owner, Messages: []*transcript.Message{{
 		Role: llmwire.RoleAssistant, ToolCalls: raw,
 	}}})
 	require.NoError(t, err)

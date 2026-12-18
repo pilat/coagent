@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -13,8 +13,8 @@ import (
 // It shares the one-nudge-per-generation marker with the completion check.
 func (s *Session) prepareBackgroundExit(
 	ctx context.Context,
-	c *sessionstore.Commit,
-	state *sessionstore.CompletionCheckState,
+	c *sessionwire.Commit,
+	state *sessionwire.CompletionCheckState,
 ) (bool, error) {
 	if s.parentID == 0 || (state != nil && state.NudgedThisGeneration) {
 		return false, nil

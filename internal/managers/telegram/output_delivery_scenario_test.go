@@ -21,6 +21,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/coagenthome"
@@ -41,6 +43,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -110,12 +113,11 @@ func newDelayedTelegramHarnessWithClient(
 	var build sessionbuild.BuildInput
 	if clientErr != nil {
 		cfg.UnifiedConfig = &config.UnifiedConfig{Models: []config.ModelEntry{{ID: "fake-model", Provider: "missing"}}}
-		build = sessionbuild.BuildInput{Config: cfg, Store: sessions, Resources: builtin.NewResources()}
+		build = sessionbuild.BuildInput{Config: cfg, Resources: builtin.NewResources()}
 	} else {
 		build = scriptedBuildInput(
 			t,
 			cfg,
-			sessions,
 			nil,
 			func(*config.Config) (llm.Client, error) { return client, nil },
 		)
@@ -137,6 +139,9 @@ func newDelayedTelegramHarnessWithClient(
 		configapply.New(
 			configops.New(filepath.Join(home, "config.yaml"), filepath.Join(home, "secrets.yaml")),
 		),
+		func(server *agentserver.Server, token string) daemon.Agent {
+			return agentclient.New(server.Transport(), token)
+		},
 	)
 
 	t.Cleanup(func() { service.Shutdown(context.Background(), 3*time.Second) })
@@ -167,7 +172,7 @@ func TestHarnessScenario_StartFailureCannotFloodTelegram(t *testing.T) {
 	id := h.produceBeforeManager(t)
 	require.Eventually(t, func() bool {
 		record, err := h.sessions.GetSession(t.Context(), id)
-		return err == nil && record.Status == sessionstore.SessionStatusError && !h.service.HasActiveLoop(id)
+		return err == nil && record.Status == sessionwire.SessionStatusError && !h.service.HasActiveLoop(id)
 	}, 5*time.Second, 10*time.Millisecond)
 	assert.Equal(t, int64(1), attempts.Load())
 	for range 1109 {

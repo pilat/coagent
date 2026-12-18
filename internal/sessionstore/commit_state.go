@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func checkCommitFence(ctx context.Context, tx *sql.Tx, c Commit) error {
-	var status SessionStatus
+func checkCommitFence(ctx context.Context, tx *sql.Tx, c sessionwire.Commit) error {
+	var status sessionwire.SessionStatus
 
 	var killed sql.NullTime
 	if err := tx.QueryRowContext(ctx, `SELECT status,killed_at FROM sessions WHERE id = ?`, c.SessionID).
@@ -19,8 +21,8 @@ func checkCommitFence(ctx context.Context, tx *sql.Tx, c Commit) error {
 		return fmt.Errorf("load session commit fence: %w", err)
 	}
 
-	if killed.Valid || status == SessionStatusKilled || status == SessionStatusTerminating ||
-		(status == SessionStatusStopping && c.Mode != CommitLifecycle) {
+	if killed.Valid || status == sessionwire.SessionStatusKilled || status == sessionwire.SessionStatusTerminating ||
+		(status == sessionwire.SessionStatusStopping && c.Mode != sessionwire.CommitLifecycle) {
 		return ErrSessionStopping
 	}
 
@@ -30,10 +32,10 @@ func checkCommitFence(ctx context.Context, tx *sql.Tx, c Commit) error {
 func commitAcceptTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	c Commit,
-	accept Accept,
+	c sessionwire.Commit,
+	accept sessionwire.Accept,
 	linkedID int64,
-	result *CommitResult,
+	result *sessionwire.CommitResult,
 ) error {
 	input, err := loadInboxInput(ctx, tx, accept.InputID)
 	if err != nil {
@@ -44,11 +46,11 @@ func commitAcceptTx(
 		return ErrInputNotFound
 	}
 
-	if input.State != InputStatePending {
-		return ErrInputResolved
+	if input.State != sessionwire.InputStatePending {
+		return sessionwire.ErrInputResolved
 	}
 
-	if accept.State != InputStateAccepted {
+	if accept.State != sessionwire.InputStateAccepted {
 		return resolveCommitInputTx(ctx, tx, c, accept, input)
 	}
 
@@ -88,7 +90,7 @@ func applyStatePatchTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	sessionID int64,
-	state StatePatch,
+	state sessionwire.StatePatch,
 	ids []int64,
 	at time.Time,
 ) error {
@@ -106,7 +108,7 @@ func applyStatePatchTx(
 	}
 
 	if state.Status != nil {
-		if !state.Status.valid() {
+		if !state.Status.Valid() {
 			return errors.New("invalid session status")
 		}
 
@@ -177,9 +179,15 @@ func resetContextTx(ctx context.Context, tx *sql.Tx, sessionID int64, at time.Ti
 	return nil
 }
 
-func resolveCommitInputTx(ctx context.Context, tx *sql.Tx, c Commit, accept Accept, input *InboxInput) error {
-	if accept.State != InputStateHandled && accept.State != InputStateRejected &&
-		accept.State != InputStateCancelled ||
+func resolveCommitInputTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	c sessionwire.Commit,
+	accept sessionwire.Accept,
+	input *sessionwire.InboxInput,
+) error {
+	if accept.State != sessionwire.InputStateHandled && accept.State != sessionwire.InputStateRejected &&
+		accept.State != sessionwire.InputStateCancelled ||
 		accept.Reason == "" {
 		return errors.New("invalid input resolution")
 	}
@@ -215,7 +223,7 @@ func applyCandidatePatchTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	sessionID int64,
-	change *CandidateChange,
+	change *sessionwire.CandidateChange,
 	ids []int64,
 	at time.Time,
 ) error {
@@ -231,7 +239,7 @@ func applyCandidatePatchTx(
 	return setCompletionCandidate(ctx, tx, sessionID, change.Expected, next, at)
 }
 
-func appendContextStateFields(sets []string, args []any, state StatePatch) ([]string, []any) {
+func appendContextStateFields(sets []string, args []any, state sessionwire.StatePatch) ([]string, []any) {
 	if state.ClearContextBaseline {
 		sets = append(
 			sets,
@@ -261,7 +269,7 @@ func appendContextStateFields(sets []string, args []any, state StatePatch) ([]st
 		if err == nil {
 			sets = append(
 				sets,
-				"attributes = json_set(COALESCE(attributes,'{}'), '$."+ContextOverheadAttribute+"', json(?))",
+				"attributes = json_set(COALESCE(attributes,'{}'), '$."+sessionwire.ContextOverheadAttribute+"', json(?))",
 			)
 			args = append(args, string(encoded))
 		}
@@ -273,14 +281,14 @@ func appendContextStateFields(sets []string, args []any, state StatePatch) ([]st
 func commitAcceptReceiptTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	c Commit,
-	input *InboxInput,
+	c sessionwire.Commit,
+	input *sessionwire.InboxInput,
 	receipt string,
-	result *CommitResult,
+	result *sessionwire.CommitResult,
 ) error {
 	output, err := insertOutputTx(ctx, tx, OutputDraft{
 		SessionID:     c.SessionID,
-		Type:          OutputMessage,
+		Type:          sessionwire.OutputMessage,
 		Content:       receipt,
 		SourceKey:     fmt.Sprintf("input:%d:skill_receipt", input.ID),
 		ReleasesInput: true,

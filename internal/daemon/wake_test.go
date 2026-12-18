@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -26,12 +27,12 @@ func TestProcessInputRearmsCompletedChildAfterPriorOutcomeHandoff(t *testing.T) 
 		t,
 		seedTerminalChild(ctx, projects, childID, subagent.StateCompleted, "first outcome", subagent.OutcomeCompleted),
 	)
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	mgr.startWake()
 	processInput, err := mgr.store.Enqueue(
 		ctx, sessionstore.Input{
 			SessionID:  childID,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "<process_completion>late process</process_completion>",
 			Attributes: map[string]any{"process_id": "late-process"},
 		},
@@ -48,7 +49,7 @@ func TestProcessInputRearmsCompletedChildAfterPriorOutcomeHandoff(t *testing.T) 
 	pending, err := mgr.store.PeekPending(ctx, childID)
 	require.NoError(t, err)
 	assert.Equal(t, processInput.Input.ID, pending.ID)
-	assert.Equal(t, sessionstore.InputSourceProcess, pending.Source)
+	assert.Equal(t, sessionwire.InputSourceProcess, pending.Source)
 	h.waitUntil("child rearmed", func() bool {
 		messages, msgErr := mgr.store.LoadActiveMessages(ctx, parent)
 		if msgErr != nil {
@@ -92,7 +93,7 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 		t,
 		seedTerminalChild(ctx, projects, childID, subagent.StateCompleted, "first outcome", subagent.OutcomeCompleted),
 	)
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
@@ -102,7 +103,7 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 	_, err = mgr.store.Enqueue(
 		ctx, sessionstore.Input{
 			SessionID:  childID,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "<process_completion>late process</process_completion>",
 			Attributes: map[string]any{"process_id": "late-process"},
 		},
@@ -116,7 +117,7 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 	if stopChild {
 		stopID = childID
 	}
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, stopID, sessionstore.SessionStatusStopped))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, stopID, sessionwire.SessionStatusStopped))
 	unlock()
 	require.NoError(t, <-ready)
 	link, err = mgr.links.GetLink(ctx, childID)
@@ -126,5 +127,5 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 	assert.Equal(t, int64(1), link.ActivationSeq)
 	pending, err := mgr.store.PeekPending(ctx, childID)
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.InputSourceProcess, pending.Source)
+	assert.Equal(t, sessionwire.InputSourceProcess, pending.Source)
 }
