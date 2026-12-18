@@ -23,6 +23,7 @@ import (
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -550,7 +551,7 @@ func (h *configHarness) recordCall(t *testing.T, callID, toolName string) {
 	t.Helper()
 	calls, err := json.Marshal([]llmwire.ToolCall{{ID: callID, Name: toolName}})
 	require.NoError(t, err)
-	_, err = h.sessions.Commit(t.Context(), sessionstore.Commit{
+	_, err = h.sessions.Commit(t.Context(), sessionwire.Commit{
 		SessionID: h.sessionID, Messages: []*transcript.Message{{Role: llmwire.RoleAssistant, ToolCalls: calls}},
 	})
 	require.NoError(t, err)

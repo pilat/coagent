@@ -10,10 +10,11 @@ import (
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 const interruptedCallNotice = "⚠️ This tool call was interrupted before completion (e.g., daemon restart) " +
@@ -103,10 +104,10 @@ func (s *Service) finishInterruptedKills(ctx context.Context) error {
 		return fmt.Errorf("list sessions for kill recovery: %w", err)
 	}
 
-	interrupted := make([]*sessionstore.SessionRecord, 0)
+	interrupted := make([]*sessionwire.SessionRecord, 0)
 
 	for _, rec := range records {
-		if rec.Status == sessionstore.SessionStatusTerminating && rec.KilledAt == nil {
+		if rec.Status == sessionwire.SessionStatusTerminating && rec.KilledAt == nil {
 			interrupted = append(interrupted, rec)
 		}
 	}
@@ -148,13 +149,13 @@ func (s *Service) finishInterruptedKills(ctx context.Context) error {
 
 func (s *Service) recoverStoppingSessions(
 	ctx context.Context,
-	records []*sessionstore.SessionRecord,
+	records []*sessionwire.SessionRecord,
 	owedStops map[int64]sessionstore.InterruptedExplicitStop,
 ) error {
 	stopping := make(map[int64]bool)
 
 	for _, rec := range records {
-		if rec.Status == sessionstore.SessionStatusStopping {
+		if rec.Status == sessionwire.SessionStatusStopping {
 			stopping[rec.ID] = true
 		}
 	}
@@ -191,11 +192,11 @@ func (s *Service) recoverStoppingSessions(
 
 func (s *Service) convergeStoppedSessions(
 	ctx context.Context,
-	records []*sessionstore.SessionRecord,
+	records []*sessionwire.SessionRecord,
 	owedStops map[int64]sessionstore.InterruptedExplicitStop,
 ) error {
 	for _, rec := range records {
-		if rec.Status != sessionstore.SessionStatusStopped {
+		if rec.Status != sessionwire.SessionStatusStopped {
 			continue
 		}
 
@@ -216,14 +217,14 @@ func (s *Service) convergeStoppedSessions(
 
 // orphanSweepCandidate skips lifecycles this pass does not own: /stop settles a
 // parked tree from the same durable set, and killed or finished is not resumed.
-func orphanSweepCandidate(rec *sessionstore.SessionRecord) bool {
+func orphanSweepCandidate(rec *sessionwire.SessionRecord) bool {
 	if rec.KilledAt != nil {
 		return false
 	}
 
-	return rec.Status == sessionstore.SessionStatusActive ||
-		rec.Status == sessionstore.SessionStatusSuspended ||
-		rec.Status == sessionstore.SessionStatusError
+	return rec.Status == sessionwire.SessionStatusActive ||
+		rec.Status == sessionwire.SessionStatusSuspended ||
+		rec.Status == sessionwire.SessionStatusError
 }
 
 func orphanedCallNotice(_ string) string {
@@ -247,11 +248,11 @@ func (s *Service) settleUnresolvedCalls(ctx context.Context) error {
 			return fmt.Errorf("load interrupted transcript %d: %w", record.ID, err)
 		}
 
-		calls, err := session.UnresolvedStoredCalls(messages)
+		calls, err := transcript.UnresolvedStoredCalls(messages)
 		if err != nil {
 			return fmt.Errorf("scan interrupted transcript %d: %w", record.ID, err)
 		}
-		var external, internal []session.PendingToolCall
+		var external, internal []transcript.PendingToolCall
 
 		for _, call := range calls {
 			if tool.IsExternalCall(call.Name) {
@@ -274,7 +275,7 @@ func (s *Service) settleUnresolvedCalls(ctx context.Context) error {
 
 				if _, err := s.store.Enqueue(ctx, sessionstore.Input{
 					SessionID: record.ID,
-					Source:    sessionstore.InputSourceCallResult,
+					Source:    sessionwire.InputSourceCallResult,
 					Content: orphanedCallNotice(
 						call.Name,
 					),
@@ -397,7 +398,7 @@ func (s *Service) resumeRecoverableRoot(ctx context.Context, sessionID int64) (b
 	}
 
 	for _, input := range inputs {
-		if input.Source != sessionstore.InputSourceUser {
+		if input.Source != sessionwire.InputSourceUser {
 			continue
 		}
 
@@ -433,14 +434,14 @@ func (s *Service) resumeRecoverableRoot(ctx context.Context, sessionID int64) (b
 		return false, err
 	}
 
-	if record.Status == sessionstore.SessionStatusStopped {
+	if record.Status == sessionwire.SessionStatusStopped {
 		preserveStopped, preserveErr := s.commandOnlyStoppedRoot(ctx, record)
 		if preserveErr != nil {
 			return false, preserveErr
 		}
 
 		if !preserveStopped {
-			if err := s.store.UpdateSessionStatus(ctx, sessionID, sessionstore.SessionStatusActive); err != nil {
+			if err := s.store.UpdateSessionStatus(ctx, sessionID, sessionwire.SessionStatusActive); err != nil {
 				return false, fmt.Errorf("resume stopped root: %w", err)
 			}
 		}

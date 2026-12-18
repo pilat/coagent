@@ -6,7 +6,7 @@ import (
 	"maps"
 	"sync"
 
-	"github.com/pilat/coagent/internal/session"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 // idlePartsCache keeps each idle root's last computed conversation parts until its active transcript changes.
@@ -43,7 +43,7 @@ func (s *Service) idleConversationParts(ctx context.Context, rootID int64, measu
 		return nil, 0, fmt.Errorf("session context parts: %w", err)
 	}
 
-	parts, measuredConversation, err := session.ConversationParts(stored, measured)
+	parts, measuredConversation, err := transcript.ConversationParts(stored, measured)
 	if err != nil {
 		return nil, 0, fmt.Errorf("session context parts: %w", err)
 	}

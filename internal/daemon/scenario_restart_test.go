@@ -25,6 +25,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -76,11 +77,11 @@ func TestHarnessScenario_RestartResumesExplicitInputQueuedOnStoppedRoot(t *testi
 	first := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
 	var err error
 	root := first.createRoot(nil)
-	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, root, sessionstore.SessionStatusStopped))
+	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, root, sessionwire.SessionStatusStopped))
 	_, err = first.store.Enqueue(
 		first.ctx, sessionstore.Input{
 			SessionID:  root,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "retained process fact",
 			Attributes: nil,
 		},
@@ -89,7 +90,7 @@ func TestHarnessScenario_RestartResumesExplicitInputQueuedOnStoppedRoot(t *testi
 	_, err = first.store.Enqueue(
 		first.ctx, sessionstore.Input{
 			SessionID: root,
-			Source:    sessionstore.InputSourceUser,
+			Source:    sessionwire.InputSourceUser,
 			Content:   "explicit resume after stop",
 		},
 	)
@@ -115,15 +116,15 @@ func TestHarnessScenario_RestartConsumesReadOnlyInputQueuedOnStoppedRoot(t *test
 	first := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
 	var err error
 	root := first.createRoot(nil)
-	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, root, sessionstore.SessionStatusStopped))
+	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, root, sessionwire.SessionStatusStopped))
 	_, err = first.store.Enqueue(
-		first.ctx, sessionstore.Input{SessionID: root, Source: sessionstore.InputSourceUser, Content: "/help"},
+		first.ctx, sessionstore.Input{SessionID: root, Source: sessionwire.InputSourceUser, Content: "/help"},
 	)
 	require.NoError(t, err)
 	asyncInput, err := first.store.Enqueue(
 		first.ctx, sessionstore.Input{
 			SessionID:  root,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "retained process fact",
 			Attributes: nil,
 		},
@@ -145,16 +146,16 @@ func TestHarnessScenario_RestartConsumesReadOnlyInputQueuedOnStoppedRoot(t *test
 	})
 	second.waitUntil("stopped recovery", func() bool {
 		record, getErr := second.store.GetSession(second.ctx, root)
-		return getErr == nil && record.Status == sessionstore.SessionStatusStopped &&
+		return getErr == nil && record.Status == sessionwire.SessionStatusStopped &&
 			!second.mgr.HasActiveLoop(root)
 	})
 	record := second.session(root)
-	assert.Equal(t, sessionstore.SessionStatusStopped, record.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, record.Status)
 	assert.Zero(t, modelCalls.Load())
 	pending, err := second.store.PeekPending(second.ctx, root)
 	require.NoError(t, err)
 	assert.Equal(t, asyncInput.Input.ID, pending.ID)
-	assert.Equal(t, sessionstore.InputSourceProcess, pending.Source)
+	assert.Equal(t, sessionwire.InputSourceProcess, pending.Source)
 	assertHarnessTrace(t, second, "stopped_read_only_restart.json", collector.snapshot(), root)
 }
 
@@ -174,7 +175,7 @@ func TestScenario_RestartResumesExplicitInputQueuedOnErroredChild(t *testing.T) 
 			first.ctx, first.store, childID, subagent.StateError, "old failure", subagent.OutcomeError,
 		),
 	)
-	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, childID, sessionstore.SessionStatusError))
+	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, childID, sessionwire.SessionStatusError))
 	link := first.link(childID)
 	require.NotNil(t, link)
 	won, err := first.mgr.links.DeliverBackgroundCompletion(first.ctx, *link, 1)
@@ -183,12 +184,12 @@ func TestScenario_RestartResumesExplicitInputQueuedOnErroredChild(t *testing.T) 
 	_, err = first.store.Enqueue(
 		first.ctx, sessionstore.Input{
 			SessionID: childID,
-			Source:    sessionstore.InputSourceAgent,
+			Source:    sessionwire.InputSourceAgent,
 			Content:   "explicit retry after error",
 		},
 	)
 	require.NoError(t, err)
-	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, root, sessionstore.SessionStatusStopped))
+	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, root, sessionwire.SessionStatusStopped))
 
 	second := first.restart(nil)
 	defer second.shutdown()
@@ -246,7 +247,7 @@ func TestHarnessScenario_RestartSettlesPersistedFinalWithoutRepublishing(t *test
 	root := first.createRoot(nil)
 	first.acceptUserInput(root, "answered before crash", "[user] answered before crash")
 	final, err := first.store.Commit(
-		first.ctx, sessionstore.Commit{
+		first.ctx, sessionwire.Commit{
 			SessionID: root,
 			Messages:  []*transcript.Message{{Role: llmwire.RoleAssistant, Content: "persisted final"}},
 		},
@@ -254,7 +255,7 @@ func TestHarnessScenario_RestartSettlesPersistedFinalWithoutRepublishing(t *test
 	require.NoError(t, err)
 	_, err = first.store.Commit(
 		first.ctx,
-		sessionstore.Commit{SessionID: root, State: sessionstore.StatePatch{ConfirmedAnswerID: &final.MessageIDs[0]}},
+		sessionwire.Commit{SessionID: root, State: sessionwire.StatePatch{ConfirmedAnswerID: &final.MessageIDs[0]}},
 	)
 	require.NoError(t, err)
 
@@ -272,7 +273,7 @@ func TestHarnessScenario_RestartSettlesPersistedFinalWithoutRepublishing(t *test
 	assert.Zero(t, countPublishedMessage(collector.snapshot(), root, "persisted final"),
 		"historical output is state, not a new publication")
 	record := second.session(root)
-	assert.Equal(t, sessionstore.SessionStatusCompleted, record.Status)
+	assert.Equal(t, sessionwire.SessionStatusCompleted, record.Status)
 	assertHarnessTrace(t, second, "accepted_input_persisted_final_restart.json", collector.snapshot(), root)
 }
 
@@ -286,22 +287,22 @@ func TestHarnessScenario_RestartDoesNotRunHandledHeaderOnlySession(t *testing.T)
 	first := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
 	var err error
 	root := first.createRoot(nil)
-	_, err = first.store.Commit(first.ctx, sessionstore.Commit{SessionID: root, Messages: []*transcript.Message{{
+	_, err = first.store.Commit(first.ctx, sessionwire.Commit{SessionID: root, Messages: []*transcript.Message{{
 		Role: llmwire.RoleUser, Content: "User preferences from AGENTS.md files:\n\nheader only",
 	}}})
 	require.NoError(t, err)
 	input, err := first.store.Enqueue(
-		first.ctx, sessionstore.Input{SessionID: root, Source: sessionstore.InputSourceUser, Content: "/status"},
+		first.ctx, sessionstore.Input{SessionID: root, Source: sessionwire.InputSourceUser, Content: "/status"},
 	)
 	require.NoError(t, err)
 	require.NoError(t, func() error {
 		_, err := first.store.Commit(
-			first.ctx, sessionstore.Commit{
+			first.ctx, sessionwire.Commit{
 				SessionID: input.Input.SessionID,
-				Accept: []sessionstore.Accept{
+				Accept: []sessionwire.Accept{
 					{
 						InputID: input.Input.ID,
-						State:   sessionstore.InputStateHandled,
+						State:   sessionwire.InputStateHandled,
 						Reason:  "status command",
 						LinkRef: -1,
 					},
@@ -328,7 +329,7 @@ func TestIntegration_SweepRedeliversIdempotently(t *testing.T) {
 	parent := h.createRoot(nil)
 	childID := h.createChild(parent, subagent.Link{TaskCallID: "orphan-call"})
 	// Terminalization persists the result on the link before delivery reads it.
-	_, err = h.store.Commit(ctx, sessionstore.Commit{SessionID: childID, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(ctx, sessionwire.Commit{SessionID: childID, Messages: []*transcript.Message{{
 		Role: llmwire.RoleAssistant, Content: "child finished: 99",
 	}}})
 	require.NoError(t, err)
@@ -337,7 +338,7 @@ func TestIntegration_SweepRedeliversIdempotently(t *testing.T) {
 			ctx, h.store, childID, subagent.StateCompleted, "child finished: 99", subagent.OutcomeCompleted,
 		),
 	)
-	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 
 	// First sweep delivers exactly one completion.
 	h.startInboxWake()
@@ -462,7 +463,7 @@ func TestScenario_BlockingTaskOrphanedByARestartIsClosedOnce(t *testing.T) {
 	second.waitAnswer(sessionID, "")
 	second.waitUntil("unlinked child completed", func() bool {
 		record, loadErr := second.store.GetSession(second.ctx, link.ChildID)
-		return loadErr == nil && record.Status == sessionstore.SessionStatusCompleted
+		return loadErr == nil && record.Status == sessionwire.SessionStatusCompleted
 	})
 	final := second.messages(sessionID)
 	require.NoError(t, llmtest.ValidateToolPairing(final))
@@ -485,8 +486,8 @@ func TestScenario_OrphanedCallsAreClosedBeforeStartReturns(t *testing.T) {
 	if countToolResultsFor(second.messages(sessionID), tool.IDTask) == 0 {
 		pending, err := second.store.ListPending(second.ctx, sessionID)
 		require.NoError(t, err)
-		queued := slices.ContainsFunc(pending, func(input *sessionstore.InboxInput) bool {
-			return input.Source == sessionstore.InputSourceCallResult &&
+		queued := slices.ContainsFunc(pending, func(input *sessionwire.InboxInput) bool {
+			return input.Source == sessionwire.InputSourceCallResult &&
 				input.Attributes["call_id"] == orphanTaskCallID && input.Attributes["tool_id"] == tool.IDTask
 		})
 		require.True(t, queued || countToolResultsFor(second.messages(sessionID), tool.IDTask) == 1,
@@ -561,7 +562,7 @@ func TestHarnessScenario_ProcessCrashRestartDeliversInterruptedOnce(t *testing.T
 	}
 	first := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
 	root := first.createRoot(nil)
-	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, root, sessionstore.SessionStatusCompleted))
+	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, root, sessionwire.SessionStatusCompleted))
 	outputPath := filepath.Join(t.TempDir(), "interrupted.output")
 	require.NoError(t, os.WriteFile(outputPath, []byte("partial output\n"), 0o600))
 	now := time.Now().UTC()
@@ -612,7 +613,7 @@ func TestHarnessScenario_ForegroundBashCrashRestartResolvesInterruptedCall(t *te
 		{ID: "fg-read", Name: "read", Arguments: []byte(`{"path":"a.go"}`)},
 	})
 	require.NoError(t, err)
-	_, err = first.store.Commit(first.ctx, sessionstore.Commit{SessionID: root, Messages: []*transcript.Message{{
+	_, err = first.store.Commit(first.ctx, sessionwire.Commit{SessionID: root, Messages: []*transcript.Message{{
 		Role: "assistant", Content: "running the command", ToolCalls: toolCalls,
 	}}})
 	require.NoError(t, err)
@@ -666,7 +667,7 @@ func TestScenario_InterruptedCallSettlementNeedsNoProjectOrModel(t *testing.T) {
 		ID: "interrupted-bash", Name: "bash", Arguments: []byte(`{"command":"true"}`),
 	}})
 	require.NoError(t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: root, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{SessionID: root, Messages: []*transcript.Message{{
 		Role: llmwire.RoleAssistant, ToolCalls: toolCalls,
 	}}})
 	require.NoError(t, err)
@@ -700,7 +701,7 @@ func TestResponseIntegrity_RestartAfterTerminalFailureDoesNotRetry(t *testing.T)
 	rootID := first.send("fail terminally", nil)
 	first.waitAnswer(rootID, "")
 	record := first.session(rootID)
-	require.Equal(t, sessionstore.SessionStatusError, record.Status)
+	require.Equal(t, sessionwire.SessionStatusError, record.Status)
 	first.shutdown()
 	var unexpectedCalls atomic.Int64
 	second := first.restart(func(_ string, _ []llmwire.Message) *llmwire.Response {
@@ -735,7 +736,7 @@ func TestScenario_StopOrdinaryBashDoesNotReplayAfterNewInputOrRestart(t *testing
 			require.NoError(t, first.mgr.sendToSession(first.ctx, firstID, "/stop"))
 			first.waitUntil("stop completed", func() bool {
 				rec, getErr := first.store.GetSession(first.ctx, firstID)
-				return getErr == nil && rec.Status == sessionstore.SessionStatusStopped
+				return getErr == nil && rec.Status == sessionwire.SessionStatusStopped
 			})
 			active := first.messages(firstID)
 			require.NoError(t, llmtest.ValidateToolPairing(active))
@@ -775,13 +776,13 @@ func TestScenario_StopThatDidNotSurviveItsRestartStillSettlesTheOrphan(t *testin
 	})
 
 	// Phase one of /stop lands; the process dies before phase two settles anything.
-	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, sessionID, sessionstore.SessionStatusStopping))
+	require.NoError(t, first.store.UpdateSessionStatus(first.ctx, sessionID, sessionwire.SessionStatusStopping))
 	first.shutdown()
 	second := newApplyDaemonWith(t, dbPath, configDir, seen.wrap(askForBlockingTaskRespond))
 	require.NoError(t, second.mgr.Start(second.ctx))
 	second.resume()
 	rec := second.session(sessionID)
-	require.Equal(t, sessionstore.SessionStatusStopped, rec.Status, "the recovery finished the park")
+	require.Equal(t, sessionwire.SessionStatusStopped, rec.Status, "the recovery finished the park")
 	recovered := second.messages(sessionID)
 	require.NoError(t, llmtest.ValidateToolPairing(recovered),
 		"a resumable stopped session must carry a transcript a provider accepts")
@@ -931,7 +932,7 @@ func TestScenario_OwnedTaskCallSurvivesSchemaUpgradeAndRestarts(t *testing.T) {
 	require.NoError(t, err)
 	stagedStore := sessionstore.NewStore(staged)
 	parentID := sessionstoretest.BareRoot(t, staged, 1, "fake-model", "", nil)
-	require.NoError(t, stagedStore.UpdateSessionStatus(ctx, parentID, sessionstore.SessionStatusSuspended))
+	require.NoError(t, stagedStore.UpdateSessionStatus(ctx, parentID, sessionwire.SessionStatusSuspended))
 
 	// The version-30 schema lacks tool_error, so only raw inserts can stage its prior-schema transcript.
 	_, err = staged.ExecContext(ctx,
@@ -1044,11 +1045,11 @@ func appendCrashToolProgress(t *testing.T, h *harness, sessionID int64) {
 		ID: "crash-tool", Name: "read", Arguments: []byte(`{"path":"README.md"}`),
 	}})
 	require.NoError(t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: sessionID, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{SessionID: sessionID, Messages: []*transcript.Message{{
 		Role: llmwire.RoleAssistant, ToolCalls: calls,
 	}}})
 	require.NoError(t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: sessionID, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{SessionID: sessionID, Messages: []*transcript.Message{{
 		Role: llmwire.RoleTool, ToolCallID: "crash-tool", ToolName: "read", Content: "durable tool result",
 	}}})
 	require.NoError(t, err)
@@ -1133,7 +1134,7 @@ func interruptFirstRecovery(t *testing.T, dbPath string) int64 {
 	waitForScenarioSignal(t, secondCall, "recovery call before restart")
 	var recoveryRows int
 	require.NoError(t, first.db.QueryRowContext(first.ctx, `SELECT COUNT(*) FROM messages
-		WHERE session_id = ? AND role = 'user' AND content = ?`, rootID, sessionstore.OutputLengthRecoveryPrompt).Scan(&recoveryRows))
+		WHERE session_id = ? AND role = 'user' AND content = ?`, rootID, sessionwire.OutputLengthRecoveryPrompt).Scan(&recoveryRows))
 	require.Equal(t, 1, recoveryRows)
 	first.shutdown()
 	close(release)
@@ -1148,7 +1149,7 @@ func completeRecoveryAfterRestart(t *testing.T, dbPath string, rootID int64) {
 		harnessOptions{dbPath: dbPath, respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
 			resumedCalls++
 			visible := scenarioTranscriptText(messages)
-			require.Contains(t, visible, sessionstore.OutputLengthRecoveryPrompt)
+			require.Contains(t, visible, sessionwire.OutputLengthRecoveryPrompt)
 			require.NotContains(t, visible, "discarded before restart")
 			return &llmwire.Response{Text: "recovered after restart", FinishType: llmwire.FinishStop}
 		}},
@@ -1232,7 +1233,7 @@ func crashWindowRespond(background bool) func(string, []llmwire.Message) *llmwir
 // In-memory inactivity races between model turns; only the durable task call proves the child park.
 func (d *applyDaemon) parkedOnChild(sessionID int64) bool {
 	rec, err := d.store.GetSession(d.ctx, sessionID)
-	if err != nil || rec.Status != sessionstore.SessionStatusSuspended {
+	if err != nil || rec.Status != sessionwire.SessionStatusSuspended {
 		return false
 	}
 	return countAssistantToolCallsFor(d.messages(sessionID), tool.IDTask) == 1

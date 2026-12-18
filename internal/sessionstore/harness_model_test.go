@@ -19,6 +19,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -251,7 +252,7 @@ func (p *harnessProduction) apply(command harnessCommand) {
 			(snapshot.state == "completed" || snapshot.state == "error")
 		assert.Equal(p.t, wantRearmed, rearmed)
 	case harnessEnqueueFollowUp:
-		input, err := enqueueInput(p.ctx, p.store, p.child, sessionstore.InputSourceAgent,
+		input, err := enqueueInput(p.ctx, p.store, p.child, sessionwire.InputSourceAgent,
 			fmt.Sprintf("follow-up %d.%d", snapshot.activationSeq, snapshot.pendingInputs+1),
 		)
 		require.NoError(p.t, err)
@@ -362,7 +363,7 @@ func (p *harnessProduction) apply(command harnessCommand) {
 			compacted = append(compacted, message.ID)
 		}
 
-		_, err = replaceTranscript(p.ctx, p.store, p.parent, compacted, []sessionstore.CompactionEntry{
+		_, err = replaceTranscript(p.ctx, p.store, p.parent, compacted, []sessionwire.CompactionEntry{
 			{Message: &transcript.Message{
 				Role: llmwire.RoleUser, Content: "[CONTEXT SUMMARY - previous work condensed]",
 			}},
@@ -414,7 +415,7 @@ func (p *harnessProduction) completeProcess(snapshot harnessSnapshot) {
 		}
 
 		_, err := sessionstore.EnqueueTx(p.ctx, tx, sessionstore.Input{
-			SessionID: p.child, Source: sessionstore.InputSourceProcess, Content: "process " + id + " completed",
+			SessionID: p.child, Source: sessionwire.InputSourceProcess, Content: "process " + id + " completed",
 			DeliveryKey: "process:" + id,
 		})
 
@@ -693,7 +694,7 @@ func TestHarnessModel_PromotedRootRemainsRunnableAcrossRestart(t *testing.T) {
 
 	input, err := enqueueInput(production.ctx, production.store,
 		production.parent,
-		sessionstore.InputSourceUser,
+		sessionwire.InputSourceUser,
 		"root input before crash",
 	)
 	require.NoError(t, err)
@@ -712,7 +713,7 @@ func TestHarnessModel_PromotedRootRemainsRunnableAcrossRestart(t *testing.T) {
 	requireRootRunnable() // restart settles the persisted final without republishing it
 
 	require.NoError(t, production.store.UpdateSessionStatus(
-		production.ctx, production.parent, sessionstore.SessionStatusCompleted,
+		production.ctx, production.parent, sessionwire.SessionStatusCompleted,
 	))
 	modelRunnable = false
 	requireRootRunnable()

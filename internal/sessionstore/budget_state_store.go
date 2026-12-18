@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/budget"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ budget.Store = (*Store)(nil)
@@ -70,9 +71,9 @@ func (s *Store) Arm(
 	}
 
 	_, err = insertOutputTx(ctx, tx, OutputDraft{
-		SessionID: mutation.GrantSessionID, Type: OutputMessage, Content: mutation.Receipt,
+		SessionID: mutation.GrantSessionID, Type: sessionwire.OutputMessage, Content: mutation.Receipt,
 		SourceKey: fmt.Sprintf("tool:%s:direct:0", mutation.ToolCallID),
-	}, CommitLoop)
+	}, sessionwire.CommitLoop)
 	if err != nil {
 		return nil, err
 	}
@@ -128,9 +129,9 @@ func (s *Store) Clear(
 	}
 
 	_, err = insertOutputTx(ctx, tx, OutputDraft{
-		SessionID: mutation.GrantSessionID, Type: OutputMessage, Content: mutation.Receipt,
+		SessionID: mutation.GrantSessionID, Type: sessionwire.OutputMessage, Content: mutation.Receipt,
 		SourceKey: fmt.Sprintf("tool:%s:direct:0", mutation.ToolCallID),
-	}, CommitLoop)
+	}, sessionwire.CommitLoop)
 	if err != nil {
 		return nil, err
 	}

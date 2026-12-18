@@ -9,7 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOrchestratorSignalOneUnreadUntilRead(t *testing.T) {
@@ -41,7 +41,7 @@ func TestOrchestratorSignalRespectsWatcherStop(t *testing.T) {
 	h.say(watcher, "/stop")
 	h.waitUntil(
 		"watcher stopped",
-		func() bool { return h.session(watcher).Status == sessionstore.SessionStatusStopped },
+		func() bool { return h.session(watcher).Status == sessionwire.SessionStatusStopped },
 	)
 	fireOrchestratorBudget(t, h, watcher)
 	_, _, err := (orchestratorHost{s: h.mgr}).SendToSession(h.ctx, watcher, target, "work")
@@ -70,7 +70,7 @@ func TestOrchestratorSignalRespectsWatcherStop(t *testing.T) {
 
 func assertStoppedSignal(t *testing.T, h *harness, watcher int64) {
 	t.Helper()
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(watcher).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(watcher).Status)
 	assert.False(t, h.mgr.HasActiveLoop(watcher))
 	var pending int
 	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT COUNT(*) FROM session_inbox
@@ -146,7 +146,7 @@ func TestOrchestratorSignalSurvivesRestart(t *testing.T) {
 		watcher := modeRoot(t, h)
 		target := h.createRoot(nil)
 		h.say(watcher, "/stop")
-		h.waitUntil("stopped", func() bool { return h.session(watcher).Status == sessionstore.SessionStatusStopped })
+		h.waitUntil("stopped", func() bool { return h.session(watcher).Status == sessionwire.SessionStatusStopped })
 		_, _, err := (orchestratorHost{s: h.mgr}).SendToSession(h.ctx, watcher, target, "work")
 		require.NoError(t, err)
 		h.waitAnswer(target, "done")

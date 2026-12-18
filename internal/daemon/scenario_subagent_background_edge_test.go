@@ -9,7 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -49,7 +49,7 @@ func TestHarnessScenario_ForegroundYieldFailsWhenCapacityIsFull(t *testing.T) {
 	assert.Contains(t, failed.Result, "waiting for the search", "the child's last answer is kept")
 	assert.Equal(t, 1, h.parentDeliveries(parentID, link.ChildID))
 	assert.Contains(t, lastToolResultContent(h.messages(parentID), tool.IDTask), "could not resume")
-	assert.Equal(t, sessionstore.SessionStatusError, h.session(link.ChildID).Status)
+	assert.Equal(t, sessionwire.SessionStatusError, h.session(link.ChildID).Status)
 }
 
 // The process exits while the yielding child's runner is still registered; the
@@ -92,7 +92,7 @@ func TestHarnessScenario_StopOverYieldedChildSettlesTheTree(t *testing.T) {
 
 	require.NoError(t, h.mgr.sendToSession(h.ctx, parentID, "/stop"))
 	h.waitUntil("root stopped", func() bool {
-		return h.session(parentID).Status == sessionstore.SessionStatusStopped
+		return h.session(parentID).Status == sessionwire.SessionStatusStopped
 	})
 	id, _ := script.processID.Load().(string)
 	h.waitProcess(id, backgroundprocess.StateCancelled)

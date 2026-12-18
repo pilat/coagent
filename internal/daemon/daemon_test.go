@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestManager_Shutdown(t *testing.T) {
@@ -64,7 +64,7 @@ func TestShutdownCancelsRunnersBeforeWaitingForWorkers(t *testing.T) {
 	activeRunner := newRunner(
 		cancel,
 		t.TempDir(),
-		&sessionstore.SessionRecord{ID: 1},
+		&sessionwire.SessionRecord{ID: 1},
 		waitingRunner{sessionID: 1},
 		false,
 	)

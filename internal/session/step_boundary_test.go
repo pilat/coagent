@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -31,7 +32,7 @@ func TestRun_BoundarySettlesCallsBeforeContinuation(t *testing.T) {
 			assistant := asst("", call("owned-call", tc.toolID))
 			stored, err := storedMessage(&assistant)
 			require.NoError(t, err)
-			_, err = store.Commit(ctx, sessionstore.Commit{
+			_, err = store.Commit(ctx, sessionwire.Commit{
 				SessionID: id,
 				Messages: []*transcript.Message{
 					{Role: llmwire.RoleUser, Content: "original request"}, stored,
@@ -41,14 +42,14 @@ func TestRun_BoundarySettlesCallsBeforeContinuation(t *testing.T) {
 
 			if tc.producerReplied {
 				_, err = store.Enqueue(ctx, sessionstore.Input{
-					SessionID: id, Source: sessionstore.InputSourceCallResult, Content: tc.result,
+					SessionID: id, Source: sessionwire.InputSourceCallResult, Content: tc.result,
 					Attributes: map[string]any{"call_id": "owned-call", "tool_id": tc.toolID},
 				})
 				require.NoError(t, err)
 			}
 
 			followup, err := store.Enqueue(ctx, sessionstore.Input{
-				SessionID: id, Source: sessionstore.InputSourceUser, Content: "continue with the followup",
+				SessionID: id, Source: sessionwire.InputSourceUser, Content: "continue with the followup",
 			})
 			require.NoError(t, err)
 			record, err := store.GetSession(ctx, id)
@@ -132,14 +133,14 @@ func TestRun_ExternalCallOwnership(t *testing.T) {
 				require.NoError(t, err)
 				rows = append(rows, row)
 			}
-			_, err := store.Commit(t.Context(), sessionstore.Commit{SessionID: id, Messages: rows})
+			_, err := store.Commit(t.Context(), sessionwire.Commit{SessionID: id, Messages: rows})
 			require.NoError(t, err)
 			if tc.resultTool != "" {
 				_, err = store.Enqueue(
 					t.Context(),
 					sessionstore.Input{
 						SessionID:  id,
-						Source:     sessionstore.InputSourceCallResult,
+						Source:     sessionwire.InputSourceCallResult,
 						Content:    "applied",
 						Attributes: map[string]any{"call_id": "apply-1", "tool_id": tc.resultTool},
 					},
@@ -217,16 +218,16 @@ func TestActivationInstruction_AllowsPreparationButIsolatesTheMutation(t *testin
 func TestBoundaryActivationRequiresHumanInput(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		source sessionstore.InputSource
+		source sessionwire.InputSource
 		root   bool
 		human  bool
 	}{
-		{"user", sessionstore.InputSourceUser, true, true},
-		{"agent", sessionstore.InputSourceAgent, true, false},
-		{"schedule", sessionstore.InputSourceSchedule, true, false},
-		{"process", sessionstore.InputSourceProcess, true, false},
-		{"subagent", sessionstore.InputSourceSubagent, true, false},
-		{"non-root user", sessionstore.InputSourceUser, false, false},
+		{"user", sessionwire.InputSourceUser, true, true},
+		{"agent", sessionwire.InputSourceAgent, true, false},
+		{"schedule", sessionwire.InputSourceSchedule, true, false},
+		{"process", sessionwire.InputSourceProcess, true, false},
+		{"subagent", sessionwire.InputSourceSubagent, true, false},
+		{"non-root user", sessionwire.InputSourceUser, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -270,7 +271,7 @@ func TestBoundaryActivationSurvivesAStaleCallResult(t *testing.T) {
 	s.registry.Register(configapply.NewConfigEdit(s.id, nil))
 	require.NoError(t, s.prepareRun(t.Context()))
 	_, err := store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceUser, Content: "/config x",
+		SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "/config x",
 	})
 	require.NoError(t, err)
 	_, err = s.boundaryStep(t.Context(), &runState{})
@@ -278,12 +279,12 @@ func TestBoundaryActivationSurvivesAStaleCallResult(t *testing.T) {
 	grant := s.currentActivation
 	require.NotNil(t, grant)
 	_, err = store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceCallResult, Content: "late child result",
+		SessionID: s.id, Source: sessionwire.InputSourceCallResult, Content: "late child result",
 		Attributes: map[string]any{"call_id": "old-task", "tool_id": tool.IDTask},
 	})
 	require.NoError(t, err)
 	_, err = store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceUser, Content: "wait for the command",
+		SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "wait for the command",
 	})
 	require.NoError(t, err)
 	_, err = s.boundaryStep(t.Context(), &runState{})
@@ -299,7 +300,7 @@ func TestRunBoundaryScopesHumanInput(t *testing.T) {
 	db, store, s := newBoundaryFixture(t, []llmwire.Message{usr("history"), asst("answer")})
 	r := &runState{}
 	human, err := store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceUser, Content: "current",
+		SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "current",
 	})
 	require.NoError(t, err)
 	accepted, err := s.boundaryStep(t.Context(), r)
@@ -310,7 +311,7 @@ func TestRunBoundaryScopesHumanInput(t *testing.T) {
 		`SELECT accepted_message_id FROM session_inbox WHERE id = ?`, human.Input.ID).Scan(&humanMessage))
 	require.Positive(t, humanMessage)
 	event, err := store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceAgent, Content: "mid-run event",
+		SessionID: s.id, Source: sessionwire.InputSourceAgent, Content: "mid-run event",
 	})
 	require.NoError(t, err)
 	accepted, err = s.boundaryStep(t.Context(), r)
@@ -333,8 +334,8 @@ func TestRunBoundaryScopesHumanInput(t *testing.T) {
 }
 
 func TestBoundaryNonHumanSlashTextReachesTheModelVerbatim(t *testing.T) {
-	for _, source := range []sessionstore.InputSource{
-		sessionstore.InputSourceAgent, sessionstore.InputSourceProcess, sessionstore.InputSourceSubagent,
+	for _, source := range []sessionwire.InputSource{
+		sessionwire.InputSourceAgent, sessionwire.InputSourceProcess, sessionwire.InputSourceSubagent,
 	} {
 		for _, content := range []string{
 			"/help", "/status", "/schedules", "/compact keep the todos", "/skill review now", "/skill nosuch", "/stop",
@@ -374,7 +375,7 @@ func TestBoundaryNonHumanSlashTextReachesTheModelVerbatim(t *testing.T) {
 }
 
 func TestBoundarySlashBarrierIsHumanOnly(t *testing.T) {
-	for _, source := range []sessionstore.InputSource{sessionstore.InputSourceAgent, sessionstore.InputSourceUser} {
+	for _, source := range []sessionwire.InputSource{sessionwire.InputSourceAgent, sessionwire.InputSourceUser} {
 		t.Run(string(source), func(t *testing.T) {
 			db, store, s := newBoundaryFixture(t, []llmwire.Message{usr("history"), asst("answer")})
 			for _, content := range []string{"first note", "/help me"} {
@@ -392,7 +393,7 @@ func TestBoundarySlashBarrierIsHumanOnly(t *testing.T) {
 				s.id).Scan(&acceptedCount))
 			pending, err := store.ListPending(t.Context(), s.id)
 			require.NoError(t, err)
-			if source == sessionstore.InputSourceUser {
+			if source == sessionwire.InputSourceUser {
 				assert.Equal(t, 1, acceptedCount)
 				require.Len(t, pending, 1)
 				assert.Equal(t, "/help me", pending[0].RawContent)
@@ -413,7 +414,7 @@ func newBoundaryFixture(t *testing.T, previous []llmwire.Message) (*sql.DB, *ses
 		require.NoError(t, err)
 		rows = append(rows, row)
 	}
-	_, err := store.Commit(t.Context(), sessionstore.Commit{SessionID: id, Messages: rows})
+	_, err := store.Commit(t.Context(), sessionwire.Commit{SessionID: id, Messages: rows})
 	require.NoError(t, err)
 	record, err := store.GetSession(t.Context(), id)
 	require.NoError(t, err)
@@ -449,7 +450,7 @@ func TestBoundarySentMessageCarriesSenderProvenance(t *testing.T) {
 			}
 			_, err := store.Enqueue(t.Context(), sessionstore.Input{
 				SessionID: s.id,
-				Source:    sessionstore.InputSourceAgent, Content: "hello", Attributes: attrs,
+				Source:    sessionwire.InputSourceAgent, Content: "hello", Attributes: attrs,
 			})
 			require.NoError(t, err)
 			_, err = s.boundaryStep(t.Context(), &runState{})

@@ -11,10 +11,17 @@ import (
 
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-func enqueueInput(ctx context.Context, s *Store, id int64, source InputSource, content string) (*InboxInput, error) {
+func enqueueInput(
+	ctx context.Context,
+	s *Store,
+	id int64,
+	source sessionwire.InputSource,
+	content string,
+) (*sessionwire.InboxInput, error) {
 	result, err := s.Enqueue(ctx, Input{SessionID: id, Source: source, Content: content})
 	if err != nil || result == nil {
 		return nil, err
@@ -24,10 +31,10 @@ func enqueueInput(ctx context.Context, s *Store, id int64, source InputSource, c
 
 func enqueueFact(ctx context.Context, s *Store,
 	id int64,
-	source InputSource,
+	source sessionwire.InputSource,
 	content string,
 	attrs map[string]any,
-) (*InboxInput, error) {
+) (*sessionwire.InboxInput, error) {
 	result, err := s.Enqueue(ctx, Input{SessionID: id, Source: source, Content: content, Attributes: attrs})
 	if err != nil || result == nil {
 		return nil, err
@@ -35,12 +42,12 @@ func enqueueFact(ctx context.Context, s *Store,
 	return result.Input, nil
 }
 
-func enqueueUser(ctx context.Context, s *Store, id int64, content string) (*InboxInput, error) {
-	return enqueueInput(ctx, s, id, InputSourceUser, content)
+func enqueueUser(ctx context.Context, s *Store, id int64, content string) (*sessionwire.InboxInput, error) {
+	return enqueueInput(ctx, s, id, sessionwire.InputSourceUser, content)
 }
 
 func appendMessages(ctx context.Context, s *Store, id int64, messages []*transcript.Message) ([]int64, error) {
-	result, err := s.Commit(ctx, Commit{SessionID: id, Messages: messages})
+	result, err := s.Commit(ctx, sessionwire.Commit{SessionID: id, Messages: messages})
 	if err != nil {
 		return nil, err
 	}
@@ -62,10 +69,16 @@ func acceptInput(ctx context.Context, s *Store, inputID int64, content string) (
 	}
 	result, err := s.Commit(
 		ctx,
-		Commit{
+		sessionwire.Commit{
 			SessionID: in.SessionID,
-			Accept: []Accept{
-				{InputID: inputID, State: InputStateAccepted, Content: content, LinkRef: -1, ModelBound: true},
+			Accept: []sessionwire.Accept{
+				{
+					InputID:    inputID,
+					State:      sessionwire.InputStateAccepted,
+					Content:    content,
+					LinkRef:    -1,
+					ModelBound: true,
+				},
 			},
 		},
 	)
@@ -91,16 +104,21 @@ func resolveHandled(ctx context.Context, s *Store, inputID int64, reason string)
 	}
 	_, err = s.Commit(
 		ctx,
-		Commit{
+		sessionwire.Commit{
 			SessionID: in.SessionID,
-			Accept:    []Accept{{InputID: inputID, State: InputStateHandled, Reason: reason, LinkRef: -1}},
+			Accept: []sessionwire.Accept{
+				{InputID: inputID, State: sessionwire.InputStateHandled, Reason: reason, LinkRef: -1},
+			},
 		},
 	)
 	return err
 }
 
-func stepState(ctx context.Context, s *Store, id int64, iteration int, status SessionStatus) error {
-	_, err := s.Commit(ctx, Commit{SessionID: id, State: StatePatch{Iteration: &iteration, Status: &status}})
+func stepState(ctx context.Context, s *Store, id int64, iteration int, status sessionwire.SessionStatus) error {
+	_, err := s.Commit(
+		ctx,
+		sessionwire.Commit{SessionID: id, State: sessionwire.StatePatch{Iteration: &iteration, Status: &status}},
+	)
 	return err
 }
 
@@ -131,9 +149,12 @@ func createChild(ctx context.Context, s *Store,
 func replaceTranscript(ctx context.Context, s *Store,
 	id int64,
 	head []int64,
-	entries []CompactionEntry,
+	entries []sessionwire.CompactionEntry,
 ) ([]int64, error) {
-	_, err := s.Commit(ctx, Commit{SessionID: id, Replace: &Replace{HeadIDs: head, Entries: entries}})
+	_, err := s.Commit(
+		ctx,
+		sessionwire.Commit{SessionID: id, Replace: &sessionwire.Replace{HeadIDs: head, Entries: entries}},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -154,29 +175,31 @@ func compactHead(ctx context.Context, s *Store, head []int64) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.Commit(ctx, Commit{SessionID: id, Replace: &Replace{HeadIDs: head}})
+	_, err = s.Commit(ctx, sessionwire.Commit{SessionID: id, Replace: &sessionwire.Replace{HeadIDs: head}})
 	return err
 }
 
 func appendPublished(ctx context.Context, s *Store,
 	id int64,
 	message *transcript.Message,
-	kind OutputType,
+	kind sessionwire.OutputType,
 	content string,
 	releases bool,
-) (int64, *OutputCommit, error) {
+) (int64, *sessionwire.OutputCommit, error) {
 	result, err := s.Commit(
 		ctx,
-		Commit{
+		sessionwire.Commit{
 			SessionID: id,
 			Messages:  []*transcript.Message{message},
-			Outputs:   []Output{{Type: kind, Content: content, ReleasesInput: releases, MessageRef: 0, Phase: "reply"}},
+			Outputs: []sessionwire.Output{
+				{Type: kind, Content: content, ReleasesInput: releases, MessageRef: 0, Phase: "reply"},
+			},
 		},
 	)
 	if err != nil {
 		return 0, nil, err
 	}
-	var output *OutputCommit
+	var output *sessionwire.OutputCommit
 	if len(result.Outputs) > 0 {
 		output = result.Outputs[0]
 	}
@@ -187,20 +210,23 @@ func answerTool(ctx context.Context, s *Store,
 	id int64,
 	message *transcript.Message,
 	outputs []string,
-) (int64, []*OutputCommit, error) {
-	var parts []Output
+) (int64, []*sessionwire.OutputCommit, error) {
+	var parts []sessionwire.Output
 	for i, draft := range outputs {
 		parts = append(
 			parts,
-			Output{
-				Type:          OutputMessage,
+			sessionwire.Output{
+				Type:          sessionwire.OutputMessage,
 				Content:       draft,
 				Key:           fmt.Sprintf("tool:%s:direct:%d", message.ToolCallID, i),
 				ReleasesInput: true,
 			},
 		)
 	}
-	result, err := s.Commit(ctx, Commit{SessionID: id, ToolResults: []*transcript.Message{message}, Outputs: parts})
+	result, err := s.Commit(
+		ctx,
+		sessionwire.Commit{SessionID: id, ToolResults: []*transcript.Message{message}, Outputs: parts},
+	)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -214,7 +240,7 @@ func scheduledTurn(ctx context.Context, s *Store,
 ) (int64, int64, bool, error) {
 	enqueued, err := s.Enqueue(
 		ctx,
-		Input{SessionID: id, Source: InputSourceSchedule, Content: result.Content, DeliveryKey: key},
+		Input{SessionID: id, Source: sessionwire.InputSourceSchedule, Content: result.Content, DeliveryKey: key},
 	)
 	if err != nil {
 		return 0, 0, false, err
@@ -224,18 +250,20 @@ func scheduledTurn(ctx context.Context, s *Store,
 	}
 	committed, err := s.Commit(
 		ctx,
-		Commit{
+		sessionwire.Commit{
 			SessionID: id,
 			Messages:  []*transcript.Message{assistant, result},
-			Outputs: []Output{
+			Outputs: []sessionwire.Output{
 				{
-					Type:       OutputMessage,
+					Type:       sessionwire.OutputMessage,
 					Content:    result.Content,
 					Key:        "schedule:" + key + ":announcement",
 					Attributes: map[string]any{"source": "scheduler"},
 				},
 			},
-			Accept: []Accept{{InputID: enqueued.Input.ID, State: InputStateAccepted, LinkRef: 1, ModelBound: true}},
+			Accept: []sessionwire.Accept{
+				{InputID: enqueued.Input.ID, State: sessionwire.InputStateAccepted, LinkRef: 1, ModelBound: true},
+			},
 		},
 	)
 	if err != nil {
@@ -252,8 +280,8 @@ func seedCompletionSession(t *testing.T, s *Store, db *sql.DB, project int64) in
 
 func testStore(db *sql.DB) *Store { return NewStore(db) }
 func sDB(s *Store) *sql.DB        { return s.db }
-func inputFixture(ctx context.Context, s *Store, id int64) (*InboxInput, error) {
-	in := &InboxInput{ID: id}
+func inputFixture(ctx context.Context, s *Store, id int64) (*sessionwire.InboxInput, error) {
+	in := &sessionwire.InboxInput{ID: id}
 	err := sDB(
 		s,
 	).QueryRowContext(ctx, "SELECT session_id,source,raw_content FROM session_inbox WHERE id = ?", id).
@@ -286,9 +314,9 @@ func newTestStore(t *testing.T) (*Store, *sql.DB, int64) {
 	return testStore(db), db, projectID
 }
 
-func assertInputState(t *testing.T, db *sql.DB, id int64, want InputState) {
+func assertInputState(t *testing.T, db *sql.DB, id int64, want sessionwire.InputState) {
 	t.Helper()
-	var state InputState
+	var state sessionwire.InputState
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT state FROM session_inbox WHERE id = ?", id).Scan(&state))
 	require.Equal(t, want, state)
 }
@@ -300,7 +328,7 @@ func internalTurn(ctx context.Context, s *Store,
 ) (int64, int64, bool, error) {
 	enqueued, err := s.Enqueue(
 		ctx,
-		Input{SessionID: id, Source: InputSourceProcess, Content: result.Content, DeliveryKey: key},
+		Input{SessionID: id, Source: sessionwire.InputSourceProcess, Content: result.Content, DeliveryKey: key},
 	)
 	if err != nil {
 		return 0, 0, false, err
@@ -310,10 +338,12 @@ func internalTurn(ctx context.Context, s *Store,
 	}
 	committed, err := s.Commit(
 		ctx,
-		Commit{
+		sessionwire.Commit{
 			SessionID: id,
 			Messages:  []*transcript.Message{assistant, result},
-			Accept:    []Accept{{InputID: enqueued.Input.ID, State: InputStateAccepted, LinkRef: 1, ModelBound: true}},
+			Accept: []sessionwire.Accept{
+				{InputID: enqueued.Input.ID, State: sessionwire.InputStateAccepted, LinkRef: 1, ModelBound: true},
+			},
 		},
 	)
 	if err != nil {

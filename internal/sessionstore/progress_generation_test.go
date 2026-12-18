@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -38,7 +39,7 @@ func TestMessageAndLifecycleOutputsDoNotStampGeneration(t *testing.T) {
 
 	session := sessionstoretest.BareRoot(t, sDB(store), projectID, "m", "", map[string]any{})
 
-	input, err := enqueueInput(ctx, store, session, sessionstore.InputSourceUser, "hello")
+	input, err := enqueueInput(ctx, store, session, sessionwire.InputSourceUser, "hello")
 	require.NoError(t, err)
 	_, err = acceptInput(ctx, store, input.ID, "hello")
 	require.NoError(t, err)
@@ -46,7 +47,7 @@ func TestMessageAndLifecycleOutputsDoNotStampGeneration(t *testing.T) {
 	// Assistant message output.
 	_, commit, err := appendPublished(ctx, store, session,
 		&transcript.Message{Role: "assistant", Content: "working", ToolCalls: []byte(`[]`)},
-		sessionstore.OutputMessage, "working", false)
+		sessionwire.OutputMessage, "working", false)
 	require.NoError(t, err)
 	require.NotZero(t, commit.OutputID)
 	assert.NotContains(t, ownerAttrs(t, db, commit.OutputID), "model_input_generation")
@@ -62,7 +63,7 @@ func TestMessageAndLifecycleOutputsDoNotStampGeneration(t *testing.T) {
 	// Assistant replaceable output via EnqueueOutput.
 	draft := sessionstore.OutputDraft{
 		SessionID: session,
-		Type:      sessionstore.OutputMessage,
+		Type:      sessionwire.OutputMessage,
 		Content:   "still working",
 		SourceKey: "k1",
 	}
@@ -73,7 +74,7 @@ func TestMessageAndLifecycleOutputsDoNotStampGeneration(t *testing.T) {
 	// Lifecycle outputs carry no generation.
 	opened, _, err := store.CreateRoot(ctx, sessionstore.RootCreate{
 		ProjectID: projectID, Attributes: map[string]any{},
-		Name: "n", WorkDir: "/tmp/wd", Input: sessionstore.Input{Source: sessionstore.InputSourceUser, Content: "go"},
+		Name: "n", WorkDir: "/tmp/wd", Input: sessionstore.Input{Source: sessionwire.InputSourceUser, Content: "go"},
 	})
 	require.NoError(t, err)
 	var openedAttrs string
@@ -89,7 +90,7 @@ func TestSourceKeyReplaySurvivesGenerationChange(t *testing.T) {
 	session := sessionstoretest.BareRoot(t, sDB(store), projectID, "m", "", map[string]any{})
 
 	draft := sessionstore.OutputDraft{
-		SessionID: session, Type: sessionstore.OutputMessage, Content: "card",
+		SessionID: session, Type: sessionwire.OutputMessage, Content: "card",
 		SourceKey: "progress:change:x:g0",
 	}
 	commit, err := store.EnqueueOutput(ctx, draft)
@@ -97,7 +98,7 @@ func TestSourceKeyReplaySurvivesGenerationChange(t *testing.T) {
 	assert.NotContains(t, ownerAttrs(t, db, commit.OutputID), "model_input_generation")
 
 	// Advance the generation, then replay the same source key.
-	input, err := enqueueInput(ctx, store, session, sessionstore.InputSourceUser, "next")
+	input, err := enqueueInput(ctx, store, session, sessionwire.InputSourceUser, "next")
 	require.NoError(t, err)
 	_, err = acceptInput(ctx, store, input.ID, "next")
 	require.NoError(t, err)
@@ -114,7 +115,7 @@ func TestSourceKeyReplaySurvivesGenerationChange(t *testing.T) {
 
 func TestProducerCannotSetGenerationAttribute(t *testing.T) {
 	draft := sessionstore.OutputDraft{
-		SessionID: 1, Type: sessionstore.OutputMessage, Content: "x",
+		SessionID: 1, Type: sessionwire.OutputMessage, Content: "x",
 		Attributes: map[string]any{sessionstore.ModelInputGenerationAttribute: int64(7)},
 	}
 	store, _, _ := newTestStore(t)
@@ -159,6 +160,30 @@ func TestCaptureProgressCountsActiveSubagentsAcrossRootTree(t *testing.T) {
 // LoadCompletionCheckState resolves the pending candidate's text alongside its
 // id, so the confirming disposition can publish the candidate instead of the
 // nudge ack without a second query.
+func TestLoadCompletionCheckState_IgnoresACandidateOfAnotherSession(t *testing.T) {
+	t.Parallel()
+	store, db, projectID := newTestStore(t)
+	ctx := t.Context()
+	sessionA := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
+	sessionB := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
+	candidateID, err := appendMessage(ctx, store, sessionB, &transcript.Message{
+		Role: "assistant", Content: "another session's answer",
+	})
+	require.NoError(t, err)
+	_, err = db.ExecContext(
+		ctx,
+		`UPDATE sessions SET completion_check_candidate_id = ? WHERE id = ?`,
+		candidateID,
+		sessionA,
+	)
+	require.NoError(t, err)
+	state, err := store.LoadCompletionCheckState(ctx, sessionA)
+	require.NoError(t, err)
+	require.NotNil(t, state.CandidateID)
+	assert.Equal(t, candidateID, *state.CandidateID)
+	assert.Empty(t, state.CandidateText)
+}
+
 func TestLoadCompletionCheckStateCarriesCandidateText(t *testing.T) {
 	store, db, projectID := newTestStore(t)
 	ctx := context.Background()

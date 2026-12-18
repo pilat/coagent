@@ -24,6 +24,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool/builtin"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 // Metadata is plain text until the real read result supplies a durable image reference.
@@ -168,7 +169,7 @@ func TestCallLLMRecordsTheProviderBaseline(t *testing.T) {
 	size, estimated := agent.projectContextSize()
 	assert.False(t, estimated)
 	// The assistant reply ("done") is the tail the measurement did not cover.
-	assert.Equal(t, 5000+estimateTokens(agent.ms.getMessages()[1:]), size)
+	assert.Equal(t, 5000+transcript.EstimateTokens(agent.ms.getMessages()[1:]), size)
 }
 
 func TestCallLLMLeavesTheProjectionEstimatedWithoutUsage(t *testing.T) {

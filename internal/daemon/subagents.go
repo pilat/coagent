@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -116,10 +117,10 @@ func (s *Service) enqueueChildFollowUpLocked(
 
 	// The caller and call let the round this input opens point back at the call that sent it.
 	if _, err := s.store.Enqueue(ctx, sessionstore.Input{
-		SessionID: childID, Source: sessionstore.InputSourceAgent, Content: msg,
+		SessionID: childID, Source: sessionwire.InputSourceAgent, Content: msg,
 		Attributes: map[string]any{
-			sessionstore.InputAttributeFollowUpSessionID: callerID,
-			sessionstore.InputAttributeFollowUpCallID:    tool.CallIDFromContext(ctx),
+			sessionwire.InputAttributeFollowUpSessionID: callerID,
+			sessionwire.InputAttributeFollowUpCallID:    tool.CallIDFromContext(ctx),
 		},
 	}); err != nil {
 		return nil, fmt.Errorf("persist subagent follow-up: %w", err)
@@ -145,7 +146,7 @@ func (s *Service) resumeStoppedChildLocked(ctx context.Context, childID int64) e
 		return fmt.Errorf("load stopped subagent session: %w", recErr)
 	}
 
-	if rec.Status == sessionstore.SessionStatusStopping {
+	if rec.Status == sessionwire.SessionStatusStopping {
 		return nil // /stop won; it will cancel this accepted input
 	}
 
@@ -321,7 +322,7 @@ func (s *Service) childDepth(ctx context.Context, parentID int64) (int, error) {
 	return link.Depth + 1, nil
 }
 
-func (s *Service) resolveChildModel(req subagent.SpawnRequest, parentRec *sessionstore.SessionRecord) string {
+func (s *Service) resolveChildModel(req subagent.SpawnRequest, parentRec *sessionwire.SessionRecord) string {
 	switch {
 	case req.Model != "":
 		return req.Model

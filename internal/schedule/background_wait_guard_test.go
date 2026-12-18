@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -60,7 +61,7 @@ func TestBackgroundWaitGuardRejectsSleepUntilCompletionDelivered(t *testing.T) {
 	require.ErrorContains(t, err, "end the response")
 	assert.Zero(t, inner.calls, "the sleep side effect must not be staged")
 
-	_, err = sessions.Commit(t.Context(), sessionstore.Commit{
+	_, err = sessions.Commit(t.Context(), sessionwire.Commit{
 		SessionID: childID,
 		Messages:  []*transcript.Message{{Role: "assistant", Content: "done", FinishType: "stop"}},
 	})

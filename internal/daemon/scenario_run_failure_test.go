@@ -12,7 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type runFailureLLM struct {
@@ -36,7 +36,7 @@ func TestHarnessScenario_NewInputMakesRepeatedRunFailureVisible(t *testing.T) {
 			return client.calls.Load() == int64(attempt) && !h.mgr.HasActiveLoop(root)
 		})
 		record := h.session(root)
-		assert.Equal(t, sessionstore.SessionStatusError, record.Status, "attempt %d", attempt)
+		assert.Equal(t, sessionwire.SessionStatusError, record.Status, "attempt %d", attempt)
 		assert.Zero(t, record.Iteration, "a failed call must not advance the iteration")
 		assert.Greater(t, record.ModelInputGeneration, generation)
 		generation = record.ModelInputGeneration
@@ -82,7 +82,7 @@ func TestHarnessModel_RunFailureNoticePerInputAcrossRebuilds(t *testing.T) {
 			return client.calls.Load() == int64(step+1) && !h.mgr.HasActiveLoop(root)
 		})
 		record := h.session(root)
-		assert.Equal(t, sessionstore.SessionStatusError, record.Status)
+		assert.Equal(t, sessionwire.SessionStatusError, record.Status)
 		assert.Zero(t, record.Iteration)
 		assert.Equal(t, int64(len(noticeAttempts)), record.ModelInputGeneration)
 		outputs := h.outbox(root)

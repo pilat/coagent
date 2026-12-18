@@ -7,11 +7,6 @@ const (
 	InputAttributeText  = "text"
 )
 
-type File struct {
-	Path string `json:"path"`
-	Size int64  `json:"size"`
-}
-
 // TextOrFileName gives file-only input a name without exposing its model-facing note.
 func TextOrFileName(text string, paths ...string) string {
 	if text == "" && len(paths) != 0 {

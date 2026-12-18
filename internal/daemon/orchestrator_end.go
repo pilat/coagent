@@ -8,6 +8,7 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (h orchestratorHost) StopSession(ctx context.Context, callerID, targetID int64) (orchestrator.Ended, error) {
@@ -34,7 +35,7 @@ func (h orchestratorHost) stop(ctx context.Context, from delegate, targetID int6
 		return orchestrator.Ended{}, err
 	}
 
-	if target.KilledAt != nil || target.Status == sessionstore.SessionStatusKilled {
+	if target.KilledAt != nil || target.Status == sessionwire.SessionStatusKilled {
 		return orchestrator.Ended{}, fmt.Errorf("session #%d is killed", target.ID)
 	}
 
@@ -56,8 +57,8 @@ func (h orchestratorHost) stop(ctx context.Context, from delegate, targetID int6
 	}
 
 	ended := orchestrator.Ended{ID: target.ID, State: state, Running: state == sessionStateRunning}
-	if target.Status == sessionstore.SessionStatusStopped || target.Status == sessionstore.SessionStatusStopping ||
-		target.Status == sessionstore.SessionStatusTerminating {
+	if target.Status == sessionwire.SessionStatusStopped || target.Status == sessionwire.SessionStatusStopping ||
+		target.Status == sessionwire.SessionStatusTerminating {
 		if state != sessionStateParked {
 			ended.State = string(target.Status)
 		}
@@ -80,7 +81,7 @@ func (h orchestratorHost) kill(ctx context.Context, from delegate, targetID int6
 	}
 
 	ended := orchestrator.Ended{ID: target.ID}
-	if target.KilledAt != nil || target.Status == sessionstore.SessionStatusKilled {
+	if target.KilledAt != nil || target.Status == sessionwire.SessionStatusKilled {
 		return ended, nil
 	}
 
@@ -91,7 +92,7 @@ func (h orchestratorHost) kill(ctx context.Context, from delegate, targetID int6
 
 func (h orchestratorHost) endTarget(
 	ctx context.Context, from delegate, targetID int64,
-) (*sessionstore.SessionRecord, error) {
+) (*sessionwire.SessionRecord, error) {
 	if err := h.rootTarget(ctx, targetID); err != nil {
 		return nil, err
 	}
@@ -138,7 +139,7 @@ func (h orchestratorHost) stopNeeded(ctx context.Context, targetID int64, state 
 	}
 
 	for _, row := range rows {
-		if row.Source == sessionstore.InputSourceUser || row.Source == sessionstore.InputSourceAgent {
+		if row.Source == sessionwire.InputSourceUser || row.Source == sessionwire.InputSourceAgent {
 			return true, nil
 		}
 	}
@@ -177,7 +178,7 @@ func (h orchestratorHost) command(
 
 	queued, err := h.s.store.Enqueue(ctx, sessionstore.Input{
 		SessionID:  targetID,
-		Source:     sessionstore.InputSourceUser,
+		Source:     sessionwire.InputSourceUser,
 		Content:    content,
 		Attributes: attrs,
 	})
@@ -194,11 +195,11 @@ func (h orchestratorHost) command(
 	return err
 }
 
-func commandActor(input *sessionstore.InboxInput) orchestrator.Actor {
-	app, _ := input.Attributes[sessionstore.InputAttributeSenderApp].(string)
+func commandActor(input *sessionwire.InboxInput) orchestrator.Actor {
+	app, _ := input.Attributes[sessionwire.InputAttributeSenderApp].(string)
 	actor := orchestrator.Actor{App: app}
 
-	switch id := input.Attributes[sessionstore.InputAttributeSenderSessionID].(type) {
+	switch id := input.Attributes[sessionwire.InputAttributeSenderSessionID].(type) {
 	case int64:
 		actor.Session = id
 	case float64:
@@ -208,14 +209,14 @@ func commandActor(input *sessionstore.InboxInput) orchestrator.Actor {
 	return actor
 }
 
-func commandAcknowledgement(input *sessionstore.InboxInput, content string) string {
+func commandAcknowledgement(input *sessionwire.InboxInput, content string) string {
 	actor := commandActor(input)
 	if actor.Session != 0 {
 		return fmt.Sprintf(
 			"%s — asked by #%d %s",
 			content,
 			actor.Session,
-			input.Attributes[sessionstore.InputAttributeSenderName],
+			input.Attributes[sessionwire.InputAttributeSenderName],
 		)
 	}
 

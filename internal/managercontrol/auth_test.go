@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type failingSessionLookup struct {
@@ -16,7 +16,7 @@ type failingSessionLookup struct {
 	err error
 }
 
-func (s failingSessionLookup) GetSession(context.Context, int64) (*sessionstore.SessionRecord, error) {
+func (s failingSessionLookup) GetSession(context.Context, int64) (*sessionwire.SessionRecord, error) {
 	return nil, s.err
 }
 

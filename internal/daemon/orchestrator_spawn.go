@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -73,7 +74,7 @@ func (h orchestratorHost) spawn(
 			ProjectID: selected.ID, Name: selected.Name, WorkDir: selected.WorkDir,
 			Model: request.Model, ReasoningLevel: request.Effort, Attributes: attrs,
 			Input: sessionstore.Input{
-				Source: sessionstore.InputSourceAgent, Content: request.Prompt, Attributes: sender,
+				Source: sessionwire.InputSourceAgent, Content: request.Prompt, Attributes: sender,
 			},
 			Watcher: watcher,
 		},

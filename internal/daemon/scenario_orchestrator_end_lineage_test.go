@@ -10,6 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Every lifecycle call revalidates mode, root target and spawning authority before writing.
@@ -63,7 +64,7 @@ func TestOrchestratorEndFollowsLineage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, replacement, ended.ID)
 	assert.True(t, ended.Changed)
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(replacement).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(replacement).Status)
 	human := h.createRoot(nil)
 	assertListedSpawned(t, h, caller, map[int64]bool{replacement: true, human: false})
 	child := spawnEndTarget(t, h, caller, "survives caller clear")
@@ -135,7 +136,7 @@ func TestOrchestratorEndCommandSurvivesRestart(t *testing.T) {
 	require.NoError(t, err)
 	queued, err := h.store.Enqueue(h.ctx, sessionstore.Input{
 		SessionID:  target,
-		Source:     sessionstore.InputSourceUser,
+		Source:     sessionwire.InputSourceUser,
 		Content:    stopCommand,
 		Attributes: sender,
 	})
@@ -144,9 +145,9 @@ func TestOrchestratorEndCommandSurvivesRestart(t *testing.T) {
 	h = h.restart(trivialRespond)
 	h.resume()
 	h.waitUntil("recovered stop complete", func() bool {
-		return h.session(target).Status == sessionstore.SessionStatusStopped
+		return h.session(target).Status == sessionwire.SessionStatusStopped
 	})
-	ack := fmt.Sprintf("⏳ Stopping… — asked by #%d %s", caller, sender[sessionstore.InputAttributeSenderName])
+	ack := fmt.Sprintf("⏳ Stopping… — asked by #%d %s", caller, sender[sessionwire.InputAttributeSenderName])
 	assert.Equal(t, 1, h.countOutbox(target, func(content string) bool { return content == ack }))
 	assert.Equal(t, 1, h.countOutbox(target, func(content string) bool {
 		return content == sessionstore.StopTerminalContent+"\nCancelled background processes: 0"

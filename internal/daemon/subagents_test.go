@@ -18,6 +18,7 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -26,7 +27,7 @@ import (
 func TestDeliverCompletionLogsRejectedParent(t *testing.T) {
 	t.Parallel()
 	killedAt := time.Now()
-	sessions := &childStateSessionStore{record: &sessionstore.SessionRecord{KilledAt: &killedAt}}
+	sessions := &childStateSessionStore{record: &sessionwire.SessionRecord{KilledAt: &killedAt}}
 	manager := &Service{store: sessions, links: rejectingCompletionTransactions{}}
 	core, logs := observer.New(zap.ErrorLevel)
 	ctx := logger.ToContext(t.Context(), zap.New(core))
@@ -39,7 +40,7 @@ func TestDeliverCompletionLogsRejectedParent(t *testing.T) {
 
 func TestCompletionContentIncludesPersistedIteration(t *testing.T) {
 	t.Parallel()
-	manager := &Service{store: &childStateSessionStore{record: &sessionstore.SessionRecord{ID: 8, Iteration: 4}}}
+	manager := &Service{store: &childStateSessionStore{record: &sessionwire.SessionRecord{ID: 8, Iteration: 4}}}
 	content := manager.completionContent(t.Context(), subagent.Link{
 		ChildID: 8, State: subagent.StateCompleted, Outcome: subagent.OutcomeCompleted,
 	})
@@ -55,7 +56,7 @@ func TestPendingExternalCallsRetainsAtomicChildHandoff(t *testing.T) {
 	parent := sessionstoretest.BareRoot(t, h.db, projectID, "fake-model", "", nil)
 	encoded, err := json.Marshal([]llmwire.ToolCall{{ID: taskCallID, Name: tool.IDTask}})
 	require.NoError(t, err)
-	_, err = sessions.Commit(ctx, sessionstore.Commit{
+	_, err = sessions.Commit(ctx, sessionwire.Commit{
 		SessionID: parent,
 		Messages:  []*transcript.Message{{Role: llmwire.RoleAssistant, ToolCalls: encoded}},
 	})
@@ -85,7 +86,7 @@ func TestPendingExternalCallsRetainsAtomicChildHandoff(t *testing.T) {
 	pendingInputs, err := sessions.ListPending(ctx, parent)
 	require.NoError(t, err)
 	require.Len(t, pendingInputs, 1)
-	require.Equal(t, sessionstore.InputSourceCallResult, pendingInputs[0].Source)
+	require.Equal(t, sessionwire.InputSourceCallResult, pendingInputs[0].Source)
 	require.Equal(t, taskCallID, pendingInputs[0].Attributes["call_id"])
 	require.Equal(t, tool.IDTask, pendingInputs[0].Attributes["tool_id"])
 }
@@ -131,7 +132,7 @@ func TestTerminalChildDeliversPreviousOutcomeBeforeRearm(t *testing.T) {
 		t,
 		seedTerminalChild(ctx, projects, childID, subagent.StateCompleted, "first outcome", subagent.OutcomeCompleted),
 	)
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	mgr.startWake()
 	h.followUp(parent, childID, "follow-up after completion")
 	h.waitUntil("prior outcome delivered", func() bool {
@@ -169,10 +170,10 @@ func TestTerminalChildDeliversPreviousOutcomeBeforeRearm(t *testing.T) {
 
 type childStateSessionStore struct {
 	Store
-	record *sessionstore.SessionRecord
+	record *sessionwire.SessionRecord
 }
 
-func (s *childStateSessionStore) GetSession(context.Context, int64) (*sessionstore.SessionRecord, error) {
+func (s *childStateSessionStore) GetSession(context.Context, int64) (*sessionwire.SessionRecord, error) {
 	return s.record, nil
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -24,7 +25,7 @@ type enqueueAfterFinishSchedules struct {
 
 func (s *enqueueAfterFinishSchedules) CancelPendingSleeps(ctx context.Context, sessionID int64) (int64, error) {
 	_, err := s.h.store.Enqueue(ctx, sessionstore.Input{
-		SessionID: sessionID, Source: sessionstore.InputSourceUser, Content: "after finish",
+		SessionID: sessionID, Source: sessionwire.InputSourceUser, Content: "after finish",
 	})
 	require.NoError(s.h.t, err)
 
@@ -42,7 +43,7 @@ func TestStopTreeCleanupKeepsInputAcceptedAfterFinish(t *testing.T) {
 	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT state FROM session_inbox
 		WHERE session_id = ? AND raw_content = 'after finish'`, root).Scan(&state))
 	assert.Equal(t, "pending", state)
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(root).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(root).Status)
 }
 
 func TestManager_GracefulKill(t *testing.T) {
@@ -161,12 +162,12 @@ func TestManager_StopCancelsPendingSleepButPreservesScheduledWork(t *testing.T) 
 		schedule.ScheduleMetadata{},
 	)
 	require.NoError(t, err)
-	_, err = schedule.NewService(schedStore, mgr.build.Store.(*sessionstore.Store)).AddSleep(
+	_, err = schedule.NewService(schedStore, mgr.store.(*sessionstore.Store)).AddSleep(
 		ctx, sessionID, "sleep-call", time.Now().Add(2*time.Hour).UTC(), "wake",
 	)
 	require.NoError(t, err)
 	require.NoError(t, mgr.sendToSession(ctx, sessionID, "/stop"))
-	pendingSleeps, err := schedule.NewService(schedStore, mgr.build.Store.(*sessionstore.Store)).
+	pendingSleeps, err := schedule.NewService(schedStore, mgr.store.(*sessionstore.Store)).
 		PendingSleeps(
 			ctx, sessionID,
 		)
@@ -288,13 +289,13 @@ func TestStopParksWholeTreeAndExplicitFollowUpResumesOnlyChild(t *testing.T) {
 	})
 	require.NoError(t, err)
 	_, err = mgr.store.Enqueue(
-		ctx, sessionstore.Input{SessionID: childID, Source: sessionstore.InputSourceAgent, Content: "not consumed"},
+		ctx, sessionstore.Input{SessionID: childID, Source: sessionwire.InputSourceAgent, Content: "not consumed"},
 	)
 	require.NoError(t, err)
 	require.NoError(t, mgr.sendToSession(ctx, parent, "/stop"))
 	for _, id := range []int64{parent, childID} {
 		rec := h.session(id)
-		assert.Equal(t, sessionstore.SessionStatusStopped, rec.Status)
+		assert.Equal(t, sessionwire.SessionStatusStopped, rec.Status)
 		_, pendingErr := mgr.store.PeekPending(ctx, id)
 		require.ErrorIs(t, pendingErr, sessionstore.ErrNoPendingInput)
 	}
@@ -311,7 +312,7 @@ func TestStopParksWholeTreeAndExplicitFollowUpResumesOnlyChild(t *testing.T) {
 		return getErr == nil && resumed != nil && resumed.State == subagent.StateRunning
 	})
 	parentRec := h.session(parent)
-	assert.Equal(t, sessionstore.SessionStatusStopped, parentRec.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, parentRec.Status)
 	mgr.Shutdown(t.Context(), 3*time.Second)
 }
 
@@ -322,15 +323,15 @@ func TestStopParksActiveDescendantBelowCompletedChild(t *testing.T) {
 	projectID := h.projectID
 	root := h.createRoot(nil)
 	completedID := createBackgroundChild(t, mgr, projectID, root)
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, completedID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, completedID, sessionwire.SessionStatusCompleted))
 	// A completed session with an open link is a yield (ADR-0071), so the ancestor's activation is terminal too.
 	h.setLinkState(completedID, subagent.StateCompleted, subagent.OutcomeCompleted)
 	activeID := createBackgroundChild(t, mgr, projectID, completedID)
 	require.NoError(t, mgr.sendToSession(ctx, root, "/stop"))
 	completed := h.session(completedID)
-	assert.Equal(t, sessionstore.SessionStatusCompleted, completed.Status)
+	assert.Equal(t, sessionwire.SessionStatusCompleted, completed.Status)
 	active := h.session(activeID)
-	assert.Equal(t, sessionstore.SessionStatusStopped, active.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, active.Status)
 }
 
 func TestStopDirectChildParksItsOwnLinkWithoutStoppingParent(t *testing.T) {
@@ -346,9 +347,9 @@ func TestStopDirectChildParksItsOwnLinkWithoutStoppingParent(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, mgr.sendToSession(ctx, childID, "/stop"))
 	parentRec := h.session(parent)
-	assert.Equal(t, sessionstore.SessionStatusActive, parentRec.Status)
+	assert.Equal(t, sessionwire.SessionStatusActive, parentRec.Status)
 	childRec := h.session(childID)
-	assert.Equal(t, sessionstore.SessionStatusStopped, childRec.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, childRec.Status)
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)

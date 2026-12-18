@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func validateOutputDraft(draft OutputDraft) error {
@@ -24,39 +26,42 @@ func validateOutputDraft(draft OutputDraft) error {
 	return validateProducerAttributes(draft.Type, draft.Attributes)
 }
 
-func validOutputType(kind OutputType) bool {
+func validOutputType(kind sessionwire.OutputType) bool {
 	switch kind {
-	case OutputMessage, OutputSessionOpened, OutputSessionReplaced, OutputSessionClosed:
+	case sessionwire.OutputMessage,
+		sessionwire.OutputSessionOpened,
+		sessionwire.OutputSessionReplaced,
+		sessionwire.OutputSessionClosed:
 		return true
 	default:
 		return false
 	}
 }
 
-func isMessageOutput(kind OutputType) bool {
-	return kind == OutputMessage
+func isMessageOutput(kind sessionwire.OutputType) bool {
+	return kind == sessionwire.OutputMessage
 }
 
 //nolint:gocyclo // Closed output variants validate their paired producer payloads at one boundary.
-func validateProducerAttributes(kind OutputType, attributes map[string]any) error {
+func validateProducerAttributes(kind sessionwire.OutputType, attributes map[string]any) error {
 	allowed := map[string]struct{}{}
 
 	switch kind {
-	case OutputMessage:
+	case sessionwire.OutputMessage:
 		allowed["source"] = struct{}{}
 
 		if source, ok := attributes["source"]; ok && source != outputSourceScheduler && source != outputSourceAgent {
 			return errors.New("invalid message output source")
 		}
 
-	case OutputSessionOpened:
+	case sessionwire.OutputSessionOpened:
 		allowed[outputAttributeName] = struct{}{}
 		allowed[outputAttributeWorkDir] = struct{}{}
 
 		if !nonEmptyString(attributes[outputAttributeName]) || !nonEmptyString(attributes[outputAttributeWorkDir]) {
 			return errors.New("session opened output requires name and work dir")
 		}
-	case OutputSessionReplaced:
+	case sessionwire.OutputSessionReplaced:
 		allowed["old_session_id"] = struct{}{}
 		allowed["new_session_id"] = struct{}{}
 		allowed[outputAttributeName] = struct{}{}
@@ -66,7 +71,7 @@ func validateProducerAttributes(kind OutputType, attributes map[string]any) erro
 			!nonEmptyString(attributes[outputAttributeName]) || !nonEmptyString(attributes[outputAttributeWorkDir]) {
 			return errors.New("session replaced output requires roots, name, and work dir")
 		}
-	case OutputSessionClosed:
+	case sessionwire.OutputSessionClosed:
 		allowed["reason"] = struct{}{}
 		allowed["cancelled_processes"] = struct{}{}
 
@@ -114,7 +119,7 @@ func positiveNumber(value any) bool {
 }
 
 func validateLifecycleTarget(ctx context.Context, tx *sql.Tx, draft OutputDraft) error {
-	if draft.Type != OutputSessionReplaced {
+	if draft.Type != sessionwire.OutputSessionReplaced {
 		return nil
 	}
 

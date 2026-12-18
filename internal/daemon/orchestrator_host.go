@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const (
@@ -133,7 +134,7 @@ func (h orchestratorHost) send(
 	}
 
 	input := sessionstore.Input{
-		SessionID: target.ID, Source: sessionstore.InputSourceAgent, Content: message, Attributes: attrs,
+		SessionID: target.ID, Source: sessionwire.InputSourceAgent, Content: message, Attributes: attrs,
 		DeliveryKey: key, Files: files, FileNote: note,
 	}
 
@@ -171,7 +172,7 @@ func (h orchestratorHost) send(
 	return target.ID, unread, nil
 }
 
-func (h orchestratorHost) caller(ctx context.Context, id int64) (*sessionstore.SessionRecord, error) {
+func (h orchestratorHost) caller(ctx context.Context, id int64) (*sessionwire.SessionRecord, error) {
 	record, err := h.s.store.GetSession(ctx, id)
 	if err != nil || record == nil {
 		return nil, errors.New("orchestrator mode is off for this session")
@@ -181,8 +182,8 @@ func (h orchestratorHost) caller(ctx context.Context, id int64) (*sessionstore.S
 		return nil, errors.New("orchestrator mode is off for this session")
 	}
 
-	if record.KilledAt != nil || record.Status == sessionstore.SessionStatusKilled ||
-		record.Status == sessionstore.SessionStatusTerminating {
+	if record.KilledAt != nil || record.Status == sessionwire.SessionStatusKilled ||
+		record.Status == sessionwire.SessionStatusTerminating {
 		return nil, errors.New("orchestrator mode is off for this session")
 	}
 
@@ -206,7 +207,7 @@ func (h orchestratorHost) rootTarget(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (h orchestratorHost) sendTarget(ctx context.Context, id int64) (*sessionstore.SessionRecord, error) {
+func (h orchestratorHost) sendTarget(ctx context.Context, id int64) (*sessionwire.SessionRecord, error) {
 	if err := h.rootTarget(ctx, id); err != nil {
 		return nil, err
 	}
@@ -225,8 +226,8 @@ func (h orchestratorHost) sendTarget(ctx context.Context, id int64) (*sessionsto
 		return nil, fmt.Errorf("reload sent message target: %w", err)
 	}
 
-	if record.KilledAt != nil || record.Status == sessionstore.SessionStatusKilled ||
-		record.Status == sessionstore.SessionStatusTerminating {
+	if record.KilledAt != nil || record.Status == sessionwire.SessionStatusKilled ||
+		record.Status == sessionwire.SessionStatusTerminating {
 		return nil, fmt.Errorf("session #%d is killed", id)
 	}
 
@@ -250,7 +251,7 @@ func (h orchestratorHost) parked(ctx context.Context, id int64) (bool, error) {
 	return record.State == budget.Fired, nil
 }
 
-func (h orchestratorHost) sessionState(ctx context.Context, record *sessionstore.SessionRecord) (string, error) {
+func (h orchestratorHost) sessionState(ctx context.Context, record *sessionwire.SessionRecord) (string, error) {
 	if h.s.HasActiveLoop(record.ID) {
 		return sessionStateRunning, nil
 	}
@@ -265,12 +266,12 @@ func (h orchestratorHost) sessionState(ctx context.Context, record *sessionstore
 	}
 
 	switch record.Status {
-	case sessionstore.SessionStatusActive, sessionstore.SessionStatusCompleted:
+	case sessionwire.SessionStatusActive, sessionwire.SessionStatusCompleted:
 		return sessionStateIdle, nil
-	case sessionstore.SessionStatusSuspended:
+	case sessionwire.SessionStatusSuspended:
 		return sessionStateWaiting, nil
-	case sessionstore.SessionStatusError, sessionstore.SessionStatusStopping, sessionstore.SessionStatusStopped,
-		sessionstore.SessionStatusTerminating, sessionstore.SessionStatusKilled:
+	case sessionwire.SessionStatusError, sessionwire.SessionStatusStopping, sessionwire.SessionStatusStopped,
+		sessionwire.SessionStatusTerminating, sessionwire.SessionStatusKilled:
 		return string(record.Status), nil
 	default:
 		return string(record.Status), nil

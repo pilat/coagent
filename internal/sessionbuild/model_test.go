@@ -12,7 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/registry"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type levelClient struct {
@@ -46,7 +46,7 @@ func TestBuildPromptModelIdentity(t *testing.T) {
 				}
 				cfg.UnifiedConfig.Models[0].Reasoning = &config.ReasoningSpec{Supported: true, Efforts: tc.levels}
 			}
-			in := BuildInput{Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, ReasoningLevel: tc.stored}}
+			in := BuildInput{Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, ReasoningLevel: tc.stored}}
 			client := &levelClient{}
 			level := configureClient(client, in.Record)
 			assert.Equal(t, client.level, level)
@@ -117,7 +117,7 @@ func TestModelIdentityMatchesRequestEffort(t *testing.T) {
 			client, err := llm.NewClient(cfg)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, client.Close()) })
-			in := BuildInput{Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, ReasoningLevel: tc.stored}}
+			in := BuildInput{Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, ReasoningLevel: tc.stored}}
 			level := configureClient(client, in.Record)
 			prompt := buildPrompt(in, registry.AgentTypeConfig{}, nil, level).SystemPrompt()
 			_, err = client.Chat(t.Context(), prompt, nil, nil)
@@ -139,7 +139,7 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 		Models: []config.ModelEntry{{ID: "default"}, {ID: "other"}},
 	}}
 	for stored, want := range map[string]string{"removed": "default", "other": "other", "": "default"} {
-		in := BuildInput{Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, Model: stored}, WorkDir: t.TempDir()}
+		in := BuildInput{Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, Model: stored}, WorkDir: t.TempDir()}
 		_, _, err := prepareClientInput(t.Context(), &in)
 		require.NoError(t, err)
 		assert.Equal(t, want, in.Config.Model, stored)
@@ -170,7 +170,7 @@ func TestBuildClientModelIdentity(t *testing.T) {
 		{"plain", "medium", "plain (plain)"},
 	} {
 		client, section, err := BuildClient(t.Context(), BuildInput{
-			Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, AgentType: "build"},
+			Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, AgentType: "build"},
 		}, tc.model, tc.effort)
 		require.NoError(t, err)
 		require.NoError(t, client.Close())

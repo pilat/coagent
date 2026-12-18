@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *Store) ResolveReplacement(ctx context.Context, sessionID int64) (int64, error) {
@@ -14,7 +16,7 @@ func (s *Store) ResolveReplacement(ctx context.Context, sessionID int64) (int64,
 		return 0, err
 	}
 
-	if record.Status != SessionStatusTerminating && record.KilledAt == nil {
+	if record.Status != sessionwire.SessionStatusTerminating && record.KilledAt == nil {
 		return record.ID, nil
 	}
 
@@ -83,7 +85,7 @@ func (s *Store) ReplacementChain(ctx context.Context, sessionID int64) ([]int64,
 func (s *Store) forwardReplacements(
 	ctx context.Context,
 	sessionID int64,
-) ([]int64, *SessionRecord, error) {
+) ([]int64, *sessionwire.SessionRecord, error) {
 	seen := make(map[int64]struct{})
 	var chain []int64
 
@@ -104,7 +106,7 @@ func (s *Store) forwardReplacements(
 		}
 
 		chain = append(chain, sessionID)
-		if record.Status != SessionStatusTerminating && record.KilledAt == nil {
+		if record.Status != sessionwire.SessionStatusTerminating && record.KilledAt == nil {
 			return chain, record, nil
 		}
 

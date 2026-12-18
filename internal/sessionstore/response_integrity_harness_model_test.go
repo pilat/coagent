@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -27,7 +28,7 @@ type integrityProtocolModel struct {
 	recoveries int
 	iteration  int
 	usageOut   int
-	status     SessionStatus
+	status     sessionwire.SessionStatus
 }
 
 type integrityProtocolProduction struct {
@@ -39,7 +40,7 @@ type integrityProtocolProduction struct {
 }
 
 func newIntegrityProtocolModel() *integrityProtocolModel {
-	return &integrityProtocolModel{status: SessionStatusActive}
+	return &integrityProtocolModel{status: sessionwire.SessionStatusActive}
 }
 
 func (m *integrityProtocolModel) apply(command integrityProtocolCommand) {
@@ -52,16 +53,16 @@ func (m *integrityProtocolModel) apply(command integrityProtocolCommand) {
 		if m.recoveries == 0 {
 			m.recoveries = 1
 		} else {
-			m.status = SessionStatusError
+			m.status = sessionwire.SessionStatusError
 		}
 	case integrityStop:
-		if m.status == SessionStatusError {
+		if m.status == sessionwire.SessionStatusError {
 			return
 		}
 		m.attempts++
 		m.iteration++
 		m.usageOut += 3
-		m.status = SessionStatusCompleted
+		m.status = sessionwire.SessionStatusCompleted
 	case integrityRestart:
 	}
 }
@@ -79,7 +80,7 @@ func (p *integrityProtocolProduction) apply(command integrityProtocolCommand) {
 		iteration := p.currentIteration() + 1
 		outstanding, err := p.store.HasOutstandingResponseRecovery(p.ctx, p.rootID)
 		require.NoError(p.t, err)
-		step := Commit{
+		step := sessionwire.Commit{
 			SessionID: p.rootID,
 			Messages: []*transcript.Message{
 				{
@@ -87,19 +88,19 @@ func (p *integrityProtocolProduction) apply(command integrityProtocolCommand) {
 					Content:              "partial",
 					FinishType:           "length",
 					ProviderFinishReason: "length",
-					RejectedReason:       RejectedReasonOutputLength,
+					RejectedReason:       sessionwire.RejectedReasonOutputLength,
 					Usage:                []byte(`{"promptTokens":5,"completionTokens":10}`),
 				},
 			},
-			State: StatePatch{Iteration: &iteration},
+			State: sessionwire.StatePatch{Iteration: &iteration},
 		}
 		if outstanding {
-			status := SessionStatusError
+			status := sessionwire.SessionStatusError
 			step.State.Status = &status
-			step.Outputs = []Output{
+			step.Outputs = []sessionwire.Output{
 				{
-					Type:          OutputMessage,
-					Content:       IntegrityErrorNotice(OutputLengthTerminalError),
+					Type:          sessionwire.OutputMessage,
+					Content:       sessionwire.IntegrityErrorNotice(sessionwire.OutputLengthTerminalError),
 					MessageRef:    0,
 					Phase:         "final",
 					ReleasesInput: true,
@@ -107,13 +108,13 @@ func (p *integrityProtocolProduction) apply(command integrityProtocolCommand) {
 			}
 		} else {
 			step.Unfired.Messages = []*transcript.Message{
-				{Role: "user", Content: OutputLengthRecoveryPrompt},
+				{Role: "user", Content: sessionwire.OutputLengthRecoveryPrompt},
 			}
 		}
 		_, err = p.store.Commit(p.ctx, step)
 		require.NoError(p.t, err)
 	case integrityStop:
-		if p.currentStatus() == SessionStatusError {
+		if p.currentStatus() == sessionwire.SessionStatusError {
 			return
 		}
 		usage := []byte(`{"promptTokens":2,"completionTokens":3}`)
@@ -121,7 +122,10 @@ func (p *integrityProtocolProduction) apply(command integrityProtocolCommand) {
 			Role: llmwire.RoleAssistant, Content: "done", FinishType: llmwire.FinishStop, Usage: usage,
 		})
 		require.NoError(p.t, err)
-		require.NoError(p.t, stepState(p.ctx, p.store, p.rootID, p.currentIteration()+1, SessionStatusCompleted))
+		require.NoError(
+			p.t,
+			stepState(p.ctx, p.store, p.rootID, p.currentIteration()+1, sessionwire.SessionStatusCompleted),
+		)
 	case integrityRestart:
 		p.store = testStore(p.db)
 	}
@@ -135,8 +139,8 @@ func (p *integrityProtocolProduction) currentIteration() int {
 	return iteration
 }
 
-func (p *integrityProtocolProduction) currentStatus() SessionStatus {
-	var status SessionStatus
+func (p *integrityProtocolProduction) currentStatus() sessionwire.SessionStatus {
+	var status sessionwire.SessionStatus
 	require.NoError(p.t, p.db.QueryRowContext(p.ctx,
 		`SELECT status FROM sessions WHERE id = ?`, p.rootID).Scan(&status))
 
@@ -150,7 +154,7 @@ func (p *integrityProtocolProduction) assertMatches(model *integrityProtocolMode
 		COUNT(*) FILTER (WHERE rejected_reason IS NOT NULL),
 		COUNT(*) FILTER (WHERE role = 'user' AND content = ?),
 		COALESCE(SUM(json_extract(usage, '$.completionTokens')), 0)
-		FROM messages WHERE session_id = ?`, OutputLengthRecoveryPrompt, p.rootID).
+		FROM messages WHERE session_id = ?`, sessionwire.OutputLengthRecoveryPrompt, p.rootID).
 		Scan(&attempts, &rejected, &recoveries, &usageOut))
 
 	assert.Equal(p.t, model.attempts, attempts, "step %d: attempts", step)
@@ -166,7 +170,7 @@ func (p *integrityProtocolProduction) assertMatches(model *integrityProtocolMode
 			WHERE session_id = ? AND rejected_reason = 'output_length' ORDER BY id LIMIT 1`, p.rootID).
 			Scan(&rejectedID))
 		require.NoError(p.t, p.db.QueryRowContext(p.ctx, `SELECT id FROM messages
-			WHERE session_id = ? AND role = 'user' AND content = ?`, p.rootID, OutputLengthRecoveryPrompt).
+			WHERE session_id = ? AND role = 'user' AND content = ?`, p.rootID, sessionwire.OutputLengthRecoveryPrompt).
 			Scan(&recoveryID))
 		assert.Equal(p.t, rejectedID+1, recoveryID, "step %d: retry identity", step)
 	}

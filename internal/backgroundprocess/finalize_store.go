@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *store) finalizeRunning(
@@ -58,7 +59,7 @@ func (s *store) finalizeRunning(
 
 	if winner.AdvertisedAt != nil && !winner.WakeSuppressed() {
 		if _, err := sessionstore.EnqueueTx(ctx, tx, sessionstore.Input{
-			SessionID: winner.SessionID, Source: sessionstore.InputSourceProcess, Content: formatCompletion(winner),
+			SessionID: winner.SessionID, Source: sessionwire.InputSourceProcess, Content: formatCompletion(winner),
 			Attributes: map[string]any{"process_id": winner.ID}, DeliveryKey: "process:" + winner.ID,
 		}); err != nil {
 			return Process{}, false, fmt.Errorf("finalize running: %w", err)

@@ -18,6 +18,7 @@ import (
 
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func newTestDB(t *testing.T) *sql.DB {
@@ -532,7 +533,7 @@ func TestService_ForegroundCompletion(t *testing.T) {
 	inputs, err := processInputs(ctx, store, 2)
 	require.NoError(t, err)
 	require.Len(t, inputs, 1)
-	assert.Equal(t, sessionstore.InputSourceProcess, inputs[0].Source)
+	assert.Equal(t, sessionwire.InputSourceProcess, inputs[0].Source)
 	assert.Equal(t, record.ID, inputs[0].Attributes["process_id"])
 	assert.Contains(t, inputs[0].RawContent, "hello")
 	assert.Contains(t, inputs[0].RawContent, "oops")

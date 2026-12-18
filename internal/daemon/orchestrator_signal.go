@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (h orchestratorHost) Subscribe(ctx context.Context, callerID, targetID int64) (int64, bool, error) {
@@ -112,7 +113,7 @@ func (s *Service) fireOutcome(
 	}
 
 	// Empty-response termination persists an error without returning a run error.
-	if record.Status == sessionstore.SessionStatusError && (kind == "" || kind == orchestrator.SignalAnswered) {
+	if record.Status == sessionwire.SessionStatusError && (kind == "" || kind == orchestrator.SignalAnswered) {
 		kind = orchestrator.SignalError
 	}
 

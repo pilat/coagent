@@ -10,22 +10,23 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var enqueueTransactions sync.Map
 
 type Input struct {
 	SessionID   int64
-	Source      InputSource
+	Source      sessionwire.InputSource
 	Content     string
 	Attributes  map[string]any
 	DeliveryKey string
-	Files       []File
+	Files       []sessionwire.File
 	FileNote    string
 }
 
 type Enqueued struct {
-	Input   *InboxInput
+	Input   *sessionwire.InboxInput
 	Applied bool
 }
 
@@ -64,7 +65,7 @@ func EnqueueTx(ctx context.Context, tx *sql.Tx, in Input) (*Enqueued, error) {
 	}
 
 	var parentID int64
-	var status SessionStatus
+	var status sessionwire.SessionStatus
 	var killed sql.NullTime
 
 	err := tx.QueryRowContext(ctx, `SELECT parent_id,status,killed_at FROM sessions WHERE id = ?`, in.SessionID).
@@ -102,7 +103,7 @@ func EnqueueTx(ctx context.Context, tx *sql.Tx, in Input) (*Enqueued, error) {
 		return nil, err
 	}
 
-	if in.Source == InputSourceSchedule {
+	if in.Source == sessionwire.InputSourceSchedule {
 		if parentID != 0 {
 			return &Enqueued{}, nil
 		}
@@ -112,7 +113,7 @@ func EnqueueTx(ctx context.Context, tx *sql.Tx, in Input) (*Enqueued, error) {
 		}
 	}
 
-	if in.Source == InputSourceAgent && parentID == 0 {
+	if in.Source == sessionwire.InputSourceAgent && parentID == 0 {
 		if err := activateAgentInputTx(ctx, tx, in.SessionID, now); err != nil {
 			return nil, err
 		}
@@ -163,7 +164,7 @@ func (s *Store) TakeWoken() []int64 {
 	return ids
 }
 
-func (s *Store) ListPending(ctx context.Context, sessionID int64) ([]*InboxInput, error) {
+func (s *Store) ListPending(ctx context.Context, sessionID int64) ([]*sessionwire.InboxInput, error) {
 	rows, err := s.db.QueryContext(
 		ctx,
 		`SELECT `+inboxColumns+` FROM session_inbox WHERE session_id = ? AND state = 'pending' ORDER BY id`,
@@ -173,7 +174,7 @@ func (s *Store) ListPending(ctx context.Context, sessionID int64) ([]*InboxInput
 		return nil, fmt.Errorf("list pending inputs: %w", err)
 	}
 	defer rows.Close()
-	var inputs []*InboxInput
+	var inputs []*sessionwire.InboxInput
 
 	for rows.Next() {
 		in, err := scanInboxInput(rows)
@@ -330,14 +331,14 @@ func insertEnqueuedInputTx(
 	pending.sessions[in.SessionID] = struct{}{}
 	pending.mu.Unlock()
 
-	return &Enqueued{Applied: true, Input: &InboxInput{
+	return &Enqueued{Applied: true, Input: &sessionwire.InboxInput{
 		ID:          id,
 		SessionID:   in.SessionID,
 		Source:      in.Source,
 		RawContent:  in.storedContent(),
 		Attributes:  attributes,
 		ReceivedAt:  now,
-		State:       InputStatePending,
+		State:       sessionwire.InputStatePending,
 		DeliveryKey: in.DeliveryKey,
 	}}, nil
 }
@@ -348,17 +349,17 @@ func validateEnqueueInput(in Input) error {
 	}
 
 	switch in.Source {
-	case InputSourceUser,
-		InputSourceAgent,
-		InputSourceProcess,
-		InputSourceSubagent,
-		InputSourceSchedule,
-		InputSourceCallResult:
+	case sessionwire.InputSourceUser,
+		sessionwire.InputSourceAgent,
+		sessionwire.InputSourceProcess,
+		sessionwire.InputSourceSubagent,
+		sessionwire.InputSourceSchedule,
+		sessionwire.InputSourceCallResult:
 	default:
 		return fmt.Errorf("invalid input source %q", in.Source)
 	}
 
-	if in.Source == InputSourceCallResult {
+	if in.Source == sessionwire.InputSourceCallResult {
 		callID, _ := in.Attributes["call_id"].(string)
 
 		toolID, _ := in.Attributes["tool_id"].(string)
@@ -400,7 +401,7 @@ func prepareEnqueueAttributesTx(
 	attributes := cloneAttributes(in.Attributes)
 	in.setFileAttributes(attributes)
 
-	if in.Source != InputSourceUser || parentID != 0 {
+	if in.Source != sessionwire.InputSourceUser || parentID != 0 {
 		return attributes, nil
 	}
 
@@ -439,11 +440,15 @@ func activateRootInputTx(ctx context.Context, tx *sql.Tx, id int64, at time.Time
 	return nil
 }
 
-func enqueueLifecycleAccepts(source InputSource, status SessionStatus, killed bool) (bool, error) {
-	producer := source == InputSourceProcess || source == InputSourceSubagent
+func enqueueLifecycleAccepts(
+	source sessionwire.InputSource,
+	status sessionwire.SessionStatus,
+	killed bool,
+) (bool, error) {
+	producer := source == sessionwire.InputSourceProcess || source == sessionwire.InputSourceSubagent
 
-	blocked := killed || status == SessionStatusKilled || status == SessionStatusTerminating ||
-		(status == SessionStatusStopping && !producer)
+	blocked := killed || status == sessionwire.SessionStatusKilled || status == sessionwire.SessionStatusTerminating ||
+		(status == sessionwire.SessionStatusStopping && !producer)
 	if !blocked {
 		return true, nil
 	}

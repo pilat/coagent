@@ -1,0 +1,57 @@
+package agentserver
+
+import (
+	"context"
+	"sync"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectinprocess"
+
+	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
+	"github.com/pilat/coagent/internal/sessionevent"
+	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/transcript"
+)
+
+// Store owns the durable state visible through the agent protocol.
+type Store interface {
+	Commit(context.Context, sessionwire.Commit) (*sessionwire.CommitResult, error)
+	ListPending(context.Context, int64) ([]*sessionwire.InboxInput, error)
+	LoadActiveMessages(context.Context, int64) ([]*transcript.Message, error)
+	LoadCompletionCheckState(context.Context, int64) (*sessionwire.CompletionCheckState, error)
+	HasBackgroundWakeSource(context.Context, int64) (bool, error)
+	HasOutstandingResponseRecovery(context.Context, int64) (bool, error)
+	GetChildSessionStats(context.Context, int64) (int, int, error)
+	GetSessionTreeUsage(context.Context, int64) (int, int, float64, error)
+	LookupRead(context.Context, int64, string) (sessionwire.FileReadRecord, bool, error)
+	RecordRead(context.Context, int64, string, sessionwire.FileReadRecord) error
+	GetSession(context.Context, int64) (*sessionwire.SessionRecord, error)
+}
+
+// Events handles a session's live notifications before the call returns.
+type Events interface {
+	Emit(sessionID int64, notification sessionevent.Notification)
+}
+
+// Server checks tree identity before calling the owners of history and events.
+type Server struct {
+	store  Store
+	events Events
+	server *connect.Server
+	mu     sync.Mutex
+	tokens map[[32]byte]int64
+}
+
+func New(store Store, events Events) *Server {
+	s := &Server{store: store, events: events, tokens: make(map[[32]byte]int64)}
+	s.server = connect.NewServer(s.authenticate)
+
+	var sessions agentv1connect.SessionServiceHandler = s
+
+	agentv1connect.RegisterSessionServiceHandler(s.server, sessions)
+
+	return s
+}
+
+// Transport starts no listener or background goroutine.
+func (s *Server) Transport() connect.Transport { return connectinprocess.New(s.server) }

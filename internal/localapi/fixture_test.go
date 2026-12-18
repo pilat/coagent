@@ -23,6 +23,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ managercontrol.Backend = (*apiBackend)(nil)
@@ -270,7 +271,7 @@ func (f *apiFixture) root(t *testing.T, h *apiServer, owner string) int64 {
 func (f *apiFixture) append(t *testing.T, id int64, text string) int64 {
 	t.Helper()
 	commit, err := f.store.EnqueueOutput(t.Context(), sessionstore.OutputDraft{
-		SessionID: id, Type: sessionstore.OutputMessage, Content: text,
+		SessionID: id, Type: sessionwire.OutputMessage, Content: text,
 	})
 	require.NoError(t, err)
 	return commit.OutputID

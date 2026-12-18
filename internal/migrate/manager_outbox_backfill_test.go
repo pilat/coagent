@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Regression: the backfill used ON CONFLICT(session_id, source_key), which
@@ -54,7 +55,7 @@ func TestMigrate_ManagerOutboxBackfillSeedsExistingManagerRoots(t *testing.T) {
 	_, err = provider.Up(ctx)
 	require.NoError(t, err)
 	output, err := sessionstore.NewStore(db).EnqueueOutput(ctx, sessionstore.OutputDraft{
-		SessionID: 152, Type: sessionstore.OutputSessionOpened, SourceKey: "session:152:opened",
+		SessionID: 152, Type: sessionwire.OutputSessionOpened, SourceKey: "session:152:opened",
 		Attributes: map[string]any{"name": "p", "work_dir": "/tmp/p"},
 	})
 	require.NoError(t, err)

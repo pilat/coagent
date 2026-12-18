@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
@@ -38,7 +38,7 @@ func (t *fileReadTracker) RecordRead(ctx context.Context, path string, record bu
 		return nil
 	}
 
-	if err := t.store.RecordRead(ctx, t.sessionID, path, sessionstore.FileReadRecord{
+	if err := t.store.RecordRead(ctx, t.sessionID, path, sessionwire.FileReadRecord{
 		MtimeUnixNano: record.MtimeUnixNano,
 		Size:          record.Size,
 		Hash:          record.Hash,

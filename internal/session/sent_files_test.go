@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -42,7 +43,7 @@ func TestSentFiles_TravelWithTheCommittedResult(t *testing.T) {
 			require.Len(t, rows, 2)
 			assert.Equal(t, "direct", rows[0].Content)
 			assert.Equal(t, file.Text, rows[1].Content)
-			assert.Equal(t, &sessionstore.File{Path: file.Path, Size: file.Size}, rows[1].File)
+			assert.Equal(t, &sessionwire.File{Path: file.Path, Size: file.Size}, rows[1].File)
 			assert.Equal(t, "notice", rows[1].Kind)
 			messages, err := store.LoadActiveMessages(t.Context(), s.id)
 			require.NoError(t, err)

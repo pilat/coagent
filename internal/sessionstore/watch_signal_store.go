@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // WatchState records the independent arms and unread signal for one target.
@@ -176,10 +178,10 @@ func fireWatch(ctx context.Context, tx *sql.Tx, watcher int64, fire WatchFire) (
 
 	if !pending {
 		result, err := EnqueueTx(ctx, tx, Input{
-			SessionID: watcher, Source: InputSourceSubagent, Content: fire.Line,
+			SessionID: watcher, Source: sessionwire.InputSourceSubagent, Content: fire.Line,
 			Attributes: map[string]any{
-				InputAttributeSignalTargetID: fire.TargetID,
-				InputAttributeSignalNotice:   fire.Notice,
+				sessionwire.InputAttributeSignalTargetID: fire.TargetID,
+				sessionwire.InputAttributeSignalNotice:   fire.Notice,
 			},
 		})
 		if err != nil {

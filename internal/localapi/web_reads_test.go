@@ -19,6 +19,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -45,7 +46,7 @@ func (f *apiFixture) webTree(t *testing.T) webTree {
 	})
 	require.NoError(t, err)
 	for _, text := range []string{"one", "two", "three"} {
-		_, err = f.store.Commit(ctx, sessionstore.Commit{
+		_, err = f.store.Commit(ctx, sessionwire.Commit{
 			SessionID: tree.child, Messages: []*transcript.Message{{Role: llmwire.RoleAssistant, Content: text}},
 		})
 		require.NoError(t, err)
@@ -307,13 +308,13 @@ func TestWebReads_ListInputsPagesBackwardsThroughSentInput(t *testing.T) {
 	var sent []int64
 	for i, key := range []string{"user:alpha:k1", "user:legacy", ""} {
 		queued, err := f.store.Enqueue(ctx, sessionstore.Input{
-			SessionID: id, Source: sessionstore.InputSourceUser, Content: "input " + strconv.Itoa(i), DeliveryKey: key,
+			SessionID: id, Source: sessionwire.InputSourceUser, Content: "input " + strconv.Itoa(i), DeliveryKey: key,
 		})
 		require.NoError(t, err)
 		sent = append(sent, queued.Input.ID)
 	}
 	_, err := f.store.Enqueue(ctx, sessionstore.Input{
-		SessionID: id, Source: sessionstore.InputSourceCallResult, Content: "a call result",
+		SessionID: id, Source: sessionwire.InputSourceCallResult, Content: "a call result",
 		Attributes: map[string]any{"call_id": "c", "tool_id": "task"}, DeliveryKey: "task:9:1",
 	})
 	require.NoError(t, err)

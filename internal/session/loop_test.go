@@ -17,18 +17,20 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 func TestLiveOutputs(t *testing.T) {
-	drafts := []sessionstore.Output{
+	drafts := []sessionwire.Output{
 		{Content: "scheduled", Attributes: map[string]any{"source": "scheduler"}, PersistOnly: true},
 		{Content: "direct", Key: "tool:call:direct:0", PersistOnly: true},
 		{Content: "final"},
 	}
-	committed := []*sessionstore.OutputCommit{
+	committed := []*sessionwire.OutputCommit{
 		{LiveContent: "scheduled", PersistOnly: true},
 		{LiveContent: "direct", PersistOnly: true},
 		{LiveContent: "final", Content: "final with progress footer"},
@@ -36,42 +38,42 @@ func TestLiveOutputs(t *testing.T) {
 	tests := []struct {
 		name          string
 		outputEnabled bool
-		commit        sessionstore.Commit
-		result        sessionstore.CommitResult
-		want          []*sessionstore.OutputCommit
+		commit        sessionwire.Commit
+		result        sessionwire.CommitResult
+		want          []*sessionwire.OutputCommit
 	}{
 		{
 			name:          "outbox filters persist-only outputs",
 			outputEnabled: true,
-			commit:        sessionstore.Commit{Outputs: drafts},
-			result:        sessionstore.CommitResult{Outputs: committed},
-			want:          []*sessionstore.OutputCommit{committed[2]},
+			commit:        sessionwire.Commit{Outputs: drafts},
+			result:        sessionwire.CommitResult{Outputs: committed},
+			want:          []*sessionwire.OutputCommit{committed[2]},
 		},
 		{
 			name: "outbox keeps a final reply matching direct output text",
-			commit: sessionstore.Commit{Outputs: []sessionstore.Output{
+			commit: sessionwire.Commit{Outputs: []sessionwire.Output{
 				{Content: "same", Key: "tool:call:direct:0", PersistOnly: true},
 				{Content: "same"},
 			}},
-			result: sessionstore.CommitResult{Outputs: []*sessionstore.OutputCommit{
+			result: sessionwire.CommitResult{Outputs: []*sessionwire.OutputCommit{
 				{LiveContent: "same", PersistOnly: true},
 				{LiveContent: "same", Content: "same with progress footer"},
 			}},
-			want: []*sessionstore.OutputCommit{{LiveContent: "same", Content: "same with progress footer"}},
+			want: []*sessionwire.OutputCommit{{LiveContent: "same", Content: "same with progress footer"}},
 		},
 		{
 			name:   "drafts filter persist-only outputs",
-			commit: sessionstore.Commit{Outputs: drafts[:2], Unfired: sessionstore.Parts{Outputs: drafts[2:]}},
-			want:   []*sessionstore.OutputCommit{{LiveContent: "final"}},
+			commit: sessionwire.Commit{Outputs: drafts[:2], Unfired: sessionwire.Parts{Outputs: drafts[2:]}},
+			want:   []*sessionwire.OutputCommit{{LiveContent: "final"}},
 		},
 		{
 			name: "fired budget excludes unfired drafts",
-			commit: sessionstore.Commit{
-				Outputs: []sessionstore.Output{{Content: "checkpoint"}},
-				Unfired: sessionstore.Parts{Outputs: drafts},
+			commit: sessionwire.Commit{
+				Outputs: []sessionwire.Output{{Content: "checkpoint"}},
+				Unfired: sessionwire.Parts{Outputs: drafts},
 			},
-			result: sessionstore.CommitResult{BudgetFired: true},
-			want:   []*sessionstore.OutputCommit{{LiveContent: "checkpoint"}},
+			result: sessionwire.CommitResult{BudgetFired: true},
+			want:   []*sessionwire.OutputCommit{{LiveContent: "checkpoint"}},
 		},
 	}
 	for _, tt := range tests {
@@ -216,7 +218,7 @@ func TestRun_DurableTurns(t *testing.T) {
 		tools       []tool.Tool
 		calls       int
 		final       string
-		status      sessionstore.SessionStatus
+		status      sessionwire.SessionStatus
 		wantError   bool
 	}{
 		{
@@ -225,7 +227,7 @@ func TestRun_DurableTurns(t *testing.T) {
 			responses: []*llmwire.Response{textResponse("candidate"), textResponse("confirmed")},
 			calls:     2,
 			final:     "candidate",
-			status:    sessionstore.SessionStatusCompleted,
+			status:    sessionwire.SessionStatusCompleted,
 		},
 		{
 			name:  "ordinary tool then confirmation",
@@ -238,7 +240,7 @@ func TestRun_DurableTurns(t *testing.T) {
 			tools:  []tool.Tool{&stubTool{id: "read", result: "body"}},
 			calls:  3,
 			final:  "candidate",
-			status: sessionstore.SessionStatusCompleted,
+			status: sessionwire.SessionStatusCompleted,
 		},
 		{
 			name:      "owned sleep suspends",
@@ -246,7 +248,7 @@ func TestRun_DurableTurns(t *testing.T) {
 			responses: []*llmwire.Response{toolCallResponse("sleep-1", tool.IDSleep)},
 			tools:     []tool.Tool{&stubTool{id: tool.IDSleep, err: tool.ErrSuspend}},
 			calls:     1,
-			status:    sessionstore.SessionStatusSuspended,
+			status:    sessionwire.SessionStatusSuspended,
 		},
 		{
 			name:  "empty stop breaks after six",
@@ -260,14 +262,14 @@ func TestRun_DurableTurns(t *testing.T) {
 				textResponse(""),
 			},
 			calls:  6,
-			status: sessionstore.SessionStatusError,
+			status: sessionwire.SessionStatusError,
 		},
 		{
 			name:      "unknown finish retains cost",
 			input:     "answer",
 			responses: []*llmwire.Response{{Text: "partial", FinishType: llmwire.FinishUnknown, CostUSD: 0.25}},
 			calls:     1,
-			status:    sessionstore.SessionStatusError,
+			status:    sessionwire.SessionStatusError,
 			wantError: true,
 		},
 		{
@@ -280,14 +282,14 @@ func TestRun_DurableTurns(t *testing.T) {
 			},
 			calls:  3,
 			final:  "candidate",
-			status: sessionstore.SessionStatusCompleted,
+			status: sessionwire.SessionStatusCompleted,
 		},
-		{name: "status does not call model", input: "/status", calls: 0, status: sessionstore.SessionStatusCompleted},
+		{name: "status does not call model", input: "/status", calls: 0, status: sessionwire.SessionStatusCompleted},
 		{
 			name:   "unknown skill rejection does not call model",
 			input:  "/skill missing",
 			calls:  0,
-			status: sessionstore.SessionStatusCompleted,
+			status: sessionwire.SessionStatusCompleted,
 		},
 	}
 	for _, tc := range tests {
@@ -295,7 +297,7 @@ func TestRun_DurableTurns(t *testing.T) {
 			_, store, id := newAttachmentsStore(t)
 			_, err := store.Enqueue(
 				t.Context(),
-				sessionstore.Input{SessionID: id, Source: sessionstore.InputSourceUser, Content: tc.input},
+				sessionstore.Input{SessionID: id, Source: sessionwire.InputSourceUser, Content: tc.input},
 			)
 			require.NoError(t, err)
 			record, err := store.GetSession(t.Context(), id)
@@ -339,9 +341,13 @@ func TestRun_DurableTurns(t *testing.T) {
 			pending, err := store.ListPending(t.Context(), id)
 			require.NoError(t, err)
 			assert.Empty(t, pending)
-			if tc.status == sessionstore.SessionStatusSuspended {
+			if tc.status == sessionwire.SessionStatusSuspended {
 				assert.True(t, result.Suspended)
-				assert.Equal(t, []PendingToolCall{{ID: "sleep-1", Name: tool.IDSleep}}, s.PendingExternalCalls())
+				assert.Equal(
+					t,
+					[]transcript.PendingToolCall{{ID: "sleep-1", Name: tool.IDSleep}},
+					s.PendingExternalCalls(),
+				)
 			}
 			if tc.final != "" {
 				assert.Equal(t, 1, countNotes(notes, tc.final), "candidate appears only after confirmation")

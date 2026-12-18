@@ -15,6 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const verdictConfig = `providers:
@@ -85,7 +86,7 @@ func TestNoticeConfigRollback(t *testing.T) {
 			if tt.wantNotice {
 				require.Len(t, outputs, 1)
 				assert.Equal(t, int64(7), outputs[0].SessionID)
-				assert.Equal(t, sessionstore.OutputMessage, outputs[0].Type)
+				assert.Equal(t, sessionwire.OutputMessage, outputs[0].Type)
 				assert.Contains(t, outputs[0].Content, "model catalog: unknown model")
 				assert.Regexp(t, "^⚠️ Config change not applied — ", outputs[0].Content)
 			} else {

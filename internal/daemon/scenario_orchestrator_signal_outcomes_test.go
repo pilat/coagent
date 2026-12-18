@@ -11,7 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOrchestratorSignalOutcomes(t *testing.T) {
@@ -61,7 +61,7 @@ func triggerSignalOutcome(t *testing.T, h *harness, target int64, kind string) (
 		if kind == "error" {
 			h.waitUntil(
 				"target error",
-				func() bool { return h.session(target).Status == sessionstore.SessionStatusError },
+				func() bool { return h.session(target).Status == sessionwire.SessionStatusError },
 			)
 			return target, "stopped on an error", "stopped on an error"
 		}

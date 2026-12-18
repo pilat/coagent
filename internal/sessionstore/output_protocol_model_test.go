@@ -13,6 +13,7 @@ import (
 
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // The oracle tracks immutable identities independently for two owners across restarts.
@@ -43,7 +44,7 @@ func runOutputLogModel(t *testing.T, commands, template []byte) {
 			content := fmt.Sprintf("value-%d", op%2)
 			draft := OutputDraft{
 				SessionID: roots[owner],
-				Type:      OutputMessage,
+				Type:      sessionwire.OutputMessage,
 				Content:   content,
 				SourceKey: fmt.Sprint(key),
 			}

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type stopHookFixture struct {
@@ -23,7 +23,7 @@ func TestStopHookBlockOnFinalBranchHidesAnswerAndNudges(t *testing.T) {
 	hook := &stopHookFixture{reasons: []string{"verify the answer"}}
 	agent.stopHook = hook
 	candidate := int64(17)
-	state := &sessionstore.CompletionCheckState{CandidateID: &candidate, CandidateText: "refused answer"}
+	state := &sessionwire.CompletionCheckState{CandidateID: &candidate, CandidateText: "refused answer"}
 	c := agent.newCommit()
 	run := &runState{}
 	require.NoError(t, agent.prepareStopResponse(t.Context(), run, &c, textResponse("confirmed"), state, false))
@@ -66,7 +66,7 @@ func TestStopHookNotRunForSubagent(t *testing.T) {
 	agent.stopHook = hook
 	c := agent.newCommit()
 	run := &runState{}
-	state := &sessionstore.CompletionCheckState{NudgedThisGeneration: true}
+	state := &sessionwire.CompletionCheckState{NudgedThisGeneration: true}
 	require.NoError(t, agent.prepareStopResponse(t.Context(), run, &c, textResponse("answer"), state, false))
 	assert.Empty(t, hook.messages)
 	assert.True(t, run.terminal)
@@ -80,7 +80,7 @@ func TestStopHookAllowPublishesAsToday(t *testing.T) {
 		agent.stopHook = hook
 		c := agent.newCommit()
 		run := &runState{}
-		state := &sessionstore.CompletionCheckState{NudgedThisGeneration: true}
+		state := &sessionwire.CompletionCheckState{NudgedThisGeneration: true}
 		require.NoError(t, agent.prepareStopResponse(t.Context(), run, &c, textResponse("answer"), state, wake))
 		assert.True(t, run.terminal)
 		assert.Equal(t, "answer", run.result.Final)
@@ -96,7 +96,7 @@ func TestStopHookActiveAfterBlock(t *testing.T) {
 	hook := &stopHookFixture{reasons: []string{"first check", "second check"}}
 	agent.stopHook = hook
 	run := &runState{}
-	state := &sessionstore.CompletionCheckState{NudgedThisGeneration: true}
+	state := &sessionwire.CompletionCheckState{NudgedThisGeneration: true}
 	for range 2 {
 		c := agent.newCommit()
 		require.NoError(t, agent.prepareStopResponse(t.Context(), run, &c, textResponse("answer"), state, false))
@@ -113,7 +113,7 @@ func TestStopHookCapPublishesAfterEight(t *testing.T) {
 	}
 	agent.stopHook = hook
 	run := &runState{}
-	state := &sessionstore.CompletionCheckState{NudgedThisGeneration: true}
+	state := &sessionwire.CompletionCheckState{NudgedThisGeneration: true}
 	for range 8 {
 		c := agent.newCommit()
 		require.NoError(t, agent.prepareStopResponse(t.Context(), run, &c, textResponse("answer"), state, false))
@@ -133,7 +133,7 @@ func TestStopHookAdditionalContextContinues(t *testing.T) {
 	agent.stopHook = &stopHookFixture{reasons: []string{"additional review context"}}
 	c := agent.newCommit()
 	run := &runState{}
-	state := &sessionstore.CompletionCheckState{NudgedThisGeneration: true}
+	state := &sessionwire.CompletionCheckState{NudgedThisGeneration: true}
 	require.NoError(t, agent.prepareStopResponse(t.Context(), run, &c, textResponse("answer"), state, false))
 	assertStopHookContinuation(t, c, run, "additional review context")
 }
@@ -171,7 +171,7 @@ func (h *stopHookFixture) Stop(ctx context.Context, lastMessage string, active b
 	return "", nil
 }
 
-func assertStopHookContinuation(t *testing.T, c sessionstore.Commit, run *runState, reason string) {
+func assertStopHookContinuation(t *testing.T, c sessionwire.Commit, run *runState, reason string) {
 	t.Helper()
 	assert.Empty(t, c.Unfired.Outputs)
 	assert.Empty(t, c.Outputs)

@@ -15,6 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestHarnessScenario_SwitchDeliversHeaderAndTail(t *testing.T) {
@@ -62,7 +63,7 @@ func TestHarnessScenario_SwitchShowsSessionTitles(t *testing.T) {
 		title string
 	}{{one, "first work"}, {two, "second work"}} {
 		_, err := h.sessions.Enqueue(t.Context(), sessionstore.Input{
-			SessionID: work.id, Source: sessionstore.InputSourceUser, Content: work.title,
+			SessionID: work.id, Source: sessionwire.InputSourceUser, Content: work.title,
 		})
 		require.NoError(t, err)
 	}
@@ -278,7 +279,7 @@ func createChatWork(t *testing.T, h *delayedTelegramHarness) int64 {
 func enqueueChatMessage(t *testing.T, h *delayedTelegramHarness, sessionID int64, content string) int64 {
 	t.Helper()
 	commit, err := h.sessions.EnqueueOutput(t.Context(), sessionstore.OutputDraft{
-		SessionID: sessionID, Type: sessionstore.OutputMessage, Content: content,
+		SessionID: sessionID, Type: sessionwire.OutputMessage, Content: content,
 	})
 	require.NoError(t, err)
 	return commit.OutputID

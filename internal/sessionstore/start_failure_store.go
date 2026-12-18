@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // RecordSessionStartFailure parks failed work without consuming input and records
@@ -23,8 +25,10 @@ func (s *Store) RecordSessionStartFailure(ctx context.Context, sessionID int64, 
 		return false, fmt.Errorf("load failed session: %w", err)
 	}
 
-	if record.KilledAt != nil || record.Status == SessionStatusStopping || record.Status == SessionStatusStopped ||
-		record.Status == SessionStatusTerminating || record.Status == SessionStatusKilled {
+	if record.KilledAt != nil || record.Status == sessionwire.SessionStatusStopping ||
+		record.Status == sessionwire.SessionStatusStopped ||
+		record.Status == sessionwire.SessionStatusTerminating ||
+		record.Status == sessionwire.SessionStatusKilled {
 		return false, nil
 	}
 
@@ -38,7 +42,7 @@ func (s *Store) RecordSessionStartFailure(ctx context.Context, sessionID int64, 
 		return false, fmt.Errorf("park failed session: %w", err)
 	}
 
-	reported := record.Status != SessionStatusError
+	reported := record.Status != sessionwire.SessionStatusError
 	if record.ParentID == 0 {
 		reported, err = recordStartFailureOutputTx(ctx, tx, record, content, now)
 		if err != nil {
@@ -56,7 +60,7 @@ func (s *Store) RecordSessionStartFailure(ctx context.Context, sessionID int64, 
 func recordStartFailureOutputTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	record *SessionRecord,
+	record *sessionwire.SessionRecord,
 	content string,
 	at time.Time,
 ) (bool, error) {
@@ -72,9 +76,9 @@ func recordStartFailureOutputTx(
 	}
 
 	out, err := insertOutputTx(ctx, tx, OutputDraft{
-		SessionID: record.ID, Type: OutputMessage, Content: content,
+		SessionID: record.ID, Type: sessionwire.OutputMessage, Content: content,
 		SourceKey: key, CreatedAt: at,
-	}, CommitLoop)
+	}, sessionwire.CommitLoop)
 	if err != nil {
 		return false, fmt.Errorf("record start failure receipt: %w", err)
 	}

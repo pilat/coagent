@@ -134,13 +134,3 @@ func clipToolTrail(value string) string {
 
 	return value
 }
-
-// CompactionSummaryText returns the text of a stored compaction summary, possibly clipped, without its marks.
-func CompactionSummaryText(content string) (string, bool) {
-	body, ok := strings.CutPrefix(content, compactionMarkOpen)
-	if !ok {
-		return "", false
-	}
-
-	return strings.TrimSpace(strings.TrimSuffix(body, compactionMarkClose)), true
-}

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -22,72 +23,10 @@ const (
 // 'general', a subagent type that strips the primary agent's todo tools.
 const rootAgentType = "build"
 
-const (
-	SessionStatusActive      SessionStatus = "active"
-	SessionStatusCompleted   SessionStatus = "completed"
-	SessionStatusSuspended   SessionStatus = "suspended"
-	SessionStatusError       SessionStatus = "error"
-	SessionStatusStopping    SessionStatus = "stopping"
-	SessionStatusStopped     SessionStatus = "stopped"
-	SessionStatusTerminating SessionStatus = "terminating"
-	SessionStatusKilled      SessionStatus = "killed"
-)
-
 const sessionColumns = `id, project_id, model, reasoning_level, master_enabled, attributes, agent_type, parent_id, iteration, status, todo_items, created_at, updated_at, killed_at, root_id, model_input_generation, context_baseline_model, context_baseline_prompt_tokens, context_baseline_message_count, completion_check_candidate_id, empty_stop_streak, completion_check_confirmed_answer_id`
 
 // errSessionNotFound signals a lookup query matched no row.
 var errSessionNotFound = fmt.Errorf("session not found: %w", sql.ErrNoRows)
-
-// SessionStatus is the persisted sessions.status vocabulary. It is deliberately
-// distinct from controller runtime state and daemon subagent-link state.
-type SessionStatus string
-
-// SessionRecord represents a row in the sessions table.
-type SessionRecord struct {
-	ID             int64
-	ProjectID      int64
-	Model          string
-	ReasoningLevel string
-	MasterEnabled  bool
-	Attributes     map[string]any
-	AgentType      string
-	ParentID       int64
-	RootID         int64
-	Iteration      int
-	Status         SessionStatus
-	TodoItems      string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	KilledAt       *time.Time
-	// ModelInputGeneration is the monotonic generation advanced only when
-	// model-bound input enters conversation history; zero means no generated
-	// input has ever been committed for this session.
-	ModelInputGeneration int64
-
-	// Persisted context baseline: the last provider-measured prompt size and
-	// the transcript length it covered. Zero values mean nothing was measured;
-	// the model column guards the measurement against model switches.
-	ContextBaselineModel        string
-	ContextBaselinePromptTokens int
-	ContextBaselineMessageCount int
-
-	// CompletionCheckCandidateID points at the hidden final-candidate assistant
-	// message awaiting its deliberate second stop. Nil means no check pending.
-	CompletionCheckCandidateID *int64
-	// CompletionCheckConfirmedAnswerID points at the candidate row the last
-	// confirmed check published: a finalizing child resolves it to the full
-	// answer instead of the ack. Nil when no confirmed answer is outstanding.
-	CompletionCheckConfirmedAnswerID *int64
-	// EmptyStopStreak is the durable trailing count of empty no-wake stop
-	// responses feeding loop detection's 3/6 escalation.
-	EmptyStopStreak int
-}
-
-// CompactionEntry is either an existing active row or a new message in rebuilt transcript order.
-type CompactionEntry struct {
-	ExistingID int64
-	Message    *transcript.Message
-}
 
 // Store owns session, input, output and project persistence.
 type Store struct {
@@ -198,7 +137,7 @@ func (s *Store) UpdateSessionModel(ctx context.Context, id int64, model, reasoni
 	return nil
 }
 
-func (s *Store) GetSession(ctx context.Context, id int64) (*SessionRecord, error) {
+func (s *Store) GetSession(ctx context.Context, id int64) (*sessionwire.SessionRecord, error) {
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT `+sessionColumns+` FROM sessions WHERE id = ?`, id,
@@ -207,7 +146,7 @@ func (s *Store) GetSession(ctx context.Context, id int64) (*SessionRecord, error
 	return scanSession(row)
 }
 
-func (s *Store) ListSessions(ctx context.Context) ([]*SessionRecord, error) {
+func (s *Store) ListSessions(ctx context.Context) ([]*sessionwire.SessionRecord, error) {
 	rows, err := s.db.QueryContext(
 		ctx,
 		`SELECT `+sessionColumns+` FROM sessions WHERE parent_id = 0 ORDER BY updated_at DESC`,
@@ -217,7 +156,7 @@ func (s *Store) ListSessions(ctx context.Context) ([]*SessionRecord, error) {
 	}
 	defer rows.Close()
 
-	var records []*SessionRecord
+	var records []*sessionwire.SessionRecord
 
 	for rows.Next() {
 		rec, err := scanSessionFrom(rows)
@@ -237,14 +176,14 @@ func (s *Store) ListSessions(ctx context.Context) ([]*SessionRecord, error) {
 
 // ListAllSessions is the daemon lifecycle view, including descendants. Public
 // session listings intentionally use ListSessions, which returns roots only.
-func (s *Store) ListAllSessions(ctx context.Context) ([]*SessionRecord, error) {
+func (s *Store) ListAllSessions(ctx context.Context) ([]*sessionwire.SessionRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+sessionColumns+` FROM sessions ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("query all sessions: %w", err)
 	}
 	defer rows.Close()
 
-	var records []*SessionRecord
+	var records []*sessionwire.SessionRecord
 
 	for rows.Next() {
 		rec, scanErr := scanSessionFrom(rows)
@@ -263,7 +202,7 @@ func (s *Store) ListAllSessions(ctx context.Context) ([]*SessionRecord, error) {
 }
 
 // ListTree returns the root and all its descendants in session order.
-func (s *Store) ListTree(ctx context.Context, rootID int64) ([]*SessionRecord, error) {
+func (s *Store) ListTree(ctx context.Context, rootID int64) ([]*sessionwire.SessionRecord, error) {
 	rows, err := s.db.QueryContext(
 		ctx,
 		`SELECT `+sessionColumns+` FROM sessions WHERE id = ? OR root_id = ? ORDER BY id`,
@@ -275,7 +214,7 @@ func (s *Store) ListTree(ctx context.Context, rootID int64) ([]*SessionRecord, e
 	}
 	defer rows.Close()
 
-	var records []*SessionRecord
+	var records []*sessionwire.SessionRecord
 
 	for rows.Next() {
 		rec, scanErr := scanSessionFrom(rows)
@@ -293,7 +232,7 @@ func (s *Store) ListTree(ctx context.Context, rootID int64) ([]*SessionRecord, e
 	return records, nil
 }
 
-func (s *Store) FindSessionByProjectID(ctx context.Context, projectID int64) (*SessionRecord, error) {
+func (s *Store) FindSessionByProjectID(ctx context.Context, projectID int64) (*sessionwire.SessionRecord, error) {
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT `+sessionColumns+` FROM sessions WHERE project_id = ? AND parent_id = 0 AND killed_at IS NULL ORDER BY updated_at DESC LIMIT 1`,
@@ -364,13 +303,13 @@ func MarkSessionKilledTx(ctx context.Context, tx *sql.Tx, id int64) error {
 	return cancelPendingInputTree(ctx, tx, id, parentID == 0, now)
 }
 
-func (s *Store) UpdateSessionStatus(ctx context.Context, id int64, status SessionStatus) error {
+func (s *Store) UpdateSessionStatus(ctx context.Context, id int64, status sessionwire.SessionStatus) error {
 	return s.WithTx(ctx, func(tx *sql.Tx) error { return UpdateSessionStatusTx(ctx, tx, id, status) })
 }
 
 // UpdateSessionStatusTx changes status within the caller's lifecycle transaction.
-func UpdateSessionStatusTx(ctx context.Context, tx *sql.Tx, id int64, status SessionStatus) error {
-	if !status.valid() {
+func UpdateSessionStatusTx(ctx context.Context, tx *sql.Tx, id int64, status sessionwire.SessionStatus) error {
+	if !status.Valid() {
 		return fmt.Errorf("invalid session status %q", status)
 	}
 
@@ -471,22 +410,6 @@ func (s *Store) LoadActiveMessages(ctx context.Context, sessionID int64) ([]*tra
 	return scanMessages(rows)
 }
 
-func (s SessionStatus) valid() bool {
-	switch s {
-	case SessionStatusActive,
-		SessionStatusCompleted,
-		SessionStatusSuspended,
-		SessionStatusError,
-		SessionStatusStopping,
-		SessionStatusStopped,
-		SessionStatusTerminating,
-		SessionStatusKilled:
-		return true
-	default:
-		return false
-	}
-}
-
 func insertMessageWith(ctx context.Context, q execer, sessionID int64, msg *transcript.Message) (int64, error) {
 	result, err := q.ExecContext(
 		ctx,
@@ -527,7 +450,7 @@ func replaceCompactedMessagesTx(
 	tx *sql.Tx,
 	sessionID int64,
 	compactedIDs []int64,
-	entries []CompactionEntry,
+	entries []sessionwire.CompactionEntry,
 	now time.Time,
 ) ([]int64, error) {
 	for _, id := range compactedIDs {
@@ -634,7 +557,7 @@ func (s *Store) maxUpdatedAt(ctx context.Context, projectID int64, excludeKilled
 	return t, true, nil
 }
 
-func scanSession(row *sql.Row) (*SessionRecord, error) {
+func scanSession(row *sql.Row) (*sessionwire.SessionRecord, error) {
 	rec, err := scanSessionFrom(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -647,8 +570,8 @@ func scanSession(row *sql.Row) (*SessionRecord, error) {
 	return rec, nil
 }
 
-func scanSessionFrom(sc rowScanner) (*SessionRecord, error) {
-	var rec SessionRecord
+func scanSessionFrom(sc rowScanner) (*sessionwire.SessionRecord, error) {
+	var rec sessionwire.SessionRecord
 	var model, reasoning, attrsRaw sql.NullString
 	var agentType, status, todoItems sql.NullString
 	var masterEnabled sql.NullBool
@@ -678,7 +601,7 @@ func scanSessionFrom(sc rowScanner) (*SessionRecord, error) {
 	rec.ParentID = parentID.Int64
 	rec.RootID = rootID.Int64
 	rec.Iteration = int(iteration.Int64)
-	rec.Status = SessionStatus(status.String)
+	rec.Status = sessionwire.SessionStatus(status.String)
 	rec.TodoItems = todoItems.String
 
 	if killedAt.Valid {
@@ -747,8 +670,9 @@ func (v scannedMessageValues) apply(msg *transcript.Message) {
 
 	msg.ReasoningContent = v.reasoningContent.String
 
-	if v.reasoningRaw.Valid && v.reasoningRaw.String != "" {
-		msg.ReasoningRaw = json.RawMessage(v.reasoningRaw.String)
+	// Optional provider reasoning must not make the rest of the history unreadable.
+	if raw := json.RawMessage(v.reasoningRaw.String); v.reasoningRaw.Valid && json.Valid(raw) {
+		msg.ReasoningRaw = raw
 	}
 
 	if v.attachmentsRaw.Valid && v.attachmentsRaw.String != "" {

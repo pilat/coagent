@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestHarnessScenario_SentMessageWakesStoppedRootAtRuntime(t *testing.T) {
@@ -24,9 +25,9 @@ func TestHarnessScenario_SentMessageWakesStoppedRootAtRuntime(t *testing.T) {
 	id := h.send("init", nil)
 	h.waitAnswer(id, "ok")
 	h.say(id, "/stop")
-	h.waitUntil("stopped", func() bool { return h.session(id).Status == sessionstore.SessionStatusStopped })
+	h.waitUntil("stopped", func() bool { return h.session(id).Status == sessionwire.SessionStatusStopped })
 	_, err := h.store.Enqueue(h.ctx, sessionstore.Input{
-		SessionID: id, Source: sessionstore.InputSourceAgent,
+		SessionID: id, Source: sessionwire.InputSourceAgent,
 		Content: "please continue", Attributes: map[string]any{"sender_session_id": 999, "sender_name": "x"},
 	})
 	require.NoError(t, err)
@@ -49,10 +50,10 @@ func TestCommandOnlyStoppedRootRequiresHumanSource(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = h.store.FireBudget(h.ctx, id, armed.Generation, "cost", 2, "checkpoint")
 	require.NoError(t, err)
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, id, sessionstore.SessionStatusStopped))
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, id, sessionwire.SessionStatusStopped))
 	_, err = h.store.Enqueue(
 		h.ctx,
-		sessionstore.Input{SessionID: id, Source: sessionstore.InputSourceAgent, Content: "/status"},
+		sessionstore.Input{SessionID: id, Source: sessionwire.InputSourceAgent, Content: "/status"},
 	)
 	require.NoError(t, err)
 	commandOnly, err := h.mgr.commandOnlyStoppedRoot(h.ctx, h.session(id))
@@ -68,7 +69,7 @@ func TestCommandOnlyStoppedRootRequiresHumanSource(t *testing.T) {
 	assert.True(t, resumed)
 	h.waitUntil("recovered budget remains parked", func() bool {
 		return !h.mgr.HasActiveLoop(id) && !h.mgr.parks.active(id) &&
-			h.session(id).Status == sessionstore.SessionStatusStopped
+			h.session(id).Status == sessionwire.SessionStatusStopped
 	})
 	assert.Zero(t, calls.Load())
 	current, err := h.store.Get(h.ctx, id)

@@ -14,7 +14,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/sessionfile"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOutputFile_APIRefusalText(t *testing.T) {
@@ -25,19 +25,19 @@ func TestOutputFile_APIRefusalText(t *testing.T) {
 			root := h.createRoot(nil)
 			file, err := sessionfile.SaveSent(h.projectID, root, "report.txt", []byte("fourteen bytes"))
 			require.NoError(t, err)
-			output := sessionstore.Output{
-				Type:       sessionstore.OutputMessage,
+			output := sessionwire.Output{
+				Type:       sessionwire.OutputMessage,
 				Content:    "file",
 				Key:        "tool:send:file:0",
 				MessageRef: -1,
-				Attributes: map[string]any{sessionstore.OutputAttributeFile: sessionstore.File(file)},
+				Attributes: map[string]any{sessionwire.OutputAttributeFile: sessionwire.File(file)},
 			}
 			if kind == "no file" {
 				output.Attributes = nil
 			}
-			_, err = h.store.Commit(h.ctx, sessionstore.Commit{
+			_, err = h.store.Commit(h.ctx, sessionwire.Commit{
 				SessionID: root,
-				Outputs:   []sessionstore.Output{output},
+				Outputs:   []sessionwire.Output{output},
 			})
 			require.NoError(t, err)
 			rowID := h.outbox(root)[0].ID

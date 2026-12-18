@@ -14,6 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -57,7 +58,7 @@ func (f *roundsFixture) callMessage(sessionID int64, name, callID string) int64 
 	f.t.Helper()
 	raw, err := json.Marshal([]llmwire.ToolCall{{ID: callID, Name: name, Arguments: []byte(`{"description":"d"}`)}})
 	require.NoError(f.t, err)
-	result, err := f.sessions.Commit(f.ctx, sessionstore.Commit{
+	result, err := f.sessions.Commit(f.ctx, sessionwire.Commit{
 		SessionID: sessionID,
 		Messages:  []*transcript.Message{{Role: llmwire.RoleAssistant, ToolCalls: raw}},
 	})
@@ -79,7 +80,7 @@ func (f *roundsFixture) spawn(parent int64, callID string, blocking bool) int64 
 
 func (f *roundsFixture) commitAnswer(child int64) {
 	f.t.Helper()
-	_, err := f.sessions.Commit(f.ctx, sessionstore.Commit{
+	_, err := f.sessions.Commit(f.ctx, sessionwire.Commit{
 		SessionID: child, Messages: []*transcript.Message{{Role: llmwire.RoleAssistant, Content: "answer"}},
 	})
 	require.NoError(f.t, err)
@@ -124,17 +125,17 @@ func (f *roundsFixture) deliver(child int64) {
 func (f *roundsFixture) followUp(child, caller int64, callID, text string) int64 {
 	f.t.Helper()
 	queued, err := f.sessions.Enqueue(f.ctx, sessionstore.Input{
-		SessionID: child, Source: sessionstore.InputSourceAgent, Content: text,
+		SessionID: child, Source: sessionwire.InputSourceAgent, Content: text,
 		Attributes: map[string]any{
-			sessionstore.InputAttributeFollowUpSessionID: caller,
-			sessionstore.InputAttributeFollowUpCallID:    callID,
+			sessionwire.InputAttributeFollowUpSessionID: caller,
+			sessionwire.InputAttributeFollowUpCallID:    callID,
 		},
 	})
 	require.NoError(f.t, err)
 	return queued.Input.ID
 }
 
-func (f *roundsFixture) enqueue(child int64, source sessionstore.InputSource, text string) int64 {
+func (f *roundsFixture) enqueue(child int64, source sessionwire.InputSource, text string) int64 {
 	f.t.Helper()
 	queued, err := f.sessions.Enqueue(f.ctx, sessionstore.Input{SessionID: child, Source: source, Content: text})
 	require.NoError(f.t, err)
@@ -306,8 +307,8 @@ func TestRounds_FollowUpsOpenLaterRounds(t *testing.T) {
 	f.deliver(child)
 
 	// An errored child reopens only for user or agent input; an earlier process wake cannot open it.
-	f.enqueue(child, sessionstore.InputSourceProcess, "process done")
-	legacy := f.enqueue(child, sessionstore.InputSourceAgent, "queued before the upgrade")
+	f.enqueue(child, sessionwire.InputSourceProcess, "process done")
+	legacy := f.enqueue(child, sessionwire.InputSourceAgent, "queued before the upgrade")
 	rearmed, err = f.links.Rearm(f.ctx, child)
 	require.NoError(t, err)
 	require.True(t, rearmed)
@@ -334,7 +335,7 @@ func TestRounds_StopEndsTheRoundAndResumeOpensTheNext(t *testing.T) {
 	require.NoError(t, f.links.MarkLinkStopped(f.ctx, child))
 	assert.Equal(t, stopped, f.last(child), "stopping a stopped link is a no-op")
 
-	wake := f.enqueue(child, sessionstore.InputSourceProcess, "process done")
+	wake := f.enqueue(child, sessionwire.InputSourceProcess, "process done")
 	require.NoError(t, f.links.Resume(f.ctx, child))
 	f.requireAgreement(child)
 	resumed := f.last(child)
@@ -378,7 +379,7 @@ func TestRounds_SuppressedDeliveryRecordsNoInput(t *testing.T) {
 	child := f.spawn(f.parent, "bg", false)
 	f.commitAnswer(child)
 	f.finalize(child, false)
-	require.NoError(t, f.sessions.UpdateSessionStatus(f.ctx, f.parent, sessionstore.SessionStatusStopping))
+	require.NoError(t, f.sessions.UpdateSessionStatus(f.ctx, f.parent, sessionwire.SessionStatusStopping))
 
 	f.deliver(child)
 	round := f.last(child)

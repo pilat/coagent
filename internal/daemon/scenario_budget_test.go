@@ -17,6 +17,7 @@ import (
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -228,7 +229,7 @@ func TestHarnessScenario_FinalOmitsTodoAndBudget(t *testing.T) {
 	require.NoError(t, func() error {
 		raw := todos
 		_, err := h.store.Commit(
-			h.ctx, sessionstore.Commit{SessionID: sessionID, State: sessionstore.StatePatch{TodoItems: &raw}},
+			h.ctx, sessionwire.Commit{SessionID: sessionID, State: sessionwire.StatePatch{TodoItems: &raw}},
 		)
 		return err
 	}())
@@ -301,7 +302,7 @@ func TestHarnessScenario_CompletionCheckBudgetCrossingOnCandidateHidesText(t *te
 	record, err := h.store.Get(h.ctx, root)
 	require.NoError(t, err)
 	assert.Equal(t, budget.Fired, record.State)
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(root).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(root).Status)
 }
 
 func TestSendToSessionDuringBudgetDrainExplainsParking(t *testing.T) {
@@ -340,7 +341,7 @@ func TestSendToSessionDuringBudgetDrainExplainsParking(t *testing.T) {
 	assert.Equal(t, budget.Fired, record.State)
 	unlock()
 	h.waitUntil("park stopped", func() bool {
-		return !h.mgr.parks.active(root) && h.session(root).Status == sessionstore.SessionStatusStopped
+		return !h.mgr.parks.active(root) && h.session(root).Status == sessionwire.SessionStatusStopped
 	})
 	require.NoError(t, h.mgr.sendToSession(h.ctx, root, "resume the work"))
 	record, err = h.store.Get(h.ctx, root)
@@ -397,7 +398,7 @@ func TestHarnessScenario_BudgetChangeDuringParkRearmsAndSkipsThePark(t *testing.
 	unlock()
 	h.waitUntil("run idle", func() bool { return !h.mgr.HasActiveLoop(root) })
 	assert.Never(t,
-		func() bool { return h.session(root).Status == sessionstore.SessionStatusStopped },
+		func() bool { return h.session(root).Status == sessionwire.SessionStatusStopped },
 		500*time.Millisecond, 25*time.Millisecond,
 	)
 	record, err := h.store.Get(h.ctx, root)
@@ -448,14 +449,14 @@ func TestResponseIntegrity_BudgetCrossingSuppressesRecoveryAndCallStubs(t *testi
 	h.waitUntil("budget park completes", func() bool {
 		record, loadErr := h.store.Get(h.ctx, sessionID)
 		return loadErr == nil && record.State == budget.Fired &&
-			h.session(sessionID).Status == sessionstore.SessionStatusStopped
+			h.session(sessionID).Status == sessionwire.SessionStatusStopped
 	})
 	var recoveryRows, toolRows, rejectedRows int
 	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT
 		COUNT(*) FILTER (WHERE role = 'user' AND content = ?),
 		COUNT(*) FILTER (WHERE role = 'tool'),
 		COUNT(*) FILTER (WHERE rejected_reason = 'output_length')
-		FROM messages WHERE session_id = ?`, sessionstore.OutputLengthRecoveryPrompt, sessionID).Scan(
+		FROM messages WHERE session_id = ?`, sessionwire.OutputLengthRecoveryPrompt, sessionID).Scan(
 		&recoveryRows, &toolRows, &rejectedRows,
 	))
 	assert.Zero(t, recoveryRows)
@@ -466,7 +467,7 @@ func TestResponseIntegrity_BudgetCrossingSuppressesRecoveryAndCallStubs(t *testi
 func TestBudgetParkStopsACompletedRoot(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.createRoot(nil)
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionstore.SessionStatusCompleted))
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionwire.SessionStatusCompleted))
 	limit := 1.0
 	armed, err := h.store.Arm(h.ctx, budget.Mutation{
 		RootSessionID: root, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "Budget armed",
@@ -476,7 +477,7 @@ func TestBudgetParkStopsACompletedRoot(t *testing.T) {
 	require.NoError(t, err)
 	h.mgr.startPark(root)
 	h.waitUntil("completed root stopped", func() bool {
-		return h.session(root).Status == sessionstore.SessionStatusStopped && !h.mgr.parks.active(root)
+		return h.session(root).Status == sessionwire.SessionStatusStopped && !h.mgr.parks.active(root)
 	})
 	record, err := h.store.Get(h.ctx, root)
 	require.NoError(t, err)

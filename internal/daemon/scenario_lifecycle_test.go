@@ -18,6 +18,7 @@ import (
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -54,7 +55,7 @@ func TestCascadeKill_BackgroundDescendant(t *testing.T) {
 	childInput, err := h.store.Enqueue(
 		ctx, sessionstore.Input{
 			SessionID:  child.ChildID,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "pending",
 			Attributes: nil,
 		},
@@ -63,7 +64,7 @@ func TestCascadeKill_BackgroundDescendant(t *testing.T) {
 	grandchildInput, err := h.store.Enqueue(
 		ctx, sessionstore.Input{
 			SessionID:  grandchild.ChildID,
-			Source:     sessionstore.InputSourceSubagent,
+			Source:     sessionwire.InputSourceSubagent,
 			Content:    "complete",
 			Attributes: nil,
 		},
@@ -86,7 +87,7 @@ func TestCascadeKill_BackgroundDescendant(t *testing.T) {
 		require.NoError(t, h.db.QueryRowContext(ctx,
 			`SELECT state FROM session_inbox WHERE id = ?`, inputID,
 		).Scan(&state))
-		assert.Equal(t, string(sessionstore.InputStateCancelled), state)
+		assert.Equal(t, string(sessionwire.InputStateCancelled), state)
 	}
 	assert.Len(t, logs.FilterMessage("cascade_killed_descendant").All(), 2, "one WARN per killed unfinished descendant")
 }
@@ -194,7 +195,7 @@ func TestHarnessScenario_LiveStopChain(t *testing.T) {
 	h.say(root, "/stop")
 	h.waitUntil("root stopped", func() bool {
 		record, loadErr := h.store.GetSession(h.ctx, root)
-		return loadErr == nil && record.Status == sessionstore.SessionStatusStopped
+		return loadErr == nil && record.Status == sessionwire.SessionStatusStopped
 	})
 	stoppedProcess := h.waitProcess(process.ID, backgroundprocess.StateCancelled)
 	require.Equal(t, backgroundprocess.IntentSessionStopped, stoppedProcess.HostIntent)
@@ -215,7 +216,7 @@ func TestHarnessScenario_InterruptedStopChain(t *testing.T) {
 	h1 := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
 	root := h1.createRoot(nil)
 	input, err := h1.store.Enqueue(
-		h1.ctx, sessionstore.Input{SessionID: root, Source: sessionstore.InputSourceUser, Content: "/stop"},
+		h1.ctx, sessionstore.Input{SessionID: root, Source: sessionwire.InputSourceUser, Content: "/stop"},
 	)
 	require.NoError(t, err)
 	_, err = h1.store.BeginLifecycleInput(h1.ctx, input.Input.ID, "stop", "⏳ Stopping…")
@@ -230,7 +231,7 @@ func TestHarnessScenario_InterruptedStopChain(t *testing.T) {
 	collector := h2.collect()
 	require.NoError(t, h2.mgr.Start(h2.ctx))
 	record := h2.session(root)
-	require.Equal(t, sessionstore.SessionStatusStopped, record.Status)
+	require.Equal(t, sessionwire.SessionStatusStopped, record.Status)
 	require.Zero(t, modelCalls, "stop recovery must never run the model")
 	collector.waitFor(t, "recovered stop becomes idle", func(events []controllerapi.SessionNotification) bool {
 		return containsStateWithReason(events, root, sessionevent.StateIdle, "stopped")
@@ -262,7 +263,7 @@ func TestHarnessScenario_LaterFreshTurnAfterStop(t *testing.T) {
 	h.say(root, "/stop")
 	h.waitUntil("root stopped", func() bool {
 		record, loadErr := h.store.GetSession(h.ctx, root)
-		return loadErr == nil && record.Status == sessionstore.SessionStatusStopped
+		return loadErr == nil && record.Status == sessionwire.SessionStatusStopped
 	})
 	h.say(root, "continue please")
 	collector.waitMessage(root, "Resumed and done.")

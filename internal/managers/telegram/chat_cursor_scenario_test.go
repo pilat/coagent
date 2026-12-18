@@ -14,6 +14,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestHarnessScenario_SwitchSendsHeaderLastThreeThenLive(t *testing.T) {
@@ -23,7 +24,7 @@ func TestHarnessScenario_SwitchSendsHeaderLastThreeThenLive(t *testing.T) {
 		enqueueChatMessage(t, h, id, fmt.Sprint(row))
 	}
 	_, err := h.sessions.EnqueueOutput(t.Context(), sessionstore.OutputDraft{
-		SessionID: id, Type: sessionstore.OutputSessionOpened,
+		SessionID: id, Type: sessionwire.OutputSessionOpened,
 		Attributes: map[string]any{"name": "project", "work_dir": h.workDir},
 	})
 	require.NoError(t, err)

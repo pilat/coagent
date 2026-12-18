@@ -15,7 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var errUnpricedModel = errors.New("model has no catalog pricing")
@@ -39,7 +39,7 @@ type budgetTimer struct {
 	t          *time.Timer
 }
 
-func sessionRootID(record *sessionstore.SessionRecord) int64 {
+func sessionRootID(record *sessionwire.SessionRecord) int64 {
 	if record.RootID != 0 {
 		return record.RootID
 	}
@@ -129,7 +129,7 @@ func (s *Service) retainBudgetForBackground(ctx context.Context, rootID int64) (
 
 func (s *Service) settleRunBudget(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 	result session.RunResult,
 	runErr error,
 ) error {

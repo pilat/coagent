@@ -3,16 +3,8 @@ package sessionstore
 import (
 	"errors"
 	"time"
-)
 
-const (
-	OutputPhaseReply = "reply"
-	OutputPhaseFinal = "final"
-
-	OutputMessage         OutputType = "message"
-	OutputSessionOpened   OutputType = "session_opened"
-	OutputSessionReplaced OutputType = "session_replaced"
-	OutputSessionClosed   OutputType = "session_closed"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // ModelInputGenerationAttribute is reserved for host-owned generation state;
@@ -33,24 +25,14 @@ var (
 	ErrOutputNotRoot  = errors.New("session output belongs to a subagent")
 )
 
-type OutputType string
-
 type OutputDraft struct {
 	SessionID     int64
-	Type          OutputType
+	Type          sessionwire.OutputType
 	Content       string
 	Attributes    map[string]any
 	SourceKey     string
 	ReleasesInput bool
 	CreatedAt     time.Time
-}
-
-type OutputCommit struct {
-	PersistOnly bool
-	OutputID    int64
-	Existing    bool
-	Content     string
-	LiveContent string
 }
 
 type RootCreate struct {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestAppEndsOnlyWhatItStarted(t *testing.T) {
@@ -48,7 +49,7 @@ func TestAppEndsOnlyWhatItStarted(t *testing.T) {
 			resolved, err := h.mgr.StopForApp(h.ctx, "bot", id)
 			require.NoError(t, err)
 			assert.Equal(t, target, resolved)
-			assert.Equal(t, sessionstore.SessionStatusStopped, h.session(target).Status)
+			assert.Equal(t, sessionwire.SessionStatusStopped, h.session(target).Status)
 			assert.Equal(t, 1, h.countOutbox(target, func(content string) bool {
 				return content == "⏳ Stopping… — asked by app bot"
 			}))
@@ -101,14 +102,14 @@ func TestAppEndCommandSurvivesRestart(t *testing.T) {
 	sender, err := host.provenance(h.ctx, delegate{app: "bot"})
 	require.NoError(t, err)
 	queued, err := h.store.Enqueue(h.ctx, sessionstore.Input{
-		SessionID: target, Source: sessionstore.InputSourceUser, Content: stopCommand, Attributes: sender,
+		SessionID: target, Source: sessionwire.InputSourceUser, Content: stopCommand, Attributes: sender,
 	})
 	require.NoError(t, err)
 	require.True(t, queued.Applied)
 	h = h.restart(trivialRespond)
 	h.resume()
 	h.waitUntil("recovered app stop complete", func() bool {
-		return h.session(target).Status == sessionstore.SessionStatusStopped
+		return h.session(target).Status == sessionwire.SessionStatusStopped
 	})
 	assert.Equal(t, 1, h.countOutbox(target, func(content string) bool {
 		return content == "⏳ Stopping… — asked by app bot"

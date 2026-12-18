@@ -20,9 +20,10 @@ import (
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 type models struct {
@@ -48,7 +49,7 @@ func (s *Service) openSession(
 	ctx context.Context,
 	sessionID int64,
 	workDir string,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 	preserveStopped bool,
 ) (*session.Session, func(), error) {
 	externalCalls, err := s.callOwners(ctx, sessionID)
@@ -64,7 +65,7 @@ func (s *Service) openSession(
 	in := s.build
 	in.Record, in.WorkDir, in.RepoRoot = rec, workDir, repoRoot
 	in.ExternalCalls = externalCalls
-	in.Events = &sessionEvents{daemon: s, sessionID: sessionID}
+	in.Store, in.Events = s.agents.open(rec)
 	in.CompactionDeferAnnounced = s.runners.deferAnnounced(sessionID)
 	in.PreserveStoppedStatus = preserveStopped
 	in.Loader = loader.New(in.MarketplaceCache)
@@ -99,7 +100,7 @@ func (s *Service) openSession(
 }
 
 // Subagents do not copy root attributes, so confinement follows the durable root.
-func (s *Service) sessionRepoRoot(ctx context.Context, rec *sessionstore.SessionRecord) (string, error) {
+func (s *Service) sessionRepoRoot(ctx context.Context, rec *sessionwire.SessionRecord) (string, error) {
 	if rec.RootID == 0 {
 		repoRoot, _ := rec.Attributes["repo_root"].(string)
 
@@ -127,7 +128,7 @@ func (s *Service) callOwners(ctx context.Context, sessionID int64) (map[string]s
 		return nil, fmt.Errorf("load pending external calls: %w", err)
 	}
 
-	unresolved, err := session.UnresolvedStoredCalls(stored)
+	unresolved, err := transcript.UnresolvedStoredCalls(stored)
 	if err != nil {
 		return nil, fmt.Errorf("load pending external calls: %w", err)
 	}
@@ -202,7 +203,7 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 	return infos
 }
 
-func (s *Service) ownerTools(rec *sessionstore.SessionRecord, ldr *loader.Service) []tool.Tool {
+func (s *Service) ownerTools(rec *sessionwire.SessionRecord, ldr *loader.Service) []tool.Tool {
 	tools := []tool.Tool{
 		subagent.NewTaskTool(subagent.Spawner(s), rec.ID, ldr, s.models.infos, s.browser),
 		subagent.NewGetSubagentResultTool(subagent.Spawner(s), rec.ID),
@@ -232,7 +233,7 @@ func (s *Service) ownerTools(rec *sessionstore.SessionRecord, ldr *loader.Servic
 	return tools
 }
 
-func (s *Service) administrationTools(rec *sessionstore.SessionRecord, projectID int64) []tool.Tool {
+func (s *Service) administrationTools(rec *sessionwire.SessionRecord, projectID int64) []tool.Tool {
 	tools := mcpstore.NewTools(s.mcpStore, rec.ID, projectID)
 	priced := s.models.priced(sessionbuild.RunningModel(s.build.Config, rec.Model))
 
@@ -246,7 +247,7 @@ func (s *Service) pendingResultOwners(ctx context.Context, sessionID int64, actu
 	}
 
 	for _, row := range pending {
-		if row.Source == sessionstore.InputSourceCallResult {
+		if row.Source == sessionwire.InputSourceCallResult {
 			callID, _ := row.Attributes["call_id"].(string)
 
 			toolID, _ := row.Attributes["tool_id"].(string)

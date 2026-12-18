@@ -11,7 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type parkRefreshBarrier struct {
@@ -41,17 +41,17 @@ func TestBudgetParkRetainsScheduledWakeDuringRefresh(t *testing.T) {
 	h.mgr.store = barrier
 	h.mgr.startPark(root)
 	waitForScenarioSignal(t, barrier.entered, "park refresh after unlocking the stopped tree")
-	require.Equal(t, sessionstore.SessionStatusStopped, h.session(root).Status)
+	require.Equal(t, sessionwire.SessionStatusStopped, h.session(root).Status)
 	h.startInboxWake()
 	applied, err := enqueueScheduledInput(h.ctx, h.schedules, root, "scheduled wake", false)
 	require.NoError(t, err)
 	require.True(t, applied)
 	h.waitUntil("scheduled run ends on the fired budget", func() bool {
-		return h.session(root).Status == sessionstore.SessionStatusSuspended && !h.mgr.HasActiveLoop(root)
+		return h.session(root).Status == sessionwire.SessionStatusSuspended && !h.mgr.HasActiveLoop(root)
 	})
 	closeOnce(barrier.release)
 	h.waitUntil("scheduled root is parked again", func() bool {
-		return h.session(root).Status == sessionstore.SessionStatusStopped && !h.mgr.parks.active(root)
+		return h.session(root).Status == sessionwire.SessionStatusStopped && !h.mgr.parks.active(root)
 	})
 	assert.Zero(t, calls.Load())
 	record, err := h.store.Get(h.ctx, root)
@@ -82,7 +82,7 @@ func TestBudgetParkRetainsFireWhileSupersededParkExits(t *testing.T) {
 	require.NoError(t, h.mgr.settleRunBudget(h.ctx, h.session(root), session.RunResult{BudgetFired: true}, nil))
 	closeOnce(barrier.release)
 	h.waitUntil("new fired generation is parked", func() bool {
-		return h.session(root).Status == sessionstore.SessionStatusStopped && !h.mgr.parks.active(root)
+		return h.session(root).Status == sessionwire.SessionStatusStopped && !h.mgr.parks.active(root)
 	})
 	record, err := h.store.Get(h.ctx, root)
 	require.NoError(t, err)

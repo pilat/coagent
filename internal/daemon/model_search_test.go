@@ -16,6 +16,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -95,10 +96,11 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 			record = h.session(record.ID)
 			require.Equal(t, string(tc.agent), record.AgentType)
 			_, err = h.store.Enqueue(h.ctx, sessionstore.Input{
-				SessionID: record.ID, Source: sessionstore.InputSourceUser, Content: "answer",
+				SessionID: record.ID, Source: sessionwire.InputSourceUser, Content: "answer",
 			})
 			require.NoError(t, err)
 			in := h.mgr.build
+			in.Store = h.store
 			in.Record, in.WorkDir = record, cfg.WorkDir
 			in.OwnerTools = []tool.Tool{modelSearchTool(tc.tool)}
 			sess, cleanup, err := sessionbuild.Build(h.ctx, in)

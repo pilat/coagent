@@ -10,23 +10,24 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // acceptInput queues one input and promotes it the way the agent loop does, with optional output rows keyed by it.
 func (f *apiFixture) acceptInput(
 	t *testing.T,
 	id int64,
-	source sessionstore.InputSource,
+	source sessionwire.InputSource,
 	attrs map[string]any,
-	outputs ...func(inputID int64) sessionstore.Output,
+	outputs ...func(inputID int64) sessionwire.Output,
 ) {
 	t.Helper()
 	queued, err := f.store.Enqueue(t.Context(), sessionstore.Input{
 		SessionID: id, Source: source, Content: "input", Attributes: attrs,
 	})
 	require.NoError(t, err)
-	commit := sessionstore.Commit{SessionID: id, Accept: []sessionstore.Accept{{
-		InputID: queued.Input.ID, State: sessionstore.InputStateAccepted, Content: "input", LinkRef: -1,
+	commit := sessionwire.Commit{SessionID: id, Accept: []sessionwire.Accept{{
+		InputID: queued.Input.ID, State: sessionwire.InputStateAccepted, Content: "input", LinkRef: -1,
 		ModelBound: true,
 	}}}
 	for _, output := range outputs {
@@ -42,12 +43,12 @@ func TestWebReads_ListSessionsNamesTheAsker(t *testing.T) {
 	t.Parallel()
 	f := newAPIFixture(t)
 	lead, driven, asked := inProcessRoot(t, f, "alpha"), inProcessRoot(t, f, "alpha"), inProcessRoot(t, f, "alpha")
-	f.acceptInput(t, driven, sessionstore.InputSourceAgent,
-		map[string]any{sessionstore.InputAttributeSenderSessionID: lead})
-	f.acceptInput(t, driven, sessionstore.InputSourceProcess, nil)
-	f.acceptInput(t, driven, sessionstore.InputSourceSubagent,
-		map[string]any{sessionstore.InputAttributeSignalTargetID: asked})
-	f.acceptInput(t, asked, sessionstore.InputSourceUser, nil)
+	f.acceptInput(t, driven, sessionwire.InputSourceAgent,
+		map[string]any{sessionwire.InputAttributeSenderSessionID: lead})
+	f.acceptInput(t, driven, sessionwire.InputSourceProcess, nil)
+	f.acceptInput(t, driven, sessionwire.InputSourceSubagent,
+		map[string]any{sessionwire.InputAttributeSignalTargetID: asked})
+	f.acceptInput(t, asked, sessionwire.InputSourceUser, nil)
 
 	sessions := coagentv1connect.NewSessionServiceClient(inProcessClient(t, f, "alpha"))
 	listed, err := sessions.ListSessions(t.Context(), &coagentv1.ListSessionsRequest{})
@@ -72,14 +73,14 @@ func TestWebReads_OutputRowNamesTheSignalledRoot(t *testing.T) {
 	t.Parallel()
 	f := newAPIFixture(t)
 	lead, target := inProcessRoot(t, f, "alpha"), inProcessRoot(t, f, "alpha")
-	f.acceptInput(t, lead, sessionstore.InputSourceSubagent,
+	f.acceptInput(t, lead, sessionwire.InputSourceSubagent,
 		map[string]any{
-			sessionstore.InputAttributeSignalTargetID: target,
-			sessionstore.InputAttributeSignalNotice:   "🔔 notice",
+			sessionwire.InputAttributeSignalTargetID: target,
+			sessionwire.InputAttributeSignalNotice:   "🔔 notice",
 		},
-		func(inputID int64) sessionstore.Output {
-			return sessionstore.Output{
-				Type: sessionstore.OutputMessage, Content: "🔔 notice", PersistOnly: true, MessageRef: -1,
+		func(inputID int64) sessionwire.Output {
+			return sessionwire.Output{
+				Type: sessionwire.OutputMessage, Content: "🔔 notice", PersistOnly: true, MessageRef: -1,
 				Key: fmt.Sprintf("input:%d:signal", inputID),
 			}
 		})
@@ -108,21 +109,21 @@ func TestWebReads_OutputRowNamesTheMirroredInput(t *testing.T) {
 	t.Parallel()
 	f := newAPIFixture(t)
 	lead, driven := inProcessRoot(t, f, "alpha"), inProcessRoot(t, f, "alpha")
-	sentCopy := func(content string, id *int64) func(int64) sessionstore.Output {
-		return func(inputID int64) sessionstore.Output {
+	sentCopy := func(content string, id *int64) func(int64) sessionwire.Output {
+		return func(inputID int64) sessionwire.Output {
 			*id = inputID
-			return sessionstore.Output{
-				Type: sessionstore.OutputMessage, Content: content, PersistOnly: true, MessageRef: -1,
+			return sessionwire.Output{
+				Type: sessionwire.OutputMessage, Content: content, PersistOnly: true, MessageRef: -1,
 				Key: fmt.Sprintf("input:%d:sent", inputID),
 			}
 		}
 	}
 	var fromLead, fromApp int64
-	f.acceptInput(t, driven, sessionstore.InputSourceAgent,
-		map[string]any{sessionstore.InputAttributeSenderSessionID: lead},
+	f.acceptInput(t, driven, sessionwire.InputSourceAgent,
+		map[string]any{sessionwire.InputAttributeSenderSessionID: lead},
 		sentCopy("↪ from lead", &fromLead))
-	f.acceptInput(t, driven, sessionstore.InputSourceAgent,
-		map[string]any{sessionstore.InputAttributeSenderApp: "bot"},
+	f.acceptInput(t, driven, sessionwire.InputSourceAgent,
+		map[string]any{sessionwire.InputAttributeSenderApp: "bot"},
 		sentCopy("↪ from app bot", &fromApp))
 	f.append(t, driven, "answer")
 

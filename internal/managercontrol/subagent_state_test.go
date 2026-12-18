@@ -7,6 +7,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // A client sees a subagent as running for both active link states; queued is the runner's admission
@@ -47,27 +48,27 @@ func TestSessionInputInfo_NamesTheSender(t *testing.T) {
 		session  int64
 	}{
 		{name: "manager human", row: sessionstore.SessionInput{
-			Source:      sessionstore.InputSourceUser,
+			Source:      sessionwire.InputSourceUser,
 			DeliveryKey: "user:telegram:42",
 		}, sender: controllerapi.InputSenderHuman, senderID: "telegram"},
 		{name: "legacy human key", row: sessionstore.SessionInput{
-			Source:      sessionstore.InputSourceUser,
+			Source:      sessionwire.InputSourceUser,
 			DeliveryKey: "user:42",
 		}, sender: controllerapi.InputSenderHuman},
 		{
-			name: "keyless human", row: sessionstore.SessionInput{Source: sessionstore.InputSourceUser},
+			name: "keyless human", row: sessionstore.SessionInput{Source: sessionwire.InputSourceUser},
 			sender: controllerapi.InputSenderHuman,
 		},
 		{name: "app", row: sessionstore.SessionInput{
-			Source: sessionstore.InputSourceUser, SenderApp: "bot",
+			Source: sessionwire.InputSourceUser, SenderApp: "bot",
 			DeliveryKey: "user:bot:1",
 		}, sender: controllerapi.InputSenderApp, senderID: "bot"},
 		{name: "orchestrator", row: sessionstore.SessionInput{
-			Source:          sessionstore.InputSourceAgent,
+			Source:          sessionwire.InputSourceAgent,
 			SenderSessionID: 9,
 		}, sender: controllerapi.InputSenderSession, session: 9},
 		{
-			name: "schedule", row: sessionstore.SessionInput{Source: sessionstore.InputSourceSchedule},
+			name: "schedule", row: sessionstore.SessionInput{Source: sessionwire.InputSourceSchedule},
 			sender: controllerapi.InputSenderSchedule,
 		},
 	} {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -41,7 +42,7 @@ func TestUpdateSessionModelWritesTheLevelVerbatim(t *testing.T) {
 func TestUpdateSessionStatusRejectsMissingSession(t *testing.T) {
 	store, _, _ := newTestStore(t)
 
-	err := store.UpdateSessionStatus(context.Background(), 999_999, SessionStatusCompleted)
+	err := store.UpdateSessionStatus(context.Background(), 999_999, sessionwire.SessionStatusCompleted)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "session 999999 not found")
 }
@@ -54,7 +55,7 @@ func TestMarkSessionKilledMarksTheTerminalStatus(t *testing.T) {
 	require.NoError(t, store.WithTx(ctx, func(tx *sql.Tx) error { return MarkSessionKilledTx(ctx, tx, record) }))
 	killed, err := store.GetSession(ctx, record)
 	require.NoError(t, err)
-	assert.Equal(t, SessionStatusKilled, killed.Status)
+	assert.Equal(t, sessionwire.SessionStatusKilled, killed.Status)
 	assert.NotNil(t, killed.KilledAt)
 }
 
@@ -66,14 +67,14 @@ func TestSessionStatusRejectsUnknownVocabulary(t *testing.T) {
 
 	rec, err := store.GetSession(ctx, recID)
 	require.NoError(t, err)
-	assert.Equal(t, SessionStatusActive, rec.Status, "returned record must match the database default")
+	assert.Equal(t, sessionwire.SessionStatusActive, rec.Status, "returned record must match the database default")
 
-	err = store.UpdateSessionStatus(ctx, rec.ID, SessionStatus("running"))
+	err = store.UpdateSessionStatus(ctx, rec.ID, sessionwire.SessionStatus("running"))
 	require.ErrorContains(t, err, "invalid session status")
 
 	reloaded, err := store.GetSession(ctx, rec.ID)
 	require.NoError(t, err)
-	assert.Equal(t, SessionStatusActive, reloaded.Status)
+	assert.Equal(t, sessionwire.SessionStatusActive, reloaded.Status)
 }
 
 func TestReasoningRawSurvivesReload(t *testing.T) {

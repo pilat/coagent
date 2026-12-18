@@ -49,7 +49,9 @@ Measured at `1ca02063`:
   new token.
 
 **Transport.**
-- In process: Connect's in-process transport.
+- In process: Connect's in-process transport. A unary call runs on the caller's goroutine and context, so a cancelled
+  commit still has one outcome, and a joined run has no store call in flight (only a last heartbeat event can arrive
+  late). Neither holds over the socket, where the client can return first; the process stage has to restore both.
 - As a process: one unix socket under the coagent home, `agent.sock`, mode 0600. It is served by its own `http.Server`
   over HTTP/1.1, bound into the agent's sandbox at the same path and masked from the agent's children.
 - There is no network listener and no h2c.
@@ -77,7 +79,8 @@ Measured at `1ca02063`:
     and marketplace skills with content, global and marketplace subagent definitions, global hook settings, and the
     tree's MCP servers from the registry with their resolved environment variables. The agent calls it at the start of
     every run and for an operator read that needs skills, so a `/config` MCP edit reaches the next run as it does today;
-  - `Emit`. An event carries the session's context projection, so the server no longer calls back into the session.
+  - `Emit`. The events that mark a changed context or a working model carry the session's context projection, and a session
+    sends the first one when it opens, so the server no longer calls back into the session.
 - **Model:**
   - `Chat` carries the model and effort, which the server checks, plus the provider session id and chat options with
     every request, and whether the provider's own web search is off for this session, as it is for the `browser` agent
@@ -166,7 +169,9 @@ Measured at `1ca02063`:
 - The server decodes into the same Go types and then overwrites or checks every field it must not trust
   ([ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md), Rights).
 - One round-trip test fills every field of every crossing type by reflection, encodes it, decodes it and compares the
-  result. A field added later is covered without anyone remembering.
+  result, and does the same with each type's zero value. A field added later is covered without anyone remembering. The
+  zero value matters because an unset raw JSON field would come back as the literal `null`, so such fields carry
+  `omitempty`. Every field has an explicit JSON tag.
 - No custom marshal code exists or is allowed in production:
   - time values round-trip as instants;
   - attribute maps hold JSON values, as the store already keeps them;

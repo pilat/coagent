@@ -33,6 +33,7 @@ type lifetime struct {
 
 // Service owns session runners, admission and recovery for the daemon lifetime.
 type Service struct {
+	agents       *treeAgents
 	store        Store
 	links        subagent.Store
 	schedules    schedule.Service
@@ -70,6 +71,7 @@ func New(
 	cfg *config.Config,
 	mcpStore mcpstore.Store,
 	applier *configapply.Service,
+	connect ConnectAgent,
 ) *Service {
 	s := &Service{
 		runners:      newRunnerSet(),
@@ -91,6 +93,8 @@ func New(
 		browser:   sessionbuild.BrowserSettings(cfg.UnifiedConfig),
 		clock:     newBudgetClock(),
 	}
+
+	s.agents = newTreeAgents(store, &agentEvents{daemon: s}, connect)
 
 	s.processes = s.newProcessService(ctx)
 	s.build.ProcessService = s.processes

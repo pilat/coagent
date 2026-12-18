@@ -12,6 +12,7 @@ import (
 
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -29,7 +30,7 @@ func (s *store) deriveOutcome(
 	// shared host notice is the child's successful result even when the daemon
 	// restarts before link terminalization.
 	if emptyStopStreak >= sessionstore.EmptyStopTerminalStreak {
-		return sessionstore.EmptyStopTerminalNotice(emptyStopStreak), OutcomeCompleted
+		return sessionwire.EmptyStopTerminalNotice(emptyStopStreak), OutcomeCompleted
 	}
 
 	if persistedError {
@@ -86,10 +87,10 @@ func (s *store) currentIntegrityOutcome(
 	rejection, err := s.sessions.LoadCurrentTerminalRejection(ctx, childID)
 	if err == nil {
 		switch rejection.RejectedReason {
-		case sessionstore.RejectedReasonOutputLength:
-			return sessionstore.OutputLengthTerminalError, OutcomeError, true
-		case sessionstore.RejectedReasonUnknownFinish:
-			return sessionstore.UnknownFinishTerminalError, OutcomeError, true
+		case sessionwire.RejectedReasonOutputLength:
+			return sessionwire.OutputLengthTerminalError, OutcomeError, true
+		case sessionwire.RejectedReasonUnknownFinish:
+			return sessionwire.UnknownFinishTerminalError, OutcomeError, true
 		}
 	}
 

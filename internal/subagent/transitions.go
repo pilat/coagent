@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -62,7 +63,7 @@ func (s *store) Create(ctx context.Context, create Create) (int64, error) {
 				tx,
 				sessionstore.Input{
 					SessionID: childID,
-					Source:    sessionstore.InputSourceAgent,
+					Source:    sessionwire.InputSourceAgent,
 					Content:   create.InitialInput,
 				},
 			)
@@ -100,21 +101,21 @@ func (s *store) Finalize(ctx context.Context, childID int64, errored bool) (*Lin
 		return link, fmt.Errorf("load child session: %w", err)
 	}
 
-	if record.Status == sessionstore.SessionStatusSuspended && !errored {
+	if record.Status == sessionwire.SessionStatusSuspended && !errored {
 		return finalized, nil
 	}
 
 	state := StateCompleted
-	status := sessionstore.SessionStatusCompleted
+	status := sessionwire.SessionStatusCompleted
 
-	if (errored || record.Status == sessionstore.SessionStatusError) &&
+	if (errored || record.Status == sessionwire.SessionStatusError) &&
 		record.EmptyStopStreak < sessionstore.EmptyStopTerminalStreak {
 		state = StateError
-		status = sessionstore.SessionStatusError
+		status = sessionwire.SessionStatusError
 	}
 
 	result, outcome := s.deriveOutcome(ctx, childID, record.Iteration, errored,
-		record.Status == sessionstore.SessionStatusError, record.EmptyStopStreak)
+		record.Status == sessionwire.SessionStatusError, record.EmptyStopStreak)
 
 	var committed bool
 
@@ -180,7 +181,7 @@ func (s *store) FailResume(ctx context.Context, childID int64, reason string) (*
 			return nil
 		}
 
-		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionstore.SessionStatusError); err != nil {
+		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionwire.SessionStatusError); err != nil {
 			return fmt.Errorf("fail unresumable child status: %w", err)
 		}
 
@@ -265,7 +266,7 @@ func (s *store) Resume(ctx context.Context, childID int64) error {
 			return fmt.Errorf("subagent link for child %d not found", childID)
 		}
 
-		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionstore.SessionStatusActive); err != nil {
+		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionwire.SessionStatusActive); err != nil {
 			return fmt.Errorf("resume child session: %w", err)
 		}
 
@@ -312,7 +313,7 @@ func (s *store) Rearm(ctx context.Context, childID int64) (bool, error) {
 			return nil
 		}
 
-		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionstore.SessionStatusActive); err != nil {
+		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionwire.SessionStatusActive); err != nil {
 			return fmt.Errorf("rearm child status: %w", err)
 		}
 
@@ -334,7 +335,7 @@ func (s *store) DeliverBackgroundCompletion(ctx context.Context, link Link, iter
 	content := formatBackgroundCompletion(link, iterations)
 
 	return s.deliver(ctx, link, sessionstore.Input{
-		SessionID: link.ParentID, Source: sessionstore.InputSourceSubagent, Content: content,
+		SessionID: link.ParentID, Source: sessionwire.InputSourceSubagent, Content: content,
 		Attributes:  map[string]any{"child_id": link.ChildID, "activation_seq": link.ActivationSeq},
 		DeliveryKey: fmt.Sprintf("subagent:%d:%d", link.ChildID, link.ActivationSeq),
 	})
@@ -346,7 +347,7 @@ func (s *store) DeliverCompletion(ctx context.Context, link Link, content string
 	}
 
 	return s.deliver(ctx, link, sessionstore.Input{
-		SessionID: link.ParentID, Source: sessionstore.InputSourceCallResult, Content: content,
+		SessionID: link.ParentID, Source: sessionwire.InputSourceCallResult, Content: content,
 		Attributes:  map[string]any{"call_id": link.TaskCallID, "tool_id": tool.IDTask},
 		DeliveryKey: fmt.Sprintf("task:%d:%d", link.ChildID, link.ActivationSeq),
 	})
@@ -453,7 +454,7 @@ func finalizeTx(
 	tx *sql.Tx,
 	childID int64,
 	state State,
-	status sessionstore.SessionStatus,
+	status sessionwire.SessionStatus,
 	result string,
 	outcome Outcome,
 ) (bool, error) {

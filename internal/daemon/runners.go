@@ -12,7 +12,8 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionevent"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -58,6 +59,7 @@ type runner struct {
 	child           bool
 	cancel          context.CancelFunc
 	done            chan struct{}
+	projection      *sessionevent.Context
 	service         *session.Session
 	working         bool
 	hasRun          bool
@@ -258,11 +260,11 @@ func (s *Service) startLocked(ctx context.Context, id int64) error {
 		return fmt.Errorf("load session %d before start: %w", id, err)
 	}
 
-	if rec.KilledAt != nil || rec.Status == sessionstore.SessionStatusKilled {
+	if rec.KilledAt != nil || rec.Status == sessionwire.SessionStatusKilled {
 		return refusal(fmt.Sprintf("session %d is killed", id))
 	}
 
-	if rec.Status == sessionstore.SessionStatusStopping || rec.Status == sessionstore.SessionStatusTerminating {
+	if rec.Status == sessionwire.SessionStatusStopping || rec.Status == sessionwire.SessionStatusTerminating {
 		return refusal(fmt.Sprintf("session %d is %s", id, rec.Status))
 	}
 
@@ -271,7 +273,7 @@ func (s *Service) startLocked(ctx context.Context, id int64) error {
 		return err
 	}
 
-	if rec.Status == sessionstore.SessionStatusStopped && !preserve {
+	if rec.Status == sessionwire.SessionStatusStopped && !preserve {
 		return refusal(fmt.Sprintf("session %d is stopped", id))
 	}
 
@@ -299,7 +301,7 @@ func (s *Service) startLocked(ctx context.Context, id int64) error {
 // Foreground children never queue: a fresh one is refused, a resumed one fails.
 func (s *Service) deferUnadmitted(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 	link *subagent.Link,
 	w waitingRunner,
 ) error {
@@ -322,7 +324,7 @@ func (s *Service) deferUnadmitted(
 
 func (s *Service) startAdmitted(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 	w waitingRunner,
 	preserve bool,
 ) error {
@@ -345,7 +347,7 @@ func (s *Service) startAdmitted(
 
 	_, registered := s.runners.register(rs)
 	if !registered {
-		s.updateLiveLocked(ctx, rec.ID)
+		s.updateLiveLocked(rec.ID)
 	}
 	s.liveMu.Unlock()
 
@@ -395,23 +397,23 @@ func (s *Service) drain(ctx context.Context) {
 	}
 }
 
-func (s *Service) removeRunner(ctx context.Context, rs *runner) {
+func (s *Service) removeRunner(rs *runner) {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
 
 	s.runners.remove(rs.sessionID)
-	s.updateLiveLocked(ctx, rs.sessionID)
+	s.updateLiveLocked(rs.sessionID)
 }
 
-func (s *Service) releaseRunner(ctx context.Context, rs *runner) {
-	s.removeRunner(ctx, rs)
+func (s *Service) releaseRunner(rs *runner) {
+	s.removeRunner(rs)
 	rs.Complete()
 }
 
 func newRunner(
 	cancel context.CancelFunc,
 	workDir string,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 	w waitingRunner,
 	preserve bool,
 ) *runner {
@@ -431,6 +433,9 @@ func (r *runner) SetService(service *session.Session) {
 	defer r.mu.Unlock()
 
 	r.service = service
+	if service == nil {
+		r.projection = nil
+	}
 }
 func (r *runner) Working() bool           { r.mu.Lock(); defer r.mu.Unlock(); return r.working }
 func (r *runner) SetWorking(working bool) { r.mu.Lock(); defer r.mu.Unlock(); r.working = working }

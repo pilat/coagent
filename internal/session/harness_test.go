@@ -28,6 +28,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -152,7 +153,7 @@ type mockSessionStore struct {
 	messages                  []*transcript.Message
 	insertCalls, insertFailAt int
 	insertErr                 error
-	completion                sessionstore.CompletionCheckState
+	completion                sessionwire.CompletionCheckState
 	wake                      bool
 }
 
@@ -249,8 +250,8 @@ func (t *imageStubTool) Execute(context.Context, json.RawMessage) (*tool.Result,
 
 func (s *compactionRecordingStore) Commit(
 	ctx context.Context,
-	c sessionstore.Commit,
-) (*sessionstore.CommitResult, error) {
+	c sessionwire.Commit,
+) (*sessionwire.CommitResult, error) {
 	beforeMessages := make([]*transcript.Message, len(s.messages))
 	for i, row := range s.messages {
 		copyRow := *row
@@ -258,7 +259,7 @@ func (s *compactionRecordingStore) Commit(
 	}
 	beforePositions := maps.Clone(s.positions)
 	beforeID := s.nextID
-	result := &sessionstore.CommitResult{}
+	result := &sessionwire.CommitResult{}
 	if c.Replace != nil {
 		if _, err := s.replaceRows(ctx, c.SessionID, c.Replace.HeadIDs, c.Replace.Entries); err != nil {
 			s.messages = beforeMessages
@@ -278,7 +279,7 @@ func (s *compactionRecordingStore) Commit(
 		result.MessageIDs = append(result.MessageIDs, id)
 	}
 	for _, output := range c.Outputs {
-		result.Outputs = append(result.Outputs, &sessionstore.OutputCommit{Content: output.Content})
+		result.Outputs = append(result.Outputs, &sessionwire.OutputCommit{Content: output.Content})
 	}
 	return result, nil
 }
@@ -364,7 +365,7 @@ func (c *countingTool) Execute(context.Context, json.RawMessage) (*tool.Result, 
 	return &tool.Result{Output: "ran"}, nil
 }
 
-func (m *mockSessionStore) Commit(_ context.Context, c sessionstore.Commit) (*sessionstore.CommitResult, error) {
+func (m *mockSessionStore) Commit(_ context.Context, c sessionwire.Commit) (*sessionwire.CommitResult, error) {
 	if c.Replace != nil {
 		byID := map[int64]*transcript.Message{}
 		for _, message := range m.messages {
@@ -390,7 +391,7 @@ func (m *mockSessionStore) Commit(_ context.Context, c sessionstore.Commit) (*se
 			return nil, m.insertErr
 		}
 	}
-	result := &sessionstore.CommitResult{}
+	result := &sessionwire.CommitResult{}
 	for _, message := range batch {
 		m.nextMsgID++
 		copyMessage := *message
@@ -400,9 +401,9 @@ func (m *mockSessionStore) Commit(_ context.Context, c sessionstore.Commit) (*se
 		result.MessageIDs = append(result.MessageIDs, copyMessage.ID)
 	}
 	for _, output := range append(c.Outputs, c.Unfired.Outputs...) {
-		result.Outputs = append(result.Outputs, &sessionstore.OutputCommit{Content: output.Content})
+		result.Outputs = append(result.Outputs, &sessionwire.OutputCommit{Content: output.Content})
 	}
-	for _, state := range []sessionstore.StatePatch{c.Unfired.State, c.State} {
+	for _, state := range []sessionwire.StatePatch{c.Unfired.State, c.State} {
 		m.applyCandidate(state.Candidate, result.MessageIDs)
 
 		if state.EmptyStopStreak != nil {
@@ -416,7 +417,7 @@ func (m *mockSessionStore) LoadActiveMessages(context.Context, int64) ([]*transc
 	return m.messages, nil
 }
 
-func (*mockSessionStore) ListPending(context.Context, int64) ([]*sessionstore.InboxInput, error) {
+func (*mockSessionStore) ListPending(context.Context, int64) ([]*sessionwire.InboxInput, error) {
 	return nil, nil
 }
 
@@ -427,7 +428,7 @@ func (m *mockSessionStore) HasBackgroundWakeSource(context.Context, int64) (bool
 func (m *mockSessionStore) LoadCompletionCheckState(
 	context.Context,
 	int64,
-) (*sessionstore.CompletionCheckState, error) {
+) (*sessionwire.CompletionCheckState, error) {
 	return &m.completion, nil
 }
 
@@ -701,7 +702,7 @@ func transcriptWithAbortedCall(window int) []llmwire.Message {
 		ToolCalls: []llmwire.ToolCall{{ID: "", Name: "read"}},
 	})
 
-	for estimateTokens(msgs) < compactionCutoff(window)+10000 {
+	for transcript.EstimateTokens(msgs) < compactionCutoff(window)+10000 {
 		msgs = append(msgs, roundTokens(fmt.Sprintf("big-%d", len(msgs)), 20, 900)...)
 	}
 
@@ -746,7 +747,7 @@ func findSummaryRow(t *testing.T, messages []llmwire.Message) llmwire.Message {
 	t.Helper()
 
 	for _, m := range messages {
-		if isMarkedSummary(m.Content) {
+		if transcript.IsSummary(m.Content) {
 			return m
 		}
 	}
@@ -796,7 +797,7 @@ func oversizedTranscript(window int) []llmwire.Message {
 		compactionUserMessage("task"),
 	}
 
-	for estimateTokens(messages) < compactionCutoff(window)+10000 {
+	for transcript.EstimateTokens(messages) < compactionCutoff(window)+10000 {
 		messages = append(messages, roundTokens(fmt.Sprintf("big-%d", len(messages)), 20, 900)...)
 	}
 
@@ -1126,7 +1127,7 @@ func (s *compactionRecordingStore) replaceRows(
 	ctx context.Context,
 	sessionID int64,
 	compactedIDs []int64,
-	entries []sessionstore.CompactionEntry,
+	entries []sessionwire.CompactionEntry,
 ) ([]int64, error) {
 	if s.replaceErr != nil {
 		return nil, s.replaceErr
@@ -1176,7 +1177,7 @@ func findStoredSummary(t *testing.T, store *compactionRecordingStore) *transcrip
 	t.Helper()
 
 	for _, m := range store.messages {
-		if isMarkedSummary(m.Content) {
+		if transcript.IsSummary(m.Content) {
 			return m
 		}
 	}
@@ -1249,7 +1250,7 @@ func setTestMessages(s *Session, messages []llmwire.Message) {
 		}
 		rows = append(rows, row)
 	}
-	if _, err := store.Commit(context.Background(), sessionstore.Commit{SessionID: s.id, Messages: rows}); err != nil {
+	if _, err := store.Commit(context.Background(), sessionwire.Commit{SessionID: s.id, Messages: rows}); err != nil {
 		panic(err)
 	}
 	s.store = store
@@ -1265,7 +1266,7 @@ func appendTestMessage(ctx context.Context, ms *messageStore, message *llmwire.M
 	}
 	if _, err := ms.store.Commit(
 		ctx,
-		sessionstore.Commit{SessionID: ms.sessID, Messages: []*transcript.Message{row}},
+		sessionwire.Commit{SessionID: ms.sessID, Messages: []*transcript.Message{row}},
 	); err != nil {
 		return err
 	}
@@ -1351,14 +1352,14 @@ func transcriptText(messages []llmwire.Message) string {
 
 func hasSummaryRow(messages []llmwire.Message) bool {
 	for _, m := range messages {
-		if isMarkedSummary(m.Content) {
+		if transcript.IsSummary(m.Content) {
 			return true
 		}
 	}
 	return false
 }
 
-func (m *mockSessionStore) applyCandidate(change *sessionstore.CandidateChange, ids []int64) {
+func (m *mockSessionStore) applyCandidate(change *sessionwire.CandidateChange, ids []int64) {
 	if change == nil {
 		return
 	}
