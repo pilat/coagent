@@ -4,6 +4,7 @@
 - **Date:** 2026-10-03
 - **Amends:** [ADR-0038](0038-runtime-owners-replace-daemon-capability-discovery.md)
 - **Amended by:** [ADR-0094](0094-budget-park-and-length-retry-keep-no-durable-state.md)
+- **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — the daemon keeps the runner and its loop; the agent opens and runs each run
 
 ## Context
 

@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-18
 - **Amends:** [ADR-0063](0063-explicit-filesystem-boundary.md)
+- **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — the agent retires a finished subagent's resources before its outcome is delivered, outside the tree fence; a root's resources also end after 30 idle minutes
 
 ## Context
 
