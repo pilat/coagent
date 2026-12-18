@@ -55,9 +55,9 @@ type SubagentStop struct {
 	Changed bool
 }
 
-// SubagentModelRefusal keeps the tool and server's candidate refusal identical.
-func SubagentModelRefusal(model string) error {
-	return fmt.Errorf("model %q is not an advertised tagged subagent candidate", model)
+// SubagentModelRefusalText keeps the tool and server's candidate refusal identical.
+func SubagentModelRefusalText(model string) string {
+	return fmt.Sprintf("model %q is not an advertised tagged subagent candidate", model)
 }
 
 // FormatSubagentResult uses a neutral label for legacy links with no stored outcome.

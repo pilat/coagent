@@ -251,7 +251,7 @@ func (s *Service) childModel(req sessionwire.SubagentSpawn, parent *sessionwire.
 
 	if req.Model != "" {
 		if !s.models.candidate(req.Model) {
-			return "", "", fmt.Errorf("%w", sessionwire.SubagentModelRefusal(req.Model))
+			return "", "", errors.New(sessionwire.SubagentModelRefusalText(req.Model))
 		}
 
 		return req.Model, req.ReasoningLevel, nil

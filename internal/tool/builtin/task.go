@@ -193,7 +193,7 @@ func (t *taskTool) validateParams(p TaskParams) error {
 	if p.Model != "" && !t.pinnedModel(p.SubagentType) && !slices.ContainsFunc(
 		t.candidates, func(model config.ModelEntry) bool { return model.ID == p.Model },
 	) {
-		return fmt.Errorf("%w", sessionwire.SubagentModelRefusal(p.Model))
+		return errors.New(sessionwire.SubagentModelRefusalText(p.Model))
 	}
 
 	types := t.availableTypes()
