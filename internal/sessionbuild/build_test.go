@@ -45,7 +45,15 @@ func TestBuildPrompt_AgentInventory(t *testing.T) {
 			require.True(t, ok)
 			reg = filterRegistryForAgent(set, reg, agent, (*builtin.Stack)(nil).Frames().Owns)
 			in := BuildInput{Config: &config.Config{Model: "current-model"}, Loader: ldr, WorkDir: t.TempDir()}
-			prompt := preparePrompt(in, agent, nil, todo.New(), reg, nil, "medium")
+			prompt := preparePrompt(
+				in,
+				agent,
+				nil,
+				todo.New(),
+				reg,
+				nil,
+				modelFacts(in.Config, in.Config.Model, "medium"),
+			)
 			text := prompt.SystemPrompt()
 			assert.Equal(t, tc.wantSkills, containsText(text, "## Available Skills"))
 			assert.Equal(t, tc.wantSubagents, containsText(text, "## Available Subagents"))
@@ -70,7 +78,15 @@ func TestBuildPrompt_ReservedSubagentIsNotListed(t *testing.T) {
 			agent, ok := registry.NewSet(nil, registry.BrowserSettings{}).Get(registry.AgentTypeBuild)
 			require.True(t, ok)
 			in := BuildInput{Config: &config.Config{}, Loader: ldr, WorkDir: t.TempDir()}
-			prompt := preparePrompt(in, agent, nil, todo.New(), reg, nil, "medium")
+			prompt := preparePrompt(
+				in,
+				agent,
+				nil,
+				todo.New(),
+				reg,
+				nil,
+				modelFacts(in.Config, in.Config.Model, "medium"),
+			)
 			text := prompt.SystemPrompt()
 
 			assert.Equal(t, custom, strings.Contains(text, "## Available Subagents"))

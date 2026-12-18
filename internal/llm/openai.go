@@ -9,7 +9,6 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/pilat/coagent/internal/catalog"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
 )
@@ -138,7 +137,8 @@ func (c *openAICompatibleClient) Chat(
 
 	// OpenRouter normalizes max_tokens for all providers (including OpenAI).
 	// Do NOT send max_completion_tokens — it's not in OpenRouter's supported_parameters.
-	reqBody.MaxTokens = llmwire.ApplyChatOptions(opts).EffectiveMaxTokens(c.maxTokens)
+	options := llmwire.ApplyChatOptions(opts)
+	reqBody.MaxTokens = options.EffectiveMaxTokens(c.maxTokens)
 
 	// DeepSeek breaks function calling when a system prompt is used.
 	// Workaround: inject system prompt as a user message prefix.
@@ -193,7 +193,7 @@ func (c *openAICompatibleClient) Chat(
 		// — e.g. a forced text-only turn — carry no injection: they must
 		// neither pay for nor fail on server-side searches. The injected entry
 		// has no parameters in v1 (defaults; engine auto).
-		if c.nativeSearch {
+		if c.nativeSearch && !options.NativeSearchOff {
 			reqBody.Tools = append(reqBody.Tools, oaiToolDef{Type: openRouterServerSearch})
 			reqBody.MaxToolCalls = maxNativeSearchToolCalls
 		}
@@ -244,7 +244,7 @@ func (c *openAICompatibleClient) effortParam() (string, bool) {
 		return "", false
 	}
 
-	return catalog.ClampEffort(c.GetReasoningLevel(), c.reasoning.Efforts), true
+	return config.ClampEffort(c.GetReasoningLevel(), c.reasoning.Efforts), true
 }
 
 // addAnthropicCacheMarkers adds cache_control breakpoints to messages for

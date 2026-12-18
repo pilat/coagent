@@ -82,11 +82,12 @@ Measured at `1ca02063`:
   - `Emit`. The events that mark a changed context or a working model carry the session's context projection, and a session
     sends the first one when it opens, so the server no longer calls back into the session.
 - **Model:**
-  - `Chat` carries the model and effort, which the server checks, plus the provider session id and chat options with
-    every request, and whether the provider's own web search is off for this session, as it is for the `browser` agent
-    type. That flag can only switch the search off, never on. The agent holds no client state. The model facts the agent
-    needs (context window, input modalities, effort levels, the provider's own web search) come in the activation bundle
-    and with `SetModel`, so the agent decides which images a model can see, as `classifyImage` does today.
+  - `Chat` carries the model and effort, which the server checks, and the chat options with every request. One option says
+    whether the provider's own web search is off, as it is for the `browser` agent type. It can only switch the search off,
+    never on. The provider session id does not cross: the server derives it from the checked session.
+    The agent holds no client state. The model facts the agent needs (model id, the run's effort, context window,
+    input modalities, the provider's own web search and the prompt section) come in the activation bundle and with
+    `SetModel`, so the agent decides which images a model can see.
 - **Web search:** `WebSearch` takes the query and the number of results asked for. The server refuses it when the
   configuration has the tool off, whatever the agent registered. It makes the request to the configured provider with
   its own key, never returns more results than the configuration allows, and masks registered secrets in an error before

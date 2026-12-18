@@ -107,7 +107,7 @@ func TestRunLoop_ReadHeavyFixtureFewerIterations(t *testing.T) {
 		{Text: "same final answer"},
 		{Text: "confirmed"},
 	}}
-	parallelAgent.llmClient = parallelLLM
+	parallelAgent.model = parallelLLM
 
 	core, logs := observer.New(zapcore.InfoLevel)
 	ctx := logger.ToContext(t.Context(), zap.New(core))
@@ -141,7 +141,7 @@ func TestRunLoop_ReadHeavyFixtureFewerIterations(t *testing.T) {
 	serialResponses = append(serialResponses, &llmwire.Response{Text: "confirmed"})
 
 	serialLLM := &loopScriptLLM{responses: serialResponses}
-	serialAgent.llmClient = serialLLM
+	serialAgent.model = serialLLM
 
 	serialCore, _ := observer.New(zapcore.InfoLevel)
 	serialCtx := logger.ToContext(t.Context(), zap.New(serialCore))
@@ -179,7 +179,7 @@ func TestRunLoop_BatchFallbackFixtureRecordsOneSummary(t *testing.T) {
 		{Text: "same final answer"},
 		{Text: "confirmed"},
 	}}
-	agent.llmClient = batchLLM
+	agent.model = batchLLM
 
 	core, logs := observer.New(zapcore.InfoLevel)
 	ctx := logger.ToContext(t.Context(), zap.New(core))
@@ -315,7 +315,8 @@ func TestRun_DurableTurns(t *testing.T) {
 				t.Context(),
 				Input{
 					Record:         record,
-					Client:         client,
+					Model:          client,
+					ModelFacts:     ModelFacts{ID: record.Model},
 					Loader:         loader.New(),
 					Registry:       reg,
 					Prompt:         prompt,
@@ -326,7 +327,6 @@ func TestRun_DurableTurns(t *testing.T) {
 				},
 			)
 			require.NoError(t, err)
-			t.Cleanup(s.Close)
 			result, err := s.Run(t.Context())
 			if tc.wantError {
 				require.Error(t, err)
@@ -356,7 +356,8 @@ func TestRun_DurableTurns(t *testing.T) {
 					t.Context(),
 					Input{
 						Record:        record,
-						Client:        &loopScriptLLM{},
+						Model:         &loopScriptLLM{},
+						ModelFacts:    ModelFacts{ID: record.Model},
 						Loader:        loader.New(),
 						Registry:      reg,
 						Prompt:        prompt,
@@ -366,7 +367,6 @@ func TestRun_DurableTurns(t *testing.T) {
 					},
 				)
 				require.NoError(t, err)
-				t.Cleanup(reloaded.Close)
 				_, err = reloaded.Run(t.Context())
 				require.NoError(t, err)
 				assert.Equal(t, 1, countNotes(notes, tc.final), "reconstruction does not publish historical output")
@@ -391,7 +391,7 @@ func TestBuildSessionStatus_LifetimeFromTreeOccupancyFromProjection(t *testing.T
 	s.store = store
 	s.ms = newMessageStore(store, 1)
 	s.rootID = 1
-	s.model = "test-model"
+	s.modelFacts.ID = "test-model"
 	setTestMessages(s, []llmwire.Message{
 		{Role: llmwire.RoleUser, Content: "task"},
 		{Role: llmwire.RoleAssistant, Content: "big turn"},

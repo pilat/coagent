@@ -547,7 +547,7 @@ func (s *Session) storeContextBaseline(promptTokens, sentCount int, generation u
 
 	s.baseline = &contextBaseline{promptTokens: promptTokens, messageCount: sentCount}
 
-	return s.model, true
+	return s.modelFacts.ID, true
 }
 
 // installPersistedBaseline adopts the last measurement across a restart. It is
@@ -555,7 +555,7 @@ func (s *Session) storeContextBaseline(promptTokens, sentCount int, generation u
 // one model's window and tokenizer, the same rule the in-memory modelEpoch
 // encodes for mid-flight switches.
 func (s *Session) installPersistedBaseline(b *sessionwire.ContextBaseline) {
-	if b == nil || b.Model != s.model || b.PromptTokens <= 0 {
+	if b == nil || b.Model != s.modelFacts.ID || b.PromptTokens <= 0 {
 		return
 	}
 

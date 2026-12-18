@@ -154,6 +154,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 	}}
 	events := 0
 	server := New(store, eventFunc(func(int64, sessionevent.Notification) { events++ }))
+	server.OpenModel(2, ModelChoice{Client: &protocolModel{}})
 	client := bearerClient(server.Transport(), server.Open(1))
 	count := 0
 	for spec := range server.server.Specs() {
@@ -164,15 +165,16 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		response := dynamicpb.NewMessage(method.Output())
 		request.Set(method.Input().Fields().ByName("session_id"), protoreflect.ValueOfInt64(9))
 		store.clearCalls()
+		before := events
 		err := client.CallUnary(t.Context(), spec, request, response)
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), spec.Procedure)
 		calls, _ := store.recordedCalls()
 		assert.Equal(t, []string{"GetSession"}, calls, spec.Procedure)
-		assert.Zero(t, events)
+		assert.Equal(t, before, events)
 		request.Set(method.Input().Fields().ByName("session_id"), protoreflect.ValueOfInt64(2))
 		for i := range method.Input().Fields().Len() {
 			field := method.Input().Fields().Get(i)
-			if field.Kind() == protoreflect.BytesKind {
+			if field.Kind() == protoreflect.BytesKind && !field.IsList() {
 				request.Set(field, protoreflect.ValueOfBytes([]byte(`{}`)))
 			}
 		}
@@ -192,7 +194,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 11, count)
+	assert.Equal(t, 12, count)
 	assert.Equal(t, 1, events)
 }
 

@@ -13,6 +13,7 @@ var _ session.Store = (*Client)(nil)
 
 type Client struct {
 	sessions agentv1connect.SessionServiceClient
+	models   agentv1connect.ModelServiceClient
 }
 
 func New(transport connect.Transport, token string) *Client {
@@ -25,5 +26,10 @@ func New(transport connect.Transport, token string) *Client {
 		}
 	}
 
-	return &Client{sessions: agentv1connect.NewSessionServiceClient(connect.NewClient(transport, bearer))}
+	client := connect.NewClient(transport, bearer)
+
+	return &Client{
+		sessions: agentv1connect.NewSessionServiceClient(client),
+		models:   agentv1connect.NewModelServiceClient(client),
+	}
 }

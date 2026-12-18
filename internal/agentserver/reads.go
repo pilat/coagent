@@ -21,7 +21,7 @@ func (s *Server) HasBackgroundWakeSource(
 
 	value, err := s.store.HasBackgroundWakeSource(ctx, id)
 	if err != nil {
-		return nil, storeError(err)
+		return nil, callError(err)
 	}
 
 	return &agentv1.HasBackgroundWakeSourceResponse{HasSource: value}, nil
@@ -38,7 +38,7 @@ func (s *Server) HasOutstandingResponseRecovery(
 
 	value, err := s.store.HasOutstandingResponseRecovery(ctx, id)
 	if err != nil {
-		return nil, storeError(err)
+		return nil, callError(err)
 	}
 
 	return &agentv1.HasOutstandingResponseRecoveryResponse{Outstanding: value}, nil
@@ -55,7 +55,7 @@ func (s *Server) GetChildSessionStats(
 
 	count, iterations, err := s.store.GetChildSessionStats(ctx, root)
 	if err != nil {
-		return nil, storeError(err)
+		return nil, callError(err)
 	}
 
 	return &agentv1.GetChildSessionStatsResponse{Count: int64(count), Iterations: int64(iterations)}, nil
@@ -72,7 +72,7 @@ func (s *Server) GetSessionTreeUsage(
 
 	prompt, completion, cost, err := s.store.GetSessionTreeUsage(ctx, root)
 	if err != nil {
-		return nil, storeError(err)
+		return nil, callError(err)
 	}
 
 	return &agentv1.GetSessionTreeUsageResponse{
@@ -117,7 +117,7 @@ func (s *Server) RecordRead(
 	}
 
 	if err := s.store.RecordRead(ctx, id, request.GetPath(), record); err != nil {
-		return nil, storeError(err)
+		return nil, callError(err)
 	}
 
 	return &agentv1.RecordReadResponse{}, nil

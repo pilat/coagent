@@ -1,21 +1,12 @@
 package session
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
-	"strconv"
-	"strings"
 	"sync"
 
-	"go.uber.org/zap"
-
-	"github.com/pilat/coagent/internal/llm"
-	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -35,10 +26,10 @@ type RunningProcesses func(context.Context) (string, error)
 
 // Input carries the assembled dependencies and durable activation snapshot.
 type Input struct {
-	ImageAuthorizer          llm.ImageAuthorizer
+	ImageAuthorizer          ImageAuthorizer
 	Record                   *sessionwire.SessionRecord
-	Model                    string // The model Client runs; Record.Model can name one removed from config.
-	Client                   llm.Client
+	Model                    Model
+	ModelFacts               ModelFacts
 	Loader                   *loader.Service
 	Registry                 *tool.Registry
 	CallHooks                tool.CallHooks
@@ -61,10 +52,11 @@ type Input struct {
 
 // Session executes one activation over an assembled tool and model stack.
 type Session struct {
-	imageAuthorizer   llm.ImageAuthorizer
+	imageAuthorizer   ImageAuthorizer
 	workDir           string
 	projectID         int64
-	llmClient         llm.Client
+	model             Model
+	modelFacts        ModelFacts
 	loader            *loader.Service
 	registry          *tool.Registry
 	callHooks         tool.CallHooks
@@ -76,12 +68,9 @@ type Session struct {
 	rootID            int64
 	parentID          int64
 	id                int64
-	model             string
 	iterationOffset   int
-	reasoningLevel    string
-	// modelMu orders queued clients and context measurements with model adoption.
+	// modelMu orders queued facts and context measurements with model adoption.
 	modelMu         sync.RWMutex
-	closeOnce       sync.Once
 	stamper         sessionprompt.Timestamper
 	prompt          *sessionprompt.Builder
 	events          Events
@@ -111,19 +100,13 @@ type Session struct {
 	stagedCalls              map[string]string
 	activeBackgroundSnapshot string
 	runningProcesses         RunningProcesses
-	// Under modelMu with the model triplet: a measurement describes one model's
+	// Under modelMu with the model facts: a measurement describes one model's
 	// window and tokenizer. nil baseline = nothing measured.
 	baseline     *contextBaseline
-	pendingModel *modelSwitch
+	pendingModel *ModelFacts
 	// overhead is the last remembered system-prompt and tool-definition size; loop-only.
-	overhead    [2]int
-	modelClosed bool
-	modelEpoch  uint64
-}
-
-type modelSwitch struct {
-	client  llm.Client
-	section sessionprompt.ModelSection
+	overhead   [2]int
+	modelEpoch uint64
 }
 
 // Store is the persistence view required by session.
@@ -152,7 +135,8 @@ func New(ctx context.Context, in Input) (*Session, error) {
 		id:                       r.ID,
 		rootID:                   r.RootID,
 		parentID:                 r.ParentID,
-		llmClient:                in.Client,
+		model:                    in.Model,
+		modelFacts:               in.ModelFacts,
 		loader:                   in.Loader,
 		registry:                 in.Registry,
 		callHooks:                in.CallHooks,
@@ -160,8 +144,6 @@ func New(ctx context.Context, in Input) (*Session, error) {
 		prompt:                   in.Prompt,
 		agentsMD:                 in.OpeningContext,
 		store:                    in.Store,
-		model:                    cmp.Or(in.Model, r.Model),
-		reasoningLevel:           in.Client.GetReasoningLevel(),
 		stamper:                  sessionprompt.NewTimestamper(r.UpdatedAt),
 		loopDetector:             newLoopDetector(),
 		stagedCalls:              in.ExternalCalls,
@@ -202,42 +184,12 @@ func New(ctx context.Context, in Input) (*Session, error) {
 	return s, nil
 }
 
-// Close releases model clients after the activation has joined.
-func (s *Session) Close() {
-	s.closeOnce.Do(func() {
-		if err := s.closeLLM(); err != nil {
-			logger.Named("session.close").Warn("llm_close_failed", zap.Error(err))
-		}
-	})
-}
-
 // RequestCompaction queues a forced checkpoint for the next boundary.
 func (s *Session) RequestCompaction() {
 	s.ms.mu.Lock()
 	defer s.ms.mu.Unlock()
 
 	s.pendingCompaction = true
-}
-
-// SwitchModel transfers a prepared client for the next model step.
-func (s *Session) SwitchModel(client llm.Client, modelsSection sessionprompt.ModelSection) {
-	s.modelMu.Lock()
-	if s.modelClosed {
-		s.modelMu.Unlock()
-
-		_ = client.Close()
-
-		return
-	}
-
-	previous := s.pendingModel
-	client.SetImageAuthorizer(s.imageAuthorizer)
-	s.pendingModel = &modelSwitch{client: client, section: modelsSection}
-	s.modelMu.Unlock()
-
-	if previous != nil {
-		_ = previous.client.Close()
-	}
 }
 
 func (s *Session) PrepareUserMessage(ctx context.Context, message string) (string, error) {
@@ -255,42 +207,6 @@ func (s *Session) PrepareUserMessageDetailed(
 	}
 
 	return prepared, nil
-}
-
-func unresolvedToolCalls(messages []llmwire.Message) map[string]string {
-	for i, v := range slices.Backward(messages) {
-		if v.Role == llmwire.RoleUser {
-			return nil
-		}
-
-		if v.Role != llmwire.RoleAssistant {
-			continue
-		}
-
-		if len(v.ToolCalls) == 0 {
-			return nil
-		}
-
-		resolved := make(map[string]bool)
-
-		for j := i + 1; j < len(messages); j++ {
-			if messages[j].Role == llmwire.RoleTool {
-				resolved[messages[j].ToolCallID] = true
-			}
-		}
-
-		out := make(map[string]string)
-
-		for _, tc := range v.ToolCalls {
-			if !resolved[tc.ID] {
-				out[tc.ID] = tc.Name
-			}
-		}
-
-		return out
-	}
-
-	return nil
 }
 
 func (s *Session) compactionCommandInput() *PendingInput {
@@ -339,14 +255,6 @@ func (s *Session) consumePendingCompaction() bool {
 	return pending
 }
 
-func (s *Session) contextWindow() int {
-	if cw := s.currentLLM().ContextWindow(); cw > 0 {
-		return cw
-	}
-
-	return compactionThreshold
-}
-
 func (s *Session) persistState(ctx context.Context, iteration int, status sessionwire.SessionStatus) error {
 	raw, err := json.Marshal(s.prompt.Todos.List())
 	if err != nil {
@@ -359,108 +267,4 @@ func (s *Session) persistState(ctx context.Context, iteration int, status sessio
 	_, err = s.commit(ctx, c)
 
 	return err
-}
-
-func (s *Session) applyModelSwitch() {
-	s.modelMu.Lock()
-
-	pending := s.pendingModel
-	if pending == nil {
-		s.modelMu.Unlock()
-		return
-	}
-
-	s.pendingModel = nil
-	old := s.llmClient
-	s.llmClient = pending.client
-	s.model = pending.section.ID
-	s.reasoningLevel = pending.client.GetReasoningLevel()
-	s.baseline = nil
-	s.modelEpoch++
-
-	sessionID := strconv.FormatInt(s.id, 10)
-	if s.id != s.rootID {
-		sessionID = fmt.Sprintf("%d:%d", s.rootID, s.id)
-	}
-
-	s.llmClient.SetSessionID(sessionID)
-	s.prompt.SetModelsSection(pending.section.Text)
-	s.prompt.SetModelSearch(s.registry, pending.section.NativeSearch)
-	s.modelMu.Unlock()
-
-	if err := old.Close(); err != nil {
-		logger.Named("session.model").Warn("old_llm_close_failed", zap.Error(err))
-	}
-
-	s.emit(sessionevent.Notification{Type: sessionevent.NotifyContextChanged})
-}
-
-// Only the loop adopts queued clients, and Close runs after the loop joins.
-// Holding a model lease over IO would delay command handling until Chat returns.
-func (s *Session) chat(
-	ctx context.Context,
-	system string,
-	messages []llmwire.Message,
-	tools []llmwire.ToolSchema,
-	opts ...llmwire.ChatOption,
-) (*llmwire.Response, error) {
-	//nolint:wrapcheck // wrapped at the two operation-level callers
-	return s.currentLLM().Chat(ctx, system, messages, tools, opts...)
-}
-
-// The joined loop cannot use a client after this closes adoption.
-func (s *Session) closeLLM() error {
-	s.modelMu.Lock()
-	defer s.modelMu.Unlock()
-
-	s.modelClosed = true
-	if s.pendingModel != nil {
-		_ = s.pendingModel.client.Close()
-		s.pendingModel = nil
-	}
-
-	if err := s.llmClient.Close(); err != nil {
-		return fmt.Errorf("close LLM client: %w", err)
-	}
-
-	return nil
-}
-
-// currentLLM returns a short-lived snapshot for non-resource operations such as
-// reading ContextWindow. Resource-using calls go through chat/closeLLM instead.
-func (s *Session) currentLLM() llm.Client {
-	s.modelMu.RLock()
-	defer s.modelMu.RUnlock()
-
-	return s.llmClient
-}
-
-func (s *Session) renderSessionHelp() string {
-	// Mirrors controllerapi.SessionCommands, which session may not import; a test pins the two together.
-	lines := []string{
-		"## Session commands",
-		"`/status` — Show session status",
-		"`/stop` — Stop the current run",
-		"`/clear` — Start a fresh session",
-		"`/kill` — Close this session",
-		"`/compact [focus]` — Compact the context",
-		"`/schedules` — List schedules",
-		"`/budget <request>` — Arm, inspect or clear a one-shot cost/wall-time checkpoint",
-		"`/config <request>` — Change the daemon configuration or MCP servers",
-	}
-
-	if s.loader == nil {
-		return strings.Join(lines, "\n")
-	}
-
-	for _, skill := range s.loader.ListUserInvocableSkills() {
-		line := "`/skill " + skill.Name + "`"
-		if skill.Description != "" {
-			line += " — " + skill.Description
-		}
-
-		lines = append(lines, line)
-	}
-
-	return strings.Join(lines, "\n")
 }

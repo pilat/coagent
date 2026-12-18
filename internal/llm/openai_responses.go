@@ -11,7 +11,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/catalog"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
@@ -110,7 +109,7 @@ func (c *openAIResponsesClient) effortParam() (string, bool) {
 		return "", false
 	}
 
-	return catalog.ClampEffort(c.GetReasoningLevel(), c.reasoning.Efforts), true
+	return config.ClampEffort(c.GetReasoningLevel(), c.reasoning.Efforts), true
 }
 
 func (c *openAIResponsesClient) convertResponsesTools(tools []llmwire.ToolSchema) []responsesTool {

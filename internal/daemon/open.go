@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -26,25 +25,6 @@ import (
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-type models struct {
-	defaultModel string
-	entries      []config.ModelEntry
-	infos        []subagent.ModelInfo
-}
-
-func newModels(cfg *config.Config) models {
-	result := models{defaultModel: cfg.DefaultModel()}
-	if cfg.UnifiedConfig != nil {
-		result.entries = cfg.UnifiedConfig.Models
-	}
-
-	for _, entry := range result.entries {
-		result.infos = append(result.infos, subagent.ModelInfo{ID: entry.ID, Name: entry.Name, Tags: entry.Tags})
-	}
-
-	return result
-}
-
 func (s *Service) openSession(
 	ctx context.Context,
 	sessionID int64,
@@ -65,7 +45,7 @@ func (s *Service) openSession(
 	in := s.build
 	in.Record, in.WorkDir, in.RepoRoot = rec, workDir, repoRoot
 	in.ExternalCalls = externalCalls
-	in.Store, in.Events = s.agents.open(rec)
+	in.Store, in.Events, in.Model = s.agents.open(rec)
 	in.CompactionDeferAnnounced = s.runners.deferAnnounced(sessionID)
 	in.PreserveStoppedStatus = preserveStopped
 	in.Loader = loader.New(in.MarketplaceCache)
@@ -91,12 +71,27 @@ func (s *Service) openSession(
 
 	in.OwnerTools = s.ownerTools(rec, in.Loader)
 
-	sess, cleanup, err := sessionbuild.Build(ctx, in)
+	return s.buildSession(ctx, in)
+}
+
+func (s *Service) buildSession(ctx context.Context, in sessionbuild.BuildInput) (*session.Session, func(), error) {
+	choice, err := s.openModel(ctx, in.Record)
 	if err != nil {
 		return nil, nil, fmt.Errorf("assemble session: %w", err)
 	}
 
-	return sess, cleanup, nil
+	in.ModelID, in.Effort = choice.Model, choice.Effort
+
+	sess, cleanup, err := sessionbuild.Build(ctx, in)
+	if err != nil {
+		s.agents.server.CloseModel(in.Record.ID)
+		return nil, nil, fmt.Errorf("assemble session: %w", err)
+	}
+
+	return sess, func() {
+		s.agents.server.CloseModel(in.Record.ID)
+		cleanup()
+	}, nil
 }
 
 // Subagents do not copy root attributes, so confinement follows the durable root.
@@ -235,7 +230,7 @@ func (s *Service) ownerTools(rec *sessionwire.SessionRecord, ldr *loader.Service
 
 func (s *Service) administrationTools(rec *sessionwire.SessionRecord, projectID int64) []tool.Tool {
 	tools := mcpstore.NewTools(s.mcpStore, rec.ID, projectID)
-	priced := s.models.priced(sessionbuild.RunningModel(s.build.Config, rec.Model))
+	priced := s.models.priced(config.RunningModel(s.build.Config, rec.Model))
 
 	return append(tools, budget.NewTool(budget.Store(s.store), rec.ID, priced))
 }
@@ -258,62 +253,4 @@ func (s *Service) pendingResultOwners(ctx context.Context, sessionID int64, actu
 	}
 
 	return nil
-}
-
-func (m models) configured(id string) error {
-	if len(m.infos) == 0 {
-		return nil
-	}
-
-	for _, info := range m.infos {
-		if info.ID == id {
-			return nil
-		}
-	}
-
-	return fmt.Errorf("unknown model: %s", id)
-}
-
-func (m models) priced(id string) bool {
-	for _, model := range m.entries {
-		if model.ID == id {
-			return model.Pricing != nil
-		}
-	}
-
-	return false
-}
-
-// Explicit effort must fit the model; inherited effort can fall back to its default.
-// Errors name only the model; callers add any operation context.
-func (m models) effort(model, requested, inherited string) (string, error) {
-	if len(m.entries) == 0 {
-		return cmp.Or(requested, inherited), nil
-	}
-
-	if requested != "" {
-		for _, entry := range m.entries {
-			if entry.ID == model && len(entry.EffortLevels) == 0 {
-				return "", fmt.Errorf("model %s accepts no reasoning level; omit effort", model)
-			}
-		}
-
-		level, err := sessionbuild.ResolveReasoningLevel(m.entries, model, requested)
-		if err != nil {
-			return "", fmt.Errorf("%w", err)
-		}
-
-		return level, nil
-	}
-
-	if level, err := sessionbuild.ResolveReasoningLevel(m.entries, model, inherited); err == nil {
-		return level, nil
-	}
-
-	level, err := sessionbuild.ResolveReasoningLevel(m.entries, model, "")
-	if err != nil {
-		return "", fmt.Errorf("%w", err)
-	}
-
-	return level, nil
 }

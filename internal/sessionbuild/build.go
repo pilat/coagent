@@ -5,16 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"runtime"
 	"slices"
-	"strconv"
 	"sync"
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
-	"github.com/pilat/coagent/internal/catalog"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/git"
-	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
@@ -34,6 +30,9 @@ type BuildInput struct {
 	Secrets                  config.Secrets
 	MemoryStore              memory.CuratedStore
 	Store                    session.Store
+	Model                    session.Model
+	ModelID                  string
+	Effort                   string
 	GitClient                git.Client
 	MCPStore                 mcpstore.Store
 	MarketplaceCache         *loader.MarketplaceCache
@@ -56,29 +55,18 @@ type BuildInput struct {
 	CompactionDeferAnnounced bool
 }
 
-// Build transfers the model to the session and returns its tool-stack release.
+// Build assembles a run around its server-provided model capability.
 func Build(ctx context.Context, in BuildInput) (*session.Session, func(), error) {
 	if in.Record == nil || in.Record.ID == 0 || in.WorkDir == "" || in.Store == nil || in.Config == nil {
 		return nil, nil, errors.New("session record, workdir and store are required")
 	}
 
-	set, agentConfig, err := prepareClientInput(ctx, &in)
+	set, agentConfig, err := prepareInput(ctx, &in)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	client, err := llm.NewClient(in.Config)
-	if err != nil {
-		return nil, nil, fmt.Errorf("create LLM client: %w", err)
-	}
-
-	sess, cleanup, err := build(ctx, in, client, set, agentConfig)
-	if err != nil {
-		_ = client.Close()
-		return nil, nil, err
-	}
-
-	return sess, cleanup, nil
+	return build(ctx, in, set, agentConfig)
 }
 
 // RetireToolResources releases cached tools after a stopped session joins.
@@ -110,7 +98,6 @@ func CloseToolResources(resources *builtin.Resources) error {
 func build(
 	ctx context.Context,
 	in BuildInput,
-	client llm.Client,
 	set *registry.Set,
 	agentConfig registry.AgentTypeConfig,
 ) (*session.Session, func(), error) {
@@ -128,8 +115,7 @@ func build(
 	var once sync.Once
 	cleanup := func() { once.Do(func() { _ = stack.Close() }) }
 
-	imageAuthorizer := attachImageAuthorizer(client, stack)
-	level := configureClient(client, in.Record)
+	facts := modelFacts(in.Config, in.ModelID, in.Effort)
 	registerSessionTools(reg, in)
 
 	framesAvailable := slices.ContainsFunc(reg.IDs(), stack.Frames().Owns)
@@ -147,7 +133,7 @@ func build(
 	}
 
 	registerMCPSkills(ctx, in.Loader, stack.MCPSkills(), unfiltered, reg)
-	prompt := preparePrompt(in, agentConfig, skills, todos, reg, stack, level)
+	prompt := preparePrompt(in, agentConfig, skills, todos, reg, stack, facts)
 
 	var frames tool.FrameRule
 	if agentConfig.FrameSession {
@@ -156,8 +142,8 @@ func build(
 
 	input := session.Input{
 		Record:                   in.Record,
-		Model:                    in.Config.Model,
-		Client:                   client,
+		Model:                    in.Model,
+		ModelFacts:               facts,
 		Loader:                   in.Loader,
 		Registry:                 reg,
 		Frames:                   frames,
@@ -174,7 +160,7 @@ func build(
 		BackgroundSnapshot:       in.backgroundSnapshot(ctx),
 		RunningProcesses:         in.runningProcesses,
 		CompactionDeferAnnounced: in.CompactionDeferAnnounced,
-		ImageAuthorizer:          imageAuthorizer,
+		ImageAuthorizer:          imageAuthorizer(stack),
 	}
 	if loaded := loadHooks(ctx, in, stack); loaded != nil {
 		input.CallHooks = loaded
@@ -221,49 +207,6 @@ func restoreTodos(raw string) (*todo.Service, error) {
 	todos.Replace(items)
 
 	return todos, nil
-}
-
-func configureClient(client llm.Client, record *sessionwire.SessionRecord) string {
-	level := catalog.StoredEffort(record.ReasoningLevel)
-	client.SetReasoningLevel(level)
-
-	sessionID := strconv.FormatInt(record.ID, 10)
-	if record.RootID != 0 && record.RootID != record.ID {
-		sessionID = fmt.Sprintf("%d:%d", record.RootID, record.ID)
-	}
-
-	client.SetSessionID(sessionID)
-
-	return level
-}
-
-func preparePrompt(
-	in BuildInput,
-	cfg registry.AgentTypeConfig,
-	skills []*loader.Skill,
-	todos *todo.Service,
-	reg *tool.Registry,
-	stack *builtin.Stack,
-	level string,
-) *sessionprompt.Builder {
-	prompt := buildPrompt(in, cfg, skills, level)
-
-	prompt.Todos, prompt.WorkDir = todos, in.WorkDir
-	if !cfg.OmitProjectContext {
-		prompt.GitClient = confineGitClient(in.GitClient, stack)
-	}
-
-	prompt.RefreshToolsSection(reg)
-
-	if hasSkillLoader(reg) {
-		prompt.SetSkillsSection(sessionprompt.BuildSkillsSection(in.Loader))
-	}
-
-	if reg.Get(tool.IDTask) != nil {
-		prompt.SetSubagentsSection(sessionprompt.BuildSubagentsSection(in.Loader, registry.Reserved))
-	}
-
-	return prompt
 }
 
 func buildRegistry(ctx context.Context, in BuildInput, todos *todo.Service) (*tool.Registry, *builtin.Stack, error) {
@@ -320,42 +263,11 @@ func filterRegistryForAgent(
 	return reg.Filter(set.FilterTools(reg.IDs(), cfg.Name, isFrame))
 }
 
-func buildPrompt(
-	in BuildInput,
-	cfg registry.AgentTypeConfig,
-	skills []*loader.Skill,
-	level string,
-) *sessionprompt.Builder {
-	base := cfg.Prompt + fmt.Sprintf(
-		"\n\n# Environment\n- Working directory: %s\n- Platform: %s/%s\n- Timestamped user input is prefixed with `[+elapsed DOW YYYY-MM-DD HH:MM ZONE ±HH:MM]`, where `+elapsed` is optional. Use it for temporal reasoning.",
-		in.WorkDir,
-		runtime.GOOS,
-		runtime.GOARCH,
-	)
-
-	models := modelSection(in.Config, in.Config.Model, level)
-
-	prompt := sessionprompt.NewBuilder(base, models, skills...)
-	prompt.SetNativeSearch(in.Config.UnifiedConfig.SearchNativeActive(in.Config.Model))
-
-	return prompt
-}
-
-func attachImageAuthorizer(client llm.Client, stack *builtin.Stack) llm.ImageAuthorizer {
-	var authorizer llm.ImageAuthorizer
+func imageAuthorizer(stack *builtin.Stack) session.ImageAuthorizer {
+	var authorizer session.ImageAuthorizer
 	if access := stack.Access(); access != nil {
 		authorizer = access
 	}
 
-	client.SetImageAuthorizer(authorizer)
-
 	return authorizer
-}
-
-func confineGitClient(client git.Client, stack *builtin.Stack) git.Client {
-	if client != nil && stack.SandboxedGit() != nil {
-		return stack.SandboxedGit()
-	}
-
-	return client
 }

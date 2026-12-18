@@ -6,7 +6,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionprompt"
+	"github.com/pilat/coagent/internal/agentserver"
+ "github.com/pilat/coagent/internal/config"
 )
 
 // runnerHold blocks one session's runner in its own model client.
@@ -49,6 +50,7 @@ func (h *harness) holdRunner(sessionID int64) *runnerHold {
 		release:     make(chan struct{}),
 	}
 	h.t.Cleanup(func() { closeOnce(hold.release) })
-	live.SwitchModel(hold, sessionprompt.ModelSection{ID: h.session(sessionID).Model})
+	record := h.session(sessionID)
+ h.mgr.agents.server.SwitchModel(sessionID, agentserver.ModelChoice{Model: record.Model, Effort: config.StoredEffort(record.ReasoningLevel), Client: hold})
 	return hold
 }

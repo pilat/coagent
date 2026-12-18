@@ -30,6 +30,21 @@ service SessionService {
   rpc Emit(EmitRequest) returns (EmitResponse);
 }
 
+service ModelService {
+  rpc Chat(ChatRequest) returns (ChatResponse);
+}
+
+message ChatRequest {
+  int64 session_id = 1;
+  bytes request = 2;
+  // One entry per image slot in message order, empty where the slot carries an omission reason.
+  repeated bytes images = 3;
+}
+
+message ChatResponse {
+  bytes response = 1;
+}
+
 message CommitRequest {
   int64 session_id = 1;
   // JSON-encoded sessionwire.Commit.

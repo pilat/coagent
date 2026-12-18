@@ -193,8 +193,11 @@ func TestResponsesToolResultImages(t *testing.T) {
 		},
 	}, input[2])
 
+	messages := imageConversation(pngPath)
+	messages[2].Images[0].Data = nil
+	messages[2].Images[0].OmitReason = llmwire.ImageOmitReasonNoVision
 	body, raw := captureResponsesBody(t, newTestResponsesClient(t, "https://api.openai.com/v1", reasoningModel()),
-		imageConversation(pngPath), nil)
+		messages, nil)
 	assert.NotContains(t, raw, "input_image", "a text-only model gets no pixels")
 	assert.Contains(t, raw, llmwire.ImagePlaceholder(llmwire.ImageOmitReasonNoVision))
 	assert.NotEmpty(t, body["input"])

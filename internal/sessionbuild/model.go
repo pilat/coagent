@@ -5,77 +5,62 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
-	"go.uber.org/zap"
-
-	"github.com/pilat/coagent/internal/catalog"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/registry"
+	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionprompt"
 )
 
-// ResolveReasoningLevel validates effort against the model catalog and applies its default.
-func ResolveReasoningLevel(models []config.ModelEntry, modelID, requested string) (string, error) {
-	for _, m := range models {
-		if m.ID == modelID {
-			return resolveEffort(m, requested)
-		}
-	}
-
-	return "", fmt.Errorf("unknown model: %s", modelID)
-}
-
-// RunningModel names the model a session recorded on id runs on: an id no longer
-// configured runs on the default model, while the record keeps it.
-func RunningModel(cfg *config.Config, id string) string {
-	if id == "" || cfg.UnifiedConfig == nil || !modelConfigured(cfg.UnifiedConfig.Models, id) {
-		return cfg.DefaultModel()
-	}
-
-	return id
-}
-
-// BuildClient applies agent policy and validates a model before its record changes.
-func BuildClient(
-	ctx context.Context,
-	in BuildInput,
-	model, requested string,
-) (llm.Client, sessionprompt.ModelSection, error) {
+// ResolveModelFacts applies the agent's prompt and search policy to a server choice.
+func ResolveModelFacts(ctx context.Context, in BuildInput) (session.ModelFacts, error) {
 	if in.Config == nil || in.Config.UnifiedConfig == nil {
-		return nil, sessionprompt.ModelSection{}, errors.New("no models configured")
+		return session.ModelFacts{}, errors.New("no models configured")
 	}
 
 	if in.Record == nil {
-		return nil, sessionprompt.ModelSection{}, errors.New("session record is required")
+		return session.ModelFacts{}, errors.New("session record is required")
 	}
 
-	if _, _, err := prepareClientInput(ctx, &in); err != nil {
-		return nil, sessionprompt.ModelSection{}, err
+	if _, _, err := prepareInput(ctx, &in); err != nil {
+		return session.ModelFacts{}, err
 	}
 
-	cfg := in.Config
+	return modelFacts(in.Config, in.ModelID, in.Effort), nil
+}
 
-	level, err := ResolveReasoningLevel(cfg.UnifiedConfig.Models, model, requested)
-	if err != nil {
-		return nil, sessionprompt.ModelSection{}, err
+// BrowserSettings is the registry's view of the config's browser section.
+func BrowserSettings(uc *config.UnifiedConfig) registry.BrowserSettings {
+	if uc == nil || uc.Browser == nil {
+		return registry.BrowserSettings{}
 	}
 
-	client, err := llm.NewClientWithModel(cfg, model)
-	if err != nil {
-		return nil, sessionprompt.ModelSection{}, fmt.Errorf("build client: %w", err)
+	return registry.BrowserSettings{
+		Model:  uc.Browser.Model,
+		Effort: uc.Browser.Effort,
+		Tools:  slices.Clone(uc.Browser.Tools),
+	}
+}
+
+func modelFacts(cfg *config.Config, model, effort string) session.ModelFacts {
+	facts := session.ModelFacts{ID: model, Effort: effort, PromptSection: modelSection(cfg, model, effort)}
+	if cfg.UnifiedConfig == nil {
+		return facts
 	}
 
-	client.SetReasoningLevel(level)
+	facts.NativeSearch = cfg.UnifiedConfig.SearchNativeActive(model)
 
-	return client, sessionprompt.ModelSection{
-		ID:           model,
-		Text:         modelSection(cfg, model, level),
-		NativeSearch: cfg.UnifiedConfig.SearchNativeActive(model),
-	}, nil
+	for _, entry := range cfg.UnifiedConfig.Models {
+		if entry.ID == model {
+			facts.ContextWindow = entry.ContextWindow
+			facts.InputModalities = slices.Clone(entry.InputModalities)
+
+			break
+		}
+	}
+
+	return facts
 }
 
 func modelSection(cfg *config.Config, id, level string) string {
@@ -88,7 +73,7 @@ func modelSection(cfg *config.Config, id, level string) string {
 			if len(entry.EffortLevels) == 0 {
 				level = ""
 			} else if entry.Reasoning != nil {
-				level = catalog.ClampEffort(level, entry.Reasoning.Efforts)
+				level = config.ClampEffort(level, entry.Reasoning.Efforts)
 			}
 
 			return sessionprompt.BuildModelsSection(entry.Label(), id, level)
@@ -98,16 +83,14 @@ func modelSection(cfg *config.Config, id, level string) string {
 	return sessionprompt.BuildModelsSection("", id, "")
 }
 
-func prepareClientInput(ctx context.Context, in *BuildInput) (*registry.Set, registry.AgentTypeConfig, error) {
+func prepareInput(ctx context.Context, in *BuildInput) (*registry.Set, registry.AgentTypeConfig, error) {
+	if in.ModelID == "" {
+		return nil, registry.AgentTypeConfig{}, errors.New("model choice is required")
+	}
+
 	cfg := *in.Config
 	cfg.WorkDir, cfg.RepoRoot = in.WorkDir, in.RepoRoot
-
-	cfg.Model = RunningModel(&cfg, in.Record.Model)
-	if in.Record.Model != "" && cfg.Model != in.Record.Model {
-		logger.Ctx(ctx).Named("session.model").Warn("recorded_model_not_configured",
-			zap.Int64("session_id", in.Record.ID),
-			zap.String("recorded", in.Record.Model), zap.String("running", cfg.Model))
-	}
+	cfg.Model = in.ModelID
 
 	in.Config = &cfg
 	if in.Loader == nil {
@@ -134,37 +117,4 @@ func prepareClientInput(ctx context.Context, in *BuildInput) (*registry.Set, reg
 	}
 
 	return set, agent, nil
-}
-
-// BrowserSettings is the registry's view of the config's browser section.
-func BrowserSettings(uc *config.UnifiedConfig) registry.BrowserSettings {
-	if uc == nil || uc.Browser == nil {
-		return registry.BrowserSettings{}
-	}
-
-	return registry.BrowserSettings{
-		Model:  uc.Browser.Model,
-		Effort: uc.Browser.Effort,
-		Tools:  slices.Clone(uc.Browser.Tools),
-	}
-}
-
-// Models offering no effort choice must not receive an unsupported level.
-func resolveEffort(m config.ModelEntry, requested string) (string, error) {
-	if len(m.EffortLevels) == 0 {
-		return "", nil
-	}
-
-	if requested == "" {
-		return m.DefaultEffort, nil
-	}
-
-	if !slices.Contains(m.EffortLevels, requested) {
-		return "", fmt.Errorf(
-			"model %s does not accept reasoning level %q (accepts: %s)",
-			m.ID, requested, strings.Join(m.EffortLevels, ", "),
-		)
-	}
-
-	return requested, nil
 }

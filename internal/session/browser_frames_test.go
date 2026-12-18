@@ -178,7 +178,7 @@ func TestBrowserFrameReplacementClearsMeasuredBaseline(t *testing.T) {
 	first := browserFrame("one", false)
 	require.NoError(t, appendTestMessage(ctx, ms, &first))
 	s := newTestAgent()
-	s.id, s.rootID, s.model = sessionID, sessionID, "model"
+	s.id, s.rootID, s.modelFacts.ID = sessionID, sessionID, "model"
 	s.store, s.ms = store, ms
 	base := &sessionwire.ContextBaseline{Model: "model", PromptTokens: 90000, MessageCount: 2}
 	_, err := store.Commit(

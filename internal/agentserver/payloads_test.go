@@ -1,6 +1,7 @@
 package agentserver
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"reflect"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
@@ -41,7 +43,9 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	var state sessionwire.CompletionCheckState
 	var read sessionwire.FileReadRecord
 	var notification sessionevent.Notification
-	for _, payload := range []any{&commit, &result, &input, &message, &state, &read, &notification} {
+	var request llmwire.Request
+	var response llmwire.Response
+	for _, payload := range []any{&commit, &result, &input, &message, &state, &read, &notification, &request, &response} {
 		if filled {
 			fillPayload(t, reflect.ValueOf(payload).Elem())
 		}
@@ -60,7 +64,22 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 		assert.Equal(t, int64(1), id)
 		notifications <- event
 	}))
+	model := &protocolModel{response: &response}
+	server.OpenModel(1, ModelChoice{Model: request.Model, Effort: request.Effort, Client: model})
 	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
+	gotResponse, err := client.Model(1).Chat(t.Context(), request)
+	require.NoError(t, err)
+	model.request.Model, model.request.Effort = request.Model, request.Effort
+	assert.Equal(t, request, model.request)
+	assert.Equal(t, &response, gotResponse)
+	data, err := json.Marshal(request)
+	require.NoError(t, err)
+	for _, slot := range request.ImageSlots() {
+		if len(slot.Data) > 0 {
+			assert.NotContains(t, string(data), string(slot.Data))
+			assert.NotContains(t, string(data), base64.StdEncoding.EncodeToString(slot.Data))
+		}
+	}
 	gotResult, err := client.Commit(t.Context(), commit)
 	require.NoError(t, err)
 	assert.Equal(t, wantCommit, store.recordedCommit())
@@ -99,6 +118,10 @@ func fillPayload(t *testing.T, value reflect.Value) {
 
 	if value.Type() == reflect.TypeFor[json.RawMessage]() {
 		value.SetBytes([]byte(`{"sample":1}`))
+		return
+	}
+	if value.Type() == reflect.TypeFor[[]byte]() {
+		value.SetBytes([]byte("sample bytes"))
 		return
 	}
 
@@ -171,7 +194,12 @@ func fillStruct(t *testing.T, value reflect.Value) {
 		require.True(t, field.IsExported(), "unsupported private field %s.%s", value.Type(), field.Name)
 		tag, present := field.Tag.Lookup("json")
 		require.True(t, present, "missing JSON tag: %s.%s", value.Type(), field.Name)
-		require.NotEqual(t, "-", tag, "hidden payload field: %s.%s", value.Type(), field.Name)
+		if tag == "-" {
+			require.Equal(t, reflect.TypeFor[llmwire.ImageRef](), value.Type())
+			require.Equal(t, "Data", field.Name)
+			value.Field(i).SetBytes([]byte("image pixels outside JSON"))
+			continue
+		}
 		fillPayload(t, value.Field(i))
 	}
 }
