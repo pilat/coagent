@@ -42,8 +42,10 @@ func (s *Service) openSession(
 		return nil, nil, err
 	}
 
-	if err := s.closeProcessAdmission(ctx, rec.ID, root); err != nil {
-		return nil, nil, err
+	if root.KilledAt != nil {
+		if err := s.closeProcessAdmission(ctx, rec.ID); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	repoRoot, _ := root.Attributes["repo_root"].(string)

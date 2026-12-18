@@ -53,13 +53,17 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 		}
 	}
 
+	end.State = sessionwire.ProcessStateCompleted
 	commit.SessionID = 1
 	notification.Type = sessionevent.NotifyMessage
 	wantCommit := commit
 	wantCommit.RootID, wantCommit.Mode = 1, sessionwire.CommitLoop
 	store := &protocolStore{
-		result: &result, inputs: []*sessionwire.InboxInput{&input}, messages: []*transcript.Message{&message},
-		state: &state, read: read,
+		result:   &result,
+		inputs:   []*sessionwire.InboxInput{&input},
+		messages: []*transcript.Message{&message},
+		state:    &state,
+		read:     read,
 	}
 	notifications := make(chan sessionevent.Notification, 1)
 	process.Command = ""

@@ -39,9 +39,14 @@ func TestProcessCallsStayInsideTheCallingSession(t *testing.T) {
 					ledger := backgroundprocess.NewStore(db, store)
 					now := time.Now().UTC()
 					foreign := sessionwire.Process{
-						ID: "bgp_1_2", SessionID: owner, RootSessionID: ownerRoot,
-						ToolCallID: "bash-call", OutputPath: "foreign.output",
-						CreatedAt: now, Deadline: now.Add(time.Minute), State: sessionwire.ProcessStateRunning,
+						ID:            "bgp_1_2",
+						SessionID:     owner,
+						RootSessionID: ownerRoot,
+						ToolCallID:    "bash-call",
+						OutputPath:    "foreign.output",
+						CreatedAt:     now,
+						Deadline:      now.Add(time.Minute),
+						State:         sessionwire.ProcessStateRunning,
 					}
 					if method == "finalize" {
 						foreign.AdvertisedAt = &now
@@ -91,11 +96,18 @@ func TestRegisterProcess_ServerDecidesOwnerAndPath(t *testing.T) {
 			client := agentclient.New(transport, token)
 			now := time.Now().UTC()
 			forged := sessionwire.Process{
-				ID: "bgp_1_2", SessionID: root + 100, RootSessionID: root + 200,
-				OutputPath: "/chosen/by/the/caller", State: sessionwire.ProcessStateFailed,
-				ToolCallID: "bash-call", Command: "private command", CreatedAt: now,
-				Deadline: now.Add(time.Minute), AdvertisedAt: &now, OutputSize: 99,
-				HostIntent: sessionwire.ProcessIntentAgentCancelled,
+				ID:            "bgp_1_2",
+				SessionID:     root + 100,
+				RootSessionID: root + 200,
+				OutputPath:    "/chosen/by/the/caller",
+				State:         sessionwire.ProcessStateFailed,
+				ToolCallID:    "bash-call",
+				Command:       "private command",
+				CreatedAt:     now,
+				Deadline:      now.Add(time.Minute),
+				AdvertisedAt:  &now,
+				OutputSize:    99,
+				HostIntent:    sessionwire.ProcessIntentAgentCancelled,
 			}
 			require.NoError(t, client.RegisterProcess(t.Context(), child, forged))
 			got, err := ledger.GetProcess(t.Context(), forged.ID)
@@ -105,9 +117,15 @@ func TestRegisterProcess_ServerDecidesOwnerAndPath(t *testing.T) {
 			path, err := coagenthome.Join(coagenthome.ProcessesDirName, name)
 			require.NoError(t, err)
 			assert.Equal(t, sessionwire.Process{
-				ID: forged.ID, SessionID: child, RootSessionID: root, ToolCallID: forged.ToolCallID,
-				OutputPath: path, CreatedAt: now, Deadline: forged.Deadline, AdvertisedAt: &now,
-				State: sessionwire.ProcessStateRunning,
+				ID:            forged.ID,
+				SessionID:     child,
+				RootSessionID: root,
+				ToolCallID:    forged.ToolCallID,
+				OutputPath:    path,
+				CreatedAt:     now,
+				Deadline:      forged.Deadline,
+				AdvertisedAt:  &now,
+				State:         sessionwire.ProcessStateRunning,
 			}, got)
 			raw := agentv1connect.NewProcessServiceClient(bearerClient(transport, token))
 			for _, id := range []string{"../../x", "bgp_1", "bgp_1_2/../x"} {

@@ -38,9 +38,14 @@ func (s *Server) RegisterProcess(
 	}
 
 	process := sessionwire.Process{
-		ID: request.GetProcessId(), SessionID: owner.ID, RootSessionID: root,
-		ToolCallID: request.GetToolCallId(), OutputPath: path, CreatedAt: request.GetCreatedAt().AsTime(),
-		Deadline: request.GetDeadline().AsTime(), State: sessionwire.ProcessStateRunning,
+		ID:            request.GetProcessId(),
+		SessionID:     owner.ID,
+		RootSessionID: root,
+		ToolCallID:    request.GetToolCallId(),
+		OutputPath:    path,
+		CreatedAt:     request.GetCreatedAt().AsTime(),
+		Deadline:      request.GetDeadline().AsTime(),
+		State:         sessionwire.ProcessStateRunning,
 	}
 
 	if request.GetAdvertised() {
@@ -94,6 +99,10 @@ func (s *Server) FinalizeProcess(
 ) (*agentv1.FinalizeProcessResponse, error) {
 	if _, err := s.ownProcess(ctx, request.GetSessionId(), request.GetProcessId()); err != nil {
 		return nil, err
+	}
+
+	if !sessionwire.ValidProcessEndState(sessionwire.ProcessState(request.GetState())) {
+		return nil, connect.Errorf(connect.CodeInvalidArgument, "invalid terminal process state %q", request.GetState())
 	}
 
 	end := sessionwire.ProcessEnd{
@@ -197,10 +206,16 @@ func (s *Server) ownProcess(ctx context.Context, sessionID int64, processID stri
 
 func processMessage(process sessionwire.Process) *agentv1.Process {
 	message := &agentv1.Process{
-		Id: process.ID, SessionId: process.SessionID, RootSessionId: process.RootSessionID,
-		ToolCallId: process.ToolCallID, OutputPath: process.OutputPath,
-		Deadline: timestamppb.New(process.Deadline), CreatedAt: timestamppb.New(process.CreatedAt),
-		OutputSize: process.OutputSize, HostIntent: string(process.HostIntent), State: string(process.State),
+		Id:            process.ID,
+		SessionId:     process.SessionID,
+		RootSessionId: process.RootSessionID,
+		ToolCallId:    process.ToolCallID,
+		OutputPath:    process.OutputPath,
+		Deadline:      timestamppb.New(process.Deadline),
+		CreatedAt:     timestamppb.New(process.CreatedAt),
+		OutputSize:    process.OutputSize,
+		HostIntent:    string(process.HostIntent),
+		State:         string(process.State),
 	}
 
 	if process.AdvertisedAt != nil {

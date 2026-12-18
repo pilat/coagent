@@ -27,10 +27,6 @@ type testLedger struct {
 	reject testFence
 }
 
-func newFixtureStore(db *sql.DB, sessions *sessionstore.Store) Store {
-	return &fixtureStore{Store: backgroundprocess.NewStore(db, sessions), db: db, sessions: sessions}
-}
-
 func (l *testLedger) RegisterProcess(ctx context.Context, sessionID int64, process sessionwire.Process) error {
 	if l.reject != nil {
 		release, err := l.reject(ctx, sessionID)
@@ -84,6 +80,10 @@ func (l *testLedger) GetProcess(ctx context.Context, sessionID int64, id string)
 		return sessionwire.Process{}, sessionwire.ErrProcessNotFound
 	}
 	return process, nil
+}
+
+func newFixtureStore(db *sql.DB, sessions *sessionstore.Store) Store {
+	return &fixtureStore{Store: backgroundprocess.NewStore(db, sessions), db: db, sessions: sessions}
 }
 
 func processInputs(ctx context.Context, ledger Store, sessionID int64) ([]*sessionwire.InboxInput, error) {

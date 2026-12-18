@@ -66,9 +66,7 @@ func (s *Processes) Start(
 		return nil, s.abortUnpersisted(launched, err)
 	}
 
-	s.supervisor.mu.Lock()
-	closed := s.supervisor.closed || s.supervisor.killed[s.sessionID]
-	s.supervisor.mu.Unlock()
+	closed := s.supervisor.admissionClosed(s.sessionID)
 	s.startSupervisor(context.WithoutCancel(ctx), launched)
 
 	if closed {
@@ -78,41 +76,9 @@ func (s *Processes) Start(
 	return launched, nil
 }
 
-// Advertise trades a live candidate slot for an advertised slot; an ended process returns false.
-func (s *Processes) Advertise(ctx context.Context, process *Process) (bool, error) {
-	supervisor := s.supervisor
-	supervisor.mu.Lock()
-	defer supervisor.mu.Unlock()
-
-	if supervisor.tracked[process.record.ID] == nil {
-		return false, nil
-	}
-
-	if process.class == admissionCandidate && supervisor.background[s.sessionID] >= BackgroundProcessLimit {
-		return false, ErrSlotLimit
-	}
-
-	advertised, err := s.ledger.AdvertiseProcess(ctx, s.sessionID, process.record.ID)
-	if err != nil {
-		return false, fmt.Errorf("advertise process: %w", err)
-	}
-
-	if advertised && process.class == admissionCandidate {
-		supervisor.candidates[s.sessionID]--
-		supervisor.background[s.sessionID]++
-		process.class = admissionBackground
-	}
-
-	return advertised, nil
-}
-
 // Find uses live launch facts when available, otherwise reads the ledger for this session.
 func (s *Processes) Find(ctx context.Context, processID string) (sessionwire.Process, error) {
-	s.supervisor.mu.Lock()
-	process := s.supervisor.tracked[processID]
-	s.supervisor.mu.Unlock()
-
-	if process != nil && process.record.SessionID == s.sessionID {
+	if process := s.trackedProcess(processID); process != nil {
 		return process.Record(), nil
 	}
 
@@ -128,11 +94,7 @@ func (s *Processes) Find(ctx context.Context, processID string) (sessionwire.Pro
 // Cancel joins a live group on success; ctx only bounds the wait, and the first terminal cause wins.
 // Its boolean reports whether the requested cause won in the ledger.
 func (s *Processes) Cancel(ctx context.Context, processID string, intent sessionwire.ProcessIntent) (bool, error) {
-	s.supervisor.mu.Lock()
-	process := s.supervisor.tracked[processID]
-	s.supervisor.mu.Unlock()
-
-	if process != nil && process.record.SessionID == s.sessionID {
+	if process := s.trackedProcess(processID); process != nil {
 		process.stop(intent)
 
 		if err := joinProcess(ctx, process); err != nil {
@@ -152,11 +114,16 @@ func (s *Processes) Cancel(ctx context.Context, processID string, intent session
 	}
 
 	final, err := finalizeWithRetry(ctx, s.ledger, s.sessionID, processID, sessionwire.ProcessEnd{
-		State: sessionwire.IntentToState(intent), HostIntent: intent, OutputSize: record.OutputSize,
-		Preview: OutputPreview(record.OutputPath),
+		State:      sessionwire.IntentToState(intent),
+		HostIntent: intent,
+		OutputSize: record.OutputSize,
+		Preview:    OutputPreview(record.OutputPath),
 	})
+	if err != nil {
+		return false, fmt.Errorf("finalize cancelled process %s: %w", processID, err)
+	}
 
-	return err == nil && final.HostIntent == intent, err
+	return final.HostIntent == intent, nil
 }
 
 // Running includes only advertised rows, oldest first; commands come from live memory and vanish on restart.
@@ -189,8 +156,20 @@ func (s *Processes) RemoveOutput(process *Process) error {
 	return removeOutput(process.record.OutputPath)
 }
 
+func (s *Processes) trackedProcess(processID string) *Process {
+	s.supervisor.mu.Lock()
+	defer s.supervisor.mu.Unlock()
+
+	process := s.supervisor.tracked[processID]
+	if process == nil || process.record.SessionID != s.sessionID {
+		return nil
+	}
+
+	return process
+}
+
 func (s *Processes) abortUnpersisted(launched *Process, insertErr error) error {
-	_ = killProcessGroup(launched.processGroup)
+	launched.stop(sessionwire.ProcessIntentNone)
 	_ = launched.cmd.Wait()
 	s.supervisor.joinGuardian(launched)
 	_ = launched.collector.Close()

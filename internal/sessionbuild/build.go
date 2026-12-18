@@ -66,7 +66,10 @@ type BuildInput struct {
 
 // WithAgent binds run input to one tree connection for its store, events, model and process ledger.
 func (in BuildInput) WithAgent(agent Agent, sessionID int64) BuildInput {
-	in.Store, in.Events, in.Model, in.ProcessLedger = agent, agent.Events(sessionID), agent.Model(sessionID), agent
+	in.Store = agent
+	in.Events = agent.Events(sessionID)
+	in.Model = agent.Model(sessionID)
+	in.ProcessLedger = agent
 
 	return in
 }

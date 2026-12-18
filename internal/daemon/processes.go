@@ -38,11 +38,7 @@ func (s processLedger) InsertProcess(ctx context.Context, process sessionwire.Pr
 }
 
 // Reopened sessions must inherit their root's durable launch ban before tools exist.
-func (s *Service) closeProcessAdmission(ctx context.Context, sessionID int64, root *sessionwire.SessionRecord) error {
-	if root.KilledAt == nil {
-		return nil
-	}
-
+func (s *Service) closeProcessAdmission(ctx context.Context, sessionID int64) error {
 	if err := s.supervisor.CancelSessions(ctx, []int64{sessionID}, sessionwire.ProcessIntentSessionKilled); err != nil {
 		return fmt.Errorf("close process admission for session %d: %w", sessionID, err)
 	}
@@ -53,25 +49,34 @@ func (s *Service) closeProcessAdmission(ctx context.Context, sessionID int64, ro
 // processesSettled retries pending tree recovery before a run and reports a blocked root without consuming its input.
 func (s *Service) processesSettled(ctx context.Context, rec *sessionwire.SessionRecord) (bool, error) {
 	rootID := sessionRootID(rec)
-	if _, pending := s.unrecovered.Load(rootID); !pending {
+	if !s.processRecoveryPending(rootID) {
 		return true, nil
 	}
 
 	if err := s.recoverTreeProcesses(ctx, rootID); err != nil {
-		if rec.ParentID != 0 {
-			return false, fmt.Errorf("start subagent %d: %w", rec.ID, err)
-		}
-
-		s.reportSessionUnstarted(ctx, rec.ID, err)
-		s.signalOutcome(ctx, rec.ID, orchestrator.SignalError, 0, orchestrator.Actor{})
-		s.publishIdle(rec.ID)
-
-		return false, nil
+		return false, s.reportProcessRecoveryFailure(ctx, rec, err)
 	}
 
-	s.life.Go("daemon.recovery", s.resumeAfterRestart)
+	s.resumeRecoveredTree(rootID)
 
 	return true, nil
+}
+
+func (s *Service) processRecoveryPending(rootID int64) bool {
+	_, pending := s.unrecovered.Load(rootID)
+	return pending
+}
+
+func (s *Service) reportProcessRecoveryFailure(ctx context.Context, rec *sessionwire.SessionRecord, err error) error {
+	if rec.ParentID != 0 {
+		return fmt.Errorf("start subagent %d: %w", rec.ID, err)
+	}
+
+	s.reportSessionUnstarted(ctx, rec.ID, err)
+	s.signalOutcome(ctx, rec.ID, orchestrator.SignalError, 0, orchestrator.Actor{})
+	s.publishIdle(rec.ID)
+
+	return nil
 }
 
 func (s *Service) cancelSessionSubtreeProcesses(
@@ -97,9 +102,6 @@ func (s *Service) cancelSessionSubtreeProcesses(
 	}
 
 	settleErr := s.processes.SettleCancelled(ctx, sessionIDs, intent)
-	if settleErr == nil && sessionID == tree.rootID {
-		s.unrecovered.Delete(tree.rootID)
-	}
 
 	return count, errors.Join(recordErr, settleErr)
 }

@@ -10,21 +10,13 @@ import (
 const ProcessIDPrefix = "bgp_"
 
 const (
+	// MaxProcessOutputBytes is the per-process output file limit.
 	MaxProcessOutputBytes = 100 * 1024 * 1024
 	PreviewText           = "text"
 	PreviewEmpty          = "empty"
 	PreviewBinaryOmitted  = "binary_omitted"
 	NothingCaptured       = "nothing was captured: the command printed no text to stdout or stderr"
 )
-
-var (
-	// ErrProcessNotFound hides whether a process is absent or belongs to another session.
-	ErrProcessNotFound = errors.New("background process not found")
-	processIDPattern   = regexp.MustCompile(`^bgp_\d+_\d+$`)
-)
-
-// ProcessState is the durable process lifecycle vocabulary.
-type ProcessState string
 
 const (
 	ProcessStateRunning             ProcessState = "running"
@@ -37,10 +29,6 @@ const (
 	ProcessStateInterrupted         ProcessState = "interrupted"
 )
 
-// ProcessIntent is a terminal cause recorded before Wait observes an outcome.
-// Natural exit wins only when no intent was recorded.
-type ProcessIntent string
-
 const (
 	ProcessIntentNone           ProcessIntent = ""
 	ProcessIntentDeadline       ProcessIntent = "deadline"
@@ -51,26 +39,18 @@ const (
 	ProcessIntentDaemonShutdown ProcessIntent = "daemon_shutdown"
 )
 
-// ValidProcessID refuses names that could change the server-derived output path.
-func ValidProcessID(id string) bool { return processIDPattern.MatchString(id) }
+var (
+	// ErrProcessNotFound hides whether a process is absent or belongs to another session.
+	ErrProcessNotFound = errors.New("background process not found")
+	processIDPattern   = regexp.MustCompile(`^bgp_\d+_\d+$`)
+)
 
-// IntentToState maps a recorded host intent to the terminal state it decides.
-func IntentToState(intent ProcessIntent) ProcessState {
-	switch intent {
-	case ProcessIntentDeadline:
-		return ProcessStateTimedOut
-	case ProcessIntentOutputLimit:
-		return ProcessStateOutputLimitExceeded
-	case ProcessIntentSessionStopped, ProcessIntentSessionKilled, ProcessIntentAgentCancelled:
-		return ProcessStateCancelled
-	case ProcessIntentDaemonShutdown:
-		return ProcessStateInterrupted
-	case ProcessIntentNone:
-		return ProcessStateFailed
-	default:
-		return ProcessStateFailed
-	}
-}
+// ProcessState is the durable process lifecycle vocabulary.
+type ProcessState string
+
+// ProcessIntent is a terminal cause recorded before Wait observes an outcome.
+// Natural exit wins only when no intent was recorded.
+type ProcessIntent string
 
 // Process is the durable background-process ledger row.
 type Process struct {
@@ -89,6 +69,40 @@ type Process struct {
 	HostIntent    ProcessIntent
 	State         ProcessState
 	FinishedAt    *time.Time
+}
+
+// ValidProcessID refuses names that could change the server-derived output path.
+func ValidProcessID(id string) bool { return processIDPattern.MatchString(id) }
+
+// ValidProcessEndState accepts only recorded terminal outcomes, never an unfinished or unknown state.
+func ValidProcessEndState(state ProcessState) bool {
+	switch state {
+	case ProcessStateCompleted, ProcessStateFailed, ProcessStateTimedOut, ProcessStateOutputLimitExceeded,
+		ProcessStateOutputDrainTimeout, ProcessStateCancelled, ProcessStateInterrupted:
+		return true
+	case ProcessStateRunning:
+		return false
+	}
+
+	return false
+}
+
+// IntentToState maps a recorded host intent to the terminal state it decides.
+func IntentToState(intent ProcessIntent) ProcessState {
+	switch intent {
+	case ProcessIntentDeadline:
+		return ProcessStateTimedOut
+	case ProcessIntentOutputLimit:
+		return ProcessStateOutputLimitExceeded
+	case ProcessIntentSessionStopped, ProcessIntentSessionKilled, ProcessIntentAgentCancelled:
+		return ProcessStateCancelled
+	case ProcessIntentDaemonShutdown:
+		return ProcessStateInterrupted
+	case ProcessIntentNone:
+		return ProcessStateFailed
+	default:
+		return ProcessStateFailed
+	}
 }
 
 // Terminal reports whether the process reached a terminal state.

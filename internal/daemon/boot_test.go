@@ -159,7 +159,7 @@ func TestSweep_CleanRunReportsDone(t *testing.T) {
 	core, logs := observer.New(zap.InfoLevel)
 	ctx := logger.ToContext(h.ctx, zap.New(core))
 	h.startInboxWake()
-	h.mgr.resumeAfterRestart(ctx)
+	h.mgr.resumeAfterRestart(ctx, nil)
 	assert.Len(t, logs.FilterMessage("sweep_done").All(), 1)
 }
 

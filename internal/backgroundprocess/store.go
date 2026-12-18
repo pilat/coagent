@@ -178,6 +178,7 @@ func (s *store) Advertise(ctx context.Context, id string, at time.Time) (bool, e
 }
 
 // Finalize preserves the first cause and commits its completion with the terminal row.
+// Repeated or losing finalization returns the stored winner with won=false.
 func (s *store) Finalize(
 	ctx context.Context,
 	id string,

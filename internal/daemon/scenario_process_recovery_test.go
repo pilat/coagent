@@ -17,10 +17,14 @@ import (
 )
 
 func TestScenario_UnconfirmedProcessGroupStaysInsideItsTree(t *testing.T) {
-	for _, kill := range []bool{false, true} {
-		t.Run(map[bool]string{false: "recover", true: "kill"}[kill], func(t *testing.T) {
+	for _, ending := range []string{"recover", "kill", "stop"} {
+		t.Run(ending, func(t *testing.T) {
 			var callsA atomic.Int64
 			respond := func(_ string, messages []llmwire.Message) *llmwire.Response {
+				if hasUserContaining(messages, "tree A after stop") {
+					callsA.Add(1)
+					return textReply("tree A stopped then resumed")
+				}
 				if hasUserContaining(messages, "tree A") {
 					callsA.Add(1)
 					assert.True(t, hasUserContaining(messages, "final_output_preview:\ntree A output"))
@@ -53,12 +57,27 @@ func TestScenario_UnconfirmedProcessGroupStaysInsideItsTree(t *testing.T) {
 			assert.Equal(t, 1, recoveryErrorCount(collector, rootA))
 			assert.Zero(t, callsA.Load())
 			assertRecoveryInputs(t, second, processA.ID, 0)
-			if kill {
+			if ending == "kill" {
 				second.say(rootA, "/kill")
 				final := second.waitProcess(processA.ID, sessionwire.ProcessStateCancelled)
 				assert.Equal(t, sessionwire.ProcessIntentSessionKilled, final.HostIntent)
 				assertRecoveryInputs(t, second, processA.ID, 0)
 				assert.Zero(t, callsA.Load())
+				return
+			}
+			if ending == "stop" {
+				second.say(rootA, "/stop")
+				final := second.waitProcess(processA.ID, sessionwire.ProcessStateCancelled)
+				assert.Equal(t, sessionwire.ProcessIntentSessionStopped, final.HostIntent)
+				assertRecoveryInputs(t, second, processA.ID, 0)
+				assert.Zero(t, callsA.Load())
+				_, pending := second.mgr.unrecovered.Load(rootA)
+				assert.False(t, pending)
+				guard, err := os.Stat(processA.OutputPath + ".guard")
+				require.NoError(t, err)
+				assert.True(t, guard.IsDir())
+				second.reply(rootA, "tree A after stop", "tree A stopped then resumed")
+				assertRecoveryInputs(t, second, processA.ID, 0)
 				return
 			}
 			require.NoError(t, os.Rename(processA.OutputPath+".guard", processA.OutputPath+".guard.saved"))
@@ -99,10 +118,16 @@ func plantRecoveryProcess(t *testing.T, h *harness, root int64, output string, m
 	}
 	now := time.Now().UTC()
 	process := sessionwire.Process{
-		ID: "recovery-" + output, SessionID: root, RootSessionID: root,
-		ToolCallID: "recovery-call", OutputPath: path, CreatedAt: now,
-		Deadline: now.Add(time.Minute), AdvertisedAt: &now,
-		OutputSize: int64(len(output) + 1), State: sessionwire.ProcessStateRunning,
+		ID:            "recovery-" + output,
+		SessionID:     root,
+		RootSessionID: root,
+		ToolCallID:    "recovery-call",
+		OutputPath:    path,
+		CreatedAt:     now,
+		Deadline:      now.Add(time.Minute),
+		AdvertisedAt:  &now,
+		OutputSize:    int64(len(output) + 1),
+		State:         sessionwire.ProcessStateRunning,
 	}
 	require.NoError(t, h.mgr.processStore.InsertProcess(h.ctx, process))
 	return process

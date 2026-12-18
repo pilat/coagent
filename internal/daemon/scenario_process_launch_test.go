@@ -42,6 +42,8 @@ func TestScenario_EndingASessionDuringALaunchLeavesNoProcess(t *testing.T) {
 		{name: "stop after registration", registered: true, boundary: "stop"},
 		{name: "stop_subagent before registration", child: true, boundary: "stop_subagent"},
 		{name: "kill during subagent launch", child: true, boundary: "kill"},
+		{name: "kill after registration", registered: true, boundary: "kill"},
+		{name: "clear during root launch", boundary: "clear"},
 		{name: "shutdown before registration", boundary: "shutdown"},
 	}
 	for _, ordering := range orderings {
@@ -55,7 +57,9 @@ func TestScenario_EndingASessionDuringALaunchLeavesNoProcess(t *testing.T) {
 			connect := h.mgr.agents.connect
 			h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
 				return &launchRegistrationAgent{
-					Agent: connect(server, token), registered: ordering.registered, entered: entered,
+					Agent:      connect(server, token),
+					registered: ordering.registered,
+					entered:    entered,
 					wait: func(ctx context.Context, owner int64) error {
 						return awaitLaunchBoundary(ctx, h, ordering.boundary, root, owner)
 					},
@@ -65,7 +69,10 @@ func TestScenario_EndingASessionDuringALaunchLeavesNoProcess(t *testing.T) {
 			if ordering.child {
 				h.startInboxWake()
 				child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
-					ParentID: root, AgentType: "general", Prompt: "LAUNCH_WORK child", Blocking: false,
+					ParentID:  root,
+					AgentType: "general",
+					Prompt:    "LAUNCH_WORK child",
+					Blocking:  false,
 				})
 				require.NoError(t, err)
 				owner = child.ChildID
@@ -89,6 +96,8 @@ func TestScenario_EndingASessionDuringALaunchLeavesNoProcess(t *testing.T) {
 				assert.Equal(t, sessionwire.SessionStatusActive, h.session(root).Status)
 			case "kill":
 				h.say(root, "/kill")
+			case "clear":
+				h.say(root, "/clear")
 			case "shutdown":
 				h.shutdown()
 			}
@@ -99,7 +108,11 @@ func TestScenario_EndingASessionDuringALaunchLeavesNoProcess(t *testing.T) {
 			assert.Zero(t, h.processInputs(process.ID))
 			if ordering.registered || ordering.boundary == "stop_subagent" {
 				final := h.waitProcess(process.ID, sessionwire.ProcessStateCancelled)
-				assert.Equal(t, sessionwire.ProcessIntentSessionStopped, final.HostIntent)
+				intent := sessionwire.ProcessIntentSessionStopped
+				if ordering.boundary == "kill" {
+					intent = sessionwire.ProcessIntentSessionKilled
+				}
+				assert.Equal(t, intent, final.HostIntent)
 			} else {
 				_, err := h.mgr.processStore.GetProcess(h.ctx, process.ID)
 				require.ErrorIs(t, err, sessionwire.ErrProcessNotFound)
@@ -119,7 +132,14 @@ func TestScenario_EndingASessionDuringALaunchLeavesNoProcess(t *testing.T) {
 				})
 				assert.Equal(t, interruptedCallNotice, lastToolResultContent(h.messages(root), "bash"))
 			}
-			h.reply(root, "later input", "later answer")
+			replyID := root
+			if ordering.boundary == "clear" {
+				replyID, err = h.store.ResolveReplacement(h.ctx, root)
+				require.NoError(t, err)
+				assert.NotEqual(t, root, replyID)
+				assert.NotNil(t, h.session(root).KilledAt)
+			}
+			h.reply(replyID, "later input", "later answer")
 		})
 	}
 }
@@ -165,7 +185,7 @@ func awaitLaunchBoundary(ctx context.Context, h *harness, boundary string, root,
 			if boundary == "stop_subagent" {
 				target = owner
 			}
-			if boundary == "kill" {
+			if boundary == "kill" || boundary == "clear" {
 				status = sessionwire.SessionStatusTerminating
 			}
 			record, err := h.store.GetSession(ctx, target)

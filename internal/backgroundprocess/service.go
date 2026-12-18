@@ -26,9 +26,14 @@ type Service interface {
 	InterruptNonterminal(context.Context, []sessionwire.Process, map[string]sessionwire.OutputPreview) (int, error)
 }
 
-type svc struct{ store Store }
+type svc struct {
+	store Store
+}
 
-func NewService(store Store) Service { return &svc{store: store} }
+// NewService binds cancellation causes and terminal settlement to the supplied ledger.
+func NewService(store Store) Service {
+	return &svc{store: store}
+}
 
 func (s *svc) RecordCancel(ctx context.Context, sessionIDs []int64, intent sessionwire.ProcessIntent) (int, error) {
 	running, err := s.store.ListRunningBySessions(ctx, sessionIDs)

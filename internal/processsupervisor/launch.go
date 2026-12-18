@@ -69,8 +69,12 @@ func (s *Processes) launch(
 	cmd.Stdout = collector
 	cmd.Stderr = collector
 
-	process.cmd, process.guardian, process.leaseWriter = cmd, guardian, leaseWriter
-	process.processGroup, process.collector, process.record = processGroup, collector, record
+	process.cmd = cmd
+	process.guardian = guardian
+	process.leaseWriter = leaseWriter
+	process.processGroup = processGroup
+	process.collector = collector
+	process.record = record
 
 	if err := cmd.Start(); err != nil {
 		_ = leaseWriter.Close()
@@ -181,9 +185,14 @@ func (s *Processes) prepareOutput(
 	now := time.Now()
 
 	record := sessionwire.Process{
-		ID: processID, SessionID: s.sessionID,
-		ToolCallID: spec.ToolCallID, OutputPath: outputPath, Deadline: now.Add(spec.Deadline),
-		CreatedAt: now, State: sessionwire.ProcessStateRunning, Command: spec.Command,
+		ID:         processID,
+		SessionID:  s.sessionID,
+		ToolCallID: spec.ToolCallID,
+		OutputPath: outputPath,
+		Deadline:   now.Add(spec.Deadline),
+		CreatedAt:  now,
+		State:      sessionwire.ProcessStateRunning,
+		Command:    spec.Command,
 	}
 	if spec.Advertise {
 		record.AdvertisedAt = &now

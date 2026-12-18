@@ -36,15 +36,13 @@ func TestService_CancelSessionsDoesNotCancelSiblingOwner(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestService_CancelAllJoinsEveryHandleAfterIntentFailure(t *testing.T) {
+func TestService_CancelAllJoinsEveryHandleAndReleasesSlots(t *testing.T) {
 	ctx := context.Background()
 	base := newTestStore(t)
-	store := &recordIntentFailStore{Store: base}
-	service := newTestService(t, store, nil)
+	service := newTestService(t, base, nil)
 
 	first := startTestProcess(t, service, testSpec(2), "sleep 30")
 	second := startTestProcess(t, service, testSpec(3), "sleep 30")
-	store.failID = first.ID
 
 	err := service.CancelAll(ctx)
 	require.NoError(t, err)
@@ -64,7 +62,7 @@ func TestService_CancelAllJoinsEveryHandleAfterIntentFailure(t *testing.T) {
 	}
 }
 
-func TestService_FallbackIntentPreservesCancellationOutcome(t *testing.T) {
+func TestService_CancellationPreservesRequestedCause(t *testing.T) {
 	tests := []struct {
 		intent sessionwire.ProcessIntent
 		state  sessionwire.ProcessState
@@ -79,10 +77,8 @@ func TestService_FallbackIntentPreservesCancellationOutcome(t *testing.T) {
 		t.Run(string(tt.intent), func(t *testing.T) {
 			ctx := context.Background()
 			base := newTestStore(t)
-			store := &recordIntentFailStore{Store: base}
-			service := newTestService(t, store, nil)
+			service := newTestService(t, base, nil)
 			process := startTestProcess(t, service, testSpec(2), "sleep 30")
-			store.failID = process.ID
 
 			cancelled, err := service.CancelProcess(ctx, process.SessionID, process.ID, tt.intent)
 			require.NoError(t, err)
@@ -104,10 +100,8 @@ func TestService_FinalizationExcludesLateFallbackIntent(t *testing.T) {
 	blocked := &blockingFinalizeStore{
 		Store: base, entered: make(chan struct{}), release: make(chan struct{}),
 	}
-	store := &recordIntentFailStore{Store: blocked}
-	service := newTestService(t, store, nil)
+	service := newTestService(t, blocked, nil)
 	process := startTestProcess(t, service, testSpec(2), "true")
-	store.failID = process.ID
 	<-blocked.entered
 
 	done := make(chan error, 1)
@@ -135,64 +129,19 @@ func TestService_FinalizationExcludesLateFallbackIntent(t *testing.T) {
 	service.mu.Unlock()
 }
 
-func TestService_CancelAllListFailureStillInterruptsEveryHandle(t *testing.T) {
-	ctx := context.Background()
-	base := newTestStore(t)
-	store := listRunningFailStore{Store: base}
-	service := newTestService(t, store, nil)
-	first := startTestProcess(t, service, testSpec(2), "sleep 30")
-	second := startTestProcess(t, service, testSpec(3), "sleep 30")
-
-	err := service.CancelAll(ctx)
-	require.NoError(t, err)
-
-	for _, process := range []sessionwire.Process{first, second} {
-		final := waitState(t, base, process.ID, sessionwire.ProcessStateInterrupted, 5*time.Second)
-		assert.Equal(t, sessionwire.ProcessIntentDaemonShutdown, final.HostIntent)
-	}
-	assert.Nil(t, service.tracked[first.ID])
-	assert.Nil(t, service.tracked[second.ID])
-	service.mu.Lock()
-	assert.Zero(t, service.live[2])
-	assert.Zero(t, service.live[3])
-	assert.Zero(t, service.background[2])
-	assert.Zero(t, service.background[3])
-	assert.Zero(t, service.candidates[2])
-	assert.Zero(t, service.candidates[3])
-	service.mu.Unlock()
-}
-
-func TestService_CancelProcessReadFailurePreservesIntent(t *testing.T) {
-	ctx := context.Background()
-	base := newTestStore(t)
-	store := getProcessFailStore{Store: base}
-	service := newTestService(t, store, nil)
-	process := startTestProcess(t, service, testSpec(2), "sleep 30")
-
-	cancelled, err := service.CancelProcess(ctx, process.SessionID, process.ID, sessionwire.ProcessIntentSessionStopped)
-	require.NoError(t, err)
-	assert.True(t, cancelled)
-
-	final := waitState(t, base, process.ID, sessionwire.ProcessStateCancelled, 5*time.Second)
-	assert.Equal(t, sessionwire.ProcessIntentSessionStopped, final.HostIntent)
-}
-
-func TestService_ScopedListFailureCancelsMatchingHandles(t *testing.T) {
+func TestSupervisor_CancelSessionsJoinsOnlyNamedSessions(t *testing.T) {
 	tests := []struct {
 		name   string
-		wrap   func(Store) Store
 		cancel func(context.Context, *testService) error
 	}{
 		{
 			name: "tree",
-			wrap: func(store Store) Store { return listTreeFailStore{Store: store} },
 			cancel: func(ctx context.Context, service *testService) error {
 				return service.Supervisor.CancelSessions(ctx, []int64{1, 2, 3}, sessionwire.ProcessIntentSessionStopped)
 			},
 		},
 		{
 			name: "sessions",
-			wrap: func(store Store) Store { return listSessionsFailStore{Store: store} },
 			cancel: func(ctx context.Context, service *testService) error {
 				return service.Supervisor.CancelSessions(ctx, []int64{2}, sessionwire.ProcessIntentSessionStopped)
 			},
@@ -203,7 +152,7 @@ func TestService_ScopedListFailureCancelsMatchingHandles(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			base := newTestStore(t)
-			service := newTestService(t, tt.wrap(base), nil)
+			service := newTestService(t, base, nil)
 			matched := startTestProcess(t, service, testSpec(2), "sleep 30")
 			sibling := startTestProcess(t, service, testSpec(3), "sleep 30")
 			if tt.name == "tree" {

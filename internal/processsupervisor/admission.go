@@ -13,7 +13,7 @@ func (s *Supervisor) reserve(sessionID int64, spec Spec) (admissionClass, error)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.closed || s.killed[sessionID] {
+	if s.admissionClosedLocked(sessionID) {
 		return 0, ErrClosed
 	}
 
@@ -63,10 +63,11 @@ func (s *Supervisor) track(process *Process) {
 	s.tracked[process.record.ID] = process
 
 	intent := sessionwire.ProcessIntentNone
-	if s.closed {
+	if s.admissionClosedLocked(process.record.SessionID) {
 		intent = sessionwire.ProcessIntentDaemonShutdown
-	} else if s.killed[process.record.SessionID] {
-		intent = sessionwire.ProcessIntentSessionKilled
+		if !s.closed {
+			intent = sessionwire.ProcessIntentSessionKilled
+		}
 	}
 
 	s.mu.Unlock()
@@ -74,6 +75,17 @@ func (s *Supervisor) track(process *Process) {
 	if intent != sessionwire.ProcessIntentNone {
 		process.stop(intent)
 	}
+}
+
+func (s *Supervisor) admissionClosed(sessionID int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.admissionClosedLocked(sessionID)
+}
+
+func (s *Supervisor) admissionClosedLocked(sessionID int64) bool {
+	return s.closed || s.killed[sessionID]
 }
 
 func (s *Supervisor) releaseTracked(process *Process) {

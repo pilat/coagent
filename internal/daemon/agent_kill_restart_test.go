@@ -29,7 +29,10 @@ func TestKillKeepsProcessAdmissionClosedWhenASurvivorReopens(t *testing.T) {
 			first, target, prompt := fixture.h, fixture.survivor, "TOKEN_GRANDCHILD"
 			if newSession {
 				_, err := first.mgr.Spawn(first.ctx, subagent.SpawnRequest{
-					ParentID: fixture.survivor, AgentType: "general", Prompt: "too deep", Blocking: false,
+					ParentID:  fixture.survivor,
+					AgentType: "general",
+					Prompt:    "too deep",
+					Blocking:  false,
 				})
 				require.ErrorContains(t, err, "subagent nesting limit reached (depth 3)")
 			}
@@ -39,9 +42,15 @@ func TestKillKeepsProcessAdmissionClosedWhenASurvivorReopens(t *testing.T) {
 				prompt = "NEW_KILLED_ROOT_DESCENDANT"
 				var err error
 				target, err = first.links.Create(first.ctx, subagent.Create{
-					ProjectID: first.projectID, ParentID: fixture.parent, RootID: fixture.root,
-					AgentType: "general", Model: "fake-model", TaskCallID: "stored-descendant",
-					Depth: 2, State: subagent.StateSpawned, InitialInput: prompt,
+					ProjectID:    first.projectID,
+					ParentID:     fixture.parent,
+					RootID:       fixture.root,
+					AgentType:    "general",
+					Model:        "fake-model",
+					TaskCallID:   "stored-descendant",
+					Depth:        2,
+					State:        subagent.StateSpawned,
+					InitialInput: prompt,
 				})
 				require.NoError(t, err)
 			}
@@ -73,12 +82,18 @@ func heldSurvivorBelowKilledRoot(t *testing.T, marker string) killedSurvivorFixt
 	root := h.createRoot(nil)
 	h.startInboxWake()
 	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
-		ParentID: root, AgentType: "general", Prompt: "TOKEN_CHILD", Blocking: false,
+		ParentID:  root,
+		AgentType: "general",
+		Prompt:    "TOKEN_CHILD",
+		Blocking:  false,
 	})
 	require.NoError(t, err)
 	waitForScenarioSignal(t, childEntered, "intermediate subagent inside its model")
 	survivor, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
-		ParentID: child.ChildID, AgentType: "general", Prompt: "TOKEN_GRANDCHILD", Blocking: false,
+		ParentID:  child.ChildID,
+		AgentType: "general",
+		Prompt:    "TOKEN_GRANDCHILD",
+		Blocking:  false,
 	})
 	require.NoError(t, err)
 	waitForScenarioSignal(t, survivorEntered, "survivor inside its model")
@@ -98,7 +113,11 @@ func heldSurvivorBelowKilledRoot(t *testing.T, marker string) killedSurvivorFixt
 	require.Nil(t, h.session(survivor.ChildID).KilledAt)
 	h.requireInboxDrained(survivor.ChildID)
 	return killedSurvivorFixture{
-		h: h, root: root, parent: child.ChildID, survivor: survivor.ChildID, release: survivorRelease,
+		h:        h,
+		root:     root,
+		parent:   child.ChildID,
+		survivor: survivor.ChildID,
+		release:  survivorRelease,
 	}
 }
 

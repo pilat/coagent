@@ -148,6 +148,10 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 		return fmt.Errorf("mark session killed with output: %w", err)
 	}
 
+	if rec.ParentID == 0 {
+		s.unrecovered.Delete(sessionID)
+	}
+
 	if err := s.retireTreeToolResources(cleanupCtx, sessionID); err != nil {
 		return err
 	}
@@ -183,6 +187,10 @@ func (s *Service) stopLocked(ctx context.Context, record *sessionwire.SessionRec
 		keepRootStopping: explicit, cancelledProcesses: &cancelledProcesses,
 	}); err != nil {
 		return err
+	}
+
+	if record.ParentID == 0 {
+		s.unrecovered.Delete(sessionID)
 	}
 
 	if explicit {

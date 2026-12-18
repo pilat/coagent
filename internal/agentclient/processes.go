@@ -12,8 +12,11 @@ import (
 // RegisterProcess sends launch facts; the server derives ownership, output path and initial state.
 func (c *Client) RegisterProcess(ctx context.Context, sessionID int64, process sessionwire.Process) error {
 	_, err := c.processes.RegisterProcess(ctx, &agentv1.RegisterProcessRequest{
-		SessionId: sessionID, ProcessId: process.ID, ToolCallId: process.ToolCallID,
-		CreatedAt: timestamppb.New(process.CreatedAt), Deadline: timestamppb.New(process.Deadline),
+		SessionId:  sessionID,
+		ProcessId:  process.ID,
+		ToolCallId: process.ToolCallID,
+		CreatedAt:  timestamppb.New(process.CreatedAt),
+		Deadline:   timestamppb.New(process.Deadline),
 		Advertised: process.AdvertisedAt != nil,
 	})
 
@@ -46,8 +49,13 @@ func (c *Client) FinalizeProcess(
 	end sessionwire.ProcessEnd,
 ) (sessionwire.Process, error) {
 	request := &agentv1.FinalizeProcessRequest{
-		SessionId: sessionID, ProcessId: processID, State: string(end.State), HostIntent: string(end.HostIntent),
-		OutputSize: end.OutputSize, Preview: end.Preview.Text, PreviewStatus: end.Preview.Status,
+		SessionId:     sessionID,
+		ProcessId:     processID,
+		State:         string(end.State),
+		HostIntent:    string(end.HostIntent),
+		OutputSize:    end.OutputSize,
+		Preview:       end.Preview.Text,
+		PreviewStatus: end.Preview.Status,
 	}
 
 	if end.ExitCode != nil {
@@ -91,11 +99,16 @@ func (c *Client) GetProcess(ctx context.Context, sessionID int64, processID stri
 
 func processRecord(message *agentv1.Process) sessionwire.Process {
 	process := sessionwire.Process{
-		ID: message.GetId(), SessionID: message.GetSessionId(), RootSessionID: message.GetRootSessionId(),
-		ToolCallID: message.GetToolCallId(), OutputPath: message.GetOutputPath(),
-		Deadline: message.GetDeadline().AsTime(), CreatedAt: message.GetCreatedAt().AsTime(),
-		OutputSize: message.GetOutputSize(), HostIntent: sessionwire.ProcessIntent(message.GetHostIntent()),
-		State: sessionwire.ProcessState(message.GetState()),
+		ID:            message.GetId(),
+		SessionID:     message.GetSessionId(),
+		RootSessionID: message.GetRootSessionId(),
+		ToolCallID:    message.GetToolCallId(),
+		OutputPath:    message.GetOutputPath(),
+		Deadline:      message.GetDeadline().AsTime(),
+		CreatedAt:     message.GetCreatedAt().AsTime(),
+		OutputSize:    message.GetOutputSize(),
+		HostIntent:    sessionwire.ProcessIntent(message.GetHostIntent()),
+		State:         sessionwire.ProcessState(message.GetState()),
 	}
 
 	if message.GetAdvertisedAt() != nil {

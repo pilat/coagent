@@ -266,8 +266,12 @@ func (s *Service) startLocked(ctx context.Context, id int64) error {
 	}
 
 	settled, err := s.processesSettled(ctx, rec)
-	if err != nil || !settled {
+	if err != nil {
 		return err
+	}
+
+	if !settled {
+		return nil
 	}
 
 	link, err := s.links.GetLink(ctx, id)

@@ -541,9 +541,9 @@ session owns four advertised-background slots and one separate
 foreground-candidate slot. Output is one combined file capped per process;
 deadlines, overflow and descriptor-drain failure kill
 the process group and become typed terminal outcomes. A command remains an
-unadvertised foreground candidate for ten seconds, then promotion atomically
-switches admission class with the durable compare-and-swap when background
-capacity remains. A refused promotion stays foreground; only advertised
+unadvertised foreground candidate for ten seconds, then promotion reserves a background
+slot before its durable compare-and-swap. It switches admission class if the process is still
+tracked and otherwise returns the reservation. A refused promotion stays foreground; only advertised
 processes appear in progress or produce completion input.
 Any runner cancellation (stop, kill, shutdown) immediately cancels and joins a
 foreground candidate's process group and removes its output. The tool returns
@@ -566,6 +566,8 @@ These cancellations suppress completion input. A budget park keeps background pr
 The supervisor sends its own cause and captured preview with the end; a cause already recorded
 by the server wins, followed by the supervisor's cause, then natural exit. Waits use the process's
 own completion channel after finalization, without polling the ledger.
+No ledger call holds the supervisor mutex. Finalization samples the cause once; a later cancellation
+answers from the recorded result. The supervisor stops signalling a group before reaping its guardian.
 
 Each launch first arms a same-binary guardian that holds an output-path guard lock and a daemon lease;
 lease loss kills the tracked process group. Boot finishes interrupted kills and stops before recovering
@@ -574,7 +576,8 @@ only then does the ledger mark those rows interrupted and insert their advertise
 A missing guard directory counts as released. A tree whose groups cannot be confirmed keeps its rows
 running and runs no session; the failure is logged while other trees recover. Its next start retries
 confirmation, reporting the existing start-failure notice once per input while it fails.
-Successful recovery resumes the tree's durable obligations. Stop or kill settles such rows in the ledger alone.
+Boot's resume pass covers every tree; later successful recovery resumes only that tree's current members and durable obligations.
+Stop or kill settles such rows in the ledger alone and clears the unrecovered state for the whole root.
 
 The model may cancel one process owned by its exact session using the opaque
 `bgp_…` ID advertised at background start. Cancellation records the distinct

@@ -27,6 +27,7 @@ type Process struct {
 	result       sessionwire.Process
 	err          error
 	intent       sessionwire.ProcessIntent
+	reaped       bool
 }
 
 // Record returns immutable launch facts rather than a live view of the ledger.
@@ -69,17 +70,25 @@ func (p *Process) Wait(ctx context.Context, until time.Time) (sessionwire.Proces
 
 func (p *Process) stop(intent sessionwire.ProcessIntent) {
 	p.supervisor.mu.Lock()
+	defer p.supervisor.mu.Unlock()
+
 	if p.intent == sessionwire.ProcessIntentNone {
 		p.intent = intent
 	}
 
-	p.supervisor.mu.Unlock()
+	if p.reaped {
+		return
+	}
+
 	_ = killGroup(p.cmd)
 }
 
 func newProcess(supervisor *Supervisor, ledger Ledger, cancel context.CancelFunc) *Process {
 	return &Process{
-		supervisor: supervisor, ledger: ledger, cancel: cancel, done: make(chan struct{}),
-		err: errors.New("process ended without a recorded result"),
+		supervisor: supervisor,
+		ledger:     ledger,
+		cancel:     cancel,
+		done:       make(chan struct{}),
+		err:        errors.New("process ended without a recorded result"),
 	}
 }

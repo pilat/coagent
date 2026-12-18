@@ -196,7 +196,7 @@ func TestScenario_RestartResumesExplicitInputQueuedOnErroredChild(t *testing.T) 
 		require.True(t, second.mgr.runners.tryAdmit(true, int64(30_000+i)))
 		defer second.mgr.runners.release(true, int64(30_000+i))
 	}
-	resumed := second.mgr.resumeSessionsWithRecoverableInput(second.ctx)
+	resumed := second.mgr.resumeSessionsWithRecoverableInput(second.ctx, nil)
 	assert.Equal(t, 1, resumed)
 	link = second.link(childID)
 	require.NotNil(t, link)
@@ -341,7 +341,7 @@ func TestIntegration_SweepRedeliversIdempotently(t *testing.T) {
 
 	// First sweep delivers exactly one completion.
 	h.startInboxWake()
-	h.mgr.resumeAfterRestart(ctx)
+	h.mgr.resumeAfterRestart(ctx, nil)
 	h.waitDelivered(childID)
 	h.waitUntil("parent completions", func() bool {
 		return countSubagentCompletions(h.messages(parent), childID) >= 1
@@ -352,7 +352,7 @@ func TestIntegration_SweepRedeliversIdempotently(t *testing.T) {
 	assert.Equal(t, 1, countSubagentCompletions(msgs, childID), "exactly one record after first sweep")
 
 	// A delivered link is excluded from the restart sweep, so redelivery adds no second completion.
-	h.mgr.resumeAfterRestart(ctx)
+	h.mgr.resumeAfterRestart(ctx, nil)
 	h.waitAnswer(parent, "")
 	msgs = h.messages(parent)
 	assert.Equal(
@@ -410,7 +410,7 @@ func TestHarnessModel_PendingExternalCallOwnershipAgreesAfterRestart(t *testing.
 		})
 
 		// A live child link owns the pending call, so the sweep must not close it as orphaned.
-		first.mgr.resumeAfterRestart(first.ctx)
+		first.mgr.resumeAfterRestart(first.ctx, nil)
 		assertAgrees(t, first, sessionID)
 		assert.Zero(t, countToolResultsFor(first.messages(sessionID), tool.IDTask),
 			"a call whose child survived must stay pending")

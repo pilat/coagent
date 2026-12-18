@@ -39,9 +39,8 @@ func (s *Supervisor) supervise(ctx context.Context, launched *Process) {
 	}
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	end.HostIntent = launched.intent
+	s.mu.Unlock()
 
 	launched.result, launched.err = finalizeWithRetry(
 		ctx,
@@ -79,8 +78,6 @@ func (s *Supervisor) waitForExit(ctx context.Context, launched *Process) (sessio
 		case <-timer.C:
 			launched.stop(sessionwire.ProcessIntentDeadline)
 
-			_ = killProcessGroup(launched.processGroup)
-
 			<-waitErr //nolint:errcheck // the deadline decides the outcome, not the exit error
 
 			return sessionwire.ProcessStateTimedOut, nil
@@ -100,6 +97,11 @@ func (s *Supervisor) waitForExit(ctx context.Context, launched *Process) (sessio
 }
 
 func (s *Supervisor) joinGuardian(launched *Process) {
+	// The group id can be reused as soon as the guardian's Wait returns.
+	s.mu.Lock()
+	launched.reaped = true
+	s.mu.Unlock()
+
 	_ = launched.leaseWriter.Close()
 	_ = launched.guardian.Wait()
 }

@@ -59,8 +59,11 @@ type Server struct {
 
 func New(store Store, events Events, processes Processes) *Server {
 	s := &Server{
-		store: store, events: events, processes: processes,
-		tokens: make(map[[32]byte]int64), models: make(map[int64][]ModelChoice),
+		store:     store,
+		events:    events,
+		processes: processes,
+		tokens:    make(map[[32]byte]int64),
+		models:    make(map[int64][]ModelChoice),
 	}
 	s.server = connect.NewServer(s.authenticate)
 

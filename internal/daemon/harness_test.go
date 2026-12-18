@@ -380,7 +380,7 @@ func (h *harness) restart(respond func(string, []llmwire.Message) *llmwire.Respo
 func (h *harness) resume() {
 	h.t.Helper()
 	h.startInboxWake()
-	h.mgr.resumeAfterRestart(h.ctx)
+	h.mgr.resumeAfterRestart(h.ctx, nil)
 }
 
 func (h *harness) send(prompt string, attrs map[string]any) int64 {

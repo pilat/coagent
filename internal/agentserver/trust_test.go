@@ -156,7 +156,10 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 	}}
 	events := 0
 	processes := &protocolProcesses{process: sessionwire.Process{
-		ID: "bgp_1_2", SessionID: 2, RootSessionID: 1, State: sessionwire.ProcessStateRunning,
+		ID:            "bgp_1_2",
+		SessionID:     2,
+		RootSessionID: 1,
+		State:         sessionwire.ProcessStateRunning,
 	}}
 	server := New(store, eventFunc(func(int64, sessionevent.Notification) { events++ }), processes)
 	server.OpenModel(2, ModelChoice{Client: &protocolModel{}})
@@ -191,6 +194,9 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 			}
 			if field.Name() == "created_at" || field.Name() == "deadline" {
 				request.Set(field, protoreflect.ValueOfMessage(timestamppb.New(time.Now()).ProtoReflect()))
+			}
+			if method.Name() == "FinalizeProcess" && field.Name() == "state" {
+				request.Set(field, protoreflect.ValueOfString(string(sessionwire.ProcessStateCompleted)))
 			}
 		}
 		if method.Name() == "Emit" {

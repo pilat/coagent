@@ -30,25 +30,16 @@ type testService struct {
 	ledger *testLedger
 }
 
-func newService(store Store, outputRoot string) *testService {
-	return &testService{Supervisor: New(outputRoot), store: store, ledger: &testLedger{store: store}}
-}
-
-func newTestService(t *testing.T, store Store, reject testFence) *testService {
-	t.Helper()
-	s := newService(store, t.TempDir())
-	s.ledger.reject = reject
-	t.Cleanup(func() { _ = s.CancelAll(context.Background()) })
-	return s
-}
-
 func (s *testService) Start(
 	ctx context.Context,
 	spec testProcessSpec,
 	spawn func(context.Context) (*exec.Cmd, error),
 ) (sessionwire.Process, error) {
 	process, err := s.Session(s.ledger, 1, spec.SessionID).Start(ctx, Spec{
-		Command: spec.Command, ToolCallID: spec.ToolCallID, Deadline: spec.Deadline, Advertise: spec.Advertise,
+		Command:    spec.Command,
+		ToolCallID: spec.ToolCallID,
+		Deadline:   spec.Deadline,
+		Advertise:  spec.Advertise,
 	}, spawn)
 	if err != nil {
 		return sessionwire.Process{}, err
@@ -99,10 +90,16 @@ func (s *testService) Running(ctx context.Context, id int64) ([]sessionwire.Proc
 	return s.Session(s.ledger, 1, id).Running(ctx)
 }
 
-func (s *testService) admissionClosed() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.closed
+func newService(store Store, outputRoot string) *testService {
+	return &testService{Supervisor: New(outputRoot), store: store, ledger: &testLedger{store: store}}
+}
+
+func newTestService(t *testing.T, store Store, reject testFence) *testService {
+	t.Helper()
+	s := newService(store, t.TempDir())
+	s.ledger.reject = reject
+	t.Cleanup(func() { _ = s.CancelAll(context.Background()) })
+	return s
 }
 
 func cancelTree(

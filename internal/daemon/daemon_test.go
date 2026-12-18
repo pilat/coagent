@@ -105,9 +105,14 @@ func TestShutdownWaitsForStartupProcessRecovery(t *testing.T) {
 	root := h.createRoot(nil)
 	now := time.Now().UTC()
 	require.NoError(t, mgr.processStore.InsertProcess(h.ctx, sessionwire.Process{
-		ID: "startup-process", SessionID: root, RootSessionID: root,
-		ToolCallID: "startup-call", OutputPath: filepath.Join(t.TempDir(), "startup.output"),
-		CreatedAt: now, Deadline: now.Add(time.Minute), State: sessionwire.ProcessStateRunning,
+		ID:            "startup-process",
+		SessionID:     root,
+		RootSessionID: root,
+		ToolCallID:    "startup-call",
+		OutputPath:    filepath.Join(t.TempDir(), "startup.output"),
+		CreatedAt:     now,
+		Deadline:      now.Add(time.Minute),
+		State:         sessionwire.ProcessStateRunning,
 	}))
 	processes := &blockingStartupProcesses{
 		ProcessSupervisor: mgr.supervisor,

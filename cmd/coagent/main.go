@@ -13,8 +13,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/agentclient"
-	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/budget"
@@ -492,10 +490,14 @@ func startCore(
 	secrets config.Secrets,
 	ops configops.Service,
 ) (*core, error) {
-	gitClient, cache, err := newGitResources(ctx, cfg)
+	gitClient := git.New()
+
+	marketplaceGitClient, err := newMarketplaceGitClient(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
+
+	cache := loader.NewMarketplaceCache(marketplaceGitClient)
 
 	db, err := migrate.Open(ctx)
 	if err != nil {
@@ -515,13 +517,8 @@ func startCore(
 
 	scheduleSvc := schedule.NewService(scheduleStore, sessionStore)
 
-	supervisor, err := newProcessSupervisor()
-	if err != nil {
-		return nil, err
-	}
-
 	buildInput := sessionbuild.BuildInput{
-		Supervisor: supervisor,
+		Supervisor: newProcessSupervisor(ctx),
 		Config:     cfg, Secrets: secrets, MemoryStore: curatedStore,
 		GitClient: gitClient, MCPStore: mcpRegistry, MarketplaceCache: cache, Resources: builtin.NewResources(),
 	}
@@ -535,16 +532,14 @@ func startCore(
 		linkStore,
 		budgetSvc,
 		backgroundprocess.NewStore(db, sessionStore),
-		supervisor,
+		buildInput.Supervisor,
 		progressSvc,
 		bus,
 		scheduleSvc,
 		cfg,
 		mcpRegistry,
 		applier,
-		func(server *agentserver.Server, token string) sessionbuild.Agent {
-			return agentclient.New(server.Transport(), token)
-		},
+		connectAgent,
 	)
 
 	discovery := managerdiscovery.New(sessionStore, cfg, cache)
@@ -565,26 +560,6 @@ func startCore(
 		sessionStore:   sessionStore,
 		applier:        applier,
 	}, nil
-}
-
-func newGitResources(ctx context.Context, cfg *config.Config) (git.Client, *loader.MarketplaceCache, error) {
-	gitClient := git.New()
-
-	marketplaceGitClient, err := newMarketplaceGitClient(ctx, cfg)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return gitClient, loader.NewMarketplaceCache(marketplaceGitClient), nil
-}
-
-func newProcessSupervisor() (*processsupervisor.Supervisor, error) {
-	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
-	if err != nil {
-		return nil, fmt.Errorf("resolve process output directory: %w", err)
-	}
-
-	return processsupervisor.New(outputRoot), nil
 }
 
 func newMarketplaceGitClient(_ context.Context, cfg *config.Config) (git.Client, error) {

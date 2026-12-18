@@ -48,7 +48,6 @@ func TestService_ShutdownRacingInsertCannotMissProcess(t *testing.T) {
 	ctx := context.Background()
 	store := &blockingInsertStore{
 		Store: newTestStore(t), reached: make(chan sessionwire.Process, 1), proceed: make(chan struct{}),
-		failRecordIntent: true,
 	}
 	service := newTestService(t, store, nil)
 	startDone := make(chan error, 1)
@@ -92,7 +91,6 @@ func TestService_ShutdownRacingFastInsertInterruptsBeforeSupervision(t *testing.
 	ctx := context.Background()
 	store := &blockingInsertStore{
 		Store: newTestStore(t), reached: make(chan sessionwire.Process, 1), proceed: make(chan struct{}),
-		failRecordIntent: true,
 	}
 	service := newTestService(t, store, nil)
 	startDone := make(chan error, 1)
@@ -111,7 +109,7 @@ func TestService_ShutdownRacingFastInsertInterruptsBeforeSupervision(t *testing.
 		cancelDone <- err
 	}()
 	require.Eventually(t, func() bool {
-		return service.admissionClosed()
+		return service.admissionClosed(2)
 	}, time.Second, 10*time.Millisecond)
 
 	close(store.proceed)
