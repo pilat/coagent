@@ -81,7 +81,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/configapply` — activation-gated config read/edit tools, serialized commit claim and restart trigger.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
-- `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition.
+- `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, confined execution, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
@@ -1221,9 +1221,9 @@ Work-step messages and their live notifications include the same tool trail;
 session assembly enables this policy for every root.
 Scheduled announcements, sent messages, sent files and tool direct outputs reach managers only through
 the outbox; their commit metadata excludes them from live message events.
-Initial and replacement model facts share agent-policy preparation in session
-assembly. The daemon builds a replacement provider client before writing its durable record,
-then gives the server its choice before queuing the facts for the loop's next model step. Session-store owns immutable
+Initial and replacement model facts use the server's granted model and effort and share agent-policy preparation in
+session assembly. The daemon builds a replacement provider client before writing its durable record,
+then grants its model choice before queuing the facts for the loop's next model step. Session-store owns immutable
 messages, compaction metadata/replacement ordering and durable inbox sequencing.
 It also owns the `session_file_reads` ledger (`(session_id, path)` PK) storing
 `{mtime_unix_nano, size, hash}`; `write` checks it before overwriting existing files,
@@ -1266,7 +1266,8 @@ Lifecycle commits and the daemon's own reads remain direct server-side store cal
 Handlers never take the tree fence; session opening already holds it while calling the protocol.
 
 At each session open, the daemon resolves the recorded model and effort, builds the provider client,
-and gives the server that choice for the run. A live switch appends a choice before the loop receives its facts.
+and grants that model choice for the run; session assembly uses its model and effort unchanged. A live switch appends
+a model choice before the loop receives its facts.
 Each `Chat` takes the newest matching model and effort; a call without a match is refused before reaching a provider.
 The first call on a newer choice closes and forgets older choices, so compaction and a turn under way
 can finish on the model they started with. All choices end with the run, independently of the tree token.

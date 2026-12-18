@@ -259,6 +259,13 @@ process-cancel and file-read requests on it; a request that needs a reply is ans
 Wake is a hint: the agent re-reads its pending input.
 _Avoid_: channel, socket, event stream (that is `StreamSessionEvents` of the local API).
 
+**model choice**:
+A model, an effort and the provider client the **server** built for exactly those two, granted to one running
+**session**. It starts when the session opens for a run or the operator switches the model. It ends when the first
+call on a newer choice retires it or the run ends.
+_Avoid_: model facts (the agent's description of its choice, without the client), tree token (the tree's identity,
+not a run's model right).
+
 **tree token**:
 The bearer token the **server** mints for one **agent** of one session tree. Every agent call carries it; the server
 derives the tree from it and refuses a calling session outside that tree. It ends when the agent stops.

@@ -31,6 +31,8 @@ type BuildInput struct {
 	MemoryStore              memory.CuratedStore
 	Store                    session.Store
 	Model                    session.Model
+	ModelID                  string
+	Effort                   string
 	GitClient                git.Client
 	MCPStore                 mcpstore.Store
 	MarketplaceCache         *loader.MarketplaceCache
@@ -113,7 +115,7 @@ func build(
 	var once sync.Once
 	cleanup := func() { once.Do(func() { _ = stack.Close() }) }
 
-	facts := modelFacts(in.Config, in.Config.Model, config.StoredEffort(in.Record.ReasoningLevel))
+	facts := modelFacts(in.Config, in.ModelID, in.Effort)
 	registerSessionTools(reg, in)
 
 	framesAvailable := slices.ContainsFunc(reg.IDs(), stack.Frames().Owns)

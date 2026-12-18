@@ -6,18 +6,15 @@ import (
 	"fmt"
 	"slices"
 
-	"go.uber.org/zap"
-
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionprompt"
 )
 
 // ResolveModelFacts applies the agent's prompt and search policy to a server choice.
-func ResolveModelFacts(ctx context.Context, in BuildInput, model, effort string) (session.ModelFacts, error) {
+func ResolveModelFacts(ctx context.Context, in BuildInput) (session.ModelFacts, error) {
 	if in.Config == nil || in.Config.UnifiedConfig == nil {
 		return session.ModelFacts{}, errors.New("no models configured")
 	}
@@ -30,7 +27,7 @@ func ResolveModelFacts(ctx context.Context, in BuildInput, model, effort string)
 		return session.ModelFacts{}, err
 	}
 
-	return modelFacts(in.Config, model, effort), nil
+	return modelFacts(in.Config, in.ModelID, in.Effort), nil
 }
 
 // BrowserSettings is the registry's view of the config's browser section.
@@ -87,15 +84,13 @@ func modelSection(cfg *config.Config, id, level string) string {
 }
 
 func prepareInput(ctx context.Context, in *BuildInput) (*registry.Set, registry.AgentTypeConfig, error) {
+	if in.ModelID == "" {
+		return nil, registry.AgentTypeConfig{}, errors.New("model choice is required")
+	}
+
 	cfg := *in.Config
 	cfg.WorkDir, cfg.RepoRoot = in.WorkDir, in.RepoRoot
-
-	cfg.Model = config.RunningModel(&cfg, in.Record.Model)
-	if in.Record.Model != "" && cfg.Model != in.Record.Model {
-		logger.Ctx(ctx).Named("session.model").Warn("recorded_model_not_configured",
-			zap.Int64("session_id", in.Record.ID),
-			zap.String("recorded", in.Record.Model), zap.String("running", cfg.Model))
-	}
+	cfg.Model = in.ModelID
 
 	in.Config = &cfg
 	if in.Loader == nil {

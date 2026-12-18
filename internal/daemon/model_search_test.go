@@ -101,7 +101,9 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 			require.NoError(t, err)
 			in := h.mgr.build
 			in.Store, in.Events, in.Model = h.mgr.agents.open(record)
-			require.NoError(t, h.mgr.openModel(record))
+			choice, err := h.mgr.openModel(h.ctx, record)
+			require.NoError(t, err)
+			in.ModelID, in.Effort = choice.Model, choice.Effort
 			t.Cleanup(func() { h.mgr.agents.server.CloseModel(record.ID) })
 			in.Record, in.WorkDir = record, cfg.WorkDir
 			in.OwnerTools = []tool.Tool{modelSearchTool(tc.tool)}

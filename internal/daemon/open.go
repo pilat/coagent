@@ -71,18 +71,25 @@ func (s *Service) openSession(
 
 	in.OwnerTools = s.ownerTools(rec, in.Loader)
 
-	if err := s.openModel(rec); err != nil {
+	return s.buildSession(ctx, in)
+}
+
+func (s *Service) buildSession(ctx context.Context, in sessionbuild.BuildInput) (*session.Session, func(), error) {
+	choice, err := s.openModel(ctx, in.Record)
+	if err != nil {
 		return nil, nil, fmt.Errorf("assemble session: %w", err)
 	}
 
+	in.ModelID, in.Effort = choice.Model, choice.Effort
+
 	sess, cleanup, err := sessionbuild.Build(ctx, in)
 	if err != nil {
-		s.agents.server.CloseModel(rec.ID)
+		s.agents.server.CloseModel(in.Record.ID)
 		return nil, nil, fmt.Errorf("assemble session: %w", err)
 	}
 
 	return sess, func() {
-		s.agents.server.CloseModel(rec.ID)
+		s.agents.server.CloseModel(in.Record.ID)
 		cleanup()
 	}, nil
 }

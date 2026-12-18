@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"strconv"
 
+	"go.uber.org/zap"
+
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -52,7 +55,7 @@ func (s *Service) SetModel(ctx context.Context, sessionID int64, model, reasonin
 
 	facts, choice, err := s.constructModel(ctx, record, workDir, model, reasoningLevel)
 	if err != nil {
-		return fmt.Errorf("construct model %s: %w", model, err)
+		return err
 	}
 
 	if err := s.store.UpdateSessionModel(ctx, sessionID, choice.Model, choice.Effort); err != nil {
@@ -88,27 +91,34 @@ func (s *Service) constructModel(
 	in.Record, in.WorkDir, in.Loader = record, workDir, nil
 
 	if in.Config == nil || in.Config.UnifiedConfig == nil {
-		return session.ModelFacts{}, agentserver.ModelChoice{}, errors.New("no models configured")
+		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf(
+			"construct model %s: no models configured",
+			model,
+		)
 	}
 
 	level, err := config.ResolveReasoningLevel(in.Config.UnifiedConfig.Models, model, reasoningLevel)
 	if err != nil {
-		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("%w", err)
+		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("construct model %s: %w", model, err)
 	}
 
-	effort := config.StoredEffort(level)
+	in.ModelID, in.Effort = model, config.StoredEffort(level)
 
-	facts, err := sessionbuild.ResolveModelFacts(ctx, in, model, effort)
+	facts, err := sessionbuild.ResolveModelFacts(ctx, in)
 	if err != nil {
-		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("%w", err)
+		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("construct model %s: %w", model, err)
 	}
 
 	client, err := llm.NewClientWithModel(in.Config, model)
 	if err != nil {
-		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("build client: %w", err)
+		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf(
+			"construct model %s: build client: %w",
+			model,
+			err,
+		)
 	}
 
-	return facts, newModelChoice(record, model, effort, client), nil
+	return facts, newModelChoice(record, in.ModelID, in.Effort, client), nil
 }
 
 func (s *Service) switchModel(sessionID int64, facts session.ModelFacts, choice agentserver.ModelChoice) {
@@ -125,18 +135,24 @@ func (s *Service) switchModel(sessionID int64, facts session.ModelFacts, choice 
 	_ = choice.Client.Close()
 }
 
-func (s *Service) openModel(record *sessionwire.SessionRecord) error {
+func (s *Service) openModel(ctx context.Context, record *sessionwire.SessionRecord) (agentserver.ModelChoice, error) {
 	model := config.RunningModel(s.build.Config, record.Model)
 
 	client, err := llm.NewClientWithModel(s.build.Config, model)
 	if err != nil {
-		return fmt.Errorf("create LLM client: %w", err)
+		return agentserver.ModelChoice{}, fmt.Errorf("create LLM client: %w", err)
 	}
 
-	effort := config.StoredEffort(record.ReasoningLevel)
-	s.agents.server.OpenModel(record.ID, newModelChoice(record, model, effort, client))
+	if record.Model != "" && model != record.Model {
+		logger.Ctx(ctx).Named("session.model").Warn("recorded_model_not_configured",
+			zap.Int64("session_id", record.ID),
+			zap.String("recorded", record.Model), zap.String("running", model))
+	}
 
-	return nil
+	choice := newModelChoice(record, model, config.StoredEffort(record.ReasoningLevel), client)
+	s.agents.server.OpenModel(record.ID, choice)
+
+	return choice, nil
 }
 
 func newModelChoice(
