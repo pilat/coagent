@@ -17,20 +17,24 @@ var (
 	_ processsupervisor.Ledger = (*Client)(nil)
 	_ builtin.Spawner          = (*Client)(nil)
 	_ builtin.Ledgers          = (*Client)(nil)
+	_ builtin.Configuration    = (*Client)(nil)
+	_ builtin.WebSearcher      = (*Client)(nil)
 	_ orchestrator.Host        = (*Client)(nil)
 )
 
 // Client carries one tree's token through every protocol call.
 type Client struct {
-	sessions     agentv1connect.SessionServiceClient
-	models       agentv1connect.ModelServiceClient
-	processes    agentv1connect.ProcessServiceClient
-	subagents    agentv1connect.SubagentServiceClient
-	orchestrator agentv1connect.OrchestratorServiceClient
-	schedules    agentv1connect.ScheduleServiceClient
-	memories     agentv1connect.MemoryServiceClient
-	mcpRegistry  agentv1connect.McpRegistryServiceClient
-	budgets      agentv1connect.BudgetServiceClient
+	sessions      agentv1connect.SessionServiceClient
+	models        agentv1connect.ModelServiceClient
+	processes     agentv1connect.ProcessServiceClient
+	subagents     agentv1connect.SubagentServiceClient
+	orchestrator  agentv1connect.OrchestratorServiceClient
+	schedules     agentv1connect.ScheduleServiceClient
+	memories      agentv1connect.MemoryServiceClient
+	mcpRegistry   agentv1connect.McpRegistryServiceClient
+	budgets       agentv1connect.BudgetServiceClient
+	configuration agentv1connect.ConfigServiceClient
+	search        agentv1connect.WebSearchServiceClient
 }
 
 // New carries one tree token through every protocol capability.
@@ -47,14 +51,16 @@ func New(transport connect.Transport, token string) *Client {
 	client := connect.NewClient(transport, bearer)
 
 	return &Client{
-		sessions:     agentv1connect.NewSessionServiceClient(client),
-		models:       agentv1connect.NewModelServiceClient(client),
-		processes:    agentv1connect.NewProcessServiceClient(client),
-		subagents:    agentv1connect.NewSubagentServiceClient(client),
-		orchestrator: agentv1connect.NewOrchestratorServiceClient(client),
-		schedules:    agentv1connect.NewScheduleServiceClient(client),
-		memories:     agentv1connect.NewMemoryServiceClient(client),
-		mcpRegistry:  agentv1connect.NewMcpRegistryServiceClient(client),
-		budgets:      agentv1connect.NewBudgetServiceClient(client),
+		sessions:      agentv1connect.NewSessionServiceClient(client),
+		models:        agentv1connect.NewModelServiceClient(client),
+		processes:     agentv1connect.NewProcessServiceClient(client),
+		subagents:     agentv1connect.NewSubagentServiceClient(client),
+		orchestrator:  agentv1connect.NewOrchestratorServiceClient(client),
+		schedules:     agentv1connect.NewScheduleServiceClient(client),
+		memories:      agentv1connect.NewMemoryServiceClient(client),
+		mcpRegistry:   agentv1connect.NewMcpRegistryServiceClient(client),
+		budgets:       agentv1connect.NewBudgetServiceClient(client),
+		configuration: agentv1connect.NewConfigServiceClient(client),
+		search:        agentv1connect.NewWebSearchServiceClient(client),
 	}
 }

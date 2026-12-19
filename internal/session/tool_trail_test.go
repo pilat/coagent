@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
@@ -148,14 +147,15 @@ func TestRenderToolTrail_NilRegistryShowsOnlyItsName(t *testing.T) {
 
 func trailRegistry(t *testing.T) *tool.Registry {
 	t.Helper()
-	unified := &config.UnifiedConfig{}
-	unified.Tools.Search = config.SearchToolConfig{Provider: config.SearchProviderTavily, APIKey: "tvly-test"}
 	stack, err := builtin.BuildStack(t.Context(), builtin.StackConfig{
-		WorkDir: t.TempDir(), Loader: loader.New(), Todo: todo.New(), Unified: unified,
+		WorkDir: t.TempDir(),
+		Loader:  loader.New(),
+		Todo:    todo.New(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })
 	stack.Registry.Register(builtin.NewMemorySaveTool(nil, 1))
+	stack.Registry.Register(builtin.NewWebSearchTool(nil, 1))
 
 	return stack.Registry
 }

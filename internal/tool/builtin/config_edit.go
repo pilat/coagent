@@ -1,4 +1,4 @@
-package configapply
+package builtin
 
 import (
 	"context"
@@ -7,21 +7,17 @@ import (
 	"fmt"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
-
-// ConfigEditCommand is the exact user token whose turn grants edit authority.
-const ConfigEditCommand = tool.ConfigCommand
-
-const noConfigActivationMessage = "This change requires a current user message beginning with /config."
 
 const restartNotice = "A valid change is written at once and restarts the daemon when your reply ends; " +
 	"if the daemon cannot start on the new configuration, the change is rolled back and the user is told."
 
-const (
-	secretsDisplayPath = "~/" + coagenthome.DirName + "/" + coagenthome.SecretsFileName
-	configDisplayPath  = "~/" + coagenthome.DirName + "/" + coagenthome.ConfigFileName
-)
+const appliedRestartNote = "The daemon restarts as soon as this reply ends; reply briefly and make no further tool calls. " +
+	"If it cannot start on the new configuration, it rolls back and the user is told."
+
+const configDisplayPath = "~/" + coagenthome.DirName + "/" + coagenthome.ConfigFileName
 
 // wholeDocumentRule is repeated in the description, the parameter and every
 // refusal because a model that sends only its change wipes the rest.
@@ -62,8 +58,14 @@ var (
 	_ tool.ActivationDeclarer = (*configEditTool)(nil)
 )
 
+// Configuration keeps document values on the server while the tool owns its wording.
+type Configuration interface {
+	ReadConfig(ctx context.Context, sessionID int64) (string, error)
+	EditConfig(ctx context.Context, sessionID int64, document string) (sessionwire.ConfigEdit, error)
+}
+
 type configEditTool struct {
-	service   *Service
+	edit      func(ctx context.Context, sessionID int64, document string) (sessionwire.ConfigEdit, error)
 	sessionID int64
 }
 
@@ -71,8 +73,14 @@ type configEditParams struct {
 	Document string `json:"document"`
 }
 
-func NewConfigEdit(sessionID int64, service *Service) tool.Tool {
-	return &configEditTool{sessionID: sessionID, service: service}
+// NewConfigEdit keeps the current session's grant check beside the model-facing tool.
+func NewConfigEdit(sessionID int64, configuration Configuration) tool.Tool {
+	t := &configEditTool{sessionID: sessionID}
+	if configuration != nil {
+		t.edit = configuration.EditConfig
+	}
+
+	return t
 }
 
 func (t *configEditTool) ID() string { return tool.IDConfigEdit }
@@ -83,7 +91,7 @@ func (t *configEditTool) Description() string {
 	return editAuthorityDoc + " " + restartNotice
 }
 
-func (t *configEditTool) ActivationCommands() []string { return []string{ConfigEditCommand} }
+func (t *configEditTool) ActivationCommands() []string { return []string{tool.ConfigCommand} }
 
 func (t *configEditTool) Parameters() json.RawMessage {
 	return json.RawMessage(`{
@@ -101,23 +109,30 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, fmt.Errorf("parse parameters: %w", err)
 	}
 
-	if !tool.ActivationGranted(ctx, t.sessionID, tool.IDConfigEdit, ConfigEditCommand) {
+	if !tool.ActivationGranted(ctx, t.sessionID, tool.IDConfigEdit, tool.ConfigCommand) {
 		//nolint:staticcheck // Exact activation refusal is the model-facing authority contract.
 		return nil, errors.New(noConfigActivationMessage)
 	}
 
-	if t.service == nil {
+	if t.edit == nil {
 		return nil, errors.New("this daemon cannot change its own configuration")
 	}
 
 	if p.Document == "" {
-		return nil, errors.New("document is required")
+		return nil, errors.New(sessionwire.ConfigDocumentRequiredText())
 	}
 
-	staged, v := t.service.ops.StageDocument([]byte(p.Document))
-	if v.Failed() {
-		return nil, errors.New(v.Reason() + "\n" + RefusalReminder)
+	result, err := t.edit(ctx, t.sessionID, p.Document)
+	if err != nil {
+		return nil, err
 	}
 
-	return t.service.apply(ctx, t.sessionID, staged)
+	if result.Refusal != "" {
+		return nil, errors.New(result.Refusal + "\n" + RefusalReminder)
+	}
+
+	return &tool.Result{
+		Output:         "Config applied: " + result.Summary + ". " + appliedRestartNote,
+		DirectMessages: []string{"Config applied — the daemon restarts to load it."},
+	}, nil
 }

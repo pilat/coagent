@@ -57,7 +57,7 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 	}}
 	s := &Service{
 		build:  sessionbuild.BuildInput{Config: cfg},
-		agents: newTreeAgents(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil),
+		agents: newTreeAgents(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil),
 	}
 
 	for stored, want := range map[string]string{"removed": "default", "other": "other", "": "default"} {

@@ -164,18 +164,6 @@ func (h *harness) queueLen() int {
 	return runnerWaitingCount(h.mgr.runners)
 }
 
-func newApplyDaemonWith(
-	t *testing.T,
-	dbPath, configDir string,
-	respond func(system string, msgs []llmwire.Message) *llmwire.Response,
-) *applyDaemon {
-	t.Helper()
-	h := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
-	ops := configops.New(filepath.Join(configDir, "config.yaml"), filepath.Join(configDir, "secrets"))
-	h.mgr.applier = configapply.New(ops)
-	return &applyDaemon{harness: h, ops: ops, restarts: h.mgr.applier.Restart()}
-}
-
 // Separate daemon images share durable state and config so restart-apply scenarios retain their real boundary.
 type applyDaemon struct {
 	*harness
@@ -285,36 +273,6 @@ func (r *schemaRecorder) offered(sessionID int64) map[string]bool {
 		out[name] = true
 	}
 	return out
-}
-
-func newGatingHarness(
-	t *testing.T,
-	agents map[string]string,
-	respond func(string, []llmwire.Message) *llmwire.Response,
-) *gatingHarness {
-	t.Helper()
-	rec := &schemaRecorder{names: make(map[int64]map[string]bool)}
-	h := newHarness(
-		t,
-		harnessOptions{
-			configure: func(cfg *config.Config) { writeProjectAgents(t, cfg.WorkDir, agents) },
-			clientFor: func(*config.Config) (llm.Client, error) {
-				return &recordingLLM{respond: respond, rec: rec}, nil
-			},
-		},
-	)
-	h.mgr.applier = configapply.New(newTestConfigOps(t, t.TempDir()))
-	return &gatingHarness{harness: h, schemas: rec}
-}
-
-// Root config tools require a real mutation layer backed by temporary files.
-func newTestConfigOps(t *testing.T, dir string) configops.Service {
-	t.Helper()
-	configPath := filepath.Join(dir, "config.yaml")
-	secretsPath := filepath.Join(dir, "secrets")
-	require.NoError(t, os.WriteFile(configPath, []byte(toolConfig), 0o600))
-	require.NoError(t, os.WriteFile(secretsPath, []byte(toolSecrets), 0o600))
-	return configops.New(configPath, secretsPath)
 }
 
 func writeProjectAgents(t *testing.T, workDir string, agents map[string]string) {
@@ -498,6 +456,7 @@ type harnessOptions struct {
 	configure      func(*config.Config)
 	links          func(subagent.Store) subagent.Store
 	observeRequest func(providerRequest)
+	applier        func(*config.Config) *configapply.Service
 }
 
 func newHarness(t *testing.T, o harnessOptions) *harness {
@@ -549,12 +508,11 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	budgets := budget.New(store)
 	scheduler := schedule.NewService(schedules)
 	bus := sessionbus.New()
-	applier := configapply.New(
-		configops.New(filepath.Join(cfg.WorkDir, "config.yaml"), filepath.Join(cfg.WorkDir, "secrets")),
-	)
+	applier := newHarnessApplier(cfg, o.applier)
+	search := newHarnessSearch(cfg)
 	h.mgr = New(
 		ctx, in, store, links, budgets, backgroundprocess.NewStore(db, store), supervisor,
-		progressruntime.New(store), bus, scheduler, cfg, registry, applier,
+		progressruntime.New(store), bus, scheduler, cfg, registry, applier, search,
 		func(server *agentserver.Server, token string) sessionbuild.Agent {
 			return agentclient.New(server.Transport(), token)
 		},
@@ -570,6 +528,8 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 			in.MemoryStore,
 			registry,
 			agentBudgets{daemon: h.mgr},
+			applier,
+			search,
 		)
 	}
 	t.Cleanup(h.shutdown)
@@ -870,10 +830,11 @@ const fakeMCPScript = `#!/bin/sh
 LOG="$1"
 PONG="$2"
 RELEASE="$3"
+exec 4>> "$LOG"
 (
   parent=$$
   while kill -0 "$parent" 2>/dev/null; do sleep 0.01; done
-  echo exit >> "$LOG"
+  echo exit >&4
 ) &
 echo spawn >> "$LOG"
 echo $$ > "$LOG.pid"

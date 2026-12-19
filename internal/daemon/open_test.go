@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -113,7 +112,7 @@ func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 		tool.IDSleep:          builtin.NewSleepTool(nil, nil, 0),
 		tool.IDSetBudget:      builtin.NewBudgetTool(nil, 0, false),
 	}
-	for _, tl := range []tool.Tool{configapply.NewConfigEdit(0, nil)} {
+	for _, tl := range []tool.Tool{builtin.NewConfigEdit(0, nil)} {
 		tools[tl.ID()] = tl
 	}
 	for _, tl := range builtin.NewMCPRegistryTools(nil, 0, false) {

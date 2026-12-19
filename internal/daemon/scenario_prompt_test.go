@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	agentregistry "github.com/pilat/coagent/internal/registry"
@@ -430,30 +429,6 @@ type registryPromptHarness struct {
 	*harness
 	schemas *activationSchemas
 	prompts *promptRecorder
-}
-
-func newRegistryPromptHarness(
-	t *testing.T,
-	respond func(string, []llmwire.Message) *llmwire.Response,
-) *registryPromptHarness {
-	t.Helper()
-	recorder := &activationSchemas{byID: make(map[int64][][]string)}
-	prompts := newPromptRecorder()
-	h := newHarness(t, harnessOptions{respond: respond, observeRequest: func(request providerRequest) {
-		id := request.SessionID
-		if index := strings.LastIndex(id, ":"); index >= 0 {
-			id = id[index+1:]
-		}
-		sessionID, _ := strconv.ParseInt(id, 10, 64)
-		prompts.record(strconv.FormatInt(sessionID, 10), providerSystemText(request))
-		var schemas []llmwire.ToolSchema
-		for _, entry := range request.Tools {
-			schemas = append(schemas, entry.Function)
-		}
-		recorder.record(sessionID, schemas)
-	}})
-	h.mgr.applier = configapply.New(newTestConfigOps(t, t.TempDir()))
-	return &registryPromptHarness{harness: h, schemas: recorder, prompts: prompts}
 }
 
 func firstLine(s string) string {

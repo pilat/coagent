@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
@@ -123,21 +122,21 @@ func TestToolCalls_OfAnOrchestratorMatchItsTrail(t *testing.T) {
 	}
 
 	assert.True(t, found)
-	unified := &config.UnifiedConfig{}
-	unified.Tools.Search = config.SearchToolConfig{Provider: config.SearchProviderTavily, APIKey: "trail-test-key"}
 	ldr := loader.New()
 	stack, err := builtin.BuildStack(h.ctx, builtin.StackConfig{
 		WorkDir: t.TempDir(),
 		Loader:  ldr,
 		Todo:    todo.New(),
-		Unified: unified,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })
 	registry := stack.Registry
 
 	agent := h.mgr.agents.of(root)
-	for _, candidate := range append(h.mgr.ownerTools(h.session(root)), builtin.NewOrchestratorTools(agent, root)...) {
+	registry.Register(builtin.NewConfigRead(root, agent))
+	registry.Register(builtin.NewConfigEdit(root, agent))
+	registry.Register(builtin.NewWebSearchTool(agent, root))
+	for _, candidate := range builtin.NewOrchestratorTools(agent, root) {
 		registry.Register(candidate)
 	}
 

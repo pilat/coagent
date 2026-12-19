@@ -58,20 +58,22 @@ type Subagents interface {
 // Server checks tree identity before calling the owners of state and events.
 // Token and model mutexes are never held together.
 type Server struct {
-	store        Store
-	events       Events
-	processes    Processes
-	subagents    Subagents
-	orchestrator orchestrator.Host
-	schedules    Schedules
-	memories     Memories
-	mcpServers   MCPServers
-	budgets      Budgets
-	server       *connect.Server
-	mu           sync.Mutex
-	tokens       map[[32]byte]int64
-	modelMu      sync.Mutex
-	models       map[int64][]ModelChoice
+	store         Store
+	events        Events
+	processes     Processes
+	subagents     Subagents
+	orchestrator  orchestrator.Host
+	schedules     Schedules
+	memories      Memories
+	mcpServers    MCPServers
+	budgets       Budgets
+	configuration Configuration
+	search        WebSearch
+	server        *connect.Server
+	mu            sync.Mutex
+	tokens        map[[32]byte]int64
+	modelMu       sync.Mutex
+	models        map[int64][]ModelChoice
 }
 
 // New checks every protocol call before dispatching it to the owner of its state.
@@ -85,19 +87,23 @@ func New(
 	memories Memories,
 	mcpServers MCPServers,
 	budgets Budgets,
+	configuration Configuration,
+	search WebSearch,
 ) *Server {
 	s := &Server{
-		store:        store,
-		events:       events,
-		processes:    processes,
-		subagents:    subagents,
-		orchestrator: host,
-		schedules:    schedules,
-		memories:     memories,
-		mcpServers:   mcpServers,
-		budgets:      budgets,
-		tokens:       make(map[[32]byte]int64),
-		models:       make(map[int64][]ModelChoice),
+		store:         store,
+		events:        events,
+		processes:     processes,
+		subagents:     subagents,
+		orchestrator:  host,
+		schedules:     schedules,
+		memories:      memories,
+		mcpServers:    mcpServers,
+		budgets:       budgets,
+		configuration: configuration,
+		search:        search,
+		tokens:        make(map[[32]byte]int64),
+		models:        make(map[int64][]ModelChoice),
 	}
 	s.server = connect.NewServer(s.authenticate)
 	s.registerServices()
@@ -144,4 +150,12 @@ func (s *Server) registerServices() {
 	var budgets agentv1connect.BudgetServiceHandler = s
 
 	agentv1connect.RegisterBudgetServiceHandler(s.server, budgets)
+
+	var configuration agentv1connect.ConfigServiceHandler = s
+
+	agentv1connect.RegisterConfigServiceHandler(s.server, configuration)
+
+	var search agentv1connect.WebSearchServiceHandler = s
+
+	agentv1connect.RegisterWebSearchServiceHandler(s.server, search)
 }
