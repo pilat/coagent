@@ -64,7 +64,7 @@ func (s *Server) requireGrant(sessionID int64, procedure string) error {
 	return nil
 }
 
-func (s *Server) spendGrant(sessionID int64, procedure string, change func() (bool, error)) error {
+func (s *Server) spendGrant(sessionID int64, procedure string, change func(inputID int64) (bool, error)) error {
 	command := grantedCalls[procedure]
 
 	s.runMu.Lock()
@@ -80,7 +80,7 @@ func (s *Server) spendGrant(sessionID int64, procedure string, change func() (bo
 	g.taken = true
 	s.runMu.Unlock()
 
-	applied, err := change()
+	applied, err := change(g.inputID)
 	if !applied {
 		s.runMu.Lock()
 		g.taken = false
@@ -90,25 +90,35 @@ func (s *Server) spendGrant(sessionID int64, procedure string, change func() (bo
 	return err
 }
 
-func (s *Server) finishGrant(commit sessionwire.Commit, inputs map[int64]*sessionwire.InboxInput) string {
+func (s *Server) openAcceptedGrant(commit sessionwire.Commit, inputs map[int64]*sessionwire.InboxInput) {
 	for _, accept := range commit.Accept {
 		input := inputs[accept.InputID]
-		if input != nil && input.Source == sessionwire.InputSourceUser &&
-			accept.State == sessionwire.InputStateAccepted &&
-			commit.SessionID == commit.RootID {
+		if opensGrant(commit, input, accept) {
 			s.openGrant(commit.SessionID, input.ID, input.Command())
 		}
 	}
+}
 
-	if commit.ClosesRun {
-		s.runMu.Lock()
-		if r := s.runs[commit.SessionID]; r != nil {
-			r.grant = nil
-		}
-		s.runMu.Unlock()
+func opensGrant(commit sessionwire.Commit, input *sessionwire.InboxInput, accept sessionwire.Accept) bool {
+	return input.Source == sessionwire.InputSourceUser && accept.State == sessionwire.InputStateAccepted &&
+		commit.SessionID == commit.RootID
+}
+
+func (s *Server) endRunGrant(commit sessionwire.Commit) {
+	if !commit.ClosesRun {
+		return
 	}
 
-	if g := s.currentGrant(commit.SessionID); g != nil {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+
+	if r := s.runs[commit.SessionID]; r != nil {
+		r.grant = nil
+	}
+}
+
+func (s *Server) openCommand(sessionID int64) string {
+	if g := s.currentGrant(sessionID); g != nil {
 		return g.command
 	}
 

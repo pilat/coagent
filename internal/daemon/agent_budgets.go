@@ -27,7 +27,7 @@ func (b agentBudgets) GetBudget(ctx context.Context, rootID int64) (sessionwire.
 func (b agentBudgets) ArmBudget(
 	ctx context.Context,
 	root *sessionwire.SessionRecord,
-	callID string,
+	inputID int64,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
 	model := config.RunningModel(b.daemon.build.Config, root.Model)
@@ -45,18 +45,18 @@ func (b agentBudgets) ArmBudget(
 
 	return applyBudgetChange(ctx, b.daemon.store.Arm, budget.Mutation{
 		RootSessionID:   root.ID,
-		ToolCallID:      callID,
+		InputID:         inputID,
 		CostLimitUSD:    limits.CostUSD,
 		DurationSeconds: seconds,
 		Receipt:         budget.ArmedReceipt(limits.CostUSD, limits.Duration),
 	})
 }
 
-// ClearBudget commits the receipt with the change under the call's id.
-func (b agentBudgets) ClearBudget(ctx context.Context, rootID int64, callID string) (sessionwire.BudgetChange, error) {
+// ClearBudget commits the receipt with the change under the granting input's key.
+func (b agentBudgets) ClearBudget(ctx context.Context, rootID, inputID int64) (sessionwire.BudgetChange, error) {
 	return applyBudgetChange(ctx, b.daemon.store.Clear, budget.Mutation{
 		RootSessionID: rootID,
-		ToolCallID:    callID,
+		InputID:       inputID,
 		Receipt:       budget.ClearedReceipt,
 	})
 }

@@ -22,7 +22,7 @@ func (f *fakeConfiguration) ReadConfig(context.Context, int64) (string, error) {
 	return "", nil
 }
 
-func (f *fakeConfiguration) EditConfig(context.Context, int64, string, string) (sessionwire.ConfigEdit, error) {
+func (f *fakeConfiguration) EditConfig(context.Context, int64, string) (sessionwire.ConfigEdit, error) {
 	f.called = true
 	return f.result, nil
 }
@@ -66,7 +66,7 @@ func TestConfigEditTool_RequiresCurrentConfigGrant(t *testing.T) {
 	assert.False(t, configuration.called)
 
 	authoredCtx := func() context.Context {
-		return tool.WithOpenCommand(tool.WithCallID(ctx, "call-1"), tool.ConfigCommand)
+		return tool.WithOpenCommand(ctx, tool.ConfigCommand)
 	}
 
 	result, err := tl.Execute(authoredCtx(), params)
@@ -85,7 +85,7 @@ func TestConfigEditTool_RejectsForeignGrants(t *testing.T) {
 	params := mustJSON(t, map[string]any{"document": "providers: {}"})
 
 	for _, command := range []string{"/budget", "/configx"} {
-		authored := tool.WithOpenCommand(tool.WithCallID(ctx, "call-1"), command)
+		authored := tool.WithOpenCommand(ctx, command)
 		_, err := tl.Execute(authored, params)
 		require.EqualError(
 			t,
@@ -106,7 +106,7 @@ func TestConfigEditTool_InvalidCandidateReturnsOrdinaryError(t *testing.T) {
 	tl, configuration := newConfigEditFixture()
 	configuration.result = sessionwire.ConfigEdit{Refusal: "parsing config file: bad yaml"}
 
-	authored := tool.WithOpenCommand(tool.WithCallID(ctx, "call-1"), tool.ConfigCommand)
+	authored := tool.WithOpenCommand(ctx, tool.ConfigCommand)
 
 	result, err := tl.Execute(authored, mustJSON(t, map[string]any{"document": "bad: [yaml"}))
 	require.EqualError(t, err, "parsing config file: bad yaml\n"+RefusalReminder)
@@ -166,7 +166,7 @@ func TestConfigEditTool_MissingDocumentParameter(t *testing.T) {
 
 	tl, configuration := newConfigEditFixture()
 
-	authored := tool.WithOpenCommand(tool.WithCallID(context.Background(), "call-1"), tool.ConfigCommand)
+	authored := tool.WithOpenCommand(context.Background(), tool.ConfigCommand)
 
 	_, err := tl.Execute(authored, mustJSON(t, map[string]any{}))
 	require.Error(t, err)
@@ -177,7 +177,7 @@ func TestConfigEditTool_CommitRefusalIncludesWholeDocumentReminder(t *testing.T)
 	t.Parallel()
 	tl, configuration := newConfigEditFixture()
 	configuration.result = sessionwire.ConfigEdit{Refusal: "Config change rejected — write refused"}
-	ctx := tool.WithOpenCommand(tool.WithCallID(t.Context(), "call-1"), tool.ConfigCommand)
+	ctx := tool.WithOpenCommand(t.Context(), tool.ConfigCommand)
 	_, err := tl.Execute(ctx, mustJSON(t, map[string]any{"document": "providers: {}"}))
 	require.EqualError(t, err, configuration.result.Refusal+"\n"+RefusalReminder)
 }

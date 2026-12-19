@@ -10,7 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func grantAgentTurn(t *testing.T, h *harness, sessionID int64, command string) {
+func grantAgentTurn(t *testing.T, h *harness, sessionID int64, command string) int64 {
 	t.Helper()
 	server := h.mgr.agents.server
 	server.OpenRun(sessionID, agentserver.ModelChoice{
@@ -38,4 +38,6 @@ func grantAgentTurn(t *testing.T, h *harness, sessionID int64, command string) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, command, result.OpenCommand)
+
+	return inputID
 }

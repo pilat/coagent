@@ -27,7 +27,6 @@ func (l *testLedgers) GetBudget(ctx context.Context, sessionID int64) (sessionwi
 func (l *testLedgers) ArmBudget(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
 	var seconds *int64
@@ -37,9 +36,11 @@ func (l *testLedgers) ArmBudget(
 	}
 
 	receipt := budget.ArmedReceipt(limits.CostUSD, limits.Duration)
+	l.inputID++
+
 	record, err := l.sessions.Arm(ctx, budget.Mutation{
 		RootSessionID:   sessionID,
-		ToolCallID:      callID,
+		InputID:         l.inputID,
 		CostLimitUSD:    limits.CostUSD,
 		DurationSeconds: seconds,
 		Receipt:         receipt,
@@ -62,11 +63,12 @@ func (l *testLedgers) ArmBudget(
 func (l *testLedgers) ClearBudget(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 ) (sessionwire.BudgetChange, error) {
+	l.inputID++
+
 	record, err := l.sessions.Clear(ctx, budget.Mutation{
 		RootSessionID: sessionID,
-		ToolCallID:    callID,
+		InputID:       l.inputID,
 		Receipt:       budget.ClearedReceipt,
 	})
 	if err != nil {

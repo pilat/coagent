@@ -56,7 +56,7 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 			root := h.createRoot(nil)
 			agent := h.mgr.agents.of(root)
 			grantAgentTurn(t, h, root, tool.ConfigCommand)
-			_, err := agent.AddMCPServer(h.ctx, root, "invalid-server", false, sessionwire.MCPServer{
+			_, err := agent.AddMCPServer(h.ctx, root, false, sessionwire.MCPServer{
 				Name:    tc.serverName,
 				Command: tc.command,
 			})
@@ -75,9 +75,8 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 			})
 			registry := agentv1connect.NewMcpRegistryServiceClient(client)
 			_, err = registry.ChangeMcpServer(h.ctx, &agentv1.ChangeMcpServerRequest{
-				SessionId:  root,
-				ToolCallId: "invalid-server-wire",
-				Name:       tc.serverName,
+				SessionId: root,
+				Name:      tc.serverName,
 				Change: &agentv1.ChangeMcpServerRequest_Add{Add: &agentv1.McpServerLaunch{
 					Command: tc.command,
 				}},

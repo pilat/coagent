@@ -3,18 +3,18 @@ package agentserver
 import (
 	"context"
 	"encoding/json"
-	"strings"
 
 	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/tool"
 )
 
 // Commit derives host rows and run authority from stored input before exposing output.
 func (s *Server) Commit(ctx context.Context, request *agentv1.CommitRequest) (*agentv1.CommitResponse, error) {
-	id, root, err := s.caller(ctx, request.GetSessionId())
+	record, root, err := s.callerRecord(ctx, request.GetSessionId())
 	if err != nil {
 		return nil, err
 	}
@@ -24,22 +24,30 @@ func (s *Server) Commit(ctx context.Context, request *agentv1.CommitRequest) (*a
 		return nil, connect.Errorf(connect.CodeInvalidArgument, "%s", err.Error())
 	}
 
-	if err := checkOutputs(id, commit.Outputs, commit.Unfired.Outputs); err != nil {
+	if err := checkLoopStatuses(commit.State, commit.Unfired.State); err != nil {
 		return nil, err
 	}
 
-	commit.SessionID = id
+	if err := checkOutputs(record.ID, commit.Outputs, commit.Unfired.Outputs); err != nil {
+		return nil, err
+	}
+
+	dropOutputAttributes(commit.Outputs, commit.Unfired.Outputs)
+	commit.SessionID = record.ID
 	commit.RootID = root
 	commit.Mode = sessionwire.CommitLoop
 
-	inputs, err := s.acceptInputs(ctx, commit)
+	inputs, err := s.acceptInputs(ctx, record, commit)
 	if err != nil {
 		return nil, err
 	}
 
+	maskOutputs(commit.Outputs)
+	maskOutputs(commit.Unfired.Outputs)
 	s.composeRows(&commit, inputs)
+	maskAccepts(commit.Accept)
 
-	if err := s.joinTrails(ctx, &commit); err != nil {
+	if err := s.joinTrails(ctx, record, &commit); err != nil {
 		return nil, err
 	}
 
@@ -48,7 +56,9 @@ func (s *Server) Commit(ctx context.Context, request *agentv1.CommitRequest) (*a
 		return nil, callError(err)
 	}
 
-	result.OpenCommand = s.finishGrant(commit, inputs)
+	s.openAcceptedGrant(commit, inputs)
+	s.endRunGrant(commit)
+	result.OpenCommand = s.openCommand(commit.SessionID)
 
 	data, err := encode(result, nil)
 	if err != nil {
@@ -63,30 +73,21 @@ func (s *Server) composeRows(commit *sessionwire.Commit, inputs map[int64]*sessi
 
 	for _, accept := range commit.Accept {
 		if row := inputRow(inputs[accept.InputID], accept); row != nil {
-			row.Content = logger.Redact(row.Content)
 			rows = append(rows, *row)
 		}
 	}
 
 	rows = append(rows, toolRows(commit.ToolOutputs)...)
-	maskOutputs(commit.Outputs)
-	maskOutputs(commit.Unfired.Outputs)
 	rows = append(rows, commit.Outputs...)
 
 	if commit.ClosesRun {
 		if g := s.currentGrant(commit.SessionID); g != nil {
-			row := hostRow(g.inputID, "activation:expired", g.command+" was not changed", false, true)
-			row.Content = logger.Redact(row.Content)
+			row := releasingNotice(g.inputID, "activation:expired", g.command+" was not changed")
 			rows = append(rows, row)
 		}
 	}
 
 	commit.Outputs = rows
-
-	for i := range commit.Accept {
-		commit.Accept[i].Reason = logger.Redact(commit.Accept[i].Reason)
-		commit.Accept[i].SkillName = logger.Redact(commit.Accept[i].SkillName)
-	}
 }
 
 func checkOutputs(sessionID int64, groups ...[]sessionwire.Output) error {
@@ -109,47 +110,51 @@ func checkOutputs(sessionID int64, groups ...[]sessionwire.Output) error {
 				)
 			}
 
-			if !loopKey(output.Key) {
+			if !sessionwire.LoopOutputKey(output.Key) {
 				return connect.Errorf(
 					connect.CodePermissionDenied,
 					"output key %q is not written by the agent loop",
 					output.Key,
 				)
 			}
-
-			output.Attributes = nil
 		}
 	}
 
 	return nil
 }
 
-func loopKey(key string) bool {
-	if key == "" {
-		return true
-	}
-
-	for _, prefix := range []string{"compaction:", "empty:", "integrity:", "projection-error:", "run:"} {
-		if strings.HasPrefix(key, prefix) {
-			return true
+func checkLoopStatuses(states ...sessionwire.StatePatch) error {
+	for _, state := range states {
+		if state.Status != nil && !state.Status.LoopOwned() {
+			return connect.Errorf(
+				connect.CodePermissionDenied,
+				"session status %q is not set by the agent loop",
+				*state.Status,
+			)
 		}
 	}
 
-	parts := strings.SplitN(key, ":", 4)
-	if len(parts) != 4 || parts[0] != "input" || parts[1] == "" || parts[2] != "compact" {
-		return false
-	}
+	return nil
+}
 
-	switch parts[3] {
-	case "deferred", "started", "succeeded", "parked", "nothing", "failed":
-		return true
-	default:
-		return false
+func dropOutputAttributes(groups ...[]sessionwire.Output) {
+	for _, outputs := range groups {
+		for i := range outputs {
+			outputs[i].Attributes = nil
+		}
+	}
+}
+
+func maskAccepts(accepts []sessionwire.Accept) {
+	for i := range accepts {
+		accepts[i].Reason = logger.Redact(accepts[i].Reason)
+		accepts[i].SkillName = logger.Redact(accepts[i].SkillName)
 	}
 }
 
 func (s *Server) acceptInputs(
 	ctx context.Context,
+	record *sessionwire.SessionRecord,
 	commit sessionwire.Commit,
 ) (map[int64]*sessionwire.InboxInput, error) {
 	inputs := make(map[int64]*sessionwire.InboxInput)
@@ -175,6 +180,10 @@ func (s *Server) acceptInputs(
 		if !acceptStateAllowed(input, accept.State) {
 			return nil, connect.Errorf(connect.CodePermissionDenied, "input %d must be accepted", input.ID)
 		}
+
+		if accept.SkillName != "" && !skillReceiptAllowed(record, input, accept) {
+			return nil, connect.Errorf(connect.CodePermissionDenied, "input %d cannot activate a skill", input.ID)
+		}
 	}
 
 	return inputs, nil
@@ -191,8 +200,17 @@ func acceptStateAllowed(input *sessionwire.InboxInput, state sessionwire.InputSt
 	}
 
 	if state == sessionwire.InputStateHandled {
-		return command == "/help" || command == "/status" || command == "/schedules" || command == "/compact"
+		return sessionwire.IsLoopCommand(command)
 	}
 
 	return false
+}
+
+func skillReceiptAllowed(
+	record *sessionwire.SessionRecord,
+	input *sessionwire.InboxInput,
+	accept sessionwire.Accept,
+) bool {
+	return accept.State == sessionwire.InputStateAccepted && input.Source == sessionwire.InputSourceUser &&
+		record.ParentID == 0 && input.Command() == tool.SkillCommand
 }

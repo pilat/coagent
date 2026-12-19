@@ -46,10 +46,10 @@ func (s *Server) ChangeBudget(
 
 	var result sessionwire.BudgetChange
 
-	err = s.spendGrant(root.ID, agentv1connect.BudgetServiceChangeBudgetProcedure, func() (bool, error) {
+	err = s.spendGrant(root.ID, agentv1connect.BudgetServiceChangeBudgetProcedure, func(inputID int64) (bool, error) {
 		var changeErr error
 
-		result, changeErr = s.changeBudget(ctx, root, request)
+		result, changeErr = s.changeBudget(ctx, root, inputID, request)
 
 		return changeErr == nil, changeErr
 	})
@@ -66,6 +66,7 @@ func (s *Server) ChangeBudget(
 func (s *Server) changeBudget(
 	ctx context.Context,
 	root *sessionwire.SessionRecord,
+	inputID int64,
 	request *agentv1.ChangeBudgetRequest,
 ) (sessionwire.BudgetChange, error) {
 	var result sessionwire.BudgetChange
@@ -83,9 +84,9 @@ func (s *Server) changeBudget(
 			limits.Duration = &duration
 		}
 
-		result, err = s.budgets.ArmBudget(ctx, root, request.GetToolCallId(), limits)
+		result, err = s.budgets.ArmBudget(ctx, root, inputID, limits)
 	case *agentv1.ChangeBudgetRequest_Clear:
-		result, err = s.budgets.ClearBudget(ctx, root.ID, request.GetToolCallId())
+		result, err = s.budgets.ClearBudget(ctx, root.ID, inputID)
 	default:
 		return sessionwire.BudgetChange{}, connect.Errorf(connect.CodeInvalidArgument, "budget change is required")
 	}

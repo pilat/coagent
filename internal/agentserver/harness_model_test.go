@@ -2,7 +2,6 @@ package agentserver
 
 import (
 	"database/sql"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -116,8 +115,8 @@ func (d *grantModelDriver) trace(commands []string) {
 	model := grantReference{}
 	expired := 0
 
-	for step, command := range commands {
-		expired += d.apply(&model, command, fmt.Sprintf("call-%d", step))
+	for _, command := range commands {
+		expired += d.apply(&model, command)
 		d.compare(model, expired)
 	}
 
@@ -125,7 +124,7 @@ func (d *grantModelDriver) trace(commands []string) {
 	d.server.End(d.root)
 }
 
-func (d *grantModelDriver) apply(model *grantReference, command, callID string) int {
+func (d *grantModelDriver) apply(model *grantReference, command string) int {
 	d.t.Helper()
 	before := model.command
 
@@ -142,9 +141,9 @@ func (d *grantModelDriver) apply(model *grantReference, command, callID string) 
 		_, err := d.client.ReadConfig(d.t.Context(), d.root)
 		d.allowed(err, before == "/config", "/config")
 	case "edit", "failed edit":
-		d.edit(model, command, callID)
+		d.edit(model, command)
 	case "change budget":
-		d.changeBudget(model, callID)
+		d.changeBudget(model)
 	case "close":
 		_, err := d.client.Commit(d.t.Context(), sessionwire.Commit{
 			SessionID: d.root,
@@ -171,7 +170,7 @@ func (d *grantModelDriver) apply(model *grantReference, command, callID string) 
 	return 0
 }
 
-func (d *grantModelDriver) edit(model *grantReference, command, callID string) {
+func (d *grantModelDriver) edit(model *grantReference, command string) {
 	d.t.Helper()
 	d.configuration.edit = sessionwire.ConfigEdit{}
 
@@ -180,7 +179,7 @@ func (d *grantModelDriver) edit(model *grantReference, command, callID string) {
 	}
 
 	allowed := model.command == "/config"
-	result, err := d.client.EditConfig(d.t.Context(), d.root, callID, "complete document")
+	result, err := d.client.EditConfig(d.t.Context(), d.root, "complete document")
 	d.allowed(err, allowed, "/config")
 
 	if !allowed {
@@ -196,10 +195,10 @@ func (d *grantModelDriver) edit(model *grantReference, command, callID string) {
 	model.command = ""
 }
 
-func (d *grantModelDriver) changeBudget(model *grantReference, callID string) {
+func (d *grantModelDriver) changeBudget(model *grantReference) {
 	d.t.Helper()
 	allowed := model.command == "/budget"
-	_, err := d.client.ClearBudget(d.t.Context(), d.root, callID)
+	_, err := d.client.ClearBudget(d.t.Context(), d.root)
 	d.allowed(err, allowed, "/budget")
 
 	if allowed {

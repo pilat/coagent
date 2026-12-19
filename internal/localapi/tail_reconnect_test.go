@@ -91,7 +91,7 @@ func TestTailOutput_SkipsARowTheReplacedRootCommitsAfterItsReplacement(t *testin
 	id := f.root(t, h, "alpha")
 	limit := 1.0
 	armed, err := f.store.Arm(t.Context(), budget.Mutation{
-		RootSessionID: id, ToolCallID: "tail-budget", CostLimitUSD: &limit, Receipt: "Budget armed",
+		RootSessionID: id, InputID: 1, CostLimitUSD: &limit, Receipt: "Budget armed",
 	})
 	require.NoError(t, err)
 	before := f.tail(t, h, id, 0)

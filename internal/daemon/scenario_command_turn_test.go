@@ -151,6 +151,11 @@ func TestHarnessScenario_AConfigReceiptStandsBeforeTheNextReply(t *testing.T) {
 				},
 			)
 			root := d.ask("/config make the requested change", "change complete")
+			var inputID int64
+
+			err := d.db.QueryRowContext(d.ctx,
+				"SELECT MAX(id) FROM session_inbox WHERE session_id = ? AND source = 'user'", root).Scan(&inputID)
+			require.NoError(t, err)
 			expected := "Config applied — the daemon restarts to load it."
 			if name == tool.IDMCPAdd {
 				expected = `Added MCP server "receipt-server" in project scope. Takes effect from the next run.`
@@ -169,7 +174,7 @@ func TestHarnessScenario_AConfigReceiptStandsBeforeTheNextReply(t *testing.T) {
 					after = row.ID
 				}
 
-				if row.SourceKey == "tool:receipt-change:direct:0" {
+				if row.SourceKey == sessionwire.ActivationAppliedKey(inputID) {
 					receipts = append(receipts, row)
 				}
 			}

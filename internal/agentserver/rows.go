@@ -2,16 +2,10 @@ package agentserver
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"strings"
 
-	"connectrpc.com/connect/v2"
-
-	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/tool"
 )
 
 func maskOutputs(outputs []sessionwire.Output) {
@@ -57,65 +51,14 @@ func toolRows(calls []sessionwire.ToolOutput) []sessionwire.Output {
 	return rows
 }
 
-func (s *Server) joinTrails(ctx context.Context, commit *sessionwire.Commit) error {
-	if commit.SessionID != commit.RootID {
-		return nil
-	}
-
-	var workDir string
-
-	for i := range commit.Unfired.Outputs {
-		output := &commit.Unfired.Outputs[i]
-		if output.Phase != sessionwire.OutputPhaseReply {
-			continue
-		}
-
-		if output.MessageRef < 0 || output.MessageRef >= len(commit.Messages) ||
-			commit.Messages[output.MessageRef] == nil {
-			return connect.Errorf(connect.CodeInvalidArgument, "output message reference out of range")
-		}
-
-		raw := commit.Messages[output.MessageRef].ToolCalls
-		if len(raw) == 0 {
-			continue
-		}
-
-		var calls []llmwire.ToolCall
-		if err := json.Unmarshal(raw, &calls); err != nil {
-			return connect.Errorf(connect.CodeInvalidArgument, "decode tool calls: %s", err.Error())
-		}
-
-		if workDir == "" {
-			record, _, err := s.callerRecord(ctx, commit.SessionID)
-			if err != nil {
-				return err
-			}
-
-			workDir, err = s.store.GetProjectWorkDir(ctx, record.ProjectID)
-			if err != nil {
-				return callError(err)
-			}
-		}
-
-		trail := tool.RenderTrail(calls, workDir, logger.Redact)
-		if strings.TrimSpace(output.Content) == "" {
-			output.Content = trail
-		} else if trail != "" {
-			output.Content += "\n\n" + trail
-		}
-	}
-
-	return nil
-}
-
-func (s *Server) postReceipt(ctx context.Context, sessionID int64, callID, receipt string) error {
+func (s *Server) postReceipt(ctx context.Context, sessionID, inputID int64, receipt string) error {
 	_, err := s.store.Commit(ctx, sessionwire.Commit{
 		SessionID: sessionID,
 		RootID:    sessionID,
 		Outputs: []sessionwire.Output{{
 			Type:        sessionwire.OutputMessage,
 			Content:     logger.Redact(receipt),
-			Key:         "tool:" + callID + ":direct:0",
+			Key:         sessionwire.ActivationAppliedKey(inputID),
 			PersistOnly: true,
 			MessageRef:  -1,
 		}},

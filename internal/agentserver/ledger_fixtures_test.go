@@ -16,6 +16,7 @@ type protocolLedgerCall struct {
 	name    string
 	text    string
 	callID  string
+	inputID int64
 	cron    string
 	fresh   bool
 	enabled bool
@@ -194,14 +195,14 @@ func (o *protocolLedgers) GetBudget(_ context.Context, rootID int64) (sessionwir
 func (o *protocolLedgers) ArmBudget(
 	_ context.Context,
 	root *sessionwire.SessionRecord,
-	callID string,
+	inputID int64,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
 	o.record(protocolLedgerCall{
-		method: "ArmBudget",
-		root:   root,
-		callID: callID,
-		limits: limits,
+		method:  "ArmBudget",
+		root:    root,
+		inputID: inputID,
+		limits:  limits,
 	})
 
 	return o.change, o.err
@@ -210,12 +211,12 @@ func (o *protocolLedgers) ArmBudget(
 func (o *protocolLedgers) ClearBudget(
 	_ context.Context,
 	rootID int64,
-	callID string,
+	inputID int64,
 ) (sessionwire.BudgetChange, error) {
 	o.record(protocolLedgerCall{
-		method: "ClearBudget",
-		caller: rootID,
-		callID: callID,
+		method:  "ClearBudget",
+		caller:  rootID,
+		inputID: inputID,
 	})
 
 	return o.change, o.err

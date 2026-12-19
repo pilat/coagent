@@ -112,7 +112,7 @@ func (t *budgetTool) set(ctx context.Context, params budgetParams) (*tool.Result
 		return nil, errors.New("set requires cost_usd, duration, or both")
 	}
 
-	change, err := t.store.ArmBudget(ctx, t.sessionID, tool.CallIDFromContext(ctx), sessionwire.BudgetLimits{
+	change, err := t.store.ArmBudget(ctx, t.sessionID, sessionwire.BudgetLimits{
 		CostUSD:  cost,
 		Duration: duration,
 	})
@@ -132,7 +132,7 @@ func (t *budgetTool) clear(ctx context.Context, params budgetParams) (*tool.Resu
 		return nil, err
 	}
 
-	change, err := t.store.ClearBudget(ctx, t.sessionID, tool.CallIDFromContext(ctx))
+	change, err := t.store.ClearBudget(ctx, t.sessionID)
 	if err != nil {
 		return nil, err
 	}

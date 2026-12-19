@@ -111,7 +111,7 @@ func assertMCPPayloads(t *testing.T, server *Server, client *agentclient.Client,
 	request.Enabled = false
 	request.Revision = "agent-owned-revision"
 	server.openGrant(2, 1, "/config")
-	_, err := client.AddMCPServer(t.Context(), 2, "mcp-call", true, request)
+	_, err := client.AddMCPServer(t.Context(), 2, true, request)
 	if request.Name == "" || request.Command == "" {
 		require.EqualError(
 			t,
@@ -140,12 +140,12 @@ func assertBudgetPayloads(t *testing.T, server *Server, client *agentclient.Clie
 	assert.True(t, found)
 	assert.Equal(t, owner.budget, current)
 	server.openGrant(2, 1, "/budget")
-	changed, err := client.ArmBudget(t.Context(), 2, "arm", payloads.limits)
+	changed, err := client.ArmBudget(t.Context(), 2, payloads.limits)
 	require.NoError(t, err)
 	assert.Equal(t, owner.change, changed)
 	assert.Equal(t, payloads.limits, owner.recorded()[1].limits)
 	server.openGrant(2, 2, "/budget")
-	changed, err = client.ClearBudget(t.Context(), 2, "clear")
+	changed, err = client.ClearBudget(t.Context(), 2)
 	require.NoError(t, err)
 	assert.Equal(t, owner.change, changed)
 	owner.found = false

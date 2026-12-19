@@ -25,6 +25,7 @@ type testLedgers struct {
 	memories memory.CuratedStore
 	registry mcpstore.Store
 	receipt  string
+	inputID  int64
 }
 
 type ledgerFixture struct {

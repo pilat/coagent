@@ -25,16 +25,16 @@ type activationBudgetLedger struct {
 	builtin.Budgets
 	store    *sessionstore.Store
 	protocol *protocolSessionStore
+	inputID  int64
 }
 
 func (l activationBudgetLedger) ArmBudget(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
 	if l.protocol != nil {
-		return l.protocol.armBudget(ctx, sessionID, callID, limits)
+		return l.protocol.armBudget(ctx, sessionID, limits)
 	}
 
 	var seconds *int64
@@ -46,7 +46,7 @@ func (l activationBudgetLedger) ArmBudget(
 	receipt := budget.ArmedReceipt(limits.CostUSD, limits.Duration)
 	record, err := l.store.Arm(ctx, budget.Mutation{
 		RootSessionID:   sessionID,
-		ToolCallID:      callID,
+		InputID:         l.inputID,
 		CostLimitUSD:    limits.CostUSD,
 		DurationSeconds: seconds,
 		Receipt:         receipt,
@@ -82,8 +82,10 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 			protocol := s.store.(*protocolSessionStore)
 			s.registry.Register(builtin.NewBudgetTool(activationBudgetLedger{protocol: protocol}, s.id, true))
 			require.NoError(t, s.prepareRun(t.Context()))
-			_, err := store.Enqueue(t.Context(), sessionstore.Input{
-				SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "/budget one minute",
+			queued, err := store.Enqueue(t.Context(), sessionstore.Input{
+				SessionID: s.id,
+				Source:    sessionwire.InputSourceUser,
+				Content:   "/budget one minute",
 			})
 			require.NoError(t, err)
 			_, err = s.boundaryStep(t.Context(), &runState{})
@@ -96,7 +98,7 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 			s.store = &toolResultFailureStore{Store: protocol, err: commitErr}
 			runErr := s.toolStep(t.Context(), calls)
 			require.ErrorIs(t, runErr, commitErr)
-			_, err = protocol.armBudget(t.Context(), s.id, "budget-second", sessionwire.BudgetLimits{})
+			_, err = protocol.armBudget(t.Context(), s.id, sessionwire.BudgetLimits{})
 			require.ErrorContains(t, err, "This change requires a current user message beginning with /budget.",
 				"a successful mutation cannot authorize a second call")
 			record, err := store.Get(t.Context(), s.id)
@@ -114,8 +116,9 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 			var receipts int
 			require.NoError(t, db.QueryRowContext(
 				t.Context(),
-				"SELECT COUNT(*) FROM session_outbox WHERE session_id = ? AND source_key = 'tool:budget-first:direct:0'",
+				"SELECT COUNT(*) FROM session_outbox WHERE session_id = ? AND source_key = ?",
 				s.id,
+				sessionwire.ActivationAppliedKey(queued.Input.ID),
 			).Scan(&receipts))
 			assert.Equal(t, 1, receipts)
 			s.store = protocol

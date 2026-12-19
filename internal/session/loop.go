@@ -461,7 +461,7 @@ func (s *Session) commitRunState(ctx context.Context, r *runState, runErr error)
 			return errors.Join(runErr, stateErr)
 		}
 
-		key := fmt.Sprintf("run:%d:%d:error", state.ModelInputGeneration, iteration)
+		key := sessionwire.RunErrorKey(state.ModelInputGeneration, iteration)
 		c.Outputs = []sessionwire.Output{{
 			Type: sessionwire.OutputMessage, Content: r.result.ErrorNotice,
 			Key: key, MessageRef: -1, ReleasesInput: true,

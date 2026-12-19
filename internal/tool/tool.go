@@ -38,6 +38,9 @@ const ConfigCommand = "/config"
 // BudgetCommand is the user command authorizing one-shot checkpoint changes.
 const BudgetCommand = "/budget"
 
+// SkillCommand expands a skill before its input reaches the model.
+const SkillCommand = "/skill"
+
 // externalCallTools can suspend the loop awaiting an outcome produced outside it.
 // Never re-executed, never stubbed by repair; once pending, only an injection resolves one.
 var externalCallTools = map[string]bool{

@@ -11,7 +11,6 @@ import (
 func (l *testLedgers) AddMCPServer(
 	ctx context.Context,
 	sessionID int64,
-	_ string,
 	global bool,
 	server sessionwire.MCPServer,
 ) (string, error) {
@@ -37,7 +36,6 @@ func (l *testLedgers) AddMCPServer(
 func (l *testLedgers) RemoveMCPServer(
 	ctx context.Context,
 	sessionID int64,
-	_ string,
 	global bool,
 	name string,
 ) (string, error) {
@@ -63,7 +61,6 @@ func (l *testLedgers) RemoveMCPServer(
 func (l *testLedgers) SetMCPServerEnabled(
 	ctx context.Context,
 	sessionID int64,
-	_ string,
 	global bool,
 	name string,
 	enabled bool,

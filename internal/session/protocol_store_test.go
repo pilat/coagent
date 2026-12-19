@@ -92,7 +92,6 @@ func (s *protocolSessionStore) Commit(
 func (s *protocolSessionStore) armBudget(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
 	wire := &agentv1.BudgetLimits{CostUsd: limits.CostUSD}
@@ -101,9 +100,8 @@ func (s *protocolSessionStore) armBudget(
 	}
 
 	response, err := s.budgets.ChangeBudget(ctx, &agentv1.ChangeBudgetRequest{
-		SessionId:  sessionID,
-		ToolCallId: callID,
-		Change:     &agentv1.ChangeBudgetRequest_Arm{Arm: wire},
+		SessionId: sessionID,
+		Change:    &agentv1.ChangeBudgetRequest_Arm{Arm: wire},
 	})
 	if err != nil {
 		return sessionwire.BudgetChange{}, restoreSessionProtocolError(err)
@@ -135,10 +133,13 @@ func (sessionProtocolModel) Close() error {
 func (o sessionProtocolBudgetOwner) ArmBudget(
 	ctx context.Context,
 	root *sessionwire.SessionRecord,
-	callID string,
+	inputID int64,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
-	return (activationBudgetLedger{store: o.store}).ArmBudget(ctx, root.ID, callID, limits)
+	return (activationBudgetLedger{
+		store:   o.store,
+		inputID: inputID,
+	}).ArmBudget(ctx, root.ID, limits)
 }
 
 func restoreSessionProtocolError(err error) error {

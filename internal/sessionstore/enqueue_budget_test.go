@@ -16,7 +16,7 @@ func TestEnqueueBudgetCheckpointRequiresHumanInput(t *testing.T) {
 			t.Parallel()
 			store, _, project := newTestStore(t)
 			root := chatTestRoot(t, store, project)
-			mutation := targetedBudgetMutation(t, store, root.ID, root.ID, "arm")
+			mutation := targetedBudgetMutation(root.ID, root.ID, 1, "arm")
 			armed, err := store.Arm(t.Context(), mutation)
 			require.NoError(t, err)
 			before, _, err := store.FireBudget(t.Context(), root.ID, armed.Generation, "duration", 0, "checkpoint")

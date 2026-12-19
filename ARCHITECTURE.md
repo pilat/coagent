@@ -235,7 +235,7 @@ omitted on entry. Wake notifications are hints; SQLite reconstructs focus,
 entry obligation and tail. Session idle publication depends on runtime
 completion or parking, independently of delivery.
 
-An explicit skill activation commits one releasing receipt in its promotion
+An explicit human `/skill` accepted at a root commits one releasing receipt in its promotion
 transaction; the store renders it from the masked canonical skill name, keyed
 by the input. A skill tool's receipt is ordinary direct tool output; injected
 skills produce none. Model-input generation tracks accepted model-bound input and
@@ -632,7 +632,7 @@ conversation plus the system-prompt and tool sizes the session remembers in its
 
 On a root, `/budget` grants one exact human input authority to arm, replace or clear
 a one-shot root-tree cost/duration checkpoint. The budget mutation and its keyed
-receipt share a transaction; the server spends the run's grant once the change succeeds.
+receipt share a transaction that reads back the result before committing; the server spends the run's grant once the change succeeds.
 The server words the receipt through `budget`, posts it with the mutation and returns it.
 The tool first checks its run's model-pricing fact; the server also checks the model
 currently recorded for the root before arming a cost limit, including after a switch in the same run.
@@ -1307,8 +1307,8 @@ Every call reads the calling session and checks its membership in the token's tr
 The server replaces a commit's session with the checked envelope, its root with the stored root,
 and its mode with loop mode. Outputs, including unfired outputs, may name only that session or none
 and may only be of type `message`; lifecycle rows are written by the server.
-Agent attributes are dropped; only loop-owned keys pass. Call results permit any resolution; handled is limited to `/help`, `/status`, `/schedules` and `/compact`.
-Only human slash commands may be rejected; all other inputs must be accepted.
+Agent attributes are dropped; only shared loop-key forms and loop-owned statuses pass. Call results permit any resolution; handled is limited to `/help`, `/status`, `/schedules` and `/compact`.
+Only human slash commands may be rejected; all other inputs must be accepted. A skill name requires accepted human `/skill` input at a root.
 Live events are limited to the four types the loop emits: message, heartbeat, changed context and model working.
 Completion candidate text is read only from a message of the same session.
 Lifecycle commits and the daemon's own reads remain direct server-side store calls.
@@ -1335,7 +1335,7 @@ No ledger request carries a project, root or owner key beyond its calling sessio
 `ReadConfig` and `EditConfig` accept only roots and return a document with placeholders or an edit outcome.
 The run's grant permits configuration reads and one configuration, MCP or budget change under its command.
 Every commit result names `OpenCommand`; a closing commit expires an unspent grant with its keyed notice.
-Configuration and MCP changes post their keyed receipt before answering; refused changes keep the grant.
+Changes post receipts under `input:<input id>:activation:applied`, writable only by the server, before answering; refused changes keep the grant.
 `WebSearch` accepts any session in the tree; its server-owned service refuses disabled search and empty queries,
 applies the configured result ceiling and hides registered secrets in errors.
 

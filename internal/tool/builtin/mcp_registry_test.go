@@ -26,7 +26,7 @@ var registryMutations = []struct{ id, params string }{
 
 // configTurn is the context a root's /config turn hands every call.
 func configTurn() context.Context {
-	return tool.WithOpenCommand(tool.WithCallID(context.Background(), "registry-call"), tool.ConfigCommand)
+	return tool.WithOpenCommand(context.Background(), tool.ConfigCommand)
 }
 
 func newMCPToolSet(t *testing.T) (map[string]tool.Tool, mcpstore.Store, int64) {

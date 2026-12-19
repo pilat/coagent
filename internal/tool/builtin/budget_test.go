@@ -21,7 +21,7 @@ func TestBudgetTool_KeepsSchemaAndOwnRoot(t *testing.T) {
 		`{"type":"object","properties":{"action":{"type":"string","enum":["get","set","clear"]},"cost_usd":{"type":"number"},"duration":{"type":"string"}},"required":["action"]}`,
 		string(instance.Parameters()),
 	)
-	result, err := instance.Execute(budgetGrantContext(t.Context(), f.grant()),
+	result, err := instance.Execute(budgetGrantContext(t.Context()),
 		mustJSON(t, map[string]any{"action": "set", "duration": "1m", "session": 999999}))
 	require.NoError(t, err)
 	assert.Equal(t, "Budget armed: 1m0s wall time", f.ledgers.receipt)
@@ -31,11 +31,10 @@ func TestBudgetTool_KeepsSchemaAndOwnRoot(t *testing.T) {
 	assert.Equal(t, budget.Armed, record.State)
 }
 
-func budgetGrantContext(ctx context.Context, grant testBudgetGrant) context.Context {
-	return tool.WithOpenCommand(tool.WithCallID(ctx, grant.ToolCallID), tool.BudgetCommand)
+func budgetGrantContext(ctx context.Context) context.Context {
+	return tool.WithOpenCommand(ctx, tool.BudgetCommand)
 }
 
-//nolint:contextcheck // the fixture's store contexts are intentionally per-fixture
 func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 	t.Parallel()
 
@@ -44,9 +43,7 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 	pricedTool := NewBudgetTool(f.ledgers, f.rootID, true)
 	toolFor := func(fx *budgetFixture) tool.Tool { return NewBudgetTool(fx.ledgers, fx.rootID, true) }
 
-	authoredCtx := func(grant testBudgetGrant) context.Context {
-		return tool.WithOpenCommand(tool.WithCallID(ctx, grant.ToolCallID), tool.BudgetCommand)
-	}
+	authoredCtx := budgetGrantContext(ctx)
 
 	t.Run("get needs no grant and reports absence", func(t *testing.T) {
 		result, err := pricedTool.Execute(ctx, mustJSON(t, map[string]any{"action": "get"}))
@@ -60,7 +57,7 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 		require.EqualError(t, err, "This change requires a current user message beginning with /budget.")
 
 		// The grant was not consumed: an authorized retry still arms.
-		result, err := pricedTool.Execute(authoredCtx(f.grant()), mustJSON(t, map[string]any{
+		result, err := pricedTool.Execute(authoredCtx, mustJSON(t, map[string]any{
 			"action": "set", "cost_usd": cost,
 		}))
 		require.NoError(t, err)
@@ -73,7 +70,7 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 		f2Tool := toolFor(f2)
 
 		for _, command := range []string{"/config", "/budgetx"} {
-			authored := tool.WithOpenCommand(tool.WithCallID(ctx, "wrong-grant"), command)
+			authored := tool.WithOpenCommand(ctx, command)
 			_, err := f2Tool.Execute(authored, mustJSON(t, map[string]any{
 				"action": "set", "cost_usd": 1.0,
 			}))
@@ -90,13 +87,13 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 		f2 := newBudgetFixture(ctx, t)
 		unpriced := NewBudgetTool(f2.ledgers, f2.rootID, false)
 
-		_, err := unpriced.Execute(authoredCtx(f2.grant()), mustJSON(t, map[string]any{
+		_, err := unpriced.Execute(authoredCtx, mustJSON(t, map[string]any{
 			"action": "set", "cost_usd": 5.0,
 		}))
 		require.EqualError(t, err, "cost budget unavailable: the current model has no catalog pricing")
 
 		// The pricing refusal left the grant pending: a corrected call uses it.
-		result, err := unpriced.Execute(authoredCtx(f2.grant()), mustJSON(t, map[string]any{
+		result, err := unpriced.Execute(authoredCtx, mustJSON(t, map[string]any{
 			"action": "set", "duration": "2h",
 		}))
 		require.NoError(t, err)
@@ -108,19 +105,19 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 		f2 := newBudgetFixture(ctx, t)
 		f2Tool := toolFor(f2)
 
-		_, err := f2Tool.Execute(authoredCtx(f2.grant()), mustJSON(t, map[string]any{
+		_, err := f2Tool.Execute(authoredCtx, mustJSON(t, map[string]any{
 			"action": "set", "cost_usd": -1.0,
 		}))
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "This change requires a current user message beginning with /budget.")
 
-		_, err = f2Tool.Execute(authoredCtx(f2.grant()), mustJSON(t, map[string]any{
+		_, err = f2Tool.Execute(authoredCtx, mustJSON(t, map[string]any{
 			"action": "set", "duration": "2026-08-27T10:00:00Z",
 		}))
 		require.Error(t, err)
 
 		// Still pending: the corrected call succeeds with the same grant.
-		result, err := f2Tool.Execute(authoredCtx(f2.grant()), mustJSON(t, map[string]any{
+		result, err := f2Tool.Execute(authoredCtx, mustJSON(t, map[string]any{
 			"action": "set", "cost_usd": 3.0,
 		}))
 		require.NoError(t, err)
@@ -131,12 +128,11 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 	t.Run("clear consumes the grant and emits its receipt", func(t *testing.T) {
 		f2 := newBudgetFixture(ctx, t)
 		cost := 2.0
-		_, _, err := f2.set(ctx, f2.grant(), &cost, nil)
+		_, _, err := f2.set(ctx, &cost, nil)
 		require.NoError(t, err)
 
 		f2Tool := toolFor(f2)
-		grant2 := f2.newGrant(ctx)
-		result, err := f2Tool.Execute(authoredCtx(grant2), mustJSON(t, map[string]any{
+		result, err := f2Tool.Execute(authoredCtx, mustJSON(t, map[string]any{
 			"action": "clear",
 		}))
 		require.NoError(t, err)
@@ -146,7 +142,7 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 
 	t.Run("clear rejects limit fields", func(t *testing.T) {
 		f2 := newBudgetFixture(ctx, t)
-		_, err := toolFor(f2).Execute(authoredCtx(f2.grant()), mustJSON(t, map[string]any{
+		_, err := toolFor(f2).Execute(authoredCtx, mustJSON(t, map[string]any{
 			"action": "clear", "duration": "2h",
 		}))
 		assert.EqualError(t, err, "clear does not accept limit fields")

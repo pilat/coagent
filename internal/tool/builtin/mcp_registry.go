@@ -130,7 +130,7 @@ func (t *mcpAddTool) Execute(ctx context.Context, params json.RawMessage) (*tool
 		return nil, errors.New("name and command are required")
 	}
 
-	receipt, err := t.store.AddMCPServer(ctx, t.sessionID, tool.CallIDFromContext(ctx), global, sessionwire.MCPServer{
+	receipt, err := t.store.AddMCPServer(ctx, t.sessionID, global, sessionwire.MCPServer{
 		Name:    p.Name,
 		Command: p.Command,
 		Args:    p.Args,
@@ -162,7 +162,7 @@ func (t *mcpRemoveTool) Execute(ctx context.Context, params json.RawMessage) (*t
 		return nil, err
 	}
 
-	receipt, err := t.store.RemoveMCPServer(ctx, t.sessionID, tool.CallIDFromContext(ctx), global, p.Name)
+	receipt, err := t.store.RemoveMCPServer(ctx, t.sessionID, global, p.Name)
 	if err != nil {
 		return nil, fmt.Errorf("remove mcp server: %w", err)
 	}
@@ -188,7 +188,7 @@ func (t *mcpEnableTool) Execute(ctx context.Context, params json.RawMessage) (*t
 		return nil, err
 	}
 
-	receipt, err := t.store.SetMCPServerEnabled(ctx, t.sessionID, tool.CallIDFromContext(ctx), global, p.Name, true)
+	receipt, err := t.store.SetMCPServerEnabled(ctx, t.sessionID, global, p.Name, true)
 	if err != nil {
 		return nil, fmt.Errorf("enable mcp server: %w", err)
 	}
@@ -214,7 +214,7 @@ func (t *mcpDisableTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, err
 	}
 
-	receipt, err := t.store.SetMCPServerEnabled(ctx, t.sessionID, tool.CallIDFromContext(ctx), global, p.Name, false)
+	receipt, err := t.store.SetMCPServerEnabled(ctx, t.sessionID, global, p.Name, false)
 	if err != nil {
 		return nil, fmt.Errorf("disable mcp server: %w", err)
 	}

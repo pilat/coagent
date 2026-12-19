@@ -149,7 +149,7 @@ func (s *Session) prepareRejectedAttempt(
 		c.Unfired.State.Status = &status
 		c.Unfired.Outputs = []sessionwire.Output{{
 			Type: sessionwire.OutputMessage, Content: sessionwire.IntegrityErrorNotice(notice),
-			Key: fmt.Sprintf("integrity:%d:error", *c.State.Iteration), MessageRef: -1, ReleasesInput: true,
+			Key: sessionwire.IntegrityErrorKey(*c.State.Iteration), MessageRef: -1, ReleasesInput: true,
 		}}
 		r.terminal = true
 		r.terminalState = true
@@ -257,7 +257,7 @@ func (s *Session) commitProjectionFailure(ctx context.Context, r *runState, c se
 		{
 			Type:          sessionwire.OutputMessage,
 			Content:       notice,
-			Key:           fmt.Sprintf("projection-error:%d:terminal", s.iterationOffset+r.iterations),
+			Key:           sessionwire.ProjectionErrorKey(s.iterationOffset + r.iterations),
 			MessageRef:    -1,
 			ReleasesInput: true,
 		},
@@ -356,7 +356,7 @@ func prepareEmptyStop(r *runState, c *sessionwire.Commit, state *sessionwire.Com
 		c.Unfired.State.Status = &status
 		c.Unfired.Outputs = []sessionwire.Output{{
 			Type: sessionwire.OutputMessage, Content: sessionwire.EmptyStopTerminalNotice(next),
-			Key: fmt.Sprintf("empty:%d:terminal", *c.State.Iteration), MessageRef: -1, ReleasesInput: true,
+			Key: sessionwire.EmptyStopKey(*c.State.Iteration), MessageRef: -1, ReleasesInput: true,
 		}}
 		r.terminal = true
 		r.terminalState = true
@@ -381,7 +381,7 @@ func (s *Session) prepareProjectionError(r *runState, c *sessionwire.Commit, cau
 	c.Unfired.State.Status = &status
 	c.Unfired.Outputs = []sessionwire.Output{{
 		Type: sessionwire.OutputMessage, Content: notice,
-		Key: fmt.Sprintf("projection-error:%d:terminal", *c.State.Iteration), MessageRef: -1, ReleasesInput: true,
+		Key: sessionwire.ProjectionErrorKey(*c.State.Iteration), MessageRef: -1, ReleasesInput: true,
 	}}
 	r.result.ErrorNotice = notice
 	r.terminal = true

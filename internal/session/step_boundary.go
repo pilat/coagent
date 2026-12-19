@@ -17,10 +17,6 @@ import (
 )
 
 const (
-	compactCommand           = "/compact"
-	helpCommand              = "/help"
-	statusCommand            = "/status"
-	schedulesCommand         = "/schedules"
 	stopCommand              = "/stop"
 	clearCommand             = "/clear"
 	killCommand              = "/kill"
@@ -161,11 +157,11 @@ func (s *Session) handleBoundaryInput(
 		return boundaryContinue, nil
 	}
 
-	if trimmed == helpCommand || trimmed == statusCommand || trimmed == schedulesCommand {
+	isCompact := trimmed == sessionwire.CompactCommand || strings.HasPrefix(trimmed, sessionwire.CompactCommand+" ")
+	if sessionwire.IsLoopCommand(trimmed) && !isCompact {
 		return boundaryContinue, s.acceptBoundaryCommand(ctx, r, batch, input, trimmed)
 	}
 
-	isCompact := trimmed == compactCommand || strings.HasPrefix(trimmed, compactCommand+" ")
 	if !isCompact && len(s.pendingInLoopCalls()) > 0 {
 		return boundaryStop, nil
 	}
@@ -314,9 +310,9 @@ func (s *Session) commandAnswer(ctx context.Context, input *sessionwire.InboxInp
 	output := s.renderSessionHelp()
 
 	switch command {
-	case schedulesCommand:
+	case sessionwire.SchedulesCommand:
 		output = s.schedules
-	case statusCommand:
+	case sessionwire.StatusCommand:
 		output = renderStatus(s.buildSessionStatus(ctx))
 		if s.status != "" {
 			output = s.status
@@ -333,7 +329,7 @@ func (s *Session) deferBoundaryCompaction(batch *boundaryBatch, input *sessionwi
 
 	batch.commit.Outputs = append(batch.commit.Outputs, sessionwire.Output{
 		Type: sessionwire.OutputMessage, Content: compactionDeferredNotice,
-		Key: fmt.Sprintf("input:%d:compact:deferred", input.ID), MessageRef: -1,
+		Key: sessionwire.InputCompactionKey(input.ID, sessionwire.CompactionDeferred), MessageRef: -1,
 	})
 	s.compactionDeferAnnounced = true
 }
@@ -365,7 +361,7 @@ func (s *Session) interruptBoundarySleeps(batch *boundaryBatch, input *sessionwi
 }
 
 func (s *Session) requestBoundaryCompaction(input *sessionwire.InboxInput, content string) {
-	s.setCompactionFocus(strings.TrimSpace(strings.TrimPrefix(content, compactCommand)))
+	s.setCompactionFocus(strings.TrimSpace(strings.TrimPrefix(content, sessionwire.CompactCommand)))
 	s.setCompactionCommandInput(PendingInput{ID: input.ID, Content: input.RawContent})
 	s.RequestCompaction()
 }

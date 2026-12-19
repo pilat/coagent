@@ -15,7 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-// FileReads remembers file metadata under the calling session.
+// FileReads is the file-read ledger behind the write guard.
 type FileReads interface {
 	LookupRead(ctx context.Context, sessionID int64, path string) (sessionwire.FileReadRecord, bool, error)
 	RecordRead(ctx context.Context, sessionID int64, path string, record sessionwire.FileReadRecord) error

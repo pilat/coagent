@@ -661,7 +661,7 @@ _Avoid_: backlog, transcript.
 **skill activation receipt**:
 The output-log message that confirms one explicit skill
 activation — `🔧 Activated skill: <canonical-name>`, nothing else. An explicit
-`/skill` command commits it inside its promotion transaction (releasing, keyed
+human `/skill` command accepted at a root commits it inside its promotion transaction (releasing, keyed
 idempotently by the accepted input); the skill tool returns it as an ordinary
 direct tool output. Only roots publish it; system-injected
 skills and auto-activation produce none.
@@ -684,24 +684,22 @@ _Avoid_: iteration budget, billing limit, permanent ceiling.
 
 **human input**:
 Every session input with `source = 'user'`. Model-bound human input to a root
-can release a fired budget; a matching leading command creates its exact
-tool activation grant.
+can release a fired budget. The server opens a tool activation grant from its own table for a human `/config` or
+`/budget` accepted at a root, whatever tools the session has.
 Session commands are read only from human input and scheduled turns; other
-sources reach the model as text. They are declared once, with their read-only and immediate flags, in
-`controllerapi.SessionCommands`; manager navigation (`/new`, `/switch`, `/gwt`, ...) is not among them.
+sources reach the model as text. `controllerapi.SessionCommands` declares their descriptions and read-only and immediate flags;
+`sessionwire` declares the commands the loop answers; `tool` declares `/skill`, `/config` and `/budget`. Manager navigation (`/new`, `/switch`, `/gwt`, ...) is not among them.
 The daemon host also writes one: the fixed `/stop` or `/kill` an orchestrator or app issues on a session it started,
 with sender attributes naming it — authority the human delegated through orchestrator mode or an app token.
 _Avoid_: real user message (authority follows the source field).
 
 **tool activation grant**:
-One-turn authority held by the **server** for the
-session's run, created only by a **human input** that reaches a
-root and whose leading command matches a tool's declared activation
-command. It is bound to that input, session and command and names every tool declaring
-the command (`/config`: `config_edit` and the MCP registry mutations); spent once the first
-of them executes a mutation; gone when the run ends or the
-server restarts. The server checks and spends it inside its own calls (`ReadConfig` checks; `EditConfig`,
-`ChangeMcpServer` and `ChangeBudget` spend).
+One-turn authority held by the **server** for the session's run, opened from its own table when it accepts
+**human input** beginning with `/config` or `/budget` at a root, whatever tools the session has.
+It records that input and command for the session; the loop treats it as a command turn only if one of
+the session's tools declares the command. The first successful change spends it; it ends with the run or a server restart.
+The server checks and spends it inside its own calls (`ReadConfig` checks; `EditConfig`, `ChangeMcpServer` and `ChangeBudget` spend).
+The change's receipt is keyed by the input that opened the grant; the agent neither chooses nor writes that key.
 Prompt text is never authority.
 _Avoid_: command text authorization, hidden tool.
 

@@ -24,7 +24,6 @@ func (c *Client) GetBudget(ctx context.Context, sessionID int64) (sessionwire.Bu
 func (c *Client) ArmBudget(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
 	arm := &agentv1.BudgetLimits{CostUsd: limits.CostUSD}
@@ -34,9 +33,8 @@ func (c *Client) ArmBudget(
 	}
 
 	response, err := c.budgets.ChangeBudget(ctx, &agentv1.ChangeBudgetRequest{
-		SessionId:  sessionID,
-		ToolCallId: callID,
-		Change:     &agentv1.ChangeBudgetRequest_Arm{Arm: arm},
+		SessionId: sessionID,
+		Change:    &agentv1.ChangeBudgetRequest_Arm{Arm: arm},
 	})
 	if err != nil {
 		return sessionwire.BudgetChange{}, restoreError(err)
@@ -45,16 +43,14 @@ func (c *Client) ArmBudget(
 	return budgetChange(response), nil
 }
 
-// ClearBudget returns the receipt committed by the server under this exact call id.
+// ClearBudget returns the receipt committed by the server for the spent grant.
 func (c *Client) ClearBudget(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 ) (sessionwire.BudgetChange, error) {
 	response, err := c.budgets.ChangeBudget(ctx, &agentv1.ChangeBudgetRequest{
-		SessionId:  sessionID,
-		ToolCallId: callID,
-		Change:     &agentv1.ChangeBudgetRequest_Clear{Clear: &emptypb.Empty{}},
+		SessionId: sessionID,
+		Change:    &agentv1.ChangeBudgetRequest_Clear{Clear: &emptypb.Empty{}},
 	})
 	if err != nil {
 		return sessionwire.BudgetChange{}, restoreError(err)

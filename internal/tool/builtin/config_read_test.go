@@ -27,7 +27,6 @@ func (s configService) ReadConfig(context.Context, int64) (string, error) {
 func (s configService) EditConfig(
 	ctx context.Context,
 	sessionID int64,
-	_ string,
 	document string,
 ) (sessionwire.ConfigEdit, error) {
 	return s.Edit(ctx, sessionID, document)
@@ -40,7 +39,7 @@ func TestConfigRead_SharesEditGrantAndReturnsCurrentDocumentVerbatim(t *testing.
 	require.NoError(t, os.WriteFile(path, []byte(document), 0o600))
 	service := configService{Service: configapply.New(configops.New(path, "unused-test-secrets"), nil, nil)}
 	read := NewConfigRead(7, service)
-	ctx := tool.WithOpenCommand(tool.WithCallID(t.Context(), "read-1"), tool.ConfigCommand)
+	ctx := tool.WithOpenCommand(t.Context(), tool.ConfigCommand)
 	result, err := read.Execute(ctx, json.RawMessage(`{}`))
 	require.NoError(t, err)
 	assert.Equal(t, document, result.Output)
@@ -71,7 +70,7 @@ func TestConfigRead_RefusesMissingForeignAndBoundGrantsBeforeReading(t *testing.
 	_, err := read.Execute(t.Context(), json.RawMessage(`{}`))
 	require.EqualError(t, err, sessionwire.CommandTurnRefusalText(tool.ConfigCommand))
 	for _, command := range []string{"/budget", "/configx"} {
-		ctx := tool.WithOpenCommand(tool.WithCallID(t.Context(), "read-1"), command)
+		ctx := tool.WithOpenCommand(t.Context(), command)
 		_, err := read.Execute(ctx, json.RawMessage(`{}`))
 		require.EqualError(t, err, sessionwire.CommandTurnRefusalText(tool.ConfigCommand))
 	}
@@ -79,7 +78,7 @@ func TestConfigRead_RefusesMissingForeignAndBoundGrantsBeforeReading(t *testing.
 
 func TestConfigRead_ReportsUnavailableAndMissingConfiguration(t *testing.T) {
 	t.Parallel()
-	ctx := tool.WithOpenCommand(tool.WithCallID(t.Context(), "read-1"), tool.ConfigCommand)
+	ctx := tool.WithOpenCommand(t.Context(), tool.ConfigCommand)
 	_, err := NewConfigRead(7, nil).Execute(ctx, json.RawMessage(`{}`))
 	require.ErrorContains(t, err, "cannot read its configuration")
 	path := filepath.Join(t.TempDir(), "missing.yaml")

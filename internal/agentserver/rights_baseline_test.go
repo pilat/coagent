@@ -98,13 +98,13 @@ func TestGatedCalls_NeedTheGrantOfTheirRun(t *testing.T) {
 					var err error
 					switch procedure {
 					case "budget":
-						_, err = client.ClearBudget(t.Context(), root, "test-call")
+						_, err = client.ClearBudget(t.Context(), root)
 					case "mcp":
-						_, err = client.RemoveMCPServer(t.Context(), root, "test-call", false, "test-server")
+						_, err = client.RemoveMCPServer(t.Context(), root, false, "test-server")
 					case "read":
 						_, err = client.ReadConfig(t.Context(), root)
 					case "edit":
-						_, err = client.EditConfig(t.Context(), root, "test-call", "document")
+						_, err = client.EditConfig(t.Context(), root, "document")
 					}
 					wantCommand := "/config"
 					if procedure == "budget" {
@@ -133,7 +133,12 @@ func TestCommit_MasksEveryRowButTheModelsText(t *testing.T) {
 	payload := map[string]any{
 		"messages": []*transcript.Message{{Role: "assistant", Content: secret}, {Role: "assistant", Content: secret}},
 		"outputs": []sessionwire.Output{
-			{Type: sessionwire.OutputMessage, Content: "notice " + secret, Key: "run:notice", MessageRef: -1},
+			{
+				Type:       sessionwire.OutputMessage,
+				Content:    "notice " + secret,
+				Key:        sessionwire.RunErrorKey(1, 1),
+				MessageRef: -1,
+			},
 			{Type: sessionwire.OutputMessage, Content: secret, Phase: sessionwire.OutputPhaseFinal, MessageRef: 0},
 		},
 		"unfired": sessionwire.Parts{Outputs: []sessionwire.Output{
@@ -173,7 +178,7 @@ func TestCommit_AnAgentCannotSpeakForTheHost(t *testing.T) {
 	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentclient.New(server.Transport(), server.Open(root))
 	result, err := client.Commit(t.Context(), sessionwire.Commit{SessionID: root, Outputs: []sessionwire.Output{{
-		Type: sessionwire.OutputMessage, Content: "ordinary notice", Key: "run:ordinary", MessageRef: -1,
+		Type: sessionwire.OutputMessage, Content: "ordinary notice", Key: sessionwire.RunErrorKey(1, 2), MessageRef: -1,
 		Attributes: map[string]any{"source": "scheduler"},
 	}}})
 	require.NoError(t, err)

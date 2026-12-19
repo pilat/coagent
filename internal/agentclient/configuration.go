@@ -21,13 +21,11 @@ func (c *Client) ReadConfig(ctx context.Context, sessionID int64) (string, error
 func (c *Client) EditConfig(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 	document string,
 ) (sessionwire.ConfigEdit, error) {
 	response, err := c.configuration.EditConfig(ctx, &agentv1.EditConfigRequest{
-		SessionId:  sessionID,
-		ToolCallId: callID,
-		Document:   document,
+		SessionId: sessionID,
+		Document:  document,
 	})
 	if err != nil {
 		return sessionwire.ConfigEdit{}, restoreError(err)

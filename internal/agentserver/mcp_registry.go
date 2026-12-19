@@ -46,20 +46,20 @@ func (s *Server) ChangeMcpServer(
 
 	var receipt string
 
-	err = s.spendGrant(owner.ID, agentv1connect.McpRegistryServiceChangeMcpServerProcedure, func() (bool, error) {
-		if request.GetToolCallId() == "" {
-			return false, connect.Errorf(connect.CodeInvalidArgument, "tool call id is required")
-		}
+	err = s.spendGrant(
+		owner.ID,
+		agentv1connect.McpRegistryServiceChangeMcpServerProcedure,
+		func(inputID int64) (bool, error) {
+			var changeErr error
 
-		var changeErr error
+			receipt, changeErr = s.changeMCP(ctx, owner, request)
+			if changeErr != nil {
+				return false, changeErr
+			}
 
-		receipt, changeErr = s.changeMCP(ctx, owner, request)
-		if changeErr != nil {
-			return false, changeErr
-		}
-
-		return true, s.postReceipt(ctx, owner.ID, request.GetToolCallId(), receipt)
-	})
+			return true, s.postReceipt(ctx, owner.ID, inputID, receipt)
+		},
+	)
 	if err != nil {
 		return nil, err
 	}

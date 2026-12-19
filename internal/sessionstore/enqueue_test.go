@@ -37,7 +37,7 @@ func TestEnqueueAgentInputActivatesStoppedRoot(t *testing.T) {
 				require.NoError(t, err)
 			}
 			if kind == "fired budget" {
-				armed, err := store.Arm(t.Context(), targetedBudgetMutation(t, store, id, id, "arm"))
+				armed, err := store.Arm(t.Context(), targetedBudgetMutation(id, id, 1, "arm"))
 				require.NoError(t, err)
 				_, _, err = store.FireBudget(t.Context(), id, armed.Generation, "duration", 0, "checkpoint")
 				require.NoError(t, err)

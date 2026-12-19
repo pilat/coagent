@@ -74,10 +74,11 @@ func (i *InboxInput) Command() string {
 
 // HeldAnswer returns the host's snapshot, including an explicitly empty answer.
 func (i *InboxInput) HeldAnswer() (string, bool) {
-	key := strings.TrimPrefix(i.Command(), "/")
+	command := i.Command()
+	key := strings.TrimPrefix(command, "/")
 	answer, ok := i.Attributes[key].(string)
 
-	return answer, ok && (key == InputAttributeStatus || key == InputAttributeSchedules)
+	return answer, ok && (command == StatusCommand || command == SchedulesCommand)
 }
 
 // SenderApp identifies program provenance only for sent messages.

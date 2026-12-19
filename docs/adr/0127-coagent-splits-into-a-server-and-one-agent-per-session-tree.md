@@ -215,7 +215,15 @@ process directory.
   instruction is prompt text and carries no authority: the server opens the grant from the stored input by its own
   table, its calls check the grant, and it does not check the instruction. The tools' declarations and the server's
   table are one fact in one binary, and a test in the stage that moves the rights pins that they agree. Every commit result names the command whose grant is open; the loop keeps it only when one of its tools declares that command, so it holds back later input and allows a gated tool only as the sole call, and a gated tool can refuse early. An undeclared grant ends silently with the run. None of this is authority.
-- Receipts and rejections are written by the server, keyed as today. The receipt of a gated change is posted right after the change, before the call is answered. An accept carries only facts: the skill's name, a rejection's reason, and the answer to a command when the stored input does not hold one. `Commit` refuses an output whose key is not one of the loop's own rows. Call results permit any resolution; handled is limited to `/help`, `/status`, `/schedules` and `/compact`, including scheduled commands, and rejected is limited to human slash commands. Every other input, including a scheduled `/config` or `/budget`, must be accepted. The server also writes every host-authored chat row whose text the
+- Receipts and rejections are written by the server. A gated change posts its receipt under
+  `input:<input id>:activation:applied`, naming the input that opened its grant, right after the change and before the call is answered.
+  One grant permits one change, so the key is unique; the agent neither chooses nor writes it. The budget's mutation and receipt share a transaction.
+  An accept carries only facts: a rejection's reason, the answer to a command when the stored input does not hold one,
+  and a skill name only for accepted human `/skill` input at a root. `Commit` refuses an output whose key is not one of
+  the loop's own rows or a status the loop never sets, in either state patch; its key constructors and their check share one definition in `sessionwire`.
+  Call results permit any resolution; handled is limited to `/help`, `/status`, `/schedules` and `/compact`, including
+  scheduled commands, and rejected is limited to human slash commands. Every other input, including a scheduled
+  `/config` or `/budget`, must be accepted. The server also writes every host-authored chat row whose text the
   server already holds in the stored input: the scheduled announcement, the line that names a sent message's sender, and
   the signal notice an orchestrator receives. The server takes the sender from the provenance stored with the input, and
   it ignores a `source` attribute on an agent's output. The line in the model's input that names the sender stays with
@@ -229,7 +237,7 @@ process directory.
   recognizing one; it holds the MCP servers' environment variables only to start them. The server masks:
   - the content of every output row of a commit, whether the agent sent it or the server worded it, except the model's own text (the reply and final phases, which are not masked today either). This covers direct messages, tool-trail lines, sent-file notes, session error notices, sender lines, announcements, signal notices, rejections and command answers.
   - the message of every live event it receives;
-  - client-visible input text unless the input is the human's own, repaired to valid UTF-8 without clipping;
+  - client-visible input text and sender names unless the input is the human's own, repaired to valid UTF-8 without clipping;
   - the error notice of a run's end report and the error texts `Chat` and `WebSearch` return.
   A reply output carries the model's text alone. The server renders the trail from the calls of the assistant message in the same commit, masks and clips it, then joins the two. The exemption is for the model's text, not for the phase.
   What the server already masks when it serves it (tool calls, process output) stays as it is and is not masked twice.

@@ -3937,7 +3937,6 @@ type EditConfigRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	Document      string                 `protobuf:"bytes,2,opt,name=document,proto3" json:"document,omitempty"`
-	ToolCallId    string                 `protobuf:"bytes,3,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3982,13 +3981,6 @@ func (x *EditConfigRequest) GetSessionId() int64 {
 func (x *EditConfigRequest) GetDocument() string {
 	if x != nil {
 		return x.Document
-	}
-	return ""
-}
-
-func (x *EditConfigRequest) GetToolCallId() string {
-	if x != nil {
-		return x.ToolCallId
 	}
 	return ""
 }
@@ -5376,11 +5368,10 @@ func (x *ListMcpServersResponse) GetProject() []*McpServer {
 }
 
 type ChangeMcpServerRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	SessionId  int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Global     bool                   `protobuf:"varint,2,opt,name=global,proto3" json:"global,omitempty"`
-	Name       string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	ToolCallId string                 `protobuf:"bytes,7,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Global    bool                   `protobuf:"varint,2,opt,name=global,proto3" json:"global,omitempty"`
+	Name      string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// Types that are valid to be assigned to Change:
 	//
 	//	*ChangeMcpServerRequest_Add
@@ -5438,13 +5429,6 @@ func (x *ChangeMcpServerRequest) GetGlobal() bool {
 func (x *ChangeMcpServerRequest) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *ChangeMcpServerRequest) GetToolCallId() string {
-	if x != nil {
-		return x.ToolCallId
 	}
 	return ""
 }
@@ -5742,9 +5726,8 @@ func (x *GetBudgetResponse) GetBudget() *Budget {
 }
 
 type ChangeBudgetRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	SessionId  int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	ToolCallId string                 `protobuf:"bytes,2,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// Types that are valid to be assigned to Change:
 	//
 	//	*ChangeBudgetRequest_Arm
@@ -5791,13 +5774,6 @@ func (x *ChangeBudgetRequest) GetSessionId() int64 {
 	return 0
 }
 
-func (x *ChangeBudgetRequest) GetToolCallId() string {
-	if x != nil {
-		return x.ToolCallId
-	}
-	return ""
-}
-
 func (x *ChangeBudgetRequest) GetChange() isChangeBudgetRequest_Change {
 	if x != nil {
 		return x.Change
@@ -5828,11 +5804,11 @@ type isChangeBudgetRequest_Change interface {
 }
 
 type ChangeBudgetRequest_Arm struct {
-	Arm *BudgetLimits `protobuf:"bytes,3,opt,name=arm,proto3,oneof"`
+	Arm *BudgetLimits `protobuf:"bytes,2,opt,name=arm,proto3,oneof"`
 }
 
 type ChangeBudgetRequest_Clear struct {
-	Clear *emptypb.Empty `protobuf:"bytes,4,opt,name=clear,proto3,oneof"`
+	Clear *emptypb.Empty `protobuf:"bytes,3,opt,name=clear,proto3,oneof"`
 }
 
 func (*ChangeBudgetRequest_Arm) isChangeBudgetRequest_Change() {}
@@ -6210,13 +6186,11 @@ const file_coagent_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\"0\n" +
 	"\x12ReadConfigResponse\x12\x1a\n" +
-	"\bdocument\x18\x01 \x01(\tR\bdocument\"p\n" +
+	"\bdocument\x18\x01 \x01(\tR\bdocument\"N\n" +
 	"\x11EditConfigRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x1a\n" +
-	"\bdocument\x18\x02 \x01(\tR\bdocument\x12 \n" +
-	"\ftool_call_id\x18\x03 \x01(\tR\n" +
-	"toolCallId\"H\n" +
+	"\bdocument\x18\x02 \x01(\tR\bdocument\"H\n" +
 	"\x12EditConfigResponse\x12\x18\n" +
 	"\asummary\x18\x01 \x01(\tR\asummary\x12\x18\n" +
 	"\arefusal\x18\x02 \x01(\tR\arefusal\"h\n" +
@@ -6311,14 +6285,12 @@ const file_coagent_agent_v1_agent_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\"\x86\x01\n" +
 	"\x16ListMcpServersResponse\x125\n" +
 	"\aglobals\x18\x01 \x03(\v2\x1b.coagent.agent.v1.McpServerR\aglobals\x125\n" +
-	"\aproject\x18\x02 \x03(\v2\x1b.coagent.agent.v1.McpServerR\aproject\"\x94\x02\n" +
+	"\aproject\x18\x02 \x03(\v2\x1b.coagent.agent.v1.McpServerR\aproject\"\xf2\x01\n" +
 	"\x16ChangeMcpServerRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x16\n" +
 	"\x06global\x18\x02 \x01(\bR\x06global\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\x12 \n" +
-	"\ftool_call_id\x18\a \x01(\tR\n" +
-	"toolCallId\x125\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x125\n" +
 	"\x03add\x18\x04 \x01(\v2!.coagent.agent.v1.McpServerLaunchH\x00R\x03add\x12\x1a\n" +
 	"\aenabled\x18\x05 \x01(\bH\x00R\aenabled\x120\n" +
 	"\x06remove\x18\x06 \x01(\v2\x16.google.protobuf.EmptyH\x00R\x06removeB\b\n" +
@@ -6338,14 +6310,12 @@ const file_coagent_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\"E\n" +
 	"\x11GetBudgetResponse\x120\n" +
-	"\x06budget\x18\x01 \x01(\v2\x18.coagent.agent.v1.BudgetR\x06budget\"\xc4\x01\n" +
+	"\x06budget\x18\x01 \x01(\v2\x18.coagent.agent.v1.BudgetR\x06budget\"\xa2\x01\n" +
 	"\x13ChangeBudgetRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\x03R\tsessionId\x12 \n" +
-	"\ftool_call_id\x18\x02 \x01(\tR\n" +
-	"toolCallId\x122\n" +
-	"\x03arm\x18\x03 \x01(\v2\x1e.coagent.agent.v1.BudgetLimitsH\x00R\x03arm\x12.\n" +
-	"\x05clear\x18\x04 \x01(\v2\x16.google.protobuf.EmptyH\x00R\x05clearB\b\n" +
+	"session_id\x18\x01 \x01(\x03R\tsessionId\x122\n" +
+	"\x03arm\x18\x02 \x01(\v2\x1e.coagent.agent.v1.BudgetLimitsH\x00R\x03arm\x12.\n" +
+	"\x05clear\x18\x03 \x01(\v2\x16.google.protobuf.EmptyH\x00R\x05clearB\b\n" +
 	"\x06change\"b\n" +
 	"\x14ChangeBudgetResponse\x120\n" +
 	"\x06budget\x18\x01 \x01(\v2\x18.coagent.agent.v1.BudgetR\x06budget\x12\x18\n" +

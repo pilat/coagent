@@ -287,7 +287,7 @@ func (s *Session) commitCheckpointLocked(
 			{
 				Type:          sessionwire.OutputMessage,
 				Content:       "✅ Context compacted",
-				Key:           fmt.Sprintf("input:%d:compact:succeeded", commandInput.ID),
+				Key:           sessionwire.InputCompactionKey(commandInput.ID, sessionwire.CompactionSucceeded),
 				MessageRef:    -1,
 				ReleasesInput: true,
 			},
@@ -339,7 +339,7 @@ func (s *Session) compactionStep(ctx context.Context, r *runState) error {
 			return s.finishCompactionCommand(
 				ctx,
 				*command,
-				"parked",
+				sessionwire.CompactionParked,
 				"⏸ Budget checkpoint reached — the session is parked. Send a message to resume.",
 			)
 		}
@@ -353,7 +353,7 @@ func (s *Session) compactionStep(ctx context.Context, r *runState) error {
 		{Type: sessionwire.OutputMessage, Content: "🔄 Compacting context...", MessageRef: -1},
 	}
 	if command != nil {
-		c.Outputs[0].Key = fmt.Sprintf("input:%d:compact:started", command.ID)
+		c.Outputs[0].Key = sessionwire.InputCompactionKey(command.ID, sessionwire.CompactionStarted)
 	}
 
 	if _, err := s.commit(ctx, c); err != nil {
@@ -398,7 +398,7 @@ func (s *Session) compactionStep(ctx context.Context, r *runState) error {
 			{Type: sessionwire.OutputMessage, Content: terminal, MessageRef: -1},
 		}
 		if ok {
-			c.Outputs[0].Key = fmt.Sprintf("compaction:%d:succeeded", s.compactionSummaryDBID)
+			c.Outputs[0].Key = sessionwire.CompactionKey(s.compactionSummaryDBID)
 		}
 
 		if _, err := s.commit(ctx, c); err != nil {
@@ -431,14 +431,14 @@ func (s *Session) compactionStep(ctx context.Context, r *runState) error {
 
 func compactionOutcomePhase(ok bool, err error) string {
 	if ok {
-		return "succeeded"
+		return sessionwire.CompactionSucceeded
 	}
 
 	if err == nil {
-		return "nothing"
+		return sessionwire.CompactionNothing
 	}
 
-	return "failed"
+	return sessionwire.CompactionFailed
 }
 
 func (s *Session) finishCompactionCommand(ctx context.Context, input PendingInput, phase, content string) error {
@@ -450,7 +450,7 @@ func (s *Session) finishCompactionCommand(ctx context.Context, input PendingInpu
 		{
 			Type:          sessionwire.OutputMessage,
 			Content:       content,
-			Key:           fmt.Sprintf("input:%d:compact:%s", input.ID, phase),
+			Key:           sessionwire.InputCompactionKey(input.ID, phase),
 			MessageRef:    -1,
 			ReleasesInput: true,
 		},

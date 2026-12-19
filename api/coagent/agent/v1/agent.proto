@@ -524,7 +524,6 @@ message ReadConfigResponse {
 message EditConfigRequest {
   int64 session_id = 1;
   string document = 2;
-  string tool_call_id = 3;
 }
 
 message EditConfigResponse {
@@ -661,7 +660,6 @@ message ChangeMcpServerRequest {
   int64 session_id = 1;
   bool global = 2;
   string name = 3;
-  string tool_call_id = 7;
   oneof change {
     McpServerLaunch add = 4;
     bool enabled = 5;
@@ -693,10 +691,9 @@ message GetBudgetResponse {
 
 message ChangeBudgetRequest {
   int64 session_id = 1;
-  string tool_call_id = 2;
   oneof change {
-    BudgetLimits arm = 3;
-    google.protobuf.Empty clear = 4;
+    BudgetLimits arm = 2;
+    google.protobuf.Empty clear = 3;
   }
 }
 

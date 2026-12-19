@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionprompt"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -39,21 +39,22 @@ func TestRenderSessionHelp_ListsTheCommandTable(t *testing.T) {
 // Packages that dispatch a command may not import controllerapi, so their literals are pinned here.
 func TestDispatchedCommandLiterals_MatchTheCommandTable(t *testing.T) {
 	dispatched := map[string]string{
-		controllerapi.CommandStatus:    statusCommand,
-		controllerapi.CommandHelp:      helpCommand,
-		controllerapi.CommandSchedules: schedulesCommand,
-		controllerapi.CommandCompact:   compactCommand,
+		controllerapi.CommandStatus:    sessionwire.StatusCommand,
+		controllerapi.CommandHelp:      sessionwire.HelpCommand,
+		controllerapi.CommandSchedules: sessionwire.SchedulesCommand,
+		controllerapi.CommandCompact:   sessionwire.CompactCommand,
 		controllerapi.CommandStop:      stopCommand,
 		controllerapi.CommandClear:     clearCommand,
 		controllerapi.CommandKill:      killCommand,
 		controllerapi.CommandBudget:    tool.BudgetCommand,
 		controllerapi.CommandConfig:    tool.ConfigCommand,
-		controllerapi.CommandSkill:     sessionprompt.SkillCommand,
+		controllerapi.CommandSkill:     tool.SkillCommand,
 	}
 
 	table := make([]string, 0, len(controllerapi.SessionCommands))
 	for _, command := range controllerapi.SessionCommands {
 		table = append(table, command.Name)
+		assert.Equal(t, command.ReadOnly, sessionwire.IsLoopCommand(command.Name), command.Name)
 	}
 
 	assert.ElementsMatch(t, table, slices.Collect(maps.Keys(dispatched)), "a table command lacks a literal")

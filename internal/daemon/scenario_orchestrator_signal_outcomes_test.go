@@ -77,7 +77,7 @@ func triggerSignalOutcome(t *testing.T, h *harness, target int64, kind string) (
 	case "budget":
 		limit := 1.0
 		armed, err := h.store.Arm(h.ctx, budget.Mutation{
-			RootSessionID: target, ToolCallID: "signal-budget", CostLimitUSD: &limit, Receipt: "armed",
+			RootSessionID: target, InputID: 1, CostLimitUSD: &limit, Receipt: "armed",
 		})
 		require.NoError(t, err)
 		_, _, err = h.store.FireBudget(h.ctx, target, armed.Generation, "cost", 2, "checkpoint")

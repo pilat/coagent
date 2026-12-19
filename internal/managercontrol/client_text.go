@@ -21,6 +21,8 @@ func (c *controller) subagentText(role, text string) (string, bool) {
 	return c.app.backend.ClientText(text, width)
 }
 
+// sessionInputInfo names the sender from host-stamped source and attributes,
+// and masks every text that is not the human's.
 func (c *controller) sessionInputInfo(row sessionstore.SessionInput) controllerapi.SessionInputInfo {
 	text := row.Content
 	senderName := row.SenderName

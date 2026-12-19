@@ -190,7 +190,7 @@ func fireOrchestratorBudget(t *testing.T, h *harness, id int64) {
 	limit := 1.0
 	armed, err := h.store.Arm(
 		h.ctx,
-		budget.Mutation{RootSessionID: id, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "armed"},
+		budget.Mutation{RootSessionID: id, InputID: 1, CostLimitUSD: &limit, Receipt: "armed"},
 	)
 	require.NoError(t, err)
 	_, _, err = h.store.FireBudget(h.ctx, id, armed.Generation, "cost", 2, "checkpoint")

@@ -113,7 +113,7 @@ Measured at `1ca02063`:
   call's id, its wake time and the text it will answer with.
 - **Memory:** `SaveMemory`, `DeleteMemory`, `ListMemories`. Before saving, both the tool and the ledger check the 200-byte text limit and 50-entry project limit with shared refusal texts.
 - **MCP registry:** `ListMcpServers`, `ChangeMcpServer`.
-- **Budget:** `GetBudget`, `ChangeBudget`. `ChangeBudget` arms or clears, posts the receipt in the same transaction and returns it. It refuses a cost limit when the model recorded for the root has no catalog pricing, with the same refusal text as the tool's pricing check.
+- **Budget:** `GetBudget`, `ChangeBudget`. `ChangeBudget` arms or clears, reads the changed record and posts the receipt in the same transaction, then returns after commit. Its receipt names the input that opened the grant. It refuses a cost limit when the model recorded for the root has no catalog pricing, with the same refusal text as the tool's pricing check.
 - **Config:** `ReadConfig`, `EditConfig`. Reads collect registered values, values on `api_key` and `bot_token` lines,
   including decoded quoted forms, and URL passwords exactly as written. Except for credential-key names, values of at least eight characters
   are hidden wherever they occur; shorter values are hidden at their key lines and URL password positions.
@@ -125,7 +125,6 @@ Measured at `1ca02063`:
   any additional visible text after restart. This check uses secrets-file values read at start,
   the candidate's own credential values, the line scan and URL passwords, excluding values registered only by the earlier configuration.
   A refusal asks the model to keep placeholders on credential key lines and remove them elsewhere; it quotes no value.
-  Both changes of a `/config` turn, `EditConfig` and `ChangeMcpServer`, carry the tool call's id, which keys the receipt the server posts.
 - **Orchestration,** one call per `orchestrator.Host` method: `ListSessions`, `SendToSession`, `SpawnSession`,
   `ReadSession`, `Subscribe`, `Unsubscribe`, `StopSession`, `KillSession`.
 - **Control replies:** `Answer`, `ReportRunStart` and `ReportRunEnd`.

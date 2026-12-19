@@ -61,11 +61,11 @@ var (
 // Configuration keeps document values on the server while the tool owns its wording.
 type Configuration interface {
 	ReadConfig(ctx context.Context, sessionID int64) (string, error)
-	EditConfig(ctx context.Context, sessionID int64, callID string, document string) (sessionwire.ConfigEdit, error)
+	EditConfig(ctx context.Context, sessionID int64, document string) (sessionwire.ConfigEdit, error)
 }
 
 type configEditTool struct {
-	edit      func(ctx context.Context, sessionID int64, callID string, document string) (sessionwire.ConfigEdit, error)
+	edit      func(ctx context.Context, sessionID int64, document string) (sessionwire.ConfigEdit, error)
 	sessionID int64
 }
 
@@ -121,7 +121,7 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, errors.New(sessionwire.ConfigDocumentRequiredText())
 	}
 
-	result, err := t.edit(ctx, t.sessionID, tool.CallIDFromContext(ctx), p.Document)
+	result, err := t.edit(ctx, t.sessionID, p.Document)
 	if err != nil {
 		return nil, err
 	}

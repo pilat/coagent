@@ -3,8 +3,6 @@ package agentserver
 import (
 	"context"
 
-	"connectrpc.com/connect/v2"
-
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -44,11 +42,7 @@ func (s *Server) EditConfig(
 
 	var result sessionwire.ConfigEdit
 
-	err = s.spendGrant(root.ID, agentv1connect.ConfigServiceEditConfigProcedure, func() (bool, error) {
-		if request.GetToolCallId() == "" {
-			return false, connect.Errorf(connect.CodeInvalidArgument, "tool call id is required")
-		}
-
+	err = s.spendGrant(root.ID, agentv1connect.ConfigServiceEditConfigProcedure, func(inputID int64) (bool, error) {
 		var changeErr error
 
 		result, changeErr = s.configuration.Edit(ctx, root.ID, request.GetDocument())
@@ -63,7 +57,7 @@ func (s *Server) EditConfig(
 		return true, s.postReceipt(
 			ctx,
 			root.ID,
-			request.GetToolCallId(),
+			inputID,
 			"Config applied — the daemon restarts to load it.",
 		)
 	})

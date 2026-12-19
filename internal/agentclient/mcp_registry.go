@@ -14,15 +14,13 @@ import (
 func (c *Client) AddMCPServer(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 	global bool,
 	server sessionwire.MCPServer,
 ) (string, error) {
 	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
-		SessionId:  sessionID,
-		ToolCallId: callID,
-		Global:     global,
-		Name:       server.Name,
+		SessionId: sessionID,
+		Global:    global,
+		Name:      server.Name,
 		Change: &agentv1.ChangeMcpServerRequest_Add{Add: &agentv1.McpServerLaunch{
 			Command: server.Command,
 			Args:    server.Args,
@@ -37,16 +35,14 @@ func (c *Client) AddMCPServer(
 func (c *Client) RemoveMCPServer(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 	global bool,
 	name string,
 ) (string, error) {
 	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
-		SessionId:  sessionID,
-		ToolCallId: callID,
-		Global:     global,
-		Name:       name,
-		Change:     &agentv1.ChangeMcpServerRequest_Remove{Remove: &emptypb.Empty{}},
+		SessionId: sessionID,
+		Global:    global,
+		Name:      name,
+		Change:    &agentv1.ChangeMcpServerRequest_Remove{Remove: &emptypb.Empty{}},
 	})
 
 	return response.GetReceipt(), restoreError(err)
@@ -56,17 +52,15 @@ func (c *Client) RemoveMCPServer(
 func (c *Client) SetMCPServerEnabled(
 	ctx context.Context,
 	sessionID int64,
-	callID string,
 	global bool,
 	name string,
 	enabled bool,
 ) (string, error) {
 	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
-		SessionId:  sessionID,
-		ToolCallId: callID,
-		Global:     global,
-		Name:       name,
-		Change:     &agentv1.ChangeMcpServerRequest_Enabled{Enabled: enabled},
+		SessionId: sessionID,
+		Global:    global,
+		Name:      name,
+		Change:    &agentv1.ChangeMcpServerRequest_Enabled{Enabled: enabled},
 	})
 
 	return response.GetReceipt(), restoreError(err)

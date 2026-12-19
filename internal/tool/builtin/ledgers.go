@@ -44,15 +44,13 @@ type MCPRegistry interface {
 	AddMCPServer(
 		ctx context.Context,
 		sessionID int64,
-		callID string,
 		global bool,
 		server sessionwire.MCPServer,
 	) (string, error)
-	RemoveMCPServer(ctx context.Context, sessionID int64, callID string, global bool, name string) (string, error)
+	RemoveMCPServer(ctx context.Context, sessionID int64, global bool, name string) (string, error)
 	SetMCPServerEnabled(
 		ctx context.Context,
 		sessionID int64,
-		callID string,
 		global bool,
 		name string,
 		enabled bool,
@@ -66,10 +64,9 @@ type Budgets interface {
 	ArmBudget(
 		ctx context.Context,
 		sessionID int64,
-		callID string,
 		limits sessionwire.BudgetLimits,
 	) (sessionwire.BudgetChange, error)
-	ClearBudget(ctx context.Context, sessionID int64, callID string) (sessionwire.BudgetChange, error)
+	ClearBudget(ctx context.Context, sessionID int64) (sessionwire.BudgetChange, error)
 }
 
 // Ledgers supplies the server-owned state used by built-in tools.

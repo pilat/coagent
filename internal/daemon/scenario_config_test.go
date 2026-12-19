@@ -255,7 +255,7 @@ func TestScenario_ConfigEditBootInvalidCandidateRollsBack(t *testing.T) {
 
 func TestConfigTool_SuccessWritesAndAnswers(t *testing.T) {
 	h := newConfigHarness(t)
-	grantAgentTurn(t, h.harness, h.sessionID, tool.ConfigCommand)
+	inputID := grantAgentTurn(t, h.harness, h.sessionID, tool.ConfigCommand)
 	result, err := h.tools[tool.IDConfigEdit].Execute(
 		grantedCall(t.Context(), h.sessionID, "c1"), configEditArgs(configEditCandidate),
 	)
@@ -267,7 +267,7 @@ func TestConfigTool_SuccessWritesAndAnswers(t *testing.T) {
 	var receipts []outboxRow
 
 	for _, row := range h.outbox(h.sessionID) {
-		if row.SourceKey == "tool:c1:direct:0" {
+		if row.SourceKey == sessionwire.ActivationAppliedKey(inputID) {
 			receipts = append(receipts, row)
 		}
 	}

@@ -5,17 +5,27 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func hostRow(inputID int64, suffix, text string, persistOnly, releasesInput bool) sessionwire.Output {
+func releasingNotice(inputID int64, suffix, text string) sessionwire.Output {
 	return sessionwire.Output{
 		Type:          sessionwire.OutputMessage,
-		Content:       text,
+		Content:       logger.Redact(text),
 		Key:           fmt.Sprintf("input:%d:%s", inputID, suffix),
 		MessageRef:    -1,
-		PersistOnly:   persistOnly,
-		ReleasesInput: releasesInput,
+		ReleasesInput: true,
+	}
+}
+
+func persistedNotice(key, text string) sessionwire.Output {
+	return sessionwire.Output{
+		Type:        sessionwire.OutputMessage,
+		Content:     logger.Redact(text),
+		Key:         key,
+		MessageRef:  -1,
+		PersistOnly: true,
 	}
 }
 
@@ -31,7 +41,7 @@ func inputRow(input *sessionwire.InboxInput, accept sessionwire.Accept) *session
 
 	switch {
 	case accept.State == sessionwire.InputStateRejected:
-		output = hostRow(input.ID, "rejected", "⚠️ "+accept.Reason, false, true)
+		output = releasingNotice(input.ID, "rejected", "⚠️ "+accept.Reason)
 	case accept.State == sessionwire.InputStateHandled:
 		return commandRow(input, accept.Answer)
 	case input.Source == sessionwire.InputSourceSchedule:
@@ -40,19 +50,18 @@ func inputRow(input *sessionwire.InboxInput, accept sessionwire.Accept) *session
 			key = strconv.FormatInt(input.ID, 10)
 		}
 
-		output = hostRow(input.ID, "", "⏰ scheduled\n\n"+input.RawContent, true, false)
-		output.Key = "schedule:" + key + ":announcement"
+		output = persistedNotice("schedule:"+key+":announcement", "⏰ scheduled\n\n"+input.RawContent)
 		output.Attributes = map[string]any{sessionwire.OutputAttributeSource: "scheduler"}
 	case app != "":
-		output = hostRow(input.ID, "sent", "↪ from app "+app+"\n\n"+input.RawContent, true, false)
+		output = persistedNotice(fmt.Sprintf("input:%d:sent", input.ID), "↪ from app "+app+"\n\n"+input.RawContent)
 		output.Attributes = map[string]any{sessionwire.OutputAttributeSource: "agent"}
 	case senderID > 0:
 		name, _ := input.Attributes[sessionwire.InputAttributeSenderName].(string)
 		text := fmt.Sprintf("↪ from #%d %s\n\n%s", senderID, name, input.RawContent)
-		output = hostRow(input.ID, "sent", text, true, false)
+		output = persistedNotice(fmt.Sprintf("input:%d:sent", input.ID), text)
 		output.Attributes = map[string]any{sessionwire.OutputAttributeSource: "agent"}
 	case signal != "":
-		output = hostRow(input.ID, "signal", signal, true, false)
+		output = persistedNotice(fmt.Sprintf("input:%d:signal", input.ID), signal)
 	default:
 		return nil
 	}
@@ -61,8 +70,8 @@ func inputRow(input *sessionwire.InboxInput, accept sessionwire.Accept) *session
 }
 
 func commandRow(input *sessionwire.InboxInput, fallback string) *sessionwire.Output {
-	command := strings.TrimPrefix(input.Command(), "/")
-	if command != "help" && command != "status" && command != "schedules" {
+	command := input.Command()
+	if !sessionwire.IsLoopCommand(command) || command == sessionwire.CompactCommand {
 		return nil
 	}
 
@@ -71,7 +80,12 @@ func commandRow(input *sessionwire.InboxInput, fallback string) *sessionwire.Out
 		answer = fallback
 	}
 
-	output := hostRow(input.ID, command+":result", answer, false, false)
+	output := sessionwire.Output{
+		Type:       sessionwire.OutputMessage,
+		Content:    logger.Redact(answer),
+		Key:        fmt.Sprintf("input:%d:%s:result", input.ID, strings.TrimPrefix(command, "/")),
+		MessageRef: -1,
+	}
 
 	return &output
 }

@@ -143,3 +143,12 @@ func (s SessionStatus) Valid() bool {
 		return false
 	}
 }
+
+// LoopOwned reports whether the agent loop may set the persisted status.
+func (s SessionStatus) LoopOwned() bool {
+	return s == SessionStatusActive ||
+		s == SessionStatusCompleted ||
+		s == SessionStatusSuspended ||
+		s == SessionStatusError ||
+		s == SessionStatusStopped
+}

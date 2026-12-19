@@ -71,11 +71,20 @@ func (s *Store) Arm(
 	}
 
 	_, err = insertOutputTx(ctx, tx, OutputDraft{
-		SessionID: mutation.GrantSessionID, Type: sessionwire.OutputMessage, Content: mutation.Receipt,
-		SourceKey: fmt.Sprintf("tool:%s:direct:0", mutation.ToolCallID),
+		SessionID: mutation.GrantSessionID,
+		Type:      sessionwire.OutputMessage,
+		Content:   mutation.Receipt,
+		SourceKey: sessionwire.ActivationAppliedKey(mutation.InputID),
 	}, sessionwire.CommitLoop)
 	if err != nil {
 		return nil, err
+	}
+
+	record, err := scanBudget(
+		tx.QueryRowContext(ctx, budgetSelect+` WHERE root_session_id = ?`, mutation.RootSessionID),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load armed budget: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -83,9 +92,8 @@ func (s *Store) Arm(
 	}
 
 	s.recordWoken(mutation.RootSessionID)
-	record, err := s.Get(ctx, mutation.RootSessionID)
 
-	return record, err
+	return record, nil
 }
 
 func (s *Store) Clear(
@@ -129,11 +137,20 @@ func (s *Store) Clear(
 	}
 
 	_, err = insertOutputTx(ctx, tx, OutputDraft{
-		SessionID: mutation.GrantSessionID, Type: sessionwire.OutputMessage, Content: mutation.Receipt,
-		SourceKey: fmt.Sprintf("tool:%s:direct:0", mutation.ToolCallID),
+		SessionID: mutation.GrantSessionID,
+		Type:      sessionwire.OutputMessage,
+		Content:   mutation.Receipt,
+		SourceKey: sessionwire.ActivationAppliedKey(mutation.InputID),
 	}, sessionwire.CommitLoop)
 	if err != nil {
 		return nil, err
+	}
+
+	record, err := scanBudget(
+		tx.QueryRowContext(ctx, budgetSelect+` WHERE root_session_id = ?`, mutation.RootSessionID),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load cleared budget: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -141,14 +158,13 @@ func (s *Store) Clear(
 	}
 
 	s.recordWoken(mutation.RootSessionID)
-	record, err := s.Get(ctx, mutation.RootSessionID)
 
-	return record, err
+	return record, nil
 }
 
 func validateBudgetMutation(mutation budget.Mutation, arm bool) error {
 	if mutation.RootSessionID <= 0 || mutation.GrantSessionID < 0 ||
-		mutation.ToolCallID == "" || mutation.Receipt == "" {
+		mutation.InputID <= 0 || mutation.Receipt == "" {
 		return budget.ErrConflict
 	}
 

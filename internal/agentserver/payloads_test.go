@@ -184,6 +184,11 @@ func fillPayload(t *testing.T, value reflect.Value) {
 		return
 	}
 
+	if value.Type() == reflect.TypeFor[sessionwire.SessionStatus]() {
+		value.SetString(string(sessionwire.SessionStatusActive))
+		return
+	}
+
 	if value.Type() == reflect.TypeFor[json.RawMessage]() {
 		value.SetBytes([]byte(`{"sample":1}`))
 		return
