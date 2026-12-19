@@ -9,33 +9,43 @@ import (
 
 	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/environment"
+	"github.com/pilat/coagent/internal/processsupervisor"
 )
 
 type harnessAgentConnections struct {
-	mu      sync.Mutex
-	byToken map[string]agent.Server
-	observe func(agent.Server, string)
+	mu        sync.Mutex
+	byToken   map[string]agent.Server
+	processes map[string]*processsupervisor.Supervisor
+	observe   func(agent.Server, string)
 }
 
 func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
-	h.agentConnections = &harnessAgentConnections{byToken: make(map[string]agent.Server)}
+	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
+	require.NoError(h.t, err)
+	h.agentConnections = &harnessAgentConnections{
+		byToken:   make(map[string]agent.Server),
+		processes: make(map[string]*processsupervisor.Supervisor),
+	}
 	return environment.New(cfg.UnifiedConfig, func(ctx context.Context, transport connect.Transport, token string) {
 		var server agent.Server = agentclient.New(transport, token)
 		if h.decorateAgent != nil {
 			server = h.decorateAgent(server)
 		}
+		build := h.build
+		build.Config = h.mgr.config
+		build.SubagentCandidates = h.mgr.models.candidates
+		build.Supervisor = processsupervisor.New(outputRoot)
 		h.agentConnections.mu.Lock()
 		h.agentConnections.byToken[token] = server
+		h.agentConnections.processes[token] = build.Supervisor
 		observe := h.agentConnections.observe
 		h.agentConnections.mu.Unlock()
 		if observe != nil {
 			observe(server, token)
 		}
-		build := h.build
-		build.Config = h.mgr.config
-		build.SubagentCandidates = h.mgr.models.candidates
 		agent.New(server, build).Run(ctx)
 	})
 }

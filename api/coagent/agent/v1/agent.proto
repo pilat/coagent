@@ -28,6 +28,8 @@ message AttachResponse {
     Stop stop = 4;
     SetModel set_model = 5;
     RetireSession retire_session = 6;
+    CancelProcesses cancel_processes = 7;
+    RecoverProcesses recover_processes = 8;
   }
 }
 
@@ -51,9 +53,25 @@ message RetireSession {
   int64 session_id = 1;
 }
 
+message CancelProcesses {
+  repeated int64 session_ids = 1;
+  string host_intent = 2;
+}
+
+message RecoverProcesses {
+  repeated Process processes = 1;
+}
+
+message ProcessPreview {
+  string process_id = 1;
+  string text = 2;
+  string status = 3;
+}
+
 message AnswerRequest {
   uint64 request_id = 1;
   string error = 2;
+  repeated ProcessPreview previews = 3;
 }
 
 message AnswerResponse {}

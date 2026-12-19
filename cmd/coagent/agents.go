@@ -30,6 +30,8 @@ func newProcessSupervisor(ctx context.Context) *processsupervisor.Supervisor {
 // A shared tree connection keeps every protocol capability under the same token.
 func agentProgram(build sessionbuild.BuildInput) environment.AgentProgram {
 	return func(ctx context.Context, transport connect.Transport, token string) {
-		agent.New(agentclient.New(transport, token), build).Run(ctx)
+		input := build
+		input.Supervisor = newProcessSupervisor(ctx)
+		agent.New(agentclient.New(transport, token), input).Run(ctx)
 	}
 }

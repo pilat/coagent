@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,12 +18,23 @@ func (s *Supervisor) RecoverProcesses(
 	ctx context.Context,
 	processes []sessionwire.Process,
 ) (map[string]sessionwire.OutputPreview, error) {
+	joinErrors := make([]error, len(processes))
+	var joins sync.WaitGroup
+
+	for i, process := range processes {
+		joins.Go(func() { joinErrors[i] = waitForGuardRelease(ctx, process.OutputPath+".guard") })
+	}
+
+	joins.Wait()
+
+	for i, err := range joinErrors {
+		if err != nil {
+			return nil, fmt.Errorf("join old process group %s: %w", processes[i].ID, err)
+		}
+	}
+
 	previews := make(map[string]sessionwire.OutputPreview, len(processes))
 	for _, process := range processes {
-		if err := waitForGuardRelease(ctx, process.OutputPath+".guard"); err != nil {
-			return nil, fmt.Errorf("join old process group %s: %w", process.ID, err)
-		}
-
 		previews[process.ID] = OutputPreview(process.OutputPath)
 	}
 

@@ -105,7 +105,7 @@ components:
 # Open agent exceptions are sessionbuild to memory/mcpstore and sessionprompt to memory.
 deps:
   agent:
-    mayDependOn: [agentclient, agentv1, builtin, logger, session, sessionbuild, sessionwire]
+    mayDependOn: [agentclient, agentv1, builtin, logger, processsupervisor, session, sessionbuild, sessionwire]
   agentserver:
     mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionwire, tool, transcript, version]
   agentclient:

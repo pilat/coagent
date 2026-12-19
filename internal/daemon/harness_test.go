@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -23,7 +22,6 @@ import (
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
@@ -494,10 +492,6 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		in.MemoryStore = memory.NewCuratedStore(db)
 	}
 
-	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
-	require.NoError(t, err)
-	supervisor := processsupervisor.New(outputRoot)
-	in.Supervisor = supervisor
 	h.build = in
 	budgets := budget.New(store)
 	scheduler := schedule.NewService(schedules)
@@ -511,7 +505,6 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		links,
 		budgets,
 		backgroundprocess.NewStore(db, store),
-		supervisor,
 		progressruntime.New(store),
 		bus,
 		scheduler,
@@ -886,32 +879,6 @@ func toolResultForCallID(msgs []llmwire.Message, callID string) *llmwire.Message
 		}
 	}
 	return nil
-}
-
-func installScenarioProcessService(t *testing.T, h *harness) *processsupervisor.Supervisor {
-	t.Helper()
-	h.startInboxWake()
-	return h.build.Supervisor
-}
-
-func startScenarioProcess(
-	t *testing.T,
-	h *harness,
-	ownerID, rootID int64,
-	command string,
-) sessionwire.Process {
-	t.Helper()
-	owner, err := h.store.GetSession(h.ctx, ownerID)
-	require.NoError(t, err)
-	process, err := h.build.Supervisor.Session(h.agentClient(rootID), owner.ProjectID, ownerID).
-		Start(context.Background(), processsupervisor.Spec{
-			ToolCallID: "process-call",
-			Deadline:   30 * time.Second, Advertise: true,
-		}, func(ctx context.Context) (*exec.Cmd, error) {
-			return exec.CommandContext(ctx, "sh", "-c", command), nil
-		})
-	require.NoError(t, err)
-	return process.Record()
 }
 
 // Collect the full notification stream before asserting its order to avoid subscriber races.

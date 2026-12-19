@@ -255,7 +255,8 @@ _Avoid_: agent API, internal API, RPC server.
 
 **control stream**:
 The one long-lived server stream an **agent** opens with `Attach`. The server sends activate, wake, stop, model,
-session retirement, process-cancel and file-read requests on it; a request that needs a reply is answered by the agent's unary `Answer`.
+session retirement, process-cancel, process-recover and file-read requests on it; a request that needs a reply is
+answered by the agent's unary `Answer`.
 Wake is a hint: the agent re-reads its pending input.
 _Avoid_: channel, socket, event stream (that is `StreamSessionEvents` of the local API).
 
@@ -531,7 +532,7 @@ The model sees its own running processes with their commands in background-start
 _Avoid_: daemon-owned process (the owner is the session, the daemon only administers), job.
 
 **process supervisor**:
-The agent-side owner of live Bash processes (`internal/processsupervisor`): session slots, launch and guardian lifetime,
+One per agent, the owner of its tree's live Bash processes (`internal/processsupervisor`): session slots, launch and guardian lifetime,
 bounded output capture, deadlines, cancellation and waits. It records process facts through the **agent protocol**;
 the **server** owns the ledger and its completion input.
 _Avoid_: process service, guardian (the helper process that holds one command's process group).

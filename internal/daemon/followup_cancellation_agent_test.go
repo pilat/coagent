@@ -10,6 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/session"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -49,12 +50,14 @@ func (a *followUpCancellationAgent) Follow(ctx context.Context, consume func(*ag
 	})
 }
 
-func (a *followUpCancellationAgent) Answer(ctx context.Context, requestID uint64, err error) error {
+func (a *followUpCancellationAgent) Answer(ctx context.Context, requestID uint64,
+	previews map[string]sessionwire.OutputPreview, err error,
+) error {
 	if _, retirement := a.requests.LoadAndDelete(requestID); retirement {
 		a.first.Do(func() { close(a.retiring) })
 		<-a.release
 	}
-	return a.Server.Answer(ctx, requestID, err)
+	return a.Server.Answer(ctx, requestID, previews, err)
 }
 
 func (a *followUpCancellationAgent) SendToChild(ctx context.Context, callerID, childID int64,

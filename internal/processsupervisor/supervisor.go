@@ -44,7 +44,7 @@ type Ledger interface {
 	GetProcess(context.Context, int64, string) (sessionwire.Process, error)
 }
 
-// Supervisor owns live process groups and admission across sessions; the server retains their ledger rows.
+// Supervisor owns one tree's live process groups and admission; the server retains their ledger rows.
 type Supervisor struct {
 	mu         sync.Mutex
 	outputRoot string

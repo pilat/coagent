@@ -43,7 +43,6 @@ type Service struct {
 	budgets      budget.Service
 	processStore backgroundprocess.Store
 	processes    backgroundprocess.Service
-	supervisor   ProcessSupervisor
 	unrecovered  sync.Map
 	progress     *progressruntime.Runtime
 	applier      *configapply.Service
@@ -58,7 +57,8 @@ type Service struct {
 	endings      *treeLocks
 	routes       *routes
 	clock        *budgetClock
-	parks        parkSet
+	parks        triggerSet
+	recoveries   triggerSet
 	liveMu       sync.Mutex
 	idleParts    idlePartsCache
 }
@@ -71,7 +71,6 @@ func New(
 	links subagent.Store,
 	budgetSvc budget.Service,
 	processStore backgroundprocess.Store,
-	supervisor ProcessSupervisor,
 	progressSvc *progressruntime.Runtime,
 	pubsub *sessionbus.Bus,
 	scheduleSvc schedule.Service,
@@ -89,7 +88,6 @@ func New(
 		store:        store,
 		environments: environments,
 		processStore: processStore,
-		supervisor:   supervisor,
 		mcpStore:     mcpStore,
 		applier:      applier,
 
@@ -138,10 +136,6 @@ func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
 	go func() {
 		for _, rs := range runners {
 			rs.Cancel()
-		}
-
-		if err := s.supervisor.CancelAll(ctx); err != nil {
-			logger.Ctx(ctx).Named("daemon.process").Warn("shutdown_cancel_failed", zap.Error(err))
 		}
 
 		for _, rs := range runners {

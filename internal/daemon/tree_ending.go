@@ -3,9 +3,11 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type treeEnding struct {
@@ -61,8 +63,13 @@ func (e *treeEnding) end() {
 	e.unlock()
 }
 
-func (s *Service) stopTreeWork(ctx context.Context, sessionID int64, ending *treeEnding) (*stopPlan, error) {
-	waited := false
+func (s *Service) stopTreeWork(
+	ctx context.Context,
+	sessionID int64,
+	options stopTreeOptions,
+	ending *treeEnding,
+) (*stopPlan, error) {
+	var covered []int64
 
 	for {
 		plan, err := s.beginStop(ctx, sessionID)
@@ -74,7 +81,9 @@ func (s *Service) stopTreeWork(ctx context.Context, sessionID int64, ending *tre
 		s.runners.forget(ids)
 		runners := s.runners.among(ids)
 
-		if waited && len(runners) == 0 {
+		if covered != nil && len(runners) == 0 && !slices.ContainsFunc(ids, func(id int64) bool {
+			return !slices.Contains(covered, id)
+		}) {
 			return plan, nil
 		}
 
@@ -86,12 +95,22 @@ func (s *Service) stopTreeWork(ctx context.Context, sessionID int64, ending *tre
 
 		if err := ending.outsideFence(ctx, func() error {
 			joinRunners(runners)
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+
+		if err := s.stopTreeBackgroundProcesses(ctx, sessionID, options, ending); err != nil {
+			return nil, err
+		}
+
+		if err := ending.outsideFence(ctx, func() error {
 			return s.retireTreeToolResources(ctx, sessionID)
 		}); err != nil {
 			return nil, err
 		}
 
-		waited = true
+		covered = ids
 	}
 }
 
@@ -197,6 +216,47 @@ func (s *Service) finishInterruptedStop(
 
 	if err := s.completeExplicitStop(ctx, sessionID, stop.InputID, cancelled); err != nil {
 		return fmt.Errorf("recover explicit stop for session %d: %w", sessionID, err)
+	}
+
+	return nil
+}
+
+func (s *Service) settleInterruptedKill(ctx context.Context, sessionID int64) error {
+	ending, err := s.lockTreeEnding(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	defer ending.end()
+
+	if _, err := s.cancelSessionSubtreeProcesses(
+		ctx,
+		sessionID,
+		sessionwire.ProcessIntentSessionKilled,
+		ending,
+	); err != nil {
+		return fmt.Errorf("cancel processes for interrupted kill %d: %w", sessionID, err)
+	}
+
+	return nil
+}
+
+func (s *Service) stopTreeBackgroundProcesses(
+	ctx context.Context,
+	sessionID int64,
+	options stopTreeOptions,
+	ending *treeEnding,
+) error {
+	if options.preserveBackgroundProcesses {
+		return nil
+	}
+
+	cancelled, err := s.cancelSessionSubtreeProcesses(ctx, sessionID, sessionwire.ProcessIntentSessionStopped, ending)
+	if err != nil {
+		return fmt.Errorf("cancel background processes: %w", err)
+	}
+
+	if options.cancelledProcesses != nil {
+		*options.cancelledProcesses += cancelled
 	}
 
 	return nil

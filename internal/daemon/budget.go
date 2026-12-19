@@ -19,9 +19,9 @@ import (
 
 var errUnpricedModel = errors.New("model has no catalog pricing")
 
-type parkSet struct {
-	mu    sync.Mutex
-	roots map[int64]bool // Retain triggers arriving while the current park exits.
+type triggerSet struct {
+	mu  sync.Mutex
+	ids map[int64]bool // Retain triggers arriving while the current worker exits.
 }
 
 type budgetClock struct {
@@ -393,24 +393,24 @@ func (s *Service) parkRefuses(sessionID int64, prompt string) bool {
 	return s.parks.active(sessionID) && !isReadOnlyCommand(prompt) && !isEnqueueCommand(prompt)
 }
 
-func (p *parkSet) begin(rootID int64) bool {
+func (p *triggerSet) begin(id int64) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.roots == nil {
-		p.roots = make(map[int64]bool)
+	if p.ids == nil {
+		p.ids = make(map[int64]bool)
 	}
 
-	_, exists := p.roots[rootID]
-	p.roots[rootID] = exists
+	_, exists := p.ids[id]
+	p.ids[id] = exists
 
 	return !exists
 }
 
-func (p *parkSet) end(rootID int64, rerun func()) {
+func (p *triggerSet) end(id int64, rerun func()) {
 	p.mu.Lock()
-	pending := p.roots[rootID]
-	delete(p.roots, rootID)
+	pending := p.ids[id]
+	delete(p.ids, id)
 	p.mu.Unlock()
 
 	if pending && rerun != nil {
@@ -418,9 +418,9 @@ func (p *parkSet) end(rootID int64, rerun func()) {
 	}
 }
 
-func (p *parkSet) active(rootID int64) bool {
+func (p *triggerSet) active(id int64) bool {
 	p.mu.Lock()
-	_, exists := p.roots[rootID]
+	_, exists := p.ids[id]
 	p.mu.Unlock()
 
 	return exists

@@ -4,17 +4,21 @@ import (
 	"context"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/api/coagent/agent/v1"
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type blockingStartupProcesses struct {
-	ProcessSupervisor
+	agent.Server
+	request atomic.Uint64
 	entered chan struct{}
 	release chan struct{}
 }
@@ -115,11 +119,13 @@ func TestShutdownWaitsForStartupProcessRecovery(t *testing.T) {
 		State:         sessionwire.ProcessStateRunning,
 	}))
 	processes := &blockingStartupProcesses{
-		ProcessSupervisor: mgr.supervisor,
-		entered:           make(chan struct{}),
-		release:           make(chan struct{}),
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
 	}
-	mgr.supervisor = processes
+	h.decorateAgent = func(server agent.Server) agent.Server {
+		processes.Server = server
+		return processes
+	}
 	startupDone := make(chan error, 1)
 	go func() { startupDone <- mgr.Start(t.Context()) }()
 	requireBarrierSignal(t, processes.entered, "startup did not reach process recovery")
@@ -135,11 +141,24 @@ func TestShutdownWaitsForStartupProcessRecovery(t *testing.T) {
 	requireBarrierSignal(t, shutdownDone, "shutdown did not join startup process recovery")
 }
 
-func (s *blockingStartupProcesses) RecoverProcesses(
+func (s *blockingStartupProcesses) Follow(ctx context.Context, consume func(message *agentv1.AttachResponse)) error {
+	return s.Server.Follow(ctx, func(message *agentv1.AttachResponse) {
+		if message.GetRecoverProcesses() != nil {
+			s.request.Store(message.GetRequestId())
+		}
+		consume(message)
+	})
+}
+
+func (s *blockingStartupProcesses) Answer(
 	ctx context.Context,
-	processes []sessionwire.Process,
-) (map[string]sessionwire.OutputPreview, error) {
-	close(s.entered)
-	<-s.release
-	return s.ProcessSupervisor.RecoverProcesses(ctx, processes)
+	requestID uint64,
+	previews map[string]sessionwire.OutputPreview,
+	err error,
+) error {
+	if requestID == s.request.Load() {
+		close(s.entered)
+		<-s.release
+	}
+	return s.Server.Answer(ctx, requestID, previews, err)
 }

@@ -81,15 +81,15 @@ func newDelayedTelegramHarnessWithClient(
 	}
 	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
 	require.NoError(t, err)
-	supervisor := processsupervisor.New(outputRoot)
-	build.Supervisor = supervisor
 	build.SubagentCandidates = config.SubagentCandidates(cfg.UnifiedConfig)
 	bus := sessionbus.New()
 	progress := progressruntime.New(sessions)
 	environments := environment.New(
 		cfg.UnifiedConfig,
 		func(ctx context.Context, transport connect.Transport, token string) {
-			agent.New(agentclient.New(transport, token), build).Run(ctx)
+			agentBuild := build
+			agentBuild.Supervisor = processsupervisor.New(outputRoot)
+			agent.New(agentclient.New(transport, token), agentBuild).Run(ctx)
 		},
 	)
 	service := daemon.New(
@@ -99,7 +99,6 @@ func newDelayedTelegramHarnessWithClient(
 		subagent.NewStore(db, sessions),
 		budget.New(sessions),
 		backgroundprocess.NewStore(db, sessions),
-		supervisor,
 		progress,
 		bus,
 		schedule.NewService(schedule.NewStore(db, sessions)),
