@@ -28,10 +28,14 @@ func newTreeAgents(
 	processes agentserver.Processes,
 	subagents agentserver.Subagents,
 	host orchestrator.Host,
+	schedules agentserver.Schedules,
+	memories agentserver.Memories,
+	mcpServers agentserver.MCPServers,
+	budgets agentserver.Budgets,
 	connect ConnectAgent,
 ) *treeAgents {
 	return &treeAgents{
-		server:  agentserver.New(store, events, processes, subagents, host),
+		server:  agentserver.New(store, events, processes, subagents, host, schedules, memories, mcpServers, budgets),
 		connect: connect,
 		byRoot:  make(map[int64]sessionbuild.Agent),
 	}

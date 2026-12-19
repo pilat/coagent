@@ -1,19 +1,19 @@
-package mcpstore
+package builtin
 
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
-const testSessionID int64 = 7
+const testSessionID int64 = 1
 
 var (
 	configTurnTools = []string{tool.IDConfigEdit, tool.IDMCPAdd, tool.IDMCPDisable, tool.IDMCPEnable, tool.IDMCPRemove}
@@ -33,34 +33,16 @@ func configTurn() context.Context {
 	})
 }
 
-func newMCPToolSet(t *testing.T) (map[string]tool.Tool, Store, int64) {
+func newMCPToolSet(t *testing.T) (map[string]tool.Tool, mcpstore.Store, int64) {
 	t.Helper()
-
-	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-
-	db, err := migrate.OpenDB(ctx, dbPath)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-
-	provider, err := migrate.NewProvider(db)
-	require.NoError(t, err)
-	_, err = provider.Up(ctx)
-	require.NoError(t, err)
-
-	res, err := db.ExecContext(ctx, `INSERT INTO projects (work_dir, name) VALUES (?, ?)`, t.TempDir(), "p")
-	require.NoError(t, err)
-
-	projectID, err := res.LastInsertId()
-	require.NoError(t, err)
-
-	store := NewStore(db)
+	f := newLedgerFixture(t.Context(), t)
+	require.Equal(t, testSessionID, f.rootID)
 	tools := make(map[string]tool.Tool)
-	for _, tl := range NewTools(store, testSessionID, projectID) {
+	for _, tl := range NewMCPRegistryTools(f.ledgers, f.rootID, true) {
 		tools[tl.ID()] = tl
 	}
 
-	return tools, store, projectID
+	return tools, f.ledgers.registry, f.projectID
 }
 
 func run(t *testing.T, tl tool.Tool, params string) (*tool.Result, error) {
@@ -69,10 +51,10 @@ func run(t *testing.T, tl tool.Tool, params string) (*tool.Result, error) {
 	return tl.Execute(configTurn(), json.RawMessage(params))
 }
 
-func seedRegistryRow(t *testing.T, store Store, projectID int64, mutation string) {
+func seedRegistryRow(t *testing.T, store mcpstore.Store, projectID int64, mutation string) {
 	t.Helper()
 
-	seeded := ServerDef{Name: "seeded", Command: "run", Enabled: mutation != tool.IDMCPEnable}
+	seeded := sessionwire.MCPServer{Name: "seeded", Command: "run", Enabled: mutation != tool.IDMCPEnable}
 	require.NoError(t, store.Add(context.Background(), &projectID, seeded))
 }
 
@@ -190,7 +172,7 @@ func TestMCPAddRejectsDuplicateInSameScope(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = run(t, tools[tool.IDMCPAdd], `{"name":"dup","scope":"global","command":"run"}`)
-	require.ErrorIs(t, err, ErrDuplicate)
+	require.ErrorIs(t, err, mcpstore.ErrDuplicate)
 
 	// Shadowing a global with a project row is the documented override.
 	_, err = run(t, tools[tool.IDMCPAdd], `{"name":"dup","scope":"project","command":"run"}`)
@@ -233,7 +215,7 @@ func TestMCPFailedMutationLeavesRegistryUnchanged(t *testing.T) {
 	tools, store, projectID := newMCPToolSet(t)
 
 	_, err := run(t, tools[tool.IDMCPDisable], `{"name":"ghost","scope":"global"}`)
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, mcpstore.ErrNotFound)
 	global, project, err := store.ListAll(context.Background(), projectID)
 	require.NoError(t, err)
 	assert.Empty(t, global)
@@ -249,7 +231,7 @@ func TestMCPMutationsOnTheWrongScopeSayWhereItLives(t *testing.T) {
 	for _, id := range []string{tool.IDMCPRemove, tool.IDMCPDisable, tool.IDMCPEnable} {
 		t.Run(id, func(t *testing.T) {
 			_, err := run(t, tools[id], `{"name":"only-global","scope":"project"}`)
-			require.ErrorIs(t, err, ErrNotFound)
+			require.ErrorIs(t, err, mcpstore.ErrNotFound)
 			assert.Contains(t, err.Error(), "exists in global scope")
 		})
 	}
@@ -288,7 +270,7 @@ func TestMCPListOnAnEmptyRegistry(t *testing.T) {
 
 func TestMCPProjectScopeNeedsAProject(t *testing.T) {
 	tools := make(map[string]tool.Tool)
-	for _, tl := range NewTools(&fakeRegistryStore{}, testSessionID, 0) {
+	for _, tl := range NewMCPRegistryTools(&fakeRegistryStore{}, testSessionID, false) {
 		tools[tl.ID()] = tl
 	}
 
@@ -300,7 +282,7 @@ func TestMCPProjectScopeNeedsAProject(t *testing.T) {
 // Every tool schema is a hand-written JSON literal with interpolated descriptions,
 // so a malformed one would only surface as a provider 400 at runtime.
 func TestMCPToolSchemasAreValidJSON(t *testing.T) {
-	for _, tl := range NewTools(&fakeRegistryStore{}, testSessionID, 1) {
+	for _, tl := range NewMCPRegistryTools(&fakeRegistryStore{}, testSessionID, true) {
 		t.Run(tl.ID(), func(t *testing.T) {
 			var schema map[string]any
 			require.NoError(t, json.Unmarshal(tl.Parameters(), &schema))
@@ -310,4 +292,26 @@ func TestMCPToolSchemasAreValidJSON(t *testing.T) {
 	}
 }
 
-type fakeRegistryStore struct{ Store }
+type fakeRegistryStore struct{ MCPRegistry }
+
+func TestRevisionIsAbsentFromMCPList(t *testing.T) {
+	t.Parallel()
+	tools, store, projectID := newMCPToolSet(t)
+	require.NoError(
+		t,
+		store.Add(
+			context.Background(),
+			&projectID,
+			sessionwire.MCPServer{Name: "alpha", Command: "run", Enabled: true},
+		),
+	)
+	_, project, err := store.ListAll(context.Background(), projectID)
+	require.NoError(t, err)
+	require.Len(t, project, 1)
+	revision := project[0].Revision
+	require.NotEmpty(t, revision)
+	result, err := run(t, tools[tool.IDMCPList], `{}`)
+	require.NoError(t, err)
+	assert.NotContains(t, result.Output, revision)
+	assert.NotContains(t, result.Output, "revision")
+}

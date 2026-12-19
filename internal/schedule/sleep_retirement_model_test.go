@@ -120,7 +120,7 @@ func runRetirementTrace(
 	t.Helper()
 	ctx := t.Context()
 	race := &retiredFirstStore{Store: store}
-	svc := schedule.NewService(race, sessions)
+	svc := schedule.NewService(race)
 	id := seedSleeps(t, db, projects, sessions, svc)
 	model := &sleepRetirementModel{callPending: true, settledRow: true, liveRow: true}
 	project := func(modelRace *sleepRetirer) {

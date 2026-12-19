@@ -22,6 +22,7 @@ type Store interface {
 	LoadActiveMessages(context.Context, int64) ([]*transcript.Message, error)
 	LoadCompletionCheckState(context.Context, int64) (*sessionwire.CompletionCheckState, error)
 	HasBackgroundWakeSource(context.Context, int64) (bool, error)
+	HasPendingBackgroundWait(ctx context.Context, sessionID int64) (bool, error)
 	HasOutstandingResponseRecovery(context.Context, int64) (bool, error)
 	GetChildSessionStats(context.Context, int64) (int, int, error)
 	GetSessionTreeUsage(context.Context, int64) (int, int, float64, error)
@@ -62,6 +63,10 @@ type Server struct {
 	processes    Processes
 	subagents    Subagents
 	orchestrator orchestrator.Host
+	schedules    Schedules
+	memories     Memories
+	mcpServers   MCPServers
+	budgets      Budgets
 	server       *connect.Server
 	mu           sync.Mutex
 	tokens       map[[32]byte]int64
@@ -70,32 +75,73 @@ type Server struct {
 }
 
 // New checks every protocol call before dispatching it to the owner of its state.
-func New(store Store, events Events, processes Processes, subagents Subagents, host orchestrator.Host) *Server {
+func New(
+	store Store,
+	events Events,
+	processes Processes,
+	subagents Subagents,
+	host orchestrator.Host,
+	schedules Schedules,
+	memories Memories,
+	mcpServers MCPServers,
+	budgets Budgets,
+) *Server {
 	s := &Server{
 		store:        store,
 		events:       events,
 		processes:    processes,
 		subagents:    subagents,
 		orchestrator: host,
+		schedules:    schedules,
+		memories:     memories,
+		mcpServers:   mcpServers,
+		budgets:      budgets,
 		tokens:       make(map[[32]byte]int64),
 		models:       make(map[int64][]ModelChoice),
 	}
 	s.server = connect.NewServer(s.authenticate)
-
-	var sessions agentv1connect.SessionServiceHandler = s
-
-	agentv1connect.RegisterSessionServiceHandler(s.server, sessions)
-	var models agentv1connect.ModelServiceHandler = s
-	agentv1connect.RegisterModelServiceHandler(s.server, models)
-	var processHandler agentv1connect.ProcessServiceHandler = s
-	agentv1connect.RegisterProcessServiceHandler(s.server, processHandler)
-	var subagentHandler agentv1connect.SubagentServiceHandler = s
-	agentv1connect.RegisterSubagentServiceHandler(s.server, subagentHandler)
-	var orchestratorHandler agentv1connect.OrchestratorServiceHandler = s
-	agentv1connect.RegisterOrchestratorServiceHandler(s.server, orchestratorHandler)
+	s.registerServices()
 
 	return s
 }
 
 // Transport starts no listener or background goroutine.
 func (s *Server) Transport() connect.Transport { return connectinprocess.New(s.server) }
+
+func (s *Server) registerServices() {
+	var sessions agentv1connect.SessionServiceHandler = s
+
+	agentv1connect.RegisterSessionServiceHandler(s.server, sessions)
+
+	var models agentv1connect.ModelServiceHandler = s
+
+	agentv1connect.RegisterModelServiceHandler(s.server, models)
+
+	var processes agentv1connect.ProcessServiceHandler = s
+
+	agentv1connect.RegisterProcessServiceHandler(s.server, processes)
+
+	var subagents agentv1connect.SubagentServiceHandler = s
+
+	agentv1connect.RegisterSubagentServiceHandler(s.server, subagents)
+
+	var orchestratorHandler agentv1connect.OrchestratorServiceHandler = s
+
+	agentv1connect.RegisterOrchestratorServiceHandler(s.server, orchestratorHandler)
+
+	var schedules agentv1connect.ScheduleServiceHandler = s
+
+	agentv1connect.RegisterScheduleServiceHandler(s.server, schedules)
+
+	var memories agentv1connect.MemoryServiceHandler = s
+
+	agentv1connect.RegisterMemoryServiceHandler(s.server, memories)
+
+	var mcpRegistry agentv1connect.McpRegistryServiceHandler = s
+
+	agentv1connect.RegisterMcpRegistryServiceHandler(s.server, mcpRegistry)
+
+	var budgets agentv1connect.BudgetServiceHandler = s
+
+	agentv1connect.RegisterBudgetServiceHandler(s.server, budgets)
+}

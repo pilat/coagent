@@ -15,6 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/mcp"
 	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -363,7 +364,7 @@ func (h *registryModelHarness) apply(t *testing.T, command registryModelCommand)
 	ctx := context.Background()
 	switch command {
 	case registryAdd:
-		err := h.registry.Add(ctx, &h.projectID, mcpstore.ServerDef{
+		err := h.registry.Add(ctx, &h.projectID, sessionwire.MCPServer{
 			Name: "fake", Command: h.fake.path, Args: h.fake.args(), Enabled: true,
 		})
 		require.NoError(t, err)

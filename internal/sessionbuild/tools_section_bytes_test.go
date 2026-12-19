@@ -15,7 +15,6 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/mcp"
-	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/sessionprompt"
@@ -53,7 +52,7 @@ var (
 	_                 processsupervisor.Ledger = bytesProcessLedger{}
 )
 
-type bytesMemoryStore struct{ memory.CuratedStore }
+type bytesMemoryStore struct{ builtin.Memories }
 
 type bytesProcessLedger struct{}
 

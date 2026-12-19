@@ -96,6 +96,16 @@ func (s *protocolStore) HasBackgroundWakeSource(context.Context, int64) (bool, e
 	return true, s.err
 }
 
+func (s *protocolStore) HasPendingBackgroundWait(_ context.Context, caller int64) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.calls = append(s.calls, "HasPendingBackgroundWait")
+	s.root = caller
+
+	return true, s.err
+}
+
 func (s *protocolStore) HasOutstandingResponseRecovery(context.Context, int64) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

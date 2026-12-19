@@ -1,4 +1,4 @@
-package schedule
+package builtin
 
 import (
 	"context"
@@ -13,6 +13,8 @@ import (
 	"github.com/pilat/coagent/internal/tool"
 )
 
+var _ tool.Tool = (*scheduleTool)(nil)
+
 type scheduleParams struct {
 	Action string `json:"action"`
 	Cron   string `json:"cron"`
@@ -23,19 +25,21 @@ type scheduleParams struct {
 
 type scheduleTool struct {
 	sessionID int64
-	svc       Service
+	svc       Schedules
 	location  *time.Location
 }
 
-var _ tool.Tool = (*scheduleTool)(nil)
-
 // NewScheduleTool builds the "schedule" tool bound to a session and schedule service.
-func NewScheduleTool(sessionID int64, svc Service, loc *time.Location) tool.Tool {
+func NewScheduleTool(sessionID int64, svc Schedules, loc *time.Location) tool.Tool {
 	if loc == nil {
 		loc = time.UTC
 	}
 
-	return &scheduleTool{sessionID: sessionID, svc: svc, location: loc}
+	return &scheduleTool{
+		sessionID: sessionID,
+		svc:       svc,
+		location:  loc,
+	}
 }
 
 func (t *scheduleTool) ID() string { return tool.IDSchedule }
@@ -202,18 +206,18 @@ func (t *scheduleTool) formatList(ctx context.Context) (string, error) {
 
 	var sb strings.Builder
 	for _, s := range schedules {
-		fmt.Fprintf(&sb, "- id=%d", s.ID())
+		fmt.Fprintf(&sb, "- id=%d", s.ID)
 
-		if s.CronExpr() != "" {
-			fmt.Fprintf(&sb, " cron=%q", s.CronExpr())
+		if s.CronExpr != "" {
+			fmt.Fprintf(&sb, " cron=%q", s.CronExpr)
 		}
 
-		if s.OneShotAt() != nil {
-			fmt.Fprintf(&sb, " fires_at=%s", s.OneShotAt().In(t.location).Format("2006-01-02 15:04 MST"))
+		if s.OneShotAt != nil {
+			fmt.Fprintf(&sb, " fires_at=%s", s.OneShotAt.In(t.location).Format("2006-01-02 15:04 MST"))
 		}
 
-		if s.LastFiredAt() != nil {
-			fmt.Fprintf(&sb, " last_fired=%s", s.LastFiredAt().In(t.location).Format("2006-01-02 15:04 MST"))
+		if s.LastFiredAt != nil {
+			fmt.Fprintf(&sb, " last_fired=%s", s.LastFiredAt.In(t.location).Format("2006-01-02 15:04 MST"))
 		}
 
 		sb.WriteByte('\n')

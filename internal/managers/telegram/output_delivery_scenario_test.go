@@ -139,7 +139,7 @@ func newDelayedTelegramHarnessWithClient(
 		supervisor,
 		progress,
 		bus,
-		schedule.NewService(schedule.NewStore(db, sessions), sessions),
+		schedule.NewService(schedule.NewStore(db, sessions)),
 		cfg,
 		mcpstore.NewStore(db),
 		configapply.New(

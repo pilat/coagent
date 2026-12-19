@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -28,12 +27,16 @@ type memorySaveParams struct {
 }
 
 type memorySaveTool struct {
-	store     memory.CuratedStore
-	projectID int64
+	store     Memories
+	sessionID int64
 }
 
-func NewMemorySaveTool(store memory.CuratedStore, projectID int64) tool.Tool {
-	return &memorySaveTool{store: store, projectID: projectID}
+// NewMemorySaveTool binds memory writes to the calling session.
+func NewMemorySaveTool(store Memories, sessionID int64) tool.Tool {
+	return &memorySaveTool{
+		store:     store,
+		sessionID: sessionID,
+	}
 }
 
 func (t *memorySaveTool) ID() string         { return "memory_save" }
@@ -80,10 +83,12 @@ func (t *memorySaveTool) Execute(ctx context.Context, params json.RawMessage) (*
 		}, nil
 	}
 
-	count, err := t.store.CountMemories(ctx, t.projectID)
+	memories, err := t.store.ListMemories(ctx, t.sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("count memories: %w", err)
 	}
+
+	count := len(memories)
 
 	if count >= memoryMaxCount {
 		return &tool.Result{
@@ -93,7 +98,7 @@ func (t *memorySaveTool) Execute(ctx context.Context, params json.RawMessage) (*
 		}, nil
 	}
 
-	id, err := t.store.SaveMemory(ctx, t.projectID, p.Text)
+	id, err := t.store.SaveMemory(ctx, t.sessionID, p.Text)
 	if err != nil {
 		return nil, fmt.Errorf("save memory: %w", err)
 	}

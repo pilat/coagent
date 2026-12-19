@@ -132,6 +132,7 @@ Measured at `1ca02063`:
     the budget fact the loop reads (`BudgetFired`), not `budget.Record`. The background-process record, with its states,
     intents and end reasons, moves here from `backgroundprocess`, because both sides use it.
     So do a subagent's states and outcomes, the spawn request, the result with its text and the stop answer, from `subagent`.
+    So do a schedule, a curated memory, an MCP server's definition, and a root's budget state, limits and receipt, from their ledgers.
   - `internal/marketplace`: the marketplace repositories on the server: the clone cache, its refresh and the plugin
     layout. `loader` keeps parsing and precedence on the agent.
   - `internal/websearch`: the clients of the web search providers (Tavily, SearXNG) on the server. The composition root
@@ -178,6 +179,7 @@ process directory.
   - a listing keeps the scope it has today: processes and schedules are the calling session's, subagents its
     descendants, memories its project's, and MCP servers its project's and the global ones. An orchestrator's
     `ListSessions` follows the rules of `orchestrator.Host`;
+  - an MCP server is listed with the names of its environment variables, never their values; and a call whose tool only a root has refuses a subagent.
   - an answer on the control stream is bound to the agent it was asked of and to its request, so `RecoverProcesses`
     settles only the rows the server named in it.
 - `Commit` stops trusting its fields:

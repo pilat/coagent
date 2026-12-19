@@ -43,7 +43,7 @@ type StackConfig struct {
 	Todo            *todo.Service
 	TodoReplacement TodoReplacement
 	FileReadTracker FileReadTracker
-	WaitGuard       WaitGuard
+	WaitGuard       *WaitGuard
 	Provider        shellenv.Provider            // optional injected provider; nil creates a stack-owned provider
 	Resources       *Resources                   // optional session owner across activations
 	Processes       *processsupervisor.Processes // session-bound process lifecycle; may be nil
@@ -268,7 +268,7 @@ func registerCoreTools(
 	unified *config.UnifiedConfig,
 	processes *processsupervisor.Processes,
 	tracker FileReadTracker,
-	waitGuard WaitGuard,
+	waitGuard *WaitGuard,
 ) []*http.Transport {
 	registry.Register(newReadToolWithAccess(workDir, access, tracker))
 	registry.Register(newWriteToolWithAccess(workDir, access, lspMgr, fileMutator, tracker))

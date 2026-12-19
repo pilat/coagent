@@ -412,9 +412,9 @@ _Avoid_: memory (that is curated memory), state (a server tool may already have 
 ## Tools, skills & extensions
 
 **tool**:
-A capability the model invokes, run by the session's **agent** — id, description, parameters, execute. Three origins:
-**built-in** (bash, read, edit, …), **MCP** (discovered from external servers), and **control-plane** (`task`,
-`schedule` — registered onto the live registry from outside). Control-plane tools run in the **agent** and act on state
+A capability the model invokes, run by the session's **agent** — id, description, parameters, execute. Two origins:
+**built-in** (bash, read, edit, task, schedule, …) and **MCP** (discovered from external servers).
+**Control-plane** built-ins such as `task` and `schedule` are registered during session assembly. They run in the **agent** and act on state
 the **server** holds, through the **agent protocol**.
 
 **untrusted tool output**:
@@ -746,10 +746,11 @@ A `sleep` of at most `tool.InTurnWaitLimit` (10 s). It waits on a timer inside i
 _Avoid_: inline sleep, foreground sleep.
 
 **wait guard**:
-The `internal/schedule` rule that refuses every `sleep` and a foreground Bash
+The rule that refuses every `sleep` and a foreground Bash
 command whose leading `sleep` is longer than the in-turn limit while a subagent
 or an advertised process of this session still owes a completion; a Bash call whose
 own deadline ends below the limit still runs. A stopped subagent owes none.
+The server answers whether a completion is owed; the built-in tool refuses with the guard's guidance.
 _Avoid_: sleep guard, poll detector.
 
 **schedule occurrence**:

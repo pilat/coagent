@@ -51,7 +51,7 @@ type bashTool struct {
 	runner    bashsandbox.Runner
 	process   *processsupervisor.Processes
 	access    *safefile.Access
-	waitGuard WaitGuard
+	waitGuard *WaitGuard
 }
 
 func newBashToolWithAccess(
@@ -59,7 +59,7 @@ func newBashToolWithAccess(
 	runner bashsandbox.Runner,
 	process *processsupervisor.Processes,
 	access *safefile.Access,
-	waitGuard WaitGuard,
+	waitGuard *WaitGuard,
 ) *bashTool {
 	return &bashTool{
 		workDir:   workDir,

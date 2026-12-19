@@ -29,7 +29,7 @@ func TestCommit_ServerDecidesSessionRootAndMode(t *testing.T) {
 	store, _, project, root := protocolDatabase(t)
 	child, err := store.CreateSubagentSession(t.Context(), project, root, root, "general", "m", "")
 	require.NoError(t, err)
-	server := New(store, nil, nil, nil, nil)
+	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
 	commit := sessionwire.Commit{
 		SessionID: root + 100, RootID: root + 200, Mode: sessionwire.CommitLifecycle,
@@ -55,7 +55,7 @@ func TestCommit_ServerDecidesSessionRootAndMode(t *testing.T) {
 	assert.Len(t, messages, 1)
 
 	recorder := &protocolStore{sessions: map[int64]*sessionwire.SessionRecord{child: {ID: child, RootID: root}}}
-	server = New(recorder, nil, nil, nil, nil)
+	server = New(recorder, nil, nil, nil, nil, nil, nil, nil, nil)
 	client = agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
 	_, err = client.Commit(t.Context(), &agentv1.CommitRequest{SessionId: child, Commit: data})
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestCommit_RefusesAnOutputOfAnotherSession(t *testing.T) {
 		t.Run(map[bool]string{false: "outputs", true: "unfired"}[unfired], func(t *testing.T) {
 			t.Parallel()
 			store, _, _, root := protocolDatabase(t)
-			server := New(store, nil, nil, nil, nil)
+			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil)
 			client := agentclient.New(server.Transport(), server.Open(root))
 			commit := sessionwire.Commit{
 				SessionID: root,
@@ -125,7 +125,7 @@ func TestCommit_RefusesAnOutputTypeTheLoopDoesNotWrite(t *testing.T) {
 						commit.Outputs = []sessionwire.Output{output}
 					}
 
-					server := New(store, nil, nil, nil, nil)
+					server := New(store, nil, nil, nil, nil, nil, nil, nil, nil)
 					client := agentv1connect.NewSessionServiceClient(
 						bearerClient(server.Transport(), server.Open(root)),
 					)
@@ -162,7 +162,18 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		State:         sessionwire.ProcessStateRunning,
 	}}
 	owner := &protocolToolOwner{}
-	server := New(store, eventFunc(func(int64, sessionevent.Notification) { events++ }), processes, owner, owner)
+	ledgers := &protocolLedgers{}
+	server := New(
+		store,
+		eventFunc(func(int64, sessionevent.Notification) { events++ }),
+		processes,
+		owner,
+		owner,
+		ledgers,
+		ledgers,
+		ledgers,
+		ledgers,
+	)
 	server.OpenModel(2, ModelChoice{Client: &protocolModel{}})
 	client := bearerClient(server.Transport(), server.Open(1))
 	count := 0
@@ -175,6 +186,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		request.Set(method.Input().Fields().ByName("session_id"), protoreflect.ValueOfInt64(9))
 		store.clearCalls()
 		owner.reset()
+		ledgers.reset()
 		before := events
 		err := client.CallUnary(t.Context(), spec, request, response)
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), spec.Procedure)
@@ -182,6 +194,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		assert.Equal(t, []string{"GetSession"}, calls, spec.Procedure)
 		assert.Equal(t, before, events)
 		assert.Empty(t, owner.recorded(), spec.Procedure)
+		assert.Empty(t, ledgers.recorded(), spec.Procedure)
 		request.Set(method.Input().Fields().ByName("session_id"), protoreflect.ValueOfInt64(2))
 		for i := range method.Input().Fields().Len() {
 			field := method.Input().Fields().Get(i)
@@ -209,6 +222,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 			)
 		}
 
+		setLedgerRequestKind(request, method)
 		store.clearCalls()
 		err = client.CallUnary(t.Context(), spec, request, response)
 		require.NoError(t, err, spec.Procedure)
@@ -218,13 +232,13 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 31, count)
+	assert.Equal(t, 42, count)
 	assert.Equal(t, 1, events)
 }
 
 func TestCallsNeedALiveToken(t *testing.T) {
 	t.Parallel()
-	server := New(&protocolStore{}, nil, nil, nil, nil)
+	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil)
 	token := server.Open(1)
 	raw, err := hex.DecodeString(token)
 	require.NoError(t, err)

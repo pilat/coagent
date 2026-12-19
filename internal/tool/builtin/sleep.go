@@ -1,4 +1,4 @@
-package schedule
+package builtin
 
 import (
 	"context"
@@ -10,18 +10,38 @@ import (
 	"github.com/pilat/coagent/internal/tool"
 )
 
-// sleepTool waits inside the turn for up to tool.InTurnWaitLimit; a longer sleep
-// creates a one-shot schedule and suspends the session until the scheduler resumes it.
-type sleepTool struct {
-	svc       Service
-	sessionID int64
-}
+const sleepDescription = `Sleep (wait/pause/delay/nap) for a specified duration. This is a one-time timer — NOT for recurring schedules.
+
+Examples: sleep("30s"), sleep("5m"), sleep("2h"), sleep("3d"), sleep("1w"), sleep("2026-03-25T09:00:00Z")
+
+Use when you need to wait once before continuing: CI pipelines, deployments, rate limits, countdowns, user-requested delays, "wake me up at 9am", "remind me in 2 hours".
+Up to 10s the sleep happens inside the current turn; a longer one suspends the session until the timer fires.
+While sleeping, the agent uses zero tokens and zero compute.
+
+Duration formats:
+- Short: "30s", "5m", "2h", "2h30m"
+- Days/weeks: "1d", "3d", "1w", "2w"
+- Exact time: RFC3339 timestamp like "2026-03-25T09:00:00Z"
+
+For recurring wake-ups (every hour, daily reminders, periodic checks), use the "schedule" tool with a cron expression instead.`
 
 var _ tool.Tool = (*sleepTool)(nil)
 
+// sleepTool waits in turn up to tool.InTurnWaitLimit; longer sleeps suspend
+// until the schedule ledger delivers the exact call's result.
+type sleepTool struct {
+	svc       Schedules
+	sessionID int64
+	guard     *WaitGuard
+}
+
 // NewSleepTool builds the "sleep" tool bound to a session and schedule service.
-func NewSleepTool(svc Service, sessionID int64) tool.Tool {
-	return &sleepTool{svc: svc, sessionID: sessionID}
+func NewSleepTool(svc Schedules, guard *WaitGuard, sessionID int64) tool.Tool {
+	return &sleepTool{
+		svc:       svc,
+		guard:     guard,
+		sessionID: sessionID,
+	}
 }
 
 func (t *sleepTool) ID() string          { return tool.IDSleep }
@@ -50,6 +70,12 @@ func (t *sleepTool) Execute(ctx context.Context, params json.RawMessage) (*tool.
 		return nil, errors.New("sleep is not available in this context (no daemon)")
 	}
 
+	if t.guard != nil {
+		if err := t.guard.RefuseWait(ctx); err != nil {
+			return nil, err
+		}
+	}
+
 	var p tool.SleepParams
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("invalid parameters: %w", err)
@@ -72,9 +98,7 @@ func (t *sleepTool) Execute(ctx context.Context, params json.RawMessage) (*tool.
 		return sleepInTurn(ctx, dur, p.Duration)
 	}
 
-	// Create a one-shot schedule and suspend the session.
-	// The tool result is NOT recorded — the runner injects the real outcome
-	// ("Sleep completed" or "Sleep interrupted") on resume.
+	// The timer owns the call result, so the runner supplies it on resume.
 	wakeAt := time.Now().Add(dur).UTC()
 
 	callID := tool.CallIDFromContext(ctx)
@@ -106,18 +130,3 @@ func sleepInTurn(ctx context.Context, dur time.Duration, requested string) (*too
 		return nil, ctx.Err()
 	}
 }
-
-const sleepDescription = `Sleep (wait/pause/delay/nap) for a specified duration. This is a one-time timer — NOT for recurring schedules.
-
-Examples: sleep("30s"), sleep("5m"), sleep("2h"), sleep("3d"), sleep("1w"), sleep("2026-03-25T09:00:00Z")
-
-Use when you need to wait once before continuing: CI pipelines, deployments, rate limits, countdowns, user-requested delays, "wake me up at 9am", "remind me in 2 hours".
-Up to 10s the sleep happens inside the current turn; a longer one suspends the session until the timer fires.
-While sleeping, the agent uses zero tokens and zero compute.
-
-Duration formats:
-- Short: "30s", "5m", "2h", "2h30m"
-- Days/weeks: "1d", "3d", "1w", "2w"
-- Exact time: RFC3339 timestamp like "2026-03-25T09:00:00Z"
-
-For recurring wake-ups (every hour, daily reminders, periodic checks), use the "schedule" tool with a cron expression instead.`

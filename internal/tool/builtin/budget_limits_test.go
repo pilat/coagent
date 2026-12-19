@@ -1,4 +1,4 @@
-package budget
+package builtin
 
 import (
 	"math"
@@ -41,7 +41,7 @@ func TestNormalizeCost(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := normalizeCost(tt.value)
+			got, err := normalizeBudgetCost(tt.value)
 
 			if tt.wantErr != "" {
 				require.EqualError(t, err, tt.wantErr)
@@ -97,7 +97,7 @@ func TestParseRelativeDuration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := parseRelativeDuration(tt.value)
+			got, err := parseBudgetDuration(tt.value)
 
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)

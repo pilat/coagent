@@ -6,8 +6,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/pilat/coagent/internal/tool"
 )
 
 func TestRevisionMovesOnlyWhenTheRowChanges(t *testing.T) {
@@ -76,17 +74,6 @@ func TestRevisionOfShadowedGlobalLeavesEffectiveRowsUnchanged(t *testing.T) {
 	after, err := store.ListForProject(ctx, projectID)
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
-}
-
-func TestRevisionIsAbsentFromMCPList(t *testing.T) {
-	t.Parallel()
-	tools, store, projectID := newMCPToolSet(t)
-	require.NoError(t, store.Add(context.Background(), &projectID, def("alpha")))
-	revision := revisionOf(t, store, projectID, "alpha")
-	result, err := run(t, tools[tool.IDMCPList], `{}`)
-	require.NoError(t, err)
-	assert.NotContains(t, result.Output, revision)
-	assert.NotContains(t, result.Output, "revision")
 }
 
 func revisionOf(t *testing.T, store Store, projectID int64, name string) string {

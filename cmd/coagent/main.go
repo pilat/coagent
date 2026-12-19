@@ -515,7 +515,7 @@ func startCore(
 	budgetSvc := budget.New(budget.PolicyStore(sessionStore))
 	mcpRegistry := mcpstore.NewStore(db)
 
-	scheduleSvc := schedule.NewService(scheduleStore, sessionStore)
+	scheduleSvc := schedule.NewService(scheduleStore)
 
 	buildInput := sessionbuild.BuildInput{
 		Supervisor: newProcessSupervisor(ctx),

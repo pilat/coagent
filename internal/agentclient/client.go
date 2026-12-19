@@ -16,6 +16,7 @@ var (
 	_ session.Store            = (*Client)(nil)
 	_ processsupervisor.Ledger = (*Client)(nil)
 	_ builtin.Spawner          = (*Client)(nil)
+	_ builtin.Ledgers          = (*Client)(nil)
 	_ orchestrator.Host        = (*Client)(nil)
 )
 
@@ -26,6 +27,10 @@ type Client struct {
 	processes    agentv1connect.ProcessServiceClient
 	subagents    agentv1connect.SubagentServiceClient
 	orchestrator agentv1connect.OrchestratorServiceClient
+	schedules    agentv1connect.ScheduleServiceClient
+	memories     agentv1connect.MemoryServiceClient
+	mcpRegistry  agentv1connect.McpRegistryServiceClient
+	budgets      agentv1connect.BudgetServiceClient
 }
 
 // New carries one tree token through every protocol capability.
@@ -47,5 +52,9 @@ func New(transport connect.Transport, token string) *Client {
 		processes:    agentv1connect.NewProcessServiceClient(client),
 		subagents:    agentv1connect.NewSubagentServiceClient(client),
 		orchestrator: agentv1connect.NewOrchestratorServiceClient(client),
+		schedules:    agentv1connect.NewScheduleServiceClient(client),
+		memories:     agentv1connect.NewMemoryServiceClient(client),
+		mcpRegistry:  agentv1connect.NewMcpRegistryServiceClient(client),
+		budgets:      agentv1connect.NewBudgetServiceClient(client),
 	}
 }

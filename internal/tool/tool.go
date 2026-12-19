@@ -22,6 +22,7 @@ const (
 	IDSkill          = "skill"
 	IDCancelProcess  = "cancel_process"
 	IDMCPAdd         = "mcp_add"
+	IDSetBudget      = "set_budget"
 	IDMCPRemove      = "mcp_remove"
 	IDMCPEnable      = "mcp_enable"
 	IDMCPDisable     = "mcp_disable"
@@ -33,6 +34,9 @@ const (
 
 // ConfigCommand is the user command authorizing configuration and MCP registry changes.
 const ConfigCommand = "/config"
+
+// BudgetCommand is the user command authorizing one-shot checkpoint changes.
+const BudgetCommand = "/budget"
 
 // externalCallTools can suspend the loop awaiting an outcome produced outside it.
 // Never re-executed, never stubbed by repair; once pending, only an injection resolves one.

@@ -9,10 +9,7 @@ import (
 func registerSessionTools(reg *tool.Registry, in BuildInput, set *registry.Set, browserAvailable bool) {
 	reg.Register(builtin.NewSkillTool(in.Loader))
 
-	if in.Record.ProjectID != 0 && in.MemoryStore != nil {
-		reg.Register(builtin.NewMemorySaveTool(in.MemoryStore, in.Record.ProjectID))
-		reg.Register(builtin.NewMemoryDeleteTool(in.MemoryStore, in.Record.ProjectID))
-	}
+	registerServerTools(reg, in)
 
 	if in.Subagents != nil {
 		reg.Register(builtin.NewTaskTool(

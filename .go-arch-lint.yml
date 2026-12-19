@@ -129,16 +129,16 @@ deps:
     mayDependOn: [coagenthome, logger, migrations]
   todo:
     mayDependOn: [id]
-  budget:
-    mayDependOn: [tool]
   sessionstore:
     mayDependOn: [budget, controllerapi, progress, sessionwire, todo, transcript]
   sessionwire:
     mayDependOn: [transcript]
   subagent:
     mayDependOn: [logger, sessionstore, sessionwire, tool, transcript]
+  memory:
+    mayDependOn: [sessionwire]
   mcpstore:
-    mayDependOn: [coagenthome, tool]
+    mayDependOn: [sessionwire]
   sessionbus:
     mayDependOn: [controllerapi, logger, sessionevent]
   progressruntime:
@@ -207,7 +207,7 @@ deps:
 
   # Capability hub: tool implementations reach into a few leaf services.
   builtin:
-    mayDependOn: [processsupervisor, bashsandbox, coagenthome, config, git, humanize, llmwire, loader, logger, lsp, mcp, memory, orchestrator, procexec, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
+    mayDependOn: [processsupervisor, bashsandbox, coagenthome, config, git, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, procexec, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
 
   # The loop receives assembled dependencies and only emits live events.
   session:

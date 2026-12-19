@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -303,17 +304,17 @@ func TestBuildToolsSection_UntrustedGuidanceIsDeterministic(t *testing.T) {
 type stubMemoryStore struct {
 	memory.CuratedStore
 
-	entries []memory.MemoryEntry
+	entries []sessionwire.Memory
 }
 
-func (s *stubMemoryStore) ListMemoryTexts(context.Context, int64) ([]memory.MemoryEntry, error) {
+func (s *stubMemoryStore) ListMemoryTexts(context.Context, int64) ([]sessionwire.Memory, error) {
 	return s.entries, nil
 }
 
 // memory_delete takes an id, so the inventory the model reasons over has to
 // carry one — otherwise the only way to call the tool is to guess.
 func TestBuildMemoriesSectionRendersIDsTheDeleteToolNeeds(t *testing.T) {
-	store := &stubMemoryStore{entries: []memory.MemoryEntry{
+	store := &stubMemoryStore{entries: []sessionwire.Memory{
 		{ID: 3, Text: "prefers tabs"},
 		{ID: 7, Text: "deploys on Fridays"},
 	}}

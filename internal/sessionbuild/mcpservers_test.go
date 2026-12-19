@@ -12,31 +12,32 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/mcp"
 	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ mcpstore.Store = (*fakeMCPStore)(nil)
 
 type fakeMCPStore struct {
-	defs []mcpstore.ServerDef
+	defs []sessionwire.MCPServer
 	err  error
 }
 
-func (s *fakeMCPStore) Add(context.Context, *int64, mcpstore.ServerDef) error { return nil }
-func (s *fakeMCPStore) Remove(context.Context, *int64, string) error          { return nil }
+func (s *fakeMCPStore) Add(context.Context, *int64, sessionwire.MCPServer) error { return nil }
+func (s *fakeMCPStore) Remove(context.Context, *int64, string) error             { return nil }
 func (s *fakeMCPStore) SetEnabled(context.Context, *int64, string, bool) error {
 	return nil
 }
 
-func (s *fakeMCPStore) ListForProject(context.Context, int64) ([]mcpstore.ServerDef, error) {
+func (s *fakeMCPStore) ListForProject(context.Context, int64) ([]sessionwire.MCPServer, error) {
 	return s.defs, s.err
 }
 
-func (s *fakeMCPStore) ListAll(context.Context, int64) ([]mcpstore.ServerDef, []mcpstore.ServerDef, error) {
+func (s *fakeMCPStore) ListAll(context.Context, int64) ([]sessionwire.MCPServer, []sessionwire.MCPServer, error) {
 	return nil, s.defs, s.err
 }
 
 func TestResolveMCPServersExpandsSecrets(t *testing.T) {
-	store := &fakeMCPStore{defs: []mcpstore.ServerDef{{
+	store := &fakeMCPStore{defs: []sessionwire.MCPServer{{
 		Name:    "tavily",
 		Command: "npx",
 		Args:    []string{"-y", "tavily-mcp"},
@@ -56,7 +57,7 @@ func TestResolveMCPServersExpandsSecrets(t *testing.T) {
 
 // One server missing a secret must not take the whole session's MCP set down.
 func TestResolveMCPServersSkipsUnresolvedReferences(t *testing.T) {
-	store := &fakeMCPStore{defs: []mcpstore.ServerDef{
+	store := &fakeMCPStore{defs: []sessionwire.MCPServer{
 		{Name: "broken", Command: "run", Env: map[string]string{"K": "${MISSING}"}, Enabled: true},
 		{Name: "fine", Command: "run", Env: map[string]string{"K": "${PRESENT}"}, Enabled: true},
 	}}
@@ -87,7 +88,7 @@ func TestResolveMCPServersDegradesQuietly(t *testing.T) {
 }
 
 func TestResolveMCPServersLeavesEnvNilWhenEmpty(t *testing.T) {
-	store := &fakeMCPStore{defs: []mcpstore.ServerDef{{Name: "bare", Command: "run", Enabled: true}}}
+	store := &fakeMCPStore{defs: []sessionwire.MCPServer{{Name: "bare", Command: "run", Enabled: true}}}
 
 	got := resolveMCPServers(context.Background(), store, nil, 1)
 	require.Len(t, got, 1)
@@ -96,7 +97,7 @@ func TestResolveMCPServersLeavesEnvNilWhenEmpty(t *testing.T) {
 
 func TestResolveMCPServersCarriesTheRevision(t *testing.T) {
 	t.Parallel()
-	store := &fakeMCPStore{defs: []mcpstore.ServerDef{{
+	store := &fakeMCPStore{defs: []sessionwire.MCPServer{{
 		Name: "alpha", Command: "run", Enabled: true, Revision: "row-revision",
 	}}}
 	got := resolveMCPServers(context.Background(), store, nil, 1)
