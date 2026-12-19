@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/progressruntime"
@@ -35,6 +36,7 @@ type lifetime struct {
 // Service owns session runners, admission and recovery for the daemon lifetime.
 type Service struct {
 	agents       *treeAgents
+	environments environment.Service
 	store        Store
 	links        subagent.Store
 	schedules    schedule.Service
@@ -64,6 +66,7 @@ func New(
 	ctx context.Context,
 	build sessionbuild.BuildInput,
 	store Store,
+	environments environment.Service,
 
 	links subagent.Store,
 	budgetSvc budget.Service,
@@ -82,6 +85,7 @@ func New(
 		runners:      newRunnerSet(),
 		build:        build,
 		store:        store,
+		environments: environments,
 		processStore: processStore,
 		supervisor:   supervisor,
 		mcpStore:     mcpStore,

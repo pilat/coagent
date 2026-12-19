@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -146,7 +146,7 @@ func (h orchestratorHost) project(
 		}
 
 		selected := project.WorkDir == selection || (from.root != nil && strings.EqualFold(project.Name, selection))
-		if err := h.projectRefusal(project, selection); err != nil {
+		if err := h.projectRefusal(ctx, project, selection); err != nil {
 			if selected {
 				rejected = err
 			}
@@ -194,20 +194,20 @@ func (h orchestratorHost) project(
 		"no project named %q; known projects: %s", selection, strings.Join(known[:min(20, len(known))], ", "))
 }
 
-func (h orchestratorHost) projectRefusal(project sessionstore.ProjectRow, selection string) error {
-	info, err := os.Stat(project.WorkDir)
-	if errors.Is(err, os.ErrNotExist) {
+func (h orchestratorHost) projectRefusal(ctx context.Context, project sessionstore.ProjectRow, selection string) error {
+	err := h.s.environments.CheckFolder(ctx, project.WorkDir)
+	if errors.Is(err, environment.ErrFolderMissing) {
 		return fmt.Errorf(
 			"project %q directory is missing: %s; open an existing project instead", selection, project.WorkDir)
 	}
 
-	if err != nil {
-		return fmt.Errorf("inspect project directory: %w", err)
-	}
-
-	if !info.IsDir() {
+	if errors.Is(err, environment.ErrNotFolder) {
 		return fmt.Errorf(
 			"project %q path is not a directory: %s; open a project directory instead", selection, project.WorkDir)
+	}
+
+	if err != nil {
+		return fmt.Errorf("inspect project directory: %w", errors.Unwrap(err))
 	}
 
 	if projectpath.IsWorktreePath(projectpath.ResolveWorktreesRoot(h.s.build.Config.UnifiedConfig), project.WorkDir) {

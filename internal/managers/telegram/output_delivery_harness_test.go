@@ -18,6 +18,7 @@ import (
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/daemon"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/managercontrol"
@@ -83,10 +84,12 @@ func newDelayedTelegramHarnessWithClient(
 	build.Supervisor = supervisor
 	bus := sessionbus.New()
 	progress := progressruntime.New(sessions)
+	environments := environment.New(cfg.UnifiedConfig)
 	service := daemon.New(
 		context.Background(),
 		build,
 		sessions,
+		environments,
 		subagent.NewStore(db, sessions),
 		budget.New(sessions),
 		backgroundprocess.NewStore(db, sessions),
@@ -111,7 +114,8 @@ func newDelayedTelegramHarnessWithClient(
 	controllers := managercontrol.New(
 		service,
 		sessions,
-		managerdiscovery.New(sessions, cfg, nil),
+		environments,
+		managerdiscovery.New(sessions, environments, cfg, nil),
 		bus,
 		nil,
 	)

@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/git"
-	"github.com/pilat/coagent/internal/projectpath"
 )
 
 func TestCreateWorktree_NoExecutionHooks(t *testing.T) {
@@ -59,7 +58,7 @@ func TestCreateWorktree_ConfigPreflight(t *testing.T) {
 			require.ErrorContains(t, err, "repository config defines")
 			require.ErrorContains(t, err, "create the worktree with /gwt")
 			assert.NoFileExists(t, marker)
-			assert.NoDirExists(t, projectpath.WorktreePath(cfg.WorktreesRoot, clone, "refused"))
+			assert.NoDirExists(t, WorktreePath(cfg.WorktreesRoot, clone, "refused"))
 			exists, err := git.NewWorktreeClient(true).BranchExists(t.Context(), clone, "refused")
 			require.NoError(t, err)
 			assert.False(t, exists)
@@ -120,27 +119,10 @@ func TestCreateWorktree_ConditionalIncludeCannotExecute(t *testing.T) {
 	require.ErrorContains(t, err, "repository config defines includeif.onbranch:guarded.path")
 	require.ErrorContains(t, err, "create the worktree with /gwt")
 	assert.NoFileExists(t, marker)
-	assert.NoDirExists(t, projectpath.WorktreePath(cfg.WorktreesRoot, clone, "guarded"))
+	assert.NoDirExists(t, WorktreePath(cfg.WorktreesRoot, clone, "guarded"))
 	exists, err := git.NewWorktreeClient(true).BranchExists(t.Context(), clone, "guarded")
 	require.NoError(t, err)
 	assert.False(t, exists)
-}
-
-func TestCreateWorktree_Abandon(t *testing.T) {
-	clone := setupClone(t)
-	created, err := Create(t.Context(), serviceWithWorktreesRoot(t), clone, "abandoned", true)
-	require.NoError(t, err)
-	attributes := map[string]any{}
-	created.StampAttributes(attributes)
-	assert.Equal(t, clone, attributes["repo_root"])
-	original := errors.New("registration failed")
-	require.ErrorIs(t, created.Abandon(original), original)
-	assert.NoDirExists(t, created.Path)
-	exists, err := git.NewWorktreeClient().BranchExists(t.Context(), clone, "abandoned")
-	require.NoError(t, err)
-	assert.False(t, exists)
-	require.ErrorContains(t, created.Abandon(original), "delete branch")
-	require.ErrorIs(t, (Result{}).Abandon(original), original)
 }
 
 func TestCreateWorktree_Fsmonitor(t *testing.T) {

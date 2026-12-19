@@ -70,6 +70,7 @@ components:
   managerdiscovery: { in: internal/managerdiscovery }
   progress:      { in: internal/progress }
   projectpath:   { in: internal/projectpath }
+  environment:  { in: internal/environment }
   worktree:      { in: internal/worktree }
   progressruntime: { in: internal/progressruntime }
   budget:        { in: internal/budget }
@@ -147,14 +148,16 @@ deps:
   projectpath:
     mayDependOn: [coagenthome, config, controllerapi]
   worktree:
-    mayDependOn: [config, controllerapi, git, projectpath]
+    mayDependOn: [config, git, projectpath]
+  environment:
+    mayDependOn: [config, controllerapi, projectpath, worktree]
   safefile:
     mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:
     # Deep scan also checks the injected command backend; source imports use Backend.
-    mayDependOn: [config, controllerapi, daemon, git, loader, managerdiscovery, progressruntime, projectpath, sessionbus, sessionevent, sessionstore, sessionwire, worktree]
+    mayDependOn: [config, controllerapi, daemon, environment, git, loader, managerdiscovery, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
   managerdiscovery:
-    mayDependOn: [coagenthome, config, controllerapi, loader, projectpath, sessionstore]
+    mayDependOn: [coagenthome, config, controllerapi, environment, loader, projectpath, sessionstore]
 
   # Per-cwd shell activation, consumed by the three per-cwd spawners.
   bashsandbox:
@@ -234,7 +237,7 @@ deps:
 
   # Lifecycle owner.
   daemon:
-    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, git, id, llm, llmwire, loader, logger, mcp, mcpstore, orchestrator, progress, progressruntime, projectpath, registry, schedule, session, sessionbuild, sessionprompt, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript, worktree]
+    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, git, id, llm, llmwire, loader, logger, mcp, mcpstore, orchestrator, progress, progressruntime, projectpath, registry, schedule, session, sessionbuild, sessionprompt, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
 
   configops:
     mayDependOn: [coagenthome, config, logger]

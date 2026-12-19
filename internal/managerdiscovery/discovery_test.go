@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/environment"
 )
 
 func TestSpawnFavorites(t *testing.T) {
@@ -39,7 +40,7 @@ func TestSpawnFavorites(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			svc := New(nil, tt.cfg, nil)
+			svc := New(nil, environment.New(nil), tt.cfg, nil)
 			got, err := svc.SpawnFavorites(t.Context())
 			require.NoError(t, err)
 			require.NotNil(t, got)

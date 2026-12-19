@@ -13,7 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/projectpath"
+	"github.com/pilat/coagent/internal/worktree"
 )
 
 func TestOrchestratorSpawnWorktree(t *testing.T) {
@@ -53,7 +53,7 @@ func TestOrchestratorSpawnWorktree(t *testing.T) {
 					Prompt:   "work in the worktree",
 				},
 			)
-			path := projectpath.WorktreePath(worktrees, clone, "api")
+			path := worktree.WorktreePath(worktrees, clone, "api")
 			if refusal {
 				require.ErrorContains(t, err, "repository config defines")
 				assert.Equal(t, before, orchestratorSessionCount(t, h))
@@ -65,7 +65,7 @@ func TestOrchestratorSpawnWorktree(t *testing.T) {
 			h.waitAnswer(id, "done")
 			assert.DirExists(t, path)
 			assert.NoFileExists(t, marker)
-			assert.Equal(t, projectpath.RepoNamespace(clone)+"/api", where)
+			assert.Equal(t, worktree.RepoNamespace(clone)+"/api", where)
 			record := h.session(id)
 			assert.Equal(t, clone, record.Attributes["repo_root"])
 			assert.Equal(

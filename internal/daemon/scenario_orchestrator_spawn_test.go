@@ -19,6 +19,7 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/worktree"
 )
 
 func TestOrchestratorListSessions(t *testing.T) {
@@ -111,13 +112,13 @@ func TestOrchestratorSpawn(t *testing.T) {
 	require.NoError(t, err)
 	names := []string{known, "named"}
 	slices.Sort(names)
-	worktree := projectpath.WorktreePath(
+	worktreeDir := worktree.WorktreePath(
 		projectpath.ResolveWorktreesRoot(h.mgr.build.Config.UnifiedConfig),
 		path,
 		"existing",
 	)
-	require.NoError(t, os.MkdirAll(worktree, 0o755))
-	_, err = h.store.GetOrCreateNamedProject(h.ctx, worktree, "named/existing")
+	require.NoError(t, os.MkdirAll(worktreeDir, 0o755))
+	_, err = h.store.GetOrCreateNamedProject(h.ctx, worktreeDir, "named/existing")
 	require.NoError(t, err)
 	stale := filepath.Join(t.TempDir(), "stale")
 	_, err = h.store.GetOrCreateNamedProject(h.ctx, stale, "stale")
@@ -135,7 +136,7 @@ func TestOrchestratorSpawn(t *testing.T) {
 		)
 		assert.Equal(t, before, orchestratorSessionCount(t, h))
 	}
-	for _, selection := range []string{"named/existing", worktree} {
+	for _, selection := range []string{"named/existing", worktreeDir} {
 		_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
 			Project: selection,
 			Prompt:  "do work",

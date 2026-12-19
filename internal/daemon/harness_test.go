@@ -28,6 +28,7 @@ import (
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
@@ -237,7 +238,7 @@ func newTestController(svc *Service) controllerapi.ManagerControllerFactory {
 		outputs, _ = svc.store.(*sessionstore.Store)
 	}
 	return managercontrol.New(
-		svc, outputs, managerdiscovery.New(outputs, cfg, nil), svc.bus, nil,
+		svc, outputs, svc.environments, managerdiscovery.New(outputs, svc.environments, cfg, nil), svc.bus, nil,
 	)
 }
 
@@ -511,8 +512,21 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	applier := newHarnessApplier(cfg, o.applier)
 	search := newHarnessSearch(cfg)
 	h.mgr = New(
-		ctx, in, store, links, budgets, backgroundprocess.NewStore(db, store), supervisor,
-		progressruntime.New(store), bus, scheduler, cfg, registry, applier, search,
+		ctx,
+		in,
+		store,
+		environment.New(cfg.UnifiedConfig),
+		links,
+		budgets,
+		backgroundprocess.NewStore(db, store),
+		supervisor,
+		progressruntime.New(store),
+		bus,
+		scheduler,
+		cfg,
+		registry,
+		applier,
+		search,
 		func(server *agentserver.Server, token string) sessionbuild.Agent {
 			return agentclient.New(server.Transport(), token)
 		},

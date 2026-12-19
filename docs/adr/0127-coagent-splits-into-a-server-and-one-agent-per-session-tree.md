@@ -127,6 +127,8 @@ Measured at `1ca02063`:
     It creates and checks project work directories, calls `worktree` for Git, and takes over `projectpath`'s existence
     check. `worktree` takes over the functions that resolve symlinks (`RepoNamespace`,
     `ValidateNoOverlap`, `WorktreePath`, `RepoDisplayName`), leaving `projectpath` only its pure path rules.
+    It keeps no record. The caller that asked for a work directory registers it in the session store, and an environment moves at `/clear` because the replacement transaction gives the new root the old root's project and worktree attributes.
+    Creating a project by name leaves `managerdiscovery`, which then only reads, for `managercontrol`, which already registers the project of a new session.
   - `internal/sessionwire`: the commit, inbox, state-patch, output and record vocabulary a live session exchanges with
     its store. Today these are 16 DTOs that `internal/session` imports from `sessionstore`. Its commit result carries
     the budget fact the loop reads (`BudgetFired`), not `budget.Record`. The background-process record, with its states,
@@ -158,7 +160,7 @@ Measured at `1ca02063`:
 **What the server may open.** The guarantee is about paths inside a project: a work directory, a worktree or a project's
 process directory.
 - After the first version, `environment`, `worktree` and `coagenthome` are the only server packages that may open or
-  resolve such a path. The others may hold it as text.
+  resolve such a path. `worktree` does part of it through `internal/git`, which is shared vocabulary. The others may hold it as text.
 - One exception: `sandboxpolicy` resolves the symlinks of a sandbox rule's project key when a configuration is
   validated. It resolves a name and opens nothing, and it ends when a project stops being a path.
 - The server still reads its own inputs wherever they are: the configuration and secrets files, the Google

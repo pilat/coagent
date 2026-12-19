@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 )
@@ -63,7 +64,7 @@ func TestListRecentProjects_ListsRegisteredProjectsWhoseDirectoryExists(t *testi
 				_, err = db.ExecContext(t.Context(), `UPDATE projects SET hidden = 1 WHERE id = ?`, id)
 				require.NoError(t, err)
 			}
-			svc := New(store, &config.Config{UnifiedConfig: &config.UnifiedConfig{
+			svc := New(store, environment.New(nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 				ProjectsRoot: root, WorktreesRoot: worktrees,
 			}}, nil)
 			result, err := svc.ListRecentProjects(t.Context())

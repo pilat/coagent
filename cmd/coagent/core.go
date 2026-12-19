@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/daemon"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/managercontrol"
@@ -53,6 +54,7 @@ func startCore(
 	a.onStop("db", func(context.Context) error { return db.Close() })
 
 	sessionStore := sessionstore.NewStore(db)
+	environments := environment.New(cfg.UnifiedConfig)
 	scheduleStore := schedule.NewStore(db, sessionStore)
 	curatedStore := memory.NewCuratedStore(db)
 	linkStore := subagent.NewStore(db, sessionStore)
@@ -75,6 +77,7 @@ func startCore(
 		ctx,
 		buildInput,
 		sessionStore,
+		environments,
 		linkStore,
 		budgetSvc,
 		backgroundprocess.NewStore(db, sessionStore),
@@ -89,8 +92,8 @@ func startCore(
 		connectAgent,
 	)
 
-	discovery := managerdiscovery.New(sessionStore, cfg, cache)
-	controller := managercontrol.New(daemonSvc, sessionStore, discovery, bus, cache)
+	discovery := managerdiscovery.New(sessionStore, environments, cfg, cache)
+	controller := managercontrol.New(daemonSvc, sessionStore, environments, discovery, bus, cache)
 
 	noticeSearchUnconfigured(ctx, cfg)
 

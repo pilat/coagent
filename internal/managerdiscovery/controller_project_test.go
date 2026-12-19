@@ -13,7 +13,7 @@ import (
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -85,40 +85,6 @@ func makeRunes(n int) []rune {
 }
 
 func make33Runes() []rune { return makeRunes(33) }
-
-func TestCreateProject_MkdirGetOrCreateIdempotent(t *testing.T) {
-	ctx := context.Background()
-	store, _ := newProjectTestManager(t)
-	root := t.TempDir()
-	ctrl := New(store, &config.Config{
-		UnifiedConfig: &config.UnifiedConfig{ProjectsRoot: root},
-	}, nil)
-
-	res, err := ctrl.CreateProject(ctx, controllerapi.ProjectCreateData{Name: "посты"})
-	require.NoError(t, err)
-	assert.Positive(t, res.ID)
-	assert.Equal(t, "посты", res.Name)
-	assert.Equal(t, filepath.Join(root, "посты"), res.Path)
-
-	info, statErr := os.Stat(res.Path)
-	require.NoError(t, statErr)
-	assert.True(t, info.IsDir())
-
-	// Repeat with the same name: same id, no error (get-or-create is idempotent).
-	res2, err := ctrl.CreateProject(ctx, controllerapi.ProjectCreateData{Name: "посты"})
-	require.NoError(t, err)
-	assert.Equal(t, res.ID, res2.ID)
-}
-
-func TestCreateProject_RejectsBadName(t *testing.T) {
-	store, _ := newProjectTestManager(t)
-	ctrl := New(store, &config.Config{
-		UnifiedConfig: &config.UnifiedConfig{ProjectsRoot: t.TempDir()},
-	}, nil)
-
-	_, err := ctrl.CreateProject(context.Background(), controllerapi.ProjectCreateData{Name: "../escape"})
-	require.Error(t, err)
-}
 
 func TestResolveProjectsRoot(t *testing.T) {
 	home := t.TempDir()
@@ -211,7 +177,7 @@ func TestListRecentProjects_Ordering(t *testing.T) {
 	require.NoError(t, err)
 	addSession(pOutside, base.Add(100*time.Minute), false)
 
-	svc := New(store, &config.Config{UnifiedConfig: &config.UnifiedConfig{
+	svc := New(store, environment.New(nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		ProjectsRoot: root, WorktreesRoot: t.TempDir(),
 	}}, nil)
 	result, err := svc.ListRecentProjects(ctx)

@@ -26,6 +26,27 @@ func NewWorktreeClient(noExecution ...bool) *WorktreeClient {
 	return &WorktreeClient{noExecution: len(noExecution) > 0 && noExecution[0]}
 }
 
+// CanonicalPath resolves the deepest existing prefix so a path not yet created
+// still compares equal to Git's spelling.
+func CanonicalPath(p string) string {
+	p = filepath.Clean(p)
+	suffix := ""
+
+	for {
+		if resolved, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Join(resolved, suffix)
+		}
+
+		parent := filepath.Dir(p)
+		if parent == p {
+			return filepath.Join(p, suffix)
+		}
+
+		suffix = filepath.Join(filepath.Base(p), suffix)
+		p = parent
+	}
+}
+
 func (c *WorktreeClient) RepoRoot(ctx context.Context, path string) (string, error) {
 	out, err := c.runGit(ctx, path, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -208,7 +229,7 @@ func (c *WorktreeClient) worktreeAtBranch(ctx context.Context, repoRoot, worktre
 
 	// git reports canonical paths; a symlinked spelling of the same directory
 	// must still match the guard.
-	want := canonicalizePath(worktreePath)
+	want := CanonicalPath(worktreePath)
 
 	var atPath bool
 
@@ -216,7 +237,7 @@ func (c *WorktreeClient) worktreeAtBranch(ctx context.Context, repoRoot, worktre
 		line = strings.TrimSuffix(line, "\n")
 		switch {
 		case strings.HasPrefix(line, "worktree "):
-			atPath = canonicalizePath(strings.TrimPrefix(line, "worktree ")) == want
+			atPath = CanonicalPath(strings.TrimPrefix(line, "worktree ")) == want
 		case atPath && line == "branch refs/heads/"+branch:
 			return true
 		case line == "":
@@ -225,27 +246,6 @@ func (c *WorktreeClient) worktreeAtBranch(ctx context.Context, repoRoot, worktre
 	}
 
 	return false
-}
-
-// canonicalizePath resolves the deepest existing prefix of p so a symlinked
-// ancestor compares equal to git's canonical spelling.
-func canonicalizePath(p string) string {
-	p = filepath.Clean(p)
-	suffix := ""
-
-	for {
-		if resolved, err := filepath.EvalSymlinks(p); err == nil {
-			return filepath.Join(resolved, suffix)
-		}
-
-		parent := filepath.Dir(p)
-		if parent == p {
-			return filepath.Join(p, suffix)
-		}
-
-		suffix = filepath.Join(filepath.Base(p), suffix)
-		p = parent
-	}
 }
 
 // resolveRemote picks the remote to base a worktree on: origin when present,
