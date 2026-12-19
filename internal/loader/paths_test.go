@@ -8,27 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 )
-
-func TestGlobalDir(t *testing.T) {
-	t.Run("returns the coagent home under HOME", func(t *testing.T) {
-		tmpHome := t.TempDir()
-		t.Setenv("HOME", tmpHome)
-
-		got := globalDir()
-		expected := filepath.Join(tmpHome, coagenthome.DirName)
-		assert.Equal(t, expected, got)
-	})
-
-	t.Run("returns empty string when HOME is not set", func(t *testing.T) {
-		t.Setenv("HOME", "")
-		t.Setenv("USERPROFILE", "")
-
-		assert.Empty(t, globalDir())
-	})
-}
 
 func TestProjectDir(t *testing.T) {
 	tests := []struct {
@@ -44,26 +25,9 @@ func TestProjectDir(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, projectDir(tt.cwd))
+			assert.Equal(t, tt.expected, projectConfigDir(tt.cwd))
 		})
 	}
-}
-
-func TestGlobalSkillsDir(t *testing.T) {
-	t.Run("returns path when HOME is set", func(t *testing.T) {
-		tmpHome := t.TempDir()
-		t.Setenv("HOME", tmpHome)
-
-		expected := filepath.Join(tmpHome, coagenthome.DirName, config.SkillsDirName)
-		assert.Equal(t, expected, globalSkillsDir())
-	})
-
-	t.Run("returns empty string when HOME is not set", func(t *testing.T) {
-		t.Setenv("HOME", "")
-		t.Setenv("USERPROFILE", "")
-
-		assert.Empty(t, globalSkillsDir())
-	})
 }
 
 func TestProjectSkillsDir(t *testing.T) {
@@ -89,23 +53,6 @@ func TestProjectSkillsDir(t *testing.T) {
 			assert.Equal(t, tt.expected, projectSkillsDir(tt.cwd))
 		})
 	}
-}
-
-func TestGlobalAgentsDir(t *testing.T) {
-	t.Run("returns path when HOME is set", func(t *testing.T) {
-		tmpHome := t.TempDir()
-		t.Setenv("HOME", tmpHome)
-
-		expected := filepath.Join(tmpHome, coagenthome.DirName, config.AgentsDirName)
-		assert.Equal(t, expected, globalAgentsDir())
-	})
-
-	t.Run("returns empty string when HOME is not set", func(t *testing.T) {
-		t.Setenv("HOME", "")
-		t.Setenv("USERPROFILE", "")
-
-		assert.Empty(t, globalAgentsDir())
-	})
 }
 
 func TestProjectAgentsDir(t *testing.T) {
@@ -184,47 +131,6 @@ func TestProjectAgentsSkillsDir(t *testing.T) {
 }
 
 func TestContextCandidateLists(t *testing.T) {
-	t.Run("global candidates are the five home-relative paths in order", func(t *testing.T) {
-		tmpHome := t.TempDir()
-		t.Setenv("HOME", tmpHome)
-
-		candidates := globalContextCandidates()
-		require.Len(t, candidates, 5)
-
-		assert.Equal(
-			t,
-			filepath.Join(tmpHome, coagenthome.DirName, config.AgentsFileName),
-			candidates[0],
-			"coagent global AGENTS",
-		)
-		assert.Equal(
-			t,
-			filepath.Join(tmpHome, ".claude", config.ContextFileName),
-			candidates[1],
-			"claude global",
-		)
-		assert.Equal(
-			t,
-			filepath.Join(tmpHome, ".codex", config.AgentsFileName),
-			candidates[2],
-			"codex global AGENTS",
-		)
-		assert.Equal(
-			t,
-			filepath.Join(tmpHome, ".config", "opencode", config.AgentsFileName),
-			candidates[3],
-			"opencode global AGENTS",
-		)
-		assert.Equal(t, filepath.Join(tmpHome, ".gemini", "GEMINI.md"), candidates[4], "gemini global")
-	})
-
-	t.Run("global candidates are empty when HOME is not set", func(t *testing.T) {
-		t.Setenv("HOME", "")
-		t.Setenv("USERPROFILE", "")
-
-		assert.Empty(t, globalContextCandidates())
-	})
-
 	t.Run("project candidates are workDir-relative in order", func(t *testing.T) {
 		cwd := "/home/user/project"
 
@@ -272,11 +178,7 @@ func TestDirectoryIntegration(t *testing.T) {
 		t.Setenv("HOME", tmpHome)
 		cwd := "/tmp/project"
 
-		gd := globalDir()
-		assert.True(t, strings.HasPrefix(globalSkillsDir(), gd), "globalSkillsDir should be under globalDir")
-		assert.True(t, strings.HasPrefix(globalAgentsDir(), gd), "globalAgentsDir should be under globalDir")
-
-		pd := projectDir(cwd)
+		pd := projectConfigDir(cwd)
 		assert.True(t, strings.HasPrefix(projectSkillsDir(cwd), pd), "projectSkillsDir should be under projectDir")
 		assert.True(t, strings.HasPrefix(projectAgentsDir(cwd), pd), "projectAgentsDir should be under projectDir")
 	})

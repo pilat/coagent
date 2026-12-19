@@ -35,7 +35,7 @@ func TestCommit_AnswersComeFromTheStoredInput(t *testing.T) {
 					Attributes: attributes,
 				})
 				require.NoError(t, err)
-				server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+				server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 				client := agentclient.New(server.Transport(), server.Open(root))
 				result, err := client.Commit(t.Context(), sessionwire.Commit{
 					SessionID: root,
@@ -94,7 +94,7 @@ func TestCommit_RendersTheTrailOfItsOwnStep(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			client := agentclient.New(server.Transport(), server.Open(root))
 			calls, err := json.Marshal(tc.calls)
 			require.NoError(t, err)
@@ -166,7 +166,7 @@ func TestCommit_CapsDirectOutputAfterMasking(t *testing.T) {
 	logger.SetRedactedValues([]string{registered})
 	t.Cleanup(func() { logger.SetRedactedValues(nil) })
 	store, _, _, root := protocolDatabase(t)
-	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentclient.New(server.Transport(), server.Open(root))
 	prefix := strings.Repeat("a", sessionwire.MaxDirectMessageBytes-len("[REDACTED]"))
 	result, err := client.Commit(t.Context(), sessionwire.Commit{

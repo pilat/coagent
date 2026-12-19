@@ -183,6 +183,19 @@ func (o *protocolLedgers) ListAll(
 	return o.globals, o.project, o.err
 }
 
+func (o *protocolLedgers) ListForProject(_ context.Context, project int64) ([]sessionwire.MCPServer, error) {
+	o.record(protocolLedgerCall{method: "ListForProject", project: &project})
+	definitions := append(append([]sessionwire.MCPServer(nil), o.globals...), o.project...)
+	var enabled []sessionwire.MCPServer
+	for _, definition := range definitions {
+		if definition.Enabled {
+			enabled = append(enabled, definition)
+		}
+	}
+
+	return enabled, o.err
+}
+
 func (o *protocolLedgers) GetBudget(_ context.Context, rootID int64) (sessionwire.Budget, bool, error) {
 	o.record(protocolLedgerCall{
 		method: "GetBudget",

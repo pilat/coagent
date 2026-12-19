@@ -20,7 +20,6 @@ const (
 	AgentsDirName        = "agents"
 	CommandsDirName      = "commands"
 	AgentsConfigDir      = ".agents"
-	SkillFileName        = "SKILL.md"
 )
 
 type (

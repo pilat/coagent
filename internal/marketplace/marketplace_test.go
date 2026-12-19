@@ -1,6 +1,6 @@
 //go:build linux
 
-package loader
+package marketplace
 
 import (
 	"context"
@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type mockPlugin struct {
@@ -55,36 +57,36 @@ func TestSvc_ProcessMarketplace_Success(t *testing.T) {
 		Plugins: []string{"test-plugin"},
 	}
 
-	svc := New()
-	err := svc.ProcessMarketplace(context.Background(), entry, func(_ context.Context, url string) (string, error) {
+	svc := newService(func(_ context.Context, _ string) (string, error) {
 		return marketplaceDir, nil
-	})
+	}, time.Minute)
+	skills, agents, err := svc.resolve(context.Background(), entry)
 	require.NoError(t, err)
 
-	assert.Len(t, svc.marketplaceSkillPaths, 1)
-	assert.Len(t, svc.marketplaceAgentPaths, 1)
+	assert.Len(t, skills, 1)
+	assert.Len(t, agents, 1)
 }
 
 func TestSvc_ProcessMarketplace_InvalidURL(t *testing.T) {
 	isolateMarketplaceHome(t)
 
-	svc := New()
-	err := svc.ProcessMarketplace(context.Background(), config.MarketplaceEntry{
+	svc := New(nil, nil)
+	_, _, err := svc.resolve(context.Background(), config.MarketplaceEntry{
 		URL:     "gitlab.com/test-owner/test-repo",
 		Plugins: []string{"test-plugin"},
-	}, nil)
+	})
 	require.Error(t, err)
 }
 
 func TestSvc_ProcessMarketplace_ResolverError(t *testing.T) {
 	isolateMarketplaceHome(t)
 
-	svc := New()
-	err := svc.ProcessMarketplace(context.Background(), config.MarketplaceEntry{
+	svc := newService(func(context.Context, string) (string, error) {
+		return "", assert.AnError
+	}, time.Minute)
+	_, _, err := svc.resolve(context.Background(), config.MarketplaceEntry{
 		URL:     "github.com/test-owner/test-repo",
 		Plugins: []string{"test-plugin"},
-	}, func(context.Context, string) (string, error) {
-		return "", assert.AnError
 	})
 	require.Error(t, err)
 }
@@ -101,16 +103,16 @@ func TestSvc_ProcessMarketplace_InvalidPluginManifest(t *testing.T) {
 		0o644,
 	))
 
-	svc := New()
-	err := svc.ProcessMarketplace(context.Background(), config.MarketplaceEntry{
+	svc := newService(func(_ context.Context, _ string) (string, error) {
+		return marketplaceDir, nil
+	}, time.Minute)
+	skills, _, err := svc.resolve(context.Background(), config.MarketplaceEntry{
 		URL:     "github.com/test-owner/test-repo",
 		Plugins: []string{"test-plugin"},
-	}, func(_ context.Context, url string) (string, error) {
-		return marketplaceDir, nil
 	})
 
 	require.NoError(t, err)
-	assert.Empty(t, svc.marketplaceSkillPaths)
+	assert.Empty(t, skills)
 }
 
 func TestSvc_ProcessMarketplace_PluginNotInConfig(t *testing.T) {
@@ -127,54 +129,18 @@ func TestSvc_ProcessMarketplace_PluginNotInConfig(t *testing.T) {
 		},
 	})
 
-	svc := New()
-	err := svc.ProcessMarketplace(context.Background(), config.MarketplaceEntry{
+	svc := newService(func(_ context.Context, _ string) (string, error) {
+		return marketplaceDir, nil
+	}, time.Minute)
+	skills, _, err := svc.resolve(context.Background(), config.MarketplaceEntry{
 		URL:     "github.com/test-owner/test-repo",
 		Plugins: []string{"enabled-plugin"},
-	}, func(_ context.Context, url string) (string, error) {
-		return marketplaceDir, nil
 	})
 	require.NoError(t, err)
 
-	assert.Len(t, svc.marketplaceSkillPaths, 1)
-	assert.Contains(t, svc.marketplaceSkillPaths[0].path, "enabled-plugin")
-	assert.Equal(t, "enabled-plugin", svc.marketplaceSkillPaths[0].pluginName)
-}
-
-func TestSvc_ProcessMarketplace_LocalPriority(t *testing.T) {
-	isolateMarketplaceHome(t)
-
-	marketplaceDir := createMockMarketplaceRepo(t, "owner", "repo", map[string]mockPlugin{
-		"plugin": {
-			manifest: pluginManifest{Name: "plugin", Version: "1.0.0"},
-			skills:   []mockSkill{{name: "marketplace-skill", content: "# Marketplace"}},
-		},
-	})
-
-	tempDir := t.TempDir()
-	skillsDir := filepath.Join(tempDir, config.ProjectConfigDir, config.SkillsDirName, "marketplace-skill")
-	require.NoError(t, os.MkdirAll(skillsDir, 0o755))
-	require.NoError(t, os.WriteFile(
-		filepath.Join(skillsDir, config.SkillFileName),
-		[]byte("# Local Skill"),
-		0o644,
-	))
-
-	svc := New()
-	err := svc.ProcessMarketplace(context.Background(), config.MarketplaceEntry{
-		URL:     "github.com/owner/repo",
-		Plugins: []string{"plugin"},
-	}, func(_ context.Context, url string) (string, error) {
-		return marketplaceDir, nil
-	})
-	require.NoError(t, err)
-
-	err = svc.LoadSkills(tempDir)
-	require.NoError(t, err)
-
-	skill := svc.GetSkill("marketplace-skill")
-	require.NotNil(t, skill)
-	assert.Contains(t, skill.Content, "Local")
+	assert.Len(t, skills, 1)
+	assert.Contains(t, skills[0].path, "enabled-plugin")
+	assert.Equal(t, "enabled-plugin", skills[0].pluginName)
 }
 
 func TestProcessPlugin_SkillCollection(t *testing.T) {
@@ -194,8 +160,8 @@ func TestProcessPlugin_SkillCollection(t *testing.T) {
 
 	require.NoError(t, os.MkdirAll(skill1Dir, 0o755))
 	require.NoError(t, os.MkdirAll(skill2Dir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(skill1Dir, config.SkillFileName), []byte("# Skill One"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(skill2Dir, config.SkillFileName), []byte("# Skill Two"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(skill1Dir, sessionwire.SkillFileName), []byte("# Skill One"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(skill2Dir, sessionwire.SkillFileName), []byte("# Skill Two"), 0o644))
 
 	skills, _, err := processPlugin(repoDir, "test-plugin")
 	require.NoError(t, err)
@@ -278,7 +244,7 @@ func createMockMarketplaceRepo(t *testing.T, _ string, _ string, plugins map[str
 				skillDir := filepath.Join(skillsDir, skill.name)
 				require.NoError(t, os.MkdirAll(skillDir, 0o755))
 				require.NoError(t, os.WriteFile(
-					filepath.Join(skillDir, config.SkillFileName),
+					filepath.Join(skillDir, sessionwire.SkillFileName),
 					[]byte(skill.content),
 					0o644,
 				))

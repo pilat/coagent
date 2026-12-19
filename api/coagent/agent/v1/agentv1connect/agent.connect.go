@@ -59,6 +59,8 @@ const (
 	AgentServiceReportRunEndProcedure = "/coagent.agent.v1.AgentService/ReportRunEnd"
 	// SessionServiceOpenSessionProcedure is the procedure name of the SessionService's OpenSession RPC.
 	SessionServiceOpenSessionProcedure = "/coagent.agent.v1.SessionService/OpenSession"
+	// SessionServiceLoadSourcesProcedure is the procedure name of the SessionService's LoadSources RPC.
+	SessionServiceLoadSourcesProcedure = "/coagent.agent.v1.SessionService/LoadSources"
 	// SessionServiceCommitProcedure is the procedure name of the SessionService's Commit RPC.
 	SessionServiceCommitProcedure = "/coagent.agent.v1.SessionService/Commit"
 	// SessionServiceListPendingProcedure is the procedure name of the SessionService's ListPending RPC.
@@ -393,6 +395,13 @@ var (
 			Procedure:  SessionServiceOpenSessionProcedure,
 		}
 	})
+	sessionServiceLoadSourcesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("SessionService").Methods().ByName("LoadSources"),
+			Procedure:  SessionServiceLoadSourcesProcedure,
+		}
+	})
 	sessionServiceCommitSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -476,6 +485,8 @@ var (
 type SessionServiceClient interface {
 	// OpenSession returns the facts captured when the server activated this run.
 	OpenSession(context.Context, *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error)
+	// LoadSources returns the files and MCP launch facts refreshed for every run.
+	LoadSources(context.Context, *v1.LoadSourcesRequest) (*v1.LoadSourcesResponse, error)
 	// Commit applies one atomic loop step.
 	Commit(context.Context, *v1.CommitRequest) (*v1.CommitResponse, error)
 	// ListPending lists pending inbox input.
@@ -510,6 +521,8 @@ func NewSessionServiceClient(client *connect.Client) SessionServiceClient {
 type SessionServiceHandler interface {
 	// OpenSession returns the facts captured when the server activated this run.
 	OpenSession(context.Context, *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error)
+	// LoadSources returns the files and MCP launch facts refreshed for every run.
+	LoadSources(context.Context, *v1.LoadSourcesRequest) (*v1.LoadSourcesResponse, error)
 	// Commit applies one atomic loop step.
 	Commit(context.Context, *v1.CommitRequest) (*v1.CommitResponse, error)
 	// ListPending lists pending inbox input.
@@ -540,6 +553,7 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 	adapter := sessionServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: sessionServiceOpenSessionSpec(), Handler: adapter.openSession},
+		connect.Method{Spec: sessionServiceLoadSourcesSpec(), Handler: adapter.loadSources},
 		connect.Method{Spec: sessionServiceCommitSpec(), Handler: adapter.commit},
 		connect.Method{Spec: sessionServiceListPendingSpec(), Handler: adapter.listPending},
 		connect.Method{Spec: sessionServiceLoadActiveMessagesSpec(), Handler: adapter.loadActiveMessages},
@@ -559,6 +573,10 @@ type UnimplementedSessionServiceHandler struct{}
 
 func (UnimplementedSessionServiceHandler) OpenSession(context.Context, *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SessionService.OpenSession is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) LoadSources(context.Context, *v1.LoadSourcesRequest) (*v1.LoadSourcesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SessionService.LoadSources is not implemented")
 }
 
 func (UnimplementedSessionServiceHandler) Commit(context.Context, *v1.CommitRequest) (*v1.CommitResponse, error) {
@@ -612,6 +630,14 @@ type sessionServiceClient struct {
 func (c *sessionServiceClient) OpenSession(ctx context.Context, req *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error) {
 	var res v1.OpenSessionResponse
 	if err := c.client.CallUnary(ctx, sessionServiceOpenSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) LoadSources(ctx context.Context, req *v1.LoadSourcesRequest) (*v1.LoadSourcesResponse, error) {
+	var res v1.LoadSourcesResponse
+	if err := c.client.CallUnary(ctx, sessionServiceLoadSourcesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -713,6 +739,18 @@ func (h sessionServiceHandler) openSession(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.OpenSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) loadSources(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.LoadSourcesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.LoadSources(ctx, &req)
 	if err != nil {
 		return err
 	}

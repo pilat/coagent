@@ -17,7 +17,7 @@ func TestPreToolUsePreservesExactJSONNumbers(t *testing.T) {
 		require.NoError(t, json.Unmarshal(process.Stdin, &payload))
 		return Outcome{}, nil
 	}
-	hooks, err := Load(f.ctx, f.dir, 42, launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), launch)
 	require.NoError(t, err)
 	for _, input := range []string{`{"number":9007199254740993}`, `{"file_path":"a","number":9007199254740993}`} {
 		assert.Empty(t, hooks.BeforeCall(f.ctx, hookCall("native", "", input)).Refusal)
@@ -35,7 +35,7 @@ func TestPreToolUseLeavesNullFilePathUnchanged(t *testing.T) {
 		require.NoError(t, json.Unmarshal(process.Stdin, &payload))
 		return Outcome{}, nil
 	}
-	hooks, err := Load(f.ctx, f.dir, 42, launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), launch)
 	require.NoError(t, err)
 	assert.Empty(t, hooks.BeforeCall(f.ctx, hookCall("native", "", `{"file_path":null}`)).Refusal)
 	assert.JSONEq(t, `{"file_path":null}`, string(payload["tool_input"]))

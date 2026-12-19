@@ -35,7 +35,7 @@ func TestGatedCalls_NeedTheGrantOfTheirRun(t *testing.T) {
 			}
 			owner := &protocolLedgers{}
 			configuration := &protocolConfiguration{}
-			server := New(store, nil, nil, nil, nil, nil, nil, owner, owner, configuration, nil)
+			server := New(store, nil, nil, nil, nil, nil, nil, owner, owner, configuration, nil, nil)
 			server.OpenRun(root, ModelChoice{Client: &protocolModel{}})
 			client := agentclient.New(server.Transport(), server.Open(root))
 			for _, procedure := range []string{"budget", "mcp", "read", "edit"} {
@@ -128,7 +128,7 @@ func TestCommit_MasksEveryRowButTheModelsText(t *testing.T) {
 	logger.SetRedactedValues([]string{secret})
 	t.Cleanup(func() { logger.SetRedactedValues(nil) })
 	store, _, _, root := protocolDatabase(t)
-	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
 	payload := map[string]any{
 		"messages": []*transcript.Message{{Role: "assistant", Content: secret}, {Role: "assistant", Content: secret}},
@@ -175,7 +175,7 @@ func TestCommit_AnAgentCannotSpeakForTheHost(t *testing.T) {
 	assertInputResolutionAuthority(t)
 
 	store, db, _, root := protocolDatabase(t)
-	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentclient.New(server.Transport(), server.Open(root))
 	result, err := client.Commit(t.Context(), sessionwire.Commit{SessionID: root, Outputs: []sessionwire.Output{{
 		Type: sessionwire.OutputMessage, Content: "ordinary notice", Key: sessionwire.RunErrorKey(1, 2), MessageRef: -1,

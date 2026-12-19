@@ -1,4 +1,4 @@
-package loader
+package marketplace
 
 import (
 	"context"
@@ -21,7 +21,7 @@ func recoverMarketplace(ctx context.Context, gitClient git.Client, repoURL, cach
 		return
 	}
 
-	logger.Named("loader").Warn("marketplace_health_check_failed",
+	logger.Named("marketplace").Warn("marketplace_health_check_failed",
 		zap.String("url", repoURL), zap.Error(healthErr))
 
 	tmp, err := os.MkdirTemp(filepath.Dir(cacheDir), filepath.Base(cacheDir)+".recovery-*")
@@ -65,10 +65,10 @@ func recoverMarketplace(ctx context.Context, gitClient git.Client, repoURL, cach
 	// A leftover parked dir is a complete usable clone; harmless to leave behind.
 	_ = os.RemoveAll(old)
 
-	logger.Named("loader").Info("marketplace_recovered", zap.String("url", repoURL))
+	logger.Named("marketplace").Info("marketplace_recovered", zap.String("url", repoURL))
 }
 
 func recoveryFailed(repoURL, step string, err error) {
-	logger.Named("loader").Warn("marketplace_recovery_failed",
+	logger.Named("marketplace").Warn("marketplace_recovery_failed",
 		zap.String("url", repoURL), zap.String("step", step), zap.Error(err))
 }

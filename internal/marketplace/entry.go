@@ -1,4 +1,4 @@
-package loader
+package marketplace
 
 import (
 	"maps"
@@ -10,8 +10,8 @@ import (
 // holding an older pointer never see a half-appended source list.
 type marketplaceCacheEntry struct {
 	repoPath string
-	skills   []sourceInfo
-	agents   []sourceInfo
+	skills   []sourceDir
+	agents   []sourceDir
 	scanned  map[string]struct{} // plugin names already scanned against repoPath
 	err      error               // set on a failed resolve; the entry is then the negative cache
 	lastPull time.Time
@@ -19,8 +19,8 @@ type marketplaceCacheEntry struct {
 
 // cacheResult is what a fresh cache entry answers with — including a remembered failure.
 type cacheResult struct {
-	skills []sourceInfo
-	agents []sourceInfo
+	skills []sourceDir
+	agents []sourceDir
 	err    error
 }
 
@@ -51,13 +51,13 @@ func (e *marketplaceCacheEntry) clone() *marketplaceCacheEntry {
 	return cloned
 }
 
-func filterByPlugins(cached *marketplaceCacheEntry, plugins []string) ([]sourceInfo, []sourceInfo) {
+func filterByPlugins(cached *marketplaceCacheEntry, plugins []string) ([]sourceDir, []sourceDir) {
 	wanted := make(map[string]struct{}, len(plugins))
 	for _, p := range plugins {
 		wanted[p] = struct{}{}
 	}
 
-	var skills []sourceInfo
+	var skills []sourceDir
 
 	for _, s := range cached.skills {
 		if _, ok := wanted[s.pluginName]; ok {
@@ -65,7 +65,7 @@ func filterByPlugins(cached *marketplaceCacheEntry, plugins []string) ([]sourceI
 		}
 	}
 
-	var agents []sourceInfo
+	var agents []sourceDir
 
 	for _, a := range cached.agents {
 		if _, ok := wanted[a.pluginName]; ok {

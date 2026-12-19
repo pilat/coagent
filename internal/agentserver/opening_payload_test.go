@@ -19,7 +19,7 @@ func roundTripOpeningPayload(t *testing.T, overHTTP, filled bool) {
 		fillPayload(t, reflect.ValueOf(&opening).Elem())
 	}
 
-	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
 	server.OpenRun(1, grantModelChoice("m"))
 	t.Cleanup(func() { endRun(server, 1) })

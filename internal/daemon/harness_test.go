@@ -23,7 +23,6 @@ import (
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm"
@@ -235,7 +234,11 @@ func newTestController(svc *Service) controllerapi.ManagerControllerFactory {
 		outputs, _ = svc.store.(*sessionstore.Store)
 	}
 	return managercontrol.New(
-		svc, outputs, svc.environments, managerdiscovery.New(outputs, svc.environments, cfg, nil), svc.bus, nil,
+		svc,
+		outputs,
+		svc.environments,
+		managerdiscovery.New(outputs, svc.environments, cfg, harnessMarketplaces(cfg)),
+		svc.bus,
 	)
 }
 
@@ -438,18 +441,6 @@ type scriptTurn struct {
 
 type scriptTurns []scriptTurn
 
-type harnessOptions struct {
-	memories       bool
-	loopStore      func(*sessionstore.Store) agentserver.Store
-	dbPath         string
-	respond        func(string, []llmwire.Message) *llmwire.Response
-	clientFor      func(*config.Config) (llm.Client, error)
-	configure      func(*config.Config)
-	links          func(subagent.Store) subagent.Store
-	observeRequest func(providerRequest)
-	applier        func(*config.Config) *configapply.Service
-}
-
 func newHarness(t *testing.T, o harnessOptions) *harness {
 	t.Helper()
 	if o.dbPath == "" {
@@ -487,7 +478,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		}
 	}
 	registry := mcpstore.NewStore(db)
-	in := scriptedBuildInput(t, cfg, registry, clientFor, o.observeRequest)
+	in := scriptedBuildInput(t, cfg, clientFor, o.observeRequest)
 	if o.memories {
 		in.MemoryStore = memory.NewCuratedStore(db)
 	}
@@ -498,6 +489,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	bus := sessionbus.New()
 	applier := newHarnessApplier(cfg, o.applier)
 	search := newHarnessSearch(cfg)
+	sources := newHarnessSources(cfg, registry, o.secrets)
 	h.mgr = New(
 		ctx,
 		store,
@@ -514,6 +506,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		search,
 		in.MemoryStore,
 		in.GitClient,
+		sources,
 	)
 	if o.loopStore != nil {
 		h.mgr.agents.server = agentserver.New(
@@ -528,6 +521,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 			agentBudgets{daemon: h.mgr},
 			applier,
 			search,
+			sources,
 		)
 	}
 	t.Cleanup(h.shutdown)

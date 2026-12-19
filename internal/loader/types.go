@@ -4,19 +4,10 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
 const skillDescriptionMaxRunes = 1536
-
-// sourceInfo tracks where a skill or subagent was loaded from.
-// Used to apply plugin prefixes to marketplace items.
-type sourceInfo struct {
-	path       string // filesystem path to the skill/agent directory or file
-	pluginName string // plugin name for marketplace items, empty for local
-	root       string // containment root for this source; empty = trusted host input
-}
 
 type Skill struct {
 	Name                   string       `yaml:"name"`
@@ -56,19 +47,6 @@ func (s *Skill) AnnouncementDescription() string {
 	}
 
 	return string(runes[:skillDescriptionMaxRunes])
-}
-
-// parseFrontmatterFile reads a file and splits it into YAML frontmatter and content.
-// Returns (nil, content, nil) when the file has no frontmatter.
-func parseFrontmatterFile(path string) ([]byte, string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, "", fmt.Errorf("open frontmatter file %s: %w", path, err)
-	}
-
-	defer func() { _ = file.Close() }()
-
-	return parseFrontmatter(file, path)
 }
 
 // parseFrontmatter splits a --- delimited YAML header from the body. label names

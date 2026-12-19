@@ -23,7 +23,7 @@ type trailCountingStore struct {
 func TestCommit_LoadsTheCallerOnceForAllTrails(t *testing.T) {
 	store, _, _, root := protocolDatabase(t)
 	counted := &trailCountingStore{Store: store}
-	server := New(counted, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	server := New(counted, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentclient.New(server.Transport(), server.Open(root))
 	result, err := client.Commit(t.Context(), sessionwire.Commit{
 		SessionID: root,

@@ -55,5 +55,5 @@ func configurationProtocolServer(owner *protocolConfiguration) *Server {
 		9: {ID: 9},
 	}}
 
-	return New(store, nil, nil, nil, nil, nil, nil, nil, nil, owner, owner)
+	return New(store, nil, nil, nil, nil, nil, nil, nil, nil, owner, owner, nil)
 }

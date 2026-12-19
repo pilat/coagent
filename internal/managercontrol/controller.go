@@ -7,7 +7,6 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/sessionbus"
 )
@@ -30,7 +29,6 @@ func New(
 	environments environment.Service,
 	discovery *managerdiscovery.Service,
 	bus *sessionbus.Bus,
-	cache *loader.MarketplaceCache,
 ) controllerapi.ManagerControllerFactory {
 	return &factory{app: &service{
 		backend:      backend,
@@ -38,7 +36,6 @@ func New(
 		environments: environments,
 		discovery:    discovery,
 		bus:          bus,
-		cache:        cache,
 	}}
 }
 

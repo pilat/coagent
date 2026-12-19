@@ -1,110 +1,51 @@
 package loader
 
 import (
+	"bytes"
 	"cmp"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/pilat/coagent/internal/safefile"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// LoadSubagents finds and parses all subagent definition files.
-// Local subagents take priority over global. .claude over .coagent.
-// Marketplace subagents are prefixed with plugin name (e.g., "pilat:code-reviewer").
-func (s *Service) LoadSubagents(workDir string) error {
+// LoadSubagents overlays project files on the server's sources in rising precedence.
+func (s *Service) LoadSubagents(sources []sessionwire.SourceFile, workDir string) error {
 	s.subagents = make(map[string]*Subagent)
+	project, err := readProject(workDir, []string{
+		projectCoagentAgentsDir(workDir),
+		projectAgentsDir(workDir),
+	}, sessionwire.ReadSubagentFiles)
 
-	// Build search sources - lowest priority first
-	// Later sources overwrite earlier ones
-	searchSources := make([]sourceInfo, 0, len(s.marketplaceAgentPaths)+4)
-	searchSources = append(searchSources, s.marketplaceAgentPaths...)
-	searchSources = append(searchSources,
-		sourceInfo{path: globalAgentsDir()},
-		sourceInfo{path: projectCoagentAgentsDir(workDir), root: workDir},
-		sourceInfo{path: projectAgentsDir(workDir), root: workDir},
-	)
-
-	// Every source reads through its containment root: an escaping symlink is
-	// denied, not followed. A failed root only drops its own sources.
-	accesses, errs := sourceAccesses(searchSources)
-	defer closeAccesses(accesses)
-
-	// A broken source is skipped, not fatal: aborting the scan would silently drop
-	// every higher-priority source behind it.
-
-	for _, src := range searchSources {
-		if src.path == "" {
+	for _, source := range append(sources, project...) {
+		item, parseErr := parseSubagentFile(source)
+		if parseErr != nil {
 			continue
 		}
 
-		access, opened := accesses[src.root]
-		if src.root != "" && !opened {
-			continue
-		}
-
-		err := s.loadSubagentsFromPath(src, access)
-		if err == nil || errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-
-		errs = append(errs, err)
+		item.Name = sourceName(item.Name, source)
+		s.subagents[item.Name] = item
 	}
 
-	return errors.Join(errs...)
+	return err
 }
 
-func (s *Service) loadSubagentsFromPath(source sourceInfo, access *safefile.Access) error {
-	entries, err := readSourceDir(source.path, access)
-	if err != nil {
-		return fmt.Errorf("scan subagent directory %s: %w", source.path, err)
-	}
-
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
-			continue
-		}
-
-		agentPath := filepath.Join(source.path, entry.Name())
-
-		agent, err := parseSubagentFile(agentPath, access)
-		if err != nil {
-			continue
-		}
-
-		if agent.Name == "" {
-			agent.Name = strings.TrimSuffix(entry.Name(), ".md")
-		}
-
-		if source.pluginName != "" {
-			agent.Name = source.pluginName + ":" + agent.Name
-		}
-
-		s.subagents[agent.Name] = agent
-	}
-
-	return nil
-}
-
-func parseSubagentFile(path string, access *safefile.Access) (*Subagent, error) {
-	frontmatter, content, err := parseSourceFrontmatter(path, access)
+func parseSubagentFile(source sessionwire.SourceFile) (*Subagent, error) {
+	frontmatter, content, err := parseFrontmatter(bytes.NewReader(source.Content), source.Path)
 	if err != nil {
 		return nil, err
 	}
 
 	agent := &Subagent{
-		Path:   path,
+		Path:   source.Path,
 		Prompt: content,
 	}
 
 	if len(frontmatter) > 0 {
 		if err := yaml.Unmarshal(frontmatter, agent); err != nil {
-			return nil, fmt.Errorf("invalid frontmatter in %s: %w", path, err)
+			return nil, fmt.Errorf("invalid frontmatter in %s: %w", source.Path, err)
 		}
 	}
 

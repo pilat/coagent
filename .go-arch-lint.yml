@@ -58,6 +58,7 @@ components:
   todo:         { in: internal/todo }
   lsp:          { in: internal/lsp }
   loader:       { in: internal/loader }
+  marketplace:  { in: internal/marketplace }
   memory:       { in: internal/memory }
   mcpstore:     { in: internal/mcpstore }
   sessionstore: { in: internal/sessionstore }
@@ -101,8 +102,8 @@ components:
 
   configops:  { in: internal/configops }
 
-# Server packages never depend on the agent side except managercontrol/managerdiscovery to loader.
-# Open agent exceptions are sessionbuild to memory/mcpstore and sessionprompt to memory.
+# Server packages never depend on the agent side except managerdiscovery to loader.
+# Open agent exceptions are sessionbuild and sessionprompt to memory.
 deps:
   agent:
     mayDependOn: [agentclient, agentv1, builtin, logger, session, sessionbuild, sessionwire]
@@ -160,9 +161,9 @@ deps:
     mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:
     # Deep scan also checks the injected command backend; source imports use Backend.
-    mayDependOn: [config, controllerapi, daemon, environment, git, loader, managerdiscovery, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
+    mayDependOn: [config, controllerapi, daemon, environment, git, managerdiscovery, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
   managerdiscovery:
-    mayDependOn: [coagenthome, config, controllerapi, environment, loader, projectpath, sessionstore]
+    mayDependOn: [coagenthome, config, controllerapi, environment, loader, marketplace, projectpath, sessionstore, sessionwire]
 
   # Per-cwd shell activation, consumed by the three per-cwd spawners.
   bashsandbox:
@@ -176,7 +177,9 @@ deps:
   lsp:
     mayDependOn: [coagenthome, logger, procexec, safefile, shellenv]
   loader:
-    mayDependOn: [coagenthome, config, git, logger, safefile]
+    mayDependOn: [coagenthome, config, safefile, sessionwire]
+  marketplace:
+    mayDependOn: [coagenthome, config, git, logger, sessionwire]
   mcp:
     mayDependOn: [llmwire, logger, procexec, shellenv, tool]
   procexec:
@@ -193,7 +196,7 @@ deps:
   tool:
     mayDependOn: [llmwire]
   hooks:
-    mayDependOn: [coagenthome, config, logger, safefile, tool]
+    mayDependOn: [coagenthome, config, logger, safefile, sessionwire, tool]
 
   # External model catalogs — the drivers' source of model metadata.
   catalog:
@@ -222,7 +225,7 @@ deps:
   session:
     mayDependOn: [llmwire, loader, logger, safefile, sessionevent, sessionprompt, sessionwire, tool, transcript]
   sessionbuild:
-    mayDependOn: [processsupervisor, builtin, config, git, hooks, loader, logger, mcp, mcpstore, memory, orchestrator, registry, session, sessionprompt, sessionwire, todo, tool]
+    mayDependOn: [processsupervisor, builtin, config, git, hooks, loader, logger, mcp, memory, orchestrator, registry, session, sessionprompt, sessionwire, todo, tool]
   sessionprompt:
     mayDependOn: [git, llmwire, loader, logger, memory, sessionwire, todo, tool]
   registry:

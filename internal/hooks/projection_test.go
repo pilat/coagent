@@ -47,7 +47,7 @@ func TestApplyPatchMatchesEditWriteAndNativeNames(t *testing.T) {
 			f := newHookFixture(t)
 			f.settings(t, "settings.json", hookSettings("PreToolUse", tt.matcher, commandHandler("guard")))
 			recorder := &hookPayloadRecorder{}
-			hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+			hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 			require.NoError(t, err)
 			require.NotNil(t, hooks)
 			call := projectedPatchCall([]tool.HookCall{
@@ -85,7 +85,7 @@ func TestApplyPatchOneRefusedHunkRefusesWholePatch(t *testing.T) {
 		}
 		return Outcome{}
 	}}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	call := projectedPatchCall([]tool.HookCall{

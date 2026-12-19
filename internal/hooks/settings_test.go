@@ -95,7 +95,7 @@ func TestLoadDisableAllHooksScope(t *testing.T) {
 				mu.Unlock()
 				return Outcome{}, nil
 			}
-			hooks, err := Load(f.ctx, f.dir, 42, launch)
+			hooks, err := Load(f.ctx, f.dir, 42, f.global(t), launch)
 			require.NoError(t, err)
 			if len(tt.want) == 0 {
 				assert.Nil(t, hooks)

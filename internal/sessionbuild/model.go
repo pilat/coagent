@@ -87,7 +87,7 @@ func prepareInput(ctx context.Context, in *BuildInput) (*registry.Set, registry.
 
 	in.Config = &cfg
 	if in.Loader == nil {
-		in.Loader = loader.New(in.MarketplaceCache)
+		in.Loader = loader.New()
 	}
 
 	set := registry.NewSet(loadProjectSubagents(ctx, *in, in.WorkDir), BrowserSettings(cfg.UnifiedConfig))

@@ -1,4 +1,4 @@
-package loader
+package marketplace
 
 import (
 	"encoding/json"

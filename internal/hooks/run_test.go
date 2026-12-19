@@ -27,7 +27,7 @@ func TestHandlersRunInParallel(t *testing.T) {
 			return Outcome{}, ctx.Err()
 		}
 	}
-	hooks, err := Load(ctx, f.dir, 42, launch)
+	hooks, err := Load(ctx, f.dir, 42, f.global(t), launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	done := make(chan tool.HookVerdict, 1)
@@ -70,7 +70,7 @@ func TestExecFormArgs(t *testing.T) {
 		launched = process
 		return Outcome{}, nil
 	}
-	hooks, err := Load(f.ctx, f.dir, 42, launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	assert.Empty(t, hooks.BeforeCall(f.ctx, bashCall()).Refusal)

@@ -1,4 +1,4 @@
-package loader
+package marketplace
 
 import (
 	"context"
@@ -22,36 +22,40 @@ const (
 	failedMarketplaceTTL = 1 * time.Minute
 )
 
-// MarketplaceCache resolves and caches marketplace plugin sources.
-type MarketplaceCache struct {
-	mu       sync.Mutex
-	entries  map[string]*marketplaceCacheEntry
-	keyLocks sync.Map // map[url]*sync.Mutex — per-URL, so same-URL resolves dedupe without holding mu
-	ttl      time.Duration
-	resolver RepositoryResolver
-	now      func() time.Time // injectable clock for testing
+// Service resolves and caches marketplace plugin sources.
+type Service struct {
+	marketplaces []config.MarketplaceEntry
+	mu           sync.Mutex
+	entries      map[string]*marketplaceCacheEntry
+	keyLocks     sync.Map // map[url]*sync.Mutex — per-URL, so same-URL resolves dedupe without holding mu
+	ttl          time.Duration
+	resolver     repositoryResolver
+	now          func() time.Time // injectable clock for testing
 }
 
-// NewMarketplaceCache creates a cache backed by git with a default TTL.
-func NewMarketplaceCache(gitClient git.Client) *MarketplaceCache {
-	return newMarketplaceCache(NewRepoResolver(gitClient), defaultMarketplaceTTL)
+// New creates a cache backed by git with a default TTL.
+func New(gitClient git.Client, marketplaces []config.MarketplaceEntry) *Service {
+	service := newService(newRepoResolver(gitClient), defaultMarketplaceTTL)
+	service.marketplaces = marketplaces
+
+	return service
 }
 
-func NewRepoResolver(gitClient git.Client) RepositoryResolver {
+func newRepoResolver(gitClient git.Client) repositoryResolver {
 	return func(ctx context.Context, url string) (string, error) {
 		owner, repo, err := parseGitHubURL(url)
 		if err != nil {
 			return "", err
 		}
 
-		cacheDir, err := cacheDirForMarketplace(owner, repo)
+		cacheDir, err := cacheDir(owner, repo)
 		if err != nil {
 			return "", err
 		}
 
 		if gitClient.IsCloned(ctx, cacheDir) {
 			if err := gitClient.Pull(ctx, cacheDir); err != nil {
-				logger.Named("loader").Warn("marketplace_pull_failed", zap.String("url", url), zap.Error(err))
+				logger.Named("marketplace").Warn("marketplace_pull_failed", zap.String("url", url), zap.Error(err))
 
 				recoverMarketplace(ctx, gitClient, "https://"+url, cacheDir)
 			}
@@ -66,7 +70,7 @@ func NewRepoResolver(gitClient git.Client) RepositoryResolver {
 		// A leftover dir that rev-parse rejects (half-removed, corrupted) would
 		// make Clone fail with ErrDestinationExists forever; replace it.
 		if _, err := os.Stat(cacheDir); err == nil {
-			logger.Named("loader").Debug("marketplace_stale_dir_removed", zap.String("path", cacheDir))
+			logger.Named("marketplace").Debug("marketplace_stale_dir_removed", zap.String("path", cacheDir))
 
 			if err := os.RemoveAll(cacheDir); err != nil {
 				return "", fmt.Errorf("removing unusable cache dir: %w", err)
@@ -82,9 +86,9 @@ func NewRepoResolver(gitClient git.Client) RepositoryResolver {
 	}
 }
 
-// newMarketplaceCache is the internal constructor for testing.
-func newMarketplaceCache(resolver RepositoryResolver, ttl time.Duration) *MarketplaceCache {
-	return &MarketplaceCache{
+// newService is the internal constructor for testing.
+func newService(resolver repositoryResolver, ttl time.Duration) *Service {
+	return &Service{
 		entries:  make(map[string]*marketplaceCacheEntry),
 		ttl:      ttl,
 		resolver: resolver,
@@ -93,10 +97,10 @@ func newMarketplaceCache(resolver RepositoryResolver, ttl time.Duration) *Market
 }
 
 // Resolution is serialized per URL so one blocked remote cannot stall other entries.
-func (c *MarketplaceCache) resolve(
+func (c *Service) resolve(
 	ctx context.Context,
 	entry config.MarketplaceEntry,
-) ([]sourceInfo, []sourceInfo, error) {
+) ([]sourceDir, []sourceDir, error) {
 	if res, ok := c.lookup(entry); ok {
 		return res.skills, res.agents, res.err
 	}
@@ -127,7 +131,7 @@ func (c *MarketplaceCache) resolve(
 
 // scan produces the entry to store, reusing a still-fresh repo path so a second
 // config entry for the same URL only scans its missing plugins instead of re-cloning.
-func (c *MarketplaceCache) scan(
+func (c *Service) scan(
 	ctx context.Context,
 	entry config.MarketplaceEntry,
 ) (*marketplaceCacheEntry, error) {
@@ -154,7 +158,7 @@ func (c *MarketplaceCache) scan(
 
 		skills, agents, pluginErr := processPlugin(cached.repoPath, pluginName)
 		if pluginErr != nil {
-			logger.Named("loader").Warn("processing_plugin_failed",
+			logger.Named("marketplace").Warn("processing_plugin_failed",
 				zap.String("url", entry.URL), zap.String("plugin", pluginName), zap.Error(pluginErr))
 
 			continue
@@ -168,7 +172,7 @@ func (c *MarketplaceCache) scan(
 }
 
 // lookup returns a fresh entry's answer under mu, or ok=false when work is needed.
-func (c *MarketplaceCache) lookup(entry config.MarketplaceEntry) (cacheResult, bool) {
+func (c *Service) lookup(entry config.MarketplaceEntry) (cacheResult, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -191,7 +195,7 @@ func (c *MarketplaceCache) lookup(entry config.MarketplaceEntry) (cacheResult, b
 }
 
 // reusable returns a mutable copy of a fresh successful entry for the URL.
-func (c *MarketplaceCache) reusable(url string) (*marketplaceCacheEntry, bool) {
+func (c *Service) reusable(url string) (*marketplaceCacheEntry, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -204,7 +208,7 @@ func (c *MarketplaceCache) reusable(url string) (*marketplaceCacheEntry, bool) {
 }
 
 // ttlFor keeps the negative TTL from outliving a short success TTL in tests.
-func (c *MarketplaceCache) ttlFor(cached *marketplaceCacheEntry) time.Duration {
+func (c *Service) ttlFor(cached *marketplaceCacheEntry) time.Duration {
 	if cached.err != nil {
 		return min(c.ttl, failedMarketplaceTTL)
 	}
@@ -212,7 +216,7 @@ func (c *MarketplaceCache) ttlFor(cached *marketplaceCacheEntry) time.Duration {
 	return c.ttl
 }
 
-func (c *MarketplaceCache) store(url string, cached *marketplaceCacheEntry) {
+func (c *Service) store(url string, cached *marketplaceCacheEntry) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -220,7 +224,7 @@ func (c *MarketplaceCache) store(url string, cached *marketplaceCacheEntry) {
 }
 
 // lockURL serializes resolves of the same URL without holding mu across the git op.
-func (c *MarketplaceCache) lockURL(url string) func() {
+func (c *Service) lockURL(url string) func() {
 	actual, _ := c.keyLocks.LoadOrStore(url, &sync.Mutex{})
 	mu, _ := actual.(*sync.Mutex)
 	mu.Lock()

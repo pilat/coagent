@@ -14,9 +14,9 @@ import (
 	"github.com/pilat/coagent/internal/daemon"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/git"
-	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/managerdiscovery"
+	"github.com/pilat/coagent/internal/marketplace"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/migrate"
@@ -44,7 +44,12 @@ func startCore(
 		return nil, err
 	}
 
-	cache := loader.NewMarketplaceCache(marketplaceGitClient)
+	var marketplaceEntries []config.MarketplaceEntry
+	if cfg.UnifiedConfig != nil {
+		marketplaceEntries = cfg.UnifiedConfig.Marketplaces
+	}
+
+	marketplaces := marketplace.New(marketplaceGitClient, marketplaceEntries)
 
 	db, err := migrate.Open(ctx)
 	if err != nil {
@@ -64,7 +69,7 @@ func startCore(
 
 	scheduleSvc := schedule.NewService(scheduleStore)
 
-	buildInput := newAgentBuildInput(cfg, secrets, curatedStore, gitClient, mcpRegistry, cache)
+	buildInput := newAgentBuildInput(cfg, curatedStore, gitClient)
 	environments := environment.New(cfg.UnifiedConfig, agentProgram(buildInput))
 
 	bus := sessionbus.New()
@@ -85,10 +90,11 @@ func startCore(
 		newWebSearch(cfg),
 		curatedStore,
 		gitClient,
+		agentserver.NewSources(marketplaces, mcpRegistry, secrets),
 	)
 
-	discovery := managerdiscovery.New(sessionStore, environments, cfg, cache)
-	controller := managercontrol.New(daemonSvc, sessionStore, environments, discovery, bus, cache)
+	discovery := managerdiscovery.New(sessionStore, environments, cfg, marketplaces)
+	controller := managercontrol.New(daemonSvc, sessionStore, environments, discovery, bus)
 
 	noticeSearchUnconfigured(ctx, cfg)
 
@@ -109,19 +115,13 @@ func startCore(
 
 func newAgentBuildInput(
 	cfg *config.Config,
-	secrets config.Secrets,
 	memories memory.CuratedStore,
 	gitClient git.Client,
-	mcpServers mcpstore.Store,
-	cache *loader.MarketplaceCache,
 ) sessionbuild.BuildInput {
 	return sessionbuild.BuildInput{
 		Config:             cfg,
-		Secrets:            secrets,
 		MemoryStore:        memories,
 		GitClient:          gitClient,
-		MCPStore:           mcpServers,
-		MarketplaceCache:   cache,
 		SubagentCandidates: config.SubagentCandidates(cfg.UnifiedConfig),
 	}
 }

@@ -1,6 +1,6 @@
 //go:build integration && linux
 
-package loader
+package marketplace
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	coagentgit "github.com/pilat/coagent/internal/git"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const (
@@ -73,20 +74,16 @@ func TestIntegration_Marketplace_LocalGitRepository(t *testing.T) {
 	t.Setenv("HOME", home)
 	sourceDir := newLocalMarketplaceRepository(t)
 	gitClient := &localRepoGitClient{delegate: coagentgit.New(), sourceDir: sourceDir}
-	service := New(NewMarketplaceCache(gitClient))
 	entry := fixtureMarketplaceEntry()
-
-	require.NoError(t, service.ProcessMarketplace(context.Background(), entry, nil))
-	assert.Len(t, service.marketplaceSkillPaths, 1)
-	assert.Len(t, service.marketplaceAgentPaths, 1)
+	service := New(gitClient, []config.MarketplaceEntry{entry})
+	skills, agents := service.Sources(context.Background())
+	assert.Len(t, skills, 1)
+	assert.Len(t, agents, 1)
 	assert.Equal(t, 1, gitClient.cloneCalls)
 	assert.Equal(t, "https://"+fixtureMarketplaceURL, gitClient.lastRemoteURL)
 
-	workDir := t.TempDir()
-	require.NoError(t, service.LoadSkills(workDir))
-	require.NoError(t, service.LoadSubagents(workDir))
-	assert.NotNil(t, service.GetSkill(fixturePluginName+":test-skill"))
-	assert.NotNil(t, service.GetSubagent(fixturePluginName+":test-agent"))
+	assert.NotNil(t, marketplaceSourceNamed(skills, fixturePluginName, "test-skill"))
+	assert.NotNil(t, marketplaceSourceNamed(agents, fixturePluginName, "test-agent"))
 
 	cacheDir := filepath.Join(
 		home,
@@ -109,17 +106,16 @@ func TestIntegration_Marketplace_DiskCachePullsLocalRepository(t *testing.T) {
 	gitClient := &localRepoGitClient{delegate: coagentgit.New(), sourceDir: sourceDir}
 	entry := fixtureMarketplaceEntry()
 
-	first := New(NewMarketplaceCache(gitClient))
-	require.NoError(t, first.ProcessMarketplace(context.Background(), entry, nil))
+	first := New(gitClient, []config.MarketplaceEntry{entry})
+	first.Sources(context.Background())
 	assert.Equal(t, 1, gitClient.cloneCalls)
 
 	addFixtureSkill(t, sourceDir, "second-skill")
 	commitLocalRepository(t, sourceDir, "add second skill")
 
-	second := New(NewMarketplaceCache(gitClient))
-	require.NoError(t, second.ProcessMarketplace(context.Background(), entry, nil))
-	require.NoError(t, second.LoadSkills(t.TempDir()))
-	assert.NotNil(t, second.GetSkill(fixturePluginName+":second-skill"))
+	second := New(gitClient, []config.MarketplaceEntry{entry})
+	skills, _ := second.Sources(context.Background())
+	assert.NotNil(t, marketplaceSourceNamed(skills, fixturePluginName, "second-skill"))
 	assert.Equal(t, 1, gitClient.cloneCalls, "disk cache must prevent a second clone")
 	assert.Equal(t, 1, gitClient.pullCalls, "a fresh in-memory cache must refresh the disk clone")
 }
@@ -141,12 +137,12 @@ func TestIntegration_Marketplace_RecoversCorruptClone(t *testing.T) {
 	gitClient := &localRepoGitClient{delegate: coagentgit.New(), sourceDir: sourceDir}
 	entry := fixtureMarketplaceEntry()
 
-	first := New(NewMarketplaceCache(gitClient))
-	require.NoError(t, first.ProcessMarketplace(context.Background(), entry, nil))
+	first := New(gitClient, []config.MarketplaceEntry{entry})
+	first.Sources(context.Background())
 
 	owner, repo, err := parseGitHubURL(fixtureMarketplaceURL)
 	require.NoError(t, err)
-	cacheDir, err := cacheDirForMarketplace(owner, repo)
+	cacheDir, err := cacheDir(owner, repo)
 	require.NoError(t, err)
 
 	require.NoError(t, os.WriteFile(
@@ -166,10 +162,9 @@ func TestIntegration_Marketplace_RecoversCorruptClone(t *testing.T) {
 	addFixtureSkill(t, sourceDir, "recovered-skill")
 	commitLocalRepository(t, sourceDir, "add recovered skill")
 
-	second := New(NewMarketplaceCache(gitClient))
-	require.NoError(t, second.ProcessMarketplace(context.Background(), entry, nil))
-	require.NoError(t, second.LoadSkills(t.TempDir()))
-	assert.NotNil(t, second.GetSkill(fixturePluginName+":recovered-skill"),
+	second := New(gitClient, []config.MarketplaceEntry{entry})
+	skills, _ := second.Sources(context.Background())
+	assert.NotNil(t, marketplaceSourceNamed(skills, fixturePluginName, "recovered-skill"),
 		"recovery must replace the broken clone with fresh content")
 }
 
@@ -196,7 +191,7 @@ func addFixtureSkill(t *testing.T, repoDir, name string) {
 
 	dir := filepath.Join(repoDir, fixturePluginName, config.SkillsDirName, name)
 	require.NoError(t, os.MkdirAll(dir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, config.SkillFileName), []byte("# "+name), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, sessionwire.SkillFileName), []byte("# "+name), 0o644))
 }
 
 func commitLocalRepository(t *testing.T, dir, message string) {

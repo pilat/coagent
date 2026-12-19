@@ -25,12 +25,10 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 // Record the registry schemas actually delivered to the session's model.
@@ -231,7 +229,6 @@ type providerMessage struct {
 func scriptedBuildInput(
 	t *testing.T,
 	cfg *config.Config,
-	mcp mcpstore.Store,
 	clientFor func(*config.Config) (llm.Client, error),
 	observe func(providerRequest),
 ) sessionbuild.BuildInput {
@@ -371,7 +368,7 @@ func scriptedBuildInput(
 	for index := range cfg.UnifiedConfig.Models {
 		cfg.UnifiedConfig.Models[index].Provider = "scripted"
 	}
-	return sessionbuild.BuildInput{Config: cfg, MCPStore: mcp, Resources: builtin.NewResources()}
+	return scriptedAgentBuildInput(cfg)
 }
 
 func lifecycleInput(ctx context.Context, t *testing.T, s *Service, id int64, command string) *sessionwire.InboxInput {

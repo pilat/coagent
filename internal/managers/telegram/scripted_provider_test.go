@@ -11,7 +11,6 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -42,7 +41,6 @@ type providerMessage struct {
 func scriptedBuildInput(
 	t *testing.T,
 	cfg *config.Config,
-	mcp mcpstore.Store,
 	clientFor func(*config.Config) (llm.Client, error),
 ) sessionbuild.BuildInput {
 	t.Helper()
@@ -170,5 +168,8 @@ func scriptedBuildInput(
 	for index := range cfg.UnifiedConfig.Models {
 		cfg.UnifiedConfig.Models[index].Provider = "scripted"
 	}
-	return sessionbuild.BuildInput{Config: cfg, MCPStore: mcp, Resources: builtin.NewResources()}
+	return sessionbuild.BuildInput{
+		Config:    cfg,
+		Resources: builtin.NewResources(),
+	}
 }

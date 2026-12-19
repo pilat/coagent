@@ -145,6 +145,7 @@ func controlFixture(t *testing.T) (*Server, agentv1connect.AgentServiceClient, s
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	token := server.Open(1)
 	t.Cleanup(func() { server.End(token) })

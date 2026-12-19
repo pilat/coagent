@@ -13,12 +13,13 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
-	t.Parallel()
+	t.Setenv("HOME", t.TempDir())
 	store := &protocolStore{sessions: map[int64]*sessionwire.SessionRecord{
 		2: {ID: 2, RootID: 1, ProjectID: 1}, 9: {ID: 9, RootID: 9},
 	}}
@@ -44,6 +45,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		ledgers,
 		configuration,
 		configuration,
+		NewSources(sourcesPayloadMarketplaces{}, ledgers, config.Secrets{}),
 	)
 	client := bearerClient(server.Transport(), server.Open(1))
 	count := 0
@@ -129,7 +131,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 49, count)
+	assert.Equal(t, 50, count)
 	assert.Equal(t, 1, events)
 }
 

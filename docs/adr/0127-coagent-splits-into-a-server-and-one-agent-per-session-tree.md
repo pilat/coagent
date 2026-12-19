@@ -137,6 +137,7 @@ Measured at `1ca02063`:
     So do a schedule, a curated memory, an MCP server's definition, and a root's budget state, limits and receipt, from their ledgers.
     So do the outcome of a configuration edit and a web search result.
     So do the facts a session opens with for one run and the report of that run's end.
+    So do the sources of a run, with the readers of a skill and a subagent directory, which take an `fs.FS` and open nothing themselves.
   - `internal/marketplace`: the marketplace repositories on the server: the clone cache, its refresh and the plugin
     layout. `loader` keeps parsing and precedence on the agent.
   - `internal/websearch`: the clients of the web search providers (Tavily, SearXNG) on the server. The composition root
@@ -166,7 +167,7 @@ process directory.
   validated. It resolves a name and opens nothing, and it ends when a project stops being a path.
 - The server still reads its own inputs wherever they are: the configuration and secrets files, the Google
   service-account key, and the global context, skill, subagent-definition and hook files it sends in `LoadSources`.
-  `coagenthome` names and reads the global files as raw bytes, and the agent parses them. Any of these may be a symlink
+  `coagenthome` names and opens the global files, `agentserver` sends their raw bytes, and the agent parses them. Of the global context files the server sends only the first that has any text. Any of these may be a symlink
   to a file outside the coagent home, even inside a project, and the guarantee does not cover them.
 - Two checks enforce the guarantee. Static: `make arch` and the Semgrep gate refuse path-based file calls in server
   packages, package by package as each becomes clean. Dynamic: an end-to-end test runs a blind server, with the project
@@ -351,5 +352,6 @@ process directory.
 - **Starting the agent by path (`os.Executable`).** It can resolve to a binary an install has just replaced.
 - **Marketplace repositories in `managerdiscovery` or `agentserver`.** The first serves listings and owns no sources;
   the second serves the protocol and owns no cache.
+- **Reading the global files in `marketplace` or `agentserver`.** They have no plugin, clone or refresh, and `marketplace` would come to own hook settings. `agentserver` serves the protocol and opens no file by path.
 - **The search clients on the agent, with the key in the box.** It saves one call, but everything in the box could then
   read the key.

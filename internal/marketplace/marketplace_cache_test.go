@@ -1,4 +1,4 @@
-package loader
+package marketplace
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func TestMarketplaceCache_ResolveTwiceWithinTTL(t *testing.T) {
 		return repoDir, nil
 	}
 
-	cache := newMarketplaceCache(resolver, 10*time.Minute)
+	cache := newService(resolver, 10*time.Minute)
 
 	entry := config.MarketplaceEntry{
 		URL:     "github.com/owner/repo",
@@ -55,7 +55,7 @@ func TestMarketplaceCache_ResolveAfterTTLExpiry(t *testing.T) {
 	}
 
 	now := time.Now()
-	cache := newMarketplaceCache(resolver, 5*time.Minute)
+	cache := newService(resolver, 5*time.Minute)
 	impl := cache
 	impl.now = func() time.Time { return now }
 
@@ -89,7 +89,7 @@ func TestMarketplaceCache_DifferentURLsIndependent(t *testing.T) {
 		return repoB, nil
 	}
 
-	cache := newMarketplaceCache(resolver, 10*time.Minute)
+	cache := newService(resolver, 10*time.Minute)
 
 	entryA := config.MarketplaceEntry{URL: "github.com/owner/repo-a", Plugins: []string{"plugin-a"}}
 	entryB := config.MarketplaceEntry{URL: "github.com/owner/repo-b", Plugins: []string{"plugin-b"}}
@@ -113,7 +113,7 @@ func TestMarketplaceCache_ConcurrentAccess(t *testing.T) {
 		return repoDir, nil
 	}
 
-	cache := newMarketplaceCache(resolver, 10*time.Minute)
+	cache := newService(resolver, 10*time.Minute)
 	entry := config.MarketplaceEntry{
 		URL:     "github.com/owner/repo",
 		Plugins: []string{"plugin-a"},
@@ -158,7 +158,7 @@ func TestMarketplaceCache_BlockedURLDoesNotBlockOthers(t *testing.T) {
 		return repoB, nil
 	}
 
-	cache := newMarketplaceCache(resolver, 10*time.Minute)
+	cache := newService(resolver, 10*time.Minute)
 	entryA := config.MarketplaceEntry{URL: "github.com/owner/repo-a", Plugins: []string{"plugin-a"}}
 	entryB := config.MarketplaceEntry{URL: "github.com/owner/repo-b", Plugins: []string{"plugin-b"}}
 
@@ -184,7 +184,7 @@ func TestMarketplaceCache_ResolverError(t *testing.T) {
 		return "", assert.AnError
 	}
 
-	cache := newMarketplaceCache(resolver, 10*time.Minute)
+	cache := newService(resolver, 10*time.Minute)
 	entry := config.MarketplaceEntry{
 		URL:     "github.com/owner/repo",
 		Plugins: []string{"plugin-a"},
@@ -212,7 +212,7 @@ func TestMarketplaceCache_FreshSuccessSurvivesALaterResolveFailure(t *testing.T)
 		return repoDir, nil
 	}
 
-	cache := newMarketplaceCache(resolver, 10*time.Minute)
+	cache := newService(resolver, 10*time.Minute)
 	first := config.MarketplaceEntry{URL: "github.com/owner/repo", Plugins: []string{"plugin-a"}}
 
 	skills, _, err := cache.resolve(context.Background(), first)
@@ -244,7 +244,7 @@ func TestMarketplaceCache_PluginWithCommandsDir(t *testing.T) {
 	require.NoError(t, os.MkdirAll(commandsDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(commandsDir, "cmd.md"), []byte("# cmd"), 0o644))
 
-	cache := newMarketplaceCache(func(_ context.Context, url string) (string, error) {
+	cache := newService(func(_ context.Context, url string) (string, error) {
 		return repoDir, nil
 	}, 10*time.Minute)
 

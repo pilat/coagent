@@ -76,6 +76,7 @@ type Server struct {
 	budgets       Budgets
 	configuration Configuration
 	search        WebSearch
+	sources       *Sources
 	server        *connect.Server
 	mu            sync.Mutex
 	tokens        map[[32]byte]int64
@@ -97,6 +98,7 @@ func New(
 	budgets Budgets,
 	configuration Configuration,
 	search WebSearch,
+	sources *Sources,
 ) *Server {
 	s := &Server{
 		store:         store,
@@ -110,6 +112,7 @@ func New(
 		budgets:       budgets,
 		configuration: configuration,
 		search:        search,
+		sources:       sources,
 		tokens:        make(map[[32]byte]int64),
 		controls:      make(map[[32]byte]*control),
 		runs:          make(map[int64]*Run),

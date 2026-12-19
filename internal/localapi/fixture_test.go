@@ -197,7 +197,7 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	backend := &apiBackend{store: store, bus: bus}
 	f := &apiFixture{
 		db: db, store: store, bus: bus, backend: backend,
-		factory: managercontrol.New(backend, store, environment.New(nil, nil), nil, bus, nil),
+		factory: managercontrol.New(backend, store, environment.New(nil, nil), nil, bus),
 		tokens:  make(map[string]string),
 	}
 	for _, id := range []string{"alpha", "beta"} {

@@ -11,34 +11,11 @@ import (
 	"github.com/pilat/coagent/internal/registry"
 )
 
-func loadMarketplaces(ctx context.Context, p BuildInput, log *zap.Logger) {
-	if p.Config.UnifiedConfig == nil {
-		log.Info("marketplaces_skipped", zap.String("reason", "unified_config_not_loaded"))
-		return
-	}
-
-	if len(p.Config.UnifiedConfig.Marketplaces) == 0 {
-		log.Info("marketplaces_skipped", zap.String("reason", "no_marketplaces_configured"))
-		return
-	}
-
-	var resolver loader.RepositoryResolver
-	if p.GitClient != nil {
-		resolver = loader.NewRepoResolver(p.GitClient)
-	}
-
-	log.Info("marketplaces_loading", zap.Int("count", len(p.Config.UnifiedConfig.Marketplaces)))
-
-	p.Loader.ProcessMarketplaces(ctx, p.Config.UnifiedConfig.Marketplaces, resolver)
-}
-
 // Resolve the agent type before loading instructions that lean specialists omit.
 func loadProjectSubagents(ctx context.Context, p BuildInput, workDir string) []registry.AgentTypeConfig {
 	log := logger.Ctx(ctx).Named("session.setup")
 
-	loadMarketplaces(ctx, p, log)
-
-	if err := p.Loader.LoadSubagents(workDir); err != nil {
+	if err := p.Loader.LoadSubagents(p.Sources.Subagents, workDir); err != nil {
 		log.Warn("loading_subagents", zap.Error(err))
 	}
 
@@ -53,12 +30,12 @@ func loadProjectSubagents(ctx context.Context, p BuildInput, workDir string) []r
 func loadProjectInstructions(ctx context.Context, p BuildInput, workDir string) string {
 	log := logger.Ctx(ctx).Named("session.setup")
 
-	agentsMD, err := p.Loader.LoadAgentsMD(workDir)
+	agentsMD, err := p.Loader.LoadAgentsMD(p.Sources.Context, workDir)
 	if err != nil {
 		log.Warn("loading_agents_md", zap.Error(err))
 	}
 
-	if err := p.Loader.LoadSkills(workDir); err != nil {
+	if err := p.Loader.LoadSkills(p.Sources.Skills, workDir); err != nil {
 		log.Warn("loading_skills", zap.Error(err))
 	}
 
