@@ -29,29 +29,36 @@ func protocolMCPAndBudgetCases(record *sessionwire.SessionRecord) []protocolLedg
 		{
 			name:     "add MCP server",
 			rootOnly: true,
+			command:  "/config",
 			want: protocolLedgerCall{
 				method:  "Add",
 				project: &project,
 				server:  server,
 			},
 			call: func(ctx context.Context, client *agentclient.Client) error {
-				return client.AddMCPServer(ctx, caller, false, server)
+				_, err := client.AddMCPServer(ctx, caller, false, server)
+
+				return err
 			},
 		},
 		{
 			name:     "remove MCP server",
 			rootOnly: true,
+			command:  "/config",
 			want: protocolLedgerCall{
 				method: "Remove",
 				name:   "server",
 			},
 			call: func(ctx context.Context, client *agentclient.Client) error {
-				return client.RemoveMCPServer(ctx, caller, true, "server")
+				_, err := client.RemoveMCPServer(ctx, caller, true, "server")
+
+				return err
 			},
 		},
 		{
 			name:     "enable MCP server",
 			rootOnly: true,
+			command:  "/config",
 			want: protocolLedgerCall{
 				method:  "SetEnabled",
 				project: &project,
@@ -59,18 +66,23 @@ func protocolMCPAndBudgetCases(record *sessionwire.SessionRecord) []protocolLedg
 				enabled: true,
 			},
 			call: func(ctx context.Context, client *agentclient.Client) error {
-				return client.SetMCPServerEnabled(ctx, caller, false, "server", true)
+				_, err := client.SetMCPServerEnabled(ctx, caller, false, "server", true)
+
+				return err
 			},
 		},
 		{
 			name:     "disable MCP server",
 			rootOnly: true,
+			command:  "/config",
 			want: protocolLedgerCall{
 				method: "SetEnabled",
 				name:   "server",
 			},
 			call: func(ctx context.Context, client *agentclient.Client) error {
-				return client.SetMCPServerEnabled(ctx, caller, true, "server", false)
+				_, err := client.SetMCPServerEnabled(ctx, caller, true, "server", false)
+
+				return err
 			},
 		},
 		{
@@ -102,14 +114,15 @@ func protocolMCPAndBudgetCases(record *sessionwire.SessionRecord) []protocolLedg
 		{
 			name:     "arm budget",
 			rootOnly: true,
+			command:  "/budget",
 			want: protocolLedgerCall{
-				method: "ArmBudget",
-				root:   record,
-				callID: "budget-call",
-				limits: limits,
+				method:  "ArmBudget",
+				root:    record,
+				inputID: 1,
+				limits:  limits,
 			},
 			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, err := client.ArmBudget(ctx, caller, "budget-call", limits)
+				_, err := client.ArmBudget(ctx, caller, limits)
 
 				return err
 			},
@@ -117,13 +130,14 @@ func protocolMCPAndBudgetCases(record *sessionwire.SessionRecord) []protocolLedg
 		{
 			name:     "clear budget",
 			rootOnly: true,
+			command:  "/budget",
 			want: protocolLedgerCall{
-				method: "ClearBudget",
-				caller: caller,
-				callID: "budget-call",
+				method:  "ClearBudget",
+				caller:  caller,
+				inputID: 1,
 			},
 			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, err := client.ClearBudget(ctx, caller, "budget-call")
+				_, err := client.ClearBudget(ctx, caller)
 
 				return err
 			},

@@ -390,7 +390,7 @@ func TestHarnessScenario_BudgetChangeDuringParkRearmsAndSkipsThePark(t *testing.
 	h.waitUntil("park in progress", func() bool { return h.mgr.parks.active(root) })
 	ten := 10.0
 	rearmed, err := h.store.Arm(h.ctx, budget.Mutation{
-		RootSessionID: root, ToolCallID: "rearm-during-park", CostLimitUSD: &ten, Receipt: "Budget armed during park",
+		RootSessionID: root, InputID: 2, CostLimitUSD: &ten, Receipt: "Budget armed during park",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), rearmed.Generation)
@@ -470,7 +470,7 @@ func TestBudgetParkStopsACompletedRoot(t *testing.T) {
 	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionwire.SessionStatusCompleted))
 	limit := 1.0
 	armed, err := h.store.Arm(h.ctx, budget.Mutation{
-		RootSessionID: root, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "Budget armed",
+		RootSessionID: root, InputID: 1, CostLimitUSD: &limit, Receipt: "Budget armed",
 	})
 	require.NoError(t, err)
 	_, _, err = h.store.FireBudget(h.ctx, root, armed.Generation, "cost", 1.5, "checkpoint")

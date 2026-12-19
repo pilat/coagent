@@ -23,7 +23,7 @@ func TestSentFiles_TravelWithTheCommittedResult(t *testing.T) {
 			t.Parallel()
 
 			s, stub := newImagePlumbAgent(t)
-			store := s.store.(*sessionstore.Store)
+			store := s.store.(*protocolSessionStore)
 			file := tool.SentFile{Path: "/kept/report.txt", Size: 7, Text: "📎 report.txt (7B) → /kept/report.txt"}
 			stub.result = &tool.Result{
 				Output:         "Sent report.txt (7B).\n" + strings.Repeat("long sibling output\n", 10000),
@@ -62,7 +62,7 @@ func TestSentFiles_AnInterruptedCommitNeverSaysSent(t *testing.T) {
 			t.Parallel()
 
 			s, stub := newImagePlumbAgent(t)
-			store := s.store.(*sessionstore.Store)
+			store := s.store.(*protocolSessionStore)
 			stub.result = &tool.Result{
 				Output: "Sent report.txt (7B).",
 				SentFiles: []tool.SentFile{{

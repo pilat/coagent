@@ -31,6 +31,8 @@ func TestConfigurationPayloadsSurviveTheWire(t *testing.T) {
 					}
 
 					server := configurationProtocolServer(owner)
+					server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
+					server.openGrant(2, 1, "/config")
 					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
 					document, err := client.ReadConfig(t.Context(), 2)
 					require.NoError(t, err)
@@ -82,6 +84,8 @@ func TestConfigurationErrorsKeepTheirTextAndCancellation(t *testing.T) {
 			} {
 				owner := &protocolConfiguration{err: failure}
 				server := configurationProtocolServer(owner)
+				server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
+				server.openGrant(2, 1, "/config")
 				client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
 				_, readErr := client.ReadConfig(t.Context(), 2)
 				_, editErr := client.EditConfig(t.Context(), 2, "complete document")

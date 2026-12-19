@@ -62,19 +62,18 @@ func TestConfigEditTool_RequiresCurrentConfigGrant(t *testing.T) {
 	params := mustJSON(t, map[string]any{"document": "providers: {}"})
 
 	_, err := tl.Execute(ctx, params)
-	require.EqualError(t, err, noConfigActivationMessage)
+	require.EqualError(t, err, sessionwire.CommandTurnRefusalText(tool.ConfigCommand))
 	assert.False(t, configuration.called)
 
-	grant := tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"}
 	authoredCtx := func() context.Context {
-		return tool.WithActivationGrant(tool.WithCallID(ctx, "call-1"), grant)
+		return tool.WithOpenCommand(ctx, tool.ConfigCommand)
 	}
 
 	result, err := tl.Execute(authoredCtx(), params)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Contains(t, result.Output, "Config applied")
-	assert.Equal(t, []string{"Config applied — the daemon restarts to load it."}, result.DirectMessages)
+	assert.Empty(t, result.DirectMessages)
 	assert.True(t, configuration.called)
 }
 
@@ -85,16 +84,16 @@ func TestConfigEditTool_RejectsForeignGrants(t *testing.T) {
 	tl, configuration := newConfigEditFixture()
 	params := mustJSON(t, map[string]any{"document": "providers: {}"})
 
-	refused := []tool.ActivationGrant{
-		{SessionID: 7, InputID: 3, ToolIDs: []string{"set_budget"}, Command: "/budget"},
-		{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/configx"},
-		{SessionID: 8, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"},
-	}
-
-	for _, grant := range refused {
-		authored := tool.WithActivationGrant(tool.WithCallID(ctx, "call-1"), grant)
+	for _, command := range []string{"/budget", "/configx"} {
+		authored := tool.WithOpenCommand(ctx, command)
 		_, err := tl.Execute(authored, params)
-		require.EqualError(t, err, noConfigActivationMessage, "grant %+v must not authorize", grant)
+		require.EqualError(
+			t,
+			err,
+			sessionwire.CommandTurnRefusalText(tool.ConfigCommand),
+			"command %s must not authorize",
+			command,
+		)
 	}
 
 	assert.False(t, configuration.called)
@@ -107,8 +106,7 @@ func TestConfigEditTool_InvalidCandidateReturnsOrdinaryError(t *testing.T) {
 	tl, configuration := newConfigEditFixture()
 	configuration.result = sessionwire.ConfigEdit{Refusal: "parsing config file: bad yaml"}
 
-	authored := tool.WithActivationGrant(tool.WithCallID(ctx, "call-1"),
-		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"})
+	authored := tool.WithOpenCommand(ctx, tool.ConfigCommand)
 
 	result, err := tl.Execute(authored, mustJSON(t, map[string]any{"document": "bad: [yaml"}))
 	require.EqualError(t, err, "parsing config file: bad yaml\n"+RefusalReminder)
@@ -168,8 +166,7 @@ func TestConfigEditTool_MissingDocumentParameter(t *testing.T) {
 
 	tl, configuration := newConfigEditFixture()
 
-	authored := tool.WithActivationGrant(tool.WithCallID(context.Background(), "call-1"),
-		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"})
+	authored := tool.WithOpenCommand(context.Background(), tool.ConfigCommand)
 
 	_, err := tl.Execute(authored, mustJSON(t, map[string]any{}))
 	require.Error(t, err)
@@ -180,11 +177,7 @@ func TestConfigEditTool_CommitRefusalIncludesWholeDocumentReminder(t *testing.T)
 	t.Parallel()
 	tl, configuration := newConfigEditFixture()
 	configuration.result = sessionwire.ConfigEdit{Refusal: "Config change rejected — write refused"}
-	ctx := tool.WithActivationGrant(tool.WithCallID(t.Context(), "call-1"), tool.ActivationGrant{
-		SessionID: 7,
-		ToolIDs:   []string{tool.IDConfigEdit},
-		Command:   tool.ConfigCommand,
-	})
+	ctx := tool.WithOpenCommand(t.Context(), tool.ConfigCommand)
 	_, err := tl.Execute(ctx, mustJSON(t, map[string]any{"document": "providers: {}"}))
 	require.EqualError(t, err, configuration.result.Refusal+"\n"+RefusalReminder)
 }

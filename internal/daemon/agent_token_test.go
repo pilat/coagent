@@ -115,7 +115,7 @@ func TestBudgetParkKeepsTheTreesToken(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.ask("warm the agent", "done")
 	agent := requireTreeAgent(t, h, root)
-	fireHandoffBudget(t, h, root, "token-park")
+	fireHandoffBudget(t, h, root)
 	h.mgr.startPark(root)
 	h.waitUntil("budget tree parked", func() bool {
 		return h.session(root).Status == sessionwire.SessionStatusStopped && !h.mgr.parks.active(root)

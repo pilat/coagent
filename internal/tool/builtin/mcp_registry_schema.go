@@ -16,49 +16,36 @@ const (
 	mcpScopeProject  = "project"
 )
 
-func (d mcpDeps) scopeOf(scope string) (mcpScope, error) {
+func (d mcpDeps) scopeOf(scope string) (bool, error) {
 	switch scope {
 	case mcpScopeGlobal:
-		return mcpScope{
-			global: true,
-			label:  mcpScopeGlobal,
-		}, nil
+		return true, nil
 	case mcpScopeProject:
 		if !d.hasProject {
-			return mcpScope{}, errors.New("this session has no project, so it cannot use project scope")
+			return false, errors.New("this session has no project, so it cannot use project scope")
 		}
 
-		return mcpScope{label: mcpScopeProject}, nil
+		return false, nil
 	default:
-		return mcpScope{}, fmt.Errorf("scope must be \"global\" or \"project\", got %q", scope)
+		return false, fmt.Errorf("scope must be \"global\" or \"project\", got %q", scope)
 	}
-}
-
-func (d mcpDeps) requireConfigTurn(ctx context.Context, toolID string) error {
-	if tool.ActivationGranted(ctx, d.sessionID, toolID, tool.ConfigCommand) {
-		return nil
-	}
-
-	//nolint:staticcheck // Exact activation refusal is the model-facing authority contract.
-	return errors.New(noConfigActivationMessage)
 }
 
 func (d mcpDeps) parseGatedNameScope(
 	ctx context.Context,
-	toolID string,
 	params json.RawMessage,
-) (mcpNameParams, mcpScope, error) {
+) (mcpNameParams, bool, error) {
 	var p mcpNameParams
 	if err := json.Unmarshal(params, &p); err != nil {
-		return p, mcpScope{}, fmt.Errorf("parse parameters: %w", err)
+		return p, false, fmt.Errorf("parse parameters: %w", err)
 	}
 
-	if err := d.requireConfigTurn(ctx, toolID); err != nil {
-		return p, mcpScope{}, err
+	if err := requireCommandTurn(ctx, tool.ConfigCommand); err != nil {
+		return p, false, err
 	}
 
 	if p.Name == "" {
-		return p, mcpScope{}, errors.New("name is required")
+		return p, false, errors.New("name is required")
 	}
 
 	scope, err := d.scopeOf(p.Scope)
@@ -118,11 +105,6 @@ func nameScopeSchema() json.RawMessage {
 
 func textResult(text string) *tool.Result {
 	return &tool.Result{Output: text}
-}
-
-// receiptResult tells the user too; the receipt is what spends the /config grant.
-func receiptResult(text string) *tool.Result {
-	return &tool.Result{Output: text, DirectMessages: []string{text}}
 }
 
 func quote(s string) string {

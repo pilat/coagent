@@ -259,9 +259,10 @@ rules:
     message: >-
       The core must not recognise an extensible tool by its string literal, or
       every new tool has to edit the core. Declare what the core needs on the
-      tool instead (tool.TrailDeclarer, tool.PromptDeclarer or another optional
+      tool instead (tool.PromptDeclarer or another optional
       interface in internal/tool; for MCP search tools, the tool stack's search
-      order) and consult that declaration.
+      order) and consult that declaration. Trail arguments belong to the table
+      in internal/tool/trail.go.
     patterns:
       - pattern-either:
           - pattern: $LITERAL

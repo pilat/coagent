@@ -18,7 +18,7 @@ const compactionThreshold = 80000
 
 // Events receives live, non-durable notifications for the controller.
 type Events interface {
-	Emit(sessionevent.Notification)
+	Emit(notification sessionevent.Notification)
 }
 
 // RunningProcesses renders the session's own advertised running processes.
@@ -41,7 +41,6 @@ type Input struct {
 	ExternalCalls            map[string]string
 	OpeningContext           string
 	OutputEnabled            bool
-	ToolTrail                bool
 	PreserveStopped          bool
 	Schedules                string
 	Status                   string
@@ -52,23 +51,23 @@ type Input struct {
 
 // Session executes one activation over an assembled tool and model stack.
 type Session struct {
-	imageAuthorizer   ImageAuthorizer
-	workDir           string
-	projectID         int64
-	model             Model
-	modelFacts        ModelFacts
-	loader            *loader.Service
-	registry          *tool.Registry
-	callHooks         tool.CallHooks
-	stopHook          StopHook
-	activationIndex   map[string][]string
-	currentActivation *tool.ActivationGrant
-	agentsMD          string
-	store             Store
-	rootID            int64
-	parentID          int64
-	id                int64
-	iterationOffset   int
+	imageAuthorizer ImageAuthorizer
+	workDir         string
+	projectID       int64
+	model           Model
+	modelFacts      ModelFacts
+	loader          *loader.Service
+	registry        *tool.Registry
+	callHooks       tool.CallHooks
+	stopHook        StopHook
+	activationIndex map[string][]string
+	openCommand     string
+	agentsMD        string
+	store           Store
+	rootID          int64
+	parentID        int64
+	id              int64
+	iterationOffset int
 	// modelMu orders queued facts and context measurements with model adoption.
 	modelMu         sync.RWMutex
 	stamper         sessionprompt.Timestamper
@@ -77,7 +76,6 @@ type Session struct {
 	schedules       string
 	status          string
 	outputEnabled   bool
-	toolTrail       bool
 	preserveStopped bool
 	budgetFired     bool
 
@@ -111,15 +109,15 @@ type Session struct {
 
 // Store is the persistence view required by session.
 type Store interface {
-	Commit(context.Context, sessionwire.Commit) (*sessionwire.CommitResult, error)
-	ListPending(context.Context, int64) ([]*sessionwire.InboxInput, error)
+	Commit(ctx context.Context, commit sessionwire.Commit) (*sessionwire.CommitResult, error)
+	ListPending(ctx context.Context, sessionID int64) ([]*sessionwire.InboxInput, error)
 
-	HasBackgroundWakeSource(context.Context, int64) (bool, error)
-	LoadActiveMessages(context.Context, int64) ([]*transcript.Message, error)
-	LoadCompletionCheckState(context.Context, int64) (*sessionwire.CompletionCheckState, error)
-	HasOutstandingResponseRecovery(context.Context, int64) (bool, error)
-	GetChildSessionStats(context.Context, int64) (int, int, error)
-	GetSessionTreeUsage(context.Context, int64) (int, int, float64, error)
+	HasBackgroundWakeSource(ctx context.Context, sessionID int64) (bool, error)
+	LoadActiveMessages(ctx context.Context, sessionID int64) ([]*transcript.Message, error)
+	LoadCompletionCheckState(ctx context.Context, sessionID int64) (*sessionwire.CompletionCheckState, error)
+	HasOutstandingResponseRecovery(ctx context.Context, sessionID int64) (bool, error)
+	GetChildSessionStats(ctx context.Context, sessionID int64) (int, int, error)
+	GetSessionTreeUsage(ctx context.Context, sessionID int64) (int, int, float64, error)
 	LookupRead(ctx context.Context, sessionID int64, path string) (sessionwire.FileReadRecord, bool, error)
 	RecordRead(ctx context.Context, sessionID int64, path string, record sessionwire.FileReadRecord) error
 }
@@ -151,7 +149,6 @@ func New(ctx context.Context, in Input) (*Session, error) {
 		status:                   in.Status,
 		events:                   in.Events,
 		outputEnabled:            in.OutputEnabled,
-		toolTrail:                in.ToolTrail,
 		preserveStopped:          in.PreserveStopped,
 		activeBackgroundSnapshot: in.BackgroundSnapshot,
 		runningProcesses:         in.RunningProcesses,
@@ -207,6 +204,14 @@ func (s *Session) PrepareUserMessageDetailed(
 	}
 
 	return prepared, nil
+}
+
+func (s *Session) adoptOpenCommand(command string) {
+	s.openCommand = ""
+
+	if len(s.activationIndex[command]) > 0 {
+		s.openCommand = command
+	}
 }
 
 func (s *Session) compactionCommandInput() *PendingInput {

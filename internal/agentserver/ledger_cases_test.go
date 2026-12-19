@@ -11,6 +11,7 @@ import (
 type protocolLedgerCase struct {
 	name     string
 	rootOnly bool
+	command  string
 	want     protocolLedgerCall
 	call     func(context.Context, *agentclient.Client) error
 }

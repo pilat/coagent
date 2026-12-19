@@ -12,7 +12,10 @@ const (
 	OutputSessionClosed   OutputType = "session_closed"
 )
 
-const OutputAttributeFile = "file"
+const (
+	OutputAttributeFile   = "file"
+	OutputAttributeSource = "source"
+)
 
 const (
 	// Caps one tool-result row's direct output; batch aggregation must fit
@@ -37,6 +40,16 @@ type OutputType string
 type File struct {
 	Path string `json:"path"`
 	Size int64  `json:"size"`
+}
+
+// SkillReceiptText keeps command and tool skill receipts identical.
+func SkillReceiptText(name string) string {
+	return "🔧 Activated skill: " + name
+}
+
+// CommandTurnRefusalText keeps early tool and authoritative server refusals identical.
+func CommandTurnRefusalText(command string) string {
+	return "This change requires a current user message beginning with " + command + "."
 }
 
 func IntegrityErrorNotice(errorText string) string {

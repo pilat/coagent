@@ -100,11 +100,11 @@ func executeToolCallsInternal(ctx context.Context, agent *Session, toolCalls []l
 	// Activation-only rule: an activated mutation must be the only call in its
 	// command turn, and no sibling side effect may start. Rejected as a whole
 	// before any execution.
-	if agent.currentActivation != nil {
-		ctx = tool.WithActivationGrant(ctx, *agent.currentActivation)
+	if agent.openCommand != "" {
+		ctx = tool.WithOpenCommand(ctx, agent.openCommand)
 
 		activated := slices.IndexFunc(toolCalls, func(call llmwire.ToolCall) bool {
-			return slices.Contains(agent.currentActivation.ToolIDs, call.Name)
+			return slices.Contains(agent.activationIndex[agent.openCommand], call.Name)
 		})
 		if len(toolCalls) > 1 && activated >= 0 {
 			for i, call := range toolCalls {
@@ -318,8 +318,6 @@ func runToolCalls(ctx context.Context, agent *Session, toolCalls []llmwire.ToolC
 	return recordToolResults(ctx, agent, results, agent.loopDetector.check())
 }
 
-// Mutations precede result persistence, so their grants must be spent even
-// when the result set cannot be committed.
 func recordToolResults(
 	ctx context.Context,
 	agent *Session,
@@ -331,10 +329,6 @@ func recordToolResults(
 	warnIdx := -1
 
 	for i, r := range results {
-		if r.outcome == tool.OutcomeExecuted {
-			consumeActivation(agent, r)
-		}
-
 		if r.outcome == tool.OutcomeExecuted || r.outcome == tool.OutcomeFailed {
 			warnIdx = i
 		}
@@ -346,16 +340,6 @@ func recordToolResults(
 		if r.outcome == tool.OutcomeSuspended || r.outcome == tool.OutcomeCancelled {
 			continue
 		}
-
-		direct := make([]string, len(r.directMessages))
-		for j, message := range r.directMessages {
-			direct[j] = logger.Redact(message)
-		}
-
-		// One row must fit the store's direct-output budget or the whole
-		// turn fails to commit; the batch fallback aggregates several
-		// children's outputs into one row, so trim here for both paths.
-		direct = capDirectOutput(direct)
 
 		content := r.content
 		if r.untrusted {
@@ -383,20 +367,22 @@ func recordToolResults(
 		}
 
 		c.ToolResults = append(c.ToolResults, message)
-		for j, text := range direct {
-			c.Outputs = append(
-				c.Outputs,
-				sessionwire.Output{
-					Type:        sessionwire.OutputMessage,
-					Content:     text,
-					Key:         fmt.Sprintf("tool:%s:direct:%d", r.toolCall.ID, j),
-					PersistOnly: true,
-					MessageRef:  -1,
-				},
-			)
+		output := sessionwire.ToolOutput{
+			CallID:   r.toolCall.ID,
+			Messages: r.directMessages,
 		}
 
-		appendSentFiles(&c, r.toolCall.ID, r.sentFiles)
+		for _, file := range r.sentFiles {
+			output.Files = append(output.Files, sessionwire.SentFile{
+				File: sessionwire.File{
+					Path: file.Path,
+					Size: file.Size,
+				},
+				Text: file.Text,
+			})
+		}
+
+		c.ToolOutputs = append(c.ToolOutputs, output)
 	}
 
 	return commitToolState(ctx, agent, c)
@@ -424,15 +410,6 @@ func commitToolState(
 	return nil
 }
 
-func consumeActivation(agent *Session, r toolCallResultItem) {
-	activatedDirect := len(r.directMessages) > 0 && agent.currentActivation != nil &&
-		slices.Contains(agent.currentActivation.ToolIDs, r.toolCall.Name)
-
-	if activatedDirect {
-		agent.currentActivation = nil
-	}
-}
-
 func (s *Session) toolStep(ctx context.Context, calls []llmwire.ToolCall) error {
 	err := runToolCalls(ctx, s, calls)
 
@@ -449,56 +426,6 @@ func (s *Session) toolStep(ctx context.Context, calls []llmwire.ToolCall) error 
 	}
 
 	return err
-}
-
-// capDirectOutput trims one result row's direct output to the store's per-row
-// budget: the batch fallback aggregates several children's outputs into one
-// row, and an over-budget row would fail the whole turn's commit.
-func capDirectOutput(direct []string) []string {
-	validCount := 0
-	validBytes := 0
-
-	for _, message := range direct {
-		if message == "" || len(message) > sessionwire.MaxDirectMessageBytes {
-			continue
-		}
-
-		validCount++
-		validBytes += len(message)
-	}
-
-	// Store-valid input within every budget passes through untouched;
-	// anything else goes through capping, which also strips invalid entries.
-	if validCount == len(direct) &&
-		validCount <= sessionwire.MaxDirectMessages &&
-		validBytes <= sessionwire.MaxDirectTotalBytes {
-		return direct
-	}
-
-	// Something will be omitted, so the notice occupies the last slot.
-	limit := sessionwire.MaxDirectMessages - 1
-
-	capped := make([]string, 0, limit+1)
-	omitted := len(direct)
-	budget := sessionwire.MaxDirectTotalBytes
-
-	for _, message := range direct {
-		if len(capped) == limit {
-			break
-		}
-
-		// Empty and oversized messages are store-rejected individually; skip
-		// them but keep admitting smaller later ones.
-		if message == "" || len(message) > sessionwire.MaxDirectMessageBytes || len(message) > budget {
-			continue
-		}
-
-		capped = append(capped, message)
-		budget -= len(message)
-		omitted--
-	}
-
-	return append(capped, fmt.Sprintf("[direct output truncated: %d messages omitted]", omitted))
 }
 
 // prependLoopWarning returns content fronted by the detector's warning, or

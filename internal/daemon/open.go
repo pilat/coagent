@@ -67,7 +67,6 @@ func (s *Service) openSession(
 	in.Status = status
 
 	in.OutputEnabled = rec.ParentID == 0
-	in.ToolTrail = in.OutputEnabled
 	in.ActiveSubagents = s.activeSubagentInfos(ctx, sessionID)
 
 	return s.buildSession(ctx, in)
@@ -85,12 +84,12 @@ func (s *Service) buildSession(ctx context.Context, in sessionbuild.BuildInput) 
 
 	sess, cleanup, err := sessionbuild.Build(ctx, in)
 	if err != nil {
-		s.agents.server.CloseModel(in.Record.ID)
+		s.agents.server.CloseRun(in.Record.ID)
 		return nil, nil, fmt.Errorf("assemble session: %w", err)
 	}
 
 	return sess, func() {
-		s.agents.server.CloseModel(in.Record.ID)
+		s.agents.server.CloseRun(in.Record.ID)
 		cleanup()
 	}, nil
 }

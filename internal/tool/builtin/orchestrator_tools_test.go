@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -208,9 +209,11 @@ func TestToolsDeclarations(t *testing.T) {
 		candidate := tools[i]
 		assert.Equal(t, tc.id, candidate.ID())
 		assert.False(t, candidate.ParallelSafe())
-		trail, ok := candidate.(tool.TrailDeclarer)
-		require.True(t, ok)
-		assert.Equal(t, tool.TrailArgument{Param: tc.trail}, trail.TrailArgument())
+		arguments, err := json.Marshal(map[string]string{tc.trail: tc.trail})
+		require.NoError(t, err)
+		assert.Equal(t, tc.trail, tool.TrailLine(llmwire.ToolCall{
+			Name: candidate.ID(), Arguments: arguments,
+		}, "", func(value string) string { return value }).Argument)
 		prompt, ok := candidate.(tool.PromptDeclarer)
 		require.True(t, ok)
 		assert.Equal(

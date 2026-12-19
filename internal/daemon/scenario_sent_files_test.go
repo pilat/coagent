@@ -14,7 +14,44 @@ import (
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/logger"
 )
+
+func TestHarnessScenario_SendFileRefusesARegisteredSecret(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
+		if hasToolResultFor(messages, "send_file") {
+			return textReply("file refused")
+		}
+
+		return callReply("refused-file", "send_file", `{"file_path":"report.txt"}`)
+	}})
+	const registered = "made-up-file-secret"
+	logger.SetRedactedValues([]string{registered})
+	t.Cleanup(func() { logger.SetRedactedValues(nil) })
+	require.NoError(
+		t,
+		os.WriteFile(filepath.Join(h.workDir(), "report.txt"), []byte("before "+registered+" after"), 0o600),
+	)
+	root := h.ask("send the report", "file refused")
+	result := lastToolResultContent(h.messages(root), "send_file")
+	assert.Contains(
+		t,
+		result,
+		"not sent: the file contains a credential from coagent's configuration; remove it and send the file again",
+	)
+	assert.NotContains(t, result, registered)
+
+	for _, row := range h.outbox(root) {
+		assert.False(t, strings.HasPrefix(row.Content, "📎 "))
+		assert.NotContains(t, row.Content, registered)
+	}
+
+	project, err := coagenthome.ProcessProjectDir(h.projectID)
+	require.NoError(t, err)
+	_, err = os.Stat(filepath.Join(project, coagenthome.SentFilesDirName))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
 
 func TestHarnessScenario_SendFileAnnouncesOneRow(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

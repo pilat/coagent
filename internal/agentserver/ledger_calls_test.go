@@ -22,18 +22,24 @@ func TestLedgerCallsActForTheCallingSession(t *testing.T) {
 			}
 			owner := &protocolLedgers{}
 			server := newProtocolLedgerServer(record, owner)
+			server.OpenRun(record.ID, ModelChoice{Client: &protocolModel{}})
 			store, ok := server.store.(*protocolLedgerStore)
 			require.True(t, ok)
 			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(record.ID))
 
 			for _, tc := range protocolLedgerCases(record) {
 				t.Run(tc.name, func(t *testing.T) {
+					server.openGrant(record.ID, 1, tc.command)
 					owner.reset()
 					store.clearCalls()
 					require.NoError(t, tc.call(t.Context(), client))
 					assert.Equal(t, []protocolLedgerCall{tc.want}, owner.recorded())
 					calls, _ := store.recordedCalls()
-					assert.Equal(t, []string{"GetSession"}, calls)
+					wantCalls := []string{"GetSession"}
+					if tc.command == "/config" {
+						wantCalls = append(wantCalls, "Commit")
+					}
+					assert.Equal(t, wantCalls, calls)
 				})
 			}
 		})
@@ -55,10 +61,12 @@ func TestLedgerErrorsKeepTheirText(t *testing.T) {
 					}
 					owner := &protocolLedgers{err: failure}
 					server := newProtocolLedgerServer(record, owner)
+					server.OpenRun(record.ID, ModelChoice{Client: &protocolModel{}})
 					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(record.ID))
 
 					for _, tc := range protocolLedgerCases(record) {
 						t.Run(tc.name, func(t *testing.T) {
+							server.openGrant(record.ID, 1, tc.command)
 							owner.reset()
 							err := tc.call(t.Context(), client)
 							require.EqualError(t, err, failure.Error())

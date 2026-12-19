@@ -46,9 +46,8 @@ func (t *configReadTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, fmt.Errorf("parse config read parameters: %w", err)
 	}
 
-	if !tool.ActivationGranted(ctx, t.sessionID, tool.IDConfigEdit, tool.ConfigCommand) {
-		//nolint:staticcheck // The shared activation refusal is the authority contract.
-		return nil, errors.New(noConfigActivationMessage)
+	if err := requireCommandTurn(ctx, tool.ConfigCommand); err != nil {
+		return nil, err
 	}
 
 	if t.read == nil {

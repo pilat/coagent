@@ -40,6 +40,8 @@ func TestSubagentState_ActiveLinksRunUnlessWaitingForAdmission(t *testing.T) {
 }
 
 func TestSessionInputInfo_NamesTheSender(t *testing.T) {
+	control := &controller{app: &service{backend: &chatTestBackend{}}}
+
 	for _, tt := range []struct {
 		name     string
 		row      sessionstore.SessionInput
@@ -73,10 +75,14 @@ func TestSessionInputInfo_NamesTheSender(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			info := sessionInputInfo(tt.row)
+			info := control.sessionInputInfo(tt.row)
 			assert.Equal(t, tt.sender, info.Sender)
 			assert.Equal(t, tt.senderID, info.SenderID)
 			assert.Equal(t, tt.session, info.SenderSessionID)
 		})
 	}
+}
+
+func (*chatTestBackend) MaskClientText(text string) string {
+	return text
 }

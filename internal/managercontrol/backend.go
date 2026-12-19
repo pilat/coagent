@@ -38,7 +38,8 @@ type treeReader interface {
 
 // transcriptRenderer turns stored transcript rows into what a chat client displays.
 type transcriptRenderer interface {
-	TrailCalls(json.RawMessage, string) []controllerapi.ToolCallInfo
-	CompactionSummary(string) (string, bool)
-	ClientText(string, int) (string, bool)
+	TrailCalls(raw json.RawMessage, workDir string) []controllerapi.ToolCallInfo
+	CompactionSummary(text string) (string, bool)
+	ClientText(text string, width int) (string, bool)
+	MaskClientText(text string) string
 }

@@ -58,8 +58,8 @@ func assertProtocolProviderBody(t *testing.T, tc protocolBodyCase, older bool) {
 	client.SetReasoningLevel("high")
 	client.SetSessionID("7:9")
 	server := agentserver.New(protocolBodyStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	server.OpenModel(1, agentserver.ModelChoice{Model: tc.model, Effort: "high", Client: client})
-	t.Cleanup(func() { server.CloseModel(1) })
+	server.OpenRun(1, agentserver.ModelChoice{Model: tc.model, Effort: "high", Client: client})
+	t.Cleanup(func() { server.CloseRun(1) })
 	remote := agentclient.New(server.Transport(), server.Open(1)).Model(1)
 	request := protocolConversation(tc.model, older, tc.responsesReplay)
 	request.Options.NativeSearchOff = tc.searchOff

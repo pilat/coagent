@@ -299,14 +299,14 @@ func (s *Service) sessionInputAttributes(ctx context.Context, sessionID int64, p
 			return nil, fmt.Errorf("render schedules: %w", err)
 		}
 
-		attributes["schedules"] = content
+		attributes[sessionwire.InputAttributeSchedules] = content
 	case statusCommand:
 		current, err := s.currentStatus(ctx, sessionID)
 		if err != nil {
 			return nil, fmt.Errorf("current progress: %w", err)
 		}
 
-		attributes["status"] = current
+		attributes[sessionwire.InputAttributeStatus] = current
 	}
 
 	return attributes, nil

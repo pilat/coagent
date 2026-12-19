@@ -77,7 +77,9 @@ func (f ledgerRightsFixture) checkMCPServers(t *testing.T) {
 		Command: "foreign-command",
 		Env:     map[string]string{"PRIVATE": "foreign-value"},
 	}
-	require.NoError(t, f.foreignAgent.AddMCPServer(f.ctx, f.foreignRoot, false, server))
+	grantAgentTurn(t, f.harness, f.foreignRoot, tool.ConfigCommand)
+	_, err := f.foreignAgent.AddMCPServer(f.ctx, f.foreignRoot, false, server)
+	require.NoError(t, err)
 	_, before, err := f.mgr.mcpStore.ListAll(f.ctx, f.foreignProject)
 	require.NoError(t, err)
 	unchanged := func() {
@@ -85,10 +87,12 @@ func (f ledgerRightsFixture) checkMCPServers(t *testing.T) {
 		require.NoError(t, loadErr)
 		assert.Equal(t, before, after)
 	}
-	err = f.agent.RemoveMCPServer(f.ctx, f.root, false, server.Name)
+	grantAgentTurn(t, f.harness, f.root, tool.ConfigCommand)
+	_, err = f.agent.RemoveMCPServer(f.ctx, f.root, false, server.Name)
 	require.EqualError(t, err, `mcp server not found: "shared-name" in project scope`)
 	unchanged()
-	err = f.agent.SetMCPServerEnabled(f.ctx, f.root, false, server.Name, false)
+	grantAgentTurn(t, f.harness, f.root, tool.ConfigCommand)
+	_, err = f.agent.SetMCPServerEnabled(f.ctx, f.root, false, server.Name, false)
 	require.EqualError(t, err, `mcp server not found: "shared-name" in project scope`)
 	unchanged()
 	globals, project, err := f.agent.ListMCPServers(f.ctx, f.root)
@@ -97,15 +101,21 @@ func (f ledgerRightsFixture) checkMCPServers(t *testing.T) {
 	assert.Empty(t, project)
 	server.Command = "own-command"
 	server.Env = nil
-	require.NoError(t, f.agent.AddMCPServer(f.ctx, f.root, false, server))
-	require.NoError(t, f.agent.SetMCPServerEnabled(f.ctx, f.root, false, server.Name, false))
+	grantAgentTurn(t, f.harness, f.root, tool.ConfigCommand)
+	_, err = f.agent.AddMCPServer(f.ctx, f.root, false, server)
+	require.NoError(t, err)
+	grantAgentTurn(t, f.harness, f.root, tool.ConfigCommand)
+	_, err = f.agent.SetMCPServerEnabled(f.ctx, f.root, false, server.Name, false)
+	require.NoError(t, err)
 	unchanged()
 	_, project, err = f.agent.ListMCPServers(f.ctx, f.root)
 	require.NoError(t, err)
 	require.Len(t, project, 1)
 	assert.Equal(t, "own-command", project[0].Command)
 	assert.False(t, project[0].Enabled)
-	require.NoError(t, f.agent.RemoveMCPServer(f.ctx, f.root, false, server.Name))
+	grantAgentTurn(t, f.harness, f.root, tool.ConfigCommand)
+	_, err = f.agent.RemoveMCPServer(f.ctx, f.root, false, server.Name)
+	require.NoError(t, err)
 	unchanged()
 }
 
@@ -158,7 +168,8 @@ func (f ledgerRightsFixture) checkSchedules(t *testing.T) {
 
 func (f ledgerRightsFixture) checkBudgets(t *testing.T) {
 	foreignDuration := 2 * time.Hour
-	_, err := f.foreignAgent.ArmBudget(f.ctx, f.foreignRoot, "foreign-arm", sessionwire.BudgetLimits{
+	grantAgentTurn(t, f.harness, f.foreignRoot, tool.BudgetCommand)
+	_, err := f.foreignAgent.ArmBudget(f.ctx, f.foreignRoot, sessionwire.BudgetLimits{
 		Duration: &foreignDuration,
 	})
 	require.NoError(t, err)
@@ -173,25 +184,27 @@ func (f ledgerRightsFixture) checkBudgets(t *testing.T) {
 	want := fmt.Sprintf("session %d is outside this agent's tree", f.foreignRoot)
 	require.EqualError(t, err, want)
 	unchanged()
-	_, err = f.agent.ArmBudget(f.ctx, f.foreignRoot, "foreign-denied", sessionwire.BudgetLimits{
+	_, err = f.agent.ArmBudget(f.ctx, f.foreignRoot, sessionwire.BudgetLimits{
 		Duration: &foreignDuration,
 	})
 	require.EqualError(t, err, want)
 	unchanged()
-	_, err = f.agent.ClearBudget(f.ctx, f.foreignRoot, "foreign-clear-denied")
+	_, err = f.agent.ClearBudget(f.ctx, f.foreignRoot)
 	require.EqualError(t, err, want)
 	unchanged()
 	_, exists, err := f.agent.GetBudget(f.ctx, f.root)
 	require.NoError(t, err)
 	assert.False(t, exists)
 	ownDuration := time.Hour
-	armed, err := f.agent.ArmBudget(f.ctx, f.root, "own-arm", sessionwire.BudgetLimits{
+	grantAgentTurn(t, f.harness, f.root, tool.BudgetCommand)
+	armed, err := f.agent.ArmBudget(f.ctx, f.root, sessionwire.BudgetLimits{
 		Duration: &ownDuration,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "armed", armed.Budget.State)
 	unchanged()
-	cleared, err := f.agent.ClearBudget(f.ctx, f.root, "own-clear")
+	grantAgentTurn(t, f.harness, f.root, tool.BudgetCommand)
+	cleared, err := f.agent.ClearBudget(f.ctx, f.root)
 	require.NoError(t, err)
 	assert.Equal(t, "released", cleared.Budget.State)
 	unchanged()

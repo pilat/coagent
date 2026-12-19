@@ -34,6 +34,28 @@ func TestPayloadsSurviveTheWire(t *testing.T) {
 	}
 }
 
+func TestCommitPayloadsKeepEveryField(t *testing.T) {
+	t.Parallel()
+	for _, filled := range []bool{false, true} {
+		t.Run(map[bool]string{false: "zero", true: "filled"}[filled], func(t *testing.T) {
+			t.Parallel()
+			for _, payload := range []any{&sessionwire.Commit{}, &sessionwire.CommitResult{}} {
+				shape := reflect.TypeOf(payload)
+				requirePayloadJSONTags(t, shape)
+				if filled {
+					fillPayload(t, reflect.ValueOf(payload).Elem())
+				}
+
+				encoded, err := json.Marshal(payload)
+				require.NoError(t, err)
+				decoded := reflect.New(shape.Elem()).Interface()
+				require.NoError(t, json.Unmarshal(encoded, decoded))
+				assert.Equal(t, payload, decoded)
+			}
+		})
+	}
+}
+
 func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	t.Helper()
 	var commit sessionwire.Commit
@@ -58,12 +80,39 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 
 	end.State = sessionwire.ProcessStateCompleted
 	commit.SessionID = 1
+	commit.ToolOutputs = nil
+	commit.ClosesRun = false
+	commit.Accept = []sessionwire.Accept{{
+		InputID: 7,
+		State:   sessionwire.InputStateAccepted,
+		Content: "human text",
+		LinkRef: -1,
+	}}
+	if len(commit.Messages) == 0 {
+		commit.Messages = []*transcript.Message{{Role: llmwire.RoleAssistant, Content: "answer"}}
+	}
+
+	commit.Outputs = []sessionwire.Output{{
+		Type:       sessionwire.OutputMessage,
+		Content:    "answer",
+		MessageRef: 0,
+		Phase:      sessionwire.OutputPhaseFinal,
+	}}
+	commit.Unfired.Outputs = nil
+	result.OpenCommand = ""
 	notification.Type = sessionevent.NotifyMessage
 	wantCommit := commit
-	wantCommit.RootID, wantCommit.Mode = 1, sessionwire.CommitLoop
+	wantCommit.RootID = 1
+	wantCommit.Mode = sessionwire.CommitLoop
 	store := &protocolStore{
-		result:   &result,
-		inputs:   []*sessionwire.InboxInput{&input},
+		result: &result,
+		inputs: []*sessionwire.InboxInput{{
+			ID:         7,
+			SessionID:  1,
+			Source:     sessionwire.InputSourceUser,
+			State:      sessionwire.InputStatePending,
+			RawContent: "human text",
+		}},
 		messages: []*transcript.Message{&message},
 		state:    &state,
 		read:     read,
@@ -76,7 +125,7 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 		notifications <- event
 	}), processes, nil, nil, nil, nil, nil, nil, nil, nil)
 	model := &protocolModel{response: &response}
-	server.OpenModel(1, ModelChoice{Model: request.Model, Effort: request.Effort, Client: model})
+	server.OpenRun(1, ModelChoice{Model: request.Model, Effort: request.Effort, Client: model})
 	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
 	gotProcess, err := client.GetProcess(t.Context(), process.SessionID, process.ID)
 	require.NoError(t, err)
@@ -102,6 +151,7 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	require.NoError(t, err)
 	assert.Equal(t, wantCommit, store.recordedCommit())
 	assert.Equal(t, &result, gotResult)
+	store.inputs = []*sessionwire.InboxInput{&input}
 	gotInputs, err := client.ListPending(t.Context(), 1)
 	require.NoError(t, err)
 	assert.Equal(t, store.inputs, gotInputs)
@@ -131,6 +181,11 @@ func fillPayload(t *testing.T, value reflect.Value) {
 	t.Helper()
 	if value.Type() == reflect.TypeFor[sessionwire.OutputType]() {
 		value.SetString(string(sessionwire.OutputMessage))
+		return
+	}
+
+	if value.Type() == reflect.TypeFor[sessionwire.SessionStatus]() {
+		value.SetString(string(sessionwire.SessionStatusActive))
 		return
 	}
 

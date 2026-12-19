@@ -105,15 +105,15 @@ Measured at `1ca02063`:
   - `GetProcess`, one row by id, for `cancel_process` on a process that is not live in this agent: it has ended, or an earlier agent
     started it. No wait polls it.
   - The tree fence is never held across the wall.
-- **Sent files:** `CheckSentFile`, a client stream of the copy in 1 MiB parts that the server scans for registered
+- **Sent files:** `CheckSentFile`, a client stream of the file's bytes in 1 MiB parts that the server scans for registered
   secrets and answers once. Client streaming works over HTTP/1.1; only bidirectional streams need HTTP/2. The server
-  keeps nothing.
+  keeps nothing. In process its handler runs on a goroutine of its own, the only one that does, and it writes nothing.
 - **Subagents:** `LinkPending`, `SpawnSubagent`, `GetSubagentResult`, `SendToSubagent`, `StopSubagent`.
 - **Schedules:** `AddSchedule`, `ListSchedules`, `RemoveSchedule`, `HasPendingBackgroundWait`. `AddSchedule` adds a root's recurring schedule, or the timer that owns one suspended `sleep` call; the agent sends that
   call's id, its wake time and the text it will answer with.
 - **Memory:** `SaveMemory`, `DeleteMemory`, `ListMemories`. Before saving, both the tool and the ledger check the 200-byte text limit and 50-entry project limit with shared refusal texts.
 - **MCP registry:** `ListMcpServers`, `ChangeMcpServer`.
-- **Budget:** `GetBudget`, `ChangeBudget`. `ChangeBudget` arms or clears, posts the receipt in the same transaction and returns it. It refuses a cost limit when the model recorded for the root has no catalog pricing, with the same refusal text as the tool's pricing check.
+- **Budget:** `GetBudget`, `ChangeBudget`. `ChangeBudget` arms or clears, reads the changed record and posts the receipt in the same transaction, then returns after commit. Its receipt names the input that opened the grant. It refuses a cost limit when the model recorded for the root has no catalog pricing, with the same refusal text as the tool's pricing check.
 - **Config:** `ReadConfig`, `EditConfig`. Reads collect registered values, values on `api_key` and `bot_token` lines,
   including decoded quoted forms, and URL passwords exactly as written. Except for credential-key names, values of at least eight characters
   are hidden wherever they occur; shorter values are hidden at their key lines and URL password positions.

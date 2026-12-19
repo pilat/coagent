@@ -51,10 +51,10 @@ type Budgets interface {
 	ArmBudget(
 		ctx context.Context,
 		root *sessionwire.SessionRecord,
-		callID string,
+		inputID int64,
 		limits sessionwire.BudgetLimits,
 	) (sessionwire.BudgetChange, error)
-	ClearBudget(ctx context.Context, rootID int64, callID string) (sessionwire.BudgetChange, error)
+	ClearBudget(ctx context.Context, rootID int64, inputID int64) (sessionwire.BudgetChange, error)
 }
 
 // Configuration owns secret-safe documents and the process-wide apply slot.

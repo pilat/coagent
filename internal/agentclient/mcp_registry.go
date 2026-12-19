@@ -16,8 +16,8 @@ func (c *Client) AddMCPServer(
 	sessionID int64,
 	global bool,
 	server sessionwire.MCPServer,
-) error {
-	_, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
+) (string, error) {
+	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
 		SessionId: sessionID,
 		Global:    global,
 		Name:      server.Name,
@@ -28,19 +28,24 @@ func (c *Client) AddMCPServer(
 		}},
 	})
 
-	return restoreError(err)
+	return response.GetReceipt(), restoreError(err)
 }
 
 // RemoveMCPServer removes a definition from the global scope or the checked session's project.
-func (c *Client) RemoveMCPServer(ctx context.Context, sessionID int64, global bool, name string) error {
-	_, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
+func (c *Client) RemoveMCPServer(
+	ctx context.Context,
+	sessionID int64,
+	global bool,
+	name string,
+) (string, error) {
+	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
 		SessionId: sessionID,
 		Global:    global,
 		Name:      name,
 		Change:    &agentv1.ChangeMcpServerRequest_Remove{Remove: &emptypb.Empty{}},
 	})
 
-	return restoreError(err)
+	return response.GetReceipt(), restoreError(err)
 }
 
 // SetMCPServerEnabled preserves an explicit false as a change rather than an omitted field.
@@ -50,15 +55,15 @@ func (c *Client) SetMCPServerEnabled(
 	global bool,
 	name string,
 	enabled bool,
-) error {
-	_, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
+) (string, error) {
+	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
 		SessionId: sessionID,
 		Global:    global,
 		Name:      name,
 		Change:    &agentv1.ChangeMcpServerRequest_Enabled{Enabled: enabled},
 	})
 
-	return restoreError(err)
+	return response.GetReceipt(), restoreError(err)
 }
 
 // ListMCPServers receives environment-variable names without any values.

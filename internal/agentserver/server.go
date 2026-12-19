@@ -15,20 +15,26 @@ import (
 	"github.com/pilat/coagent/internal/transcript"
 )
 
+// FileReads is the file-read ledger behind the write guard.
+type FileReads interface {
+	LookupRead(ctx context.Context, sessionID int64, path string) (sessionwire.FileReadRecord, bool, error)
+	RecordRead(ctx context.Context, sessionID int64, path string, record sessionwire.FileReadRecord) error
+}
+
 // Store owns the durable state visible through the agent protocol.
 type Store interface {
-	Commit(context.Context, sessionwire.Commit) (*sessionwire.CommitResult, error)
-	ListPending(context.Context, int64) ([]*sessionwire.InboxInput, error)
-	LoadActiveMessages(context.Context, int64) ([]*transcript.Message, error)
-	LoadCompletionCheckState(context.Context, int64) (*sessionwire.CompletionCheckState, error)
-	HasBackgroundWakeSource(context.Context, int64) (bool, error)
+	FileReads
+	Commit(ctx context.Context, commit sessionwire.Commit) (*sessionwire.CommitResult, error)
+	ListPending(ctx context.Context, sessionID int64) ([]*sessionwire.InboxInput, error)
+	LoadActiveMessages(ctx context.Context, sessionID int64) ([]*transcript.Message, error)
+	LoadCompletionCheckState(ctx context.Context, sessionID int64) (*sessionwire.CompletionCheckState, error)
+	HasBackgroundWakeSource(ctx context.Context, sessionID int64) (bool, error)
 	HasPendingBackgroundWait(ctx context.Context, sessionID int64) (bool, error)
-	HasOutstandingResponseRecovery(context.Context, int64) (bool, error)
-	GetChildSessionStats(context.Context, int64) (int, int, error)
-	GetSessionTreeUsage(context.Context, int64) (int, int, float64, error)
-	LookupRead(context.Context, int64, string) (sessionwire.FileReadRecord, bool, error)
-	RecordRead(context.Context, int64, string, sessionwire.FileReadRecord) error
-	GetSession(context.Context, int64) (*sessionwire.SessionRecord, error)
+	HasOutstandingResponseRecovery(ctx context.Context, sessionID int64) (bool, error)
+	GetChildSessionStats(ctx context.Context, sessionID int64) (int, int, error)
+	GetSessionTreeUsage(ctx context.Context, sessionID int64) (int, int, float64, error)
+	GetSession(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error)
+	GetProjectWorkDir(ctx context.Context, projectID int64) (string, error)
 }
 
 // Events handles a session's live notifications before the call returns.
@@ -38,12 +44,12 @@ type Events interface {
 
 // Processes supplies ledger transactions after the handlers have checked the calling session.
 type Processes interface {
-	InsertProcess(context.Context, sessionwire.Process) error
-	GetProcess(context.Context, string) (sessionwire.Process, error)
-	ListRunningBySessions(context.Context, []int64) ([]sessionwire.Process, error)
-	Advertise(context.Context, string, time.Time) (bool, error)
-	Finalize(context.Context, string, sessionwire.ProcessEnd) (sessionwire.Process, bool, error)
-	UpdateOutputSize(context.Context, string, int64) error
+	InsertProcess(ctx context.Context, process sessionwire.Process) error
+	GetProcess(ctx context.Context, processID string) (sessionwire.Process, error)
+	ListRunningBySessions(ctx context.Context, sessionIDs []int64) ([]sessionwire.Process, error)
+	Advertise(ctx context.Context, processID string, at time.Time) (bool, error)
+	Finalize(ctx context.Context, processID string, end sessionwire.ProcessEnd) (sessionwire.Process, bool, error)
+	UpdateOutputSize(ctx context.Context, processID string, size int64) error
 }
 
 // Subagents supplies the server-owned link and runner operations for a checked caller.
@@ -56,7 +62,7 @@ type Subagents interface {
 }
 
 // Server checks tree identity before calling the owners of state and events.
-// Token and model mutexes are never held together.
+// Token and run mutexes are never held together.
 type Server struct {
 	store         Store
 	events        Events
@@ -72,8 +78,8 @@ type Server struct {
 	server        *connect.Server
 	mu            sync.Mutex
 	tokens        map[[32]byte]int64
-	modelMu       sync.Mutex
-	models        map[int64][]ModelChoice
+	runMu         sync.Mutex
+	runs          map[int64]*run
 }
 
 // New checks every protocol call before dispatching it to the owner of its state.
@@ -103,7 +109,7 @@ func New(
 		configuration: configuration,
 		search:        search,
 		tokens:        make(map[[32]byte]int64),
-		models:        make(map[int64][]ModelChoice),
+		runs:          make(map[int64]*run),
 	}
 	s.server = connect.NewServer(s.authenticate)
 	s.registerServices()
@@ -158,4 +164,8 @@ func (s *Server) registerServices() {
 	var search agentv1connect.WebSearchServiceHandler = s
 
 	agentv1connect.RegisterWebSearchServiceHandler(s.server, search)
+
+	var sentFiles agentv1connect.SentFileServiceHandler = s
+
+	agentv1connect.RegisterSentFileServiceHandler(s.server, sentFiles)
 }

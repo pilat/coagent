@@ -49,7 +49,6 @@ Limits:
 var (
 	_ tool.Tool           = (*grepTool)(nil)
 	_ tool.HookNamed      = (*grepTool)(nil)
-	_ tool.TrailDeclarer  = (*grepTool)(nil)
 	_ tool.PromptDeclarer = (*grepTool)(nil)
 )
 
@@ -83,10 +82,6 @@ func (t *grepTool) ParallelSafe() bool  { return true }
 func (t *grepTool) Description() string { return grepDescription }
 
 func (t *grepTool) HookName() tool.HookName { return tool.HookName{Name: "Grep"} }
-
-func (t *grepTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: patternParam}
-}
 
 func (t *grepTool) PromptDeclaration() tool.PromptDeclaration {
 	return tool.PromptDeclaration{Group: tool.PromptGroupFiles, Order: 6, Description: "search contents"}

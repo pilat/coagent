@@ -13,6 +13,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
 	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/tool"
 )
 
 func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
@@ -54,7 +55,8 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 			h := newHarness(t, harnessOptions{})
 			root := h.createRoot(nil)
 			agent := h.mgr.agents.of(root)
-			err := agent.AddMCPServer(h.ctx, root, false, sessionwire.MCPServer{
+			grantAgentTurn(t, h, root, tool.ConfigCommand)
+			_, err := agent.AddMCPServer(h.ctx, root, false, sessionwire.MCPServer{
 				Name:    tc.serverName,
 				Command: tc.command,
 			})

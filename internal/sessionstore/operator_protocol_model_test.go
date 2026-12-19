@@ -26,7 +26,10 @@ func TestOperatorProtocolModel_ParallelCrossingReleaseAndReplay(t *testing.T) {
 			root := sessionstoretest.BareRoot(t, store.db, projectID, "priced", "", map[string]any{})
 			limit := 1.0
 			_, err := store.Arm(ctx, budget.Mutation{
-				RootSessionID: root, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "Budget armed",
+				RootSessionID: root,
+				InputID:       1,
+				CostLimitUSD:  &limit,
+				Receipt:       "Budget armed",
 			})
 			require.NoError(t, err)
 

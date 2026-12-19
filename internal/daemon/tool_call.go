@@ -11,7 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/session"
+	"github.com/pilat/coagent/internal/tool"
 )
 
 var argumentStrings = regexp.MustCompile(`(?s)"(?:[^"\\]|\\.)*"`)
@@ -43,7 +43,7 @@ func (s *Service) ToolCall(
 		return controllerapi.ToolCallDetail{}, fmt.Errorf("read tool call project: %w", err)
 	}
 
-	line := session.ToolTrailCall(call, trailRegistry(), workDir)
+	line := tool.TrailLine(call, workDir, logger.Redact)
 
 	return controllerapi.ToolCallDetail{
 		Call: controllerapi.ToolCallInfo{

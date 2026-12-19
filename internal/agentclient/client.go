@@ -19,6 +19,7 @@ var (
 	_ builtin.Ledgers          = (*Client)(nil)
 	_ builtin.Configuration    = (*Client)(nil)
 	_ builtin.WebSearcher      = (*Client)(nil)
+	_ builtin.SentFileChecker  = (*Client)(nil)
 	_ orchestrator.Host        = (*Client)(nil)
 )
 
@@ -35,6 +36,7 @@ type Client struct {
 	budgets       agentv1connect.BudgetServiceClient
 	configuration agentv1connect.ConfigServiceClient
 	search        agentv1connect.WebSearchServiceClient
+	sentFiles     agentv1connect.SentFileServiceClient
 }
 
 // New carries one tree token through every protocol capability.
@@ -62,5 +64,6 @@ func New(transport connect.Transport, token string) *Client {
 		budgets:       agentv1connect.NewBudgetServiceClient(client),
 		configuration: agentv1connect.NewConfigServiceClient(client),
 		search:        agentv1connect.NewWebSearchServiceClient(client),
+		sentFiles:     agentv1connect.NewSentFileServiceClient(client),
 	}
 }

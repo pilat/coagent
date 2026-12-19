@@ -32,6 +32,8 @@ func TestConfigurationDirectCallsKeepSecretBoundary(t *testing.T) {
 			owner := configapply.New(configops.New(path, filepath.Join(dir, "secrets")), nil, nil)
 			server := configurationProtocolServer(&protocolConfiguration{})
 			server.configuration = owner
+			server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
+			server.openGrant(2, 1, "/config")
 			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
 			hidden, err := client.ReadConfig(t.Context(), 2)
 			require.NoError(t, err)

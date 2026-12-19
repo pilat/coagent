@@ -16,14 +16,12 @@ import (
 func TestSentMessageContentOnlyHandlesSentMessages(t *testing.T) {
 	for _, notice := range []string{"", "host notice"} {
 		t.Run(fmt.Sprintf("notice=%q", notice), func(t *testing.T) {
-			batch := &boundaryBatch{}
 			input := &sessionwire.InboxInput{
 				ID: 13, Source: sessionwire.InputSourceSubagent,
 				Attributes: map[string]any{sessionwire.InputAttributeSignalNotice: notice},
 			}
 			content := "child result\n\nunchanged bytes"
-			assert.Equal(t, content, sentMessageContent(batch, input, content))
-			assert.Empty(t, batch.commit.Outputs)
+			assert.Equal(t, content, sentMessageContent(input, content))
 		})
 	}
 }
@@ -83,13 +81,6 @@ func TestBoundarySignalAppearsInWatcherChat(t *testing.T) {
 				notice = "Sleep interrupted — a result from another session arrived."
 			}
 			assert.Equal(t, notice, batch.commit.ToolResults[0].Content)
-			signalNotice(batch, input.Input)
-			if signal {
-				require.Len(t, batch.commit.Outputs, 1)
-				assert.True(t, batch.commit.Outputs[0].PersistOnly)
-			} else {
-				assert.Empty(t, batch.commit.Outputs)
-			}
 			r := &runState{}
 			_, err = s.boundaryStep(t.Context(), r)
 			require.NoError(t, err)
@@ -106,6 +97,9 @@ func TestBoundarySignalAppearsInWatcherChat(t *testing.T) {
 			}
 			require.Len(t, outputs, 1)
 			assert.Equal(t, "host notice", outputs[0].Content)
+			protocol := s.store.(*protocolSessionStore)
+			require.Len(t, protocol.lastResult.Outputs, 1)
+			assert.True(t, protocol.lastResult.Outputs[0].PersistOnly)
 			var key string
 			require.NoError(t, db.QueryRowContext(t.Context(),
 				`SELECT source_key FROM session_outbox WHERE id = ?`, outputs[0].ID).Scan(&key))

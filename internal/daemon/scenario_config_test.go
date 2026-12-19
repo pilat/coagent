@@ -255,6 +255,7 @@ func TestScenario_ConfigEditBootInvalidCandidateRollsBack(t *testing.T) {
 
 func TestConfigTool_SuccessWritesAndAnswers(t *testing.T) {
 	h := newConfigHarness(t)
+	inputID := grantAgentTurn(t, h.harness, h.sessionID, tool.ConfigCommand)
 	result, err := h.tools[tool.IDConfigEdit].Execute(
 		grantedCall(t.Context(), h.sessionID, "c1"), configEditArgs(configEditCandidate),
 	)
@@ -262,7 +263,17 @@ func TestConfigTool_SuccessWritesAndAnswers(t *testing.T) {
 	require.NotNil(t, result)
 	assert.Contains(t, result.Output, "Config applied")
 	assert.Contains(t, result.Output, "ENTIRE configuration")
-	assert.Equal(t, []string{"Config applied — the daemon restarts to load it."}, result.DirectMessages)
+	assert.Empty(t, result.DirectMessages)
+	var receipts []outboxRow
+
+	for _, row := range h.outbox(h.sessionID) {
+		if row.SourceKey == sessionwire.ActivationAppliedKey(inputID) {
+			receipts = append(receipts, row)
+		}
+	}
+
+	require.Len(t, receipts, 1)
+	assert.Equal(t, "Config applied — the daemon restarts to load it.", receipts[0].Content)
 	assert.Contains(t, h.configBytes(t), "id: claude-opus-5\n      provider: work\n    - id: claude-sonnet-5")
 	pending, err := h.mgr.applier.Ops().LoadPending()
 	require.NoError(t, err)
@@ -489,11 +500,9 @@ type configHarness struct {
 	config    string
 }
 
-func grantedCall(ctx context.Context, sessionID int64, callID string) context.Context {
+func grantedCall(ctx context.Context, _ int64, callID string) context.Context {
 	ctx = tool.WithCallID(ctx, callID)
-	return tool.WithActivationGrant(ctx, tool.ActivationGrant{
-		SessionID: sessionID, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config",
-	})
+	return tool.WithOpenCommand(ctx, tool.ConfigCommand)
 }
 
 func configEditArgs(document string) json.RawMessage {
@@ -506,6 +515,7 @@ func configEditArgs(document string) json.RawMessage {
 
 func (h *configHarness) grantedCall(t *testing.T, callID, document string) error {
 	t.Helper()
+	grantAgentTurn(t, h.harness, h.sessionID, tool.ConfigCommand)
 	h.recordCall(t, callID, tool.IDConfigEdit)
 	_, err := h.tools[tool.IDConfigEdit].Execute(
 		grantedCall(t.Context(), h.sessionID, callID), configEditArgs(document),

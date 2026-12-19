@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
@@ -19,10 +17,6 @@ import (
 )
 
 const (
-	compactCommand           = "/compact"
-	helpCommand              = "/help"
-	statusCommand            = "/status"
-	schedulesCommand         = "/schedules"
 	stopCommand              = "/stop"
 	clearCommand             = "/clear"
 	killCommand              = "/kill"
@@ -47,7 +41,6 @@ type PendingInput struct {
 
 type boundaryBatch struct {
 	commit   sessionwire.Commit
-	grant    *tool.ActivationGrant
 	pending  map[string]string
 	fresh    bool
 	accepted bool
@@ -164,11 +157,11 @@ func (s *Session) handleBoundaryInput(
 		return boundaryContinue, nil
 	}
 
-	if trimmed == helpCommand || trimmed == statusCommand || trimmed == schedulesCommand {
+	isCompact := trimmed == sessionwire.CompactCommand || strings.HasPrefix(trimmed, sessionwire.CompactCommand+" ")
+	if sessionwire.IsLoopCommand(trimmed) && !isCompact {
 		return boundaryContinue, s.acceptBoundaryCommand(ctx, r, batch, input, trimmed)
 	}
 
-	isCompact := trimmed == compactCommand || strings.HasPrefix(trimmed, compactCommand+" ")
 	if !isCompact && len(s.pendingInLoopCalls()) > 0 {
 		return boundaryStop, nil
 	}
@@ -197,7 +190,7 @@ func (s *Session) handleBoundaryInput(
 
 func boundaryCommandText(input *sessionwire.InboxInput) (string, string) {
 	if input.Source == sessionwire.InputSourceUser || input.Source == sessionwire.InputSourceSchedule {
-		return strings.TrimSpace(input.RawContent), leadingSlashCommand(input.RawContent)
+		return strings.TrimSpace(input.RawContent), input.Command()
 	}
 
 	return "", ""
@@ -214,7 +207,7 @@ func (s *Session) boundaryInputBlocked(
 		return true
 	}
 
-	if s.currentActivation != nil && input.ID != s.currentActivation.InputID {
+	if s.openCommand != "" {
 		return true
 	}
 
@@ -259,10 +252,6 @@ func (s *Session) commitBoundaryBatch(
 		s.loopDetector.resetWindow()
 	}
 
-	if batch.grant != nil {
-		s.currentActivation = batch.grant
-	}
-
 	return batch.accepted, nil
 }
 
@@ -298,7 +287,6 @@ func (s *Session) acceptBoundaryCommand(
 		r.handledControl = true
 	}
 
-	output := s.boundaryCommandContent(ctx, input, command)
 	c := &batch.commit
 	c.Accept = append(
 		c.Accept,
@@ -306,40 +294,28 @@ func (s *Session) acceptBoundaryCommand(
 			InputID: input.ID,
 			State:   sessionwire.InputStateHandled,
 			Reason:  strings.TrimPrefix(command, "/") + " command",
+			Answer:  s.commandAnswer(ctx, input, command),
 			LinkRef: -1,
-		},
-	)
-	c.Outputs = append(
-		c.Outputs,
-		sessionwire.Output{
-			Type:          sessionwire.OutputMessage,
-			Content:       output,
-			Key:           fmt.Sprintf("input:%d:%s:result", input.ID, strings.TrimPrefix(command, "/")),
-			MessageRef:    -1,
-			ReleasesInput: false,
 		},
 	)
 
 	return nil
 }
 
-func (s *Session) boundaryCommandContent(ctx context.Context, input *sessionwire.InboxInput, command string) string {
+func (s *Session) commandAnswer(ctx context.Context, input *sessionwire.InboxInput, command string) string {
+	if _, held := input.HeldAnswer(); held {
+		return ""
+	}
+
 	output := s.renderSessionHelp()
 
 	switch command {
-	case schedulesCommand:
+	case sessionwire.SchedulesCommand:
 		output = s.schedules
-		if snapshot, ok := input.Attributes["schedules"].(string); ok {
-			output = snapshot
-		}
-	case statusCommand:
+	case sessionwire.StatusCommand:
 		output = renderStatus(s.buildSessionStatus(ctx))
 		if s.status != "" {
 			output = s.status
-		}
-
-		if snapshot, ok := input.Attributes["status"].(string); ok {
-			output = snapshot
 		}
 	}
 
@@ -353,7 +329,7 @@ func (s *Session) deferBoundaryCompaction(batch *boundaryBatch, input *sessionwi
 
 	batch.commit.Outputs = append(batch.commit.Outputs, sessionwire.Output{
 		Type: sessionwire.OutputMessage, Content: compactionDeferredNotice,
-		Key: fmt.Sprintf("input:%d:compact:deferred", input.ID), MessageRef: -1,
+		Key: sessionwire.InputCompactionKey(input.ID, sessionwire.CompactionDeferred), MessageRef: -1,
 	})
 	s.compactionDeferAnnounced = true
 }
@@ -367,7 +343,7 @@ func (s *Session) interruptBoundarySleeps(batch *boundaryBatch, input *sessionwi
 	case sessionwire.InputSourceAgent:
 		notice = "Sleep interrupted — another session sent a message."
 	case sessionwire.InputSourceSubagent:
-		if inputSignalNotice(input) != "" {
+		if input.SignalNotice() != "" {
 			notice = "Sleep interrupted — a result from another session arrived."
 		}
 	case sessionwire.InputSourceUser, sessionwire.InputSourceProcess,
@@ -385,24 +361,9 @@ func (s *Session) interruptBoundarySleeps(batch *boundaryBatch, input *sessionwi
 }
 
 func (s *Session) requestBoundaryCompaction(input *sessionwire.InboxInput, content string) {
-	s.setCompactionFocus(strings.TrimSpace(strings.TrimPrefix(content, compactCommand)))
+	s.setCompactionFocus(strings.TrimSpace(strings.TrimPrefix(content, sessionwire.CompactCommand)))
 	s.setCompactionCommandInput(PendingInput{ID: input.ID, Content: input.RawContent})
 	s.RequestCompaction()
-}
-
-func leadingSlashCommand(content string) string {
-	trimmed := strings.TrimLeftFunc(content, unicode.IsSpace)
-	if trimmed == "" || trimmed[0] != '/' {
-		return ""
-	}
-
-	for i, r := range trimmed {
-		if unicode.IsSpace(r) {
-			return trimmed[:i]
-		}
-	}
-
-	return trimmed
 }
 
 func activationInstruction(toolIDs []string, command string) string {
@@ -501,22 +462,6 @@ func (s *Session) acceptBoundarySchedule(batch *boundaryBatch, input *sessionwir
 	accept.LinkRef = len(c.Messages) - 1
 	c.Accept = append(c.Accept, accept)
 
-	deliveryKey := input.DeliveryKey
-	if deliveryKey == "" {
-		deliveryKey = strconv.FormatInt(input.ID, 10)
-	}
-
-	c.Outputs = append(
-		c.Outputs,
-		sessionwire.Output{
-			Type:        sessionwire.OutputMessage,
-			Content:     "⏰ scheduled\n\n" + input.RawContent,
-			PersistOnly: true,
-			Key:         "schedule:" + deliveryKey + ":announcement",
-			Attributes:  map[string]any{sourceAttribute: "scheduler"},
-			MessageRef:  -1,
-		},
-	)
 	batch.accepted = true
 
 	s.preserveStopped = false
@@ -539,7 +484,7 @@ func (s *Session) acceptBoundaryText(
 	}
 
 	if err != nil {
-		rejectBoundaryInput(batch, input, err)
+		s.rejectBoundaryInput(batch, input, err)
 
 		if batch.fresh {
 			r.handledControl = true
@@ -548,12 +493,10 @@ func (s *Session) acceptBoundaryText(
 		return boundaryContinue, nil
 	}
 
-	signalNotice(batch, input)
-
 	c := &batch.commit
 	content := s.prompt.AppendGitStateDelta(
 		ctx,
-		s.stamper.StampAt(sentMessageContent(batch, input, prepared.Content), input.ReceivedAt),
+		s.stamper.StampAt(sentMessageContent(input, prepared.Content), input.ReceivedAt),
 		s.ms.getMessages(),
 	)
 	accept := sessionwire.Accept{
@@ -565,18 +508,12 @@ func (s *Session) acceptBoundaryText(
 	}
 
 	if prepared.SkillName != "" && input.Source == sessionwire.InputSourceUser && s.outputEnabled {
-		accept.Receipt = loader.SkillReceipt(prepared.SkillName)
+		accept.SkillName = prepared.SkillName
 	}
 
 	if toolIDs := s.activationIndex[command]; len(toolIDs) > 0 && input.Source == sessionwire.InputSourceUser &&
 		s.outputEnabled {
 		accept.Content += activationInstruction(toolIDs, command)
-		batch.grant = &tool.ActivationGrant{
-			SessionID: s.id,
-			InputID:   input.ID,
-			ToolIDs:   toolIDs,
-			Command:   command,
-		}
 	}
 
 	c.Messages = append(c.Messages, hostUserMessage(accept.Content))
@@ -591,14 +528,19 @@ func (s *Session) acceptBoundaryText(
 
 	s.loopDetector.resetWindow()
 
-	if command != "" || batch.grant != nil {
+	if command != "" {
 		return boundaryStop, nil
 	}
 
 	return boundaryContinue, nil
 }
 
-func rejectBoundaryInput(batch *boundaryBatch, input *sessionwire.InboxInput, cause error) {
+func (s *Session) rejectBoundaryInput(batch *boundaryBatch, input *sessionwire.InboxInput, cause error) {
+	s.emit(sessionevent.Notification{
+		Type:       sessionevent.NotifyModelWorking,
+		Attributes: map[string]any{workingAttribute: false},
+	})
+
 	c := &batch.commit
 	c.Accept = append(
 		c.Accept,
@@ -607,16 +549,6 @@ func rejectBoundaryInput(batch *boundaryBatch, input *sessionwire.InboxInput, ca
 			State:   sessionwire.InputStateRejected,
 			Reason:  cause.Error(),
 			LinkRef: -1,
-		},
-	)
-	c.Outputs = append(
-		c.Outputs,
-		sessionwire.Output{
-			Type:          sessionwire.OutputMessage,
-			Content:       "⚠️ " + cause.Error(),
-			Key:           fmt.Sprintf("input:%d:rejected", input.ID),
-			MessageRef:    -1,
-			ReleasesInput: true,
 		},
 	)
 }

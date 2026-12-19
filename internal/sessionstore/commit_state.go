@@ -79,8 +79,8 @@ func commitAcceptTx(
 		}
 	}
 
-	if accept.Receipt != "" {
-		return commitAcceptReceiptTx(ctx, tx, c, input, accept.Receipt, result)
+	if accept.SkillName != "" {
+		return commitAcceptReceiptTx(ctx, tx, c, input, sessionwire.SkillReceiptText(accept.SkillName), result)
 	}
 
 	return nil

@@ -103,7 +103,7 @@ func TestSpawn_ServerSettlesTheModel(t *testing.T) {
 				limit := 1.0
 				_, err := h.store.Arm(h.ctx, budget.Mutation{
 					RootSessionID: parent,
-					ToolCallID:    "arm-model-test",
+					InputID:       1,
 					CostLimitUSD:  &limit,
 					Receipt:       "armed",
 				})

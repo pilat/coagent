@@ -26,7 +26,7 @@ func TestChat_ErrorsKeepTheirText(t *testing.T) {
 				t.Parallel()
 				wrapped := fmt.Errorf("provider request: %w", cause)
 				server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-				server.OpenModel(1, ModelChoice{Model: "m", Client: &protocolModel{err: wrapped}})
+				server.OpenRun(1, ModelChoice{Model: "m", Client: &protocolModel{err: wrapped}})
 				client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1)).Model(1)
 				_, err := client.Chat(t.Context(), llmwire.Request{Model: "m"})
 				require.EqualError(t, err, wrapped.Error())
@@ -45,7 +45,7 @@ func TestChat_CancelReachesTheProviderCall(t *testing.T) {
 			started, ended, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
 			defer close(release)
 			server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-			server.OpenModel(1, ModelChoice{Model: "m", Client: &protocolModel{
+			server.OpenRun(1, ModelChoice{Model: "m", Client: &protocolModel{
 				chat: func(ctx context.Context) (*llmwire.Response, error) {
 					close(started)
 					<-ctx.Done()

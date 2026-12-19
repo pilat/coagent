@@ -35,7 +35,7 @@ func TestBudgetParkRetainsScheduledWakeDuringRefresh(t *testing.T) {
 		return textReply("unexpected paid call")
 	}})
 	root := h.createRoot(nil)
-	fireHandoffBudget(t, h, root, "first")
+	fireHandoffBudget(t, h, root)
 	barrier := &parkRefreshBarrier{Store: h.mgr.store, entered: make(chan struct{}), release: make(chan struct{})}
 	t.Cleanup(func() { closeOnce(barrier.release) })
 	h.mgr.store = barrier
@@ -62,10 +62,10 @@ func TestBudgetParkRetainsScheduledWakeDuringRefresh(t *testing.T) {
 func TestBudgetParkRetainsFireWhileSupersededParkExits(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.createRoot(nil)
-	fireHandoffBudget(t, h, root, "first")
+	fireHandoffBudget(t, h, root)
 	limit := 2.0
 	armed, err := h.store.Arm(h.ctx, budget.Mutation{
-		RootSessionID: root, ToolCallID: "rearm", CostLimitUSD: &limit, Receipt: "Budget rearmed",
+		RootSessionID: root, InputID: 2, CostLimitUSD: &limit, Receipt: "Budget rearmed",
 	})
 	require.NoError(t, err)
 	barrier := &supersededParkBarrier{
@@ -108,11 +108,11 @@ func (b *supersededParkBarrier) Get(ctx context.Context, rootID int64) (*budget.
 	return record, err
 }
 
-func fireHandoffBudget(t *testing.T, h *harness, rootID int64, key string) {
+func fireHandoffBudget(t *testing.T, h *harness, rootID int64) {
 	t.Helper()
 	limit := 1.0
 	armed, err := h.store.Arm(h.ctx, budget.Mutation{
-		RootSessionID: rootID, ToolCallID: key, CostLimitUSD: &limit, Receipt: "Budget armed",
+		RootSessionID: rootID, InputID: 1, CostLimitUSD: &limit, Receipt: "Budget armed",
 	})
 	require.NoError(t, err)
 	_, _, err = h.store.FireBudget(h.ctx, rootID, armed.Generation, "cost", 1.5, "checkpoint")

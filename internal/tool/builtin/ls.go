@@ -25,7 +25,6 @@ Usage:
 
 var (
 	_ tool.Tool           = (*LsTool)(nil)
-	_ tool.TrailDeclarer  = (*LsTool)(nil)
 	_ tool.PromptDeclarer = (*LsTool)(nil)
 )
 
@@ -51,10 +50,6 @@ func newLsTool(workDir string, access *safefile.Access) *LsTool {
 func (t *LsTool) ID() string          { return "ls" }
 func (t *LsTool) ParallelSafe() bool  { return true }
 func (t *LsTool) Description() string { return lsDescription }
-
-func (t *LsTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: "path", Path: true}
-}
 
 func (t *LsTool) PromptDeclaration() tool.PromptDeclaration {
 	return tool.PromptDeclaration{Group: tool.PromptGroupFiles, Order: 7, Description: "list directory"}

@@ -28,6 +28,8 @@ type Commit struct {
 	Unfired       Parts                 `json:"unfired"`
 	State         StatePatch            `json:"state"`
 	Outputs       []Output              `json:"outputs"`
+	ToolOutputs   []ToolOutput          `json:"tool_outputs"`
+	ClosesRun     bool                  `json:"closes_run"`
 }
 
 type Accept struct {
@@ -35,7 +37,8 @@ type Accept struct {
 	State                InputState `json:"state"`
 	Content              string     `json:"content"`
 	Reason               string     `json:"reason"`
-	Receipt              string     `json:"receipt"`
+	SkillName            string     `json:"skill_name"`
+	Answer               string     `json:"answer"`
 	LinkRef              int        `json:"link_ref"`
 	ModelBound           bool       `json:"model_bound"`
 	InvalidateCompletion bool       `json:"invalidate_completion"`
@@ -89,6 +92,20 @@ type CommitResult struct {
 	MessageIDs  []int64         `json:"message_ids"`
 	Outputs     []*OutputCommit `json:"outputs"`
 	BudgetFired bool            `json:"budget_fired"`
+	OpenCommand string          `json:"open_command"`
+}
+
+// ToolOutput groups direct messages and sent files under one call's output budget.
+type ToolOutput struct {
+	CallID   string     `json:"call_id"`
+	Messages []string   `json:"messages"`
+	Files    []SentFile `json:"files"`
+}
+
+// SentFile carries the copy's metadata and the tool's chat wording.
+type SentFile struct {
+	File File   `json:"file"`
+	Text string `json:"text"`
 }
 
 // CompactionEntry is either an existing active row or a new message in rebuilt transcript order.

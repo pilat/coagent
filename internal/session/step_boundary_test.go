@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
@@ -236,7 +237,25 @@ func TestBoundaryActivationRequiresHumanInput(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, store, s := newBoundaryFixture(t, nil)
+			db, store, s := newBoundaryFixture(t, nil)
+			if !tc.root {
+				parent := s.id
+				child := sessionstoretest.BareRoot(t, db, s.projectID, "model", "", nil)
+				_, err := db.ExecContext(
+					t.Context(),
+					"UPDATE sessions SET parent_id = ?, root_id = ? WHERE id = ?",
+					parent,
+					parent,
+					child,
+				)
+				require.NoError(t, err)
+				protocol := newProtocolSessionStore(t, store, child)
+				s.id = child
+				s.parentID = parent
+				s.rootID = parent
+				s.store = protocol
+				s.ms = newMessageStore(protocol, child)
+			}
 			s.outputEnabled = tc.root
 			s.registry.Register(builtin.NewConfigEdit(s.id, nil))
 			require.NoError(t, s.prepareRun(t.Context()))
@@ -253,17 +272,15 @@ func TestBoundaryActivationRequiresHumanInput(t *testing.T) {
 			require.Len(t, batch.commit.Messages, 1)
 			content := batch.commit.Messages[0].Content
 			assert.Contains(t, content, "/config x")
-			assert.Nil(t, s.currentActivation, "authority starts only after acceptance commits")
+			assert.Empty(t, s.openCommand, "authority starts only after acceptance commits")
 			_, err = s.commitBoundaryBatch(t.Context(), &runState{}, batch, 1)
 			require.NoError(t, err)
 			if tc.human {
 				assert.Contains(t, content, "[Host activation")
-				assert.Equal(t, &tool.ActivationGrant{
-					SessionID: s.id, InputID: input.Input.ID, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config",
-				}, s.currentActivation)
+				assert.Equal(t, "/config", s.openCommand)
 			} else {
 				assert.NotContains(t, content, "[Host activation")
-				assert.Nil(t, s.currentActivation)
+				assert.Empty(t, s.openCommand)
 			}
 		})
 	}
@@ -281,8 +298,8 @@ func TestBoundaryActivationSurvivesAStaleCallResult(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.boundaryStep(t.Context(), &runState{})
 	require.NoError(t, err)
-	grant := s.currentActivation
-	require.NotNil(t, grant)
+	command := s.openCommand
+	require.NotEmpty(t, command)
 	_, err = store.Enqueue(t.Context(), sessionstore.Input{
 		SessionID: s.id, Source: sessionwire.InputSourceCallResult, Content: "late child result",
 		Attributes: map[string]any{"call_id": "old-task", "tool_id": tool.IDTask},
@@ -294,7 +311,7 @@ func TestBoundaryActivationSurvivesAStaleCallResult(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.boundaryStep(t.Context(), &runState{})
 	require.NoError(t, err)
-	assert.Equal(t, grant, s.currentActivation)
+	assert.Equal(t, command, s.openCommand)
 	pending, err := store.ListPending(t.Context(), s.id)
 	require.NoError(t, err)
 	require.Len(t, pending, 1)

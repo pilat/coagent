@@ -109,9 +109,8 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, fmt.Errorf("parse parameters: %w", err)
 	}
 
-	if !tool.ActivationGranted(ctx, t.sessionID, tool.IDConfigEdit, tool.ConfigCommand) {
-		//nolint:staticcheck // Exact activation refusal is the model-facing authority contract.
-		return nil, errors.New(noConfigActivationMessage)
+	if err := requireCommandTurn(ctx, tool.ConfigCommand); err != nil {
+		return nil, err
 	}
 
 	if t.edit == nil {
@@ -131,8 +130,5 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, errors.New(result.Refusal + "\n" + RefusalReminder)
 	}
 
-	return &tool.Result{
-		Output:         "Config applied: " + result.Summary + ". " + appliedRestartNote,
-		DirectMessages: []string{"Config applied — the daemon restarts to load it."},
-	}, nil
+	return &tool.Result{Output: "Config applied: " + result.Summary + ". " + appliedRestartNote}, nil
 }

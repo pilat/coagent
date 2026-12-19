@@ -38,6 +38,9 @@ const ConfigCommand = "/config"
 // BudgetCommand is the user command authorizing one-shot checkpoint changes.
 const BudgetCommand = "/budget"
 
+// SkillCommand expands a skill before its input reaches the model.
+const SkillCommand = "/skill"
+
 // externalCallTools can suspend the loop awaiting an outcome produced outside it.
 // Never re-executed, never stubbed by repair; once pending, only an injection resolves one.
 var externalCallTools = map[string]bool{
@@ -95,7 +98,7 @@ type SkillLoader interface { //nolint:iface // Declared by builtin, consulted by
 }
 
 // ActivationDeclarer marks mutations that require an exact user command turn.
-// Execution must revalidate the grant carried by the tool context (ActivationGranted).
+// The server holds and checks the authority; the tool context only allows early refusal.
 type ActivationDeclarer interface {
 	Tool
 	ActivationCommands() []string

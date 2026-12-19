@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"context"
+	"fmt"
 	"sort"
 
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -12,22 +13,49 @@ func (l *testLedgers) AddMCPServer(
 	sessionID int64,
 	global bool,
 	server sessionwire.MCPServer,
-) error {
+) (string, error) {
 	project, err := l.registryScope(ctx, sessionID, global)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	return l.registry.Add(ctx, project, server)
+	if err := l.registry.Add(ctx, project, server); err != nil {
+		return "", err
+	}
+
+	l.receipt = fmt.Sprintf(
+		"Added MCP server %q in %s scope. %s",
+		server.Name,
+		registryScopeName(global),
+		sessionwire.MCPNextRunNotice,
+	)
+
+	return l.receipt, nil
 }
 
-func (l *testLedgers) RemoveMCPServer(ctx context.Context, sessionID int64, global bool, name string) error {
+func (l *testLedgers) RemoveMCPServer(
+	ctx context.Context,
+	sessionID int64,
+	global bool,
+	name string,
+) (string, error) {
 	project, err := l.registryScope(ctx, sessionID, global)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	return l.registry.Remove(ctx, project, name)
+	if err := l.registry.Remove(ctx, project, name); err != nil {
+		return "", err
+	}
+
+	l.receipt = fmt.Sprintf(
+		"Removed MCP server %q from %s scope. %s",
+		name,
+		registryScopeName(global),
+		sessionwire.MCPNextRunNotice,
+	)
+
+	return l.receipt, nil
 }
 
 func (l *testLedgers) SetMCPServerEnabled(
@@ -36,13 +64,38 @@ func (l *testLedgers) SetMCPServerEnabled(
 	global bool,
 	name string,
 	enabled bool,
-) error {
+) (string, error) {
 	project, err := l.registryScope(ctx, sessionID, global)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	return l.registry.SetEnabled(ctx, project, name, enabled)
+	if err := l.registry.SetEnabled(ctx, project, name, enabled); err != nil {
+		return "", err
+	}
+
+	verb := "Disabled"
+	if enabled {
+		verb = "Enabled"
+	}
+
+	l.receipt = fmt.Sprintf(
+		"%s MCP server %q in %s scope. %s",
+		verb,
+		name,
+		registryScopeName(global),
+		sessionwire.MCPNextRunNotice,
+	)
+
+	return l.receipt, nil
+}
+
+func registryScopeName(global bool) string {
+	if global {
+		return "global"
+	}
+
+	return "project"
 }
 
 func (l *testLedgers) ListMCPServers(ctx context.Context, sessionID int64) ([]MCPServerEntry, []MCPServerEntry, error) {

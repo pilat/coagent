@@ -1,24 +1,12 @@
 package tool
 
-import (
-	"context"
-	"slices"
-)
+import "context"
 
 // callIDKey carries the tool_call id of the in-flight tool call through context,
 // set per-goroutine in executeToolCall so concurrent calls never share an id.
 type callIDKey struct{}
 
-type activationKey struct{}
-
-// ActivationGrant is the one-turn authority the running session holds in memory.
-// ToolIDs lists every tool declaring Command; one successful mutation spends it.
-type ActivationGrant struct {
-	SessionID int64
-	InputID   int64
-	ToolIDs   []string
-	Command   string
-}
+type openCommandKey struct{}
 
 // WithCallID returns a context carrying the given tool_call id.
 func WithCallID(ctx context.Context, callID string) context.Context {
@@ -34,21 +22,14 @@ func CallIDFromContext(ctx context.Context) string {
 	return ""
 }
 
-func WithActivationGrant(ctx context.Context, grant ActivationGrant) context.Context {
-	return context.WithValue(ctx, activationKey{}, grant)
+// WithOpenCommand carries the server's last reported command turn for early refusal.
+func WithOpenCommand(ctx context.Context, command string) context.Context {
+	return context.WithValue(ctx, openCommandKey{}, command)
 }
 
-func ActivationGrantFromContext(ctx context.Context) (ActivationGrant, bool) {
-	grant, ok := ctx.Value(activationKey{}).(ActivationGrant)
+// CommandOpen reports the command turn without conferring authority on a call.
+func CommandOpen(ctx context.Context, command string) bool {
+	open, ok := ctx.Value(openCommandKey{}).(string)
 
-	return grant, ok
-}
-
-// ActivationGranted is the execution-time grant check every gated mutation runs:
-// ctx must carry sessionID's grant of command naming toolID.
-func ActivationGranted(ctx context.Context, sessionID int64, toolID, command string) bool {
-	grant, ok := ActivationGrantFromContext(ctx)
-
-	return ok && sessionID > 0 && grant.SessionID == sessionID && grant.Command == command &&
-		slices.Contains(grant.ToolIDs, toolID)
+	return ok && command != "" && open == command
 }

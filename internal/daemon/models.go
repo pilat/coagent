@@ -152,7 +152,7 @@ func (s *Service) openModel(ctx context.Context, record *sessionwire.SessionReco
 	}
 
 	choice := newModelChoice(record, model, config.StoredEffort(record.ReasoningLevel), client)
-	s.agents.server.OpenModel(record.ID, choice)
+	s.agents.server.OpenRun(record.ID, choice)
 
 	return choice, nil
 }

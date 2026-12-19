@@ -101,7 +101,7 @@ components:
 
 deps:
   agentserver:
-    mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionwire, transcript]
+    mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionwire, tool, transcript]
   agentclient:
     mayDependOn: [agentv1, builtin, llmwire, logger, orchestrator, processsupervisor, session, sessionevent, sessionwire, transcript]
   agentv1:

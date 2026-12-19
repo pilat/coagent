@@ -26,7 +26,10 @@ func TestOperatorProtocolModel_UserInputRacesPark(t *testing.T) {
 		require.NoError(t, err)
 		limit := 1.0
 		_, err = store.Arm(ctx, budget.Mutation{
-			RootSessionID: root.ID, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "Budget armed",
+			RootSessionID: root.ID,
+			InputID:       1,
+			CostLimitUSD:  &limit,
+			Receipt:       "Budget armed",
 		})
 		require.NoError(t, err)
 		record, _, err := store.FireBudget(ctx, root.ID, 1, "cost", 1.5, "Budget checkpoint reached (cost).")
@@ -101,7 +104,7 @@ func TestOperatorProtocolModel_UserInputRacesPark(t *testing.T) {
 		t.Parallel()
 
 		store, rootID, record := armFired(t)
-		armed, err := store.Arm(ctx, targetedBudgetMutation(t, store, rootID, rootID, "rearm"))
+		armed, err := store.Arm(ctx, targetedBudgetMutation(rootID, rootID, 2, "rearm"))
 		require.NoError(t, err)
 		require.Equal(t, record.Generation+1, armed.Generation)
 		stopped, err := store.StopFiredBudgetRoot(ctx, rootID)

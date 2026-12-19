@@ -500,6 +500,19 @@ service WebSearchService {
   rpc WebSearch(WebSearchRequest) returns (WebSearchResponse);
 }
 
+service SentFileService {
+  rpc CheckSentFile(stream CheckSentFileRequest) returns (CheckSentFileResponse);
+}
+
+message CheckSentFileRequest {
+  int64 session_id = 1;
+  bytes content = 2;
+}
+
+message CheckSentFileResponse {
+  bool contains_secret = 1;
+}
+
 message ReadConfigRequest {
   int64 session_id = 1;
 }
@@ -654,7 +667,9 @@ message ChangeMcpServerRequest {
   }
 }
 
-message ChangeMcpServerResponse {}
+message ChangeMcpServerResponse {
+  string receipt = 1;
+}
 
 message Budget {
   string state = 1;
@@ -676,10 +691,9 @@ message GetBudgetResponse {
 
 message ChangeBudgetRequest {
   int64 session_id = 1;
-  string tool_call_id = 2;
   oneof change {
-    BudgetLimits arm = 3;
-    google.protobuf.Empty clear = 4;
+    BudgetLimits arm = 2;
+    google.protobuf.Empty clear = 3;
   }
 }
 

@@ -34,7 +34,6 @@ const (
 var (
 	_ tool.Tool           = (*bashTool)(nil)
 	_ tool.HookNamed      = (*bashTool)(nil)
-	_ tool.TrailDeclarer  = (*bashTool)(nil)
 	_ tool.PromptDeclarer = (*bashTool)(nil)
 )
 
@@ -79,10 +78,6 @@ func (t *bashTool) HookName() tool.HookName {
 		Name:    "Bash",
 		Aliases: []string{"shell"},
 	}
-}
-
-func (t *bashTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: "command"}
 }
 
 func (t *bashTool) PromptDeclaration() tool.PromptDeclaration {

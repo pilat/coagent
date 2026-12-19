@@ -34,7 +34,6 @@ const (
 
 var (
 	_ tool.Tool           = (*sessionTool)(nil)
-	_ tool.TrailDeclarer  = (*sessionTool)(nil)
 	_ tool.PromptDeclarer = (*sessionTool)(nil)
 )
 
@@ -56,7 +55,6 @@ type sessionTool struct {
 	id                string
 	description       string
 	parameters        string
-	trailParam        string
 	promptDescription string
 	promptOrder       int
 }
@@ -70,7 +68,6 @@ func NewOrchestratorTools(host orchestrator.Host, sessionID int64) []tool.Tool {
 			id:                orchestrator.IDListSessions,
 			description:       listDescription,
 			parameters:        listParameters,
-			trailParam:        "filter",
 			promptDescription: "list your root sessions",
 			promptOrder:       1,
 		},
@@ -80,7 +77,6 @@ func NewOrchestratorTools(host orchestrator.Host, sessionID int64) []tool.Tool {
 			id:                orchestrator.IDSendToSession,
 			description:       sendDescription,
 			parameters:        sendParameters,
-			trailParam:        "message",
 			promptDescription: "write to a session",
 			promptOrder:       2,
 		},
@@ -90,7 +86,6 @@ func NewOrchestratorTools(host orchestrator.Host, sessionID int64) []tool.Tool {
 			id:                orchestrator.IDSpawnSession,
 			description:       spawnDescription,
 			parameters:        spawnParameters,
-			trailParam:        "prompt",
 			promptDescription: "start a session in a project",
 			promptOrder:       3,
 		},
@@ -110,9 +105,6 @@ func (t *sessionTool) ID() string                  { return t.id }
 func (t *sessionTool) Description() string         { return t.description }
 func (t *sessionTool) Parameters() json.RawMessage { return json.RawMessage(t.parameters) }
 func (t *sessionTool) ParallelSafe() bool          { return false }
-func (t *sessionTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: t.trailParam}
-}
 
 func (t *sessionTool) PromptDeclaration() tool.PromptDeclaration {
 	return tool.PromptDeclaration{
