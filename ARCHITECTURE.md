@@ -72,7 +72,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `api/coagent/agent/v1/agentv1connect` — generated ConnectRPC bindings of `coagent.agent.v1`.
 - `cmd/coagent` — composition root, CLI product policy and daemon lifecycle commands. Refuses any non-Linux platform at process entry, before the guardian or command dispatch ([ADR-0062](docs/adr/0062-linux-only-supported-runtime.md)).
 - `internal/agentclient` — the agent's side of the agent protocol: history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token.
-- `internal/agentserver` — the server's side of the agent protocol: tree tokens, checked callers, scoped ledger, configuration and search handlers, subagents and orchestration, server-derived process paths, and each running session's model choices.
+- `internal/agentserver` — the server's side of the agent protocol: tree tokens, checked callers, scoped handlers, process paths, each run's model choices and one-turn grant, host-authored rows and output masking.
 - `internal/bashsandbox` — Linux Bubblewrap confinement and process launch for session-owned workloads. Builds one ordered mount plan from a compiled policy; non-Linux builds carry only a compile-time fallback that returns an unsupported-backend error.
 - `internal/budget` — one-shot root-tree budget policy, ledger contract and receipt rendering.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
@@ -92,7 +92,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/llmwire` — provider-neutral model request, message, response and tool vocabulary, canonical image sniffing and byte limit.
 - `internal/loader` — project context, skills, MCP-skill activation, subagent definitions and marketplace loading.
 - `internal/localapi` — authenticated session, output, chat and discovery services on the API socket and in process, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
-- `internal/logger` — structured logging and registered-secret redaction.
+- `internal/logger` — structured logging, registered-secret redaction and streaming secret scans.
 - `internal/lsp` — language-server process client for code-intelligence tools.
 - `internal/managers` — manager lifecycle coordinator, opening each manager's in-process connection.
 - `internal/managers/telegram` — `coagent.v1` client adapting chat calls to send-only
@@ -129,11 +129,11 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/sessionfile` — storage of daemon-owned input and sent files, regular-file inspection and model-facing notes; depends only on coagenthome, humanize and llmwire.
 - `internal/sessionstore` — project registry, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor, orchestrator read positions and the session-file-read ledger for write-guard checks.
 - `internal/sessionstore/sessionstoretest` — test fixture for a bare root row; imported only by tests, never by a binary.
-- `internal/sessionwire` — shared session and ledger vocabulary: commits, inbox, output, session and completion state, processes, subagents, schedules, curated memories, MCP definitions, budget state, limits and receipts, configuration edit outcomes and search results.
+- `internal/sessionwire` — shared session and ledger vocabulary: commits, inbox, output, session and completion state, processes, subagents, schedules, curated memories, MCP definitions, budget state, limits and receipts, configuration edit outcomes, search results and shared host texts.
 - `internal/shellenv` — captured per-worktree shell environment for child processes.
 - `internal/subagent` — the server's parent-child link ledger and completion transactions.
 - `internal/todo` — session-local task tracking.
-- `internal/tool` — tool protocol, registry, suspension sentinel and ordered stage execution.
+- `internal/tool` — tool protocol, registry, suspension sentinel, ordered stage execution, tool-trail renderer and its argument table.
 - `internal/tool/builtin` — built-in tools including subagents, orchestration, schedules, sleep, memory, MCP registry, budgets, configuration and web search; the wait guard, MCP-skill files, browser surface and common stack construction.
 - `internal/transcript` — durable append-only conversation row vocabulary and pure reads of stored rows: decoding, size estimates, unresolved calls and compaction-summary text.
 - `internal/version` — build-stamped version vocabulary.
@@ -157,7 +157,7 @@ backups and the pending-apply marker are atomic filesystem state owned by config
 durable filesystem copies beneath the project's process directory; output-log rows hold their paths and sizes.
 Copies have no automatic cleanup, and a crash before the announcing commit can leave an unannounced copy.
 Coordination and caches are reconstructible from durable state; budget parking
-and one-turn tool grants are deliberately process-local. A runtime state label shown by a controller is an in-memory
+and server-held one-turn tool grants are deliberately process-local. A runtime state label shown by a controller is an in-memory
 projection; persisted session status is the recovery source.
 
 Session-store operations own transactional message ordering and compare-and-swap
@@ -187,7 +187,7 @@ is `message`, `session_opened`, `session_replaced` and `session_closed`.
 Rows keep a stable source-key identity; there are no
 attempts, transport receipts, delivery states or external-message edits.
 Every accepted tool-calling step of a root publishes one message:
-model text when present, then a tool trail, including steps with no text.
+model text when present, then the server-rendered, masked tool trail, including steps with no text.
 Subagents publish nothing; API clients see them only through the subagent reads of the local
 control boundary. The trail stays out of the model transcript.
 Confirmed finals and compaction/stop notices also append;
@@ -236,8 +236,8 @@ entry obligation and tail. Session idle publication depends on runtime
 completion or parking, independently of delivery.
 
 An explicit skill activation commits one releasing receipt in its promotion
-transaction, keyed by the accepted input and containing only the canonical
-skill name. A skill tool's receipt is ordinary direct tool output; injected
+transaction; the store renders it from the masked canonical skill name, keyed
+by the input. A skill tool's receipt is ordinary direct tool output; injected
 skills produce none. Model-input generation tracks accepted model-bound input and
 completion-nudge state. Run-error source keys include it with the iteration, so
 fresh input gets a new notice while a wake without input reuses the prior one.
@@ -261,6 +261,8 @@ Session assembly registers the tools backed by agent-protocol ledgers and applie
 agent-type filtering. The daemon supplies only a root's two config tools before assembly.
 Prompt inventories are computed after this registration,
 once per activation, so the prompt describes the registry that actually runs.
+The server holds the one-turn grant beside each run's model choices; the loop
+keeps an open command only if a session tool declares it, holding later input until that turn ends.
 
 ### Interfaces and extension boundaries
 
@@ -329,10 +331,10 @@ task. Resume uses those stored rows unchanged; the system prompt contains only
 stable environment and registry context, while new timestamped input carries
 local time, zone abbreviation and numeric offset.
 The session boundary resolves FIFO inbox rows and command outputs in one commit.
-After acceptance commits, a matching human command on a root creates a
-one-turn grant held only by the running session, naming every tool that declares
-the command. Its turn blocks later input; the first receipt from any of them spends it. An unspent grant produces a
-releasing unchanged notice at run end; cancellation or restart simply loses it.
+After acceptance commits, a matching human command on a root opens a
+one-turn grant held by the server for that session's run and checked by its own calls.
+Only a command declared by a session tool blocks later input and receives an unspent-grant notice at normal run end.
+The first matching successful change spends the grant; cancellation or restart drops it silently.
 Exact call results are handled before ordinary rows;
 non-sleep external work defers new model input. Every producer uses the same
 durable enqueue path, which wakes runners only after commit. Human `/status` is
@@ -453,8 +455,8 @@ stop — including its owed terminal output — before ordinary resume; a later
 root input or explicit child follow-up is a new activation, never a replay of
 pre-stop work.
 
-Configuration application is a controlled restart: the ordinary tool writes
-guarded files and returns its result and receipt before the daemon execs when
+Configuration application is a controlled restart: the server writes the
+guarded files and posts its receipt before answering the ordinary tool; the daemon execs when
 the applying run ends. Boot resolves the marker, posts a plain chat notice only
 on rollback, and clears it without waking the session
 ([ADR-0093](docs/adr/0093-one-turn-grants-and-config-apply-live-in-the-process.md)).
@@ -602,8 +604,8 @@ Clear uses the same killed-tree boundary.
 Status and events expose stable IDs, state, timing, size, path and bounded text
 previews, never raw command text or complete output. One deliberate exception is
 a root's step message and its `NotifyMessage` event to every surface:
-its tool trail includes the bash command after registered-secret redaction and
-clipping to 80 runes. The other is `ListBackgroundProcesses` and
+the server renders its tool trail, including the bash command, after masking
+registered secrets and before clipping to 80 runes. The other is `ListBackgroundProcesses` and
 `GetBackgroundProcessOutput`: authorized reads of a session's subtree, naming
 the starting call with the same trail text and serving bounded captured bytes
 with registered secrets masked
@@ -630,9 +632,8 @@ conversation plus the system-prompt and tool sizes the session remembers in its
 
 On a root, `/budget` grants one exact human input authority to arm, replace or clear
 a one-shot root-tree cost/duration checkpoint. The budget mutation and its keyed
-receipt share a transaction; the session spends its in-memory grant once it executes.
+receipt share a transaction; the server spends the run's grant once the change succeeds.
 The server words the receipt through `budget`, posts it with the mutation and returns it.
-The tool hands the same bytes to the loop as direct output under the same key, so it adds no second row.
 The tool first checks its run's model-pricing fact; the server also checks the model
 currently recorded for the root before arming a cost limit, including after a switch in the same run.
 Both refusals use the same text from `sessionwire`.
@@ -823,7 +824,7 @@ placeholders and refuses a parsed document when a credential cannot be hidden wh
 An edit restores current placeholders verbatim and refuses unknown ones or placements that would reveal their values after restart.
 Config operations validate the restored whole document and refuse candidates with no models, including sandbox-only fragments.
 Config apply takes one process-wide commit slot; config operations write a recoverable backup, a pending-apply marker
-and the new file atomically. The tool returns its ordinary result and receipt; the daemon requests one restart
+and the new file atomically. The server posts the receipt before returning the ordinary tool result; the daemon requests one restart
 when the applying session's run ends, after its reply commits. A successful write holds the slot for the process image.
 Config operations also stage the operator CLI's line-level `api` edit, verified by re-parsing to change only
 `api.listen` and one operator client, without the models guard; the CLI commits it with an unattended marker
@@ -865,8 +866,8 @@ From its next run, that root alone gets list, send, spawn, read, subscribe, unsu
 reaching every root, with mode checked on every call; its subagents and targets receive no new tool.
 The tools belong to the agent. The daemon decides at session opening whether to offer them,
 and the server's host re-reads the mode on every call, including after it changes during a run.
-Sent messages carry host-authored sender provenance at acceptance and appear in
-the target's chat. Their authority is plain text: no commands, grants, skill
+The server words a sent message's chat row from stored sender provenance when
+the target accepts it. Its authority is plain text: no commands, grants, skill
 expansion, budget release or changes to an existing title. A send wakes a stopped root but refuses
 a budget-parked target. Spawn accepts visible registered projects with existing directories,
 excluding coagent worktrees identified by the configured worktrees-root layout; optional
@@ -902,10 +903,11 @@ The forms that may remain visible are listed in [ADR-0128](docs/adr/0128-the-age
 The file itself stays readable through session file tools. Search requests use the server's own key;
 that key and registered secrets are hidden in search errors, and provider results are returned unchanged.
 
-Known resolved credentials of at least eight characters are registered for structured-log redaction. This is
-a backstop, not permission to log secrets: opaque structured values still require
-call-site discipline. `send_file` refuses literal matches of registered credentials before copying;
-compressed, encoded and unregistered credentials are outside that check.
+Known resolved credentials of at least eight characters are registered for structured-log redaction. The server
+masks every composed output row except the model's own text, masks trails and direct output before capping,
+and masks live-event messages, model-call errors and client-visible text and sender names of inputs that are not the human's own.
+That nonhuman input text is repaired to valid UTF-8 without clipping; opaque structured logs still need call-site discipline.
+`send_file` streams bytes to the server's secret check before copying; compressed, encoded and unregistered credentials remain outside it.
 Coagent-home resolution has one owner so packages do not
 invent inconsistent or test-leaking state locations.
 
@@ -1204,8 +1206,8 @@ also lists the MCP skills visible in its activation.
 Every root exposes `config_read`, `config_edit` and the MCP registry tools under the
 same one-turn `/config` grant. Edit and the registry mutations (`mcp_add`, `mcp_remove`,
 `mcp_enable`, `mcp_disable`) declare the activation route, so one `/config` message
-authorizes one of them; read returns the exact trusted configuration document without
-consuming the grant, and `mcp_list` needs none. A registry change persists across
+authorizes one of them; the server checks and spends the grant, while read returns
+the trusted configuration document with secret placeholders without spending it, and `mcp_list` needs none. A registry change persists across
 sessions and projects and its server's skills carry operator trust, so the model never
 makes one on its own judgment ([ADR-0114](docs/adr/0114-mcp-registry-changes-take-the-config-grant.md)).
 An edit replaces the complete document, restarts, boot-validates and rolls back
@@ -1258,10 +1260,10 @@ The session package owns model-tool iteration, context projection and loop
 detection. `sessionbuild` assembles the model facts, loader, builtin/MCP stack,
 protocol-backed ledger tools and root config tools under the agent-type allowlist. `sessionprompt` renders system and
 transcript context. The loop receives those prepared values and emits live
-notifications through its sole outward events port. Final answer notifications
-retain the raw answer; durable manager messages carry the same unadorned text.
-Work-step messages and their live notifications include the same tool trail;
-session assembly enables this policy for every root.
+notifications through its sole outward events port. Final output rows retain the
+model's raw answer; live messages pass through server masking, and manager messages have no added footer.
+The server renders a root's tool trail from the assistant message of that commit,
+then joins it to the model's text; live notifications carry that message through server masking.
 Scheduled announcements, sent messages, sent files and tool direct outputs reach managers only through
 the outbox; their commit metadata excludes them from live message events.
 Initial and replacement model facts use the server's granted model and effort and share agent-policy preparation in
@@ -1293,7 +1295,7 @@ Neither session nor manager may recreate a delivery by parsing message content.
 ### Agent protocol
 
 The agent loop and its tools reach history, live events, the model, configuration, web search, processes, subagents, orchestration and the tool ledgers through `coagent.agent.v1`,
-over Connect's synchronous in-process transport today. The server owns no listener or worker for it.
+over Connect's synchronous in-process transport today. Only `CheckSentFile` runs its streaming handler on a separate goroutine; it writes nothing. The server owns no listener or long-lived worker for it.
 The first runner of a tree opens one token; only its hash remains on the server.
 Stop, kill and clear end it after runners join and processes are finalized; a failed process join keeps it.
 A budget park keeps it. A background descendant below a finished subagent can outlive kill and keeps
@@ -1305,6 +1307,8 @@ Every call reads the calling session and checks its membership in the token's tr
 The server replaces a commit's session with the checked envelope, its root with the stored root,
 and its mode with loop mode. Outputs, including unfired outputs, may name only that session or none
 and may only be of type `message`; lifecycle rows are written by the server.
+Agent attributes are dropped; only loop-owned keys pass. Call results permit any resolution; handled is limited to `/help`, `/status`, `/schedules` and `/compact`.
+Only human slash commands may be rejected; all other inputs must be accepted.
 Live events are limited to the four types the loop emits: message, heartbeat, changed context and model working.
 Completion candidate text is read only from a message of the same session.
 Lifecycle commits and the daemon's own reads remain direct server-side store calls.
@@ -1329,6 +1333,9 @@ Sleep creation, the wait check and memory calls accept subagents.
 The tools' ledger contracts and the handlers' contracts are declared separately on each side.
 No ledger request carries a project, root or owner key beyond its calling session.
 `ReadConfig` and `EditConfig` accept only roots and return a document with placeholders or an edit outcome.
+The run's grant permits configuration reads and one configuration, MCP or budget change under its command.
+Every commit result names `OpenCommand`; a closing commit expires an unspent grant with its keyed notice.
+Configuration and MCP changes post their keyed receipt before answering; refused changes keep the grant.
 `WebSearch` accepts any session in the tree; its server-owned service refuses disabled search and empty queries,
 applies the configured result ceiling and hides registered secrets in errors.
 
@@ -1353,7 +1360,7 @@ History, model and event payloads use the shared Go types as JSON within typed p
 process records and ends, subagent, orchestrator and tool-ledger payloads use typed proto fields.
 Image bytes cross beside the JSON in message order, one entry per image slot; stored references keep no bytes.
 `ErrInputResolved`, `ErrProcessNotFound`, `context.Canceled` and `context.DeadlineExceeded` retain identity.
-Configuration and search errors retain their text with secret values hidden; other errors retain their text.
+Configuration, search and model-call errors retain their text with secret values hidden; other errors retain their text.
 Missing and foreign processes share `ErrProcessNotFound`.
 Changed-context and model-working events carry the projection, first sent when the session opens.
 Other events carry none, and ordered event handling returns before the loop continues.
@@ -1387,11 +1394,11 @@ the hook package receives only a run-to-completion launch function.
 
 The core recognises tools by declared traits, not tool ID ([ADR-0083](docs/adr/0083-core-recognises-tools-by-declared-traits.md)).
 A live-call property is an optional tool interface; the tool stack declares the browser
-frame rule by ID because stored frames outlive their tools. A tool also declares its trail
-argument, prompt group, description and prompt capabilities, and the tool stack marks MCP
-search tools ([ADR-0085](docs/adr/0085-core-names-no-extensible-tool-by-literal.md)). The
-core keeps group titles and order, and consults by name only the tools that are part of
-it for good; prompt prose and agent allowlists may still name others.
+frame rule by ID because stored frames outlive their tools. A tool declares its prompt
+group, description and prompt capabilities; the tool stack marks MCP search tools
+([ADR-0085](docs/adr/0085-core-names-no-extensible-tool-by-literal.md)). Trail arguments
+are one table in `tool`, used for new steps and stored calls alike; the core keeps
+prompt group titles and order, while prompt prose and agent allowlists may name tools.
 
 Session assembly uses a shared tool-resource cache keyed by session ID, canonical workdir,
 policy and MCP configuration. It retains shell snapshots and MCP clients across
@@ -1570,10 +1577,10 @@ the 50-entry project limit, using shared refusal texts.
 
 Config owns parsing, credential-field enumeration and secret-sink resolution; config operations own whole-document
 staging, the operator CLI's verified api-client line edit, backup retention and pending-apply recovery.
-The configuration tools' schemas, argument parsing, `/config` checks, result text and receipts belong to
-the agent's builtins. Session assembly registers them on every root, and the grant stays in the agent loop.
+The configuration tools' schemas, argument parsing, early `/config` check and result text belong to
+the agent's builtins. Session assembly registers them on every root; the server holds and checks the grant.
 Config apply owns secret hiding/restoring, the process-wide commit claim and restart channel; config operations
-commit the restored document synchronously. The tools call the server and return ordinary results and receipts;
+commit the restored document synchronously. The server posts the receipt before answering the tool;
 the daemon signals restart when the applying run ends. Boot resolves the rollback marker, posts a plain notice
 only on rollback, and clears it independently of session recovery.
 Migration owns SQLite opening and schema progression.

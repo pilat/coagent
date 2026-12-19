@@ -531,7 +531,9 @@ func newImagePlumbAgent(t *testing.T) (*Session, *imageStubTool) {
 	registry.Register(stub)
 	s := newTestAgent()
 	s.id, s.rootID = sessionID, sessionID
-	s.store, s.ms = store, newMessageStore(store, sessionID)
+	protocol := newProtocolSessionStore(t, store, sessionID)
+	s.store = protocol
+	s.ms = newMessageStore(protocol, sessionID)
 	s.registry = registry
 
 	return s, stub

@@ -48,6 +48,8 @@ func (l *testLedgers) ArmBudget(
 		return sessionwire.BudgetChange{}, err
 	}
 
+	l.receipt = receipt
+
 	return sessionwire.BudgetChange{
 		Budget: sessionwire.Budget{
 			State:      string(record.State),
@@ -70,6 +72,8 @@ func (l *testLedgers) ClearBudget(
 	if err != nil {
 		return sessionwire.BudgetChange{}, err
 	}
+
+	l.receipt = budget.ClearedReceipt
 
 	return sessionwire.BudgetChange{
 		Budget: sessionwire.Budget{

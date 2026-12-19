@@ -61,7 +61,15 @@ func (s *protocolStore) Commit(ctx context.Context, commit sessionwire.Commit) (
 		return s.onCommit(ctx, commit)
 	}
 
+	if s.result == nil {
+		return &sessionwire.CommitResult{}, s.err
+	}
+
 	return s.result, s.err
+}
+
+func (s *protocolStore) GetProjectWorkDir(context.Context, int64) (string, error) {
+	return "/project", s.err
 }
 
 func (s *protocolStore) ListPending(context.Context, int64) ([]*sessionwire.InboxInput, error) {

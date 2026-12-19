@@ -1,4 +1,4 @@
-package session
+package tool
 
 import (
 	"testing"
@@ -17,5 +17,5 @@ func TestToolTrailCall_KeepsABatchOneCall(t *testing.T) {
 		Arguments: []byte(`{"calls":[{"tool":"ls","params":{"path":"."}}]}`),
 	}
 
-	assert.Equal(t, TrailCall{ID: call.ID, Name: "batch"}, ToolTrailCall(call, nil, ""))
+	assert.Equal(t, TrailCall{ID: call.ID, Name: "batch"}, TrailLine(call, "", trailMask))
 }

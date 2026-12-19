@@ -34,7 +34,6 @@ var (
 
 	_ tool.Tool           = (*writeTool)(nil)
 	_ tool.HookNamed      = (*writeTool)(nil)
-	_ tool.TrailDeclarer  = (*writeTool)(nil)
 	_ tool.PromptDeclarer = (*writeTool)(nil)
 )
 
@@ -66,10 +65,6 @@ func (t *writeTool) ParallelSafe() bool  { return false }
 func (t *writeTool) Description() string { return writeDescription }
 
 func (t *writeTool) HookName() tool.HookName { return writeHookName }
-
-func (t *writeTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: filePathParam, Path: true}
-}
 
 func (t *writeTool) PromptDeclaration() tool.PromptDeclaration {
 	return tool.PromptDeclaration{Group: tool.PromptGroupFiles, Order: 2, Description: "create/overwrite"}

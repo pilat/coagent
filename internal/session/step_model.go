@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
@@ -59,7 +58,7 @@ func (s *Session) callModel(ctx context.Context, r *runState) (*llmwire.Response
 		tool.ToSchemas(activeTools),
 	)
 	if err != nil {
-		r.result.ErrorNotice = "❌ LLM error: " + logger.Redact(err.Error())
+		r.result.ErrorNotice = "❌ LLM error: " + err.Error()
 		return nil, 0, 0, err
 	}
 
@@ -246,7 +245,7 @@ func hostUserMessage(content string) *transcript.Message {
 func projectionErrorNotice(err error) string {
 	return fmt.Sprintf(
 		"⚠️ Session error: %s\n\nThe session is still alive — send a message to continue.",
-		logger.Redact(err.Error()),
+		err.Error(),
 	)
 }
 
@@ -288,20 +287,13 @@ func (s *Session) prepareToolResponse(
 ) {
 	c.State.Candidate = &sessionwire.CandidateChange{Expected: durableCandidateID(state), NextRef: -1}
 
-	text := response.Text
-	if s.toolTrail {
-		trail := renderToolTrail(response.ToolCalls, s.registry, s.workDir)
-		if strings.TrimSpace(text) == "" {
-			text = trail
-		} else {
-			text += "\n\n" + trail
-		}
-	}
-
-	if strings.TrimSpace(text) != "" {
-		c.Unfired.Outputs = []sessionwire.Output{
-			{Type: sessionwire.OutputMessage, Content: text, MessageRef: 0, Phase: sessionwire.OutputPhaseReply},
-		}
+	c.Unfired.Outputs = []sessionwire.Output{
+		{
+			Type:       sessionwire.OutputMessage,
+			Content:    response.Text,
+			MessageRef: 0,
+			Phase:      sessionwire.OutputPhaseReply,
+		},
 	}
 }
 
@@ -385,12 +377,13 @@ func prepareEmptyStop(r *runState, c *sessionwire.Commit, state *sessionwire.Com
 
 func (s *Session) prepareProjectionError(r *runState, c *sessionwire.Commit, cause error) {
 	status := sessionwire.SessionStatusError
+	notice := projectionErrorNotice(cause)
 	c.Unfired.State.Status = &status
 	c.Unfired.Outputs = []sessionwire.Output{{
-		Type: sessionwire.OutputMessage, Content: projectionErrorNotice(cause),
+		Type: sessionwire.OutputMessage, Content: notice,
 		Key: fmt.Sprintf("projection-error:%d:terminal", *c.State.Iteration), MessageRef: -1, ReleasesInput: true,
 	}}
-	r.result.ErrorNotice = projectionErrorNotice(cause)
+	r.result.ErrorNotice = notice
 	r.terminal = true
 	r.terminalState = true
 }

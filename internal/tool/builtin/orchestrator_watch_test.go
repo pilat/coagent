@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -51,7 +52,9 @@ func testSubscribeDeclarations(t *testing.T) {
 		}
 
 		assert.False(t, candidate.ParallelSafe())
-		assert.Equal(t, tool.TrailArgument{}, candidate.(tool.TrailDeclarer).TrailArgument())
+		assert.Empty(t, tool.TrailLine(llmwire.ToolCall{
+			Name: candidate.ID(), Arguments: json.RawMessage(`{"session_id":13}`),
+		}, "", func(value string) string { return value }).Argument)
 		declaration := candidate.(tool.PromptDeclarer).PromptDeclaration()
 		assert.Equal(t, tool.PromptGroupSessions, declaration.Group)
 		assert.Equal(t, index+5, declaration.Order)

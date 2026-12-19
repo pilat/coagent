@@ -1,4 +1,4 @@
-package session
+package tool
 
 import (
 	"encoding/json"
@@ -9,17 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/todo"
-	"github.com/pilat/coagent/internal/tool"
-	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func TestRenderToolTrail_ArgumentsAndNames(t *testing.T) {
-	reg := trailRegistry(t)
-	require.NotNil(t, reg.Get("memory_save"))
-
 	for _, tt := range []struct{ name, args, want string }{
 		{"bash", `{"command":"go test * ~~x~~"}`, "→ bash: `go test * ~~x~~`"},
 		{"read", `{"file_path":"/project/src/main.go"}`, "→ read: `src/main.go`"},
@@ -61,15 +53,13 @@ func TestRenderToolTrail_ArgumentsAndNames(t *testing.T) {
 			assert.Equal(
 				t,
 				tt.want,
-				renderToolTrail([]llmwire.ToolCall{{Name: tt.name, Arguments: []byte(tt.args)}}, reg, "/project"),
+				RenderTrail([]llmwire.ToolCall{{Name: tt.name, Arguments: []byte(tt.args)}}, "/project", trailMask),
 			)
 		})
 	}
 }
 
 func TestRenderToolTrail_BatchOrderAndFallback(t *testing.T) {
-	reg := trailRegistry(t)
-
 	for _, tt := range []struct{ name, args, want string }{
 		{
 			"expanded", `{"calls":[{"tool":"read","params":{"file_path":"/project/a.go"}},{"tool":"grep","params":{"pattern":"abc"}}]}`,
@@ -86,18 +76,15 @@ func TestRenderToolTrail_BatchOrderAndFallback(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want+"\n→ sleep", renderToolTrail([]llmwire.ToolCall{
+			assert.Equal(t, tt.want+"\n→ sleep", RenderTrail([]llmwire.ToolCall{
 				{Name: "batch", Arguments: []byte(tt.args)}, {Name: "sleep", Arguments: []byte(`{}`)},
-			}, reg, "/project"))
+			}, "/project", trailMask))
 		})
 	}
 }
 
 func TestRenderToolTrail_ClipsRunesAfterRedaction(t *testing.T) {
-	reg := trailRegistry(t)
 	secret := "trail-test-registered-secret"
-	logger.SetRedactedValues([]string{secret})
-	t.Cleanup(func() { logger.SetRedactedValues(nil) })
 	for _, value := range []string{strings.Repeat("界", 80), strings.Repeat("界", 81), strings.Repeat("界", 74) + secret} {
 		args, err := json.Marshal(map[string]string{"command": value})
 		require.NoError(t, err)
@@ -111,51 +98,58 @@ func TestRenderToolTrail_ClipsRunesAfterRedaction(t *testing.T) {
 		assert.Equal(
 			t,
 			"→ bash: `"+want+"`",
-			renderToolTrail([]llmwire.ToolCall{{Name: "bash", Arguments: args}}, reg, "/project"),
+			RenderTrail([]llmwire.ToolCall{{Name: "bash", Arguments: args}}, "/project", trailMask),
 		)
 	}
 }
 
-func TestRenderToolTrail_UnregisteredToolShowsOnlyItsName(t *testing.T) {
+func TestRenderToolTrail_AToolWithoutAnEntryShowsOnlyItsName(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct{ name, args, want string }{
-		{"read", `{"file_path":"/project/main.go"}`, "→ read"},
-		{"websearch", `{"query":"Go context"}`, "→ websearch"},
-		{"task", `{"description":"inspect store"}`, "→ task: `inspect store`"},
-		{"batch", `{"calls":[{"tool":"grep","params":{"pattern":"abc"}}]}`, "→ grep"},
+	for _, tc := range []struct {
+		name string
+		args string
+		want string
+	}{
+		{
+			name: "unknown",
+			args: `{"command":"hidden"}`,
+			want: "→ unknown",
+		},
+		{
+			name: "mcp__docs__search",
+			args: `{"query":"hidden"}`,
+			want: "→ mcp__docs__search",
+		},
+		{
+			name: "batch",
+			args: `{"calls":[{"tool":"unknown","params":{"command":"hidden"}},{"tool":"mcp__docs__search","params":{"query":"hidden"}}]}`,
+			want: "→ unknown\n→ mcp__docs__search",
+		},
 	} {
-		assert.Equal(
-			t,
-			tt.want,
-			renderToolTrail(
-				[]llmwire.ToolCall{{Name: tt.name, Arguments: []byte(tt.args)}},
-				tool.NewRegistry(),
-				"/project",
-			),
-		)
+		assert.Equal(t, tc.want, RenderTrail([]llmwire.ToolCall{
+			{Name: tc.name, Arguments: []byte(tc.args)},
+		}, "/project", trailMask))
 	}
 }
 
-func TestRenderToolTrail_NilRegistryShowsOnlyItsName(t *testing.T) {
+func TestTrailLine_MasksTheNameBeforeClipping(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "→ read", renderToolTrail(
-		[]llmwire.ToolCall{{Name: "read", Arguments: []byte(`{"file_path":"/project/main.go"}`)}},
-		nil,
-		"/project",
-	))
+	call := llmwire.ToolCall{Name: strings.Repeat("界", 74) + "trail-test-registered-secret"}
+	assert.Equal(t, strings.Repeat("界", 74)+"[REDA…", TrailLine(call, "", trailMask).Name)
 }
 
-func trailRegistry(t *testing.T) *tool.Registry {
-	t.Helper()
-	stack, err := builtin.BuildStack(t.Context(), builtin.StackConfig{
-		WorkDir: t.TempDir(),
-		Loader:  loader.New(),
-		Todo:    todo.New(),
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = stack.Close() })
-	stack.Registry.Register(builtin.NewMemorySaveTool(nil, 1))
-	stack.Registry.Register(builtin.NewWebSearchTool(nil, 1))
+func TestTrailArguments_NameOnlyKnownTools(t *testing.T) {
+	t.Parallel()
+	names := []string{
+		"bash", "edit", "read", "send_file", "write", "ls", "glob", "grep",
+		"webfetch", "websearch", "skill", "task", "list_sessions", "send_to_session", "spawn_session",
+	}
+	assert.Len(t, trailArguments, len(names))
+	for name := range trailArguments {
+		assert.Contains(t, names, name)
+	}
+}
 
-	return stack.Registry
+func trailMask(value string) string {
+	return strings.ReplaceAll(value, "trail-test-registered-secret", "[REDACTED]")
 }

@@ -19,7 +19,6 @@ import (
 
 const (
 	workingAttribute = "working"
-	sourceAttribute  = "source"
 )
 
 //nolint:gosec // Loop-detection instructions contain no credentials.
@@ -249,18 +248,7 @@ func (s *Session) commit(ctx context.Context, c sessionwire.Commit) (*sessionwir
 		}
 	}
 
-	for _, output := range append(append([]sessionwire.Output{}, c.Outputs...), c.Unfired.Outputs...) {
-		if output.ReleasesInput {
-			s.emit(
-				sessionevent.Notification{
-					Type:       sessionevent.NotifyModelWorking,
-					Attributes: map[string]any{workingAttribute: false},
-				},
-			)
-
-			break
-		}
-	}
+	s.emitInputRelease(c)
 
 	result, err := s.store.Commit(ctx, c)
 	if err != nil {
@@ -268,6 +256,8 @@ func (s *Session) commit(ctx context.Context, c sessionwire.Commit) (*sessionwir
 	}
 
 	s.budgetFired = s.budgetFired || result.BudgetFired
+	s.adoptOpenCommand(result.OpenCommand)
+
 	if overhead := c.State.ContextOverhead; overhead != nil {
 		s.overhead = [2]int{overhead.SystemPrompt, overhead.Tools}
 	}
@@ -286,90 +276,30 @@ func (s *Session) commit(ctx context.Context, c sessionwire.Commit) (*sessionwir
 	return result, nil
 }
 
-func (s *Session) liveOutputs(c sessionwire.Commit, result *sessionwire.CommitResult) []*sessionwire.OutputCommit {
-	outputs := append([]sessionwire.Output{}, c.Outputs...)
-	if !result.BudgetFired {
-		outputs = append(outputs, c.Unfired.Outputs...)
-	}
-
-	if s.outputEnabled || len(result.Outputs) > 0 {
-		live := make([]*sessionwire.OutputCommit, 0, len(result.Outputs))
-		for _, output := range result.Outputs {
-			if !output.PersistOnly {
-				live = append(live, output)
-			}
-		}
-
-		return live
-	}
-
-	live := make([]*sessionwire.OutputCommit, 0, len(outputs))
-	for _, output := range outputs {
-		if !output.PersistOnly {
-			live = append(live, &sessionwire.OutputCommit{LiveContent: output.Content})
-		}
-	}
-
-	return live
-}
-
 func (s *Session) observeBudget(ctx context.Context) (bool, error) {
 	result, err := s.store.Commit(ctx, sessionwire.Commit{SessionID: s.id, RootID: s.rootID, ObserveBudget: true})
 	if err != nil {
 		return false, fmt.Errorf("observe budget: %w", err)
 	}
 
+	s.adoptOpenCommand(result.OpenCommand)
+
 	return result.BudgetFired, nil
 }
 
-func (s *Session) expireActivation(ctx context.Context) error {
-	grant := s.currentActivation
-	if grant == nil {
+func (s *Session) closeCommandTurn(ctx context.Context) error {
+	if s.openCommand == "" {
 		return nil
 	}
 
 	c := s.newCommit()
+	c.ClosesRun = true
 
-	c.Outputs = []sessionwire.Output{
-		{
-			Type:          sessionwire.OutputMessage,
-			Content:       grant.Command + " was not changed",
-			Key:           fmt.Sprintf("input:%d:activation:expired", grant.InputID),
-			MessageRef:    -1,
-			ReleasesInput: true,
-		},
-	}
 	if _, err := s.commit(ctx, c); err != nil {
 		return err
 	}
 
-	s.currentActivation = nil
-
 	return nil
-}
-
-func (s *Session) emitCommitted(outputs []*sessionwire.OutputCommit, fired bool) {
-	if fired {
-		s.emit(
-			sessionevent.Notification{
-				Type:       sessionevent.NotifyModelWorking,
-				Attributes: map[string]any{workingAttribute: false},
-			},
-		)
-	}
-
-	for _, output := range outputs {
-		if output != nil && !output.Existing {
-			content := output.LiveContent
-			if content == "" {
-				content = output.Content
-			}
-
-			if content != "" {
-				s.emit(sessionevent.Notification{Type: sessionevent.NotifyMessage, Message: content})
-			}
-		}
-	}
 }
 
 // buildSessionStatus reports the compaction trigger's own projection and the
@@ -497,7 +427,7 @@ func (s *Session) finishRun(ctx context.Context, r *runState, runErr error) (Run
 		return r.result, runErr
 	}
 
-	if err := s.expireActivation(ctx); err != nil {
+	if err := s.closeCommandTurn(ctx); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
 

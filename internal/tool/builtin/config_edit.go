@@ -61,11 +61,11 @@ var (
 // Configuration keeps document values on the server while the tool owns its wording.
 type Configuration interface {
 	ReadConfig(ctx context.Context, sessionID int64) (string, error)
-	EditConfig(ctx context.Context, sessionID int64, document string) (sessionwire.ConfigEdit, error)
+	EditConfig(ctx context.Context, sessionID int64, callID string, document string) (sessionwire.ConfigEdit, error)
 }
 
 type configEditTool struct {
-	edit      func(ctx context.Context, sessionID int64, document string) (sessionwire.ConfigEdit, error)
+	edit      func(ctx context.Context, sessionID int64, callID string, document string) (sessionwire.ConfigEdit, error)
 	sessionID int64
 }
 
@@ -109,9 +109,8 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, fmt.Errorf("parse parameters: %w", err)
 	}
 
-	if !tool.ActivationGranted(ctx, t.sessionID, tool.IDConfigEdit, tool.ConfigCommand) {
-		//nolint:staticcheck // Exact activation refusal is the model-facing authority contract.
-		return nil, errors.New(noConfigActivationMessage)
+	if err := requireCommandTurn(ctx, tool.ConfigCommand); err != nil {
+		return nil, err
 	}
 
 	if t.edit == nil {
@@ -122,7 +121,7 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, errors.New(sessionwire.ConfigDocumentRequiredText())
 	}
 
-	result, err := t.edit(ctx, t.sessionID, p.Document)
+	result, err := t.edit(ctx, t.sessionID, tool.CallIDFromContext(ctx), p.Document)
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +130,5 @@ func (t *configEditTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, errors.New(result.Refusal + "\n" + RefusalReminder)
 	}
 
-	return &tool.Result{
-		Output:         "Config applied: " + result.Summary + ". " + appliedRestartNote,
-		DirectMessages: []string{"Config applied — the daemon restarts to load it."},
-	}, nil
+	return &tool.Result{Output: "Config applied: " + result.Summary + ". " + appliedRestartNote}, nil
 }

@@ -142,7 +142,7 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 		}
 
 		if row.LastAsk != nil {
-			ask := sessionInputInfo(*row.LastAsk)
+			ask := c.sessionInputInfo(*row.LastAsk)
 			info.LastAskSender, info.LastAskSenderSessionID = ask.Sender, ask.SenderSessionID
 		}
 
@@ -312,7 +312,7 @@ func (c *controller) SessionInputs(
 
 	inputs := make([]controllerapi.SessionInputInfo, 0, len(rows))
 	for _, row := range rows {
-		inputs = append(inputs, sessionInputInfo(row))
+		inputs = append(inputs, c.sessionInputInfo(row))
 	}
 
 	return inputs, more, nil
@@ -488,32 +488,6 @@ func subagentState(node sessionstore.SubagentNode, queued bool) string {
 	default:
 		return ""
 	}
-}
-
-// sessionInputInfo names the sender from the source and the sender attributes the host stamped.
-func sessionInputInfo(row sessionstore.SessionInput) controllerapi.SessionInputInfo {
-	info := controllerapi.SessionInputInfo{
-		ID: row.ID, SessionID: row.SessionID, Text: row.Content, ReceivedAt: row.ReceivedAt, State: string(row.State),
-		SenderName: row.SenderName,
-	}
-	for _, file := range row.Files {
-		info.Files = append(info.Files, controllerapi.FileInfo{Path: file.Path, Size: file.Size})
-	}
-
-	switch {
-	case row.SenderApp != "":
-		info.Sender, info.SenderID = controllerapi.InputSenderApp, row.SenderApp
-	case row.SenderSessionID > 0:
-		info.Sender, info.SenderSessionID = controllerapi.InputSenderSession, row.SenderSessionID
-	case row.Source == sessionwire.InputSourceSchedule:
-		info.Sender = controllerapi.InputSenderSchedule
-	case row.Source == sessionwire.InputSourceUser:
-		info.Sender, info.SenderID = controllerapi.InputSenderHuman, deliveryAuthor(row.DeliveryKey)
-	default:
-		info.Sender = controllerapi.InputSenderSession
-	}
-
-	return info
 }
 
 // deliveryAuthor reads <author> from a user:<author>:<key> delivery key; legacy user:<key> rows have none.

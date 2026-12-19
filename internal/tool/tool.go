@@ -95,7 +95,7 @@ type SkillLoader interface { //nolint:iface // Declared by builtin, consulted by
 }
 
 // ActivationDeclarer marks mutations that require an exact user command turn.
-// Execution must revalidate the grant carried by the tool context (ActivationGranted).
+// The server holds and checks the authority; the tool context only allows early refusal.
 type ActivationDeclarer interface {
 	Tool
 	ActivationCommands() []string

@@ -433,7 +433,7 @@ A tool whose Execute may run concurrently with its siblings in one assistant res
 _Avoid_: thread-safe (an implementation property, not the declared scheduling policy), batch-able.
 
 **tool trait**:
-A property the core consults instead of a tool's ID, declared by the tool as an optional interface (`tool.UntrustedSource`, `tool.SkillLoader`, `tool.TrailDeclarer`, `tool.PromptDeclarer`, `tool.HookNamed`, `tool.HookProjector`, `tool.HookResponder`) or, where stored rows must be classified after their tool is gone, by the tool stack as an ID rule (the **frame rule**) ([ADR-0083](adr/0083-core-recognises-tools-by-declared-traits.md), [ADR-0085](adr/0085-core-names-no-extensible-tool-by-literal.md)).
+A property the core consults instead of a tool's ID, declared by the tool as an optional interface (`tool.UntrustedSource`, `tool.SkillLoader`, `tool.PromptDeclarer`, `tool.HookNamed`, `tool.HookProjector`, `tool.HookResponder`) or, where stored rows must be classified after their tool is gone, by the tool stack as an ID rule (the **frame rule**) ([ADR-0083](adr/0083-core-recognises-tools-by-declared-traits.md), [ADR-0085](adr/0085-core-names-no-extensible-tool-by-literal.md)).
 _Avoid_: tool kind.
 
 **operator hook**:
@@ -926,6 +926,7 @@ _Avoid_: capability, model role.
 
 **secrets**:
 The in-memory credential map parsed from `~/.coagent/secrets`, deliberately kept out of the process environment (tool subprocesses inherit no credentials) and scrubbed from all log output.
+The server masks registered values in every output row except the model's own text.
 In a configuration document the agent sees a placeholder in place of each value the server recognises as a secret; what still shows is listed in [ADR-0128](adr/0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md).
 
 **shellenv**:

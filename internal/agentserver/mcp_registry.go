@@ -2,12 +2,14 @@ package agentserver
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 
 	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
+	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -42,17 +44,49 @@ func (s *Server) ChangeMcpServer(
 		return nil, err
 	}
 
+	var receipt string
+
+	err = s.spendGrant(owner.ID, agentv1connect.McpRegistryServiceChangeMcpServerProcedure, func() (bool, error) {
+		if request.GetToolCallId() == "" {
+			return false, connect.Errorf(connect.CodeInvalidArgument, "tool call id is required")
+		}
+
+		var changeErr error
+
+		receipt, changeErr = s.changeMCP(ctx, owner, request)
+		if changeErr != nil {
+			return false, changeErr
+		}
+
+		return true, s.postReceipt(ctx, owner.ID, request.GetToolCallId(), receipt)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &agentv1.ChangeMcpServerResponse{Receipt: receipt}, nil
+}
+
+func (s *Server) changeMCP(
+	ctx context.Context,
+	owner *sessionwire.SessionRecord,
+	request *agentv1.ChangeMcpServerRequest,
+) (string, error) {
 	var projectID *int64
+	scope := "global"
 
 	if !request.GetGlobal() {
 		projectID = &owner.ProjectID
+		scope = "project"
 	}
+
+	var err error
 
 	switch change := request.GetChange().(type) {
 	case *agentv1.ChangeMcpServerRequest_Add:
 		launch := change.Add
 		if request.GetName() == "" || launch.GetCommand() == "" {
-			return nil, connect.Errorf(connect.CodeInvalidArgument, "mcp server name and command are required")
+			return "", connect.Errorf(connect.CodeInvalidArgument, "mcp server name and command are required")
 		}
 
 		err = s.mcpServers.Add(ctx, projectID, sessionwire.MCPServer{
@@ -67,14 +101,41 @@ func (s *Server) ChangeMcpServer(
 	case *agentv1.ChangeMcpServerRequest_Remove:
 		err = s.mcpServers.Remove(ctx, projectID, request.GetName())
 	default:
-		return nil, connect.Errorf(connect.CodeInvalidArgument, "mcp server change is required")
+		return "", connect.Errorf(connect.CodeInvalidArgument, "mcp server change is required")
 	}
 
 	if err != nil {
-		return nil, callError(err)
+		return "", callError(err)
 	}
 
-	return &agentv1.ChangeMcpServerResponse{}, nil
+	return mcpChangeReceipt(request, scope), nil
+}
+
+func mcpChangeReceipt(request *agentv1.ChangeMcpServerRequest, scope string) string {
+	verb := "Removed"
+	preposition := "from"
+
+	switch change := request.GetChange().(type) {
+	case *agentv1.ChangeMcpServerRequest_Add:
+		verb = "Added"
+		preposition = "in"
+	case *agentv1.ChangeMcpServerRequest_Enabled:
+		verb = "Disabled"
+		preposition = "in"
+
+		if change.Enabled {
+			verb = "Enabled"
+		}
+	}
+
+	return fmt.Sprintf(
+		"%s MCP server %q %s %s scope. %s",
+		verb,
+		request.GetName(),
+		preposition,
+		scope,
+		sessionwire.MCPNextRunNotice,
+	)
 }
 
 func mcpServerMessages(servers []sessionwire.MCPServer) []*agentv1.McpServer {

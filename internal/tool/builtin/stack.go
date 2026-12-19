@@ -47,6 +47,7 @@ type StackConfig struct {
 	Provider        shellenv.Provider            // optional injected provider; nil creates a stack-owned provider
 	Resources       *Resources                   // optional session owner across activations
 	Processes       *processsupervisor.Processes // session-bound process lifecycle; may be nil
+	SentFiles       SentFileChecker
 }
 
 // Stack owns activation-local tools and leases session resources until Close.
@@ -148,9 +149,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 		cfg.WaitGuard,
 	)
 
-	if rootSessionID(cfg) == cfg.SessionID {
-		registry.Register(newSendFileTool(cfg.WorkDir, access, cfg.ProjectID, cfg.SessionID))
-	}
+	registerSendFile(registry, cfg, access)
 
 	// MCP failure degrades to a builtin-only stack: a broken MCP server must not block sessions.
 	mcpSvc, err := resources.acquireMCP(ctx, cfg, bashRunner)

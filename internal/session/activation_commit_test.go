@@ -23,7 +23,8 @@ type toolResultFailureStore struct {
 
 type activationBudgetLedger struct {
 	builtin.Budgets
-	store *sessionstore.Store
+	store    *sessionstore.Store
+	protocol *protocolSessionStore
 }
 
 func (l activationBudgetLedger) ArmBudget(
@@ -32,6 +33,10 @@ func (l activationBudgetLedger) ArmBudget(
 	callID string,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
+	if l.protocol != nil {
+		return l.protocol.armBudget(ctx, sessionID, callID, limits)
+	}
+
 	var seconds *int64
 
 	if limits.Duration != nil {
@@ -74,7 +79,8 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 	for _, commitErr := range []error{errors.New("result commit unavailable"), sessionstore.ErrSessionStopping} {
 		t.Run(commitErr.Error(), func(t *testing.T) {
 			db, store, s := newBoundaryFixture(t, nil)
-			s.registry.Register(builtin.NewBudgetTool(activationBudgetLedger{store: store}, s.id, true))
+			protocol := s.store.(*protocolSessionStore)
+			s.registry.Register(builtin.NewBudgetTool(activationBudgetLedger{protocol: protocol}, s.id, true))
 			require.NoError(t, s.prepareRun(t.Context()))
 			_, err := store.Enqueue(t.Context(), sessionstore.Input{
 				SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "/budget one minute",
@@ -82,21 +88,24 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 			require.NoError(t, err)
 			_, err = s.boundaryStep(t.Context(), &runState{})
 			require.NoError(t, err)
-			require.NotNil(t, s.currentActivation)
+			require.Equal(t, "/budget", s.openCommand)
 			calls := []llmwire.ToolCall{{
 				ID: "budget-first", Name: tool.IDSetBudget, Arguments: []byte(`{"action":"set","duration":"1m"}`),
 			}}
 			require.NoError(t, appendTestAssistant(t.Context(), s.ms, &llmwire.Response{ToolCalls: calls}))
-			s.store = &toolResultFailureStore{Store: store, err: commitErr}
+			s.store = &toolResultFailureStore{Store: protocol, err: commitErr}
 			runErr := s.toolStep(t.Context(), calls)
 			require.ErrorIs(t, runErr, commitErr)
-			assert.Nil(t, s.currentActivation, "a successful mutation cannot authorize a second call")
+			_, err = protocol.armBudget(t.Context(), s.id, "budget-second", sessionwire.BudgetLimits{})
+			require.ErrorContains(t, err, "This change requires a current user message beginning with /budget.",
+				"a successful mutation cannot authorize a second call")
 			record, err := store.Get(t.Context(), s.id)
 			require.NoError(t, err)
 			require.NotNil(t, record.DurationSeconds)
 			assert.Equal(t, int64(60), *record.DurationSeconds)
 			_, err = s.finishRun(t.Context(), &runState{}, runErr)
 			require.ErrorIs(t, err, commitErr)
+			assert.Empty(t, s.openCommand)
 			outputs, err := store.ChatOutputs(t.Context(), s.id, 0, 100)
 			require.NoError(t, err)
 			for _, output := range outputs {
@@ -109,7 +118,7 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 				s.id,
 			).Scan(&receipts))
 			assert.Equal(t, 1, receipts)
-			s.store = store
+			s.store = protocol
 			calls[0].ID = "budget-second"
 			calls[0].Arguments = []byte(`{"action":"set","duration":"2m"}`)
 			require.NoError(t, appendTestAssistant(t.Context(), s.ms, &llmwire.Response{ToolCalls: calls}))

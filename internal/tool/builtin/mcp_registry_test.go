@@ -17,22 +17,16 @@ import (
 
 const testSessionID int64 = 1
 
-var (
-	configTurnTools = []string{tool.IDConfigEdit, tool.IDMCPAdd, tool.IDMCPDisable, tool.IDMCPEnable, tool.IDMCPRemove}
-
-	registryMutations = []struct{ id, params string }{
-		{tool.IDMCPAdd, `{"name":"added","scope":"project","command":"run"}`},
-		{tool.IDMCPRemove, `{"name":"seeded","scope":"project"}`},
-		{tool.IDMCPEnable, `{"name":"seeded","scope":"project"}`},
-		{tool.IDMCPDisable, `{"name":"seeded","scope":"project"}`},
-	}
-)
+var registryMutations = []struct{ id, params string }{
+	{tool.IDMCPAdd, `{"name":"added","scope":"project","command":"run"}`},
+	{tool.IDMCPRemove, `{"name":"seeded","scope":"project"}`},
+	{tool.IDMCPEnable, `{"name":"seeded","scope":"project"}`},
+	{tool.IDMCPDisable, `{"name":"seeded","scope":"project"}`},
+}
 
 // configTurn is the context a root's /config turn hands every call.
 func configTurn() context.Context {
-	return tool.WithActivationGrant(context.Background(), tool.ActivationGrant{
-		SessionID: testSessionID, InputID: 3, ToolIDs: configTurnTools, Command: "/config",
-	})
+	return tool.WithOpenCommand(tool.WithCallID(context.Background(), "registry-call"), tool.ConfigCommand)
 }
 
 func newMCPToolSet(t *testing.T) (map[string]tool.Tool, mcpstore.Store, int64) {
@@ -104,7 +98,6 @@ func TestMCPRegistryMutationsRequireAConfigTurn(t *testing.T) {
 	}
 }
 
-// The grant must be this session's /config grant naming the tool, as for config_edit.
 func TestMCPRegistryMutationsRunUnderTheirSessionsConfigGrant(t *testing.T) {
 	for _, tc := range registryMutations {
 		t.Run(tc.id, func(t *testing.T) {
@@ -116,19 +109,17 @@ func TestMCPRegistryMutationsRunUnderTheirSessionsConfigGrant(t *testing.T) {
 			assert.Contains(t, declarer.Description(), "begins with /config")
 			assert.Contains(t, declarer.Description(), "ask the user to send one")
 
-			for _, grant := range []tool.ActivationGrant{
-				{SessionID: testSessionID + 1, ToolIDs: configTurnTools, Command: "/config"},
-				{SessionID: testSessionID, ToolIDs: configTurnTools, Command: "/budget"},
-				{SessionID: testSessionID, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"},
-			} {
-				foreign := tool.WithActivationGrant(context.Background(), grant)
+			for _, command := range []string{"/budget", "/configx"} {
+				foreign := tool.WithOpenCommand(context.Background(), command)
 				_, err := tools[tc.id].Execute(foreign, json.RawMessage(tc.params))
-				require.EqualError(t, err, noConfigActivationMessage, "grant %+v must not authorize", grant)
+				require.EqualError(t, err, sessionwire.CommandTurnRefusalText(tool.ConfigCommand))
 			}
 
 			res, err := run(t, tools[tc.id], tc.params)
 			require.NoError(t, err)
-			assert.Equal(t, []string{res.Output}, res.DirectMessages, "the user's receipt spends the grant")
+			ledger := tools[tool.IDMCPAdd].(*mcpAddTool).store.(*testLedgers)
+			assert.Equal(t, ledger.receipt, res.Output)
+			assert.Empty(t, res.DirectMessages, "the server owns the receipt")
 		})
 	}
 }

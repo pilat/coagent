@@ -66,7 +66,7 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, choice.Model, stored)
 		assert.Equal(t, stored, record.Model, "the record keeps its model")
-		s.agents.server.CloseModel(record.ID)
+		s.agents.server.CloseRun(record.ID)
 	}
 }
 

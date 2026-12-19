@@ -16,11 +16,11 @@ import (
 // Model is the provider capability retained by the server for one choice.
 type Model interface {
 	Chat(
-		context.Context,
-		string,
-		[]llmwire.Message,
-		[]llmwire.ToolSchema,
-		...llmwire.ChatOption,
+		ctx context.Context,
+		system string,
+		messages []llmwire.Message,
+		tools []llmwire.ToolSchema,
+		options ...llmwire.ChatOption,
 	) (*llmwire.Response, error)
 	Close() error
 }
@@ -32,37 +32,48 @@ type ModelChoice struct {
 	Client Model
 }
 
-// OpenModel starts the model rights of one run, replacing any previous run.
-func (s *Server) OpenModel(sessionID int64, choice ModelChoice) {
-	s.modelMu.Lock()
-	defer s.modelMu.Unlock()
+type run struct {
+	choices []ModelChoice
+	grant   *grant
+}
 
-	closeModels(s.models[sessionID])
-	s.models[sessionID] = []ModelChoice{choice}
+// OpenRun starts a run's model choices and command authority, replacing any previous run.
+func (s *Server) OpenRun(sessionID int64, choice ModelChoice) {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+
+	if previous := s.runs[sessionID]; previous != nil {
+		closeModels(previous.choices)
+	}
+
+	s.runs[sessionID] = &run{choices: []ModelChoice{choice}}
 }
 
 // SwitchModel grants a choice only while that session's run is still open.
 func (s *Server) SwitchModel(sessionID int64, choice ModelChoice) {
-	s.modelMu.Lock()
-	defer s.modelMu.Unlock()
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
 
-	choices, ok := s.models[sessionID]
+	r, ok := s.runs[sessionID]
 	if !ok {
 		closeModels([]ModelChoice{choice})
 
 		return
 	}
 
-	s.models[sessionID] = append(choices, choice)
+	r.choices = append(r.choices, choice)
 }
 
-// CloseModel ends the rights of a run; repeated closes have no effect.
-func (s *Server) CloseModel(sessionID int64) {
-	s.modelMu.Lock()
-	defer s.modelMu.Unlock()
+// CloseRun ends the rights of a run; repeated closes have no effect.
+func (s *Server) CloseRun(sessionID int64) {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
 
-	closeModels(s.models[sessionID])
-	delete(s.models, sessionID)
+	if r := s.runs[sessionID]; r != nil {
+		closeModels(r.choices)
+	}
+
+	delete(s.runs, sessionID)
 }
 
 func (s *Server) Chat(ctx context.Context, request *agentv1.ChatRequest) (*agentv1.ChatResponse, error) {
@@ -95,9 +106,14 @@ func (s *Server) Chat(ctx context.Context, request *agentv1.ChatRequest) (*agent
 		return nil, err
 	}
 
-	data, err := encode(client.Chat(ctx, input.System, input.Messages, input.Tools, func(options *llmwire.ChatOptions) {
+	response, err := client.Chat(ctx, input.System, input.Messages, input.Tools, func(options *llmwire.ChatOptions) {
 		*options = input.Options
-	}))
+	})
+	if err != nil {
+		return nil, maskedCallError(err)
+	}
+
+	data, err := encode(response, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -106,16 +122,21 @@ func (s *Server) Chat(ctx context.Context, request *agentv1.ChatRequest) (*agent
 }
 
 func (s *Server) chooseModel(sessionID int64, model, effort string) (Model, error) {
-	s.modelMu.Lock()
-	defer s.modelMu.Unlock()
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
 
-	choices := s.models[sessionID]
+	r := s.runs[sessionID]
+	var choices []ModelChoice
+
+	if r != nil {
+		choices = r.choices
+	}
 
 	for i, choice := range slices.Backward(choices) {
 		if choice.Model == model && choice.Effort == effort {
 			closeModels(choices[:i])
 			clear(choices[:i])
-			s.models[sessionID] = choices[i:]
+			r.choices = choices[i:]
 
 			return choice.Client, nil
 		}

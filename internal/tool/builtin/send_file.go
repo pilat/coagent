@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/pilat/coagent/internal/humanize"
-	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sessionfile"
 	"github.com/pilat/coagent/internal/tool"
@@ -31,23 +30,32 @@ type sendFileTool struct {
 	access    *safefile.Access
 	projectID int64
 	sessionID int64
+	checker   SentFileChecker
 }
 
 type sendFileParams struct {
 	FilePath string `json:"file_path"`
 }
 
-func newSendFileTool(workDir string, access *safefile.Access, projectID, sessionID int64) *sendFileTool {
-	return &sendFileTool{workDir: workDir, access: access, projectID: projectID, sessionID: sessionID}
+func newSendFileTool(
+	workDir string,
+	access *safefile.Access,
+	projectID int64,
+	sessionID int64,
+	checker SentFileChecker,
+) *sendFileTool {
+	return &sendFileTool{
+		workDir:   workDir,
+		access:    access,
+		projectID: projectID,
+		sessionID: sessionID,
+		checker:   checker,
+	}
 }
 
 func (t *sendFileTool) ID() string          { return "send_file" }
 func (t *sendFileTool) Description() string { return sendFileDescription }
 func (t *sendFileTool) ParallelSafe() bool  { return false }
-
-func (t *sendFileTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: filePathParam, Path: true}
-}
 
 func (t *sendFileTool) PromptDeclaration() tool.PromptDeclaration {
 	return tool.PromptDeclaration{Group: tool.PromptGroupFiles, Order: 8, Description: "send a file to the user"}
@@ -66,7 +74,7 @@ func (t *sendFileTool) Parameters() json.RawMessage {
 	}`)
 }
 
-func (t *sendFileTool) Execute(_ context.Context, params json.RawMessage) (*tool.Result, error) {
+func (t *sendFileTool) Execute(ctx context.Context, params json.RawMessage) (*tool.Result, error) {
 	var p sendFileParams
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("invalid parameters: %w", err)
@@ -88,11 +96,12 @@ func (t *sendFileTool) Execute(_ context.Context, params json.RawMessage) (*tool
 		lockPath = resolved.Canonical
 	}
 
-	unlock := lockFileRead(lockPath)
-	defer unlock()
-
-	content, err := t.read(path)
+	content, err := t.lockedRead(path, lockPath)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := t.checkContent(ctx, content); err != nil {
 		return nil, err
 	}
 
@@ -140,14 +149,41 @@ func (t *sendFileTool) read(path string) ([]byte, error) {
 		return nil, fmt.Errorf("not sent: %s is empty", filepath.Base(path))
 	}
 
-	text := string(content)
-	if logger.Redact(text) != text {
-		return nil, errors.New(
+	return content, nil
+}
+
+func (t *sendFileTool) lockedRead(path, lockPath string) ([]byte, error) {
+	unlock := lockFileRead(lockPath)
+	defer unlock()
+
+	return t.read(path)
+}
+
+func (t *sendFileTool) checkContent(ctx context.Context, content []byte) error {
+	if t.checker == nil {
+		return errors.New("sent file checker is unavailable")
+	}
+
+	found, err := t.checker.SentFileHasSecret(ctx, t.sessionID, content)
+	if err != nil {
+		return fmt.Errorf("check sent file: %w", err)
+	}
+
+	if found {
+		return errors.New(
 			"not sent: the file contains a credential from coagent's configuration; remove it and send the file again",
 		)
 	}
 
-	return content, nil
+	return nil
+}
+
+func registerSendFile(registry *tool.Registry, cfg StackConfig, access *safefile.Access) {
+	if rootSessionID(cfg) != cfg.SessionID {
+		return
+	}
+
+	registry.Register(newSendFileTool(cfg.WorkDir, access, cfg.ProjectID, cfg.SessionID, cfg.SentFiles))
 }
 
 func sentFileSizeError(path string, size int64) error {

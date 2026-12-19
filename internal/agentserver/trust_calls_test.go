@@ -1,6 +1,7 @@
 package agentserver
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -43,7 +44,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		configuration,
 		configuration,
 	)
-	server.OpenModel(2, ModelChoice{Client: &protocolModel{}})
+	server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
 	client := bearerClient(server.Transport(), server.Open(1))
 	count := 0
 	for spec := range server.server.Specs() {
@@ -58,7 +59,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		ledgers.reset()
 		configuration.calls = 0
 		before := events
-		err := client.CallUnary(t.Context(), spec, request, response)
+		err := callProtocolMethod(t.Context(), client, spec, request, response)
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), spec.Procedure)
 		calls, _ := store.recordedCalls()
 		assert.Equal(t, []string{"GetSession"}, calls, spec.Procedure)
@@ -77,6 +78,9 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 			}
 			if field.Name() == "query" {
 				request.Set(field, protoreflect.ValueOfString("query"))
+			}
+			if field.Name() == "tool_call_id" {
+				request.Set(field, protoreflect.ValueOfString("tool-call"))
 			}
 			if field.Name() == "process_id" {
 				id := "bgp_1_2"
@@ -100,8 +104,9 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 
 		setLedgerRequestKind(request, method)
+		server.openGrant(2, 1, grantedCalls[spec.Procedure])
 		store.clearCalls()
-		err = client.CallUnary(t.Context(), spec, request, response)
+		err = callProtocolMethod(t.Context(), client, spec, request, response)
 		require.NoError(t, err, spec.Procedure)
 		if method.Name() == "GetChildSessionStats" || method.Name() == "GetSessionTreeUsage" {
 			_, root := store.recordedCalls()
@@ -109,6 +114,29 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 45, count)
+	assert.Equal(t, 46, count)
 	assert.Equal(t, 1, events)
+}
+
+func callProtocolMethod(ctx context.Context, client *connect.Client, spec connect.Spec, request, response any) error {
+	if spec.StreamType != connect.StreamTypeClient {
+		return client.CallUnary(ctx, spec, request, response)
+	}
+
+	stream, err := client.CallClientStream(ctx, spec)
+	if err != nil {
+		return err
+	}
+
+	defer stream.Close()
+
+	if err := stream.Send(request); err != nil {
+		return stream.Receive(response)
+	}
+
+	if err := stream.CloseSend(); err != nil {
+		return err
+	}
+
+	return stream.Receive(response)
 }

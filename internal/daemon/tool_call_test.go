@@ -3,18 +3,17 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
-	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func TestHarnessScenario_ToolCallsOpenForARootAndItsSubagent(t *testing.T) {
@@ -122,36 +121,71 @@ func TestToolCalls_OfAnOrchestratorMatchItsTrail(t *testing.T) {
 	}
 
 	assert.True(t, found)
-	ldr := loader.New()
-	stack, err := builtin.BuildStack(h.ctx, builtin.StackConfig{
-		WorkDir: t.TempDir(),
-		Loader:  ldr,
-		Todo:    todo.New(),
+}
+
+func TestTrailArguments_NameAParameterOfTheirTool(t *testing.T) {
+	var mu sync.Mutex
+	var schemas []llmwire.ToolSchema
+
+	h := newHarness(t, harnessOptions{
+		memories: true,
+		respond:  trivialRespond,
+		configure: func(cfg *config.Config) {
+			cfg.UnifiedConfig = &config.UnifiedConfig{}
+			cfg.UnifiedConfig.Tools.Search = config.SearchToolConfig{
+				Provider: config.SearchProviderTavily,
+				APIKey:   "trail-test-key",
+			}
+		},
+		observeRequest: func(request providerRequest) {
+			mu.Lock()
+			defer mu.Unlock()
+
+			if len(schemas) == 0 {
+				for _, entry := range request.Tools {
+					schemas = append(schemas, entry.Function)
+				}
+			}
+		},
 	})
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = stack.Close() })
-	registry := stack.Registry
+	root := modeRoot(t, h)
+	h.say(root, "check the trail arguments")
+	h.waitAnswer(root, "done")
+	mu.Lock()
+	defer mu.Unlock()
+	require.NotEmpty(t, schemas)
+	seen := make(map[string]bool)
 
-	agent := h.mgr.agents.of(root)
-	registry.Register(builtin.NewConfigRead(root, agent))
-	registry.Register(builtin.NewConfigEdit(root, agent))
-	registry.Register(builtin.NewWebSearchTool(agent, root))
-	for _, candidate := range builtin.NewOrchestratorTools(agent, root) {
-		registry.Register(candidate)
-	}
+	for _, schema := range schemas {
+		var definition struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		require.NoError(t, json.Unmarshal(schema.Parameters, &definition))
+		parameters := make(map[string]string)
 
-	registry.Register(builtin.NewSkillTool(ldr))
-
-	for _, candidate := range registry.List() {
-		declarer, ok := candidate.(tool.TrailDeclarer)
-		if !ok || declarer.TrailArgument().Param == "" {
-			continue
+		for name := range definition.Properties {
+			parameters[name] = name
 		}
 
-		stored, ok := trailRegistry().Get(candidate.ID()).(tool.TrailDeclarer)
-		require.True(t, ok, candidate.ID())
-		assert.Equal(t, declarer.TrailArgument(), stored.TrailArgument(), candidate.ID())
+		arguments, err := json.Marshal(parameters)
+		require.NoError(t, err)
+		line := tool.TrailLine(llmwire.ToolCall{
+			Name:      schema.Name,
+			Arguments: arguments,
+		}, "", func(value string) string { return value })
+		if line.Argument != "" {
+			assert.Contains(t, definition.Properties, line.Argument, schema.Name)
+			seen[schema.Name] = true
+		}
 	}
+
+	for _, name := range []string{
+		"bash", "edit", "read", "send_file", "write", "ls", "glob", "grep",
+		"webfetch", "websearch", "skill", "task", "list_sessions", "send_to_session", "spawn_session",
+	} {
+		assert.True(t, seen[name], name)
+	}
+	assert.Len(t, seen, 15)
 }
 
 func TestToolCall_ArgumentsMaskJSONStrings(t *testing.T) {

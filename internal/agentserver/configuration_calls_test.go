@@ -31,11 +31,13 @@ func TestConfigurationPayloadsSurviveTheWire(t *testing.T) {
 					}
 
 					server := configurationProtocolServer(owner)
+					server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
+					server.openGrant(2, 1, "/config")
 					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
 					document, err := client.ReadConfig(t.Context(), 2)
 					require.NoError(t, err)
 					assert.Equal(t, owner.read, document)
-					result, err := client.EditConfig(t.Context(), 2, "complete document 100%")
+					result, err := client.EditConfig(t.Context(), 2, "edit-call", "complete document 100%")
 					require.NoError(t, err)
 					assert.Equal(t, owner.edit, result)
 					assert.Equal(t, int64(2), owner.caller)
@@ -62,7 +64,7 @@ func TestConfigurationCallsRefuseSubagentsBeforeTheirOwner(t *testing.T) {
 			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
 			_, err := client.ReadConfig(t.Context(), 3)
 			require.EqualError(t, err, "session 3 is a subagent")
-			_, err = client.EditConfig(t.Context(), 3, "complete document")
+			_, err = client.EditConfig(t.Context(), 3, "edit-call", "complete document")
 			require.EqualError(t, err, "session 3 is a subagent")
 			assert.Zero(t, owner.calls)
 			_, err = client.SearchWeb(t.Context(), 3, "query", 0)
@@ -82,9 +84,11 @@ func TestConfigurationErrorsKeepTheirTextAndCancellation(t *testing.T) {
 			} {
 				owner := &protocolConfiguration{err: failure}
 				server := configurationProtocolServer(owner)
+				server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
+				server.openGrant(2, 1, "/config")
 				client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
 				_, readErr := client.ReadConfig(t.Context(), 2)
-				_, editErr := client.EditConfig(t.Context(), 2, "complete document")
+				_, editErr := client.EditConfig(t.Context(), 2, "edit-call", "complete document")
 				_, searchErr := client.SearchWeb(t.Context(), 2, "query", 0)
 				for _, err := range []error{readErr, editErr, searchErr} {
 					require.EqualError(t, err, failure.Error())

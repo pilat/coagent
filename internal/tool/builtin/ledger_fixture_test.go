@@ -24,6 +24,7 @@ type testLedgers struct {
 	sessions *sessionstore.Store
 	memories memory.CuratedStore
 	registry mcpstore.Store
+	receipt  string
 }
 
 type ledgerFixture struct {

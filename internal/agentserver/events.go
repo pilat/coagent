@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionevent"
 )
 
@@ -31,6 +32,7 @@ func (s *Server) Emit(ctx context.Context, request *agentv1.EmitRequest) (*agent
 		)
 	}
 
+	notification.Message = logger.Redact(notification.Message)
 	s.events.Emit(id, notification)
 
 	return &agentv1.EmitResponse{}, nil

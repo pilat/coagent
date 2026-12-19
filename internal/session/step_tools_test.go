@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -950,49 +949,6 @@ func TestBatchFallbackParityWithNativeScheduling(t *testing.T) {
 	assert.Equal(t, 2, fallback.Metadata["errors"])
 }
 
-// One result row must fit the store's direct-output budget or the whole turn
-// fails to commit; the batch fallback aggregates several children's outputs
-// into one row, so capping lives on the commit path for both entry points.
-func TestCapDirectOutput(t *testing.T) {
-	t.Run("under budget stays intact", func(t *testing.T) {
-		direct := []string{"a", "b", "c"}
-
-		assert.Equal(t, direct, capDirectOutput(direct))
-	})
-
-	t.Run("count overflow keeps earliest and reports the rest", func(t *testing.T) {
-		direct := []string{"dm-a", "dm-b", "dm-c", "dm-d", "dm-e", "dm-f"}
-
-		capped := capDirectOutput(direct)
-
-		require.Len(t, capped, sessionwire.MaxDirectMessages)
-		assert.Equal(t, []string{"dm-a", "dm-b", "dm-c", "[direct output truncated: 3 messages omitted]"}, capped)
-	})
-
-	t.Run("empty messages are dropped without consuming budget", func(t *testing.T) {
-		capped := capDirectOutput([]string{"", "dm-a", ""})
-
-		assert.Equal(t, []string{"dm-a", "[direct output truncated: 2 messages omitted]"}, capped)
-	})
-
-	t.Run("oversized message is dropped for earlier ones", func(t *testing.T) {
-		huge := strings.Repeat("x", sessionwire.MaxDirectMessageBytes+1)
-
-		capped := capDirectOutput([]string{"a", huge, "b"})
-
-		assert.Equal(t, []string{"a", "b", "[direct output truncated: 1 messages omitted]"}, capped)
-	})
-
-	t.Run("total byte overflow stops admission early", func(t *testing.T) {
-		almost := strings.Repeat("x", sessionwire.MaxDirectTotalBytes/2)
-
-		capped := capDirectOutput([]string{almost, almost, "tail"})
-
-		// Two half-budget messages exactly fill the budget; the tail omits.
-		assert.Equal(t, []string{almost, almost, "[direct output truncated: 1 messages omitted]"}, capped)
-	})
-}
-
 func TestTruncateHeadTail_UnderLimit(t *testing.T) {
 	input := "short string"
 	result := truncateHeadTail(input, 25000, "")
@@ -1264,7 +1220,8 @@ func TestExecuteToolCalls_ActivationRejectionWrapsUntrustedSibling(t *testing.T)
 	activated := newGateTool("activated", false)
 	external := &untrustedGateTool{newGateTool("mcp__fake__query", false)}
 	agent := newTestAgent(activated, external)
-	agent.currentActivation = &tool.ActivationGrant{ToolIDs: []string{"another_gate", activated.ID()}}
+	agent.openCommand = "/config"
+	agent.activationIndex = map[string][]string{"/config": {"another_gate", activated.ID()}}
 	calls := []llmwire.ToolCall{gateCall(activated.ID(), "0"), gateCall(external.ID(), "1")}
 	require.NoError(t, appendTestAssistant(t.Context(), agent.ms, &llmwire.Response{ToolCalls: calls}))
 	require.NoError(t, executeToolCalls(t.Context(), agent, calls))

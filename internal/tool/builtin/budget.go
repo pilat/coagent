@@ -11,8 +11,6 @@ import (
 	"github.com/pilat/coagent/internal/tool"
 )
 
-const noBudgetActivationMessage = "This change requires a current user message beginning with " + tool.BudgetCommand + "."
-
 var (
 	_ tool.Tool               = (*budgetTool)(nil)
 	_ tool.ActivationDeclarer = (*budgetTool)(nil)
@@ -106,7 +104,7 @@ func (t *budgetTool) set(ctx context.Context, params budgetParams) (*tool.Result
 		return nil, err
 	}
 
-	if err := requireBudgetGrant(ctx, t.sessionID); err != nil {
+	if err := requireCommandTurn(ctx, tool.BudgetCommand); err != nil {
 		return nil, err
 	}
 
@@ -122,10 +120,7 @@ func (t *budgetTool) set(ctx context.Context, params budgetParams) (*tool.Result
 		return nil, err
 	}
 
-	return &tool.Result{
-		Output:         renderBudget(change.Budget),
-		DirectMessages: []string{change.Receipt},
-	}, nil
+	return &tool.Result{Output: renderBudget(change.Budget)}, nil
 }
 
 func (t *budgetTool) clear(ctx context.Context, params budgetParams) (*tool.Result, error) {
@@ -133,7 +128,7 @@ func (t *budgetTool) clear(ctx context.Context, params budgetParams) (*tool.Resu
 		return nil, errors.New("clear does not accept limit fields")
 	}
 
-	if err := requireBudgetGrant(ctx, t.sessionID); err != nil {
+	if err := requireCommandTurn(ctx, tool.BudgetCommand); err != nil {
 		return nil, err
 	}
 
@@ -142,19 +137,7 @@ func (t *budgetTool) clear(ctx context.Context, params budgetParams) (*tool.Resu
 		return nil, err
 	}
 
-	return &tool.Result{
-		Output:         renderBudget(change.Budget),
-		DirectMessages: []string{change.Receipt},
-	}, nil
-}
-
-func requireBudgetGrant(ctx context.Context, sessionID int64) error {
-	if !tool.ActivationGranted(ctx, sessionID, tool.IDSetBudget, tool.BudgetCommand) {
-		//nolint:staticcheck // Exact user-facing contract includes punctuation.
-		return errors.New(noBudgetActivationMessage)
-	}
-
-	return nil
+	return &tool.Result{Output: renderBudget(change.Budget)}, nil
 }
 
 func renderBudget(budget sessionwire.Budget) string {

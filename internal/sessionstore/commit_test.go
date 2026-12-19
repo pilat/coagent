@@ -36,7 +36,7 @@ func TestCommit_Parts(t *testing.T) {
 						InputID:    input.Input.ID,
 						State:      sessionwire.InputStateAccepted,
 						Content:    "prepared task",
-						Receipt:    "skill activated",
+						SkillName:  "example",
 						LinkRef:    -1,
 						ModelBound: true,
 					},
@@ -45,6 +45,7 @@ func TestCommit_Parts(t *testing.T) {
 				require.NoError(t, commitErr)
 				require.Len(t, first.MessageIDs, 1)
 				require.Len(t, first.Outputs, 1)
+				assert.Equal(t, "🔧 Activated skill: example", first.Outputs[0].Content)
 				assertInputState(t, db, input.Input.ID, sessionwire.InputStateAccepted)
 				replay, replayErr := store.Commit(ctx, step)
 				require.ErrorIs(t, replayErr, sessionwire.ErrInputResolved)

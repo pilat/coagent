@@ -6,10 +6,6 @@ import (
 	"strings"
 )
 
-// SkillReceiptPrefix is the manager-visible activation receipt prefix for one
-// skill. Presentation-only: it names the canonical skill and nothing else.
-const SkillReceiptPrefix = "🔧 Activated skill: "
-
 var batchCallHeaderPattern = regexp.MustCompile(`(?m)^=== [^\n]+ \(call \d+\) ===\n`)
 
 // RenderedSkill is a canonical skill envelope found in conversation content.
@@ -55,11 +51,6 @@ func ExtractRenderedSkills(content string) []RenderedSkill {
 	}
 
 	return skills
-}
-
-// SkillReceipt renders the manager-visible activation receipt for one skill.
-func SkillReceipt(name string) string {
-	return SkillReceiptPrefix + name
 }
 
 func renderedSkillSegments(content, startMarker string) []string {

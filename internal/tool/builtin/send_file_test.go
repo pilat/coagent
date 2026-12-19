@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/todo"
@@ -53,7 +53,7 @@ func TestSendFile(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			result, err := newSendFileTool(dir, nil, 7, 42).Execute(t.Context(), params)
+			result, err := newSendFileTool(dir, nil, 7, 42, fakeSentFileChecker{}).Execute(t.Context(), params)
 			if tc.wantError != "" {
 				require.ErrorContains(t, err, tc.wantError)
 				assert.Nil(t, result)
@@ -89,7 +89,7 @@ func TestSendFile_ObeysThePolicy(t *testing.T) {
 	access := sentFileAccess(t, dir, []sandboxpolicy.Rule{{Deny: path}})
 	params, err := json.Marshal(sendFileParams{FilePath: path})
 	require.NoError(t, err)
-	result, err := newSendFileTool(dir, access, 7, 42).Execute(
+	result, err := newSendFileTool(dir, access, 7, 42, fakeSentFileChecker{}).Execute(
 		t.Context(),
 		params,
 	)
@@ -101,18 +101,81 @@ func TestSendFile_ObeysThePolicy(t *testing.T) {
 func TestSendFile_RefusesARegisteredSecret(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	secret := "registered-credential-for-send-file-test"
-	logger.SetRedactedValues([]string{secret})
-	t.Cleanup(func() { logger.SetRedactedValues(nil) })
 	dir := t.TempDir()
 	path := filepath.Join(dir, "report.txt")
 	require.NoError(t, os.WriteFile(path, []byte("prefix "+secret+" suffix"), 0o600))
 	params, err := json.Marshal(sendFileParams{FilePath: path})
 	require.NoError(t, err)
-	result, err := newSendFileTool(dir, nil, 7, 42).Execute(t.Context(), params)
+	result, err := newSendFileTool(dir, nil, 7, 42, fakeSentFileChecker{found: true}).Execute(t.Context(), params)
 	require.ErrorContains(t, err, "contains a credential")
 	assert.NotContains(t, err.Error(), secret)
 	assert.Nil(t, result)
 	assertNoSentFiles(t)
+}
+
+type fakeSentFileChecker struct {
+	found   bool
+	err     error
+	inspect func(ctx context.Context, sessionID int64, content []byte)
+}
+
+func (c fakeSentFileChecker) SentFileHasSecret(ctx context.Context, sessionID int64, content []byte) (bool, error) {
+	if c.inspect != nil {
+		c.inspect(ctx, sessionID, content)
+	}
+
+	return c.found, c.err
+}
+
+func TestSendFile_ChecksUnlockedBytesBeforeKeepingTheCopy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report.txt")
+	require.NoError(t, os.WriteFile(path, []byte("original report"), 0o600))
+	checker := fakeSentFileChecker{inspect: func(_ context.Context, sessionID int64, content []byte) {
+		assert.Equal(t, int64(42), sessionID)
+		assert.Equal(t, "original report", string(content))
+		assertNoSentFiles(t)
+		entry, key := fileLocks.acquire(path)
+		unlocked := entry.rw.TryLock()
+		if unlocked {
+			entry.rw.Unlock()
+		}
+
+		fileLocks.release(key)
+		assert.True(t, unlocked, "the protocol check must run after releasing the read lock")
+		require.NoError(t, os.WriteFile(path, []byte("later report"), 0o600))
+	}}
+	result, err := newSendFileTool(
+		dir,
+		nil,
+		7,
+		42,
+		checker,
+	).Execute(t.Context(), mustJSON(t, sendFileParams{FilePath: path}))
+	require.NoError(t, err)
+	require.Len(t, result.SentFiles, 1)
+	content, err := os.ReadFile(result.SentFiles[0].Path)
+	require.NoError(t, err)
+	assert.Equal(t, "original report", string(content))
+}
+
+func TestSendFile_CheckFailureLeavesNoCopy(t *testing.T) {
+	for _, failure := range []error{context.Canceled, context.DeadlineExceeded, errors.New("checker refused")} {
+		t.Run(failure.Error(), func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			dir := t.TempDir()
+			path := filepath.Join(dir, "report.txt")
+			require.NoError(t, os.WriteFile(path, []byte("the report"), 0o600))
+			result, err := newSendFileTool(dir, nil, 7, 42, fakeSentFileChecker{err: failure}).Execute(
+				t.Context(), mustJSON(t, sendFileParams{FilePath: path}),
+			)
+			require.ErrorIs(t, err, failure)
+			assert.Equal(t, "check sent file: "+failure.Error(), err.Error())
+			assert.Nil(t, result)
+			assertNoSentFiles(t)
+		})
+	}
 }
 
 func TestBuildStack_OnlyRootsSendFiles(t *testing.T) {

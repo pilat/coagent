@@ -41,9 +41,22 @@ type Memories interface {
 
 // MCPRegistry changes global definitions or definitions in the calling session's project.
 type MCPRegistry interface {
-	AddMCPServer(ctx context.Context, sessionID int64, global bool, server sessionwire.MCPServer) error
-	RemoveMCPServer(ctx context.Context, sessionID int64, global bool, name string) error
-	SetMCPServerEnabled(ctx context.Context, sessionID int64, global bool, name string, enabled bool) error
+	AddMCPServer(
+		ctx context.Context,
+		sessionID int64,
+		callID string,
+		global bool,
+		server sessionwire.MCPServer,
+	) (string, error)
+	RemoveMCPServer(ctx context.Context, sessionID int64, callID string, global bool, name string) (string, error)
+	SetMCPServerEnabled(
+		ctx context.Context,
+		sessionID int64,
+		callID string,
+		global bool,
+		name string,
+		enabled bool,
+	) (string, error)
 	ListMCPServers(ctx context.Context, sessionID int64) (globals []MCPServerEntry, project []MCPServerEntry, err error)
 }
 
@@ -66,6 +79,11 @@ type Ledgers interface {
 	Memories
 	MCPRegistry
 	Budgets
+}
+
+// SentFileChecker checks file bytes against credentials retained by the server.
+type SentFileChecker interface {
+	SentFileHasSecret(ctx context.Context, sessionID int64, content []byte) (bool, error)
 }
 
 // MCPServerEntry exposes launch facts without environment-variable values.

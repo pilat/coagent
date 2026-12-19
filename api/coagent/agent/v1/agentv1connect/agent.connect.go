@@ -34,6 +34,8 @@ const (
 	ConfigServiceName = "coagent.agent.v1.ConfigService"
 	// WebSearchServiceName is the fully-qualified name of the WebSearchService service.
 	WebSearchServiceName = "coagent.agent.v1.WebSearchService"
+	// SentFileServiceName is the fully-qualified name of the SentFileService service.
+	SentFileServiceName = "coagent.agent.v1.SentFileService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -164,6 +166,9 @@ const (
 	ConfigServiceEditConfigProcedure = "/coagent.agent.v1.ConfigService/EditConfig"
 	// WebSearchServiceWebSearchProcedure is the procedure name of the WebSearchService's WebSearch RPC.
 	WebSearchServiceWebSearchProcedure = "/coagent.agent.v1.WebSearchService/WebSearch"
+	// SentFileServiceCheckSentFileProcedure is the procedure name of the SentFileService's
+	// CheckSentFile RPC.
+	SentFileServiceCheckSentFileProcedure = "/coagent.agent.v1.SentFileService/CheckSentFile"
 )
 
 var (
@@ -2154,6 +2159,115 @@ func (h webSearchServiceHandler) webSearch(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.WebSearch(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	sentFileServiceCheckSentFileSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeClient,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("SentFileService").Methods().ByName("CheckSentFile"),
+			Procedure:  SentFileServiceCheckSentFileProcedure,
+		}
+	})
+)
+
+// SentFileServiceClient is a client for the coagent.agent.v1.SentFileService service.
+type SentFileServiceClient interface {
+	CheckSentFile(context.Context) (SentFileServiceCheckSentFileClientStream, error)
+}
+
+// NewSentFileServiceClient constructs a client for the coagent.agent.v1.SentFileService service.
+// Multiple service clients may share a single connect.Client.
+func NewSentFileServiceClient(client *connect.Client) SentFileServiceClient {
+	return &sentFileServiceClient{client: client}
+}
+
+// SentFileServiceCheckSentFileClientStream is the client stream for the SentFileService's
+// CheckSentFile RPC.
+type SentFileServiceCheckSentFileClientStream struct {
+	stream connect.ClientStream
+}
+
+// SendHeaders opens the stream and flushes the request headers without a message. The first Send or
+// Receive does this implicitly.
+func (s SentFileServiceCheckSentFileClientStream) SendHeaders() error {
+	return s.stream.SendHeaders()
+}
+
+// Send sends a request message to the server.
+func (s SentFileServiceCheckSentFileClientStream) Send(req *v1.CheckSentFileRequest) error {
+	return s.stream.Send(req)
+}
+
+// CloseAndReceive closes the request side of the stream and returns the single response message. It
+// reads the stream to completion to release its resources.
+func (s SentFileServiceCheckSentFileClientStream) CloseAndReceive() (*v1.CheckSentFileResponse, error) {
+	if err := s.stream.CloseSend(); err != nil {
+		return nil, err
+	}
+	var res v1.CheckSentFileResponse
+	if err := s.stream.Receive(&res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// SentFileServiceHandler is an implementation of the coagent.agent.v1.SentFileService service.
+type SentFileServiceHandler interface {
+	CheckSentFile(context.Context, SentFileServiceCheckSentFileServerStream) (*v1.CheckSentFileResponse, error)
+}
+
+// RegisterSentFileServiceHandler registers svc as the coagent.agent.v1.SentFileService
+// implementation on server.
+func RegisterSentFileServiceHandler(server *connect.Server, svc SentFileServiceHandler) {
+	adapter := sentFileServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: sentFileServiceCheckSentFileSpec(), Handler: adapter.checkSentFile},
+	)
+}
+
+// SentFileServiceCheckSentFileServerStream is the server stream for the SentFileService's
+// CheckSentFile RPC.
+type SentFileServiceCheckSentFileServerStream struct {
+	stream connect.ServerStream
+}
+
+// Receive returns the next request message from the client.
+func (s SentFileServiceCheckSentFileServerStream) Receive() (*v1.CheckSentFileRequest, error) {
+	var req v1.CheckSentFileRequest
+	if err := s.stream.Receive(&req); err != nil {
+		return nil, err
+	}
+	return &req, nil
+}
+
+// UnimplementedSentFileServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSentFileServiceHandler struct{}
+
+func (UnimplementedSentFileServiceHandler) CheckSentFile(context.Context, SentFileServiceCheckSentFileServerStream) (*v1.CheckSentFileResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SentFileService.CheckSentFile is not implemented")
+}
+
+type sentFileServiceClient struct {
+	client *connect.Client
+}
+
+func (c *sentFileServiceClient) CheckSentFile(ctx context.Context) (SentFileServiceCheckSentFileClientStream, error) {
+	stream, err := c.client.CallClientStream(ctx, sentFileServiceCheckSentFileSpec())
+	if err != nil {
+		return SentFileServiceCheckSentFileClientStream{}, err
+	}
+	return SentFileServiceCheckSentFileClientStream{stream: stream}, nil
+}
+
+type sentFileServiceHandler struct{ svc SentFileServiceHandler }
+
+func (h sentFileServiceHandler) checkSentFile(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	res, err := h.svc.CheckSentFile(ctx, SentFileServiceCheckSentFileServerStream{stream: stream})
 	if err != nil {
 		return err
 	}

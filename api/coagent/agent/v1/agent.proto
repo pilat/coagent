@@ -500,6 +500,19 @@ service WebSearchService {
   rpc WebSearch(WebSearchRequest) returns (WebSearchResponse);
 }
 
+service SentFileService {
+  rpc CheckSentFile(stream CheckSentFileRequest) returns (CheckSentFileResponse);
+}
+
+message CheckSentFileRequest {
+  int64 session_id = 1;
+  bytes content = 2;
+}
+
+message CheckSentFileResponse {
+  bool contains_secret = 1;
+}
+
 message ReadConfigRequest {
   int64 session_id = 1;
 }
@@ -511,6 +524,7 @@ message ReadConfigResponse {
 message EditConfigRequest {
   int64 session_id = 1;
   string document = 2;
+  string tool_call_id = 3;
 }
 
 message EditConfigResponse {
@@ -647,6 +661,7 @@ message ChangeMcpServerRequest {
   int64 session_id = 1;
   bool global = 2;
   string name = 3;
+  string tool_call_id = 7;
   oneof change {
     McpServerLaunch add = 4;
     bool enabled = 5;
@@ -654,7 +669,9 @@ message ChangeMcpServerRequest {
   }
 }
 
-message ChangeMcpServerResponse {}
+message ChangeMcpServerResponse {
+  string receipt = 1;
+}
 
 message Budget {
   string state = 1;

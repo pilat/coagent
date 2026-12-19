@@ -3,26 +3,27 @@ package daemon
 import (
 	"encoding/json"
 	"strings"
-	"sync"
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionbuild"
+	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-var trailRegistry = sync.OnceValue(sessionbuild.TrailRegistry)
-
 // ClientText masks registered secrets before clipping a client-visible text.
 func (s *Service) ClientText(text string, width int) (string, bool) {
-	runes := []rune(clientText(text))
+	runes := []rune(s.MaskClientText(text))
 	if len(runes) > width {
 		return string(runes[:width]), true
 	}
 
 	return string(runes), false
+}
+
+// MaskClientText masks registered secrets and repairs invalid UTF-8 without clipping.
+func (s *Service) MaskClientText(text string) string {
+	return clientText(text)
 }
 
 // TrailCalls renders a stored message's tool calls as its tool trail would; nil when raw holds none.
@@ -32,7 +33,7 @@ func (s *Service) TrailCalls(raw json.RawMessage, workDir string) []controllerap
 		return nil
 	}
 
-	trail := session.ToolTrailCalls(calls, trailRegistry(), workDir)
+	trail := tool.TrailLines(calls, workDir, logger.Redact)
 	infos := make([]controllerapi.ToolCallInfo, 0, len(trail))
 
 	for _, call := range trail {

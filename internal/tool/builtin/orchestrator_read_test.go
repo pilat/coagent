@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -139,9 +140,9 @@ func TestReadSessionIsUntrusted(t *testing.T) {
 	assert.True(t, result.Untrusted)
 	assert.Equal(t, "read #13", result.Title)
 	assert.Equal(t, []hostCall{{caller: 12, target: 12}}, host.calls)
-	trail, ok := read.(tool.TrailDeclarer)
-	require.True(t, ok)
-	assert.Equal(t, tool.TrailArgument{}, trail.TrailArgument())
+	assert.Empty(t, tool.TrailLine(llmwire.ToolCall{
+		Name: read.ID(), Arguments: json.RawMessage(`{"session_id":12}`),
+	}, "", func(value string) string { return value }).Argument)
 	prompt, ok := read.(tool.PromptDeclarer)
 	require.True(t, ok)
 	assert.Equal(t, tool.PromptDeclaration{

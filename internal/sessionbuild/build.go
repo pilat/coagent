@@ -32,6 +32,7 @@ type Agent interface {
 	builtin.Ledgers
 	builtin.Configuration
 	builtin.WebSearcher
+	builtin.SentFileChecker
 	orchestrator.Host
 	Events(sessionID int64) session.Events
 	Model(sessionID int64) session.Model
@@ -49,6 +50,7 @@ type BuildInput struct {
 	Ledgers                  builtin.Ledgers
 	Configuration            builtin.Configuration
 	WebSearch                builtin.WebSearcher
+	SentFiles                builtin.SentFileChecker
 	ModelID                  string
 	Effort                   string
 	GitClient                git.Client
@@ -71,7 +73,6 @@ type BuildInput struct {
 	Schedules                string
 	Status                   string
 	OutputEnabled            bool
-	ToolTrail                bool
 	PreserveStoppedStatus    bool
 	ActiveSubagents          []sessionprompt.ActiveSubagentInfo
 	CompactionDeferAnnounced bool
@@ -87,6 +88,7 @@ func (in BuildInput) WithAgent(agent Agent, sessionID int64) BuildInput {
 	in.Ledgers = agent
 	in.Configuration = agent
 	in.WebSearch = agent
+	in.SentFiles = agent
 	in.WaitGuard = builtin.NewWaitGuard(in.Ledgers, sessionID)
 	in.Orchestrator = agent
 
@@ -185,7 +187,6 @@ func build(
 		ExternalCalls:            in.ExternalCalls,
 		OpeningContext:           openingContext,
 		OutputEnabled:            in.OutputEnabled,
-		ToolTrail:                in.ToolTrail,
 		PreserveStopped:          in.PreserveStoppedStatus,
 		Schedules:                in.Schedules,
 		Status:                   in.Status,
@@ -265,6 +266,7 @@ func buildRegistry(ctx context.Context, in BuildInput, todos *todo.Service) (*to
 		Processes: in.processes(),
 		WaitGuard: in.WaitGuard,
 		Resources: in.Resources,
+		SentFiles: in.SentFiles,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("build tool stack: %w", err)

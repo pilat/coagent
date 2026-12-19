@@ -14,13 +14,15 @@ import (
 func (c *Client) AddMCPServer(
 	ctx context.Context,
 	sessionID int64,
+	callID string,
 	global bool,
 	server sessionwire.MCPServer,
-) error {
-	_, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
-		SessionId: sessionID,
-		Global:    global,
-		Name:      server.Name,
+) (string, error) {
+	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
+		SessionId:  sessionID,
+		ToolCallId: callID,
+		Global:     global,
+		Name:       server.Name,
 		Change: &agentv1.ChangeMcpServerRequest_Add{Add: &agentv1.McpServerLaunch{
 			Command: server.Command,
 			Args:    server.Args,
@@ -28,37 +30,46 @@ func (c *Client) AddMCPServer(
 		}},
 	})
 
-	return restoreError(err)
+	return response.GetReceipt(), restoreError(err)
 }
 
 // RemoveMCPServer removes a definition from the global scope or the checked session's project.
-func (c *Client) RemoveMCPServer(ctx context.Context, sessionID int64, global bool, name string) error {
-	_, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
-		SessionId: sessionID,
-		Global:    global,
-		Name:      name,
-		Change:    &agentv1.ChangeMcpServerRequest_Remove{Remove: &emptypb.Empty{}},
+func (c *Client) RemoveMCPServer(
+	ctx context.Context,
+	sessionID int64,
+	callID string,
+	global bool,
+	name string,
+) (string, error) {
+	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
+		SessionId:  sessionID,
+		ToolCallId: callID,
+		Global:     global,
+		Name:       name,
+		Change:     &agentv1.ChangeMcpServerRequest_Remove{Remove: &emptypb.Empty{}},
 	})
 
-	return restoreError(err)
+	return response.GetReceipt(), restoreError(err)
 }
 
 // SetMCPServerEnabled preserves an explicit false as a change rather than an omitted field.
 func (c *Client) SetMCPServerEnabled(
 	ctx context.Context,
 	sessionID int64,
+	callID string,
 	global bool,
 	name string,
 	enabled bool,
-) error {
-	_, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
-		SessionId: sessionID,
-		Global:    global,
-		Name:      name,
-		Change:    &agentv1.ChangeMcpServerRequest_Enabled{Enabled: enabled},
+) (string, error) {
+	response, err := c.mcpRegistry.ChangeMcpServer(ctx, &agentv1.ChangeMcpServerRequest{
+		SessionId:  sessionID,
+		ToolCallId: callID,
+		Global:     global,
+		Name:       name,
+		Change:     &agentv1.ChangeMcpServerRequest_Enabled{Enabled: enabled},
 	})
 
-	return restoreError(err)
+	return response.GetReceipt(), restoreError(err)
 }
 
 // ListMCPServers receives environment-variable names without any values.

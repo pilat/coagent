@@ -31,6 +31,7 @@ func newBoundaryFixture(t *testing.T, previous []llmwire.Message) (*sql.DB, *ses
 	require.NoError(t, err)
 	prompt := sessionprompt.NewBuilder("stable", "")
 	prompt.Todos = todo.New()
+	protocol := newProtocolSessionStore(t, store, id)
 	s, err := New(t.Context(), Input{
 		Record:        record,
 		Model:         &loopScriptLLM{responses: []*llmwire.Response{textResponse("done"), textResponse("confirmed")}},
@@ -38,7 +39,7 @@ func newBoundaryFixture(t *testing.T, previous []llmwire.Message) (*sql.DB, *ses
 		Loader:        loader.New(),
 		Registry:      tool.NewRegistry(),
 		Prompt:        prompt,
-		Store:         store,
+		Store:         protocol,
 		OutputEnabled: true,
 	})
 	require.NoError(t, err)

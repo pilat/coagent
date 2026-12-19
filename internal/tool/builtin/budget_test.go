@@ -24,21 +24,17 @@ func TestBudgetTool_KeepsSchemaAndOwnRoot(t *testing.T) {
 	result, err := instance.Execute(budgetGrantContext(t.Context(), f.grant()),
 		mustJSON(t, map[string]any{"action": "set", "duration": "1m", "session": 999999}))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Budget armed: 1m0s wall time"}, result.DirectMessages)
+	assert.Equal(t, "Budget armed: 1m0s wall time", f.ledgers.receipt)
+	assert.Empty(t, result.DirectMessages)
 	record, err := f.store.Get(t.Context(), f.rootID)
 	require.NoError(t, err)
 	assert.Equal(t, budget.Armed, record.State)
 }
 
 func budgetGrantContext(ctx context.Context, grant testBudgetGrant) context.Context {
-	return tool.WithActivationGrant(tool.WithCallID(ctx, grant.ToolCallID), tool.ActivationGrant{
-		SessionID: grant.RootID, ToolIDs: []string{tool.IDSetBudget}, Command: "/budget",
-	})
+	return tool.WithOpenCommand(tool.WithCallID(ctx, grant.ToolCallID), tool.BudgetCommand)
 }
 
-// TestBudgetToolAuthorizationAndReceipts pins the activation contract: get is
-// free, set/clear need the exact current grant, and receipts are direct output.
-//
 //nolint:contextcheck // the fixture's store contexts are intentionally per-fixture
 func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 	t.Parallel()
@@ -49,9 +45,7 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 	toolFor := func(fx *budgetFixture) tool.Tool { return NewBudgetTool(fx.ledgers, fx.rootID, true) }
 
 	authoredCtx := func(grant testBudgetGrant) context.Context {
-		return tool.WithActivationGrant(tool.WithCallID(ctx, grant.ToolCallID), tool.ActivationGrant{
-			SessionID: grant.RootID, ToolIDs: []string{tool.IDSetBudget}, Command: "/budget",
-		})
+		return tool.WithOpenCommand(tool.WithCallID(ctx, grant.ToolCallID), tool.BudgetCommand)
 	}
 
 	t.Run("get needs no grant and reports absence", func(t *testing.T) {
@@ -70,35 +64,21 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 			"action": "set", "cost_usd": cost,
 		}))
 		require.NoError(t, err)
-		assert.Equal(t, []string{"Budget armed: $5.000000 additional persisted cost"}, result.DirectMessages)
+		assert.Equal(t, "Budget armed: $5.000000 additional persisted cost", f.ledgers.receipt)
+		assert.Empty(t, result.DirectMessages)
 	})
 
-	t.Run("grant identity is checked field by field", func(t *testing.T) {
+	t.Run("another command turn is refused", func(t *testing.T) {
 		f2 := newBudgetFixture(ctx, t)
 		f2Tool := toolFor(f2)
 
-		refused := func(t *testing.T, grant tool.ActivationGrant) {
-			t.Helper()
-
-			authored := tool.WithActivationGrant(tool.WithCallID(ctx, "wrong-grant"), grant)
+		for _, command := range []string{"/config", "/budgetx"} {
+			authored := tool.WithOpenCommand(tool.WithCallID(ctx, "wrong-grant"), command)
 			_, err := f2Tool.Execute(authored, mustJSON(t, map[string]any{
 				"action": "set", "cost_usd": 1.0,
 			}))
 			require.EqualError(t, err, "This change requires a current user message beginning with /budget.")
 		}
-
-		base := f2.grant()
-		refused(t, tool.ActivationGrant{SessionID: f2.rootID, ToolIDs: []string{"other_tool"}, Command: "/budget"})
-		refused(t, tool.ActivationGrant{SessionID: f2.rootID, ToolIDs: []string{tool.IDSetBudget}, Command: "/budgetx"})
-
-		wrongSessionCtx := tool.WithActivationGrant(tool.WithCallID(ctx, base.ToolCallID),
-			tool.ActivationGrant{
-				SessionID: f2.rootID + 1, ToolIDs: []string{tool.IDSetBudget}, Command: "/budget",
-			})
-		_, err := f2Tool.Execute(wrongSessionCtx, mustJSON(t, map[string]any{
-			"action": "set", "cost_usd": 1.0,
-		}))
-		require.EqualError(t, err, "This change requires a current user message beginning with /budget.")
 	})
 
 	t.Run("get rejects limit fields", func(t *testing.T) {
@@ -120,7 +100,8 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 			"action": "set", "duration": "2h",
 		}))
 		require.NoError(t, err)
-		assert.NotEmpty(t, result.DirectMessages)
+		assert.NotEmpty(t, f2.ledgers.receipt)
+		assert.Empty(t, result.DirectMessages)
 	})
 
 	t.Run("invalid arguments leave the grant pending", func(t *testing.T) {
@@ -143,7 +124,8 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 			"action": "set", "cost_usd": 3.0,
 		}))
 		require.NoError(t, err)
-		assert.NotEmpty(t, result.DirectMessages)
+		assert.NotEmpty(t, f2.ledgers.receipt)
+		assert.Empty(t, result.DirectMessages)
 	})
 
 	t.Run("clear consumes the grant and emits its receipt", func(t *testing.T) {
@@ -158,7 +140,8 @@ func TestBudgetToolAuthorizationAndReceipts(t *testing.T) {
 			"action": "clear",
 		}))
 		require.NoError(t, err)
-		assert.Equal(t, []string{"Budget cleared"}, result.DirectMessages)
+		assert.Equal(t, "Budget cleared", f2.ledgers.receipt)
+		assert.Empty(t, result.DirectMessages)
 	})
 
 	t.Run("clear rejects limit fields", func(t *testing.T) {

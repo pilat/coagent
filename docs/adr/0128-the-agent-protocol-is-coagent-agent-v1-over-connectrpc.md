@@ -105,9 +105,9 @@ Measured at `1ca02063`:
   - `GetProcess`, one row by id, for `cancel_process` on a process that is not live in this agent: it has ended, or an earlier agent
     started it. No wait polls it.
   - The tree fence is never held across the wall.
-- **Sent files:** `CheckSentFile`, a client stream of the copy in 1 MiB parts that the server scans for registered
+- **Sent files:** `CheckSentFile`, a client stream of the file's bytes in 1 MiB parts that the server scans for registered
   secrets and answers once. Client streaming works over HTTP/1.1; only bidirectional streams need HTTP/2. The server
-  keeps nothing.
+  keeps nothing. In process its handler runs on a goroutine of its own, the only one that does, and it writes nothing.
 - **Subagents:** `LinkPending`, `SpawnSubagent`, `GetSubagentResult`, `SendToSubagent`, `StopSubagent`.
 - **Schedules:** `AddSchedule`, `ListSchedules`, `RemoveSchedule`, `HasPendingBackgroundWait`. `AddSchedule` adds a root's recurring schedule, or the timer that owns one suspended `sleep` call; the agent sends that
   call's id, its wake time and the text it will answer with.
@@ -125,6 +125,7 @@ Measured at `1ca02063`:
   any additional visible text after restart. This check uses secrets-file values read at start,
   the candidate's own credential values, the line scan and URL passwords, excluding values registered only by the earlier configuration.
   A refusal asks the model to keep placeholders on credential key lines and remove them elsewhere; it quotes no value.
+  Both changes of a `/config` turn, `EditConfig` and `ChangeMcpServer`, carry the tool call's id, which keys the receipt the server posts.
 - **Orchestration,** one call per `orchestrator.Host` method: `ListSessions`, `SendToSession`, `SpawnSession`,
   `ReadSession`, `Subscribe`, `Unsubscribe`, `StopSession`, `KillSession`.
 - **Control replies:** `Answer`, `ReportRunStart` and `ReportRunEnd`.

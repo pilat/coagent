@@ -6,6 +6,7 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
+	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -45,10 +46,34 @@ func (s *Server) ChangeBudget(
 
 	var result sessionwire.BudgetChange
 
+	err = s.spendGrant(root.ID, agentv1connect.BudgetServiceChangeBudgetProcedure, func() (bool, error) {
+		var changeErr error
+
+		result, changeErr = s.changeBudget(ctx, root, request)
+
+		return changeErr == nil, changeErr
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &agentv1.ChangeBudgetResponse{
+		Budget:  budgetMessage(result.Budget),
+		Receipt: result.Receipt,
+	}, nil
+}
+
+func (s *Server) changeBudget(
+	ctx context.Context,
+	root *sessionwire.SessionRecord,
+	request *agentv1.ChangeBudgetRequest,
+) (sessionwire.BudgetChange, error) {
+	var result sessionwire.BudgetChange
+	var err error
+
 	switch change := request.GetChange().(type) {
 	case *agentv1.ChangeBudgetRequest_Arm:
 		limits := sessionwire.BudgetLimits{}
-
 		if change.Arm != nil {
 			limits.CostUSD = change.Arm.CostUsd
 		}
@@ -62,17 +87,10 @@ func (s *Server) ChangeBudget(
 	case *agentv1.ChangeBudgetRequest_Clear:
 		result, err = s.budgets.ClearBudget(ctx, root.ID, request.GetToolCallId())
 	default:
-		return nil, connect.Errorf(connect.CodeInvalidArgument, "budget change is required")
+		return sessionwire.BudgetChange{}, connect.Errorf(connect.CodeInvalidArgument, "budget change is required")
 	}
 
-	if err != nil {
-		return nil, callError(err)
-	}
-
-	return &agentv1.ChangeBudgetResponse{
-		Budget:  budgetMessage(result.Budget),
-		Receipt: result.Receipt,
-	}, nil
+	return result, callError(err)
 }
 
 func budgetMessage(budget sessionwire.Budget) *agentv1.Budget {

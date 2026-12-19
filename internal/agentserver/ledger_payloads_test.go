@@ -33,10 +33,11 @@ func TestLedgerPayloadsSurviveTheWire(t *testing.T) {
 						ProjectID: 7,
 					}
 					server := newProtocolLedgerServer(record, payloads.owner)
+					server.OpenRun(record.ID, ModelChoice{Client: &protocolModel{}})
 					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(record.ID))
 					assertScheduleAndMemoryPayloads(t, client, payloads)
-					assertMCPPayloads(t, client, payloads)
-					assertBudgetPayloads(t, client, payloads)
+					assertMCPPayloads(t, server, client, payloads)
+					assertBudgetPayloads(t, server, client, payloads)
 				})
 			}
 		})
@@ -99,7 +100,7 @@ func assertScheduleAndMemoryPayloads(t *testing.T, client *agentclient.Client, p
 	assert.Equal(t, payloads.memory.ID, owner.recorded()[6].id)
 }
 
-func assertMCPPayloads(t *testing.T, client *agentclient.Client, payloads protocolLedgerPayloads) {
+func assertMCPPayloads(t *testing.T, server *Server, client *agentclient.Client, payloads protocolLedgerPayloads) {
 	t.Helper()
 	owner := payloads.owner
 	owner.reset()
@@ -109,15 +110,17 @@ func assertMCPPayloads(t *testing.T, client *agentclient.Client, payloads protoc
 	request := payloads.server
 	request.Enabled = false
 	request.Revision = "agent-owned-revision"
+	server.openGrant(2, 1, "/config")
+	_, err := client.AddMCPServer(t.Context(), 2, "mcp-call", true, request)
 	if request.Name == "" || request.Command == "" {
 		require.EqualError(
 			t,
-			client.AddMCPServer(t.Context(), 2, true, request),
+			err,
 			"mcp server name and command are required",
 		)
 		assert.Empty(t, owner.recorded())
 	} else {
-		require.NoError(t, client.AddMCPServer(t.Context(), 2, true, request))
+		require.NoError(t, err)
 		assert.Equal(t, want, owner.recorded()[0].server)
 		assert.Nil(t, owner.recorded()[0].project)
 	}
@@ -128,7 +131,7 @@ func assertMCPPayloads(t *testing.T, client *agentclient.Client, payloads protoc
 	assert.Empty(t, project)
 }
 
-func assertBudgetPayloads(t *testing.T, client *agentclient.Client, payloads protocolLedgerPayloads) {
+func assertBudgetPayloads(t *testing.T, server *Server, client *agentclient.Client, payloads protocolLedgerPayloads) {
 	t.Helper()
 	owner := payloads.owner
 	owner.reset()
@@ -136,10 +139,12 @@ func assertBudgetPayloads(t *testing.T, client *agentclient.Client, payloads pro
 	require.NoError(t, err)
 	assert.True(t, found)
 	assert.Equal(t, owner.budget, current)
+	server.openGrant(2, 1, "/budget")
 	changed, err := client.ArmBudget(t.Context(), 2, "arm", payloads.limits)
 	require.NoError(t, err)
 	assert.Equal(t, owner.change, changed)
 	assert.Equal(t, payloads.limits, owner.recorded()[1].limits)
+	server.openGrant(2, 2, "/budget")
 	changed, err = client.ClearBudget(t.Context(), 2, "clear")
 	require.NoError(t, err)
 	assert.Equal(t, owner.change, changed)

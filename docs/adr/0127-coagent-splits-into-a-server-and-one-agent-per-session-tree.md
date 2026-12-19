@@ -11,7 +11,7 @@
 - **Amends:** [ADR-0096](0096-a-finished-subagent-retires-its-tool-resources.md) — the agent retires a finished subagent's resources and answers before the outcome is delivered, outside the tree fence; a root's resources also end after 30 idle minutes
 - **Amends:** [ADR-0122](0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md) — the server serves process output through the agent
 - **Amends:** [ADR-0083](0083-core-recognises-tools-by-declared-traits.md) — the MCP registry tools move from `mcpstore` to `tool/builtin`, so their names move with them
-- **Amends:** [ADR-0085](0085-core-names-no-extensible-tool-by-literal.md) — the server redacts and clips trail arguments
+- **Amends:** [ADR-0085](0085-core-names-no-extensible-tool-by-literal.md) — the tools' trail arguments are one table in `tool`, and the server redacts and clips them
 - **Amends:** [ADR-0112](0112-mcp-skills-load-like-disk-skills-from-verified-copies.md) — the agent, not the daemon, writes the verified copies of MCP skill files
 - **Amends:** [ADR-0097](0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md) — the server, not the session, writes the chat line that names a sent message's sender
 
@@ -214,9 +214,8 @@ process directory.
   the accepted row in the same commit, as today, when the input's leading command is one its tools declare. The
   instruction is prompt text and carries no authority: the server opens the grant from the stored input by its own
   table, its calls check the grant, and it does not check the instruction. The tools' declarations and the server's
-  table are one fact in one binary, and a test in the stage that moves the rights pins that they agree. The commit
-  result tells the agent a grant opened, so the loop still allows a gated tool only as the sole call.
-- Receipts and rejections are written by the server, keyed as today. So is every host-authored chat row whose text the
+  table are one fact in one binary, and a test in the stage that moves the rights pins that they agree. Every commit result names the command whose grant is open; the loop keeps it only when one of its tools declares that command, so it holds back later input and allows a gated tool only as the sole call, and a gated tool can refuse early. An undeclared grant ends silently with the run. None of this is authority.
+- Receipts and rejections are written by the server, keyed as today. The receipt of a gated change is posted right after the change, before the call is answered. An accept carries only facts: the skill's name, a rejection's reason, and the answer to a command when the stored input does not hold one. `Commit` refuses an output whose key is not one of the loop's own rows. Call results permit any resolution; handled is limited to `/help`, `/status`, `/schedules` and `/compact`, including scheduled commands, and rejected is limited to human slash commands. Every other input, including a scheduled `/config` or `/budget`, must be accepted. The server also writes every host-authored chat row whose text the
   server already holds in the stored input: the scheduled announcement, the line that names a sent message's sender, and
   the signal notice an orchestrator receives. The server takes the sender from the provenance stored with the input, and
   it ignores a `source` attribute on an agent's output. The line in the model's input that names the sender stays with
@@ -228,13 +227,11 @@ process directory.
   using the same refusal texts as the tool. Runner admission, including the total, per-parent and nesting limits, stays with the server.
 - **Masking.** The server is the one place that masks registered secrets. The agent is given no value for
   recognizing one; it holds the MCP servers' environment variables only to start them. The server masks:
-  - the content of every output an agent commits, except the model's own text (the reply and final phases, which
-    are not masked today either). This covers direct messages, tool-trail lines, sent-file notes and session error
-    notices.
+  - the content of every output row of a commit, whether the agent sent it or the server worded it, except the model's own text (the reply and final phases, which are not masked today either). This covers direct messages, tool-trail lines, sent-file notes, session error notices, sender lines, announcements, signal notices, rejections and command answers.
   - the message of every live event it receives;
+  - client-visible input text unless the input is the human's own, repaired to valid UTF-8 without clipping;
   - the error notice of a run's end report and the error texts `Chat` and `WebSearch` return.
-  A reply output carries the model's text and the raw trail entries as separate fields. The server masks and clips the
-  trail, then joins them. The exemption is for the model's text, not for the phase.
+  A reply output carries the model's text alone. The server renders the trail from the calls of the assistant message in the same commit, masks and clips it, then joins the two. The exemption is for the model's text, not for the phase.
   What the server already masks when it serves it (tool calls, process output) stays as it is and is not masked twice.
   The git-state probe error reaches only the model's input and is not a masking site, like any tool output the
   model reads. The agent never clips or truncates text the server masks: the tool-trail width and the direct-output
@@ -243,10 +240,10 @@ process directory.
   human types in chat still passes through the agent as conversation text.
 - **Logs.** An agent process writes its log lines to stderr. The server reads them and writes them through its own
   logger, which masks registered values. An in-process agent already shares the server's logger.
-- **`send_file`** streams its copy to the server with `CheckSentFile` before it commits the row. The server refuses a
+- **`send_file`** streams the file's bytes to the server with `CheckSentFile` before it keeps a copy and commits the row. The server refuses a
   file that contains a registered secret, at call time and with today's reason, and keeps nothing. The guarantee stays
-  pinned by `TestSendFile_RefusesARegisteredSecret` in `internal/tool/builtin`, run against the server call, and by a
-  server test of the check that includes a secret split between two parts.
+  pinned by `TestSendFile_RefusesARegisteredSecret` in `internal/tool/builtin`, with a refusing checker, and by
+  `TestHarnessScenario_SendFileRefusesARegisteredSecret` through the real protocol. A server test of the check includes a secret split between two parts.
 
 **Lifetime.** An agent follows today's tool resource lease, not the runner, except at a budget park.
 - **Started** at the first runner start of any session in the tree, the single `start` path that today's eleven
