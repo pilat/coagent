@@ -74,22 +74,6 @@ func newRunnerSet() *runnerSet {
 	return &runnerSet{byID: make(map[int64]*runner), perParent: make(map[int64]int), deferred: make(map[int64]bool)}
 }
 
-func (s *runnerSet) load(id int64) (*runner, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	r, ok := s.byID[id]
-
-	return r, ok
-}
-
-func (s *runnerSet) freeSlots() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return maxTotal - s.running
-}
-
 func (s *runnerSet) register(r *runner) (*runner, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -167,18 +151,6 @@ func (s *runnerSet) releaseLocked(child bool, parentID int64) {
 	}
 }
 
-func (s *runnerSet) canAdmit(child bool, parentID int64) bool {
-	return !s.closed && s.running < maxTotal &&
-		(!child || s.children < maxChildren && s.perParent[parentID] < maxPerParent)
-}
-
-func (s *runnerSet) waitingForAdmission(id int64) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return slices.ContainsFunc(s.waiting, func(w waitingRunner) bool { return w.sessionID == id })
-}
-
 func (s *runnerSet) wait(w waitingRunner) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -202,25 +174,11 @@ func (s *runnerSet) nextAdmissible() (waitingRunner, bool) {
 	return waitingRunner{}, false
 }
 
-func (s *runnerSet) hasAdmissible() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return slices.ContainsFunc(s.waiting, func(w waitingRunner) bool { return s.canAdmit(w.child, w.parentID) })
-}
-
 func (s *runnerSet) forget(ids []int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.waiting = slices.DeleteFunc(s.waiting, func(w waitingRunner) bool { return slices.Contains(ids, w.sessionID) })
-}
-
-func (s *runnerSet) deferAnnounced(id int64) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return s.deferred[id]
 }
 
 func (s *runnerSet) recordDefer(id int64, announced bool) {

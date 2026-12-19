@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -61,42 +62,41 @@ func TestManager_ErrorPath(t *testing.T) {
 func TestStopWaitsForACancelledRunnerOutsideTheFence(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.createRoot(nil)
-	runnerCtx, cancel := context.WithCancel(h.ctx)
-	rs := newRunner(cancel, h.workDir(), h.session(root), waitingRunner{sessionID: root}, false)
-	require.True(t, h.mgr.runners.tryAdmit(false, 0))
-	_, registered := h.mgr.runners.register(rs)
-	require.True(t, registered)
-	stopped := make(chan error, 1)
-	go func() { stopped <- h.mgr.stop(h.ctx, lifecycleInput(h.ctx, t, h.mgr, root, "/stop")) }()
-	waitForScenarioSignal(t, runnerCtx.Done(), "stop cancels the held runner")
-	fenceCtx, fenceCancel := context.WithTimeout(h.ctx, time.Second)
-	defer fenceCancel()
-	unlock, err := h.mgr.lockSessionTree(fenceCtx, root)
-	require.NoError(t, err, "stop must wait for the cancelled runner outside the tree fence")
-	finishEntered := make(chan struct{})
-	finalized := make(chan struct{})
-	go func() {
-		close(finishEntered)
-		h.mgr.finishRunner(runnerCtx, rs, runOutcome{}, nil)
-		close(finalized)
-	}()
-	waitForScenarioSignal(t, finishEntered, "runner begins finalization")
-	select {
-	case <-rs.Done():
+	synctest.Test(t, func(t *testing.T) {
+		runnerCtx, cancel := context.WithCancel(h.ctx)
+		rs := newRunner(cancel, h.workDir(), h.session(root), waitingRunner{sessionID: root}, false)
+		require.True(t, h.mgr.runners.tryAdmit(false, 0))
+		_, registered := h.mgr.runners.register(rs)
+		require.True(t, registered)
+		stopped := make(chan error, 1)
+		go func() { stopped <- h.mgr.stop(h.ctx, lifecycleInput(h.ctx, t, h.mgr, root, "/stop")) }()
+		waitForScenarioSignal(t, runnerCtx.Done(), "stop cancels the held runner")
+		fenceCtx, fenceCancel := context.WithTimeout(h.ctx, time.Second)
+		defer fenceCancel()
+		unlock, err := h.mgr.lockSessionTree(fenceCtx, root)
+		require.NoError(t, err, "stop must wait for the cancelled runner outside the tree fence")
+		finalized := make(chan struct{})
+		go func() {
+			h.mgr.finishRunner(runnerCtx, rs, runOutcome{}, nil)
+			close(finalized)
+		}()
+		// Quiescence proves finalization reached the held fence rather than only entering its goroutine.
+		synctest.Wait()
+		select {
+		case <-rs.Done():
+			assert.Fail(t, "cancelled runner joined before its fenced finalization")
+		default:
+		}
+		assert.True(t, h.mgr.HasActiveLoop(root), "runner removal cannot cross the held fence")
+		select {
+		case <-finalized:
+			assert.Fail(t, "runner finalization crossed the held fence")
+		default:
+		}
 		unlock()
-		t.Fatal("cancelled runner joined before its fenced finalization")
-	default:
-	}
-	assert.True(t, h.mgr.HasActiveLoop(root), "runner removal cannot cross the held fence")
-	select {
-	case <-finalized:
-		unlock()
-		t.Fatal("runner finalization crossed the held fence")
-	default:
-	}
-	unlock()
-	waitForScenarioSignal(t, rs.Done(), "runner join follows finalization")
-	assert.False(t, h.mgr.HasActiveLoop(root), "the runner is removed before its join returns")
-	waitForScenarioSignal(t, finalized, "runner finalization returns")
-	require.NoError(t, <-stopped)
+		waitForScenarioSignal(t, rs.Done(), "runner join follows finalization")
+		assert.False(t, h.mgr.HasActiveLoop(root), "the runner is removed before its join returns")
+		waitForScenarioSignal(t, finalized, "runner finalization returns")
+		require.NoError(t, <-stopped)
+	})
 }

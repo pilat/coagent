@@ -27,7 +27,7 @@ func TestAgent_AStopReachesARunThatIsStillOpening(t *testing.T) {
 	s.controls <- stopMessage(1)
 	end := receive(t, s.ends)
 	assert.Equal(t, int64(1), end.id)
-	assert.Contains(t, end.report.OpenError, "context canceled")
+	assert.Equal(t, context.Canceled.Error(), end.report.OpenError)
 	cancel()
 	receive(t, done)
 }

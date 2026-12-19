@@ -268,5 +268,15 @@ func (s *Service) rearmChildForAsyncInput(ctx context.Context, child *sessionwir
 		return nil
 	}
 
+	rows, err := s.store.ListPending(guarded, child.ID)
+	if err != nil {
+		return fmt.Errorf("reload input-ready child inputs: %w", err)
+	}
+
+	runnable, err := s.pendingRunnable(guarded, child.ID, rows)
+	if err != nil || !runnable {
+		return err
+	}
+
 	return s.rearm(guarded, child.ID)
 }

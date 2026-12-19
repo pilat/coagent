@@ -20,17 +20,17 @@ func (s *Service) deliverTerminalChild(ctx context.Context, expected subagent.Li
 		return fmt.Errorf("load terminal subagent %d for delivery: %w", expected.ChildID, err)
 	}
 
-	if link == nil || !link.Terminal() || link.DeliveredAt != 0 || link.ActivationSeq != expected.ActivationSeq {
+	if !undeliveredActivation(link, expected.ActivationSeq) {
 		unlock()
 
 		return nil
 	}
 
-	retire := s.retireChildToolResources(ctx, link.ChildID)
+	answer := s.retireChildToolResources(ctx, link.ChildID)
 
 	unlock()
 
-	retire(ctx)
+	s.awaitChildToolRetirement(ctx, link.ChildID, answer)
 
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("deliver terminal subagent %d: %w", expected.ChildID, err)
@@ -39,4 +39,8 @@ func (s *Service) deliverTerminalChild(ctx context.Context, expected subagent.Li
 	s.deliverCompletionToParent(ctx, *link)
 
 	return nil
+}
+
+func undeliveredActivation(link *subagent.Link, activationSeq int64) bool {
+	return link != nil && link.Terminal() && link.DeliveredAt == 0 && link.ActivationSeq == activationSeq
 }

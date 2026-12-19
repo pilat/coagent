@@ -45,13 +45,13 @@ func (s *Server) End(token string) {
 	hash := sha256.Sum256([]byte(token))
 
 	s.mu.Lock()
-	control := s.controls[hash]
+	commands := s.controls[hash]
 	delete(s.tokens, hash)
 	delete(s.controls, hash)
 	s.mu.Unlock()
 
-	if control != nil {
-		control.end()
+	if commands != nil {
+		commands.end()
 	}
 }
 
@@ -63,7 +63,7 @@ func (s *Server) authenticate(next connect.ServerFunc) connect.ServerFunc {
 		s.mu.Lock()
 		hash := sha256.Sum256([]byte(token))
 		root, ok := s.tokens[hash]
-		control := s.controls[hash]
+		commands := s.controls[hash]
 		s.mu.Unlock()
 
 		if !present || !ok {
@@ -71,7 +71,7 @@ func (s *Server) authenticate(next connect.ServerFunc) connect.ServerFunc {
 		}
 
 		ctx = context.WithValue(ctx, rootKey{}, root)
-		ctx = context.WithValue(ctx, controlKey{}, control)
+		ctx = context.WithValue(ctx, controlKey{}, commands)
 
 		return next(ctx, spec, stream)
 	}

@@ -9,7 +9,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
@@ -45,95 +44,6 @@ func (s *Service) Result(ctx context.Context, callerID, childID int64) (sessionw
 	}
 
 	return s.childSnapshot(ctx, childID)
-}
-
-// SendToChild preserves completion delivery before rearming a terminal child.
-// It returns the child's parent, which receives the child's result.
-func (s *Service) SendToChild(ctx context.Context, callerID, childID int64, callID, msg string) (int64, error) {
-	requestCtx := ctx
-
-	// Every descendant shares the caller's fence; any other id then fails as unknown.
-	unlock, err := s.lockSessionTree(ctx, callerID)
-	if err != nil {
-		return 0, err
-	}
-
-	locked := true
-	defer func() {
-		if locked {
-			unlock()
-		}
-	}()
-
-	ctx = context.WithoutCancel(ctx)
-
-	if err := s.requireDescendant(ctx, callerID, childID); err != nil {
-		return 0, err
-	}
-
-	link, err := s.enqueueChildFollowUpLocked(ctx, callerID, childID, callID, msg)
-	if err != nil {
-		return 0, err
-	}
-
-	if link.State == sessionwire.SubagentStateStopped {
-		return link.ParentID, s.resumeStoppedChildLocked(ctx, childID)
-	}
-
-	if link.State == sessionwire.SubagentStateError && link.DeliveredAt != 0 {
-		return link.ParentID, s.resumeChildWithPendingInputLocked(ctx, childID)
-	}
-
-	unlock()
-
-	locked = false
-
-	if link.Terminal() {
-		return link.ParentID, s.finishChildFollowUp(requestCtx, *link)
-	}
-
-	return link.ParentID, s.start(requestCtx, childID)
-}
-
-func (s *Service) enqueueChildFollowUpLocked(
-	ctx context.Context, callerID, childID int64, callID, msg string,
-) (*subagent.Link, error) {
-	link, err := s.links.GetLink(ctx, childID)
-	if err != nil {
-		return nil, fmt.Errorf("load subagent link: %w", err)
-	}
-
-	if link == nil {
-		return nil, fmt.Errorf("subagent %d not found", childID)
-	}
-
-	if link.State == sessionwire.SubagentStateKilled {
-		return nil, fmt.Errorf("subagent %d is killed", childID)
-	}
-
-	// The caller and call let the round this input opens point back at the call that sent it.
-	if _, err := s.store.Enqueue(ctx, sessionstore.Input{
-		SessionID: childID, Source: sessionwire.InputSourceAgent, Content: msg,
-		Attributes: map[string]any{
-			sessionwire.InputAttributeFollowUpSessionID: callerID,
-			sessionwire.InputAttributeFollowUpCallID:    callID,
-		},
-	}); err != nil {
-		return nil, fmt.Errorf("persist subagent follow-up: %w", err)
-	}
-
-	// Re-read after enqueue. The child may have crossed its terminal boundary
-	// while the durable write committed.
-	link, err = s.links.GetLink(ctx, childID)
-	if err != nil {
-		return nil, fmt.Errorf("reload subagent link: %w", err)
-	}
-
-	if link == nil {
-		return nil, fmt.Errorf("subagent %d disappeared after accepting follow-up", childID)
-	}
-
-	return link, nil
 }
 
 func (s *Service) resumeStoppedChildLocked(ctx context.Context, childID int64) error {
@@ -335,10 +245,10 @@ func (s *Service) finalizeChildLocked(ctx context.Context, childID int64, errore
 		return nil
 	}
 
-	retire := s.retireChildToolResources(ctx, childID)
+	answer := s.retireChildToolResources(ctx, childID)
 
 	return func() {
-		retire(context.WithoutCancel(ctx))
+		s.awaitChildToolRetirement(context.WithoutCancel(ctx), childID, answer)
 		s.deliverCompletionToParent(ctx, *link)
 	}
 }
@@ -358,10 +268,10 @@ func (s *Service) failUnresumableChildLocked(ctx context.Context, childID int64)
 	// Delivery re-locks the tree; the restart sweep redelivers if this goroutine never runs.
 	failed := *link
 
-	retire := s.retireChildToolResources(ctx, childID)
+	answer := s.retireChildToolResources(ctx, childID)
 
 	s.life.Go("daemon.completion", func(ctx context.Context) {
-		retire(context.WithoutCancel(ctx))
+		s.awaitChildToolRetirement(context.WithoutCancel(ctx), childID, answer)
 		s.deliverCompletionToParent(ctx, failed)
 	})
 

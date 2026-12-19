@@ -70,7 +70,12 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		err := callProtocolMethod(t.Context(), client, spec, request, response)
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), spec.Procedure)
 		calls, _ := store.recordedCalls()
-		assert.Equal(t, []string{"GetSession"}, calls, spec.Procedure)
+		if spec.Procedure == agentv1connect.AgentServiceReportRunEndProcedure {
+			assert.Empty(t, calls, spec.Procedure)
+			require.ErrorContains(t, err, "session 9 has no activated run", spec.Procedure)
+		} else {
+			assert.Equal(t, []string{"GetSession"}, calls, spec.Procedure)
+		}
 		assert.Equal(t, before, events)
 		assert.Empty(t, owner.recorded(), spec.Procedure)
 		assert.Empty(t, ledgers.recorded(), spec.Procedure)

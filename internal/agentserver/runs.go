@@ -22,14 +22,14 @@ type Run struct {
 
 // Activate captures this run's opening before asking the tree's agent to open it.
 func (s *Server) Activate(rootID int64, opening sessionwire.Opening, pending, settled bool) *Run {
-	control := s.treeControl(rootID)
+	commands := s.treeControl(rootID)
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 
 	run := s.runs[opening.Record.ID]
 	run.opening = opening
-	run.control = control
-	control.send(&agentv1.AttachResponse{
+	run.control = commands
+	commands.send(&agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_Activate{Activate: &agentv1.Activate{
 			SessionId:         opening.Record.ID,
 			InputPending:      pending,
@@ -118,10 +118,6 @@ func (s *Server) ReportRunStart(ctx context.Context,
 func (s *Server) ReportRunEnd(ctx context.Context,
 	request *agentv1.ReportRunEndRequest,
 ) (*agentv1.ReportRunEndResponse, error) {
-	if _, _, err := s.caller(ctx, request.GetSessionId()); err != nil {
-		return nil, err
-	}
-
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 

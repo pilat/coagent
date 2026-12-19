@@ -105,25 +105,8 @@ func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error
 }
 
 func (s *Service) killLocked(ctx context.Context, sessionID int64, ending *treeEnding) error {
-	rs, ok := s.runners.load(sessionID)
-
-	if ok {
-		s.publish(
-			sessionID,
-			sessionevent.Notification{
-				Type:    sessionevent.NotifyMessage,
-				Message: "Stopping session...",
-			},
-		)
-
-		rs.Cancel()
-
-		if err := ending.outsideFence(ctx, func() error {
-			joinRunners([]*runner{rs})
-			return nil
-		}); err != nil {
-			return err
-		}
+	if err := s.joinKilledRoot(ctx, sessionID, ending); err != nil {
+		return err
 	}
 
 	rec, err := s.store.GetSession(ctx, sessionID)
@@ -164,11 +147,7 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64, ending *treeE
 
 	s.removeSchedules(cleanupCtx, sessionID)
 
-	runners := s.killDescendants(cleanupCtx, sessionID, 0)
-	if err := ending.outsideFence(cleanupCtx, func() error {
-		joinRunners(runners)
-		return s.retireTreeToolResources(cleanupCtx, sessionID)
-	}); err != nil {
+	if err := s.retireKilledDescendants(cleanupCtx, sessionID, ending); err != nil {
 		return err
 	}
 

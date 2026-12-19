@@ -144,25 +144,26 @@ func (s *Service) retireTreeToolResources(ctx context.Context, sessionID int64) 
 }
 
 // Queueing before the fence opens prevents a rearm from overtaking resource retirement.
-func (s *Service) retireChildToolResources(ctx context.Context, childID int64) func(waitCtx context.Context) {
+func (s *Service) retireChildToolResources(ctx context.Context, childID int64) <-chan error {
 	record, err := s.store.GetSession(ctx, childID)
-	var answer <-chan error
+	if err != nil {
+		answer := make(chan error, 1)
+		answer <- err
 
-	if err == nil {
-		rootID := sessionRootID(record)
-		answer = s.agents.server.RetireSession(rootID, childID)
+		return answer
 	}
 
-	return func(waitCtx context.Context) {
-		if err == nil {
-			err = awaitRetirement(waitCtx, answer)
-		}
+	rootID := sessionRootID(record)
 
-		if err != nil && waitCtx.Err() == nil {
-			logger.Ctx(ctx).
-				Named("daemon.completion").
-				Warn("retire_child_tools", zap.Int64("child", childID), zap.Error(err))
-		}
+	return s.agents.server.RetireSession(rootID, record.ID)
+}
+
+func (s *Service) awaitChildToolRetirement(ctx context.Context, childID int64, answer <-chan error) {
+	err := awaitRetirement(ctx, answer)
+	if err != nil && ctx.Err() == nil {
+		logger.Ctx(ctx).
+			Named("daemon.completion").
+			Warn("retire_child_tools", zap.Int64("child", childID), zap.Error(err))
 	}
 }
 

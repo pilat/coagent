@@ -255,7 +255,7 @@ _Avoid_: agent API, internal API, RPC server.
 
 **control stream**:
 The one long-lived server stream an **agent** opens with `Attach`. The server sends activate, wake, stop, model,
-process-cancel and file-read requests on it; a request that needs a reply is answered by the agent's unary `Answer`.
+session retirement, process-cancel and file-read requests on it; a request that needs a reply is answered by the agent's unary `Answer`.
 Wake is a hint: the agent re-reads its pending input.
 _Avoid_: channel, socket, event stream (that is `StreamSessionEvents` of the local API).
 

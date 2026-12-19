@@ -31,13 +31,13 @@ func (s *Server) Attach(ctx context.Context, request *agentv1.AttachRequest,
 			request.GetBuildVersion(), version.Version)
 	}
 
-	control, _ := ctx.Value(controlKey{}).(*control)
-	if err := control.attach(); err != nil {
+	commands, _ := ctx.Value(controlKey{}).(*control)
+	if err := commands.attach(); err != nil {
 		return err
 	}
 
 	for {
-		message, err := control.next(ctx)
+		message, err := commands.next(ctx)
 		if err != nil {
 			return callError(err)
 		}
@@ -50,8 +50,8 @@ func (s *Server) Attach(ctx context.Context, request *agentv1.AttachRequest,
 
 // Answer resolves only a still-open request made to this token's own agent.
 func (*Server) Answer(ctx context.Context, request *agentv1.AnswerRequest) (*agentv1.AnswerResponse, error) {
-	control, _ := ctx.Value(controlKey{}).(*control)
-	if !control.answer(request.GetRequestId(), request.GetError()) {
+	commands, _ := ctx.Value(controlKey{}).(*control)
+	if !commands.answer(request.GetRequestId(), request.GetError()) {
 		return nil, connect.Errorf(
 			connect.CodePermissionDenied,
 			"request %d is not open for this agent",
@@ -64,12 +64,12 @@ func (*Server) Answer(ctx context.Context, request *agentv1.AnswerRequest) (*age
 
 // RetireSession queues resource retirement; callers join its answer outside the tree fence.
 func (s *Server) RetireSession(rootID, sessionID int64) <-chan error {
-	control := s.treeControl(rootID)
-	if control == nil {
+	commands := s.treeControl(rootID)
+	if commands == nil {
 		return nil
 	}
 
-	return control.request(&agentv1.AttachResponse{
+	return commands.request(&agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_RetireSession{RetireSession: &agentv1.RetireSession{SessionId: sessionID}},
 	})
 }

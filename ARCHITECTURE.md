@@ -1307,7 +1307,7 @@ The daemon retains one agent per tree, with concurrent sessions and shared tool-
 Its ordered control stream carries activation, stop, model switch and session retirement. A run-end report revokes the run's rights before releasing its runner.
 Retirement is queued under the tree fence and awaited outside it before child-outcome delivery and that session's next run; stop or park records finished background outcomes before marking parents stopping.
 
-Every call reads the calling session and checks its membership in the token's tree.
+Every call but the run-end report reads the calling session and checks its membership in the token's tree; that report is bound to its activation, so a failed read cannot strand the runner.
 The server replaces a commit's session with the checked envelope, its root with the stored root,
 and its mode with loop mode. Outputs, including unfired outputs, may name only that session or none
 and may only be of type `message`; lifecycle rows are written by the server.

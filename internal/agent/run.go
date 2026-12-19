@@ -21,29 +21,12 @@ func (a *Agent) run(ctx context.Context, activation *agentv1.Activate, r *run) {
 
 	defer a.report(ctx, sessionID, &report)
 
-	if r.retirement != nil {
-		select {
-		case <-r.retirement:
-		case <-ctx.Done():
-			report.OpenError = ctx.Err().Error()
-			return
-		}
-	}
-
-	opening, err := a.server.OpenSession(ctx, sessionID)
+	sess, cleanup, err := a.open(ctx, sessionID, r)
 	if err != nil {
 		report.OpenError = err.Error()
 		return
 	}
-
-	sess, cleanup, err := sessionbuild.Build(ctx, a.input(opening))
-	if err != nil {
-		report.OpenError = sessionwire.AssemblyErrorText(err.Error())
-		return
-	}
 	defer cleanup()
-
-	a.install(r, sess, opening.Record.AgentType)
 
 	if !activation.GetInputPending() && activation.GetActivationSettled() && !sess.HasPendingWork() {
 		report.Skipped = true

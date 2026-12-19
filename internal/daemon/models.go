@@ -41,10 +41,12 @@ func (s *Service) SetModel(ctx context.Context, sessionID int64, model, reasonin
 		return err
 	}
 
-	if answer != nil {
-		if err := <-answer; err != nil {
-			return fmt.Errorf("switch session model: %w", err)
-		}
+	if answer == nil {
+		return nil
+	}
+
+	if err := <-answer; err != nil {
+		return fmt.Errorf("switch session model: %w", err)
 	}
 
 	return nil
