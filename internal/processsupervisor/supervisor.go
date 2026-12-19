@@ -53,7 +53,6 @@ type Supervisor struct {
 	candidates map[int64]int
 	tracked    map[string]*Process
 	killed     map[int64]bool
-	ids        int64
 	closed     bool
 	changed    chan struct{}
 }

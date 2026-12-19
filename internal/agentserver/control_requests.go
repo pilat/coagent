@@ -72,11 +72,11 @@ func (s *Server) RecoverProcesses(
 func (c *control) ask(ctx context.Context,
 	message *agentv1.AttachResponse,
 ) (map[string]sessionwire.OutputPreview, error) {
-	answer := c.requestAnswer(message)
+	pending := c.requestAnswer(message)
 
 	select {
-	case err := <-answer.done:
-		return answer.previews, err
+	case err := <-pending.done:
+		return pending.previews, err
 	case <-ctx.Done():
 		c.forget(message.GetRequestId())
 

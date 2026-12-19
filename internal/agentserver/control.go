@@ -130,18 +130,18 @@ func (c *control) requestAnswer(message *agentv1.AttachResponse) *answer {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	answer := &answer{done: make(chan error, 1)}
+	pending := &answer{done: make(chan error, 1)}
 	if c.ended {
-		answer.done <- errAgentEnded
+		pending.done <- errAgentEnded
 
-		return answer
+		return pending
 	}
 
 	message.RequestId = c.sequence + 1
-	c.requests[message.RequestId] = answer
+	c.requests[message.RequestId] = pending
 	c.enqueue(message)
 
-	return answer
+	return pending
 }
 
 func (c *control) forget(requestID uint64) {
@@ -194,8 +194,8 @@ func (c *control) answer(request *agentv1.AnswerRequest) bool {
 
 	requestID := request.GetRequestId()
 
-	answer := c.requests[requestID]
-	if answer == nil {
+	pending := c.requests[requestID]
+	if pending == nil {
 		return false
 	}
 
@@ -206,15 +206,15 @@ func (c *control) answer(request *agentv1.AnswerRequest) bool {
 		err = errors.New(message)
 	}
 
-	answer.previews = make(map[string]sessionwire.OutputPreview, len(request.GetPreviews()))
+	pending.previews = make(map[string]sessionwire.OutputPreview, len(request.GetPreviews()))
 	for _, preview := range request.GetPreviews() {
-		answer.previews[preview.GetProcessId()] = sessionwire.OutputPreview{
+		pending.previews[preview.GetProcessId()] = sessionwire.OutputPreview{
 			Text:   preview.GetText(),
 			Status: preview.GetStatus(),
 		}
 	}
 
-	answer.done <- err
+	pending.done <- err
 
 	return true
 }
@@ -225,8 +225,8 @@ func (c *control) end() {
 
 	c.ended = true
 
-	for id, answer := range c.requests {
-		answer.done <- errAgentEnded
+	for id, pending := range c.requests {
+		pending.done <- errAgentEnded
 
 		delete(c.requests, id)
 	}
