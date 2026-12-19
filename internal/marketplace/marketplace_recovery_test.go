@@ -1,4 +1,4 @@
-package loader
+package marketplace
 
 import (
 	"context"
@@ -70,16 +70,16 @@ func (f *recoveryGitClient) Branch(_ context.Context, _ string) (string, error) 
 	return "", git.ErrNotARepo
 }
 
-func recoveryTestResolver(t *testing.T, gc *recoveryGitClient) (RepositoryResolver, string) {
+func recoveryTestResolver(t *testing.T, gc *recoveryGitClient) (repositoryResolver, string) {
 	t.Helper()
 
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	cacheDir, err := cacheDirForMarketplace("owner", "repo")
+	cacheDir, err := cacheDir("owner", "repo")
 	require.NoError(t, err)
 
-	return NewRepoResolver(gc), cacheDir
+	return newRepoResolver(gc), cacheDir
 }
 
 // A pull failure plus a failed fsck probe (the production case: AppleDouble

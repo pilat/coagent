@@ -39,7 +39,15 @@ func (a *Agent) open(
 		}
 	}
 
-	sess, cleanup, err := sessionbuild.Build(ctx, a.input(opening))
+	sources, err := a.server.LoadSources(ctx, sessionID)
+	if err != nil {
+		return nil, nil, errors.New(sessionwire.AssemblyErrorText("load sources: " + err.Error()))
+	}
+
+	in := a.input(opening)
+	in.Sources = sources
+
+	sess, cleanup, err := sessionbuild.Build(ctx, in)
 	if err != nil {
 		return nil, nil, errors.New(sessionwire.AssemblyErrorText(err.Error()))
 	}

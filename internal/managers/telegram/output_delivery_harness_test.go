@@ -12,6 +12,7 @@ import (
 
 	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/coagenthome"
@@ -24,6 +25,7 @@ import (
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/managerdiscovery"
+	"github.com/pilat/coagent/internal/marketplace"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/processsupervisor"
@@ -75,7 +77,6 @@ func newDelayedTelegramHarnessWithClient(
 		build = scriptedBuildInput(
 			t,
 			cfg,
-			nil,
 			func(*config.Config) (llm.Client, error) { return client, nil },
 		)
 	}
@@ -92,6 +93,8 @@ func newDelayedTelegramHarnessWithClient(
 			agent.New(agentclient.New(transport, token), agentBuild).Run(ctx)
 		},
 	)
+	registry := mcpstore.NewStore(db)
+	marketplaces := marketplace.New(nil, nil)
 	service := daemon.New(
 		context.Background(),
 		sessions,
@@ -103,7 +106,7 @@ func newDelayedTelegramHarnessWithClient(
 		bus,
 		schedule.NewService(schedule.NewStore(db, sessions)),
 		cfg,
-		mcpstore.NewStore(db),
+		registry,
 		configapply.New(
 			configops.New(filepath.Join(home, "config.yaml"), filepath.Join(home, "secrets.yaml")),
 			cfg.SecretValues,
@@ -112,6 +115,7 @@ func newDelayedTelegramHarnessWithClient(
 		websearch.New(config.SearchToolConfig{}, builtin.NewRestrictedClient()),
 		build.MemoryStore,
 		build.GitClient,
+		agentserver.NewSources(marketplaces, registry, config.Secrets{}),
 	)
 
 	t.Cleanup(func() { service.Shutdown(context.Background(), 3*time.Second) })
@@ -119,9 +123,8 @@ func newDelayedTelegramHarnessWithClient(
 		service,
 		sessions,
 		environments,
-		managerdiscovery.New(sessions, environments, cfg, nil),
+		managerdiscovery.New(sessions, environments, cfg, marketplaces),
 		bus,
-		nil,
 	)
 	transport, err := localapi.NewInProcess(t.Context(), controllers).Transport(delayedTelegramManagerID)
 	require.NoError(t, err)

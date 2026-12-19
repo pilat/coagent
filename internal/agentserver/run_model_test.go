@@ -77,6 +77,7 @@ func runModelTrace(t *testing.T, trace []string) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	driver := runModelDriver{
 		t:      t,

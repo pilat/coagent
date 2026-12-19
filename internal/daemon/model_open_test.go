@@ -60,7 +60,9 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 	}}
 	s := &Service{
 		config: cfg,
-		agents: &treeAgents{server: agentserver.New(runModelStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)},
+		agents: &treeAgents{
+			server: agentserver.New(runModelStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil),
+		},
 	}
 	agent := agentclient.New(s.agents.server.Transport(), s.agents.server.Open(1))
 

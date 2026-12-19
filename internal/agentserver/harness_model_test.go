@@ -44,7 +44,7 @@ func TestHarnessModel_AGrantAuthorizesOneChangeOfItsRun(t *testing.T) {
 		db:            db,
 		store:         store,
 		project:       project,
-		server:        New(store, nil, nil, nil, nil, nil, nil, nil, budgets, configuration, nil),
+		server:        New(store, nil, nil, nil, nil, nil, nil, nil, budgets, configuration, nil, nil),
 		configuration: configuration,
 	}
 

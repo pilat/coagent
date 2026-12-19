@@ -96,7 +96,7 @@ func contractHooks(t *testing.T, event string) (hookFixture, *Hooks, *[]byte) {
 		captured = append(captured, process.Stdin...)
 		return Outcome{}, nil
 	}
-	hooks, err := Load(f.ctx, f.dir, 42, launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	return f, hooks, &captured

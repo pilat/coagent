@@ -25,13 +25,14 @@ type reportedRun struct {
 
 type scriptedServer struct {
 	sessionbuild.Agent
-	controls chan *agentv1.AttachResponse
-	answers  chan uint64
-	ends     chan reportedRun
-	opening  sessionwire.Opening
-	onOpen   func(context.Context, int64) (sessionwire.Opening, error)
-	onChat   func(context.Context, llmwire.Request) (*llmwire.Response, error)
-	onCommit func(context.Context, sessionwire.Commit) (*sessionwire.CommitResult, error)
+	controls  chan *agentv1.AttachResponse
+	answers   chan uint64
+	ends      chan reportedRun
+	opening   sessionwire.Opening
+	onOpen    func(context.Context, int64) (sessionwire.Opening, error)
+	onSources func(context.Context, int64) (sessionwire.Sources, error)
+	onChat    func(context.Context, llmwire.Request) (*llmwire.Response, error)
+	onCommit  func(context.Context, sessionwire.Commit) (*sessionwire.CommitResult, error)
 }
 
 type scriptedModel struct{ server *scriptedServer }
@@ -120,6 +121,14 @@ func (s *scriptedServer) OpenSession(ctx context.Context, id int64) (sessionwire
 	record.ID = id
 	opening.Record = &record
 	return opening, nil
+}
+
+func (s *scriptedServer) LoadSources(ctx context.Context, id int64) (sessionwire.Sources, error) {
+	if s.onSources != nil {
+		return s.onSources(ctx, id)
+	}
+
+	return sessionwire.Sources{}, nil
 }
 
 func (*scriptedServer) ReportRunStart(context.Context, int64) error { return nil }

@@ -1,0 +1,86 @@
+package marketplace
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"go.uber.org/zap"
+
+	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/sessionwire"
+)
+
+// sourceDir tracks where a skill or subagent was loaded from.
+// Used to apply plugin prefixes to marketplace items.
+type sourceDir struct {
+	path       string
+	pluginName string
+	root       string
+}
+
+// Sources returns files in configuration order so later entries keep their precedence.
+func (c *Service) Sources(ctx context.Context) ([]sessionwire.SourceFile, []sessionwire.SourceFile) {
+	log := logger.Ctx(ctx).Named("marketplace.sources")
+
+	var skills []sessionwire.SourceFile
+	var subagents []sessionwire.SourceFile
+
+	for _, entry := range c.marketplaces {
+		skillDirs, agentDirs, err := c.resolve(ctx, entry)
+		if err != nil {
+			log.Warn("processing_marketplace_failed", zap.String("url", entry.URL), zap.Error(err))
+
+			continue
+		}
+
+		for _, dir := range skillDirs {
+			skills = append(skills, dir.read(ctx, sessionwire.ReadSkillFiles)...)
+		}
+
+		for _, dir := range agentDirs {
+			subagents = append(subagents, dir.read(ctx, sessionwire.ReadSubagentFiles)...)
+		}
+	}
+
+	return skills, subagents
+}
+
+func (d sourceDir) read(ctx context.Context, reader sessionwire.SourceReader) []sessionwire.SourceFile {
+	log := logger.Ctx(ctx).Named("marketplace.sources")
+
+	files, err := d.readFiles(reader)
+	if err != nil {
+		log.Warn("marketplace_sources_unreadable",
+			zap.String("plugin", d.pluginName),
+			zap.Error(err))
+	}
+
+	return files
+}
+
+func (d sourceDir) readFiles(reader sessionwire.SourceReader) ([]sessionwire.SourceFile, error) {
+	root, err := os.OpenRoot(d.root)
+	if err != nil {
+		return nil, fmt.Errorf("open marketplace source root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+
+	relative, err := filepath.Rel(d.root, d.path)
+	if err != nil {
+		return nil, fmt.Errorf("name marketplace source directory: %w", err)
+	}
+
+	files, err := reader(root.FS(), filepath.ToSlash(relative))
+	for index := range files {
+		files[index].Plugin = d.pluginName
+		files[index].Path = filepath.Join(d.root, filepath.FromSlash(files[index].Path))
+	}
+
+	if err != nil {
+		return files, fmt.Errorf("read marketplace sources: %w", err)
+	}
+
+	return files, nil
+}

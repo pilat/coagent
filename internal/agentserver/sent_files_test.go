@@ -22,7 +22,7 @@ func TestCheckSentFile(t *testing.T) {
 		t.Run(fmt.Sprintf("HTTP=%t", overHTTP), func(t *testing.T) {
 			store, db, project, root := protocolDatabase(t)
 			foreign := sessionstoretest.BareRoot(t, db, project, "m", "", nil)
-			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			token := server.Open(root)
 			transport := protocolTransport(t, server, overHTTP)
 			client := agentv1connect.NewSentFileServiceClient(bearerClient(transport, token))

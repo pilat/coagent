@@ -1,4 +1,4 @@
-package loader
+package marketplace
 
 import (
 	"testing"
@@ -110,7 +110,7 @@ func TestCacheDirForMarketplace(t *testing.T) {
 	tempHome := t.TempDir()
 	t.Setenv("HOME", tempHome)
 
-	cacheDir, err := cacheDirForMarketplace("example", "acme-marketplace")
+	cacheDir, err := cacheDir("example", "acme-marketplace")
 	require.NoError(t, err)
 
 	assert.Contains(t, cacheDir, "example")
@@ -121,7 +121,7 @@ func TestCacheDirForMarketplace_NoHome(t *testing.T) {
 	t.Setenv("HOME", "")
 	t.Setenv("USERPROFILE", "")
 
-	cacheDir, err := cacheDirForMarketplace("example", "acme-marketplace")
+	cacheDir, err := cacheDir("example", "acme-marketplace")
 	require.Error(t, err)
 	assert.Empty(t, cacheDir)
 }

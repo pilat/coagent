@@ -80,6 +80,7 @@ func New(
 	search agentserver.WebSearch,
 	memories agentserver.Memories,
 	gitClient git.Client,
+	sources *agentserver.Sources,
 ) *Service {
 	s := &Service{
 		runners:      newRunnerSet(),
@@ -117,6 +118,7 @@ func New(
 		applier,
 		search,
 		environments,
+		sources,
 	)
 
 	s.processes = backgroundprocess.NewService(processStore)

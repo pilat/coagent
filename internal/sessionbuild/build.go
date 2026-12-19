@@ -11,7 +11,6 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/processsupervisor"
@@ -42,7 +41,6 @@ type Agent interface {
 type BuildInput struct {
 	Record                   *sessionwire.SessionRecord
 	Config                   *config.Config
-	Secrets                  config.Secrets
 	MemoryStore              memory.CuratedStore
 	Store                    session.Store
 	Model                    session.Model
@@ -54,8 +52,7 @@ type BuildInput struct {
 	ModelID                  string
 	Effort                   string
 	GitClient                git.Client
-	MCPStore                 mcpstore.Store
-	MarketplaceCache         *loader.MarketplaceCache
+	Sources                  sessionwire.Sources
 	Supervisor               *processsupervisor.Supervisor
 	ProcessLedger            processsupervisor.Ledger
 	Subagents                builtin.Spawner
@@ -228,7 +225,7 @@ func buildRegistry(ctx context.Context, in BuildInput, todos *todo.Service) (*to
 		RootSessionID:   rootID,
 		WorkDir:         in.WorkDir,
 		RepoRoot:        in.RepoRoot,
-		Servers:         resolveMCPServers(ctx, in.MCPStore, in.Secrets, in.Record.ProjectID),
+		Servers:         sourceMCPServers(in.Sources.MCPServers),
 		Unified:         in.Config.UnifiedConfig,
 		Loader:          in.Loader,
 		Todo:            todos,

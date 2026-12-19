@@ -54,7 +54,7 @@ func TestStopJSONBlockAndContinueFalse(t *testing.T) {
 			f := newHookFixture(t)
 			f.settings(t, "settings.json", hookSettings("Stop", "*", commandHandler("guard")))
 			recorder := &hookPayloadRecorder{respond: func(map[string]any) Outcome { return tt.outcome }}
-			hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+			hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 			require.NoError(t, err)
 			require.NotNil(t, hooks)
 			reason, err := hooks.Stop(f.ctx, "candidate answer", false)
@@ -94,7 +94,7 @@ func TestStopMissingFileStderrIsNonBlocking(t *testing.T) {
 					Stderr:   []byte(tt.stderr),
 				}
 			}}
-			hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+			hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 			require.NoError(t, err)
 			reason, err := hooks.Stop(f.ctx, "candidate answer", false)
 			require.NoError(t, err)
@@ -113,7 +113,7 @@ func TestStopPayloadFields(t *testing.T) {
 	f := newHookFixture(t)
 	f.settings(t, "settings.json", hookSettings("Stop", "*", commandHandler("guard")))
 	recorder := &hookPayloadRecorder{}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	for _, active := range []bool{false, true} {

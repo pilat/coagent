@@ -72,6 +72,16 @@ func (c *Client) OpenSession(ctx context.Context, sessionID int64) (sessionwire.
 	return decode[sessionwire.Opening](response.GetOpening())
 }
 
+// LoadSources refreshes the server-owned files and launch facts for one run.
+func (c *Client) LoadSources(ctx context.Context, sessionID int64) (sessionwire.Sources, error) {
+	response, err := c.sessions.LoadSources(ctx, &agentv1.LoadSourcesRequest{SessionId: sessionID})
+	if err != nil {
+		return sessionwire.Sources{}, restoreError(err)
+	}
+
+	return decode[sessionwire.Sources](response.GetSources())
+}
+
 // ReportRunStart marks this activation running once assembly has succeeded.
 func (c *Client) ReportRunStart(ctx context.Context, sessionID int64) error {
 	_, err := c.control.ReportRunStart(ctx, &agentv1.ReportRunStartRequest{SessionId: sessionID})

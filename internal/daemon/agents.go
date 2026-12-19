@@ -40,10 +40,22 @@ func newTreeAgents(
 	configuration agentserver.Configuration,
 	search agentserver.WebSearch,
 	environments environment.Service,
+	sources *agentserver.Sources,
 ) *treeAgents {
 	return &treeAgents{
 		server: agentserver.New(
-			store, events, processes, subagents, host, schedules, memories, mcpServers, budgets, configuration, search,
+			store,
+			events,
+			processes,
+			subagents,
+			host,
+			schedules,
+			memories,
+			mcpServers,
+			budgets,
+			configuration,
+			search,
+			sources,
 		),
 		environments: environments,
 		byRoot:       make(map[int64]*treeAgent),

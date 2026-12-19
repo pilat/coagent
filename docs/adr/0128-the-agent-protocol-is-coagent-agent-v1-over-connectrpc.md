@@ -75,8 +75,7 @@ Measured at `1ca02063`:
     `HasOutstandingResponseRecovery`, `GetChildSessionStats`, `GetSessionTreeUsage`, `LookupRead`, `RecordRead`;
   - `OpenSession`, which returns the session's part of the activation bundle for one run: the record, external
     calls, memories, boundary facts and active subagents; it answers with what the server read when it activated the run;
-  - `LoadSources`, which returns what today's build re-reads on every run without a restart: the global context, global
-    and marketplace skills with content, global and marketplace subagent definitions, global hook settings, and the
+  - `LoadSources`, which returns what today's build re-reads on every run without a restart: the winning global context file, global and marketplace skills with content, global and marketplace subagent definitions, global hook settings, and the
     tree's MCP servers from the registry with their resolved environment variables. The agent calls it at the start of
     every run and for an operator read that needs skills, so a `/config` MCP edit reaches the next run as it does today;
   - `Emit`. The events that mark a changed context or a working model carry the session's context projection, and a session
@@ -176,8 +175,8 @@ Measured at `1ca02063`:
 **How data crosses.**
 - Every call is a typed proto message. These are all real proto fields: session ids, request ids, sequence numbers,
   sizes, the build version, every control message and every tool-ledger call.
-- The transcript, `llmwire` request and response, Commit, inbox and event payloads cross as the existing Go types
-  (`sessionwire`, `transcript`, `llmwire`, `sessionevent`) encoded as JSON, in one `bytes` field of their envelope.
+- The transcript, `llmwire` request and response, Commit, inbox and event payloads and the activation bundle cross as Go types
+  (`sessionwire`, `transcript`, `llmwire`, `sessionevent`) encoded as JSON, in one `bytes` field of their envelope. The content of a source file is a byte slice, so it arrives unchanged.
 - Image bytes travel as proto `bytes` fields beside the payload. They are never base64 inside JSON.
 - The server decodes into the same Go types and then overwrites or checks every field it must not trust
   ([ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md), Rights).

@@ -15,7 +15,7 @@ import (
 func assertInputResolutionAuthority(t *testing.T) {
 	t.Helper()
 	store, _, _, root := protocolDatabase(t)
-	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentclient.New(server.Transport(), server.Open(root))
 	for _, test := range []struct {
 		source    sessionwire.InputSource

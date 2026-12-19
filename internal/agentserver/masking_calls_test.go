@@ -24,7 +24,7 @@ func TestEmit_MasksTheMessage(t *testing.T) {
 	server := New(store, eventFunc(func(id int64, event sessionevent.Notification) {
 		assert.Equal(t, root, id)
 		observed = event
-	}), nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	}), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	client := agentclient.New(server.Transport(), server.Open(root))
 	client.Events(root).
 		Emit(sessionevent.Notification{Type: sessionevent.NotifyMessage, Message: "notice " + registered})
@@ -40,7 +40,7 @@ func TestChat_MasksAProvidersError(t *testing.T) {
 		for _, overHTTP := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/http=%t", cause, overHTTP), func(t *testing.T) {
 				store, _, _, root := protocolDatabase(t)
-				server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+				server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 				server.OpenRun(
 					root,
 					ModelChoice{

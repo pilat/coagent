@@ -21,6 +21,7 @@ type Server interface {
 	Follow(ctx context.Context, consume func(message *agentv1.AttachResponse)) error
 	Answer(ctx context.Context, requestID uint64, previews map[string]sessionwire.OutputPreview, err error) error
 	OpenSession(ctx context.Context, sessionID int64) (sessionwire.Opening, error)
+	LoadSources(ctx context.Context, sessionID int64) (sessionwire.Sources, error)
 	ReportRunStart(ctx context.Context, sessionID int64) error
 	ReportRunEnd(ctx context.Context, sessionID int64, report sessionwire.RunEnd) error
 }

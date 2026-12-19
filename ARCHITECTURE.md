@@ -72,12 +72,12 @@ does not imply a tier except where it expresses an implementation variant.
 - `api/coagent/agent/v1/agentv1connect` — generated ConnectRPC bindings of `coagent.agent.v1`.
 - `cmd/coagent` — composition root, CLI product policy and daemon lifecycle commands. Refuses any non-Linux platform at process entry, before the guardian or command dispatch ([ADR-0062](docs/adr/0062-linux-only-supported-runtime.md)).
 - `internal/agent` — the runtime of one session tree; follows the control stream, opens, runs and closes the runs it is sent, and owns the tree's process supervisor and tool resources.
-- `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token.
-- `internal/agentserver` — the server's side of the agent protocol: control stream and run reports, tree tokens, checked callers, scoped handlers, process paths, each run's model choices and one-turn grant, host-authored rows and output masking.
+- `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token.
+- `internal/agentserver` — the server's side of the agent protocol: control stream and run reports, tree tokens, checked callers, scoped handlers, process paths, each run's sources, model choices and one-turn grant, host-authored rows and output masking.
 - `internal/bashsandbox` — Linux Bubblewrap confinement and process launch for session-owned workloads. Builds one ordered mount plan from a compiled policy; non-Linux builds carry only a compile-time fallback that returns an unsupported-backend error.
 - `internal/budget` — one-shot root-tree budget policy, ledger contract and receipt rendering.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
-- `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including each project's process output.
+- `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including each project's process output; opens the operator's global instruction, skill, subagent and hook files.
 - `internal/config` — typed configuration, credential-field enumeration, secrets resolution policy and the pure rules that pick a session's model and effort.
 - `internal/configapply` — configuration secret hiding and restoring, serialized commit claim and restart trigger; owns no tools.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
@@ -92,7 +92,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/llm` — provider protocol drivers, client creation, retries and cost handling.
 - `internal/llm/llmtest` — test-support oracle for provider transcript validity; imported only by tests, never by a binary.
 - `internal/llmwire` — provider-neutral model request, message, response and tool vocabulary, canonical image sniffing and byte limit.
-- `internal/loader` — project context, skills, MCP-skill activation, subagent definitions and marketplace loading.
+- `internal/loader` — project context, skills, MCP-skill activation and subagent definitions; parsing and precedence over the server's sources.
 - `internal/localapi` — authenticated session, output, chat and discovery services on the API socket and in process, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
 - `internal/logger` — structured logging, registered-secret redaction and streaming secret scans.
 - `internal/lsp` — language-server process client for code-intelligence tools.
@@ -106,6 +106,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/managerdelivery` — transport-neutral chat entry, ordered cursor delivery and retry policy.
 - `internal/managercontrol` — operator and app controller capabilities, project creation, project-scoped delegation and manager chat adaptation.
 - `internal/managerdiscovery` — manager-facing project listing (temporary ones included), model, skill and spawn-favorites discovery.
+- `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
 - `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
@@ -131,7 +132,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/sessionfile` — storage of daemon-owned input and sent files, regular-file inspection and model-facing notes; depends only on coagenthome, humanize and llmwire.
 - `internal/sessionstore` — project registry, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor, orchestrator read positions and the session-file-read ledger for write-guard checks.
 - `internal/sessionstore/sessionstoretest` — test fixture for a bare root row; imported only by tests, never by a binary.
-- `internal/sessionwire` — shared session and ledger vocabulary: commits, inbox, output, session and completion state, processes, subagents, schedules, curated memories, MCP definitions, budget state, limits and receipts, configuration edit outcomes, search results and shared host texts.
+- `internal/sessionwire` — shared session and ledger vocabulary: run openings and sources with shared directory readers, commits, inbox, output, session and completion state, processes, subagents, schedules, curated memories, MCP definitions, budget state, limits and receipts, configuration edit outcomes, search results and shared host texts.
 - `internal/shellenv` — captured per-worktree shell environment for child processes.
 - `internal/subagent` — the server's parent-child link ledger and completion transactions.
 - `internal/todo` — session-local task tracking.
@@ -322,12 +323,13 @@ into a mutable policy source.
 
 ### Session activation
 
-The server activates a run; its tree's agent loads project context and policy,
-constructs the permitted tool stack and runs the session loop.
+The server activates a run; its tree's agent combines the opening snapshot, the
+server's run sources and its project's files, constructs the permitted tool stack
+and runs the session loop.
 A session whose recorded model the operator removed from config runs on the default
 model, as do subagents it spawns without naming one; its record keeps the old id,
 `/status` names both, and each activation warns.
-On a fresh opening turn, project instructions and the best-effort curated-memory
+On a fresh opening turn, global, project and local instructions and the best-effort curated-memory
 inventory share one marked, persisted user-role row before the exact opening
 task. Resume uses those stored rows unchanged; the system prompt contains only
 stable environment and registry context, while new timestamped input carries
@@ -899,8 +901,10 @@ Secrets are parsed from the coagent secrets file into an in-memory map, not
 loaded into the daemon environment. Child Bash, LSP and MCP processes therefore
 do not inherit provider credentials. There is no project-CWD `.env` load.
 Braced variable references resolve only from that secrets map and only at
-explicit credential sinks; undefined references are fatal. MCP environment
-references stay literal in storage and resolve when acquired.
+explicit credential sinks. An undefined reference refuses its configuration or
+skips its MCP server; MCP environment references remain literal in storage.
+The server resolves enabled servers for `LoadSources`; only the caller's project
+and global servers it does not override reach the agent with their resolved environment.
 `config_read` hides registered values, values found on credential key lines and URL passwords everywhere when at least eight characters long, except credential-key names.
 Short values are hidden at their own key lines and URL password positions. Every YAML document is checked for credential values the scan did not hide whole.
 Credential keys and values resolve aliases once; non-scalar credential values are refused.
@@ -1011,9 +1015,9 @@ Writable directory entries hold rooted handles; exact file grants hold their
 parent and file identity. Writes require a
 read-write grant, deferred attachment reads re-check the recorded root identity
 and current authority, and sockets, FIFOs and devices are refused as ordinary
-files. Project-local instructions read through a project-confined root,
-marketplace instructions through a root confined to their own repository clone,
-and global instructions remain trusted daemon inputs.
+files. The agent reads project-local sources through `safefile`'s project-confined
+root; `marketplace` reads skill and subagent files through `os.OpenRoot` of their clone.
+`coagenthome` opens trusted global inputs, whose raw bytes `agentserver` sends.
 
 This is an integrity boundary, not confidentiality: with no rules, another
 checkout is readable, and so are the operator's own credentials.
@@ -1183,9 +1187,9 @@ exposed by several sections, enrichment uses the first match and emits an
 ambiguity warning. MCP server definitions live in SQLite, with project scope
 overriding a global entry of the same name.
 
-Activation assembly snapshots operator hooks from `~/.coagent/settings.json`,
-`<workDir>/.claude/settings.json` and `<workDir>/.claude/settings.local.json`,
-merging handlers in that order. Global `disableAllHooks: true` disables all hooks;
+Each run's assembly merges the server's `~/.coagent/settings.json` bytes with
+project-confined `<workDir>/.claude/settings.json` and
+`<workDir>/.claude/settings.local.json`, in that order. Global `disableAllHooks: true` disables all hooks;
 project/local values govern only project handlers, with local taking precedence.
 An effective disable logs its file path. `~/.claude/settings.json` is never read;
 a project rooted at the user home skips both project files with a debug log.
@@ -1300,7 +1304,7 @@ Neither session nor manager may recreate a delivery by parsing message content.
 
 ### Agent protocol
 
-The agent loop and its tools reach history, live events, the model, configuration, web search, processes, subagents, orchestration and the tool ledgers through `coagent.agent.v1`,
+The agent loop and its tools reach run sources, history, live events, the model, configuration, web search, processes, subagents, orchestration and the tool ledgers through `coagent.agent.v1`,
 over Connect's in-process transport today. Unary calls run synchronously; `Attach` and `CheckSentFile` have their own handler goroutines. The file check writes nothing, and the protocol owns no listener.
 The first activation or process-recovery attempt starts the tree's agent and opens one token; the server keeps its hash.
 Stop, kill and clear stop and join that agent, then end its token after runners join and processes are finalized; a failed process join keeps it.
@@ -1322,6 +1326,8 @@ Completion candidate text is read only from a message of the same session.
 Lifecycle commits and the daemon's own reads remain direct server-side store calls.
 Handlers take no tree fence themselves. The spawn, follow-up and stop methods and the session commands behind them do. Activation captures
 the opening snapshot under the fence; the agent builds the session outside it, so stop and model switch can reach a session still opening.
+Before each build, the agent asks `LoadSources` once after `OpenSession`; the
+server derives the project from the caller's record and returns raw run sources.
 
 The five subagent calls are `LinkPending`, `SpawnSubagent`, `GetSubagentResult`, `SendToSubagent` and `StopSubagent`.
 The tools' `Spawner` and the handlers' `Subagents` are deliberately declared apart by their consumers on each side of the wall and meet only in the protocol.
@@ -1364,7 +1370,7 @@ The server derives the provider session id from the checked session; an agent su
 No model lock is held during the provider call. The handler uses the caller's context synchronously,
 so a stop ends the provider request before the in-process call returns; provider retries remain in `llm`.
 
-History, model and event payloads use the shared Go types as JSON within typed proto envelopes;
+Opening, source, history, model and event payloads use the shared Go types as JSON within typed proto envelopes;
 process records and ends, subagent, orchestrator and tool-ledger payloads use typed proto fields.
 Image bytes cross beside the JSON in message order, one entry per image slot; stored references keep no bytes.
 `ErrInputResolved`, `ErrProcessNotFound`, `context.Canceled` and `context.DeadlineExceeded` retain identity.
@@ -1513,11 +1519,11 @@ requests carry no injection. A per-request option can only switch native search 
 `browser` sessions set it from their model facts on initial and replacement models. Search precedence
 lives in config, so drivers and session assembly read one resolver.
 
-Catalog owns externally fetched model metadata and cache validity, not product
-recommendation. Loader owns trusted local discovery and marketplace retrieval of
-instructions and subagent definitions. Project-local sources read through a
-project-confined root, marketplace sources through a root confined to their own
-repository clone, and global sources remain trusted host reads.
+Catalog owns externally fetched model metadata and cache validity, not product recommendation.
+`coagenthome` opens the operator's global instructions, skills, subagent and hook
+files; `marketplace` owns clones, refresh, layout and their skill and subagent files.
+`agentserver` sends raw run sources; loader owns parsing and precedence over them
+and reads project sources through `safefile`'s project-confined root.
 Loaded content influences a session prompt and policy input; it never gains an
 implicit controller or daemon API. Shell environment capture is per project and
 replayed for Bash, LSP and MCP subprocesses, without merging the secrets map. The prepared command is then converted to the shared

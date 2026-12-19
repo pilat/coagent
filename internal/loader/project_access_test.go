@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestLoaderSkipsOutsideProjectSkillAndSubagentSymlinks(t *testing.T) {
@@ -21,7 +22,7 @@ func TestLoaderSkipsOutsideProjectSkillAndSubagentSymlinks(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(project, config.ProjectConfigDir, config.AgentsDirName), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(outside, "skill"), 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(outside, "skill", config.SkillFileName), []byte("outside skill"), 0o600,
+		filepath.Join(outside, "skill", sessionwire.SkillFileName), []byte("outside skill"), 0o600,
 	))
 	require.NoError(t, os.WriteFile(filepath.Join(outside, "agent.md"), []byte("outside agent"), 0o600))
 	require.NoError(t, os.Symlink(
@@ -35,8 +36,8 @@ func TestLoaderSkipsOutsideProjectSkillAndSubagentSymlinks(t *testing.T) {
 
 	service := New()
 
-	require.NoError(t, service.LoadSkills(project))
-	require.NoError(t, service.LoadSubagents(project))
+	require.NoError(t, service.LoadSkills(nil, project))
+	require.NoError(t, service.LoadSubagents(nil, project))
 	assert.Nil(t, service.GetSkill("escape"))
 	assert.Nil(t, service.GetSubagent("escape"))
 }

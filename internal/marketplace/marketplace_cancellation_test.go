@@ -1,6 +1,6 @@
 //go:build integration && linux
 
-package loader
+package marketplace
 
 import (
 	"context"
@@ -14,17 +14,18 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/git"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestRepoResolver_CancelledCheckKeepsExistingClone(t *testing.T) {
 	client, cacheDir, entry := cancellationMarketplaceClone(t)
-	path := filepath.Join(cacheDir, "plugin-a", config.SkillsDirName, "test-skill", config.SkillFileName)
+	path := filepath.Join(cacheDir, "plugin-a", config.SkillsDirName, "test-skill", sessionwire.SkillFileName)
 	before, err := os.ReadFile(path)
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err = NewRepoResolver(client)(ctx, entry.URL)
+	_, err = newRepoResolver(client)(ctx, entry.URL)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.True(t, client.IsCloned(t.Context(), cacheDir), "cancellation must preserve the existing clone")
 	after, err := os.ReadFile(path)
@@ -34,7 +35,7 @@ func TestRepoResolver_CancelledCheckKeepsExistingClone(t *testing.T) {
 
 func TestMarketplaceCache_CancelledResolveDoesNotPoisonNextSession(t *testing.T) {
 	client, cacheDir, entry := cancellationMarketplaceClone(t)
-	cache := NewMarketplaceCache(client)
+	cache := New(client, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -68,7 +69,7 @@ func cancellationMarketplaceClone(t *testing.T) (git.Client, string, config.Mark
 		output, err := command.CombinedOutput()
 		require.NoError(t, err, "fixture git %v: %s", args, output)
 	}
-	cacheDir, err := cacheDirForMarketplace("example", "cancellation-fixture")
+	cacheDir, err := cacheDir("example", "cancellation-fixture")
 	require.NoError(t, err)
 	client := git.New()
 	require.NoError(t, client.Clone(t.Context(), source, cacheDir))

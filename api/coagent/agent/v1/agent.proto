@@ -105,10 +105,20 @@ message OpenSessionResponse {
   bytes opening = 1;
 }
 
+message LoadSourcesRequest {
+  int64 session_id = 1;
+}
+
+message LoadSourcesResponse {
+  bytes sources = 1;
+}
+
 // SessionService carries a tree's history and live events across the wall.
 service SessionService {
   // OpenSession returns the facts captured when the server activated this run.
   rpc OpenSession(OpenSessionRequest) returns (OpenSessionResponse);
+  // LoadSources returns the files and MCP launch facts refreshed for every run.
+  rpc LoadSources(LoadSourcesRequest) returns (LoadSourcesResponse);
   // Commit applies one atomic loop step.
   rpc Commit(CommitRequest) returns (CommitResponse);
   // ListPending lists pending inbox input.

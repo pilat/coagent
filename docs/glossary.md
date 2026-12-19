@@ -335,7 +335,7 @@ _Avoid_: request id, dedup key.
 ## Agent loop & context management
 
 **context artifact**:
-One of the three instruction files a session loads at open — **global**, **project**, or **local** — each resolved by a first-match-wins search over an ordered candidate list, then merged into the opening context as a `[role] <path>` labeled section with the home directory abbreviated to `~`. The section's path is the winning candidate, not the resolved symlink target.
+One of the three instruction files a session loads at open — **global**, **project**, or **local** — each resolved by a first-match-wins search over an ordered candidate list, the global one by the **server** and the other two by the **agent**, then merged into the opening context as a `[role] <path>` labeled section with the home directory abbreviated to `~`. The section's path is the winning candidate, not the resolved symlink target.
 _Avoid_: project instructions (the pre-rename name for the merged string), AGENTS.md (one candidate, not the resolved artifact).
 
 **agent loop**:
@@ -504,7 +504,7 @@ link, stop/kill and daemon shutdown close it. Distinct from the **MCP registry**
 _Avoid_: MCP pool, MCP catalog (neither has a separate lifetime).
 
 **MCP registry**:
-The DB-backed set of MCP server *definitions* (`mcp_servers` table, `internal/mcpstore`). `mcp_add` / `mcp_remove` / `mcp_enable` / `mcp_disable` change it only under the human's `/config` **tool activation grant**, the same one `config_edit` takes, and post a receipt; `mcp_list` reads it in any turn ([ADR-0114](adr/0114-mcp-registry-changes-take-the-config-grant.md)). Rows carry an `enabled` flag; env values hold `${VAR}` references literally and are resolved at acquire time. Changes reach a session at its next run, never mid-run.
+The DB-backed set of MCP server *definitions* (`mcp_servers` table, `internal/mcpstore`). `mcp_add` / `mcp_remove` / `mcp_enable` / `mcp_disable` change it only under the human's `/config` **tool activation grant**, the same one `config_edit` takes, and post a receipt; `mcp_list` reads it in any turn ([ADR-0114](adr/0114-mcp-registry-changes-take-the-config-grant.md)). Rows carry an `enabled` flag; env values hold `${VAR}` references literally and the **server** resolves them each time a run loads its sources. Changes reach a session at its next run, never mid-run.
 _Avoid_: "MCP config" (there is no longer a `mcp:` YAML section).
 
 **reasoning effort**:

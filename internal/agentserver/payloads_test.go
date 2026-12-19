@@ -29,6 +29,7 @@ func TestPayloadsSurviveTheWire(t *testing.T) {
 				t.Run(map[bool]string{false: "zero", true: "filled"}[filled], func(t *testing.T) {
 					roundTripPayloads(t, overHTTP, filled)
 					roundTripOpeningPayload(t, overHTTP, filled)
+					roundTripSourcesPayload(t, overHTTP, filled)
 				})
 			}
 		})
@@ -124,7 +125,7 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	server := New(store, eventFunc(func(id int64, event sessionevent.Notification) {
 		assert.Equal(t, int64(1), id)
 		notifications <- event
-	}), processes, nil, nil, nil, nil, nil, nil, nil, nil)
+	}), processes, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	model := &protocolModel{response: &response}
 	server.OpenRun(1, ModelChoice{Model: request.Model, Effort: request.Effort, Client: model})
 	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))

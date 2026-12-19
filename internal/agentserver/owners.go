@@ -36,6 +36,7 @@ type Memories interface {
 
 // MCPServers owns registry rows in a global or checked project scope.
 type MCPServers interface {
+	ListForProject(ctx context.Context, projectID int64) ([]sessionwire.MCPServer, error)
 	Add(ctx context.Context, projectID *int64, server sessionwire.MCPServer) error
 	Remove(ctx context.Context, projectID *int64, name string) error
 	SetEnabled(ctx context.Context, projectID *int64, name string, enabled bool) error

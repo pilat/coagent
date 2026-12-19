@@ -51,7 +51,7 @@ func TestCommit_SkillReceiptsRequireAHumanSkillCommandOnARoot(t *testing.T) {
 				Attributes: map[string]any{sessionwire.InputAttributeSenderApp: "bot"},
 			})
 			require.NoError(t, err)
-			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			client := agentclient.New(server.Transport(), server.Open(root))
 			result, err := client.Commit(t.Context(), sessionwire.Commit{
 				SessionID: caller,

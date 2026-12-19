@@ -3,9 +3,12 @@ package managerdiscovery
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *Service) ListModels(context.Context) (*controllerapi.ConfigModelsResultData, error) {
@@ -53,12 +56,10 @@ func (s *Service) ListSkills(
 		workDir = "."
 	}
 
-	reader := loader.New(s.cache)
-	if unified := s.unifiedConfig(); unified != nil && len(unified.Marketplaces) > 0 {
-		reader.ProcessMarketplaces(ctx, unified.Marketplaces, nil)
-	}
-
-	_ = reader.LoadSkills(workDir)
+	reader := loader.New()
+	files, _ := s.marketplaces.Sources(ctx)
+	files = append(files, globalSkillSources()...)
+	_ = reader.LoadSkills(files, workDir)
 	list := reader.ListUserInvocableSkills()
 	skills := make([]controllerapi.ConfigSkillInfo, len(list))
 
@@ -81,4 +82,22 @@ func (s *Service) SpawnFavorites(context.Context) ([]string, error) {
 	}
 
 	return favorites, nil
+}
+
+func globalSkillSources() []sessionwire.SourceFile {
+	dir, path, err := coagenthome.GlobalSkills()
+	if err != nil {
+		return nil
+	}
+
+	files, err := sessionwire.ReadSkillFiles(dir, ".")
+	if err != nil {
+		return nil
+	}
+
+	for index := range files {
+		files[index].Path = filepath.Join(path, filepath.FromSlash(files[index].Path))
+	}
+
+	return files
 }
