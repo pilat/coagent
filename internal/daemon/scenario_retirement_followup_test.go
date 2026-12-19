@@ -32,7 +32,7 @@ func followUpDuringRetirement(t *testing.T, sent bool) {
 	observed := make(chan int, 8)
 	h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
 		if hasUserContaining(messages, "FOLLOW_FRESH_CHILD") {
-			observed <- fake.countNoFail("exit")
+			observed <- fake.exitedNoFail()
 			return textReply("follow fresh result")
 		}
 		if hasUserContaining(messages, "INITIAL_FRESH_CHILD") {
@@ -77,7 +77,7 @@ func followUpDuringRetirement(t *testing.T, sent bool) {
 	require.Empty(t, end.RunError)
 	require.True(t, end.Answered)
 	require.Equal(t, 1, fake.count(t, "spawn"))
-	require.Zero(t, fake.count(t, "exit"))
+	require.Zero(t, fake.exitedNoFail())
 	unlock, err := h.mgr.lockSessionTree(h.ctx, child)
 	require.NoError(t, err)
 	deliver := h.mgr.finalizeChildLocked(h.ctx, child, false)

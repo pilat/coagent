@@ -85,12 +85,12 @@ func newRetirementDeliveryScenario(t *testing.T, async bool) *retirementDelivery
 			step.Do(func() {
 				s.parentStep <- retirementParentRequest{
 					carried: carried,
-					exits:   fake.countNoFail("exit"),
+					exits:   fake.exitedNoFail(),
 				}
 			})
 		}
 		if carried {
-			result.Do(func() { s.parentResult <- fake.countNoFail("exit") })
+			result.Do(func() { s.parentResult <- fake.exitedNoFail() })
 			return textReply("parent received delivery outcome")
 		}
 		return textReply("parent is waiting")
