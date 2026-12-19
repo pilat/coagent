@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *store) exists(ctx context.Context, projectID *int64, name string) bool {
@@ -66,7 +68,7 @@ func (s *store) otherScopeHint(ctx context.Context, projectID *int64, name strin
 	return " (it exists in global scope)"
 }
 
-func (s *store) query(ctx context.Context, sqlText string, args ...any) ([]ServerDef, error) {
+func (s *store) query(ctx context.Context, sqlText string, args ...any) ([]sessionwire.MCPServer, error) {
 	rows, err := s.db.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query mcp servers: %w", err)
@@ -74,11 +76,11 @@ func (s *store) query(ctx context.Context, sqlText string, args ...any) ([]Serve
 
 	defer func() { _ = rows.Close() }()
 
-	var defs []ServerDef
+	var defs []sessionwire.MCPServer
 
 	for rows.Next() {
 		var (
-			def         ServerDef
+			def         sessionwire.MCPServer
 			argsJSON    string
 			envJSON     string
 			enabledFlag int
@@ -88,7 +90,7 @@ func (s *store) query(ctx context.Context, sqlText string, args ...any) ([]Serve
 			return nil, fmt.Errorf("scan mcp server: %w", err)
 		}
 
-		if err := def.decode(argsJSON, envJSON); err != nil {
+		if err := decodeServer(&def, argsJSON, envJSON); err != nil {
 			return nil, err
 		}
 
@@ -103,7 +105,7 @@ func (s *store) query(ctx context.Context, sqlText string, args ...any) ([]Serve
 	return defs, nil
 }
 
-func (d *ServerDef) encode() (string, string, error) {
+func encodeServer(d sessionwire.MCPServer) (string, string, error) {
 	args := d.Args
 	if args == nil {
 		args = []string{}
@@ -127,7 +129,7 @@ func (d *ServerDef) encode() (string, string, error) {
 	return string(argsJSON), string(envJSON), nil
 }
 
-func (d *ServerDef) decode(argsJSON, envJSON string) error {
+func decodeServer(d *sessionwire.MCPServer, argsJSON, envJSON string) error {
 	if err := json.Unmarshal([]byte(argsJSON), &d.Args); err != nil {
 		return fmt.Errorf("unmarshal args for %q: %w", d.Name, err)
 	}
@@ -141,10 +143,10 @@ func (d *ServerDef) decode(argsJSON, envJSON string) error {
 
 func scopeName(projectID *int64) string {
 	if projectID == nil {
-		return mcpScopeGlobal
+		return "global"
 	}
 
-	return mcpScopeProject
+	return "project"
 }
 
 func boolToInt(v bool) int {

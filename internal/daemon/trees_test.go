@@ -160,12 +160,12 @@ func TestManager_StopCancelsPendingSleepButPreservesScheduledWork(t *testing.T) 
 		schedule.ScheduleMetadata{},
 	)
 	require.NoError(t, err)
-	_, err = schedule.NewService(schedStore, mgr.store.(*sessionstore.Store)).AddSleep(
+	_, err = schedule.NewService(schedStore).AddSleep(
 		ctx, sessionID, "sleep-call", time.Now().Add(2*time.Hour).UTC(), "wake",
 	)
 	require.NoError(t, err)
 	require.NoError(t, mgr.sendToSession(ctx, sessionID, "/stop"))
-	pendingSleeps, err := schedule.NewService(schedStore, mgr.store.(*sessionstore.Store)).
+	pendingSleeps, err := schedule.NewService(schedStore).
 		PendingSleeps(
 			ctx, sessionID,
 		)

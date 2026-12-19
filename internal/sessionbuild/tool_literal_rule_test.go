@@ -12,8 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
-	"github.com/pilat/coagent/internal/budget"
-	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
@@ -35,7 +33,7 @@ func TestToolLiteralRule_CoversRegisteredTools(t *testing.T) {
 	literalRegex := toolLiteralRuleRegex(t)
 	reg, _ := realRegistry(t, true, nil, nil)
 	ids := reg.IDs()
-	owners := append(mcpstore.NewTools(nil, 0, 0), budget.NewTool(nil, 0, false))
+	owners := append(builtin.NewMCPRegistryTools(nil, 0, false), builtin.NewBudgetTool(nil, 0, false))
 	for _, owner := range append(owners, builtin.NewOrchestratorTools(nil, 0)...) {
 		ids = append(ids, owner.ID())
 	}

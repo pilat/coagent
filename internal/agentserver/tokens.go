@@ -95,3 +95,24 @@ func (s *Server) callerRecord(ctx context.Context, sessionID int64) (*sessionwir
 
 	return record, root, nil
 }
+
+func (s *Server) rootCaller(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error) {
+	record, _, err := s.callerRecord(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := requireRoot(record); err != nil {
+		return nil, err
+	}
+
+	return record, nil
+}
+
+func requireRoot(record *sessionwire.SessionRecord) error {
+	if record.ParentID != 0 {
+		return connect.Errorf(connect.CodePermissionDenied, "session %d is a subagent", record.ID)
+	}
+
+	return nil
+}

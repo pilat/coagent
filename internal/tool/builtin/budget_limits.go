@@ -1,5 +1,5 @@
 //nolint:wrapcheck // Duration parser errors are returned as validation details.; nosemgrep: semgrep.coagent-no-preamble-before-package
-package budget
+package builtin
 
 import (
 	"errors"
@@ -11,17 +11,17 @@ import (
 )
 
 const (
-	minDuration = time.Minute
-	maxDuration = 365 * 24 * time.Hour
-	maxCostUSD  = 1_000_000
+	minBudgetDuration = time.Minute
+	maxBudgetDuration = 365 * 24 * time.Hour
+	maxBudgetCostUSD  = 1_000_000
 )
 
-func normalizeCost(value *float64) (*float64, error) {
+func normalizeBudgetCost(value *float64) (*float64, error) {
 	if value == nil {
 		return nil, nil //nolint:nilnil // Omitted optional limit is valid.
 	}
 
-	if *value <= 0 || *value > maxCostUSD || math.IsNaN(*value) || math.IsInf(*value, 0) {
+	if *value <= 0 || *value > maxBudgetCostUSD || math.IsNaN(*value) || math.IsInf(*value, 0) {
 		return nil, errors.New("cost_usd must be finite, positive, and no more than 1000000")
 	}
 
@@ -30,7 +30,7 @@ func normalizeCost(value *float64) (*float64, error) {
 	return &normalized, nil
 }
 
-func parseRelativeDuration(value string) (*time.Duration, error) {
+func parseBudgetDuration(value string) (*time.Duration, error) {
 	if value == "" {
 		return nil, nil //nolint:nilnil // Omitted optional limit is valid.
 	}
@@ -44,7 +44,7 @@ func parseRelativeDuration(value string) (*time.Duration, error) {
 		return nil, err
 	}
 
-	if duration < minDuration || duration > maxDuration {
+	if duration < minBudgetDuration || duration > maxBudgetDuration {
 		return nil, errors.New("duration must be between 1 minute and 365 days")
 	}
 

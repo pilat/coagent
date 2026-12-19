@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,15 +13,17 @@ import (
 	"github.com/pilat/coagent/internal/tool"
 )
 
-type bashWaitGuardStub struct {
+var _ BackgroundWaits = (*bashBackgroundWaits)(nil)
+
+type bashBackgroundWaits struct {
 	err   error
 	calls int
 }
 
-func (g *bashWaitGuardStub) RefuseWait(context.Context) error {
+func (g *bashBackgroundWaits) HasPendingBackgroundWait(_ context.Context, _ int64) (bool, error) {
 	g.calls++
 
-	return g.err
+	return false, g.err
 }
 
 func TestStartsWithLongWait(t *testing.T) {
@@ -72,13 +75,13 @@ func TestStartsWithLongWait(t *testing.T) {
 }
 
 func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
-	refused := errors.New("background completion pending")
+	pendingErr := errors.New("background completion pending")
 	runnerErr := errors.New("sandbox unavailable")
 	const probe = "sleep 240; ls node_modules | wc -l; tail /tmp/bgp_X.output"
 	tests := []struct {
 		name       string
 		params     bashParams
-		guard      WaitGuard
+		guard      *bashBackgroundWaits
 		runnerErr  error
 		wantError  bool
 		guardCalls int
@@ -88,21 +91,21 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 			params: bashParams{
 				Command: "sleep 120; tail -5 /tmp/bgp_X.output 2>/dev/null | sed 's/x/y/'; date -u +%T",
 			},
-			guard:      &bashWaitGuardStub{err: refused},
+			guard:      &bashBackgroundWaits{err: pendingErr},
 			wantError:  true,
 			guardCalls: 1,
 		},
 		{
 			name:       "other probe",
 			params:     bashParams{Command: probe},
-			guard:      &bashWaitGuardStub{err: refused},
+			guard:      &bashBackgroundWaits{err: pendingErr},
 			wantError:  true,
 			guardCalls: 1,
 		},
 		{
 			name:   "short leading sleep",
 			params: bashParams{Command: "sleep 0; printf up"},
-			guard:  &bashWaitGuardStub{err: refused},
+			guard:  &bashBackgroundWaits{err: pendingErr},
 		},
 		{
 			name: "explicit background",
@@ -110,7 +113,7 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 				Command:    probe,
 				Background: true,
 			},
-			guard: &bashWaitGuardStub{err: refused},
+			guard: &bashBackgroundWaits{err: pendingErr},
 		},
 		{
 			name: "deadline below in-turn limit",
@@ -118,7 +121,7 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 				Command: probe,
 				Timeout: 100,
 			},
-			guard: &bashWaitGuardStub{err: refused},
+			guard: &bashBackgroundWaits{err: pendingErr},
 		},
 		{
 			name: "deadline at in-turn limit",
@@ -126,14 +129,14 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 				Command: probe,
 				Timeout: 10000,
 			},
-			guard:      &bashWaitGuardStub{err: refused},
+			guard:      &bashBackgroundWaits{err: pendingErr},
 			wantError:  true,
 			guardCalls: 1,
 		},
 		{
 			name:       "nothing pending",
 			params:     bashParams{Command: probe},
-			guard:      &bashWaitGuardStub{},
+			guard:      &bashBackgroundWaits{},
 			runnerErr:  runnerErr,
 			guardCalls: 1,
 		},
@@ -148,15 +151,21 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			service, _ := newTestProcessService(t)
 			runner := &bashRunnerStub{err: tt.runnerErr}
-			bash := newBashToolWithAccess(t.TempDir(), runner, service.Processes, nil, tt.guard)
+			var waitGuard *WaitGuard
+			if tt.guard != nil {
+				waitGuard = NewWaitGuard(tt.guard, 1)
+			}
+			bash := newBashToolWithAccess(t.TempDir(), runner, service.Processes, nil, waitGuard)
 			params, err := json.Marshal(tt.params)
 			require.NoError(t, err)
 			result, err := bash.Execute(tool.WithCallID(t.Context(), "wait-probe"), params)
-			if guard, ok := tt.guard.(*bashWaitGuardStub); ok {
+			if guard := tt.guard; guard != nil {
 				assert.Equal(t, tt.guardCalls, guard.calls)
 			}
 			if tt.wantError {
+				refused := tt.guard.err
 				require.ErrorIs(t, err, refused)
+				refused = fmt.Errorf("check pending background work before sleep: %w", refused)
 				require.EqualError(t, err, "this command starts with a long wait: "+refused.Error())
 				assert.Nil(t, result)
 				assert.Empty(t, runner.command, "refusal must precede shell construction")

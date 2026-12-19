@@ -29,10 +29,14 @@ const (
 
 	IDConfigEdit = "config_edit"
 	IDConfigRead = "config_read"
+	IDSetBudget  = "set_budget"
 )
 
 // ConfigCommand is the user command authorizing configuration and MCP registry changes.
 const ConfigCommand = "/config"
+
+// BudgetCommand is the user command authorizing one-shot checkpoint changes.
+const BudgetCommand = "/budget"
 
 // externalCallTools can suspend the loop awaiting an outcome produced outside it.
 // Never re-executed, never stubbed by repair; once pending, only an injection resolves one.

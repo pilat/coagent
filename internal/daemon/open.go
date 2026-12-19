@@ -3,18 +3,13 @@ package daemon
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/budget"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/mcpstore"
-	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionprompt"
@@ -55,7 +50,6 @@ func (s *Service) openSession(
 	in.CompactionDeferAnnounced = s.runners.deferAnnounced(sessionID)
 	in.PreserveStoppedStatus = preserveStopped
 	in.Loader = loader.New(in.MarketplaceCache)
-	in.WaitGuard = s.schedules.WaitGuard(rec.ID)
 	in.SubagentCandidates = s.models.candidates
 	in.OrchestratorMode = rec.ParentID == 0 && controllerapi.OrchestratorMode(rec.Attributes)
 
@@ -88,7 +82,9 @@ func (s *Service) buildSession(ctx context.Context, in sessionbuild.BuildInput) 
 		return nil, nil, fmt.Errorf("assemble session: %w", err)
 	}
 
-	in.ModelID, in.Effort = choice.Model, choice.Effort
+	in.ModelID = choice.Model
+	in.Effort = choice.Effort
+	in.ModelPriced = s.models.priced(choice.Model)
 
 	sess, cleanup, err := sessionbuild.Build(ctx, in)
 	if err != nil {
@@ -203,31 +199,14 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 }
 
 func (s *Service) ownerTools(rec *sessionwire.SessionRecord) []tool.Tool {
-	var tools []tool.Tool
-
-	if rec.ParentID == 0 {
-		tools = append(tools, schedule.NewScheduleTool(rec.ID, s.schedules, time.Local))
+	if rec.ParentID != 0 {
+		return nil
 	}
 
-	tools = append(tools, s.schedules.SleepTool(rec.ID))
-
-	if rec.ParentID == 0 {
-		tools = append(tools, s.administrationTools(rec, rec.ProjectID)...)
-		tools = append(
-			tools,
-			configapply.NewConfigEdit(rec.ID, s.applier),
-			configapply.NewConfigRead(rec.ID, s.applier),
-		)
+	return []tool.Tool{
+		configapply.NewConfigEdit(rec.ID, s.applier),
+		configapply.NewConfigRead(rec.ID, s.applier),
 	}
-
-	return tools
-}
-
-func (s *Service) administrationTools(rec *sessionwire.SessionRecord, projectID int64) []tool.Tool {
-	tools := mcpstore.NewTools(s.mcpStore, rec.ID, projectID)
-	priced := s.models.priced(config.RunningModel(s.build.Config, rec.Model))
-
-	return append(tools, budget.NewTool(budget.Store(s.store), rec.ID, priced))
 }
 
 func (s *Service) pendingResultOwners(ctx context.Context, sessionID int64, actual, calls map[string]string) error {

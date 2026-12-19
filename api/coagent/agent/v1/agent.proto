@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package coagent.agent.v1;
 
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/pilat/coagent/api/coagent/agent/v1;agentv1";
@@ -450,4 +452,192 @@ message KillSessionRequest {
 
 message KillSessionResponse {
   EndedSession ended = 1;
+}
+
+service ScheduleService {
+  // AddSchedule records a recurring root schedule or one suspended sleep call.
+  rpc AddSchedule(AddScheduleRequest) returns (AddScheduleResponse);
+  // ListSchedules lists the calling root's schedules, including sleep rows.
+  rpc ListSchedules(ListSchedulesRequest) returns (ListSchedulesResponse);
+  // RemoveSchedule removes only a schedule belonging to the calling root.
+  rpc RemoveSchedule(RemoveScheduleRequest) returns (RemoveScheduleResponse);
+  // HasPendingBackgroundWait reports whether the caller is still owed a completion.
+  rpc HasPendingBackgroundWait(HasPendingBackgroundWaitRequest) returns (HasPendingBackgroundWaitResponse);
+}
+
+service MemoryService {
+  // SaveMemory adds a curated entry to the calling session's project.
+  rpc SaveMemory(SaveMemoryRequest) returns (SaveMemoryResponse);
+  // DeleteMemory removes only an entry in the calling session's project.
+  rpc DeleteMemory(DeleteMemoryRequest) returns (DeleteMemoryResponse);
+  // ListMemories lists curated entries in the calling session's project.
+  rpc ListMemories(ListMemoriesRequest) returns (ListMemoriesResponse);
+}
+
+service McpRegistryService {
+  // ListMcpServers lists launch facts and variable names without their values.
+  rpc ListMcpServers(ListMcpServersRequest) returns (ListMcpServersResponse);
+  // ChangeMcpServer changes a global definition or one in the calling root's project.
+  rpc ChangeMcpServer(ChangeMcpServerRequest) returns (ChangeMcpServerResponse);
+}
+
+service BudgetService {
+  // GetBudget reads the calling root's current checkpoint, absent if none was configured.
+  rpc GetBudget(GetBudgetRequest) returns (GetBudgetResponse);
+  // ChangeBudget commits the checkpoint and its receipt under the calling root.
+  rpc ChangeBudget(ChangeBudgetRequest) returns (ChangeBudgetResponse);
+}
+
+message Schedule {
+  int64 id = 1;
+  string cron_expr = 2;
+  google.protobuf.Timestamp one_shot_at = 3;
+  string input_message = 4;
+  google.protobuf.Timestamp last_fired_at = 5;
+  bool fresh = 6;
+}
+
+message RecurringSchedule {
+  string cron_expr = 1;
+  string input_message = 2;
+  bool fresh = 3;
+}
+
+message SleepSchedule {
+  string tool_call_id = 1;
+  google.protobuf.Timestamp wake_at = 2;
+  string result = 3;
+}
+
+message AddScheduleRequest {
+  int64 session_id = 1;
+  oneof kind {
+    RecurringSchedule recurring = 2;
+    SleepSchedule sleep = 3;
+  }
+}
+
+message AddScheduleResponse {
+  int64 schedule_id = 1;
+  google.protobuf.Timestamp next_fire = 2;
+}
+
+message ListSchedulesRequest {
+  int64 session_id = 1;
+}
+
+message ListSchedulesResponse {
+  repeated Schedule schedules = 1;
+}
+
+message RemoveScheduleRequest {
+  int64 session_id = 1;
+  int64 schedule_id = 2;
+}
+
+message RemoveScheduleResponse {}
+
+message HasPendingBackgroundWaitRequest {
+  int64 session_id = 1;
+}
+
+message HasPendingBackgroundWaitResponse {
+  bool pending = 1;
+}
+
+message Memory {
+  int64 id = 1;
+  string text = 2;
+}
+
+message SaveMemoryRequest {
+  int64 session_id = 1;
+  string text = 2;
+}
+
+message SaveMemoryResponse {
+  int64 memory_id = 1;
+}
+
+message DeleteMemoryRequest {
+  int64 session_id = 1;
+  int64 memory_id = 2;
+}
+
+message DeleteMemoryResponse {}
+
+message ListMemoriesRequest {
+  int64 session_id = 1;
+}
+
+message ListMemoriesResponse {
+  repeated Memory memories = 1;
+}
+
+message McpServer {
+  string name = 1;
+  string command = 2;
+  repeated string args = 3;
+  repeated string env_names = 4;
+  bool enabled = 5;
+}
+
+message McpServerLaunch {
+  string command = 1;
+  repeated string args = 2;
+  map<string, string> env = 3;
+}
+
+message ListMcpServersRequest {
+  int64 session_id = 1;
+}
+
+message ListMcpServersResponse {
+  repeated McpServer globals = 1;
+  repeated McpServer project = 2;
+}
+
+message ChangeMcpServerRequest {
+  int64 session_id = 1;
+  bool global = 2;
+  string name = 3;
+  oneof change {
+    McpServerLaunch add = 4;
+    bool enabled = 5;
+    google.protobuf.Empty remove = 6;
+  }
+}
+
+message ChangeMcpServerResponse {}
+
+message Budget {
+  string state = 1;
+  int64 generation = 2;
+}
+
+message BudgetLimits {
+  optional double cost_usd = 1;
+  google.protobuf.Duration duration = 2;
+}
+
+message GetBudgetRequest {
+  int64 session_id = 1;
+}
+
+message GetBudgetResponse {
+  Budget budget = 1;
+}
+
+message ChangeBudgetRequest {
+  int64 session_id = 1;
+  string tool_call_id = 2;
+  oneof change {
+    BudgetLimits arm = 3;
+    google.protobuf.Empty clear = 4;
+  }
+}
+
+message ChangeBudgetResponse {
+  Budget budget = 1;
+  string receipt = 2;
 }

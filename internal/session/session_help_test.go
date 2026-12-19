@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/tool"
@@ -47,7 +46,7 @@ func TestDispatchedCommandLiterals_MatchTheCommandTable(t *testing.T) {
 		controllerapi.CommandStop:      stopCommand,
 		controllerapi.CommandClear:     clearCommand,
 		controllerapi.CommandKill:      killCommand,
-		controllerapi.CommandBudget:    budget.Command,
+		controllerapi.CommandBudget:    tool.BudgetCommand,
 		controllerapi.CommandConfig:    tool.ConfigCommand,
 		controllerapi.CommandSkill:     sessionprompt.SkillCommand,
 	}

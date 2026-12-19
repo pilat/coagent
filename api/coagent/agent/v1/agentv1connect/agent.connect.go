@@ -22,6 +22,14 @@ const (
 	SubagentServiceName = "coagent.agent.v1.SubagentService"
 	// OrchestratorServiceName is the fully-qualified name of the OrchestratorService service.
 	OrchestratorServiceName = "coagent.agent.v1.OrchestratorService"
+	// ScheduleServiceName is the fully-qualified name of the ScheduleService service.
+	ScheduleServiceName = "coagent.agent.v1.ScheduleService"
+	// MemoryServiceName is the fully-qualified name of the MemoryService service.
+	MemoryServiceName = "coagent.agent.v1.MemoryService"
+	// McpRegistryServiceName is the fully-qualified name of the McpRegistryService service.
+	McpRegistryServiceName = "coagent.agent.v1.McpRegistryService"
+	// BudgetServiceName is the fully-qualified name of the BudgetService service.
+	BudgetServiceName = "coagent.agent.v1.BudgetService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -118,6 +126,34 @@ const (
 	// OrchestratorServiceKillSessionProcedure is the procedure name of the OrchestratorService's
 	// KillSession RPC.
 	OrchestratorServiceKillSessionProcedure = "/coagent.agent.v1.OrchestratorService/KillSession"
+	// ScheduleServiceAddScheduleProcedure is the procedure name of the ScheduleService's AddSchedule
+	// RPC.
+	ScheduleServiceAddScheduleProcedure = "/coagent.agent.v1.ScheduleService/AddSchedule"
+	// ScheduleServiceListSchedulesProcedure is the procedure name of the ScheduleService's
+	// ListSchedules RPC.
+	ScheduleServiceListSchedulesProcedure = "/coagent.agent.v1.ScheduleService/ListSchedules"
+	// ScheduleServiceRemoveScheduleProcedure is the procedure name of the ScheduleService's
+	// RemoveSchedule RPC.
+	ScheduleServiceRemoveScheduleProcedure = "/coagent.agent.v1.ScheduleService/RemoveSchedule"
+	// ScheduleServiceHasPendingBackgroundWaitProcedure is the procedure name of the ScheduleService's
+	// HasPendingBackgroundWait RPC.
+	ScheduleServiceHasPendingBackgroundWaitProcedure = "/coagent.agent.v1.ScheduleService/HasPendingBackgroundWait"
+	// MemoryServiceSaveMemoryProcedure is the procedure name of the MemoryService's SaveMemory RPC.
+	MemoryServiceSaveMemoryProcedure = "/coagent.agent.v1.MemoryService/SaveMemory"
+	// MemoryServiceDeleteMemoryProcedure is the procedure name of the MemoryService's DeleteMemory RPC.
+	MemoryServiceDeleteMemoryProcedure = "/coagent.agent.v1.MemoryService/DeleteMemory"
+	// MemoryServiceListMemoriesProcedure is the procedure name of the MemoryService's ListMemories RPC.
+	MemoryServiceListMemoriesProcedure = "/coagent.agent.v1.MemoryService/ListMemories"
+	// McpRegistryServiceListMcpServersProcedure is the procedure name of the McpRegistryService's
+	// ListMcpServers RPC.
+	McpRegistryServiceListMcpServersProcedure = "/coagent.agent.v1.McpRegistryService/ListMcpServers"
+	// McpRegistryServiceChangeMcpServerProcedure is the procedure name of the McpRegistryService's
+	// ChangeMcpServer RPC.
+	McpRegistryServiceChangeMcpServerProcedure = "/coagent.agent.v1.McpRegistryService/ChangeMcpServer"
+	// BudgetServiceGetBudgetProcedure is the procedure name of the BudgetService's GetBudget RPC.
+	BudgetServiceGetBudgetProcedure = "/coagent.agent.v1.BudgetService/GetBudget"
+	// BudgetServiceChangeBudgetProcedure is the procedure name of the BudgetService's ChangeBudget RPC.
+	BudgetServiceChangeBudgetProcedure = "/coagent.agent.v1.BudgetService/ChangeBudget"
 )
 
 var (
@@ -1399,6 +1435,539 @@ func (h orchestratorServiceHandler) killSession(ctx context.Context, _ connect.S
 		return err
 	}
 	res, err := h.svc.KillSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	scheduleServiceAddScheduleSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ScheduleService").Methods().ByName("AddSchedule"),
+			Procedure:  ScheduleServiceAddScheduleProcedure,
+		}
+	})
+	scheduleServiceListSchedulesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ScheduleService").Methods().ByName("ListSchedules"),
+			Procedure:  ScheduleServiceListSchedulesProcedure,
+		}
+	})
+	scheduleServiceRemoveScheduleSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ScheduleService").Methods().ByName("RemoveSchedule"),
+			Procedure:  ScheduleServiceRemoveScheduleProcedure,
+		}
+	})
+	scheduleServiceHasPendingBackgroundWaitSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ScheduleService").Methods().ByName("HasPendingBackgroundWait"),
+			Procedure:  ScheduleServiceHasPendingBackgroundWaitProcedure,
+		}
+	})
+)
+
+// ScheduleServiceClient is a client for the coagent.agent.v1.ScheduleService service.
+type ScheduleServiceClient interface {
+	// AddSchedule records a recurring root schedule or one suspended sleep call.
+	AddSchedule(context.Context, *v1.AddScheduleRequest) (*v1.AddScheduleResponse, error)
+	// ListSchedules lists the calling root's schedules, including sleep rows.
+	ListSchedules(context.Context, *v1.ListSchedulesRequest) (*v1.ListSchedulesResponse, error)
+	// RemoveSchedule removes only a schedule belonging to the calling root.
+	RemoveSchedule(context.Context, *v1.RemoveScheduleRequest) (*v1.RemoveScheduleResponse, error)
+	// HasPendingBackgroundWait reports whether the caller is still owed a completion.
+	HasPendingBackgroundWait(context.Context, *v1.HasPendingBackgroundWaitRequest) (*v1.HasPendingBackgroundWaitResponse, error)
+}
+
+// NewScheduleServiceClient constructs a client for the coagent.agent.v1.ScheduleService service.
+// Multiple service clients may share a single connect.Client.
+func NewScheduleServiceClient(client *connect.Client) ScheduleServiceClient {
+	return &scheduleServiceClient{client: client}
+}
+
+// ScheduleServiceHandler is an implementation of the coagent.agent.v1.ScheduleService service.
+type ScheduleServiceHandler interface {
+	// AddSchedule records a recurring root schedule or one suspended sleep call.
+	AddSchedule(context.Context, *v1.AddScheduleRequest) (*v1.AddScheduleResponse, error)
+	// ListSchedules lists the calling root's schedules, including sleep rows.
+	ListSchedules(context.Context, *v1.ListSchedulesRequest) (*v1.ListSchedulesResponse, error)
+	// RemoveSchedule removes only a schedule belonging to the calling root.
+	RemoveSchedule(context.Context, *v1.RemoveScheduleRequest) (*v1.RemoveScheduleResponse, error)
+	// HasPendingBackgroundWait reports whether the caller is still owed a completion.
+	HasPendingBackgroundWait(context.Context, *v1.HasPendingBackgroundWaitRequest) (*v1.HasPendingBackgroundWaitResponse, error)
+}
+
+// RegisterScheduleServiceHandler registers svc as the coagent.agent.v1.ScheduleService
+// implementation on server.
+func RegisterScheduleServiceHandler(server *connect.Server, svc ScheduleServiceHandler) {
+	adapter := scheduleServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: scheduleServiceAddScheduleSpec(), Handler: adapter.addSchedule},
+		connect.Method{Spec: scheduleServiceListSchedulesSpec(), Handler: adapter.listSchedules},
+		connect.Method{Spec: scheduleServiceRemoveScheduleSpec(), Handler: adapter.removeSchedule},
+		connect.Method{Spec: scheduleServiceHasPendingBackgroundWaitSpec(), Handler: adapter.hasPendingBackgroundWait},
+	)
+}
+
+// UnimplementedScheduleServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedScheduleServiceHandler struct{}
+
+func (UnimplementedScheduleServiceHandler) AddSchedule(context.Context, *v1.AddScheduleRequest) (*v1.AddScheduleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ScheduleService.AddSchedule is not implemented")
+}
+
+func (UnimplementedScheduleServiceHandler) ListSchedules(context.Context, *v1.ListSchedulesRequest) (*v1.ListSchedulesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ScheduleService.ListSchedules is not implemented")
+}
+
+func (UnimplementedScheduleServiceHandler) RemoveSchedule(context.Context, *v1.RemoveScheduleRequest) (*v1.RemoveScheduleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ScheduleService.RemoveSchedule is not implemented")
+}
+
+func (UnimplementedScheduleServiceHandler) HasPendingBackgroundWait(context.Context, *v1.HasPendingBackgroundWaitRequest) (*v1.HasPendingBackgroundWaitResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ScheduleService.HasPendingBackgroundWait is not implemented")
+}
+
+type scheduleServiceClient struct {
+	client *connect.Client
+}
+
+func (c *scheduleServiceClient) AddSchedule(ctx context.Context, req *v1.AddScheduleRequest) (*v1.AddScheduleResponse, error) {
+	var res v1.AddScheduleResponse
+	if err := c.client.CallUnary(ctx, scheduleServiceAddScheduleSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *scheduleServiceClient) ListSchedules(ctx context.Context, req *v1.ListSchedulesRequest) (*v1.ListSchedulesResponse, error) {
+	var res v1.ListSchedulesResponse
+	if err := c.client.CallUnary(ctx, scheduleServiceListSchedulesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *scheduleServiceClient) RemoveSchedule(ctx context.Context, req *v1.RemoveScheduleRequest) (*v1.RemoveScheduleResponse, error) {
+	var res v1.RemoveScheduleResponse
+	if err := c.client.CallUnary(ctx, scheduleServiceRemoveScheduleSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *scheduleServiceClient) HasPendingBackgroundWait(ctx context.Context, req *v1.HasPendingBackgroundWaitRequest) (*v1.HasPendingBackgroundWaitResponse, error) {
+	var res v1.HasPendingBackgroundWaitResponse
+	if err := c.client.CallUnary(ctx, scheduleServiceHasPendingBackgroundWaitSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type scheduleServiceHandler struct{ svc ScheduleServiceHandler }
+
+func (h scheduleServiceHandler) addSchedule(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AddScheduleRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AddSchedule(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h scheduleServiceHandler) listSchedules(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListSchedulesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListSchedules(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h scheduleServiceHandler) removeSchedule(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemoveScheduleRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemoveSchedule(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h scheduleServiceHandler) hasPendingBackgroundWait(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.HasPendingBackgroundWaitRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.HasPendingBackgroundWait(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	memoryServiceSaveMemorySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("MemoryService").Methods().ByName("SaveMemory"),
+			Procedure:  MemoryServiceSaveMemoryProcedure,
+		}
+	})
+	memoryServiceDeleteMemorySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("MemoryService").Methods().ByName("DeleteMemory"),
+			Procedure:  MemoryServiceDeleteMemoryProcedure,
+		}
+	})
+	memoryServiceListMemoriesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("MemoryService").Methods().ByName("ListMemories"),
+			Procedure:  MemoryServiceListMemoriesProcedure,
+		}
+	})
+)
+
+// MemoryServiceClient is a client for the coagent.agent.v1.MemoryService service.
+type MemoryServiceClient interface {
+	// SaveMemory adds a curated entry to the calling session's project.
+	SaveMemory(context.Context, *v1.SaveMemoryRequest) (*v1.SaveMemoryResponse, error)
+	// DeleteMemory removes only an entry in the calling session's project.
+	DeleteMemory(context.Context, *v1.DeleteMemoryRequest) (*v1.DeleteMemoryResponse, error)
+	// ListMemories lists curated entries in the calling session's project.
+	ListMemories(context.Context, *v1.ListMemoriesRequest) (*v1.ListMemoriesResponse, error)
+}
+
+// NewMemoryServiceClient constructs a client for the coagent.agent.v1.MemoryService service.
+// Multiple service clients may share a single connect.Client.
+func NewMemoryServiceClient(client *connect.Client) MemoryServiceClient {
+	return &memoryServiceClient{client: client}
+}
+
+// MemoryServiceHandler is an implementation of the coagent.agent.v1.MemoryService service.
+type MemoryServiceHandler interface {
+	// SaveMemory adds a curated entry to the calling session's project.
+	SaveMemory(context.Context, *v1.SaveMemoryRequest) (*v1.SaveMemoryResponse, error)
+	// DeleteMemory removes only an entry in the calling session's project.
+	DeleteMemory(context.Context, *v1.DeleteMemoryRequest) (*v1.DeleteMemoryResponse, error)
+	// ListMemories lists curated entries in the calling session's project.
+	ListMemories(context.Context, *v1.ListMemoriesRequest) (*v1.ListMemoriesResponse, error)
+}
+
+// RegisterMemoryServiceHandler registers svc as the coagent.agent.v1.MemoryService implementation
+// on server.
+func RegisterMemoryServiceHandler(server *connect.Server, svc MemoryServiceHandler) {
+	adapter := memoryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: memoryServiceSaveMemorySpec(), Handler: adapter.saveMemory},
+		connect.Method{Spec: memoryServiceDeleteMemorySpec(), Handler: adapter.deleteMemory},
+		connect.Method{Spec: memoryServiceListMemoriesSpec(), Handler: adapter.listMemories},
+	)
+}
+
+// UnimplementedMemoryServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedMemoryServiceHandler struct{}
+
+func (UnimplementedMemoryServiceHandler) SaveMemory(context.Context, *v1.SaveMemoryRequest) (*v1.SaveMemoryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.MemoryService.SaveMemory is not implemented")
+}
+
+func (UnimplementedMemoryServiceHandler) DeleteMemory(context.Context, *v1.DeleteMemoryRequest) (*v1.DeleteMemoryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.MemoryService.DeleteMemory is not implemented")
+}
+
+func (UnimplementedMemoryServiceHandler) ListMemories(context.Context, *v1.ListMemoriesRequest) (*v1.ListMemoriesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.MemoryService.ListMemories is not implemented")
+}
+
+type memoryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *memoryServiceClient) SaveMemory(ctx context.Context, req *v1.SaveMemoryRequest) (*v1.SaveMemoryResponse, error) {
+	var res v1.SaveMemoryResponse
+	if err := c.client.CallUnary(ctx, memoryServiceSaveMemorySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *memoryServiceClient) DeleteMemory(ctx context.Context, req *v1.DeleteMemoryRequest) (*v1.DeleteMemoryResponse, error) {
+	var res v1.DeleteMemoryResponse
+	if err := c.client.CallUnary(ctx, memoryServiceDeleteMemorySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *memoryServiceClient) ListMemories(ctx context.Context, req *v1.ListMemoriesRequest) (*v1.ListMemoriesResponse, error) {
+	var res v1.ListMemoriesResponse
+	if err := c.client.CallUnary(ctx, memoryServiceListMemoriesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type memoryServiceHandler struct{ svc MemoryServiceHandler }
+
+func (h memoryServiceHandler) saveMemory(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SaveMemoryRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SaveMemory(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h memoryServiceHandler) deleteMemory(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteMemoryRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteMemory(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h memoryServiceHandler) listMemories(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListMemoriesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListMemories(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	mcpRegistryServiceListMcpServersSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("McpRegistryService").Methods().ByName("ListMcpServers"),
+			Procedure:  McpRegistryServiceListMcpServersProcedure,
+		}
+	})
+	mcpRegistryServiceChangeMcpServerSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("McpRegistryService").Methods().ByName("ChangeMcpServer"),
+			Procedure:  McpRegistryServiceChangeMcpServerProcedure,
+		}
+	})
+)
+
+// McpRegistryServiceClient is a client for the coagent.agent.v1.McpRegistryService service.
+type McpRegistryServiceClient interface {
+	// ListMcpServers lists launch facts and variable names without their values.
+	ListMcpServers(context.Context, *v1.ListMcpServersRequest) (*v1.ListMcpServersResponse, error)
+	// ChangeMcpServer changes a global definition or one in the calling root's project.
+	ChangeMcpServer(context.Context, *v1.ChangeMcpServerRequest) (*v1.ChangeMcpServerResponse, error)
+}
+
+// NewMcpRegistryServiceClient constructs a client for the coagent.agent.v1.McpRegistryService
+// service. Multiple service clients may share a single connect.Client.
+func NewMcpRegistryServiceClient(client *connect.Client) McpRegistryServiceClient {
+	return &mcpRegistryServiceClient{client: client}
+}
+
+// McpRegistryServiceHandler is an implementation of the coagent.agent.v1.McpRegistryService
+// service.
+type McpRegistryServiceHandler interface {
+	// ListMcpServers lists launch facts and variable names without their values.
+	ListMcpServers(context.Context, *v1.ListMcpServersRequest) (*v1.ListMcpServersResponse, error)
+	// ChangeMcpServer changes a global definition or one in the calling root's project.
+	ChangeMcpServer(context.Context, *v1.ChangeMcpServerRequest) (*v1.ChangeMcpServerResponse, error)
+}
+
+// RegisterMcpRegistryServiceHandler registers svc as the coagent.agent.v1.McpRegistryService
+// implementation on server.
+func RegisterMcpRegistryServiceHandler(server *connect.Server, svc McpRegistryServiceHandler) {
+	adapter := mcpRegistryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: mcpRegistryServiceListMcpServersSpec(), Handler: adapter.listMcpServers},
+		connect.Method{Spec: mcpRegistryServiceChangeMcpServerSpec(), Handler: adapter.changeMcpServer},
+	)
+}
+
+// UnimplementedMcpRegistryServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedMcpRegistryServiceHandler struct{}
+
+func (UnimplementedMcpRegistryServiceHandler) ListMcpServers(context.Context, *v1.ListMcpServersRequest) (*v1.ListMcpServersResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.McpRegistryService.ListMcpServers is not implemented")
+}
+
+func (UnimplementedMcpRegistryServiceHandler) ChangeMcpServer(context.Context, *v1.ChangeMcpServerRequest) (*v1.ChangeMcpServerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.McpRegistryService.ChangeMcpServer is not implemented")
+}
+
+type mcpRegistryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *mcpRegistryServiceClient) ListMcpServers(ctx context.Context, req *v1.ListMcpServersRequest) (*v1.ListMcpServersResponse, error) {
+	var res v1.ListMcpServersResponse
+	if err := c.client.CallUnary(ctx, mcpRegistryServiceListMcpServersSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *mcpRegistryServiceClient) ChangeMcpServer(ctx context.Context, req *v1.ChangeMcpServerRequest) (*v1.ChangeMcpServerResponse, error) {
+	var res v1.ChangeMcpServerResponse
+	if err := c.client.CallUnary(ctx, mcpRegistryServiceChangeMcpServerSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type mcpRegistryServiceHandler struct{ svc McpRegistryServiceHandler }
+
+func (h mcpRegistryServiceHandler) listMcpServers(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListMcpServersRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListMcpServers(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h mcpRegistryServiceHandler) changeMcpServer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ChangeMcpServerRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ChangeMcpServer(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	budgetServiceGetBudgetSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("BudgetService").Methods().ByName("GetBudget"),
+			Procedure:  BudgetServiceGetBudgetProcedure,
+		}
+	})
+	budgetServiceChangeBudgetSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("BudgetService").Methods().ByName("ChangeBudget"),
+			Procedure:  BudgetServiceChangeBudgetProcedure,
+		}
+	})
+)
+
+// BudgetServiceClient is a client for the coagent.agent.v1.BudgetService service.
+type BudgetServiceClient interface {
+	// GetBudget reads the calling root's current checkpoint, absent if none was configured.
+	GetBudget(context.Context, *v1.GetBudgetRequest) (*v1.GetBudgetResponse, error)
+	// ChangeBudget commits the checkpoint and its receipt under the calling root.
+	ChangeBudget(context.Context, *v1.ChangeBudgetRequest) (*v1.ChangeBudgetResponse, error)
+}
+
+// NewBudgetServiceClient constructs a client for the coagent.agent.v1.BudgetService service.
+// Multiple service clients may share a single connect.Client.
+func NewBudgetServiceClient(client *connect.Client) BudgetServiceClient {
+	return &budgetServiceClient{client: client}
+}
+
+// BudgetServiceHandler is an implementation of the coagent.agent.v1.BudgetService service.
+type BudgetServiceHandler interface {
+	// GetBudget reads the calling root's current checkpoint, absent if none was configured.
+	GetBudget(context.Context, *v1.GetBudgetRequest) (*v1.GetBudgetResponse, error)
+	// ChangeBudget commits the checkpoint and its receipt under the calling root.
+	ChangeBudget(context.Context, *v1.ChangeBudgetRequest) (*v1.ChangeBudgetResponse, error)
+}
+
+// RegisterBudgetServiceHandler registers svc as the coagent.agent.v1.BudgetService implementation
+// on server.
+func RegisterBudgetServiceHandler(server *connect.Server, svc BudgetServiceHandler) {
+	adapter := budgetServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: budgetServiceGetBudgetSpec(), Handler: adapter.getBudget},
+		connect.Method{Spec: budgetServiceChangeBudgetSpec(), Handler: adapter.changeBudget},
+	)
+}
+
+// UnimplementedBudgetServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedBudgetServiceHandler struct{}
+
+func (UnimplementedBudgetServiceHandler) GetBudget(context.Context, *v1.GetBudgetRequest) (*v1.GetBudgetResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.BudgetService.GetBudget is not implemented")
+}
+
+func (UnimplementedBudgetServiceHandler) ChangeBudget(context.Context, *v1.ChangeBudgetRequest) (*v1.ChangeBudgetResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.BudgetService.ChangeBudget is not implemented")
+}
+
+type budgetServiceClient struct {
+	client *connect.Client
+}
+
+func (c *budgetServiceClient) GetBudget(ctx context.Context, req *v1.GetBudgetRequest) (*v1.GetBudgetResponse, error) {
+	var res v1.GetBudgetResponse
+	if err := c.client.CallUnary(ctx, budgetServiceGetBudgetSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *budgetServiceClient) ChangeBudget(ctx context.Context, req *v1.ChangeBudgetRequest) (*v1.ChangeBudgetResponse, error) {
+	var res v1.ChangeBudgetResponse
+	if err := c.client.CallUnary(ctx, budgetServiceChangeBudgetSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type budgetServiceHandler struct{ svc BudgetServiceHandler }
+
+func (h budgetServiceHandler) getBudget(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetBudgetRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetBudget(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h budgetServiceHandler) changeBudget(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ChangeBudgetRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ChangeBudget(ctx, &req)
 	if err != nil {
 		return err
 	}

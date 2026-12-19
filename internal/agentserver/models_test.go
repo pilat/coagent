@@ -64,7 +64,7 @@ func TestChat_OnlyTheModelsTheServerGave(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			server := New(&protocolStore{}, nil, nil, nil, nil)
+			server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil)
 			given, other := &protocolModel{}, &protocolModel{}
 			server.OpenModel(1, ModelChoice{Model: "given", Effort: "low", Client: given})
 			server.OpenModel(2, ModelChoice{Model: "other", Effort: "low", Client: other})
@@ -84,7 +84,7 @@ func TestChat_OnlyTheModelsTheServerGave(t *testing.T) {
 
 func TestChat_FirstCallOnANewModelRetiresTheOlderOnes(t *testing.T) {
 	t.Parallel()
-	server := New(&protocolStore{}, nil, nil, nil, nil)
+	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil)
 	a, b, c := &protocolModel{}, &protocolModel{}, &protocolModel{}
 	server.OpenModel(1, ModelChoice{Model: "A", Client: a})
 	server.SwitchModel(1, ModelChoice{Model: "B", Client: b})
@@ -121,7 +121,7 @@ func TestChat_RefusesImagesThatDoNotMatchTheirSlots(t *testing.T) {
 	for _, images := range [][][]byte{nil, {[]byte("one"), []byte("two")}} {
 		t.Run(string(rune('0'+len(images))), func(t *testing.T) {
 			t.Parallel()
-			server := New(&protocolStore{}, nil, nil, nil, nil)
+			server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil)
 			model := &protocolModel{}
 			server.OpenModel(1, ModelChoice{Model: "m", Client: model})
 			client := agentv1connect.NewModelServiceClient(bearerClient(server.Transport(), server.Open(1)))

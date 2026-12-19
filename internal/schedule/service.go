@@ -8,17 +8,14 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ Service = (*svc)(nil)
 
 type Service interface {
 	Render(ctx context.Context, sessionID int64) (string, error)
-	SleepTool(sessionID int64) tool.Tool
-	WaitGuard(sessionID int64) *WaitGuard
-	ListSchedules(ctx context.Context, sessionID int64) ([]Entry, error)
+	ListSchedules(ctx context.Context, sessionID int64) ([]sessionwire.Schedule, error)
 	PendingSleeps(ctx context.Context, sessionID int64) ([]PendingSleep, error)
 	RemoveSchedule(ctx context.Context, sessionID int64, scheduleID int64) error
 	// AddSleep records a one-shot wake that resolves one exact suspended tool
@@ -29,46 +26,44 @@ type Service interface {
 		callID string,
 		wakeAt time.Time,
 		result string,
-	) (Created, error)
+	) (sessionwire.CreatedSchedule, error)
 	AddRecurring(
 		ctx context.Context,
 		sessionID int64,
 		cronExpr string,
 		inputMessage string,
 		fresh bool,
-	) (Created, error)
+	) (sessionwire.CreatedSchedule, error)
 	CancelPendingSleeps(ctx context.Context, sessionID int64) (int64, error)
 	RemoveAllForSession(ctx context.Context, sessionID int64) error
 }
 
 type svc struct {
-	store    Store
-	sessions *sessionstore.Store
+	store Store
 }
 
-func NewService(store Store, sessions *sessionstore.Store) Service {
-	return &svc{store: store, sessions: sessions}
+// NewService owns schedule transactions and rendering over the durable store.
+func NewService(store Store) Service {
+	return &svc{store: store}
 }
 
-// SleepTool rejects competing timers while a background producer owns the wake.
-func (s *svc) SleepTool(sessionID int64) tool.Tool {
-	return NewGuardedSleepTool(s, sessionID, s.sessions)
-}
-
-func (s *svc) WaitGuard(sessionID int64) *WaitGuard {
-	return &WaitGuard{sessions: s.sessions, sessionID: sessionID}
-}
-
-func (s *svc) ListSchedules(ctx context.Context, sessionID int64) ([]Entry, error) {
+func (s *svc) ListSchedules(ctx context.Context, sessionID int64) ([]sessionwire.Schedule, error) {
 	schedules, err := s.store.ListSchedules(ctx, sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list schedules: %w", err)
 	}
 
-	result := make([]Entry, len(schedules))
+	result := make([]sessionwire.Schedule, len(schedules))
 
 	for i, sc := range schedules {
-		result[i] = sc
+		result[i] = sessionwire.Schedule{
+			ID:           sc.id,
+			CronExpr:     sc.cronExpr,
+			OneShotAt:    sc.oneShotAt,
+			InputMessage: sc.inputMessage,
+			LastFiredAt:  sc.lastFiredAt,
+			Fresh:        sc.fresh,
+		}
 	}
 
 	return result, nil
@@ -139,9 +134,13 @@ func (s *svc) AddRecurring(
 	sessionID int64,
 	cronExpr, inputMessage string,
 	fresh bool,
-) (Created, error) {
+) (sessionwire.CreatedSchedule, error) {
 	if cronExpr == "" {
-		return Created{}, errors.New("add recurring schedule: cron expression is required")
+		return sessionwire.CreatedSchedule{}, errors.New("add recurring schedule: cron expression is required")
+	}
+
+	if fresh && inputMessage == "" {
+		return sessionwire.CreatedSchedule{}, errors.New("add recurring schedule: a fresh schedule requires a prompt")
 	}
 
 	sched, err := s.store.AddSchedule(
@@ -154,7 +153,7 @@ func (s *svc) AddRecurring(
 		ScheduleMetadata{},
 	)
 	if err != nil {
-		return Created{}, fmt.Errorf("add recurring schedule: %w", err)
+		return sessionwire.CreatedSchedule{}, fmt.Errorf("add recurring schedule: %w", err)
 	}
 
 	return describeRecurring(sched, cronExpr), nil
@@ -166,21 +165,25 @@ func (s *svc) AddSleep(
 	callID string,
 	wakeAt time.Time,
 	result string,
-) (Created, error) {
+) (sessionwire.CreatedSchedule, error) {
 	if callID == "" {
-		return Created{}, errors.New("add sleep: tool call id is required")
+		return sessionwire.CreatedSchedule{}, errors.New("add sleep: tool call id is required")
+	}
+
+	if result == "" {
+		return sessionwire.CreatedSchedule{}, errors.New("add sleep: result is required")
 	}
 
 	sched, err := s.store.AddSchedule(ctx, sessionID, "", &wakeAt, result, false, ScheduleMetadata{ToolCallID: callID})
 	if err != nil {
-		return Created{}, fmt.Errorf("add sleep: %w", err)
+		return sessionwire.CreatedSchedule{}, fmt.Errorf("add sleep: %w", err)
 	}
 
 	return describeSleep(sched, wakeAt), nil
 }
 
-func describeRecurring(sched *Schedule, cronExpr string) Created {
-	created := Created{ID: sched.id, Type: "cron"}
+func describeRecurring(sched *Schedule, cronExpr string) sessionwire.CreatedSchedule {
+	created := sessionwire.CreatedSchedule{ID: sched.id}
 	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
 	if schedule, err := parser.Parse(cronExpr); err == nil {
@@ -190,6 +193,9 @@ func describeRecurring(sched *Schedule, cronExpr string) Created {
 	return created
 }
 
-func describeSleep(sched *Schedule, wakeAt time.Time) Created {
-	return Created{ID: sched.id, Type: "interval", NextFire: wakeAt.UTC()}
+func describeSleep(sched *Schedule, wakeAt time.Time) sessionwire.CreatedSchedule {
+	return sessionwire.CreatedSchedule{
+		ID:       sched.id,
+		NextFire: wakeAt.UTC(),
+	}
 }

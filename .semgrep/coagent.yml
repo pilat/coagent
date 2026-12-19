@@ -247,25 +247,7 @@ rules:
       - pattern: tool.$NAME
       - metavariable-regex:
           metavariable: $NAME
-          regex: '^(?!(IDSleep|IDSchedule|IDTask|IDSendToSubagent|IDBatch|IDCancelProcess|IDConfigEdit|IDConfigRead|IsExternalCall|IDMCPAdd|IDMCPRemove|IDMCPEnable|IDMCPDisable|IDMCPList)$)(ID[A-Z]|Is[A-Z]|Browser|Playwright)'
-
-  # MCP management identities belong to their store, so other packages must
-  # consult declared traits rather than grow another list of management tools.
-  - id: coagent-mcp-store-tool-ids-stay-in-mcpstore
-    languages: [go]
-    severity: ERROR
-    paths:
-      include: ["internal/**/*.go", "cmd/**/*.go"]
-      exclude: ["internal/tool/**", "cmd/coagent/**", "*_test.go", "internal/mcpstore/**"]
-    message: >-
-      The MCP management tools belong to internal/mcpstore, and the core must
-      not special-case them by name. Declare a trait on the tool instead and
-      consult that instead of tool.$NAME.
-    patterns:
-      - pattern: tool.$NAME
-      - metavariable-regex:
-          metavariable: $NAME
-          regex: '^IDMCP(Add|Remove|Enable|Disable|List)$'
+          regex: '^(?!(IDSleep|IDTask|IDSendToSubagent|IDBatch|IDCancelProcess|IDConfigEdit|IDConfigRead|IsExternalCall)$)(ID[A-Z]|Is[A-Z]|Browser|Playwright)'
 
   # Bare $LITERAL does not bind case clauses, so a switch needs its own pattern.
   - id: coagent-tool-literals-via-declarations

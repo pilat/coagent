@@ -12,11 +12,51 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 type toolResultFailureStore struct {
 	Store
 	err error
+}
+
+type activationBudgetLedger struct {
+	builtin.Budgets
+	store *sessionstore.Store
+}
+
+func (l activationBudgetLedger) ArmBudget(
+	ctx context.Context,
+	sessionID int64,
+	callID string,
+	limits sessionwire.BudgetLimits,
+) (sessionwire.BudgetChange, error) {
+	var seconds *int64
+
+	if limits.Duration != nil {
+		seconds = new(int64(limits.Duration.Seconds()))
+	}
+
+	receipt := budget.ArmedReceipt(limits.CostUSD, limits.Duration)
+	record, err := l.store.Arm(ctx, budget.Mutation{
+		RootSessionID:   sessionID,
+		ToolCallID:      callID,
+		CostLimitUSD:    limits.CostUSD,
+		DurationSeconds: seconds,
+		Receipt:         receipt,
+	})
+	if err != nil {
+		return sessionwire.BudgetChange{}, err
+	}
+
+	return sessionwire.BudgetChange{
+		Budget: sessionwire.Budget{
+			State:      string(record.State),
+			Generation: record.Generation,
+		},
+		Receipt: receipt,
+	}, nil
 }
 
 func (s *toolResultFailureStore) Commit(
@@ -34,7 +74,7 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 	for _, commitErr := range []error{errors.New("result commit unavailable"), sessionstore.ErrSessionStopping} {
 		t.Run(commitErr.Error(), func(t *testing.T) {
 			db, store, s := newBoundaryFixture(t, nil)
-			s.registry.Register(budget.NewTool(store, s.id, true))
+			s.registry.Register(builtin.NewBudgetTool(activationBudgetLedger{store: store}, s.id, true))
 			require.NoError(t, s.prepareRun(t.Context()))
 			_, err := store.Enqueue(t.Context(), sessionstore.Input{
 				SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "/budget one minute",
@@ -44,7 +84,7 @@ func TestToolStep_SuccessfulMutationSpendsGrantBeforeResultCommit(t *testing.T) 
 			require.NoError(t, err)
 			require.NotNil(t, s.currentActivation)
 			calls := []llmwire.ToolCall{{
-				ID: "budget-first", Name: budget.ToolID, Arguments: []byte(`{"action":"set","duration":"1m"}`),
+				ID: "budget-first", Name: tool.IDSetBudget, Arguments: []byte(`{"action":"set","duration":"1m"}`),
 			}}
 			require.NoError(t, appendTestAssistant(t.Context(), s.ms, &llmwire.Response{ToolCalls: calls}))
 			s.store = &toolResultFailureStore{Store: store, err: commitErr}

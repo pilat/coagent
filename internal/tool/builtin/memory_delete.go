@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -22,12 +21,16 @@ type memoryDeleteParams struct {
 }
 
 type memoryDeleteTool struct {
-	store     memory.CuratedStore
-	projectID int64
+	store     Memories
+	sessionID int64
 }
 
-func NewMemoryDeleteTool(store memory.CuratedStore, projectID int64) tool.Tool {
-	return &memoryDeleteTool{store: store, projectID: projectID}
+// NewMemoryDeleteTool binds memory deletion to the calling session.
+func NewMemoryDeleteTool(store Memories, sessionID int64) tool.Tool {
+	return &memoryDeleteTool{
+		store:     store,
+		sessionID: sessionID,
+	}
 }
 
 func (t *memoryDeleteTool) ID() string         { return "memory_delete" }
@@ -66,12 +69,12 @@ func (t *memoryDeleteTool) Execute(ctx context.Context, params json.RawMessage) 
 		return nil, errors.New("id is required")
 	}
 
-	if err := t.store.DeleteMemory(ctx, t.projectID, p.ID); err != nil {
+	if err := t.store.DeleteMemory(ctx, t.sessionID, p.ID); err != nil {
 		return nil, fmt.Errorf("delete memory: %w", err)
 	}
 
 	// Show remaining memories
-	remaining, err := t.store.ListMemoryTexts(ctx, t.projectID)
+	remaining, err := t.store.ListMemories(ctx, t.sessionID)
 	if err != nil {
 		return &tool.Result{
 			Title:  "Memory delete",

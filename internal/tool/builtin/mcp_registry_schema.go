@@ -1,11 +1,10 @@
-package mcpstore
+package builtin
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/pilat/coagent/internal/tool"
@@ -20,15 +19,16 @@ const (
 func (d mcpDeps) scopeOf(scope string) (mcpScope, error) {
 	switch scope {
 	case mcpScopeGlobal:
-		return mcpScope{label: mcpScopeGlobal}, nil
+		return mcpScope{
+			global: true,
+			label:  mcpScopeGlobal,
+		}, nil
 	case mcpScopeProject:
-		if d.projectID == 0 {
+		if !d.hasProject {
 			return mcpScope{}, errors.New("this session has no project, so it cannot use project scope")
 		}
 
-		projectID := d.projectID
-
-		return mcpScope{projectID: &projectID, label: mcpScopeProject}, nil
+		return mcpScope{label: mcpScopeProject}, nil
 	default:
 		return mcpScope{}, fmt.Errorf("scope must be \"global\" or \"project\", got %q", scope)
 	}
@@ -68,7 +68,7 @@ func (d mcpDeps) parseGatedNameScope(
 
 // writeServerSection renders one scope. Env keys only — a value could be a token
 // a user pasted despite the ${VAR} guidance.
-func writeServerSection(b *strings.Builder, title string, defs []ServerDef) {
+func writeServerSection(b *strings.Builder, title string, defs []MCPServerEntry) {
 	fmt.Fprintf(b, "%s:\n", title)
 
 	if len(defs) == 0 {
@@ -89,14 +89,8 @@ func writeServerSection(b *strings.Builder, title string, defs []ServerDef) {
 			fmt.Fprintf(b, " %s", strings.Join(def.Args, " "))
 		}
 
-		if len(def.Env) > 0 {
-			keys := make([]string, 0, len(def.Env))
-			for k := range def.Env {
-				keys = append(keys, k)
-			}
-
-			sort.Strings(keys)
-			fmt.Fprintf(b, " (env: %s)", strings.Join(keys, ", "))
+		if len(def.EnvNames) > 0 {
+			fmt.Fprintf(b, " (env: %s)", strings.Join(def.EnvNames, ", "))
 		}
 
 		b.WriteString("\n")

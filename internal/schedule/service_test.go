@@ -26,10 +26,10 @@ func (s failingCallCheckStore) CallPending(ctx context.Context, sessionID int64,
 func TestPendingSleepsKeepsScheduleWhenCallCheckFails(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	schedStore, projects, sessions, db := newTestDB(t)
+	schedStore, projects, _, db := newTestDB(t)
 	projectID := testProject(t, projects, "/tmp/project")
 	root := sessionstoretest.BareRoot(t, db, projectID, "", "", nil)
-	svc := schedule.NewService(failingCallCheckStore{Store: schedStore}, sessions)
+	svc := schedule.NewService(failingCallCheckStore{Store: schedStore})
 	sleep, err := svc.AddSleep(ctx, root, "sleep-call", time.Now().Add(time.Hour), "wake")
 	require.NoError(t, err)
 
@@ -53,9 +53,9 @@ func (s failingRetirementStore) RemoveSchedule(ctx context.Context, id int64) er
 func TestPendingSleepsKeepsStaleRowWhenRetirementFails(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	schedStore, projects, sessions, db := newTestDB(t)
+	schedStore, projects, _, db := newTestDB(t)
 	root := sessionstoretest.BareRoot(t, db, testProject(t, projects, "/tmp/project"), "", "", nil)
-	svc := schedule.NewService(failingRetirementStore{Store: schedStore}, sessions)
+	svc := schedule.NewService(failingRetirementStore{Store: schedStore})
 	_, err := svc.AddSleep(ctx, root, "settled-call", time.Now().Add(time.Hour), "wake")
 	require.NoError(t, err)
 
@@ -72,7 +72,7 @@ func TestService_CreationVariantsKeepExactIdentity(t *testing.T) {
 	projectID := testProject(t, daemonStore, "/tmp/project")
 	rec := sessionstoretest.BareRoot(t, db, projectID, "", "", nil)
 
-	svc := schedule.NewService(schedStore, sessStore)
+	svc := schedule.NewService(schedStore)
 
 	_, err := svc.AddRecurring(ctx, rec, "", "invalid", false)
 	require.Error(t, err)
@@ -107,7 +107,7 @@ func TestService_CreationVariantsKeepExactIdentity(t *testing.T) {
 
 func TestService_CancelPendingSleepsPreservesStandaloneInput(t *testing.T) {
 	ctx := context.Background()
-	schedStore, daemonStore, sessStore, db := newTestDB(t)
+	schedStore, daemonStore, _, db := newTestDB(t)
 	projectID := testProject(t, daemonStore, "/tmp/project")
 	rec := sessionstoretest.BareRoot(t, db, projectID, "", "", nil)
 
@@ -124,7 +124,7 @@ func TestService_CancelPendingSleepsPreservesStandaloneInput(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	svc := schedule.NewService(schedStore, sessStore)
+	svc := schedule.NewService(schedStore)
 	_, err = svc.AddSleep(ctx, rec, "sleep-call", now.Add(2*time.Hour), "wake")
 	require.NoError(t, err)
 
@@ -135,5 +135,5 @@ func TestService_CancelPendingSleepsPreservesStandaloneInput(t *testing.T) {
 	remaining, err := svc.ListSchedules(ctx, rec)
 	require.NoError(t, err)
 	require.Len(t, remaining, 1)
-	assert.Equal(t, "standalone input", remaining[0].InputMessage())
+	assert.Equal(t, "standalone input", remaining[0].InputMessage)
 }

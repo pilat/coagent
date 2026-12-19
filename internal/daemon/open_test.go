@@ -6,12 +6,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
-	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/registry"
-	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
@@ -112,14 +109,14 @@ func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 		tool.IDSendToSubagent: builtin.NewSendToSubagentTool(nil, 0),
 		"get_subagent_result": builtin.NewGetSubagentResultTool(nil, 0),
 		"stop_subagent":       builtin.NewStopSubagentTool(nil, 0),
-		tool.IDSchedule:       schedule.NewScheduleTool(0, nil, nil),
-		tool.IDSleep:          schedule.NewSleepTool(nil, 0),
-		budget.ToolID:         budget.NewTool(nil, 0, false),
+		tool.IDSchedule:       builtin.NewScheduleTool(0, nil, nil),
+		tool.IDSleep:          builtin.NewSleepTool(nil, nil, 0),
+		tool.IDSetBudget:      builtin.NewBudgetTool(nil, 0, false),
 	}
 	for _, tl := range []tool.Tool{configapply.NewConfigEdit(0, nil)} {
 		tools[tl.ID()] = tl
 	}
-	for _, tl := range mcpstore.NewTools(nil, 0, 0) {
+	for _, tl := range builtin.NewMCPRegistryTools(nil, 0, false) {
 		tools[tl.ID()] = tl
 	}
 	for _, tl := range builtin.NewOrchestratorTools(nil, 0) {
@@ -134,7 +131,6 @@ func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 		got[id] = tl.ParallelSafe()
 	}
 	assert.Equal(t, want, got)
-	assert.False(t, schedule.NewGuardedSleepTool(nil, 0, nil).ParallelSafe())
 }
 
 func TestSessionRepoRoot_InheritedAcrossDurableSubagentTree(t *testing.T) {

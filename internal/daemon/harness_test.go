@@ -34,6 +34,7 @@ import (
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/progressruntime"
@@ -489,6 +490,7 @@ type scriptTurn struct {
 type scriptTurns []scriptTurn
 
 type harnessOptions struct {
+	memories       bool
 	loopStore      func(*sessionstore.Store) agentserver.Store
 	dbPath         string
 	respond        func(string, []llmwire.Message) *llmwire.Response
@@ -536,12 +538,16 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	}
 	registry := mcpstore.NewStore(db)
 	in := scriptedBuildInput(t, cfg, registry, clientFor, o.observeRequest)
+	if o.memories {
+		in.MemoryStore = memory.NewCuratedStore(db)
+	}
+
 	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
 	require.NoError(t, err)
 	supervisor := processsupervisor.New(outputRoot)
 	in.Supervisor = supervisor
 	budgets := budget.New(store)
-	scheduler := schedule.NewService(schedules, store)
+	scheduler := schedule.NewService(schedules)
 	bus := sessionbus.New()
 	applier := configapply.New(
 		configops.New(filepath.Join(cfg.WorkDir, "config.yaml"), filepath.Join(cfg.WorkDir, "secrets")),
@@ -559,7 +565,11 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 			&agentEvents{daemon: h.mgr},
 			processLedger{Store: h.mgr.processStore, life: h.mgr.life},
 			h.mgr,
-			orchestratorHost{h.mgr},
+			orchestratorHost{s: h.mgr},
+			scheduler,
+			in.MemoryStore,
+			registry,
+			agentBudgets{daemon: h.mgr},
 		)
 	}
 	t.Cleanup(h.shutdown)

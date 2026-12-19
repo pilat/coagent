@@ -103,7 +103,11 @@ func New(
 		&agentEvents{daemon: s},
 		processLedger{Store: processStore, life: s.life},
 		s,
-		orchestratorHost{s},
+		orchestratorHost{s: s},
+		scheduleSvc,
+		build.MemoryStore,
+		mcpStore,
+		agentBudgets{daemon: s},
 		connect,
 	)
 

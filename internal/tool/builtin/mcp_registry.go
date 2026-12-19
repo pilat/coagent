@@ -1,4 +1,4 @@
-package mcpstore
+package builtin
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -45,12 +46,12 @@ var (
 )
 
 type (
-	// mcpDeps is what every registry tool needs: the store to write, the
-	// session whose /config grant authorizes it and the project it speaks for.
+	// mcpDeps holds the registry and the session whose /config grant authorizes
+	// each change, plus whether that session can address project scope.
 	mcpDeps struct {
-		store     Store
-		sessionID int64
-		projectID int64
+		store      MCPRegistry
+		sessionID  int64
+		hasProject bool
 	}
 
 	mcpAddTool     struct{ mcpDeps }
@@ -72,23 +73,26 @@ type (
 		Scope string `json:"scope"`
 	}
 
-	// mcpScope names a registry scope. A nil projectID IS the global scope, so it
-	// travels wrapped rather than as a bare nil return.
 	mcpScope struct {
-		projectID *int64
-		label     string
+		global bool
+		label  string
 	}
 )
 
-func NewTools(store Store, sessionID, projectID int64) []tool.Tool {
-	deps := mcpDeps{store: store, sessionID: sessionID, projectID: projectID}
+// NewMCPRegistryTools binds registry changes and listings to the calling session.
+func NewMCPRegistryTools(store MCPRegistry, sessionID int64, hasProject bool) []tool.Tool {
+	deps := mcpDeps{
+		store:      store,
+		sessionID:  sessionID,
+		hasProject: hasProject,
+	}
 
 	return []tool.Tool{
-		&mcpAddTool{deps},
-		&mcpRemoveTool{deps},
-		&mcpEnableTool{deps},
-		&mcpDisableTool{deps},
-		&mcpListTool{deps},
+		&mcpAddTool{mcpDeps: deps},
+		&mcpRemoveTool{mcpDeps: deps},
+		&mcpEnableTool{mcpDeps: deps},
+		&mcpDisableTool{mcpDeps: deps},
+		&mcpListTool{mcpDeps: deps},
 	}
 }
 
@@ -138,7 +142,7 @@ func (t *mcpAddTool) Execute(ctx context.Context, params json.RawMessage) (*tool
 		return nil, errors.New("name and command are required")
 	}
 
-	err = t.store.Add(ctx, scope.projectID, ServerDef{
+	err = t.store.AddMCPServer(ctx, t.sessionID, scope.global, sessionwire.MCPServer{
 		Name:    p.Name,
 		Command: p.Command,
 		Args:    p.Args,
@@ -170,7 +174,7 @@ func (t *mcpRemoveTool) Execute(ctx context.Context, params json.RawMessage) (*t
 		return nil, err
 	}
 
-	if err := t.store.Remove(ctx, scope.projectID, p.Name); err != nil {
+	if err := t.store.RemoveMCPServer(ctx, t.sessionID, scope.global, p.Name); err != nil {
 		return nil, fmt.Errorf("remove mcp server: %w", err)
 	}
 
@@ -197,7 +201,7 @@ func (t *mcpEnableTool) Execute(ctx context.Context, params json.RawMessage) (*t
 		return nil, err
 	}
 
-	if err := t.store.SetEnabled(ctx, scope.projectID, p.Name, true); err != nil {
+	if err := t.store.SetMCPServerEnabled(ctx, t.sessionID, scope.global, p.Name, true); err != nil {
 		return nil, fmt.Errorf("enable mcp server: %w", err)
 	}
 
@@ -222,7 +226,7 @@ func (t *mcpDisableTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, err
 	}
 
-	if err := t.store.SetEnabled(ctx, scope.projectID, p.Name, false); err != nil {
+	if err := t.store.SetMCPServerEnabled(ctx, t.sessionID, scope.global, p.Name, false); err != nil {
 		return nil, fmt.Errorf("disable mcp server: %w", err)
 	}
 
@@ -242,7 +246,7 @@ func (t *mcpListTool) Parameters() json.RawMessage {
 }
 
 func (t *mcpListTool) Execute(ctx context.Context, _ json.RawMessage) (*tool.Result, error) {
-	globals, project, err := t.store.ListAll(ctx, t.projectID)
+	globals, project, err := t.store.ListMCPServers(ctx, t.sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list mcp servers: %w", err)
 	}

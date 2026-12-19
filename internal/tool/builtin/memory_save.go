@@ -6,14 +6,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 const (
-	memoryMaxCount   = 50
-	memoryMaxTextLen = 200
-
 	memorySaveTitle = "Memory save"
 )
 
@@ -28,12 +25,16 @@ type memorySaveParams struct {
 }
 
 type memorySaveTool struct {
-	store     memory.CuratedStore
-	projectID int64
+	store     Memories
+	sessionID int64
 }
 
-func NewMemorySaveTool(store memory.CuratedStore, projectID int64) tool.Tool {
-	return &memorySaveTool{store: store, projectID: projectID}
+// NewMemorySaveTool binds memory writes to the calling session.
+func NewMemorySaveTool(store Memories, sessionID int64) tool.Tool {
+	return &memorySaveTool{
+		store:     store,
+		sessionID: sessionID,
+	}
 }
 
 func (t *memorySaveTool) ID() string         { return "memory_save" }
@@ -42,7 +43,7 @@ func (t *memorySaveTool) ParallelSafe() bool { return false }
 func (t *memorySaveTool) Description() string {
 	return fmt.Sprintf(`Save a short per-project memory (max %d chars, max %d per project).
 
-Use when the user asks you to remember something. Saved memories are loaded into new opening turns; the current session retains its opening snapshot.`, memoryMaxTextLen, memoryMaxCount)
+Use when the user asks you to remember something. Saved memories are loaded into new opening turns; the current session retains its opening snapshot.`, sessionwire.MemoryMaxTextLen, sessionwire.MemoryMaxCount)
 }
 
 func (t *memorySaveTool) PromptDeclaration() tool.PromptDeclaration {
@@ -60,7 +61,7 @@ func (t *memorySaveTool) Parameters() json.RawMessage {
 			}
 		},
 		"required": ["text"]
-	}`, memoryMaxTextLen, memoryMaxTextLen))
+	}`, sessionwire.MemoryMaxTextLen, sessionwire.MemoryMaxTextLen))
 }
 
 func (t *memorySaveTool) Execute(ctx context.Context, params json.RawMessage) (*tool.Result, error) {
@@ -73,33 +74,34 @@ func (t *memorySaveTool) Execute(ctx context.Context, params json.RawMessage) (*
 		return nil, errors.New("text is required")
 	}
 
-	if len(p.Text) > memoryMaxTextLen {
+	if len(p.Text) > sessionwire.MemoryMaxTextLen {
 		return &tool.Result{
 			Title:  memorySaveTitle,
-			Output: fmt.Sprintf("Text too long (%d chars, max %d). Please shorten it.", len(p.Text), memoryMaxTextLen),
+			Output: sessionwire.MemoryLengthRefusalText(len(p.Text)),
 		}, nil
 	}
 
-	count, err := t.store.CountMemories(ctx, t.projectID)
+	memories, err := t.store.ListMemories(ctx, t.sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("count memories: %w", err)
 	}
 
-	if count >= memoryMaxCount {
+	count := len(memories)
+
+	if count >= sessionwire.MemoryMaxCount {
 		return &tool.Result{
-			Title: memorySaveTitle,
-			Output: fmt.Sprintf("Memory limit reached (%d/%d). Consider consolidating related memories. "+
-				"Ask the user before modifying existing memories.", count, memoryMaxCount),
+			Title:  memorySaveTitle,
+			Output: sessionwire.MemoryCountRefusalText(count),
 		}, nil
 	}
 
-	id, err := t.store.SaveMemory(ctx, t.projectID, p.Text)
+	id, err := t.store.SaveMemory(ctx, t.sessionID, p.Text)
 	if err != nil {
 		return nil, fmt.Errorf("save memory: %w", err)
 	}
 
 	return &tool.Result{
 		Title:  memorySaveTitle,
-		Output: fmt.Sprintf("Saved memory %d (%d/%d): %s", id, count+1, memoryMaxCount, p.Text),
+		Output: fmt.Sprintf("Saved memory %d (%d/%d): %s", id, count+1, sessionwire.MemoryMaxCount, p.Text),
 	}, nil
 }
