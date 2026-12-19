@@ -350,7 +350,7 @@ func browserScenarioPNG(t *testing.T) []byte {
 	return out.Bytes()
 }
 
-// The task tool ownerTools builds must pin a browser child to browser.model/effort,
+// The task tool session assembly builds must pin a browser child to browser.model/effort,
 // whatever model the root asks for and whatever level the root runs at.
 func TestScenario_BrowserChildRunsOnConfiguredModelAndEffort(t *testing.T) {
 	server, log := newBrowserMCPServer(t)

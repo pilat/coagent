@@ -235,6 +235,9 @@ func realRegistry(
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })
 	reg := stack.Registry
+	if search {
+		reg.Register(builtin.NewWebSearchTool(nil, 1))
+	}
 	reg.Register(builtin.NewMemorySaveTool(bytesMemoryStore{}, 1))
 	reg.Register(builtin.NewMemoryDeleteTool(bytesMemoryStore{}, 1))
 	for _, stub := range coreForeverStubs() {

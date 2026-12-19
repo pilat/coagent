@@ -50,19 +50,12 @@ type webFetchParams struct {
 }
 
 type webFetchTool struct {
-	client    *http.Client
-	transport *http.Transport
+	client *http.Client
 }
 
 func newWebFetchTool() *webFetchTool {
-	transport := newRestrictedTransport()
-
 	return &webFetchTool{
-		client: &http.Client{
-			Timeout:   webFetchTimeout,
-			Transport: transport,
-		},
-		transport: transport,
+		client: NewRestrictedClient(),
 	}
 }
 

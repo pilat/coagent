@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/config"
@@ -74,6 +75,7 @@ func New(
 	cfg *config.Config,
 	mcpStore mcpstore.Store,
 	applier *configapply.Service,
+	search agentserver.WebSearch,
 	connect ConnectAgent,
 ) *Service {
 	s := &Service{
@@ -108,6 +110,8 @@ func New(
 		build.MemoryStore,
 		mcpStore,
 		agentBudgets{daemon: s},
+		applier,
+		search,
 		connect,
 	)
 

@@ -61,7 +61,7 @@ func TestStackClose_ClosesIdleWebConnections(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("web connection did not become idle")
 	}
-	stack := &Stack{web: []*http.Transport{transport}}
+	stack := &Stack{web: client}
 	require.NoError(t, stack.Close())
 	select {
 	case <-closed:
@@ -249,7 +249,6 @@ func TestRegisterCoreTools_SharesFileMutator(t *testing.T) {
 		nil,
 		&bashRunnerStub{},
 		mutator,
-		nil,
 		nil,
 		nil,
 		nil,

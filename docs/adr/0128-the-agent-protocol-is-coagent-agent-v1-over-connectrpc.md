@@ -117,6 +117,7 @@ Measured at `1ca02063`:
 - **Config:** `ReadConfig`, `EditConfig`. `ReadConfig` replaces each secret value with a placeholder, and `EditConfig`
   restores the original value wherever its placeholder comes back. The values are the registered ones and those of the
   document being read, so a key typed into the file while the server runs is covered.
+  A placeholder is a hash of the value, keyed anew at each server start, so it names one value and tells nothing about it. `EditConfig` refuses a placeholder that stands for no value in the current file. `ReadConfig` finds a credential on the line of its key. It refuses a document in which a credential field is written so that this finds it only in part or not at all, naming the field. A document the decoder cannot read through is returned with what was found hidden, so that the model can repair it.
 - **Orchestration,** one call per `orchestrator.Host` method: `ListSessions`, `SendToSession`, `SpawnSession`,
   `ReadSession`, `Subscribe`, `Unsubscribe`, `StopSession`, `KillSession`.
 - **Control replies:** `Answer`, `ReportRunStart` and `ReportRunEnd`.

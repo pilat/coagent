@@ -30,6 +30,10 @@ const (
 	McpRegistryServiceName = "coagent.agent.v1.McpRegistryService"
 	// BudgetServiceName is the fully-qualified name of the BudgetService service.
 	BudgetServiceName = "coagent.agent.v1.BudgetService"
+	// ConfigServiceName is the fully-qualified name of the ConfigService service.
+	ConfigServiceName = "coagent.agent.v1.ConfigService"
+	// WebSearchServiceName is the fully-qualified name of the WebSearchService service.
+	WebSearchServiceName = "coagent.agent.v1.WebSearchService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -154,6 +158,12 @@ const (
 	BudgetServiceGetBudgetProcedure = "/coagent.agent.v1.BudgetService/GetBudget"
 	// BudgetServiceChangeBudgetProcedure is the procedure name of the BudgetService's ChangeBudget RPC.
 	BudgetServiceChangeBudgetProcedure = "/coagent.agent.v1.BudgetService/ChangeBudget"
+	// ConfigServiceReadConfigProcedure is the procedure name of the ConfigService's ReadConfig RPC.
+	ConfigServiceReadConfigProcedure = "/coagent.agent.v1.ConfigService/ReadConfig"
+	// ConfigServiceEditConfigProcedure is the procedure name of the ConfigService's EditConfig RPC.
+	ConfigServiceEditConfigProcedure = "/coagent.agent.v1.ConfigService/EditConfig"
+	// WebSearchServiceWebSearchProcedure is the procedure name of the WebSearchService's WebSearch RPC.
+	WebSearchServiceWebSearchProcedure = "/coagent.agent.v1.WebSearchService/WebSearch"
 )
 
 var (
@@ -1968,6 +1978,182 @@ func (h budgetServiceHandler) changeBudget(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.ChangeBudget(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	configServiceReadConfigSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ConfigService").Methods().ByName("ReadConfig"),
+			Procedure:  ConfigServiceReadConfigProcedure,
+		}
+	})
+	configServiceEditConfigSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ConfigService").Methods().ByName("EditConfig"),
+			Procedure:  ConfigServiceEditConfigProcedure,
+		}
+	})
+)
+
+// ConfigServiceClient is a client for the coagent.agent.v1.ConfigService service.
+type ConfigServiceClient interface {
+	// ReadConfig hides credentials in the calling root's current configuration.
+	ReadConfig(context.Context, *v1.ReadConfigRequest) (*v1.ReadConfigResponse, error)
+	// EditConfig restores current placeholders before staging the complete document.
+	EditConfig(context.Context, *v1.EditConfigRequest) (*v1.EditConfigResponse, error)
+}
+
+// NewConfigServiceClient constructs a client for the coagent.agent.v1.ConfigService service.
+// Multiple service clients may share a single connect.Client.
+func NewConfigServiceClient(client *connect.Client) ConfigServiceClient {
+	return &configServiceClient{client: client}
+}
+
+// ConfigServiceHandler is an implementation of the coagent.agent.v1.ConfigService service.
+type ConfigServiceHandler interface {
+	// ReadConfig hides credentials in the calling root's current configuration.
+	ReadConfig(context.Context, *v1.ReadConfigRequest) (*v1.ReadConfigResponse, error)
+	// EditConfig restores current placeholders before staging the complete document.
+	EditConfig(context.Context, *v1.EditConfigRequest) (*v1.EditConfigResponse, error)
+}
+
+// RegisterConfigServiceHandler registers svc as the coagent.agent.v1.ConfigService implementation
+// on server.
+func RegisterConfigServiceHandler(server *connect.Server, svc ConfigServiceHandler) {
+	adapter := configServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: configServiceReadConfigSpec(), Handler: adapter.readConfig},
+		connect.Method{Spec: configServiceEditConfigSpec(), Handler: adapter.editConfig},
+	)
+}
+
+// UnimplementedConfigServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedConfigServiceHandler struct{}
+
+func (UnimplementedConfigServiceHandler) ReadConfig(context.Context, *v1.ReadConfigRequest) (*v1.ReadConfigResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ConfigService.ReadConfig is not implemented")
+}
+
+func (UnimplementedConfigServiceHandler) EditConfig(context.Context, *v1.EditConfigRequest) (*v1.EditConfigResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ConfigService.EditConfig is not implemented")
+}
+
+type configServiceClient struct {
+	client *connect.Client
+}
+
+func (c *configServiceClient) ReadConfig(ctx context.Context, req *v1.ReadConfigRequest) (*v1.ReadConfigResponse, error) {
+	var res v1.ReadConfigResponse
+	if err := c.client.CallUnary(ctx, configServiceReadConfigSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *configServiceClient) EditConfig(ctx context.Context, req *v1.EditConfigRequest) (*v1.EditConfigResponse, error) {
+	var res v1.EditConfigResponse
+	if err := c.client.CallUnary(ctx, configServiceEditConfigSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type configServiceHandler struct{ svc ConfigServiceHandler }
+
+func (h configServiceHandler) readConfig(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReadConfigRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReadConfig(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h configServiceHandler) editConfig(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.EditConfigRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.EditConfig(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	webSearchServiceWebSearchSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("WebSearchService").Methods().ByName("WebSearch"),
+			Procedure:  WebSearchServiceWebSearchProcedure,
+		}
+	})
+)
+
+// WebSearchServiceClient is a client for the coagent.agent.v1.WebSearchService service.
+type WebSearchServiceClient interface {
+	// WebSearch uses the server's credentials and configured result ceiling.
+	WebSearch(context.Context, *v1.WebSearchRequest) (*v1.WebSearchResponse, error)
+}
+
+// NewWebSearchServiceClient constructs a client for the coagent.agent.v1.WebSearchService service.
+// Multiple service clients may share a single connect.Client.
+func NewWebSearchServiceClient(client *connect.Client) WebSearchServiceClient {
+	return &webSearchServiceClient{client: client}
+}
+
+// WebSearchServiceHandler is an implementation of the coagent.agent.v1.WebSearchService service.
+type WebSearchServiceHandler interface {
+	// WebSearch uses the server's credentials and configured result ceiling.
+	WebSearch(context.Context, *v1.WebSearchRequest) (*v1.WebSearchResponse, error)
+}
+
+// RegisterWebSearchServiceHandler registers svc as the coagent.agent.v1.WebSearchService
+// implementation on server.
+func RegisterWebSearchServiceHandler(server *connect.Server, svc WebSearchServiceHandler) {
+	adapter := webSearchServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: webSearchServiceWebSearchSpec(), Handler: adapter.webSearch},
+	)
+}
+
+// UnimplementedWebSearchServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedWebSearchServiceHandler struct{}
+
+func (UnimplementedWebSearchServiceHandler) WebSearch(context.Context, *v1.WebSearchRequest) (*v1.WebSearchResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.WebSearchService.WebSearch is not implemented")
+}
+
+type webSearchServiceClient struct {
+	client *connect.Client
+}
+
+func (c *webSearchServiceClient) WebSearch(ctx context.Context, req *v1.WebSearchRequest) (*v1.WebSearchResponse, error) {
+	var res v1.WebSearchResponse
+	if err := c.client.CallUnary(ctx, webSearchServiceWebSearchSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type webSearchServiceHandler struct{ svc WebSearchServiceHandler }
+
+func (h webSearchServiceHandler) webSearch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.WebSearchRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.WebSearch(ctx, &req)
 	if err != nil {
 		return err
 	}

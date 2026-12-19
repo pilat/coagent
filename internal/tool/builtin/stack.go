@@ -64,7 +64,7 @@ type Stack struct {
 	workDir   string
 	access    *safefile.Access
 	sessionID int64
-	web       []*http.Transport
+	web       *http.Client
 }
 
 // BuildStack assembles the local tool registry: core builtins plus MCP tools.
@@ -133,7 +133,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 	processRunner := procexec.Runner(bashRunner)
 	lspMgr := lsp.NewManagerWithAccess(provider, processRunner, access)
 
-	webTransports := registerCoreTools(
+	webClient := registerCoreTools(
 		registry,
 		cfg.WorkDir,
 		access,
@@ -143,7 +143,6 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 		lspMgr,
 		bashRunner,
 		mutator,
-		cfg.Unified,
 		cfg.Processes,
 		cfg.FileReadTracker,
 		cfg.WaitGuard,
@@ -183,7 +182,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 	return &Stack{
 		Registry: registry, lspMgr: lspMgr, mcpSvc: mcpSvc, runner: bashRunner, access: access,
 		mcpSkills: mcpSkills,
-		resources: resources, web: webTransports, frames: frames,
+		resources: resources, web: webClient, frames: frames,
 		sessionID: cfg.SessionID,
 		provider:  provider,
 		workDir:   cfg.WorkDir,
@@ -232,8 +231,8 @@ func (s *Stack) close() error {
 	logger.Named("tool.stack").Info("stack_stopped",
 		zap.Int64("session_id", s.sessionID))
 
-	for _, transport := range s.web {
-		transport.CloseIdleConnections()
+	if s.web != nil {
+		s.web.CloseIdleConnections()
 	}
 
 	if s.lspMgr != nil {
@@ -265,11 +264,10 @@ func registerCoreTools(
 	lspMgr lsp.Manager,
 	bashRunner bashsandbox.Runner,
 	fileMutator fileMutator,
-	unified *config.UnifiedConfig,
 	processes *processsupervisor.Processes,
 	tracker FileReadTracker,
 	waitGuard *WaitGuard,
-) []*http.Transport {
+) *http.Client {
 	registry.Register(newReadToolWithAccess(workDir, access, tracker))
 	registry.Register(newWriteToolWithAccess(workDir, access, lspMgr, fileMutator, tracker))
 	registry.Register(newEditToolWithAccess(workDir, access, lspMgr, fileMutator, tracker))
@@ -295,7 +293,6 @@ func registerCoreTools(
 
 	fetch := newWebFetchTool()
 	registry.Register(fetch)
-	transports := []*http.Transport{fetch.transport}
 
 	registry.Register(NewSkillTool(ldr))
 	registry.Register(newTodoReadTool(todoSvc))
@@ -305,16 +302,7 @@ func registerCoreTools(
 
 	registry.Register(newLspTool(workDir, lspMgr))
 
-	// Conditional registration: a model never sees a search tool that always
-	// errors. With no tools.search config the tool is absent from the registry
-	// and from the prompt.
-	if searchTool, transport := newSearchToolFromConfig(unified); searchTool != nil {
-		registry.Register(searchTool)
-
-		transports = append(transports, transport)
-	}
-
-	return transports
+	return fetch.client
 }
 
 func rootSessionID(cfg StackConfig) int64 {
@@ -323,40 +311,6 @@ func rootSessionID(cfg StackConfig) int64 {
 	}
 
 	return cfg.SessionID
-}
-
-// newSearchToolFromConfig builds the builtin websearch tool when the unified
-// config selects a provider, nil otherwise. Registration is skipped entirely
-// for an unconfigured or disabled section.
-func newSearchToolFromConfig(unified *config.UnifiedConfig) (tool.Tool, *http.Transport) {
-	if unified == nil {
-		return nil, nil
-	}
-
-	s := unified.Tools.Search
-	if !s.SearchActive() {
-		return nil, nil
-	}
-
-	transport := newRestrictedTransport()
-	client := &http.Client{
-		Timeout:   webFetchTimeout,
-		Transport: transport,
-	}
-
-	var provider searchProvider
-
-	switch s.Provider {
-	case config.SearchProviderTavily:
-		provider = &tavilySearchProvider{client: client, apiKey: s.APIKey}
-	case config.SearchProviderSearxng:
-		provider = &searxngSearchProvider{client: client, baseURL: s.BaseURL}
-	default:
-		// Config validation rejects unknown providers before this point.
-		return nil, nil
-	}
-
-	return newWebSearchTool(provider, s.MaxResults), transport
 }
 
 // canonicalProjectRoot resolves the session's canonical project root: the

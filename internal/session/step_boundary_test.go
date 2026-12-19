@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sessionprompt"
@@ -15,6 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/tool/builtin"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -238,7 +238,7 @@ func TestBoundaryActivationRequiresHumanInput(t *testing.T) {
 			t.Parallel()
 			_, store, s := newBoundaryFixture(t, nil)
 			s.outputEnabled = tc.root
-			s.registry.Register(configapply.NewConfigEdit(s.id, nil))
+			s.registry.Register(builtin.NewConfigEdit(s.id, nil))
 			require.NoError(t, s.prepareRun(t.Context()))
 			input, err := store.Enqueue(t.Context(), sessionstore.Input{
 				SessionID:  s.id,
@@ -273,7 +273,7 @@ func TestBoundaryActivationSurvivesAStaleCallResult(t *testing.T) {
 	_, store, s := newBoundaryFixture(t, []llmwire.Message{
 		usr("earlier task"), asst("", call("old-task", tool.IDTask)), toolRes("old-task"), asst("done"),
 	})
-	s.registry.Register(configapply.NewConfigEdit(s.id, nil))
+	s.registry.Register(builtin.NewConfigEdit(s.id, nil))
 	require.NoError(t, s.prepareRun(t.Context()))
 	_, err := store.Enqueue(t.Context(), sessionstore.Input{
 		SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "/config x",

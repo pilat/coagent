@@ -35,6 +35,7 @@ components:
   coagenthome:    { in: internal/coagenthome }
   config:         { in: internal/config }
   configapply:    { in: internal/configapply }
+  websearch:      { in: internal/websearch }
   logger:         { in: internal/logger }
   llmwire:        { in: internal/llmwire }
   sessionfile:    { in: internal/sessionfile }
@@ -239,4 +240,6 @@ deps:
     mayDependOn: [coagenthome, config, logger]
 
   configapply:
-    mayDependOn: [coagenthome, configops, tool]
+    mayDependOn: [config, configops, sessionwire]
+  websearch:
+    mayDependOn: [config, logger, sessionwire]

@@ -57,6 +57,6 @@ func TestRegisterCoreTools_ExposesCancelOnlyWithProcessLifecycle(t *testing.T) {
 	mutator, err := newFileMutator(false, nil)
 	require.NoError(t, err)
 
-	registerCoreTools(registry, t.TempDir(), nil, nil, nil, nil, nil, nil, mutator, nil, service.Processes, nil, nil)
+	registerCoreTools(registry, t.TempDir(), nil, nil, nil, nil, nil, nil, mutator, service.Processes, nil, nil)
 	assert.NotNil(t, registry.Get(tool.IDCancelProcess))
 }

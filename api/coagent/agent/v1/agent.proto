@@ -488,6 +488,52 @@ service BudgetService {
   rpc ChangeBudget(ChangeBudgetRequest) returns (ChangeBudgetResponse);
 }
 
+service ConfigService {
+  // ReadConfig hides credentials in the calling root's current configuration.
+  rpc ReadConfig(ReadConfigRequest) returns (ReadConfigResponse);
+  // EditConfig restores current placeholders before staging the complete document.
+  rpc EditConfig(EditConfigRequest) returns (EditConfigResponse);
+}
+
+service WebSearchService {
+  // WebSearch uses the server's credentials and configured result ceiling.
+  rpc WebSearch(WebSearchRequest) returns (WebSearchResponse);
+}
+
+message ReadConfigRequest {
+  int64 session_id = 1;
+}
+
+message ReadConfigResponse {
+  string document = 1;
+}
+
+message EditConfigRequest {
+  int64 session_id = 1;
+  string document = 2;
+}
+
+message EditConfigResponse {
+  string summary = 1;
+  string refusal = 2;
+}
+
+message WebSearchRequest {
+  int64 session_id = 1;
+  string query = 2;
+  int64 max_results = 3;
+}
+
+message SearchResult {
+  string title = 1;
+  string url = 2;
+  string snippet = 3;
+}
+
+message WebSearchResponse {
+  repeated SearchResult results = 1;
+}
+
 message Schedule {
   int64 id = 1;
   string cron_expr = 2;
