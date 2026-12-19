@@ -229,7 +229,9 @@ func (s *Service) handleTerminalChildInputReady(
 	}
 
 	if link.DeliveredAt == 0 {
-		s.deliverCompletionToParent(ctx, *link)
+		if err := s.deliverTerminalChild(ctx, *link); err != nil {
+			return true, err
+		}
 	}
 
 	return true, s.rearmChildForAsyncInput(ctx, record)
@@ -264,6 +266,16 @@ func (s *Service) rearmChildForAsyncInput(ctx context.Context, child *sessionwir
 		root.Status == sessionwire.SessionStatusError || root.Status == sessionwire.SessionStatusStopping ||
 		root.Status == sessionwire.SessionStatusTerminating {
 		return nil
+	}
+
+	rows, err := s.store.ListPending(guarded, child.ID)
+	if err != nil {
+		return fmt.Errorf("reload input-ready child inputs: %w", err)
+	}
+
+	runnable, err := s.pendingRunnable(guarded, child.ID, rows)
+	if err != nil || !runnable {
+		return err
 	}
 
 	return s.rearm(guarded, child.ID)

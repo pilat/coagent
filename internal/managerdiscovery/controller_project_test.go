@@ -177,7 +177,7 @@ func TestListRecentProjects_Ordering(t *testing.T) {
 	require.NoError(t, err)
 	addSession(pOutside, base.Add(100*time.Minute), false)
 
-	svc := New(store, environment.New(nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
+	svc := New(store, environment.New(nil, nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		ProjectsRoot: root, WorktreesRoot: t.TempDir(),
 	}}, nil)
 	result, err := svc.ListRecentProjects(ctx)

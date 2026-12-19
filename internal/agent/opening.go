@@ -1,0 +1,39 @@
+package agent
+
+import (
+	"context"
+	"errors"
+
+	"github.com/pilat/coagent/internal/session"
+	"github.com/pilat/coagent/internal/sessionbuild"
+	"github.com/pilat/coagent/internal/sessionwire"
+)
+
+func (a *Agent) open(
+	ctx context.Context,
+	sessionID int64,
+	r *run,
+) (*session.Session, func(), error) {
+	if r.retirement != nil {
+		select {
+		case <-r.retirement:
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
+	}
+
+	opening, err := a.server.OpenSession(ctx, sessionID)
+	if err != nil {
+		// Run-end reports carry text, so the server's wording must remain unchanged.
+		return nil, nil, errors.New(err.Error())
+	}
+
+	sess, cleanup, err := sessionbuild.Build(ctx, a.input(opening))
+	if err != nil {
+		return nil, nil, errors.New(sessionwire.AssemblyErrorText(err.Error()))
+	}
+
+	a.install(r, sess, opening.Record.AgentType)
+
+	return sess, cleanup, nil
+}

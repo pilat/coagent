@@ -113,7 +113,7 @@ func TestOrchestratorSpawn(t *testing.T) {
 	names := []string{known, "named"}
 	slices.Sort(names)
 	worktreeDir := worktree.WorktreePath(
-		projectpath.ResolveWorktreesRoot(h.mgr.build.Config.UnifiedConfig),
+		projectpath.ResolveWorktreesRoot(h.mgr.config.UnifiedConfig),
 		path,
 		"existing",
 	)
@@ -247,7 +247,7 @@ func assertSpawnedRoot(t *testing.T, h *harness, caller, id, project int64, prom
 
 func orchestratorProject(t *testing.T, h *harness, name string) (int64, string) {
 	t.Helper()
-	path := filepath.Join(projectpath.ResolveRoot(h.mgr.build.Config.UnifiedConfig), filepath.Base(t.TempDir()))
+	path := filepath.Join(projectpath.ResolveRoot(h.mgr.config.UnifiedConfig), filepath.Base(t.TempDir()))
 	require.NoError(t, os.MkdirAll(path, 0o755))
 	id, err := h.store.GetOrCreateNamedProject(h.ctx, path, name)
 	require.NoError(t, err)

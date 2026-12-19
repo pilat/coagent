@@ -135,7 +135,7 @@ func TestBuildToolsSection_SubagentsMustNotUseSleepOrPollingToWait(t *testing.T)
 func TestBuildActiveBackgroundSection_TeachesAutomaticWakeNotPolling(t *testing.T) {
 	const processes = "- process bgp_1 (started 00:00:00, deadline 00:02:00 UTC, running 14s, 0 bytes of output): " +
 		"go test; output file /tmp/process.out\n"
-	result := BuildActiveBackgroundSection(processes, []ActiveSubagentInfo{{
+	result := BuildActiveBackgroundSection(processes, []sessionwire.ActiveSubagent{{
 		ChildID:  42,
 		Blocking: false,
 		State:    "running",

@@ -40,6 +40,7 @@ type Store interface {
 // Events handles a session's live notifications before the call returns.
 type Events interface {
 	Emit(sessionID int64, notification sessionevent.Notification)
+	RunStarted(sessionID int64)
 }
 
 // Processes supplies ledger transactions after the handlers have checked the calling session.
@@ -78,8 +79,9 @@ type Server struct {
 	server        *connect.Server
 	mu            sync.Mutex
 	tokens        map[[32]byte]int64
+	controls      map[[32]byte]*control
 	runMu         sync.Mutex
-	runs          map[int64]*run
+	runs          map[int64]*Run
 }
 
 // New checks every protocol call before dispatching it to the owner of its state.
@@ -109,7 +111,8 @@ func New(
 		configuration: configuration,
 		search:        search,
 		tokens:        make(map[[32]byte]int64),
-		runs:          make(map[int64]*run),
+		controls:      make(map[[32]byte]*control),
+		runs:          make(map[int64]*Run),
 	}
 	s.server = connect.NewServer(s.authenticate)
 	s.registerServices()
@@ -121,6 +124,10 @@ func New(
 func (s *Server) Transport() connect.Transport { return connectinprocess.New(s.server) }
 
 func (s *Server) registerServices() {
+	var agents agentv1connect.AgentServiceHandler = s
+
+	agentv1connect.RegisterAgentServiceHandler(s.server, agents)
+
 	var sessions agentv1connect.SessionServiceHandler = s
 
 	agentv1connect.RegisterSessionServiceHandler(s.server, sessions)

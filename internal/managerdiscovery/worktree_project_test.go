@@ -20,7 +20,7 @@ import (
 func TestListRecentProjects_CountsWorktreeRootsForTheirRepository(t *testing.T) {
 	store, db := newProjectTestManager(t)
 	root, worktrees := t.TempDir(), t.TempDir()
-	svc := New(store, environment.New(nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
+	svc := New(store, environment.New(nil, nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		ProjectsRoot: root, WorktreesRoot: worktrees,
 	}}, nil)
 	ctx := t.Context()

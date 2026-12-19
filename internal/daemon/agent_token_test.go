@@ -9,29 +9,27 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type observedTreeAgent struct {
-	agent sessionbuild.Agent
+	agent agent.Server
 	token string
 }
 
 type finalizingTreeAgent struct {
-	sessionbuild.Agent
+	agent.Server
 	finalized *atomic.Bool
 }
 
 func TestStop_FinalizesProcessesBeforeTheTokenEnds(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	var finalized atomic.Bool
-	connect := h.mgr.agents.connect
-	h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
-		return &finalizingTreeAgent{Agent: connect(server, token), finalized: &finalized}
+	h.decorateAgent = func(server agent.Server) agent.Server {
+		return &finalizingTreeAgent{Server: server, finalized: &finalized}
 	}
 	root := h.createRoot(nil)
 	process := startScenarioProcess(t, h, root, root, "sleep 30")
@@ -134,7 +132,7 @@ func (a *finalizingTreeAgent) FinalizeProcess(
 	processID string,
 	end sessionwire.ProcessEnd,
 ) (sessionwire.Process, error) {
-	process, err := a.Agent.FinalizeProcess(ctx, sessionID, processID, end)
+	process, err := a.Server.FinalizeProcess(ctx, sessionID, processID, end)
 	if err == nil {
 		a.finalized.Store(true)
 	}
@@ -143,25 +141,26 @@ func (a *finalizingTreeAgent) FinalizeProcess(
 
 func observeTreeConnections(h *harness) <-chan observedTreeAgent {
 	connections := make(chan observedTreeAgent, 2)
-	connect := h.mgr.agents.connect
-	h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
-		agent := connect(server, token)
-		connections <- observedTreeAgent{agent: agent, token: token}
-		return agent
+	h.agentConnections.observe = func(server agent.Server, token string) {
+		connections <- observedTreeAgent{agent: server, token: token}
 	}
 	return connections
 }
 
-func requireTreeAgent(t *testing.T, h *harness, rootID int64) sessionbuild.Agent {
+func requireTreeAgent(t *testing.T, h *harness, rootID int64) agent.Server {
 	t.Helper()
 	agent, present := currentTreeAgent(h, rootID)
 	require.True(t, present, "tree %d has a connected agent", rootID)
 	return agent
 }
 
-func currentTreeAgent(h *harness, rootID int64) (sessionbuild.Agent, bool) {
-	h.mgr.agents.mu.Lock()
-	defer h.mgr.agents.mu.Unlock()
-	agent, present := h.mgr.agents.byRoot[rootID]
-	return agent, present
+func currentTreeAgent(h *harness, rootID int64) (agent.Server, bool) {
+	tree := h.treeAgent(rootID)
+	if tree == nil {
+		return nil, false
+	}
+	h.agentConnections.mu.Lock()
+	defer h.agentConnections.mu.Unlock()
+	server := h.agentConnections.byToken[tree.token]
+	return server, server != nil
 }

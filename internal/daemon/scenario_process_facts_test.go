@@ -35,7 +35,7 @@ func TestHarnessScenario_TimedOutCompletionSaysWhyAndWhatWasCaptured(t *testing.
 			collector := h.collect()
 			root := h.createRoot(nil)
 			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionwire.SessionStatusCompleted))
-			handle, err := service.Session(h.mgr.agents.of(root), h.projectID, root).
+			handle, err := service.Session(h.agentClient(root), h.projectID, root).
 				Start(h.ctx, processsupervisor.Spec{
 					ToolCallID: "timeout-facts",
 					Deadline:   3 * time.Second, Advertise: true,

@@ -1,0 +1,74 @@
+package daemon
+
+import (
+	"context"
+	"sync"
+
+	"connectrpc.com/connect/v2"
+	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/agent"
+	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/environment"
+)
+
+type harnessAgentConnections struct {
+	mu      sync.Mutex
+	byToken map[string]agent.Server
+	observe func(agent.Server, string)
+}
+
+func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
+	h.agentConnections = &harnessAgentConnections{byToken: make(map[string]agent.Server)}
+	return environment.New(cfg.UnifiedConfig, func(ctx context.Context, transport connect.Transport, token string) {
+		var server agent.Server = agentclient.New(transport, token)
+		if h.decorateAgent != nil {
+			server = h.decorateAgent(server)
+		}
+		h.agentConnections.mu.Lock()
+		h.agentConnections.byToken[token] = server
+		observe := h.agentConnections.observe
+		h.agentConnections.mu.Unlock()
+		if observe != nil {
+			observe(server, token)
+		}
+		build := h.build
+		build.Config = h.mgr.config
+		build.SubagentCandidates = h.mgr.models.candidates
+		agent.New(server, build).Run(ctx)
+	})
+}
+
+func (h *harness) agentClient(rootID int64) agent.Server {
+	h.t.Helper()
+	unlock, err := h.mgr.lockSessionTree(h.ctx, rootID)
+	require.NoError(h.t, err)
+	tree := h.mgr.agents.start(rootID)
+	unlock()
+	var server agent.Server
+	h.waitUntil("tree agent connected", func() bool {
+		h.agentConnections.mu.Lock()
+		defer h.agentConnections.mu.Unlock()
+		server = h.agentConnections.byToken[tree.token]
+		return server != nil
+	})
+	return server
+}
+
+func (h *harness) startInboxWake() {
+	h.wakeOnce.Do(func() { h.mgr.startWake() })
+}
+
+func (h *harness) treeAgent(rootID int64) *treeAgent {
+	h.mgr.agents.mu.Lock()
+	defer h.mgr.agents.mu.Unlock()
+
+	return h.mgr.agents.byRoot[rootID]
+}
+
+func (h *harness) resume() {
+	h.t.Helper()
+	h.startInboxWake()
+	h.mgr.resumeAfterRestart(h.ctx, nil)
+}

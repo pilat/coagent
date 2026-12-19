@@ -111,7 +111,9 @@ func (d *grantModelDriver) trace(commands []string) {
 	d.root = sessionstoretest.BareRoot(d.t, d.db, d.project, "m", "", nil)
 	d.server.OpenRun(d.root, grantModelChoice("m"))
 
-	d.client = agentclient.New(d.server.Transport(), d.server.Open(d.root))
+	token := d.server.Open(d.root)
+	d.server.Activate(d.root, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: d.root}}, true, true)
+	d.client = agentclient.New(d.server.Transport(), token)
 	model := grantReference{}
 	expired := 0
 
@@ -120,8 +122,8 @@ func (d *grantModelDriver) trace(commands []string) {
 		d.compare(model, expired)
 	}
 
-	d.server.CloseRun(d.root)
-	d.server.End(d.root)
+	endRun(d.server, d.root)
+	d.server.End(token)
 }
 
 func (d *grantModelDriver) apply(model *grantReference, command string) int {
@@ -157,8 +159,9 @@ func (d *grantModelDriver) apply(model *grantReference, command string) int {
 			return 1
 		}
 	case "restart":
-		d.server.CloseRun(d.root)
+		endRun(d.server, d.root)
 		d.server.OpenRun(d.root, grantModelChoice("m"))
+		d.server.Activate(d.root, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: d.root}}, true, true)
 		model.command = ""
 	case "switch":
 		d.server.SwitchModel(d.root, grantModelChoice("next"))

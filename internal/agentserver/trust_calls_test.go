@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -44,16 +45,23 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		configuration,
 		configuration,
 	)
-	server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
 	client := bearerClient(server.Transport(), server.Open(1))
 	count := 0
 	for spec := range server.server.Specs() {
-		count++
 		method, ok := spec.Schema.(protoreflect.MethodDescriptor)
 		require.True(t, ok)
+		sessionField := method.Input().Fields().ByName("session_id")
+		if sessionField == nil {
+			require.Contains(t, []string{
+				agentv1connect.AgentServiceAttachProcedure,
+				agentv1connect.AgentServiceAnswerProcedure,
+			}, spec.Procedure)
+			continue
+		}
+		count++
 		request := dynamicpb.NewMessage(method.Input())
 		response := dynamicpb.NewMessage(method.Output())
-		request.Set(method.Input().Fields().ByName("session_id"), protoreflect.ValueOfInt64(9))
+		request.Set(sessionField, protoreflect.ValueOfInt64(9))
 		store.clearCalls()
 		owner.reset()
 		ledgers.reset()
@@ -62,12 +70,19 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		err := callProtocolMethod(t.Context(), client, spec, request, response)
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), spec.Procedure)
 		calls, _ := store.recordedCalls()
-		assert.Equal(t, []string{"GetSession"}, calls, spec.Procedure)
+		if spec.Procedure == agentv1connect.AgentServiceReportRunEndProcedure {
+			assert.Empty(t, calls, spec.Procedure)
+			require.ErrorContains(t, err, "session 9 has no activated run", spec.Procedure)
+		} else {
+			assert.Equal(t, []string{"GetSession"}, calls, spec.Procedure)
+		}
 		assert.Equal(t, before, events)
 		assert.Empty(t, owner.recorded(), spec.Procedure)
 		assert.Empty(t, ledgers.recorded(), spec.Procedure)
 		assert.Zero(t, configuration.calls, spec.Procedure)
-		request.Set(method.Input().Fields().ByName("session_id"), protoreflect.ValueOfInt64(2))
+		server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
+		server.Activate(1, sessionwire.Opening{Record: store.sessions[2]}, true, true)
+		request.Set(sessionField, protoreflect.ValueOfInt64(2))
 		for i := range method.Input().Fields().Len() {
 			field := method.Input().Fields().Get(i)
 			if field.Kind() == protoreflect.BytesKind && !field.IsList() {
@@ -114,7 +129,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 46, count)
+	assert.Equal(t, 49, count)
 	assert.Equal(t, 1, events)
 }
 

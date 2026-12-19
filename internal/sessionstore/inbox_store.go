@@ -11,7 +11,10 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-const inboxColumns = `id, session_id, source, raw_content, attributes, received_at, state, resolved_at, resolution_reason, accepted_message_id, COALESCE(delivery_key, '')`
+const (
+	inboxColumns                 = `id, session_id, source, raw_content, attributes, received_at, state, resolved_at, resolution_reason, accepted_message_id, COALESCE(delivery_key, '')`
+	emptyInputCancellationReason = "empty input cancellation reason"
+)
 
 var (
 	ErrNoPendingInput           = errors.New("session has no pending input")
@@ -80,6 +83,24 @@ func (s *Store) HasAcceptedInput(ctx context.Context, sessionID int64) (bool, er
 	return accepted, nil
 }
 
+// CancelPendingInput leaves an input unchanged once a round has taken it.
+func (s *Store) CancelPendingInput(ctx context.Context, inputID int64, reason string) error {
+	if reason == "" {
+		return errors.New(emptyInputCancellationReason)
+	}
+
+	_, err := s.db.ExecContext(ctx, `UPDATE session_inbox
+		SET state = 'cancelled', resolved_at = ?, resolution_reason = ?
+		WHERE id = ? AND state = 'pending'`,
+		time.Now().UTC(), reason, inputID,
+	)
+	if err != nil {
+		return fmt.Errorf("cancel pending input %d: %w", inputID, err)
+	}
+
+	return nil
+}
+
 func (s *Store) CancelPendingInputs(
 	ctx context.Context,
 	sessionIDs []int64,
@@ -90,7 +111,7 @@ func (s *Store) CancelPendingInputs(
 	}
 
 	if reason == "" {
-		return 0, errors.New("empty input cancellation reason")
+		return 0, errors.New(emptyInputCancellationReason)
 	}
 
 	sessionIDsJSON, err := json.Marshal(sessionIDs)
@@ -129,7 +150,7 @@ func (s *Store) CancelPendingInputsForStop(
 	}
 
 	if reason == "" {
-		return 0, errors.New("empty input cancellation reason")
+		return 0, errors.New(emptyInputCancellationReason)
 	}
 
 	sessionIDsJSON, err := json.Marshal(sessionIDs)

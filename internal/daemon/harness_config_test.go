@@ -102,7 +102,7 @@ func newConfigHarnessAt(t *testing.T, dir string) *configHarness {
 	h.projectID = projectID
 	h.mgr = mgr
 	h.sessionID = h.liveSession(t)
-	agent := mgr.agents.open(h.session(h.sessionID))
+	agent := h.agentClient(h.sessionID)
 	h.tools = map[string]tool.Tool{tool.IDConfigEdit: builtin.NewConfigEdit(h.sessionID, agent)}
 	return h
 }

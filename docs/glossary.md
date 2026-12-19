@@ -54,7 +54,7 @@ The process that runs the **agent loop** and every tool for one session tree, a 
 tree's files. It assembles each model request, image bytes included, and reaches the **server** only for the
 database, the model and web search, over the **agent protocol** with its **tree token**. It is stateless: a new agent reloads
 everything from the server. In the first version it is a re-exec of the server's own running image under the
-sandbox; before that it is an object inside the server reached through the in-process transport
+sandbox; today it is an object inside the server reached through the in-process transport
 ([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)).
 _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the model) or for a session (say session or
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
@@ -255,7 +255,7 @@ _Avoid_: agent API, internal API, RPC server.
 
 **control stream**:
 The one long-lived server stream an **agent** opens with `Attach`. The server sends activate, wake, stop, model,
-process-cancel and file-read requests on it; a request that needs a reply is answered by the agent's unary `Answer`.
+session retirement, process-cancel and file-read requests on it; a request that needs a reply is answered by the agent's unary `Answer`.
 Wake is a hint: the agent re-reads its pending input.
 _Avoid_: channel, socket, event stream (that is `StreamSessionEvents` of the local API).
 
@@ -344,7 +344,7 @@ _Avoid_: ReAct loop (doc-only alias), main loop.
 
 **runner**:
 The **server**'s in-memory lifecycle record of one active session and its loop of runs: registry entry, admission
-metadata, the tree fence, the working flag, the open one-turn grant and terminal coordination. For each run it sends
+metadata, the tree fence, the working flag and terminal coordination. For each run it sends
 the session's **agent** an `Activate`; the agent opens the live session, runs it once and reports the run's end and
 its outcome, and the runner decides whether another run follows. It is reconstructible and never a durable work
 record.
@@ -802,6 +802,10 @@ stopped. The daemon owns the tree fence and transcript settlement,
 then producer cancellation and the terminal manager output. Later root
 input and explicit child follow-up are new work; neither replays pre-stop calls.
 _Avoid_: cancellation alone, pause.
+
+**tree ending**:
+One operation that ends work in a session tree: a stop, a kill, a clear, a subagent's stop or a budget park. Endings of one tree run one after another under a lock of their own, taken before the tree fence and kept while they wait for the **agent**; the fence itself is never held across that wait.
+_Avoid_: teardown, shutdown (that is the daemon's).
 
 **pending apply**:
 A config change that has been written and is waiting for the restart to confirm it. Its marker (`~/.coagent/pending-apply.json`) carries the session to notify on rollback, the backup to restore, and the hash of the config that was about to land — which is what lets the next boot tell "the write never happened" from "the write landed and something else broke".

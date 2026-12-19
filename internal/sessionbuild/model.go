@@ -13,21 +13,14 @@ import (
 	"github.com/pilat/coagent/internal/sessionprompt"
 )
 
-// ResolveModelFacts applies the agent's prompt and search policy to a server choice.
-func ResolveModelFacts(ctx context.Context, in BuildInput) (session.ModelFacts, error) {
-	if in.Config == nil || in.Config.UnifiedConfig == nil {
-		return session.ModelFacts{}, errors.New("no models configured")
+// ModelFacts applies the agent's prompt and search policy to a server choice.
+func ModelFacts(cfg *config.Config, agentType, model, effort string) session.ModelFacts {
+	facts := modelFacts(cfg, model, effort)
+	if registry.IntegratedSearchDisabled(agentType) {
+		facts.NativeSearch = false
 	}
 
-	if in.Record == nil {
-		return session.ModelFacts{}, errors.New("session record is required")
-	}
-
-	if _, _, err := prepareInput(ctx, &in); err != nil {
-		return session.ModelFacts{}, err
-	}
-
-	return modelFacts(in.Config, in.ModelID, in.Effort), nil
+	return facts
 }
 
 // BrowserSettings is the registry's view of the config's browser section.

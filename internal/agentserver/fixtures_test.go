@@ -189,6 +189,8 @@ func (s *protocolStore) recordedCalls() ([]string, int64) {
 
 func (f eventFunc) Emit(id int64, notification sessionevent.Notification) { f(id, notification) }
 
+func (eventFunc) RunStarted(int64) {}
+
 func protocolTransport(t *testing.T, server *Server, overHTTP bool) connect.Transport {
 	t.Helper()
 	if !overHTTP {

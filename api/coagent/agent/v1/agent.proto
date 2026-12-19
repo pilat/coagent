@@ -8,8 +8,89 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/pilat/coagent/api/coagent/agent/v1;agentv1";
 
+// AgentService carries a tree's control stream and run reports.
+service AgentService {
+  rpc Attach(AttachRequest) returns (stream AttachResponse);
+  rpc Answer(AnswerRequest) returns (AnswerResponse);
+  rpc ReportRunStart(ReportRunStartRequest) returns (ReportRunStartResponse);
+  rpc ReportRunEnd(ReportRunEndRequest) returns (ReportRunEndResponse);
+}
+
+message AttachRequest {
+  string build_version = 1;
+}
+
+message AttachResponse {
+  uint64 sequence = 1;
+  uint64 request_id = 2;
+  oneof message {
+    Activate activate = 3;
+    Stop stop = 4;
+    SetModel set_model = 5;
+    RetireSession retire_session = 6;
+  }
+}
+
+message Activate {
+  int64 session_id = 1;
+  bool input_pending = 2;
+  bool activation_settled = 3;
+}
+
+message Stop {
+  int64 session_id = 1;
+}
+
+message SetModel {
+  int64 session_id = 1;
+  string model = 2;
+  string effort = 3;
+}
+
+message RetireSession {
+  int64 session_id = 1;
+}
+
+message AnswerRequest {
+  uint64 request_id = 1;
+  string error = 2;
+}
+
+message AnswerResponse {}
+
+message ReportRunStartRequest {
+  int64 session_id = 1;
+}
+
+message ReportRunStartResponse {}
+
+message ReportRunEndRequest {
+  int64 session_id = 1;
+  bool skipped = 2;
+  string open_error = 3;
+  string run_error = 4;
+  bool panicked = 5;
+  bool answered = 6;
+  bool suspended = 7;
+  bool budget_fired = 8;
+  bool error_reported = 9;
+  bool defer_notice_announced = 10;
+}
+
+message ReportRunEndResponse {}
+
+message OpenSessionRequest {
+  int64 session_id = 1;
+}
+
+message OpenSessionResponse {
+  bytes opening = 1;
+}
+
 // SessionService carries a tree's history and live events across the wall.
 service SessionService {
+  // OpenSession returns the facts captured when the server activated this run.
+  rpc OpenSession(OpenSessionRequest) returns (OpenSessionResponse);
   // Commit applies one atomic loop step.
   rpc Commit(CommitRequest) returns (CommitResponse);
   // ListPending lists pending inbox input.

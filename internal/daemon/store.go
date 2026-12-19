@@ -29,6 +29,7 @@ type Store interface { //nolint:interfacebloat // Lifecycle commands share atomi
 	Woken() <-chan struct{}
 	TakeWoken() []int64
 	PeekPending(context.Context, int64) (*sessionwire.InboxInput, error)
+	CancelPendingInput(ctx context.Context, inputID int64, reason string) error
 	CancelPendingInputsForStop(context.Context, []int64, string) (int64, error)
 	HasAcceptedInput(context.Context, int64) (bool, error)
 	ListSessionsWithRecoverableInput(context.Context) ([]int64, error)

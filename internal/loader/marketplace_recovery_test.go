@@ -27,9 +27,13 @@ type recoveryGitClient struct {
 
 var _ git.Client = (*recoveryGitClient)(nil)
 
-func (f *recoveryGitClient) Clone(_ context.Context, repoURL, destPath string) error {
+func (f *recoveryGitClient) Clone(ctx context.Context, repoURL, destPath string) error {
 	f.cloneCalls++
 	f.cloneURLs = append(f.cloneURLs, repoURL)
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	if f.cloneErr != nil {
 		return f.cloneErr
@@ -46,8 +50,8 @@ func (f *recoveryGitClient) Pull(_ context.Context, _ string) error {
 	return f.pullErr
 }
 
-func (f *recoveryGitClient) IsCloned(_ context.Context, _ string) bool {
-	return f.cloned
+func (f *recoveryGitClient) IsCloned(ctx context.Context, _ string) bool {
+	return ctx.Err() == nil && f.cloned
 }
 
 func (f *recoveryGitClient) GetRemoteURL(_ context.Context, _ string) (string, error) {

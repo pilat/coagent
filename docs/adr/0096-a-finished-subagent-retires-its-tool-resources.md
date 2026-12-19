@@ -19,10 +19,10 @@ after every completed assignment makes process growth unbounded for a live tree.
 ## Decision
 
 Retire a subagent's own tool resources when its link becomes terminal through
-completion, error or failed resume. The daemon retires that session ID through
+completion, error or failed resume. The server asks the tree's agent to retire that session ID through
 the existing tool-resource owner after terminalizing the link and before
-delivering its outcome. Retirement runs synchronously under the tree lock;
-an idle lease closes immediately and a busy lease closes on release.
+delivering its outcome. Retirement is queued under the tree fence and awaited outside it;
+the next run waits for it, idle leases close immediately and busy leases close on release.
 
 A yield keeps resources warm for the same assignment, as required by
 [ADR-0071](0071-subagent-result-waits-for-its-own-background-work.md). Each descendant

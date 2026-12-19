@@ -13,12 +13,11 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/environment"
+	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/progressruntime"
-	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/subagent"
 )
@@ -34,6 +33,7 @@ type lifetime struct {
 }
 
 // Service owns session runners, admission and recovery for the daemon lifetime.
+// Ending locks precede tree fences, which precede live-state locks.
 type Service struct {
 	agents       *treeAgents
 	environments environment.Service
@@ -49,12 +49,13 @@ type Service struct {
 	applier      *configapply.Service
 	mcpStore     mcpstore.Store
 	bus          *sessionbus.Bus
-	build        sessionbuild.BuildInput
+	config       *config.Config
+	gitClient    git.Client
 	models       models
-	browser      registry.BrowserSettings
 	life         *lifetime
 	runners      *runnerSet
 	trees        *treeLocks
+	endings      *treeLocks
 	routes       *routes
 	clock        *budgetClock
 	parks        parkSet
@@ -64,7 +65,6 @@ type Service struct {
 
 func New(
 	ctx context.Context,
-	build sessionbuild.BuildInput,
 	store Store,
 	environments environment.Service,
 
@@ -79,11 +79,13 @@ func New(
 	mcpStore mcpstore.Store,
 	applier *configapply.Service,
 	search agentserver.WebSearch,
-	connect ConnectAgent,
+	memories agentserver.Memories,
+	gitClient git.Client,
 ) *Service {
 	s := &Service{
 		runners:      newRunnerSet(),
-		build:        build,
+		config:       cfg,
+		gitClient:    gitClient,
 		store:        store,
 		environments: environments,
 		processStore: processStore,
@@ -97,10 +99,10 @@ func New(
 		bus:       pubsub,
 		progress:  progressSvc,
 		trees:     &treeLocks{},
+		endings:   &treeLocks{},
 		routes:    &routes{child: make(map[int64]bool)},
 		life:      newLifetime(),
 		models:    newModels(cfg),
-		browser:   sessionbuild.BrowserSettings(cfg.UnifiedConfig),
 		clock:     newBudgetClock(),
 	}
 
@@ -111,12 +113,12 @@ func New(
 		s,
 		orchestratorHost{s: s},
 		scheduleSvc,
-		build.MemoryStore,
+		memories,
 		mcpStore,
 		agentBudgets{daemon: s},
 		applier,
 		search,
-		connect,
+		environments,
 	)
 
 	s.processes = backgroundprocess.NewService(processStore)
@@ -148,9 +150,7 @@ func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
 
 		s.life.wait()
 
-		if err := sessionbuild.CloseToolResources(s.build.Resources); err != nil {
-			logger.Ctx(ctx).Named("manager.shutdown").Warn("close_tool_resources", zap.Error(err))
-		}
+		s.agents.close()
 
 		close(done)
 	}()

@@ -22,7 +22,7 @@ func TestOrchestratorSpawnRegisteredProjects(t *testing.T) {
 	projectID, err := h.store.GetOrCreateNamedProject(h.ctx, external, "external")
 	require.NoError(t, err)
 	worktreeDir := worktree.WorktreePath(
-		projectpath.ResolveWorktreesRoot(h.mgr.build.Config.UnifiedConfig),
+		projectpath.ResolveWorktreesRoot(h.mgr.config.UnifiedConfig),
 		external,
 		"existing",
 	)

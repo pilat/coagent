@@ -74,7 +74,7 @@ type BuildInput struct {
 	Status                   string
 	OutputEnabled            bool
 	PreserveStoppedStatus    bool
-	ActiveSubagents          []sessionprompt.ActiveSubagentInfo
+	ActiveSubagents          []sessionwire.ActiveSubagent
 	CompactionDeferAnnounced bool
 }
 
@@ -107,32 +107,6 @@ func Build(ctx context.Context, in BuildInput) (*session.Session, func(), error)
 	}
 
 	return build(ctx, in, set, agentConfig)
-}
-
-// RetireToolResources releases cached tools after a stopped session joins.
-func RetireToolResources(resources *builtin.Resources, sessionID int64) error {
-	if resources == nil {
-		return nil
-	}
-
-	if err := resources.Retire(sessionID); err != nil {
-		return fmt.Errorf("retire session tool resources: %w", err)
-	}
-
-	return nil
-}
-
-// CloseToolResources releases the shared cache after all runners join.
-func CloseToolResources(resources *builtin.Resources) error {
-	if resources == nil {
-		return nil
-	}
-
-	if err := resources.Close(); err != nil {
-		return fmt.Errorf("close session tool resources: %w", err)
-	}
-
-	return nil
 }
 
 func build(

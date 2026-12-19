@@ -19,7 +19,7 @@ func TestGatedChanges_ReceiptsBelongToTheirGrantInput(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/earlier=%t", change, earlier), func(t *testing.T) {
 				h := newConfigHarness(t)
 				root := h.sessionID
-				agent := h.mgr.agents.of(root)
+				agent := h.agentClient(root)
 				line := sessionwire.Commit{
 					SessionID: root,
 					ToolOutputs: []sessionwire.ToolOutput{{
@@ -70,7 +70,7 @@ func TestGatedChanges_ReceiptsBelongToTheirGrantInput(t *testing.T) {
 
 func refuseForgedGrantReceipt(t *testing.T, h *harness, root int64, key string) {
 	t.Helper()
-	_, err := h.mgr.agents.of(root).Commit(h.ctx, sessionwire.Commit{
+	_, err := h.agentClient(root).Commit(h.ctx, sessionwire.Commit{
 		SessionID: root,
 		Outputs: []sessionwire.Output{{
 			Type:       sessionwire.OutputMessage,
@@ -84,7 +84,7 @@ func refuseForgedGrantReceipt(t *testing.T, h *harness, root int64, key string) 
 
 func applyReceiptChange(t *testing.T, h *configHarness, change string) string {
 	t.Helper()
-	agent := h.mgr.agents.of(h.sessionID)
+	agent := h.agentClient(h.sessionID)
 
 	switch change {
 	case "mcp":

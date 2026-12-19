@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
@@ -28,7 +28,6 @@ import (
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
@@ -309,22 +308,21 @@ type scheduleRestartHarness struct {
 
 // harness wires a real sessionbuild.BuildInput (fake LLM) + daemon svc over a temp SQLite DB.
 type harness struct {
-	t         *testing.T
-	db        *sql.DB
-	mgr       *Service
-	store     *sessionstore.Store
-	links     subagent.Store
-	schedules schedule.Store
-	projectID int64
-	ctx       context.Context
-	opts      harnessOptions
+	t                *testing.T
+	db               *sql.DB
+	mgr              *Service
+	store            *sessionstore.Store
+	links            subagent.Store
+	schedules        schedule.Store
+	projectID        int64
+	ctx              context.Context
+	opts             harnessOptions
+	build            sessionbuild.BuildInput
+	decorateAgent    func(agent.Server) agent.Server
+	agentConnections *harnessAgentConnections
 
 	wakeOnce     sync.Once
 	shutdownOnce sync.Once
-}
-
-func (h *harness) startInboxWake() {
-	h.wakeOnce.Do(func() { h.mgr.startWake() })
 }
 
 func (h *harness) restart(respond func(string, []llmwire.Message) *llmwire.Response) *harness {
@@ -335,12 +333,6 @@ func (h *harness) restart(respond func(string, []llmwire.Message) *llmwire.Respo
 		o.respond = respond
 	}
 	return newHarness(h.t, o)
-}
-
-func (h *harness) resume() {
-	h.t.Helper()
-	h.startInboxWake()
-	h.mgr.resumeAfterRestart(h.ctx, nil)
 }
 
 func (h *harness) send(prompt string, attrs map[string]any) int64 {
@@ -506,6 +498,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	require.NoError(t, err)
 	supervisor := processsupervisor.New(outputRoot)
 	in.Supervisor = supervisor
+	h.build = in
 	budgets := budget.New(store)
 	scheduler := schedule.NewService(schedules)
 	bus := sessionbus.New()
@@ -513,9 +506,8 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	search := newHarnessSearch(cfg)
 	h.mgr = New(
 		ctx,
-		in,
 		store,
-		environment.New(cfg.UnifiedConfig),
+		h.newEnvironments(cfg),
 		links,
 		budgets,
 		backgroundprocess.NewStore(db, store),
@@ -527,9 +519,8 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		registry,
 		applier,
 		search,
-		func(server *agentserver.Server, token string) sessionbuild.Agent {
-			return agentclient.New(server.Transport(), token)
-		},
+		in.MemoryStore,
+		in.GitClient,
 	)
 	if o.loopStore != nil {
 		h.mgr.agents.server = agentserver.New(
@@ -900,7 +891,7 @@ func toolResultForCallID(msgs []llmwire.Message, callID string) *llmwire.Message
 func installScenarioProcessService(t *testing.T, h *harness) *processsupervisor.Supervisor {
 	t.Helper()
 	h.startInboxWake()
-	return h.mgr.build.Supervisor
+	return h.build.Supervisor
 }
 
 func startScenarioProcess(
@@ -912,7 +903,7 @@ func startScenarioProcess(
 	t.Helper()
 	owner, err := h.store.GetSession(h.ctx, ownerID)
 	require.NoError(t, err)
-	process, err := h.mgr.build.Supervisor.Session(h.mgr.agents.of(rootID), owner.ProjectID, ownerID).
+	process, err := h.build.Supervisor.Session(h.agentClient(rootID), owner.ProjectID, ownerID).
 		Start(context.Background(), processsupervisor.Spec{
 			ToolCallID: "process-call",
 			Deadline:   30 * time.Second, Advertise: true,

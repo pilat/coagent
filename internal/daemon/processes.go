@@ -15,9 +15,9 @@ import (
 
 // ProcessSupervisor joins live owners before the server settles their rows; a kill permanently closes the named sessions.
 type ProcessSupervisor interface {
-	CancelSessions(context.Context, []int64, sessionwire.ProcessIntent) error
-	CancelAll(context.Context) error
-	RecoverProcesses(context.Context, []sessionwire.Process) (map[string]sessionwire.OutputPreview, error)
+	CancelSessions(ctx context.Context, sessionIDs []int64, intent sessionwire.ProcessIntent) error
+	CancelAll(ctx context.Context) error
+	RecoverProcesses(ctx context.Context, processes []sessionwire.Process) (map[string]sessionwire.OutputPreview, error)
 }
 
 type processLedger struct {

@@ -159,25 +159,9 @@ func (s *Service) recoverStoppingSessions(
 			continue
 		}
 
-		if stop, owed := owedStops[rec.ID]; owed {
-			if err := s.stopTreeCleanup(ctx, rec.ID, stopTreeOptions{keepRootStopping: true}); err != nil {
-				return fmt.Errorf("recover stopping session %d: %w", rec.ID, err)
-			}
-
-			cancelled, err := s.recoveredStopCancellationCount(ctx, rec.ID, stop.ReceivedAt)
-			if err != nil {
-				return err
-			}
-
-			if err := s.completeExplicitStop(ctx, rec.ID, stop.InputID, cancelled); err != nil {
-				return fmt.Errorf("recover explicit stop for session %d: %w", rec.ID, err)
-			}
-
-			continue
-		}
-
-		if err := s.stopTreeCleanup(ctx, rec.ID, stopTreeOptions{}); err != nil {
-			return fmt.Errorf("recover stopping session %d: %w", rec.ID, err)
+		stop, owed := owedStops[rec.ID]
+		if err := s.finishInterruptedStop(ctx, rec.ID, stop, owed); err != nil {
+			return err
 		}
 	}
 

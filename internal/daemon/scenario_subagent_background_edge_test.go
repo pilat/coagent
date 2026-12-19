@@ -109,10 +109,12 @@ func TestHarnessScenario_BudgetParkOverYieldedChildKeepsItsProcess(t *testing.T)
 	h, parentID := script.start(t)
 	link := h.waitChildYield(parentID)
 
-	unlock, err := h.mgr.lockSessionTree(h.ctx, parentID)
-	require.NoError(t, err)
-	require.NoError(t, h.mgr.stopTreeCleanup(h.ctx, parentID, stopTreeOptions{preserveBackgroundProcesses: true}))
-	unlock()
+	ending := h.treeEnding(parentID)
+	require.NoError(
+		t,
+		h.mgr.stopTreeCleanup(h.ctx, parentID, stopTreeOptions{preserveBackgroundProcesses: true}, ending),
+	)
+	ending.end()
 	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
 
 	id, _ := script.processID.Load().(string)

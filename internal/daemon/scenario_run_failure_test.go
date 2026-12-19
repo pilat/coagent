@@ -110,9 +110,11 @@ func (c *runFailureLLM) Chat(
 func replayFailedRun(t *testing.T, h *harness, root int64) {
 	t.Helper()
 
-	sess, cleanup, err := h.mgr.openSession(h.ctx, root, h.mgr.build.Config.WorkDir, h.session(root), false)
+	run, _, err := h.mgr.activateRun(h.ctx, &runner{
+		sessionID: root,
+		workDir:   h.workDir(),
+	})
 	require.NoError(t, err)
-	defer cleanup()
-	_, err = sess.Run(h.ctx)
-	require.ErrorContains(t, err, "scripted provider failure")
+	result := run.Wait(h.ctx)
+	require.Contains(t, result.RunError, "scripted provider failure")
 }

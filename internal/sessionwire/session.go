@@ -25,40 +25,40 @@ type SessionStatus string
 
 // SessionRecord represents a row in the sessions table.
 type SessionRecord struct {
-	ID             int64
-	ProjectID      int64
-	Model          string
-	ReasoningLevel string
-	MasterEnabled  bool
-	Attributes     map[string]any
-	AgentType      string
-	ParentID       int64
-	RootID         int64
-	Iteration      int
-	Status         SessionStatus
-	TodoItems      string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	KilledAt       *time.Time
+	ID             int64          `json:"id"`
+	ProjectID      int64          `json:"project_id"`
+	Model          string         `json:"model"`
+	ReasoningLevel string         `json:"reasoning_level"`
+	MasterEnabled  bool           `json:"master_enabled"`
+	Attributes     map[string]any `json:"attributes"`
+	AgentType      string         `json:"agent_type"`
+	ParentID       int64          `json:"parent_id"`
+	RootID         int64          `json:"root_id"`
+	Iteration      int            `json:"iteration"`
+	Status         SessionStatus  `json:"status"`
+	TodoItems      string         `json:"todo_items"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+	KilledAt       *time.Time     `json:"killed_at"`
 	// ModelInputGeneration advances only when model-bound input enters history;
 	// zero means no such input has been committed.
-	ModelInputGeneration int64
+	ModelInputGeneration int64 `json:"model_input_generation"`
 
 	// The model guards the last provider-measured prompt size and transcript
 	// length against model switches. Zero values mean no measurement.
-	ContextBaselineModel        string
-	ContextBaselinePromptTokens int
-	ContextBaselineMessageCount int
+	ContextBaselineModel        string `json:"context_baseline_model"`
+	ContextBaselinePromptTokens int    `json:"context_baseline_prompt_tokens"`
+	ContextBaselineMessageCount int    `json:"context_baseline_message_count"`
 
 	// CompletionCheckCandidateID points at the hidden final-candidate assistant
 	// message awaiting its deliberate second stop. Nil means no check pending.
-	CompletionCheckCandidateID *int64
+	CompletionCheckCandidateID *int64 `json:"completion_check_candidate_id"`
 	// A finalizing child resolves the last confirmed candidate to the full
 	// answer instead of the ack. Nil means no confirmed answer is outstanding.
-	CompletionCheckConfirmedAnswerID *int64
+	CompletionCheckConfirmedAnswerID *int64 `json:"completion_check_confirmed_answer_id"`
 	// EmptyStopStreak is the durable trailing count of empty no-wake stop
 	// responses feeding loop detection's 3/6 escalation.
-	EmptyStopStreak int
+	EmptyStopStreak int `json:"empty_stop_streak"`
 }
 
 // ContextBaseline keeps the model with the measurement because its window

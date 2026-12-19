@@ -206,35 +206,6 @@ func BuildSkillsSection(ldr *loader.Service) string {
 	return b.String()
 }
 
-// BuildActiveBackgroundSection keeps live process and subagent context across compaction.
-func BuildActiveBackgroundSection(processes string, links []ActiveSubagentInfo) string {
-	if processes == "" && len(links) == 0 {
-		return ""
-	}
-
-	var b strings.Builder
-	b.WriteString(BackgroundSectionMarker)
-	b.WriteString(
-		"Snapshot from activation start: these processes and subagents were running or awaiting result delivery. " +
-			"Later Bash, task, cancellation, and completion observations take precedence. " +
-			"Their result arrives automatically in a later turn; do not use timers to poll. " +
-			"Continue useful independent work; when none remains, briefly report what is still running and end the response.\n",
-	)
-
-	b.WriteString(processes)
-
-	for _, l := range links {
-		kind := "background"
-		if l.Blocking {
-			kind = "blocking"
-		}
-
-		fmt.Fprintf(&b, "- #%d (%s): %s\n", l.ChildID, kind, l.State)
-	}
-
-	return b.String()
-}
-
 // BuildSubagentsSection lists spawnable subagent definitions.
 func BuildSubagentsSection(ldr *loader.Service, reserved func(name string) bool) string {
 	subagents := ldr.ListSubagents()

@@ -47,7 +47,7 @@ func newProtocolSessionStore(t *testing.T, store *sessionstore.Store, sessionID 
 		sessionProtocolBudgetOwner{store: store}, nil, nil)
 	token := server.Open(root)
 	server.OpenRun(sessionID, agentserver.ModelChoice{Client: sessionProtocolModel{}})
-	t.Cleanup(func() { server.CloseRun(sessionID) })
+	server.Activate(root, sessionwire.Opening{Record: record}, false, true)
 	client := connect.NewClient(server.Transport(), func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 			info, _ := connect.CallInfoForClientContext(ctx)
@@ -55,6 +55,14 @@ func newProtocolSessionStore(t *testing.T, store *sessionstore.Store, sessionID 
 
 			return next(ctx, spec)
 		}
+	})
+	agent := agentv1connect.NewAgentServiceClient(client)
+	t.Cleanup(func() {
+		_, err := agent.ReportRunEnd(
+			context.WithoutCancel(t.Context()),
+			&agentv1.ReportRunEndRequest{SessionId: sessionID},
+		)
+		require.NoError(t, err)
 	})
 
 	return &protocolSessionStore{

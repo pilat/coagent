@@ -30,7 +30,7 @@ func (b agentBudgets) ArmBudget(
 	inputID int64,
 	limits sessionwire.BudgetLimits,
 ) (sessionwire.BudgetChange, error) {
-	model := config.RunningModel(b.daemon.build.Config, root.Model)
+	model := config.RunningModel(b.daemon.config, root.Model)
 
 	if limits.CostUSD != nil && !b.daemon.models.priced(model) {
 		return sessionwire.BudgetChange{}, errors.New(sessionwire.BudgetPricingRefusalText())

@@ -182,7 +182,7 @@ func newChatControl(t *testing.T) (controllerapi.ManagerControllerFactory, *sess
 	require.NoError(t, err)
 	backend := &chatTestBackend{store: store, project: project}
 
-	return New(backend, store, environment.New(nil), nil, nil, nil), store, project, db
+	return New(backend, store, environment.New(nil, nil), nil, nil, nil), store, project, db
 }
 
 func chatCapability(

@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Model is the provider capability retained by the server for one choice.
@@ -32,11 +33,6 @@ type ModelChoice struct {
 	Client Model
 }
 
-type run struct {
-	choices []ModelChoice
-	grant   *grant
-}
-
 // OpenRun starts a run's model choices and command authority, replacing any previous run.
 func (s *Server) OpenRun(sessionID int64, choice ModelChoice) {
 	s.runMu.Lock()
@@ -46,11 +42,14 @@ func (s *Server) OpenRun(sessionID int64, choice ModelChoice) {
 		closeModels(previous.choices)
 	}
 
-	s.runs[sessionID] = &run{choices: []ModelChoice{choice}}
+	s.runs[sessionID] = &Run{
+		choices: []ModelChoice{choice},
+		end:     make(chan sessionwire.RunEnd, 1),
+	}
 }
 
 // SwitchModel grants a choice only while that session's run is still open.
-func (s *Server) SwitchModel(sessionID int64, choice ModelChoice) {
+func (s *Server) SwitchModel(sessionID int64, choice ModelChoice) <-chan error {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 
@@ -58,22 +57,18 @@ func (s *Server) SwitchModel(sessionID int64, choice ModelChoice) {
 	if !ok {
 		closeModels([]ModelChoice{choice})
 
-		return
+		return nil
 	}
 
 	r.choices = append(r.choices, choice)
-}
 
-// CloseRun ends the rights of a run; repeated closes have no effect.
-func (s *Server) CloseRun(sessionID int64) {
-	s.runMu.Lock()
-	defer s.runMu.Unlock()
-
-	if r := s.runs[sessionID]; r != nil {
-		closeModels(r.choices)
-	}
-
-	delete(s.runs, sessionID)
+	return r.control.request(&agentv1.AttachResponse{
+		Message: &agentv1.AttachResponse_SetModel{SetModel: &agentv1.SetModel{
+			SessionId: sessionID,
+			Model:     choice.Model,
+			Effort:    choice.Effort,
+		}},
+	})
 }
 
 func (s *Server) Chat(ctx context.Context, request *agentv1.ChatRequest) (*agentv1.ChatResponse, error) {
@@ -119,6 +114,16 @@ func (s *Server) Chat(ctx context.Context, request *agentv1.ChatRequest) (*agent
 	}
 
 	return &agentv1.ChatResponse{Response: data}, nil
+}
+
+func (s *Server) closeRun(sessionID int64) {
+	r := s.runs[sessionID]
+	if r == nil {
+		return
+	}
+
+	closeModels(r.choices)
+	delete(s.runs, sessionID)
 }
 
 func (s *Server) chooseModel(sessionID int64, model, effort string) (Model, error) {

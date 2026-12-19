@@ -110,3 +110,14 @@ func (e *agentEvents) Emit(sessionID int64, n sessionevent.Notification) {
 
 	s.updateLive(sessionID)
 }
+
+func (e *agentEvents) RunStarted(sessionID int64) {
+	if rs, exists := e.daemon.runners.load(sessionID); exists {
+		rs.MarkRun()
+	}
+
+	e.daemon.publish(sessionID, sessionevent.Notification{
+		Type:   sessionevent.NotifyStateChanged,
+		Status: sessionevent.StateRunning,
+	})
+}

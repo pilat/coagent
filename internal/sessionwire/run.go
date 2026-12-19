@@ -1,0 +1,46 @@
+package sessionwire
+
+// AgentTypeBrowser names the built-in type whose search policy is reserved.
+const AgentTypeBrowser = "browser"
+
+// Opening is the server's activation snapshot, independent of project file reads.
+type Opening struct {
+	Record                   *SessionRecord    `json:"record"`
+	WorkDir                  string            `json:"work_dir"`
+	RepoRoot                 string            `json:"repo_root"`
+	Model                    string            `json:"model"`
+	Effort                   string            `json:"effort"`
+	ModelPriced              bool              `json:"model_priced"`
+	ExternalCalls            map[string]string `json:"external_calls"`
+	Schedules                string            `json:"schedules"`
+	Status                   string            `json:"status"`
+	ActiveSubagents          []ActiveSubagent  `json:"active_subagents"`
+	OrchestratorMode         bool              `json:"orchestrator_mode"`
+	CompactionDeferAnnounced bool              `json:"compaction_defer_announced"`
+	PreserveStopped          bool              `json:"preserve_stopped"`
+}
+
+// ActiveSubagent captures an in-flight child at activation start.
+type ActiveSubagent struct {
+	ChildID  int64  `json:"child_id"`
+	Blocking bool   `json:"blocking"`
+	State    string `json:"state"`
+}
+
+// RunEnd carries the outcome after a run and its session have closed.
+type RunEnd struct {
+	Skipped              bool   `json:"skipped"`
+	OpenError            string `json:"open_error"`
+	RunError             string `json:"run_error"`
+	Panicked             bool   `json:"panicked"`
+	Answered             bool   `json:"answered"`
+	Suspended            bool   `json:"suspended"`
+	BudgetFired          bool   `json:"budget_fired"`
+	ErrorReported        bool   `json:"error_reported"`
+	DeferNoticeAnnounced bool   `json:"defer_notice_announced"`
+}
+
+// AssemblyErrorText keeps construction errors identical on both sides of the wall.
+func AssemblyErrorText(reason string) string {
+	return "assemble session: " + reason
+}

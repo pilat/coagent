@@ -6,13 +6,14 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/sessionprompt"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const (
 	AgentTypeBuild      AgentType = "build"
 	AgentTypeGeneral    AgentType = "general"
 	AgentTypeExplore    AgentType = "explore"
-	AgentTypeBrowser    AgentType = "browser"
+	AgentTypeBrowser    AgentType = sessionwire.AgentTypeBrowser
 	AgentTypeCompaction AgentType = "compaction"
 )
 

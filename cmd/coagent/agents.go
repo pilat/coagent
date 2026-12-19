@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 
+	"connectrpc.com/connect/v2"
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/agentclient"
-	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/sessionbuild"
@@ -26,6 +28,8 @@ func newProcessSupervisor(ctx context.Context) *processsupervisor.Supervisor {
 }
 
 // A shared tree connection keeps every protocol capability under the same token.
-func connectAgent(server *agentserver.Server, token string) sessionbuild.Agent {
-	return agentclient.New(server.Transport(), token)
+func agentProgram(build sessionbuild.BuildInput) environment.AgentProgram {
+	return func(ctx context.Context, transport connect.Transport, token string) {
+		agent.New(agentclient.New(transport, token), build).Run(ctx)
+	}
 }

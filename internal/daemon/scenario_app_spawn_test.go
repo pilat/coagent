@@ -33,7 +33,7 @@ func TestAppSpawnRefusals(t *testing.T) {
 		}
 	}
 	worktreeDir := worktree.WorktreePath(
-		projectpath.ResolveWorktreesRoot(h.mgr.build.Config.UnifiedConfig), path, "existing")
+		projectpath.ResolveWorktreesRoot(h.mgr.config.UnifiedConfig), path, "existing")
 	require.NoError(t, os.MkdirAll(worktreeDir, 0o755))
 	_, err := h.store.GetOrCreateNamedProject(h.ctx, worktreeDir, "private-project-name/existing")
 	require.NoError(t, err)

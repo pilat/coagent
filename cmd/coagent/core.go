@@ -54,7 +54,6 @@ func startCore(
 	a.onStop("db", func(context.Context) error { return db.Close() })
 
 	sessionStore := sessionstore.NewStore(db)
-	environments := environment.New(cfg.UnifiedConfig)
 	scheduleStore := schedule.NewStore(db, sessionStore)
 	curatedStore := memory.NewCuratedStore(db)
 	linkStore := subagent.NewStore(db, sessionStore)
@@ -65,17 +64,13 @@ func startCore(
 
 	scheduleSvc := schedule.NewService(scheduleStore)
 
-	buildInput := sessionbuild.BuildInput{
-		Supervisor: newProcessSupervisor(ctx),
-		Config:     cfg, Secrets: secrets, MemoryStore: curatedStore,
-		GitClient: gitClient, MCPStore: mcpRegistry, MarketplaceCache: cache, Resources: builtin.NewResources(),
-	}
+	buildInput := newAgentBuildInput(ctx, cfg, secrets, curatedStore, gitClient, mcpRegistry, cache)
+	environments := environment.New(cfg.UnifiedConfig, agentProgram(buildInput))
 
 	bus := sessionbus.New()
 	progressSvc := progressruntime.New(sessionStore)
 	daemonSvc := daemon.New(
 		ctx,
-		buildInput,
 		sessionStore,
 		environments,
 		linkStore,
@@ -89,7 +84,8 @@ func startCore(
 		mcpRegistry,
 		applier,
 		newWebSearch(cfg),
-		connectAgent,
+		curatedStore,
+		gitClient,
 	)
 
 	discovery := managerdiscovery.New(sessionStore, environments, cfg, cache)
@@ -110,6 +106,27 @@ func startCore(
 		sessionStore:   sessionStore,
 		applier:        applier,
 	}, nil
+}
+
+func newAgentBuildInput(
+	ctx context.Context,
+	cfg *config.Config,
+	secrets config.Secrets,
+	memories memory.CuratedStore,
+	gitClient git.Client,
+	mcpServers mcpstore.Store,
+	cache *loader.MarketplaceCache,
+) sessionbuild.BuildInput {
+	return sessionbuild.BuildInput{
+		Supervisor:         newProcessSupervisor(ctx),
+		Config:             cfg,
+		Secrets:            secrets,
+		MemoryStore:        memories,
+		GitClient:          gitClient,
+		MCPStore:           mcpServers,
+		MarketplaceCache:   cache,
+		SubagentCandidates: config.SubagentCandidates(cfg.UnifiedConfig),
+	}
 }
 
 func newWebSearch(cfg *config.Config) agentserver.WebSearch {

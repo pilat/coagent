@@ -20,7 +20,7 @@ func TestGatedChanges_OtherCommitPartsKeepTheReceiptWritable(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/fire=%t", change, fire), func(t *testing.T) {
 				h := newConfigHarness(t)
 				root := h.sessionID
-				agent := h.mgr.agents.of(root)
+				agent := h.agentClient(root)
 				grantAgentTurn(t, h.harness, root, tool.BudgetCommand)
 				duration := time.Minute
 				_, err := agent.ArmBudget(h.ctx, root, sessionwire.BudgetLimits{Duration: &duration})

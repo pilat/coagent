@@ -45,8 +45,10 @@ func TestSetModelUnknownModelNeverReachesTheRecord(t *testing.T) {
 // A refused replacement must leave a live run's persisted choice intact.
 func TestSetModelLiveRefusalDoesNotPersist(t *testing.T) {
 	release := make(chan struct{})
+	entered := make(chan struct{}, 4)
 	respond := func(_ string, msgs []llmwire.Message) *llmwire.Response {
 		if hasUserContaining(msgs, "HOLD") {
+			entered <- struct{}{}
 			<-release
 		}
 		return textReply("done")
@@ -62,9 +64,9 @@ func TestSetModelLiveRefusalDoesNotPersist(t *testing.T) {
 	h.startInboxWake()
 	id, err := h.mgr.Send(h.ctx, h.projectID, "HOLD please", "fake-model", nil)
 	require.NoError(t, err)
-	h.waitUntil("live session attached", func() bool { return h.liveSession(id) != nil })
+	waitForScenarioSignal(t, entered, "first model request")
 	before := h.session(id)
-	h.mgr.build.Config.UnifiedConfig.Models[1].Provider = "missing"
+	h.mgr.config.UnifiedConfig.Models[1].Provider = "missing"
 	err = h.mgr.SetModel(h.ctx, id, "other-model", "high")
 	require.EqualError(t, err,
 		`construct model other-model: build client: model "other-model" references unknown provider "missing"`,

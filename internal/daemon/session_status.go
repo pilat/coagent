@@ -96,7 +96,7 @@ func (s *Service) idleContextUsage(
 	ctx context.Context,
 	rec *sessionwire.SessionRecord,
 ) (controllerapi.ContextUsageInfo, bool, error) {
-	model := config.RunningModel(s.build.Config, rec.Model)
+	model := config.RunningModel(s.config, rec.Model)
 
 	window := s.models.contextWindow(model)
 	if window <= 0 {
@@ -153,14 +153,14 @@ func (s *Service) sessionEnvironment(
 		return controllerapi.SessionEnvironmentInfo{}, fmt.Errorf("session environment: %w", err)
 	}
 
-	model := config.RunningModel(s.build.Config, rec.Model)
+	model := config.RunningModel(s.config, rec.Model)
 	env := controllerapi.SessionEnvironmentInfo{
 		WorkDir: workDir, WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),
 		Model: model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
 		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes), Branch: s.workDirBranch(ctx, workDir),
 	}
 
-	if cfg := s.build.Config; cfg != nil && cfg.UnifiedConfig != nil {
+	if cfg := s.config; cfg != nil && cfg.UnifiedConfig != nil {
 		env.SandboxEnabled = cfg.UnifiedConfig.Sandbox.Enabled
 	}
 
@@ -180,11 +180,11 @@ func (s *Service) sessionEnvironment(
 
 // workDirBranch reads no branch for a non-repository or a failed probe: status must not fail on git.
 func (s *Service) workDirBranch(ctx context.Context, workDir string) string {
-	if s.build.GitClient == nil {
+	if s.gitClient == nil {
 		return ""
 	}
 
-	branch, err := s.build.GitClient.Branch(ctx, workDir)
+	branch, err := s.gitClient.Branch(ctx, workDir)
 	if err != nil {
 		return ""
 	}

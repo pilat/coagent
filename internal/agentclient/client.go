@@ -25,6 +25,7 @@ var (
 
 // Client carries one tree's token through every protocol call.
 type Client struct {
+	control       agentv1connect.AgentServiceClient
 	sessions      agentv1connect.SessionServiceClient
 	models        agentv1connect.ModelServiceClient
 	processes     agentv1connect.ProcessServiceClient
@@ -53,6 +54,7 @@ func New(transport connect.Transport, token string) *Client {
 	client := connect.NewClient(transport, bearer)
 
 	return &Client{
+		control:       agentv1connect.NewAgentServiceClient(client),
 		sessions:      agentv1connect.NewSessionServiceClient(client),
 		models:        agentv1connect.NewModelServiceClient(client),
 		processes:     agentv1connect.NewProcessServiceClient(client),

@@ -2,16 +2,13 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -23,74 +20,56 @@ func (s *Service) openSession(
 	workDir string,
 	rec *sessionwire.SessionRecord,
 	preserveStopped bool,
-) (*session.Session, func(), error) {
+) (sessionwire.Opening, error) {
 	externalCalls, err := s.callOwners(ctx, sessionID)
 	if err != nil {
-		return nil, nil, err
+		return sessionwire.Opening{}, err
 	}
 
 	root, err := s.sessionRoot(ctx, rec)
 	if err != nil {
-		return nil, nil, err
+		return sessionwire.Opening{}, err
 	}
 
 	if root.KilledAt != nil {
 		if err := s.closeProcessAdmission(ctx, rec.ID); err != nil {
-			return nil, nil, err
+			return sessionwire.Opening{}, err
 		}
 	}
 
 	repoRoot, _ := root.Attributes["repo_root"].(string)
 
-	in := s.build
-	in.Record, in.WorkDir, in.RepoRoot = rec, workDir, repoRoot
-	in.ExternalCalls = externalCalls
-	in = in.WithAgent(s.agents.open(rec), rec.ID)
-	in.CompactionDeferAnnounced = s.runners.deferAnnounced(sessionID)
-	in.PreserveStoppedStatus = preserveStopped
-	in.Loader = loader.New(in.MarketplaceCache)
-	in.SubagentCandidates = s.models.candidates
-	in.OrchestratorMode = rec.ParentID == 0 && controllerapi.OrchestratorMode(rec.Attributes)
-
 	schedules, schedulesErr := s.schedules.Render(ctx, sessionID)
 	if schedulesErr != nil {
-		return nil, nil, fmt.Errorf("capture construction schedules: %w", schedulesErr)
+		return sessionwire.Opening{}, fmt.Errorf("capture construction schedules: %w", schedulesErr)
 	}
-
-	in.Schedules = schedules
 
 	status, statusErr := s.currentStatus(ctx, sessionRootID(rec))
 	if statusErr != nil {
-		return nil, nil, fmt.Errorf("capture construction status: %w", statusErr)
+		return sessionwire.Opening{}, fmt.Errorf("capture construction status: %w", statusErr)
 	}
 
-	in.Status = status
+	activeSubagents := s.activeSubagentInfos(ctx, sessionID)
 
-	in.OutputEnabled = rec.ParentID == 0
-	in.ActiveSubagents = s.activeSubagentInfos(ctx, sessionID)
-
-	return s.buildSession(ctx, in)
-}
-
-func (s *Service) buildSession(ctx context.Context, in sessionbuild.BuildInput) (*session.Session, func(), error) {
-	choice, err := s.openModel(ctx, in.Record)
+	choice, err := s.openModel(ctx, rec)
 	if err != nil {
-		return nil, nil, fmt.Errorf("assemble session: %w", err)
+		return sessionwire.Opening{}, errors.New(sessionwire.AssemblyErrorText(err.Error()))
 	}
 
-	in.ModelID = choice.Model
-	in.Effort = choice.Effort
-	in.ModelPriced = s.models.priced(choice.Model)
-
-	sess, cleanup, err := sessionbuild.Build(ctx, in)
-	if err != nil {
-		s.agents.server.CloseRun(in.Record.ID)
-		return nil, nil, fmt.Errorf("assemble session: %w", err)
-	}
-
-	return sess, func() {
-		s.agents.server.CloseRun(in.Record.ID)
-		cleanup()
+	return sessionwire.Opening{
+		Record:                   rec,
+		WorkDir:                  workDir,
+		RepoRoot:                 repoRoot,
+		Model:                    choice.Model,
+		Effort:                   choice.Effort,
+		ModelPriced:              s.models.priced(choice.Model),
+		ExternalCalls:            externalCalls,
+		Schedules:                schedules,
+		Status:                   status,
+		ActiveSubagents:          activeSubagents,
+		OrchestratorMode:         rec.ParentID == 0 && controllerapi.OrchestratorMode(rec.Attributes),
+		CompactionDeferAnnounced: s.runners.deferAnnounced(sessionID),
+		PreserveStopped:          preserveStopped,
 	}, nil
 }
 
@@ -165,7 +144,7 @@ func (s *Service) callOwners(ctx context.Context, sessionID int64) (map[string]s
 	return calls, nil
 }
 
-func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []sessionprompt.ActiveSubagentInfo {
+func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []sessionwire.ActiveSubagent {
 	links, err := s.links.ListPendingChildLinks(ctx, sessionID)
 	if err != nil {
 		logger.Ctx(ctx).Named("daemon.runner").
@@ -178,13 +157,13 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 		return nil
 	}
 
-	infos := make([]sessionprompt.ActiveSubagentInfo, 0, len(links))
+	infos := make([]sessionwire.ActiveSubagent, 0, len(links))
 	for _, l := range links {
 		if l.State == sessionwire.SubagentStateStopped {
 			continue
 		}
 
-		infos = append(infos, sessionprompt.ActiveSubagentInfo{
+		infos = append(infos, sessionwire.ActiveSubagent{
 			ChildID:  l.ChildID,
 			Blocking: l.Blocking,
 			State:    string(l.State),

@@ -11,6 +11,8 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
+var errAgentEnded = errors.New("the agent has ended")
+
 func callError(err error) error {
 	if err == nil {
 		return nil

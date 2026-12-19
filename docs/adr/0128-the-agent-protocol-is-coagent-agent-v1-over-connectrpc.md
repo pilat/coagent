@@ -74,7 +74,7 @@ Measured at `1ca02063`:
   - `Commit`, `ListPending`, `LoadActiveMessages`, `LoadCompletionCheckState`, `HasBackgroundWakeSource`,
     `HasOutstandingResponseRecovery`, `GetChildSessionStats`, `GetSessionTreeUsage`, `LookupRead`, `RecordRead`;
   - `OpenSession`, which returns the session's part of the activation bundle for one run: the record, external
-    calls, memories, boundary facts and active subagents;
+    calls, memories, boundary facts and active subagents; it answers with what the server read when it activated the run;
   - `LoadSources`, which returns what today's build re-reads on every run without a restart: the global context, global
     and marketplace skills with content, global and marketplace subagent definitions, global hook settings, and the
     tree's MCP servers from the registry with their resolved environment variables. The agent calls it at the start of
@@ -107,7 +107,7 @@ Measured at `1ca02063`:
   - The tree fence is never held across the wall.
 - **Sent files:** `CheckSentFile`, a client stream of the file's bytes in 1 MiB parts that the server scans for registered
   secrets and answers once. Client streaming works over HTTP/1.1; only bidirectional streams need HTTP/2. The server
-  keeps nothing. In process its handler runs on a goroutine of its own, the only one that does, and it writes nothing.
+  keeps nothing. In process its handler, like `Attach`'s, runs on a goroutine of its own, and it writes nothing.
 - **Subagents:** `LinkPending`, `SpawnSubagent`, `GetSubagentResult`, `SendToSubagent`, `StopSubagent`.
 - **Schedules:** `AddSchedule`, `ListSchedules`, `RemoveSchedule`, `HasPendingBackgroundWait`. `AddSchedule` adds a root's recurring schedule, or the timer that owns one suspended `sleep` call; the agent sends that
   call's id, its wake time and the text it will answer with.
@@ -141,7 +141,7 @@ Measured at `1ca02063`:
   - `Activate` (run a session once, with the server's facts for the skip decision: pending runnable input, settled
     activation);
   - `Wake` (a hint: the agent re-reads `ListPending`);
-  - `Stop` (session ids and a reason);
+  - `Stop` (one session, whose run ends; the server sends one for each run it cancels);
   - `SetModel`;
   - `CancelProcesses`;
   - `RetireSession` (close a session's tool resources: a finished subagent's, or those of each session in a tree parked
@@ -154,14 +154,14 @@ Measured at `1ca02063`:
   - `GetBranch`;
   - `ListSkills`;
   - `ListAgentTypes`;
-  - `Shutdown`.
+  - `Shutdown`, which arrives with the process; in process, `environment` ends an agent through its context.
 - A message that needs a reply has a `request_id`. The agent replies with the unary `Answer`, carrying a result or an
   error.
 - When a run ends, the agent reports it with `ReportRunEnd` and today's `RunResult` facts. The server's runner loop
   then decides, as `concludeRun` does today, whether to send another `Activate` or to finish. That report replaces the
   join on the runner's done channel.
 - Deadlines:
-  - `Stop` is acknowledged by the run-end report of every named session that was running. A process agent that does
+  - `Stop` is acknowledged by the run-end report of the session it names. A process agent that does
     not report within 30 seconds is killed.
   - `RecoverProcesses` waits 30 seconds. The agent joins the named groups at the same time, each within today's
     10-second grace.

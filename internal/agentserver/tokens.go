@@ -14,6 +14,8 @@ import (
 
 type rootKey struct{}
 
+type controlKey struct{}
+
 // Open replaces a tree's token and keeps only its hash.
 func (s *Server) Open(rootID int64) string {
 	var raw [32]byte
@@ -31,20 +33,25 @@ func (s *Server) Open(rootID int64) string {
 		}
 	}
 
-	s.tokens[sha256.Sum256([]byte(token))] = rootID
+	hash := sha256.Sum256([]byte(token))
+	s.tokens[hash] = rootID
+	s.controls[hash] = newControl()
 
 	return token
 }
 
-// End invalidates a tree's token; callers must first join its runners.
-func (s *Server) End(rootID int64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// End invalidates only this agent's token; callers must first join its runners.
+func (s *Server) End(token string) {
+	hash := sha256.Sum256([]byte(token))
 
-	for hash, root := range s.tokens {
-		if root == rootID {
-			delete(s.tokens, hash)
-		}
+	s.mu.Lock()
+	commands := s.controls[hash]
+	delete(s.tokens, hash)
+	delete(s.controls, hash)
+	s.mu.Unlock()
+
+	if commands != nil {
+		commands.end()
 	}
 }
 
@@ -54,14 +61,19 @@ func (s *Server) authenticate(next connect.ServerFunc) connect.ServerFunc {
 		token, present := strings.CutPrefix(info.RequestHeader().Get("Authorization"), "Bearer ")
 
 		s.mu.Lock()
-		root, ok := s.tokens[sha256.Sum256([]byte(token))]
+		hash := sha256.Sum256([]byte(token))
+		root, ok := s.tokens[hash]
+		commands := s.controls[hash]
 		s.mu.Unlock()
 
 		if !present || !ok {
 			return connect.Errorf(connect.CodeUnauthenticated, "the agent's token is not valid")
 		}
 
-		return next(context.WithValue(ctx, rootKey{}, root), spec, stream)
+		ctx = context.WithValue(ctx, rootKey{}, root)
+		ctx = context.WithValue(ctx, controlKey{}, commands)
+
+		return next(ctx, spec, stream)
 	}
 }
 

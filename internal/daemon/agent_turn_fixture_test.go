@@ -17,7 +17,6 @@ func grantAgentTurn(t *testing.T, h *harness, sessionID int64, command string) i
 		Model:  "fake-model",
 		Client: &scriptedLLM{respond: trivialRespond},
 	})
-	t.Cleanup(func() { server.CloseRun(sessionID) })
 	inserted, err := h.db.ExecContext(h.ctx,
 		`INSERT INTO session_inbox (session_id,source,raw_content,received_at) VALUES (?, 'user', ?, ?)`,
 		sessionID, command+" change", time.Now().UTC(),
@@ -25,7 +24,7 @@ func grantAgentTurn(t *testing.T, h *harness, sessionID int64, command string) i
 	require.NoError(t, err)
 	inputID, err := inserted.LastInsertId()
 	require.NoError(t, err)
-	agent := h.mgr.agents.of(sessionID)
+	agent := h.agentClient(sessionID)
 	result, err := agent.Commit(h.ctx, sessionwire.Commit{
 		SessionID: sessionID,
 		Accept: []sessionwire.Accept{{

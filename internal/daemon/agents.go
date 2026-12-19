@@ -2,24 +2,29 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
+	"go.uber.org/zap"
+
 	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/environment"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ agentserver.Subagents = (*Service)(nil)
 
-// ConnectAgent binds an agent to the server with its tree's bearer token.
-type ConnectAgent func(server *agentserver.Server, token string) sessionbuild.Agent
-
 type treeAgents struct {
-	server  *agentserver.Server
-	connect ConnectAgent
-	mu      sync.Mutex
-	byRoot  map[int64]sessionbuild.Agent
+	server       *agentserver.Server
+	environments environment.Service
+	mu           sync.Mutex
+	byRoot       map[int64]*treeAgent
+}
+
+type treeAgent struct {
+	agent *environment.Agent
+	token string
 }
 
 func newTreeAgents(
@@ -34,22 +39,18 @@ func newTreeAgents(
 	budgets agentserver.Budgets,
 	configuration agentserver.Configuration,
 	search agentserver.WebSearch,
-	connect ConnectAgent,
+	environments environment.Service,
 ) *treeAgents {
 	return &treeAgents{
 		server: agentserver.New(
 			store, events, processes, subagents, host, schedules, memories, mcpServers, budgets, configuration, search,
 		),
-		connect: connect,
-		byRoot:  make(map[int64]sessionbuild.Agent),
+		environments: environments,
+		byRoot:       make(map[int64]*treeAgent),
 	}
 }
 
-func (a *treeAgents) open(record *sessionwire.SessionRecord) sessionbuild.Agent {
-	return a.of(sessionRootID(record))
-}
-
-func (a *treeAgents) of(rootID int64) sessionbuild.Agent {
+func (a *treeAgents) start(rootID int64) *treeAgent {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -57,21 +58,43 @@ func (a *treeAgents) of(rootID int64) sessionbuild.Agent {
 		return agent
 	}
 
-	agent := a.connect(a.server, a.server.Open(rootID))
-	a.byRoot[rootID] = agent
+	token := a.server.Open(rootID)
+	entry := &treeAgent{
+		agent: a.environments.StartAgent(a.server.Transport(), token),
+		token: token,
+	}
+	a.byRoot[rootID] = entry
 
-	return agent
+	return entry
 }
 
-func (a *treeAgents) end(rootID int64) {
+func (a *treeAgents) take(rootID int64) *treeAgent {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
+	entry := a.byRoot[rootID]
 	delete(a.byRoot, rootID)
-	a.server.End(rootID)
+
+	return entry
 }
 
-func (s *Service) endTreeAgent(ctx context.Context, sessionID int64) error {
+func (a *treeAgents) close() {
+	a.mu.Lock()
+	entries := a.byRoot
+	a.byRoot = make(map[int64]*treeAgent)
+	a.mu.Unlock()
+
+	for _, entry := range entries {
+		entry.agent.Stop()
+	}
+
+	for _, entry := range entries {
+		<-entry.agent.Done()
+		a.server.End(entry.token)
+	}
+}
+
+func (s *Service) endTreeAgent(ctx context.Context, sessionID int64, ending *treeEnding) error {
 	tree, err := s.loadTree(ctx, sessionID)
 	if err != nil {
 		return err
@@ -81,8 +104,84 @@ func (s *Service) endTreeAgent(ctx context.Context, sessionID int64) error {
 		return nil
 	}
 
-	if len(s.liveRunners(tree)) == 0 {
-		s.agents.end(tree.rootID)
+	if len(s.liveRunners(tree)) != 0 {
+		return nil
+	}
+
+	entry := s.agents.take(tree.rootID)
+	if entry == nil {
+		return nil
+	}
+
+	return ending.outsideFence(ctx, func() error {
+		entry.agent.Stop()
+		<-entry.agent.Done()
+		s.agents.server.End(entry.token)
+
+		return nil
+	})
+}
+
+func (s *Service) retireTreeToolResources(ctx context.Context, sessionID int64) error {
+	t, err := s.loadTree(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+
+	ids, err := t.subtree(sessionID)
+	if err != nil {
+		return err
+	}
+
+	for _, id := range ids {
+		answer := s.agents.server.RetireSession(t.rootID, id)
+		if err := awaitRetirement(ctx, answer); err != nil {
+			return fmt.Errorf("retire session %d tools: %w", id, err)
+		}
+	}
+
+	return nil
+}
+
+// Queueing before the fence opens prevents a rearm from overtaking resource retirement.
+func (s *Service) retireChildToolResources(ctx context.Context, childID int64) <-chan error {
+	record, err := s.store.GetSession(ctx, childID)
+	if err != nil {
+		answer := make(chan error, 1)
+		answer <- err
+
+		return answer
+	}
+
+	rootID := sessionRootID(record)
+
+	return s.agents.server.RetireSession(rootID, record.ID)
+}
+
+func (s *Service) awaitChildToolRetirement(ctx context.Context, childID int64, answer <-chan error) {
+	err := awaitRetirement(ctx, answer)
+	if err != nil && ctx.Err() == nil {
+		logger.Ctx(ctx).
+			Named("daemon.completion").
+			Warn("retire_child_tools", zap.Int64("child", childID), zap.Error(err))
+	}
+}
+
+func awaitRetirement(ctx context.Context, answer <-chan error) error {
+	if answer == nil {
+		return nil
+	}
+
+	var err error
+
+	select {
+	case err = <-answer:
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+
+	if err != nil {
+		return fmt.Errorf("retire session tool resources: %w", err)
 	}
 
 	return nil
