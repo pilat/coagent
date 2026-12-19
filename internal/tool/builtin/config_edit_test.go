@@ -1,48 +1,39 @@
-package configapply
+package builtin
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/configops"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
-type fakeDocumentStager struct {
-	configops.Service
-	staged  *configops.Staged
-	verdict configops.Verdict
+type fakeConfiguration struct {
+	result  sessionwire.ConfigEdit
 	called  bool
+	applied bool
 }
 
-func (f *fakeDocumentStager) StageDocument(candidate []byte) (*configops.Staged, configops.Verdict) {
+func (f *fakeConfiguration) ReadConfig(context.Context, int64) (string, error) {
+	return "", nil
+}
+
+func (f *fakeConfiguration) EditConfig(context.Context, int64, string) (sessionwire.ConfigEdit, error) {
 	f.called = true
-
-	if len(bytes.TrimSpace(candidate)) == 0 {
-		return nil, configops.Reject("", errors.New("empty configuration document"))
-	}
-
-	return f.staged, f.verdict
+	f.applied = f.result.Refusal == ""
+	return f.result, nil
 }
 
-func (f *fakeDocumentStager) Commit(_ *configops.Staged, _ configops.Pending) configops.Verdict {
-	return configops.OK()
-}
-
-func newConfigEditFixture() (*configEditTool, *fakeDocumentStager, *bool) {
-	stager := &fakeDocumentStager{
-		staged:  &configops.Staged{Data: []byte("providers: {}"), Hash: "abc", Summary: "replace"},
-		verdict: configops.OK(),
+func newConfigEditFixture() (*configEditTool, *fakeConfiguration, *bool) {
+	configuration := &fakeConfiguration{
+		result: sessionwire.ConfigEdit{Summary: "replace"},
 	}
-	service := New(stager)
-	return &configEditTool{service: service, sessionID: 7}, stager, &service.claimed
+	return &configEditTool{edit: configuration.EditConfig, sessionID: 7}, configuration, &configuration.applied
 }
 
 func TestConfigEditTool_DeclaresExactCommandAndDeterministicSchema(t *testing.T) {
@@ -65,13 +56,13 @@ func TestConfigEditTool_RequiresCurrentConfigGrant(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	tl, stager, applied := newConfigEditFixture()
+	tl, configuration, applied := newConfigEditFixture()
 
 	params := mustJSON(t, map[string]any{"document": "providers: {}"})
 
 	_, err := tl.Execute(ctx, params)
 	require.EqualError(t, err, noConfigActivationMessage)
-	assert.False(t, stager.called)
+	assert.False(t, configuration.called)
 	assert.False(t, *applied, "no apply starts without a grant")
 
 	grant := tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"}
@@ -84,7 +75,7 @@ func TestConfigEditTool_RequiresCurrentConfigGrant(t *testing.T) {
 	require.NotNil(t, result)
 	assert.Contains(t, result.Output, "Config applied")
 	assert.Equal(t, []string{"Config applied — the daemon restarts to load it."}, result.DirectMessages)
-	assert.True(t, stager.called)
+	assert.True(t, configuration.called)
 	assert.True(t, *applied)
 }
 
@@ -92,7 +83,7 @@ func TestConfigEditTool_RejectsForeignGrants(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	tl, stager, applied := newConfigEditFixture()
+	tl, configuration, applied := newConfigEditFixture()
 	params := mustJSON(t, map[string]any{"document": "providers: {}"})
 
 	refused := []tool.ActivationGrant{
@@ -107,7 +98,7 @@ func TestConfigEditTool_RejectsForeignGrants(t *testing.T) {
 		require.EqualError(t, err, noConfigActivationMessage, "grant %+v must not authorize", grant)
 	}
 
-	assert.False(t, stager.called)
+	assert.False(t, configuration.called)
 	assert.False(t, *applied)
 }
 
@@ -115,16 +106,15 @@ func TestConfigEditTool_InvalidCandidateReturnsOrdinaryError(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	tl, stager, applied := newConfigEditFixture()
-	stager.staged = nil
-	stager.verdict = configops.Reject("", errors.New("parsing config file: bad yaml"))
+	tl, configuration, applied := newConfigEditFixture()
+	configuration.result = sessionwire.ConfigEdit{Refusal: "parsing config file: bad yaml"}
 
 	authored := tool.WithActivationGrant(tool.WithCallID(ctx, "call-1"),
 		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"})
 
 	_, err := tl.Execute(authored, mustJSON(t, map[string]any{"document": "bad: [yaml"}))
 	require.EqualError(t, err, "parsing config file: bad yaml\n"+RefusalReminder)
-	assert.True(t, stager.called)
+	assert.True(t, configuration.called)
 	assert.False(t, *applied, "a rejected candidate never reaches the apply callback")
 }
 
@@ -175,24 +165,28 @@ func TestConfigEditTool_StatesWholeDocumentReplacementWhereTheModelDecides(t *te
 	assert.Contains(t, RefusalReminder, "every section you were not asked to change")
 }
 
-func mustJSON(t *testing.T, value any) json.RawMessage {
-	t.Helper()
-
-	encoded, err := json.Marshal(value)
-	require.NoError(t, err)
-
-	return encoded
-}
-
 func TestConfigEditTool_MissingDocumentParameter(t *testing.T) {
 	t.Parallel()
 
-	tl, stager, _ := newConfigEditFixture()
+	tl, configuration, _ := newConfigEditFixture()
 
 	authored := tool.WithActivationGrant(tool.WithCallID(context.Background(), "call-1"),
 		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"})
 
 	_, err := tl.Execute(authored, mustJSON(t, map[string]any{}))
 	require.Error(t, err)
-	assert.False(t, stager.called)
+	assert.False(t, configuration.called)
+}
+
+func TestConfigEditTool_CommitRefusalIncludesWholeDocumentReminder(t *testing.T) {
+	t.Parallel()
+	tl, configuration, _ := newConfigEditFixture()
+	configuration.result = sessionwire.ConfigEdit{Refusal: "Config change rejected — write refused"}
+	ctx := tool.WithActivationGrant(tool.WithCallID(t.Context(), "call-1"), tool.ActivationGrant{
+		SessionID: 7,
+		ToolIDs:   []string{tool.IDConfigEdit},
+		Command:   tool.ConfigCommand,
+	})
+	_, err := tl.Execute(ctx, mustJSON(t, map[string]any{"document": "providers: {}"}))
+	require.EqualError(t, err, configuration.result.Refusal+"\n"+RefusalReminder)
 }

@@ -10,6 +10,7 @@ func registerSessionTools(reg *tool.Registry, in BuildInput, set *registry.Set, 
 	reg.Register(builtin.NewSkillTool(in.Loader))
 
 	registerLedgerTools(reg, in)
+	registerRemoteTools(reg, in)
 
 	if in.Subagents != nil {
 		reg.Register(builtin.NewTaskTool(
@@ -24,9 +25,5 @@ func registerSessionTools(reg *tool.Registry, in BuildInput, set *registry.Set, 
 		for _, candidate := range builtin.NewOrchestratorTools(in.Orchestrator, in.Record.ID) {
 			reg.Register(candidate)
 		}
-	}
-
-	for _, ownerTool := range in.OwnerTools {
-		reg.Register(ownerTool)
 	}
 }

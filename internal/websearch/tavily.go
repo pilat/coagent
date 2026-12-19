@@ -1,4 +1,4 @@
-package builtin
+package websearch
 
 import (
 	"bytes"
@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const tavilySearchEndpoint = "https://api.tavily.com/search"
@@ -49,7 +51,11 @@ type tavilyResponse struct {
 	Detail *tavilyDetail `json:"detail,omitempty"`
 }
 
-func (p *tavilySearchProvider) Search(ctx context.Context, query string, maxResults int) ([]searchResult, error) {
+func (p *tavilySearchProvider) Search(
+	ctx context.Context,
+	query string,
+	maxResults int,
+) ([]sessionwire.SearchResult, error) {
 	endpoint := p.endpoint
 	if endpoint == "" {
 		endpoint = tavilySearchEndpoint
@@ -86,17 +92,17 @@ func (p *tavilySearchProvider) Search(ctx context.Context, query string, maxResu
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		msg := parsed.Detail.GetError()
+		msg := hideSearchKey(parsed.Detail.GetError(), p.apiKey)
 		if msg == "" {
-			msg = excerptResponse(raw)
+			msg = excerptResponse([]byte(hideSearchKey(string(raw), p.apiKey)))
 		}
 
 		return nil, fmt.Errorf("tavily: HTTP %d: %s", resp.StatusCode, msg)
 	}
 
-	out := make([]searchResult, 0, len(parsed.Results))
+	out := make([]sessionwire.SearchResult, 0, len(parsed.Results))
 	for _, r := range parsed.Results {
-		out = append(out, searchResult{Title: r.Title, URL: r.URL, Snippet: r.Content})
+		out = append(out, sessionwire.SearchResult{Title: r.Title, URL: r.URL, Snippet: r.Content})
 	}
 
 	return out, nil

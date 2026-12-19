@@ -27,14 +27,10 @@ func TestProcessTools_NilViewLeavesDirectBashAvailable(t *testing.T) {
 	registry := tool.NewRegistry()
 	mutator, err := newFileMutator(false, nil)
 	require.NoError(t, err)
-	transports := registerCoreTools(
-		registry, t.TempDir(), nil, nil, nil, nil, nil, &bashRunnerStub{}, mutator, nil, nil, nil, nil,
+	client := registerCoreTools(
+		registry, t.TempDir(), nil, nil, nil, nil, nil, &bashRunnerStub{}, mutator, nil, nil, nil,
 	)
-	t.Cleanup(func() {
-		for _, transport := range transports {
-			transport.CloseIdleConnections()
-		}
-	})
+	t.Cleanup(client.CloseIdleConnections)
 	assert.Nil(t, registry.Get(tool.IDCancelProcess))
 	assert.Nil(t, registry.Get("bash").(*bashTool).process)
 	assert.Nil(t, registry.Get("tail").(*tailTool).process)

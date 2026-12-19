@@ -31,7 +31,7 @@ func TestApply_ReleasesClaimOnEveryUnsuccessfulPath(t *testing.T) {
 				}
 				return configops.Reject("", errors.New("write refused"))
 			}}
-			service := New(ops)
+			service := New(ops, nil)
 			staged := &configops.Staged{Summary: "replaced configuration"}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -42,14 +42,13 @@ func TestApply_ReleasesClaimOnEveryUnsuccessfulPath(t *testing.T) {
 				require.Panics(t, func() { _, _ = service.apply(ctx, 7, staged) })
 			} else {
 				result, err := service.apply(ctx, 7, staged)
-				require.Error(t, err)
-				assert.Nil(t, result)
 				if failure == "cancelled" {
 					require.ErrorIs(t, err, context.Canceled)
+					assert.Empty(t, result)
 					assert.Zero(t, commits)
 				} else {
-					assert.Contains(t, err.Error(), "Config change rejected — write refused")
-					assert.Contains(t, err.Error(), RefusalReminder)
+					require.NoError(t, err)
+					assert.Contains(t, result.Refusal, "Config change rejected — write refused")
 				}
 			}
 			service.RestartIfApplied(7)
@@ -61,8 +60,8 @@ func TestApply_ReleasesClaimOnEveryUnsuccessfulPath(t *testing.T) {
 			ops.commit = configops.OK
 			result, err := service.apply(t.Context(), 8, staged)
 			require.NoError(t, err, "the unsuccessful apply must release its claim")
-			require.NotNil(t, result)
-			assert.Contains(t, result.Output, "Config applied")
+			assert.Empty(t, result.Refusal)
+			assert.Equal(t, "replaced configuration", result.Summary)
 		})
 	}
 }

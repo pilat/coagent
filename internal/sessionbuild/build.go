@@ -30,6 +30,8 @@ type Agent interface {
 	processsupervisor.Ledger
 	builtin.Spawner
 	builtin.Ledgers
+	builtin.Configuration
+	builtin.WebSearcher
 	orchestrator.Host
 	Events(sessionID int64) session.Events
 	Model(sessionID int64) session.Model
@@ -45,6 +47,8 @@ type BuildInput struct {
 	Model                    session.Model
 	ModelPriced              bool
 	Ledgers                  builtin.Ledgers
+	Configuration            builtin.Configuration
+	WebSearch                builtin.WebSearcher
 	ModelID                  string
 	Effort                   string
 	GitClient                git.Client
@@ -59,7 +63,6 @@ type BuildInput struct {
 	WaitGuard                *builtin.WaitGuard
 	Resources                *builtin.Resources
 	Loader                   *loader.Service
-	OwnerTools               []tool.Tool
 	ExternalCalls            map[string]string
 	Events                   session.Events
 	WorkDir                  string
@@ -82,6 +85,8 @@ func (in BuildInput) WithAgent(agent Agent, sessionID int64) BuildInput {
 	in.ProcessLedger = agent
 	in.Subagents = agent
 	in.Ledgers = agent
+	in.Configuration = agent
+	in.WebSearch = agent
 	in.WaitGuard = builtin.NewWaitGuard(in.Ledgers, sessionID)
 	in.Orchestrator = agent
 

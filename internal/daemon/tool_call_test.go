@@ -137,7 +137,10 @@ func TestToolCalls_OfAnOrchestratorMatchItsTrail(t *testing.T) {
 	registry := stack.Registry
 
 	agent := h.mgr.agents.of(root)
-	for _, candidate := range append(h.mgr.ownerTools(h.session(root)), builtin.NewOrchestratorTools(agent, root)...) {
+	registry.Register(builtin.NewConfigRead(root, agent))
+	registry.Register(builtin.NewConfigEdit(root, agent))
+	registry.Register(builtin.NewWebSearchTool(agent, root))
+	for _, candidate := range builtin.NewOrchestratorTools(agent, root) {
 		registry.Register(candidate)
 	}
 

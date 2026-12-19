@@ -83,5 +83,5 @@ func newProtocolLedgerServer(record *sessionwire.SessionRecord, owner *protocolL
 		owner: owner,
 	}
 
-	return New(store, nil, nil, nil, nil, owner, owner, owner, owner)
+	return New(store, nil, nil, nil, nil, owner, owner, owner, owner, nil, nil)
 }

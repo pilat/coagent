@@ -17,12 +17,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/tool"
 )
-
-var _ tool.Tool = modelSearchTool("")
-
-type modelSearchTool string
 
 type modelSearchRequest struct {
 	Model string `json:"model"`
@@ -35,11 +30,10 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	for _, tc := range []struct {
 		agent      registry.AgentType
-		tool       string
 		wantSearch bool
 	}{
-		{registry.AgentTypeBrowser, "mcp__playwright__" + "view", false},
-		{registry.AgentTypeBuild, "read_session", true},
+		{registry.AgentTypeBrowser, false},
+		{registry.AgentTypeBuild, true},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			release := make(chan struct{})
@@ -88,6 +82,12 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 			h.mgr.models = newModels(cfg)
 			require.True(t, cfg.UnifiedConfig.SearchNativeActive("after"))
 			project := testProject(t, h.store, cfg.WorkDir)
+			if tc.agent == registry.AgentTypeBrowser {
+				command, log := newBrowserMCPServer(t)
+				require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &project, sessionwire.MCPServer{
+					Name: "playwright", Command: command, Args: []string{log}, Enabled: true,
+				}))
+			}
 			recordID := sessionstoretest.BareRoot(h.t, h.db, project, "before", "", nil)
 			record, err := h.store.GetSession(h.ctx, recordID)
 			require.NoError(t, err)
@@ -106,7 +106,6 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 			in.ModelID, in.Effort = choice.Model, choice.Effort
 			t.Cleanup(func() { h.mgr.agents.server.CloseModel(record.ID) })
 			in.Record, in.WorkDir = record, cfg.WorkDir
-			in.OwnerTools = []tool.Tool{modelSearchTool(tc.tool)}
 			sess, cleanup, err := sessionbuild.Build(h.ctx, in)
 			require.NoError(t, err)
 			t.Cleanup(cleanup)
@@ -142,14 +141,6 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 			assert.True(t, cfg.UnifiedConfig.SearchNativeActive("after"), "shared configuration remains enabled")
 		})
 	}
-}
-
-func (t modelSearchTool) ID() string                  { return string(t) }
-func (t modelSearchTool) Description() string         { return "model switch fixture" }
-func (t modelSearchTool) Parameters() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
-func (t modelSearchTool) ParallelSafe() bool          { return true }
-func (t modelSearchTool) Execute(context.Context, json.RawMessage) (*tool.Result, error) {
-	return &tool.Result{Output: "done"}, nil
 }
 
 func nextModelSearchRequest(t *testing.T, requests <-chan modelSearchRequest) modelSearchRequest {

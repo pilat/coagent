@@ -1,4 +1,4 @@
-package builtin
+package websearch
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // searxngSearchProvider speaks a SearXNG instance's JSON API
@@ -26,7 +28,11 @@ type searxngResponse struct {
 	} `json:"results"`
 }
 
-func (p *searxngSearchProvider) Search(ctx context.Context, query string, maxResults int) ([]searchResult, error) {
+func (p *searxngSearchProvider) Search(
+	ctx context.Context,
+	query string,
+	maxResults int,
+) ([]sessionwire.SearchResult, error) {
 	endpoint := strings.TrimRight(p.baseURL, "/") + "/search"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
@@ -77,22 +83,10 @@ func (p *searxngSearchProvider) Search(ctx context.Context, query string, maxRes
 		results = results[:maxResults]
 	}
 
-	out := make([]searchResult, 0, len(results))
+	out := make([]sessionwire.SearchResult, 0, len(results))
 	for _, r := range results {
-		out = append(out, searchResult{Title: r.Title, URL: r.URL, Snippet: r.Content})
+		out = append(out, sessionwire.SearchResult{Title: r.Title, URL: r.URL, Snippet: r.Content})
 	}
 
 	return out, nil
-}
-
-// excerptResponse bounds a raw error body for an error message.
-func excerptResponse(body []byte) string {
-	const limit = 200
-
-	text := strings.TrimSpace(string(body))
-	if len(text) > limit {
-		return text[:limit]
-	}
-
-	return text
 }

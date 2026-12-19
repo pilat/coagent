@@ -6,7 +6,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
@@ -70,8 +69,6 @@ func (s *Service) openSession(
 	in.OutputEnabled = rec.ParentID == 0
 	in.ToolTrail = in.OutputEnabled
 	in.ActiveSubagents = s.activeSubagentInfos(ctx, sessionID)
-
-	in.OwnerTools = s.ownerTools(rec)
 
 	return s.buildSession(ctx, in)
 }
@@ -196,17 +193,6 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 	}
 
 	return infos
-}
-
-func (s *Service) ownerTools(rec *sessionwire.SessionRecord) []tool.Tool {
-	if rec.ParentID != 0 {
-		return nil
-	}
-
-	return []tool.Tool{
-		configapply.NewConfigEdit(rec.ID, s.applier),
-		configapply.NewConfigRead(rec.ID, s.applier),
-	}
 }
 
 func (s *Service) pendingResultOwners(ctx context.Context, sessionID int64, actual, calls map[string]string) error {

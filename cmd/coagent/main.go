@@ -13,37 +13,23 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/bashsandbox"
-	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/daemon"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llm"
-	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/managercontrol"
-	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/managers"
-	"github.com/pilat/coagent/internal/mcpstore"
-	"github.com/pilat/coagent/internal/memory"
-	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/procexec"
-	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/subagent"
-	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 // catalogEnrichTimeout bounds the whole enrichment pass; individual catalog
@@ -481,85 +467,6 @@ func noticeConfigRollback(
 	if err := ops.ClearPending(outcome.Pending); err != nil {
 		log.Error("clear_pending_apply_marker", zap.Error(err))
 	}
-}
-
-func startCore(
-	ctx context.Context,
-	a *app,
-	cfg *config.Config,
-	secrets config.Secrets,
-	ops configops.Service,
-) (*core, error) {
-	gitClient := git.New()
-
-	marketplaceGitClient, err := newMarketplaceGitClient(ctx, cfg)
-	if err != nil {
-		return nil, err
-	}
-
-	cache := loader.NewMarketplaceCache(marketplaceGitClient)
-
-	db, err := migrate.Open(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("open database: %w", err)
-	}
-
-	a.onStop("db", func(context.Context) error { return db.Close() })
-
-	sessionStore := sessionstore.NewStore(db)
-	scheduleStore := schedule.NewStore(db, sessionStore)
-	curatedStore := memory.NewCuratedStore(db)
-	linkStore := subagent.NewStore(db, sessionStore)
-	applier := configapply.New(ops)
-
-	budgetSvc := budget.New(budget.PolicyStore(sessionStore))
-	mcpRegistry := mcpstore.NewStore(db)
-
-	scheduleSvc := schedule.NewService(scheduleStore)
-
-	buildInput := sessionbuild.BuildInput{
-		Supervisor: newProcessSupervisor(ctx),
-		Config:     cfg, Secrets: secrets, MemoryStore: curatedStore,
-		GitClient: gitClient, MCPStore: mcpRegistry, MarketplaceCache: cache, Resources: builtin.NewResources(),
-	}
-
-	bus := sessionbus.New()
-	progressSvc := progressruntime.New(sessionStore)
-	daemonSvc := daemon.New(
-		ctx,
-		buildInput,
-		sessionStore,
-		linkStore,
-		budgetSvc,
-		backgroundprocess.NewStore(db, sessionStore),
-		buildInput.Supervisor,
-		progressSvc,
-		bus,
-		scheduleSvc,
-		cfg,
-		mcpRegistry,
-		applier,
-		connectAgent,
-	)
-
-	discovery := managerdiscovery.New(sessionStore, cfg, cache)
-	controller := managercontrol.New(daemonSvc, sessionStore, discovery, bus, cache)
-
-	noticeSearchUnconfigured(ctx, cfg)
-
-	if err := daemonSvc.Start(ctx); err != nil {
-		return nil, fmt.Errorf("start daemon: %w", err)
-	}
-
-	a.onStop("daemon", func(ctx context.Context) error { daemonSvc.Shutdown(ctx, 30*time.Second); return nil })
-
-	return &core{
-		controller:     controller,
-		scheduleStore:  scheduleStore,
-		scheduleSender: daemonSvc,
-		sessionStore:   sessionStore,
-		applier:        applier,
-	}, nil
 }
 
 func newMarketplaceGitClient(_ context.Context, cfg *config.Config) (git.Client, error) {

@@ -1,0 +1,126 @@
+package telegram
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/budget"
+	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/configapply"
+	"github.com/pilat/coagent/internal/configops"
+	"github.com/pilat/coagent/internal/daemon"
+	"github.com/pilat/coagent/internal/llm"
+	"github.com/pilat/coagent/internal/localapi"
+	"github.com/pilat/coagent/internal/managercontrol"
+	"github.com/pilat/coagent/internal/managerdiscovery"
+	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/processsupervisor"
+	"github.com/pilat/coagent/internal/progressruntime"
+	"github.com/pilat/coagent/internal/schedule"
+	"github.com/pilat/coagent/internal/sessionbuild"
+	"github.com/pilat/coagent/internal/sessionbus"
+	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/tool/builtin"
+	"github.com/pilat/coagent/internal/websearch"
+)
+
+func newDelayedTelegramHarness(t *testing.T) *delayedTelegramHarness {
+	return newDelayedTelegramHarnessWithClient(t, func(*config.Config) (llm.Client, error) {
+		return delayedTelegramClient{}, nil
+	})
+}
+
+func newDelayedTelegramHarnessWithClient(
+	t *testing.T,
+	clientFactory func(*config.Config) (llm.Client, error),
+) *delayedTelegramHarness {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	require.NoError(t, os.Mkdir(filepath.Join(home, coagenthome.DirName), 0o700))
+
+	dbPath := filepath.Join(home, "coagent.db")
+	db, err := migrate.OpenDB(t.Context(), dbPath)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	provider, err := migrate.NewProvider(db)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+
+	sessions := sessionstore.NewStore(db)
+	workDir := filepath.Join(home, "project")
+	require.NoError(t, os.Mkdir(workDir, 0o700))
+	cfg := &config.Config{Model: "fake-model", WorkDir: workDir}
+	client, clientErr := clientFactory(cfg)
+	var build sessionbuild.BuildInput
+	if clientErr != nil {
+		cfg.UnifiedConfig = &config.UnifiedConfig{Models: []config.ModelEntry{{ID: "fake-model", Provider: "missing"}}}
+		build = sessionbuild.BuildInput{Config: cfg, Resources: builtin.NewResources()}
+	} else {
+		build = scriptedBuildInput(
+			t,
+			cfg,
+			nil,
+			func(*config.Config) (llm.Client, error) { return client, nil },
+		)
+	}
+	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
+	require.NoError(t, err)
+	supervisor := processsupervisor.New(outputRoot)
+	build.Supervisor = supervisor
+	bus := sessionbus.New()
+	progress := progressruntime.New(sessions)
+	service := daemon.New(
+		context.Background(),
+		build,
+		sessions,
+		subagent.NewStore(db, sessions),
+		budget.New(sessions),
+		backgroundprocess.NewStore(db, sessions),
+		supervisor,
+		progress,
+		bus,
+		schedule.NewService(schedule.NewStore(db, sessions)),
+		cfg,
+		mcpstore.NewStore(db),
+		configapply.New(
+			configops.New(filepath.Join(home, "config.yaml"), filepath.Join(home, "secrets.yaml")),
+			cfg.SecretValues,
+		),
+		websearch.New(config.SearchToolConfig{}, builtin.NewRestrictedClient()),
+		func(server *agentserver.Server, token string) sessionbuild.Agent {
+			return agentclient.New(server.Transport(), token)
+		},
+	)
+
+	t.Cleanup(func() { service.Shutdown(context.Background(), 3*time.Second) })
+	controllers := managercontrol.New(
+		service,
+		sessions,
+		managerdiscovery.New(sessions, cfg, nil),
+		bus,
+		nil,
+	)
+	transport, err := localapi.NewInProcess(t.Context(), controllers).Transport(delayedTelegramManagerID)
+	require.NoError(t, err)
+
+	return &delayedTelegramHarness{
+		db:         db,
+		controller: controllers.ForManager(delayedTelegramManagerID), controllers: controllers, sessions: sessions,
+		transport: transport, bus: bus,
+		service: service, workDir: workDir, recorder: &delayedTelegramRecorder{},
+	}
+}

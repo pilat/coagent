@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -17,12 +16,8 @@ func TestCoreRegistry_ParallelSafePolicies(t *testing.T) {
 	require.NoError(t, err)
 
 	reg := tool.NewRegistry()
-	unified := &config.UnifiedConfig{}
-	unified.Tools.Search = config.SearchToolConfig{
-		Provider: config.SearchProviderTavily,
-		APIKey:   "tvly-test",
-	}
-	registerCoreTools(reg, t.TempDir(), nil, nil, nil, nil, nil, nil, mutator, unified, nil, nil, nil)
+	registerCoreTools(reg, t.TempDir(), nil, nil, nil, nil, nil, nil, mutator, nil, nil, nil)
+	reg.Register(NewWebSearchTool(&stubSearchProvider{}, 1))
 
 	want := map[string]bool{
 		"read":        true,

@@ -56,3 +56,14 @@ type Budgets interface {
 	) (sessionwire.BudgetChange, error)
 	ClearBudget(ctx context.Context, rootID int64, callID string) (sessionwire.BudgetChange, error)
 }
+
+// Configuration owns secret-safe documents and the process-wide apply slot.
+type Configuration interface {
+	Read() (string, error)
+	Edit(ctx context.Context, sessionID int64, document string) (sessionwire.ConfigEdit, error)
+}
+
+// WebSearch owns provider credentials and the configured result ceiling.
+type WebSearch interface {
+	Search(ctx context.Context, query string, maxResults int) ([]sessionwire.SearchResult, error)
+}

@@ -91,7 +91,7 @@ Measured at `1ca02063`:
   - session, sessionbuild (stack half), sessionprompt, registry, loader, hooks, lsp, mcp, shellenv, safefile,
     bashsandbox
   - every model-facing tool: the built-in ones, all of them in tool/builtin, and the MCP servers' tools in mcp
-  - the part of a run that needs the files: `openSession` with `ownerTools`, and the open, `Run` and close step of
+  - the part of a run that needs the files: session assembly, and the open, `Run` and close step of
     `runOnce`. The runner loop stays on the server: `runSession`, `openRunner`'s tree fence and runner bookkeeping
     (`SetService`, live state, deferral announcements), `concludeRun`, `settleRunBudget`, the restart after an applied
     config, waiting publication and start-failure reporting. For each run:
@@ -133,6 +133,7 @@ Measured at `1ca02063`:
     intents and end reasons, moves here from `backgroundprocess`, because both sides use it.
     So do a subagent's states and outcomes, the spawn request, the result with its text and the stop answer, from `subagent`.
     So do a schedule, a curated memory, an MCP server's definition, and a root's budget state, limits and receipt, from their ledgers.
+    So do the outcome of a configuration edit and a web search result.
   - `internal/marketplace`: the marketplace repositories on the server: the clone cache, its refresh and the plugin
     layout. `loader` keeps parsing and precedence on the agent.
   - `internal/websearch`: the clients of the web search providers (Tavily, SearXNG) on the server. The composition root

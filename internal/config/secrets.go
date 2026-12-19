@@ -6,10 +6,12 @@ import (
 	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
+	"gopkg.in/yaml.v3"
 
 	"github.com/pilat/coagent/internal/coagenthome"
 )
@@ -21,6 +23,12 @@ const minSecretValueLen = 8
 // secretRef matches a braced reference only: a bare $NAME form would mangle
 // literal keys that contain '$'.
 var secretRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// Credential names a configured secret sink, including an empty one.
+type Credential struct {
+	Field string
+	Value string
+}
 
 // Secrets holds credentials parsed from ~/.coagent/secrets. They are never
 // exported into the process environment, so tool subprocesses cannot read them.
@@ -144,17 +152,53 @@ func SecretValues(secrets Secrets, unified *UnifiedConfig) []string {
 		return values
 	}
 
-	for _, provider := range unified.Providers {
-		add(provider.APIKey)
+	for _, credential := range unified.Credentials() {
+		add(credential.Value)
 	}
-
-	for _, manager := range unified.Managers {
-		add(manager.BotToken)
-	}
-
-	add(unified.Tools.Search.APIKey)
 
 	return values
+}
+
+// Credentials keeps the secret sinks shared by startup and document redaction.
+func (c *UnifiedConfig) Credentials() []Credential {
+	var credentials []Credential
+
+	for _, name := range slices.Sorted(maps.Keys(c.Providers)) {
+		credentials = append(credentials, Credential{
+			Field: "providers." + name + ".api_key",
+			Value: c.Providers[name].APIKey,
+		})
+	}
+
+	for _, manager := range c.Managers {
+		credentials = append(credentials, Credential{
+			Field: "managers." + manager.ID + ".bot_token",
+			Value: manager.BotToken,
+		})
+	}
+
+	return append(credentials, Credential{
+		Field: "tools.search.api_key",
+		Value: c.Tools.Search.APIKey,
+	})
+}
+
+// ReadCredentials tolerates unrelated type errors so masking cannot hide a missed sink.
+func ReadCredentials(document []byte) ([]Credential, bool) {
+	var cfg UnifiedConfig
+
+	if err := yaml.Unmarshal(document, &cfg); err != nil {
+		if _, ok := errors.AsType[*yaml.TypeError](err); !ok {
+			return nil, false
+		}
+	}
+
+	return cfg.Credentials(), true
+}
+
+// OnlyReferences leaves operator-maintained references intact, including an empty value.
+func OnlyReferences(value string) bool {
+	return secretRef.ReplaceAllString(value, "") == ""
 }
 
 // Expand substitutes ${VAR} references from the secrets map. An undefined name is

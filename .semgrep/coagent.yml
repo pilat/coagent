@@ -247,7 +247,7 @@ rules:
       - pattern: tool.$NAME
       - metavariable-regex:
           metavariable: $NAME
-          regex: '^(?!(IDSleep|IDTask|IDSendToSubagent|IDBatch|IDCancelProcess|IDConfigEdit|IDConfigRead|IsExternalCall)$)(ID[A-Z]|Is[A-Z]|Browser|Playwright)'
+          regex: '^(?!(IDSleep|IDTask|IDSendToSubagent|IDBatch|IDCancelProcess|IsExternalCall)$)(ID[A-Z]|Is[A-Z]|Browser|Playwright)'
 
   # Bare $LITERAL does not bind case clauses, so a switch needs its own pattern.
   - id: coagent-tool-literals-via-declarations

@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -29,6 +30,10 @@ func callError(err error) error {
 	}
 
 	return connect.Errorf(code, "%s", err.Error())
+}
+
+func maskedCallError(err error) error {
+	return connect.Errorf(connect.CodeOf(callError(err)), "%s", logger.Redact(err.Error()))
 }
 
 func encode(value any, err error) ([]byte, error) {

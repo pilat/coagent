@@ -24,6 +24,14 @@ var (
 	metadataV6Addr = netip.MustParseAddr("fd00:ec2::254")
 )
 
+// NewRestrictedClient checks resolved destinations, including redirects, before connecting.
+func NewRestrictedClient() *http.Client {
+	return &http.Client{
+		Timeout:   webFetchTimeout,
+		Transport: newRestrictedTransport(),
+	}
+}
+
 // normalizeFetchAddr canonicalizes a resolved address so the policy sees one shape per destination:
 // zone stripped (prefixes never match a zoned Addr), NAT64 unwrapped, 4-in-6 unmapped.
 func normalizeFetchAddr(addr netip.Addr) netip.Addr {

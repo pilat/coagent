@@ -8,16 +8,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 const (
-	maxWebSearchOutput = 20000 // chars
-	websearchToolID    = "websearch"
-	// defaultSearchMaxResults mirrors config: both endpoints clamp to [1,10].
-	defaultSearchMaxResults = 5
-	maxSearchMaxResults     = 10
-
+	maxWebSearchOutput   = 20000 // chars
+	websearchToolID      = "websearch"
 	websearchDescription = `Performs a web search and returns a ranked list of results (title, URL, snippet).
 
 Use this for:
@@ -41,32 +38,26 @@ type webSearchParams struct {
 	MaxResults int    `json:"max_results,omitempty"`
 }
 
+// WebSearcher exposes search without giving the agent provider credentials.
+type WebSearcher interface {
+	SearchWeb(ctx context.Context, sessionID int64, query string, maxResults int) ([]sessionwire.SearchResult, error)
+}
+
 type webSearchTool struct {
-	provider searchProvider
-	// maxResults is the config-clamped ceiling for one call.
-	maxResults int
+	search    WebSearcher
+	sessionID int64
 }
 
-// newWebSearchTool requires a non-nil provider; callers only construct it when
-// config selects a provider.
-func newWebSearchTool(p searchProvider, maxResults int) *webSearchTool {
+// NewWebSearchTool keeps the model's search request on its tree connection.
+func NewWebSearchTool(search WebSearcher, sessionID int64) tool.Tool {
 	return &webSearchTool{
-		provider:   p,
-		maxResults: clampSearchResults(maxResults),
+		search:    search,
+		sessionID: sessionID,
 	}
-}
-
-// clampSearchResults bounds a configured or requested result count.
-func clampSearchResults(n int) int {
-	if n <= 0 {
-		return defaultSearchMaxResults
-	}
-
-	return min(n, maxSearchMaxResults)
 }
 
 func (t *webSearchTool) ID() string          { return websearchToolID }
-func (t *webSearchTool) ParallelSafe() bool  { return true } // stateless HTTP
+func (t *webSearchTool) ParallelSafe() bool  { return true }
 func (t *webSearchTool) Description() string { return websearchDescription }
 
 func (t *webSearchTool) HookName() tool.HookName { return tool.HookName{Name: "WebSearch"} }
@@ -105,16 +96,10 @@ func (t *webSearchTool) Execute(ctx context.Context, params json.RawMessage) (*t
 	}
 
 	if strings.TrimSpace(p.Query) == "" {
-		return nil, errors.New("query is required")
+		return nil, errors.New(sessionwire.SearchQueryRequiredText())
 	}
 
-	// A call may narrow the configured count, never widen it.
-	count := t.maxResults
-	if p.MaxResults > 0 {
-		count = min(p.MaxResults, t.maxResults)
-	}
-
-	results, err := t.provider.Search(ctx, p.Query, count)
+	results, err := t.search.SearchWeb(ctx, t.sessionID, p.Query, max(0, p.MaxResults))
 	if err != nil {
 		//nolint:wrapcheck // adapters already name their provider ("tavily: …")
 		return nil, err
@@ -138,7 +123,7 @@ func truncateRunes(s string, limit int) string {
 	return cut
 }
 
-func renderSearchResults(query string, results []searchResult) (*tool.Result, error) {
+func renderSearchResults(query string, results []sessionwire.SearchResult) (*tool.Result, error) {
 	if len(results) == 0 {
 		return &tool.Result{
 			Title:     query,

@@ -74,7 +74,7 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	server := New(store, eventFunc(func(id int64, event sessionevent.Notification) {
 		assert.Equal(t, int64(1), id)
 		notifications <- event
-	}), processes, nil, nil, nil, nil, nil, nil)
+	}), processes, nil, nil, nil, nil, nil, nil, nil, nil)
 	model := &protocolModel{response: &response}
 	server.OpenModel(1, ModelChoice{Model: request.Model, Effort: request.Effort, Client: model})
 	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
