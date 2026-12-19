@@ -1,0 +1,50 @@
+package daemon
+
+import (
+	"context"
+	"os/exec"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/processsupervisor"
+	"github.com/pilat/coagent/internal/sessionwire"
+)
+
+func installScenarioProcessService(t *testing.T, h *harness) {
+	t.Helper()
+	h.startInboxWake()
+}
+
+func startScenarioProcess(
+	t *testing.T,
+	h *harness,
+	ownerID, rootID int64,
+	command string,
+) sessionwire.Process {
+	t.Helper()
+	owner, err := h.store.GetSession(h.ctx, ownerID)
+	require.NoError(t, err)
+	process, err := h.agentSupervisor(rootID).Session(h.agentClient(rootID), owner.ProjectID, ownerID).
+		Start(context.Background(), processsupervisor.Spec{
+			ToolCallID: "process-call",
+			Deadline:   30 * time.Second, Advertise: true,
+		}, func(ctx context.Context) (*exec.Cmd, error) {
+			return exec.CommandContext(ctx, "sh", "-c", command), nil
+		})
+	require.NoError(t, err)
+	return process.Record()
+}
+
+func (h *harness) agentSupervisor(rootID int64) *processsupervisor.Supervisor {
+	h.t.Helper()
+	h.agentClient(rootID)
+	tree := h.treeAgent(rootID)
+	require.NotNil(h.t, tree)
+	h.agentConnections.mu.Lock()
+	supervisor := h.agentConnections.processes[tree.token]
+	h.agentConnections.mu.Unlock()
+	require.NotNil(h.t, supervisor)
+	return supervisor
+}

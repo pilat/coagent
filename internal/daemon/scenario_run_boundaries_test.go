@@ -38,7 +38,7 @@ func TestScenario_ASubagentsToolsEndBeforeItsOutcomeArrives(t *testing.T) {
 				}
 				if hasUserContaining(messages, "<subagent_completion>") ||
 					(!background && hasToolResultFor(messages, tool.IDTask)) {
-					observed <- fake.countNoFail("exit")
+					observed <- fake.exitedNoFail()
 					parentOnce.Do(func() { close(parentObserved) })
 					return textReply("parent received child")
 				}

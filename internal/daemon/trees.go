@@ -129,7 +129,7 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64, ending *treeE
 	cleanupCtx := context.WithoutCancel(ctx)
 
 	cancelledProcesses, err := s.cancelSessionSubtreeProcesses(
-		cleanupCtx, sessionID, sessionwire.ProcessIntentSessionKilled,
+		cleanupCtx, sessionID, sessionwire.ProcessIntentSessionKilled, ending,
 	)
 	if err != nil {
 		return fmt.Errorf("cancel background processes: %w", err)
@@ -185,10 +185,6 @@ func (s *Service) stopLocked(
 		return err
 	}
 
-	if record.ParentID == 0 {
-		s.unrecovered.Delete(sessionID)
-	}
-
 	if explicit {
 		return s.completeExplicitStop(ctx, sessionID, inputID, cancelledProcesses)
 	}
@@ -212,7 +208,7 @@ func (s *Service) stopTreeCleanup(
 ) error {
 	cleanupCtx := context.WithoutCancel(ctx)
 
-	plan, err := s.stopTreeWork(cleanupCtx, sessionID, ending)
+	plan, err := s.stopTreeWork(cleanupCtx, sessionID, options, ending)
 	if err != nil {
 		return err
 	}
@@ -237,10 +233,6 @@ func (s *Service) stopTreeCleanup(
 		}
 	}
 
-	if err := s.stopTreeBackgroundProcesses(cleanupCtx, sessionID, options); err != nil {
-		return err
-	}
-
 	for _, id := range ids {
 		if _, err := s.schedules.CancelPendingSleeps(cleanupCtx, id); err != nil {
 			return fmt.Errorf("cancel one-shot waits for session %d: %w", id, err)
@@ -248,26 +240,13 @@ func (s *Service) stopTreeCleanup(
 	}
 
 	if !options.preserveBackgroundProcesses {
+		if sessionID == ending.rootID {
+			s.unrecovered.Delete(sessionID)
+		}
+
 		if err := s.endTreeAgent(cleanupCtx, sessionID, ending); err != nil {
 			return err
 		}
-	}
-
-	return nil
-}
-
-func (s *Service) stopTreeBackgroundProcesses(ctx context.Context, sessionID int64, options stopTreeOptions) error {
-	if options.preserveBackgroundProcesses {
-		return nil
-	}
-
-	cancelled, err := s.cancelSessionSubtreeProcesses(ctx, sessionID, sessionwire.ProcessIntentSessionStopped)
-	if err != nil {
-		return fmt.Errorf("cancel background processes: %w", err)
-	}
-
-	if options.cancelledProcesses != nil {
-		*options.cancelledProcesses = cancelled
 	}
 
 	return nil

@@ -78,13 +78,7 @@ func (c *Client) ListRunningProcesses(ctx context.Context, sessionID int64) ([]s
 		return nil, restoreError(err)
 	}
 
-	var processes []sessionwire.Process
-
-	for _, process := range response.GetProcesses() {
-		processes = append(processes, processRecord(process))
-	}
-
-	return processes, nil
+	return ProcessRecords(response.GetProcesses()), nil
 }
 
 // GetProcess preserves ErrProcessNotFound for both missing and foreign-owned processes.
@@ -95,6 +89,20 @@ func (c *Client) GetProcess(ctx context.Context, sessionID int64, processID stri
 	}
 
 	return processRecord(response.GetProcess()), nil
+}
+
+// ProcessRecords converts process facts received in either ledger replies or control requests.
+func ProcessRecords(messages []*agentv1.Process) []sessionwire.Process {
+	if len(messages) == 0 {
+		return nil
+	}
+
+	processes := make([]sessionwire.Process, 0, len(messages))
+	for _, message := range messages {
+		processes = append(processes, processRecord(message))
+	}
+
+	return processes
 }
 
 func processRecord(message *agentv1.Process) sessionwire.Process {

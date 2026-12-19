@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agent"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type failingRetirementAgent struct{ agent.Server }
@@ -33,6 +34,8 @@ func TestRetireTreeToolResources_WithoutAnAgentDoesNothing(t *testing.T) {
 	require.Nil(t, h.treeAgent(root))
 }
 
-func (a failingRetirementAgent) Answer(ctx context.Context, requestID uint64, _ error) error {
-	return a.Server.Answer(ctx, requestID, errors.New("fixture retirement failure"))
+func (a failingRetirementAgent) Answer(ctx context.Context, requestID uint64,
+	previews map[string]sessionwire.OutputPreview, _ error,
+) error {
+	return a.Server.Answer(ctx, requestID, previews, errors.New("fixture retirement failure"))
 }

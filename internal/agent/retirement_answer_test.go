@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type retirementAnswerServer struct {
@@ -48,10 +50,12 @@ func TestAgent_ARetirementFinishesBeforeItsAnswerIsDelivered(t *testing.T) {
 	receive(t, done)
 }
 
-func (s *retirementAnswerServer) Answer(ctx context.Context, requestID uint64, err error) error {
+func (s *retirementAnswerServer) Answer(ctx context.Context, requestID uint64,
+	previews map[string]sessionwire.OutputPreview, err error,
+) error {
 	if requestID == 1 {
 		close(s.entered)
 		<-s.release
 	}
-	return s.scriptedServer.Answer(ctx, requestID, err)
+	return s.scriptedServer.Answer(ctx, requestID, previews, err)
 }

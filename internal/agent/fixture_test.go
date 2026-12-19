@@ -9,6 +9,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -48,7 +49,10 @@ func newScriptedServer(t *testing.T) (*scriptedServer, sessionbuild.BuildInput) 
 			Model:   "initial",
 		},
 	}
-	return s, sessionbuild.BuildInput{Config: &config.Config{}}
+	return s, sessionbuild.BuildInput{
+		Config:     &config.Config{},
+		Supervisor: processsupervisor.New(t.TempDir()),
+	}
 }
 
 func startAgent(t *testing.T, a *Agent) (context.CancelFunc, <-chan struct{}) {
@@ -97,7 +101,12 @@ func (s *scriptedServer) Follow(ctx context.Context, consume func(*agentv1.Attac
 	}
 }
 
-func (s *scriptedServer) Answer(_ context.Context, requestID uint64, _ error) error {
+func (s *scriptedServer) Answer(
+	_ context.Context,
+	requestID uint64,
+	_ map[string]sessionwire.OutputPreview,
+	_ error,
+) error {
 	s.answers <- requestID
 	return nil
 }
@@ -143,6 +152,10 @@ func (*scriptedServer) LoadActiveMessages(context.Context, int64) ([]*transcript
 }
 
 func (*scriptedServer) ListPending(context.Context, int64) ([]*sessionwire.InboxInput, error) {
+	return nil, nil
+}
+
+func (*scriptedServer) ListRunningProcesses(context.Context, int64) ([]sessionwire.Process, error) {
 	return nil, nil
 }
 

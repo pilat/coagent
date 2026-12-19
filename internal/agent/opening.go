@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
@@ -26,6 +27,16 @@ func (a *Agent) open(
 	if err != nil {
 		// Run-end reports carry text, so the server's wording must remain unchanged.
 		return nil, nil, errors.New(err.Error())
+	}
+
+	if opening.RootKilled {
+		if err := a.build.Supervisor.CancelSessions(
+			ctx,
+			[]int64{sessionID},
+			sessionwire.ProcessIntentSessionKilled,
+		); err != nil {
+			return nil, nil, fmt.Errorf("close process admission for session %d: %w", sessionID, err)
+		}
 	}
 
 	sess, cleanup, err := sessionbuild.Build(ctx, a.input(opening))

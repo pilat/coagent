@@ -7,6 +7,7 @@ import (
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/agent"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Holding the retirement answer exposes the full finalization-to-delivery interval.
@@ -28,11 +29,13 @@ func (g *retirementAnswerGate) Follow(ctx context.Context, consume func(*agentv1
 	})
 }
 
-func (g *retirementAnswerGate) Answer(ctx context.Context, requestID uint64, err error) error {
+func (g *retirementAnswerGate) Answer(ctx context.Context, requestID uint64,
+	previews map[string]sessionwire.OutputPreview, err error,
+) error {
 	_, retirement := g.requests.LoadAndDelete(requestID)
 	if retirement && g.held.CompareAndSwap(false, true) {
 		close(g.entered)
 		<-g.release
 	}
-	return g.Server.Answer(ctx, requestID, err)
+	return g.Server.Answer(ctx, requestID, previews, err)
 }

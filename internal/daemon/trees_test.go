@@ -344,17 +344,17 @@ func TestStopDirectChildParksItsOwnLinkWithoutStoppingParent(t *testing.T) {
 
 func TestStopTreeCleanupPreservesBackgroundProcessesForBudgetPark(t *testing.T) {
 	h := newHarness(t, harnessOptions{configure: withTestModels, clientFor: (&mockFactory{}).client})
-	ctx := h.ctx
 	mgr := h.mgr
 	root := h.createRoot(nil)
 	process := startScenarioProcess(t, h, root, root, "sleep 30")
+	supervisor := h.agentSupervisor(root)
 	ending := h.treeEnding(root)
 	defer ending.end()
-	require.NoError(t, mgr.stopTreeCleanup(ctx, root, stopTreeOptions{preserveBackgroundProcesses: true}, ending))
-	record, err := mgr.processStore.GetProcess(ctx, process.ID)
+	require.NoError(t, mgr.stopTreeCleanup(h.ctx, root, stopTreeOptions{preserveBackgroundProcesses: true}, ending))
+	record, err := mgr.processStore.GetProcess(h.ctx, process.ID)
 	require.NoError(t, err)
 	assert.Equal(t, sessionwire.ProcessStateRunning, record.State)
-	err = mgr.supervisor.CancelAll(ctx)
+	err = supervisor.CancelAll(h.ctx)
 	require.NoError(t, err)
 }
 

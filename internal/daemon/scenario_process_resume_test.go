@@ -52,7 +52,7 @@ func TestScenario_ProcessRecoveryResumesOnlyItsOwnTree(t *testing.T) {
 			h.mgr.store = observed
 			settled, err := h.mgr.processesSettled(h.ctx, h.session(recoveringRoot))
 			require.NoError(t, err)
-			require.True(t, settled)
+			require.False(t, settled)
 			h.waitAnswer(recoveringRoot, "recovered tree started")
 			assert.Zero(t, observed.reads.Load(), "recovery must leave the other tree's sessions alone")
 			assert.Zero(t, otherCalls.Load())

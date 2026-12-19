@@ -31,12 +31,6 @@ func (s *Service) openSession(
 		return sessionwire.Opening{}, err
 	}
 
-	if root.KilledAt != nil {
-		if err := s.closeProcessAdmission(ctx, rec.ID); err != nil {
-			return sessionwire.Opening{}, err
-		}
-	}
-
 	repoRoot, _ := root.Attributes["repo_root"].(string)
 
 	schedules, schedulesErr := s.schedules.Render(ctx, sessionID)
@@ -70,6 +64,7 @@ func (s *Service) openSession(
 		OrchestratorMode:         rec.ParentID == 0 && controllerapi.OrchestratorMode(rec.Attributes),
 		CompactionDeferAnnounced: s.runners.deferAnnounced(sessionID),
 		PreserveStopped:          preserveStopped,
+		RootKilled:               root.KilledAt != nil,
 	}, nil
 }
 

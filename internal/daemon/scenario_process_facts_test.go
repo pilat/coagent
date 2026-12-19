@@ -31,9 +31,10 @@ func TestHarnessScenario_TimedOutCompletionSaysWhyAndWhatWasCaptured(t *testing.
 			h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
 				return textReply("timeout facts observed")
 			}})
-			service := installScenarioProcessService(t, h)
+			installScenarioProcessService(t, h)
 			collector := h.collect()
 			root := h.createRoot(nil)
+			service := h.agentSupervisor(root)
 			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionwire.SessionStatusCompleted))
 			handle, err := service.Session(h.agentClient(root), h.projectID, root).
 				Start(h.ctx, processsupervisor.Spec{
