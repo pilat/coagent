@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 )
 
@@ -16,8 +17,8 @@ func TestSpawnFavorites(t *testing.T) {
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		SpawnFavorites: []string{"/repo/two", "/repo/one"},
 	}}
-	discovery := managerdiscovery.New(nil, cfg, nil)
-	ctrl := New(nil, nil, discovery, nil, nil).ForManager("test")
+	discovery := managerdiscovery.New(nil, nil, cfg, nil)
+	ctrl := New(nil, nil, environment.New(nil), discovery, nil, nil).ForManager("test")
 
 	got, err := ctrl.SpawnFavorites(t.Context())
 	require.NoError(t, err)

@@ -82,6 +82,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
+- `internal/environment` — creates and checks session work directories: existing folders, named and temporary projects, and `/gwt` worktrees; attests worktree origin and undoes failed creation.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, confined execution, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
@@ -102,13 +103,13 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/mcpstore` — the durable MCP registry ledger and scope precedence.
 - `internal/memory` — the curated per-project memory ledger.
 - `internal/managerdelivery` — transport-neutral chat entry, ordered cursor delivery and retry policy.
-- `internal/managercontrol` — operator and app controller capabilities, project-scoped delegation and manager chat adaptation.
-- `internal/managerdiscovery` — manager-facing project (temporary ones included), model, skill and spawn-favorites discovery.
+- `internal/managercontrol` — operator and app controller capabilities, project creation, project-scoped delegation and manager chat adaptation.
+- `internal/managerdiscovery` — manager-facing project listing (temporary ones included), model, skill and spawn-favorites discovery.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
 - `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
-- `internal/projectpath` — canonical project-root paths, the temporary-project path rule, the existing-directory check and project-name validation.
+- `internal/projectpath` — project-root text resolution, the temporary-project and worktree path rules, and project-name validation.
 - `internal/backgroundprocess` — the ledger of background Bash processes, its completion input, and the settling of rows that no live process owns.
 - `internal/processsupervisor` — runs each session's background Bash processes on the agent's side: slots, launch, guardian, output capture and its readers, deadline, cancellation, waits, and the list of running processes the model sees.
 - `internal/procexec` — implementation-neutral process request and confinement-runner contract.
@@ -139,7 +140,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/version` — build-stamped version vocabulary.
 - `internal/websearch` — server-owned search provider clients, provider-key protection, availability checks and configured result limits; receives the restricted HTTP client from the composition root.
 - `internal/webui` — the embedded web client build and its static handler: security headers, cache policy, and a notice when the binary was built without the client.
-- `internal/worktree` — shared remote-default worktree creation, origin attestation and failure rollback.
+- `internal/worktree` — Git helper for remote-default worktree creation, path layout and removal.
 - `migrations` — immutable SQLite schema migration assets.
 
 ## Ownership and dependency boundaries
@@ -1228,7 +1229,7 @@ and subscriptions directly from their owners. The daemon creates every new
 root through one path, whoever asks: the human's `/new`, `/spawn`
 and `/gwt` through the controller, an orchestrator's `spawn_session`, or an app's `CreateSession`. A
 `/clear` replacement root is written by its own replacement transaction instead.
-An optional fresh worktree comes first (guarded no-execution for either delegate's spawn),
+`environment` creates an optional fresh worktree first (guarded no-execution for either delegate's spawn),
 then one session-store transaction writes the root, its `session_opened` row,
 its nonempty first input and an orchestrator spawner's one-shot watch. An app creates an empty root with no watch.
 A human's root starts at once
@@ -1600,12 +1601,12 @@ The manager coordinator isolates manager failures and opens each manager's
 in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 `ChatService`, `OutputService` and `SessionService` calls to the small local ports
 owned by `managerdelivery`. `managercontrol` owns root validation,
-liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution;
-`managerdiscovery` owns project, model, skill and spawn-favorites discovery. The
-composition root supplies the daemon backend, store, discovery and session bus.
+liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution and creation;
+`managerdiscovery` owns project listing, model, skill and spawn-favorites discovery. The
+composition root supplies the daemon backend, store, environments, discovery and session bus.
 Projects are identified by directory. `ListProjects` returns registered, non-hidden
 projects whose folders exist, except coagent worktrees. An operator's `CreateSession`
-refuses a path that is not an existing directory before registering it. Telegram's
+asks `environment` to check that the path is an existing directory before registering it. Telegram's
 picker shows only direct children of the projects root
 ([ADR-0124](docs/adr/0124-every-registered-project-is-listed-by-its-directory.md)).
 A project is temporary exactly when its work directory is a direct child of
@@ -1613,6 +1614,8 @@ A project is temporary exactly when its work directory is a direct child of
 confinement, `ListProjects` lists it only while it has a live root, Telegram's picker
 omits it, and nothing deletes it
 ([ADR-0116](docs/adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
+Only `environment` and its Git helper `worktree` create or check project work directories on the server.
+`/clear` hands the directory to the new root through the project and attributes its replacement transaction copies.
 
 Each Telegram manager owns one private chat with its sole allowed user. Startup
 validates the bot and chat, binds the chat without overwriting its selection or

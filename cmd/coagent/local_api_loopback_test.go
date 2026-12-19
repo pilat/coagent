@@ -45,7 +45,7 @@ func TestStartLocalAPI_LoopbackListenerIsOptIn(t *testing.T) {
 			a := &app{}
 			stop := localAPIStops(t, a)
 			_, err = startLocalAPI(logger.ToContext(t.Context(), zap.New(core)), a, cfg,
-				managercontrol.New(nil, nil, nil, nil, nil), nil)
+				managercontrol.New(nil, nil, nil, nil, nil, nil), nil)
 			require.NoError(t, err)
 			assert.Equal(t, []string{"localapi"}, stopNames(a))
 			if enabled {
@@ -79,7 +79,7 @@ func TestStartLocalAPI_LoopbackPortInUseLeavesTheAPISocketServing(t *testing.T) 
 	a := &app{}
 	_ = localAPIStops(t, a)
 	srv, err := startLocalAPI(logger.ToContext(t.Context(), zap.New(core)), a, cfg,
-		managercontrol.New(nil, nil, nil, nil, nil), nil)
+		managercontrol.New(nil, nil, nil, nil, nil, nil), nil)
 	require.NoError(t, err)
 	entries := logs.FilterMessage("local_api_start_failed").All()
 	require.Len(t, entries, 1)

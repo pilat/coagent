@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -22,7 +23,7 @@ func TestManagerInputAttributesRemainSessionOnly(t *testing.T) {
 	t.Parallel()
 	_, store, project, _ := newChatControl(t)
 	backend := &inputBackend{store: store}
-	service := &service{backend: backend, store: store}
+	service := &service{backend: backend, store: store, environments: environment.New(nil)}
 	workDir, err := store.GetProjectWorkDir(t.Context(), project)
 	require.NoError(t, err)
 	id, err := service.createSession(t.Context(), "owner", controllerapi.SessionCreateData{

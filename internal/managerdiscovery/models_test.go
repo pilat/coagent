@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/environment"
 )
 
 func TestListModelsMarksStaleCatalog(t *testing.T) {
@@ -16,7 +17,7 @@ func TestListModelsMarksStaleCatalog(t *testing.T) {
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{Models: []config.ModelEntry{
 		{ID: "stale", CatalogStale: true}, {ID: "fresh"},
 	}}}
-	result, err := New(nil, cfg, nil).ListModels(context.Background())
+	result, err := New(nil, environment.New(nil), cfg, nil).ListModels(context.Background())
 	require.NoError(t, err)
 	require.Len(t, result.Models, 2)
 	assert.True(t, result.Models[0].CatalogStale)
@@ -39,7 +40,7 @@ func TestListModelsMapsEnrichedEntries(t *testing.T) {
 		},
 	}}
 
-	controller := New(nil, cfg, nil)
+	controller := New(nil, environment.New(nil), cfg, nil)
 
 	result, err := controller.ListModels(context.Background())
 	require.NoError(t, err)

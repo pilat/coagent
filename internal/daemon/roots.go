@@ -6,10 +6,10 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/worktree"
 )
 
 // rootRequest carries the differences between a human creation and an orchestrator spawn.
@@ -89,30 +89,29 @@ func (s *Service) forkRootWorktree(
 	ctx context.Context,
 	root *sessionstore.RootCreate,
 	request rootRequest,
-) (worktree.Result, error) {
+) (environment.Environment, error) {
 	if request.Worktree == "" {
-		return worktree.Result{}, nil
+		return environment.Environment{}, nil
 	}
 
-	created, err := worktree.Create(
+	created, err := s.environments.ForkWorktree(
 		ctx,
-		s.build.Config.UnifiedConfig,
 		root.WorkDir,
 		request.Worktree,
 		request.NoExecution,
 	)
 	if err != nil {
-		return worktree.Result{}, fmt.Errorf("worktree: %w", err)
+		return environment.Environment{}, fmt.Errorf("worktree: %w", err)
 	}
 
-	projectID, err := s.store.GetOrCreateNamedProject(ctx, created.Path, created.DisplayName)
+	projectID, err := s.store.GetOrCreateNamedProject(ctx, created.WorkDir, created.Name)
 	if err != nil {
-		return worktree.Result{}, fmt.Errorf("register worktree project: %w", created.Abandon(err))
+		return environment.Environment{}, fmt.Errorf("register worktree project: %w", created.Abandon(err))
 	}
 
 	root.ProjectID = projectID
-	root.Name = created.DisplayName
-	root.WorkDir = created.Path
+	root.Name = created.Name
+	root.WorkDir = created.WorkDir
 	created.StampAttributes(root.Attributes)
 
 	return created, nil

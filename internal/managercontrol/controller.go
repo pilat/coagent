@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/sessionbus"
@@ -26,13 +27,18 @@ type controller struct {
 func New(
 	backend Backend,
 	store Store,
+	environments environment.Service,
 	discovery *managerdiscovery.Service,
 	bus *sessionbus.Bus,
 	cache *loader.MarketplaceCache,
 ) controllerapi.ManagerControllerFactory {
 	return &factory{app: &service{
-		backend: backend, store: store, discovery: discovery,
-		bus: bus, cache: cache,
+		backend:      backend,
+		store:        store,
+		environments: environments,
+		discovery:    discovery,
+		bus:          bus,
+		cache:        cache,
 	}}
 }
 
@@ -134,12 +140,7 @@ func (c *controller) CreateProject(
 	ctx context.Context,
 	data controllerapi.ProjectCreateData,
 ) (*controllerapi.ProjectCreateResultData, error) {
-	result, err := c.app.discovery.CreateProject(ctx, data)
-	if err != nil {
-		return nil, fmt.Errorf("create project: %w", err)
-	}
-
-	return result, nil
+	return c.app.createProject(ctx, data)
 }
 
 func (c *controller) ListRecentProjects(ctx context.Context) (*controllerapi.ProjectListResultData, error) {

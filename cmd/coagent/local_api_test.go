@@ -42,7 +42,9 @@ func TestStartLocalAPI_BindsOnlyKnownRoles(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, os.RemoveAll(home)) })
 			t.Setenv("HOME", home)
-			factory := &localAPIControllerFactory{ManagerControllerFactory: managercontrol.New(nil, nil, nil, nil, nil)}
+			factory := &localAPIControllerFactory{
+				ManagerControllerFactory: managercontrol.New(nil, nil, nil, nil, nil, nil),
+			}
 			core, logs := observer.New(zapcore.ErrorLevel)
 			ctx := logger.ToContext(t.Context(), zap.New(core))
 			cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{API: config.APIConfig{

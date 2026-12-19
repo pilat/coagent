@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
@@ -181,7 +182,7 @@ func newChatControl(t *testing.T) (controllerapi.ManagerControllerFactory, *sess
 	require.NoError(t, err)
 	backend := &chatTestBackend{store: store, project: project}
 
-	return New(backend, store, nil, nil, nil), store, project, db
+	return New(backend, store, environment.New(nil), nil, nil, nil), store, project, db
 }
 
 func chatCapability(

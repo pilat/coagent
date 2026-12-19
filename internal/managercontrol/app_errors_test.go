@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 )
 
 type failingAppProjectLookup struct {
@@ -37,7 +38,7 @@ func TestAppScopePreservesStorageErrors(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			factory := New(f.backend, test.store, nil, nil, nil)
+			factory := New(f.backend, test.store, environment.New(nil), nil, nil, nil)
 			app := factory.ForApp("bot", []string{f.p}).(controllerapi.ChatFocusController)
 			_, err := app.SessionKilled(t.Context(), id)
 			require.ErrorIs(t, err, failure)

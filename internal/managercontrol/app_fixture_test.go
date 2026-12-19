@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
@@ -118,8 +119,16 @@ func newAppFixture(t *testing.T) *appFixture {
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		ProjectsRoot: projects, WorktreesRoot: t.TempDir(), SpawnFavorites: []string{p, q},
 	}}
+	environments := environment.New(cfg.UnifiedConfig)
 	backend := &appTestBackend{}
-	factory := New(backend, store, managerdiscovery.New(store, cfg, nil), sessionbus.New(), nil)
+	factory := New(
+		backend,
+		store,
+		environments,
+		managerdiscovery.New(store, environments, cfg, nil),
+		sessionbus.New(),
+		nil,
+	)
 	return &appFixture{factory: factory, store: store, db: db, backend: backend, p: p, q: q}
 }
 

@@ -13,8 +13,8 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/worktree"
 )
 
 func TestHumanWorktreeIsCreatedByTheDaemonPath(t *testing.T) {
@@ -32,7 +32,7 @@ func TestHumanWorktreeIsCreatedByTheDaemonPath(t *testing.T) {
 		WorkDir: clone, WorktreeName: "api", Attributes: map[string]any{"channel": "telegram"},
 	})
 	require.NoError(t, err)
-	path := projectpath.WorktreePath(worktrees, clone, "api")
+	path := worktree.WorktreePath(worktrees, clone, "api")
 	require.DirExists(t, path)
 	assert.FileExists(t, marker)
 	record := h.session(id)
@@ -47,7 +47,7 @@ func TestHumanWorktreeIsCreatedByTheDaemonPath(t *testing.T) {
 	assert.Nil(t, record.KilledAt)
 	name, err := h.store.GetProjectName(h.ctx, record.ProjectID)
 	require.NoError(t, err)
-	assert.Equal(t, projectpath.RepoNamespace(clone)+"/api", name)
+	assert.Equal(t, worktree.RepoNamespace(clone)+"/api", name)
 	workDir, err := h.store.GetProjectWorkDir(h.ctx, record.ProjectID)
 	require.NoError(t, err)
 	assert.Equal(t, path, workDir)
@@ -87,7 +87,7 @@ func TestHumanWorktreeRollsBackWhenItsRootCannotStart(t *testing.T) {
 	require.NoError(t, h.db.QueryRowContext(h.ctx,
 		"SELECT killed_at IS NOT NULL FROM sessions ORDER BY id DESC LIMIT 1").Scan(&killed))
 	assert.True(t, killed)
-	assert.NoDirExists(t, projectpath.WorktreePath(worktrees, clone, "api"))
+	assert.NoDirExists(t, worktree.WorktreePath(worktrees, clone, "api"))
 	exists, err := git.NewWorktreeClient().BranchExists(h.ctx, clone, "api")
 	require.NoError(t, err)
 	assert.False(t, exists)
@@ -143,7 +143,7 @@ func TestRootCreationRefusalsStayExact(t *testing.T) {
 				orchestratorGit(t, clone, "config", "core.sshCommand", "/bin/true")
 			}
 			workDir := clone
-			path := projectpath.WorktreePath(worktrees, clone, test.worktree)
+			path := worktree.WorktreePath(worktrees, clone, test.worktree)
 			if test.worktree == "" {
 				workDir = filepath.Join(t.TempDir(), "a:b")
 				require.NoError(t, os.MkdirAll(workDir, 0o755))

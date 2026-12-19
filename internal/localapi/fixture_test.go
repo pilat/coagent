@@ -18,6 +18,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionbus"
@@ -196,7 +197,7 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	backend := &apiBackend{store: store, bus: bus}
 	f := &apiFixture{
 		db: db, store: store, bus: bus, backend: backend,
-		factory: managercontrol.New(backend, store, nil, bus, nil),
+		factory: managercontrol.New(backend, store, environment.New(nil), nil, bus, nil),
 		tokens:  make(map[string]string),
 	}
 	for _, id := range []string{"alpha", "beta"} {

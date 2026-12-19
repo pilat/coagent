@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -32,7 +31,7 @@ func (s *service) createSession(
 		return 0, err
 	}
 
-	if err := projectpath.RequireDirectory(filepath.Clean(data.WorkDir)); err != nil {
+	if err := s.environments.CheckFolder(ctx, filepath.Clean(data.WorkDir)); err != nil {
 		return 0, fmt.Errorf("%w", err)
 	}
 

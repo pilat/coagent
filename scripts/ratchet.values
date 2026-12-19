@@ -13,6 +13,7 @@ edges configapply 3
 edges configops 3
 edges controllerapi 1
 edges daemon 34
+edges environment 4
 edges git 1
 edges hooks 5
 edges install 1
@@ -21,9 +22,9 @@ edges llmtest 1
 edges loader 5
 edges localapi 4
 edges lsp 5
-edges managercontrol 13
+edges managercontrol 12
 edges managerdelivery 1
-edges managerdiscovery 6
+edges managerdiscovery 7
 edges managers 3
 edges mcp 5
 edges mcpstore 1
@@ -49,11 +50,11 @@ edges subagent 5
 edges telegram 8
 edges todo 1
 edges tool 1
-edges total 252
+edges total 255
 edges transcript 1
 edges websearch 3
-edges worktree 4
-lines cmd/coagent 1794
+edges worktree 3
+lines cmd/coagent 1797
 lines cmd/releasebuilder 251
 lines internal/agentclient 1161
 lines internal/agentserver 2597
@@ -66,7 +67,8 @@ lines internal/config 1874
 lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 757
-lines internal/daemon 7152
+lines internal/daemon 7155
+lines internal/environment 176
 lines internal/git 890
 lines internal/hooks 987
 lines internal/humanize 24
@@ -79,9 +81,9 @@ lines internal/loader 1769
 lines internal/localapi 2461
 lines internal/logger 443
 lines internal/lsp 3093
-lines internal/managercontrol 1917
+lines internal/managercontrol 1952
 lines internal/managerdelivery 481
-lines internal/managerdiscovery 362
+lines internal/managerdiscovery 312
 lines internal/managers 210
 lines internal/managers/telegram 3048
 lines internal/mcp 1500
@@ -93,7 +95,7 @@ lines internal/processsupervisor 1724
 lines internal/procexec 277
 lines internal/progress 293
 lines internal/progressruntime 173
-lines internal/projectpath 221
+lines internal/projectpath 98
 lines internal/registry 468
 lines internal/safefile 926
 lines internal/sandboxpolicy 910
@@ -116,5 +118,5 @@ lines internal/transcript 309
 lines internal/version 8
 lines internal/websearch 344
 lines internal/webui 86
-lines internal/worktree 206
-nolint total 116
+lines internal/worktree 281
+nolint total 117

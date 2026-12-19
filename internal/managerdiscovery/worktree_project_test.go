@@ -10,8 +10,9 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/projectpath"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/worktree"
 )
 
 // A live root in a coagent-created worktree counts for the project registered at its repository: its activity
@@ -19,7 +20,7 @@ import (
 func TestListRecentProjects_CountsWorktreeRootsForTheirRepository(t *testing.T) {
 	store, db := newProjectTestManager(t)
 	root, worktrees := t.TempDir(), t.TempDir()
-	svc := New(store, &config.Config{UnifiedConfig: &config.UnifiedConfig{
+	svc := New(store, environment.New(nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		ProjectsRoot: root, WorktreesRoot: worktrees,
 	}}, nil)
 	ctx := t.Context()
@@ -30,8 +31,8 @@ func TestListRecentProjects_CountsWorktreeRootsForTheirRepository(t *testing.T) 
 		require.NoError(t, err)
 		return id
 	}
-	worktree := func(name, repo string, at time.Time, attested bool) (int64, int64) {
-		dir := projectpath.WorktreePath(worktrees, repo, name)
+	addWorktree := func(name, repo string, at time.Time, attested bool) (int64, int64) {
+		dir := worktree.WorktreePath(worktrees, repo, name)
 		require.NoError(t, os.MkdirAll(dir, 0o755))
 		project, err := store.GetOrCreateNamedProject(ctx, dir, name)
 		require.NoError(t, err)
@@ -41,17 +42,17 @@ func TestListRecentProjects_CountsWorktreeRootsForTheirRepository(t *testing.T) 
 		}
 		return project, session(project, at, attrs)
 	}
-	repo, err := svc.CreateProject(ctx, controllerapi.ProjectCreateData{Name: "coagent"})
+	repo, err := createProjectFixture(t, svc, controllerapi.ProjectCreateData{Name: "coagent"})
 	require.NoError(t, err)
-	posts, err := svc.CreateProject(ctx, controllerapi.ProjectCreateData{Name: "posts"})
+	posts, err := createProjectFixture(t, svc, controllerapi.ProjectCreateData{Name: "posts"})
 	require.NoError(t, err)
-	scratch, err := svc.CreateProject(ctx, controllerapi.ProjectCreateData{Temporary: true})
+	scratch, err := createProjectFixture(t, svc, controllerapi.ProjectCreateData{Temporary: true})
 	require.NoError(t, err)
 	session(repo.ID, base.Add(-2*time.Hour), nil)
 	session(posts.ID, base.Add(-time.Hour), nil)
-	depcheck, _ := worktree("coagent-0d5355a4-depcheck", repo.Path, base, true)
-	manual, _ := worktree("coagent-0d5355a4-manual", repo.Path, base.Add(time.Hour), false)
-	scratchTree, scratchRoot := worktree("tmp-0d5355a4-try", scratch.Path, base.Add(-3*time.Hour), true)
+	depcheck, _ := addWorktree("coagent-0d5355a4-depcheck", repo.Path, base, true)
+	manual, _ := addWorktree("coagent-0d5355a4-manual", repo.Path, base.Add(time.Hour), false)
+	scratchTree, scratchRoot := addWorktree("tmp-0d5355a4-try", scratch.Path, base.Add(-3*time.Hour), true)
 
 	listed := func() ([]int64, map[int64]*time.Time) {
 		t.Helper()

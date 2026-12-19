@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -62,7 +63,7 @@ func (f *stubWorktreeBackend) NotifySession(int64, sessionevent.Notification) {}
 func worktreeSessionService(t *testing.T, backend *stubWorktreeBackend) *service {
 	t.Helper()
 
-	return &service{backend: backend, store: backend}
+	return &service{backend: backend, store: backend, environments: environment.New(nil)}
 }
 
 func TestCreateSession_HandsTheWorktreeToTheBackend(t *testing.T) {

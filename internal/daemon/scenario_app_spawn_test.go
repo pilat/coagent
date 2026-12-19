@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/projectpath"
+	"github.com/pilat/coagent/internal/worktree"
 )
 
 func TestAppSpawnRefusals(t *testing.T) {
@@ -31,14 +32,14 @@ func TestAppSpawnRefusals(t *testing.T) {
 			assert.NotContains(t, err.Error(), "private-project-name")
 		}
 	}
-	worktree := projectpath.WorktreePath(
+	worktreeDir := worktree.WorktreePath(
 		projectpath.ResolveWorktreesRoot(h.mgr.build.Config.UnifiedConfig), path, "existing")
-	require.NoError(t, os.MkdirAll(worktree, 0o755))
-	_, err := h.store.GetOrCreateNamedProject(h.ctx, worktree, "private-project-name/existing")
+	require.NoError(t, os.MkdirAll(worktreeDir, 0o755))
+	_, err := h.store.GetOrCreateNamedProject(h.ctx, worktreeDir, "private-project-name/existing")
 	require.NoError(t, err)
-	_, err = h.mgr.SpawnForApp(h.ctx, "bot", worktree, "", "")
+	_, err = h.mgr.SpawnForApp(h.ctx, "bot", worktreeDir, "", "")
 	require.EqualError(t, err, fmt.Sprintf(
-		"project %q is a worktree; name its base project and pass worktree to create a fresh one", worktree))
+		"project %q is a worktree; name its base project and pass worktree to create a fresh one", worktreeDir))
 	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "", "plain")
 	require.EqualError(
 		t,
