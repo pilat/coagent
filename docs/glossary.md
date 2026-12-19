@@ -281,8 +281,8 @@ _Avoid_: API socket, control socket (those carry `coagent.v1`).
 Everything a live session is assembled from that the **agent** cannot read itself. It arrives in three parts:
 - **The tree's part** comes with `Attach` and is fixed for the agent's life: the work directory, sandbox rules,
   whether the web search tool is on, browser settings, and model facts.
-- **The sources** come from `LoadSources` at each run and for a read that needs them: the global context, global and
-  marketplace skills, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with
+- **The sources** come from `LoadSources` at each run and for a read that needs them: the winning global context file,
+  global and marketplace skills, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with
   their resolved environment variables.
 - **The session's part** comes from `OpenSession` at each run: the record, external calls, memories and the boundary
   facts (schedules, status, active subagents).

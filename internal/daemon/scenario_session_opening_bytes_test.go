@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -152,7 +153,10 @@ func sessionOpeningText(t *testing.T, request providerRequest, home string) stri
 	for index, text := range openingUserTexts(t, request) {
 		fmt.Fprintf(&out, "\nUSER %d\n%s\n", index+1, normalizeOpeningTimestamp(t, text))
 	}
-	return strings.ReplaceAll(out.String(), home, "<home>")
+	text := strings.ReplaceAll(out.String(), home, "<home>")
+	platform := "- Platform: " + runtime.GOOS + "/" + runtime.GOARCH + "\n"
+	require.Equal(t, 1, strings.Count(text, platform))
+	return strings.Replace(text, platform, "- Platform: PLATFORM\n", 1)
 }
 
 func normalizeOpeningSchedule(t *testing.T, description string) string {

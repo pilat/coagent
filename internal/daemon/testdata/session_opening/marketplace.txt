@@ -3,7 +3,7 @@ Marketplace type prompt.
 
 # Environment
 - Working directory: <home>/project
-- Platform: linux/amd64
+- Platform: PLATFORM
 - Timestamped user input is prefixed with `[+elapsed DOW YYYY-MM-DD HH:MM ZONE ±HH:MM]`, where `+elapsed` is optional. Use it for temporal reasoning.
 
 # TOOLS

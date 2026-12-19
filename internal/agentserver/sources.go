@@ -93,18 +93,7 @@ func (s *Sources) load(ctx context.Context, projectID int64) sessionwire.Sources
 	return sources
 }
 
-func sourceFile(path string, content []byte) sessionwire.SourceFile {
-	if path == "" {
-		return sessionwire.SourceFile{}
-	}
-
-	return sessionwire.SourceFile{
-		Name:    strings.TrimSuffix(filepath.Base(path), ".md"),
-		Path:    path,
-		Content: content,
-	}
-}
-
+// One unresolvable server must not prevent the remaining session tools from starting.
 func (s *Sources) launchable(ctx context.Context, projectID int64) []sessionwire.MCPServer {
 	log := logger.Ctx(ctx).Named("session.mcp")
 
@@ -120,6 +109,7 @@ func (s *Sources) launchable(ctx context.Context, projectID int64) []sessionwire
 	for _, def := range defs {
 		env, err := expandEnv(s.secrets, def.Env)
 		if err != nil {
+			// Expansion errors identify variables without exposing their values.
 			log.Warn("mcp_server_skipped", zap.String("server", def.Name), zap.Error(err))
 
 			continue
@@ -130,6 +120,18 @@ func (s *Sources) launchable(ctx context.Context, projectID int64) []sessionwire
 	}
 
 	return servers
+}
+
+func sourceFile(path string, content []byte) sessionwire.SourceFile {
+	if path == "" {
+		return sessionwire.SourceFile{}
+	}
+
+	return sessionwire.SourceFile{
+		Name:    strings.TrimSuffix(filepath.Base(path), ".md"),
+		Path:    path,
+		Content: content,
+	}
 }
 
 func expandEnv(secrets SecretReferences, raw map[string]string) (map[string]string, error) {
