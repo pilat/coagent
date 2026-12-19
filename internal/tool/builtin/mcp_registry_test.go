@@ -3,6 +3,8 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -172,7 +174,7 @@ func TestMCPAddRejectsDuplicateInSameScope(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = run(t, tools[tool.IDMCPAdd], `{"name":"dup","scope":"global","command":"run"}`)
-	require.ErrorIs(t, err, mcpstore.ErrDuplicate)
+	require.EqualError(t, err, `add mcp server: mcp server already exists: "dup" in global scope`)
 
 	// Shadowing a global with a project row is the documented override.
 	_, err = run(t, tools[tool.IDMCPAdd], `{"name":"dup","scope":"project","command":"run"}`)
@@ -215,7 +217,7 @@ func TestMCPFailedMutationLeavesRegistryUnchanged(t *testing.T) {
 	tools, store, projectID := newMCPToolSet(t)
 
 	_, err := run(t, tools[tool.IDMCPDisable], `{"name":"ghost","scope":"global"}`)
-	require.ErrorIs(t, err, mcpstore.ErrNotFound)
+	require.EqualError(t, err, `disable mcp server: mcp server not found: "ghost" in global scope`)
 	global, project, err := store.ListAll(context.Background(), projectID)
 	require.NoError(t, err)
 	assert.Empty(t, global)
@@ -231,8 +233,10 @@ func TestMCPMutationsOnTheWrongScopeSayWhereItLives(t *testing.T) {
 	for _, id := range []string{tool.IDMCPRemove, tool.IDMCPDisable, tool.IDMCPEnable} {
 		t.Run(id, func(t *testing.T) {
 			_, err := run(t, tools[id], `{"name":"only-global","scope":"project"}`)
-			require.ErrorIs(t, err, mcpstore.ErrNotFound)
-			assert.Contains(t, err.Error(), "exists in global scope")
+			require.EqualError(t, err, fmt.Sprintf(
+				`%s mcp server: mcp server not found: "only-global" in project scope (it exists in global scope)`,
+				strings.TrimPrefix(id, "mcp_"),
+			))
 		})
 	}
 }

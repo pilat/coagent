@@ -111,9 +111,9 @@ Measured at `1ca02063`:
 - **Subagents:** `LinkPending`, `SpawnSubagent`, `GetSubagentResult`, `SendToSubagent`, `StopSubagent`.
 - **Schedules:** `AddSchedule`, `ListSchedules`, `RemoveSchedule`, `HasPendingBackgroundWait`. `AddSchedule` adds a root's recurring schedule, or the timer that owns one suspended `sleep` call; the agent sends that
   call's id, its wake time and the text it will answer with.
-- **Memory:** `SaveMemory`, `DeleteMemory`, `ListMemories`.
+- **Memory:** `SaveMemory`, `DeleteMemory`, `ListMemories`. Before saving, both the tool and the ledger check the 200-byte text limit and 50-entry project limit with shared refusal texts.
 - **MCP registry:** `ListMcpServers`, `ChangeMcpServer`.
-- **Budget:** `GetBudget`, `ChangeBudget`. `ChangeBudget` arms or clears, posts the receipt in the same transaction and returns it. It refuses a cost limit when the model recorded for the root has no catalog pricing.
+- **Budget:** `GetBudget`, `ChangeBudget`. `ChangeBudget` arms or clears, posts the receipt in the same transaction and returns it. It refuses a cost limit when the model recorded for the root has no catalog pricing, with the same refusal text as the tool's pricing check.
 - **Config:** `ReadConfig`, `EditConfig`. `ReadConfig` replaces each secret value with a placeholder, and `EditConfig`
   restores the original value wherever its placeholder comes back. The values are the registered ones and those of the
   document being read, so a key typed into the file while the server runs is covered.

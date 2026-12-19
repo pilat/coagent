@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -46,7 +47,7 @@ func (s *fakeCuratedStore) ListMemories(_ context.Context, _ int64) ([]sessionwi
 	return s.remaining, s.listErr
 }
 
-func TestMemoryDeleteRefusesForeignProjectAgainstRealStore(t *testing.T) {
+func TestMemoryDeleteSurfacesTheLedgerRefusal(t *testing.T) {
 	f := newLedgerFixture(t.Context(), t)
 	pidB, err := f.sessions.GetOrCreateProject(t.Context(), t.TempDir())
 	require.NoError(t, err)
@@ -57,8 +58,7 @@ func TestMemoryDeleteRefusesForeignProjectAgainstRealStore(t *testing.T) {
 	raw, err := json.Marshal(memoryDeleteParams{ID: idB})
 	require.NoError(t, err)
 	_, err = NewMemoryDeleteTool(store, f.rootID).Execute(context.Background(), raw)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+	require.EqualError(t, err, fmt.Sprintf("delete memory: memory %d not found", idB))
 	remaining, err := store.ListMemories(context.Background(), sessionB)
 	require.NoError(t, err)
 	require.Len(t, remaining, 1, "project B's memory must survive")
@@ -71,10 +71,15 @@ func TestMemorySaveTextLengthBoundary(t *testing.T) {
 		wantSaved bool
 		wantText  string
 	}{
-		{name: "exactly at the cap is saved", length: memoryMaxTextLen, wantSaved: true, wantText: "Saved memory 7"},
+		{
+			name:      "exactly at the cap is saved",
+			length:    sessionwire.MemoryMaxTextLen,
+			wantSaved: true,
+			wantText:  "Saved memory 7",
+		},
 		{
 			name:      "one over the cap is refused",
-			length:    memoryMaxTextLen + 1,
+			length:    sessionwire.MemoryMaxTextLen + 1,
 			wantSaved: false,
 			wantText:  "Text too long",
 		},
@@ -104,10 +109,15 @@ func TestMemorySaveCountBoundary(t *testing.T) {
 		wantSaved bool
 		wantText  string
 	}{
-		{name: "one below the cap is saved", count: memoryMaxCount - 1, wantSaved: true, wantText: "(50/50)"},
+		{
+			name:      "one below the cap is saved",
+			count:     sessionwire.MemoryMaxCount - 1,
+			wantSaved: true,
+			wantText:  "(50/50)",
+		},
 		{
 			name:      "at the cap is refused",
-			count:     memoryMaxCount,
+			count:     sessionwire.MemoryMaxCount,
 			wantSaved: false,
 			wantText:  "Memory limit reached (50/50)",
 		},

@@ -109,9 +109,19 @@ func assertMCPPayloads(t *testing.T, client *agentclient.Client, payloads protoc
 	request := payloads.server
 	request.Enabled = false
 	request.Revision = "agent-owned-revision"
-	require.NoError(t, client.AddMCPServer(t.Context(), 2, true, request))
-	assert.Equal(t, want, owner.recorded()[0].server)
-	assert.Nil(t, owner.recorded()[0].project)
+	if request.Name == "" || request.Command == "" {
+		require.EqualError(
+			t,
+			client.AddMCPServer(t.Context(), 2, true, request),
+			"mcp server name and command are required",
+		)
+		assert.Empty(t, owner.recorded())
+	} else {
+		require.NoError(t, client.AddMCPServer(t.Context(), 2, true, request))
+		assert.Equal(t, want, owner.recorded()[0].server)
+		assert.Nil(t, owner.recorded()[0].project)
+	}
+
 	globals, project, err := client.ListMCPServers(t.Context(), 2)
 	require.NoError(t, err)
 	assert.Equal(t, []builtin.MCPServerEntry{payloads.listed}, globals)

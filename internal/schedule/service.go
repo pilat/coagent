@@ -139,6 +139,10 @@ func (s *svc) AddRecurring(
 		return sessionwire.CreatedSchedule{}, errors.New("add recurring schedule: cron expression is required")
 	}
 
+	if fresh && inputMessage == "" {
+		return sessionwire.CreatedSchedule{}, errors.New("add recurring schedule: a fresh schedule requires a prompt")
+	}
+
 	sched, err := s.store.AddSchedule(
 		ctx,
 		sessionID,
@@ -164,6 +168,10 @@ func (s *svc) AddSleep(
 ) (sessionwire.CreatedSchedule, error) {
 	if callID == "" {
 		return sessionwire.CreatedSchedule{}, errors.New("add sleep: tool call id is required")
+	}
+
+	if result == "" {
+		return sessionwire.CreatedSchedule{}, errors.New("add sleep: result is required")
 	}
 
 	sched, err := s.store.AddSchedule(ctx, sessionID, "", &wakeAt, result, false, ScheduleMetadata{ToolCallID: callID})

@@ -7,7 +7,7 @@ import (
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
-func registerServerTools(reg *tool.Registry, in BuildInput) {
+func registerLedgerTools(reg *tool.Registry, in BuildInput) {
 	if in.Ledgers == nil {
 		return
 	}

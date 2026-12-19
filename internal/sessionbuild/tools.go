@@ -9,7 +9,7 @@ import (
 func registerSessionTools(reg *tool.Registry, in BuildInput, set *registry.Set, browserAvailable bool) {
 	reg.Register(builtin.NewSkillTool(in.Loader))
 
-	registerServerTools(reg, in)
+	registerLedgerTools(reg, in)
 
 	if in.Subagents != nil {
 		reg.Register(builtin.NewTaskTool(

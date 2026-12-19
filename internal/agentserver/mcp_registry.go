@@ -51,6 +51,10 @@ func (s *Server) ChangeMcpServer(
 	switch change := request.GetChange().(type) {
 	case *agentv1.ChangeMcpServerRequest_Add:
 		launch := change.Add
+		if request.GetName() == "" || launch.GetCommand() == "" {
+			return nil, connect.Errorf(connect.CodeInvalidArgument, "mcp server name and command are required")
+		}
+
 		err = s.mcpServers.Add(ctx, projectID, sessionwire.MCPServer{
 			Name:    request.GetName(),
 			Command: launch.GetCommand(),

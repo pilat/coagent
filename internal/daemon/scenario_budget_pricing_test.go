@@ -22,7 +22,7 @@ func TestHarnessScenario_CostBudgetAfterASwitchToAnUnpricedModelIsRefused(t *tes
 		{
 			name:   "cost",
 			limits: `"cost_usd":5`,
-			result: "Error: execute tool set_budget: arm budget: model has no catalog pricing",
+			result: "Error: execute tool set_budget: cost budget unavailable: the current model has no catalog pricing",
 		},
 		{
 			name:   "duration",

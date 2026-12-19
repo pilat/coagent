@@ -634,6 +634,7 @@ The server words the receipt through `budget`, posts it with the mutation and re
 The tool hands the same bytes to the loop as direct output under the same key, so it adds no second row.
 The tool first checks its run's model-pricing fact; the server also checks the model
 currently recorded for the root before arming a cost limit, including after a switch in the same run.
+Both refusals use the same text from `sessionwire`.
 Model responses and successful
 compaction summaries commit usage, fire comparison, skipped returned-tool
 results and checkpoint intent in one session-store transaction. Firing closes
@@ -1316,7 +1317,8 @@ Every parent or caller comes from the checked envelope; descendant, launching-pa
 listings carry sorted environment-variable names, never values. `GetBudget` and `ChangeBudget`
 address the checked root; a change returns its state and the server's committed receipt.
 Recurring schedule creation, schedule listing and removal, MCP registry calls and budget calls
-refuse a record with a parent; sleep creation, the wait check and memory calls accept subagents.
+refuse a named subagent session; the tree's shared token still permits naming its root.
+Sleep creation, the wait check and memory calls accept subagents.
 The tools' ledger contracts and the handlers' contracts are declared separately on each side.
 No ledger request carries a project, root or owner key beyond its calling session.
 
@@ -1551,6 +1553,8 @@ to a project. A best-effort inventory is frozen into a fresh opening turn's
 marked project-context row; save/delete results inform the current transcript,
 while later opening turns read the updated store. Session assembly still reads that
 inventory directly from `memory`; the built-in save and delete tools use the agent protocol.
+Before a save, both the tool and the memory ledger check the 200-byte text limit and
+the 50-entry project limit, using shared refusal texts.
 
 ### Configuration, migration and host lifecycle
 

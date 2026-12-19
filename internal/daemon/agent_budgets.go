@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/budget"
@@ -34,7 +33,7 @@ func (b agentBudgets) ArmBudget(
 	model := config.RunningModel(b.daemon.build.Config, root.Model)
 
 	if limits.CostUSD != nil && !b.daemon.models.priced(model) {
-		return sessionwire.BudgetChange{}, fmt.Errorf("arm budget: %w", errUnpricedModel)
+		return sessionwire.BudgetChange{}, errors.New(sessionwire.BudgetPricingRefusalText())
 	}
 
 	var seconds *int64

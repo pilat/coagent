@@ -179,7 +179,7 @@ process directory.
   - a listing keeps the scope it has today: processes and schedules are the calling session's, subagents its
     descendants, memories its project's, and MCP servers its project's and the global ones. An orchestrator's
     `ListSessions` follows the rules of `orchestrator.Host`;
-  - an MCP server is listed with the names of its environment variables, never their values; and a call whose tool only a root has refuses a subagent.
+  - an MCP server is listed with the names of its environment variables, never their values; and a call whose tool only a root has refuses a session id that is a subagent's. The tree is one trust zone, so this does not stop a subagent's agent from naming its root.
   - an answer on the control stream is bound to the agent it was asked of and to its request, so `RecoverProcesses`
     settles only the rows the server named in it.
 - `Commit` stops trusting its fields:
@@ -222,8 +222,9 @@ process directory.
   the agent, because it is prompt text.
 - The agent still decides what only the files can tell: `/help`, the skill a command names, the agent type a subagent
   uses. The skill receipt text is rendered by the server from the skill name.
-- Limits inside a tree are checked by the agent, because a tree is one trust zone, as one sandbox is today. Runner
-  admission, including the total, per-parent and nesting limits, stays with the server.
+- Limits inside a tree are checked by the agent, because a tree is one trust zone, as one sandbox is today.
+  Curated memory also checks its 200-byte text limit and 50-entry project limit in the server's ledger before saving,
+  using the same refusal texts as the tool. Runner admission, including the total, per-parent and nesting limits, stays with the server.
 - **Masking.** The server is the one place that masks registered secrets. The agent is given no value for
   recognizing one; it holds the MCP servers' environment variables only to start them. The server masks:
   - the content of every output an agent commits, except the model's own text (the reply and final phases, which

@@ -93,7 +93,7 @@ func (t *budgetTool) get(ctx context.Context, params budgetParams) (*tool.Result
 
 func (t *budgetTool) set(ctx context.Context, params budgetParams) (*tool.Result, error) {
 	if !t.priced && params.CostUSD != nil {
-		return nil, errors.New("cost budget unavailable: the current model has no catalog pricing")
+		return nil, errors.New(sessionwire.BudgetPricingRefusalText())
 	}
 
 	cost, err := normalizeBudgetCost(params.CostUSD)

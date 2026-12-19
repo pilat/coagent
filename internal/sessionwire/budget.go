@@ -19,3 +19,8 @@ type BudgetChange struct {
 	Budget  Budget
 	Receipt string
 }
+
+// BudgetPricingRefusalText keeps the agent and server's cost-limit refusal identical.
+func BudgetPricingRefusalText() string {
+	return "cost budget unavailable: the current model has no catalog pricing"
+}

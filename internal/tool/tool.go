@@ -22,7 +22,6 @@ const (
 	IDSkill          = "skill"
 	IDCancelProcess  = "cancel_process"
 	IDMCPAdd         = "mcp_add"
-	IDSetBudget      = "set_budget"
 	IDMCPRemove      = "mcp_remove"
 	IDMCPEnable      = "mcp_enable"
 	IDMCPDisable     = "mcp_disable"
@@ -30,6 +29,7 @@ const (
 
 	IDConfigEdit = "config_edit"
 	IDConfigRead = "config_read"
+	IDSetBudget  = "set_budget"
 )
 
 // ConfigCommand is the user command authorizing configuration and MCP registry changes.

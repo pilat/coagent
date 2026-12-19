@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -34,6 +35,21 @@ func NewCuratedStore(db *sql.DB) CuratedStore {
 }
 
 func (s *curatedStore) SaveMemory(ctx context.Context, projectID int64, text string) (int64, error) {
+	if len(text) > sessionwire.MemoryMaxTextLen {
+		return 0, errors.New(sessionwire.MemoryLengthRefusalText(len(text)))
+	}
+
+	var count int
+
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM memories WHERE project_id = ?`, projectID).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("count memories: %w", err)
+	}
+
+	if count >= sessionwire.MemoryMaxCount {
+		return 0, errors.New(sessionwire.MemoryCountRefusalText(count))
+	}
+
 	result, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO memories (project_id, text) VALUES (?, ?)`,
