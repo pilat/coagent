@@ -56,7 +56,7 @@ func startCore(
 	scheduleStore := schedule.NewStore(db, sessionStore)
 	curatedStore := memory.NewCuratedStore(db)
 	linkStore := subagent.NewStore(db, sessionStore)
-	applier := configapply.New(ops, cfg.SecretValues)
+	applier := configapply.New(ops, cfg.SecretValues, config.SecretValues(secrets, nil))
 
 	budgetSvc := budget.New(budget.PolicyStore(sessionStore))
 	mcpRegistry := mcpstore.NewStore(db)

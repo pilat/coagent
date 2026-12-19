@@ -135,7 +135,7 @@ func newConfigSecretScenario(t *testing.T, edit func(string) string) *configSecr
 			cfg.SecretValues = config.SecretValues(nil, parsed)
 		},
 		applier: func(cfg *config.Config) *configapply.Service {
-			return configapply.New(configops.New(s.path, filepath.Join(dir, "secrets")), cfg.SecretValues)
+			return configapply.New(configops.New(s.path, filepath.Join(dir, "secrets")), cfg.SecretValues, nil)
 		},
 		observeRequest: func(request providerRequest) {
 			encoded, marshalErr := json.Marshal(request)

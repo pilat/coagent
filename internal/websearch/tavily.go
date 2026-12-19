@@ -81,7 +81,7 @@ func (p *tavilySearchProvider) Search(
 
 	defer func() { _ = resp.Body.Close() }()
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxWebFetchSize))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSearchResponseSize))
 	if err != nil {
 		return nil, fmt.Errorf("tavily: read response: %w", err)
 	}

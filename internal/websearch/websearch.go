@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	maxWebFetchSize = 1024 * 1024
+	maxSearchResponseSize = 1024 * 1024
 	// defaultSearchMaxResults mirrors config: both endpoints clamp to [1,10].
 	defaultSearchMaxResults = 5
 	maxSearchMaxResults     = 10
@@ -21,12 +21,14 @@ const (
 type Service struct {
 	search     func(ctx context.Context, query string, maxResults int) ([]sessionwire.SearchResult, error)
 	maxResults int
+	apiKey     string
 }
 
 // New keeps an inactive service available so direct calls are refused too.
 func New(section config.SearchToolConfig, client *http.Client) *Service {
 	s := &Service{
 		maxResults: clampSearchResults(section.MaxResults),
+		apiKey:     section.APIKey,
 	}
 	if !section.SearchActive() {
 		return s
@@ -65,7 +67,7 @@ func (s *Service) Search(ctx context.Context, query string, maxResults int) ([]s
 
 	results, err := s.search(ctx, query, count)
 	if err != nil {
-		return nil, err
+		return nil, s.maskError(err)
 	}
 
 	return results[:min(len(results), count)], nil

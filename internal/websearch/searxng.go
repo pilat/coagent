@@ -3,9 +3,11 @@ package websearch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -37,6 +39,10 @@ func (p *searxngSearchProvider) Search(
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
 	if err != nil {
+		if parseError, ok := errors.AsType[*url.Error](err); ok {
+			err = parseError.Err
+		}
+
 		return nil, fmt.Errorf("searxng: create request: %w", err)
 	}
 
@@ -52,22 +58,29 @@ func (p *searxngSearchProvider) Search(
 
 	defer func() { _ = resp.Body.Close() }()
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxWebFetchSize))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSearchResponseSize))
 	if err != nil {
 		return nil, fmt.Errorf("searxng: read response: %w", err)
 	}
 
 	// flask.abort(403) is the instance's format gate: JSON not enabled in
 	// search.formats. Other statuses surface verbatim — never parse garbage.
-	if resp.StatusCode != http.StatusOK {
-		if resp.StatusCode == http.StatusForbidden {
-			return nil, fmt.Errorf(
-				"searxng: HTTP 403 — the instance does not allow JSON output; "+
-					"add \"json\" to \"formats\" under the \"search:\" section of its settings.yml "+
-					"(instance: %s)", p.baseURL,
-			)
+	if resp.StatusCode == http.StatusForbidden {
+		instance := p.baseURL
+		if parsed, err := url.Parse(instance); err == nil && parsed.User != nil {
+			if _, present := parsed.User.Password(); present {
+				instance = parsed.Redacted()
+			}
 		}
 
+		return nil, fmt.Errorf(
+			"searxng: HTTP 403 — the instance does not allow JSON output; "+
+				"add \"json\" to \"formats\" under the \"search:\" section of its settings.yml "+
+				"(instance: %s)", instance,
+		)
+	}
+
+	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("searxng: HTTP %d: %s", resp.StatusCode, excerptResponse(raw))
 	}
 

@@ -820,7 +820,7 @@ retain their delivery and retry behavior.
 
 The agent's configuration tools call the server, where config apply hides secret values with per-process keyed
 placeholders and refuses a parsed document when a credential cannot be hidden whole.
-An edit rebuilds placeholders from the current file without the read check, restores their source text verbatim and refuses an unknown one.
+An edit restores current placeholders verbatim and refuses unknown ones or placements that would reveal their values after restart.
 Config operations validate the restored whole document and refuse candidates with no models, including sandbox-only fragments.
 Config apply takes one process-wide commit slot; config operations write a recoverable backup, a pending-apply marker
 and the new file atomically. The tool returns its ordinary result and receipt; the daemon requests one restart
@@ -894,13 +894,15 @@ do not inherit provider credentials. There is no project-CWD `.env` load.
 Braced variable references resolve only from that secrets map and only at
 explicit credential sinks; undefined references are fatal. MCP environment
 references stay literal in storage and resolve when acquired.
-A literal credential in a valid configuration reaches neither the agent nor a model provider through `config_read`,
-unless a registered secret equals a section or field name and hides that section from the check.
-A broken document is returned with what the scan can hide; an unregistered credential outside its key line may remain.
+`config_read` hides registered values, values found on credential key lines and URL passwords everywhere when at least eight characters long, except credential-key names.
+Short values are hidden at their own key lines and URL password positions. Every YAML document is checked for credential values the scan did not hide whole.
+Credential keys and values resolve aliases once; non-scalar credential values are refused.
+Edits must keep restored values hidden under the candidate's registration after restart.
+The forms that may remain visible are listed in [ADR-0128](docs/adr/0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md).
 The file itself stays readable through session file tools. Search requests use the server's own key;
-registered secrets are hidden in search errors, and provider results are returned unchanged.
+that key and registered secrets are hidden in search errors, and provider results are returned unchanged.
 
-Known resolved credentials are registered for structured-log redaction. This is
+Known resolved credentials of at least eight characters are registered for structured-log redaction. This is
 a backstop, not permission to log secrets: opaque structured values still require
 call-site discipline. `send_file` refuses literal matches of registered credentials before copying;
 compressed, encoded and unregistered credentials are outside that check.

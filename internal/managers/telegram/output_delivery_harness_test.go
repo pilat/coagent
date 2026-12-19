@@ -99,6 +99,7 @@ func newDelayedTelegramHarnessWithClient(
 		configapply.New(
 			configops.New(filepath.Join(home, "config.yaml"), filepath.Join(home, "secrets.yaml")),
 			cfg.SecretValues,
+			nil,
 		),
 		websearch.New(config.SearchToolConfig{}, builtin.NewRestrictedClient()),
 		func(server *agentserver.Server, token string) sessionbuild.Agent {

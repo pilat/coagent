@@ -37,7 +37,7 @@ func TestConfigRead_SharesEditGrantAndReturnsCurrentDocumentVerbatim(t *testing.
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	document := "# operator formatting\nproviders: {}\n\nmodels: []\n"
 	require.NoError(t, os.WriteFile(path, []byte(document), 0o600))
-	service := configService{Service: configapply.New(configops.New(path, "unused-test-secrets"), nil)}
+	service := configService{Service: configapply.New(configops.New(path, "unused-test-secrets"), nil, nil)}
 	read := NewConfigRead(7, service)
 	ctx := tool.WithActivationGrant(tool.WithCallID(t.Context(), "read-1"), tool.ActivationGrant{
 		SessionID: 7, ToolIDs: []string{tool.IDConfigEdit}, Command: tool.ConfigCommand,
@@ -66,7 +66,7 @@ func TestConfigRead_SharesEditGrantAndReturnsCurrentDocumentVerbatim(t *testing.
 func TestConfigRead_RefusesMissingForeignAndBoundGrantsBeforeReading(t *testing.T) {
 	t.Parallel()
 	service := configService{
-		Service: configapply.New(configops.New(filepath.Join(t.TempDir(), "missing.yaml"), "unused"), nil),
+		Service: configapply.New(configops.New(filepath.Join(t.TempDir(), "missing.yaml"), "unused"), nil, nil),
 	}
 	read := NewConfigRead(7, service)
 	_, err := read.Execute(t.Context(), json.RawMessage(`{}`))
@@ -91,7 +91,7 @@ func TestConfigRead_ReportsUnavailableAndMissingConfiguration(t *testing.T) {
 	_, err := NewConfigRead(7, nil).Execute(ctx, json.RawMessage(`{}`))
 	require.ErrorContains(t, err, "cannot read its configuration")
 	path := filepath.Join(t.TempDir(), "missing.yaml")
-	service := configService{Service: configapply.New(configops.New(path, "unused"), nil)}
+	service := configService{Service: configapply.New(configops.New(path, "unused"), nil, nil)}
 	read := NewConfigRead(7, service)
 	_, err = read.Execute(ctx, json.RawMessage(`{}`))
 	_, readErr := os.ReadFile(path)

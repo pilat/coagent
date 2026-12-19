@@ -31,7 +31,7 @@ func TestApply_ReleasesClaimOnEveryUnsuccessfulPath(t *testing.T) {
 				}
 				return configops.Reject("", errors.New("write refused"))
 			}}
-			service := New(ops, nil)
+			service := New(ops, nil, nil)
 			staged := &configops.Staged{Summary: "replaced configuration"}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()

@@ -23,7 +23,7 @@ func TestHide_EveryShapeOfAKeyLine(t *testing.T) {
 	} {
 		t.Run(line, func(t *testing.T) {
 			t.Parallel()
-			service := New(nil, nil)
+			service := New(nil, nil, nil)
 			hidden, values := service.hide(line)
 			restored, known := restore(hidden, values)
 			assert.True(t, known)
@@ -76,8 +76,8 @@ func TestRead_RefusesACredentialItCannotHide(t *testing.T) {
 
 func TestPlaceholder_DiffersBetweenProcesses(t *testing.T) {
 	t.Parallel()
-	first := New(nil, nil)
-	second := New(nil, nil)
+	first := New(nil, nil, nil)
+	second := New(nil, nil, nil)
 	a, _ := first.hide("api_key: tiny")
 	b, _ := second.hide("api_key: tiny")
 	assert.NotEqual(t, a, b)
@@ -93,7 +93,7 @@ func FuzzHideRestoreKeepsEveryByte(f *testing.F) {
 		if placeholderPattern.MatchString(document) {
 			return
 		}
-		service := New(nil, []string{"registered-secret", "registered"})
+		service := New(nil, []string{"registered-secret", "registered"}, nil)
 		hidden, values := service.hide(document)
 		restored, known := restore(hidden, values)
 		assert.True(t, known)

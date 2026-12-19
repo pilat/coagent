@@ -48,13 +48,21 @@ func (a *Service) Edit(ctx context.Context, sessionID int64, document string) (s
 		}, nil
 	}
 
+	usedPlaceholder := placeholderPattern.MatchString(document)
+
 	staged, verdict := a.ops.StageDocument([]byte(restored))
 	if verdict.Failed() {
-		return sessionwire.ConfigEdit{Refusal: a.maskRefusal(verdict.Reason(), values)}, nil
+		return sessionwire.ConfigEdit{Refusal: a.maskRefusal(verdict.Reason(), values, usedPlaceholder)}, nil
+	}
+
+	if usedPlaceholder && a.exposesRestoredValue(document, restored) {
+		return sessionwire.ConfigEdit{
+			Refusal: "a secret placeholder stands where its value would become visible; it belongs only in an api_key or bot_token field on the line of its key; remove it elsewhere",
+		}, nil
 	}
 
 	result, err := a.apply(ctx, sessionID, staged)
-	result.Refusal = a.maskRefusal(result.Refusal, values)
+	result.Refusal = a.maskRefusal(result.Refusal, values, usedPlaceholder)
 
 	return result, err
 }

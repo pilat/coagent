@@ -29,7 +29,7 @@ func TestConfigurationDirectCallsKeepSecretBoundary(t *testing.T) {
 			document := "providers:\n  work:\n    driver: anthropic\n    api_key: " + fixtureValue +
 				"\nmodels:\n  - id: fixture\n    provider: work\n"
 			require.NoError(t, os.WriteFile(path, []byte(document), 0o600))
-			owner := configapply.New(configops.New(path, filepath.Join(dir, "secrets")), nil)
+			owner := configapply.New(configops.New(path, filepath.Join(dir, "secrets")), nil, nil)
 			server := configurationProtocolServer(&protocolConfiguration{})
 			server.configuration = owner
 			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))

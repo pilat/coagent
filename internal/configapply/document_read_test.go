@@ -18,7 +18,7 @@ func TestEdit_UnreadableCurrentFileKeepsTheCommitRefusal(t *testing.T) {
 	require.NoError(t, os.Mkdir(path, 0o700))
 	_, readErr := os.ReadFile(path)
 	require.Error(t, readErr)
-	service := New(configops.New(path, filepath.Join(dir, "secrets")), nil)
+	service := New(configops.New(path, filepath.Join(dir, "secrets")), nil, nil)
 	result, err := service.Edit(t.Context(), 7, validDocumentFixture)
 	require.NoError(t, err)
 	assert.Equal(t, "Config change rejected — read config for backup: "+readErr.Error(), result.Refusal)
@@ -30,7 +30,7 @@ func TestEdit_UnreadableCurrentFileStillValidatesTheCandidate(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
 	require.NoError(t, os.Mkdir(path, 0o700))
-	service := New(configops.New(path, filepath.Join(dir, "secrets")), nil)
+	service := New(configops.New(path, filepath.Join(dir, "secrets")), nil, nil)
 	result, err := service.Edit(t.Context(), 7, "providers: {}\n")
 	require.NoError(t, err)
 	assert.Equal(

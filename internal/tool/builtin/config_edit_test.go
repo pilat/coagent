@@ -14,9 +14,8 @@ import (
 )
 
 type fakeConfiguration struct {
-	result  sessionwire.ConfigEdit
-	called  bool
-	applied bool
+	result sessionwire.ConfigEdit
+	called bool
 }
 
 func (f *fakeConfiguration) ReadConfig(context.Context, int64) (string, error) {
@@ -25,21 +24,23 @@ func (f *fakeConfiguration) ReadConfig(context.Context, int64) (string, error) {
 
 func (f *fakeConfiguration) EditConfig(context.Context, int64, string) (sessionwire.ConfigEdit, error) {
 	f.called = true
-	f.applied = f.result.Refusal == ""
 	return f.result, nil
 }
 
-func newConfigEditFixture() (*configEditTool, *fakeConfiguration, *bool) {
+func newConfigEditFixture() (*configEditTool, *fakeConfiguration) {
 	configuration := &fakeConfiguration{
 		result: sessionwire.ConfigEdit{Summary: "replace"},
 	}
-	return &configEditTool{edit: configuration.EditConfig, sessionID: 7}, configuration, &configuration.applied
+	return &configEditTool{
+		edit:      configuration.EditConfig,
+		sessionID: 7,
+	}, configuration
 }
 
 func TestConfigEditTool_DeclaresExactCommandAndDeterministicSchema(t *testing.T) {
 	t.Parallel()
 
-	tl, _, _ := newConfigEditFixture()
+	tl, _ := newConfigEditFixture()
 
 	declarer, ok := tool.Tool(tl).(tool.ActivationDeclarer)
 	require.True(t, ok)
@@ -56,14 +57,13 @@ func TestConfigEditTool_RequiresCurrentConfigGrant(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	tl, configuration, applied := newConfigEditFixture()
+	tl, configuration := newConfigEditFixture()
 
 	params := mustJSON(t, map[string]any{"document": "providers: {}"})
 
 	_, err := tl.Execute(ctx, params)
 	require.EqualError(t, err, noConfigActivationMessage)
 	assert.False(t, configuration.called)
-	assert.False(t, *applied, "no apply starts without a grant")
 
 	grant := tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"}
 	authoredCtx := func() context.Context {
@@ -76,14 +76,13 @@ func TestConfigEditTool_RequiresCurrentConfigGrant(t *testing.T) {
 	assert.Contains(t, result.Output, "Config applied")
 	assert.Equal(t, []string{"Config applied — the daemon restarts to load it."}, result.DirectMessages)
 	assert.True(t, configuration.called)
-	assert.True(t, *applied)
 }
 
 func TestConfigEditTool_RejectsForeignGrants(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	tl, configuration, applied := newConfigEditFixture()
+	tl, configuration := newConfigEditFixture()
 	params := mustJSON(t, map[string]any{"document": "providers: {}"})
 
 	refused := []tool.ActivationGrant{
@@ -99,23 +98,22 @@ func TestConfigEditTool_RejectsForeignGrants(t *testing.T) {
 	}
 
 	assert.False(t, configuration.called)
-	assert.False(t, *applied)
 }
 
 func TestConfigEditTool_InvalidCandidateReturnsOrdinaryError(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	tl, configuration, applied := newConfigEditFixture()
+	tl, configuration := newConfigEditFixture()
 	configuration.result = sessionwire.ConfigEdit{Refusal: "parsing config file: bad yaml"}
 
 	authored := tool.WithActivationGrant(tool.WithCallID(ctx, "call-1"),
 		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"})
 
-	_, err := tl.Execute(authored, mustJSON(t, map[string]any{"document": "bad: [yaml"}))
+	result, err := tl.Execute(authored, mustJSON(t, map[string]any{"document": "bad: [yaml"}))
 	require.EqualError(t, err, "parsing config file: bad yaml\n"+RefusalReminder)
 	assert.True(t, configuration.called)
-	assert.False(t, *applied, "a rejected candidate never reaches the apply callback")
+	assert.Nil(t, result)
 }
 
 // A model that sent only its change wiped the rest of a live config, so the
@@ -123,7 +121,7 @@ func TestConfigEditTool_InvalidCandidateReturnsOrdinaryError(t *testing.T) {
 func TestConfigEditTool_StatesWholeDocumentReplacementWhereTheModelDecides(t *testing.T) {
 	t.Parallel()
 
-	tl, _, _ := newConfigEditFixture()
+	tl, _ := newConfigEditFixture()
 
 	var schema struct {
 		Properties struct {
@@ -168,7 +166,7 @@ func TestConfigEditTool_StatesWholeDocumentReplacementWhereTheModelDecides(t *te
 func TestConfigEditTool_MissingDocumentParameter(t *testing.T) {
 	t.Parallel()
 
-	tl, configuration, _ := newConfigEditFixture()
+	tl, configuration := newConfigEditFixture()
 
 	authored := tool.WithActivationGrant(tool.WithCallID(context.Background(), "call-1"),
 		tool.ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config"})
@@ -180,7 +178,7 @@ func TestConfigEditTool_MissingDocumentParameter(t *testing.T) {
 
 func TestConfigEditTool_CommitRefusalIncludesWholeDocumentReminder(t *testing.T) {
 	t.Parallel()
-	tl, configuration, _ := newConfigEditFixture()
+	tl, configuration := newConfigEditFixture()
 	configuration.result = sessionwire.ConfigEdit{Refusal: "Config change rejected — write refused"}
 	ctx := tool.WithActivationGrant(tool.WithCallID(t.Context(), "call-1"), tool.ActivationGrant{
 		SessionID: 7,

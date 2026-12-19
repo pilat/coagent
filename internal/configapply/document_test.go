@@ -151,7 +151,7 @@ func newDocumentService(t *testing.T, document string, registered []string) (*Se
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(document), 0o600))
-	return New(configops.New(path, filepath.Join(dir, "secrets")), registered), path
+	return New(configops.New(path, filepath.Join(dir, "secrets")), registered, nil), path
 }
 
 func TestEdit_CancellationDoesNotClaimOrWrite(t *testing.T) {
@@ -192,8 +192,6 @@ func TestEdit_RepairsCurrentDocumentThatReadCannotHide(t *testing.T) {
 
 func documentEdits() []documentEditCase {
 	hidden := strings.ReplaceAll(validDocumentFixture, "private-credential", "<current>")
-	moved := strings.Replace(hidden, "driver: anthropic", "driver: anthropic\n    base_url: <current>", 1)
-	moved = strings.Replace(moved, "api_key: <current>", "api_key: replacement", 1)
 
 	return []documentEditCase{
 		{
@@ -210,11 +208,6 @@ func documentEdits() []documentEditCase {
 			name:     "duplicated",
 			document: hidden + "tools:\n  search:\n    provider: tavily\n    api_key: <current>\n",
 			want:     validDocumentFixture + "tools:\n  search:\n    provider: tavily\n    api_key: private-credential\n",
-		},
-		{
-			name:     "moved",
-			document: moved,
-			want:     strings.ReplaceAll(moved, "<current>", "private-credential"),
 		},
 	}
 }

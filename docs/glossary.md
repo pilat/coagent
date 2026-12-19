@@ -926,7 +926,7 @@ _Avoid_: capability, model role.
 
 **secrets**:
 The in-memory credential map parsed from `~/.coagent/secrets`, deliberately kept out of the process environment (tool subprocesses inherit no credentials) and scrubbed from all log output.
-In a configuration document the agent sees a placeholder in place of each secret value.
+In a configuration document the agent sees a placeholder in place of each value the server recognises as a secret; what still shows is listed in [ADR-0128](adr/0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md).
 
 **shellenv**:
 A per-session, per-cwd snapshot of a login+interactive shell (mise / asdf / nvm / direnv toolchain activation), captured lazily and replayed for Bash / LSP / MCP subprocess spawns. It survives loop activations under the same policy until a subagent's terminal link; fingerprint validation and a 30-minute backstop keep it fresh ([ADR-0001](adr/0001-shellenv-fingerprint-invalidation.md)). Resource retirement removes its snapshots. Capture and `type -P` lookup execute through the session's confinement runner. The snapshot is exposed to the sandbox read-only through an inherited descriptor — never the user cache directory. Captures `os.Environ()` only — never a secrets map.

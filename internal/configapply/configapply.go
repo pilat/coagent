@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/pilat/coagent/internal/configops"
@@ -16,6 +15,7 @@ import (
 type Service struct {
 	ops         configops.Service
 	registered  []string
+	secrets     []string
 	key         [32]byte
 	restart     chan struct{}
 	mu          sync.Mutex
@@ -25,20 +25,14 @@ type Service struct {
 }
 
 // New gives placeholders a process-local identity without retaining document state.
-func New(ops configops.Service, registered []string) *Service {
+func New(ops configops.Service, registered, secrets []string) *Service {
 	a := &Service{
-		ops:     ops,
-		restart: make(chan struct{}, 1),
+		ops:        ops,
+		registered: slices.Clone(registered),
+		secrets:    slices.Clone(secrets),
+		restart:    make(chan struct{}, 1),
 	}
 	_, _ = rand.Read(a.key[:])
-
-	for _, value := range registered {
-		if value = strings.TrimSpace(value); value != "" {
-			a.registered = append(a.registered, value)
-		}
-	}
-
-	slices.SortFunc(a.registered, func(left, right string) int { return len(right) - len(left) })
 
 	return a
 }

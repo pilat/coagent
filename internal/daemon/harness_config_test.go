@@ -31,7 +31,7 @@ func newApplyDaemonWith(
 	h := newHarness(t, harnessOptions{
 		dbPath:  dbPath,
 		respond: respond,
-		applier: func(cfg *config.Config) *configapply.Service { return configapply.New(ops, cfg.SecretValues) },
+		applier: func(cfg *config.Config) *configapply.Service { return configapply.New(ops, cfg.SecretValues, nil) },
 	})
 	return &applyDaemon{harness: h, ops: ops, restarts: h.mgr.applier.Restart()}
 }
@@ -51,7 +51,7 @@ func newGatingHarness(
 				return &recordingLLM{respond: respond, rec: rec}, nil
 			},
 			applier: func(cfg *config.Config) *configapply.Service {
-				return configapply.New(newTestConfigOps(t, t.TempDir()), cfg.SecretValues)
+				return configapply.New(newTestConfigOps(t, t.TempDir()), cfg.SecretValues, nil)
 			},
 		},
 	)
@@ -89,7 +89,7 @@ func newConfigHarnessAt(t *testing.T, dir string) *configHarness {
 		configure: withTestModels,
 		clientFor: factory.client,
 		applier: func(cfg *config.Config) *configapply.Service {
-			return configapply.New(configops.New(configPath, secretsPath), cfg.SecretValues)
+			return configapply.New(configops.New(configPath, secretsPath), cfg.SecretValues, nil)
 		},
 	})
 	h := &configHarness{harness: base, config: configPath}
@@ -115,7 +115,7 @@ func newRegistryPromptHarness(
 	recorder := &activationSchemas{byID: make(map[int64][][]string)}
 	prompts := newPromptRecorder()
 	h := newHarness(t, harnessOptions{respond: respond, applier: func(cfg *config.Config) *configapply.Service {
-		return configapply.New(newTestConfigOps(t, t.TempDir()), cfg.SecretValues)
+		return configapply.New(newTestConfigOps(t, t.TempDir()), cfg.SecretValues, nil)
 	}, observeRequest: func(request providerRequest) {
 		id := request.SessionID
 		if index := strings.LastIndex(id, ":"); index >= 0 {
@@ -145,5 +145,5 @@ func newHarnessApplier(cfg *config.Config, factory func(*config.Config) *configa
 		return factory(cfg)
 	}
 	ops := configops.New(filepath.Join(cfg.WorkDir, "config.yaml"), filepath.Join(cfg.WorkDir, "secrets"))
-	return configapply.New(ops, cfg.SecretValues)
+	return configapply.New(ops, cfg.SecretValues, nil)
 }

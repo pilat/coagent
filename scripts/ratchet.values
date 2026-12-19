@@ -62,8 +62,8 @@ lines internal/bashsandbox 1759
 lines internal/budget 208
 lines internal/catalog 455
 lines internal/coagenthome 182
-lines internal/config 1830
-lines internal/configapply 328
+lines internal/config 1874
+lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 757
 lines internal/daemon 7152
@@ -114,7 +114,7 @@ lines internal/tool 917
 lines internal/tool/builtin 10614
 lines internal/transcript 309
 lines internal/version 8
-lines internal/websearch 313
+lines internal/websearch 344
 lines internal/webui 86
 lines internal/worktree 206
 nolint total 121

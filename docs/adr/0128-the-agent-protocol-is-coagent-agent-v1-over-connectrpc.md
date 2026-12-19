@@ -90,7 +90,7 @@ Measured at `1ca02063`:
     `SetModel`, so the agent decides which images a model can see.
 - **Web search:** `WebSearch` takes the query and the number of results asked for. The server refuses it when the
   configuration has the tool off, whatever the agent registered. It makes the request to the configured provider with
-  its own key, never returns more results than the configuration allows, and masks registered secrets in an error before
+  its own key, never returns more results than the configuration allows, and masks that key and registered secrets in an error before
   it answers, because a provider's error text can repeat the key.
 - **Processes,** re-cut so that waiting is local to the agent:
   - `RegisterProcess` writes the row after launch; the agent sends no path. It is refused when the server is shutting
@@ -114,10 +114,17 @@ Measured at `1ca02063`:
 - **Memory:** `SaveMemory`, `DeleteMemory`, `ListMemories`. Before saving, both the tool and the ledger check the 200-byte text limit and 50-entry project limit with shared refusal texts.
 - **MCP registry:** `ListMcpServers`, `ChangeMcpServer`.
 - **Budget:** `GetBudget`, `ChangeBudget`. `ChangeBudget` arms or clears, posts the receipt in the same transaction and returns it. It refuses a cost limit when the model recorded for the root has no catalog pricing, with the same refusal text as the tool's pricing check.
-- **Config:** `ReadConfig`, `EditConfig`. `ReadConfig` replaces each secret value with a placeholder, and `EditConfig`
-  restores the original value wherever its placeholder comes back. The values are the registered ones and those of the
-  document being read, so a key typed into the file while the server runs is covered.
-  A placeholder is a hash of the value, keyed anew at each server start, so it names one value and tells nothing about it. `EditConfig` refuses a placeholder that stands for no value in the current file. `ReadConfig` finds a credential on the line of its key. It refuses a document in which a credential field is written so that this finds it only in part or not at all, naming the field. A document the decoder cannot read through is returned with what was found hidden, so that the model can repair it.
+- **Config:** `ReadConfig`, `EditConfig`. Reads collect registered values, values on `api_key` and `bot_token` lines,
+  including decoded quoted forms, and URL passwords exactly as written. Except for credential-key names, values of at least eight characters
+  are hidden wherever they occur; shorter values are hidden at their key lines and URL password positions.
+  A placeholder is a hash of the value, keyed anew at each server start, so it names one value and tells nothing about it.
+  Every YAML document is checked for credential values that cannot be hidden whole; such a credential refuses the read, naming its field.
+  Credential keys and values resolve aliases once; a non-scalar credential value is refused.
+  Copies of credential-key names, short copies outside their own field, tokens known only as URL query values or user names, decoded copies of URL passwords, URLs with YAML-escaped delimiters, secrets-file values changed after start, and credentials outside the scan in non-YAML files may remain visible.
+  Edits restore current placeholders verbatim and refuse an unknown one. They also refuse a placement that would expose
+  any additional visible text after restart. This check uses secrets-file values read at start,
+  the candidate's own credential values, the line scan and URL passwords, excluding values registered only by the earlier configuration.
+  A refusal asks the model to keep placeholders on credential key lines and remove them elsewhere; it quotes no value.
 - **Orchestration,** one call per `orchestrator.Host` method: `ListSessions`, `SendToSession`, `SpawnSession`,
   `ReadSession`, `Subscribe`, `Unsubscribe`, `StopSession`, `KillSession`.
 - **Control replies:** `Answer`, `ReportRunStart` and `ReportRunEnd`.
