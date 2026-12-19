@@ -28,6 +28,7 @@ func TestPayloadsSurviveTheWire(t *testing.T) {
 			for _, filled := range []bool{false, true} {
 				t.Run(map[bool]string{false: "zero", true: "filled"}[filled], func(t *testing.T) {
 					roundTripPayloads(t, overHTTP, filled)
+					roundTripOpeningPayload(t, overHTTP, filled)
 				})
 			}
 		})
@@ -270,34 +271,5 @@ func fillStruct(t *testing.T, value reflect.Value) {
 			continue
 		}
 		fillPayload(t, value.Field(i))
-	}
-}
-
-func requirePayloadJSONTags(t *testing.T, shape reflect.Type) {
-	t.Helper()
-	if shape == reflect.TypeFor[time.Time]() {
-		return
-	}
-	if shape.Kind() == reflect.Pointer || shape.Kind() == reflect.Slice || shape.Kind() == reflect.Array {
-		requirePayloadJSONTags(t, shape.Elem())
-		return
-	}
-	if shape.Kind() == reflect.Map {
-		requirePayloadJSONTags(t, shape.Key())
-		requirePayloadJSONTags(t, shape.Elem())
-		return
-	}
-	if shape.Kind() != reflect.Struct {
-		return
-	}
-	for field := range shape.Fields() {
-		tag, present := field.Tag.Lookup("json")
-		require.True(t, present, "missing JSON tag: %s.%s", shape, field.Name)
-		if tag == "-" {
-			require.Equal(t, reflect.TypeFor[llmwire.ImageRef](), shape)
-			require.Equal(t, "Data", field.Name)
-			continue
-		}
-		requirePayloadJSONTags(t, field.Type)
 	}
 }

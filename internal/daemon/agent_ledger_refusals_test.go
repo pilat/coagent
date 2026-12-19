@@ -20,7 +20,7 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 	t.Run("fresh schedule without a prompt", func(t *testing.T) {
 		h := newHarness(t, harnessOptions{})
 		root := h.createRoot(nil)
-		agent := h.mgr.agents.of(root)
+		agent := h.agentClient(root)
 		_, err := agent.AddRecurring(h.ctx, root, "* * * * *", "", true)
 		require.EqualError(t, err, "add recurring schedule: a fresh schedule requires a prompt")
 		rows, err := h.schedules.ListSchedules(h.ctx, root)
@@ -30,7 +30,7 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 	t.Run("sleep without a result", func(t *testing.T) {
 		h := newHarness(t, harnessOptions{})
 		root := h.createRoot(nil)
-		agent := h.mgr.agents.of(root)
+		agent := h.agentClient(root)
 		_, err := agent.AddSleep(h.ctx, root, "sleep-call", time.Now().Add(time.Hour), "")
 		require.EqualError(t, err, "add sleep: result is required")
 		rows, err := h.schedules.ListSchedules(h.ctx, root)
@@ -54,7 +54,7 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, harnessOptions{})
 			root := h.createRoot(nil)
-			agent := h.mgr.agents.of(root)
+			agent := h.agentClient(root)
 			grantAgentTurn(t, h, root, tool.ConfigCommand)
 			_, err := agent.AddMCPServer(h.ctx, root, false, sessionwire.MCPServer{
 				Name:    tc.serverName,
@@ -98,7 +98,7 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 	t.Run("memory text length", func(t *testing.T) {
 		h := newHarness(t, harnessOptions{memories: true})
 		root := h.createRoot(nil)
-		agent := h.mgr.agents.of(root)
+		agent := h.agentClient(root)
 		text := strings.Repeat("m", 200)
 		id, err := agent.SaveMemory(h.ctx, root, text)
 		require.NoError(t, err)
@@ -116,7 +116,7 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 	t.Run("memory count", func(t *testing.T) {
 		h := newHarness(t, harnessOptions{memories: true})
 		root := h.createRoot(nil)
-		agent := h.mgr.agents.of(root)
+		agent := h.agentClient(root)
 
 		for range 49 {
 			_, err := agent.SaveMemory(h.ctx, root, "kept memory")

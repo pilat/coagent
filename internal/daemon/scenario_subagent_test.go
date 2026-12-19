@@ -19,13 +19,12 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
@@ -313,9 +312,8 @@ func TestIntegration_ChildPanicMarksError(t *testing.T) {
 		return textReply("child model result")
 	})})
 	// A handler panic becomes a protocol error; panic on the runner's client instead.
-	connect := h.mgr.agents.connect
-	h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
-		return &panickingChildCommitAgent{Agent: connect(server, token), store: h.store}
+	h.decorateAgent = func(server agent.Server) agent.Server {
+		return &panickingChildCommitAgent{Server: server, store: h.store}
 	}
 	parentID := h.send("spawn blocking", nil)
 	link := h.waitLink(parentID, taskCallID)
@@ -1596,7 +1594,7 @@ func TestSubagentResult_BackgroundYieldFallsBackToYieldText(t *testing.T) {
 }
 
 type panickingChildCommitAgent struct {
-	sessionbuild.Agent
+	agent.Server
 	store *sessionstore.Store
 	once  sync.Once
 }
@@ -1614,7 +1612,7 @@ func (s *panickingChildCommitAgent) Commit(
 			s.once.Do(func() { panic("boom in child") })
 		}
 	}
-	result, err := s.Agent.Commit(ctx, commit)
+	result, err := s.Server.Commit(ctx, commit)
 	if err != nil {
 		return nil, fmt.Errorf("commit panic fixture session: %w", err)
 	}

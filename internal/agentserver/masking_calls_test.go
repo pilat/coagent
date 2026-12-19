@@ -48,7 +48,7 @@ func TestChat_MasksAProvidersError(t *testing.T) {
 						Client: &protocolModel{err: fmt.Errorf("provider %s: %w", registered, cause)},
 					},
 				)
-				t.Cleanup(func() { server.CloseRun(root) })
+				t.Cleanup(func() { endRun(server, root) })
 				client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(root))
 				_, err := client.Model(root).Chat(t.Context(), llmwire.Request{Model: "m"})
 				require.Error(t, err)

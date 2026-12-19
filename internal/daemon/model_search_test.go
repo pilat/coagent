@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/registry"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -78,7 +76,7 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 					},
 				},
 			}}
-			h.mgr.build.Config = cfg
+			h.mgr.config = cfg
 			h.mgr.models = newModels(cfg)
 			require.True(t, cfg.UnifiedConfig.SearchNativeActive("after"))
 			project := testProject(t, h.store, cfg.WorkDir)
@@ -99,42 +97,14 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 				SessionID: record.ID, Source: sessionwire.InputSourceUser, Content: "answer",
 			})
 			require.NoError(t, err)
-			in := h.mgr.build
-			in = in.WithAgent(h.mgr.agents.open(record), record.ID)
-			choice, err := h.mgr.openModel(h.ctx, record)
-			require.NoError(t, err)
-			in.ModelID, in.Effort = choice.Model, choice.Effort
-			t.Cleanup(func() { h.mgr.agents.server.CloseRun(record.ID) })
-			in.Record, in.WorkDir = record, cfg.WorkDir
-			sess, cleanup, err := sessionbuild.Build(h.ctx, in)
-			require.NoError(t, err)
-			t.Cleanup(cleanup)
-			ctx, cancel := context.WithCancel(t.Context())
-			rs := newRunner(cancel, cfg.WorkDir, record, waitingRunner{sessionID: record.ID}, false)
-			rs.SetService(sess)
-			_, registered := h.mgr.runners.register(rs)
-			require.True(t, registered)
-			done := make(chan struct{})
-			var runErr error
-			t.Cleanup(func() {
-				closeOnce(release)
-				cancel()
-				assert.True(t, closedInTime(done), "model-switch activation did not stop")
-				h.mgr.runners.remove(record.ID)
-				rs.Complete()
-			})
-			go func() {
-				_, runErr = sess.Run(ctx)
-				close(done)
-			}()
+			require.NoError(t, h.mgr.start(h.ctx, record.ID))
 			before := nextModelSearchRequest(t, requests)
 			assertModelSearchPolicy(t, before, "before", tc.wantSearch)
 			require.NoError(t, h.mgr.SetModel(h.ctx, record.ID, "after", "high"))
 			closeOnce(release)
 			after := nextModelSearchRequest(t, requests)
 			assertModelSearchPolicy(t, after, "after", tc.wantSearch)
-			require.True(t, closedInTime(done), "model-switch activation did not complete")
-			require.NoError(t, runErr)
+			h.waitAnswer(record.ID, "answer")
 			stored := h.session(record.ID)
 			assert.Equal(t, "after", stored.Model)
 			assert.Equal(t, "high", stored.ReasoningLevel)

@@ -59,6 +59,10 @@ func NewRepoResolver(gitClient git.Client) RepositoryResolver {
 			return cacheDir, nil
 		}
 
+		if err := ctx.Err(); err != nil {
+			return "", fmt.Errorf("checking cached repository: %w", err)
+		}
+
 		// A leftover dir that rev-parse rejects (half-removed, corrupted) would
 		// make Clone fail with ErrDestinationExists forever; replace it.
 		if _, err := os.Stat(cacheDir); err == nil {
@@ -107,7 +111,10 @@ func (c *MarketplaceCache) resolve(
 
 	cached, err := c.scan(ctx, entry)
 	if err != nil {
-		c.store(entry.URL, &marketplaceCacheEntry{err: err, lastPull: c.now()})
+		if ctx.Err() == nil {
+			c.store(entry.URL, &marketplaceCacheEntry{err: err, lastPull: c.now()})
+		}
+
 		return nil, nil, err
 	}
 

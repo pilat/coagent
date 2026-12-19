@@ -189,11 +189,6 @@ func (s *Session) RequestCompaction() {
 	s.pendingCompaction = true
 }
 
-func (s *Session) PrepareUserMessage(ctx context.Context, message string) (string, error) {
-	prepared, err := s.PrepareUserMessageDetailed(ctx, message)
-	return prepared.Content, err
-}
-
 func (s *Session) PrepareUserMessageDetailed(
 	ctx context.Context,
 	message string,

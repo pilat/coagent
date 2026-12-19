@@ -39,7 +39,7 @@ func modelConstructionRefusals() []modelRefusalCase {
 	return []modelRefusalCase{
 		{
 			name: "no models", model: "fake-model", want: "construct model fake-model: no models configured",
-			prepare: func(h *harness, _ int64) { h.mgr.build.Config.UnifiedConfig = nil },
+			prepare: func(h *harness, _ int64) { h.mgr.config.UnifiedConfig = nil },
 		},
 		{
 			name: "unknown model", model: "missing", want: "construct model missing: unknown model: missing",
@@ -51,13 +51,6 @@ func modelConstructionRefusals() []modelRefusalCase {
 			effort:  "max",
 			want:    `construct model fake-model: model fake-model does not accept reasoning level "max" (accepts: low, high)`,
 			prepare: func(*harness, int64) {},
-		},
-		{
-			name: "unknown agent", model: "fake-model", want: "construct model fake-model: unknown agent type: missing",
-			prepare: func(h *harness, id int64) {
-				_, err := h.db.ExecContext(h.ctx, `UPDATE sessions SET agent_type = 'missing' WHERE id = ?`, id)
-				require.NoError(h.t, err)
-			},
 		},
 	}
 }

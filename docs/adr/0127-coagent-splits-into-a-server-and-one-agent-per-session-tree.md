@@ -92,11 +92,11 @@ Measured at `1ca02063`:
     bashsandbox
   - every model-facing tool: the built-in ones, all of them in tool/builtin, and the MCP servers' tools in mcp
   - the part of a run that needs the files: session assembly, and the open, `Run` and close step of
-    `runOnce`. The runner loop stays on the server: `runSession`, `openRunner`'s tree fence and runner bookkeeping
-    (`SetService`, live state, deferral announcements), `concludeRun`, `settleRunBudget`, the restart after an applied
+    `runOnce`. The runner loop stays on the server: `runSession`, the activation under the tree fence and the runner's bookkeeping
+    (live state, deferral announcements), `concludeRun`, `settleRunBudget`, the restart after an applied
     config, waiting publication and start-failure reporting. For each run:
     - The server reads the record and decides what it alone knows: pending runnable input, and whether the
-      activation is settled. It sends both with `Activate`.
+      activation is settled. It sends both with `Activate`. In the same hold of the tree fence it takes the snapshot that `OpenSession` returns to the agent.
     - The agent opens the session. It skips the run when there is no pending input, the live session has no pending
       work, and the activation is settled, the same test `runOnce` makes today.
     - Otherwise the agent calls `ReportRunStart`, where the server marks the runner as having run and publishes the
@@ -136,6 +136,7 @@ Measured at `1ca02063`:
     So do a subagent's states and outcomes, the spawn request, the result with its text and the stop answer, from `subagent`.
     So do a schedule, a curated memory, an MCP server's definition, and a root's budget state, limits and receipt, from their ledgers.
     So do the outcome of a configuration edit and a web search result.
+    So do the facts a session opens with for one run and the report of that run's end.
   - `internal/marketplace`: the marketplace repositories on the server: the clone cache, its refresh and the plugin
     layout. `loader` keeps parsing and precedence on the agent.
   - `internal/websearch`: the clients of the web search providers (Tavily, SearXNG) on the server. The composition root
@@ -274,6 +275,7 @@ process directory.
 - **Stop:** the server asks for stop on the control stream and waits until the agent reports the end of every named
   run. In process it waits as today. As a process it waits up to 30 seconds and then kills the agent. The store already refuses a late
   commit from a stopping session.
+  The operations that end work in a tree (stop, kill, `/clear`, a subagent's stop, a budget park) take a lock of their own for that tree before the tree fence and keep it while they wait. The tree fence is never held across a wait for the agent.
 - **Dies with the server.** A sandboxed agent dies with the server through Bubblewrap's `--die-with-parent`. An
   unsandboxed agent exits when its control stream closes, and its process guardians end their processes as they do today
   when the daemon dies. "Restart means everything died" still holds once the old process groups are confirmed gone, and

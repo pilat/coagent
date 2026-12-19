@@ -150,11 +150,7 @@ func TestBuildClientModelIdentity(t *testing.T) {
 	} {
 		level, err := config.ResolveReasoningLevel(cfg.UnifiedConfig.Models, tc.model, tc.effort)
 		require.NoError(t, err)
-		facts, err := ResolveModelFacts(t.Context(), BuildInput{
-			Config: cfg, Record: &sessionwire.SessionRecord{ID: 1, AgentType: "build"},
-			ModelID: tc.model, Effort: config.StoredEffort(level),
-		})
-		require.NoError(t, err)
+		facts := ModelFacts(cfg, "build", tc.model, config.StoredEffort(level))
 		assert.Contains(t, facts.PromptSection, "You are running on "+tc.want+".")
 	}
 }

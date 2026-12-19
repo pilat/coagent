@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/agentclient"
-	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/coagenthome"
@@ -82,12 +83,17 @@ func newDelayedTelegramHarnessWithClient(
 	require.NoError(t, err)
 	supervisor := processsupervisor.New(outputRoot)
 	build.Supervisor = supervisor
+	build.SubagentCandidates = config.SubagentCandidates(cfg.UnifiedConfig)
 	bus := sessionbus.New()
 	progress := progressruntime.New(sessions)
-	environments := environment.New(cfg.UnifiedConfig)
+	environments := environment.New(
+		cfg.UnifiedConfig,
+		func(ctx context.Context, transport connect.Transport, token string) {
+			agent.New(agentclient.New(transport, token), build).Run(ctx)
+		},
+	)
 	service := daemon.New(
 		context.Background(),
-		build,
 		sessions,
 		environments,
 		subagent.NewStore(db, sessions),
@@ -105,9 +111,8 @@ func newDelayedTelegramHarnessWithClient(
 			nil,
 		),
 		websearch.New(config.SearchToolConfig{}, builtin.NewRestrictedClient()),
-		func(server *agentserver.Server, token string) sessionbuild.Agent {
-			return agentclient.New(server.Transport(), token)
-		},
+		build.MemoryStore,
+		build.GitClient,
 	)
 
 	t.Cleanup(func() { service.Shutdown(context.Background(), 3*time.Second) })

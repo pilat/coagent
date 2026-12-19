@@ -19,7 +19,7 @@ func TestCreateProject_StaysUnderItsRoot(t *testing.T) {
 			base := t.TempDir()
 			root := filepath.Join(base, "projects")
 			require.NoError(t, os.Mkdir(root, 0o755))
-			svc := New(&config.UnifiedConfig{ProjectsRoot: root})
+			svc := New(&config.UnifiedConfig{ProjectsRoot: root}, nil)
 			create := svc.CreateProject
 			if kind == "temporary" {
 				create = svc.CreateTemporaryProject

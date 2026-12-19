@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 
+	"connectrpc.com/connect/v2"
+
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/worktree"
 )
@@ -20,15 +22,20 @@ type Service interface {
 	CreateProject(ctx context.Context, name string) (Environment, error)
 	CreateTemporaryProject(ctx context.Context, name string) (Environment, error)
 	ForkWorktree(ctx context.Context, sourceDir, name string, noExecution bool) (Environment, error)
+	StartAgent(transport connect.Transport, token string) *Agent
 }
 
 type svc struct {
-	cfg *config.UnifiedConfig
+	cfg     *config.UnifiedConfig
+	program AgentProgram
 }
 
 // New uses the configured roots, or their defaults when cfg is nil.
-func New(cfg *config.UnifiedConfig) Service {
-	return &svc{cfg: cfg}
+func New(cfg *config.UnifiedConfig, program AgentProgram) Service {
+	return &svc{
+		cfg:     cfg,
+		program: program,
+	}
 }
 
 // CheckFolder refuses a missing or non-directory path and follows directory symlinks.

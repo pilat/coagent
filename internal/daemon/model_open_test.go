@@ -9,18 +9,19 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/pilat/coagent/internal/agent"
+	"github.com/pilat/coagent/internal/agentclient"
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type runModelAgent struct {
-	sessionbuild.Agent
+	agent.Server
 	requests *[]llmwire.Request
 }
 
@@ -32,6 +33,8 @@ type runModelRecorder struct {
 type runModelCase struct {
 	name, recordedModel, recordedEffort, model, effort string
 }
+
+type runModelStore struct{ agentserver.Store }
 
 func TestOpenSessionUsesTheGrantedModelChoice(t *testing.T) {
 	for _, tc := range []runModelCase{
@@ -56,9 +59,10 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 		Models: []config.ModelEntry{{ID: "default", Provider: "fixture"}, {ID: "other", Provider: "fixture"}},
 	}}
 	s := &Service{
-		build:  sessionbuild.BuildInput{Config: cfg},
-		agents: newTreeAgents(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil),
+		config: cfg,
+		agents: &treeAgents{server: agentserver.New(runModelStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)},
 	}
+	agent := agentclient.New(s.agents.server.Transport(), s.agents.server.Open(1))
 
 	for stored, want := range map[string]string{"removed": "default", "other": "other", "": "default"} {
 		record := &sessionwire.SessionRecord{ID: 1, Model: stored}
@@ -66,8 +70,16 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, choice.Model, stored)
 		assert.Equal(t, stored, record.Model, "the record keeps its model")
-		s.agents.server.CloseRun(record.ID)
+		s.agents.server.Activate(1, sessionwire.Opening{Record: record}, false, true)
+		require.NoError(t, agent.ReportRunEnd(t.Context(), record.ID, sessionwire.RunEnd{}))
 	}
+}
+
+func (runModelStore) GetSession(_ context.Context, id int64) (*sessionwire.SessionRecord, error) {
+	return &sessionwire.SessionRecord{
+		ID:     id,
+		RootID: 1,
+	}, nil
 }
 
 func TestOpenModelWithoutConfiguredModelsKeepsItsError(t *testing.T) {
@@ -79,9 +91,7 @@ func TestOpenModelWithoutConfiguredModelsKeepsItsError(t *testing.T) {
 		{name: "empty catalog", unified: &config.UnifiedConfig{}, want: "create LLM client: no model configured"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &Service{build: sessionbuild.BuildInput{
-				Config: &config.Config{Model: tc.model, UnifiedConfig: tc.unified},
-			}}
+			s := &Service{config: &config.Config{Model: tc.model, UnifiedConfig: tc.unified}}
 			_, err := s.openModel(t.Context(), &sessionwire.SessionRecord{ID: 1})
 			require.EqualError(t, err, tc.want)
 		})
@@ -89,7 +99,7 @@ func TestOpenModelWithoutConfiguredModelsKeepsItsError(t *testing.T) {
 }
 
 func (a *runModelAgent) Model(id int64) session.Model {
-	return &runModelRecorder{model: a.Agent.Model(id), requests: a.requests}
+	return &runModelRecorder{model: a.Server.Model(id), requests: a.requests}
 }
 
 func (r *runModelRecorder) Chat(ctx context.Context, request llmwire.Request) (*llmwire.Response, error) {
@@ -107,9 +117,8 @@ func assertRunModelChoice(t *testing.T, tc runModelCase) {
 		}}
 	}})
 	var requests []llmwire.Request
-	connect := h.mgr.agents.connect
-	h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
-		return &runModelAgent{Agent: connect(server, token), requests: &requests}
+	h.decorateAgent = func(server agent.Server) agent.Server {
+		return &runModelAgent{Server: server, requests: &requests}
 	}
 	root := h.createRoot(nil)
 	require.NoError(t, h.store.UpdateSessionModel(h.ctx, root, tc.recordedModel, tc.recordedEffort))
@@ -119,13 +128,16 @@ func assertRunModelChoice(t *testing.T, tc runModelCase) {
 	require.NoError(t, err)
 	core, logs := observer.New(zap.WarnLevel)
 	ctx := logger.ToContext(h.ctx, zap.New(core))
-	sess, cleanup, err := h.mgr.openSession(ctx, root, h.mgr.build.Config.WorkDir, h.session(root), false)
+	run, _, err := h.mgr.activateRun(ctx, &runner{
+		sessionID: root,
+		workDir:   h.workDir(),
+	})
 	require.NoError(t, err)
-	defer cleanup()
-
-	result, err := sess.Run(ctx)
-	require.NoError(t, err, "the server must accept the model and effort its run names")
-	assert.Equal(t, "done", result.Final)
+	result := run.Wait(ctx)
+	require.Empty(t, result.RunError, "the server must accept the model and effort its run names")
+	require.Empty(t, result.OpenError)
+	assert.True(t, result.Answered)
+	assert.Equal(t, "done", lastAssistantTextDTO(h.messages(root)))
 	require.NotEmpty(t, requests)
 
 	for _, request := range requests {

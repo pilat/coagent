@@ -13,9 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/registry"
-	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -35,38 +32,52 @@ func (s *Service) SetModel(ctx context.Context, sessionID int64, model, reasonin
 	if err != nil {
 		return err
 	}
-	defer unlock()
 
+	answer, err := s.setModelLocked(ctx, sessionID, model, reasoningLevel)
+
+	unlock()
+
+	if err != nil {
+		return err
+	}
+
+	if answer != nil {
+		if err := <-answer; err != nil {
+			return fmt.Errorf("switch session model: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (s *Service) setModelLocked(
+	ctx context.Context,
+	sessionID int64,
+	model, reasoningLevel string,
+) (<-chan error, error) {
 	record, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
-		return fmt.Errorf("load session for model switch: %w", err)
+		return nil, fmt.Errorf("load session for model switch: %w", err)
 	}
 
 	if err := s.checkBudgetModel(ctx, sessionRootID(record), model); errors.Is(err, errUnpricedModel) {
-		return errors.New("cannot switch an armed budget tree to a model without catalog pricing")
+		return nil, errors.New("cannot switch an armed budget tree to a model without catalog pricing")
 	} else if err != nil {
-		return fmt.Errorf("load budget for model switch: %w", err)
+		return nil, fmt.Errorf("load budget for model switch: %w", err)
 	}
 
-	workDir, err := s.store.GetProjectWorkDir(ctx, record.ProjectID)
+	choice, err := s.constructModel(record, model, reasoningLevel)
 	if err != nil {
-		return fmt.Errorf("resolve model-switch project: %w", err)
-	}
-
-	facts, choice, err := s.constructModel(ctx, record, workDir, model, reasoningLevel)
-	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := s.store.UpdateSessionModel(ctx, sessionID, choice.Model, choice.Effort); err != nil {
 		_ = choice.Client.Close()
 
-		return fmt.Errorf("update session model: %w", err)
+		return nil, fmt.Errorf("update session model: %w", err)
 	}
 
-	s.switchModel(sessionID, facts, choice)
-
-	return nil
+	return s.agents.server.SwitchModel(sessionID, choice), nil
 }
 
 func newModels(cfg *config.Config) models {
@@ -75,72 +86,43 @@ func newModels(cfg *config.Config) models {
 		result.entries = cfg.UnifiedConfig.Models
 	}
 
-	for _, entry := range result.entries {
-		if len(entry.Tags) != 0 {
-			result.candidates = append(result.candidates, entry)
-		}
-	}
+	result.candidates = config.SubagentCandidates(cfg.UnifiedConfig)
 
 	return result
 }
 
 func (s *Service) constructModel(
-	ctx context.Context,
 	record *sessionwire.SessionRecord,
-	workDir, model, reasoningLevel string,
-) (session.ModelFacts, agentserver.ModelChoice, error) {
-	in := s.build
-	in.Record, in.WorkDir, in.Loader = record, workDir, nil
-
-	if in.Config == nil || in.Config.UnifiedConfig == nil {
-		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf(
+	model, reasoningLevel string,
+) (agentserver.ModelChoice, error) {
+	if s.config == nil || s.config.UnifiedConfig == nil {
+		return agentserver.ModelChoice{}, fmt.Errorf(
 			"construct model %s: no models configured",
 			model,
 		)
 	}
 
-	level, err := config.ResolveReasoningLevel(in.Config.UnifiedConfig.Models, model, reasoningLevel)
+	level, err := config.ResolveReasoningLevel(s.config.UnifiedConfig.Models, model, reasoningLevel)
 	if err != nil {
-		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("construct model %s: %w", model, err)
+		return agentserver.ModelChoice{}, fmt.Errorf("construct model %s: %w", model, err)
 	}
 
-	in.ModelID, in.Effort = model, config.StoredEffort(level)
-
-	facts, err := sessionbuild.ResolveModelFacts(ctx, in)
+	client, err := llm.NewClientWithModel(s.config, model)
 	if err != nil {
-		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf("construct model %s: %w", model, err)
-	}
-
-	client, err := llm.NewClientWithModel(in.Config, model)
-	if err != nil {
-		return session.ModelFacts{}, agentserver.ModelChoice{}, fmt.Errorf(
+		return agentserver.ModelChoice{}, fmt.Errorf(
 			"construct model %s: build client: %w",
 			model,
 			err,
 		)
 	}
 
-	return facts, newModelChoice(record, in.ModelID, in.Effort, client), nil
-}
-
-func (s *Service) switchModel(sessionID int64, facts session.ModelFacts, choice agentserver.ModelChoice) {
-	rs, ok := s.runners.load(sessionID)
-	if ok {
-		if sess := rs.Service(); sess != nil {
-			s.agents.server.SwitchModel(sessionID, choice)
-			sess.SwitchModel(facts)
-
-			return
-		}
-	}
-
-	_ = choice.Client.Close()
+	return newModelChoice(record, model, config.StoredEffort(level), client), nil
 }
 
 func (s *Service) openModel(ctx context.Context, record *sessionwire.SessionRecord) (agentserver.ModelChoice, error) {
-	model := config.RunningModel(s.build.Config, record.Model)
+	model := config.RunningModel(s.config, record.Model)
 
-	client, err := llm.NewClientWithModel(s.build.Config, model)
+	client, err := llm.NewClientWithModel(s.config, model)
 	if err != nil {
 		return agentserver.ModelChoice{}, fmt.Errorf("create LLM client: %w", err)
 	}
@@ -245,8 +227,10 @@ func (m models) candidate(id string) bool {
 // childModel returns the model and the effort to ask of it. A configured browser pin beats the call;
 // a type's model comes from a file, so one that is not configured falls back to the parent's.
 func (s *Service) childModel(req sessionwire.SubagentSpawn, parent *sessionwire.SessionRecord) (string, string, error) {
-	if req.AgentType == string(registry.AgentTypeBrowser) && s.browser.Model != "" {
-		return s.browser.Model, s.browser.Effort, nil
+	if req.AgentType == sessionwire.AgentTypeBrowser && s.config.UnifiedConfig != nil {
+		if browser := s.config.UnifiedConfig.Browser; browser != nil && browser.Model != "" {
+			return browser.Model, browser.Effort, nil
+		}
 	}
 
 	if req.Model != "" {
@@ -261,5 +245,5 @@ func (s *Service) childModel(req sessionwire.SubagentSpawn, parent *sessionwire.
 		return req.AgentModel, req.ReasoningLevel, nil
 	}
 
-	return config.RunningModel(s.build.Config, parent.Model), req.ReasoningLevel, nil
+	return config.RunningModel(s.config, parent.Model), req.ReasoningLevel, nil
 }

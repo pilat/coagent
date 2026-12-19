@@ -877,7 +877,7 @@ func TestScenario_StartFailureParksWithoutConsumingInput(t *testing.T) {
 	})
 	h.waitAnswer(id, "")
 	// Still configured, so no default fallback: its client can no longer be built.
-	h.mgr.build.Config.UnifiedConfig.Models[0].Provider = "missing-provider"
+	h.mgr.config.UnifiedConfig.Models[0].Provider = "missing-provider"
 	h.say(id, "keep this input")
 	h.waitUntil("failure observed", func() bool {
 		record, err := h.store.GetSession(h.ctx, id)

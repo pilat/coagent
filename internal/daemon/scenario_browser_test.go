@@ -277,7 +277,7 @@ func TestScenario_PlaywrightWithoutBrowserBindingIsOrdinary(t *testing.T) {
 		},
 		observeRequest: func(request providerRequest) { mu.Lock(); requests = append(requests, request); mu.Unlock() },
 	})
-	require.Nil(t, h.mgr.build.Config.UnifiedConfig.Browser)
+	require.Nil(t, h.mgr.config.UnifiedConfig.Browser)
 	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, sessionwire.MCPServer{
 		Name: "playwright", Command: server, Args: []string{log}, Enabled: true,
 	}))

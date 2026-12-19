@@ -13,7 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -130,7 +129,7 @@ func (s *Service) retainBudgetForBackground(ctx context.Context, rootID int64) (
 func (s *Service) settleRunBudget(
 	ctx context.Context,
 	rec *sessionwire.SessionRecord,
-	result session.RunResult,
+	result sessionwire.RunEnd,
 	runErr error,
 ) error {
 	if result.BudgetFired {
@@ -334,7 +333,7 @@ func (s *Service) reconcileArmedBudgets(ctx context.Context) error {
 func (s *Service) parkBudgetTree(ctx context.Context, rootID int64) {
 	defer s.refreshBudget(context.WithoutCancel(ctx), rootID)
 
-	unlock, err := s.awaitParkTree(ctx, rootID)
+	ending, err := s.awaitParkTree(ctx, rootID)
 	if err != nil {
 		if errors.Is(err, errParkSuperseded) {
 			s.publishIdle(rootID)
@@ -345,14 +344,19 @@ func (s *Service) parkBudgetTree(ctx context.Context, rootID int64) {
 		return
 	}
 
-	defer unlock()
+	defer ending.end()
+
+	if err := s.recordFinishedChildren(ctx, rootID); err != nil {
+		logger.Ctx(ctx).Named("daemon.budget").Warn("record_finished_children_failed", zap.Error(err))
+		return
+	}
 
 	failureEvent := "park_root_stop_failed"
 
 	stopped, err := s.store.StopFiredBudgetRoot(ctx, rootID)
 	if err == nil && stopped {
 		failureEvent = "park_cleanup_failed"
-		err = s.stopTreeCleanup(ctx, rootID, stopTreeOptions{preserveBackgroundProcesses: true})
+		err = s.stopTreeCleanup(ctx, rootID, stopTreeOptions{preserveBackgroundProcesses: true}, ending)
 	}
 
 	if err != nil {
@@ -420,46 +424,4 @@ func (p *parkSet) active(rootID int64) bool {
 	p.mu.Unlock()
 
 	return exists
-}
-
-func (s *Service) awaitParkTree(ctx context.Context, rootID int64) (func(), error) {
-	for {
-		record, err := s.budgets.Get(ctx, rootID)
-		switch {
-		case err != nil:
-			return nil, fmt.Errorf("load budget before park join: %w", err)
-		case record.State != budget.Fired:
-			return nil, errParkSuperseded
-		}
-
-		t, err := s.loadTree(ctx, rootID)
-		if err != nil {
-			return nil, err
-		}
-
-		for _, r := range s.liveRunners(t) {
-			select {
-			case <-r.Done():
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
-		}
-
-		unlock, err := s.lockSessionTree(ctx, rootID)
-		if err != nil {
-			return nil, err
-		}
-
-		t, err = s.loadTree(ctx, rootID)
-		if err != nil {
-			unlock()
-			return nil, err
-		}
-
-		if len(s.liveRunners(t)) == 0 {
-			return unlock, nil
-		}
-
-		unlock()
-	}
 }

@@ -27,7 +27,7 @@ func (s *Service) currentStatus(ctx context.Context, rootID int64) (string, erro
 		return "", fmt.Errorf("current status: %w", err)
 	}
 
-	if running := config.RunningModel(s.build.Config, snapshot.Model); running != snapshot.Model {
+	if running := config.RunningModel(s.config, snapshot.Model); running != snapshot.Model {
 		snapshot.Model, snapshot.RecordedModel = running, snapshot.Model
 	}
 

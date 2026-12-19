@@ -43,7 +43,7 @@ func agentRightsTree(h *harness) scopeTree {
 
 func agentRightsRejectForeignCallers(t *testing.T, h *harness, tr scopeTree) {
 	t.Helper()
-	agent := h.mgr.agents.of(tr.root)
+	agent := h.agentClient(tr.root)
 	want := fmt.Sprintf("session %d is outside this agent's tree", tr.otherRoot)
 	calls := map[string]func() error{
 		"spawn": func() error {
@@ -77,7 +77,7 @@ func agentRightsRejectForeignCallers(t *testing.T, h *harness, tr scopeTree) {
 
 func agentRightsRejectForeignTargets(t *testing.T, h *harness, tr scopeTree) {
 	t.Helper()
-	agent := h.mgr.agents.of(tr.root)
+	agent := h.agentClient(tr.root)
 	for _, target := range []int64{tr.otherChild, tr.sibling, tr.root, tr.child} {
 		t.Run(fmt.Sprintf("non-descendant/%d", target), func(t *testing.T) {
 			want := fmt.Sprintf("subagent %d not found", target)
@@ -109,7 +109,7 @@ func agentRightsRejectForeignTargets(t *testing.T, h *harness, tr scopeTree) {
 
 func agentRightsRejectModeOff(t *testing.T, h *harness, tr scopeTree, caller int64) {
 	t.Helper()
-	agent := h.mgr.agents.of(tr.root)
+	agent := h.agentClient(tr.root)
 	want := "orchestrator mode is off for this session"
 	calls := agentRightsOrchestratorCalls(h, agent, caller, tr.otherRoot)
 	for name, call := range calls {
@@ -160,7 +160,7 @@ func agentRightsOrchestratorCalls(h *harness, host orchestrator.Host, caller, ta
 
 func agentRightsRejectOrchestratorTargets(t *testing.T, h *harness, tr scopeTree) {
 	t.Helper()
-	agent := h.mgr.agents.of(tr.root)
+	agent := h.agentClient(tr.root)
 	calls := agentRightsOrchestratorCalls(h, agent, tr.root, tr.otherRoot)
 	for _, name := range []string{"stop", "kill"} {
 		t.Run("unowned root/"+name, func(t *testing.T) {
@@ -188,7 +188,7 @@ func agentRightsRejectOrchestratorTargets(t *testing.T, h *harness, tr scopeTree
 
 func agentRightsRejectSpawnModels(t *testing.T, h *harness, tr scopeTree) {
 	t.Helper()
-	agent := h.mgr.agents.of(tr.root)
+	agent := h.agentClient(tr.root)
 	for _, tc := range []struct {
 		name    string
 		model   string

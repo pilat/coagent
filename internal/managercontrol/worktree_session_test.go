@@ -63,7 +63,7 @@ func (f *stubWorktreeBackend) NotifySession(int64, sessionevent.Notification) {}
 func worktreeSessionService(t *testing.T, backend *stubWorktreeBackend) *service {
 	t.Helper()
 
-	return &service{backend: backend, store: backend, environments: environment.New(nil)}
+	return &service{backend: backend, store: backend, environments: environment.New(nil, nil)}
 }
 
 func TestCreateSession_HandsTheWorktreeToTheBackend(t *testing.T) {

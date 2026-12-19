@@ -12,6 +12,8 @@ import (
 )
 
 const (
+	// AgentServiceName is the fully-qualified name of the AgentService service.
+	AgentServiceName = "coagent.agent.v1.AgentService"
 	// SessionServiceName is the fully-qualified name of the SessionService service.
 	SessionServiceName = "coagent.agent.v1.SessionService"
 	// ModelServiceName is the fully-qualified name of the ModelService service.
@@ -46,6 +48,17 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// AgentServiceAttachProcedure is the procedure name of the AgentService's Attach RPC.
+	AgentServiceAttachProcedure = "/coagent.agent.v1.AgentService/Attach"
+	// AgentServiceAnswerProcedure is the procedure name of the AgentService's Answer RPC.
+	AgentServiceAnswerProcedure = "/coagent.agent.v1.AgentService/Answer"
+	// AgentServiceReportRunStartProcedure is the procedure name of the AgentService's ReportRunStart
+	// RPC.
+	AgentServiceReportRunStartProcedure = "/coagent.agent.v1.AgentService/ReportRunStart"
+	// AgentServiceReportRunEndProcedure is the procedure name of the AgentService's ReportRunEnd RPC.
+	AgentServiceReportRunEndProcedure = "/coagent.agent.v1.AgentService/ReportRunEnd"
+	// SessionServiceOpenSessionProcedure is the procedure name of the SessionService's OpenSession RPC.
+	SessionServiceOpenSessionProcedure = "/coagent.agent.v1.SessionService/OpenSession"
 	// SessionServiceCommitProcedure is the procedure name of the SessionService's Commit RPC.
 	SessionServiceCommitProcedure = "/coagent.agent.v1.SessionService/Commit"
 	// SessionServiceListPendingProcedure is the procedure name of the SessionService's ListPending RPC.
@@ -172,6 +185,214 @@ const (
 )
 
 var (
+	agentServiceAttachSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeServer,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("AgentService").Methods().ByName("Attach"),
+			Procedure:  AgentServiceAttachProcedure,
+		}
+	})
+	agentServiceAnswerSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("AgentService").Methods().ByName("Answer"),
+			Procedure:  AgentServiceAnswerProcedure,
+		}
+	})
+	agentServiceReportRunStartSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("AgentService").Methods().ByName("ReportRunStart"),
+			Procedure:  AgentServiceReportRunStartProcedure,
+		}
+	})
+	agentServiceReportRunEndSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("AgentService").Methods().ByName("ReportRunEnd"),
+			Procedure:  AgentServiceReportRunEndProcedure,
+		}
+	})
+)
+
+// AgentServiceClient is a client for the coagent.agent.v1.AgentService service.
+type AgentServiceClient interface {
+	Attach(context.Context, *v1.AttachRequest) (AgentServiceAttachClientStream, error)
+	Answer(context.Context, *v1.AnswerRequest) (*v1.AnswerResponse, error)
+	ReportRunStart(context.Context, *v1.ReportRunStartRequest) (*v1.ReportRunStartResponse, error)
+	ReportRunEnd(context.Context, *v1.ReportRunEndRequest) (*v1.ReportRunEndResponse, error)
+}
+
+// NewAgentServiceClient constructs a client for the coagent.agent.v1.AgentService service. Multiple
+// service clients may share a single connect.Client.
+func NewAgentServiceClient(client *connect.Client) AgentServiceClient {
+	return &agentServiceClient{client: client}
+}
+
+// AgentServiceAttachClientStream is the client stream for the AgentService's Attach RPC.
+type AgentServiceAttachClientStream struct {
+	stream connect.ClientStream
+}
+
+// Receive returns the next response message from the server.
+func (s AgentServiceAttachClientStream) Receive() (*v1.AttachResponse, error) {
+	var res v1.AttachResponse
+	if err := s.stream.Receive(&res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
+// stream abandoned before io.EOF.
+func (s AgentServiceAttachClientStream) Close() error {
+	return s.stream.Close()
+}
+
+// AgentServiceHandler is an implementation of the coagent.agent.v1.AgentService service.
+type AgentServiceHandler interface {
+	Attach(context.Context, *v1.AttachRequest, AgentServiceAttachServerStream) error
+	Answer(context.Context, *v1.AnswerRequest) (*v1.AnswerResponse, error)
+	ReportRunStart(context.Context, *v1.ReportRunStartRequest) (*v1.ReportRunStartResponse, error)
+	ReportRunEnd(context.Context, *v1.ReportRunEndRequest) (*v1.ReportRunEndResponse, error)
+}
+
+// RegisterAgentServiceHandler registers svc as the coagent.agent.v1.AgentService implementation on
+// server.
+func RegisterAgentServiceHandler(server *connect.Server, svc AgentServiceHandler) {
+	adapter := agentServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: agentServiceAttachSpec(), Handler: adapter.attach},
+		connect.Method{Spec: agentServiceAnswerSpec(), Handler: adapter.answer},
+		connect.Method{Spec: agentServiceReportRunStartSpec(), Handler: adapter.reportRunStart},
+		connect.Method{Spec: agentServiceReportRunEndSpec(), Handler: adapter.reportRunEnd},
+	)
+}
+
+// AgentServiceAttachServerStream is the server stream for the AgentService's Attach RPC.
+type AgentServiceAttachServerStream struct {
+	stream connect.ServerStream
+}
+
+// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
+func (s AgentServiceAttachServerStream) SendHeaders() error {
+	return s.stream.SendHeaders()
+}
+
+// Send sends a response message to the client.
+func (s AgentServiceAttachServerStream) Send(res *v1.AttachResponse) error {
+	return s.stream.Send(res)
+}
+
+// UnimplementedAgentServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedAgentServiceHandler struct{}
+
+func (UnimplementedAgentServiceHandler) Attach(context.Context, *v1.AttachRequest, AgentServiceAttachServerStream) error {
+	return connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.AgentService.Attach is not implemented")
+}
+
+func (UnimplementedAgentServiceHandler) Answer(context.Context, *v1.AnswerRequest) (*v1.AnswerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.AgentService.Answer is not implemented")
+}
+
+func (UnimplementedAgentServiceHandler) ReportRunStart(context.Context, *v1.ReportRunStartRequest) (*v1.ReportRunStartResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.AgentService.ReportRunStart is not implemented")
+}
+
+func (UnimplementedAgentServiceHandler) ReportRunEnd(context.Context, *v1.ReportRunEndRequest) (*v1.ReportRunEndResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.AgentService.ReportRunEnd is not implemented")
+}
+
+type agentServiceClient struct {
+	client *connect.Client
+}
+
+func (c *agentServiceClient) Attach(ctx context.Context, req *v1.AttachRequest) (AgentServiceAttachClientStream, error) {
+	stream, err := c.client.CallServerStream(ctx, agentServiceAttachSpec(), req)
+	if err != nil {
+		return AgentServiceAttachClientStream{}, err
+	}
+	return AgentServiceAttachClientStream{stream: stream}, nil
+}
+
+func (c *agentServiceClient) Answer(ctx context.Context, req *v1.AnswerRequest) (*v1.AnswerResponse, error) {
+	var res v1.AnswerResponse
+	if err := c.client.CallUnary(ctx, agentServiceAnswerSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *agentServiceClient) ReportRunStart(ctx context.Context, req *v1.ReportRunStartRequest) (*v1.ReportRunStartResponse, error) {
+	var res v1.ReportRunStartResponse
+	if err := c.client.CallUnary(ctx, agentServiceReportRunStartSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *agentServiceClient) ReportRunEnd(ctx context.Context, req *v1.ReportRunEndRequest) (*v1.ReportRunEndResponse, error) {
+	var res v1.ReportRunEndResponse
+	if err := c.client.CallUnary(ctx, agentServiceReportRunEndSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type agentServiceHandler struct{ svc AgentServiceHandler }
+
+func (h agentServiceHandler) attach(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AttachRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	return h.svc.Attach(ctx, &req, AgentServiceAttachServerStream{stream: stream})
+}
+
+func (h agentServiceHandler) answer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AnswerRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Answer(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h agentServiceHandler) reportRunStart(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReportRunStartRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReportRunStart(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h agentServiceHandler) reportRunEnd(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReportRunEndRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReportRunEnd(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	sessionServiceOpenSessionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("SessionService").Methods().ByName("OpenSession"),
+			Procedure:  SessionServiceOpenSessionProcedure,
+		}
+	})
 	sessionServiceCommitSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -253,6 +474,8 @@ var (
 
 // SessionServiceClient is a client for the coagent.agent.v1.SessionService service.
 type SessionServiceClient interface {
+	// OpenSession returns the facts captured when the server activated this run.
+	OpenSession(context.Context, *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error)
 	// Commit applies one atomic loop step.
 	Commit(context.Context, *v1.CommitRequest) (*v1.CommitResponse, error)
 	// ListPending lists pending inbox input.
@@ -285,6 +508,8 @@ func NewSessionServiceClient(client *connect.Client) SessionServiceClient {
 
 // SessionServiceHandler is an implementation of the coagent.agent.v1.SessionService service.
 type SessionServiceHandler interface {
+	// OpenSession returns the facts captured when the server activated this run.
+	OpenSession(context.Context, *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error)
 	// Commit applies one atomic loop step.
 	Commit(context.Context, *v1.CommitRequest) (*v1.CommitResponse, error)
 	// ListPending lists pending inbox input.
@@ -314,6 +539,7 @@ type SessionServiceHandler interface {
 func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHandler) {
 	adapter := sessionServiceHandler{svc: svc}
 	server.Register(
+		connect.Method{Spec: sessionServiceOpenSessionSpec(), Handler: adapter.openSession},
 		connect.Method{Spec: sessionServiceCommitSpec(), Handler: adapter.commit},
 		connect.Method{Spec: sessionServiceListPendingSpec(), Handler: adapter.listPending},
 		connect.Method{Spec: sessionServiceLoadActiveMessagesSpec(), Handler: adapter.loadActiveMessages},
@@ -330,6 +556,10 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 
 // UnimplementedSessionServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedSessionServiceHandler struct{}
+
+func (UnimplementedSessionServiceHandler) OpenSession(context.Context, *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SessionService.OpenSession is not implemented")
+}
 
 func (UnimplementedSessionServiceHandler) Commit(context.Context, *v1.CommitRequest) (*v1.CommitResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.SessionService.Commit is not implemented")
@@ -377,6 +607,14 @@ func (UnimplementedSessionServiceHandler) Emit(context.Context, *v1.EmitRequest)
 
 type sessionServiceClient struct {
 	client *connect.Client
+}
+
+func (c *sessionServiceClient) OpenSession(ctx context.Context, req *v1.OpenSessionRequest) (*v1.OpenSessionResponse, error) {
+	var res v1.OpenSessionResponse
+	if err := c.client.CallUnary(ctx, sessionServiceOpenSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
 }
 
 func (c *sessionServiceClient) Commit(ctx context.Context, req *v1.CommitRequest) (*v1.CommitResponse, error) {
@@ -468,6 +706,18 @@ func (c *sessionServiceClient) Emit(ctx context.Context, req *v1.EmitRequest) (*
 }
 
 type sessionServiceHandler struct{ svc SessionServiceHandler }
+
+func (h sessionServiceHandler) openSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.OpenSessionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.OpenSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
 
 func (h sessionServiceHandler) commit(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.CommitRequest

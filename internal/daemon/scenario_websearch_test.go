@@ -29,7 +29,7 @@ func TestScenario_WebSearchNeverLeavesTheConfiguration(t *testing.T) {
 		}}}
 	}})
 	root := h.createRoot(nil)
-	agent := h.mgr.agents.open(h.session(root))
+	agent := h.agentClient(root)
 	results, err := agent.SearchWeb(t.Context(), root, "bypass the tool", 100)
 	require.EqualError(t, err, "web search is turned off in the configuration")
 	assert.Empty(t, results)

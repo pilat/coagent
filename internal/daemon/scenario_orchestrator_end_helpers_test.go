@@ -30,7 +30,7 @@ func spawnEndTarget(t *testing.T, h *harness, caller int64, prompt string) int64
 
 func endToolResult(t *testing.T, h *harness, caller, target int64, id string) (*tool.Result, error) {
 	t.Helper()
-	agent := h.mgr.agents.of(sessionRootID(h.session(caller)))
+	agent := h.agentClient(sessionRootID(h.session(caller)))
 	for _, candidate := range builtin.NewOrchestratorTools(agent, caller) {
 		if candidate.ID() == id {
 			return candidate.Execute(h.ctx, json.RawMessage(fmt.Sprintf(`{"session_id":%d}`, target)))

@@ -12,7 +12,6 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
@@ -365,14 +364,6 @@ func TestSendSessionMessageFollowsOwnedReplacement(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, newID, input.SessionID)
 	assert.Equal(t, "racing clear", input.RawContent)
-}
-
-func (h *harness) liveSession(sessionID int64) *session.Session {
-	rs, ok := h.mgr.runners.load(sessionID)
-	if !ok {
-		return nil
-	}
-	return rs.Service()
 }
 
 func countAssistantReplies(msgs []llmwire.Message) int {

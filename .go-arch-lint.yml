@@ -25,6 +25,7 @@ excludeFiles:
   - "_test\\.go$"
 
 components:
+  agent: { in: internal/agent }
   agentserver: { in: internal/agentserver }
   agentclient: { in: internal/agentclient }
   agentv1: { in: [api/coagent/agent/v1, api/coagent/agent/v1/agentv1connect] }
@@ -100,11 +101,15 @@ components:
 
   configops:  { in: internal/configops }
 
+# Server packages never depend on the agent side except managercontrol/managerdiscovery to loader.
+# Open agent exceptions are sessionbuild to memory/mcpstore and sessionprompt to memory.
 deps:
+  agent:
+    mayDependOn: [agentclient, agentv1, builtin, logger, session, sessionbuild, sessionwire]
   agentserver:
-    mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionwire, tool, transcript]
+    mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionwire, tool, transcript, version]
   agentclient:
-    mayDependOn: [agentv1, builtin, llmwire, logger, orchestrator, processsupervisor, session, sessionevent, sessionwire, transcript]
+    mayDependOn: [agentv1, builtin, llmwire, logger, orchestrator, processsupervisor, session, sessionevent, sessionwire, transcript, version]
   agentv1:
     mayDependOn: [agentv1]
   sessionfile:
@@ -219,9 +224,9 @@ deps:
   sessionbuild:
     mayDependOn: [processsupervisor, builtin, config, git, hooks, loader, logger, mcp, mcpstore, memory, orchestrator, registry, session, sessionprompt, sessionwire, todo, tool]
   sessionprompt:
-    mayDependOn: [git, llmwire, loader, logger, memory, todo, tool]
+    mayDependOn: [git, llmwire, loader, logger, memory, sessionwire, todo, tool]
   registry:
-    mayDependOn: [sessionprompt, tool]
+    mayDependOn: [sessionprompt, sessionwire, tool]
 
   # Schedule writes inbox rows through sessionstore; its sender publishes only events.
   schedule:
@@ -237,7 +242,7 @@ deps:
 
   # Lifecycle owner.
   daemon:
-    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, git, id, llm, llmwire, loader, logger, mcp, mcpstore, orchestrator, progress, progressruntime, projectpath, registry, schedule, session, sessionbuild, sessionprompt, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
+    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, git, id, llm, llmwire, logger, mcpstore, orchestrator, progress, progressruntime, projectpath, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
 
   configops:
     mayDependOn: [coagenthome, config, logger]

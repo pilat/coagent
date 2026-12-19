@@ -170,7 +170,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		assertAppTurnOver(t, h, target, target, true)
 		process := startScenarioProcess(t, h, target, target, "sleep 30")
 		defer func() {
-			_, err := service.Session(h.mgr.agents.of(target), h.projectID, target).
+			_, err := service.Session(h.agentClient(target), h.projectID, target).
 				Cancel(h.ctx, process.ID, sessionwire.ProcessIntentAgentCancelled)
 			require.NoError(t, err)
 		}()

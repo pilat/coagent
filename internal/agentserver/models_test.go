@@ -13,6 +13,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
 	"github.com/pilat/coagent/internal/agentclient"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type protocolModel struct {
@@ -69,7 +70,7 @@ func TestChat_OnlyTheModelsTheServerGave(t *testing.T) {
 			server.OpenRun(1, ModelChoice{Model: "given", Effort: "low", Client: given})
 			server.OpenRun(2, ModelChoice{Model: "other", Effort: "low", Client: other})
 			if tc.closed {
-				server.CloseRun(1)
+				endRun(server, 1)
 			}
 			client := agentv1connect.NewModelServiceClient(bearerClient(server.Transport(), server.Open(1)))
 			data, err := json.Marshal(llmwire.Request{Model: tc.model, Effort: tc.effort})
@@ -87,9 +88,11 @@ func TestChat_FirstCallOnANewModelRetiresTheOlderOnes(t *testing.T) {
 	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	a, b, c := &protocolModel{}, &protocolModel{}, &protocolModel{}
 	server.OpenRun(1, ModelChoice{Model: "A", Client: a})
+	token := server.Open(1)
+	server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, true, true)
 	server.SwitchModel(1, ModelChoice{Model: "B", Client: b})
 	server.SwitchModel(1, ModelChoice{Model: "C", Client: c})
-	client := agentclient.New(server.Transport(), server.Open(1)).Model(1)
+	client := agentclient.New(server.Transport(), token).Model(1)
 	_, err := client.Chat(t.Context(), llmwire.Request{Model: "A"})
 	require.NoError(t, err)
 	assert.Equal(t, 1, a.calls)
@@ -105,8 +108,8 @@ func TestChat_FirstCallOnANewModelRetiresTheOlderOnes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.calls)
 	assert.Equal(t, 1, b.closed)
-	server.CloseRun(1)
-	server.CloseRun(1)
+	endRun(server, 1)
+	endRun(server, 1)
 	assert.Equal(t, 1, c.closed)
 	after := &protocolModel{}
 	server.SwitchModel(1, ModelChoice{Model: "after", Client: after})

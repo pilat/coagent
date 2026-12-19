@@ -171,7 +171,7 @@ func TestSessionStatus_RemovedModelShowsTheModelItRunsOn(t *testing.T) {
 // The environment carries the branch its work dir has checked out, read on each call; a non-git dir has none.
 func TestSessionStatus_EnvironmentCarriesTheWorkDirBranch(t *testing.T) {
 	h := statusTestHarness(t)
-	h.mgr.build.GitClient = git.New()
+	h.mgr.gitClient = git.New()
 	plain := h.createRoot(nil)
 
 	info, err := h.mgr.SessionStatus(h.ctx, plain)

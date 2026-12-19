@@ -191,7 +191,7 @@ func TestStopChildRefusesAnotherTreeBeforeWaitingForItsFence(t *testing.T) {
 		State:      sessionwire.SubagentStateRunning,
 	})
 	before := *h.link(child)
-	agent := h.mgr.agents.of(caller)
+	agent := h.agentClient(caller)
 	unlock, err := h.mgr.trees.lock(h.ctx, otherRoot)
 	require.NoError(t, err)
 	defer unlock()

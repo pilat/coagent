@@ -229,7 +229,9 @@ func (s *Service) handleTerminalChildInputReady(
 	}
 
 	if link.DeliveredAt == 0 {
-		s.deliverCompletionToParent(ctx, *link)
+		if err := s.deliverTerminalChild(ctx, *link); err != nil {
+			return true, err
+		}
 	}
 
 	return true, s.rearmChildForAsyncInput(ctx, record)

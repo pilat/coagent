@@ -16,26 +16,14 @@ import (
 	"github.com/pilat/coagent/internal/subagent"
 )
 
-type enqueueAfterFinishSchedules struct {
-	schedule.Service
-	h *harness
-}
-
-func (s *enqueueAfterFinishSchedules) CancelPendingSleeps(ctx context.Context, sessionID int64) (int64, error) {
-	_, err := s.h.store.Enqueue(ctx, sessionstore.Input{
-		SessionID: sessionID, Source: sessionwire.InputSourceUser, Content: "after finish",
-	})
-	require.NoError(s.h.t, err)
-
-	return s.Service.CancelPendingSleeps(ctx, sessionID)
-}
-
 func TestStopTreeCleanupKeepsInputAcceptedAfterFinish(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	root := h.createRoot(nil)
 	h.mgr.schedules = &enqueueAfterFinishSchedules{Service: h.mgr.schedules, h: h}
 
-	require.NoError(t, h.mgr.stopTreeCleanup(h.ctx, root, stopTreeOptions{}))
+	ending := h.treeEnding(root)
+	defer ending.end()
+	require.NoError(t, h.mgr.stopTreeCleanup(h.ctx, root, stopTreeOptions{}, ending))
 
 	var state string
 	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT state FROM session_inbox
@@ -360,7 +348,9 @@ func TestStopTreeCleanupPreservesBackgroundProcessesForBudgetPark(t *testing.T) 
 	mgr := h.mgr
 	root := h.createRoot(nil)
 	process := startScenarioProcess(t, h, root, root, "sleep 30")
-	require.NoError(t, mgr.stopTreeCleanup(ctx, root, stopTreeOptions{preserveBackgroundProcesses: true}))
+	ending := h.treeEnding(root)
+	defer ending.end()
+	require.NoError(t, mgr.stopTreeCleanup(ctx, root, stopTreeOptions{preserveBackgroundProcesses: true}, ending))
 	record, err := mgr.processStore.GetProcess(ctx, process.ID)
 	require.NoError(t, err)
 	assert.Equal(t, sessionwire.ProcessStateRunning, record.State)

@@ -37,7 +37,7 @@ func TestHarnessScenario_BashLongWaitIsRefusedWhileAProcessIsPending(t *testing.
 	probe := toolResultForCallID(h.messages(root), "probe-build")
 	require.NotNil(t, probe)
 	assert.Contains(t, probe.Content, "this command starts with a long wait: sleep is unavailable")
-	agent := h.mgr.agents.of(root)
+	agent := h.agentClient(root)
 	sleep := builtin.NewSleepTool(agent, builtin.NewWaitGuard(agent, root), root)
 	_, err := sleep.Execute(h.ctx, []byte(`{"duration":"20ms"}`))
 	require.Error(t, err)
@@ -55,7 +55,7 @@ func TestScenario_StoppedSubagentNoLongerBlocksSleep(t *testing.T) {
 	for _, name := range []string{"stop_subagent", "human stop"} {
 		t.Run(name, func(t *testing.T) {
 			h, root, child, _ := stopChildFixture(t, false)
-			agent := h.mgr.agents.of(root)
+			agent := h.agentClient(root)
 			sleep := builtin.NewSleepTool(agent, builtin.NewWaitGuard(agent, root), root)
 			params := []byte(`{"duration":"20ms"}`)
 			_, err := sleep.Execute(h.ctx, params)
@@ -71,7 +71,7 @@ func TestScenario_StoppedSubagentNoLongerBlocksSleep(t *testing.T) {
 					h.session(child).Status == sessionwire.SessionStatusStopped
 			})
 			assert.Zero(t, h.link(child).DeliveredAt, "a stopped child owes no completion")
-			agent = h.mgr.agents.of(root)
+			agent = h.agentClient(root)
 			sleep = builtin.NewSleepTool(agent, builtin.NewWaitGuard(agent, root), root)
 			result, err := sleep.Execute(h.ctx, params)
 			require.NoError(t, err)

@@ -11,14 +11,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type childCommitAgent struct {
-	sessionbuild.Agent
+	agent.Server
 	h         *harness
 	rootID    int64
 	entered   chan struct{}
@@ -31,10 +30,9 @@ func TestKillEndsTheTokenAfterItsSubagentsJoined(t *testing.T) {
 	root := h.createRoot(nil)
 	entered := make(chan struct{})
 	cancelled := make(chan bool, 1)
-	connect := h.mgr.agents.connect
-	h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
+	h.decorateAgent = func(server agent.Server) agent.Server {
 		return &childCommitAgent{
-			Agent: connect(server, token), h: h, rootID: root,
+			Server: server, h: h, rootID: root,
 			entered: entered, cancelled: cancelled,
 		}
 	}
@@ -110,7 +108,7 @@ func (a *childCommitAgent) Commit(ctx context.Context, c sessionwire.Commit) (*s
 		_, live := currentTreeAgent(a.h, a.rootID)
 		a.cancelled <- live
 	}
-	return a.Agent.Commit(ctx, c)
+	return a.Server.Commit(ctx, c)
 }
 
 func tokenDescendantReplies(

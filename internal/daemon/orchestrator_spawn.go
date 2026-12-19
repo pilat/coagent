@@ -210,7 +210,7 @@ func (h orchestratorHost) projectRefusal(ctx context.Context, project sessionsto
 		return fmt.Errorf("inspect project directory: %w", errors.Unwrap(err))
 	}
 
-	if projectpath.IsWorktreePath(projectpath.ResolveWorktreesRoot(h.s.build.Config.UnifiedConfig), project.WorkDir) {
+	if projectpath.IsWorktreePath(projectpath.ResolveWorktreesRoot(h.s.config.UnifiedConfig), project.WorkDir) {
 		return fmt.Errorf(
 			"project %q is a worktree; name its base project and pass worktree to create a fresh one", selection)
 	}

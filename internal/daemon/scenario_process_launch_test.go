@@ -15,9 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -29,7 +28,7 @@ type launchOrdering struct {
 }
 
 type launchRegistrationAgent struct {
-	sessionbuild.Agent
+	agent.Server
 	registered bool
 	entered    chan<- sessionwire.Process
 	wait       func(context.Context, int64) error
@@ -53,10 +52,9 @@ func TestScenario_EndingASessionDuringALaunchLeavesNoProcess(t *testing.T) {
 			h := newHarness(t, harnessOptions{respond: respond})
 			root := h.createRoot(nil)
 			entered := make(chan sessionwire.Process, 1)
-			connect := h.mgr.agents.connect
-			h.mgr.agents.connect = func(server *agentserver.Server, token string) sessionbuild.Agent {
+			h.decorateAgent = func(server agent.Server) agent.Server {
 				return &launchRegistrationAgent{
-					Agent:      connect(server, token),
+					Server:     server,
 					registered: ordering.registered,
 					entered:    entered,
 					wait: func(ctx context.Context, owner int64) error {
@@ -145,7 +143,7 @@ func TestScenario_EndingASessionDuringALaunchLeavesNoProcess(t *testing.T) {
 
 func (a *launchRegistrationAgent) RegisterProcess(ctx context.Context, owner int64, process sessionwire.Process) error {
 	if a.registered {
-		if err := a.Agent.RegisterProcess(ctx, owner, process); err != nil {
+		if err := a.Server.RegisterProcess(ctx, owner, process); err != nil {
 			return fmt.Errorf("register before launch boundary: %w", err)
 		}
 	}
@@ -156,7 +154,7 @@ func (a *launchRegistrationAgent) RegisterProcess(ctx context.Context, owner int
 	if a.registered {
 		return nil
 	}
-	return a.Agent.RegisterProcess(ctx, owner, process)
+	return a.Server.RegisterProcess(ctx, owner, process)
 }
 
 func launchScenarioReplies(command string, background bool) func(string, []llmwire.Message) *llmwire.Response {

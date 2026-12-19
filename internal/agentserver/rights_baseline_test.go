@@ -90,7 +90,7 @@ func TestGatedCalls_NeedTheGrantOfTheirRun(t *testing.T) {
 						require.NoError(t, err)
 					}
 					if command == "earlier run" {
-						server.CloseRun(root)
+						endRun(server, root)
 						server.OpenRun(root, ModelChoice{Client: &protocolModel{}})
 					}
 					owner.reset()

@@ -15,6 +15,7 @@ func TestForkWorktree_Abandon(t *testing.T) {
 	clone := setupClone(t)
 	created, err := New(
 		&config.UnifiedConfig{ProjectsRoot: t.TempDir(), WorktreesRoot: t.TempDir()},
+		nil,
 	).ForkWorktree(t.Context(), clone, "abandoned", true)
 	require.NoError(t, err)
 	attributes := map[string]any{}
@@ -41,7 +42,7 @@ func TestForkWorktree_Abandon(t *testing.T) {
 
 func plainProject(t *testing.T) Environment {
 	t.Helper()
-	created, err := New(&config.UnifiedConfig{ProjectsRoot: t.TempDir()}).CreateProject(t.Context(), "plain")
+	created, err := New(&config.UnifiedConfig{ProjectsRoot: t.TempDir()}, nil).CreateProject(t.Context(), "plain")
 	require.NoError(t, err)
 	return created
 }

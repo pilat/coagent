@@ -13,7 +13,7 @@ import (
 func TestCheckFolder(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "file")
-	svc := New(nil)
+	svc := New(nil, nil)
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 
 	t.Run("directory", func(t *testing.T) {

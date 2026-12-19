@@ -11,7 +11,6 @@ import (
 
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/progressruntime"
-	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
@@ -60,7 +59,6 @@ type runner struct {
 	cancel          context.CancelFunc
 	done            chan struct{}
 	projection      *sessionevent.Context
-	service         *session.Session
 	working         bool
 	hasRun          bool
 	preserveStopped bool
@@ -420,20 +418,9 @@ func newRunner(
 	}
 }
 
-func (r *runner) Cancel()                   { r.cancel() }
-func (r *runner) Stop()                     { r.cancel(); <-r.done }
-func (r *runner) Done() <-chan struct{}     { return r.done }
-func (r *runner) Complete()                 { close(r.done) }
-func (r *runner) Service() *session.Session { r.mu.Lock(); defer r.mu.Unlock(); return r.service }
-func (r *runner) SetService(service *session.Session) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.service = service
-	if service == nil {
-		r.projection = nil
-	}
-}
+func (r *runner) Cancel()                 { r.cancel() }
+func (r *runner) Done() <-chan struct{}   { return r.done }
+func (r *runner) Complete()               { close(r.done) }
 func (r *runner) Working() bool           { r.mu.Lock(); defer r.mu.Unlock(); return r.working }
 func (r *runner) SetWorking(working bool) { r.mu.Lock(); defer r.mu.Unlock(); r.working = working }
 func (r *runner) SetPreserveStopped(preserve bool) {

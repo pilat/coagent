@@ -10,7 +10,6 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -79,7 +78,7 @@ func TestBudgetParkRetainsFireWhileSupersededParkExits(t *testing.T) {
 	waitForScenarioSignal(t, barrier.entered, "park reads the superseding armed generation")
 	_, _, err = h.store.FireBudget(h.ctx, root, armed.Generation, "cost", 3, "second checkpoint")
 	require.NoError(t, err)
-	require.NoError(t, h.mgr.settleRunBudget(h.ctx, h.session(root), session.RunResult{BudgetFired: true}, nil))
+	require.NoError(t, h.mgr.settleRunBudget(h.ctx, h.session(root), sessionwire.RunEnd{BudgetFired: true}, nil))
 	closeOnce(barrier.release)
 	h.waitUntil("new fired generation is parked", func() bool {
 		return h.session(root).Status == sessionwire.SessionStatusStopped && !h.mgr.parks.active(root)

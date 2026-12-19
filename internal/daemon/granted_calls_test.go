@@ -17,7 +17,7 @@ import (
 func TestGrantedCalls_AgreeWithTheToolsThatDeclareACommand(t *testing.T) {
 	h := newConfigHarness(t)
 	root := h.sessionID
-	agent := h.mgr.agents.of(root)
+	agent := h.agentClient(root)
 	stack, err := builtin.BuildStack(h.ctx, builtin.StackConfig{
 		ProjectID: h.projectID,
 		SessionID: root,
@@ -55,7 +55,11 @@ func TestGrantedCalls_AgreeWithTheToolsThatDeclareACommand(t *testing.T) {
 	for _, command := range []string{tool.BudgetCommand, tool.ConfigCommand} {
 		for _, id := range index[command] {
 			t.Run(id, func(t *testing.T) {
-				h.mgr.agents.server.CloseRun(root)
+				_, err := agent.Commit(h.ctx, sessionwire.Commit{
+					SessionID: root,
+					ClosesRun: true,
+				})
+				require.NoError(t, err)
 				if id == tool.IDMCPRemove || id == tool.IDMCPEnable || id == tool.IDMCPDisable {
 					var p struct {
 						Name string `json:"name"`
@@ -69,7 +73,7 @@ func TestGrantedCalls_AgreeWithTheToolsThatDeclareACommand(t *testing.T) {
 				}
 
 				ctx := tool.WithOpenCommand(tool.WithCallID(t.Context(), "declared-"+id), command)
-				_, err := registry.Get(id).Execute(ctx, parameters[id])
+				_, err = registry.Get(id).Execute(ctx, parameters[id])
 				require.ErrorContains(t, err, sessionwire.CommandTurnRefusalText(command))
 				grantAgentTurn(t, h.harness, root, command)
 				result, err := registry.Get(id).Execute(ctx, parameters[id])

@@ -163,7 +163,7 @@ func stopScopeLink(t *testing.T, h *harness, childID int64) {
 
 func ownerTool(t *testing.T, h *harness, callerID int64, id string) tool.Tool {
 	t.Helper()
-	agent := h.mgr.agents.of(sessionRootID(h.session(callerID)))
+	agent := h.agentClient(sessionRootID(h.session(callerID)))
 	for _, candidate := range []tool.Tool{
 		builtin.NewGetSubagentResultTool(agent, callerID),
 		builtin.NewSendToSubagentTool(agent, callerID),

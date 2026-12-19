@@ -14,11 +14,11 @@ func (s *Service) StopChild(ctx context.Context, parentID, childID int64) (sessi
 		return sessionwire.SubagentStop{}, err
 	}
 
-	unlock, err := s.lockSessionTree(ctx, childID)
+	ending, err := s.lockTreeEnding(ctx, childID)
 	if err != nil {
 		return sessionwire.SubagentStop{}, err
 	}
-	defer unlock()
+	defer ending.end()
 
 	// Waiting for the fence stays cancellable; an admitted stop must finish.
 	ctx = context.WithoutCancel(ctx)
@@ -38,7 +38,11 @@ func (s *Service) StopChild(ctx context.Context, parentID, childID int64) (sessi
 		return sessionwire.SubagentStop{}, fmt.Errorf("load subagent session: %w", err)
 	}
 
-	if err := s.stopLocked(ctx, record, 0); err != nil {
+	if err := s.recordFinishedChildren(ctx, childID); err != nil {
+		return sessionwire.SubagentStop{}, err
+	}
+
+	if err := s.stopLocked(ctx, record, 0, ending); err != nil {
 		return sessionwire.SubagentStop{}, err
 	}
 
