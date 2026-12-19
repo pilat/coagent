@@ -18,6 +18,7 @@ type Opening struct {
 	OrchestratorMode         bool              `json:"orchestrator_mode"`
 	CompactionDeferAnnounced bool              `json:"compaction_defer_announced"`
 	PreserveStopped          bool              `json:"preserve_stopped"`
+	RootKilled               bool              `json:"root_killed"`
 }
 
 // ActiveSubagent captures an in-flight child at activation start.

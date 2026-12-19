@@ -113,10 +113,8 @@ func (s *Service) finishInterruptedKills(ctx context.Context) error {
 	cleanupCtx := context.WithoutCancel(ctx)
 
 	for _, record := range interrupted {
-		if _, err := s.cancelSessionSubtreeProcesses(
-			cleanupCtx, record.ID, sessionwire.ProcessIntentSessionKilled,
-		); err != nil {
-			return fmt.Errorf("cancel processes for interrupted kill %d: %w", record.ID, err)
+		if err := s.settleInterruptedKill(cleanupCtx, record.ID); err != nil {
+			return err
 		}
 	}
 

@@ -165,8 +165,9 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 	})
 	t.Run("advertised background process", func(t *testing.T) {
 		h := newHarness(t, harnessOptions{respond: trivialRespond})
-		service := installScenarioProcessService(t, h)
+		installScenarioProcessService(t, h)
 		target := h.createRoot(nil)
+		service := h.agentSupervisor(target)
 		assertAppTurnOver(t, h, target, target, true)
 		process := startScenarioProcess(t, h, target, target, "sleep 30")
 		defer func() {

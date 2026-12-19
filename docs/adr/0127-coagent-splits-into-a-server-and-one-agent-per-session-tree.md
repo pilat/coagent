@@ -283,7 +283,9 @@ process directory.
   agent and sends `RecoverProcesses`, then settles the rows with the previews it answers. A row is settled only once its
   old process group is confirmed gone; a missing preview does not hold it back. If the agent cannot confirm that, the
   tree's rows stay as they are, its sessions are not woken, the error is logged, and the other trees recover. The next
-  start of that tree's agent asks again before it runs anything. Stopping or killing the tree ends that state: both
+  start of that tree's agent asks again before it runs anything.
+  The server asks in the background: the input that started the attempt stays pending, and runs or is reported once the answer is there.
+  Stopping or killing the tree ends that state: both
   settle its rows in the ledger alone.
 - **Agent loss:** an agent that dies while the server lives (a crash, or a kill after the stop deadline) is settled by
   boot recovery scoped to its tree. Its processes are marked interrupted, its unresolved calls are settled, and pending

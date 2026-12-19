@@ -28,7 +28,9 @@ func TestCancelSubtree_KillsEvenWhenTheLedgerCannotRecordIt(t *testing.T) {
 	h.mgr.processes = backgroundprocess.NewService(&refusingCancelLedger{
 		Store: h.mgr.processStore, processID: first.ID, err: recordErr,
 	})
-	count, err := h.mgr.cancelSessionSubtreeProcesses(h.ctx, root, sessionwire.ProcessIntentSessionStopped)
+	ending := h.treeEnding(root)
+	defer ending.end()
+	count, err := h.mgr.cancelSessionSubtreeProcesses(h.ctx, root, sessionwire.ProcessIntentSessionStopped, ending)
 	require.ErrorIs(t, err, recordErr)
 	assert.Equal(t, 1, count)
 	for _, pid := range pids {
@@ -56,7 +58,9 @@ func TestCancelSubtree_UsesOnlyTheRequestedSubtree(t *testing.T) {
 	childPID := launchedCommandPID(t, h, childProcess.OutputPath)
 	otherPID := launchedCommandPID(t, h, otherProcess.OutputPath)
 
-	count, err := h.mgr.cancelSessionSubtreeProcesses(h.ctx, child, sessionwire.ProcessIntentSessionStopped)
+	ending := h.treeEnding(child)
+	defer ending.end()
+	count, err := h.mgr.cancelSessionSubtreeProcesses(h.ctx, child, sessionwire.ProcessIntentSessionStopped, ending)
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
 	final := h.waitProcess(childProcess.ID, sessionwire.ProcessStateCancelled)
@@ -68,7 +72,7 @@ func TestCancelSubtree_UsesOnlyTheRequestedSubtree(t *testing.T) {
 	h.waitProcess(otherProcess.ID, sessionwire.ProcessStateRunning)
 	assert.Zero(t, h.processInputs(childProcess.ID))
 
-	count, err = h.mgr.cancelSessionSubtreeProcesses(h.ctx, root, sessionwire.ProcessIntentSessionStopped)
+	count, err = h.mgr.cancelSessionSubtreeProcesses(h.ctx, root, sessionwire.ProcessIntentSessionStopped, ending)
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
 	final = h.waitProcess(rootProcess.ID, sessionwire.ProcessStateCancelled)

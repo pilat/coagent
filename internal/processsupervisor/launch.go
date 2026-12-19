@@ -9,12 +9,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
+
+// Supervisors are replaced per tree, but process IDs share one ledger key space.
+var processIDs atomic.Int64
 
 func (s *Processes) launch(
 	ctx context.Context,
@@ -203,13 +207,8 @@ func (s *Processes) prepareOutput(
 	return collector, record, nil
 }
 
-func (s *Supervisor) newProcessID() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.ids++
-
-	return fmt.Sprintf("%s%d_%d", sessionwire.ProcessIDPrefix, time.Now().UnixNano(), s.ids)
+func (*Supervisor) newProcessID() string {
+	return fmt.Sprintf("%s%d_%d", sessionwire.ProcessIDPrefix, time.Now().UnixNano(), processIDs.Add(1))
 }
 
 func killGroup(cmd *exec.Cmd) error {

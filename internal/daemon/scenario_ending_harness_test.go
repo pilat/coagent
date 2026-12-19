@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -21,7 +22,11 @@ type heldEndingScenario struct {
 	descendantRelease chan struct{}
 }
 
-func newHeldEndingScenario(t *testing.T, child bool) heldEndingScenario {
+func newHeldEndingScenario(
+	t *testing.T,
+	child bool,
+	decorateAgent ...func(agent.Server) agent.Server,
+) heldEndingScenario {
 	t.Helper()
 	entered := make(chan struct{})
 	release := make(chan struct{})
@@ -53,6 +58,10 @@ func newHeldEndingScenario(t *testing.T, child bool) heldEndingScenario {
 			return textReply("done")
 		},
 	})
+	if len(decorateAgent) != 0 {
+		h.decorateAgent = decorateAgent[0]
+	}
+
 	root := h.createRoot(nil)
 	target := root
 	if child {

@@ -7,6 +7,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
+	"github.com/pilat/coagent/internal/agentclient"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionbuild"
@@ -18,13 +19,13 @@ import (
 type Server interface {
 	sessionbuild.Agent
 	Follow(ctx context.Context, consume func(message *agentv1.AttachResponse)) error
-	Answer(ctx context.Context, requestID uint64, err error) error
+	Answer(ctx context.Context, requestID uint64, previews map[string]sessionwire.OutputPreview, err error) error
 	OpenSession(ctx context.Context, sessionID int64) (sessionwire.Opening, error)
 	ReportRunStart(ctx context.Context, sessionID int64) error
 	ReportRunEnd(ctx context.Context, sessionID int64, report sessionwire.RunEnd) error
 }
 
-// Agent owns the live sessions and tool resources of one session tree.
+// Agent owns the runs, background processes and tool resources of one session tree.
 type Agent struct {
 	server    Server
 	build     sessionbuild.BuildInput
@@ -54,7 +55,7 @@ func New(server Server, build sessionbuild.BuildInput) *Agent {
 	}
 }
 
-// Run follows control until cancellation, then joins runs before closing their resources.
+// Run joins its runs and processes before closing tool resources and returning.
 func (a *Agent) Run(ctx context.Context) {
 	defer a.close(ctx)
 
@@ -78,9 +79,21 @@ func (a *Agent) control(ctx context.Context, message *agentv1.AttachResponse) {
 		a.mu.Unlock()
 	case *agentv1.AttachResponse_SetModel:
 		a.setModel(payload.SetModel)
-		a.answer(ctx, message.GetRequestId(), nil)
+		a.answer(ctx, message.GetRequestId(), nil, nil)
 	case *agentv1.AttachResponse_RetireSession:
 		a.retireSession(ctx, message.GetRequestId(), payload.RetireSession.GetSessionId())
+	case *agentv1.AttachResponse_CancelProcesses:
+		a.work.Go(func() {
+			err := a.build.Supervisor.CancelSessions(ctx, payload.CancelProcesses.GetSessionIds(),
+				sessionwire.ProcessIntent(payload.CancelProcesses.GetHostIntent()))
+			a.answer(ctx, message.GetRequestId(), nil, err)
+		})
+	case *agentv1.AttachResponse_RecoverProcesses:
+		a.work.Go(func() {
+			previews, err := a.build.Supervisor.RecoverProcesses(ctx,
+				agentclient.ProcessRecords(payload.RecoverProcesses.GetProcesses()))
+			a.answer(ctx, message.GetRequestId(), previews, err)
+		})
 	}
 }
 
@@ -111,8 +124,10 @@ func (a *Agent) setModel(choice *agentv1.SetModel) {
 	}
 }
 
-func (a *Agent) answer(ctx context.Context, requestID uint64, err error) {
-	if answerErr := a.server.Answer(ctx, requestID, err); answerErr != nil {
+func (a *Agent) answer(ctx context.Context, requestID uint64,
+	previews map[string]sessionwire.OutputPreview, err error,
+) {
+	if answerErr := a.server.Answer(ctx, requestID, previews, err); answerErr != nil {
 		logger.Ctx(ctx).Named("agent.control").Warn("answer_control", zap.Error(answerErr))
 	}
 }
@@ -131,6 +146,10 @@ func (a *Agent) close(ctx context.Context) {
 
 	a.mu.Unlock()
 	a.work.Wait()
+
+	if err := a.build.Supervisor.CancelAll(context.WithoutCancel(ctx)); err != nil {
+		log.Warn("cancel_processes", zap.Error(err))
+	}
 
 	if err := a.resources.Close(); err != nil {
 		log.Warn("close_tool_resources", zap.Error(err))

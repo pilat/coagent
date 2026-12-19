@@ -9,6 +9,7 @@ import (
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/version"
 )
 
@@ -16,10 +17,15 @@ type control struct {
 	mu       sync.Mutex
 	sequence uint64
 	queue    []*agentv1.AttachResponse
-	requests map[uint64]chan error
+	requests map[uint64]*answer
 	wake     chan struct{}
 	attached bool
 	ended    bool
+}
+
+type answer struct {
+	done     chan error
+	previews map[string]sessionwire.OutputPreview
 }
 
 // Attach accepts one agent of this build and streams its queued control messages.
@@ -51,7 +57,7 @@ func (s *Server) Attach(ctx context.Context, request *agentv1.AttachRequest,
 // Answer resolves only a still-open request made to this token's own agent.
 func (*Server) Answer(ctx context.Context, request *agentv1.AnswerRequest) (*agentv1.AnswerResponse, error) {
 	commands, _ := ctx.Value(controlKey{}).(*control)
-	if !commands.answer(request.GetRequestId(), request.GetError()) {
+	if !commands.answer(request) {
 		return nil, connect.Errorf(
 			connect.CodePermissionDenied,
 			"request %d is not open for this agent",
@@ -76,7 +82,7 @@ func (s *Server) RetireSession(rootID, sessionID int64) <-chan error {
 
 func newControl() *control {
 	return &control{
-		requests: make(map[uint64]chan error),
+		requests: make(map[uint64]*answer),
 		wake:     make(chan struct{}, 1),
 	}
 }
@@ -117,21 +123,31 @@ func (c *control) send(message *agentv1.AttachResponse) {
 }
 
 func (c *control) request(message *agentv1.AttachResponse) <-chan error {
+	return c.requestAnswer(message).done
+}
+
+func (c *control) requestAnswer(message *agentv1.AttachResponse) *answer {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	answer := make(chan error, 1)
+	pending := &answer{done: make(chan error, 1)}
 	if c.ended {
-		answer <- errAgentEnded
+		pending.done <- errAgentEnded
 
-		return answer
+		return pending
 	}
 
 	message.RequestId = c.sequence + 1
-	c.requests[message.RequestId] = answer
+	c.requests[message.RequestId] = pending
 	c.enqueue(message)
 
-	return answer
+	return pending
+}
+
+func (c *control) forget(requestID uint64) {
+	c.mu.Lock()
+	delete(c.requests, requestID)
+	c.mu.Unlock()
 }
 
 func (c *control) enqueue(message *agentv1.AttachResponse) {
@@ -172,23 +188,33 @@ func (c *control) next(ctx context.Context) (*agentv1.AttachResponse, error) {
 	}
 }
 
-func (c *control) answer(requestID uint64, message string) bool {
+func (c *control) answer(request *agentv1.AnswerRequest) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	answer := c.requests[requestID]
-	if answer == nil {
+	requestID := request.GetRequestId()
+
+	pending := c.requests[requestID]
+	if pending == nil {
 		return false
 	}
 
 	delete(c.requests, requestID)
 	var err error
 
-	if message != "" {
+	if message := request.GetError(); message != "" {
 		err = errors.New(message)
 	}
 
-	answer <- err
+	pending.previews = make(map[string]sessionwire.OutputPreview, len(request.GetPreviews()))
+	for _, preview := range request.GetPreviews() {
+		pending.previews[preview.GetProcessId()] = sessionwire.OutputPreview{
+			Text:   preview.GetText(),
+			Status: preview.GetStatus(),
+		}
+	}
+
+	pending.done <- err
 
 	return true
 }
@@ -199,8 +225,8 @@ func (c *control) end() {
 
 	c.ended = true
 
-	for id, answer := range c.requests {
-		answer <- errAgentEnded
+	for id, pending := range c.requests {
+		pending.done <- errAgentEnded
 
 		delete(c.requests, id)
 	}

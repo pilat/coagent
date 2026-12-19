@@ -34,5 +34,5 @@ func (a *Agent) retire(ctx context.Context, requestID uint64, sessionID int64,
 	}
 
 	a.mu.Unlock()
-	a.answer(ctx, requestID, err)
+	a.answer(ctx, requestID, nil, err)
 }

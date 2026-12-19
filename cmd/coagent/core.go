@@ -64,7 +64,7 @@ func startCore(
 
 	scheduleSvc := schedule.NewService(scheduleStore)
 
-	buildInput := newAgentBuildInput(ctx, cfg, secrets, curatedStore, gitClient, mcpRegistry, cache)
+	buildInput := newAgentBuildInput(cfg, secrets, curatedStore, gitClient, mcpRegistry, cache)
 	environments := environment.New(cfg.UnifiedConfig, agentProgram(buildInput))
 
 	bus := sessionbus.New()
@@ -76,7 +76,6 @@ func startCore(
 		linkStore,
 		budgetSvc,
 		backgroundprocess.NewStore(db, sessionStore),
-		buildInput.Supervisor,
 		progressSvc,
 		bus,
 		scheduleSvc,
@@ -109,7 +108,6 @@ func startCore(
 }
 
 func newAgentBuildInput(
-	ctx context.Context,
 	cfg *config.Config,
 	secrets config.Secrets,
 	memories memory.CuratedStore,
@@ -118,7 +116,6 @@ func newAgentBuildInput(
 	cache *loader.MarketplaceCache,
 ) sessionbuild.BuildInput {
 	return sessionbuild.BuildInput{
-		Supervisor:         newProcessSupervisor(ctx),
 		Config:             cfg,
 		Secrets:            secrets,
 		MemoryStore:        memories,
