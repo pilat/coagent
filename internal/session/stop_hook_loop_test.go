@@ -45,11 +45,11 @@ func TestStopHookContinuationLoopPublishesReplacementAnswer(t *testing.T) {
 	assert.Equal(t, []string{"answer A", "answer B"}, hook.messages)
 	assert.Equal(t, []bool{false, true}, hook.active)
 	assert.True(t, sawReason)
-	assert.Equal(t, []string{"answer B"}, notes)
-	assertSingleStopHookOutput(t, store, agent.id)
+	assert.Equal(t, []string{"→ verify", "answer B"}, notes)
+	assertStopHookOutputOrder(t, store, agent.id)
 }
 
-func assertSingleStopHookOutput(t *testing.T, store *sessionstore.Store, id int64) {
+func assertStopHookOutputOrder(t *testing.T, store *sessionstore.Store, id int64) {
 	t.Helper()
 	outputs, err := store.ChatOutputs(t.Context(), id, 0, 100)
 	require.NoError(t, err)
@@ -59,5 +59,5 @@ func assertSingleStopHookOutput(t *testing.T, store *sessionstore.Store, id int6
 			published = append(published, output.Content)
 		}
 	}
-	assert.Equal(t, []string{"answer B"}, published)
+	assert.Equal(t, []string{"→ verify", "answer B"}, published)
 }
