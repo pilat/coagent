@@ -36,7 +36,7 @@ func TestStoreErrorsKeepTheirText(t *testing.T) {
 				t.Parallel()
 				wrapped := fmt.Errorf("history operation: %w", tc.err)
 				server := New(&protocolStore{err: wrapped}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-				client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
+				client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 1))
 				_, commitErr := client.Commit(t.Context(), sessionwire.Commit{SessionID: 1})
 				_, _, readErr := client.LookupRead(t.Context(), 1, "file")
 				recordErr := client.RecordRead(t.Context(), 1, "file", sessionwire.FileReadRecord{})

@@ -103,7 +103,6 @@ components:
   configops:  { in: internal/configops }
 
 # Server packages never depend on the agent side except managerdiscovery to loader.
-# Open agent exceptions are sessionbuild and sessionprompt to memory.
 deps:
   agent:
     mayDependOn: [agentclient, agentv1, builtin, logger, session, sessionbuild, sessionwire]
@@ -140,7 +139,7 @@ deps:
   sessionstore:
     mayDependOn: [budget, controllerapi, progress, sessionwire, todo, transcript]
   sessionwire:
-    mayDependOn: [transcript]
+    mayDependOn: [sandboxpolicy, transcript]
   subagent:
     mayDependOn: [logger, sessionstore, sessionwire, tool, transcript]
   memory:
@@ -156,7 +155,7 @@ deps:
   worktree:
     mayDependOn: [config, git, projectpath]
   environment:
-    mayDependOn: [config, controllerapi, projectpath, worktree]
+    mayDependOn: [coagenthome, config, controllerapi, projectpath, sandboxpolicy, sessionwire, worktree]
   safefile:
     mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:
@@ -219,15 +218,15 @@ deps:
 
   # Capability hub: tool implementations reach into a few leaf services.
   builtin:
-    mayDependOn: [processsupervisor, bashsandbox, coagenthome, config, git, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, procexec, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
+    mayDependOn: [processsupervisor, bashsandbox, coagenthome, git, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, procexec, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
 
   # The loop receives assembled dependencies and only emits live events.
   session:
     mayDependOn: [llmwire, loader, logger, safefile, sessionevent, sessionprompt, sessionwire, tool, transcript]
   sessionbuild:
-    mayDependOn: [processsupervisor, builtin, config, git, hooks, loader, logger, mcp, memory, orchestrator, registry, session, sessionprompt, sessionwire, todo, tool]
+    mayDependOn: [processsupervisor, builtin, config, git, hooks, loader, logger, mcp, orchestrator, registry, session, sessionprompt, sessionwire, todo, tool]
   sessionprompt:
-    mayDependOn: [git, llmwire, loader, logger, memory, sessionwire, todo, tool]
+    mayDependOn: [git, llmwire, loader, logger, sessionwire, todo, tool]
   registry:
     mayDependOn: [sessionprompt, sessionwire, tool]
 

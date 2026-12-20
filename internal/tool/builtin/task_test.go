@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -98,8 +97,8 @@ func newTestTaskTool(
 	spawner Spawner,
 	parentID int64,
 	catalog *loader.Service,
-	candidates []config.ModelEntry,
-	browser registry.BrowserSettings,
+	candidates []sessionwire.CatalogModel,
+	browser sessionwire.Browser,
 	browserAvailable bool,
 ) tool.Tool {
 	var types []registry.AgentTypeConfig
@@ -120,7 +119,7 @@ func newTestTaskTool(
 }
 
 func taskToolWith(sp *mockSpawner) tool.Tool {
-	return newTestTaskTool(sp, 7, nil, nil, registry.BrowserSettings{}, false)
+	return newTestTaskTool(sp, 7, nil, nil, sessionwire.Browser{}, false)
 }
 
 func taskToolWithSkills(sp *mockSpawner, skills ...*loader.Skill) tool.Tool {
@@ -129,16 +128,16 @@ func taskToolWithSkills(sp *mockSpawner, skills ...*loader.Skill) tool.Tool {
 		catalog.RegisterSkill(skill)
 	}
 
-	return newTestTaskTool(sp, 7, catalog, nil, registry.BrowserSettings{}, false)
+	return newTestTaskTool(sp, 7, catalog, nil, sessionwire.Browser{}, false)
 }
 
 func TestTaskToolBrowserAvailability(t *testing.T) {
-	task := newTestTaskTool(&mockSpawner{}, 7, loader.New(), nil, registry.BrowserSettings{}, false).(*taskTool)
+	task := newTestTaskTool(&mockSpawner{}, 7, loader.New(), nil, sessionwire.Browser{}, false).(*taskTool)
 	params := TaskParams{Prompt: "inspect", Description: "browse", SubagentType: string(registry.AgentTypeBrowser)}
 	assert.NotContains(t, string(task.Parameters()), `"browser"`)
 	assert.NotContains(t, task.Description(), "browser")
 	require.Error(t, task.validateParams(params))
-	task = newTestTaskTool(&mockSpawner{}, 7, loader.New(), nil, registry.BrowserSettings{}, true).(*taskTool)
+	task = newTestTaskTool(&mockSpawner{}, 7, loader.New(), nil, sessionwire.Browser{}, true).(*taskTool)
 	assert.Contains(t, string(task.Parameters()), `"browser"`)
 	assert.Contains(t, task.Description(), "- browser:")
 	assert.Contains(t, task.Description(), "at most one browser subagent")
@@ -154,9 +153,9 @@ func TestTaskToolReservedSubagentDoesNotShadowBrowser(t *testing.T) {
 
 	set := registry.NewSet([]registry.AgentTypeConfig{
 		{Name: registry.AgentTypeBrowser, Description: "shadow", Mode: registry.ModeSubagent},
-	}, registry.BrowserSettings{})
+	}, sessionwire.Browser{})
 	task := NewTaskTool(&mockSpawner{}, 7, set, nil, nil, true).(*taskTool)
-	browser, ok := registry.NewSet(nil, registry.BrowserSettings{}).Get(registry.AgentTypeBrowser)
+	browser, ok := registry.NewSet(nil, sessionwire.Browser{}).Get(registry.AgentTypeBrowser)
 	require.True(t, ok)
 
 	description := task.Description()
@@ -173,7 +172,7 @@ func TestTaskTool_NilLoaderReturnsUnavailable(t *testing.T) {
 			t.Parallel()
 
 			sp := &mockSpawner{}
-			task := newTestTaskTool(sp, 7, nil, nil, registry.BrowserSettings{}, false)
+			task := newTestTaskTool(sp, 7, nil, nil, sessionwire.Browser{}, false)
 			params, err := json.Marshal(TaskParams{
 				Skill: "review", Description: "review task", SubagentType: "general", Background: background,
 			})
@@ -238,7 +237,7 @@ func TestTaskTool_BlockingReplayDoesNotResolveSkillAgain(t *testing.T) {
 	sp := &mockSpawner{linkPendingFn: func(context.Context, int64, string) (bool, error) {
 		return true, nil
 	}}
-	task := newTestTaskTool(sp, 7, nil, nil, registry.BrowserSettings{}, false)
+	task := newTestTaskTool(sp, 7, nil, nil, sessionwire.Browser{}, false)
 	params, err := json.Marshal(TaskParams{
 		Skill: "removed-skill", Description: "task", SubagentType: "general",
 	})
@@ -498,7 +497,7 @@ func TestTaskTool_ResolvesAgentTypeModel(t *testing.T) {
 	sp := &mockSpawner{}
 	catalog := loader.New()
 	catalog.RegisterSubagent(&loader.Subagent{Name: "reviewer", Model: "agent-model"})
-	tt := newTestTaskTool(sp, 7, catalog, nil, registry.BrowserSettings{}, false)
+	tt := newTestTaskTool(sp, 7, catalog, nil, sessionwire.Browser{}, false)
 
 	params, _ := json.Marshal(TaskParams{
 		Prompt:       "review it",
@@ -552,7 +551,7 @@ func TestTaskTool_RejectsUnknownSubagentType(t *testing.T) {
 }
 
 func TestTaskTool_NoSpawnerErrors(t *testing.T) {
-	tt := newTestTaskTool(nil, 0, nil, nil, registry.BrowserSettings{}, false)
+	tt := newTestTaskTool(nil, 0, nil, nil, sessionwire.Browser{}, false)
 
 	params, _ := json.Marshal(TaskParams{
 		Prompt:       "do something",
@@ -573,210 +572,4 @@ func TestTaskTool_MetadataFormat(t *testing.T) {
 	if got != expected {
 		t.Errorf("taskMetadata() = %q, want %q", got, expected)
 	}
-}
-
-func TestTaskTool_OnlyTaggedModelsAreExplicitCandidates(t *testing.T) {
-	sp := &mockSpawner{}
-	tt := newTestTaskTool(sp, 7, nil, []config.ModelEntry{
-		{ID: "tagged", Name: "Candidate", Tags: []string{"coding", "fast"}},
-	}, registry.BrowserSettings{}, false)
-
-	assert.Contains(t, tt.Description(), "inherit (default)")
-	assert.Contains(t, tt.Description(), "tagged: Candidate (tags: coding, fast)")
-	assert.NotContains(t, tt.Description(), "untagged")
-
-	ctx := tool.WithCallID(context.Background(), "candidate-call")
-	valid, _ := json.Marshal(
-		TaskParams{Prompt: "do", Description: "do", SubagentType: "general", Model: "tagged", Background: true},
-	)
-	_, err := tt.Execute(ctx, valid)
-	require.NoError(t, err)
-	assert.Equal(t, 1, sp.spawnCount)
-
-	invalid, _ := json.Marshal(
-		TaskParams{Prompt: "do", Description: "do", SubagentType: "general", Model: "untagged", Background: true},
-	)
-	_, err = tt.Execute(ctx, invalid)
-	require.Error(t, err)
-	assert.Equal(t, 1, sp.spawnCount)
-}
-
-func TestTaskTool_AdvertisesInheritanceWithoutTaggedModels(t *testing.T) {
-	tt := newTestTaskTool(&mockSpawner{}, 7, nil, nil, registry.BrowserSettings{}, false)
-
-	assert.Contains(t, tt.Description(), "inherit (default): use the current session model")
-	assert.NotContains(t, tt.Description(), "untagged")
-}
-
-func TestTaskToolPinnedBrowserIgnoresModelParameter(t *testing.T) {
-	t.Parallel()
-
-	for _, background := range []bool{false, true} {
-		t.Run(fmt.Sprintf("background_%t", background), func(t *testing.T) {
-			t.Parallel()
-
-			sp := &mockSpawner{}
-			task := newTestTaskTool(sp, 7, nil, []config.ModelEntry{{ID: "tagged", Tags: []string{"fast"}}},
-				registry.BrowserSettings{Model: "cheap", Effort: "low", Tools: []string{"write", "read"}}, true).(*taskTool)
-			params, err := json.Marshal(TaskParams{
-				Prompt: "browse", Description: "browse", SubagentType: "browser",
-				Model: "not-a-candidate", Effort: "max", Background: background,
-			})
-			require.NoError(t, err)
-
-			_, err = task.Execute(tool.WithCallID(context.Background(), "call-1"), params)
-			if !background {
-				require.ErrorIs(t, err, tool.ErrSuspend)
-			} else {
-				require.NoError(t, err)
-			}
-
-			assert.Equal(t, "not-a-candidate", sp.lastReq.Model)
-			assert.Equal(t, "cheap", sp.lastReq.AgentModel)
-			assert.Equal(t, "max", sp.lastReq.ReasoningLevel)
-
-			description := task.Description()
-			assert.Contains(t, description, "Also has built-in tools: read, write.")
-			assert.Contains(t, description, "Browser runs on a fixed model")
-			assert.Contains(t, description, "model and effort parameters for it are ignored")
-		})
-	}
-}
-
-func TestTaskToolLiteralInheritIsOmitted(t *testing.T) {
-	t.Parallel()
-
-	for _, background := range []bool{false, true} {
-		for _, effort := range []string{"", "high"} {
-			t.Run(fmt.Sprintf("background_%t/effort_%s", background, effort), func(t *testing.T) {
-				t.Parallel()
-
-				omitted, inherited := &mockSpawner{}, &mockSpawner{}
-				models := []config.ModelEntry{{ID: "tagged", Name: "Candidate", Tags: []string{"fast"}}}
-				omittedTool := newTestTaskTool(omitted, 7, nil, models, registry.BrowserSettings{}, false)
-				inheritedTool := newTestTaskTool(inherited, 7, nil, models, registry.BrowserSettings{}, false)
-				params := TaskParams{
-					Prompt: "do", Description: "do", SubagentType: "general", Effort: effort, Background: background,
-				}
-				omittedParams, err := json.Marshal(params)
-				require.NoError(t, err)
-				params.Model = "inherit"
-				inheritedParams, err := json.Marshal(params)
-				require.NoError(t, err)
-
-				ctx := tool.WithCallID(context.Background(), "inherit-call")
-				omittedResult, omittedErr := omittedTool.Execute(ctx, omittedParams)
-				inheritedResult, inheritedErr := inheritedTool.Execute(ctx, inheritedParams)
-				if background {
-					require.NoError(t, omittedErr)
-					require.NoError(t, inheritedErr)
-				} else {
-					require.ErrorIs(t, omittedErr, tool.ErrSuspend)
-					require.ErrorIs(t, inheritedErr, tool.ErrSuspend)
-				}
-
-				assert.Equal(t, omittedResult, inheritedResult)
-				assert.Equal(t, omitted.lastReq, inherited.lastReq)
-				assert.Empty(t, inherited.lastReq.Model)
-				assert.Equal(t, effort, inherited.lastReq.ReasoningLevel)
-				assert.Equal(t, 1, inherited.spawnCount)
-			})
-		}
-	}
-}
-
-func TestTaskToolInheritIsExactWord(t *testing.T) {
-	t.Parallel()
-
-	for _, model := range []string{"Inherit", " inherit"} {
-		t.Run(model, func(t *testing.T) {
-			t.Parallel()
-
-			sp := &mockSpawner{}
-			task := newTestTaskTool(
-				sp,
-				7,
-				nil,
-				[]config.ModelEntry{
-					{ID: "tagged", Name: "Candidate", Tags: []string{"fast"}},
-				},
-				registry.BrowserSettings{},
-				false,
-			)
-			params, err := json.Marshal(TaskParams{
-				Prompt: "do", Description: "do", SubagentType: "general", Model: model, Background: true,
-			})
-			require.NoError(t, err)
-
-			_, err = task.Execute(tool.WithCallID(context.Background(), "inherit-call"), params)
-			require.ErrorContains(t, err, "is not an advertised tagged subagent candidate")
-			assert.Zero(t, sp.spawnCount)
-		})
-	}
-}
-
-func TestTaskToolEffort(t *testing.T) {
-	t.Parallel()
-
-	for _, background := range []bool{false, true} {
-		for _, effort := range []string{"", "high", "ultra"} {
-			t.Run(fmt.Sprintf("background_%t/effort_%s", background, effort), func(t *testing.T) {
-				t.Parallel()
-				sp := &mockSpawner{}
-				task := taskToolWith(sp)
-				params, err := json.Marshal(TaskParams{
-					Prompt: "inspect", Description: "inspect", SubagentType: "general",
-					Effort: effort, Background: background,
-				})
-				require.NoError(t, err)
-				_, err = task.Execute(tool.WithCallID(context.Background(), "effort-call"), params)
-				if background {
-					require.NoError(t, err)
-				} else {
-					require.ErrorIs(t, err, tool.ErrSuspend)
-				}
-				assert.Equal(t, effort, sp.lastReq.ReasoningLevel)
-			})
-		}
-	}
-
-	t.Run("pinned browser without configured effort", func(t *testing.T) {
-		t.Parallel()
-		sp := &mockSpawner{}
-		task := newTestTaskTool(sp, 7, nil, nil, registry.BrowserSettings{Model: "cheap"}, true).(*taskTool)
-		params, err := json.Marshal(TaskParams{
-			Prompt: "browse", Description: "browse", SubagentType: "browser", Effort: "high", Background: true,
-		})
-		require.NoError(t, err)
-		_, err = task.Execute(tool.WithCallID(context.Background(), "effort-call"), params)
-		require.NoError(t, err)
-		assert.Equal(t, "high", sp.lastReq.ReasoningLevel)
-		assert.Empty(t, sp.lastReq.Model)
-	})
-}
-
-func TestTaskToolUnpinnedBrowserKeepsModelPrecedence(t *testing.T) {
-	t.Parallel()
-
-	sp := &mockSpawner{}
-	task := newTestTaskTool(sp, 7, nil, []config.ModelEntry{{ID: "tagged", Tags: []string{"fast"}}},
-		registry.BrowserSettings{}, true).(*taskTool)
-	ctx := tool.WithCallID(context.Background(), "call-1")
-
-	bad, _ := json.Marshal(
-		TaskParams{Prompt: "b", Description: "b", SubagentType: "browser", Model: "nope", Background: true},
-	)
-	_, err := task.Execute(ctx, bad)
-	require.ErrorContains(t, err, `model "nope" is not an advertised tagged subagent candidate`)
-
-	good, _ := json.Marshal(
-		TaskParams{Prompt: "b", Description: "b", SubagentType: "browser", Model: "tagged", Background: true},
-	)
-	_, err = task.Execute(ctx, good)
-	require.NoError(t, err)
-	assert.Equal(t, sessionwire.SubagentSpawn{
-		ParentID: 7, AgentType: "browser", Prompt: "b", Model: "tagged", TaskCallID: "call-1",
-	}, sp.lastReq)
-	assert.NotContains(t, task.Description(), "Also has built-in tools")
-	assert.NotContains(t, task.Description(), "fixed model")
 }

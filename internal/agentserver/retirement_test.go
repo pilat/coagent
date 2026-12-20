@@ -21,6 +21,7 @@ func TestRetireSession_QueuesBeforeTheNextActivation(t *testing.T) {
 	stream, err := client.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
 	defer stream.Close()
+	receiveTestTree(t, stream)
 	retirement, err := stream.Receive()
 	require.NoError(t, err)
 	require.NotNil(t, retirement.GetRetireSession())

@@ -34,7 +34,7 @@ func TestConfigurationDirectCallsKeepSecretBoundary(t *testing.T) {
 			server.configuration = owner
 			server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
 			server.openGrant(2, 1, "/config")
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
 			hidden, err := client.ReadConfig(t.Context(), 2)
 			require.NoError(t, err)
 			assert.NotContains(t, hidden, fixtureValue)
@@ -75,7 +75,7 @@ func TestSearchDirectCallsKeepConfiguredPolicy(t *testing.T) {
 			}
 			server := configurationProtocolServer(&protocolConfiguration{})
 			server.search = websearch.New(section, provider.Client())
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
 			results, err := client.SearchWeb(t.Context(), 2, "query", 99)
 			require.NoError(t, err)
 			assert.Len(t, results, 2)

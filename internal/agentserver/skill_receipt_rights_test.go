@@ -52,7 +52,7 @@ func TestCommit_SkillReceiptsRequireAHumanSkillCommandOnARoot(t *testing.T) {
 			})
 			require.NoError(t, err)
 			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-			client := agentclient.New(server.Transport(), server.Open(root))
+			client := agentclient.New(server.Transport(), openTestTree(t, server, root))
 			result, err := client.Commit(t.Context(), sessionwire.Commit{
 				SessionID: caller,
 				Accept: []sessionwire.Accept{{

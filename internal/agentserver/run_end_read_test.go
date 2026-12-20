@@ -39,7 +39,7 @@ func TestReportRunEnd_DoesNotReadTheStore(t *testing.T) {
 
 func TestReportRunEnd_RefusesAnotherTreesActivatedRun(t *testing.T) {
 	server, client, _, ctx := controlFixture(t)
-	otherToken := server.Open(2)
+	otherToken := openTestTree(t, server, 2)
 	t.Cleanup(func() { server.End(otherToken) })
 	server.OpenRun(2, grantModelChoice("m"))
 	t.Cleanup(func() { endRun(server, 2) })

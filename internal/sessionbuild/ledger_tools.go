@@ -15,7 +15,7 @@ func registerLedgerTools(reg *tool.Registry, in BuildInput) {
 	sessionID := in.Record.ID
 	reg.Register(builtin.NewSleepTool(in.Ledgers, in.WaitGuard, sessionID))
 
-	if in.Record.ProjectID != 0 && in.MemoryStore != nil {
+	if in.Record.ProjectID != 0 {
 		reg.Register(builtin.NewMemorySaveTool(in.Ledgers, sessionID))
 		reg.Register(builtin.NewMemoryDeleteTool(in.Ledgers, sessionID))
 	}

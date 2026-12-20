@@ -54,7 +54,9 @@ func TestLoadSources_TakesTheProjectFromTheSession(t *testing.T) {
 	f.add(t, nil, "global", "global-command", nil, true)
 	f.add(t, &f.project, "project-one", "first-command", nil, true)
 	f.add(t, &otherProject, "project-two", "second-command", nil, true)
-	otherClient := agentv1connect.NewSessionServiceClient(bearerClient(f.server.Transport(), f.server.Open(other)))
+	otherClient := agentv1connect.NewSessionServiceClient(
+		bearerClient(f.server.Transport(), openTestTree(t, f.server, other)),
+	)
 	for _, test := range []struct {
 		name    string
 		client  agentv1connect.SessionServiceClient
@@ -159,7 +161,7 @@ func newSourcesProtocolFixture(t *testing.T, secrets config.Secrets) sourcesProt
 	registry := mcpstore.NewStore(db)
 	server := New(store, nil, nil, nil, nil, nil, nil, registry, nil, nil, nil,
 		NewSources(sourcesPayloadMarketplaces{}, registry, secrets))
-	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
+	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), openTestTree(t, server, root)))
 	return sourcesProtocolFixture{
 		home:     home,
 		store:    store,

@@ -98,7 +98,8 @@ func TestCommit_AcceptsEveryStatusTheLoopSets(t *testing.T) {
 
 func statusConnection(h *harness, root int64) *connect.Client {
 	server := h.mgr.agents.server
-	token := server.Open(root)
+	token, err := server.Open(root, sessionwire.Tree{})
+	require.NoError(h.t, err)
 
 	return connect.NewClient(server.Transport(), func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {

@@ -40,7 +40,7 @@ func TestCommit_CancelledRightAfterItLandsReturnsItsResult(t *testing.T) {
 		nil,
 		nil,
 	)
-	client := agentclient.New(server.Transport(), server.Open(root))
+	client := agentclient.New(server.Transport(), openTestTree(t, server, root))
 	result, err := client.Commit(ctx, sessionwire.Commit{
 		SessionID: root, Messages: []*transcript.Message{{Role: "assistant", Content: "landed"}},
 	})
@@ -84,7 +84,7 @@ func TestEmit_ReturnsAfterTheServerHandledIt(t *testing.T) {
 		assert.Equal(t, map[string]any{"working": false}, event.Attributes)
 		appendOrder("closing")
 	}), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(server.Transport(), server.Open(1))
+	client := agentclient.New(server.Transport(), openTestTree(t, server, 1))
 	sink := client.Events(1)
 	go func() {
 		sink.Emit(sessionevent.Notification{Type: sessionevent.NotifyMessage, Message: "first"})

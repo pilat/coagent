@@ -169,7 +169,6 @@ func scriptedBuildInput(
 		cfg.UnifiedConfig.Models[index].Provider = "scripted"
 	}
 	return sessionbuild.BuildInput{
-		Config:    cfg,
 		Resources: builtin.NewResources(),
 	}
 }

@@ -57,7 +57,7 @@ func TestProcessCallsStayInsideTheCallingSession(t *testing.T) {
 					own.AdvertisedAt = &now
 					require.NoError(t, ledger.InsertProcess(t.Context(), own))
 					server := New(store, nil, ledger, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(root))
+					client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, root))
 					err := callForeignProcess(t.Context(), client, root, foreign.ID, method)
 					require.ErrorIs(t, err, sessionwire.ErrProcessNotFound)
 					missingErr := callForeignProcess(t.Context(), client, root, "bgp_9_9", method)
@@ -92,7 +92,7 @@ func TestRegisterProcess_ServerDecidesOwnerAndPath(t *testing.T) {
 			ledger := backgroundprocess.NewStore(db, store)
 			server := New(store, nil, ledger, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			transport := protocolTransport(t, server, overHTTP)
-			token := server.Open(root)
+			token := openTestTree(t, server, root)
 			client := agentclient.New(transport, token)
 			now := time.Now().UTC()
 			forged := sessionwire.Process{

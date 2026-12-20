@@ -6,12 +6,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestFrameSessionIsBrowserOnly(t *testing.T) {
 	t.Parallel()
 
-	set := NewSet(nil, BrowserSettings{})
+	set := NewSet(nil, sessionwire.Browser{})
 	for name := range builtinAgentTypes {
 		cfg, ok := set.Get(name)
 		require.True(t, ok)
@@ -27,11 +29,11 @@ func TestNewSet_IsolatesSameNamedSubagents(t *testing.T) {
 
 	setA := NewSet(
 		[]AgentTypeConfig{{Name: name, Mode: ModeSubagent, Tools: []string{"read"}, Model: "model-a"}},
-		BrowserSettings{},
+		sessionwire.Browser{},
 	)
 	setB := NewSet(
 		[]AgentTypeConfig{{Name: name, Mode: ModeSubagent, Tools: []string{"bash"}, Model: "model-b"}},
-		BrowserSettings{},
+		sessionwire.Browser{},
 	)
 
 	a, ok := setA.Get(name)
@@ -52,7 +54,7 @@ func TestNewSet_NormalizesSubagents(t *testing.T) {
 
 	set := NewSet([]AgentTypeConfig{{
 		Name: name, Mode: ModeSubagent, Tools: []string{"*"}, Model: "model-a", Prompt: "custom prompt",
-	}}, BrowserSettings{})
+	}}, sessionwire.Browser{})
 
 	cfg, ok := set.Get(name)
 	require.True(t, ok)
@@ -67,7 +69,7 @@ func TestNewSet_NormalizesSubagents(t *testing.T) {
 func TestNewSet_SubagentWithoutToolsInheritsFullInventory(t *testing.T) {
 	name := AgentType("docs-writer")
 
-	set := NewSet([]AgentTypeConfig{{Name: name, Mode: ModeSubagent}}, BrowserSettings{})
+	set := NewSet([]AgentTypeConfig{{Name: name, Mode: ModeSubagent}}, sessionwire.Browser{})
 
 	all := []string{"read", "write", "bash", "todoread", "todowrite"}
 	assert.Equal(t, []string{"read", "write", "bash"}, set.FilterTools(all, name, func(string) bool { return false }))
@@ -76,7 +78,7 @@ func TestNewSet_SubagentWithoutToolsInheritsFullInventory(t *testing.T) {
 func TestNewSet_SubagentWithExplicitlyEmptyToolsStaysToolless(t *testing.T) {
 	name := AgentType("mute")
 
-	set := NewSet([]AgentTypeConfig{{Name: name, Mode: ModeSubagent, Tools: []string{}}}, BrowserSettings{})
+	set := NewSet([]AgentTypeConfig{{Name: name, Mode: ModeSubagent, Tools: []string{}}}, sessionwire.Browser{})
 
 	assert.Empty(t, set.FilterTools([]string{"read", "write"}, name, func(string) bool { return false }))
 }
@@ -84,7 +86,7 @@ func TestNewSet_SubagentWithExplicitlyEmptyToolsStaysToolless(t *testing.T) {
 func TestNewSet_ProjectSubagentShadowsBuiltIn(t *testing.T) {
 	set := NewSet(
 		[]AgentTypeConfig{{Name: AgentTypeGeneral, Mode: ModeSubagent, Description: "custom general"}},
-		BrowserSettings{},
+		sessionwire.Browser{},
 	)
 
 	cfg, ok := set.Get(AgentTypeGeneral)
@@ -95,12 +97,12 @@ func TestNewSet_ProjectSubagentShadowsBuiltIn(t *testing.T) {
 func TestNewSet_ProjectExploreOverrideKeepsFullContext(t *testing.T) {
 	t.Parallel()
 
-	builtins := NewSet(nil, BrowserSettings{})
+	builtins := NewSet(nil, sessionwire.Browser{})
 	builtInExplore, ok := builtins.Get(AgentTypeExplore)
 	require.True(t, ok)
 	assert.True(t, builtInExplore.OmitProjectContext)
 
-	overridden := NewSet([]AgentTypeConfig{{Name: AgentTypeExplore, Mode: ModeSubagent}}, BrowserSettings{})
+	overridden := NewSet([]AgentTypeConfig{{Name: AgentTypeExplore, Mode: ModeSubagent}}, sessionwire.Browser{})
 	projectExplore, ok := overridden.Get(AgentTypeExplore)
 	require.True(t, ok)
 	assert.False(t, projectExplore.OmitProjectContext)
@@ -111,7 +113,7 @@ func TestNewSet_ClonesProjectToolsBeforeNormalization(t *testing.T) {
 
 	tools := make([]string, 1, 4)
 	tools[0] = "read"
-	set := NewSet([]AgentTypeConfig{{Name: "reviewer", Mode: ModeSubagent, Tools: tools}}, BrowserSettings{})
+	set := NewSet([]AgentTypeConfig{{Name: "reviewer", Mode: ModeSubagent, Tools: tools}}, sessionwire.Browser{})
 
 	tools[0] = "bash"
 	tools = append(tools, "write")
@@ -125,7 +127,7 @@ func TestNewSet_ClonesProjectToolsBeforeNormalization(t *testing.T) {
 func TestSet_GetReturnsClonedTools(t *testing.T) {
 	t.Parallel()
 
-	set := NewSet(nil, BrowserSettings{})
+	set := NewSet(nil, sessionwire.Browser{})
 
 	cfg, ok := set.Get(AgentTypeExplore)
 	require.True(t, ok)
@@ -139,7 +141,10 @@ func TestSet_GetReturnsClonedTools(t *testing.T) {
 func TestSet_ListSubagentsReturnsClonedTools(t *testing.T) {
 	t.Parallel()
 
-	set := NewSet([]AgentTypeConfig{{Name: "reviewer", Mode: ModeSubagent, Tools: []string{"read"}}}, BrowserSettings{})
+	set := NewSet(
+		[]AgentTypeConfig{{Name: "reviewer", Mode: ModeSubagent, Tools: []string{"read"}}},
+		sessionwire.Browser{},
+	)
 
 	configs := set.ListSubagents()
 	for i := range configs {
@@ -164,7 +169,7 @@ func TestSet_ListSubagentsDeterministic(t *testing.T) {
 	set := NewSet([]AgentTypeConfig{
 		{Name: "zeta", Mode: ModeSubagent},
 		{Name: "alpha", Mode: ModeSubagent},
-	}, BrowserSettings{})
+	}, sessionwire.Browser{})
 
 	subagents := set.ListSubagents()
 	names := make([]string, 0, len(subagents))
@@ -177,7 +182,7 @@ func TestSet_ListSubagentsDeterministic(t *testing.T) {
 }
 
 func TestSet_FilterTools(t *testing.T) {
-	set := NewSet(nil, BrowserSettings{})
+	set := NewSet(nil, sessionwire.Browser{})
 	all := []string{"read", "write", "todoread", "todowrite", "bash"}
 
 	general := set.FilterTools(all, AgentTypeGeneral, func(string) bool { return false })
@@ -199,7 +204,7 @@ func TestBrowserToolVisibility(t *testing.T) {
 	set := NewSet([]AgentTypeConfig{
 		{Name: "custom", Mode: ModeSubagent, Tools: []string{"mcp__playwright__click", "read"}},
 		{Name: AgentTypeBrowser, Mode: ModeSubagent, Tools: []string{"*"}, Description: "shadow"},
-	}, BrowserSettings{})
+	}, sessionwire.Browser{})
 	all := []string{"read", "mcp__playwright__click", "mcp__playwright__snapshot", "mcp__other__click"}
 	for _, agent := range []AgentType{AgentTypeBuild, AgentTypeGeneral, "custom"} {
 		assert.NotContains(t, set.FilterTools(all, agent, isFrame), "mcp__playwright__click")
@@ -218,9 +223,14 @@ func TestBrowserToolVisibility(t *testing.T) {
 
 func TestBrowserSettingsGrantOnlyWhitelistedBuiltins(t *testing.T) {
 	isFrame := func(id string) bool { return strings.HasPrefix(id, "mcp__playwright__") }
-	set := NewSet([]AgentTypeConfig{{Name: "custom", Mode: ModeSubagent, Tools: []string{"*"}}}, BrowserSettings{
-		Model: "cheap", Effort: "low",
-		Tools: []string{"read", "sleep", "batch", "todowrite", "task", "mcp__other__x", "nope", "read"},
+	set := NewSet([]AgentTypeConfig{{
+		Name:  "custom",
+		Mode:  ModeSubagent,
+		Tools: []string{"*"},
+	}}, sessionwire.Browser{
+		Model:  "cheap",
+		Effort: "low",
+		Tools:  []string{"read", "sleep", "batch", "todowrite", "task", "mcp__other__x", "nope", "read"},
 	})
 	all := []string{"read", "write", "batch", "todowrite", "task", "mcp__other__x", "mcp__playwright__click", "sleep"}
 
@@ -252,14 +262,17 @@ func TestBrowserSettingsGrantOnlyWhitelistedBuiltins(t *testing.T) {
 }
 
 func TestBrowserSettingsKeepWhitelistOrder(t *testing.T) {
-	cfg, _ := NewSet(nil, BrowserSettings{Tools: []string{"sleep", "webfetch", "bash", "read"}}).Get(AgentTypeBrowser)
+	cfg, _ := NewSet(
+		nil,
+		sessionwire.Browser{Tools: []string{"sleep", "webfetch", "bash", "read"}},
+	).Get(AgentTypeBrowser)
 	assert.Equal(t, []string{"read", "bash", "webfetch", "sleep"}, cfg.GrantedTools)
 	assert.False(t, cfg.PinnedModel)
 }
 
 func TestEmptyBrowserSettingsKeepTodaysBrowser(t *testing.T) {
 	isFrame := func(id string) bool { return strings.HasPrefix(id, "mcp__playwright__") }
-	cfg, _ := NewSet(nil, BrowserSettings{}).Get(AgentTypeBrowser)
+	cfg, _ := NewSet(nil, sessionwire.Browser{}).Get(AgentTypeBrowser)
 	assert.Equal(t,
 		"Drive the configured browser surface with its tools only. Receives no project context; supply a "+
 			"self-contained goal, constraints, starting URL or site, and the facts to return.",
@@ -272,7 +285,7 @@ func TestEmptyBrowserSettingsKeepTodaysBrowser(t *testing.T) {
 		[]string{"mcp__playwright__click"},
 		NewSet(
 			nil,
-			BrowserSettings{},
+			sessionwire.Browser{},
 		).FilterTools([]string{"read", "mcp__playwright__click"}, AgentTypeBrowser, isFrame),
 	)
 }

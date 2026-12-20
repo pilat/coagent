@@ -57,7 +57,7 @@ func roundTripSourcesPayload(t *testing.T, overHTTP, filled bool) {
 		}
 	}
 
-	client := agentclient.New(protocolTransport(t, f.server, overHTTP), f.server.Open(f.root))
+	client := agentclient.New(protocolTransport(t, f.server, overHTTP), openTestTree(t, f.server, f.root))
 	got, err := client.LoadSources(t.Context(), f.root)
 	require.NoError(t, err)
 	assert.Equal(t, expected, got)

@@ -1,6 +1,7 @@
 # ADR-0120: coagent web provisions the browser client
 
 - **Status:** Accepted
+- **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — the server prepares the web-token directory when a tree's agent starts, not the tool stack
 - **Date:** 2026-12-05
 - **Amends:** [ADR-0104](0104-the-local-api-is-the-two-durable-ledgers.md)
 - **Amends:** [ADR-0110](0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md) — install turns the loopback listener on

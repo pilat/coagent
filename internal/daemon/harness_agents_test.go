@@ -35,8 +35,6 @@ func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 			server = h.decorateAgent(server)
 		}
 		build := h.build
-		build.Config = h.mgr.config
-		build.SubagentCandidates = h.mgr.models.candidates
 		build.Supervisor = processsupervisor.New(outputRoot)
 		h.agentConnections.mu.Lock()
 		h.agentConnections.byToken[token] = server
@@ -54,7 +52,10 @@ func (h *harness) agentClient(rootID int64) agent.Server {
 	h.t.Helper()
 	unlock, err := h.mgr.lockSessionTree(h.ctx, rootID)
 	require.NoError(h.t, err)
-	tree := h.mgr.agents.start(rootID)
+	root, err := h.store.GetSession(h.ctx, rootID)
+	require.NoError(h.t, err)
+	tree, err := h.mgr.startTreeAgent(h.ctx, root)
+	require.NoError(h.t, err)
 	unlock()
 	var server agent.Server
 	h.waitUntil("tree agent connected", func() bool {

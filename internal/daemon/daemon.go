@@ -47,6 +47,7 @@ type Service struct {
 	progress     *progressruntime.Runtime
 	applier      *configapply.Service
 	mcpStore     mcpstore.Store
+	memories     agentserver.Memories
 	bus          *sessionbus.Bus
 	config       *config.Config
 	gitClient    git.Client
@@ -90,6 +91,7 @@ func New(
 		environments: environments,
 		processStore: processStore,
 		mcpStore:     mcpStore,
+		memories:     memories,
 		applier:      applier,
 
 		links:     links,

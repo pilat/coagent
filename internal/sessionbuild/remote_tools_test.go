@@ -5,36 +5,41 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 func TestBuildStack_ConditionalSearchRegistration(t *testing.T) {
 	t.Parallel()
-	on := &config.UnifiedConfig{}
-	on.Tools.Search = config.SearchToolConfig{Provider: config.SearchProviderTavily, MaxResults: 7}
-	off := &config.UnifiedConfig{}
-	off.Tools.Search.Provider = config.SearchProviderTavily
-	disabled := false
-	off.Tools.Search.Enabled = &disabled
-
 	for _, tc := range []struct {
 		name     string
-		unified  *config.UnifiedConfig
+		search   bool
+		agent    string
 		register bool
 	}{
-		{name: "tavily configured registers websearch", unified: on, register: true},
-		{name: "no tools.search omits websearch", unified: &config.UnifiedConfig{}},
+		{
+			name:     "tavily configured registers websearch",
+			search:   true,
+			register: true,
+		},
+		{name: "no tools.search omits websearch"},
 		{name: "nil unified omits websearch"},
-		{name: "enabled false omits websearch", unified: off},
+		{name: "enabled false omits websearch"},
+		{
+			name:   "browser suppresses integrated search",
+			search: true,
+			agent:  "browser",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			reg := tool.NewRegistry()
 			registerRemoteTools(reg, BuildInput{
-				Record: &sessionwire.SessionRecord{ID: 1},
-				Config: &config.Config{UnifiedConfig: tc.unified},
+				Record: &sessionwire.SessionRecord{
+					ID:        1,
+					AgentType: tc.agent,
+				},
+				Tree: sessionwire.Tree{WebSearch: tc.search},
 			})
 			if !tc.register {
 				assert.NotContains(t, reg.IDs(), "websearch")

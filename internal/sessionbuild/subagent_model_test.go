@@ -9,9 +9,9 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // An unknown frontmatter `model:` otherwise fails at every spawn pointing at the
@@ -25,7 +25,7 @@ func TestSubagentConfigs_UnknownModelIsReportedOnceAndDropped(t *testing.T) {
 	core, logs := observer.New(zapcore.WarnLevel)
 	ctx := logger.ToContext(t.Context(), zap.New(core))
 
-	configs := subagentConfigs(ctx, ldr, []config.ModelEntry{{ID: "known-model"}})
+	configs := subagentConfigs(ctx, ldr, []sessionwire.CatalogModel{{ID: "known-model"}})
 
 	byName := make(map[string]string, len(configs))
 	for _, cfg := range configs {

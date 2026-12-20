@@ -24,7 +24,7 @@ func TestSubagentAndOrchestratorCallsActForTheCallingSession(t *testing.T) {
 		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
 			owner := &protocolToolOwner{}
 			server := New(&protocolStore{}, nil, nil, owner, owner, nil, nil, nil, nil, nil, nil, nil)
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 1))
 
 			for _, tc := range protocolToolCases() {
 				t.Run(tc.want.method, func(t *testing.T) {
@@ -48,7 +48,7 @@ func TestSubagentAndOrchestratorErrorsKeepTheirText(t *testing.T) {
 				t.Run(failure.Error(), func(t *testing.T) {
 					owner := &protocolToolOwner{err: failure}
 					server := New(&protocolStore{}, nil, nil, owner, owner, nil, nil, nil, nil, nil, nil, nil)
-					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
+					client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 1))
 
 					for _, tc := range protocolToolCases() {
 						t.Run(tc.want.method, func(t *testing.T) {

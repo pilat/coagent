@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -37,7 +36,7 @@ type taskTool struct {
 	parentID         int64
 	agentTypes       *registry.Set
 	skillCatalog     loader.SkillCatalog
-	candidates       []config.ModelEntry
+	candidates       []sessionwire.CatalogModel
 	browserAvailable bool
 }
 
@@ -46,15 +45,19 @@ var (
 	_ tool.HookNamed = (*taskTool)(nil)
 )
 
-// NewTaskTool uses the agent types and skills discovered during session assembly.
+// NewTaskTool keeps untagged catalog entries unavailable to explicit subagent selection.
 func NewTaskTool(
 	spawner Spawner,
 	parentID int64,
 	agentTypes *registry.Set,
 	skills loader.SkillCatalog,
-	candidates []config.ModelEntry,
+	models []sessionwire.CatalogModel,
 	browserAvailable bool,
 ) tool.Tool {
+	candidates := slices.DeleteFunc(slices.Clone(models), func(model sessionwire.CatalogModel) bool {
+		return len(model.Tags) == 0
+	})
+
 	return &taskTool{
 		spawner:          spawner,
 		parentID:         parentID,
@@ -191,7 +194,7 @@ func (t *taskTool) validateParams(p TaskParams) error {
 	}
 
 	if p.Model != "" && !t.pinnedModel(p.SubagentType) && !slices.ContainsFunc(
-		t.candidates, func(model config.ModelEntry) bool { return model.ID == p.Model },
+		t.candidates, func(model sessionwire.CatalogModel) bool { return model.ID == p.Model },
 	) {
 		return errors.New(sessionwire.SubagentModelRefusalText(p.Model))
 	}

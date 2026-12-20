@@ -5,12 +5,10 @@ package builtin
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -26,13 +24,6 @@ import (
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
-
-type nativeToolSandbox struct {
-	stack      *Stack
-	workDir    string
-	configured string
-	denied     string
-}
 
 func TestFilesystemTools_ProcessOutputOverridesDeny(t *testing.T) {
 	if _, err := exec.LookPath("bwrap"); err != nil {
@@ -59,8 +50,13 @@ func TestFilesystemTools_ProcessOutputOverridesDeny(t *testing.T) {
 	stacks := make([]*Stack, 0, 2)
 	for _, sessionID := range []int64{1, 2} {
 		stack, err := BuildStack(t.Context(), StackConfig{
-			ProjectID: 1, SessionID: sessionID, RootSessionID: 1, WorkDir: workDir,
-			Unified: unified, Processes: service.forSession(sessionID), Loader: loader.New(), Todo: todo.New(),
+			Tree:          configuredStackTree(t, workDir, "", unified),
+			ProjectID:     1,
+			SessionID:     sessionID,
+			RootSessionID: 1,
+			Processes:     service.forSession(sessionID),
+			Loader:        loader.New(),
+			Todo:          todo.New(),
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() { require.NoError(t, stack.Close()) })
@@ -100,8 +96,7 @@ func TestFilesystemTools_ProcessOutputOverridesDeny(t *testing.T) {
 	}
 }
 
-// Stack build moves a token from the earlier path into the masked directory, and a token
-// rotated after a long-lived sandboxed process started stays hidden from it.
+// Directory masks must also hide a token rotated after a long-lived process starts.
 func TestStack_WebTokenStaysMaskedUnderAnOperatorAllow(t *testing.T) {
 	if _, err := exec.LookPath("bwrap"); err != nil {
 		t.Skip("bwrap is not installed")
@@ -126,8 +121,12 @@ func TestStack_WebTokenStaysMaskedUnderAnOperatorAllow(t *testing.T) {
 	stacks := make([]*Stack, 0, 2)
 	for _, sessionID := range []int64{1, 2} {
 		stack, err := BuildStack(t.Context(), StackConfig{
-			ProjectID: 1, SessionID: sessionID, RootSessionID: 1, WorkDir: workDir,
-			Unified: unified, Loader: loader.New(), Todo: todo.New(),
+			Tree:          configuredStackTree(t, workDir, "", unified),
+			ProjectID:     1,
+			SessionID:     sessionID,
+			RootSessionID: 1,
+			Loader:        loader.New(),
+			Todo:          todo.New(),
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() { require.NoError(t, stack.Close()) })
@@ -184,14 +183,13 @@ func TestMCPSkillFiles_ScriptRunsUnderDenyCoagentHome(t *testing.T) {
 	require.NoError(t, err)
 	workDir := t.TempDir()
 	stack, err := BuildStack(t.Context(), StackConfig{
+		Tree: configuredStackTree(t, workDir, "", &config.UnifiedConfig{
+			Sandbox: config.SandboxConfig{Enabled: true, Rules: []sandboxpolicy.Rule{{Deny: home}}},
+		}),
 		ProjectID: 1,
 		SessionID: 1,
-		WorkDir:   workDir,
 		Loader:    loader.New(),
 		Todo:      todo.New(),
-		Unified: &config.UnifiedConfig{
-			Sandbox: config.SandboxConfig{Enabled: true, Rules: []sandboxpolicy.Rule{{Deny: home}}},
-		},
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })
@@ -220,30 +218,6 @@ func TestMCPSkillFiles_ScriptRunsUnderDenyCoagentHome(t *testing.T) {
 		assert.FileExists(t, path)
 		assertTestFileContent(t, path, string(data))
 	}
-}
-
-func assertProcessOutputReadable(t *testing.T, stack *Stack, path, workDir string) {
-	t.Helper()
-	for _, toolID := range []string{"read", "tail"} {
-		result, err := stack.Registry.Get(toolID).Execute(t.Context(), marshalToolParams(t, readParams{FilePath: path}))
-		require.NoError(t, err, toolID)
-		assert.Contains(t, result.Output, "process-output", toolID)
-	}
-	cmd, err := stack.runner.BashCommand(t.Context(), "cat "+quoteShell(path), workDir)
-	require.NoError(t, err)
-	output, err := cmd.CombinedOutput()
-	procexec.CloseExtraFiles(cmd)
-	require.NoError(t, err, string(output))
-	assert.Contains(t, string(output), "process-output")
-
-	_, err = stack.access.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0o600)
-	require.Error(t, err)
-	cmd, err = stack.runner.BashCommand(t.Context(), "printf changed > "+quoteShell(path), workDir)
-	require.NoError(t, err)
-	output, err = cmd.CombinedOutput()
-	procexec.CloseExtraFiles(cmd)
-	require.Error(t, err, string(output))
-	assertTestFileContent(t, path, "process-output\n")
 }
 
 func TestFilesystemTools_NativeSandboxMutationPolicy(t *testing.T) {
@@ -347,10 +321,7 @@ func TestFilesystemTools_NativeSandboxParentCreation(t *testing.T) {
 	}
 }
 
-// Every read surface must agree on the ordinary contract: a path outside the
-// compiled grants is readable and still not writable. Reads are broad because
-// enumerating every tool's configuration never converges; the write boundary is
-// the one a mistaken model actually crosses.
+// Reads stay broad because enumerating every tool configuration cannot define the write boundary.
 func TestFilesystemTools_OrdinaryStackReadsUngrantedPathsButNeverWritesThem(t *testing.T) {
 	fixture := newNativeToolSandbox(t)
 	path := filepath.Join(fixture.denied, "readable.txt")
@@ -382,7 +353,6 @@ func TestFilesystemTools_OrdinaryStackReadsUngrantedPathsButNeverWritesThem(t *t
 		})
 	}
 
-	// The same path stays unwritable through every mutation surface.
 	for _, toolID := range []string{"write", "edit", "apply_patch"} {
 		t.Run(toolID+" denies write", func(t *testing.T) {
 			impl := fixture.stack.Registry.Get(toolID)
@@ -429,138 +399,4 @@ func TestFilesystemTools_NativeSandboxPatchRemainsSequential(t *testing.T) {
 	assert.Nil(t, result)
 	assertTestFileContent(t, allowed, "before")
 	assertTestFileContent(t, denied, "before")
-}
-
-func newNativeToolSandbox(t *testing.T) nativeToolSandbox {
-	t.Helper()
-	t.Setenv("HOME", t.TempDir())
-
-	if _, err := exec.LookPath("bwrap"); err != nil {
-		t.Skip("bwrap is not installed")
-	}
-
-	base, err := os.MkdirTemp(".", ".coagent-tool-sandbox-test-")
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, os.RemoveAll(base)) })
-	base, err = filepath.Abs(base)
-	require.NoError(t, err)
-
-	require.False(t, testPathWithin(base, os.TempDir()), "denied fixture is under implicit temp root")
-	if cacheDir, err := os.UserCacheDir(); err == nil {
-		require.False(t, testPathWithin(base, cacheDir), "denied fixture is under implicit cache root")
-	}
-
-	workDir := filepath.Join(base, "workspace")
-	configured := filepath.Join(base, "configured")
-	denied := filepath.Join(base, "denied")
-	require.NoError(t, os.Mkdir(workDir, 0o755))
-	require.NoError(t, os.Mkdir(configured, 0o755))
-	require.NoError(t, os.Mkdir(denied, 0o755))
-
-	for name, path := range map[string]string{
-		"workspace":       workDir,
-		"configured root": configured,
-		"denied fixture":  denied,
-	} {
-		require.False(t, testPathWithin(path, os.TempDir()), name+" is under implicit temp root")
-		if cacheDir, err := os.UserCacheDir(); err == nil {
-			require.False(t, testPathWithin(path, cacheDir), name+" is under implicit cache root")
-		}
-	}
-
-	unified := &config.UnifiedConfig{}
-	unified.Sandbox.Enabled = true
-	unified.Sandbox.Rules = []sandboxpolicy.Rule{{Allow: configured, Mode: sandboxpolicy.ModeReadWrite}}
-	stack, err := BuildStack(context.Background(), StackConfig{
-		WorkDir: workDir,
-		Unified: unified,
-		Loader:  loader.New(),
-		Todo:    todo.New(),
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, stack.Close()) })
-
-	return nativeToolSandbox{
-		stack:      stack,
-		workDir:    workDir,
-		configured: configured,
-		denied:     denied,
-	}
-}
-
-func executeToolMutation(t *testing.T, impl tool.Tool, path string) error {
-	t.Helper()
-
-	switch impl.ID() {
-	case "write":
-		_, err := impl.Execute(context.Background(), marshalToolParams(t, writeParams{
-			FilePath: path,
-			Content:  "after",
-		}))
-		return err
-	case "edit":
-		_, err := impl.Execute(context.Background(), marshalToolParams(t, editParams{
-			FilePath:  path,
-			OldString: "before",
-			NewString: "after",
-		}))
-		return err
-	case "apply_patch":
-		patch := fmt.Sprintf("--- %s\n+++ %s\n@@ -1,1 +1,1 @@\n-before\n+after", path, path)
-		_, err := impl.Execute(context.Background(), marshalApplyPatchParams(t, patch))
-		return err
-	default:
-		t.Fatalf("unsupported mutation tool %q", impl.ID())
-		return nil
-	}
-}
-
-func executeToolCreation(t *testing.T, impl tool.Tool, path string) error {
-	t.Helper()
-
-	if impl.ID() == "write" {
-		_, err := impl.Execute(context.Background(), marshalToolParams(t, writeParams{
-			FilePath: path,
-			Content:  "created",
-		}))
-		return err
-	}
-
-	patch := fmt.Sprintf("--- /dev/null\n+++ %s\n@@ -0,0 +1,1 @@\n+created", path)
-	_, err := impl.Execute(context.Background(), marshalApplyPatchParams(t, patch))
-
-	return err
-}
-
-func marshalToolParams(t *testing.T, params any) json.RawMessage {
-	t.Helper()
-
-	data, err := json.Marshal(params)
-	require.NoError(t, err)
-
-	return data
-}
-
-func writeTestFile(t *testing.T, path, content string) {
-	t.Helper()
-
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
-}
-
-func assertTestFileContent(t *testing.T, path, want string) {
-	t.Helper()
-
-	content, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, want, string(content))
-}
-
-func testPathWithin(path, root string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return false
-	}
-
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
 }

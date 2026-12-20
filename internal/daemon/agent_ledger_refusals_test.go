@@ -64,7 +64,8 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 
 			// The adapter preserves text but drops Connect codes; check the status on the wire too.
 			server := h.mgr.agents.server
-			token := server.Open(root)
+			token, err := server.Open(root, sessionwire.Tree{})
+			require.NoError(t, err)
 			client := connect.NewClient(server.Transport(), func(next connect.ClientFunc) connect.ClientFunc {
 				return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 					info, _ := connect.CallInfoForClientContext(ctx)
@@ -96,7 +97,7 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 		})
 	}
 	t.Run("memory text length", func(t *testing.T) {
-		h := newHarness(t, harnessOptions{memories: true})
+		h := newHarness(t, harnessOptions{})
 		root := h.createRoot(nil)
 		agent := h.agentClient(root)
 		text := strings.Repeat("m", 200)
@@ -114,7 +115,7 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 		assert.Equal(t, before, after)
 	})
 	t.Run("memory count", func(t *testing.T) {
-		h := newHarness(t, harnessOptions{memories: true})
+		h := newHarness(t, harnessOptions{})
 		root := h.createRoot(nil)
 		agent := h.agentClient(root)
 

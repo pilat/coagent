@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -20,14 +19,33 @@ import (
 
 func TestBuildPrompt_AgentInventory(t *testing.T) {
 	tests := []struct {
-		name                      string
-		agent                     registry.AgentType
-		task                      bool
-		wantSkills, wantSubagents bool
+		name          string
+		agent         registry.AgentType
+		task          bool
+		wantSkills    bool
+		wantSubagents bool
 	}{
-		{"build with owners", registry.AgentTypeBuild, true, true, true},
-		{"build without task", registry.AgentTypeBuild, false, true, false},
-		{"builtin explore", registry.AgentTypeExplore, true, false, false},
+		{
+			name:          "build with owners",
+			agent:         registry.AgentTypeBuild,
+			task:          true,
+			wantSkills:    true,
+			wantSubagents: true,
+		},
+		{
+			name:          "build without task",
+			agent:         registry.AgentTypeBuild,
+			task:          false,
+			wantSkills:    true,
+			wantSubagents: false,
+		},
+		{
+			name:          "builtin explore",
+			agent:         registry.AgentTypeExplore,
+			task:          true,
+			wantSkills:    false,
+			wantSubagents: false,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -40,11 +58,15 @@ func TestBuildPrompt_AgentInventory(t *testing.T) {
 			if tc.task {
 				reg.Register(testTool{id: tool.IDTask})
 			}
-			set := registry.NewSet(nil, registry.BrowserSettings{})
+			set := registry.NewSet(nil, sessionwire.Browser{})
 			agent, ok := set.Get(tc.agent)
 			require.True(t, ok)
 			reg = filterRegistryForAgent(set, reg, agent, (*builtin.Stack)(nil).Frames().Owns)
-			in := BuildInput{Config: &config.Config{Model: "current-model"}, Loader: ldr, WorkDir: t.TempDir()}
+			in := BuildInput{
+				ModelID: "current-model",
+				Loader:  ldr,
+				Tree:    testTree(t.TempDir()),
+			}
 			prompt := preparePrompt(
 				in,
 				agent,
@@ -52,7 +74,7 @@ func TestBuildPrompt_AgentInventory(t *testing.T) {
 				todo.New(),
 				reg,
 				nil,
-				modelFacts(in.Config, in.Config.Model, "medium"),
+				modelFacts(in.Tree.Models, in.ModelID, "medium"),
 			)
 			text := prompt.SystemPrompt()
 			assert.Equal(t, tc.wantSkills, containsText(text, "## Available Skills"))
@@ -75,9 +97,12 @@ func TestBuildPrompt_ReservedSubagentIsNotListed(t *testing.T) {
 			}
 			reg := tool.NewRegistry()
 			reg.Register(testTool{id: tool.IDTask})
-			agent, ok := registry.NewSet(nil, registry.BrowserSettings{}).Get(registry.AgentTypeBuild)
+			agent, ok := registry.NewSet(nil, sessionwire.Browser{}).Get(registry.AgentTypeBuild)
 			require.True(t, ok)
-			in := BuildInput{Config: &config.Config{}, Loader: ldr, WorkDir: t.TempDir()}
+			in := BuildInput{
+				Loader: ldr,
+				Tree:   testTree(t.TempDir()),
+			}
 			prompt := preparePrompt(
 				in,
 				agent,
@@ -85,7 +110,7 @@ func TestBuildPrompt_ReservedSubagentIsNotListed(t *testing.T) {
 				todo.New(),
 				reg,
 				nil,
-				modelFacts(in.Config, in.Config.Model, "medium"),
+				modelFacts(in.Tree.Models, in.ModelID, "medium"),
 			)
 			text := prompt.SystemPrompt()
 
@@ -104,15 +129,23 @@ func TestLoadOpeningContext_LeanAndProjectAgents(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		omit bool
-	}{{"project", false}, {"lean", true}} {
+	}{
+		{
+			name: "project",
+			omit: false,
+		},
+		{
+			name: "lean",
+			omit: true,
+		},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ldr := loader.New()
 			skill := &loader.Skill{Name: "injected", Content: "Injected constraint."}
 			in := BuildInput{
-				Config:      &config.Config{},
 				Record:      &sessionwire.SessionRecord{},
 				Loader:      ldr,
-				WorkDir:     workDir,
+				Tree:        testTree(workDir),
 				ExtraSkills: []*loader.Skill{skill},
 			}
 			opening, skills := loadOpeningContext(

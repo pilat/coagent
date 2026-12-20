@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 
 	"go.uber.org/zap"
@@ -30,6 +31,7 @@ type Server interface {
 type Agent struct {
 	server    Server
 	build     sessionbuild.BuildInput
+	tree      sessionwire.Tree
 	resources *builtin.Resources
 	mu        sync.Mutex
 	runs      map[int64]*run
@@ -68,6 +70,14 @@ func (a *Agent) Run(ctx context.Context) {
 
 func (a *Agent) control(ctx context.Context, message *agentv1.AttachResponse) {
 	switch payload := message.GetMessage().(type) {
+	case *agentv1.AttachResponse_Tree:
+		var tree sessionwire.Tree
+		if err := json.Unmarshal(payload.Tree, &tree); err != nil {
+			logger.Ctx(ctx).Named("agent.control").Error("decode_tree", zap.Error(err))
+			return
+		}
+
+		a.tree = tree
 	case *agentv1.AttachResponse_Activate:
 		a.activate(ctx, payload.Activate)
 	case *agentv1.AttachResponse_Stop:
@@ -119,7 +129,7 @@ func (a *Agent) setModel(choice *agentv1.SetModel) {
 		r.choice = choice
 		if r.session != nil {
 			r.session.SwitchModel(
-				sessionbuild.ModelFacts(a.build.Config, r.agentType, choice.GetModel(), choice.GetEffort()),
+				sessionbuild.ModelFacts(a.tree.Models, r.agentType, choice.GetModel(), choice.GetEffort()),
 			)
 		}
 	}

@@ -14,7 +14,7 @@ func registerSessionTools(reg *tool.Registry, in BuildInput, set *registry.Set, 
 
 	if in.Subagents != nil {
 		reg.Register(builtin.NewTaskTool(
-			in.Subagents, in.Record.ID, set, in.Loader, in.SubagentCandidates, browserAvailable,
+			in.Subagents, in.Record.ID, set, in.Loader, in.Tree.Models, browserAvailable,
 		))
 		reg.Register(builtin.NewGetSubagentResultTool(in.Subagents, in.Record.ID))
 		reg.Register(builtin.NewSendToSubagentTool(in.Subagents, in.Record.ID))

@@ -20,7 +20,7 @@ func roundTripOpeningPayload(t *testing.T, overHTTP, filled bool) {
 	}
 
 	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
+	client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 1))
 	server.OpenRun(1, grantModelChoice("m"))
 	t.Cleanup(func() { endRun(server, 1) })
 	run := server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, false, true)

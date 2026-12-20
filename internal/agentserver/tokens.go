@@ -5,10 +5,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"strings"
 
 	"connectrpc.com/connect/v2"
 
+	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -16,8 +19,15 @@ type rootKey struct{}
 
 type controlKey struct{}
 
-// Open replaces a tree's token and keeps only its hash.
-func (s *Server) Open(rootID int64) string {
+// Open queues the tree before its token can accept any control command.
+func (s *Server) Open(rootID int64, tree sessionwire.Tree) (string, error) {
+	data, err := json.Marshal(tree)
+	if err != nil {
+		return "", fmt.Errorf("encode tree facts: %w", err)
+	}
+
+	commands := newControl()
+	commands.send(&agentv1.AttachResponse{Message: &agentv1.AttachResponse_Tree{Tree: data}})
 	var raw [32]byte
 
 	// Read terminates the process on entropy failure.
@@ -35,9 +45,9 @@ func (s *Server) Open(rootID int64) string {
 
 	hash := sha256.Sum256([]byte(token))
 	s.tokens[hash] = rootID
-	s.controls[hash] = newControl()
+	s.controls[hash] = commands
 
-	return token
+	return token, nil
 }
 
 // End invalidates only this agent's token; callers must first join its runners.

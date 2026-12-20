@@ -25,7 +25,7 @@ func TestLedgerCallsActForTheCallingSession(t *testing.T) {
 			server.OpenRun(record.ID, ModelChoice{Client: &protocolModel{}})
 			store, ok := server.store.(*protocolLedgerStore)
 			require.True(t, ok)
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(record.ID))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, record.ID))
 
 			for _, tc := range protocolLedgerCases(record) {
 				t.Run(tc.name, func(t *testing.T) {
@@ -62,7 +62,10 @@ func TestLedgerErrorsKeepTheirText(t *testing.T) {
 					owner := &protocolLedgers{err: failure}
 					server := newProtocolLedgerServer(record, owner)
 					server.OpenRun(record.ID, ModelChoice{Client: &protocolModel{}})
-					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(record.ID))
+					client := agentclient.New(
+						protocolTransport(t, server, overHTTP),
+						openTestTree(t, server, record.ID),
+					)
 
 					for _, tc := range protocolLedgerCases(record) {
 						t.Run(tc.name, func(t *testing.T) {

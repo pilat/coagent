@@ -23,6 +23,7 @@ func TestRun_WaitStopsARunAndStillWaitsForItsReport(t *testing.T) {
 	stream, err := client.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
 	defer stream.Close()
+	receiveTestTree(t, stream)
 	activation, err := stream.Receive()
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), activation.GetActivate().GetSessionId())

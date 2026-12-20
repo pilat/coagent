@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
+- **Amends:** [ADR-0120](0120-coagent-web-provisions-the-browser-client.md) — the server prepares the web-token directory when a tree's agent starts, not the tool stack
 - **Amends:** [ADR-0034](0034-vision-via-referenced-tool-result-attachments.md) — the agent reads image bytes when it assembles a model request; drivers no longer open references
 - **Amends:** [ADR-0063](0063-explicit-filesystem-boundary.md) — the policy also confines the agent process; an agent's tool resources end with the agent, after 30 idle minutes at the latest
 - **Amends:** [ADR-0093](0093-one-turn-grants-and-config-apply-live-in-the-process.md) — the server holds, checks and spends the one-turn grant and writes its receipt
@@ -137,7 +138,7 @@ Measured at `1ca02063`:
     So do a schedule, a curated memory, an MCP server's definition, and a root's budget state, limits and receipt, from their ledgers.
     So do the outcome of a configuration edit and a web search result.
     So do the facts a session opens with for one run and the report of that run's end.
-    So do the sources of a run, with the readers of a skill and a subagent directory, which take an `fs.FS` and open nothing themselves.
+    So do the tree's facts and the sources of a run, with the readers of a skill and a subagent directory, which take an `fs.FS` and open nothing themselves.
   - `internal/marketplace`: the marketplace repositories on the server: the clone cache, its refresh and the plugin
     layout. `loader` keeps parsing and precedence on the agent.
   - `internal/websearch`: the clients of the web search providers (Tavily, SearXNG) on the server. The composition root
@@ -154,7 +155,7 @@ Measured at `1ca02063`:
 - **sessionbuild:** `prepareClientInput` is split. Building the provider's client moves to the server. Resolving the
   agent type and writing the model's prompt section stay with the agent, because they read the project's files and the
   prompt's own rules. The rules that pick a session's model and effort (`RunningModel`, `ResolveReasoningLevel`) are
-  pure and become shared vocabulary. The agent sends the model and effort it resolved with each model call, as an input
+  pure and become shared vocabulary. The agent sends the model and effort it was granted with each model call, as an input
   the server checks (Rights).
 - **llm:** `vision.go`'s reads and root-identity check move to the agent's request assembly.
 - **cmd/coagent:** becomes two composition roots in one binary, the daemon and the agent mode.

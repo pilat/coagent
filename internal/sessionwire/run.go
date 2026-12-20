@@ -6,8 +6,7 @@ const AgentTypeBrowser = "browser"
 // Opening is the server's activation snapshot, independent of project file reads.
 type Opening struct {
 	Record                   *SessionRecord    `json:"record"`
-	WorkDir                  string            `json:"work_dir"`
-	RepoRoot                 string            `json:"repo_root"`
+	Memories                 []Memory          `json:"memories"`
 	Model                    string            `json:"model"`
 	Effort                   string            `json:"effort"`
 	ModelPriced              bool              `json:"model_priced"`

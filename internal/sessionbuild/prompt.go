@@ -25,7 +25,9 @@ func preparePrompt(
 ) *sessionprompt.Builder {
 	prompt := buildPrompt(in, cfg, skills, facts)
 
-	prompt.Todos, prompt.WorkDir = todos, in.WorkDir
+	prompt.Todos = todos
+
+	prompt.WorkDir = in.Tree.WorkDir
 	if !cfg.OmitProjectContext {
 		prompt.GitClient = confineGitClient(in.GitClient, stack)
 	}
@@ -51,7 +53,7 @@ func buildPrompt(
 ) *sessionprompt.Builder {
 	base := cfg.Prompt + fmt.Sprintf(
 		"\n\n# Environment\n- Working directory: %s\n- Platform: %s/%s\n- Timestamped user input is prefixed with `[+elapsed DOW YYYY-MM-DD HH:MM ZONE ±HH:MM]`, where `+elapsed` is optional. Use it for temporal reasoning.",
-		in.WorkDir,
+		in.Tree.WorkDir,
 		runtime.GOOS,
 		runtime.GOARCH,
 	)

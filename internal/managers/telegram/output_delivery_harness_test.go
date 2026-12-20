@@ -21,12 +21,14 @@ import (
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/daemon"
 	"github.com/pilat/coagent/internal/environment"
+	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/marketplace"
 	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/progressruntime"
@@ -72,7 +74,7 @@ func newDelayedTelegramHarnessWithClient(
 	var build sessionbuild.BuildInput
 	if clientErr != nil {
 		cfg.UnifiedConfig = &config.UnifiedConfig{Models: []config.ModelEntry{{ID: "fake-model", Provider: "missing"}}}
-		build = sessionbuild.BuildInput{Config: cfg, Resources: builtin.NewResources()}
+		build = sessionbuild.BuildInput{Resources: builtin.NewResources()}
 	} else {
 		build = scriptedBuildInput(
 			t,
@@ -82,7 +84,6 @@ func newDelayedTelegramHarnessWithClient(
 	}
 	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
 	require.NoError(t, err)
-	build.SubagentCandidates = config.SubagentCandidates(cfg.UnifiedConfig)
 	bus := sessionbus.New()
 	progress := progressruntime.New(sessions)
 	environments := environment.New(
@@ -90,6 +91,7 @@ func newDelayedTelegramHarnessWithClient(
 		func(ctx context.Context, transport connect.Transport, token string) {
 			agentBuild := build
 			agentBuild.Supervisor = processsupervisor.New(outputRoot)
+			agentBuild.GitClient = git.New()
 			agent.New(agentclient.New(transport, token), agentBuild).Run(ctx)
 		},
 	)
@@ -113,8 +115,8 @@ func newDelayedTelegramHarnessWithClient(
 			nil,
 		),
 		websearch.New(config.SearchToolConfig{}, builtin.NewRestrictedClient()),
-		build.MemoryStore,
-		build.GitClient,
+		memory.NewCuratedStore(db),
+		nil,
 		agentserver.NewSources(marketplaces, registry, config.Secrets{}),
 	)
 

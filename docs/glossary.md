@@ -279,7 +279,7 @@ _Avoid_: API socket, control socket (those carry `coagent.v1`).
 
 **activation bundle**:
 Everything a live session is assembled from that the **agent** cannot read itself. It arrives in three parts:
-- **The tree's part** comes with `Attach` and is fixed for the agent's life: the work directory, sandbox rules,
+- **The tree's part** comes with `Attach` and is fixed for the agent's life: the work directory, the sandbox rules of its own project and the server's masked paths,
   whether the web search tool is on, browser settings, and model facts.
 - **The sources** come from `LoadSources` at each run and for a read that needs them: the winning global context file,
   global and marketplace skills, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with

@@ -368,7 +368,7 @@ func scriptedBuildInput(
 	for index := range cfg.UnifiedConfig.Models {
 		cfg.UnifiedConfig.Models[index].Provider = "scripted"
 	}
-	return scriptedAgentBuildInput(cfg)
+	return scriptedAgentBuildInput()
 }
 
 func lifecycleInput(ctx context.Context, t *testing.T, s *Service, id int64, command string) *sessionwire.InboxInput {

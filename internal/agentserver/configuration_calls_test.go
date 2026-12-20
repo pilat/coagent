@@ -33,7 +33,7 @@ func TestConfigurationPayloadsSurviveTheWire(t *testing.T) {
 					server := configurationProtocolServer(owner)
 					server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
 					server.openGrant(2, 1, "/config")
-					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
+					client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
 					document, err := client.ReadConfig(t.Context(), 2)
 					require.NoError(t, err)
 					assert.Equal(t, owner.read, document)
@@ -61,7 +61,7 @@ func TestConfigurationCallsRefuseSubagentsBeforeTheirOwner(t *testing.T) {
 		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
 			owner := &protocolConfiguration{}
 			server := configurationProtocolServer(owner)
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
 			_, err := client.ReadConfig(t.Context(), 3)
 			require.EqualError(t, err, "session 3 is a subagent")
 			_, err = client.EditConfig(t.Context(), 3, "complete document")
@@ -86,7 +86,7 @@ func TestConfigurationErrorsKeepTheirTextAndCancellation(t *testing.T) {
 				server := configurationProtocolServer(owner)
 				server.OpenRun(2, ModelChoice{Client: &protocolModel{}})
 				server.openGrant(2, 1, "/config")
-				client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
+				client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
 				_, readErr := client.ReadConfig(t.Context(), 2)
 				_, editErr := client.EditConfig(t.Context(), 2, "complete document")
 				_, searchErr := client.SearchWeb(t.Context(), 2, "query", 0)
@@ -113,7 +113,7 @@ func TestSearchErrorsMaskRegisteredSecretsAndKeepCancellation(t *testing.T) {
 		for _, overHTTP := range []bool{false, true} {
 			owner := &protocolConfiguration{err: fmt.Errorf("provider %s 100%%: %w", secret, cause)}
 			server := configurationProtocolServer(owner)
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
 			_, err := client.SearchWeb(t.Context(), 2, "query", 0)
 			require.ErrorIs(t, err, cause)
 			assert.NotContains(t, err.Error(), secret)

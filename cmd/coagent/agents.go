@@ -10,6 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/agentclient"
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/environment"
+	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/sessionbuild"
@@ -28,10 +29,12 @@ func newProcessSupervisor(ctx context.Context) *processsupervisor.Supervisor {
 }
 
 // A shared tree connection keeps every protocol capability under the same token.
-func agentProgram(build sessionbuild.BuildInput) environment.AgentProgram {
+func agentProgram() environment.AgentProgram {
 	return func(ctx context.Context, transport connect.Transport, token string) {
-		input := build
-		input.Supervisor = newProcessSupervisor(ctx)
+		input := sessionbuild.BuildInput{
+			GitClient:  git.New(),
+			Supervisor: newProcessSupervisor(ctx),
+		}
 		agent.New(agentclient.New(transport, token), input).Run(ctx)
 	}
 }
