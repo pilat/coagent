@@ -82,6 +82,9 @@ func TestScenario_AControlStreamLossContinuesTheTurn(t *testing.T) {
 	}
 	waitForScenarioSignal(t, killed, "the supervisor notices the control stream loss")
 	waitForControlStreamTurn(t, h, collector, root)
+	h.waitUntil("the replacement launch has been counted", func() bool {
+		return environments.launches.Load() == 2
+	})
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, "once\n", string(data))

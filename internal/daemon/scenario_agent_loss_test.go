@@ -71,10 +71,16 @@ func TestScenario_ALostAgentsProcessesAreInterruptedOnce(t *testing.T) {
 
 func TestScenario_ALostIdleAgentIsNotReplaced(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
-	root := h.ask("finish the turn", "done")
+	// The inbox worker stays off so recovery can be joined before asserting that no replacement started.
+	root := h.createRoot(nil)
+	lifecycleInput(h.ctx, t, h.mgr, root, "finish the turn")
+	require.NoError(t, h.mgr.start(h.ctx, root))
+	h.waitAnswer(root, "done")
+	h.mgr.life.wait()
 	previous := h.treeAgent(root)
 	h.loseAgent(root)
 	waitForScenarioSignal(t, previous.gone, "idle agent is gone")
+	h.mgr.life.wait()
 	h.waitUntil("idle tree is settled without a replacement", func() bool {
 		return !h.mgr.processRecoveryPending(root)
 	})

@@ -68,20 +68,27 @@ func (h *harness) loseAgent(rootID int64) {
 
 func (h *harness) agentClient(rootID int64) agent.Server {
 	h.t.Helper()
+	entry := h.startTreeAgentWithoutWaiting(rootID)
+	var server agent.Server
+	h.waitUntil("decorated agent program connected", func() bool {
+		h.agentConnections.mu.Lock()
+		server = h.agentConnections.byToken[entry.token]
+		h.agentConnections.mu.Unlock()
+		return server != nil && h.mgr.agents.server.Attached(entry.token)
+	})
+	return server
+}
+
+func (h *harness) startTreeAgentWithoutWaiting(rootID int64) *treeAgent {
+	h.t.Helper()
 	unlock, err := h.mgr.lockSessionTree(h.ctx, rootID)
 	require.NoError(h.t, err)
+	defer unlock()
 	root, err := h.store.GetSession(h.ctx, rootID)
 	require.NoError(h.t, err)
 	tree, err := h.mgr.startTreeAgent(h.ctx, root)
 	require.NoError(h.t, err)
-	unlock()
-	h.agentConnections.mu.Lock()
-	server := h.agentConnections.byToken[tree.token]
-	h.agentConnections.mu.Unlock()
-	if server == nil {
-		return agentclient.New(h.mgr.agents.server.Transport(), tree.token)
-	}
-	return server
+	return tree
 }
 
 func (h *harness) startInboxWake() {
