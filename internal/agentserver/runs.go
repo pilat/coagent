@@ -18,6 +18,7 @@ type Run struct {
 	control *control
 	started bool
 	end     chan sessionwire.RunEnd
+	err     error
 }
 
 // Activate captures this run's opening before asking the tree's agent to open it.
@@ -29,29 +30,48 @@ func (s *Server) Activate(rootID int64, opening sessionwire.Opening, pending, se
 	run := s.runs[opening.Record.ID]
 	run.opening = opening
 	run.control = commands
-	commands.send(&agentv1.AttachResponse{
-		Message: &agentv1.AttachResponse_Activate{Activate: &agentv1.Activate{
-			SessionId:         opening.Record.ID,
-			InputPending:      pending,
-			ActivationSettled: settled,
-		}},
-	})
+
+	err := ErrAgentEnded
+	if commands != nil {
+		err = commands.send(&agentv1.AttachResponse{
+			Message: &agentv1.AttachResponse_Activate{Activate: &agentv1.Activate{
+				SessionId:         opening.Record.ID,
+				InputPending:      pending,
+				ActivationSettled: settled,
+			}},
+		})
+	}
+
+	if err != nil {
+		s.closeRun(opening.Record.ID)
+
+		run.err = err
+		run.end <- sessionwire.RunEnd{}
+	}
 
 	return run
 }
 
 // Wait forwards cancellation once, then joins the end report before returning.
-func (r *Run) Wait(ctx context.Context) sessionwire.RunEnd {
+func (r *Run) Wait(ctx context.Context) (sessionwire.RunEnd, error) {
 	select {
 	case report := <-r.end:
-		return report
+		return report, r.err
 	case <-ctx.Done():
-		r.control.send(&agentv1.AttachResponse{
-			Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: r.opening.Record.ID}},
-		})
+		if r.control != nil {
+			err := r.control.send(&agentv1.AttachResponse{
+				Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: r.opening.Record.ID}},
+			})
+			if err == nil {
+				timer := r.control.watch(stopTimeout, ErrStopOverdue, 0)
+				defer timer.Stop()
+			}
+		}
 	}
 
-	return <-r.end
+	report := <-r.end
+
+	return report, r.err
 }
 
 // OpenSession returns only the facts of an activated run belonging to the caller.
@@ -124,6 +144,13 @@ func (s *Server) ReportRunEnd(ctx context.Context,
 	run, err := s.activated(ctx, request.GetSessionId())
 	if err != nil {
 		return nil, err
+	}
+
+	run.control.mu.Lock()
+	defer run.control.mu.Unlock()
+	// A missed agent's cancelled report must not bypass the loss sweep with a session error.
+	if run.control.missed {
+		return nil, callError(ErrAgentEnded)
 	}
 
 	s.closeRun(request.GetSessionId())

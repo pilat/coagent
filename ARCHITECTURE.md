@@ -83,7 +83,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
-- `internal/environment` — starts and stops tree agents, chooses their sandbox rules and prepares masked paths; creates and checks session work directories, attests worktree origin and undoes failed creation.
+- `internal/environment` — launches tree agents and exposes their exit and kill, chooses their sandbox rules and prepares masked paths; creates and checks session work directories, attests worktree origin and undoes failed creation.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, confined execution, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
@@ -429,7 +429,7 @@ Deliberate process-output diagnostics stay available.
 ### Shutdown and restart
 
 Shutdown closes admission, cancels workers and runners, and joins startup,
-runners and workers before stopping and joining the agents. Each agent closes
+runners and workers before asking agents to leave and joining them. Each agent closes
 process admission, kills and joins live groups and launches in flight within
 its supervisor's join grace, then closes tool resources. Unowned rows wait for
 boot recovery. The daemon uses the composition root's independent shutdown
@@ -442,7 +442,7 @@ replays obligations, not decisions: a crash after candidate+nudge commit
 resumes the one owed confirmation without another nudge, a crash after
 confirmed final or background yield observes the accepted output and completes
 without another model call, and a pending empty streak resumes at its durable
-count. Before any session resumes, a PASS 0 sweep settles every pending
+count. Before recovery agents start, a PASS 0 sweep settles every pending
 in-loop tool call as a typed failure ([ADR-0059](docs/adr/0059-pending-tool-calls-are-never-reexecuted-on-resume.md)):
 boot recovery never re-executes an operation the model did not watch complete, and
 the model retries explicitly. A stopped link is retained for explicit follow-up
@@ -577,14 +577,14 @@ No ledger call holds the supervisor mutex. Finalization samples the cause once;
 later cancellation answers from that result. Signalling ends before guardian reap.
 
 Each launch arms a same-binary guardian holding an output-path guard lock and a
-daemon lease; lease loss kills the group. Boot finishes interrupted kills and
-stops before recovering trees in turn. Under the tree fence, recovery checks
-that the tree is pending, starts its agent and captures only its leftover rows.
-It sends `RecoverProcesses` and waits outside the fence. The agent confirms
+daemon lease; lease loss kills the group. Boot finishes interrupted kills, stops,
+armed-budget reconciliation and stale calls before recovering trees together. Under the tree fence, recovery checks
+that the tree is pending and captures its leftover rows, starting an agent only
+when rows need confirmation. It sends `RecoverProcesses` outside the fence. The agent confirms
 guard release and returns previews; a missing guard directory counts as gone.
-Back under the fence, only a still-pending tree's named rows are interrupted and
-their advertised completions inserted. A stale answer skips settlement and the
-tree-wide resume. Unconfirmed trees keep their running rows and run no session;
+Back under the fence, a still-pending tree's named rows are interrupted, advertised
+completions inserted and unresolved calls settled before the recovery gate opens.
+A stale answer skips settlement and resume. Unconfirmed trees keep their running rows and run no session;
 failure is logged while other trees recover. The next start retries in a server
 worker, retaining the asking input and reporting start failure once per input.
 Boot resumes every tree; later recovery is scoped to its tree's members and obligations.
@@ -852,7 +852,10 @@ The daemon recovery worker rebuilds state from sessions, durable inbox entries, 
 subagent links and delivery records. Recovery never replays arbitrary
 notifications to reconstitute state. Startup may re-arm unfinished producer
 work, but it must validate exact delivery ownership before making a transcript
-mutation.
+mutation. The same sweep settles one lost agent's tree behind the existing unrecovered
+gate. Lost runners release admission without publishing an outcome; old calls are
+settled before runs resume. Three consecutive unexpected losses post one error and
+wait for new input; a reported run resets the count.
 
 Root session events reach every root subscription. Subagents reach none;
 parent completion is the explicit cross-boundary signal.
@@ -1295,10 +1298,9 @@ failures without status or output changes, then finishes
 the stop and cancels
 producer obligations. Explicit stop completes the root atomically
 with its terminal output; pending schedules or later agent input can then reactivate it.
-Boot finishes interrupted lifecycle operations and process interruptions,
-reconciles armed budgets, parking any that fired while the daemon was down,
-enqueues orphaned external-call cancellations and
-commits interrupted in-loop failures before enabling inbox wake and resume.
+Boot finishes interrupted lifecycle operations and armed-budget reconciliation,
+then settles orphaned external and interrupted in-loop calls before starting recovery agents.
+Process confirmation and each tree's call settlement precede its gate; inbox wake and the final resume follow.
 Session keeps row identities in a positional transcript sidecar. Attachment
 read authority is the narrow persistence metadata carried in `llmwire.Message`
 so session request assembly can materialize pixels safely; it is omitted from provider and
@@ -1308,16 +1310,24 @@ Neither session nor manager may recreate a delivery by parsing message content.
 ### Agent protocol
 
 The agent loop and its tools reach run sources, history, live events, the model, configuration, web search, processes, subagents, orchestration and the tool ledgers through `coagent.agent.v1`,
-over Connect's in-process transport today. Unary calls run synchronously; `Attach` and `CheckSentFile` have their own handler goroutines. The file check writes nothing, and the protocol owns no listener.
-The first activation, process recovery or operator read starts the tree's agent and opens one token; the server keeps its hash.
-Stop, kill and clear stop and join that agent, then end its token after runners join and processes are finalized; a failed process join keeps it.
-A budget park keeps it. A background descendant below a finished subagent can outlive kill and keeps
+over Connect's in-process transport today. Unary handlers run on the caller's goroutine; `Attach` and `CheckSentFile` have their own handler goroutines.
+An admitted subagent stop belongs to a daemon worker holding the ending lock; caller cancellation releases the request. The file check writes nothing, and the protocol owns no listener.
+The first activation, process recovery or operator read starts the tree's agent and opens a token; the server keeps its hash.
+Stop, kill and clear retire and join that agent after runners and processes join. A new agent, including after clear, waits for its predecessor to leave.
+Both tokens remain valid while the predecessor leaves, allowing its final process records. Its token ends only when it is gone.
+A budget park keeps its agent. A background descendant below a finished subagent can outlive kill and keeps
 the tree's token, but the supervisor refuses further Bash launches for sessions of that killed root.
 The agent restores this admission ban from the opening's root-killed state, including after a restart.
-The daemon retains one agent per tree, with concurrent sessions and shared tool-resource ownership; the next activation after stop gets a new agent and token.
-Its ordered control stream starts with JSON tree facts including project id, then carries activation, stop, model switch, session retirement, process control and `ReadFile`, `PutFile`, `InspectFiles`, `GetBranch`, `ListSkills`. The five reads require a work directory and sandbox facts. A run-end report revokes run rights before releasing its runner.
+A surviving descendant releases the replacement root to run beside it; otherwise one agent owns the environment at a time.
+An idle agent leaves after 30 minutes, or one minute if it has reported no run; reads and busy checks refresh its last use.
+Its ordered control stream starts with JSON tree facts, then carries activation, stop, shutdown, model switch, session retirement, process control and file, branch and skill reads. Control reads require a work directory and sandbox facts.
 Retirement is queued under the tree fence and awaited outside it before child-outcome delivery and that session's next run; stop or park records finished background outcomes before marking parents stopping.
-Operator reads take neither the ending lock nor the tree fence and follow replacements without a depth bound; a failed walk is unavailable. Reads wait 10 seconds, upload parts 30 seconds, and skills 5 minutes; ending the agent ends its pending answers.
+Operator reads take neither the ending lock nor the tree fence and follow replacements without a depth bound; a failed walk is unavailable.
+Attach, stop, shutdown, cancellation and retirement have 30-second deadlines; model switches and reads have 10 seconds, upload parts 30, and skills five minutes.
+Request-answer deadlines mark only attached agents; skills never do. Unmarked recovery timeouts are reported.
+Expected stream closure keeps shutdown's cleanup grace; an unexpected closure ends the agent immediately.
+An end releases runs and requests; failed launches retain their cause for later activations and reads until a new token opens.
+A run-end report revokes run rights before releasing its runner; overdue agents' reports are refused until their end releases the run. Lost runs drop their one-turn grants silently.
 
 Every call but the run-end report reads the calling session and checks its membership in the token's tree; that report is bound to its activation, so a failed read cannot strand the runner.
 The server replaces a commit's session with the checked envelope, its root with the stored root,

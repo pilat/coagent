@@ -149,7 +149,8 @@ func newRetirementDeliveryScenario(t *testing.T, async bool) *retirementDelivery
 		workDir:   s.workDir(),
 	})
 	require.NoError(t, err)
-	end := run.Wait(s.ctx)
+	end, err := run.Wait(s.ctx)
+	require.NoError(t, err)
 	require.Empty(t, end.OpenError)
 	require.Empty(t, end.RunError)
 	require.True(t, end.Answered)

@@ -155,17 +155,19 @@ Measured at `1ca02063`:
     file the policy hides reads as missing);
   - `GetBranch`;
   - `ListSkills`;
-  - `Shutdown`, which arrives with the process; in process, `environment` ends an agent through its context.
+  - `Shutdown` (end the runs and processes, then leave);
 - A message that needs a reply has a `request_id`. The agent replies with the unary `Answer`, carrying a result or an
   error. The five read requests are refused without a work directory and sandbox facts.
 - When a run ends, the agent reports it with `ReportRunEnd` and today's `RunResult` facts. The server's runner loop
   then decides, as `concludeRun` does today, whether to send another `Activate` or to finish. That report replaces the
-  join on the runner's done channel.
+  join on the runner's done channel. Reports from an overdue control are refused; its end releases the runner after the agent has gone.
 - Deadlines:
-  - `Stop` is acknowledged by the run-end report of the session it names. A process agent that does
-    not report within 30 seconds is killed.
+  - `Stop` is acknowledged by the run-end report of the session it names; its deadline is 30 seconds.
+  - `Attach` 30 seconds after the launch, leaving after `Shutdown` 30, `CancelProcesses` and `RetireSession` 30, `SetModel` 10. An agent that misses a deadline is killed, except for the skill list, where the server's own refresh is what is slow.
+  - Request waits can expire before attachment; only attached agents are marked for missing an answer. Waiting for a
+    predecessor does not spend the new agent's attach grace.
   - `RecoverProcesses` waits 30 seconds. The agent joins the named groups at the same time, each within today's
-    10-second grace.
+    10-second grace. A recovery timeout is silent only when it marked an attached agent; otherwise its text is reported.
   - A read waits 10 seconds for its answer. The skill list waits 5 minutes, because `LoadSources` may first refresh the
     marketplaces and one Git operation may take two; it holds no tree lock meanwhile, and ending the agent ends it.
   - An upload part waits 30 seconds.
@@ -174,7 +176,7 @@ Measured at `1ca02063`:
   that the agent reports missing or changed is failed for good, and so is a read whose agent cannot start, for example
   because its folder is gone, so that one file cannot hold a chat for ever. A failed skill read instead warns and returns
   an empty list for a valid, authorized root, keeping its built-in commands available.
-- A closed `Attach` means the agent is gone. There is no resume in the first version.
+- A closed `Attach` ends an agent that was not asked to leave; `Shutdown` keeps its cleanup grace. There is no resume of that control stream.
 
 **How data crosses.**
 - Every call is a typed proto message. These are all real proto fields: session ids, request ids, sequence numbers,

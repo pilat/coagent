@@ -16,8 +16,19 @@ var (
 	ErrNoAnswer = errors.New("the session's agent did not answer")
 	// ErrFileMissing restores a missing file without matching an agent's error text.
 	ErrFileMissing = errors.New("the requested file is missing")
-	errAgentEnded  = errors.New("the agent has ended")
+	// ErrAgentEnded releases work whose agent is no longer available.
+	ErrAgentEnded = errors.New("the agent has ended")
+	// ErrStopOverdue identifies a requested stop whose agent must be ended.
+	ErrStopOverdue   = errors.New("the session's agent did not stop within 30 seconds")
+	errAttachOverdue = errors.New("the session's agent did not attach within 30 seconds")
+	errAnswerOverdue = errors.New("the session's agent did not answer before its deadline")
+	errDetached      = errors.New("the agent's control stream closed")
 )
+
+// NewStartError keeps launch failures distinct from cancellation and agent loss.
+func NewStartError(cause error) error {
+	return errors.New("start the session's agent: " + cause.Error())
+}
 
 func callError(err error) error {
 	if err == nil {

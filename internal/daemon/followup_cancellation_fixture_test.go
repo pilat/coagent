@@ -97,7 +97,8 @@ func newFollowUpCancellationScenario(t *testing.T, failed, middle bool) *followU
 		workDir:   s.workDir(),
 	})
 	require.NoError(t, err)
-	end := run.Wait(s.ctx)
+	end, err := run.Wait(s.ctx)
+	require.NoError(t, err)
 	require.Empty(t, end.OpenError)
 	if failed {
 		require.Contains(t, end.RunError, "fixture child failed before follow-up")

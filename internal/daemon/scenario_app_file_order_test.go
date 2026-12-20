@@ -91,7 +91,7 @@ func (e *countedAppReadEnvironment) Sandbox(workDir, repoRoot string) (sessionwi
 }
 
 // StartAgent counts launches even when a refusal leaves no model run.
-func (e *countedAppReadEnvironment) StartAgent(transport connect.Transport, token string) *environment.Agent {
+func (e *countedAppReadEnvironment) StartAgent(transport connect.Transport, token string) environment.Agent {
 	e.starts.Add(1)
 	return e.Service.StartAgent(transport, token)
 }

@@ -72,7 +72,8 @@ func followUpDuringRetirement(t *testing.T, sent bool) {
 		workDir:   h.workDir(),
 	})
 	require.NoError(t, err)
-	end := run.Wait(h.ctx)
+	end, err := run.Wait(h.ctx)
+	require.NoError(t, err)
 	require.Empty(t, end.OpenError)
 	require.Empty(t, end.RunError)
 	require.True(t, end.Answered)

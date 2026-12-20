@@ -31,11 +31,13 @@ This applies whether or not the operation actually started before the crash: a
 crash before spawn also leaves the outcome unknown, so both cases resolve
 identically as failures.
 
-The settlement lives in the daemon's boot sweep (PASS 0, alongside the
-orphaned external-call pass), not the session loop, because the loop cannot
-distinguish a stale call left by a restart from a fresh call the model just
-made: both appear as pending in the same transcript shape. The sweep settles
-every unresolved in-loop call before any session resumes, so the loop never
+After interrupted endings and armed-budget reconciliation, the server's boot
+sweep (PASS 0, alongside the orphaned external-call pass) settles calls before
+process recovery starts any agent. It and the sweep for one lost agent use the
+same settlement. Each recovering tree settles calls again before opening its gate.
+The session loop cannot distinguish a stale call left by a restart from a fresh call the model just
+made: both appear as pending in the same transcript shape. Recovery settles
+every unresolved in-loop call before any session in that tree resumes, so the loop never
 sees a stale call and its normal execution path is untouched.
 
 ## Consequences

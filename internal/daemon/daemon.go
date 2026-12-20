@@ -58,6 +58,7 @@ type Service struct {
 	clock        *budgetClock
 	parks        triggerSet
 	recoveries   triggerSet
+	ending       <-chan struct{}
 	liveMu       sync.Mutex
 	idleParts    idlePartsCache
 }
@@ -102,6 +103,7 @@ func New(
 		life:      newLifetime(),
 		models:    newModels(cfg),
 		clock:     newBudgetClock(),
+		ending:    ctx.Done(),
 	}
 
 	s.agents = newTreeAgents(
@@ -118,6 +120,8 @@ func New(
 		search,
 		environments,
 		sources,
+		&s.unrecovered,
+		s.agentLost,
 	)
 
 	s.processes = backgroundprocess.NewService(processStore)

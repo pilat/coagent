@@ -123,7 +123,7 @@ func (d *grantModelDriver) trace(commands []string) {
 	}
 
 	endRun(d.server, d.root)
-	d.server.End(token)
+	d.server.End(token, ErrAgentEnded)
 }
 
 func (d *grantModelDriver) apply(model *grantReference, command string) int {

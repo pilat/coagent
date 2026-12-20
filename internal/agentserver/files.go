@@ -96,7 +96,7 @@ func (s *Server) SaveInputFile(ctx context.Context, rootID, sessionID int64,
 				Offset:    int64(offset),
 				Content:   content[offset:end],
 			}},
-		}, uploadTimeout)
+		}, uploadTimeout, errAnswerOverdue)
 		if err != nil {
 			return "", err
 		}
@@ -115,7 +115,7 @@ func (s *Server) SaveInputFile(ctx context.Context, rootID, sessionID int64,
 func (s *Server) InspectFiles(ctx context.Context, rootID int64, paths []string) ([]sessionfile.Inspected, error) {
 	answer, err := s.readAnswer(ctx, rootID, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_InspectFiles{InspectFiles: &agentv1.InspectFiles{Paths: paths}},
-	}, readTimeout)
+	}, readTimeout, errAnswerOverdue)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +143,7 @@ func (s *Server) InspectFiles(ctx context.Context, rootID int64, paths []string)
 func (s *Server) readFile(ctx context.Context, rootID int64, request *agentv1.ReadFile) (*agentv1.FileContent, error) {
 	answer, err := s.readAnswer(ctx, rootID, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_ReadFile{ReadFile: request},
-	}, readTimeout)
+	}, readTimeout, errAnswerOverdue)
 	if err != nil {
 		return nil, err
 	}

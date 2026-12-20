@@ -21,8 +21,8 @@ func TestAgent_DoneFollowsTheProgram(t *testing.T) {
 		<-release
 	})
 	a := service.StartAgent(nil, "tree token")
-	t.Cleanup(func() { a.Stop() })
-	a.Stop()
+	t.Cleanup(func() { a.Kill() })
+	a.Kill()
 	select {
 	case <-cancelled:
 	case <-time.After(time.Second):

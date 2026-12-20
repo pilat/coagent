@@ -20,6 +20,7 @@ type harnessAgentConnections struct {
 	byToken   map[string]agent.Server
 	processes map[string]*processsupervisor.Supervisor
 	observe   func(agent.Server, string)
+	cuts      map[string]context.CancelFunc
 }
 
 func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
@@ -28,9 +29,11 @@ func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 	h.agentConnections = &harnessAgentConnections{
 		byToken:   make(map[string]agent.Server),
 		processes: make(map[string]*processsupervisor.Supervisor),
+		cuts:      make(map[string]context.CancelFunc),
 	}
 	return environment.New(cfg.UnifiedConfig, func(ctx context.Context, transport connect.Transport, token string) {
-		var server agent.Server = agentclient.New(transport, token)
+		connection, cut := context.WithCancel(context.Background())
+		var server agent.Server = agentclient.New(&harnessAgentTransport{Transport: transport, connection: connection}, token)
 		if h.decorateAgent != nil {
 			server = h.decorateAgent(server)
 		}
@@ -39,6 +42,7 @@ func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 		h.agentConnections.mu.Lock()
 		h.agentConnections.byToken[token] = server
 		h.agentConnections.processes[token] = build.Supervisor
+		h.agentConnections.cuts[token] = cut
 		observe := h.agentConnections.observe
 		h.agentConnections.mu.Unlock()
 		if observe != nil {
@@ -46,6 +50,20 @@ func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 		}
 		agent.New(server, build).Run(ctx)
 	})
+}
+
+func (h *harness) loseAgent(rootID int64) {
+	h.t.Helper()
+	entry := h.treeAgent(rootID)
+	require.NotNil(h.t, entry)
+	var cut context.CancelFunc
+	h.waitUntil("agent connection can be cut", func() bool {
+		h.agentConnections.mu.Lock()
+		defer h.agentConnections.mu.Unlock()
+		cut = h.agentConnections.cuts[entry.token]
+		return cut != nil
+	})
+	cut()
 }
 
 func (h *harness) agentClient(rootID int64) agent.Server {
@@ -57,13 +75,12 @@ func (h *harness) agentClient(rootID int64) agent.Server {
 	tree, err := h.mgr.startTreeAgent(h.ctx, root)
 	require.NoError(h.t, err)
 	unlock()
-	var server agent.Server
-	h.waitUntil("tree agent connected", func() bool {
-		h.agentConnections.mu.Lock()
-		defer h.agentConnections.mu.Unlock()
-		server = h.agentConnections.byToken[tree.token]
-		return server != nil
-	})
+	h.agentConnections.mu.Lock()
+	server := h.agentConnections.byToken[tree.token]
+	h.agentConnections.mu.Unlock()
+	if server == nil {
+		return agentclient.New(h.mgr.agents.server.Transport(), tree.token)
+	}
 	return server
 }
 

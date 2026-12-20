@@ -98,5 +98,6 @@ func (a *Agent) report(ctx context.Context, sessionID int64, report *sessionwire
 
 	if err := a.server.ReportRunEnd(context.WithoutCancel(ctx), sessionID, *report); err != nil {
 		log.Error("report_run_end", zap.Int64("session_id", sessionID), zap.Error(err))
+		a.cancel()
 	}
 }

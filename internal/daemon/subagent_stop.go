@@ -8,6 +8,11 @@ import (
 	"github.com/pilat/coagent/internal/subagent"
 )
 
+type childStopAnswer struct {
+	result sessionwire.SubagentStop
+	err    error
+}
+
 // StopChild stops only a child launched by parentID, preserving its session history.
 func (s *Service) StopChild(ctx context.Context, parentID, childID int64) (sessionwire.SubagentStop, error) {
 	if err := s.requireDescendant(ctx, parentID, childID); err != nil {
@@ -18,11 +23,35 @@ func (s *Service) StopChild(ctx context.Context, parentID, childID int64) (sessi
 	if err != nil {
 		return sessionwire.SubagentStop{}, err
 	}
-	defer ending.end()
 
-	// Waiting for the fence stays cancellable; an admitted stop must finish.
-	ctx = context.WithoutCancel(ctx)
+	answer := make(chan childStopAnswer, 1)
+	// The admitted stop must finish without keeping its own agent's call alive.
+	if !s.life.Go("daemon.stop", func(ctx context.Context) {
+		defer ending.end()
 
+		result, err := s.stopChildLocked(context.WithoutCancel(ctx), parentID, childID, ending)
+		answer <- childStopAnswer{
+			result: result,
+			err:    err,
+		}
+	}) {
+		ending.end()
+		return sessionwire.SubagentStop{}, errDaemonShuttingDown
+	}
+
+	select {
+	case completed := <-answer:
+		return completed.result, completed.err
+	case <-ctx.Done():
+		return sessionwire.SubagentStop{}, ctx.Err()
+	}
+}
+
+func (s *Service) stopChildLocked(
+	ctx context.Context,
+	parentID, childID int64,
+	ending *treeEnding,
+) (sessionwire.SubagentStop, error) {
 	link, err := s.stoppableChild(ctx, parentID, childID)
 	if err != nil {
 		return sessionwire.SubagentStop{}, err

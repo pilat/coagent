@@ -37,6 +37,7 @@ type Agent struct {
 	runs      map[int64]*run
 	retiring  map[int64]<-chan struct{}
 	work      sync.WaitGroup
+	cancel    context.CancelFunc
 }
 
 type run struct {
@@ -60,7 +61,11 @@ func New(server Server, build sessionbuild.BuildInput) *Agent {
 
 // Run joins its runs and processes before closing tool resources and returning.
 func (a *Agent) Run(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+
+	a.cancel = cancel
 	defer a.close(ctx)
+	defer cancel()
 
 	err := a.server.Follow(ctx, func(message *agentv1.AttachResponse) { a.control(ctx, message) })
 	if err != nil && ctx.Err() == nil {
@@ -88,6 +93,8 @@ func (a *Agent) control(ctx context.Context, message *agentv1.AttachResponse) {
 		}
 
 		a.mu.Unlock()
+	case *agentv1.AttachResponse_Shutdown:
+		a.cancel()
 	case *agentv1.AttachResponse_SetModel:
 		a.setModel(payload.SetModel)
 		a.answer(ctx, &agentv1.AnswerRequest{RequestId: message.GetRequestId()}, nil)

@@ -48,6 +48,14 @@ func (s *Server) OpenRun(sessionID int64, choice ModelChoice) {
 	}
 }
 
+// DiscardRun revokes a prepared run when its tree cannot be activated.
+func (s *Server) DiscardRun(sessionID int64) {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+
+	s.closeRun(sessionID)
+}
+
 // SwitchModel grants a choice only while that session's run is still open.
 func (s *Server) SwitchModel(sessionID int64, choice ModelChoice) <-chan error {
 	s.runMu.Lock()
@@ -62,7 +70,7 @@ func (s *Server) SwitchModel(sessionID int64, choice ModelChoice) <-chan error {
 
 	r.choices = append(r.choices, choice)
 
-	return r.control.request(&agentv1.AttachResponse{
+	return r.control.requestWithin(modelTimeout, errAnswerOverdue, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_SetModel{SetModel: &agentv1.SetModel{
 			SessionId: sessionID,
 			Model:     choice.Model,

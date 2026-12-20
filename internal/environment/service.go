@@ -23,7 +23,7 @@ type Service interface {
 	CreateProject(ctx context.Context, name string) (Environment, error)
 	CreateTemporaryProject(ctx context.Context, name string) (Environment, error)
 	ForkWorktree(ctx context.Context, sourceDir, name string, noExecution bool) (Environment, error)
-	StartAgent(transport connect.Transport, token string) *Agent
+	StartAgent(transport connect.Transport, token string) Agent
 	Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error)
 }
 
