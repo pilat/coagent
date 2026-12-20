@@ -1,4 +1,4 @@
-package managerdiscovery
+package daemon
 
 import (
 	"os"
@@ -10,8 +10,6 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 )
 
 func TestListSkills_MergesItsSources(t *testing.T) {
@@ -46,16 +44,24 @@ func TestListSkills_MergesItsSources(t *testing.T) {
 			"---\nname: "+source.name+"\ndescription: "+source.description+"\n---\nFixture body.\n",
 		)
 	}
-	store, db := newProjectTestManager(t)
-	projectID, err := store.GetOrCreateProject(t.Context(), project)
-	require.NoError(t, err)
-	root := sessionstoretest.BareRoot(t, db, projectID, "fixture-model", "", nil)
-	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{Marketplaces: []config.MarketplaceEntry{{
-		URL:     "github.com/fixture-owner/fixture-repo",
-		Plugins: []string{"plug"},
-	}}}}
-	svc := New(store, environment.New(nil, nil), cfg, discoveryMarketplaces(cfg))
-	result, err := svc.ListSkills(t.Context(), controllerapi.ConfigSkillsData{SessionID: root})
+	writeDiscoverySource(t, filepath.Join(project, ".claude", "skills", "hidden", "SKILL.md"),
+		"---\nname: hidden\ndescription: Hidden from people\nuser-invocable: false\n---\nFixture body.\n")
+	outside := filepath.Join(home, "outside-skill")
+	writeDiscoverySource(t, filepath.Join(outside, "SKILL.md"),
+		"---\nname: linked-guide\ndescription: Linked guide\n---\nFixture body.\n")
+	require.NoError(t, os.Symlink(outside, filepath.Join(project, ".claude", "skills", "linked-guide")))
+	h := newHarness(t, harnessOptions{configure: func(cfg *config.Config) {
+		cfg.WorkDir = project
+		cfg.UnifiedConfig = &config.UnifiedConfig{Marketplaces: []config.MarketplaceEntry{{
+			URL:     "github.com/fixture-owner/fixture-repo",
+			Plugins: []string{"plug"},
+		}}}
+	}})
+	root := h.createRoot(nil)
+	result, err := newTestController(
+		h.mgr,
+	).ForManager("alpha").
+		ListSkills(t.Context(), controllerapi.ConfigSkillsData{SessionID: root})
 	require.NoError(t, err)
 	assert.Equal(t, []controllerapi.ConfigSkillInfo{
 		{Name: "global-guide", Description: "Global guide"},

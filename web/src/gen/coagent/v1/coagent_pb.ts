@@ -89,7 +89,8 @@ export type SendInputRequest = Message<"coagent.v1.SendInputRequest"> & {
 
   /**
    * Absolute paths of the input files on the daemon's host. The session gets a note with their names, sizes and paths after
-   * the text. An operator names any regular file; an app only files uploaded to the root's project.
+   * the text. An operator names any regular file the root's sandbox rules let it read; a hidden file is refused as missing;
+   * an app only files uploaded to the root's project.
    *
    * @generated from field: repeated string file_paths = 4;
    */
@@ -4056,6 +4057,7 @@ export const SessionService: GenService<{
   /**
    * GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
    * A process outside the requested session's subtree is not found. The row is read before the file.
+   * Unavailable means that the same read may succeed later; any other refusal is final.
    *
    * @generated from rpc coagent.v1.SessionService.GetBackgroundProcessOutput
    */
@@ -4108,6 +4110,7 @@ export const OutputService: GenService<{
   },
   /**
    * GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+   * Unavailable means that the same read may succeed later; any other refusal is final.
    *
    * @generated from rpc coagent.v1.OutputService.GetOutputFile
    */

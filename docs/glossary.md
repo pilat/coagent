@@ -255,8 +255,8 @@ _Avoid_: agent API, internal API, RPC server.
 
 **control stream**:
 The one long-lived server stream an **agent** opens with `Attach`. The server sends activate, wake, stop, model,
-session retirement, process-cancel, process-recover and file-read requests on it; a request that needs a reply is
-answered by the agent's unary `Answer`.
+session retirement, process-cancel, process-recover and file, branch and skill-list requests on it; a request that
+needs a reply is answered by the agent's unary `Answer`.
 Wake is a hint: the agent re-reads its pending input.
 _Avoid_: channel, socket, event stream (that is `StreamSessionEvents` of the local API).
 
@@ -279,8 +279,9 @@ _Avoid_: API socket, control socket (those carry `coagent.v1`).
 
 **activation bundle**:
 Everything a live session is assembled from that the **agent** cannot read itself. It arrives in three parts:
-- **The tree's part** comes with `Attach` and is fixed for the agent's life: the work directory, the operator's global sandbox rules and those of its own project,
-  the server's masked paths, whether the web search tool is on, browser settings, and model facts.
+- **The tree's part** comes with `Attach` and is fixed for the agent's life: the project's id, the work directory,
+  the operator's global sandbox rules and those of its own project, the server's masked paths, whether the web search
+  tool is on, browser settings, and model facts.
 - **The sources** come from `LoadSources` at each run and for a read that needs them: the winning global context file,
   global and marketplace skills, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with
   their resolved environment variables.
@@ -565,7 +566,7 @@ delivery queue; a per-chat **chat cursor** records the selected position.
 _Avoid_: output queue, delivery backlog.
 
 **sent file**:
-A file a root sent to its readers with the `send_file` tool: a copy the daemon keeps beneath the project's process
+A file a root sent to its readers with the `send_file` tool: a copy the **agent** keeps beneath the project's process
 directory, announced by one **output log** row and read with `GetOutputFile`. It goes the other way than a
 **sent message**, which an orchestrator or app writes *into* a root.
 _Avoid_: attachment, output file (a process's captured output), artifact.
@@ -721,9 +722,10 @@ session; “steering” and “waking” are no longer separate data transports.
 _Avoid_: steering message, wake message, in-memory inbox.
 
 **input file**:
-A file given to a root with a **session input**, by `SendInput.file_paths`. The daemon writes a note with its name, size and
-path after the sender's text, and the model opens it with its own tools. Bytes sent with `UploadFile` are kept beneath the
-project's process directory, where sandbox-enabled sessions read and cannot write.
+A file given to a root with a **session input**, by `SendInput.file_paths`. The **agent** inspects it under the
+**effective policy**, and the **server** writes a note with its name, size and path after the sender's text, and the
+model opens it with its own tools. Bytes sent with `UploadFile` are kept by the **agent** beneath the project's process
+directory, where sandbox-enabled sessions read and cannot write.
 _Avoid_: attachment (an image reference on a tool-result row), upload (that is the call), media.
 
 **last ask**:

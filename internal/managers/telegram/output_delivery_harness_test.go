@@ -52,6 +52,16 @@ func newDelayedTelegramHarnessWithClient(
 	clientFactory func(*config.Config) (llm.Client, error),
 ) *delayedTelegramHarness {
 	t.Helper()
+	return newDelayedTelegramHarnessWithReads(t, clientFactory, nil, nil)
+}
+
+func newDelayedTelegramHarnessWithReads(
+	t *testing.T,
+	clientFactory func(*config.Config) (llm.Client, error),
+	decorateServer func(server agent.Server) agent.Server,
+	decorateEnvironment func(service environment.Service) environment.Service,
+) *delayedTelegramHarness {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	require.NoError(t, os.Mkdir(filepath.Join(home, coagenthome.DirName), 0o700))
@@ -92,9 +102,16 @@ func newDelayedTelegramHarnessWithClient(
 			agentBuild := build
 			agentBuild.Supervisor = processsupervisor.New(outputRoot)
 			agentBuild.GitClient = git.New()
-			agent.New(agentclient.New(transport, token), agentBuild).Run(ctx)
+			var server agent.Server = agentclient.New(transport, token)
+			if decorateServer != nil {
+				server = decorateServer(server)
+			}
+			agent.New(server, agentBuild).Run(ctx)
 		},
 	)
+	if decorateEnvironment != nil {
+		environments = decorateEnvironment(environments)
+	}
 	registry := mcpstore.NewStore(db)
 	marketplaces := marketplace.New(nil, nil)
 	service := daemon.New(
@@ -116,7 +133,6 @@ func newDelayedTelegramHarnessWithClient(
 		),
 		websearch.New(config.SearchToolConfig{}, builtin.NewRestrictedClient()),
 		memory.NewCuratedStore(db),
-		nil,
 		agentserver.NewSources(marketplaces, registry, config.Secrets{}),
 	)
 
@@ -125,7 +141,7 @@ func newDelayedTelegramHarnessWithClient(
 		service,
 		sessions,
 		environments,
-		managerdiscovery.New(sessions, environments, cfg, marketplaces),
+		managerdiscovery.New(sessions, environments, cfg),
 		bus,
 	)
 	transport, err := localapi.NewInProcess(t.Context(), controllers).Transport(delayedTelegramManagerID)

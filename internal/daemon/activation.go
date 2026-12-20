@@ -2,9 +2,11 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/pilat/coagent/internal/agentserver"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *Service) activateRun(ctx context.Context, rs *runner) (*agentserver.Run, bool, error) {
@@ -35,7 +37,7 @@ func (s *Service) activateRun(ctx context.Context, rs *runner) (*agentserver.Run
 	}
 
 	if _, err := s.startTreeAgent(ctx, root); err != nil {
-		return nil, false, err
+		return nil, false, errors.New(sessionwire.AssemblyErrorText(err.Error()))
 	}
 
 	opening, err := s.openSession(ctx, rs.sessionID, rec, root, rs.PreserveStopped())

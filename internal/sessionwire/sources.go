@@ -10,6 +10,12 @@ import (
 // SkillFileName names the document read from a skill directory.
 const SkillFileName = "SKILL.md"
 
+// Skill keeps an operator's listing independent of a skill's executable content.
+type Skill struct {
+	Name        string
+	Description string
+}
+
 // Sources carries raw run inputs; Skills and Subagents run from lowest to highest precedence.
 type Sources struct {
 	Context      SourceFile   `json:"context"`

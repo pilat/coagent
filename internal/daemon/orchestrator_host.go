@@ -128,7 +128,7 @@ func (h orchestratorHost) send(
 		return 0, false, err
 	}
 
-	files, note, err := inputFiles(filePaths, "program")
+	files, note, err := h.s.inputFiles(ctx, target.ID, filePaths, "program")
 	if err != nil {
 		return 0, false, err
 	}

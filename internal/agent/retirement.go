@@ -1,6 +1,10 @@
 package agent
 
-import "context"
+import (
+	"context"
+
+	"github.com/pilat/coagent/api/coagent/agent/v1"
+)
 
 func (a *Agent) retireSession(ctx context.Context, requestID uint64, sessionID int64) {
 	done := make(chan struct{})
@@ -34,5 +38,5 @@ func (a *Agent) retire(ctx context.Context, requestID uint64, sessionID int64,
 	}
 
 	a.mu.Unlock()
-	a.answer(ctx, requestID, nil, err)
+	a.answer(ctx, &agentv1.AnswerRequest{RequestId: requestID}, err)
 }

@@ -117,6 +117,7 @@ func (c *controller) ListModels(ctx context.Context) (*controllerapi.ConfigModel
 	return result, nil
 }
 
+// ListSkills uses the daemon so discovery shares the tree's file boundary.
 func (c *controller) ListSkills(
 	ctx context.Context,
 	data controllerapi.ConfigSkillsData,
@@ -125,12 +126,12 @@ func (c *controller) ListSkills(
 		return nil, err
 	}
 
-	result, err := c.app.discovery.ListSkills(ctx, data)
+	skills, err := c.app.backend.Skills(ctx, data.SessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list skills: %w", err)
 	}
 
-	return result, nil
+	return &controllerapi.ConfigSkillsResultData{Skills: skills}, nil
 }
 
 func (c *controller) CreateProject(

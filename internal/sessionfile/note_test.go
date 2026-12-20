@@ -19,9 +19,9 @@ func TestNote(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(pdf, []byte("%PDF-1.4 body"), 0o600))
 
-	files, err := Inspect([]string{pdf})
+	files := []Inspected{Inspect(0, pdf, func(string) bool { return true })}
 
-	require.NoError(t, err)
+	require.Empty(t, files[0].Refusal)
 
 	want := "The user attached a file:\n- name: report.pdf\n- size: 13B\n- path: " + pdf
 
@@ -35,9 +35,9 @@ func TestNote(t *testing.T) {
 		copy(content, []byte{0x89, 'P', 'N', 'G'})
 		require.NoError(t, os.WriteFile(path, content, 0o600))
 
-		image, err := Inspect([]string{path})
+		image := []Inspected{Inspect(0, path, func(string) bool { return true })}
 
-		require.NoError(t, err)
+		require.Empty(t, image[0].Refusal)
 
 		note := Note("user", image)
 

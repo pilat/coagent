@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"connectrpc.com/connect/v2"
+
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
@@ -28,7 +30,7 @@ func (t *outputTransport) SendFile(
 	if err != nil {
 		result := classifyDeliveryError(err)
 
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && connect.CodeOf(err) != connect.CodeUnavailable {
 			result.Class = managerdelivery.SendRowPermanent
 		}
 
@@ -63,8 +65,7 @@ func (m *Manager) outputFile(ctx context.Context, sessionID int64, row managerde
 			MaxBytes:  controllerapi.MaxOutputFileBytes,
 		})
 		if err != nil {
-			// The daemon's text is the refusal shown to the caller.
-			return nil, fmt.Errorf("%w", err)
+			return nil, asRefusal(err)
 		}
 
 		content = append(content, part.GetContent()...)

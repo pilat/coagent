@@ -9,7 +9,6 @@ import (
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
-	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/version"
 )
 
@@ -25,7 +24,7 @@ type control struct {
 
 type answer struct {
 	done     chan error
-	previews map[string]sessionwire.OutputPreview
+	response *agentv1.AnswerRequest
 }
 
 // Attach accepts one agent of this build and streams its queued control messages.
@@ -206,14 +205,7 @@ func (c *control) answer(request *agentv1.AnswerRequest) bool {
 		err = errors.New(message)
 	}
 
-	pending.previews = make(map[string]sessionwire.OutputPreview, len(request.GetPreviews()))
-	for _, preview := range request.GetPreviews() {
-		pending.previews[preview.GetProcessId()] = sessionwire.OutputPreview{
-			Text:   preview.GetText(),
-			Status: preview.GetStatus(),
-		}
-	}
-
+	pending.response = request
 	pending.done <- err
 
 	return true

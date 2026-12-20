@@ -11,7 +11,13 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-var errAgentEnded = errors.New("the agent has ended")
+var (
+	// ErrNoAnswer keeps interrupted reads distinct from a permanent refusal.
+	ErrNoAnswer = errors.New("the session's agent did not answer")
+	// ErrFileMissing restores a missing file without matching an agent's error text.
+	ErrFileMissing = errors.New("the requested file is missing")
+	errAgentEnded  = errors.New("the agent has ended")
+)
 
 func callError(err error) error {
 	if err == nil {

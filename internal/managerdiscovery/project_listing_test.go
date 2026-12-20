@@ -66,7 +66,7 @@ func TestListRecentProjects_ListsRegisteredProjectsWhoseDirectoryExists(t *testi
 			}
 			svc := New(store, environment.New(nil, nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 				ProjectsRoot: root, WorktreesRoot: worktrees,
-			}}, nil)
+			}})
 			result, err := svc.ListRecentProjects(t.Context())
 			require.NoError(t, err)
 			for _, project := range result.Projects {

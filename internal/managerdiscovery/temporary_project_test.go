@@ -23,7 +23,6 @@ func TestListRecentProjects_ShowsTemporaryProjectsOnlyWithALiveRoot(t *testing.T
 		store,
 		environment.New(nil, nil),
 		&config.Config{UnifiedConfig: &config.UnifiedConfig{ProjectsRoot: root}},
-		nil,
 	)
 	ctx := t.Context()
 	ordinary, err := createProjectFixture(t, svc, controllerapi.ProjectCreateData{Name: "posts"})

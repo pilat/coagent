@@ -335,6 +335,7 @@ type SessionServiceClient interface {
 	ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error)
 	// GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
 	// A process outside the requested session's subtree is not found. The row is read before the file.
+	// Unavailable means that the same read may succeed later; any other refusal is final.
 	GetBackgroundProcessOutput(context.Context, *v1.GetBackgroundProcessOutputRequest) (*v1.GetBackgroundProcessOutputResponse, error)
 }
 
@@ -402,6 +403,7 @@ type SessionServiceHandler interface {
 	ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error)
 	// GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
 	// A process outside the requested session's subtree is not found. The row is read before the file.
+	// Unavailable means that the same read may succeed later; any other refusal is final.
 	GetBackgroundProcessOutput(context.Context, *v1.GetBackgroundProcessOutputRequest) (*v1.GetBackgroundProcessOutputResponse, error)
 }
 
@@ -972,6 +974,7 @@ type OutputServiceClient interface {
 	// ReadEntry returns a root's newest renderable rows and its newest output id from one read.
 	ReadEntry(context.Context, *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error)
 	// GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+	// Unavailable means that the same read may succeed later; any other refusal is final.
 	GetOutputFile(context.Context, *v1.GetOutputFileRequest) (*v1.GetOutputFileResponse, error)
 	// StreamSessionEvents streams wake hints for every root. The first event, with session_id 0, means the
 	// subscription is live: state read after it misses no later change. Events carry no content and may be
@@ -1038,6 +1041,7 @@ type OutputServiceHandler interface {
 	// ReadEntry returns a root's newest renderable rows and its newest output id from one read.
 	ReadEntry(context.Context, *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error)
 	// GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+	// Unavailable means that the same read may succeed later; any other refusal is final.
 	GetOutputFile(context.Context, *v1.GetOutputFileRequest) (*v1.GetOutputFileResponse, error)
 	// StreamSessionEvents streams wake hints for every root. The first event, with session_id 0, means the
 	// subscription is live: state read after it misses no later change. Events carry no content and may be

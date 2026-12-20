@@ -13,7 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/daemon"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/marketplace"
@@ -36,8 +35,6 @@ func startCore(
 	secrets config.Secrets,
 	ops configops.Service,
 ) (*core, error) {
-	gitClient := git.New()
-
 	marketplaceGitClient, err := newMarketplaceGitClient(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -87,11 +84,10 @@ func startCore(
 		applier,
 		newWebSearch(cfg),
 		curatedStore,
-		gitClient,
 		agentserver.NewSources(marketplaces, mcpRegistry, secrets),
 	)
 
-	discovery := managerdiscovery.New(sessionStore, environments, cfg, marketplaces)
+	discovery := managerdiscovery.New(sessionStore, environments, cfg)
 	controller := managercontrol.New(daemonSvc, sessionStore, environments, discovery, bus)
 
 	noticeSearchUnconfigured(ctx, cfg)

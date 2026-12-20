@@ -22,7 +22,7 @@ func TestListRecentProjects_CountsWorktreeRootsForTheirRepository(t *testing.T) 
 	root, worktrees := t.TempDir(), t.TempDir()
 	svc := New(store, environment.New(nil, nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		ProjectsRoot: root, WorktreesRoot: worktrees,
-	}}, nil)
+	}})
 	ctx := t.Context()
 	base := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	session := func(project int64, at time.Time, attrs map[string]any) int64 {

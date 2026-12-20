@@ -9,16 +9,18 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func (s *Service) treeFacts(workDir, repoRoot string) (sessionwire.Tree, error) {
+func (s *Service) treeFacts(projectID int64, workDir, repoRoot string) (sessionwire.Tree, error) {
 	sandbox, err := s.environments.Sandbox(workDir, repoRoot)
 	if err != nil {
-		return sessionwire.Tree{}, errors.New(sessionwire.AssemblyErrorText(err.Error()))
+		// Callers word the failure; the cause's text must stay unchanged.
+		return sessionwire.Tree{}, errors.New(err.Error())
 	}
 
 	tree := sessionwire.Tree{
-		WorkDir:  workDir,
-		RepoRoot: repoRoot,
-		Sandbox:  &sandbox,
+		ProjectID: projectID,
+		WorkDir:   workDir,
+		RepoRoot:  repoRoot,
+		Sandbox:   &sandbox,
 	}
 	if s.config.UnifiedConfig == nil {
 		return tree, nil
@@ -69,9 +71,13 @@ func (s *Service) startTreeAgent(ctx context.Context, root *sessionwire.SessionR
 
 	repoRoot, _ := root.Attributes["repo_root"].(string)
 
-	tree, err := s.treeFacts(workDir, repoRoot)
+	tree, err := s.treeFacts(root.ProjectID, workDir, repoRoot)
 	if err != nil {
 		return nil, err
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("start tree agent: %w", err)
 	}
 
 	return s.agents.start(root.ID, tree)

@@ -31,6 +31,11 @@ message AttachResponse {
     CancelProcesses cancel_processes = 7;
     RecoverProcesses recover_processes = 8;
     bytes tree = 9;
+    ReadFile read_file = 10;
+    PutFile put_file = 11;
+    InspectFiles inspect_files = 12;
+    GetBranch get_branch = 13;
+    ListSkills list_skills = 14;
   }
 }
 
@@ -69,10 +74,73 @@ message ProcessPreview {
   string status = 3;
 }
 
+message ReadFile {
+  oneof file {
+    SentFile sent_file = 1;
+    string process_output_path = 2;
+  }
+  int64 offset = 3;
+  int64 max_bytes = 4;
+}
+
+message SentFile {
+  string path = 1;
+  int64 size_bytes = 2;
+}
+
+message PutFile {
+  int64 session_id = 1;
+  string name = 2;
+  string path = 3;
+  int64 offset = 4;
+  bytes content = 5;
+}
+
+message InspectFiles {
+  repeated string paths = 1;
+}
+
+message GetBranch {}
+
+message ListSkills {
+  int64 session_id = 1;
+}
+
+enum FileState {
+  FILE_STATE_UNSPECIFIED = 0;
+  FILE_STATE_READ = 1;
+  FILE_STATE_MISSING = 2;
+  FILE_STATE_CHANGED = 3;
+}
+
+message FileContent {
+  bytes content = 1;
+  int64 offset = 2;
+  int64 size_bytes = 3;
+  FileState state = 4;
+}
+
+message InspectedFile {
+  int64 size_bytes = 1;
+  bool image = 2;
+  bool uploaded = 3;
+  string refusal = 4;
+}
+
+message Skill {
+  string name = 1;
+  string description = 2;
+}
+
 message AnswerRequest {
   uint64 request_id = 1;
   string error = 2;
   repeated ProcessPreview previews = 3;
+  FileContent file = 4;
+  string path = 5;
+  repeated InspectedFile files = 6;
+  string branch = 7;
+  repeated Skill skills = 8;
 }
 
 message AnswerResponse {}

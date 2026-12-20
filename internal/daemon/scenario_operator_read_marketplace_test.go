@@ -1,0 +1,69 @@
+package daemon
+
+import (
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	coagentv1 "github.com/pilat/coagent/api/coagent/v1"
+	"github.com/pilat/coagent/internal/controllerapi"
+)
+
+func TestScenario_AStopEndsAWaitingSkillList(t *testing.T) {
+	h := operatorReadHarness(t, harnessOptions{})
+	git, waiting := holdOperatorMarketplace(t, h)
+	root := h.createRoot(nil)
+	client := operatorReadDiscovery(t, h)
+	first := make(chan error, 1)
+	go func() { first <- requestReadSkills(t.Context(), client, root) }()
+	waitForScenarioSignal(t, git.started, "marketplace pull held")
+	second := make(chan error, 1)
+	go func() { second <- requestReadSkills(t.Context(), client, root) }()
+	waitForScenarioSignal(t, waiting, "second list waits for the same marketplace")
+	assert.EqualValues(t, 1, git.pulls.Load())
+	_, err := newTestController(h.mgr).ForManager("alpha").StopSession(t.Context(),
+		controllerapi.SessionStopData{SessionID: root})
+	require.NoError(t, err)
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(receiveRetirementValue(t, first)))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(receiveRetirementValue(t, second)))
+	list, err := client.ListSkills(t.Context(), &coagentv1.ListSkillsRequest{SessionId: root})
+	require.NoError(t, err)
+	var names []string
+	for _, skill := range list.GetSkills() {
+		names = append(names, skill.GetName())
+	}
+	assert.Equal(t, []string{"guide:market-guide", "read-guide"}, names)
+	assert.EqualValues(t, 2, git.pulls.Load(), "a cancelled pull must not count as a refresh")
+}
+
+func TestScenario_AStopIsNotHeldByAnotherTreesRefresh(t *testing.T) {
+	h := operatorReadHarness(t, harnessOptions{})
+	git, waiting := holdOperatorMarketplace(t, h)
+	firstRoot := h.createRoot(nil)
+	secondRoot := h.createRoot(nil)
+	client := operatorReadDiscovery(t, h)
+	first := make(chan error, 1)
+	go func() { first <- requestReadSkills(t.Context(), client, firstRoot) }()
+	waitForScenarioSignal(t, git.started, "first tree holds the marketplace pull")
+	second := make(chan error, 1)
+	go func() { second <- requestReadSkills(t.Context(), client, secondRoot) }()
+	waitForScenarioSignal(t, waiting, "second tree waits for the marketplace")
+	stopped := make(chan error, 1)
+	go func() {
+		_, err := newTestController(h.mgr).ForManager("alpha").StopSession(t.Context(),
+			controllerapi.SessionStopData{SessionID: secondRoot})
+		stopped <- err
+	}()
+	require.NoError(t, receiveRetirementValue(t, stopped))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(receiveRetirementValue(t, second)))
+	select {
+	case err := <-first:
+		t.Fatalf("the first tree's held refresh ended early: %v", err)
+	default:
+	}
+	assert.EqualValues(t, 1, git.pulls.Load())
+	closeOnce(git.release)
+	require.NoError(t, receiveRetirementValue(t, first))
+}

@@ -87,7 +87,7 @@ func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 		config:       cfg,
 		environments: environment.New(cfg.UnifiedConfig, nil),
 	}
-	tree, err := s.treeFacts(project, "")
+	tree, err := s.treeFacts(7, project, "")
 	require.NoError(t, err)
 	data, err := json.Marshal(tree)
 	require.NoError(t, err)
@@ -153,7 +153,7 @@ func TestTreeFacts_SearchAvailability(t *testing.T) {
 				config:       cfg,
 				environments: environment.New(test.unified, nil),
 			}
-			tree, err := s.treeFacts(t.TempDir(), "")
+			tree, err := s.treeFacts(7, t.TempDir(), "")
 			require.NoError(t, err)
 			assert.Equal(t, test.search, tree.WebSearch)
 		})
