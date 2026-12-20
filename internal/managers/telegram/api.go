@@ -22,6 +22,20 @@ type refusalStream struct {
 	connect.ClientStream
 }
 
+type refusalError struct {
+	refusal *connect.Error
+}
+
+// Error keeps transport codes out of the text shown in chats.
+func (e refusalError) Error() string {
+	return e.refusal.Message()
+}
+
+// Unwrap preserves the verdict for delivery's retry classification.
+func (e refusalError) Unwrap() error {
+	return e.refusal
+}
+
 func (s refusalStream) Receive(message any) error {
 	return asRefusal(s.ClientStream.Receive(message))
 }
@@ -51,7 +65,7 @@ func refusalText(next connect.ClientFunc) connect.ClientFunc {
 
 func asRefusal(err error) error {
 	if refused, ok := errors.AsType[*connect.Error](err); ok && refused.Message() != "" {
-		return errors.New(refused.Message())
+		return refusalError{refusal: refused}
 	}
 
 	return err

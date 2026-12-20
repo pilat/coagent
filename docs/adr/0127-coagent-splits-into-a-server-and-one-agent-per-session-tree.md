@@ -109,7 +109,8 @@ Measured at `1ca02063`:
       run result and the store, and closing changes neither.
 - **Shared vocabulary:** api/coagent/agent/v1, api/coagent/v1, llmwire, transcript, sessionevent, progress, coagenthome,
   git, logger, id, humanize, version, procexec, sandboxpolicy, tool (the tool contract, ids and traits), todo,
-  sessionfile's pure note rendering, and config's types.
+  `sessionfile`, whose note, names and errors the server uses and whose calls that touch a disk run only on the agent,
+  and config's types.
   It also holds the pure transcript helpers the server runs on stored rows (context estimate, trail rendering and its
   argument table, compaction summary text, settling unresolved calls), and `orchestrator`, which keeps its `Host`
   contract and types. The orchestration tools leave it for `tool/builtin`.
@@ -166,6 +167,8 @@ process directory.
   resolve such a path. `worktree` does part of it through `internal/git`, which is shared vocabulary. The others may hold it as text.
 - One exception: `sandboxpolicy` resolves the symlinks of a sandbox rule's project key when a configuration is
   validated. It resolves a name and opens nothing, and it ends when a project stops being a path.
+- One migration that has shipped removes the process directories of the old management projects. It runs once, on the
+  first start after such a version, and no other migration may touch a project.
 - The server still reads its own inputs wherever they are: the configuration and secrets files, the Google
   service-account key, and the global context, skill, subagent-definition and hook files it sends in `LoadSources`.
   `coagenthome` names and opens the global files, `agentserver` sends their raw bytes, and the agent parses them. Of the global context files the server sends only the first that has any text. Any of these may be a symlink
@@ -261,6 +264,9 @@ process directory.
 **Lifetime.** An agent follows today's tool resource lease, not the runner, except at a budget park.
 - **Started** at the first runner start of any session in the tree, the single `start` path that today's eleven
   activation sites share. It is also started when the operator reads something that needs the tree's files.
+  Such a read follows the replacement chain without a depth bound and asks the newest root's agent, because that tree
+  holds the environment. A failed walk is unavailable. An agent started only for a read stays until the tree or the
+  server ends, or the idle rule ends it.
 - **Busy** while a runner of the tree is active, a background process is not terminal, a sleep is pending or an
   operator read is in flight.
 - **Stopped:**
@@ -320,8 +326,11 @@ process directory.
   snapshots.
 - An idle tree loses its MCP processes and browser page after 30 minutes, which today happens only at a daemon
   restart.
-- Operator reads of process output, sent files, uploads, the branch, the skill list, agent types and `/help` start an
-  agent when none runs. In the first version the box is the host, so this fails only when the agent itself cannot start.
+- Operator reads of process output, sent files, uploads, the branch and the skill list start an agent when none runs;
+  `/help` sent as a session's input is answered by a run, while Telegram's own `/help` and `/start` read the skill
+  list. The server needs no agent types.
+  In the first version the box is the host, so this fails only when the agent itself cannot start.
+  A failed agent skill read warns and returns an empty list for a valid root; built-in commands remain available.
 - Stop and kill get a deadline once the agent is a process.
 - The server needs nested user namespaces for a sandboxed agent's children. The process stage proves this on this
   host and on CI. A host that refuses it is an owner question before that stage merges.

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionfile"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
+
+var errNotUploaded = errors.New("an app may name only files uploaded to this session's project with UploadFile")
 
 // OutputFile reads the kept copy named by this session's own output row.
 func (s *Service) OutputFile(
@@ -26,33 +28,29 @@ func (s *Service) OutputFile(
 		return controllerapi.OutputFileContent{}, fmt.Errorf("output %d has no file", outputID)
 	}
 
-	root, err := s.store.GetSession(ctx, id)
-	if err != nil {
-		return controllerapi.OutputFileContent{}, fmt.Errorf("load session %d: %w", id, err)
-	}
-
-	content, omitted, err := sessionfile.ReadSent(root.ProjectID, sessionfile.File(*file), offset, maxBytes)
+	content, err := readFromAgent(ctx, s, id, func(ctx context.Context, rootID int64) ([]byte, error) {
+		return s.agents.server.ReadSentFile(ctx, rootID, *file, offset, maxBytes)
+	})
 	if errors.Is(err, sessionfile.ErrChanged) {
 		return controllerapi.OutputFileContent{}, fmt.Errorf(
 			"the sent file of output %d has changed on disk", outputID,
 		)
 	}
 
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, agentserver.ErrFileMissing) {
 		return controllerapi.OutputFileContent{}, fmt.Errorf(
 			"the sent file of output %d is no longer on disk", outputID,
 		)
 	}
 
 	if err != nil {
-		if pathError, ok := errors.AsType[*os.PathError](err); ok {
-			err = pathError.Err
-		}
-
 		return controllerapi.OutputFileContent{}, fmt.Errorf("output %d: %w", outputID, err)
 	}
 
-	return controllerapi.OutputFileContent{Content: content, OmittedBytes: omitted}, nil
+	return controllerapi.OutputFileContent{
+		Content:      content,
+		OmittedBytes: file.Size - offset - int64(len(content)),
+	}, nil
 }
 
 // SaveInputFile follows replacements so uploads and sends use the same project's directory.
@@ -62,15 +60,12 @@ func (s *Service) SaveInputFile(ctx context.Context, id int64, name string, cont
 		return "", err
 	}
 
-	file, err := sessionfile.SaveInput(root.ProjectID, root.ID, name, content)
-	if err != nil {
-		return "", fmt.Errorf("save input file: %w", err)
-	}
-
-	return file.Path, nil
+	return readFromAgent(ctx, s, root.ID, func(ctx context.Context, rootID int64) (string, error) {
+		return s.agents.server.SaveInputFile(ctx, rootID, root.ID, name, content)
+	})
 }
 
-func (s *Service) requireUploaded(ctx context.Context, sessionID int64, paths []string) error {
+func (s *Service) requireInputNames(ctx context.Context, sessionID int64, paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -81,28 +76,55 @@ func (s *Service) requireUploaded(ctx context.Context, sessionID int64, paths []
 	}
 
 	for _, path := range paths {
-		if !sessionfile.Uploaded(root.ProjectID, path) {
-			return errors.New("an app may name only files uploaded to this session's project with UploadFile")
+		if !sessionfile.NamesInput(root.ProjectID, path) {
+			return errNotUploaded
 		}
 	}
 
 	return nil
 }
 
-func inputFiles(paths []string, sender string) ([]sessionwire.File, string, error) {
+func (s *Service) inputFiles(
+	ctx context.Context,
+	sessionID int64,
+	paths []string,
+	sender string,
+	uploadedOnly bool,
+) ([]sessionwire.File, string, error) {
 	if len(paths) == 0 {
 		return nil, "", nil
 	}
 
-	inspected, err := sessionfile.Inspect(paths)
+	inspected, err := s.inspectFiles(ctx, sessionID, paths)
 	if err != nil {
 		return nil, "", fmt.Errorf("inspect input files: %w", err)
 	}
 
+	if uploadedOnly {
+		for _, file := range inspected {
+			if !file.Uploaded {
+				return nil, "", errNotUploaded
+			}
+		}
+	}
+
 	files := make([]sessionwire.File, 0, len(inspected))
 	for _, file := range inspected {
-		files = append(files, sessionwire.File{Path: file.Path, Size: file.Size})
+		if file.Refusal != "" {
+			return nil, "", fmt.Errorf("inspect input files: %s", file.Refusal)
+		}
+
+		files = append(files, sessionwire.File{
+			Path: file.Path,
+			Size: file.Size,
+		})
 	}
 
 	return files, sessionfile.Note(sender, inspected), nil
+}
+
+func (s *Service) inspectFiles(ctx context.Context, sessionID int64, paths []string) ([]sessionfile.Inspected, error) {
+	return readFromAgent(ctx, s, sessionID, func(ctx context.Context, rootID int64) ([]sessionfile.Inspected, error) {
+		return s.agents.server.InspectFiles(ctx, rootID, paths)
+	})
 }

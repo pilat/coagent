@@ -49,6 +49,7 @@ type Store interface { //nolint:interfacebloat // Lifecycle commands share atomi
 		name, workDir string,
 	) (*sessionwire.SessionRecord, *sessionwire.OutputCommit, error)
 	ResolveReplacement(ctx context.Context, sessionID int64) (int64, error)
+	NewestRoot(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error)
 	ReplacementChain(ctx context.Context, sessionID int64) ([]int64, error)
 	ReadWatch(context.Context, sessionstore.WatchRead) (*sessionstore.WatchPage, error)
 	ArmWatch(context.Context, int64, int64, bool) (bool, error)

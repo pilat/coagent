@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -82,23 +81,24 @@ func (a *recoveryGateAgent) Follow(ctx context.Context, consume func(message *ag
 
 func (a *recoveryGateAgent) Answer(
 	ctx context.Context,
-	requestID uint64,
-	previews map[string]sessionwire.OutputPreview,
-	answerErr error,
+	request *agentv1.AnswerRequest,
 ) error {
 	a.gate.mu.Lock()
-	held := a.gate.requests[requestID]
-	delete(a.gate.requests, requestID)
+	held := a.gate.requests[request.GetRequestId()]
+	delete(a.gate.requests, request.GetRequestId())
 	a.gate.mu.Unlock()
 	if !held {
-		return a.Server.Answer(ctx, requestID, previews, answerErr)
+		return a.Server.Answer(ctx, request)
 	}
 	a.gate.entered <- struct{}{}
 	select {
 	case <-a.gate.release:
-		return a.Server.Answer(ctx, requestID, previews, answerErr)
+		return a.Server.Answer(ctx, request)
 	case <-ctx.Done():
-		err := a.Server.Answer(context.WithoutCancel(ctx), requestID, nil, errors.New("recovery agent stopped"))
+		err := a.Server.Answer(context.WithoutCancel(ctx), &agentv1.AnswerRequest{
+			RequestId: request.GetRequestId(),
+			Error:     "recovery agent stopped",
+		})
 		closeOnce(a.gate.cancelled)
 		if a.gate.finish != nil {
 			<-a.gate.finish

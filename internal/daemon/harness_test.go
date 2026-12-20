@@ -237,7 +237,7 @@ func newTestController(svc *Service) controllerapi.ManagerControllerFactory {
 		svc,
 		outputs,
 		svc.environments,
-		managerdiscovery.New(outputs, svc.environments, cfg, harnessMarketplaces(cfg)),
+		managerdiscovery.New(outputs, svc.environments, cfg),
 		svc.bus,
 	)
 }
@@ -504,7 +504,6 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		applier,
 		search,
 		h.memories,
-		in.GitClient,
 		sources,
 	)
 	if o.loopStore != nil {

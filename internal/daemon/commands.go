@@ -256,7 +256,7 @@ func (s *Service) enqueueUserSessionInput(
 	prompt, key string,
 	filePaths []string,
 ) (*sessionwire.InboxInput, error) {
-	files, note, err := inputFiles(filePaths, "user")
+	files, note, err := s.inputFiles(ctx, sessionID, filePaths, "user", false)
 	if err != nil {
 		return nil, err
 	}

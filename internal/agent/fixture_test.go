@@ -115,11 +115,9 @@ func (s *scriptedServer) Follow(ctx context.Context, consume func(*agentv1.Attac
 
 func (s *scriptedServer) Answer(
 	_ context.Context,
-	requestID uint64,
-	_ map[string]sessionwire.OutputPreview,
-	_ error,
+	request *agentv1.AnswerRequest,
 ) error {
-	s.answers <- requestID
+	s.answers <- request.GetRequestId()
 	return nil
 }
 

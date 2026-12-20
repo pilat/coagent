@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -155,6 +156,10 @@ func (sessionService) GetTurnOutcome(
 func refusal(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return connect.Errorf(connect.CodeUnavailable, "the local API is closing")
+	}
+
+	if errors.Is(err, controllerapi.ErrUnavailable) {
+		return connect.Errorf(connect.CodeUnavailable, "%s", err.Error())
 	}
 
 	return connect.Errorf(connect.CodeFailedPrecondition, "%s", err.Error())

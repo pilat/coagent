@@ -11,7 +11,6 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
@@ -171,7 +170,6 @@ func TestSessionStatus_RemovedModelShowsTheModelItRunsOn(t *testing.T) {
 // The environment carries the branch its work dir has checked out, read on each call; a non-git dir has none.
 func TestSessionStatus_EnvironmentCarriesTheWorkDirBranch(t *testing.T) {
 	h := statusTestHarness(t)
-	h.mgr.gitClient = git.New()
 	plain := h.createRoot(nil)
 
 	info, err := h.mgr.SessionStatus(h.ctx, plain)

@@ -41,22 +41,7 @@ func (c *Client) Follow(ctx context.Context, consume func(*agentv1.AttachRespons
 }
 
 // Answer returns one control request's outcome to the server.
-func (c *Client) Answer(ctx context.Context, requestID uint64,
-	previews map[string]sessionwire.OutputPreview, answerErr error,
-) error {
-	request := &agentv1.AnswerRequest{RequestId: requestID}
-	if answerErr != nil {
-		request.Error = answerErr.Error()
-	}
-
-	for id, preview := range previews {
-		request.Previews = append(request.Previews, &agentv1.ProcessPreview{
-			ProcessId: id,
-			Text:      preview.Text,
-			Status:    preview.Status,
-		})
-	}
-
+func (c *Client) Answer(ctx context.Context, request *agentv1.AnswerRequest) error {
 	_, err := c.control.Answer(ctx, request)
 
 	return restoreError(err)

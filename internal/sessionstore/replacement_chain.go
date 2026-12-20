@@ -10,8 +10,10 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
+const forwardReplacementLimit = 16
+
 func (s *Store) ResolveReplacement(ctx context.Context, sessionID int64) (int64, error) {
-	_, record, err := s.forwardReplacements(ctx, sessionID)
+	_, record, err := s.forwardReplacements(ctx, sessionID, forwardReplacementLimit)
 	if err != nil {
 		return 0, err
 	}
@@ -23,9 +25,16 @@ func (s *Store) ResolveReplacement(ctx context.Context, sessionID int64) (int64,
 	return 0, ErrSessionNotAcceptingInput
 }
 
+// NewestRoot follows every replacement so historical reads use the current environment.
+func (s *Store) NewestRoot(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error) {
+	_, record, err := s.forwardReplacements(ctx, sessionID, 0)
+
+	return record, err
+}
+
 // ReplacementChain includes valid predecessors and permits a killed final root.
 func (s *Store) ReplacementChain(ctx context.Context, sessionID int64) ([]int64, error) {
-	chain, _, err := s.forwardReplacements(ctx, sessionID)
+	chain, _, err := s.forwardReplacements(ctx, sessionID, forwardReplacementLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -82,14 +91,16 @@ func (s *Store) ReplacementChain(ctx context.Context, sessionID int64) ([]int64,
 	return append(predecessors, chain...), nil
 }
 
+// A zero limit disables the depth bound while retaining cycle detection.
 func (s *Store) forwardReplacements(
 	ctx context.Context,
 	sessionID int64,
+	limit int,
 ) ([]int64, *sessionwire.SessionRecord, error) {
 	seen := make(map[int64]struct{})
 	var chain []int64
 
-	for range 16 {
+	for depth := 0; limit == 0 || depth < limit; depth++ {
 		if _, duplicate := seen[sessionID]; duplicate {
 			return nil, nil, errors.New("session replacement cycle")
 		}

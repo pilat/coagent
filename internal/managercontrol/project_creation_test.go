@@ -164,6 +164,6 @@ func newTemporaryTestService(t *testing.T) (controllerapi.Controller, string, *m
 	root := t.TempDir()
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{ProjectsRoot: root}}
 	environments := environment.New(cfg.UnifiedConfig, nil)
-	discovery := managerdiscovery.New(store, environments, cfg, nil)
+	discovery := managerdiscovery.New(store, environments, cfg)
 	return New(nil, store, environments, discovery, nil).ForManager("owner"), root, discovery
 }

@@ -17,7 +17,7 @@ func TestSpawnFavorites(t *testing.T) {
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		SpawnFavorites: []string{"/repo/two", "/repo/one"},
 	}}
-	discovery := managerdiscovery.New(nil, nil, cfg, nil)
+	discovery := managerdiscovery.New(nil, nil, cfg)
 	ctrl := New(nil, nil, environment.New(nil, nil), discovery, nil).ForManager("test")
 
 	got, err := ctrl.SpawnFavorites(t.Context())

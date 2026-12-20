@@ -7,6 +7,43 @@ import (
 	"os"
 )
 
+// OutputPart keeps bytes and their observed bounds together while a process keeps writing.
+type OutputPart struct {
+	Content []byte
+	Start   int64
+	Size    int64
+}
+
+// ReadOutput fixes a part's bounds to one observed size while a process keeps writing.
+func ReadOutput(path string, offset, maxBytes int64) (OutputPart, error) {
+	file, size, err := openOutputFile(path)
+	if err != nil {
+		return OutputPart{}, err
+	}
+	defer file.Close()
+
+	if offset < 0 {
+		offset = max(size+offset, 0)
+	}
+
+	if offset > size || maxBytes < 0 {
+		return OutputPart{}, errors.New("invalid captured output range")
+	}
+
+	content := make([]byte, min(maxBytes, size-offset))
+
+	n, err := file.ReadAt(content, offset)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return OutputPart{}, fmt.Errorf("read captured output: %w", err)
+	}
+
+	return OutputPart{
+		Content: content[:n],
+		Start:   offset,
+		Size:    size,
+	}, nil
+}
+
 func readTail(file *os.File, size, maxBytes int64) ([]byte, int64, error) {
 	omitted := max(size-max(maxBytes, 0), 0)
 	output := make([]byte, size-omitted)

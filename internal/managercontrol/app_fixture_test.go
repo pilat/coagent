@@ -13,7 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managerdiscovery"
-	"github.com/pilat/coagent/internal/marketplace"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -126,7 +125,7 @@ func newAppFixture(t *testing.T) *appFixture {
 		backend,
 		store,
 		environments,
-		managerdiscovery.New(store, environments, cfg, marketplace.New(nil, nil)),
+		managerdiscovery.New(store, environments, cfg),
 		sessionbus.New(),
 	)
 	return &appFixture{factory: factory, store: store, db: db, backend: backend, p: p, q: q}

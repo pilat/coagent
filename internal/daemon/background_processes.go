@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -78,28 +77,30 @@ func (s *Service) BackgroundProcessOutput(
 		return controllerapi.BackgroundProcessOutput{}, err
 	}
 
-	output, omitted, err := backgroundprocess.ReadTail(row.OutputPath, int64(maxBytes)+processOutputRedactionMargin)
-	if errors.Is(err, os.ErrNotExist) {
+	part, err := readFromAgent(
+		ctx,
+		s,
+		sessionID,
+		func(ctx context.Context, rootID int64) (agentserver.ProcessOutput, error) {
+			return s.agents.server.ReadProcessOutput(ctx, rootID, row.OutputPath,
+				int64(maxBytes)+processOutputRedactionMargin)
+		},
+	)
+	if errors.Is(err, agentserver.ErrFileMissing) {
 		return controllerapi.BackgroundProcessOutput{}, fmt.Errorf(
 			"the captured output of background process %s is no longer on disk", processID,
 		)
 	}
 
 	if err != nil {
-		if pathError, ok := errors.AsType[*os.PathError](err); ok {
-			err = pathError.Err
-		}
-
 		return controllerapi.BackgroundProcessOutput{}, fmt.Errorf("read background process output: %w", err)
 	}
 
-	masked, dropped := logger.RedactTail(string(output), maxBytes)
-	output = []byte(masked)
-	omitted += int64(dropped)
+	masked, dropped := logger.RedactTail(string(part.Content), maxBytes)
 
 	return controllerapi.BackgroundProcessOutput{
 		Process:      infos[0],
-		Output:       output,
-		OmittedBytes: omitted,
+		Output:       []byte(masked),
+		OmittedBytes: part.OmittedBytes + int64(dropped),
 	}, nil
 }

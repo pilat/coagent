@@ -152,13 +152,11 @@ func (s *blockingStartupProcesses) Follow(ctx context.Context, consume func(mess
 
 func (s *blockingStartupProcesses) Answer(
 	ctx context.Context,
-	requestID uint64,
-	previews map[string]sessionwire.OutputPreview,
-	err error,
+	request *agentv1.AnswerRequest,
 ) error {
-	if requestID == s.request.Load() {
+	if request.GetRequestId() == s.request.Load() {
 		close(s.entered)
 		<-s.release
 	}
-	return s.Server.Answer(ctx, requestID, previews, err)
+	return s.Server.Answer(ctx, request)
 }

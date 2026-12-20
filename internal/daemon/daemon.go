@@ -13,7 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/progressruntime"
@@ -50,7 +49,6 @@ type Service struct {
 	memories     agentserver.Memories
 	bus          *sessionbus.Bus
 	config       *config.Config
-	gitClient    git.Client
 	models       models
 	life         *lifetime
 	runners      *runnerSet
@@ -64,6 +62,7 @@ type Service struct {
 	idleParts    idlePartsCache
 }
 
+// New keeps admission and agent ownership under the same daemon lifetime.
 func New(
 	ctx context.Context,
 	store Store,
@@ -80,13 +79,11 @@ func New(
 	applier *configapply.Service,
 	search agentserver.WebSearch,
 	memories agentserver.Memories,
-	gitClient git.Client,
 	sources *agentserver.Sources,
 ) *Service {
 	s := &Service{
 		runners:      newRunnerSet(),
 		config:       cfg,
-		gitClient:    gitClient,
 		store:        store,
 		environments: environments,
 		processStore: processStore,
@@ -196,6 +193,10 @@ func (l *lifetime) enter() bool {
 	l.wg.Add(1)
 
 	return true
+}
+
+func (l *lifetime) afterClose(fn func()) func() bool {
+	return context.AfterFunc(l.ctx, fn)
 }
 
 func (l *lifetime) leave() { l.wg.Done() }

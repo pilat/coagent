@@ -40,7 +40,7 @@ func TestSpawnFavorites(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			svc := New(nil, environment.New(nil, nil), tt.cfg, nil)
+			svc := New(nil, environment.New(nil, nil), tt.cfg)
 			got, err := svc.SpawnFavorites(t.Context())
 			require.NoError(t, err)
 			require.NotNil(t, got)

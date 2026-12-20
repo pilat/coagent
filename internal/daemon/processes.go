@@ -231,7 +231,7 @@ func (s *Service) startRecoveryAgent(ctx context.Context, rootID int64) ([]sessi
 	}
 
 	if _, err := s.startTreeAgent(ctx, root); err != nil {
-		return nil, err
+		return nil, errors.New(sessionwire.AssemblyErrorText(err.Error()))
 	}
 
 	processes, err := s.processStore.ListRunningByRoot(ctx, rootID)

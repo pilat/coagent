@@ -3,7 +3,6 @@ package managerdiscovery
 import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/marketplace"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
 
@@ -12,20 +11,18 @@ type Service struct {
 	backend      *sessionstore.Store
 	environments environment.Service
 	cfg          *config.Config
-	marketplaces *marketplace.Service
 }
 
+// New keeps manager discovery independent of a tree's file-reading agent.
 func New(
 	backend *sessionstore.Store,
 	environments environment.Service,
 	cfg *config.Config,
-	marketplaces *marketplace.Service,
 ) *Service {
 	return &Service{
 		backend:      backend,
 		environments: environments,
 		cfg:          cfg,
-		marketplaces: marketplaces,
 	}
 }
 

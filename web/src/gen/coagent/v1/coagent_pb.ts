@@ -89,7 +89,8 @@ export type SendInputRequest = Message<"coagent.v1.SendInputRequest"> & {
 
   /**
    * Absolute paths of the input files on the daemon's host. The session gets a note with their names, sizes and paths after
-   * the text. An operator names any regular file; an app only files uploaded to the root's project.
+   * the text. An operator names any regular file the root's sandbox rules let it read; a hidden file is refused as missing;
+   * an app only files uploaded to the root's project.
    *
    * @generated from field: repeated string file_paths = 4;
    */
@@ -3864,6 +3865,7 @@ export const SessionService: GenService<{
    * same root appends nothing, so a retry never doubles an input; keys of different clients never collide.
    * A retried /clear that already replaced the root clears its successor. A replaced root resolves
    * to its successor; address the newest session_id received.
+   * With file_paths, Unavailable means that the same request may succeed later.
    *
    * @generated from rpc coagent.v1.SessionService.SendInput
    */
@@ -3876,6 +3878,7 @@ export const SessionService: GenService<{
    * UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
    * The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
    * Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
+   * Unavailable means that the same request may succeed later.
    *
    * @generated from rpc coagent.v1.SessionService.UploadFile
    */
@@ -4056,6 +4059,7 @@ export const SessionService: GenService<{
   /**
    * GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
    * A process outside the requested session's subtree is not found. The row is read before the file.
+   * Unavailable means that the same read may succeed later; any other refusal is final.
    *
    * @generated from rpc coagent.v1.SessionService.GetBackgroundProcessOutput
    */
@@ -4108,6 +4112,7 @@ export const OutputService: GenService<{
   },
   /**
    * GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+   * Unavailable means that the same read may succeed later; any other refusal is final.
    *
    * @generated from rpc coagent.v1.OutputService.GetOutputFile
    */
@@ -4228,6 +4233,7 @@ export const DiscoveryService: GenService<{
   },
   /**
    * ListSkills lists the skills available to a root.
+   * A failed agent read returns an empty list; root checks and authorization still apply.
    *
    * @generated from rpc coagent.v1.DiscoveryService.ListSkills
    */
@@ -4238,6 +4244,7 @@ export const DiscoveryService: GenService<{
   },
   /**
    * ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
+   * A failed skill read leaves the built-in commands available and the skills empty.
    *
    * @generated from rpc coagent.v1.DiscoveryService.ListCommands
    */

@@ -27,7 +27,7 @@ type Service struct {
 	marketplaces []config.MarketplaceEntry
 	mu           sync.Mutex
 	entries      map[string]*marketplaceCacheEntry
-	keyLocks     sync.Map // map[url]*sync.Mutex — per-URL, so same-URL resolves dedupe without holding mu
+	keyLocks     sync.Map // map[url]chan struct{}; refreshes hold no shared mutex.
 	ttl          time.Duration
 	resolver     repositoryResolver
 	now          func() time.Time // injectable clock for testing
@@ -105,7 +105,11 @@ func (c *Service) resolve(
 		return res.skills, res.agents, res.err
 	}
 
-	unlock := c.lockURL(entry.URL)
+	unlock, err := c.lockURL(ctx, entry.URL)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	defer unlock()
 
 	// Re-check: another goroutine may have resolved this URL while we waited.
@@ -120,6 +124,10 @@ func (c *Service) resolve(
 		}
 
 		return nil, nil, err
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, nil, fmt.Errorf("refresh marketplace: %w", err)
 	}
 
 	c.store(entry.URL, cached)
@@ -224,10 +232,14 @@ func (c *Service) store(url string, cached *marketplaceCacheEntry) {
 }
 
 // lockURL serializes resolves of the same URL without holding mu across the git op.
-func (c *Service) lockURL(url string) func() {
-	actual, _ := c.keyLocks.LoadOrStore(url, &sync.Mutex{})
-	mu, _ := actual.(*sync.Mutex)
-	mu.Lock()
+func (c *Service) lockURL(ctx context.Context, url string) (func(), error) {
+	actual, _ := c.keyLocks.LoadOrStore(url, make(chan struct{}, 1))
+	lock, _ := actual.(chan struct{})
 
-	return mu.Unlock
+	select {
+	case lock <- struct{}{}:
+		return func() { <-lock }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }

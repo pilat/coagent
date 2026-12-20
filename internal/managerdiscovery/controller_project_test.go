@@ -179,7 +179,7 @@ func TestListRecentProjects_Ordering(t *testing.T) {
 
 	svc := New(store, environment.New(nil, nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		ProjectsRoot: root, WorktreesRoot: t.TempDir(),
-	}}, nil)
+	}})
 	result, err := svc.ListRecentProjects(ctx)
 	require.NoError(t, err)
 	got := result.Projects

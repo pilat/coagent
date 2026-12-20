@@ -287,10 +287,12 @@ type SessionServiceClient interface {
 	// same root appends nothing, so a retry never doubles an input; keys of different clients never collide.
 	// A retried /clear that already replaced the root clears its successor. A replaced root resolves
 	// to its successor; address the newest session_id received.
+	// With file_paths, Unavailable means that the same request may succeed later.
 	SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error)
 	// UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
 	// The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
 	// Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
+	// Unavailable means that the same request may succeed later.
 	UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error)
 	// StopSession stops a root as /stop does. An operator stops any root; an app stops only roots it started.
 	StopSession(context.Context, *v1.StopSessionRequest) (*v1.StopSessionResponse, error)
@@ -335,6 +337,7 @@ type SessionServiceClient interface {
 	ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error)
 	// GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
 	// A process outside the requested session's subtree is not found. The row is read before the file.
+	// Unavailable means that the same read may succeed later; any other refusal is final.
 	GetBackgroundProcessOutput(context.Context, *v1.GetBackgroundProcessOutputRequest) (*v1.GetBackgroundProcessOutputResponse, error)
 }
 
@@ -354,10 +357,12 @@ type SessionServiceHandler interface {
 	// same root appends nothing, so a retry never doubles an input; keys of different clients never collide.
 	// A retried /clear that already replaced the root clears its successor. A replaced root resolves
 	// to its successor; address the newest session_id received.
+	// With file_paths, Unavailable means that the same request may succeed later.
 	SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error)
 	// UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
 	// The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
 	// Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
+	// Unavailable means that the same request may succeed later.
 	UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error)
 	// StopSession stops a root as /stop does. An operator stops any root; an app stops only roots it started.
 	StopSession(context.Context, *v1.StopSessionRequest) (*v1.StopSessionResponse, error)
@@ -402,6 +407,7 @@ type SessionServiceHandler interface {
 	ListBackgroundProcesses(context.Context, *v1.ListBackgroundProcessesRequest) (*v1.ListBackgroundProcessesResponse, error)
 	// GetBackgroundProcessOutput reads bounded captured bytes, without a stream, authorized as ListBackgroundProcesses.
 	// A process outside the requested session's subtree is not found. The row is read before the file.
+	// Unavailable means that the same read may succeed later; any other refusal is final.
 	GetBackgroundProcessOutput(context.Context, *v1.GetBackgroundProcessOutputRequest) (*v1.GetBackgroundProcessOutputResponse, error)
 }
 
@@ -972,6 +978,7 @@ type OutputServiceClient interface {
 	// ReadEntry returns a root's newest renderable rows and its newest output id from one read.
 	ReadEntry(context.Context, *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error)
 	// GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+	// Unavailable means that the same read may succeed later; any other refusal is final.
 	GetOutputFile(context.Context, *v1.GetOutputFileRequest) (*v1.GetOutputFileResponse, error)
 	// StreamSessionEvents streams wake hints for every root. The first event, with session_id 0, means the
 	// subscription is live: state read after it misses no later change. Events carry no content and may be
@@ -1038,6 +1045,7 @@ type OutputServiceHandler interface {
 	// ReadEntry returns a root's newest renderable rows and its newest output id from one read.
 	ReadEntry(context.Context, *v1.ReadEntryRequest) (*v1.ReadEntryResponse, error)
 	// GetOutputFile reads bytes of the file an output row announces, as the session sent it. It is authorized as ListOutput.
+	// Unavailable means that the same read may succeed later; any other refusal is final.
 	GetOutputFile(context.Context, *v1.GetOutputFileRequest) (*v1.GetOutputFileResponse, error)
 	// StreamSessionEvents streams wake hints for every root. The first event, with session_id 0, means the
 	// subscription is live: state read after it misses no later change. Events carry no content and may be
@@ -1545,8 +1553,10 @@ type DiscoveryServiceClient interface {
 	// ListModels lists the configured models.
 	ListModels(context.Context, *v1.ListModelsRequest) (*v1.ListModelsResponse, error)
 	// ListSkills lists the skills available to a root.
+	// A failed agent read returns an empty list; root checks and authorization still apply.
 	ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error)
 	// ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
+	// A failed skill read leaves the built-in commands available and the skills empty.
 	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
 	// ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
 	// Temporary projects are listed only while they have a live root.
@@ -1568,8 +1578,10 @@ type DiscoveryServiceHandler interface {
 	// ListModels lists the configured models.
 	ListModels(context.Context, *v1.ListModelsRequest) (*v1.ListModelsResponse, error)
 	// ListSkills lists the skills available to a root.
+	// A failed agent read returns an empty list; root checks and authorization still apply.
 	ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error)
 	// ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
+	// A failed skill read leaves the built-in commands available and the skills empty.
 	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
 	// ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
 	// Temporary projects are listed only while they have a live root.
