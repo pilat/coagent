@@ -23,11 +23,15 @@ func TestAgent_RefusesToRunWithoutItsTree(t *testing.T) {
 			switch name {
 			case "malformed":
 				payload := struct {
-					WorkDir string `json:"work_dir"`
-					Sandbox string `json:"sandbox"`
+					WorkDir string              `json:"work_dir"`
+					Sandbox sessionwire.Sandbox `json:"sandbox"`
+					Models  string              `json:"models"`
 				}{
 					WorkDir: tree.WorkDir,
-					Sandbox: "invalid",
+					Sandbox: sessionwire.Sandbox{
+						Enabled: false,
+					},
+					Models: "x",
 				}
 				data, err := json.Marshal(payload)
 				require.NoError(t, err)

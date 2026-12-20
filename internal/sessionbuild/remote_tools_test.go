@@ -22,9 +22,10 @@ func TestBuildStack_ConditionalSearchRegistration(t *testing.T) {
 			search:   true,
 			register: true,
 		},
-		{name: "no tools.search omits websearch"},
-		{name: "nil unified omits websearch"},
-		{name: "enabled false omits websearch"},
+		{
+			name:   "search false omits websearch",
+			search: false,
+		},
 		{
 			name:   "browser suppresses integrated search",
 			search: true,

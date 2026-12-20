@@ -5,7 +5,7 @@ import "github.com/pilat/coagent/internal/sandboxpolicy"
 // Tree carries only the facts an agent needs for its own environment.
 type Tree struct {
 	WorkDir   string         `json:"work_dir"`
-	RepoRoot  string         `json:"repo_root"`
+	RepoRoot  string         `json:"repo_root"` // Main repository of a worktree tree, empty otherwise.
 	Sandbox   *Sandbox       `json:"sandbox"`
 	WebSearch bool           `json:"web_search"`
 	Browser   Browser        `json:"browser"`

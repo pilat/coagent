@@ -107,3 +107,55 @@ func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), "marker-")
 }
+
+func TestTreeFacts_SearchAvailability(t *testing.T) {
+	disabled := false
+	for _, test := range []struct {
+		name    string
+		unified *config.UnifiedConfig
+		search  bool
+	}{
+		{
+			name: "configured provider",
+			unified: &config.UnifiedConfig{
+				Tools: config.ToolsConfig{
+					Search: config.SearchToolConfig{
+						Provider: "tavily",
+					},
+				},
+			},
+			search: true,
+		},
+		{
+			name: "disabled provider",
+			unified: &config.UnifiedConfig{
+				Tools: config.ToolsConfig{
+					Search: config.SearchToolConfig{
+						Provider: "tavily",
+						Enabled:  &disabled,
+					},
+				},
+			},
+		},
+		{
+			name:    "no search section",
+			unified: &config.UnifiedConfig{},
+		},
+		{
+			name: "nil unified",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := &config.Config{
+				UnifiedConfig: test.unified,
+			}
+			s := &Service{
+				config:       cfg,
+				environments: environment.New(test.unified, nil),
+			}
+			tree, err := s.treeFacts(t.TempDir(), "")
+			require.NoError(t, err)
+			assert.Equal(t, test.search, tree.WebSearch)
+		})
+	}
+}
