@@ -30,7 +30,7 @@ func TestRecoverProcesses_GivesUpAfterItsDeadline(t *testing.T) {
 		assert.Equal(t, recoverTimeout, time.Since(started))
 		commands := server.treeControl(1)
 		assert.Empty(t, commands.requests)
-		_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: commands.queue[0].GetRequestId()})
+		_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: commands.queue[1].GetRequestId()})
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	})
 }
@@ -51,12 +51,13 @@ func TestRecoverProcesses_WithoutAnAgentFails(t *testing.T) {
 
 func TestRecoverProcesses_BindsTheAnswerToItsAgentAndRows(t *testing.T) {
 	server, own, _, ctx := controlFixture(t)
-	otherToken := server.Open(2)
+	otherToken := openTestTree(t, server, 2)
 	t.Cleanup(func() { server.End(otherToken) })
 	other := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), otherToken))
 	stream, err := own.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
 	defer stream.Close()
+	receiveTestTree(t, stream)
 	results := make(chan recoveredPreviews, 1)
 	row := sessionwire.Process{
 		ID:            "requested",
@@ -108,6 +109,7 @@ func TestCancelProcesses_WaitsForTheNamedSessionsAnswer(t *testing.T) {
 	stream, err := client.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
 	defer stream.Close()
+	receiveTestTree(t, stream)
 	result := make(chan error, 1)
 	go func() {
 		result <- server.CancelProcesses(ctx, 1, []int64{3, 5}, sessionwire.ProcessIntentSessionKilled)

@@ -27,7 +27,7 @@ func TestSubagentAndOrchestratorPayloadsSurviveTheWire(t *testing.T) {
 					payloads := newProtocolToolPayloads(t, filled)
 					owner := payloads.owner
 					server := New(&protocolStore{}, nil, nil, owner, owner, nil, nil, nil, nil, nil, nil, nil)
-					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(1))
+					client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 1))
 					assertSubagentPayloads(t, client, payloads)
 					assertOrchestratorPayloads(t, client, payloads)
 				})

@@ -183,7 +183,7 @@ func registerSendFile(registry *tool.Registry, cfg StackConfig, access *safefile
 		return
 	}
 
-	registry.Register(newSendFileTool(cfg.WorkDir, access, cfg.ProjectID, cfg.SessionID, cfg.SentFiles))
+	registry.Register(newSendFileTool(cfg.Tree.WorkDir, access, cfg.ProjectID, cfg.SessionID, cfg.SentFiles))
 }
 
 func sentFileSizeError(path string, size int64) error {

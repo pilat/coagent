@@ -103,13 +103,6 @@ type (
 		// GrantedTools are the non-frame tools a frame session also sees.
 		GrantedTools []string
 	}
-
-	// BrowserSettings is the daemon-wide configuration of the built-in browser.
-	BrowserSettings struct {
-		Model  string
-		Effort string
-		Tools  []string
-	}
 )
 
 // Set is an immutable per-session agent-type catalog: built-ins overlaid with the
@@ -121,8 +114,8 @@ type Set struct {
 // NewSet seeds the built-in agent types and overlays the session's project-local
 // subagents on top, normalizing each (subagent-mode todo exclusion, default tool
 // inheritance). A project subagent may shadow a built-in of the same name except a
-// Reserved one; the built-in browser takes the daemon-wide browser settings.
-func NewSet(projectSubagents []AgentTypeConfig, browser BrowserSettings) *Set {
+// Reserved one; the built-in browser takes the tree's browser settings.
+func NewSet(projectSubagents []AgentTypeConfig, browser sessionwire.Browser) *Set {
 	types := make(map[AgentType]AgentTypeConfig, len(builtinAgentTypes)+len(projectSubagents))
 
 	for name, cfg := range builtinAgentTypes {
@@ -242,7 +235,7 @@ func cloneConfig(config AgentTypeConfig) AgentTypeConfig {
 	return config
 }
 
-func applyBrowserSettings(config AgentTypeConfig, s BrowserSettings) AgentTypeConfig {
+func applyBrowserSettings(config AgentTypeConfig, s sessionwire.Browser) AgentTypeConfig {
 	config.Model = s.Model
 	config.PinnedModel = s.Model != ""
 	config.ReasoningLevel = s.Effort

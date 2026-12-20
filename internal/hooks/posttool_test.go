@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -57,7 +58,12 @@ func TestPostToolUseJSONBlockReasonAndAdditionalContext(t *testing.T) {
 func TestPostToolUseBashResponseShape(t *testing.T) {
 	f := newHookFixture(t)
 	f.settings(t, "settings.json", hookSettings("PostToolUse", "Bash", commandHandler("guard")))
-	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{WorkDir: f.dir})
+	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{
+		Tree: sessionwire.Tree{
+			WorkDir: f.dir,
+			Sandbox: &sessionwire.Sandbox{},
+		},
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })
 	recorder := &hookPayloadRecorder{respond: func(payload map[string]any) Outcome {
@@ -127,7 +133,12 @@ func TestPostToolUseRunsPerProjectedHunk(t *testing.T) {
 func TestPostToolUseNewFileKeepsWriteProjection(t *testing.T) {
 	f := newHookFixture(t)
 	f.settings(t, "settings.json", hookSettings("PostToolUse", "Write", commandHandler("guard")))
-	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{WorkDir: f.dir})
+	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{
+		Tree: sessionwire.Tree{
+			WorkDir: f.dir,
+			Sandbox: &sessionwire.Sandbox{},
+		},
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })
 	recorder := &hookPayloadRecorder{}

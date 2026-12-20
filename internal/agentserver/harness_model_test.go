@@ -111,7 +111,7 @@ func (d *grantModelDriver) trace(commands []string) {
 	d.root = sessionstoretest.BareRoot(d.t, d.db, d.project, "m", "", nil)
 	d.server.OpenRun(d.root, grantModelChoice("m"))
 
-	token := d.server.Open(d.root)
+	token := openTestTree(d.t, d.server, d.root)
 	d.server.Activate(d.root, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: d.root}}, true, true)
 	d.client = agentclient.New(d.server.Transport(), token)
 	model := grantReference{}

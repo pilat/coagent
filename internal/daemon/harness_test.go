@@ -319,6 +319,7 @@ type harness struct {
 	ctx              context.Context
 	opts             harnessOptions
 	build            sessionbuild.BuildInput
+	memories         memory.CuratedStore
 	decorateAgent    func(agent.Server) agent.Server
 	agentConnections *harnessAgentConnections
 
@@ -479,9 +480,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	}
 	registry := mcpstore.NewStore(db)
 	in := scriptedBuildInput(t, cfg, clientFor, o.observeRequest)
-	if o.memories {
-		in.MemoryStore = memory.NewCuratedStore(db)
-	}
+	h.memories = memory.NewCuratedStore(db)
 
 	h.build = in
 	budgets := budget.New(store)
@@ -504,7 +503,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		registry,
 		applier,
 		search,
-		in.MemoryStore,
+		h.memories,
 		in.GitClient,
 		sources,
 	)
@@ -516,7 +515,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 			h.mgr,
 			orchestratorHost{s: h.mgr},
 			scheduler,
-			in.MemoryStore,
+			h.memories,
 			registry,
 			agentBudgets{daemon: h.mgr},
 			applier,

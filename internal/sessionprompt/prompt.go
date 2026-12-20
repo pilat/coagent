@@ -2,7 +2,6 @@ package sessionprompt
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,7 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -150,9 +149,8 @@ func (p *Builder) SetModelsSection(section string) {
 }
 
 // BuildMemoriesSection formats curated memories for persisted opening context.
-func BuildMemoriesSection(ctx context.Context, store memory.CuratedStore, projectID int64) string {
-	memories, err := store.ListMemoryTexts(ctx, projectID)
-	if err != nil || len(memories) == 0 {
+func BuildMemoriesSection(memories []sessionwire.Memory) string {
+	if len(memories) == 0 {
 		return ""
 	}
 	var sb strings.Builder

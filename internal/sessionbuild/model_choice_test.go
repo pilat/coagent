@@ -18,7 +18,7 @@ func TestModelFactsUsesOnlyTheGrantedChoice(t *testing.T) {
 			Models: []config.ModelEntry{{ID: "other"}, {ID: "granted", ContextWindow: 12345}},
 		}}
 		record := &sessionwire.SessionRecord{ID: 1, Model: "removed", ReasoningLevel: "low"}
-		facts := ModelFacts(cfg, record.AgentType, "granted", effort)
+		facts := ModelFacts(testCatalog(cfg.UnifiedConfig), record.AgentType, "granted", effort)
 		assert.Equal(t, "granted", facts.ID)
 		assert.Equal(t, effort, facts.Effort)
 		assert.Equal(t, 12345, facts.ContextWindow)
@@ -30,13 +30,14 @@ func TestModelFactsUsesOnlyTheGrantedChoice(t *testing.T) {
 
 func TestBuildRequiresAGrantedModel(t *testing.T) {
 	in := BuildInput{
-		Config: &config.Config{Model: "default", UnifiedConfig: &config.UnifiedConfig{
-			Models: []config.ModelEntry{{ID: "default"}},
-		}},
-		Record:  &sessionwire.SessionRecord{ID: 1, Model: "default"},
-		WorkDir: t.TempDir(),
-		Store:   &emptyModelStore{},
+		Tree: testTree(t.TempDir()),
+		Record: &sessionwire.SessionRecord{
+			ID:    1,
+			Model: "default",
+		},
+		Store: &emptyModelStore{},
 	}
+	in.Tree.Models = []sessionwire.CatalogModel{{ID: "default"}}
 	_, _, err := Build(t.Context(), in)
 	require.EqualError(t, err, "model choice is required")
 }

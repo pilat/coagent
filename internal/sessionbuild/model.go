@@ -1,6 +1,7 @@
 package sessionbuild
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,11 +12,12 @@ import (
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionprompt"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // ModelFacts applies the agent's prompt and search policy to a server choice.
-func ModelFacts(cfg *config.Config, agentType, model, effort string) session.ModelFacts {
-	facts := modelFacts(cfg, model, effort)
+func ModelFacts(models []sessionwire.CatalogModel, agentType, model, effort string) session.ModelFacts {
+	facts := modelFacts(models, model, effort)
 	if registry.IntegratedSearchDisabled(agentType) {
 		facts.NativeSearch = false
 	}
@@ -23,29 +25,15 @@ func ModelFacts(cfg *config.Config, agentType, model, effort string) session.Mod
 	return facts
 }
 
-// BrowserSettings is the registry's view of the config's browser section.
-func BrowserSettings(uc *config.UnifiedConfig) registry.BrowserSettings {
-	if uc == nil || uc.Browser == nil {
-		return registry.BrowserSettings{}
+func modelFacts(models []sessionwire.CatalogModel, model, effort string) session.ModelFacts {
+	facts := session.ModelFacts{
+		ID:            model,
+		Effort:        effort,
+		PromptSection: modelSection(models, model, effort),
 	}
-
-	return registry.BrowserSettings{
-		Model:  uc.Browser.Model,
-		Effort: uc.Browser.Effort,
-		Tools:  slices.Clone(uc.Browser.Tools),
-	}
-}
-
-func modelFacts(cfg *config.Config, model, effort string) session.ModelFacts {
-	facts := session.ModelFacts{ID: model, Effort: effort, PromptSection: modelSection(cfg, model, effort)}
-	if cfg.UnifiedConfig == nil {
-		return facts
-	}
-
-	facts.NativeSearch = cfg.UnifiedConfig.SearchNativeActive(model)
-
-	for _, entry := range cfg.UnifiedConfig.Models {
+	for _, entry := range models {
 		if entry.ID == model {
+			facts.NativeSearch = entry.NativeSearch
 			facts.ContextWindow = entry.ContextWindow
 			facts.InputModalities = slices.Clone(entry.InputModalities)
 
@@ -56,21 +44,19 @@ func modelFacts(cfg *config.Config, model, effort string) session.ModelFacts {
 	return facts
 }
 
-func modelSection(cfg *config.Config, id, level string) string {
-	if cfg.UnifiedConfig != nil {
-		for _, entry := range cfg.UnifiedConfig.Models {
-			if entry.ID != id {
-				continue
-			}
-
-			if len(entry.EffortLevels) == 0 {
-				level = ""
-			} else if entry.Reasoning != nil {
-				level = config.ClampEffort(level, entry.Reasoning.Efforts)
-			}
-
-			return sessionprompt.BuildModelsSection(entry.Label(), id, level)
+func modelSection(models []sessionwire.CatalogModel, id, level string) string {
+	for _, entry := range models {
+		if entry.ID != id {
+			continue
 		}
+
+		if len(entry.EffortLevels) == 0 {
+			level = ""
+		} else {
+			level = config.ClampEffort(level, entry.AcceptedEfforts)
+		}
+
+		return sessionprompt.BuildModelsSection(cmp.Or(entry.DisplayName, entry.Name, entry.ID), id, level)
 	}
 
 	return sessionprompt.BuildModelsSection("", id, "")
@@ -81,16 +67,11 @@ func prepareInput(ctx context.Context, in *BuildInput) (*registry.Set, registry.
 		return nil, registry.AgentTypeConfig{}, errors.New("model choice is required")
 	}
 
-	cfg := *in.Config
-	cfg.WorkDir, cfg.RepoRoot = in.WorkDir, in.RepoRoot
-	cfg.Model = in.ModelID
-
-	in.Config = &cfg
 	if in.Loader == nil {
 		in.Loader = loader.New()
 	}
 
-	set := registry.NewSet(loadProjectSubagents(ctx, *in, in.WorkDir), BrowserSettings(cfg.UnifiedConfig))
+	set := registry.NewSet(loadProjectSubagents(ctx, *in, in.Tree.WorkDir), in.Tree.Browser)
 
 	agentType := registry.AgentType(in.Record.AgentType)
 	if agentType == "" {
@@ -100,13 +81,6 @@ func prepareInput(ctx context.Context, in *BuildInput) (*registry.Set, registry.
 	agent, ok := set.Get(agentType)
 	if !ok {
 		return nil, registry.AgentTypeConfig{}, fmt.Errorf("unknown agent type: %s", agentType)
-	}
-
-	if agent.DisableIntegratedSearch && cfg.UnifiedConfig != nil {
-		unified := *cfg.UnifiedConfig
-		disabled := false
-		unified.Tools.Search.Enabled = &disabled
-		cfg.UnifiedConfig = &unified
 	}
 
 	return set, agent, nil

@@ -190,7 +190,7 @@ func TestBuildStack_OnlyRootsSendFiles(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stack, err := BuildStack(t.Context(), StackConfig{
-				WorkDir:       t.TempDir(),
+				Tree:          disabledStackTree(t.TempDir()),
 				SessionID:     42,
 				RootSessionID: tc.root,
 				Loader:        loader.New(),

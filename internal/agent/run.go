@@ -53,8 +53,8 @@ func (a *Agent) run(ctx context.Context, activation *agentv1.Activate, r *run) {
 func (a *Agent) input(opening sessionwire.Opening) sessionbuild.BuildInput {
 	in := a.build.WithAgent(a.server, opening.Record.ID)
 	in.Record = opening.Record
-	in.WorkDir = opening.WorkDir
-	in.RepoRoot = opening.RepoRoot
+	in.Tree = a.tree
+	in.Memories = opening.Memories
 	in.ModelID = opening.Model
 	in.Effort = opening.Effort
 	in.ModelPriced = opening.ModelPriced
@@ -79,7 +79,7 @@ func (a *Agent) install(r *run, sess *session.Session, agentType string) {
 	r.agentType = agentType
 
 	if choice := r.choice; choice != nil {
-		sess.SwitchModel(sessionbuild.ModelFacts(a.build.Config, agentType, choice.GetModel(), choice.GetEffort()))
+		sess.SwitchModel(sessionbuild.ModelFacts(a.tree.Models, agentType, choice.GetModel(), choice.GetEffort()))
 	}
 }
 

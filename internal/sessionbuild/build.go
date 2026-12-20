@@ -8,10 +8,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/registry"
@@ -40,8 +38,8 @@ type Agent interface {
 // BuildInput combines construction dependencies with one activation snapshot.
 type BuildInput struct {
 	Record                   *sessionwire.SessionRecord
-	Config                   *config.Config
-	MemoryStore              memory.CuratedStore
+	Tree                     sessionwire.Tree
+	Memories                 []sessionwire.Memory
 	Store                    session.Store
 	Model                    session.Model
 	ModelPriced              bool
@@ -56,7 +54,6 @@ type BuildInput struct {
 	Supervisor               *processsupervisor.Supervisor
 	ProcessLedger            processsupervisor.Ledger
 	Subagents                builtin.Spawner
-	SubagentCandidates       []config.ModelEntry
 	Orchestrator             orchestrator.Host
 	OrchestratorMode         bool
 	WaitGuard                *builtin.WaitGuard
@@ -64,8 +61,6 @@ type BuildInput struct {
 	Loader                   *loader.Service
 	ExternalCalls            map[string]string
 	Events                   session.Events
-	WorkDir                  string
-	RepoRoot                 string
 	ExtraSkills              []*loader.Skill
 	Schedules                string
 	Status                   string
@@ -94,7 +89,8 @@ func (in BuildInput) WithAgent(agent Agent, sessionID int64) BuildInput {
 
 // Build assembles a run around its server-provided model capability.
 func Build(ctx context.Context, in BuildInput) (*session.Session, func(), error) {
-	if in.Record == nil || in.Record.ID == 0 || in.WorkDir == "" || in.Store == nil || in.Config == nil {
+	if in.Record == nil || in.Record.ID == 0 || in.Store == nil ||
+		in.Tree.WorkDir == "" || in.Tree.Sandbox == nil {
 		return nil, nil, errors.New("session record, workdir and store are required")
 	}
 
@@ -126,7 +122,7 @@ func build(
 	var once sync.Once
 	cleanup := func() { once.Do(func() { _ = stack.Close() }) }
 
-	facts := modelFacts(in.Config, in.ModelID, in.Effort)
+	facts := ModelFacts(in.Tree.Models, in.Record.AgentType, in.ModelID, in.Effort)
 	framesAvailable := slices.ContainsFunc(reg.IDs(), stack.Frames().Owns)
 	registerSessionTools(reg, in, set, framesAvailable)
 
@@ -185,9 +181,9 @@ func loadOpeningContext(ctx context.Context, in BuildInput, cfg registry.AgentTy
 		return "", nil
 	}
 
-	openingContext := loadProjectInstructions(ctx, in, in.WorkDir)
-	if in.MemoryStore != nil && in.Record.ProjectID != 0 {
-		openingContext += sessionprompt.BuildMemoriesSection(ctx, in.MemoryStore, in.Record.ProjectID)
+	openingContext := loadProjectInstructions(ctx, in, in.Tree.WorkDir)
+	if in.Record.ProjectID != 0 {
+		openingContext += sessionprompt.BuildMemoriesSection(in.Memories)
 	}
 
 	for _, skill := range in.ExtraSkills {
@@ -223,10 +219,8 @@ func buildRegistry(ctx context.Context, in BuildInput, todos *todo.Service) (*to
 		ProjectID:       in.Record.ProjectID,
 		SessionID:       in.Record.ID,
 		RootSessionID:   rootID,
-		WorkDir:         in.WorkDir,
-		RepoRoot:        in.RepoRoot,
+		Tree:            in.Tree,
 		Servers:         sourceMCPServers(in.Sources.MCPServers),
-		Unified:         in.Config.UnifiedConfig,
 		Loader:          in.Loader,
 		Todo:            todos,
 		TodoReplacement: &todoReplacement{memory: todos},

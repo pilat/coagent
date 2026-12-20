@@ -40,7 +40,7 @@ func TestHarnessScenario_SessionOpeningBytes(t *testing.T) {
 			requests := &sourcesRequests{}
 			h := f.harness(t, openingSourcesRespond(tc.agentType), requests)
 			f.addMCP(t, h)
-			_, err := h.build.MemoryStore.SaveMemory(h.ctx, h.projectID, "Fixture memory text.")
+			_, err := h.memories.SaveMemory(h.ctx, h.projectID, "Fixture memory text.")
 			require.NoError(t, err)
 			root := h.send("OPEN_ROOT read the fixture", nil)
 			id := root
@@ -86,6 +86,19 @@ func assertOpeningSources(t *testing.T, request providerRequest, agentType strin
 	system := providerSystemText(request)
 	users := openingUserTexts(t, request)
 	lean := agentType == "explore" || agentType == "browser"
+	assert.Contains(t, system, "You are running on Fixture Display (fake-model), effort high.")
+	if agentType == "" {
+		require.True(t, containsOpeningTool(request, tool.IDTask))
+	}
+	if containsOpeningTool(request, tool.IDTask) {
+		for _, entry := range request.Tools {
+			if entry.Function.Name == tool.IDTask {
+				assert.Contains(t, entry.Function.Description,
+					"- fake-model: Fixture Primary (tags: coding, careful)\n"+
+						"- fixture-fast: Fixture Fast (tags: fast)\n")
+			}
+		}
+	}
 	for _, marker := range []string{"Global instructions before.", "Project instructions.", "Fixture memory text."} {
 		assert.Equal(t, !lean, strings.Contains(strings.Join(users, "\n"), marker), marker)
 	}

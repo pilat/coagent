@@ -22,7 +22,6 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/subagent"
@@ -69,8 +68,7 @@ func startCore(
 
 	scheduleSvc := schedule.NewService(scheduleStore)
 
-	buildInput := newAgentBuildInput(cfg, curatedStore, gitClient)
-	environments := environment.New(cfg.UnifiedConfig, agentProgram(buildInput))
+	environments := environment.New(cfg.UnifiedConfig, agentProgram())
 
 	bus := sessionbus.New()
 	progressSvc := progressruntime.New(sessionStore)
@@ -111,19 +109,6 @@ func startCore(
 		sessionStore:   sessionStore,
 		applier:        applier,
 	}, nil
-}
-
-func newAgentBuildInput(
-	cfg *config.Config,
-	memories memory.CuratedStore,
-	gitClient git.Client,
-) sessionbuild.BuildInput {
-	return sessionbuild.BuildInput{
-		Config:             cfg,
-		MemoryStore:        memories,
-		GitClient:          gitClient,
-		SubagentCandidates: config.SubagentCandidates(cfg.UnifiedConfig),
-	}
 }
 
 func newWebSearch(cfg *config.Config) agentserver.WebSearch {

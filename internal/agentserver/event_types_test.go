@@ -51,7 +51,9 @@ func TestEmit_RefusesAnEventTypeTheLoopDoesNotEmit(t *testing.T) {
 				nil,
 				nil,
 			)
-			client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(1)))
+			client := agentv1connect.NewSessionServiceClient(
+				bearerClient(server.Transport(), openTestTree(t, server, 1)),
+			)
 			payload, err := json.Marshal(event)
 			require.NoError(t, err)
 			_, err = client.Emit(t.Context(), &agentv1.EmitRequest{SessionId: 1, Notification: payload})

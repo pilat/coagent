@@ -34,7 +34,10 @@ func TestLedgerPayloadsSurviveTheWire(t *testing.T) {
 					}
 					server := newProtocolLedgerServer(record, payloads.owner)
 					server.OpenRun(record.ID, ModelChoice{Client: &protocolModel{}})
-					client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(record.ID))
+					client := agentclient.New(
+						protocolTransport(t, server, overHTTP),
+						openTestTree(t, server, record.ID),
+					)
 					assertScheduleAndMemoryPayloads(t, client, payloads)
 					assertMCPPayloads(t, server, client, payloads)
 					assertBudgetPayloads(t, server, client, payloads)

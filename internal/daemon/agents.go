@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ agentserver.Subagents = (*Service)(nil)
@@ -62,22 +63,33 @@ func newTreeAgents(
 	}
 }
 
-func (a *treeAgents) start(rootID int64) *treeAgent {
+func (a *treeAgents) start(rootID int64, tree sessionwire.Tree) (*treeAgent, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
 	if agent, ok := a.byRoot[rootID]; ok {
-		return agent
+		return agent, nil
 	}
 
-	token := a.server.Open(rootID)
+	token, err := a.server.Open(rootID, tree)
+	if err != nil {
+		return nil, fmt.Errorf("open tree control: %w", err)
+	}
+
 	entry := &treeAgent{
 		agent: a.environments.StartAgent(a.server.Transport(), token),
 		token: token,
 	}
 	a.byRoot[rootID] = entry
 
-	return entry
+	return entry, nil
+}
+
+func (a *treeAgents) running(rootID int64) *treeAgent {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return a.byRoot[rootID]
 }
 
 func (a *treeAgents) take(rootID int64) *treeAgent {

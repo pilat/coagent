@@ -47,7 +47,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		configuration,
 		NewSources(sourcesPayloadMarketplaces{}, ledgers, config.Secrets{}),
 	)
-	client := bearerClient(server.Transport(), server.Open(1))
+	client := bearerClient(server.Transport(), openTestTree(t, server, 1))
 	count := 0
 	for spec := range server.server.Specs() {
 		method, ok := spec.Schema.(protoreflect.MethodDescriptor)

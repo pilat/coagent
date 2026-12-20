@@ -15,7 +15,6 @@ import (
 
 	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
@@ -25,6 +24,7 @@ import (
 	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/shellenv"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
@@ -35,10 +35,8 @@ type StackConfig struct {
 	ProjectID       int64
 	SessionID       int64
 	RootSessionID   int64 // 0 = this session is its own root
-	WorkDir         string
-	RepoRoot        string                      // main repository path for worktree sessions; empty otherwise
+	Tree            sessionwire.Tree
 	Servers         map[string]mcp.ServerConfig // resolved MCP definitions; empty = no MCP
-	Unified         *config.UnifiedConfig       // for the sandbox config
 	Loader          *loader.Service
 	Todo            *todo.Service
 	TodoReplacement TodoReplacement
@@ -72,14 +70,14 @@ type Stack struct {
 //
 //nolint:funlen,wsl_v5 // All tools share one runner, rooted access and ordered cleanup.
 func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
-	canonicalRoot, err := canonicalProjectRoot(cfg.WorkDir)
+	canonicalRoot, err := canonicalProjectRoot(cfg.Tree.WorkDir)
 	if err != nil {
 		if cfg.Resources != nil {
 			_ = cfg.Resources.Retire(cfg.SessionID)
 		}
 		return nil, fmt.Errorf("resolve project root: %w", err)
 	}
-	cfg.WorkDir = canonicalRoot
+	cfg.Tree.WorkDir = canonicalRoot
 
 	sandboxCfg, err := bashSandboxConfig(cfg, canonicalRoot)
 	if err != nil {
@@ -113,7 +111,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 
 	// The runner materializes the declared read-write grants, so file access can
 	// hold every present one. Both surfaces therefore share one compiled policy.
-	access, err := safefile.New(sandboxCfg.Policy, cfg.WorkDir)
+	access, err := safefile.New(sandboxCfg.Policy, cfg.Tree.WorkDir)
 	if err != nil {
 		closeProvider()
 		return nil, fmt.Errorf("create filesystem access: %w", err)
@@ -136,7 +134,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 
 	webClient := registerCoreTools(
 		registry,
-		cfg.WorkDir,
+		cfg.Tree.WorkDir,
 		access,
 		cfg.Loader,
 		cfg.Todo,
@@ -160,8 +158,8 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 	frames := browserFrameRule{}
 	var mcpSkills []MCPSkill
 	var profiles map[string]mcp.Profile
-	if cfg.Unified != nil && cfg.Unified.Browser != nil {
-		frames.serverName = cfg.Unified.Browser.MCPName
+	if cfg.Tree.Browser.MCPServer != "" {
+		frames.serverName = cfg.Tree.Browser.MCPServer
 		profiles = map[string]mcp.Profile{frames.serverName: browserProfile{}}
 	}
 	if mcpSvc != nil {
@@ -179,12 +177,18 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 		zap.Bool("sandbox", sandboxCfg.Enabled))
 
 	return &Stack{
-		Registry: registry, lspMgr: lspMgr, mcpSvc: mcpSvc, runner: bashRunner, access: access,
+		Registry:  registry,
+		lspMgr:    lspMgr,
+		mcpSvc:    mcpSvc,
+		runner:    bashRunner,
+		access:    access,
 		mcpSkills: mcpSkills,
-		resources: resources, web: webClient, frames: frames,
+		resources: resources,
+		web:       webClient,
+		frames:    frames,
 		sessionID: cfg.SessionID,
 		provider:  provider,
-		workDir:   cfg.WorkDir,
+		workDir:   cfg.Tree.WorkDir,
 	}, nil
 }
 
@@ -196,10 +200,8 @@ func stackProvider(cfg StackConfig) (shellenv.Provider, bool) {
 	return shellenv.New(), true
 }
 
-// SandboxedGit returns a Git client that runs inside this stack's confinement,
-// so project-dependent hooks, helpers and fsmonitor cannot execute outside the
-// policy. It is nil when the stack has no runner, and the caller keeps the
-// daemon's client then.
+// SandboxedGit confines project-dependent hooks, helpers and fsmonitor to the stack's policy.
+// It returns nil when the stack has no runner.
 func (s *Stack) SandboxedGit() git.Client {
 	if s == nil || s.runner == nil {
 		return nil
@@ -342,18 +344,15 @@ func canonicalProjectRoot(workDir string) (string, error) {
 func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Config, error) {
 	sessionKey := fmt.Sprintf("session:%d", cfg.SessionID)
 
-	if cfg.Unified == nil || !cfg.Unified.Sandbox.Enabled {
-		return bashsandbox.Config{WorkDir: cfg.WorkDir, SessionKey: sessionKey}, nil
+	if cfg.Tree.Sandbox == nil {
+		return bashsandbox.Config{}, errors.New("tree sandbox is required")
 	}
 
-	sourceRepoRoot, err := canonicalSourceRepoRoot(cfg.RepoRoot)
-	if err != nil {
-		return bashsandbox.Config{}, err
-	}
-
-	projectRules, err := sandboxpolicy.SelectProjectRules(cfg.Unified.Sandbox, canonicalRoot, sourceRepoRoot)
-	if err != nil {
-		return bashsandbox.Config{}, fmt.Errorf("select project sandbox rules: %w", err)
+	if !cfg.Tree.Sandbox.Enabled {
+		return bashsandbox.Config{
+			WorkDir:    cfg.Tree.WorkDir,
+			SessionKey: sessionKey,
+		}, nil
 	}
 
 	outputRoot, err := prepareProcessOutputRoot(cfg.ProjectID)
@@ -361,29 +360,25 @@ func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Confi
 		return bashsandbox.Config{}, err
 	}
 
-	// An operator token would let a session send /config and lift its own sandbox. Masking
-	// the directory, not the file, also hides a token written after a process started.
-	webDir, err := coagenthome.PrepareWebDir()
-	if err != nil {
-		return bashsandbox.Config{}, fmt.Errorf("prepare the masked web directory: %w", err)
-	}
-
 	compiled, err := sandboxpolicy.Compile(sandboxpolicy.Request{
 		ProjectRoot:       canonicalRoot,
 		ProjectID:         cfg.ProjectID,
-		WorkDir:           cfg.WorkDir,
-		GlobalRules:       cfg.Unified.Sandbox.Rules,
-		ProjectRules:      projectRules,
-		WorktreeGitDir:    worktreeGitDir(cfg.RepoRoot),
+		WorkDir:           cfg.Tree.WorkDir,
+		GlobalRules:       cfg.Tree.Sandbox.Rules,
+		ProjectRules:      cfg.Tree.Sandbox.ProjectRules,
+		WorktreeGitDir:    worktreeGitDir(cfg.Tree.RepoRoot),
 		ProcessOutputRoot: outputRoot,
-		Masked:            []string{webDir},
+		Masked:            cfg.Tree.Sandbox.Masked,
 	})
 	if err != nil {
 		return bashsandbox.Config{}, fmt.Errorf("compile sandbox policy: %w", err)
 	}
 
 	return bashsandbox.Config{
-		Enabled: true, Policy: compiled, WorkDir: cfg.WorkDir, SessionKey: sessionKey,
+		Enabled:    true,
+		Policy:     compiled,
+		WorkDir:    cfg.Tree.WorkDir,
+		SessionKey: sessionKey,
 	}, nil
 }
 
@@ -403,22 +398,6 @@ func prepareProcessOutputRoot(projectID int64) (string, error) {
 	}
 
 	return root, nil
-}
-
-// canonicalSourceRepoRoot resolves the main repository root a linked worktree
-// coagent created inherits its sandbox rules from; empty when this session
-// does not run in such a worktree.
-func canonicalSourceRepoRoot(repoRoot string) (string, error) {
-	if repoRoot == "" {
-		return "", nil
-	}
-
-	canonical, err := sandboxpolicy.CanonicalProjectKey(repoRoot)
-	if err != nil {
-		return "", fmt.Errorf("resolve source repository root: %w", err)
-	}
-
-	return canonical, nil
 }
 
 // worktreeGitDir is the main repository's .git directory a linked worktree

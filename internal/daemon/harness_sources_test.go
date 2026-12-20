@@ -20,7 +20,6 @@ import (
 var _ git.Client = harnessMarketplaceGit{}
 
 type harnessOptions struct {
-	memories       bool
 	loopStore      func(*sessionstore.Store) agentserver.Store
 	dbPath         string
 	respond        func(string, []llmwire.Message) *llmwire.Response
@@ -79,9 +78,8 @@ func harnessMarketplaces(cfg *config.Config) *marketplace.Service {
 	return marketplace.New(harnessMarketplaceGit{}, entries)
 }
 
-func scriptedAgentBuildInput(cfg *config.Config) sessionbuild.BuildInput {
+func scriptedAgentBuildInput() sessionbuild.BuildInput {
 	return sessionbuild.BuildInput{
-		Config:    cfg,
 		Resources: builtin.NewResources(),
 	}
 }

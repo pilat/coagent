@@ -22,6 +22,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool/builtin"
 	"github.com/pilat/coagent/internal/transcript"
@@ -36,7 +37,14 @@ func TestImageTurns_ReadThroughDriverProjection(t *testing.T) {
 	imagePath := filepath.Join(workDir, "image.png")
 	require.NoError(t, os.WriteFile(imagePath, png, 0o600))
 
-	stack, err := builtin.BuildStack(ctx, builtin.StackConfig{WorkDir: workDir, Loader: loader.New(), Todo: todo.New()})
+	stack, err := builtin.BuildStack(ctx, builtin.StackConfig{
+		Tree: sessionwire.Tree{
+			WorkDir: workDir,
+			Sandbox: &sessionwire.Sandbox{},
+		},
+		Loader: loader.New(),
+		Todo:   todo.New(),
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })
 

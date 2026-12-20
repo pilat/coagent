@@ -21,7 +21,10 @@ func TestGrantedCalls_AgreeWithTheToolsThatDeclareACommand(t *testing.T) {
 	stack, err := builtin.BuildStack(h.ctx, builtin.StackConfig{
 		ProjectID: h.projectID,
 		SessionID: root,
-		WorkDir:   h.workDir(),
+		Tree: sessionwire.Tree{
+			WorkDir: h.workDir(),
+			Sandbox: &sessionwire.Sandbox{},
+		},
 		Loader:    loader.New(),
 		Todo:      todo.New(),
 		SentFiles: agent,

@@ -25,7 +25,7 @@ func TestEmit_MasksTheMessage(t *testing.T) {
 		assert.Equal(t, root, id)
 		observed = event
 	}), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(server.Transport(), server.Open(root))
+	client := agentclient.New(server.Transport(), openTestTree(t, server, root))
 	client.Events(root).
 		Emit(sessionevent.Notification{Type: sessionevent.NotifyMessage, Message: "notice " + registered})
 	assert.Equal(t, sessionevent.NotifyMessage, observed.Type)
@@ -49,7 +49,7 @@ func TestChat_MasksAProvidersError(t *testing.T) {
 					},
 				)
 				t.Cleanup(func() { endRun(server, root) })
-				client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(root))
+				client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, root))
 				_, err := client.Model(root).Chat(t.Context(), llmwire.Request{Model: "m"})
 				require.Error(t, err)
 				assert.NotContains(t, err.Error(), registered)

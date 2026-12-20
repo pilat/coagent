@@ -2,12 +2,14 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/pilat/coagent/api/coagent/agent/v1"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/session"
@@ -45,15 +47,24 @@ func newScriptedServer(t *testing.T) (*scriptedServer, sessionbuild.BuildInput) 
 		answers:  make(chan uint64, 8),
 		ends:     make(chan reportedRun, 8),
 		opening: sessionwire.Opening{
-			Record:  &sessionwire.SessionRecord{ID: 1, AgentType: "explore"},
-			WorkDir: t.TempDir(),
-			Model:   "initial",
+			Record: &sessionwire.SessionRecord{ID: 1, AgentType: "explore"},
+			Model:  "initial",
 		},
 	}
+	s.controls <- treeMessage(t, sessionwire.Tree{
+		WorkDir: t.TempDir(),
+		Sandbox: &sessionwire.Sandbox{},
+	})
 	return s, sessionbuild.BuildInput{
-		Config:     &config.Config{},
 		Supervisor: processsupervisor.New(t.TempDir()),
 	}
+}
+
+func treeMessage(t *testing.T, tree sessionwire.Tree) *agentv1.AttachResponse {
+	t.Helper()
+	data, err := json.Marshal(tree)
+	require.NoError(t, err)
+	return &agentv1.AttachResponse{Message: &agentv1.AttachResponse_Tree{Tree: data}}
 }
 
 func startAgent(t *testing.T, a *Agent) (context.CancelFunc, <-chan struct{}) {

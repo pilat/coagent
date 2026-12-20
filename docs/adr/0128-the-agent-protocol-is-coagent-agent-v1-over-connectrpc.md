@@ -84,9 +84,9 @@ Measured at `1ca02063`:
   - `Chat` carries the model and effort, which the server checks, and the chat options with every request. One option says
     whether the provider's own web search is off, as it is for the `browser` agent type. It can only switch the search off,
     never on. The provider session id does not cross: the server derives it from the checked session.
-    The agent holds no client state. The model facts the agent needs (model id, the run's effort, context window,
-    input modalities, the provider's own web search and the prompt section) come in the activation bundle and with
-    `SetModel`, so the agent decides which images a model can see.
+    The agent holds no client state. The tree's activation bundle carries the model catalog: context windows,
+    input modalities, accepted efforts, labels and native-search availability. `OpenSession` and `SetModel` name the
+    granted model and effort; the agent renders its prompt line and decides which images that model can see.
 - **Web search:** `WebSearch` takes the query and the number of results asked for. The server refuses it when the
   configuration has the tool off, whatever the agent registered. It makes the request to the configured provider with
   its own key, never returns more results than the configuration allows, and masks that key and registered secrets in an error before
@@ -131,7 +131,7 @@ Measured at `1ca02063`:
 **The control stream, server to agent.**
 - The agent opens `Attach`, a server stream, as its first call and sends its build version. The server refuses a
   mismatch.
-- The first message carries the tree's part of the activation bundle: the work directory, the sandbox projection,
+- The first message carries the tree's part of the activation bundle: the work directory, the sandbox projection (the operator's global rules, the rules of the tree's own project and the server's masked paths),
   whether the web search tool is on, the browser settings, and the model catalog facts, including which models are
   subagent candidates. It names no search provider, address or key. These facts come from the configuration file and are
   fixed for an agent's life, because a change to that file restarts the daemon. An agent started only for an operator
@@ -174,7 +174,7 @@ Measured at `1ca02063`:
 
 **How data crosses.**
 - Every call is a typed proto message. These are all real proto fields: session ids, request ids, sequence numbers,
-  sizes, the build version, every control message and every tool-ledger call.
+  sizes, the build version, every control message except the tree's part of the activation bundle, and every tool-ledger call.
 - The transcript, `llmwire` request and response, Commit, inbox and event payloads and the activation bundle cross as Go types
   (`sessionwire`, `transcript`, `llmwire`, `sessionevent`) encoded as JSON, in one `bytes` field of their envelope. The content of a source file is a byte slice, so it arrives unchanged.
 - Image bytes travel as proto `bytes` fields beside the payload. They are never base64 inside JSON.

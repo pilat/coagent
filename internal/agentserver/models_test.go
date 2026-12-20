@@ -72,7 +72,7 @@ func TestChat_OnlyTheModelsTheServerGave(t *testing.T) {
 			if tc.closed {
 				endRun(server, 1)
 			}
-			client := agentv1connect.NewModelServiceClient(bearerClient(server.Transport(), server.Open(1)))
+			client := agentv1connect.NewModelServiceClient(bearerClient(server.Transport(), openTestTree(t, server, 1)))
 			data, err := json.Marshal(llmwire.Request{Model: tc.model, Effort: tc.effort})
 			require.NoError(t, err)
 			_, err = client.Chat(t.Context(), &agentv1.ChatRequest{SessionId: tc.session, Request: data})
@@ -88,7 +88,7 @@ func TestChat_FirstCallOnANewModelRetiresTheOlderOnes(t *testing.T) {
 	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	a, b, c := &protocolModel{}, &protocolModel{}, &protocolModel{}
 	server.OpenRun(1, ModelChoice{Model: "A", Client: a})
-	token := server.Open(1)
+	token := openTestTree(t, server, 1)
 	server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, true, true)
 	server.SwitchModel(1, ModelChoice{Model: "B", Client: b})
 	server.SwitchModel(1, ModelChoice{Model: "C", Client: c})
@@ -127,7 +127,7 @@ func TestChat_RefusesImagesThatDoNotMatchTheirSlots(t *testing.T) {
 			server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			model := &protocolModel{}
 			server.OpenRun(1, ModelChoice{Model: "m", Client: model})
-			client := agentv1connect.NewModelServiceClient(bearerClient(server.Transport(), server.Open(1)))
+			client := agentv1connect.NewModelServiceClient(bearerClient(server.Transport(), openTestTree(t, server, 1)))
 			data, err := json.Marshal(llmwire.Request{
 				Model: "m", Messages: []llmwire.Message{{Images: []llmwire.ImageRef{{Mime: llmwire.MimeImagePng}}}},
 			})

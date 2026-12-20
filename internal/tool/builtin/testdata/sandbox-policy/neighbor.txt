@@ -1,0 +1,183 @@
+{
+  "Policy": {
+    "ProjectRoot": "<project>",
+    "ProjectID": 7,
+    "WorkDir": "<project>",
+    "Entries": [
+      {
+        "Path": "/",
+        "Action": "allow",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": true,
+        "Optional": false
+      },
+      {
+        "Path": "/run/user",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/run/docker.sock",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/run/podman",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/run/libvirt",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/var/lib/lxd",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/var/snap/lxd/common/lxd",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/var/lib/incus",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/var/snap/multipass/common/multipass_socket",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/run/screen",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/run/screens",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/tmp/.X11-unix",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "/tmp/tmux-<uid>",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "<home>/.screen",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": false,
+        "Optional": true
+      },
+      {
+        "Path": "<home>/shared",
+        "Action": "allow",
+        "Mode": "rw",
+        "Kind": "dir",
+        "Present": true,
+        "Optional": false
+      },
+      {
+        "Path": "<home>/global-private",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": true,
+        "Optional": false
+      },
+      {
+        "Path": "<project>",
+        "Action": "allow",
+        "Mode": "rw",
+        "Kind": "dir",
+        "Present": true,
+        "Optional": false
+      },
+      {
+        "Path": "<project>/private",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": true,
+        "Optional": false
+      },
+      {
+        "Path": "<project>/cache",
+        "Action": "allow",
+        "Mode": "rw",
+        "Kind": "dir",
+        "Present": true,
+        "Optional": false
+      },
+      {
+        "Path": "<home>/.coagent/processes/project-7",
+        "Action": "allow",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": true,
+        "Optional": false
+      },
+      {
+        "Path": "<home>/.coagent/web",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "dir",
+        "Present": true,
+        "Optional": false
+      }
+    ],
+    "Digest": "8967af565712903c36e9a9eca0781e3537f3c1d334792407386e637b6070a685"
+  },
+  "WritableRoots": [
+    "<home>/shared",
+    "<project>",
+    "<project>/cache"
+  ]
+}

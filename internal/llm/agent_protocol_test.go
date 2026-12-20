@@ -59,7 +59,9 @@ func assertProtocolProviderBody(t *testing.T, tc protocolBodyCase, older bool) {
 	client.SetSessionID("7:9")
 	server := agentserver.New(protocolBodyStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	server.OpenRun(1, agentserver.ModelChoice{Model: tc.model, Effort: "high", Client: client})
-	agent := agentclient.New(server.Transport(), server.Open(1))
+	token, err := server.Open(1, sessionwire.Tree{})
+	require.NoError(t, err)
+	agent := agentclient.New(server.Transport(), token)
 	server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, true, true)
 	t.Cleanup(func() {
 		require.NoError(t, agent.ReportRunEnd(context.WithoutCancel(t.Context()), 1, sessionwire.RunEnd{}))
@@ -69,7 +71,7 @@ func assertProtocolProviderBody(t *testing.T, tc protocolBodyCase, older bool) {
 	request.Options.NativeSearchOff = tc.searchOff
 	require.Contains(t, request.Messages[0].Content, "\u2028")
 
-	_, err := client.Chat(
+	_, err = client.Chat(
 		t.Context(),
 		request.System,
 		request.Messages,

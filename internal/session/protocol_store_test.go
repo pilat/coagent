@@ -45,7 +45,8 @@ func newProtocolSessionStore(t *testing.T, store *sessionstore.Store, sessionID 
 
 	server := agentserver.New(store, nil, nil, nil, nil, nil, nil, nil,
 		sessionProtocolBudgetOwner{store: store}, nil, nil, nil)
-	token := server.Open(root)
+	token, err := server.Open(root, sessionwire.Tree{})
+	require.NoError(t, err)
 	server.OpenRun(sessionID, agentserver.ModelChoice{Client: sessionProtocolModel{}})
 	server.Activate(root, sessionwire.Opening{Record: record}, false, true)
 	client := connect.NewClient(server.Transport(), func(next connect.ClientFunc) connect.ClientFunc {

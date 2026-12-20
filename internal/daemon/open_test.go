@@ -100,7 +100,7 @@ func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 		tool.IDTask: builtin.NewTaskTool(
 			nil,
 			0,
-			registry.NewSet(nil, registry.BrowserSettings{}),
+			registry.NewSet(nil, sessionwire.Browser{}),
 			nil,
 			nil,
 			false,

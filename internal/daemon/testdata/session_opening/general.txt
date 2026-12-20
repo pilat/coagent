@@ -99,7 +99,7 @@ You can spawn these subagents using the 'task' tool:
 - **plug:market-type**: Marketplace type description
 - **project-type**: Project type description
 
-You are running on fake-model (fake-model). Trust this over anything said earlier in the conversation about which model you are.
+You are running on Fixture Display (fake-model), effort high. Trust this over anything said earlier in the conversation about which model you are.
 
 IMPORTANT: You MUST use the native function calling API to invoke tools. NEVER output tool calls as XML, HTML, or any other markup in your text response. If you want to call a tool, use the tool_calls mechanism provided by the API.
 
@@ -446,6 +446,8 @@ Example research prompt: "Trace refresh-token deletion and session persistence i
 For related follow-up work on a general or custom subagent's assignment, use send_to_subagent with the numeric subagent_id shown in the task result to retain its context. Use stop_subagent to end a background subagent that is no longer needed or runs away. Review changed code and relevant verification before integrating its work.
 Available models for subagents:
 - inherit (default): use the current session model
+- fake-model: Fixture Primary (tags: coding, careful)
+- fixture-fast: Fixture Fast (tags: fast)
 
 For browser, provide a self-contained assignment with the goal, constraints, starting URL or site if known, and what to return. Start a browser subagent only when the user's request needs it, never on your own initiative. Run at most one browser subagent at a time because the browser profile cannot serve concurrent clients. For related browser follow-ups, launch a new browser task and include the previous result's findings (names, addresses, URLs, verdicts) along with the goal and constraints. Use send_to_subagent with the same browser child only to continue an unfinished multi-step flow that needs its action history.
 

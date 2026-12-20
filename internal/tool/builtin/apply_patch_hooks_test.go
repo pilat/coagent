@@ -123,7 +123,9 @@ func TestApplyPatchRefusedByEditGuardLeavesFilesUntouched(t *testing.T) {
 	require.NoError(t, os.WriteFile(first, []byte("first before"), 0o644))
 	require.NoError(t, os.WriteFile(second, []byte("second before"), 0o644))
 	stack, err := BuildStack(context.Background(), StackConfig{
-		WorkDir: workDir, Loader: loader.New(), Todo: todo.New(),
+		Tree:   disabledStackTree(workDir),
+		Loader: loader.New(),
+		Todo:   todo.New(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })

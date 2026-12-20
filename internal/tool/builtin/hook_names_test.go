@@ -37,7 +37,9 @@ func TestHookNamesDeclared(t *testing.T) {
 
 func TestHookNamesNeverShadowAnotherToolID(t *testing.T) {
 	stack, err := BuildStack(context.Background(), StackConfig{
-		WorkDir: t.TempDir(), Loader: loader.New(), Todo: todo.New(),
+		Tree:   disabledStackTree(t.TempDir()),
+		Loader: loader.New(),
+		Todo:   todo.New(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })

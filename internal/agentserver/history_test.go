@@ -34,7 +34,7 @@ func TestLoadActiveMessages_DropsInvalidStoredReasoning(t *testing.T) {
 	)
 	require.NoError(t, err)
 	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(server.Transport(), server.Open(root))
+	client := agentclient.New(server.Transport(), openTestTree(t, server, root))
 	messages, err := client.LoadActiveMessages(t.Context(), root)
 	require.NoError(t, err)
 	require.Len(t, messages, 3)

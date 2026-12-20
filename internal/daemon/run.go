@@ -7,7 +7,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
@@ -114,40 +113,6 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 	runErr = s.settleRunBudget(ctx, rec, result, runErr)
 
 	return s.concludeRun(ctx, rs, result, runErr, runOutcome{hadInput: pending}, idle)
-}
-
-func (s *Service) activateRun(ctx context.Context, rs *runner) (*agentserver.Run, bool, error) {
-	unlock, err := s.lockSessionTree(ctx, rs.sessionID)
-	if err != nil {
-		return nil, false, err
-	}
-	defer unlock()
-
-	rec, err := s.store.GetSession(ctx, rs.sessionID)
-	if err != nil {
-		return nil, false, fmt.Errorf("load session before construction: %w", err)
-	}
-
-	rows, err := s.store.ListPending(ctx, rs.sessionID)
-	if err != nil {
-		return nil, false, fmt.Errorf("load input before activation: %w", err)
-	}
-
-	pending, err := s.pendingRunnable(ctx, rs.sessionID, rows)
-	if err != nil {
-		return nil, false, err
-	}
-
-	opening, err := s.openSession(ctx, rs.sessionID, rs.workDir, rec, rs.PreserveStopped())
-	if err != nil {
-		return nil, false, err
-	}
-
-	rootID := sessionRootID(rec)
-	s.agents.start(rootID)
-	run := s.agents.server.Activate(rootID, opening, pending, settledActivation(rec, rs.HasRun()))
-
-	return run, pending, nil
 }
 
 func (s *Service) concludeRun(ctx context.Context, rs *runner, result sessionwire.RunEnd,

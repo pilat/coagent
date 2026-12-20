@@ -30,7 +30,7 @@ A lookup may need only a sentence and a reference. Broader answers may need seve
 Available tools for this session:
 - File operations: read (view file), glob (find by pattern), grep (search contents), ls (list directory)
 
-You are running on fake-model (fake-model). Trust this over anything said earlier in the conversation about which model you are.
+You are running on Fixture Display (fake-model), effort high. Trust this over anything said earlier in the conversation about which model you are.
 
 IMPORTANT: You MUST use the native function calling API to invoke tools. NEVER output tool calls as XML, HTML, or any other markup in your text response. If you want to call a tool, use the tool_calls mechanism provided by the API.
 

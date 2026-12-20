@@ -25,7 +25,7 @@ func TestCommit_ServerDecidesSessionRootAndMode(t *testing.T) {
 	child, err := store.CreateSubagentSession(t.Context(), project, root, root, "general", "m", "")
 	require.NoError(t, err)
 	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
+	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), openTestTree(t, server, root)))
 	commit := sessionwire.Commit{
 		SessionID: root + 100, RootID: root + 200, Mode: sessionwire.CommitLifecycle,
 		Messages: []*transcript.Message{{Role: "assistant", Content: "the caller's answer"}},
@@ -51,7 +51,7 @@ func TestCommit_ServerDecidesSessionRootAndMode(t *testing.T) {
 
 	recorder := &protocolStore{sessions: map[int64]*sessionwire.SessionRecord{child: {ID: child, RootID: root}}}
 	server = New(recorder, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client = agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
+	client = agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), openTestTree(t, server, root)))
 	_, err = client.Commit(t.Context(), &agentv1.CommitRequest{SessionId: child, Commit: data})
 	require.NoError(t, err)
 	assert.Equal(t, child, recorder.recordedCommit().SessionID)
@@ -65,7 +65,7 @@ func TestCommit_RefusesAnOutputOfAnotherSession(t *testing.T) {
 			t.Parallel()
 			store, _, _, root := protocolDatabase(t)
 			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-			client := agentclient.New(server.Transport(), server.Open(root))
+			client := agentclient.New(server.Transport(), openTestTree(t, server, root))
 			commit := sessionwire.Commit{
 				SessionID: root,
 				Messages:  []*transcript.Message{{Role: "assistant", Content: "must not land"}},
@@ -82,7 +82,9 @@ func TestCommit_RefusesAnOutputOfAnotherSession(t *testing.T) {
 			_, err := client.Commit(t.Context(), commit)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "output session")
-			raw := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
+			raw := agentv1connect.NewSessionServiceClient(
+				bearerClient(server.Transport(), openTestTree(t, server, root)),
+			)
 			payload, err := json.Marshal(commit)
 			require.NoError(t, err)
 			_, err = raw.Commit(t.Context(), &agentv1.CommitRequest{SessionId: root, Commit: payload})
@@ -122,7 +124,7 @@ func TestCommit_RefusesAnOutputTypeTheLoopDoesNotWrite(t *testing.T) {
 
 					server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 					client := agentv1connect.NewSessionServiceClient(
-						bearerClient(server.Transport(), server.Open(root)),
+						bearerClient(server.Transport(), openTestTree(t, server, root)),
 					)
 					payload, err := json.Marshal(commit)
 					require.NoError(t, err)
@@ -147,7 +149,7 @@ func TestCommit_RefusesAnOutputTypeTheLoopDoesNotWrite(t *testing.T) {
 func TestCallsNeedALiveToken(t *testing.T) {
 	t.Parallel()
 	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	token := server.Open(1)
+	token := openTestTree(t, server, 1)
 	raw, err := hex.DecodeString(token)
 	require.NoError(t, err)
 	assert.Len(t, raw, 32)
@@ -166,7 +168,7 @@ func TestCallsNeedALiveToken(t *testing.T) {
 	assert.Empty(t, server.tokens)
 	_, err = client.ListPending(t.Context(), &agentv1.ListPendingRequest{SessionId: 1})
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
-	next := server.Open(1)
+	next := openTestTree(t, server, 1)
 	assert.NotEqual(t, token, next)
 	client = agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), next))
 	_, err = client.ListPending(t.Context(), &agentv1.ListPendingRequest{SessionId: 1})

@@ -27,7 +27,7 @@ type ledgerRightsFixture struct {
 }
 
 func TestAgentLedgerCallsStayInsideTheirScope(t *testing.T) {
-	h := newHarness(t, harnessOptions{memories: true})
+	h := newHarness(t, harnessOptions{})
 	project, err := h.store.GetOrCreateProject(h.ctx, t.TempDir())
 	require.NoError(t, err)
 	root := h.createRoot(nil)
@@ -51,11 +51,11 @@ func (f ledgerRightsFixture) checkMemories(t *testing.T) {
 	require.NoError(t, err)
 	foreignID, err := f.foreignAgent.SaveMemory(f.ctx, f.foreignRoot, "foreign memory")
 	require.NoError(t, err)
-	before, err := f.build.MemoryStore.ListMemoryTexts(f.ctx, f.foreignProject)
+	before, err := f.memories.ListMemoryTexts(f.ctx, f.foreignProject)
 	require.NoError(t, err)
 	err = f.agent.DeleteMemory(f.ctx, f.root, foreignID)
 	require.EqualError(t, err, fmt.Sprintf("memory %d not found", foreignID))
-	after, err := f.build.MemoryStore.ListMemoryTexts(f.ctx, f.foreignProject)
+	after, err := f.memories.ListMemoryTexts(f.ctx, f.foreignProject)
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
 	listed, err := f.agent.ListMemories(f.ctx, f.root)
@@ -66,7 +66,7 @@ func (f ledgerRightsFixture) checkMemories(t *testing.T) {
 	}}, listed)
 	err = f.agent.DeleteMemory(f.ctx, f.foreignRoot, foreignID)
 	require.EqualError(t, err, fmt.Sprintf("session %d is outside this agent's tree", f.foreignRoot))
-	after, err = f.build.MemoryStore.ListMemoryTexts(f.ctx, f.foreignProject)
+	after, err = f.memories.ListMemoryTexts(f.ctx, f.foreignProject)
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
 }

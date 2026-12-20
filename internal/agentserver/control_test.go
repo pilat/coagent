@@ -27,8 +27,8 @@ func TestAttach_RefusesAnotherBuild(t *testing.T) {
 }
 
 func TestAttach_OneAgentPerToken(t *testing.T) {
-	server, client, _, ctx := controlFixture(t)
-	first := attachControl(ctx, t, server, client)
+	_, client, _, ctx := controlFixture(t)
+	first := attachControl(ctx, t, client)
 	defer first.Close()
 	second, err := client.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
@@ -46,10 +46,11 @@ func TestAttach_DeliversQueuedMessagesInOrder(t *testing.T) {
 	stream, err := client.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
 	defer stream.Close()
+	receiveTestTree(t, stream)
 	for index, id := range []int64{3, 5, 7} {
 		message, err := stream.Receive()
 		require.NoError(t, err)
-		assert.EqualValues(t, index+1, message.GetSequence())
+		assert.EqualValues(t, index+2, message.GetSequence())
 		assert.Equal(t, id, message.GetStop().GetSessionId())
 		assert.Zero(t, message.GetRequestId())
 	}
@@ -57,7 +58,7 @@ func TestAttach_DeliversQueuedMessagesInOrder(t *testing.T) {
 
 func TestAnswer_RefusesARequestOfAnotherTree(t *testing.T) {
 	server, own, _, ctx := controlFixture(t)
-	otherToken := server.Open(2)
+	otherToken := openTestTree(t, server, 2)
 	other := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), otherToken))
 	control := server.treeControl(1)
 	answer := control.request(&agentv1.AttachResponse{
@@ -66,6 +67,7 @@ func TestAnswer_RefusesARequestOfAnotherTree(t *testing.T) {
 	stream, err := own.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
 	defer stream.Close()
+	receiveTestTree(t, stream)
 	message, err := stream.Receive()
 	require.NoError(t, err)
 	_, err = other.Answer(ctx, &agentv1.AnswerRequest{RequestId: message.GetRequestId()})
@@ -100,7 +102,7 @@ func TestAnswer_RefusesASecondAnswer(t *testing.T) {
 
 func TestEnd_KeepsTheSuccessorsToken(t *testing.T) {
 	server, _, previous, ctx := controlFixture(t)
-	next := server.Open(1)
+	next := openTestTree(t, server, 1)
 	server.End(previous)
 	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), next))
 	_, err := client.ListPending(ctx, &agentv1.ListPendingRequest{SessionId: 1})
@@ -122,7 +124,9 @@ func TestEnd_FailsOpenRequests(t *testing.T) {
 }
 
 func TestSwitchModel_WithoutARunTellsNobody(t *testing.T) {
-	server, _, _, _ := controlFixture(t)
+	server, client, _, ctx := controlFixture(t)
+	stream := attachControl(ctx, t, client)
+	defer stream.Close()
 	model := &protocolModel{}
 	assert.Nil(t, server.SwitchModel(1, ModelChoice{Model: "new", Client: model}))
 	assert.Equal(t, 1, model.closed)
@@ -147,7 +151,7 @@ func controlFixture(t *testing.T) (*Server, agentv1connect.AgentServiceClient, s
 		nil,
 		nil,
 	)
-	token := server.Open(1)
+	token := openTestTree(t, server, 1)
 	t.Cleanup(func() { server.End(token) })
 	client := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), token))
 	return server, client, token, ctx
@@ -156,15 +160,11 @@ func controlFixture(t *testing.T) (*Server, agentv1connect.AgentServiceClient, s
 func attachControl(
 	ctx context.Context,
 	t *testing.T,
-	server *Server,
 	client agentv1connect.AgentServiceClient,
 ) agentv1connect.AgentServiceAttachClientStream {
 	t.Helper()
-	server.treeControl(1).
-		send(&agentv1.AttachResponse{Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: 1}}})
 	stream, err := client.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
-	_, err = stream.Receive()
-	require.NoError(t, err)
+	receiveTestTree(t, stream)
 	return stream
 }

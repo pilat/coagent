@@ -37,7 +37,7 @@ func TestGatedCalls_NeedTheGrantOfTheirRun(t *testing.T) {
 			configuration := &protocolConfiguration{}
 			server := New(store, nil, nil, nil, nil, nil, nil, owner, owner, configuration, nil, nil)
 			server.OpenRun(root, ModelChoice{Client: &protocolModel{}})
-			client := agentclient.New(server.Transport(), server.Open(root))
+			client := agentclient.New(server.Transport(), openTestTree(t, server, root))
 			for _, procedure := range []string{"budget", "mcp", "read", "edit"} {
 				t.Run(procedure, func(t *testing.T) {
 					server.OpenRun(root, ModelChoice{Client: &protocolModel{}})
@@ -59,7 +59,7 @@ func TestGatedCalls_NeedTheGrantOfTheirRun(t *testing.T) {
 						acceptedBy = other
 						server.OpenRun(other, ModelChoice{Client: &protocolModel{}})
 						if command == "another tree" {
-							acceptClient = agentclient.New(server.Transport(), server.Open(other))
+							acceptClient = agentclient.New(server.Transport(), openTestTree(t, server, other))
 						}
 					}
 					if command == "scheduled" {
@@ -129,7 +129,7 @@ func TestCommit_MasksEveryRowButTheModelsText(t *testing.T) {
 	t.Cleanup(func() { logger.SetRedactedValues(nil) })
 	store, _, _, root := protocolDatabase(t)
 	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), server.Open(root)))
+	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), openTestTree(t, server, root)))
 	payload := map[string]any{
 		"messages": []*transcript.Message{{Role: "assistant", Content: secret}, {Role: "assistant", Content: secret}},
 		"outputs": []sessionwire.Output{
@@ -176,7 +176,7 @@ func TestCommit_AnAgentCannotSpeakForTheHost(t *testing.T) {
 
 	store, db, _, root := protocolDatabase(t)
 	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(server.Transport(), server.Open(root))
+	client := agentclient.New(server.Transport(), openTestTree(t, server, root))
 	result, err := client.Commit(t.Context(), sessionwire.Commit{SessionID: root, Outputs: []sessionwire.Output{{
 		Type: sessionwire.OutputMessage, Content: "ordinary notice", Key: sessionwire.RunErrorKey(1, 2), MessageRef: -1,
 		Attributes: map[string]any{"source": "scheduler"},

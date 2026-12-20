@@ -30,6 +30,7 @@ message AttachResponse {
     RetireSession retire_session = 6;
     CancelProcesses cancel_processes = 7;
     RecoverProcesses recover_processes = 8;
+    bytes tree = 9;
   }
 }
 

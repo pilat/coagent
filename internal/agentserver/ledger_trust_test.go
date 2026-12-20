@@ -27,7 +27,7 @@ func TestRootOnlyCallsRefuseASubagent(t *testing.T) {
 			}
 			owner := &protocolLedgers{}
 			server := newProtocolLedgerServer(record, owner)
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(record.RootID))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, record.RootID))
 
 			for _, tc := range protocolLedgerCases(record) {
 				t.Run(tc.name, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestListedMCPServersCarryNoVariableValue(t *testing.T) {
 			}
 			server := newProtocolLedgerServer(record, owner)
 			client := agentv1connect.NewMcpRegistryServiceClient(
-				bearerClient(protocolTransport(t, server, overHTTP), server.Open(record.ID)),
+				bearerClient(protocolTransport(t, server, overHTTP), openTestTree(t, server, record.ID)),
 			)
 			response, err := client.ListMcpServers(t.Context(), &agentv1.ListMcpServersRequest{SessionId: record.ID})
 			require.NoError(t, err)

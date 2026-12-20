@@ -2,13 +2,14 @@ package sessionbuild
 
 import (
 	"context"
+	"slices"
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/registry"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Resolve the agent type before loading instructions that lean specialists omit.
@@ -19,12 +20,7 @@ func loadProjectSubagents(ctx context.Context, p BuildInput, workDir string) []r
 		log.Warn("loading_subagents", zap.Error(err))
 	}
 
-	var models []config.ModelEntry
-	if p.Config.UnifiedConfig != nil {
-		models = p.Config.UnifiedConfig.Models
-	}
-
-	return subagentConfigs(ctx, p.Loader, models)
+	return subagentConfigs(ctx, p.Loader, p.Tree.Models)
 }
 
 func loadProjectInstructions(ctx context.Context, p BuildInput, workDir string) string {
@@ -46,7 +42,7 @@ func loadProjectInstructions(ctx context.Context, p BuildInput, workDir string) 
 func subagentConfigs(
 	ctx context.Context,
 	ldr *loader.Service,
-	models []config.ModelEntry,
+	models []sessionwire.CatalogModel,
 ) []registry.AgentTypeConfig {
 	subs := ldr.ListSubagents()
 	configs := make([]registry.AgentTypeConfig, 0, len(subs))
@@ -58,7 +54,7 @@ func subagentConfigs(
 		}
 
 		model := sa.Model
-		if !config.ModelConfigured(models, model) {
+		if !modelConfigured(models, model) {
 			logger.Ctx(ctx).Named("session.setup").Warn(
 				"subagent_model_unknown",
 				zap.String("subagent", sa.Name),
@@ -80,4 +76,14 @@ func subagentConfigs(
 	}
 
 	return configs
+}
+
+func modelConfigured(models []sessionwire.CatalogModel, id string) bool {
+	if id == "" || len(models) == 0 {
+		return true
+	}
+
+	return slices.ContainsFunc(models, func(entry sessionwire.CatalogModel) bool {
+		return entry.ID == id
+	})
 }

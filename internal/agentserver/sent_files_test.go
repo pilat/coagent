@@ -23,7 +23,7 @@ func TestCheckSentFile(t *testing.T) {
 			store, db, project, root := protocolDatabase(t)
 			foreign := sessionstoretest.BareRoot(t, db, project, "m", "", nil)
 			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-			token := server.Open(root)
+			token := openTestTree(t, server, root)
 			transport := protocolTransport(t, server, overHTTP)
 			client := agentv1connect.NewSentFileServiceClient(bearerClient(transport, token))
 			const registered = "made-up-stream-secret"

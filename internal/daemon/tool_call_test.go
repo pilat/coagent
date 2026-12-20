@@ -128,8 +128,7 @@ func TestTrailArguments_NameAParameterOfTheirTool(t *testing.T) {
 	var schemas []llmwire.ToolSchema
 
 	h := newHarness(t, harnessOptions{
-		memories: true,
-		respond:  trivialRespond,
+		respond: trivialRespond,
 		configure: func(cfg *config.Config) {
 			cfg.UnifiedConfig = &config.UnifiedConfig{}
 			cfg.UnifiedConfig.Tools.Search = config.SearchToolConfig{

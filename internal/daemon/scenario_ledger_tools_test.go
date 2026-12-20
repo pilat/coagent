@@ -215,7 +215,7 @@ func ledgerBudgetTexts(t *testing.T) {
 }
 
 func ledgerMemoryTexts(t *testing.T) {
-	h, calls, root := newLedgerTextHarness(t, harnessOptions{memories: true})
+	h, calls, root := newLedgerTextHarness(t, harnessOptions{})
 	runLedgerTextCalls(h, calls, root, "remember preference", scriptCall{
 		id:     "save",
 		name:   "memory_save",

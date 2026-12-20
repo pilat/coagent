@@ -11,8 +11,8 @@ const (
 
 // Memory is a curated entry without its storage metadata.
 type Memory struct {
-	ID   int64
-	Text string
+	ID   int64  `json:"id"`
+	Text string `json:"text"`
 }
 
 // MemoryLengthRefusalText keeps the tool and ledger's text-length refusal identical.

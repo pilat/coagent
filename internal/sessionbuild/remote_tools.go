@@ -1,6 +1,7 @@
 package sessionbuild
 
 import (
+	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -11,7 +12,7 @@ func registerRemoteTools(reg *tool.Registry, in BuildInput) {
 		reg.Register(builtin.NewConfigRead(in.Record.ID, in.Configuration))
 	}
 
-	if in.Config != nil && in.Config.UnifiedConfig != nil && in.Config.UnifiedConfig.Tools.Search.SearchActive() {
+	if in.Tree.WebSearch && !registry.IntegratedSearchDisabled(in.Record.AgentType) {
 		reg.Register(builtin.NewWebSearchTool(in.WebSearch, in.Record.ID))
 	}
 }

@@ -96,12 +96,29 @@ func (f sourcesFixture) harness(t *testing.T, respond func(string, []llmwire.Mes
 ) *harness {
 	t.Helper()
 	return newHarness(t, harnessOptions{
-		memories:       true,
 		respond:        respond,
 		observeRequest: requests.record,
 		configure: func(cfg *config.Config) {
 			cfg.WorkDir = f.project
 			cfg.UnifiedConfig = &config.UnifiedConfig{
+				Models: []config.ModelEntry{
+					{
+						ID:            "fake-model",
+						Name:          "Fixture Primary",
+						DisplayName:   "Fixture Display",
+						Tags:          []string{"coding", "careful"},
+						ContextWindow: 200000,
+						EffortLevels:  []string{"low", "high"},
+						DefaultEffort: "high",
+						Reasoning:     &config.ReasoningSpec{Supported: true, Efforts: []string{"low", "high"}},
+					},
+					{
+						ID:            "fixture-fast",
+						Name:          "Fixture Fast",
+						Tags:          []string{"fast"},
+						ContextWindow: 200000,
+					},
+				},
 				Marketplaces: []config.MarketplaceEntry{{
 					URL:     "github.com/fixture-owner/fixture-repo",
 					Plugins: []string{"plug"},

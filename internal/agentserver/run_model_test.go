@@ -103,10 +103,11 @@ func runModelTrace(t *testing.T, trace []string) {
 }
 
 func (d *runModelDriver) connect() {
-	d.token = d.server.Open(1)
+	d.token = openTestTree(d.t, d.server, 1)
 	d.client = agentv1connect.NewAgentServiceClient(bearerClient(d.server.Transport(), d.token))
 	stream, err := d.client.Attach(d.t.Context(), &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(d.t, err, d.trace)
+	receiveTestTree(d.t, stream)
 	d.stream = stream
 	d.model.live = true
 }

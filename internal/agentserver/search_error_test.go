@@ -40,7 +40,7 @@ func TestSearchErrorsHideTheRealServicesShortKey(t *testing.T) {
 			}
 			server := configurationProtocolServer(&protocolConfiguration{})
 			server.search = websearch.New(section, &http.Client{Transport: searchErrorTransport{}})
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
 			_, err := client.SearchWeb(t.Context(), 2, "query", 5)
 			require.EqualError(t, err, "tavily: HTTP 401: invalid API key: [REDACTED]")
 			assert.NotContains(t, err.Error(), fixtureValue)
@@ -61,7 +61,7 @@ func TestSearchRedirectFailureHidesTheShortKeyOverTheClient(t *testing.T) {
 			server := configurationProtocolServer(&protocolConfiguration{})
 			provider := &http.Client{Transport: searchRedirectTransport{target: closed.URL + "/?key=tiny"}}
 			server.search = websearch.New(section, provider)
-			client := agentclient.New(protocolTransport(t, server, overHTTP), server.Open(2))
+			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
 			_, err := client.SearchWeb(t.Context(), 2, "query", 5)
 			require.Error(t, err)
 			assert.NotContains(t, err.Error(), fixtureValue)

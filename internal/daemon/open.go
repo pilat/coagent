@@ -17,21 +17,14 @@ import (
 func (s *Service) openSession(
 	ctx context.Context,
 	sessionID int64,
-	workDir string,
 	rec *sessionwire.SessionRecord,
+	root *sessionwire.SessionRecord,
 	preserveStopped bool,
 ) (sessionwire.Opening, error) {
 	externalCalls, err := s.callOwners(ctx, sessionID)
 	if err != nil {
 		return sessionwire.Opening{}, err
 	}
-
-	root, err := s.sessionRoot(ctx, rec)
-	if err != nil {
-		return sessionwire.Opening{}, err
-	}
-
-	repoRoot, _ := root.Attributes["repo_root"].(string)
 
 	schedules, schedulesErr := s.schedules.Render(ctx, sessionID)
 	if schedulesErr != nil {
@@ -45,6 +38,14 @@ func (s *Service) openSession(
 
 	activeSubagents := s.activeSubagentInfos(ctx, sessionID)
 
+	memories, err := s.memories.ListMemoryTexts(ctx, rec.ProjectID)
+	if err != nil {
+		logger.Ctx(ctx).Named("daemon.runner").
+			Warn("list_memories", zap.Int64("session_id", sessionID), zap.Error(err))
+
+		memories = nil
+	}
+
 	choice, err := s.openModel(ctx, rec)
 	if err != nil {
 		return sessionwire.Opening{}, errors.New(sessionwire.AssemblyErrorText(err.Error()))
@@ -52,8 +53,7 @@ func (s *Service) openSession(
 
 	return sessionwire.Opening{
 		Record:                   rec,
-		WorkDir:                  workDir,
-		RepoRoot:                 repoRoot,
+		Memories:                 memories,
 		Model:                    choice.Model,
 		Effort:                   choice.Effort,
 		ModelPriced:              s.models.priced(choice.Model),

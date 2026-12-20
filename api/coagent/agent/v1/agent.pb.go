@@ -80,6 +80,7 @@ type AttachResponse struct {
 	//	*AttachResponse_RetireSession
 	//	*AttachResponse_CancelProcesses
 	//	*AttachResponse_RecoverProcesses
+	//	*AttachResponse_Tree
 	Message       isAttachResponse_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -190,6 +191,15 @@ func (x *AttachResponse) GetRecoverProcesses() *RecoverProcesses {
 	return nil
 }
 
+func (x *AttachResponse) GetTree() []byte {
+	if x != nil {
+		if x, ok := x.Message.(*AttachResponse_Tree); ok {
+			return x.Tree
+		}
+	}
+	return nil
+}
+
 type isAttachResponse_Message interface {
 	isAttachResponse_Message()
 }
@@ -218,6 +228,10 @@ type AttachResponse_RecoverProcesses struct {
 	RecoverProcesses *RecoverProcesses `protobuf:"bytes,8,opt,name=recover_processes,json=recoverProcesses,proto3,oneof"`
 }
 
+type AttachResponse_Tree struct {
+	Tree []byte `protobuf:"bytes,9,opt,name=tree,proto3,oneof"`
+}
+
 func (*AttachResponse_Activate) isAttachResponse_Message() {}
 
 func (*AttachResponse_Stop) isAttachResponse_Message() {}
@@ -229,6 +243,8 @@ func (*AttachResponse_RetireSession) isAttachResponse_Message() {}
 func (*AttachResponse_CancelProcesses) isAttachResponse_Message() {}
 
 func (*AttachResponse_RecoverProcesses) isAttachResponse_Message() {}
+
+func (*AttachResponse_Tree) isAttachResponse_Message() {}
 
 type Activate struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
@@ -6947,7 +6963,7 @@ const file_coagent_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"\x1ccoagent/agent/v1/agent.proto\x12\x10coagent.agent.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"4\n" +
 	"\rAttachRequest\x12#\n" +
-	"\rbuild_version\x18\x01 \x01(\tR\fbuildVersion\"\xe6\x03\n" +
+	"\rbuild_version\x18\x01 \x01(\tR\fbuildVersion\"\xfc\x03\n" +
 	"\x0eAttachResponse\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x1d\n" +
 	"\n" +
@@ -6957,7 +6973,8 @@ const file_coagent_agent_v1_agent_proto_rawDesc = "" +
 	"\tset_model\x18\x05 \x01(\v2\x1a.coagent.agent.v1.SetModelH\x00R\bsetModel\x12H\n" +
 	"\x0eretire_session\x18\x06 \x01(\v2\x1f.coagent.agent.v1.RetireSessionH\x00R\rretireSession\x12N\n" +
 	"\x10cancel_processes\x18\a \x01(\v2!.coagent.agent.v1.CancelProcessesH\x00R\x0fcancelProcesses\x12Q\n" +
-	"\x11recover_processes\x18\b \x01(\v2\".coagent.agent.v1.RecoverProcessesH\x00R\x10recoverProcessesB\t\n" +
+	"\x11recover_processes\x18\b \x01(\v2\".coagent.agent.v1.RecoverProcessesH\x00R\x10recoverProcesses\x12\x14\n" +
+	"\x04tree\x18\t \x01(\fH\x00R\x04treeB\t\n" +
 	"\amessage\"}\n" +
 	"\bActivate\x12\x1d\n" +
 	"\n" +
@@ -7855,6 +7872,7 @@ func file_coagent_agent_v1_agent_proto_init() {
 		(*AttachResponse_RetireSession)(nil),
 		(*AttachResponse_CancelProcesses)(nil),
 		(*AttachResponse_RecoverProcesses)(nil),
+		(*AttachResponse_Tree)(nil),
 	}
 	file_coagent_agent_v1_agent_proto_msgTypes[19].OneofWrappers = []any{}
 	file_coagent_agent_v1_agent_proto_msgTypes[26].OneofWrappers = []any{}

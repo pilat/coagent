@@ -225,7 +225,14 @@ func (s *Service) startRecoveryAgent(ctx context.Context, rootID int64) ([]sessi
 		return nil, errDaemonShuttingDown
 	}
 
-	s.agents.start(rootID)
+	root, err := s.store.GetSession(ctx, rootID)
+	if err != nil {
+		return nil, fmt.Errorf("load tree %d before process recovery: %w", rootID, err)
+	}
+
+	if _, err := s.startTreeAgent(ctx, root); err != nil {
+		return nil, err
+	}
 
 	processes, err := s.processStore.ListRunningByRoot(ctx, rootID)
 	if err != nil {

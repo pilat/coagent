@@ -37,7 +37,7 @@ func TestFinalizeProcess_RefusesNonterminalStatesWithoutWrites(t *testing.T) {
 				require.NoError(t, ledger.InsertProcess(t.Context(), before))
 				server := New(store, nil, ledger, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 				transport := protocolTransport(t, server, overHTTP)
-				client := agentv1connect.NewProcessServiceClient(bearerClient(transport, server.Open(root)))
+				client := agentv1connect.NewProcessServiceClient(bearerClient(transport, openTestTree(t, server, root)))
 				_, err := client.FinalizeProcess(t.Context(), &agentv1.FinalizeProcessRequest{
 					SessionId:     root,
 					ProcessId:     before.ID,
