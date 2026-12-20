@@ -264,9 +264,9 @@ process directory.
 **Lifetime.** An agent follows today's tool resource lease, not the runner, except at a budget park.
 - **Started** at the first runner start of any session in the tree, the single `start` path that today's eleven
   activation sites share. It is also started when the operator reads something that needs the tree's files.
-  Such a read asks the agent of the newest root of the replacement chain, because that tree holds the environment, or
-  of the session's own root when the chain is too long to follow. An agent started only for a read stays until the tree
-  or the server ends, or the idle rule ends it.
+  Such a read follows the replacement chain without a depth bound and asks the newest root's agent, because that tree
+  holds the environment. A failed walk is unavailable. An agent started only for a read stays until the tree or the
+  server ends, or the idle rule ends it.
 - **Busy** while a runner of the tree is active, a background process is not terminal, a sleep is pending or an
   operator read is in flight.
 - **Stopped:**
@@ -330,6 +330,7 @@ process directory.
   `/help` sent as a session's input is answered by a run, while Telegram's own `/help` and `/start` read the skill
   list. The server needs no agent types.
   In the first version the box is the host, so this fails only when the agent itself cannot start.
+  A failed agent skill read warns and returns an empty list for a valid root; built-in commands remain available.
 - Stop and kill get a deadline once the agent is a process.
 - The server needs nested user namespaces for a sandboxed agent's children. The process stage proves this on this
   host and on CI. A host that refuses it is an owner question before that stage merges.

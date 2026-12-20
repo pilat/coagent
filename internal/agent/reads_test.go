@@ -20,6 +20,11 @@ type readAnswersServer struct {
 	results chan *agentv1.AnswerRequest
 }
 
+type treeReadRequest struct {
+	name    string
+	message *agentv1.AttachResponse
+}
+
 func TestAgent_AStopArrivesWhileAReadIsSlow(t *testing.T) {
 	script, build := newScriptedServer(t)
 	server := &readAnswersServer{
@@ -123,10 +128,20 @@ func TestAgent_InspectsNothingWithoutItsTree(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "private")
 			require.NoError(t, os.WriteFile(path, []byte("private"), 0o600))
 			cancel, done := startAgent(t, New(server, build))
-			script.controls <- inspectMessage(1, path)
-			answer := receive(t, server.results)
-			assert.NotEmpty(t, answer.GetError())
-			assert.Empty(t, answer.GetFiles())
+			for index, request := range requestsWithoutTree(path) {
+				t.Run(request.name, func(t *testing.T) {
+					request.message.RequestId = uint64(index + 1)
+					script.controls <- request.message
+					answer := receive(t, server.results)
+					assert.Equal(t, request.message.GetRequestId(), answer.GetRequestId())
+					assert.NotEmpty(t, answer.GetError())
+					assert.Empty(t, answer.GetFiles())
+					assert.Nil(t, answer.GetFile())
+					assert.Empty(t, answer.GetPath())
+					assert.Empty(t, answer.GetBranch())
+					assert.Empty(t, answer.GetSkills())
+				})
+			}
 			cancel()
 			receive(t, done)
 		})
@@ -144,5 +159,47 @@ func inspectMessage(id uint64, path string) *agentv1.AttachResponse {
 		Message: &agentv1.AttachResponse_InspectFiles{InspectFiles: &agentv1.InspectFiles{
 			Paths: []string{path},
 		}},
+	}
+}
+
+func requestsWithoutTree(path string) []treeReadRequest {
+	return []treeReadRequest{
+		{
+			name: "read file",
+			message: &agentv1.AttachResponse{
+				Message: &agentv1.AttachResponse_ReadFile{ReadFile: &agentv1.ReadFile{
+					File:     &agentv1.ReadFile_ProcessOutputPath{ProcessOutputPath: path},
+					MaxBytes: 100,
+				}},
+			},
+		},
+		{
+			name: "put file",
+			message: &agentv1.AttachResponse{
+				Message: &agentv1.AttachResponse_PutFile{PutFile: &agentv1.PutFile{
+					SessionId: 1,
+					Name:      "private.txt",
+					Content:   []byte("private"),
+				}},
+			},
+		},
+		{
+			name:    "inspect files",
+			message: inspectMessage(0, path),
+		},
+		{
+			name: "get branch",
+			message: &agentv1.AttachResponse{
+				Message: &agentv1.AttachResponse_GetBranch{GetBranch: &agentv1.GetBranch{}},
+			},
+		},
+		{
+			name: "list skills",
+			message: &agentv1.AttachResponse{
+				Message: &agentv1.AttachResponse_ListSkills{ListSkills: &agentv1.ListSkills{
+					SessionId: 1,
+				}},
+			},
+		},
 	}
 }

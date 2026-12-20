@@ -58,7 +58,7 @@ edges websearch 3
 edges worktree 3
 lines cmd/coagent 1801
 lines cmd/releasebuilder 251
-lines internal/agent 577
+lines internal/agent 589
 lines internal/agentclient 1264
 lines internal/agentserver 3548
 lines internal/backgroundprocess 593
@@ -70,7 +70,7 @@ lines internal/config 1891
 lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 763
-lines internal/daemon 7839
+lines internal/daemon 7849
 lines internal/environment 259
 lines internal/git 890
 lines internal/hooks 985
@@ -95,7 +95,7 @@ lines internal/mcpstore 324
 lines internal/memory 136
 lines internal/migrate 1225
 lines internal/orchestrator 148
-lines internal/processsupervisor 1760
+lines internal/processsupervisor 1771
 lines internal/procexec 277
 lines internal/progress 293
 lines internal/progressruntime 173
@@ -110,7 +110,7 @@ lines internal/sessionbus 160
 lines internal/sessionevent 279
 lines internal/sessionfile 417
 lines internal/sessionprompt 1065
-lines internal/sessionstore 7569
+lines internal/sessionstore 7580
 lines internal/sessionstore/sessionstoretest 66
 lines internal/sessionwire 1121
 lines internal/shellenv 975

@@ -154,7 +154,7 @@ func (s *Service) sessionEnvironment(
 	}
 
 	model := config.RunningModel(s.config, rec.Model)
-	branch, _ := readFromAgent(ctx, s, rec.ID, s.agents.server.Branch)
+	branch, _ := readFromAgent(ctx, s, rec.ID, s.agents.server.Branch) // status must not fail on git
 	env := controllerapi.SessionEnvironmentInfo{
 		WorkDir:          workDir,
 		WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),

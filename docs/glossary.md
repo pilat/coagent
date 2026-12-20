@@ -723,9 +723,10 @@ _Avoid_: steering message, wake message, in-memory inbox.
 
 **input file**:
 A file given to a root with a **session input**, by `SendInput.file_paths`. The **agent** inspects it under the
-**effective policy**, and the **server** writes a note with its name, size and path after the sender's text, and the
-model opens it with its own tools. Bytes sent with `UploadFile` are kept by the **agent** beneath the project's process
-directory, where sandbox-enabled sessions read and cannot write.
+**effective policy**. For an app, the **server** checks names and the target before asking for one inspection of its
+uploads. The server writes a note with names, sizes and paths after the sender's text, and the model opens them with
+its tools. Bytes sent with `UploadFile` are kept by the agent beneath the project's process directory, where
+sandbox-enabled sessions read and cannot write.
 _Avoid_: attachment (an image reference on a tool-result row), upload (that is the call), media.
 
 **last ask**:

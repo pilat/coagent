@@ -157,7 +157,7 @@ Measured at `1ca02063`:
   - `ListSkills`;
   - `Shutdown`, which arrives with the process; in process, `environment` ends an agent through its context.
 - A message that needs a reply has a `request_id`. The agent replies with the unary `Answer`, carrying a result or an
-  error.
+  error. The five read requests are refused without a work directory and sandbox facts.
 - When a run ends, the agent reports it with `ReportRunEnd` and today's `RunResult` facts. The server's runner loop
   then decides, as `concludeRun` does today, whether to send another `Activate` or to finish. That report replaces the
   join on the runner's done channel.
@@ -169,10 +169,11 @@ Measured at `1ca02063`:
   - A read waits 10 seconds for its answer. The skill list waits 5 minutes, because `LoadSources` may first refresh the
     marketplaces and one Git operation may take two; it holds no tree lock meanwhile, and ending the agent ends it.
   - An upload part waits 30 seconds.
-- A read that gets no answer fails as unavailable, which is a different error from a missing file. A chat delivery that
+- A file read that gets no answer fails as unavailable, which is a different error from a missing file. A chat delivery that
   needs the file retries it as it retries any transient failure, and the chat's later messages wait behind it. A file
   that the agent reports missing or changed is failed for good, and so is a read whose agent cannot start, for example
-  because its folder is gone, so that one file cannot hold a chat for ever.
+  because its folder is gone, so that one file cannot hold a chat for ever. A failed skill read instead warns and returns
+  an empty list for a valid, authorized root, keeping its built-in commands available.
 - A closed `Attach` means the agent is gone. There is no resume in the first version.
 
 **How data crosses.**

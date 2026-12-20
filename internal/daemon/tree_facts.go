@@ -12,7 +12,8 @@ import (
 func (s *Service) treeFacts(projectID int64, workDir, repoRoot string) (sessionwire.Tree, error) {
 	sandbox, err := s.environments.Sandbox(workDir, repoRoot)
 	if err != nil {
-		// Callers word the failure; the cause's text must stay unchanged.
+		// Run and read failures need exactly "assemble session: <cause>" and "start the session's agent: <cause>".
+		// No caller matches the cause.
 		return sessionwire.Tree{}, errors.New(err.Error())
 	}
 

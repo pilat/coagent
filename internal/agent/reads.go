@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"go.uber.org/zap"
@@ -34,6 +35,12 @@ func (a *Agent) read(ctx context.Context, message *agentv1.AttachResponse) {
 				a.answer(ctx, answer, err)
 			}
 		}()
+
+		if a.tree.WorkDir == "" || a.tree.Sandbox == nil {
+			err = errors.New("agent tree is required for reads")
+
+			return
+		}
 
 		switch payload := message.GetMessage().(type) {
 		case *agentv1.AttachResponse_ReadFile:

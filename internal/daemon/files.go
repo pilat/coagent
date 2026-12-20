@@ -65,7 +65,7 @@ func (s *Service) SaveInputFile(ctx context.Context, id int64, name string, cont
 	})
 }
 
-func (s *Service) requireUploaded(ctx context.Context, sessionID int64, paths []string) error {
+func (s *Service) requireInputNames(ctx context.Context, sessionID int64, paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -81,17 +81,6 @@ func (s *Service) requireUploaded(ctx context.Context, sessionID int64, paths []
 		}
 	}
 
-	files, err := s.inspectFiles(ctx, sessionID, paths)
-	if err != nil {
-		return err
-	}
-
-	for _, file := range files {
-		if !file.Uploaded {
-			return errNotUploaded
-		}
-	}
-
 	return nil
 }
 
@@ -100,6 +89,7 @@ func (s *Service) inputFiles(
 	sessionID int64,
 	paths []string,
 	sender string,
+	uploadedOnly bool,
 ) ([]sessionwire.File, string, error) {
 	if len(paths) == 0 {
 		return nil, "", nil
@@ -108,6 +98,14 @@ func (s *Service) inputFiles(
 	inspected, err := s.inspectFiles(ctx, sessionID, paths)
 	if err != nil {
 		return nil, "", fmt.Errorf("inspect input files: %w", err)
+	}
+
+	if uploadedOnly {
+		for _, file := range inspected {
+			if !file.Uploaded {
+				return nil, "", errNotUploaded
+			}
+		}
 	}
 
 	files := make([]sessionwire.File, 0, len(inspected))

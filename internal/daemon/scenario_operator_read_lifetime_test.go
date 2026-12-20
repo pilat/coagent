@@ -53,13 +53,8 @@ func TestScenario_AReadAfterClearAsksTheNewRoot(t *testing.T) {
 			part, err := toolCallController(t, h).OutputFile(t.Context(), root, fixture.outputID, 0, 100)
 			require.NoError(t, err)
 			assert.Equal(t, []byte("sent bytes"), part.Content)
-			if clears == 1 {
-				assert.NotNil(t, h.treeAgent(current))
-				assert.Nil(t, h.treeAgent(root))
-			} else {
-				assert.NotNil(t, h.treeAgent(root))
-				assert.Nil(t, h.treeAgent(current))
-			}
+			assert.NotNil(t, h.treeAgent(current))
+			assert.Nil(t, h.treeAgent(root))
 		})
 	}
 }

@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 
+	"go.uber.org/zap"
+
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/logger"
 )
 
 func readFromAgent[T any](
@@ -16,6 +19,7 @@ func readFromAgent[T any](
 	read func(ctx context.Context, rootID int64) (T, error),
 ) (T, error) {
 	var zero T
+
 	if !s.life.enter() {
 		return zero, controllerapi.ErrUnavailable
 	}
@@ -55,12 +59,12 @@ func (s *Service) startReadAgent(ctx context.Context, sessionID int64) (int64, e
 		return 0, err
 	}
 
-	chain, err := s.store.ReplacementChain(ctx, root.ID)
-	if err == nil && len(chain) > 0 && chain[len(chain)-1] != root.ID {
-		root, err = s.store.GetSession(ctx, chain[len(chain)-1])
-		if err != nil {
-			return 0, fmt.Errorf("load replacement root for read: %w", err)
-		}
+	root, err = s.store.NewestRoot(ctx, root.ID)
+	if err != nil {
+		logger.Ctx(ctx).Named("daemon.read").Warn("resolve_read_root",
+			zap.Int64("session_id", sessionID), zap.Error(err))
+
+		return 0, controllerapi.ErrUnavailable
 	}
 
 	if _, err := s.startTreeAgent(ctx, root); err != nil {

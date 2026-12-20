@@ -31,8 +31,13 @@ func (a *Agent) readFile(request *agentv1.ReadFile) (*agentv1.AnswerRequest, err
 			request.GetOffset(), int(request.GetMaxBytes()))
 		file.SizeBytes = sent.Size
 	case *agentv1.ReadFile_ProcessOutputPath:
-		file.Content, file.Offset, file.SizeBytes, err = processsupervisor.ReadOutput(
+		var part processsupervisor.OutputPart
+
+		part, err = processsupervisor.ReadOutput(
 			target.ProcessOutputPath, request.GetOffset(), request.GetMaxBytes())
+		file.Content = part.Content
+		file.Offset = part.Start
+		file.SizeBytes = part.Size
 	default:
 		return nil, errors.New("file read has no target")
 	}

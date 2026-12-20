@@ -3865,6 +3865,7 @@ export const SessionService: GenService<{
    * same root appends nothing, so a retry never doubles an input; keys of different clients never collide.
    * A retried /clear that already replaced the root clears its successor. A replaced root resolves
    * to its successor; address the newest session_id received.
+   * With file_paths, Unavailable means that the same request may succeed later.
    *
    * @generated from rpc coagent.v1.SessionService.SendInput
    */
@@ -3877,6 +3878,7 @@ export const SessionService: GenService<{
    * UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
    * The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
    * Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
+   * Unavailable means that the same request may succeed later.
    *
    * @generated from rpc coagent.v1.SessionService.UploadFile
    */
@@ -4231,6 +4233,7 @@ export const DiscoveryService: GenService<{
   },
   /**
    * ListSkills lists the skills available to a root.
+   * A failed agent read returns an empty list; root checks and authorization still apply.
    *
    * @generated from rpc coagent.v1.DiscoveryService.ListSkills
    */
@@ -4241,6 +4244,7 @@ export const DiscoveryService: GenService<{
   },
   /**
    * ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
+   * A failed skill read leaves the built-in commands available and the skills empty.
    *
    * @generated from rpc coagent.v1.DiscoveryService.ListCommands
    */

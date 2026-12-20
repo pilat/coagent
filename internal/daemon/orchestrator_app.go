@@ -26,7 +26,7 @@ func (s *Service) SendForApp(
 	message, key string,
 	filePaths []string,
 ) (int64, error) {
-	if err := s.requireUploaded(ctx, sessionID, filePaths); err != nil {
+	if err := s.requireInputNames(ctx, sessionID, filePaths); err != nil {
 		return 0, err
 	}
 

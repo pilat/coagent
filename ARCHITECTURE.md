@@ -1108,7 +1108,7 @@ Built-in managers use the same services over an in-process connection with no
 socket or token; configuration binds the author, never request fields
 ([ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
 An operator may name any regular file the tree's policy lets the agent read; hidden files read as missing.
-An app's outside names are refused before the agent is asked, and its uploads are checked through a root.
+An app's outside names are refused first; target, caller and park checks precede one rooted inspection of its uploads.
 `Unavailable` means a file read may succeed later; other refusals, including an agent that cannot start, are final.
 
 The loopback listener (`api.listen`, off until the operator, `coagent web` or `coagent install` sets it) carries the
@@ -1136,9 +1136,9 @@ An app's optional project scope lists clean absolute work directories; an explic
 a root by its project's work directory or an attested coagent worktree's listed `repo_root`; an out-of-project-scope root reads as missing.
 An app cannot mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
 app cannot send or upload to a root whose newest replacement has orchestrator mode on. Wake hints remain unfiltered root ids.
-An operator may name any regular file in `SendInput.file_paths`; an app may name only clean paths beneath
-its root project's input-files directory. Outside paths are refused before the daemon looks at them;
-links out of the directory, missing files and non-regular files are refused in the same words.
+An operator may name any regular file its tree's policy lets it read; an app names only clean paths beneath
+its root project's input-files directory. After name and target checks, its files are inspected once;
+hidden files, links out, missing files and non-regular files use the same app-upload refusal.
 The app controller explicitly implements its capabilities without embedding an operator controller, so a new
 interface method needs an explicit authority decision. Keys are per root and author. `GetTurnOutcome` reads durable
 obligations, runner state and the existing admission queue. Every admission wait is not over. For an errored root,
@@ -1315,9 +1315,9 @@ A budget park keeps it. A background descendant below a finished subagent can ou
 the tree's token, but the supervisor refuses further Bash launches for sessions of that killed root.
 The agent restores this admission ban from the opening's root-killed state, including after a restart.
 The daemon retains one agent per tree, with concurrent sessions and shared tool-resource ownership; the next activation after stop gets a new agent and token.
-Its ordered control stream starts with JSON tree facts including project id, then carries activation, stop, model switch, session retirement, process control and `ReadFile`, `PutFile`, `InspectFiles`, `GetBranch`, `ListSkills`. A run-end report revokes run rights before releasing its runner.
+Its ordered control stream starts with JSON tree facts including project id, then carries activation, stop, model switch, session retirement, process control and `ReadFile`, `PutFile`, `InspectFiles`, `GetBranch`, `ListSkills`. The five reads require a work directory and sandbox facts. A run-end report revokes run rights before releasing its runner.
 Retirement is queued under the tree fence and awaited outside it before child-outcome delivery and that session's next run; stop or park records finished background outcomes before marking parents stopping.
-Operator reads take neither the ending lock nor the tree fence and ask the newest root in the replacement chain, falling back to the session's own root when that chain cannot be followed. Reads wait 10 seconds, upload parts 30 seconds, and skills 5 minutes; ending the agent ends its pending answers.
+Operator reads take neither the ending lock nor the tree fence and follow replacements without a depth bound; a failed walk is unavailable. Reads wait 10 seconds, upload parts 30 seconds, and skills 5 minutes; ending the agent ends its pending answers.
 
 Every call but the run-end report reads the calling session and checks its membership in the token's tree; that report is bound to its activation, so a failed read cannot strand the runner.
 The server replaces a commit's session with the checked envelope, its root with the stored root,
@@ -1619,7 +1619,7 @@ in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 `ChatService`, `OutputService` and `SessionService` calls to the small local ports
 owned by `managerdelivery`. `managercontrol` owns root validation,
 liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution and creation;
-`managerdiscovery` owns project listing, model and spawn-favorites discovery; the daemon asks the agent for skills. The
+`managerdiscovery` owns project listing, model and spawn-favorites discovery; failed agent skill reads warn and return empty for a valid root, keeping built-in commands available. The
 composition root supplies the daemon backend, store, environments, discovery and session bus.
 Projects are identified by directory. `ListProjects` returns registered, non-hidden
 projects whose folders exist, except coagent worktrees. An operator's `CreateSession`
