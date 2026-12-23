@@ -80,18 +80,21 @@ func TestAgentProcess_UnobservableReapLeavesAnotherGroupAlone(t *testing.T) {
 		awaitReapedAgent(t, a)
 	})
 	awaitReapSignal(t, entered)
-	sentinel, exited := startReapSentinel(t, f.base)
+	sentinel := startCheckedReapSentinel(t, f.base)
 	// Retain the waited os.Process state while modeling reuse of its numeric ID.
-	a.process.Pid = sentinel.Pid
-	requireReapProcessOwned(t, sentinel.Pid, f.base)
+	a.process.Pid = sentinel.process.Pid
+	requireReapProcessOwned(t, sentinel.process.Pid, f.base)
 	a.Kill()
-	assertWaitSentinelAlive(t, exited, "Kill signaled a recycled group while an unobservable reap drained stderr")
+	assertReapSentinelSurvived(t, sentinel, f.base,
+		"Kill signaled a recycled group while an unobservable reap drained stderr")
 	release()
 	awaitReapedAgent(t, a)
 	require.NoError(t, a.Err())
-	requireReapProcessOwned(t, sentinel.Pid, f.base)
+	sentinel = startCheckedReapSentinel(t, f.base)
+	a.process.Pid = sentinel.process.Pid
+	requireReapProcessOwned(t, sentinel.process.Pid, f.base)
 	a.Kill()
-	assertWaitSentinelAlive(t, exited, "Kill signaled a recycled group after an unobservable reap")
+	assertReapSentinelSurvived(t, sentinel, f.base, "Kill signaled a recycled group after an unobservable reap")
 }
 
 func TestAgentWaitErrorSentinelHelper(t *testing.T) {
@@ -173,15 +176,6 @@ func stopUnobservableSentinel(t *testing.T, process *os.Process, exited <-chan s
 	requireReapProcessOwned(t, process.Pid, directory)
 	require.NoError(t, process.Kill())
 	awaitReapSignal(t, exited)
-}
-
-func assertWaitSentinelAlive(t *testing.T, exited <-chan struct{}, message string) {
-	t.Helper()
-	select {
-	case <-exited:
-		t.Fatal(message)
-	case <-time.After(100 * time.Millisecond):
-	}
 }
 
 func captureAgentWaitWarnings(t *testing.T) *bytes.Buffer {
