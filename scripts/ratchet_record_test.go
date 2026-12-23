@@ -84,7 +84,7 @@ var ratchetInvalidArchitectureCases = []struct {
 	},
 	{
 		name: "dependency sequence mapping",
-		old:  "mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, bashsandbox, builtin]",
+		old:  "mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, bashsandbox, builtin, loader, wrapper, logger]",
 		line: "mayDependOn: [{bad: safefile}]",
 	},
 	{
@@ -209,7 +209,7 @@ func ratchetCheckUnknownSide(t *testing.T, awk string, slots chan struct{}) {
 			if replacement == "internal/agent" {
 				arch = strings.ReplaceAll(
 					arch,
-					"mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, bashsandbox, builtin]",
+					"mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, bashsandbox, builtin, loader, wrapper, logger]",
 					"anyProjectDeps: false",
 				)
 			} else {
@@ -226,6 +226,10 @@ func ratchetCheckUnknownSide(t *testing.T, awk string, slots chan struct{}) {
 
 func ratchetCheckRecord(t *testing.T, awk string, slots chan struct{}) {
 	t.Helper()
+	t.Run("raises holds and keeps second call stable", func(t *testing.T) {
+		t.Parallel()
+		ratchetCheckStableHolder(t, awk, slots)
+	})
 	t.Run("refuses growth", func(t *testing.T) {
 		t.Parallel()
 		f := newRatchetFixture(t, awk, slots)

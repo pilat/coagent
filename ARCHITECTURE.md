@@ -929,7 +929,8 @@ invent inconsistent or test-leaking state locations.
 
 When a tree's agent starts, `environment` builds its outer box through `sandboxpolicy` and `bashsandbox`, looking up,
 creating and pinning the project folder, worktree, main repository's `.git` and process directory by name; it never
-lists them or opens what is inside. `make arch` counts server path calls and uses of agent-side packages that hold them.
+lists them or opens what is inside. `make arch` counts server path calls and uses of agent-side packages
+that hold them directly or through another agent-side package.
 A system call filter tests the real server with project contents hidden from it and its own children but visible to its agent;
 only the named folders, exact worktree-creation Git commands and empty box check are exceptions
 ([ADR-0127](docs/adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)). Commands keep their inner boxes.

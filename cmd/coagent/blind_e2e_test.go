@@ -30,7 +30,6 @@ func TestHarnessE2E_TheBlindfoldHidesAProject(t *testing.T) {
 			require.NoError(t, err)
 			command := exec.CommandContext(ctx, self)
 			command.Dir = base
-			command.Cancel = func() error { return cancelBlindCommand(command) }
 			command.WaitDelay = 5 * time.Second
 			command.Env = isolatedProcessEnv(os.Environ(), home)
 			logs := &processLogs{}
@@ -75,7 +74,6 @@ func TestHarnessE2E_TheBlindfoldRefusesAStranger(t *testing.T) {
 	t.Cleanup(cancel)
 	server := exec.CommandContext(ctx, "cat")
 	server.Dir = t.TempDir()
-	server.Cancel = func() error { return cancelBlindCommand(server) }
 	server.WaitDelay = 5 * time.Second
 	server.Env = isolatedProcessEnv(os.Environ(), server.Dir)
 	server.Stdin = reader

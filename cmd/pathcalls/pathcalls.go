@@ -9,46 +9,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
-
-const archFile = ".go-arch-lint.yml"
-
-var (
-	harmless = map[string]*regexp.Regexp{
-		"os": regexp.MustCompile(
-			"^(Args|DevNull|DirEntry|Environ|Err[A-Z][A-Za-z]*|Executable|Exit|File|FileInfo|FileMode|Get[a-z]*id|Interrupt|Is(Exist|NotExist|Permission)|Kill|Mode[A-Za-z]*|O_[A-Z]+|PathError|Signal|Std(err|in|out)|UserHomeDir)$",
-		),
-		"path/filepath": regexp.MustCompile(
-			"^(Abs|Base|Clean|Dir|Ext|FromSlash|IsAbs|IsLocal|Join|Match|Rel|Separator|SkipAll|SkipDir|Split|ToSlash)$",
-		),
-		"syscall":               regexp.MustCompile("^([A-Z][A-Z0-9_]*|Errno|Signal|Stat_t|SysProcAttr)$"),
-		"golang.org/x/sys/unix": regexp.MustCompile("^([A-Z][A-Z0-9_]*|Errno|Signal|Stat_t|SysProcAttr)$"),
-		"os/exec":               regexp.MustCompile("^(Err[A-Z][A-Za-z]*|Error|ExitError)$"),
-		"internal/sessionfile":  regexp.MustCompile("^(Err[A-Z][A-Za-z]*|File|Inspected|NamesInput|Note)$"),
-		"internal/sandboxpolicy": regexp.MustCompile(
-			"^(Action|Entry|Kind|Mode|ObjectKind|Policy|ProjectRules|Request|Rule|Section)[A-Za-z]*$",
-		),
-	}
-	counted = map[string]*regexp.Regexp{
-		"net/http":        regexp.MustCompile("^(Dir|FileServer|ServeFile)"),
-		"crypto/tls":      regexp.MustCompile("^LoadX509KeyPair$"),
-		"database/sql":    regexp.MustCompile("^Open"),
-		"internal/config": regexp.MustCompile("^Load[A-Z]"),
-	}
-	chargedImports = regexp.MustCompile("^(C|archive/zip|debug/.*|go/(build|parser)|io/ioutil|plugin)$")
-	exempt         = map[string]bool{"internal/coagenthome": true, "internal/config": true}
-)
-
-type architecture struct {
-	Components map[string]map[string]yaml.Node `yaml:"components"`
-	Deps       map[string]map[string]yaml.Node `yaml:"deps"`
-}
 
 type measure struct {
 	agent    map[string]bool
@@ -87,117 +51,56 @@ func run() error {
 		return fmt.Errorf("read file list: %w", err)
 	}
 
-	totals := maps.Clone(m.direct)
-	for reference, count := range m.mentions {
-		if m.agent[reference.target] && m.direct[reference.target] > 0 && !exempt[reference.target] {
-			totals[reference.caller] += count
+	holding := m.holding()
+	values := make(map[string]int)
+
+	for directory, count := range m.direct {
+		if !m.agent[directory] {
+			values["paths "+directory] = count
 		}
 	}
 
-	for _, dir := range slices.Sorted(maps.Keys(totals)) {
-		if !m.agent[dir] && totals[dir] > 0 {
-			if _, err := fmt.Fprintf(os.Stdout, "paths %s %d\n", dir, totals[dir]); err != nil {
-				return fmt.Errorf("write path counts: %w", err)
-			}
+	for reference, count := range m.mentions {
+		if !m.agent[reference.caller] && holding[reference.target] {
+			values["paths "+reference.caller] += count
+		}
+	}
+
+	for directory := range holding {
+		values["holds "+directory] = 1
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		if _, err := fmt.Fprintf(os.Stdout, "%s %d\n", key, values[key]); err != nil {
+			return fmt.Errorf("write path measures: %w", err)
 		}
 	}
 
 	return nil
 }
 
-func agentPackages() (map[string]bool, error) {
-	body, err := os.ReadFile(archFile)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", archFile, err)
-	}
+func (m *measure) holding() map[string]bool {
+	holding := make(map[string]bool)
 
-	var config architecture
-	if err := yaml.Unmarshal(body, &config); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", archFile, err)
-	}
-
-	owners := make(map[string]string)
-
-	for name, component := range config.Components {
-		paths, err := names(component["in"])
-		if err != nil {
-			return nil, err
-		}
-
-		for _, path := range paths {
-			if strings.ContainsAny(path.Value, "*?[{") {
-				return nil, fmt.Errorf("%s:%d: ratchet needs directory names", archFile, path.Line)
-			}
-
-			owners[path.Value] = name
+	for directory := range m.direct {
+		if m.agent[directory] && !exempt[directory] {
+			holding[directory] = true
 		}
 	}
 
-	agent := owners["internal/agent"]
+	for changed := true; changed; {
+		changed = false
 
-	edges, ok := config.Deps[agent]["mayDependOn"]
-	if agent == "" || !ok || (edges.Kind == yaml.SequenceNode && len(edges.Content) == 0) {
-		return nil, fmt.Errorf("%s: ratchet cannot tell which side internal/agent is on", archFile)
-	}
-
-	reached, err := config.reached(agent)
-	if err != nil {
-		return nil, err
-	}
-
-	sides := make(map[string]bool)
-	for path, owner := range owners {
-		sides[path] = reached[owner]
-	}
-
-	return sides, nil
-}
-
-func (a architecture) reached(agent string) (map[string]bool, error) {
-	reached := make(map[string]bool)
-
-	pending := []string{agent}
-	for len(pending) > 0 {
-		name := pending[0]
-		pending = pending[1:]
-
-		if reached[name] {
-			continue
-		}
-
-		reached[name] = true
-
-		if node, ok := a.Deps[name]["mayDependOn"]; ok {
-			next, err := names(node)
-			if err != nil {
-				return nil, err
-			}
-
-			for _, dependency := range next {
-				pending = append(pending, dependency.Value)
+		for reference := range m.mentions {
+			if holding[reference.target] && m.agent[reference.caller] &&
+				!exempt[reference.caller] && !holding[reference.caller] {
+				holding[reference.caller] = true
+				changed = true
 			}
 		}
 	}
 
-	return reached, nil
-}
-
-func names(node yaml.Node) ([]*yaml.Node, error) {
-	if node.Kind == yaml.ScalarNode {
-		return []*yaml.Node{&node}, nil
-	}
-
-	if node.Kind != yaml.SequenceNode {
-		return nil, fmt.Errorf("%s:%d: expected a name or list of names", archFile, node.Line)
-	}
-
-	for _, value := range node.Content {
-		if value.Kind != yaml.ScalarNode {
-			return nil, fmt.Errorf("%s:%d: expected a name", archFile, value.Line)
-		}
-	}
-
-	return node.Content, nil
+	return holding
 }
 
 func (m *measure) file(name string) error {

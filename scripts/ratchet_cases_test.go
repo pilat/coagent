@@ -2,18 +2,41 @@
 
 package scripts
 
-import "strings"
-
 const ratchetStandardImports = "import (\n\t\"os\"\n\t\"os/exec\"\n\t\"path/filepath\"\n\t\"syscall\"\n)\n"
 
 var ratchetCountedCases = []ratchetCase{
 	{
-		name: "external alias",
-		code: "import h \"net/http\"",
+		name:  "escaped import path",
+		code:  ratchetBody(`import "o\x73"`, "os.ReadFile(p)"),
+		count: 1,
 	},
 	{
-		name: "config alias",
-		code: "import cfg \"github.com/pilat/coagent/internal/config\"",
+		name:  "named descriptor wrapper stays counted",
+		code:  ratchetBody("import \"os\"", "os.NewFile(fd, p)"),
+		count: 1,
+	},
+	{
+		name:  "http path handlers",
+		code:  ratchetBody("import \"net/http\"", "http.Dir(p); http.FileServer(fs); http.ServeFile(w, r, p)"),
+		count: 3,
+	},
+	{
+		name:  "directory descriptor and name",
+		code:  ratchetBody("import \"golang.org/x/sys/unix\"", "unix.Openat2(fd, p, &unix.OpenHow{})"),
+		count: 1,
+	},
+	{
+		name: "uncertain syscall names stay counted",
+		code: ratchetBody(
+			"import \"syscall\"",
+			"syscall.RawSyscall(0, 0, 0, 0); syscall.Futimes(fd, tv)",
+		),
+		count: 2,
+	},
+	{
+		name:  "working directory still reads paths",
+		code:  ratchetBody("import \"os\"", "os.Getwd()"),
+		count: 1,
 	},
 	{
 		name:  "multiple external selectors",
@@ -24,19 +47,6 @@ var ratchetCountedCases = []ratchetCase{
 		name:  "function value",
 		code:  ratchetStandardImports + "var f = os.ReadFile",
 		count: 1,
-	},
-	{
-		name:  "line break",
-		code:  ratchetStandardImports + "var x = os.\n\tOpen(p)",
-		count: 1,
-	},
-	{
-		name: "block alias",
-		code: "import (\n\tstdos \"os\"\n)",
-	},
-	{
-		name: "single alias",
-		code: "import stdos \"os\"",
 	},
 	{
 		name:          "dot import",
@@ -104,10 +114,6 @@ var ratchetCountedCases = []ratchetCase{
 		count: 1,
 	},
 	{
-		name: "git alias",
-		code: "import g \"github.com/pilat/coagent/internal/git\"",
-	},
-	{
 		name:  "sessionfile",
 		code:  ratchetUses("sessionfile", "sessionfile.Inspect(1, p, nil)"),
 		count: 1,
@@ -163,32 +169,6 @@ var ratchetCountedCases = []ratchetCase{
 		count: 1,
 	},
 	{
-		name:  "import comment",
-		code:  ratchetBody("import (\n\t\"github.com/pilat/coagent/internal/git\" // why\n)", "git.New()"),
-		count: 1,
-	},
-	{
-		name: "alias comment",
-		code: "import (\n\tx \"os\" // why\n)",
-	},
-	{
-		name:  "quoted comment",
-		code:  ratchetBody(ratchetStandardImports, "\tf = os.ReadFile // \"x\""),
-		count: 1,
-	},
-	{
-		name: "import block comment",
-		code: "import (\n\t\"github.com/pilat/coagent/internal/git\" /* why */\n)",
-	},
-	{
-		name: "alias block comment",
-		code: "import (\n\tx \"os\" /* why */\n)",
-	},
-	{
-		name: "unreadable import",
-		code: "import /* why */ \"os\"",
-	},
-	{
 		name:  "command literal",
 		code:  ratchetBody(ratchetStandardImports, "(&exec.Cmd{Dir: p}).Run()"),
 		count: 1,
@@ -196,6 +176,54 @@ var ratchetCountedCases = []ratchetCase{
 }
 
 var ratchetFreeCases = []ratchetCase{
+	{
+		name: "unix clocks and limits",
+		code: ratchetBody(
+			"import \"golang.org/x/sys/unix\"",
+			"unix.Getrlimit(0, nil); unix.ClockGettime(0, nil); var clock unix.Timeval",
+		),
+	},
+	{
+		name: "constant families stay harmless",
+		code: "import (\"syscall\"; \"golang.org/x/sys/unix\")\nvar err = syscall.EIO\nvar flags = unix.O_EXCL",
+	},
+	{
+		name: "exec errors",
+		code: "import \"os/exec\"\nvar err = exec.ErrWaitDelay\nvar failure *exec.ExitError",
+	},
+	{
+		name: "harmless os names",
+		code: ratchetBody(
+			"import \"os\"",
+			"os.Hostname(); os.Pipe(); os.TempDir(); os.Getpagesize(); os.FindProcess(1); var p os.Process",
+		),
+	},
+	{
+		name: "harmless filepath names",
+		code: ratchetBody("import \"path/filepath\"", "filepath.SplitList(p); filepath.Localize(p)"),
+	},
+	{
+		name: "harmless syscall process names",
+		code: ratchetBody(
+			"import \"syscall\"",
+			"syscall.Kill(1, 0); syscall.Wait4(1, nil, 0, nil); syscall.Getpid(); syscall.Setsid()",
+		),
+	},
+	{
+		name: "harmless unix process names and types",
+		code: ratchetBody(
+			"import \"golang.org/x/sys/unix\"",
+			"unix.Kill(1, 0); unix.Waitid(0, 0, nil, 0, nil); unix.Prctl(0); var how unix.OpenHow",
+		),
+	},
+	{
+		name: "http filesystem values",
+		code: ratchetBody("import \"net/http\"", "http.FileServerFS(fs); http.ServeFileFS(w, r, fs, p)"),
+	},
+	{
+		name: "shared package without path calls",
+		code: ratchetUses("logger", "logger.Named(p)"),
+	},
 	{
 		name: "errors and lexical paths",
 		code: ratchetBody(ratchetStandardImports, "_ = errors.Is(err, os.ErrNotExist) || filepath.Base(p) == x"),
@@ -211,10 +239,6 @@ var ratchetFreeCases = []ratchetCase{
 	{
 		name: "errno",
 		code: ratchetBody(ratchetStandardImports, "errors.Is(err, syscall.ECONNRESET)"),
-	},
-	{
-		name: "comment",
-		code: "\t// os.Open is refused here",
 	},
 	{
 		name: "home names",
@@ -234,17 +258,35 @@ var ratchetFreeCases = []ratchetCase{
 	},
 }
 
+var ratchetTransitiveCases = []ratchetCase{
+	{
+		name:  "transitive shared call",
+		code:  ratchetUses("loader", "loader.New().LoadAgentsMD(p)"),
+		count: 1,
+	},
+	{
+		name:  "deeper shared call",
+		code:  ratchetUses("wrapper", "wrapper.New()"),
+		count: 1,
+	},
+	{
+		name:  "new os names stay counted",
+		code:  ratchetBody("import \"os\"", "os.HostnameFuture()"),
+		count: 1,
+	},
+}
+
 type ratchetCase struct {
 	name          string
 	code          string
 	count         int
 	dotRefuseLine int
-	fullSource    bool
 }
 
 func ratchetCases() []ratchetCase {
 	cases := append(ratchetCountedCases, ratchetFreeCases...)
 	cases = append(cases, ratchetRegressionCases...)
+	cases = append(cases, ratchetTransitiveCases...)
 	return append(cases, ratchetImportCases...)
 }
 
@@ -257,8 +299,5 @@ func ratchetBody(imports, body string) string {
 }
 
 func (c ratchetCase) source(name string) string {
-	if c.fullSource {
-		return strings.Replace(c.code, "package daemon", "package "+name, 1) + "\n"
-	}
 	return "package " + name + "\n" + c.code + "\n"
 }

@@ -23,7 +23,11 @@ no single review would object to.
 `scripts/ratchet.sh`, run by `make arch`, compares these measures with the committed
 `scripts/ratchet.values`: production Go lines per package, `mayDependOn` edges per
 component and in total, the number of components allowed `anyProjectDeps`, `//nolint`
-directives in total, and path-based file calls per server package.
+directives in total, `holds` markers, and path-based file calls per server package, including uses
+of agent-side packages that hold such calls directly or through another package.
+`holds <package> 1` marks an agent-side package other than `coagenthome` or `config`
+with direct or transitive path calls, explaining sudden growth of `paths` in many
+packages.
 
 The build tool `cmd/pathcalls` measures file calls from parsed Go syntax and the
 YAML architecture configuration; `ratchet.sh` measures the rest and compares them.

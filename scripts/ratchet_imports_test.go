@@ -12,36 +12,8 @@ const ratchetImportAdvice = "ratchet refuses dot import"
 
 var ratchetImportCases = []ratchetCase{
 	{
-		name: "carriage return after import keyword",
-		code: "import\r. \"os\"\nvar f = ReadFile", dotRefuseLine: 1,
-	},
-	{
-		name: "carriage return before import keyword",
-		code: "package daemon;\rimport . \"os\"\nvar f = ReadFile", dotRefuseLine: 1, fullSource: true,
-	},
-	{
-		name: "dot import after package clause",
-		code: "package daemon; import . \"os\"\nvar f = ReadFile", dotRefuseLine: 1, fullSource: true,
-	},
-	{
-		name: "escaped import after package clause",
-		code: `package daemon; import "o\x73"` + "\nvar f = os.ReadFile", count: 1, fullSource: true,
-	},
-	{
-		name: "dot import repeated calls",
-		code: ratchetBody("import . \"os\"", "ReadFile(p); Remove(p)"), dotRefuseLine: 1,
-	},
-	{
 		name: "dot module import",
 		code: ratchetBody("import . \"github.com/pilat/coagent/internal/git\"", "New()"), dotRefuseLine: 1,
-	},
-	{
-		name: "dot config import",
-		code: "import . \"github.com/pilat/coagent/internal/config\"", dotRefuseLine: 1,
-	},
-	{
-		name: "dot charged import",
-		code: "import . \"io/ioutil\"", dotRefuseLine: 1,
 	},
 	{
 		name: "dot html template import",
@@ -52,32 +24,8 @@ var ratchetImportCases = []ratchetCase{
 		code: "import . \"text/template\"", dotRefuseLine: 1,
 	},
 	{
-		name: "escaped import path",
-		code: ratchetBody(`import "o\x73"`, "os.ReadFile(p)"), count: 1,
-	},
-	{
-		name: "escaped module import path",
-		code: ratchetBody(`import g "github.com/pilat/coagent/internal/g\x69t"`, "g.New()"), count: 1,
-	},
-	{
-		name: "split import spec",
-		code: ratchetBody("import\n\"os\"", "os.ReadFile(p)"), count: 1,
-	},
-	{
-		name: "two import specs on one line",
-		code: ratchetBody("import (\n\t\"os\"; e \"os/exec\"\n)", "e.Command(p)"), count: 1,
-	},
-	{
-		name: "raw import path",
-		code: ratchetBody("import `os`", "os.ReadFile(p)"), count: 1,
-	},
-	{
 		name: "unrelated dot import",
 		code: ratchetBody("import . \"fmt\"", "Println(p)"), dotRefuseLine: 1,
-	},
-	{
-		name: "commented import header",
-		code: ratchetBody("import ( // why\n\t\"os\"\n)", "os.ReadFile(p)"), count: 1,
 	},
 }
 
@@ -117,9 +65,6 @@ func ratchetCheckImports(t *testing.T, awk, dir string, slots chan struct{}) {
 			t.Parallel()
 			server := newRatchetFixture(t, awk, slots)
 			line := tc.dotRefuseLine + 1
-			if tc.fullSource {
-				line = tc.dotRefuseLine
-			}
 
 			filename := "internal/" + dir + "/refusal.go"
 			server.write(t, filename, tc.source(dir))

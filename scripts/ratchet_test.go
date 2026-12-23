@@ -13,6 +13,42 @@ import (
 
 const ratchetAdvice = "the server reads a project's file only through its agent: docs/coding-style.md#files-a-server-package-opens; if the file is the server's own, type the new value into scripts/ratchet.values by hand"
 
+const ratchetInitialValues = `anyprojectdeps total 1
+edges agent 11
+edges total 11
+nolint total 0
+paths internal/environment 1
+paths cmd/coagent 1
+lines cmd/coagent 1000
+lines cmd/pathcalls 1000
+paths cmd/pathcalls 1000
+holds internal/safefile 1
+holds internal/git 1
+holds internal/sessionfile 1
+holds internal/sandboxpolicy 1
+holds internal/bashsandbox 1
+holds internal/tool/builtin 1
+holds internal/loader 1
+holds internal/wrapper 1
+`
+
+var ratchetComponents = []string{
+	"agent",
+	"safefile",
+	"git",
+	"sessionfile",
+	"sandboxpolicy",
+	"config",
+	"coagenthome",
+	"bashsandbox",
+	"tool/builtin",
+	"daemon",
+	"environment",
+	"loader",
+	"wrapper",
+	"logger",
+}
+
 type ratchetFixture struct {
 	root string
 	env  []string
@@ -38,6 +74,10 @@ func TestRatchet_CountsPathCallsOfServerPackages(t *testing.T) {
 					ratchetCheckArchitecture(t, awk, slots)
 				})
 				ratchetCheckRefusals(t, awk, slots)
+				t.Run("new holder explains growth", func(t *testing.T) {
+					t.Parallel()
+					ratchetCheckNewHolder(t, awk, slots)
+				})
 			}
 			t.Run("comparison", func(t *testing.T) {
 				t.Parallel()
@@ -95,8 +135,8 @@ func ratchetCheckComparison(t *testing.T, awk string, slots chan struct{}) {
 	f.write(t, "internal/daemon/fixture.go", "package daemon\nimport \"os\"\nvar f = os.ReadFile //nolint:unused\n")
 	before := f.read(t, "scripts/ratchet.values")
 	values := strings.ReplaceAll(before, "lines cmd/coagent 1000", "lines cmd/coagent 1")
-	values = strings.ReplaceAll(values, "edges agent 8", "edges agent 7")
-	values = strings.ReplaceAll(values, "edges total 8", "edges total 7")
+	values = strings.ReplaceAll(values, "edges agent 11", "edges agent 10")
+	values = strings.ReplaceAll(values, "edges total 11", "edges total 10")
 	values = strings.ReplaceAll(values, "anyprojectdeps total 1", "anyprojectdeps total 0")
 	f.write(t, "scripts/ratchet.values", values)
 	output, err := f.run()
@@ -105,8 +145,8 @@ func ratchetCheckComparison(t *testing.T, awk string, slots chan struct{}) {
 	}
 	for _, want := range []string{
 		"lines cmd/coagent grew from 1 to 3",
-		"edges agent grew from 7 to 8",
-		"edges total grew from 7 to 8",
+		"edges agent grew from 10 to 11",
+		"edges total grew from 10 to 11",
 		"anyprojectdeps total grew from 0 to 1",
 		"nolint total grew from 0 to 1",
 		"paths internal/daemon grew from 0 to 1",
@@ -154,22 +194,11 @@ func newRatchetFixture(t *testing.T, awk string, slots chan struct{}) *ratchetFi
 		t.Fatal(err)
 	}
 	f.write(t, "scripts/ratchet.sh", string(script))
-	components := []string{
-		"agent",
-		"safefile",
-		"git",
-		"sessionfile",
-		"sandboxpolicy",
-		"config",
-		"coagenthome",
-		"bashsandbox",
-		"tool/builtin",
-		"daemon",
-		"environment",
-	}
-	arch := "components:\n  main: { in: cmd/coagent }\n"
-	values := "anyprojectdeps total 1\nedges agent 8\nedges total 8\nnolint total 0\npaths internal/environment 1\npaths cmd/coagent 1\nlines cmd/coagent 1000\nlines cmd/pathcalls 1000\npaths cmd/pathcalls 1000\n"
-	for _, name := range components {
+	arch := `components:
+  main: { in: cmd/coagent }
+`
+	values := ratchetInitialValues
+	for _, name := range ratchetComponents {
 		component := strings.ReplaceAll(name, "tool/", "")
 		arch += "  " + component + ": { in: internal/" + name + " }\n"
 		values += "lines internal/" + name + " 1000\n"
@@ -177,8 +206,37 @@ func newRatchetFixture(t *testing.T, awk string, slots chan struct{}) *ratchetFi
 	}
 	f.write(t, "internal/agent/fixture.go", "package agent\n")
 	f.write(t, "internal/daemon/fixture.go", "package daemon\n")
+	f.write(
+		t,
+		"internal/logger/fixture.go",
+		`package logger
+
+import (
+	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/sessionfile"
+)
+
+var a = coagenthome.ReadGlobalContext
+var b = sessionfile.Note
+`,
+	)
+	f.write(
+		t,
+		"internal/loader/fixture.go",
+		"package loader\nimport \"github.com/pilat/coagent/internal/safefile\"\nvar f = safefile.New\n",
+	)
+	f.write(
+		t,
+		"internal/wrapper/fixture.go",
+		"package wrapper\nimport \"github.com/pilat/coagent/internal/loader\"\nvar f = loader.New\n",
+	)
 	f.write(t, "cmd/coagent/fixture.go", "package main\nimport \"os\"\nvar f = os.Open\n")
-	arch += "deps:\n  agent:\n    mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, bashsandbox, builtin]\n  main:\n    anyProjectDeps: true\n"
+	arch += `deps:
+  agent:
+    mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, bashsandbox, builtin, loader, wrapper, logger]
+  main:
+    anyProjectDeps: true
+`
 	f.write(t, ".go-arch-lint.yml", arch)
 	f.write(t, "scripts/ratchet.values", values)
 	if awk != "system" {
@@ -189,11 +247,17 @@ func newRatchetFixture(t *testing.T, awk string, slots chan struct{}) *ratchetFi
 
 func (f *ratchetFixture) copyProgram(t *testing.T) {
 	t.Helper()
-	program, err := os.ReadFile("../cmd/pathcalls/pathcalls.go")
+	programs, err := filepath.Glob("../cmd/pathcalls/*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.write(t, "cmd/pathcalls/pathcalls.go", string(program))
+	for _, name := range programs {
+		program, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.write(t, "cmd/pathcalls/"+filepath.Base(name), string(program))
+	}
 	f.write(t, "go.mod", "module github.com/pilat/coagent\n\ngo 1.27.1\n\nrequire gopkg.in/yaml.v3 v3.0.1\n")
 	f.write(t, "go.sum", "gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=\n"+
 		"gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=\n")

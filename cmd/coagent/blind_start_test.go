@@ -7,9 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"slices"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -65,7 +62,7 @@ func reapBlindLauncher(command *exec.Cmd) error {
 		return nil
 	default:
 	}
-	if err := cancelBlindCommand(command); err != nil && !errors.Is(err, os.ErrProcessDone) {
+	if err := command.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return fmt.Errorf("kill the failed launcher: %w", err)
 	}
 	select {
@@ -74,32 +71,6 @@ func reapBlindLauncher(command *exec.Cmd) error {
 	case <-time.After(5 * time.Second):
 		return fmt.Errorf("failed launcher was not reaped")
 	}
-}
-
-func cancelBlindCommand(command *exec.Cmd) error {
-	pid := command.Process.Pid
-	cwd, cwdErr := os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid))
-	line, argvErr := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
-	if os.IsNotExist(cwdErr) || os.IsNotExist(argvErr) {
-		return os.ErrProcessDone
-	}
-	if cwdErr != nil || argvErr != nil {
-		return errors.Join(cwdErr, argvErr)
-	}
-	argv := strings.Split(strings.TrimSuffix(string(line), "\x00"), "\x00")
-	directory := command.Dir
-	if directory == "" {
-		directory = "."
-	}
-	directory, err := filepath.Abs(directory)
-	if err != nil {
-		return fmt.Errorf("resolve directory %q: %w", command.Dir, err)
-	}
-	launched := len(argv) >= 2 && argv[0] == command.Path && argv[1] == "__blind_server"
-	if cwd != directory || (!slices.Equal(argv, command.Args) && !launched) {
-		return fmt.Errorf("process ownership changed: cwd=%q argv=%q", cwd, argv)
-	}
-	return command.Process.Kill()
 }
 
 func receiveBlindListener(socket int) (int, error) {
