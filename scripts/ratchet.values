@@ -60,7 +60,7 @@ lines cmd/coagent 1801
 lines cmd/releasebuilder 251
 lines internal/agent 597
 lines internal/agentclient 1264
-lines internal/agentserver 3797
+lines internal/agentserver 3800
 lines internal/backgroundprocess 593
 lines internal/bashsandbox 1759
 lines internal/budget 209

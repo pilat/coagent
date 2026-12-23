@@ -59,13 +59,16 @@ func (r *Run) Wait(ctx context.Context) (sessionwire.RunEnd, error) {
 		return report, r.err
 	case <-ctx.Done():
 		if r.control != nil {
-			err := r.control.send(&agentv1.AttachResponse{
-				Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: r.opening.Record.ID}},
-			})
-			if err == nil {
+			r.control.mu.Lock()
+			if !r.control.ended {
+				r.control.enqueue(&agentv1.AttachResponse{
+					Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: r.opening.Record.ID}},
+				})
+
 				timer := r.control.watch(stopTimeout, ErrStopOverdue, 0)
 				defer timer.Stop()
 			}
+			r.control.mu.Unlock()
 		}
 	}
 

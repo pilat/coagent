@@ -22,7 +22,7 @@ var _ agentserver.Subagents = (*Service)(nil)
 type treeAgents struct {
 	server       *agentserver.Server
 	environments environment.Service
-	mu           sync.Mutex
+	mu           sync.Mutex // Lock before agentserver mutexes; no database calls while held.
 	byRoot       map[int64]*treeAgent
 	leaving      map[int64]*treeAgent
 	losses       map[int64]int
