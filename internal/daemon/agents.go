@@ -19,7 +19,7 @@ var _ agentserver.Subagents = (*Service)(nil)
 type treeAgents struct {
 	server       *agentserver.Server
 	environments environment.Service
-	mu           sync.Mutex // Lock before agentserver mutexes; no database calls while held.
+	mu           sync.Mutex // Lock before agentserver mutexes; no database or filesystem calls while held.
 	byRoot       map[int64]*treeAgent
 	leaving      map[int64]*treeAgent
 	losses       map[int64]int
@@ -192,6 +192,23 @@ func (a *treeAgents) close() {
 
 	for _, entry := range entries {
 		<-entry.gone
+	}
+}
+
+func (a *treeAgents) kill() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	for _, entry := range a.byRoot {
+		if entry.process != nil {
+			entry.process.Kill()
+		}
+	}
+
+	for _, entry := range a.leaving {
+		if entry.process != nil {
+			entry.process.Kill()
+		}
 	}
 }
 

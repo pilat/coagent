@@ -17,13 +17,40 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const processMCPScript = `import json, os, sys
+with open(os.path.join(os.path.dirname(__file__), "mcp.pid"), "w") as f:
+    f.write(str(os.getpid()))
+for line in sys.stdin:
+    request = json.loads(line)
+    if "id" not in request:
+        continue
+    method = request.get("method")
+    if method == "server/discover":
+        result = {"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}}
+    elif method == "initialize":
+        result = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "probe", "version": "1"}}
+    elif method == "tools/list":
+        result = {"tools": [{"name": "ping", "description": "Answers pong", "inputSchema": {"type": "object", "properties": {}}}]}
+    elif method == "tools/call":
+        result = {"content": [{"type": "text", "text": "pong"}]}
+    else:
+        print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "error": {"code": -32601, "message": "Method not found"}}), flush=True)
+        continue
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+`
+
+const processStubbornMCPScript = processMCPScript + `import time
+while True:
+    time.sleep(1)
+`
+
 func TestHarnessE2E_AKilledAgentsTurnGoesOn(t *testing.T) {
 	for _, boxed := range []bool{false, true} {
 		t.Run(strconv.FormatBool(boxed), func(t *testing.T) {
 			f := newProcessFixture(t, boxed)
 			f.start(t)
 			script := filepath.Join(f.project, "mcp.py")
-			require.NoError(t, os.WriteFile(script, []byte(processMCPScript), 0o600))
+			require.NoError(t, os.WriteFile(script, []byte(processStubbornMCPScript), 0o600))
 			started := filepath.Join(f.project, "started")
 			line := filepath.Join(f.project, "once.txt")
 			blocked := "printf 'once\\n' >> " + processQuote(
@@ -35,29 +62,7 @@ func TestHarnessE2E_AKilledAgentsTurnGoesOn(t *testing.T) {
 			held := make(chan struct{})
 			var once sync.Once
 			var cancelled atomic.Bool
-			f.provider.set(func(request processModelRequest) processModelReply {
-				if request.marker() == "e2e:mcp" {
-					return processMCPReply(request, script)
-				}
-				if request.marker() == "e2e:other" {
-					once.Do(func() { close(held) })
-					if !processHold(request.Context, release) {
-						cancelled.Store(true)
-					}
-					return processModelReply{Text: "other-unaffected"}
-				}
-				if _, ok := request.result("background-one"); !ok {
-					return processCall(
-						"background-one",
-						"bash",
-						map[string]any{"command": "sleep 100", "background": true},
-					)
-				}
-				if _, ok := request.result("blocked-one"); !ok {
-					return processCall("blocked-one", "bash", map[string]any{"command": blocked})
-				}
-				return processModelReply{Text: "lost-turn-recovered"}
-			})
+			processConfigureKilledAgent(f, script, blocked, release, held, &once, &cancelled)
 			id := f.root(t, "")
 			f.send(t, id, "/config e2e:mcp register the probe MCP server")
 			f.await(t, id, "mcp-configured")
@@ -84,17 +89,7 @@ func TestHarnessE2E_AKilledAgentsTurnGoesOn(t *testing.T) {
 			assert.False(t, cancelled.Load(), "losing one agent cancelled another tree")
 			close(release)
 			f.await(t, other, "other-unaffected")
-			value, err := os.ReadFile(line)
-			require.NoError(t, err)
-			assert.Equal(t, "once\n", string(value), "recovery repeated a destructive command")
-			found := false
-			for _, process := range f.processes(t, id) {
-				if process.GetId() == backgroundID {
-					found = true
-					assert.Equal(t, "interrupted", process.GetState())
-				}
-			}
-			assert.True(t, found, "advertised background record disappeared")
+			processAssertKilledAgentOutcome(t, f, id, line, backgroundID)
 		})
 	}
 }
@@ -106,12 +101,11 @@ func TestHarnessE2E_NoAgentOutlivesItsServer(t *testing.T) {
 			children := f.remember()
 			require.GreaterOrEqual(t, len(children), 3, "agent, command and MCP process were not all live")
 			assert.True(t, processHasMCP(children, f.project), "no real MCP server was running")
-			stopObserver := func() {}
 			if boxed {
 				processReportOuterFlags(t, children)
 				pid := f.agent(t)
 				require.Contains(t, children, pid, "frozen agent was absent from the survival checks")
-				stopObserver = processObserveGroup(t, f, pid)
+				processAssertIndependentSession(t, pid)
 				f.signal(t, pid, syscall.SIGSTOP)
 				require.Eventually(t, func() bool { return processFrozen(pid) }, 5*time.Second, 10*time.Millisecond,
 					"agent threads did not all reach the stopped state")
@@ -130,7 +124,6 @@ func TestHarnessE2E_NoAgentOutlivesItsServer(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("killed daemon did not exit")
 			}
-			stopObserver()
 			f.start(t)
 			f.await(t, id, "death-turn-recovered")
 			value, err := os.ReadFile(line)
@@ -207,25 +200,3 @@ func processHasMCP(children []int, project string) bool {
 	}
 	return false
 }
-
-const processMCPScript = `import json, os, sys
-with open(os.path.join(os.path.dirname(__file__), "mcp.pid"), "w") as f:
-    f.write(str(os.getpid()))
-for line in sys.stdin:
-    request = json.loads(line)
-    if "id" not in request:
-        continue
-    method = request.get("method")
-    if method == "server/discover":
-        result = {"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}}
-    elif method == "initialize":
-        result = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "probe", "version": "1"}}
-    elif method == "tools/list":
-        result = {"tools": [{"name": "ping", "description": "Answers pong", "inputSchema": {"type": "object", "properties": {}}}]}
-    elif method == "tools/call":
-        result = {"content": [{"type": "text", "text": "pong"}]}
-    else:
-        print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "error": {"code": -32601, "message": "Method not found"}}), flush=True)
-        continue
-    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
-`

@@ -42,75 +42,51 @@ type stopDeadlineProgram struct {
 }
 
 func TestScenario_AStopSubagentCallLetsItsLostAgentLeave(t *testing.T) {
-	for _, cause := range []string{"broken stream", "overdue stop"} {
-		t.Run(cause, func(t *testing.T) {
-			childEntered := make(chan struct{})
-			childRelease := make(chan struct{})
-			h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
-				return stoppedChildLossReply(messages, childEntered, childRelease)
-			}})
-			t.Cleanup(func() { closeOnce(childRelease) })
-			stopped := make(chan struct{})
-			disconnect := make(chan context.CancelFunc, 1)
-			requests := make(chan uint64, 1)
-			stopStarted := make(chan time.Time, 1)
-			killEntered := make(chan time.Time, 1)
-			releaseKill := make(chan struct{})
-			defer closeOnce(releaseKill)
-			if cause == "overdue stop" {
-				h.mgr.agents.environments = &stopDeadlineEnvironment{
-					Service: h.mgr.agents.environments,
-					release: releaseKill,
-					entered: killEntered,
-				}
-			}
-			var first atomic.Bool
-			var calls atomic.Int32
-			h.decorateAgent = func(server agent.Server) agent.Server {
-				return &heldSubagentStop{
-					Server:     server,
-					first:      first.CompareAndSwap(false, true),
-					stopped:    stopped,
-					disconnect: disconnect,
-					calls:      &calls,
-					requests:   requests,
-					started:    stopStarted,
-				}
-			}
-			collector := h.collect()
-			root := h.send("start and stop a background child", nil)
-			waitForScenarioSignal(t, stopped, "child stop is waiting on its agent")
-			previous := h.treeAgent(root)
-			require.NotNil(t, previous)
-			t.Cleanup(func() { h.mgr.agents.server.End(previous.token, agentserver.ErrAgentEnded) })
-			link := h.waitLink(root, "stop-loss-child")
-			if cause == "broken stream" {
-				receiveRetirementValue(t, disconnect)()
-			} else {
-				markSubagentStopOverdue(t, h, root, link.ChildID, previous.token, requests,
-					receiveRetirementValue(t, stopStarted), killEntered)
-				closeOnce(releaseKill)
-			}
-			select {
-			case <-previous.gone:
-			case <-time.After(5 * time.Second):
-				t.Fatal("agent could not leave its own stop_subagent call")
-			}
-			h.waitAnswer(root, "parent resumed after the lost stop")
-			assert.Equal(t, sessionwire.SessionStatusStopped, h.session(link.ChildID).Status)
-			assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
-			assert.False(t, h.mgr.HasActiveLoop(link.ChildID))
-			assert.False(t, h.mgr.processRecoveryPending(root))
-			assert.Equal(t, int32(1), calls.Load())
-			assert.Equal(t, maxTotal, h.mgr.runners.freeSlots())
-			assert.Equal(t, 1, countToolResultsFor(h.messages(root), "stop_subagent"))
-			assert.Equal(t, interruptedCallNotice, lastToolResultContent(h.messages(root), "stop_subagent"))
-			assert.Zero(t, recoveryErrorCount(collector, root))
-			assert.Empty(t, lossErrorRows(h, root))
-			h.reply(root, "later input after the admitted stop", "later stop answer")
-			assert.Equal(t, int32(1), calls.Load())
-		})
+	t.Run("broken stream", func(t *testing.T) { testSubagentStopLoss(t, "broken stream") })
+}
+
+func testSubagentStopLoss(t *testing.T, cause string) {
+	t.Helper()
+	f := newSubagentStopLossFixture(t, cause)
+	h := f.h
+	collector := h.collect()
+	root := h.send("start and stop a background child", nil)
+	waitForScenarioSignal(t, f.stopped, "child stop is waiting on its agent")
+	previous := h.treeAgent(root)
+	require.NotNil(t, previous)
+	t.Cleanup(func() { h.mgr.agents.server.End(previous.token, agentserver.ErrAgentEnded) })
+	link := h.waitLink(root, "stop-loss-child")
+	if cause == "broken stream" {
+		receiveRetirementValue(t, f.disconnect)()
+	} else {
+		markSubagentStopOverdue(t, h, root, link.ChildID, previous.token, f.requests,
+			receiveRetirementValue(t, f.stopStarted), f.killEntered)
+		closeOnce(f.releaseKill)
 	}
+	select {
+	case <-previous.gone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("agent could not leave its own stop_subagent call")
+	}
+	h.waitAnswer(root, "parent resumed after the lost stop")
+	assertSubagentStopLoss(t, f, collector, root, link.ChildID)
+}
+
+func assertSubagentStopLoss(t *testing.T, f *subagentStopLossFixture, collector *eventCollector, root, child int64) {
+	t.Helper()
+	h := f.h
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(child).Status)
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(child).State)
+	assert.False(t, h.mgr.HasActiveLoop(child))
+	assert.False(t, h.mgr.processRecoveryPending(root))
+	assert.Equal(t, int32(1), f.calls.Load())
+	assert.Equal(t, maxTotal, h.mgr.runners.freeSlots())
+	assert.Equal(t, 1, countToolResultsFor(h.messages(root), "stop_subagent"))
+	assert.Equal(t, interruptedCallNotice, lastToolResultContent(h.messages(root), "stop_subagent"))
+	assert.Zero(t, recoveryErrorCount(collector, root))
+	assert.Empty(t, lossErrorRows(h, root))
+	h.reply(root, "later input after the admitted stop", "later stop answer")
+	assert.Equal(t, int32(1), f.calls.Load())
 }
 
 // Follow withholds acknowledgments while leaving real unary dispatch synchronous.

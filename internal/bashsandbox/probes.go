@@ -147,7 +147,7 @@ func probeNestedSandbox(runner Runner, workDir string) error {
 	output, err := runProbeIn(runner, command, workDir)
 	if err != nil {
 		return fmt.Errorf("this host does not allow a sandbox inside a sandbox, which an agent's commands need; "+
-			"on Ubuntu 25.04 and newer the AppArmor profile bwrap-userns-restrict forbids it: "+
+			"user namespaces may be disabled for setuid bwrap, or Ubuntu 25.04 and newer's AppArmor profile bwrap-userns-restrict may forbid it: "+
 			"see Requirements in docs/sandbox-boundary.md: %w: %s", err, output)
 	}
 

@@ -20,6 +20,7 @@ func plainCommand(ctx context.Context, request procexec.Request) *exec.Cmd {
 	cmd.Env = request.Env
 	if request.Image != nil {
 		cmd.ExtraFiles = []*os.File{request.Image}
+		cmd.Args[0] = "coagent"
 	}
 
 	return procexec.Unprivileged(cmd)

@@ -35,7 +35,7 @@ func newAgentFixture(t *testing.T, boxed bool) *agentFixture {
 	t.Helper()
 	require.NoError(t, procexec.CloseDescriptorsOnExec())
 
-	base, err := os.MkdirTemp("/tmp", "bx7b-agent-")
+	base, err := os.MkdirTemp("/tmp", "coagent-agent-")
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, os.RemoveAll(base)) })
 	home := fixtureDir(t, filepath.Join(base, "home"))

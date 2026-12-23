@@ -175,6 +175,7 @@ What is enforced:
   Unix sockets created with mode `0600`: `~/.coagent/daemon.sock` for the tokenless `coagent status` read and,
   when API clients are configured, `~/.coagent/api.sock` for the local API, where
   every call carries a bearer token whose SHA-256 is in `config.yaml`.
+  `~/.coagent/agent.sock` serves the private agent protocol, authenticated by one tree token per agent.
   `api.listen` binds a loopback address for browsers with the same token on every
   call and an `Origin` allowlist; it also serves the web client's static files, which need no token.
   Every local user can connect, so the token is the boundary.

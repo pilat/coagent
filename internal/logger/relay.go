@@ -23,8 +23,10 @@ func Relay(source, line string, secrets ...string) string {
 	}
 
 	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
+
+	lookahead := max(0, len(line)-MaxRelayLineBytes)
 	line = redact(line, values)
-	line = line[:min(len(line), MaxRelayLineBytes)]
+	line = line[:min(max(0, len(line)-lookahead), MaxRelayLineBytes)]
 	_ = relayCore.Write(zapcore.Entry{Message: source + " | " + line}, nil)
 
 	return line

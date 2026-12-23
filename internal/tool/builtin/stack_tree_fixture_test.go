@@ -54,7 +54,7 @@ func prepareStackAgentSocket(t *testing.T) {
 		return
 	}
 
-	dir, err := os.MkdirTemp("/tmp", "bx7b-stack-")
+	dir, err := os.MkdirTemp("/tmp", "coagent-stack-")
 	require.NoError(t, err)
 	listener, err := net.Listen("unix", filepath.Join(dir, "agent.sock"))
 	require.NoError(t, err)

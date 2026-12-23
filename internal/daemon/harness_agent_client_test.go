@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,6 +36,10 @@ func TestAgentClient_WaitsForItsDecoratedConnection(t *testing.T) {
 		decorated := make(chan agent.Server, 1)
 		observing := make(chan struct{})
 		observed := make(chan struct{})
+		defer func() {
+			closeOnce(launch.release)
+			closeOnce(observed)
+		}()
 		h.decorateAgent = func(server agent.Server) agent.Server {
 			program := &connectedClientAgent{Server: server}
 			decorated <- program
@@ -45,12 +50,15 @@ func TestAgentClient_WaitsForItsDecoratedConnection(t *testing.T) {
 			<-observed
 		}
 		returned := make(chan agent.Server, 1)
+		launchWait, attachWait := observeAgentClientWaits(t, h)
 		go func() { returned <- h.agentClient(root) }()
 		<-launch.entered
+		requireBarrierSignal(t, launchWait, "client did not check its queued launch")
 		assert.Empty(t, returned, "a queued launch has no connected client")
 		close(launch.release)
 		expected := <-decorated
 		<-observing
+		requireBarrierSignal(t, attachWait, "client did not check its decorated connection")
 		assert.Empty(t, returned, "the launch observer must finish before the client connects")
 		close(observed)
 		actual := <-returned
@@ -66,4 +74,26 @@ func (e *heldClientLaunch) StartAgent(tree sessionwire.Tree, token string) envir
 	close(e.entered)
 	<-e.release
 	return e.Service.StartAgent(tree, token)
+}
+
+func observeAgentClientWaits(t *testing.T, h *harness) (<-chan struct{}, <-chan struct{}) {
+	t.Helper()
+	launch := make(chan struct{})
+	attach := make(chan struct{})
+	var first sync.Once
+	var second sync.Once
+	h.agentConnections.waiting = func(server agent.Server, ready bool) {
+		if server == nil {
+			first.Do(func() {
+				assert.False(t, ready, "a queued launch was considered connected")
+				close(launch)
+			})
+		} else {
+			second.Do(func() {
+				assert.False(t, ready, "an unobserved decoration was considered attached")
+				close(attach)
+			})
+		}
+	}
+	return launch, attach
 }

@@ -93,8 +93,8 @@ The default, sandbox-enabled authority every session's processes and file tools
 share, built from the **effective policy**: one ordered list of **sandbox
 rule**s, evaluated last-match-wins, with **implicit default**s heading its
 global and project sections. The project section ends with mandatory read-only
-access to that project's process output, after its configured rules; a mandatory
-mask of `~/.coagent/web/`, coagent's own web-token directory, comes last.
+access to that project's process output, after its configured rules; mandatory
+masks of `~/.coagent/web/`, coagent's own web-token directory, and `~/.coagent/agent.sock` follow it for commands.
 Applies to shell preparation, Bash, LSP, stdio MCP
 processes and the `read`/`glob`/`grep`/`write`/`edit`/`apply_patch` tools alike;
 `sandbox.enabled: false` is the explicit operator opt-out. It is an *integrity*
@@ -134,7 +134,7 @@ rather than an unwritten rule position).
 **effective policy**:
 The compiled authority for one project: the ordered rule list with its
 **implicit default**s resolved, mandatory read-only process output as the
-last entry of the project section and the web-token mask after it. Its **digest** identifies one policy
+last entry of the project section and the web-token and agent-socket masks after it for commands. Its **digest** identifies one policy
 generation — authorized anchors (including declarations whose object is
 absent), permissions and project identity — and never object presence or
 inode. Compiled by `internal/sandboxpolicy`, which owns no process lifetime.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -12,7 +13,8 @@ func (s *Service) startRunAgent(
 	root *sessionwire.SessionRecord,
 	current *runner,
 ) (*treeAgent, error) {
-	if !s.agents.stale(root.ID) {
+	stale := s.agents.stale(root.ID)
+	if stale == nil {
 		return s.startTreeAgent(ctx, root)
 	}
 
@@ -39,7 +41,7 @@ func (s *Service) startRunAgent(
 	s.agents.mu.Lock()
 
 	entry := s.agents.byRoot[root.ID]
-	if entry != nil && entry.reads == 0 && entry.process != nil && entry.process.Stale() {
+	if entry == stale && entry.reads == 0 {
 		s.agents.retire(root.ID)
 	}
 	s.agents.mu.Unlock()
@@ -47,11 +49,19 @@ func (s *Service) startRunAgent(
 	return s.startTreeAgent(ctx, root)
 }
 
-func (a *treeAgents) stale(rootID int64) bool {
+func (a *treeAgents) stale(rootID int64) *treeAgent {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-
 	entry := a.byRoot[rootID]
 
-	return entry != nil && entry.process != nil && entry.process.Stale()
+	var process environment.Agent
+	if entry != nil {
+		process = entry.process
+	}
+	a.mu.Unlock()
+
+	if process != nil && process.Stale() {
+		return entry
+	}
+
+	return nil
 }

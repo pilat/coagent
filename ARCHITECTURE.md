@@ -961,6 +961,7 @@ Starting a tree's agent creates that directory and moves an earlier build's `~/.
 it; the tmpfs over it also hides tokens written after a process started. The browser profile's copy of the token is
 outside it ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 The outer box reopens only its process directory read-write and `agent.sock`, masks the shared shell-snapshot cache with private memory, and binds the running image by descriptor read-only at `/dev/coagent`. At daemon entry, inherited descriptors above stderr become close-on-exec, so agents receive only token stdin, output and the plain child's image descriptor.
+Each agent starts a separate session without a controlling terminal. Forced loss ends its group, including MCP and language servers; commands and guardians retain their own lease-controlled groups.
 An unlinked or replaced image is copied from its descriptor instead, costing about the binary's size in private box memory; Bubblewrap cannot bind an unlinked file.
 
 A read-only mount does not stop `connect()`, and some host services run commands for any caller with the operator's
@@ -1322,6 +1323,7 @@ Its ordered control stream starts with JSON tree facts, then carries activation,
 Retirement is queued under the tree fence and awaited outside it before child-outcome delivery and that session's next run; stop or park records finished background outcomes before marking parents stopping.
 Operator reads take neither the ending lock nor the tree fence and follow replacements without a depth bound; a failed walk is unavailable.
 Attach, stop, shutdown, cancellation and retirement have 30-second deadlines; model switches and reads have 10 seconds, upload parts 30, and skills five minutes.
+When the daemon's outer shutdown deadline expires, it kills every remaining live or leaving agent before returning.
 Request-answer deadlines mark only attached agents; reads get their full grace from attachment, and skills never mark.
 Recovery has 30 seconds from its request; unmarked recovery timeouts are reported.
 Expected stream closure keeps shutdown's cleanup grace; an unexpected closure ends the agent immediately.

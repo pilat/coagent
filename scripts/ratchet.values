@@ -60,9 +60,9 @@ lines cmd/coagent 1933
 lines cmd/releasebuilder 251
 lines internal/agent 605
 lines internal/agentclient 1352
-lines internal/agentserver 3984
+lines internal/agentserver 3987
 lines internal/backgroundprocess 593
-lines internal/bashsandbox 1858
+lines internal/bashsandbox 1859
 lines internal/budget 209
 lines internal/catalog 455
 lines internal/coagenthome 272
@@ -70,8 +70,8 @@ lines internal/config 1891
 lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 763
-lines internal/daemon 8598
-lines internal/environment 621
+lines internal/daemon 8626
+lines internal/environment 675
 lines internal/git 890
 lines internal/hooks 985
 lines internal/humanize 24
@@ -82,7 +82,7 @@ lines internal/llm/llmtest 56
 lines internal/llmwire 246
 lines internal/loader 941
 lines internal/localapi 2466
-lines internal/logger 497
+lines internal/logger 499
 lines internal/lsp 3093
 lines internal/managercontrol 1949
 lines internal/managerdelivery 481
@@ -95,7 +95,7 @@ lines internal/mcpstore 324
 lines internal/memory 136
 lines internal/migrate 1225
 lines internal/orchestrator 148
-lines internal/processsupervisor 1803
+lines internal/processsupervisor 1804
 lines internal/procexec 367
 lines internal/progress 293
 lines internal/progressruntime 173

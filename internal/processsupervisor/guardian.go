@@ -83,6 +83,7 @@ func newGuardianCommand(ctx context.Context, guardPath string, readyWriter, leas
 		guardPath,
 	)
 	cmd.ExtraFiles = []*os.File{readyWriter, leaseReader, image}
+	cmd.Args[0] = "coagent"
 
 	return procexec.Unprivileged(cmd), nil
 }

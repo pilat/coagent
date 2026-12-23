@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -54,7 +55,7 @@ type processFixture struct {
 
 func newProcessFixture(t *testing.T, boxed bool) *processFixture {
 	t.Helper()
-	base, err := os.MkdirTemp("/tmp", "bx7b-e2e-")
+	base, err := os.MkdirTemp("/tmp", "coagent-e2e-")
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, os.RemoveAll(base)) })
 	binary := buildBinary(t)
@@ -99,12 +100,21 @@ func newProcessFixture(t *testing.T, boxed bool) *processFixture {
 
 func (f *processFixture) start(t *testing.T) {
 	t.Helper()
+	f.startWithTerminal(t, nil)
+}
+
+func (f *processFixture) startWithTerminal(t *testing.T, terminal *os.File) {
+	t.Helper()
 	inherited := processInheritedFile(t, f)
 	defer inherited.Close()
 
 	command := exec.Command(f.binary, "daemon")
 	command.Dir = f.base
 	command.Env = isolatedProcessEnv(os.Environ(), f.home)
+	if terminal != nil {
+		command.Stdin = terminal
+		command.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	}
 	command.Stdout = f.logs
 	command.Stderr = f.logs
 	command.WaitDelay = 5 * time.Second

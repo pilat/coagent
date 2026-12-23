@@ -20,6 +20,7 @@ type harnessAgentConnections struct {
 	byToken   map[string]agent.Server
 	processes map[string]*processsupervisor.Supervisor
 	observe   func(agent.Server, string)
+	waiting   func(agent.Server, bool)
 	cuts      map[string]context.CancelFunc
 	socket    string
 }
@@ -115,7 +116,11 @@ func (h *harness) agentClient(rootID int64) agent.Server {
 		h.agentConnections.mu.Lock()
 		server = h.agentConnections.byToken[entry.token]
 		h.agentConnections.mu.Unlock()
-		return server != nil && h.mgr.agents.server.Attached(entry.token)
+		ready := server != nil && h.mgr.agents.server.Attached(entry.token)
+		if h.agentConnections.waiting != nil {
+			h.agentConnections.waiting(server, ready)
+		}
+		return ready
 	})
 	return server
 }

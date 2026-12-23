@@ -161,6 +161,7 @@ func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
 	select {
 	case <-done:
 	case <-ctx.Done():
+		s.agents.kill()
 		logger.Ctx(ctx).Named("manager.shutdown").Warn("shutdown_timeout", zap.Int("remaining_sessions", len(runners)))
 	}
 }

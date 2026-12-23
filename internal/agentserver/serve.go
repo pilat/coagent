@@ -9,8 +9,10 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/logger"
 )
 
 // Serve accepts agents until Close releases the listener and its connections.
@@ -44,6 +46,7 @@ func newAgentHTTPServer(server *connect.Server) *http.Server {
 	)
 
 	return &http.Server{
+		ErrorLog:                     zap.NewStdLog(logger.Named("agentserver.http")),
 		DisableGeneralOptionsHandler: true,
 		Handler:                      mux,
 		ReadHeaderTimeout:            10 * time.Second,
