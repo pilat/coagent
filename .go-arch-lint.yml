@@ -54,6 +54,7 @@ components:
   migrate:        { in: internal/migrate }
   migrations:     { in: migrations }
   releasebuilder: { in: cmd/releasebuilder }
+  pathcalls:      { in: cmd/pathcalls }
   registry:     { in: internal/registry }
   todo:         { in: internal/todo }
   lsp:          { in: internal/lsp }

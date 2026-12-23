@@ -218,8 +218,8 @@ canonical CI run. The final gate uses the Makefile defaults.
 ## Test-only code
 
 Production code must be reachable from a binary (`make arch` runs deadcode over
-`cmd/coagent` and `cmd/releasebuilder`); test-only constructors and helpers live
-in `_test.go` files of their package.
+`cmd/coagent`, `cmd/releasebuilder` and `cmd/pathcalls`); test-only constructors
+and helpers live in `_test.go` files of their package.
 A test-only helper shared across packages lives in a `<pkg>test` package that no
 binary imports (for example `internal/llm/llmtest`); a single-package one stays in
 `_test.go`.
@@ -311,7 +311,14 @@ testing convention:
 - `internal/managers/telegram/harness_scenario_test.go` — production Telegram
   rendering and exact Bot API request trace;
 - `cmd/coagent/harness_e2e_test.go` — compiled daemon, Unix control socket, fake
-  model catalog/LLM server, real SQLite and CLI manager (`integration` tag).
+  model catalog/LLM server, real SQLite and CLI manager (`integration` tag);
+- `TestHarnessE2E_ABlindServerServesItsProjects` and its control
+  `TestHarnessE2E_TheBlindfoldHidesAProject` in `cmd/coagent` — the real server
+  under a seccomp filter cannot access project contents, while its plain or boxed
+  agent can (`integration && linux && amd64`). A refused call means the server or
+  its own child tried an operation outside the predetermined folder metadata,
+  directory creation, `O_PATH`, exact worktree-creation Git commands and empty
+  box-check exceptions. Never add a name to make a refused call pass.
 
 The model protocol also includes scheduled-delivery duplicate, conflict, fresh
 reset and restart commands, and a `compact` command interleaving whole-transcript

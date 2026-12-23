@@ -36,6 +36,11 @@ type processDaemon struct {
 	err     error
 }
 
+type processFixtureOptions struct {
+	emptyOperatorRules bool
+	startDaemon        func(t *testing.T, command *exec.Cmd)
+}
+
 type processFixture struct {
 	binary   string
 	base     string
@@ -51,9 +56,10 @@ type processFixture struct {
 	rows     map[int64][]*coagentv1.OutputRow
 	owned    map[int]bool
 	logs     *processLogs
+	launch   func(t *testing.T, command *exec.Cmd)
 }
 
-func newProcessFixture(t *testing.T, boxed bool) *processFixture {
+func newProcessFixture(t *testing.T, boxed bool, options ...processFixtureOptions) *processFixture {
 	t.Helper()
 	base, err := os.MkdirTemp("/tmp", "coagent-e2e-")
 	require.NoError(t, err)
@@ -71,18 +77,15 @@ func newProcessFixture(t *testing.T, boxed bool) *processFixture {
 		owned:    make(map[int]bool),
 		logs:     &processLogs{},
 	}
+	var option processFixtureOptions
+	if len(options) != 0 {
+		option = options[0]
+	}
+	f.launch = option.startDaemon
 	require.NoError(t, os.MkdirAll(f.project, 0o700))
 	require.NoError(t, os.MkdirAll(f.home, 0o700))
 	token, apiBlock := localAPIE2EToken(t, binary, f.home)
-	document := strings.Replace(fmt.Sprintf(catalogDropConfig, f.provider.server.URL),
-		"  - id: vendor/dropped\n    provider: fake\n", "", 1)
-	if boxed {
-		document = strings.Replace(document, "enabled: false", "enabled: true\n  rules:\n    - deny: ~/.coagent", 1)
-		document += fmt.Sprintf(
-			"  projects:\n    %q:\n      rules:\n        - allow: ~/.coagent/agent.sock\n",
-			f.project,
-		)
-	}
+	document := processConfigDocument(f, option.emptyOperatorRules)
 	dir := filepath.Join(f.home, coagenthome.DirName)
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, coagenthome.ConfigFileName), []byte(document+apiBlock), 0o600))
@@ -96,6 +99,22 @@ func newProcessFixture(t *testing.T, boxed bool) *processFixture {
 	t.Cleanup(func() { f.cleanup(t) })
 
 	return f
+}
+
+func processConfigDocument(f *processFixture, emptyOperatorRules bool) string {
+	document := strings.Replace(fmt.Sprintf(catalogDropConfig, f.provider.server.URL),
+		"  - id: vendor/dropped\n    provider: fake\n", "", 1)
+	if !f.boxed {
+		return document
+	}
+	if emptyOperatorRules {
+		return strings.Replace(document, "enabled: false", "enabled: true", 1)
+	}
+	document = strings.Replace(document, "enabled: false", "enabled: true\n  rules:\n    - deny: ~/.coagent", 1)
+	return document + fmt.Sprintf(
+		"  projects:\n    %q:\n      rules:\n        - allow: ~/.coagent/agent.sock\n",
+		f.project,
+	)
 }
 
 func (f *processFixture) start(t *testing.T) {
@@ -118,7 +137,11 @@ func (f *processFixture) startWithTerminal(t *testing.T, terminal *os.File) {
 	command.Stdout = f.logs
 	command.Stderr = f.logs
 	command.WaitDelay = 5 * time.Second
-	require.NoError(t, command.Start())
+	if f.launch == nil {
+		require.NoError(t, command.Start())
+	} else {
+		f.launch(t, command)
+	}
 	d := &processDaemon{
 		command: command,
 		done:    make(chan struct{}),

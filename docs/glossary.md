@@ -69,7 +69,7 @@ _Avoid_: sandbox (that is the filesystem confinement inside or around a box), co
 What the **server** creates for a session tree before its **agent** starts: the **box** plus its work directory.
 An existing folder, a **temporary project** and a `/gwt` worktree are three ways to create one. `internal/environment`
 creates and checks them. With its Git helper `worktree` and with `coagenthome`, it is one of the only server packages
-that may open or resolve a path inside a project.
+that may open or resolve a path inside a project; it does part of it through `sandboxpolicy` and `bashsandbox`.
 It outlives its agent: a new agent of the tree uses the same environment, and `/clear` moves the old tree's environment
 to the new root.
 _Avoid_: "environment" for environment variables (say environment variables; a captured shell environment is

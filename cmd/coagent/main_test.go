@@ -18,6 +18,9 @@ var binaryBuild struct {
 }
 
 func TestMain(m *testing.M) {
+	if handled, code := runBlindMode(); handled {
+		os.Exit(code)
+	}
 	if handled, err := processsupervisor.RunGuardian(os.Args[1:]); handled {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
