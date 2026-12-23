@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
+- **Amends:** [ADR-0084](0084-rot-metrics-ratchet-with-zero-slack.md) — `paths` counts raised only by hand, and `holds` markers the recorder may raise
 - **Amends:** [ADR-0120](0120-coagent-web-provisions-the-browser-client.md) — the server prepares the web-token directory when a tree's agent starts, not the tool stack
 - **Amends:** [ADR-0034](0034-vision-via-referenced-tool-result-attachments.md) — the agent reads image bytes when it assembles a model request; drivers no longer open references
 - **Amends:** [ADR-0063](0063-explicit-filesystem-boundary.md) — the policy also confines the agent process; an agent's tool resources end with the agent, after 30 idle minutes at the latest
@@ -166,8 +167,10 @@ Measured at `1ca02063`:
 **What the server may open.** The guarantee is about paths inside a project: a work directory, a worktree or a project's
 process directory.
 - After the first version, `environment`, `worktree` and `coagenthome` are the only server packages that may open or
-  resolve such a path. `environment` delegates outer-policy compilation and mount preparation to `sandboxpolicy` and
-  `bashsandbox`; `worktree` does part of its work through `internal/git`. These helpers are shared vocabulary. The others may hold paths as text.
+  resolve such a path. `environment` builds an agent's box through `sandboxpolicy` and `bashsandbox`: there the server
+  looks up, creates and pins the project folder, the worktree, the main repository's `.git` and the process directory
+  by name. It never lists them or opens what is inside. `worktree` does part of its work through `internal/git`.
+  These helpers are shared vocabulary. The others may hold paths as text.
 - One exception: `sandboxpolicy` resolves the symlinks of a sandbox rule's project key when a configuration is
   validated. It resolves a name and opens nothing, and it ends when a project stops being a path.
 - One migration that has shipped removes the process directories of the old management projects. It runs once, on the
@@ -176,9 +179,17 @@ process directory.
   service-account key, and the global context, skill, subagent-definition and hook files it sends in `LoadSources`.
   `coagenthome` names and opens the global files, `agentserver` sends their raw bytes, and the agent parses them. Of the global context files the server sends only the first that has any text. Any of these may be a symlink
   to a file outside the coagent home, even inside a project, and the guarantee does not cover them.
-- Two checks enforce the guarantee. Static: `make arch` and the Semgrep gate refuse path-based file calls in server
-  packages, package by package as each becomes clean. Dynamic: an end-to-end test runs a blind server, with the project
-  directory hidden from the server's process and visible to the agent's.
+- Two checks enforce the guarantee. Static: `make arch` counts the path-based file calls of every package the agent
+  does not reach, and the uses of agent-side packages that hold such calls directly or through another agent-side
+  package. A count can only go down, unless somebody types a higher one by hand
+  ([ADR-0084](0084-rot-metrics-ratchet-with-zero-slack.md)). It does not inspect third-party implementations or count
+  `net.Listen`/`net.Dial` on Unix socket paths. Dynamic: an end-to-end test runs the real server under a seccomp system call
+  filter that answers "no such file" for everything inside a project, to the server and to its own children, while
+  its agent sees it. The server may look up the predetermined folder names above, create directories and pin them
+  with `O_PATH`; reading or listing them is refused. Worktree creation permits exactly ten predetermined Git commands,
+  each once and in order; empty commands may check a new box any number of times. Outside these exceptions,
+  the server must not even try.
+  The dynamic check covers shared-package and third-party opens only on the flows it takes.
 
 **Rights.**
 - The server learns the session from the token of the calling tree and checks that the calling session belongs to it.

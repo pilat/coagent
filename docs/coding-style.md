@@ -310,13 +310,49 @@ are debt; do not grow them casually.
 
 `make arch` holds the numbers still. `scripts/ratchet.sh` compares production lines
 per package, `mayDependOn` edges per component, the number of `anyProjectDeps`
-components and `//nolint` directives against `scripts/ratchet.values`, and fails on
-any growth. To move a number up, run `make ratchet.record` in the PR that needs it
-and say why in the PR description; the values diff is part of the review. Record
+components, `//nolint` directives, `holds` markers and path-based file calls per server package
+against `scripts/ratchet.values`, and fails on any growth. Except for file-call
+counts, move a number up with `make ratchet.record` in the PR that needs it and
+say why in the PR description; the values diff is part of the review. Record
 from a tree holding only that PR's changes, because it counts untracked files too.
 A lower number passes with a hint, and recording it keeps the ground gained. The
 ratchet stops growth, it never asks for a refactor
 ([ADR-0084](adr/0084-rot-metrics-ratchet-with-zero-slack.md)).
+
+`cmd/pathcalls` measures the file calls through `go/parser` and the YAML
+architecture configuration; the shell keeps the other measures and comparison.
+
+### Files a server package opens
+
+The server never touches a file inside a project: a work directory, a worktree or
+a project's process directory. Only the tree's agent does. `make arch` counts the
+path-based file calls of every package that `internal/agent` does not reach, and
+the uses of agent-side packages that hold such calls directly or through another
+agent-side package. It fails when a count grows; a new package starts at zero.
+Imports are resolved through Go syntax, so named
+aliases and odd spellings do not change the count. Every dot import is refused.
+Package names must match their directory name or be `main`. Syntax errors fail
+with the parser's diagnostic. Component paths must be directory names, without globs.
+
+When it refuses your call:
+
+- **The file is a project's.** Ask the tree's agent: `readFromAgent` in
+  `internal/daemon` and a request in `internal/agentserver`. Creating a work
+  directory belongs to `internal/environment`.
+- **The file is the server's own** (its home, its configuration). Type the new
+  value into `scripts/ratchet.values` by hand and say in the PR which file it is.
+  `make ratchet.record` does not raise these values.
+- **The name takes no path from its caller.** Add it to `harmless` in
+  `cmd/pathcalls/names.go` in the same PR.
+
+A shared package, except `coagenthome` and `config`, that starts to open files is
+charged to everyone who uses it; apply the third case above or move the call.
+`holds <package> 1` marks an agent-side package other than `coagenthome` or `config`
+with direct or transitive path calls, explaining sudden `paths` growth in its users;
+the recorder may raise it.
+The count does not inspect third-party implementations or `net.Listen`/`net.Dial`
+on Unix socket paths. `TestHarnessE2E_ABlindServerServesItsProjects` covers actual
+opens on the flows it takes, so a new operator read gets a step there.
 
 ### Code Organization in File
 

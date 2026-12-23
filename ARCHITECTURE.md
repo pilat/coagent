@@ -122,6 +122,7 @@ does not imply a tier except where it expresses an implementation variant.
   underlying model vendor; direct questions about its running model use the
   current model line.
 - `cmd/releasebuilder` — build-time deterministic archive and checksum composition root. Accepts exactly the two Linux tuples (`linux-amd64`, `linux-arm64`), one binary each.
+- `cmd/pathcalls` — build-time path-call counter over Go syntax and the architecture dependency graph; feeds the rot ratchet.
 - `internal/schedule` — the schedule ledger, sleep ownership, delivery execution and schedule-list rendering.
 - `internal/session` — isolated agent loop, transcript projection and image reads during model request assembly.
 - `internal/sessionbuild` — session construction from the activation bundle and agent tool gating.
@@ -926,12 +927,17 @@ invent inconsistent or test-leaking state locations.
 
 ### Filesystem boundary
 
-When a tree's agent starts, `environment` compiles its outer policy and prepares masked paths; commands keep their inner boxes.
-Both derive their **effective policy** from the same tree facts
-(`internal/sandboxpolicy`): an ordered list of allow/deny rules, evaluated with
-the last matching rule deciding. Coagent ships no rules about the operator's
-credentials — every operator rule names a path only the operator knows; the rules
-coagent adds mask its web-token directory, its agent socket and the host's execution sockets.
+When a tree's agent starts, `environment` builds its outer box through `sandboxpolicy` and `bashsandbox`, looking up,
+creating and pinning the project folder, worktree, main repository's `.git` and process directory by name; it never
+lists them or opens what is inside. `make arch` counts server path calls and uses of agent-side packages
+that hold them directly or through another agent-side package.
+A system call filter tests the real server with project contents hidden from it and its own children but visible to its agent;
+only the named folders, exact worktree-creation Git commands and empty box check are exceptions
+([ADR-0127](docs/adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)). Commands keep their inner boxes.
+Both derive their **effective policy** from the same tree facts (`internal/sandboxpolicy`):
+ordered allow/deny rules, with the last match deciding. Coagent ships no rules about the
+operator's credentials: every operator rule names a path only the operator knows. Coagent's
+rules mask its web-token directory, its agent socket and the host's execution sockets.
 
 The list carries implicit defaults at the head of two sections. The **global**
 section opens with `allow / ro` — the whole host readable, nothing writable — and

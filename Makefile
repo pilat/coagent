@@ -201,8 +201,8 @@ arch:
 	go-arch-lint check
 	./scripts/check-architecture.sh
 	./scripts/ratchet.sh
-	@echo "deadcode ./cmd/coagent ./cmd/releasebuilder"
-	@output="$$(GOOS=linux deadcode ./cmd/coagent ./cmd/releasebuilder)" || exit $$?; \
+	@echo "deadcode ./cmd/coagent ./cmd/releasebuilder ./cmd/pathcalls"
+	@output="$$(GOOS=linux deadcode ./cmd/coagent ./cmd/releasebuilder ./cmd/pathcalls)" || exit $$?; \
 		if [ -n "$$output" ]; then \
 			printf '%s\n' "$$output"; \
 			echo "Delete unreachable code or move test-only helpers into _test.go (see docs/testing.md)."; \
@@ -352,7 +352,7 @@ mutation.critical:
 # are report data (thresholds stay zero); execution and tooling errors still
 # fail the shard. Never add this target to all, ci, or branch protection.
 NIGHTLY_MUTATION_SHARDS := commands runtime persistence async managers models tooling config support daemon-lifecycle daemon-subagents daemon-ops daemon-output
-NIGHTLY_MUTATION_PATHS_commands := ./cmd/coagent ./cmd/releasebuilder
+NIGHTLY_MUTATION_PATHS_commands := ./cmd/coagent ./cmd/releasebuilder ./cmd/pathcalls
 NIGHTLY_MUTATION_PATHS_runtime := ./internal/session
 NIGHTLY_MUTATION_PATHS_persistence := ./internal/sessionstore
 NIGHTLY_MUTATION_PATHS_async := ./internal/budget ./internal/migrate ./internal/progress ./internal/progressruntime ./internal/schedule ./internal/sessionbus ./internal/sessionevent ./internal/subagent
