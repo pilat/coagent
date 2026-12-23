@@ -103,6 +103,7 @@ func holdOperatorMarketplace(t *testing.T, h *harness) (*heldReadMarketplaceGit,
 		waiting: make(chan struct{}),
 	}
 	s := h.mgr
+	require.NoError(t, s.agents.server.Close())
 	s.agents.server = agentserver.New(
 		h.store,
 		&agentEvents{daemon: s},
@@ -120,6 +121,7 @@ func holdOperatorMarketplace(t *testing.T, h *harness) (*heldReadMarketplaceGit,
 		newHarnessSearch(s.config),
 		agentserver.NewSources(sources, s.mcpStore, h.opts.secrets),
 	)
+	h.serveAgentSocket()
 	return git, sources.waiting
 }
 

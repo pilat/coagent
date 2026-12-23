@@ -3,6 +3,9 @@ package sessionwire
 // AgentTypeBrowser names the built-in type whose search policy is reserved.
 const AgentTypeBrowser = "browser"
 
+// AgentEndedText keeps stream loss distinct from a session error on either side.
+const AgentEndedText = "the agent has ended"
+
 // Opening is the server's activation snapshot, independent of project file reads.
 type Opening struct {
 	Record                   *SessionRecord    `json:"record"`

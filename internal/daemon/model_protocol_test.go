@@ -79,6 +79,7 @@ func TestModelRightEndsWithTheRun(t *testing.T) {
 	})
 	root := h.ask("first input", "done")
 	agent := requireTreeAgent(t, h, root)
+	token := h.treeAgent(root).token
 	_, err := agent.LoadActiveMessages(h.ctx, root)
 	require.NoError(t, err, "the tree token remains valid while the root is idle")
 	before := calls.Load()
@@ -91,7 +92,7 @@ func TestModelRightEndsWithTheRun(t *testing.T) {
 	assert.Equal(t, before, calls.Load(), "an idle session cannot reach a provider")
 	h.reply(root, "next input", "done")
 	assert.Greater(t, calls.Load(), before)
-	assert.Same(t, agent, requireTreeAgent(t, h, root))
+	assert.Equal(t, token, h.treeAgent(root).token)
 }
 
 func TestRecordedEffortTheModelRefusesStillRuns(t *testing.T) {

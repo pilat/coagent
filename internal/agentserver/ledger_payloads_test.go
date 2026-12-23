@@ -24,7 +24,7 @@ type protocolLedgerPayloads struct {
 
 func TestLedgerPayloadsSurviveTheWire(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			for _, filled := range []bool{false, true} {
 				t.Run(map[bool]string{false: "zero", true: "filled"}[filled], func(t *testing.T) {
 					payloads := newProtocolLedgerPayloads(t, filled)

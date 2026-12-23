@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agentclient"
@@ -24,6 +25,7 @@ type grantModelDriver struct {
 	store         *sessionstore.Store
 	project       int64
 	server        *Server
+	transport     connect.Transport
 	configuration *protocolConfiguration
 	root          int64
 	client        *agentclient.Client
@@ -47,6 +49,7 @@ func TestHarnessModel_AGrantAuthorizesOneChangeOfItsRun(t *testing.T) {
 		server:        New(store, nil, nil, nil, nil, nil, nil, nil, budgets, configuration, nil, nil),
 		configuration: configuration,
 	}
+	driver.transport = socketTransport(t, driver.server)
 
 	for name, trace := range namedGrantTraces() {
 		t.Run(name, func(t *testing.T) {
@@ -113,7 +116,7 @@ func (d *grantModelDriver) trace(commands []string) {
 
 	token := openTestTree(d.t, d.server, d.root)
 	d.server.Activate(d.root, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: d.root}}, true, true)
-	d.client = agentclient.New(d.server.Transport(), token)
+	d.client = agentclient.New(d.transport, token)
 	model := grantReference{}
 	expired := 0
 

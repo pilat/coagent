@@ -54,6 +54,7 @@ Measured at `1ca02063`:
   delivered with it.
 - Keys are used where they live, on the server. An agent asks the server to call the model or to search the web, and the
   server makes the outbound request. MCP servers are the accepted difference: they run in the box with their credentials.
+  An agent gets the server's environment variables unchanged; a key that the operator exported to the service himself is his exception.
 - The agent is stateless: a new agent loads everything from the server.
 - Images and files stay in the box, and history stores their paths. A file read while its box is gone is
   "unavailable".
@@ -71,14 +72,15 @@ Measured at `1ca02063`:
 
 **First version.**
 - The agent is a separate process of the same binary on the same computer, started by the server.
-- The server starts it by executing its own running image: `/proc/self/exe`, opened before launch and bound into the
-  sandbox by descriptor. It never looks the binary up by path, so an install in progress cannot hand an agent a
-  different build.
+- The server starts it from its own running image, opened as `/proc/self/exe` before launch and bound by descriptor
+  read-only at `/dev/coagent`; a plain child executes the descriptor. When the descriptor's image cannot be bound
+  by its path, Bubblewrap copies it into the box's memory, costing about the binary's size, because it cannot bind an unlinked file.
+  It never looks the binary up by path, so an install in progress cannot hand an agent a different build.
 - The agent is selected by the hidden argument `__coagent_agent`, as the process guardian is today. There is no new
   CLI verb.
 - A project is still a host path, and the environment is still the operator's machine.
-- Before it becomes a process, the agent is an object inside the daemon, reached over the same protocol through
-  Connect's in-process transport. Only the transport and the process boundary change when it moves out.
+- Before it became a process, the agent was an object inside the daemon, reached over the same protocol through
+  Connect's in-process transport. The transport and process boundary changed when it moved out.
 
 **Where each piece lives.** Each piece goes to the package that already owns the responsibility.
 - **Server:**
@@ -89,8 +91,7 @@ Measured at `1ca02063`:
   - the ledgers and their transactions: subagent links, process ledger, schedules, memory, MCP registry, budget,
     config apply
 - **Agent:**
-  - session, sessionbuild (stack half), sessionprompt, registry, loader, hooks, lsp, mcp, shellenv, safefile,
-    bashsandbox
+  - session, sessionbuild (stack half), sessionprompt, registry, loader, hooks, lsp, mcp, safefile
   - every model-facing tool: the built-in ones, all of them in tool/builtin, and the MCP servers' tools in mcp
   - the part of a run that needs the files: session assembly, and the open, `Run` and close step of
     `runOnce`. The runner loop stays on the server: `runSession`, the activation under the tree fence and the runner's bookkeeping
@@ -114,6 +115,7 @@ Measured at `1ca02063`:
   It also holds the pure transcript helpers the server runs on stored rows (context estimate, trail rendering and its
   argument table, compaction summary text, settling unresolved calls), and `orchestrator`, which keeps its `Host`
   contract and types. The orchestration tools leave it for `tool/builtin`.
+  `bashsandbox`, because the server starts an agent's box and confines the marketplace's Git with it, and `shellenv`, whose snapshot folder it hides, are shared too.
   The agent never loads configuration or secrets: loading them is allowed only in the server's composition root.
 - **Seven new packages** (packages split by these decisions and their dividing lines):
   - `internal/agent`: the agent runtime. It attaches, follows the control stream, runs the runs it is sent and holds
@@ -164,7 +166,8 @@ Measured at `1ca02063`:
 **What the server may open.** The guarantee is about paths inside a project: a work directory, a worktree or a project's
 process directory.
 - After the first version, `environment`, `worktree` and `coagenthome` are the only server packages that may open or
-  resolve such a path. `worktree` does part of it through `internal/git`, which is shared vocabulary. The others may hold it as text.
+  resolve such a path. `environment` delegates outer-policy compilation and mount preparation to `sandboxpolicy` and
+  `bashsandbox`; `worktree` does part of its work through `internal/git`. These helpers are shared vocabulary. The others may hold paths as text.
 - One exception: `sandboxpolicy` resolves the symlinks of a sandbox rule's project key when a configuration is
   validated. It resolves a name and opens nothing, and it ends when a project stops being a path.
 - One migration that has shipped removes the process directories of the old management projects. It runs once, on the
@@ -255,7 +258,7 @@ process directory.
   trail's other rewrites (whitespace collapsed, backticks replaced) move to the server with the clip. A new key the
   human types in chat still passes through the agent as conversation text.
 - **Logs.** An agent process writes its log lines to stderr. The server reads them and writes them through its own
-  logger, which masks registered values. An in-process agent already shares the server's logger.
+  logger, which masks registered values and prefixes their project source.
 - **`send_file`** streams the file's bytes to the server with `CheckSentFile` before it keeps a copy and commits the row. The server refuses a
   file that contains a registered secret, at call time and with today's reason, and keeps nothing. The guarantee stays
   pinned by `TestSendFile_RefusesARegisteredSecret` in `internal/tool/builtin`, with a refusing checker, and by
@@ -272,6 +275,7 @@ process directory.
 - **Stopped:**
   - at a stop that also ends the tree's processes: stop, kill, `/clear`'s old tree;
   - on daemon shutdown;
+  - before a run, when a folder or file mounted in its box was replaced on the host: a box keeps its mounts for life, and the next agent gets the new ones;
   - otherwise 30 minutes after it stopped being busy, or 1 minute after its last read when it has run nothing: the 30 minutes keep MCP clients, the browser page and shell snapshots warm, and an agent that only read or recovered has none.
   A budget park is not such a stop. It retires the tree's tool resources, as today, but leaves the agent running,
   because the agent supervises the background processes that a park keeps. They keep it busy, and it then stops by the
@@ -281,7 +285,7 @@ process directory.
   today. It does not hold the tree fence while it waits.
   A config change still restarts the daemon, which ends every agent.
 - **Stop:** the server asks for stop on the control stream and waits until the agent reports the end of every named
-  run. It waits up to 30 seconds and then kills the agent; in process a kill cancels its context and cannot force a program that ignores cancellation to leave. The store already refuses a late commit from a stopping session.
+  run. It waits up to 30 seconds and then kills the agent process, ending its box too when sandboxed. The store already refuses a late commit from a stopping session.
   A new agent of the same environment, also the replacement root's after `/clear`, starts only when the old one has left; a subagent that survives a kill keeps the old one, and then the new one does not wait.
   The operations that end work in a tree (stop, kill, `/clear`, a subagent's stop, a budget park) take a lock of their own for that tree before the tree fence and keep it while they wait. The tree fence is never held across a wait for the agent.
 - **Dies with the server.** A sandboxed agent dies with the server through Bubblewrap's `--die-with-parent`. An
@@ -303,8 +307,7 @@ process directory.
 
 **The sandbox in the first version.**
 - With `sandbox.enabled: true`, the agent process runs under Bubblewrap with an outer policy: the tree's effective
-  policy, plus write access to the project's process directory and the **shellenv** cache, plus the agent socket
-  and the bound executable.
+  policy, plus write access to the project's process directory, an empty in-memory folder in place of the **shellenv** cache, which trees would otherwise share, the agent socket, and the running image, bound at `/dev/coagent`.
 - Inside it, Bash, LSP, stdio MCP, shell capture and sandboxed writes keep today's per-launch Bubblewrap with today's
   policy, nested. Their policy gains one mandatory mask, the agent socket, beside `~/.coagent/web/`. File tools keep
   `safefile` under the same compiled policy.
@@ -314,6 +317,7 @@ process directory.
 - In the first version the box is the host, so `~/.coagent/secrets` is as readable from a sandbox as it is today. That
   is a property of the first environment, not of the protocol. Hiding the coagent home is the Docker box's, where it is
   structural.
+- An operator's `deny: ~/.coagent` applies to both boxes; with it neither keys nor history can be read from a box.
 - What a box is handed is decided by the operator's configuration, and by a change made under their `/config` grant. One
   key may serve a provider or web search and an MCP server, so a key named there is delivered, not refused.
 
@@ -331,9 +335,8 @@ process directory.
   list. The server needs no agent types.
   In the first version the box is the host, so this fails only when the agent itself cannot start.
   A failed agent skill read warns and returns an empty list for a valid root; built-in commands remain available.
-- Stop and kill have deadlines in process too; only the process stage can forcibly end a program that ignores cancellation.
-- The server needs nested user namespaces for a sandboxed agent's children. The process stage proves this on this
-  host and on CI. A host that refuses it is an owner question before that stage merges.
+- Stop and kill have deadlines; killing the agent forcibly ends a program that ignores cancellation.
+- The server needs nested user namespaces for a sandboxed agent's children. Both this host and CI allow them. Ubuntu 25.04 and newer refuse them until one AppArmor profile is disabled; there a daemon with the sandbox on refuses to start and says so.
 - Under a Docker box, three things must be redone:
   - environment creation gets a second implementation;
   - the executable is bind-mounted into the container instead of passed by descriptor;

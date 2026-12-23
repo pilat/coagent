@@ -56,7 +56,7 @@ The browser uses an 8 MiB request limit; for a larger file, put it on the daemon
 
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
 your login user with no added capabilities. Beyond Git and a model provider, the
-sandbox needs only `bwrap` (Bubblewrap) on the host.
+sandbox needs Bubblewrap and a host that permits nesting; see [Requirements](docs/sandbox-boundary.md#requirements).
 
 Updating is a manual binary replace plus `coagent restart`.
 
@@ -175,6 +175,7 @@ What is enforced:
   Unix sockets created with mode `0600`: `~/.coagent/daemon.sock` for the tokenless `coagent status` read and,
   when API clients are configured, `~/.coagent/api.sock` for the local API, where
   every call carries a bearer token whose SHA-256 is in `config.yaml`.
+  `~/.coagent/agent.sock` serves the private agent protocol, authenticated by one tree token per agent.
   `api.listen` binds a loopback address for browsers with the same token on every
   call and an `Origin` allowlist; it also serves the web client's static files, which need no token.
   Every local user can connect, so the token is the boundary.
@@ -428,7 +429,7 @@ browser:
 
 ## Know before you run
 
-- Linux requires Bubblewrap. Enabling the sandbox without it fails loudly.
+- Linux sandbox requirements, including Ubuntu's administrative setup, are in [Requirements](docs/sandbox-boundary.md#requirements); an unsupported host fails at startup.
   A binary built for any other OS refuses to run before it starts.
 - The first model-catalog lookup needs network access. Later starts try the
   network again but can fall back to the last valid disk snapshot. Arbitrary

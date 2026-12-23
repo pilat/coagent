@@ -2,6 +2,7 @@ package agentclient
 
 import (
 	"context"
+	"strings"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -13,7 +14,7 @@ func (c *Client) Spawn(ctx context.Context, request sessionwire.SubagentSpawn) (
 		SessionId:      request.ParentID,
 		AgentType:      request.AgentType,
 		AgentTypeModel: request.AgentModel,
-		Prompt:         request.Prompt,
+		Prompt:         strings.ToValidUTF8(request.Prompt, "\uFFFD"),
 		Model:          request.Model,
 		Effort:         request.ReasoningLevel,
 		Foreground:     request.Blocking,

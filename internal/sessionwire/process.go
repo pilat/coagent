@@ -12,10 +12,12 @@ const ProcessIDPrefix = "bgp_"
 const (
 	// MaxProcessOutputBytes is the per-process output file limit.
 	MaxProcessOutputBytes = 100 * 1024 * 1024
-	PreviewText           = "text"
-	PreviewEmpty          = "empty"
-	PreviewBinaryOmitted  = "binary_omitted"
-	NothingCaptured       = "nothing was captured: the command printed no text to stdout or stderr"
+	// OutputPreviewBytes bounds captured text on both sides of the agent protocol.
+	OutputPreviewBytes   = 8 * 1024
+	PreviewText          = "text"
+	PreviewEmpty         = "empty"
+	PreviewBinaryOmitted = "binary_omitted"
+	NothingCaptured      = "nothing was captured: the command printed no text to stdout or stderr"
 )
 
 const (

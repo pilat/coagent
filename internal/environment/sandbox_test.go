@@ -28,7 +28,7 @@ func TestSandbox_NamesNoOtherProject(t *testing.T) {
 			first:  {Rules: []sandboxpolicy.Rule{own}},
 			second: {Rules: []sandboxpolicy.Rule{foreign}},
 		},
-	}}, nil)
+	}})
 
 	sandbox, err := svc.Sandbox(first, "")
 	require.NoError(t, err)
@@ -53,7 +53,7 @@ func TestSandbox_AWorktreeInheritsItsRepository(t *testing.T) {
 			repo:    {Rules: []sandboxpolicy.Rule{inherited}},
 			workDir: {Rules: []sandboxpolicy.Rule{own}},
 		},
-	}}, nil)
+	}})
 
 	sandbox, err := svc.Sandbox(workDir, repo)
 	require.NoError(t, err)
@@ -63,7 +63,7 @@ func TestSandbox_AWorktreeInheritsItsRepository(t *testing.T) {
 func TestSandbox_OffTouchesNothing(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	svc := New(&config.UnifiedConfig{}, nil)
+	svc := New(&config.UnifiedConfig{})
 
 	sandbox, err := svc.Sandbox(filepath.Join(home, "absent"), "/absent-repository")
 	require.NoError(t, err)
@@ -80,12 +80,12 @@ func TestSandbox_MovesALegacyWebToken(t *testing.T) {
 	require.NoError(t, os.Mkdir(state, 0o700))
 	legacy := filepath.Join(state, "web.token")
 	require.NoError(t, os.WriteFile(legacy, []byte("test-marker"), 0o600))
-	svc := New(&config.UnifiedConfig{Sandbox: config.SandboxConfig{Enabled: true}}, nil)
+	svc := New(&config.UnifiedConfig{Sandbox: config.SandboxConfig{Enabled: true}})
 
 	sandbox, err := svc.Sandbox(t.TempDir(), "")
 	require.NoError(t, err)
 	webDir := filepath.Join(state, coagenthome.WebDirName)
-	assert.Equal(t, []string{webDir}, sandbox.Masked)
+	assert.Equal(t, []string{webDir, filepath.Join(state, coagenthome.AgentSocketFileName)}, sandbox.Masked)
 	assert.NoFileExists(t, legacy)
 	data, err := os.ReadFile(filepath.Join(webDir, coagenthome.WebTokenFileName))
 	require.NoError(t, err)

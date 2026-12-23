@@ -5,7 +5,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,7 +20,7 @@ type unattachedRecoveryEnvironment struct {
 }
 
 // StartAgent delays launch confirmation so recovery's deadline expires first.
-func (e *unattachedRecoveryEnvironment) StartAgent(connect.Transport, string) environment.Agent {
+func (e *unattachedRecoveryEnvironment) StartAgent(sessionwire.Tree, string) environment.Agent {
 	close(e.started)
 	<-e.release
 	return &failedLaunchAgent{done: e.done}

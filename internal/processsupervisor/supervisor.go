@@ -15,9 +15,7 @@ const (
 	// ForegroundCandidateLimit bounds unadvertised processes owned by one session.
 	ForegroundCandidateLimit = 1
 	// TailPreviewLines bounds completion previews.
-	TailPreviewLines = 50
-	// TailPreviewBytes bounds completion previews after line selection.
-	TailPreviewBytes   = 8 * 1024
+	TailPreviewLines   = 50
 	joinGrace          = 10 * time.Second
 	drainTimeout       = 5 * time.Second
 	outputSizeFlush    = 2 * time.Second

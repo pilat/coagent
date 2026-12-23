@@ -151,12 +151,17 @@ func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
 
 		s.agents.close()
 
+		if err := s.agents.server.Close(); err != nil {
+			logger.Ctx(ctx).Named("daemon.agent").Warn("close_agent_socket", zap.Error(err))
+		}
+
 		close(done)
 	}()
 
 	select {
 	case <-done:
 	case <-ctx.Done():
+		s.agents.kill()
 		logger.Ctx(ctx).Named("manager.shutdown").Warn("shutdown_timeout", zap.Int("remaining_sessions", len(runners)))
 	}
 }

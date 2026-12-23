@@ -2,6 +2,7 @@ package agentserver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
@@ -27,7 +28,7 @@ func (s *Server) ReadConfig(
 		return nil, maskedCallError(err)
 	}
 
-	return &agentv1.ReadConfigResponse{Document: document}, nil
+	return &agentv1.ReadConfigResponse{Document: strings.ToValidUTF8(document, "\uFFFD")}, nil
 }
 
 // EditConfig returns a refused candidate as an outcome rather than a failed call.

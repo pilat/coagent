@@ -2,6 +2,7 @@ package agentclient
 
 import (
 	"context"
+	"sync/atomic"
 
 	"connectrpc.com/connect/v2"
 
@@ -25,6 +26,7 @@ var (
 
 // Client carries one tree's token through every protocol call.
 type Client struct {
+	lost          atomic.Bool
 	control       agentv1connect.AgentServiceClient
 	sessions      agentv1connect.SessionServiceClient
 	models        agentv1connect.ModelServiceClient

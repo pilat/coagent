@@ -23,7 +23,7 @@ type recoveredPreviews struct {
 
 func TestRecoverProcesses_GivesUpAfterItsDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, client, _, _ := controlFixture(t)
+		server, client, _, _ := inProcessControlFixture(t)
 		started := time.Now()
 		_, err := server.RecoverProcesses(t.Context(), 1, []sessionwire.Process{{ID: "unanswered"}})
 		require.ErrorIs(t, err, context.DeadlineExceeded)
@@ -32,6 +32,44 @@ func TestRecoverProcesses_GivesUpAfterItsDeadline(t *testing.T) {
 		assert.Empty(t, commands.requests)
 		_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: commands.queue[1].GetRequestId()})
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	})
+}
+
+func TestRecoverProcesses_AnUnattachedAgentKeepsItsRequestDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server, _, token, _ := inProcessControlFixture(t)
+		defer server.End(token, ErrAgentEnded)
+
+		result := deadlineCall(func() error {
+			_, err := server.RecoverProcesses(t.Context(), 1, []sessionwire.Process{{ID: "unanswered"}})
+			return err
+		})
+		synctest.Wait()
+		time.Sleep(recoverTimeout)
+		synctest.Wait()
+
+		select {
+		case err := <-result:
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+		default:
+			t.Fatal("recovery waited past its request deadline before attachment")
+		}
+
+		assertNoOverdue(t, server.treeControl(1).overdue)
+	})
+}
+
+func TestRecoverProcesses_AnAttachedAgentMarksItsRequestDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server, _, token, _ := inProcessControlFixture(t)
+		defer server.End(token, ErrAgentEnded)
+		commands := server.treeControl(1)
+
+		require.NoError(t, commands.attach())
+		_, err := server.RecoverProcesses(t.Context(), 1, []sessionwire.Process{{ID: "unanswered"}})
+
+		require.ErrorIs(t, err, ErrAgentEnded)
+		require.ErrorIs(t, <-commands.overdue, errAnswerOverdue)
 	})
 }
 
@@ -53,7 +91,7 @@ func TestRecoverProcesses_BindsTheAnswerToItsAgentAndRows(t *testing.T) {
 	server, own, _, ctx := controlFixture(t)
 	otherToken := openTestTree(t, server, 2)
 	t.Cleanup(func() { server.End(otherToken, ErrAgentEnded) })
-	other := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), otherToken))
+	other := agentv1connect.NewAgentServiceClient(bearerClient(socketTransport(t, server), otherToken))
 	stream, err := own.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
 	defer stream.Close()

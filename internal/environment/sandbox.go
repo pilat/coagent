@@ -26,10 +26,15 @@ func (s *svc) Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error) {
 		return sessionwire.Sandbox{}, fmt.Errorf("prepare the masked web directory: %w", err)
 	}
 
+	socket, err := coagenthome.Join(coagenthome.AgentSocketFileName)
+	if err != nil {
+		return sessionwire.Sandbox{}, fmt.Errorf("resolve the masked agent socket: %w", err)
+	}
+
 	return sessionwire.Sandbox{
 		Enabled:      true,
 		Rules:        s.cfg.Sandbox.Rules,
 		ProjectRules: projectRules,
-		Masked:       []string{webDir},
+		Masked:       []string{webDir, socket},
 	}, nil
 }

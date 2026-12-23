@@ -21,7 +21,7 @@ func TestListRecentProjects_ShowsTemporaryProjectsOnlyWithALiveRoot(t *testing.T
 	root := t.TempDir()
 	svc := New(
 		store,
-		environment.New(nil, nil),
+		environment.New(nil),
 		&config.Config{UnifiedConfig: &config.UnifiedConfig{ProjectsRoot: root}},
 	)
 	ctx := t.Context()

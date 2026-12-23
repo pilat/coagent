@@ -1,6 +1,13 @@
 package sessionwire
 
-import "github.com/pilat/coagent/internal/sandboxpolicy"
+import (
+	"path/filepath"
+
+	"github.com/pilat/coagent/internal/sandboxpolicy"
+)
+
+// TreeSandboxRequired keeps launch and tool-assembly refusals consistent.
+const TreeSandboxRequired = "tree sandbox is required"
 
 // Tree carries only the facts an agent needs for its own environment.
 type Tree struct {
@@ -41,4 +48,23 @@ type CatalogModel struct {
 	EffortLevels    []string `json:"effort_levels"`
 	AcceptedEfforts []string `json:"accepted_efforts"`
 	NativeSearch    bool     `json:"native_search"`
+}
+
+// PolicyRequest keeps the inner and outer boxes on the same authority mapping.
+func (t Tree) PolicyRequest(processOutputRoot string) sandboxpolicy.Request {
+	gitDir := ""
+	if t.RepoRoot != "" {
+		gitDir = filepath.Join(t.RepoRoot, ".git")
+	}
+
+	return sandboxpolicy.Request{
+		ProjectRoot:       t.WorkDir,
+		ProjectID:         t.ProjectID,
+		WorkDir:           t.WorkDir,
+		GlobalRules:       t.Sandbox.Rules,
+		ProjectRules:      t.Sandbox.ProjectRules,
+		WorktreeGitDir:    gitDir,
+		ProcessOutputRoot: processOutputRoot,
+		Masked:            t.Sandbox.Masked,
+	}
 }

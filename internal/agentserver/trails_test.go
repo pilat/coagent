@@ -24,7 +24,7 @@ func TestCommit_LoadsTheCallerOnceForAllTrails(t *testing.T) {
 	store, _, _, root := protocolDatabase(t)
 	counted := &trailCountingStore{Store: store}
 	server := New(counted, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(server.Transport(), openTestTree(t, server, root))
+	client := agentclient.New(socketTransport(t, server), openTestTree(t, server, root))
 	result, err := client.Commit(t.Context(), sessionwire.Commit{
 		SessionID: root,
 		Messages: []*transcript.Message{{

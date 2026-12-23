@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"unicode/utf8"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -56,7 +58,10 @@ func (c *Client) LookupRead(
 	sessionID int64,
 	path string,
 ) (sessionwire.FileReadRecord, bool, error) {
-	response, err := c.sessions.LookupRead(ctx, &agentv1.LookupReadRequest{SessionId: sessionID, Path: path})
+	response, err := c.sessions.LookupRead(ctx, &agentv1.LookupReadRequest{
+		SessionId: sessionID,
+		Path:      readLedgerPath(path),
+	})
 	if err != nil {
 		return sessionwire.FileReadRecord{}, false, restoreError(err)
 	}
@@ -77,7 +82,20 @@ func (c *Client) RecordRead(
 		return fmt.Errorf("encode file read: %w", err)
 	}
 
-	_, err = c.sessions.RecordRead(ctx, &agentv1.RecordReadRequest{SessionId: sessionID, Path: path, Record: data})
+	_, err = c.sessions.RecordRead(ctx, &agentv1.RecordReadRequest{
+		SessionId: sessionID,
+		Path:      readLedgerPath(path),
+		Record:    data,
+	})
 
 	return restoreError(err)
+}
+
+// Quoting preserves invalid bytes outside the canonical absolute-path key space.
+func readLedgerPath(path string) string {
+	if utf8.ValidString(path) {
+		return path
+	}
+
+	return strconv.Quote(path)
 }

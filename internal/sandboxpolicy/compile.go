@@ -20,8 +20,11 @@ type Request struct {
 	// ProcessOutputRoot is daemon-owned and remains readable after operator rules.
 	ProcessOutputRoot string
 
-	// Masked are existing daemon-owned paths denied after every other entry.
+	// Masked are existing server-owned paths denied after operator rules.
 	Masked []string
+
+	// BoxGrants reopen the agent's own artifacts after every mask.
+	BoxGrants []Rule
 
 	// WorktreeGitDir is the main repository's .git directory when this session
 	// runs in a worktree coagent created. Empty otherwise.
@@ -110,22 +113,9 @@ func Compile(req Request) (Policy, error) {
 
 	entries = appendReasserting(entries, projectEntries, masks)
 
-	if req.ProcessOutputRoot != "" {
-		output, err := processOutputEntry(req.ProcessOutputRoot)
-		if err != nil {
-			return Policy{}, err
-		}
-
-		entries = append(entries, output)
-	}
-
-	for _, path := range req.Masked {
-		mask, err := resolveRule(Rule{Deny: path})
-		if err != nil {
-			return Policy{}, fmt.Errorf("masked path: %w", err)
-		}
-
-		entries = append(entries, mask)
+	entries, err = appendPrivateEntries(entries, req)
+	if err != nil {
+		return Policy{}, err
 	}
 
 	policy := Policy{

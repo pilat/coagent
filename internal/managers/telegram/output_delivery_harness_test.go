@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agent"
@@ -96,19 +95,22 @@ func newDelayedTelegramHarnessWithReads(
 	require.NoError(t, err)
 	bus := sessionbus.New()
 	progress := progressruntime.New(sessions)
-	environments := environment.New(
-		cfg.UnifiedConfig,
-		func(ctx context.Context, transport connect.Transport, token string) {
+	socket := telegramAgentSocket(t)
+	var environments environment.Service = &telegramEnvironment{
+		Service: environment.New(cfg.UnifiedConfig),
+		program: func(ctx context.Context, token string) error {
+			transport, closeTransport := agentclient.NewTransport(socket)
+			defer closeTransport()
 			agentBuild := build
 			agentBuild.Supervisor = processsupervisor.New(outputRoot)
 			agentBuild.GitClient = git.New()
-			var server agent.Server = agentclient.New(transport, token)
+			var server agent.Server = agentclient.New(telegramAgentTransport{Transport: transport, connection: ctx}, token)
 			if decorateServer != nil {
 				server = decorateServer(server)
 			}
-			agent.New(server, agentBuild).Run(ctx)
+			return agent.New(server, agentBuild).Run(ctx)
 		},
-	)
+	}
 	if decorateEnvironment != nil {
 		environments = decorateEnvironment(environments)
 	}
@@ -136,6 +138,7 @@ func newDelayedTelegramHarnessWithReads(
 		agentserver.NewSources(marketplaces, registry, config.Secrets{}),
 	)
 
+	serveTelegramAgents(t, service, socket)
 	t.Cleanup(func() { service.Shutdown(context.Background(), 3*time.Second) })
 	controllers := managercontrol.New(
 		service,

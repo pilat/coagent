@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agent"
@@ -66,15 +65,17 @@ func (a *failedLaunchAgent) Err() error {
 	return a.cause
 }
 
+func (*failedLaunchAgent) Stale() bool { return false }
+
 // Kill releases a fixture held before its launch failure.
 func (a *failedLaunchAgent) Kill() {
 	closeOnce(a.done)
 }
 
 // StartAgent can fail before the server has opened or activated a run.
-func (e *failedLaunchEnvironment) StartAgent(transport connect.Transport, token string) environment.Agent {
+func (e *failedLaunchEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
 	if !e.failing.Load() {
-		return e.Service.StartAgent(transport, token)
+		return e.Service.StartAgent(tree, token)
 	}
 	entry := e.h.treeAgent(e.root)
 	e.started <- entry

@@ -25,7 +25,7 @@ func TestEmit_MasksTheMessage(t *testing.T) {
 		assert.Equal(t, root, id)
 		observed = event
 	}), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(server.Transport(), openTestTree(t, server, root))
+	client := agentclient.New(socketTransport(t, server), openTestTree(t, server, root))
 	client.Events(root).
 		Emit(sessionevent.Notification{Type: sessionevent.NotifyMessage, Message: "notice " + registered})
 	assert.Equal(t, sessionevent.NotifyMessage, observed.Type)

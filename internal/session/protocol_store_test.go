@@ -48,8 +48,8 @@ func newProtocolSessionStore(t *testing.T, store *sessionstore.Store, sessionID 
 	token, err := server.Open(root, sessionwire.Tree{})
 	require.NoError(t, err)
 	server.OpenRun(sessionID, agentserver.ModelChoice{Client: sessionProtocolModel{}})
-	server.Activate(root, sessionwire.Opening{Record: record}, false, true)
-	client := connect.NewClient(server.Transport(), func(next connect.ClientFunc) connect.ClientFunc {
+	run := server.Activate(root, sessionwire.Opening{Record: record}, false, true)
+	client := connect.NewClient(agentSocketTransport(t, server), func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 			info, _ := connect.CallInfoForClientContext(ctx)
 			info.RequestHeader().Set("Authorization", "Bearer "+token)
@@ -63,6 +63,8 @@ func newProtocolSessionStore(t *testing.T, store *sessionstore.Store, sessionID 
 			context.WithoutCancel(t.Context()),
 			&agentv1.ReportRunEndRequest{SessionId: sessionID},
 		)
+		require.NoError(t, err)
+		_, err = run.Wait(context.WithoutCancel(t.Context()))
 		require.NoError(t, err)
 	})
 

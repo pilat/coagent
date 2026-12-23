@@ -36,10 +36,8 @@ Measured at `1ca02063`:
 **Identity.**
 - The server mints one random 32-byte token for each agent it starts, per session tree. `agentserver` keeps only its
   SHA-256, mapped to the tree's root.
-- A process agent reads the token from stdin once. An in-process agent is given it by the composition root. Both send
-  it as a bearer token.
-- One Connect interceptor authenticates every call. It runs on the socket and in process alike, so there is no
-  second path.
+- An agent reads the token from stdin once and sends it as a bearer token.
+- One Connect interceptor authenticates every call on the socket; there is no second production transport.
 - Every call made for a session carries the calling session's id in the proto field `session_id`. The server refuses it
   unless that session's root is the token's root. An orchestration call also names a target root. The server authorizes
   it by the rules of `orchestrator.Host`, not by the tree. The server scopes every other key of a call from that
@@ -49,24 +47,17 @@ Measured at `1ca02063`:
   new token.
 
 **Transport.**
-- In process: Connect's in-process transport. A unary call runs on the caller's goroutine and context, so a cancelled
-  commit still has one outcome, and a joined run has no store call in flight (only a last heartbeat event can arrive
-  late). Neither holds over the socket, where the client can return first; the process stage has to restore both.
-- As a process: one unix socket under the coagent home, `agent.sock`, mode 0600. It is served by its own `http.Server`
+- One Unix socket under the coagent home, `agent.sock`, mode 0600. It is served by its own `http.Server`
   over HTTP/1.1, bound into the agent's sandbox at the same path and masked from the agent's children.
+- A cancelled client returns before its handler does, so the server joins a run's handlers before it ends the run, and an agent's before it settles its tree.
 - There is no network listener and no h2c.
-- Read limits are set per procedure, with `connecthttp.WithConditionalOptions` on the server and per-service client
-  options on the agent:
-  - `Chat` requests, and the responses of `LoadActiveMessages`, `OpenSession` and `LoadSources`:
-    `llmwire.MaxModelRequestBytes`, 32 MiB, the one limit on a model request;
-  - the control stream: 2 MiB;
-  - everything else: Connect's default 4 MiB.
+- One read limit for every procedure on both sides, `llmwire.MaxModelRequestBytes`, 32 MiB; the agent also refuses to send more. A pending input of the local API can have 8 MiB.
+- Compression is off on both sides: Connect's default gzip would cost more than the socket.
 - Compaction's image thresholds keep today's values. A hermetic test pins that the image high-water mark, the text of
   a 2-million-token context at 4 bytes a token and 1 MiB of system prompt and tools fit inside
   `llmwire.MaxModelRequestBytes`, so the two limits cannot drift apart unnoticed.
 - A request over the limit fails as a model call error, which the loop already handles as it handles a provider's
   4xx.
-- The in-process transport applies no limit, so the limits first bind when the agent becomes a process.
 - The operator API's 8 MiB limit is unchanged.
 
 **The calls, agent to server.** All are unary except `CheckSentFile`.
@@ -106,7 +97,7 @@ Measured at `1ca02063`:
   - The tree fence is never held across the wall.
 - **Sent files:** `CheckSentFile`, a client stream of the file's bytes in 1 MiB parts that the server scans for registered
   secrets and answers once. Client streaming works over HTTP/1.1; only bidirectional streams need HTTP/2. The server
-  keeps nothing. In process its handler, like `Attach`'s, runs on a goroutine of its own, and it writes nothing.
+  keeps nothing. Its handler writes nothing.
 - **Subagents:** `LinkPending`, `SpawnSubagent`, `GetSubagentResult`, `SendToSubagent`, `StopSubagent`.
 - **Schedules:** `AddSchedule`, `ListSchedules`, `RemoveSchedule`, `HasPendingBackgroundWait`. `AddSchedule` adds a root's recurring schedule, or the timer that owns one suspended `sleep` call; the agent sends that
   call's id, its wake time and the text it will answer with.
@@ -165,8 +156,8 @@ Measured at `1ca02063`:
   - `Stop` is acknowledged by the run-end report of the session it names; its deadline is 30 seconds.
   - `Attach` 30 seconds after the launch, leaving after `Shutdown` 30, `CancelProcesses` and `RetireSession` 30, `SetModel` 10. An agent that misses a deadline is killed, except for the skill list, where the server's own refresh is what is slow.
   - Request waits can expire before attachment; only attached agents are marked for missing an answer. Waiting for a
-    predecessor does not spend the new agent's attach grace.
-  - `RecoverProcesses` waits 30 seconds. The agent joins the named groups at the same time, each within today's
+    predecessor does not spend the new agent's attach grace, and a newly attached agent gets the full read deadline.
+  - `RecoverProcesses` waits 30 seconds from its request. The agent joins the named groups at the same time, each within today's
     10-second grace. A recovery timeout is silent only when it marked an attached agent; otherwise its text is reported.
   - A read waits 10 seconds for its answer. The skill list waits 5 minutes, because `LoadSources` may first refresh the
     marketplaces and one Git operation may take two; it holds no tree lock meanwhile, and ending the agent ends it.

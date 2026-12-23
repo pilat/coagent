@@ -71,7 +71,7 @@ func TestRunReports_NeedAnActivatedRunOfTheTree(t *testing.T) {
 				}}
 			}
 			t.Cleanup(func() { endRun(server, 1) })
-			sessions := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), token))
+			sessions := agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), token))
 			_, err := sessions.OpenSession(ctx, &agentv1.OpenSessionRequest{SessionId: sessionID})
 			assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 			_, err = client.ReportRunStart(ctx, &agentv1.ReportRunStartRequest{SessionId: sessionID})
@@ -97,16 +97,16 @@ func TestRunReports_EndOnce(t *testing.T) {
 		DeferNoticeAnnounced: true,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 1, model.closed)
 	report, waitErr := run.Wait(ctx)
 	require.NoError(t, waitErr)
+	assert.Equal(t, 1, model.closed)
 	assert.True(t, report.Answered)
 	assert.True(t, report.DeferNoticeAnnounced)
 	_, err = client.ReportRunEnd(ctx, &agentv1.ReportRunEndRequest{SessionId: 1})
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	_, err = client.ReportRunStart(ctx, &agentv1.ReportRunStartRequest{SessionId: 1})
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
-	adapted := agentclient.New(server.Transport(), token)
+	adapted := agentclient.New(socketTransport(t, server), token)
 	_, err = adapted.Model(1).Chat(ctx, llmwire.Request{Model: "m"})
 	require.Error(t, err)
 	assert.Zero(t, model.calls)

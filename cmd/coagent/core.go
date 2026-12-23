@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -54,6 +55,30 @@ func startCore(
 
 	a.onStop("db", func(context.Context) error { return db.Close() })
 
+	components, daemonSvc := newCoreComponents(ctx, cfg, secrets, ops, db, marketplaces)
+
+	noticeSearchUnconfigured(ctx, cfg)
+	a.onStop("daemon", func(ctx context.Context) error { daemonSvc.Shutdown(ctx, 30*time.Second); return nil })
+
+	if err := startAgentSocket(ctx, daemonSvc); err != nil {
+		return nil, err
+	}
+
+	if err := daemonSvc.Start(ctx); err != nil {
+		return nil, fmt.Errorf("start daemon: %w", err)
+	}
+
+	return components, nil
+}
+
+func newCoreComponents(
+	ctx context.Context,
+	cfg *config.Config,
+	secrets config.Secrets,
+	ops configops.Service,
+	db *sql.DB,
+	marketplaces *marketplace.Service,
+) (*core, *daemon.Service) {
 	sessionStore := sessionstore.NewStore(db)
 	scheduleStore := schedule.NewStore(db, sessionStore)
 	curatedStore := memory.NewCuratedStore(db)
@@ -65,7 +90,7 @@ func startCore(
 
 	scheduleSvc := schedule.NewService(scheduleStore)
 
-	environments := environment.New(cfg.UnifiedConfig, agentProgram())
+	environments := environment.New(cfg.UnifiedConfig)
 
 	bus := sessionbus.New()
 	progressSvc := progressruntime.New(sessionStore)
@@ -87,24 +112,28 @@ func startCore(
 		agentserver.NewSources(marketplaces, mcpRegistry, secrets),
 	)
 
-	discovery := managerdiscovery.New(sessionStore, environments, cfg)
-	controller := managercontrol.New(daemonSvc, sessionStore, environments, discovery, bus)
+	return newCoreControl(daemonSvc, sessionStore, environments, cfg, bus, scheduleStore, applier), daemonSvc
+}
 
-	noticeSearchUnconfigured(ctx, cfg)
-
-	if err := daemonSvc.Start(ctx); err != nil {
-		return nil, fmt.Errorf("start daemon: %w", err)
-	}
-
-	a.onStop("daemon", func(ctx context.Context) error { daemonSvc.Shutdown(ctx, 30*time.Second); return nil })
+func newCoreControl(
+	service *daemon.Service,
+	sessions *sessionstore.Store,
+	environments environment.Service,
+	cfg *config.Config,
+	bus *sessionbus.Bus,
+	schedules schedule.Store,
+	applier *configapply.Service,
+) *core {
+	discovery := managerdiscovery.New(sessions, environments, cfg)
+	controller := managercontrol.New(service, sessions, environments, discovery, bus)
 
 	return &core{
 		controller:     controller,
-		scheduleStore:  scheduleStore,
-		scheduleSender: daemonSvc,
-		sessionStore:   sessionStore,
+		scheduleStore:  schedules,
+		scheduleSender: service,
+		sessionStore:   sessions,
 		applier:        applier,
-	}, nil
+	}
 }
 
 func newWebSearch(cfg *config.Config) agentserver.WebSearch {

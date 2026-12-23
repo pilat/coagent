@@ -32,7 +32,7 @@ func (searchErrorTransport) RoundTrip(*http.Request) (*http.Response, error) {
 
 func TestSearchErrorsHideTheRealServicesShortKey(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			fixtureValue := "tiny"
 			section := config.SearchToolConfig{
 				Provider: config.SearchProviderTavily,
@@ -52,7 +52,7 @@ func TestSearchRedirectFailureHidesTheShortKeyOverTheClient(t *testing.T) {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			fixtureValue := "tiny"
 			section := config.SearchToolConfig{
 				Provider: config.SearchProviderTavily,

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -13,6 +14,13 @@ import (
 
 // Follow checks ordering while dispatching the control stream until it closes.
 func (c *Client) Follow(ctx context.Context, consume func(*agentv1.AttachResponse)) error {
+	shutdown := false
+	defer func() {
+		if !shutdown {
+			c.lost.Store(true)
+		}
+	}()
+
 	stream, err := c.control.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	if err != nil {
 		return restoreError(err)
@@ -36,12 +44,35 @@ func (c *Client) Follow(ctx context.Context, consume func(*agentv1.AttachRespons
 			return fmt.Errorf("agent control sequence %d, want %d", message.GetSequence(), sequence)
 		}
 
+		if message.GetShutdown() != nil {
+			shutdown = true
+		}
+
 		consume(message)
 	}
 }
 
 // Answer returns one control request's outcome to the server.
 func (c *Client) Answer(ctx context.Context, request *agentv1.AnswerRequest) error {
+	request.Error = strings.ToValidUTF8(request.GetError(), "\uFFFD")
+	request.Path = strings.ToValidUTF8(request.GetPath(), "\uFFFD")
+
+	request.Branch = strings.ToValidUTF8(request.GetBranch(), "\uFFFD")
+	for _, preview := range request.GetPreviews() {
+		preview.ProcessId = strings.ToValidUTF8(preview.GetProcessId(), "\uFFFD")
+		preview.Text = strings.ToValidUTF8(preview.GetText(), "\uFFFD")
+		preview.Status = strings.ToValidUTF8(preview.GetStatus(), "\uFFFD")
+	}
+
+	for _, file := range request.GetFiles() {
+		file.Refusal = strings.ToValidUTF8(file.GetRefusal(), "\uFFFD")
+	}
+
+	for _, skill := range request.GetSkills() {
+		skill.Name = strings.ToValidUTF8(skill.GetName(), "\uFFFD")
+		skill.Description = strings.ToValidUTF8(skill.GetDescription(), "\uFFFD")
+	}
+
 	_, err := c.control.Answer(ctx, request)
 
 	return restoreError(err)
@@ -76,11 +107,15 @@ func (c *Client) ReportRunStart(ctx context.Context, sessionID int64) error {
 
 // ReportRunEnd releases this run's rights after its session has closed.
 func (c *Client) ReportRunEnd(ctx context.Context, sessionID int64, report sessionwire.RunEnd) error {
+	if c.lost.Load() {
+		return errors.New(sessionwire.AgentEndedText)
+	}
+
 	_, err := c.control.ReportRunEnd(ctx, &agentv1.ReportRunEndRequest{
 		SessionId:            sessionID,
 		Skipped:              report.Skipped,
-		OpenError:            report.OpenError,
-		RunError:             report.RunError,
+		OpenError:            strings.ToValidUTF8(report.OpenError, "\uFFFD"),
+		RunError:             strings.ToValidUTF8(report.RunError, "\uFFFD"),
 		Panicked:             report.Panicked,
 		Answered:             report.Answered,
 		Suspended:            report.Suspended,

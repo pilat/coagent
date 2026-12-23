@@ -3,7 +3,6 @@ package agentserver
 import (
 	"context"
 	"database/sql"
-	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"sync"
@@ -13,6 +12,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -194,14 +194,16 @@ func (eventFunc) RunStarted(int64) {}
 func protocolTransport(t *testing.T, server *Server, overHTTP bool) connect.Transport {
 	t.Helper()
 	if !overHTTP {
-		return server.Transport()
+		return socketTransport(t, server)
 	}
 
-	mux := http.NewServeMux()
-	connecthttp.Mount(mux, server.server)
-	httpServer := httptest.NewServer(mux)
+	httpServer := httptest.NewServer(server.http.Handler)
 	t.Cleanup(httpServer.Close)
-	return connecthttp.NewTransport(httpServer.Client(), httpServer.URL)
+	return connecthttp.NewTransport(httpServer.Client(), httpServer.URL,
+		connecthttp.WithReadMaxBytes(llmwire.MaxModelRequestBytes),
+		connecthttp.WithSendMaxBytes(llmwire.MaxModelRequestBytes),
+		connecthttp.WithCompressors(),
+	)
 }
 
 func bearerClient(transport connect.Transport, token string) *connect.Client {

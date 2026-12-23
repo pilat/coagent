@@ -50,7 +50,10 @@ func newFollowUpCancellationScenario(t *testing.T, failed, middle bool) *followU
 		dbPath:  filepath.Join(t.TempDir(), "follow-up-cancellation.db"),
 		respond: s.respond,
 	})
+	settled := make(chan struct{})
+	s.mgr.store = &followUpCancellationStore{Store: s.mgr.store, settled: settled}
 	t.Cleanup(func() {
+		closeOnce(settled)
 		closeOnce(s.parentRelease)
 		closeOnce(s.release)
 	})
@@ -62,6 +65,7 @@ func newFollowUpCancellationScenario(t *testing.T, failed, middle bool) *followU
 			retiring: s.retiring,
 			release:  s.release,
 			returned: s.returned,
+			settled:  settled,
 		}
 	}
 	s.linksProbe = &followUpCancellationLinks{

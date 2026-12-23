@@ -16,7 +16,7 @@ func assertInputResolutionAuthority(t *testing.T) {
 	t.Helper()
 	store, _, _, root := protocolDatabase(t)
 	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(server.Transport(), openTestTree(t, server, root))
+	client := agentclient.New(socketTransport(t, server), openTestTree(t, server, root))
 	for _, test := range []struct {
 		source    sessionwire.InputSource
 		text      string

@@ -21,7 +21,7 @@ func TestChat_ErrorsKeepTheirText(t *testing.T) {
 			context.Canceled,
 			context.DeadlineExceeded,
 		} {
-			name := map[bool]string{false: "inprocess", true: "http"}[overHTTP] + "/" + cause.Error()
+			name := map[bool]string{false: "socket", true: "http"}[overHTTP] + "/" + cause.Error()
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				wrapped := fmt.Errorf("provider request: %w", cause)
@@ -40,7 +40,7 @@ func TestChat_ErrorsKeepTheirText(t *testing.T) {
 
 func TestChat_CancelReachesTheProviderCall(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			t.Parallel()
 			started, ended, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
 			defer close(release)
@@ -65,13 +65,6 @@ func TestChat_CancelReachesTheProviderCall(t *testing.T) {
 			awaitModelSignal(t, started)
 			cancel()
 			awaitModelSignal(t, ended)
-			if !overHTTP {
-				select {
-				case err := <-result:
-					t.Fatalf("in-process call returned before the provider returned: %v", err)
-				default:
-				}
-			}
 			release <- struct{}{}
 			select {
 			case err := <-result:

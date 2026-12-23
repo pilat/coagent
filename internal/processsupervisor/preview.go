@@ -11,7 +11,7 @@ import (
 
 // OutputPreview returns a bounded text preview and its capture status.
 func OutputPreview(path string) sessionwire.OutputPreview {
-	preview, _, readable := ExtractTail(path, TailPreviewLines, TailPreviewBytes)
+	preview, _, readable := ExtractTail(path, TailPreviewLines, sessionwire.OutputPreviewBytes)
 	if !readable || !utf8.ValidString(preview) {
 		return sessionwire.OutputPreview{Status: sessionwire.PreviewBinaryOmitted}
 	}

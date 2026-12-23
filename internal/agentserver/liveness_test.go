@@ -26,7 +26,7 @@ func TestDeadlines_MarkTheAgentOverdue(t *testing.T) {
 	for _, test := range controlDeadlines() {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				server, _, token, _ := controlFixture(t)
+				server, _, token, _ := inProcessControlFixture(t)
 				overdue := server.Launched(token)
 				if test.attached {
 					require.NoError(t, server.treeControl(1).attach())
@@ -57,7 +57,7 @@ func TestDeadlines_MarkTheAgentOverdue(t *testing.T) {
 
 func TestDeadlines_AnAnswerStopsItsTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, _, token, _ := controlFixture(t)
+		server, _, token, _ := inProcessControlFixture(t)
 		overdue := server.Launched(token)
 		commands := server.treeControl(1)
 		require.NoError(t, commands.attach())

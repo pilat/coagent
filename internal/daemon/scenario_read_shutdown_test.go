@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -73,9 +72,9 @@ func (e *heldReadEnvironment) Sandbox(workDir, repoRoot string) (sessionwire.San
 }
 
 // StartAgent counts launches even after shutdown has removed their tree entries.
-func (e *heldReadEnvironment) StartAgent(transport connect.Transport, token string) environment.Agent {
+func (e *heldReadEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
 	e.starts.Add(1)
-	return e.Service.StartAgent(transport, token)
+	return e.Service.StartAgent(tree, token)
 }
 
 // GetProjectWorkDir lets the test await read cancellation before releasing Sandbox.

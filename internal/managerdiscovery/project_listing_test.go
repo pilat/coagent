@@ -64,7 +64,7 @@ func TestListRecentProjects_ListsRegisteredProjectsWhoseDirectoryExists(t *testi
 				_, err = db.ExecContext(t.Context(), `UPDATE projects SET hidden = 1 WHERE id = ?`, id)
 				require.NoError(t, err)
 			}
-			svc := New(store, environment.New(nil, nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
+			svc := New(store, environment.New(nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
 				ProjectsRoot: root, WorktreesRoot: worktrees,
 			}})
 			result, err := svc.ListRecentProjects(t.Context())

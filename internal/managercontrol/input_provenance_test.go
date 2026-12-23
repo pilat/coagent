@@ -23,7 +23,7 @@ func TestManagerInputAttributesRemainSessionOnly(t *testing.T) {
 	t.Parallel()
 	_, store, project, _ := newChatControl(t)
 	backend := &inputBackend{store: store}
-	service := &service{backend: backend, store: store, environments: environment.New(nil, nil)}
+	service := &service{backend: backend, store: store, environments: environment.New(nil)}
 	workDir, err := store.GetProjectWorkDir(t.Context(), project)
 	require.NoError(t, err)
 	id, err := service.createSession(t.Context(), "owner", controllerapi.SessionCreateData{

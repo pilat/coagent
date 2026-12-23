@@ -522,6 +522,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 			sources,
 		)
 	}
+	h.serveAgentSocket()
 	t.Cleanup(h.shutdown)
 	return h
 }
@@ -550,8 +551,6 @@ func countAssistantToolCallsFor(msgs []llmwire.Message, toolName string) int {
 	}
 	return count
 }
-
-func (h *harness) shutdown() { h.shutdownOnce.Do(func() { h.mgr.Shutdown(h.ctx, 5*time.Second) }) }
 
 func (h *harness) messages(parentID int64) []llmwire.Message {
 	h.t.Helper()

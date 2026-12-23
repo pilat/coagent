@@ -36,7 +36,7 @@ func restoreError(err error) error {
 		cause = sessionwire.ErrProcessNotFound
 	case remote.Code() == connect.CodeAborted:
 		cause = sessionwire.ErrInputResolved
-	case remote.Code() == connect.CodeCanceled:
+	case remote.Code() == connect.CodeCanceled && (remote.IsRemote() || errors.Is(remote, context.Canceled)):
 		cause = context.Canceled
 	case remote.Code() == connect.CodeDeadlineExceeded:
 		cause = context.DeadlineExceeded

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+
+	"github.com/pilat/coagent/internal/procexec"
 )
 
 const daemonUsage = `Usage:
@@ -18,6 +20,12 @@ top-level commands: coagent install|uninstall|start|stop|restart.
 // at the top level, not behind this word.
 func runDaemonCommand(ctx context.Context, args []string) int {
 	if len(args) == 0 {
+		if err := procexec.CloseDescriptorsOnExec(); err != nil {
+			fmt.Fprintf(os.Stderr, "prepare daemon descriptors: %v\n", err)
+
+			return exitError
+		}
+
 		return bootDaemon(ctx)
 	}
 

@@ -40,7 +40,7 @@ func TestTreeAgents_AStopDeadlineDoesNotCount(t *testing.T) {
 			ctx, cancel := context.WithCancel(h.ctx)
 			t.Cleanup(cancel)
 			followed := make(chan error, 1)
-			client := agentclient.New(h.mgr.agents.server.Transport(), token)
+			client := agentclient.New(h.agentTransport(), token)
 			go func() { followed <- client.Follow(ctx, func(*agentv1.AttachResponse) {}) }()
 			h.waitUntil("phantom agent attached", func() bool { return h.mgr.agents.server.Attached(token) })
 			entry := &treeAgent{

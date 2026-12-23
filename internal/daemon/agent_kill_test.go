@@ -78,6 +78,7 @@ func TestKillKeepsTheTokenOfASubagentThatOutlivesIt(t *testing.T) {
 	require.NoError(t, err)
 	waitForScenarioSignal(t, grandchildEntered, "background grandchild model call")
 	agent := requireTreeAgent(t, h, root)
+	token := h.treeAgent(root).token
 	closeOnce(childRelease)
 	h.waitDelivered(child.ChildID)
 	h.waitAnswer(child.ChildID, "child finished")
@@ -86,7 +87,7 @@ func TestKillKeepsTheTokenOfASubagentThatOutlivesIt(t *testing.T) {
 	h.say(root, "/kill")
 	assert.NotNil(t, h.session(root).KilledAt)
 	assert.True(t, h.mgr.HasActiveLoop(grandchild.ChildID))
-	assert.Same(t, agent, requireTreeAgent(t, h, root))
+	assert.Equal(t, token, h.treeAgent(root).token)
 	_, err = agent.ListPending(h.ctx, grandchild.ChildID)
 	require.NoError(t, err)
 	closeOnce(grandchildRelease)

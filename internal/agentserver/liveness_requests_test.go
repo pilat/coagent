@@ -14,7 +14,7 @@ import (
 
 func TestDeadlines_ARequestWaitsForItsAgentToAttach(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, _, token, _ := controlFixture(t)
+		server, _, token, _ := inProcessControlFixture(t)
 		commands := server.treeControl(1)
 		answer := server.RetireSession(1, 1)
 		time.Sleep(2 * stopTimeout)
@@ -37,7 +37,7 @@ func TestDeadlines_ARequestWaitsForItsAgentToAttach(t *testing.T) {
 
 func TestDeadlines_ACallerCancelsWithoutKillingTheAgent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, _, token, _ := controlFixture(t)
+		server, _, token, _ := inProcessControlFixture(t)
 		overdue := server.Launched(token)
 		require.NoError(t, server.treeControl(1).attach())
 		ctx, cancel := context.WithCancel(t.Context())
@@ -53,8 +53,11 @@ func TestDeadlines_ACallerCancelsWithoutKillingTheAgent(t *testing.T) {
 
 func TestDeadlines_AReadBeforeLaunchDoesNotKillTheNextAgent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, _, token, _ := controlFixture(t)
-		_, err := server.Branch(t.Context(), 1)
+		server, _, token, _ := inProcessControlFixture(t)
+		// A canceled read must not become the next agent's deadline.
+		ctx, cancel := context.WithTimeout(t.Context(), readTimeout)
+		defer cancel()
+		_, err := server.Branch(ctx, 1)
 		require.ErrorIs(t, err, ErrNoAnswer)
 		overdue := server.Launched(token)
 		require.NoError(t, server.treeControl(1).attach())
@@ -66,7 +69,7 @@ func TestDeadlines_AReadBeforeLaunchDoesNotKillTheNextAgent(t *testing.T) {
 
 func TestDeadlines_ShutdownAllowsTheAgentToCloseItsStream(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, client, token, _ := controlFixture(t)
+		server, client, token, _ := inProcessControlFixture(t)
 		overdue := server.Launched(token)
 		stream := attachControl(t.Context(), t, client)
 		server.Shutdown(token)
@@ -91,5 +94,5 @@ func TestDeadlines_ShutdownAllowsTheAgentToCloseItsStream(t *testing.T) {
 }
 
 func controlClient(server *Server, token string) agentv1connect.AgentServiceClient {
-	return agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), token))
+	return agentv1connect.NewAgentServiceClient(bearerClient(inProcessTransport(server), token))
 }

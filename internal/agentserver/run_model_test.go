@@ -24,14 +24,15 @@ type runReference struct {
 }
 
 type runModelDriver struct {
-	t      *testing.T
-	server *Server
-	token  string
-	client agentv1connect.AgentServiceClient
-	stream agentv1connect.AgentServiceAttachClientStream
-	run    *Run
-	model  runReference
-	trace  []string
+	t         *testing.T
+	server    *Server
+	transport connect.Transport
+	token     string
+	client    agentv1connect.AgentServiceClient
+	stream    agentv1connect.AgentServiceAttachClientStream
+	run       *Run
+	model     runReference
+	trace     []string
 }
 
 func TestHarnessModel_AnActivatedRunReportsOnce(t *testing.T) {
@@ -79,10 +80,13 @@ func runModelTrace(t *testing.T, trace []string) {
 		nil,
 		nil,
 	)
+	transport, closeTransport := serveTestSocket(t, server)
+	defer closeTransport()
 	driver := runModelDriver{
-		t:      t,
-		server: server,
-		trace:  trace,
+		t:         t,
+		server:    server,
+		transport: transport,
+		trace:     trace,
 	}
 	driver.connect()
 	defer driver.stream.Close()
@@ -92,7 +96,7 @@ func runModelTrace(t *testing.T, trace []string) {
 	}()
 	for _, command := range trace {
 		driver.apply(command)
-		client := agentclient.New(server.Transport(), driver.token)
+		client := agentclient.New(driver.transport, driver.token)
 		_, err := client.Model(1).Chat(t.Context(), llmwire.Request{Model: "m"})
 		if driver.model.live && driver.model.open {
 			require.NoError(t, err, trace)
@@ -104,7 +108,7 @@ func runModelTrace(t *testing.T, trace []string) {
 
 func (d *runModelDriver) connect() {
 	d.token = openTestTree(d.t, d.server, 1)
-	d.client = agentv1connect.NewAgentServiceClient(bearerClient(d.server.Transport(), d.token))
+	d.client = agentv1connect.NewAgentServiceClient(bearerClient(d.transport, d.token))
 	stream, err := d.client.Attach(d.t.Context(), &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(d.t, err, d.trace)
 	receiveTestTree(d.t, stream)

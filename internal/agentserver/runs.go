@@ -2,6 +2,8 @@ package agentserver
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"connectrpc.com/connect/v2"
 
@@ -12,6 +14,7 @@ import (
 
 // Run holds one activation's rights until its end report; the server's run mutex guards its state.
 type Run struct {
+	calls   sync.WaitGroup
 	choices []ModelChoice
 	grant   *grant
 	opening sessionwire.Opening
@@ -54,9 +57,11 @@ func (s *Server) Activate(rootID int64, opening sessionwire.Opening, pending, se
 
 // Wait forwards cancellation once, then joins the end report before returning.
 func (r *Run) Wait(ctx context.Context) (sessionwire.RunEnd, error) {
+	var report sessionwire.RunEnd
+	var timer *time.Timer
+
 	select {
-	case report := <-r.end:
-		return report, r.err
+	case report = <-r.end:
 	case <-ctx.Done():
 		if r.control != nil {
 			r.control.mu.Lock()
@@ -65,14 +70,20 @@ func (r *Run) Wait(ctx context.Context) (sessionwire.RunEnd, error) {
 					Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: r.opening.Record.ID}},
 				})
 
-				timer := r.control.watch(stopTimeout, ErrStopOverdue, 0)
-				defer timer.Stop()
+				timer = r.control.watch(stopTimeout, ErrStopOverdue, 0)
 			}
 			r.control.mu.Unlock()
 		}
+
+		report = <-r.end
 	}
 
-	report := <-r.end
+	if timer != nil {
+		timer.Stop()
+	}
+
+	r.calls.Wait()
+	closeModels(r.choices)
 
 	return report, r.err
 }

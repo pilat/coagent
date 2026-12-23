@@ -7,19 +7,23 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/version"
 )
 
 type control struct {
 	mu            sync.Mutex
+	calls         sync.WaitGroup
 	sequence      uint64
 	queue         []*agentv1.AttachResponse
 	requests      map[uint64]*answer
 	wake          chan struct{}
 	attached      bool
+	attachedAt    time.Time
 	ended         bool
 	err           error
 	overdue       chan error
@@ -44,10 +48,19 @@ func (s *Server) Attach(ctx context.Context, request *agentv1.AttachRequest,
 			request.GetBuildVersion(), version.Version)
 	}
 
+	root, ok := ctx.Value(rootKey{}).(int64)
+	if !ok {
+		return connect.Errorf(connect.CodeUnauthenticated, "the agent's root identity is missing")
+	}
+
 	commands, _ := ctx.Value(controlKey{}).(*control)
 	if err := commands.attach(); err != nil {
 		return err
 	}
+
+	logger.Ctx(ctx).Named("agentserver.control").Debug("agent_attached",
+		zap.Int64("root_id", root))
+
 	defer commands.miss(errDetached)
 
 	for {
@@ -116,6 +129,8 @@ func (c *control) attach() error {
 	}
 
 	c.attached = true
+
+	c.attachedAt = time.Now()
 	if c.attachTimer != nil {
 		c.attachTimer.Stop()
 	}

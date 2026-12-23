@@ -345,7 +345,7 @@ func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Confi
 	sessionKey := fmt.Sprintf("session:%d", cfg.SessionID)
 
 	if cfg.Tree.Sandbox == nil {
-		return bashsandbox.Config{}, errors.New("tree sandbox is required")
+		return bashsandbox.Config{}, errors.New(sessionwire.TreeSandboxRequired)
 	}
 
 	if !cfg.Tree.Sandbox.Enabled {
@@ -360,16 +360,12 @@ func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Confi
 		return bashsandbox.Config{}, err
 	}
 
-	compiled, err := sandboxpolicy.Compile(sandboxpolicy.Request{
-		ProjectRoot:       canonicalRoot,
-		ProjectID:         cfg.ProjectID,
-		WorkDir:           cfg.Tree.WorkDir,
-		GlobalRules:       cfg.Tree.Sandbox.Rules,
-		ProjectRules:      cfg.Tree.Sandbox.ProjectRules,
-		WorktreeGitDir:    worktreeGitDir(cfg.Tree.RepoRoot),
-		ProcessOutputRoot: outputRoot,
-		Masked:            cfg.Tree.Sandbox.Masked,
-	})
+	tree := cfg.Tree
+	tree.ProjectID = cfg.ProjectID
+	request := tree.PolicyRequest(outputRoot)
+	request.ProjectRoot = canonicalRoot
+
+	compiled, err := sandboxpolicy.Compile(request)
 	if err != nil {
 		return bashsandbox.Config{}, fmt.Errorf("compile sandbox policy: %w", err)
 	}
@@ -398,14 +394,4 @@ func prepareProcessOutputRoot(projectID int64) (string, error) {
 	}
 
 	return root, nil
-}
-
-// worktreeGitDir is the main repository's .git directory a linked worktree
-// shares, or empty when this session does not run in such a worktree.
-func worktreeGitDir(repoRoot string) string {
-	if repoRoot == "" {
-		return ""
-	}
-
-	return filepath.Join(repoRoot, ".git")
 }

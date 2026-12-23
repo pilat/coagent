@@ -25,7 +25,9 @@ func TestCommit_ServerDecidesSessionRootAndMode(t *testing.T) {
 	child, err := store.CreateSubagentSession(t.Context(), project, root, root, "general", "m", "")
 	require.NoError(t, err)
 	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), openTestTree(t, server, root)))
+	client := agentv1connect.NewSessionServiceClient(
+		bearerClient(socketTransport(t, server), openTestTree(t, server, root)),
+	)
 	commit := sessionwire.Commit{
 		SessionID: root + 100, RootID: root + 200, Mode: sessionwire.CommitLifecycle,
 		Messages: []*transcript.Message{{Role: "assistant", Content: "the caller's answer"}},
@@ -51,7 +53,9 @@ func TestCommit_ServerDecidesSessionRootAndMode(t *testing.T) {
 
 	recorder := &protocolStore{sessions: map[int64]*sessionwire.SessionRecord{child: {ID: child, RootID: root}}}
 	server = New(recorder, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client = agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), openTestTree(t, server, root)))
+	client = agentv1connect.NewSessionServiceClient(
+		bearerClient(socketTransport(t, server), openTestTree(t, server, root)),
+	)
 	_, err = client.Commit(t.Context(), &agentv1.CommitRequest{SessionId: child, Commit: data})
 	require.NoError(t, err)
 	assert.Equal(t, child, recorder.recordedCommit().SessionID)
@@ -65,7 +69,7 @@ func TestCommit_RefusesAnOutputOfAnotherSession(t *testing.T) {
 			t.Parallel()
 			store, _, _, root := protocolDatabase(t)
 			server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-			client := agentclient.New(server.Transport(), openTestTree(t, server, root))
+			client := agentclient.New(socketTransport(t, server), openTestTree(t, server, root))
 			commit := sessionwire.Commit{
 				SessionID: root,
 				Messages:  []*transcript.Message{{Role: "assistant", Content: "must not land"}},
@@ -83,7 +87,7 @@ func TestCommit_RefusesAnOutputOfAnotherSession(t *testing.T) {
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "output session")
 			raw := agentv1connect.NewSessionServiceClient(
-				bearerClient(server.Transport(), openTestTree(t, server, root)),
+				bearerClient(socketTransport(t, server), openTestTree(t, server, root)),
 			)
 			payload, err := json.Marshal(commit)
 			require.NoError(t, err)
@@ -124,7 +128,7 @@ func TestCommit_RefusesAnOutputTypeTheLoopDoesNotWrite(t *testing.T) {
 
 					server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 					client := agentv1connect.NewSessionServiceClient(
-						bearerClient(server.Transport(), openTestTree(t, server, root)),
+						bearerClient(socketTransport(t, server), openTestTree(t, server, root)),
 					)
 					payload, err := json.Marshal(commit)
 					require.NoError(t, err)
@@ -155,12 +159,12 @@ func TestCallsNeedALiveToken(t *testing.T) {
 	assert.Len(t, raw, 32)
 	assert.Equal(t, map[[32]byte]int64{sha256.Sum256([]byte(token)): 1}, server.tokens)
 	for _, bad := range []string{"", "wrong-token"} {
-		client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), bad))
+		client := agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), bad))
 		_, err := client.ListPending(t.Context(), &agentv1.ListPendingRequest{SessionId: 1})
 		assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 	}
 
-	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), token))
+	client := agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), token))
 	_, err = client.ListPending(t.Context(), &agentv1.ListPendingRequest{SessionId: 1})
 	require.NoError(t, err)
 	server.End("unknown-token", ErrAgentEnded)
@@ -170,7 +174,7 @@ func TestCallsNeedALiveToken(t *testing.T) {
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 	next := openTestTree(t, server, 1)
 	assert.NotEqual(t, token, next)
-	client = agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), next))
+	client = agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), next))
 	_, err = client.ListPending(t.Context(), &agentv1.ListPendingRequest{SessionId: 1})
 	require.NoError(t, err)
 }
