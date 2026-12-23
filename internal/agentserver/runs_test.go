@@ -31,7 +31,11 @@ func TestRun_WaitStopsARunAndStillWaitsForItsReport(t *testing.T) {
 	assert.False(t, activation.GetActivate().GetActivationSettled())
 	waitCtx, cancel := context.WithCancel(ctx)
 	ended := make(chan sessionwire.RunEnd, 1)
-	go func() { ended <- run.Wait(waitCtx) }()
+	go func() {
+		report, waitErr := run.Wait(waitCtx)
+		assert.NoError(t, waitErr)
+		ended <- report
+	}()
 	cancel()
 	stop, err := stream.Receive()
 	require.NoError(t, err)
@@ -94,7 +98,8 @@ func TestRunReports_EndOnce(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 1, model.closed)
-	report := run.Wait(ctx)
+	report, waitErr := run.Wait(ctx)
+	require.NoError(t, waitErr)
 	assert.True(t, report.Answered)
 	assert.True(t, report.DeferNoticeAnnounced)
 	_, err = client.ReportRunEnd(ctx, &agentv1.ReportRunEndRequest{SessionId: 1})

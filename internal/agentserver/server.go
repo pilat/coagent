@@ -81,6 +81,7 @@ type Server struct {
 	mu            sync.Mutex
 	tokens        map[[32]byte]int64
 	controls      map[[32]byte]*control
+	current       map[int64]*control
 	runMu         sync.Mutex
 	runs          map[int64]*Run
 }
@@ -115,6 +116,7 @@ func New(
 		sources:       sources,
 		tokens:        make(map[[32]byte]int64),
 		controls:      make(map[[32]byte]*control),
+		current:       make(map[int64]*control),
 		runs:          make(map[int64]*Run),
 	}
 	s.server = connect.NewServer(s.authenticate)

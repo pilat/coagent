@@ -24,7 +24,7 @@ func TestAttach_SendsTheTreeFirst(t *testing.T) {
 	}
 	token, err := server.Open(1, tree)
 	require.NoError(t, err)
-	t.Cleanup(func() { server.End(token) })
+	t.Cleanup(func() { server.End(token, ErrAgentEnded) })
 	server.OpenRun(1, grantModelChoice("m"))
 	t.Cleanup(func() { endRun(server, 1) })
 	server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, true, true)
@@ -49,7 +49,7 @@ func roundTripTreePayload(t *testing.T, overHTTP, filled bool) {
 	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	token, err := server.Open(1, tree)
 	require.NoError(t, err)
-	t.Cleanup(func() { server.End(token) })
+	t.Cleanup(func() { server.End(token, ErrAgentEnded) })
 	client := agentv1connect.NewAgentServiceClient(bearerClient(protocolTransport(t, server, overHTTP), token))
 	stream, err := client.Attach(t.Context(), &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)

@@ -37,22 +37,22 @@ func TestRecoverProcesses_GivesUpAfterItsDeadline(t *testing.T) {
 
 func TestCancelProcesses_WithoutAnAgentReturnsAtOnce(t *testing.T) {
 	server, _, token, ctx := controlFixture(t)
-	server.End(token)
+	server.End(token, ErrAgentEnded)
 	require.NoError(t, server.CancelProcesses(ctx, 1, []int64{1, 2}, sessionwire.ProcessIntentSessionStopped))
 }
 
 func TestRecoverProcesses_WithoutAnAgentFails(t *testing.T) {
 	server, _, token, ctx := controlFixture(t)
-	server.End(token)
+	server.End(token, ErrAgentEnded)
 	previews, err := server.RecoverProcesses(ctx, 1, []sessionwire.Process{{ID: "unconfirmed"}})
-	require.ErrorIs(t, err, errAgentEnded)
+	require.ErrorIs(t, err, ErrAgentEnded)
 	assert.Nil(t, previews)
 }
 
 func TestRecoverProcesses_BindsTheAnswerToItsAgentAndRows(t *testing.T) {
 	server, own, _, ctx := controlFixture(t)
 	otherToken := openTestTree(t, server, 2)
-	t.Cleanup(func() { server.End(otherToken) })
+	t.Cleanup(func() { server.End(otherToken, ErrAgentEnded) })
 	other := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), otherToken))
 	stream, err := own.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)

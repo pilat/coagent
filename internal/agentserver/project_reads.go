@@ -11,7 +11,7 @@ import (
 func (s *Server) Branch(ctx context.Context, rootID int64) (string, error) {
 	answer, err := s.readAnswer(ctx, rootID, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_GetBranch{GetBranch: &agentv1.GetBranch{}},
-	}, readTimeout)
+	}, readTimeout, errAnswerOverdue)
 	if err != nil {
 		return "", err
 	}
@@ -23,7 +23,7 @@ func (s *Server) Branch(ctx context.Context, rootID int64) (string, error) {
 func (s *Server) ListSkills(ctx context.Context, rootID int64) ([]sessionwire.Skill, error) {
 	answer, err := s.readAnswer(ctx, rootID, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_ListSkills{ListSkills: &agentv1.ListSkills{SessionId: rootID}},
-	}, skillsTimeout)
+	}, skillsTimeout, nil)
 	if err != nil {
 		return nil, err
 	}

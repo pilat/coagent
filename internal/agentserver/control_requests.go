@@ -14,6 +14,8 @@ const (
 	readTimeout    = 10 * time.Second
 	uploadTimeout  = 30 * time.Second
 	skillsTimeout  = 5 * time.Minute
+	stopTimeout    = 30 * time.Second
+	modelTimeout   = 10 * time.Second
 )
 
 // CancelProcesses joins only the named sessions; a missing agent has no live owners.
@@ -28,14 +30,18 @@ func (s *Server) CancelProcesses(
 		return nil
 	}
 
-	_, err := commands.ask(ctx, &agentv1.AttachResponse{
+	answer := commands.requestWithin(stopTimeout, ErrStopOverdue, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_CancelProcesses{CancelProcesses: &agentv1.CancelProcesses{
 			SessionIds: sessionIDs,
 			HostIntent: string(intent),
 		}},
-	}, 0)
-
-	return err
+	})
+	select {
+	case err := <-answer:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // RecoverProcesses requires an agent's confirmation and accepts previews only for the requested rows.
@@ -46,7 +52,7 @@ func (s *Server) RecoverProcesses(
 ) (map[string]sessionwire.OutputPreview, error) {
 	commands := s.treeControl(rootID)
 	if commands == nil {
-		return nil, errAgentEnded
+		return nil, ErrAgentEnded
 	}
 
 	request := &agentv1.RecoverProcesses{}
@@ -57,7 +63,7 @@ func (s *Server) RecoverProcesses(
 
 	response, err := commands.ask(ctx, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_RecoverProcesses{RecoverProcesses: request},
-	}, recoverTimeout)
+	}, recoverTimeout, errAnswerOverdue)
 	if err != nil {
 		return nil, err
 	}
@@ -84,15 +90,12 @@ func (s *Server) RecoverProcesses(
 func (c *control) ask(ctx context.Context,
 	message *agentv1.AttachResponse,
 	timeout time.Duration,
+	overdueCause error,
 ) (*agentv1.AnswerRequest, error) {
-	if timeout > 0 {
-		var cancel context.CancelFunc
-
-		ctx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
-	}
-
 	pending := c.requestAnswer(message)
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 
 	select {
 	case err := <-pending.done:
@@ -101,19 +104,42 @@ func (c *control) ask(ctx context.Context,
 		c.forget(message.GetRequestId())
 
 		return nil, ctx.Err()
+	case <-timer.C:
+		c.forget(message.GetRequestId())
+
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+
+		if overdueCause != nil && c.miss(overdueCause) {
+			return nil, ErrAgentEnded
+		}
+
+		return nil, context.DeadlineExceeded
 	}
 }
 
+func (c *control) requestWithin(timeout time.Duration, cause error, message *agentv1.AttachResponse) <-chan error {
+	pending := c.requestAnswer(message)
+	c.mu.Lock()
+	if c.requests[message.GetRequestId()] == pending {
+		pending.timer = c.watch(timeout, cause, message.GetRequestId())
+	}
+	c.mu.Unlock()
+
+	return pending.done
+}
+
 func (s *Server) readAnswer(ctx context.Context, rootID int64,
-	message *agentv1.AttachResponse, timeout time.Duration,
+	message *agentv1.AttachResponse, timeout time.Duration, overdueCause error,
 ) (*agentv1.AnswerRequest, error) {
 	commands := s.treeControl(rootID)
 	if commands == nil {
 		return nil, ErrNoAnswer
 	}
 
-	response, err := commands.ask(ctx, message, timeout)
-	if errors.Is(err, errAgentEnded) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	response, err := commands.ask(ctx, message, timeout, overdueCause)
+	if errors.Is(err, ErrAgentEnded) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return nil, ErrNoAnswer
 	}
 

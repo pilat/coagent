@@ -89,7 +89,7 @@ func TestReads_GiveUpAfterTheirDeadline(t *testing.T) {
 func TestReads_WithoutAnAgentAndWithOneThatEnds(t *testing.T) {
 	t.Run("without an agent", func(t *testing.T) {
 		server, _, token, ctx := controlFixture(t)
-		server.End(token)
+		server.End(token, ErrAgentEnded)
 		_, err := server.ReadSentFile(ctx, 1, sessionwire.File{Size: 1}, 0, 1)
 		require.ErrorIs(t, err, ErrNoAnswer)
 	})
@@ -103,7 +103,7 @@ func TestReads_WithoutAnAgentAndWithOneThatEnds(t *testing.T) {
 			}()
 			synctest.Wait()
 			assert.Len(t, server.treeControl(1).requests, 1)
-			server.End(token)
+			server.End(token, ErrAgentEnded)
 			require.ErrorIs(t, <-result, ErrNoAnswer)
 		})
 	})

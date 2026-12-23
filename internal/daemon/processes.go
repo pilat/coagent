@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
@@ -39,7 +41,9 @@ func (s *Service) processesSettled(ctx context.Context, rec *sessionwire.Session
 		return true, nil
 	}
 
-	s.startProcessRecovery(rec.ID)
+	if !s.agents.exhausted(rootID) {
+		s.startProcessRecovery(rec.ID)
+	}
 
 	return false, nil
 }
@@ -103,25 +107,29 @@ func (s *Service) recoverProcesses(ctx context.Context) error {
 		roots[process.RootSessionID] = struct{}{}
 	}
 
+	var workers sync.WaitGroup
+
 	for rootID := range roots {
 		s.unrecovered.Store(rootID, true)
-
-		processes, err := s.startRecoveryAgent(ctx, rootID)
-		if err == nil {
-			err = s.recoverProcessRows(ctx, rootID, processes)
-		}
-
-		if err != nil {
-			logger.Ctx(ctx).
-				Named("daemon.process").
-				Error("recover_tree_processes", zap.Int64("root_id", rootID), zap.Error(err))
-		}
+		workers.Go(func() {
+			if err := s.recoverTreeProcesses(ctx, rootID); err != nil {
+				logger.Ctx(ctx).
+					Named("daemon.process").
+					Error("recover_tree_processes", zap.Int64("root_id", rootID), zap.Error(err))
+			}
+		})
 	}
+
+	workers.Wait()
 
 	return nil
 }
 
 func (s *Service) recoverTreeProcesses(ctx context.Context, rootID int64) error {
+	if err := s.awaitRecoveryRunners(ctx, rootID); err != nil {
+		return err
+	}
+
 	processes, err := s.startRecoveryAgent(ctx, rootID)
 	if err != nil {
 		return err
@@ -135,9 +143,15 @@ func (s *Service) recoverTreeProcesses(ctx context.Context, rootID int64) error 
 }
 
 func (s *Service) recoverProcessRows(ctx context.Context, rootID int64, processes []sessionwire.Process) error {
-	previews, err := s.agents.server.RecoverProcesses(ctx, rootID, processes)
-	if err != nil {
-		return fmt.Errorf("confirm old process groups: %w", err)
+	var previews map[string]sessionwire.OutputPreview
+
+	if len(processes) != 0 {
+		var err error
+
+		previews, err = s.agents.server.RecoverProcesses(ctx, rootID, processes)
+		if err != nil {
+			return fmt.Errorf("confirm old process groups: %w", err)
+		}
 	}
 
 	unlock, err := s.trees.lock(ctx, rootID)
@@ -152,6 +166,10 @@ func (s *Service) recoverProcessRows(ctx context.Context, rootID int64, processe
 
 	if _, err := s.processes.InterruptNonterminal(ctx, processes, previews); err != nil {
 		return fmt.Errorf("interrupt nonterminal processes: %w", err)
+	}
+
+	if err := s.settleTreeCalls(ctx, rootID); err != nil {
+		return err
 	}
 
 	s.unrecovered.Delete(rootID)
@@ -181,6 +199,9 @@ func (s *Service) retryProcessRecovery(ctx context.Context, sessionID int64) {
 	rootID := sessionRootID(record)
 
 	recoveryErr := s.recoverTreeProcesses(ctx, rootID)
+	if errors.Is(recoveryErr, agentserver.ErrAgentEnded) {
+		return
+	}
 
 	unlock, err := s.trees.lock(ctx, rootID)
 	if err != nil {
@@ -193,7 +214,10 @@ func (s *Service) retryProcessRecovery(ctx context.Context, sessionID int64) {
 	}
 
 	if recoveryErr != nil && !errors.Is(recoveryErr, errTreeSettled) && s.processRecoveryPending(rootID) {
-		err = s.reportProcessRecoveryFailure(ctx, record, recoveryErr)
+		record, err = s.store.GetSession(ctx, rootID)
+		if err == nil {
+			err = s.reportProcessRecoveryFailure(ctx, record, recoveryErr)
+		}
 	} else {
 		err = s.startLocked(ctx, sessionID)
 	}
@@ -225,6 +249,15 @@ func (s *Service) startRecoveryAgent(ctx context.Context, rootID int64) ([]sessi
 		return nil, errDaemonShuttingDown
 	}
 
+	processes, err := s.processStore.ListRunningByRoot(ctx, rootID)
+	if err != nil {
+		return nil, fmt.Errorf("list leftover processes for tree %d: %w", rootID, err)
+	}
+
+	if len(processes) == 0 {
+		return processes, nil
+	}
+
 	root, err := s.store.GetSession(ctx, rootID)
 	if err != nil {
 		return nil, fmt.Errorf("load tree %d before process recovery: %w", rootID, err)
@@ -232,11 +265,6 @@ func (s *Service) startRecoveryAgent(ctx context.Context, rootID int64) ([]sessi
 
 	if _, err := s.startTreeAgent(ctx, root); err != nil {
 		return nil, errors.New(sessionwire.AssemblyErrorText(err.Error()))
-	}
-
-	processes, err := s.processStore.ListRunningByRoot(ctx, rootID)
-	if err != nil {
-		return nil, fmt.Errorf("list leftover processes for tree %d: %w", rootID, err)
 	}
 
 	return processes, nil

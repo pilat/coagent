@@ -31,7 +31,7 @@ func readFromAgent[T any](
 	stop := s.life.afterClose(cancel)
 	defer stop()
 
-	rootID, err := s.startReadAgent(ctx, sessionID)
+	rootID, entry, err := s.startReadAgent(ctx, sessionID)
 	if err != nil {
 		if ctx.Err() != nil {
 			return zero, controllerapi.ErrUnavailable
@@ -39,6 +39,9 @@ func readFromAgent[T any](
 
 		return zero, err
 	}
+
+	finished := s.agents.reading(entry)
+	defer finished()
 
 	value, err := read(ctx, rootID)
 	if errors.Is(err, agentserver.ErrNoAnswer) {
@@ -48,15 +51,15 @@ func readFromAgent[T any](
 	return value, err
 }
 
-func (s *Service) startReadAgent(ctx context.Context, sessionID int64) (int64, error) {
+func (s *Service) startReadAgent(ctx context.Context, sessionID int64) (int64, *treeAgent, error) {
 	record, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
-		return 0, fmt.Errorf("load session for read: %w", err)
+		return 0, nil, fmt.Errorf("load session for read: %w", err)
 	}
 
 	root, err := s.sessionRoot(ctx, record)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 
 	root, err = s.store.NewestRoot(ctx, root.ID)
@@ -64,12 +67,13 @@ func (s *Service) startReadAgent(ctx context.Context, sessionID int64) (int64, e
 		logger.Ctx(ctx).Named("daemon.read").Warn("resolve_read_root",
 			zap.Int64("session_id", sessionID), zap.Error(err))
 
-		return 0, controllerapi.ErrUnavailable
+		return 0, nil, controllerapi.ErrUnavailable
 	}
 
-	if _, err := s.startTreeAgent(ctx, root); err != nil {
-		return 0, fmt.Errorf("start the session's agent: %w", err)
+	entry, err := s.startTreeAgent(ctx, root)
+	if err != nil {
+		return 0, nil, fmt.Errorf("start the session's agent: %w", err)
 	}
 
-	return root.ID, nil
+	return root.ID, entry, nil
 }

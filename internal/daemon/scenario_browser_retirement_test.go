@@ -65,7 +65,8 @@ func TestScenario_ABrowserRearmedDuringRetirementKeepsItsSleepingRoundWarm(t *te
 		workDir:   h.workDir(),
 	})
 	require.NoError(t, err)
-	end := run.Wait(h.ctx)
+	end, err := run.Wait(h.ctx)
+	require.NoError(t, err)
 	require.Empty(t, end.OpenError)
 	require.Empty(t, end.RunError)
 	unlock, err := h.mgr.lockSessionTree(h.ctx, child)

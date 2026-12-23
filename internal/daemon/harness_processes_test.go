@@ -42,9 +42,12 @@ func (h *harness) agentSupervisor(rootID int64) *processsupervisor.Supervisor {
 	h.agentClient(rootID)
 	tree := h.treeAgent(rootID)
 	require.NotNil(h.t, tree)
-	h.agentConnections.mu.Lock()
-	supervisor := h.agentConnections.processes[tree.token]
-	h.agentConnections.mu.Unlock()
-	require.NotNil(h.t, supervisor)
+	var supervisor *processsupervisor.Supervisor
+	h.waitUntil("agent process supervisor connected", func() bool {
+		h.agentConnections.mu.Lock()
+		defer h.agentConnections.mu.Unlock()
+		supervisor = h.agentConnections.processes[tree.token]
+		return supervisor != nil
+	})
 	return supervisor
 }

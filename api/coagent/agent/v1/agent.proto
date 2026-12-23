@@ -36,6 +36,7 @@ message AttachResponse {
     InspectFiles inspect_files = 12;
     GetBranch get_branch = 13;
     ListSkills list_skills = 14;
+    Shutdown shutdown = 15;
   }
 }
 
@@ -48,6 +49,8 @@ message Activate {
 message Stop {
   int64 session_id = 1;
 }
+
+message Shutdown {}
 
 message SetModel {
   int64 session_id = 1;

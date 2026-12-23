@@ -56,6 +56,7 @@ database, the model and web search, over the **agent protocol** with its **tree 
 everything from the server. In the first version it is a re-exec of the server's own running image under the
 sandbox; today it is an object inside the server reached through the in-process transport
 ([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)).
+It leaves when asked or after 30 idle minutes, or one idle minute if it has reported no run, releasing its tool resources.
 _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the model) or for a session (say session or
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
 
@@ -255,7 +256,7 @@ _Avoid_: agent API, internal API, RPC server.
 
 **control stream**:
 The one long-lived server stream an **agent** opens with `Attach`. The server sends activate, wake, stop, model,
-session retirement, process-cancel, process-recover and file, branch and skill-list requests on it; a request that
+shutdown, session retirement, process-cancel, process-recover and file, branch and skill-list requests on it; a request that
 needs a reply is answered by the agent's unary `Answer`.
 Wake is a hint: the agent re-reads its pending input.
 _Avoid_: channel, socket, event stream (that is `StreamSessionEvents` of the local API).
@@ -269,7 +270,7 @@ not a run's model right).
 
 **tree token**:
 The bearer token the **server** mints for one **agent** of one session tree. Every agent call carries it; the server
-derives the tree from it and refuses a calling session outside that tree. It ends when the agent stops.
+derives the tree from it and refuses a calling session outside that tree. It ends when the agent is gone.
 _Avoid_: session token, agent key; confusing it with an **API client** token.
 
 **agent socket**:

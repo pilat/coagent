@@ -55,19 +55,21 @@ func (s *Service) Start(ctx context.Context) error {
 		return err
 	}
 
-	if err := s.recoverProcesses(ctx); err != nil {
-		return fmt.Errorf("list background processes for startup recovery: %w", err)
-	}
-
 	if err := s.reconcileArmedBudgets(ctx); err != nil {
 		return err
 	}
 
+	// Recovery can resume a lost tree, so the global call sweep must finish before agents start.
 	if err := s.settleUnresolvedCalls(ctx); err != nil {
 		return err
 	}
 
+	if err := s.recoverProcesses(ctx); err != nil {
+		return fmt.Errorf("list background processes for startup recovery: %w", err)
+	}
+
 	s.startWake()
+	s.startIdleAgents()
 
 	if !s.life.Go("daemon.recovery", func(ctx context.Context) { s.resumeAfterRestart(ctx, nil) }) {
 		return errDaemonShuttingDown
@@ -204,8 +206,8 @@ func orphanSweepCandidate(rec *sessionwire.SessionRecord) bool {
 }
 
 func orphanedCallNotice(_ string) string {
-	return "The daemon restarted while this call was out with the world, and its producer did not survive. " +
-		"The outcome is unknown — check the current state before retrying."
+	return "The daemon or this session's agent restarted while this call was out with the world, " +
+		"and its producer did not survive. The outcome is unknown — check the current state before retrying."
 }
 
 func (s *Service) settleUnresolvedCalls(ctx context.Context) error {
@@ -215,58 +217,64 @@ func (s *Service) settleUnresolvedCalls(ctx context.Context) error {
 	}
 
 	for _, record := range records {
-		if !orphanSweepCandidate(record) {
-			continue
+		if err := s.settleSessionCalls(ctx, record); err != nil {
+			return err
 		}
+	}
 
-		messages, err := s.store.LoadActiveMessages(ctx, record.ID)
+	return nil
+}
+
+func (s *Service) settleSessionCalls(ctx context.Context, record *sessionwire.SessionRecord) error {
+	if !orphanSweepCandidate(record) {
+		return nil
+	}
+
+	messages, err := s.store.LoadActiveMessages(ctx, record.ID)
+	if err != nil {
+		return fmt.Errorf("load interrupted transcript %d: %w", record.ID, err)
+	}
+
+	calls, err := transcript.UnresolvedStoredCalls(messages)
+	if err != nil {
+		return fmt.Errorf("scan interrupted transcript %d: %w", record.ID, err)
+	}
+	var external, internal []transcript.PendingToolCall
+
+	for _, call := range calls {
+		if tool.IsExternalCall(call.Name) {
+			external = append(external, call)
+		} else {
+			internal = append(internal, call)
+		}
+	}
+
+	if len(external) > 0 {
+		owners, err := s.callOwners(ctx, record.ID)
 		if err != nil {
-			return fmt.Errorf("load interrupted transcript %d: %w", record.ID, err)
+			return err
 		}
 
-		calls, err := transcript.UnresolvedStoredCalls(messages)
-		if err != nil {
-			return fmt.Errorf("scan interrupted transcript %d: %w", record.ID, err)
-		}
-		var external, internal []transcript.PendingToolCall
+		for _, call := range external {
+			if owners[call.ID] == call.Name {
+				continue
+			}
 
-		for _, call := range calls {
-			if tool.IsExternalCall(call.Name) {
-				external = append(external, call)
-			} else {
-				internal = append(internal, call)
+			if _, err := s.store.Enqueue(ctx, sessionstore.Input{
+				SessionID:   record.ID,
+				Source:      sessionwire.InputSourceCallResult,
+				Content:     orphanedCallNotice(call.Name),
+				Attributes:  map[string]any{"call_id": call.ID, "tool_id": call.Name},
+				DeliveryKey: "orphan:" + call.ID,
+			}); err != nil {
+				return fmt.Errorf("cancel orphaned call %s: %w", call.ID, err)
 			}
 		}
+	}
 
-		if len(external) > 0 {
-			owners, err := s.callOwners(ctx, record.ID)
-			if err != nil {
-				return err
-			}
-
-			for _, call := range external {
-				if owners[call.ID] == call.Name {
-					continue
-				}
-
-				if _, err := s.store.Enqueue(ctx, sessionstore.Input{
-					SessionID: record.ID,
-					Source:    sessionwire.InputSourceCallResult,
-					Content: orphanedCallNotice(
-						call.Name,
-					),
-					Attributes:  map[string]any{"call_id": call.ID, "tool_id": call.Name},
-					DeliveryKey: "orphan:" + call.ID,
-				}); err != nil {
-					return fmt.Errorf("cancel orphaned call %s: %w", call.ID, err)
-				}
-			}
-		}
-
-		if len(internal) > 0 {
-			if err := s.settleCalls(ctx, record.ID, internal, interruptedCallNotice); err != nil {
-				return fmt.Errorf("settle interrupted tools %d: %w", record.ID, err)
-			}
+	if len(internal) > 0 {
+		if err := s.settleCalls(ctx, record.ID, internal, interruptedCallNotice); err != nil {
+			return fmt.Errorf("settle interrupted tools %d: %w", record.ID, err)
 		}
 	}
 

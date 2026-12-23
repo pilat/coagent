@@ -40,17 +40,16 @@ func TestScenario_AFailedReadAtRunEndDoesNotHoldItsRunnerOrStop(t *testing.T) {
 			return store
 		},
 	})
-	var program *runReportReadAgent
 	h.decorateAgent = func(server agent.Server) agent.Server {
-		program = &runReportReadAgent{
+		return &runReportReadAgent{
 			Server:   server,
 			store:    store,
 			reported: make(chan runReportAttempt, 1),
 		}
-		return program
 	}
 	root := h.send("finish despite the store read failure", nil)
-	h.agentClient(root)
+	program, connected := h.agentClient(root).(*runReportReadAgent)
+	require.True(t, connected, "the connected client preserves the run-report decorator")
 	attempt := receiveRetirementValue(t, program.reported)
 	if attempt.err != nil {
 		require.NoError(

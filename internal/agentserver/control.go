@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect/v2"
 
@@ -13,18 +14,25 @@ import (
 )
 
 type control struct {
-	mu       sync.Mutex
-	sequence uint64
-	queue    []*agentv1.AttachResponse
-	requests map[uint64]*answer
-	wake     chan struct{}
-	attached bool
-	ended    bool
+	mu            sync.Mutex
+	sequence      uint64
+	queue         []*agentv1.AttachResponse
+	requests      map[uint64]*answer
+	wake          chan struct{}
+	attached      bool
+	ended         bool
+	err           error
+	overdue       chan error
+	missed        bool
+	attachTimer   *time.Timer
+	shutdownTimer *time.Timer
 }
 
 type answer struct {
-	done     chan error
-	response *agentv1.AnswerRequest
+	done         chan error
+	response     *agentv1.AnswerRequest
+	timer        *time.Timer
+	settledOnEnd bool
 }
 
 // Attach accepts one agent of this build and streams its queued control messages.
@@ -40,6 +48,7 @@ func (s *Server) Attach(ctx context.Context, request *agentv1.AttachRequest,
 	if err := commands.attach(); err != nil {
 		return err
 	}
+	defer commands.miss(errDetached)
 
 	for {
 		message, err := commands.next(ctx)
@@ -74,7 +83,7 @@ func (s *Server) RetireSession(rootID, sessionID int64) <-chan error {
 		return nil
 	}
 
-	return commands.request(&agentv1.AttachResponse{
+	return commands.requestWithin(stopTimeout, ErrStopOverdue, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_RetireSession{RetireSession: &agentv1.RetireSession{SessionId: sessionID}},
 	})
 }
@@ -83,6 +92,7 @@ func newControl() *control {
 	return &control{
 		requests: make(map[uint64]*answer),
 		wake:     make(chan struct{}, 1),
+		overdue:  make(chan error, 1),
 	}
 }
 
@@ -90,13 +100,7 @@ func (s *Server) treeControl(rootID int64) *control {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for hash, root := range s.tokens {
-		if root == rootID {
-			return s.controls[hash]
-		}
-	}
-
-	return nil
+	return s.current[rootID]
 }
 
 func (c *control) attach() error {
@@ -107,22 +111,29 @@ func (c *control) attach() error {
 		return connect.Errorf(connect.CodeAlreadyExists, "this agent token is already attached")
 	}
 
+	if c.ended {
+		return c.err
+	}
+
 	c.attached = true
+	if c.attachTimer != nil {
+		c.attachTimer.Stop()
+	}
 
 	return nil
 }
 
-func (c *control) send(message *agentv1.AttachResponse) {
+func (c *control) send(message *agentv1.AttachResponse) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if !c.ended {
-		c.enqueue(message)
+	if c.ended {
+		return c.err
 	}
-}
 
-func (c *control) request(message *agentv1.AttachResponse) <-chan error {
-	return c.requestAnswer(message).done
+	c.enqueue(message)
+
+	return nil
 }
 
 func (c *control) requestAnswer(message *agentv1.AttachResponse) *answer {
@@ -130,8 +141,16 @@ func (c *control) requestAnswer(message *agentv1.AttachResponse) *answer {
 	defer c.mu.Unlock()
 
 	pending := &answer{done: make(chan error, 1)}
+	pending.settledOnEnd = message.GetCancelProcesses() != nil ||
+		message.GetRetireSession() != nil || message.GetSetModel() != nil
+
 	if c.ended {
-		pending.done <- errAgentEnded
+		err := c.err
+		if pending.settledOnEnd {
+			err = nil
+		}
+
+		pending.done <- err
 
 		return pending
 	}
@@ -145,6 +164,10 @@ func (c *control) requestAnswer(message *agentv1.AttachResponse) *answer {
 
 func (c *control) forget(requestID uint64) {
 	c.mu.Lock()
+	if pending := c.requests[requestID]; pending != nil && pending.timer != nil {
+		pending.timer.Stop()
+	}
+
 	delete(c.requests, requestID)
 	c.mu.Unlock()
 }
@@ -173,10 +196,11 @@ func (c *control) next(ctx context.Context) (*agentv1.AttachResponse, error) {
 		}
 
 		ended := c.ended
+		err := c.err
 		c.mu.Unlock()
 
 		if ended {
-			return nil, errAgentEnded
+			return nil, err
 		}
 
 		select {
@@ -199,6 +223,10 @@ func (c *control) answer(request *agentv1.AnswerRequest) bool {
 	}
 
 	delete(c.requests, requestID)
+
+	if pending.timer != nil {
+		pending.timer.Stop()
+	}
 	var err error
 
 	if message := request.GetError(); message != "" {
@@ -211,14 +239,33 @@ func (c *control) answer(request *agentv1.AnswerRequest) bool {
 	return true
 }
 
-func (c *control) end() {
+func (c *control) end(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.ended = true
+	c.err = err
+
+	c.queue = nil
+	if c.attachTimer != nil {
+		c.attachTimer.Stop()
+	}
+
+	if c.shutdownTimer != nil {
+		c.shutdownTimer.Stop()
+	}
 
 	for id, pending := range c.requests {
-		pending.done <- errAgentEnded
+		if pending.timer != nil {
+			pending.timer.Stop()
+		}
+
+		answerErr := err
+		if pending.settledOnEnd {
+			answerErr = nil
+		}
+
+		pending.done <- answerErr
 
 		delete(c.requests, id)
 	}

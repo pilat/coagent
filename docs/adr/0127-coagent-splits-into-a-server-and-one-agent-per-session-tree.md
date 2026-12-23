@@ -267,12 +267,12 @@ process directory.
   Such a read follows the replacement chain without a depth bound and asks the newest root's agent, because that tree
   holds the environment. A failed walk is unavailable. An agent started only for a read stays until the tree or the
   server ends, or the idle rule ends it.
-- **Busy** while a runner of the tree is active, a background process is not terminal, a sleep is pending or an
-  operator read is in flight.
+- **Busy** while a runner of the tree is active, a background process is not terminal, a sleep is pending, an
+  operator read is in flight or the tree awaits recovery.
 - **Stopped:**
   - at a stop that also ends the tree's processes: stop, kill, `/clear`'s old tree;
   - on daemon shutdown;
-  - otherwise 30 minutes after it stopped being busy.
+  - otherwise 30 minutes after it stopped being busy, or 1 minute after its last read when it has run nothing: the 30 minutes keep MCP clients, the browser page and shell snapshots warm, and an agent that only read or recovered has none.
   A budget park is not such a stop. It retires the tree's tool resources, as today, but leaves the agent running,
   because the agent supervises the background processes that a park keeps. They keep it busy, and it then stops by the
   idle rule.
@@ -281,8 +281,8 @@ process directory.
   today. It does not hold the tree fence while it waits.
   A config change still restarts the daemon, which ends every agent.
 - **Stop:** the server asks for stop on the control stream and waits until the agent reports the end of every named
-  run. In process it waits as today. As a process it waits up to 30 seconds and then kills the agent. The store already refuses a late
-  commit from a stopping session.
+  run. It waits up to 30 seconds and then kills the agent; in process a kill cancels its context and cannot force a program that ignores cancellation to leave. The store already refuses a late commit from a stopping session.
+  A new agent of the same environment, also the replacement root's after `/clear`, starts only when the old one has left; a subagent that survives a kill keeps the old one, and then the new one does not wait.
   The operations that end work in a tree (stop, kill, `/clear`, a subagent's stop, a budget park) take a lock of their own for that tree before the tree fence and keep it while they wait. The tree fence is never held across a wait for the agent.
 - **Dies with the server.** A sandboxed agent dies with the server through Bubblewrap's `--die-with-parent`. An
   unsandboxed agent exits when its control stream closes, and its process guardians end their processes as they do today
@@ -298,7 +298,8 @@ process directory.
 - **Agent loss:** an agent that dies while the server lives (a crash, or a kill after the stop deadline) is settled by
   boot recovery scoped to its tree. Its processes are marked interrupted, its unresolved calls are settled, and pending
   input wakes a new agent. The same rule holds: nothing in the tree runs before its old process groups are confirmed
-  gone.
+  gone. A loss in the middle of a turn shows nothing in the chat. After three losses in a row without a finished run the server stops resuming the tree and posts one error; the next message tries again. An end that was asked for does not count, nor does a kill after the stop deadline. A tree with nothing to do gets no replacement; running processes count as something to do.
+  An agent that closes in order settles its processes as interrupted with the shutdown cause, which still delivers advertised completions.
 
 **The sandbox in the first version.**
 - With `sandbox.enabled: true`, the agent process runs under Bubblewrap with an outer policy: the tree's effective
@@ -324,14 +325,13 @@ process directory.
   conversation text typed by a human, or when the operator's configuration names it for an MCP server. A dead agent is
   replaced by one that reloads history, and only live state is lost: processes, MCP clients, the browser page and shell
   snapshots.
-- An idle tree loses its MCP processes and browser page after 30 minutes, which today happens only at a daemon
-  restart.
+- An idle tree loses its MCP processes and browser page after 30 minutes; an agent that only read or recovered leaves after one idle minute.
 - Operator reads of process output, sent files, uploads, the branch and the skill list start an agent when none runs;
   `/help` sent as a session's input is answered by a run, while Telegram's own `/help` and `/start` read the skill
   list. The server needs no agent types.
   In the first version the box is the host, so this fails only when the agent itself cannot start.
   A failed agent skill read warns and returns an empty list for a valid root; built-in commands remain available.
-- Stop and kill get a deadline once the agent is a process.
+- Stop and kill have deadlines in process too; only the process stage can forcibly end a program that ignores cancellation.
 - The server needs nested user namespaces for a sandboxed agent's children. The process stage proves this on this
   host and on CI. A host that refuses it is an owner question before that stage merges.
 - Under a Docker box, three things must be redone:

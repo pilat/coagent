@@ -73,7 +73,7 @@ func (e *heldReadEnvironment) Sandbox(workDir, repoRoot string) (sessionwire.San
 }
 
 // StartAgent counts launches even after shutdown has removed their tree entries.
-func (e *heldReadEnvironment) StartAgent(transport connect.Transport, token string) *environment.Agent {
+func (e *heldReadEnvironment) StartAgent(transport connect.Transport, token string) environment.Agent {
 	e.starts.Add(1)
 	return e.Service.StartAgent(transport, token)
 }

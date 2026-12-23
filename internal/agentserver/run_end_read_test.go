@@ -32,7 +32,8 @@ func TestReportRunEnd_DoesNotReadTheStore(t *testing.T) {
 	})
 	require.NoError(t, err, "an activated run must end even when session reads fail")
 	assert.Zero(t, store.reads, "the activated run already binds the session and control")
-	report := run.Wait(ctx)
+	report, waitErr := run.Wait(ctx)
+	require.NoError(t, waitErr)
 	assert.True(t, report.Answered)
 	assert.NotContains(t, server.runs, int64(1))
 }
@@ -40,7 +41,7 @@ func TestReportRunEnd_DoesNotReadTheStore(t *testing.T) {
 func TestReportRunEnd_RefusesAnotherTreesActivatedRun(t *testing.T) {
 	server, client, _, ctx := controlFixture(t)
 	otherToken := openTestTree(t, server, 2)
-	t.Cleanup(func() { server.End(otherToken) })
+	t.Cleanup(func() { server.End(otherToken, ErrAgentEnded) })
 	server.OpenRun(2, grantModelChoice("m"))
 	t.Cleanup(func() { endRun(server, 2) })
 	run := server.Activate(2, sessionwire.Opening{
@@ -63,7 +64,9 @@ func TestReportRunEnd_RefusesAnotherTreesActivatedRun(t *testing.T) {
 		Answered:  true,
 	})
 	require.NoError(t, err)
-	assert.True(t, run.Wait(ctx).Answered)
+	report, waitErr := run.Wait(ctx)
+	require.NoError(t, waitErr)
+	assert.True(t, report.Answered)
 }
 
 func (s *endReportReadFailureStore) GetSession(context.Context, int64) (*sessionwire.SessionRecord, error) {

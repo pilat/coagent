@@ -88,7 +88,7 @@ func runModelTrace(t *testing.T, trace []string) {
 	defer driver.stream.Close()
 	defer func() {
 		endRun(server, 1)
-		server.End(driver.token)
+		server.End(driver.token, ErrAgentEnded)
 	}()
 	for _, command := range trace {
 		driver.apply(command)
@@ -148,8 +148,12 @@ func (d *runModelDriver) apply(command string) {
 	case "retire":
 		d.retire()
 	case "end token":
-		d.server.End(d.token)
+		d.server.End(d.token, ErrAgentEnded)
 		d.model.live = false
+		if d.model.active {
+			d.model.open = false
+			d.model.active = false
+		}
 	}
 }
 
@@ -169,7 +173,8 @@ func (d *runModelDriver) end() {
 	_, err := d.client.ReportRunEnd(d.t.Context(), &agentv1.ReportRunEndRequest{SessionId: 1})
 	d.allowed(err, allowed)
 	if allowed {
-		d.run.Wait(d.t.Context())
+		_, waitErr := d.run.Wait(d.t.Context())
+		require.NoError(d.t, waitErr, d.trace)
 		d.model.open = false
 		d.model.active = false
 	}
@@ -182,7 +187,11 @@ func (d *runModelDriver) stop() {
 	ctx, cancel := context.WithCancel(d.t.Context())
 	cancel()
 	ended := make(chan sessionwire.RunEnd, 1)
-	go func() { ended <- d.run.Wait(ctx) }()
+	go func() {
+		report, waitErr := d.run.Wait(ctx)
+		require.NoError(d.t, waitErr, d.trace)
+		ended <- report
+	}()
 	message, err := d.stream.Receive()
 	require.NoError(d.t, err, d.trace)
 	require.NotNil(d.t, message.GetStop(), d.trace)
@@ -216,12 +225,7 @@ func (d *runModelDriver) switchModel() {
 		_, err = d.client.Answer(d.t.Context(), &agentv1.AnswerRequest{RequestId: message.GetRequestId()})
 		require.NoError(d.t, err, d.trace)
 	}
-	err := <-answer
-	if d.model.active && !d.model.live {
-		require.ErrorIs(d.t, err, errAgentEnded, d.trace)
-	} else {
-		require.NoError(d.t, err, d.trace)
-	}
+	require.NoError(d.t, <-answer, d.trace)
 }
 
 func (d *runModelDriver) allowed(err error, allowed bool) {

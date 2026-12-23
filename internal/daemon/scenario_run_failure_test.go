@@ -115,6 +115,7 @@ func replayFailedRun(t *testing.T, h *harness, root int64) {
 		workDir:   h.workDir(),
 	})
 	require.NoError(t, err)
-	result := run.Wait(h.ctx)
+	result, err := run.Wait(h.ctx)
+	require.NoError(t, err)
 	require.Contains(t, result.RunError, "scripted provider failure")
 }

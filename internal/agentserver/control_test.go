@@ -41,7 +41,9 @@ func TestAttach_DeliversQueuedMessagesInOrder(t *testing.T) {
 	server, client, _, ctx := controlFixture(t)
 	control := server.treeControl(1)
 	for _, id := range []int64{3, 5, 7} {
-		control.send(&agentv1.AttachResponse{Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: id}}})
+		require.NoError(t, control.send(&agentv1.AttachResponse{
+			Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: id}},
+		}))
 	}
 	stream, err := client.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
@@ -61,7 +63,7 @@ func TestAnswer_RefusesARequestOfAnotherTree(t *testing.T) {
 	otherToken := openTestTree(t, server, 2)
 	other := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), otherToken))
 	control := server.treeControl(1)
-	answer := control.request(&agentv1.AttachResponse{
+	answer := control.requestWithin(stopTimeout, ErrStopOverdue, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_RetireSession{RetireSession: &agentv1.RetireSession{SessionId: 1}},
 	})
 	stream, err := own.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version})
@@ -87,7 +89,7 @@ func TestAnswer_RefusesASecondAnswer(t *testing.T) {
 	message := &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_SetModel{SetModel: &agentv1.SetModel{SessionId: 1}},
 	}
-	answer := server.treeControl(1).request(message)
+	answer := server.treeControl(1).requestWithin(modelTimeout, errAnswerOverdue, message)
 	_, err := client.Answer(ctx, &agentv1.AnswerRequest{RequestId: message.GetRequestId(), Error: "refused"})
 	require.NoError(t, err)
 	require.EqualError(t, <-answer, "refused")
@@ -103,7 +105,7 @@ func TestAnswer_RefusesASecondAnswer(t *testing.T) {
 func TestEnd_KeepsTheSuccessorsToken(t *testing.T) {
 	server, _, previous, ctx := controlFixture(t)
 	next := openTestTree(t, server, 1)
-	server.End(previous)
+	server.End(previous, ErrAgentEnded)
 	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), next))
 	_, err := client.ListPending(ctx, &agentv1.ListPendingRequest{SessionId: 1})
 	require.NoError(t, err)
@@ -114,12 +116,12 @@ func TestEnd_KeepsTheSuccessorsToken(t *testing.T) {
 func TestEnd_FailsOpenRequests(t *testing.T) {
 	server, _, token, _ := controlFixture(t)
 	control := server.treeControl(1)
-	first := server.RetireSession(1, 1)
-	second := server.RetireSession(1, 2)
-	server.End(token)
-	require.ErrorIs(t, <-first, errAgentEnded)
-	require.ErrorIs(t, <-second, errAgentEnded)
-	require.ErrorIs(t, <-control.request(&agentv1.AttachResponse{}), errAgentEnded)
+	first := control.requestAnswer(&agentv1.AttachResponse{
+		Message: &agentv1.AttachResponse_GetBranch{GetBranch: &agentv1.GetBranch{}},
+	}).done
+	server.End(token, ErrAgentEnded)
+	require.ErrorIs(t, <-first, ErrAgentEnded)
+	require.ErrorIs(t, <-control.requestAnswer(&agentv1.AttachResponse{}).done, ErrAgentEnded)
 	assert.Empty(t, control.requests)
 }
 
@@ -152,7 +154,7 @@ func controlFixture(t *testing.T) (*Server, agentv1connect.AgentServiceClient, s
 		nil,
 	)
 	token := openTestTree(t, server, 1)
-	t.Cleanup(func() { server.End(token) })
+	t.Cleanup(func() { server.End(token, ErrAgentEnded) })
 	client := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), token))
 	return server, client, token, ctx
 }

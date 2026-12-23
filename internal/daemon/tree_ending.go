@@ -261,3 +261,33 @@ func (s *Service) stopTreeBackgroundProcesses(
 
 	return nil
 }
+
+func (s *Service) endTreeAgent(ctx context.Context, sessionID int64, ending *treeEnding) error {
+	tree, err := s.loadTree(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+
+	if sessionID != tree.rootID {
+		return nil
+	}
+
+	if len(s.liveRunners(tree)) != 0 {
+		s.agents.release(tree.rootID)
+		return nil
+	}
+
+	s.agents.mu.Lock()
+	entry := s.agents.retire(tree.rootID)
+	s.agents.mu.Unlock()
+
+	if entry == nil {
+		return nil
+	}
+
+	return ending.outsideFence(ctx, func() error {
+		<-entry.gone
+
+		return nil
+	})
+}

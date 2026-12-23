@@ -27,7 +27,7 @@ func (s *Server) Open(rootID int64, tree sessionwire.Tree) (string, error) {
 	}
 
 	commands := newControl()
-	commands.send(&agentv1.AttachResponse{Message: &agentv1.AttachResponse_Tree{Tree: data}})
+	commands.enqueue(&agentv1.AttachResponse{Message: &agentv1.AttachResponse_Tree{Tree: data}})
 	var raw [32]byte
 
 	// Read terminates the process on entropy failure.
@@ -37,21 +37,16 @@ func (s *Server) Open(rootID int64, tree sessionwire.Tree) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for hash, root := range s.tokens {
-		if root == rootID {
-			delete(s.tokens, hash)
-		}
-	}
-
 	hash := sha256.Sum256([]byte(token))
 	s.tokens[hash] = rootID
 	s.controls[hash] = commands
+	s.current[rootID] = commands
 
 	return token, nil
 }
 
-// End invalidates only this agent's token; callers must first join its runners.
-func (s *Server) End(token string) {
+// End invalidates one token and releases its runs and pending requests with err.
+func (s *Server) End(token string, err error) {
 	hash := sha256.Sum256([]byte(token))
 
 	s.mu.Lock()
@@ -61,7 +56,8 @@ func (s *Server) End(token string) {
 	s.mu.Unlock()
 
 	if commands != nil {
-		commands.end()
+		commands.end(err)
+		s.loseRuns(commands, err)
 	}
 }
 

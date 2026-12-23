@@ -137,7 +137,8 @@ func assertRunModelChoice(t *testing.T, tc runModelCase) {
 		workDir:   h.workDir(),
 	})
 	require.NoError(t, err)
-	result := run.Wait(ctx)
+	result, err := run.Wait(ctx)
+	require.NoError(t, err)
 	require.Empty(t, result.RunError, "the server must accept the model and effort its run names")
 	require.Empty(t, result.OpenError)
 	assert.True(t, result.Answered)

@@ -45,6 +45,15 @@ func (s *Service) activateRun(ctx context.Context, rs *runner) (*agentserver.Run
 		return nil, false, err
 	}
 
+	// Loss marking and activation must be ordered so no run overtakes call settlement.
+	s.agents.mu.Lock()
+	defer s.agents.mu.Unlock()
+
+	if s.processRecoveryPending(root.ID) {
+		s.agents.server.DiscardRun(rec.ID)
+		return nil, false, agentserver.ErrAgentEnded
+	}
+
 	run := s.agents.server.Activate(root.ID, opening, pending, settledActivation(rec, rs.HasRun()))
 
 	return run, pending, nil
