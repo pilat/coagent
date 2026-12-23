@@ -6,11 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -32,6 +29,7 @@ type treeAgents struct {
 
 type treeAgent struct {
 	token   string
+	process environment.Agent
 	vacated chan struct{}
 	gone    chan struct{}
 	ran     bool
@@ -102,7 +100,7 @@ func (a *treeAgents) start(rootID int64, tree sessionwire.Tree) (*treeAgent, err
 	}
 
 	a.byRoot[rootID] = entry
-	go a.run(rootID, entry, a.leaving[rootID])
+	go a.run(rootID, entry, a.leaving[rootID], tree)
 
 	return entry, nil
 }
@@ -117,57 +115,6 @@ func (a *treeAgents) running(rootID int64) *treeAgent {
 	}
 
 	return entry
-}
-
-func (a *treeAgents) run(rootID int64, entry, previous *treeAgent) {
-	var err error
-
-	defer func() {
-		if value := recover(); value != nil {
-			logger.Named("daemon.agent").Error("agent_panic", zap.Any("panic", value), zap.Stack("stack"))
-			err = fmt.Errorf("supervise session agent: panic: %v", value)
-		}
-
-		a.leave(rootID, entry, err)
-	}()
-
-	if previous != nil {
-		<-previous.vacated
-	}
-
-	a.mu.Lock()
-	launch := a.byRoot[rootID] == entry
-	a.mu.Unlock()
-
-	if !launch {
-		return
-	}
-
-	program := a.environments.StartAgent(a.server.Transport(), entry.token)
-
-	err = a.supervise(entry.token, program)
-	if err == nil {
-		err = program.Err()
-	}
-}
-
-func (a *treeAgents) supervise(token string, program environment.Agent) error {
-	overdue := a.server.Launched(token)
-	select {
-	case <-program.Done():
-		// A completed program must not turn a stop deadline into an unexpected loss.
-		select {
-		case cause := <-overdue:
-			return cause
-		default:
-			return nil
-		}
-	case cause := <-overdue:
-		program.Kill()
-		<-program.Done()
-
-		return cause
-	}
 }
 
 func (a *treeAgents) leave(rootID int64, entry *treeAgent, cause error) {

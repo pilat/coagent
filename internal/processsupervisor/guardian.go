@@ -28,6 +28,8 @@ func RunGuardian(args []string) (bool, error) {
 		return true, errors.New("process guardian requires one guard path")
 	}
 
+	procexec.CloseImageOnExec(5)
+
 	ready := os.NewFile(3, "guardian-ready")
 
 	lease := os.NewFile(4, "guardian-lease")
@@ -67,20 +69,20 @@ func RunGuardian(args []string) (bool, error) {
 	return true, errors.New("process guardian survived group kill")
 }
 
-func newGuardianCommand(ctx context.Context, guardPath string, readyWriter, leaseReader *os.File) *exec.Cmd {
-	executable, err := os.Executable()
+func newGuardianCommand(ctx context.Context, guardPath string, readyWriter, leaseReader *os.File) (*exec.Cmd, error) {
+	image, err := procexec.OpenImage()
 	if err != nil {
-		executable = os.Args[0]
+		return nil, fmt.Errorf("prepare process guardian image: %w", err)
 	}
 
-	//nolint:gosec // The executable is this process image.
+	//nolint:gosec // The executable path names the inherited descriptor of the running image.
 	cmd := exec.CommandContext(
 		context.WithoutCancel(ctx),
-		executable,
+		procexec.DescriptorPath(5),
 		guardianMode,
 		guardPath,
 	)
-	cmd.ExtraFiles = []*os.File{readyWriter, leaseReader}
+	cmd.ExtraFiles = []*os.File{readyWriter, leaseReader, image}
 
-	return procexec.Unprivileged(cmd)
+	return procexec.Unprivileged(cmd), nil
 }

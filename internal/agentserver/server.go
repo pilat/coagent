@@ -2,11 +2,11 @@ package agentserver
 
 import (
 	"context"
+	"net/http"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connectinprocess"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
 	"github.com/pilat/coagent/internal/orchestrator"
@@ -78,6 +78,7 @@ type Server struct {
 	search        WebSearch
 	sources       *Sources
 	server        *connect.Server
+	http          *http.Server
 	mu            sync.Mutex
 	tokens        map[[32]byte]int64
 	controls      map[[32]byte]*control
@@ -121,12 +122,10 @@ func New(
 	}
 	s.server = connect.NewServer(s.authenticate)
 	s.registerServices()
+	s.http = newAgentHTTPServer(s.server)
 
 	return s
 }
-
-// Transport starts no listener or background goroutine.
-func (s *Server) Transport() connect.Transport { return connectinprocess.New(s.server) }
 
 func (s *Server) registerServices() {
 	var agents agentv1connect.AgentServiceHandler = s

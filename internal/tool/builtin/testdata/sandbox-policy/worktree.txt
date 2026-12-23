@@ -195,9 +195,17 @@
         "Kind": "dir",
         "Present": true,
         "Optional": false
+      },
+      {
+        "Path": "<home>/.coagent/agent.sock",
+        "Action": "deny",
+        "Mode": "ro",
+        "Kind": "socket",
+        "Present": true,
+        "Optional": false
       }
     ],
-    "Digest": "0768dd9ecc48cb94de070a65e712d6f2e86f5a5fe1f31ee05c9ff6fb1dbd5ad6"
+    "Digest": "ca59e078e4bfb3f80bd25589553e604b4ea1309e9219fd2c2a3e7ea3c137582e"
   },
   "WritableRoots": [
     "<home>/shared",

@@ -63,10 +63,8 @@ func TestAgentLedgerCallsRefuseInvalidRows(t *testing.T) {
 			require.EqualError(t, err, "mcp server name and command are required")
 
 			// The adapter preserves text but drops Connect codes; check the status on the wire too.
-			server := h.mgr.agents.server
-			token, err := server.Open(root, sessionwire.Tree{})
-			require.NoError(t, err)
-			client := connect.NewClient(server.Transport(), func(next connect.ClientFunc) connect.ClientFunc {
+			token := h.treeAgent(root).token
+			client := connect.NewClient(h.agentTransport(), func(next connect.ClientFunc) connect.ClientFunc {
 				return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 					info, _ := connect.CallInfoForClientContext(ctx)
 					info.RequestHeader().Set("Authorization", "Bearer "+token)

@@ -102,7 +102,7 @@ components:
 
   configops:  { in: internal/configops }
 
-# Server packages never depend on the agent side.
+# Server packages never depend on the agent side; bashsandbox and shellenv are shared.
 deps:
   agent:
     mayDependOn: [agentclient, agentv1, builtin, git, loader, logger, processsupervisor, safefile, session, sessionbuild, sessionfile, sessionwire]
@@ -155,7 +155,7 @@ deps:
   worktree:
     mayDependOn: [config, git, projectpath]
   environment:
-    mayDependOn: [coagenthome, config, controllerapi, projectpath, sandboxpolicy, sessionwire, worktree]
+    mayDependOn: [bashsandbox, coagenthome, config, controllerapi, logger, procexec, projectpath, sandboxpolicy, sessionwire, shellenv, worktree]
   safefile:
     mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:

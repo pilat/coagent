@@ -26,6 +26,20 @@ func TestAttach_RefusesAnotherBuild(t *testing.T) {
 	assert.False(t, server.treeControl(1).attached)
 }
 
+func TestAttach_RequiresItsRootIdentity(t *testing.T) {
+	commands := newControl()
+	ctx := context.WithValue(t.Context(), controlKey{}, commands)
+	server := &Server{}
+
+	var stream agentv1connect.AgentServiceAttachServerStream
+
+	err := server.Attach(ctx, &agentv1.AttachRequest{BuildVersion: version.Version}, stream)
+
+	require.ErrorContains(t, err, "root identity is missing")
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+	assert.False(t, commands.attached)
+}
+
 func TestAttach_OneAgentPerToken(t *testing.T) {
 	_, client, _, ctx := controlFixture(t)
 	first := attachControl(ctx, t, client)
@@ -61,7 +75,7 @@ func TestAttach_DeliversQueuedMessagesInOrder(t *testing.T) {
 func TestAnswer_RefusesARequestOfAnotherTree(t *testing.T) {
 	server, own, _, ctx := controlFixture(t)
 	otherToken := openTestTree(t, server, 2)
-	other := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), otherToken))
+	other := agentv1connect.NewAgentServiceClient(bearerClient(socketTransport(t, server), otherToken))
 	control := server.treeControl(1)
 	answer := control.requestWithin(stopTimeout, ErrStopOverdue, &agentv1.AttachResponse{
 		Message: &agentv1.AttachResponse_RetireSession{RetireSession: &agentv1.RetireSession{SessionId: 1}},
@@ -106,7 +120,7 @@ func TestEnd_KeepsTheSuccessorsToken(t *testing.T) {
 	server, _, previous, ctx := controlFixture(t)
 	next := openTestTree(t, server, 1)
 	server.End(previous, ErrAgentEnded)
-	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), next))
+	client := agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), next))
 	_, err := client.ListPending(ctx, &agentv1.ListPendingRequest{SessionId: 1})
 	require.NoError(t, err)
 	_, exists := server.tokens[sha256.Sum256([]byte(next))]
@@ -137,6 +151,19 @@ func TestSwitchModel_WithoutARunTellsNobody(t *testing.T) {
 
 func controlFixture(t *testing.T) (*Server, agentv1connect.AgentServiceClient, string, context.Context) {
 	t.Helper()
+	return controlFixtureUsing(t, false)
+}
+
+func inProcessControlFixture(t *testing.T) (*Server, agentv1connect.AgentServiceClient, string, context.Context) {
+	t.Helper()
+	return controlFixtureUsing(t, true)
+}
+
+func controlFixtureUsing(
+	t *testing.T,
+	inProcess bool,
+) (*Server, agentv1connect.AgentServiceClient, string, context.Context) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(cancel)
 	server := New(
@@ -155,7 +182,13 @@ func controlFixture(t *testing.T) (*Server, agentv1connect.AgentServiceClient, s
 	)
 	token := openTestTree(t, server, 1)
 	t.Cleanup(func() { server.End(token, ErrAgentEnded) })
-	client := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), token))
+	var transport connect.Transport
+	if inProcess {
+		transport = inProcessTransport(server)
+	} else {
+		transport = socketTransport(t, server)
+	}
+	client := agentv1connect.NewAgentServiceClient(bearerClient(transport, token))
 	return server, client, token, ctx
 }
 

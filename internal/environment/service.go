@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"os"
 
-	"connectrpc.com/connect/v2"
-
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/worktree"
@@ -23,20 +21,18 @@ type Service interface {
 	CreateProject(ctx context.Context, name string) (Environment, error)
 	CreateTemporaryProject(ctx context.Context, name string) (Environment, error)
 	ForkWorktree(ctx context.Context, sourceDir, name string, noExecution bool) (Environment, error)
-	StartAgent(transport connect.Transport, token string) Agent
+	StartAgent(tree sessionwire.Tree, token string) Agent
 	Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error)
 }
 
 type svc struct {
-	cfg     *config.UnifiedConfig
-	program AgentProgram
+	cfg *config.UnifiedConfig
 }
 
 // New uses the configured roots, or their defaults when cfg is nil.
-func New(cfg *config.UnifiedConfig, program AgentProgram) Service {
+func New(cfg *config.UnifiedConfig) Service {
 	return &svc{
-		cfg:     cfg,
-		program: program,
+		cfg: cfg,
 	}
 }
 

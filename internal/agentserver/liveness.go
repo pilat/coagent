@@ -102,6 +102,11 @@ func (c *control) watch(timeout time.Duration, cause error, requestID uint64) *t
 			return
 		}
 
+		if remaining := timeout - time.Since(c.attachedAt); remaining > 0 {
+			timer.Reset(remaining)
+			return
+		}
+
 		c.mark(cause)
 	})
 

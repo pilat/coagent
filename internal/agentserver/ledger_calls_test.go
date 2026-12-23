@@ -15,7 +15,7 @@ import (
 
 func TestLedgerCallsActForTheCallingSession(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			record := &sessionwire.SessionRecord{
 				ID:        2,
 				ProjectID: 7,
@@ -48,7 +48,7 @@ func TestLedgerCallsActForTheCallingSession(t *testing.T) {
 
 func TestLedgerErrorsKeepTheirText(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			for _, failure := range []error{
 				errors.New("progress 100%: %s %w %%"),
 				fmt.Errorf("cancelled at 100%%: %w", context.Canceled),

@@ -28,7 +28,7 @@ func TestAttach_SendsTheTreeFirst(t *testing.T) {
 	server.OpenRun(1, grantModelChoice("m"))
 	t.Cleanup(func() { endRun(server, 1) })
 	server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, true, true)
-	client := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), token))
+	client := agentv1connect.NewAgentServiceClient(bearerClient(socketTransport(t, server), token))
 	stream, err := client.Attach(t.Context(), &agentv1.AttachRequest{BuildVersion: version.Version})
 	require.NoError(t, err)
 	defer stream.Close()

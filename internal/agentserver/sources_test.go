@@ -31,6 +31,7 @@ type sourcesProtocolFixture struct {
 	root     int64
 	registry mcpstore.Store
 	server   *Server
+	token    string
 	client   agentv1connect.SessionServiceClient
 }
 
@@ -55,7 +56,7 @@ func TestLoadSources_TakesTheProjectFromTheSession(t *testing.T) {
 	f.add(t, &f.project, "project-one", "first-command", nil, true)
 	f.add(t, &otherProject, "project-two", "second-command", nil, true)
 	otherClient := agentv1connect.NewSessionServiceClient(
-		bearerClient(f.server.Transport(), openTestTree(t, f.server, other)),
+		bearerClient(socketTransport(t, f.server), openTestTree(t, f.server, other)),
 	)
 	for _, test := range []struct {
 		name    string
@@ -117,8 +118,10 @@ func TestLoadSources_CarriesNoOtherSecret(t *testing.T) {
 	require.NoError(t, err)
 	f.add(t, &otherProject, "foreign", "fixture-command", map[string]string{"VALUE": "${PROVIDER_CRED}"}, true)
 	core, logs := observer.New(zap.WarnLevel)
-	ctx := logger.ToContext(t.Context(), zap.New(core))
-	response, err := f.client.LoadSources(ctx, &agentv1.LoadSourcesRequest{SessionId: f.root})
+	previous := logger.L
+	logger.L = zap.New(core)
+	t.Cleanup(func() { logger.L = previous })
+	response, err := f.client.LoadSources(t.Context(), &agentv1.LoadSourcesRequest{SessionId: f.root})
 	require.NoError(t, err)
 	var sources sessionwire.Sources
 	require.NoError(t, json.Unmarshal(response.GetSources(), &sources))
@@ -161,7 +164,8 @@ func newSourcesProtocolFixture(t *testing.T, secrets config.Secrets) sourcesProt
 	registry := mcpstore.NewStore(db)
 	server := New(store, nil, nil, nil, nil, nil, nil, registry, nil, nil, nil,
 		NewSources(sourcesPayloadMarketplaces{}, registry, secrets))
-	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), openTestTree(t, server, root)))
+	token := openTestTree(t, server, root)
+	client := agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), token))
 	return sourcesProtocolFixture{
 		home:     home,
 		store:    store,
@@ -170,6 +174,7 @@ func newSourcesProtocolFixture(t *testing.T, secrets config.Secrets) sourcesProt
 		root:     root,
 		registry: registry,
 		server:   server,
+		token:    token,
 		client:   client,
 	}
 }

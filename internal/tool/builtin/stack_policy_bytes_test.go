@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 )
@@ -126,7 +127,11 @@ func compilePolicyBytesFixture(t *testing.T, fixture policyBytesFixture) sandbox
 
 func normalizedPolicyBytes(t *testing.T, policy sandboxpolicy.Policy, fixture policyBytesFixture) []byte {
 	t.Helper()
-	replacements := []string{fixture.project, "<project>"}
+	socket, err := filepath.EvalSymlinks(
+		filepath.Join(fixture.home, coagenthome.DirName, coagenthome.AgentSocketFileName),
+	)
+	require.NoError(t, err)
+	replacements := []string{socket, "<home>/.coagent/agent.sock", fixture.project, "<project>"}
 	if fixture.repo != "" {
 		replacements = append(replacements, fixture.repo, "<repo>")
 	}
@@ -158,7 +163,7 @@ func normalizedPolicyBytes(t *testing.T, policy sandboxpolicy.Policy, fixture po
 	encoder := json.NewEncoder(&data)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
-	err := encoder.Encode(policyBytesSnapshot{
+	err = encoder.Encode(policyBytesSnapshot{
 		Policy:        policy,
 		WritableRoots: writableRoots,
 	})

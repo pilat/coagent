@@ -6,12 +6,16 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"connectrpc.com/connect/v2"
+
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/subagent"
 )
+
+const followUpCancellationHeader = "X-Test-Follow-Up"
 
 type followUpCancellationRead struct{}
 
@@ -24,6 +28,12 @@ type followUpCancellationAgent struct {
 	retiring chan struct{}
 	release  chan struct{}
 	returned chan error
+	settled  <-chan struct{}
+}
+
+type followUpCancellationStore struct {
+	Store
+	settled chan struct{}
 }
 
 type followUpFailureModel struct {
@@ -60,12 +70,22 @@ func (a *followUpCancellationAgent) Answer(ctx context.Context, request *agentv1
 func (a *followUpCancellationAgent) SendToChild(ctx context.Context, callerID, childID int64,
 	callID, message string,
 ) (int64, error) {
-	ctx = context.WithValue(ctx, followUpCancellationRead{}, "tool")
+	// Context values do not cross the socket; this marker identifies the observed request.
+	ctx, info := connect.NewClientContext(ctx)
+	info.RequestHeader().Set(followUpCancellationHeader, "tool")
 	parentID, err := a.Server.SendToChild(ctx, callerID, childID, callID, message)
 	if message == "CANCELLED_CHILD_FOLLOW_UP" {
+		// Client cancellation precedes the server handler's durable cleanup.
+		<-a.settled
 		a.returned <- err
 	}
 	return parentID, err
+}
+
+func (s *followUpCancellationStore) CancelPendingInput(ctx context.Context, inputID int64, reason string) error {
+	err := s.Store.CancelPendingInput(ctx, inputID, reason)
+	closeOnce(s.settled)
+	return err
 }
 
 func (a *followUpCancellationAgent) Model(id int64) session.Model {
@@ -91,7 +111,14 @@ func (s *followUpCancellationLinks) GetLink(ctx context.Context, id int64) (*sub
 	if id != s.child.Load() {
 		return link, err
 	}
-	switch ctx.Value(followUpCancellationRead{}) {
+	source := ctx.Value(followUpCancellationRead{})
+	if info, ok := connect.CallInfoForServerContext(
+		ctx,
+	); ok &&
+		info.RequestHeader().Get(followUpCancellationHeader) == "tool" {
+		source = "tool"
+	}
+	switch source {
 	case "tool":
 		if s.tool.Add(1) == 3 {
 			close(s.entered)

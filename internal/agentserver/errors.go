@@ -17,7 +17,7 @@ var (
 	// ErrFileMissing restores a missing file without matching an agent's error text.
 	ErrFileMissing = errors.New("the requested file is missing")
 	// ErrAgentEnded releases work whose agent is no longer available.
-	ErrAgentEnded = errors.New("the agent has ended")
+	ErrAgentEnded = errors.New(sessionwire.AgentEndedText)
 	// ErrStopOverdue identifies a requested stop whose agent must be ended.
 	ErrStopOverdue   = errors.New("the session's agent did not stop within 30 seconds")
 	errAttachOverdue = errors.New("the session's agent did not attach within 30 seconds")

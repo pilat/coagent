@@ -146,7 +146,7 @@ CI_E2E_COUNT ?= 3
 
 harness-e2e:
 	$(require_ci)
-	go test -tags=integration -count=$(CI_E2E_COUNT) ./cmd/coagent -run '^TestHarnessE2E_'
+	go test -tags=integration -count=$(CI_E2E_COUNT) -timeout=20m ./cmd/coagent -run '^TestHarnessE2E_'
 
 CI_FUZZ_TIME ?= 5m
 

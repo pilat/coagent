@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
@@ -72,8 +73,8 @@ func startAgent(t *testing.T, a *Agent) (context.CancelFunc, <-chan struct{}) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		a.Run(ctx)
-		close(done)
+		defer close(done)
+		assert.NoError(t, a.Run(ctx))
 	}()
 	t.Cleanup(cancel)
 	return cancel, done

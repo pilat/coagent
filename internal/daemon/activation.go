@@ -36,7 +36,7 @@ func (s *Service) activateRun(ctx context.Context, rs *runner) (*agentserver.Run
 		return nil, false, err
 	}
 
-	if _, err := s.startTreeAgent(ctx, root); err != nil {
+	if _, err := s.startRunAgent(ctx, root, rs); err != nil {
 		return nil, false, errors.New(sessionwire.AssemblyErrorText(err.Error()))
 	}
 

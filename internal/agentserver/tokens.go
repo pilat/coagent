@@ -51,13 +51,20 @@ func (s *Server) End(token string, err error) {
 
 	s.mu.Lock()
 	commands := s.controls[hash]
+	root := s.tokens[hash]
 	delete(s.tokens, hash)
 	delete(s.controls, hash)
 	s.mu.Unlock()
 
 	if commands != nil {
 		commands.end(err)
+		s.mu.Lock()
+		if commands.attached && s.current[root] == commands {
+			delete(s.current, root)
+		}
+		s.mu.Unlock()
 		s.loseRuns(commands, err)
+		commands.calls.Wait()
 	}
 }
 
@@ -69,7 +76,11 @@ func (s *Server) authenticate(next connect.ServerFunc) connect.ServerFunc {
 		s.mu.Lock()
 		hash := sha256.Sum256([]byte(token))
 		root, ok := s.tokens[hash]
+
 		commands := s.controls[hash]
+		if present && ok {
+			commands.calls.Add(1)
+		}
 		s.mu.Unlock()
 
 		if !present || !ok {
@@ -78,6 +89,11 @@ func (s *Server) authenticate(next connect.ServerFunc) connect.ServerFunc {
 
 		ctx = context.WithValue(ctx, rootKey{}, root)
 		ctx = context.WithValue(ctx, controlKey{}, commands)
+
+		call := newHandlerCall(commands, spec.Procedure)
+		defer call.done()
+
+		ctx = context.WithValue(ctx, callKey{}, call)
 
 		return next(ctx, spec, stream)
 	}
@@ -93,6 +109,8 @@ func (s *Server) caller(ctx context.Context, sessionID int64) (int64, int64, err
 }
 
 func (s *Server) callerRecord(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, int64, error) {
+	s.joinRun(ctx, sessionID)
+
 	record, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
 		return nil, 0, callError(err)

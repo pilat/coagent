@@ -19,7 +19,7 @@ import (
 
 func TestPayloadsSurviveTheWire(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		name := "inprocess"
+		name := "socket"
 		if overHTTP {
 			name = "http"
 		}
@@ -82,6 +82,7 @@ func roundTripPayloads(t *testing.T, overHTTP, filled bool) {
 	}
 
 	end.State = sessionwire.ProcessStateCompleted
+	end.Preview.Status = sessionwire.PreviewText
 	commit.SessionID = 1
 	commit.ToolOutputs = nil
 	commit.ClosesRun = false

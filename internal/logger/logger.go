@@ -20,7 +20,8 @@ var atom zap.AtomicLevel
 type Option func(*initConfig)
 
 type initConfig struct {
-	cores []zapcore.Core
+	cores      []zapcore.Core
+	relayCores []zapcore.Core
 }
 
 type ctxKey struct{}
@@ -30,6 +31,7 @@ func init() {
 	enc := zapcore.NewConsoleEncoder(zap.NewDevelopmentEncoderConfig())
 	core := zapcore.NewCore(enc, zapcore.AddSync(os.Stderr), atom)
 	L = zap.New(newRedactingCore(core))
+	relayCore = newRelayCore(os.Stderr)
 }
 
 // WithConsoleOutput adds Zap's plain-text console encoder writing to w.
@@ -38,6 +40,7 @@ func WithConsoleOutput(w io.Writer) Option {
 		enc := zapcore.NewConsoleEncoder(zap.NewDevelopmentEncoderConfig())
 		core := zapcore.NewCore(enc, zapcore.AddSync(w), atom)
 		c.cores = append(c.cores, core)
+		c.relayCores = append(c.relayCores, newRelayCore(w))
 	}
 }
 
@@ -70,6 +73,7 @@ func Init(opts ...Option) {
 	}
 
 	L = zap.New(newRedactingCore(core))
+	relayCore = zapcore.NewTee(cfg.relayCores...)
 }
 
 // Named returns a new logger with the given name segment.

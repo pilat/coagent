@@ -17,7 +17,7 @@ import (
 func TestFinalizeProcess_RefusesNonterminalStatesWithoutWrites(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
 		for _, state := range []string{string(sessionwire.ProcessStateRunning), "", "unknown"} {
-			name := map[bool]string{false: "inprocess/", true: "http/"}[overHTTP] + state
+			name := map[bool]string{false: "socket/", true: "http/"}[overHTTP] + state
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				store, db, _, root := protocolDatabase(t)

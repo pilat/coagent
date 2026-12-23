@@ -13,7 +13,7 @@ import (
 func TestCommit_CompactionKeysAcceptOnlyLoopPhases(t *testing.T) {
 	store, _, _, root := protocolDatabase(t)
 	server := New(store, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	client := agentclient.New(server.Transport(), openTestTree(t, server, root))
+	client := agentclient.New(socketTransport(t, server), openTestTree(t, server, root))
 	for _, phase := range []string{"deferred", "started", "succeeded", "parked", "nothing", "failed", "signal", "sent", "unknown"} {
 		t.Run(phase, func(t *testing.T) {
 			key := "input:7:compact:" + phase

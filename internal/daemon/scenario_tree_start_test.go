@@ -63,7 +63,7 @@ func TestScenario_AnAgentThatCannotStartLeavesNoModelRight(t *testing.T) {
 			assert.Nil(t, h.treeAgent(root))
 			token, err := h.mgr.agents.server.Open(root, sessionwire.Tree{})
 			require.NoError(t, err)
-			client := agentclient.New(h.mgr.agents.server.Transport(), token)
+			client := agentclient.New(h.agentTransport(), token)
 			_, err = client.Model(root).Chat(h.ctx, llmwire.Request{
 				Model:  "fake-model",
 				Effort: config.StoredEffort(h.session(root).ReasoningLevel),

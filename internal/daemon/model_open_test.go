@@ -66,7 +66,7 @@ func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
 	}
 	token, err := s.agents.server.Open(1, sessionwire.Tree{})
 	require.NoError(t, err)
-	agent := agentclient.New(s.agents.server.Transport(), token)
+	agent := agentclient.New(testAgentTransport(t, s.agents.server), token)
 
 	for stored, want := range map[string]string{"removed": "default", "other": "other", "": "default"} {
 		record := &sessionwire.SessionRecord{ID: 1, Model: stored}

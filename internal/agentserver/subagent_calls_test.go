@@ -21,7 +21,7 @@ type protocolToolCase struct {
 
 func TestSubagentAndOrchestratorCallsActForTheCallingSession(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			owner := &protocolToolOwner{}
 			server := New(&protocolStore{}, nil, nil, owner, owner, nil, nil, nil, nil, nil, nil, nil)
 			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 1))
@@ -39,7 +39,7 @@ func TestSubagentAndOrchestratorCallsActForTheCallingSession(t *testing.T) {
 
 func TestSubagentAndOrchestratorErrorsKeepTheirText(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			for _, failure := range []error{
 				errors.New("progress 100%: %s %w %%"),
 				fmt.Errorf("cancelled at 100%%: %w", context.Canceled),

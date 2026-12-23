@@ -35,8 +35,7 @@ func (c *runnerHold) Chat(
 	return nil, ctx.Err()
 }
 
-// The hold takes effect on the runner's next model step;
-// a blocked HTTP handler cannot hold a cancelled runner.
+// Holding the provider also holds the run's handler join after client cancellation.
 func (h *harness) holdRunner(sessionID int64) *runnerHold {
 	h.t.Helper()
 	_, ok := h.mgr.runners.load(sessionID)

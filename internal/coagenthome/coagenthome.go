@@ -13,11 +13,13 @@ const (
 	// DirName is the coagent home directory name under the user's home.
 	DirName = ".coagent"
 
-	ConfigFileName       = "config.yaml"
-	SettingsFileName     = "settings.json"
-	SecretsFileName      = "secrets"
-	SocketFileName       = "daemon.sock"
-	APISocketFileName    = "api.sock"
+	ConfigFileName    = "config.yaml"
+	SettingsFileName  = "settings.json"
+	SecretsFileName   = "secrets"
+	SocketFileName    = "daemon.sock"
+	APISocketFileName = "api.sock"
+	// AgentSocketFileName keeps tree-token calls apart from public clients and daemon status.
+	AgentSocketFileName  = "agent.sock"
 	LockFileName         = "daemon.lock"
 	DBFileName           = "daemon.db"
 	PendingApplyFileName = "pending-apply.json"

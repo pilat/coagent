@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,8 +21,7 @@ import (
 
 type controlStreamLossAgent struct {
 	agent.Server
-	cut    chan<- context.CancelFunc
-	killed <-chan struct{}
+	cut chan<- context.CancelFunc
 }
 
 type controlStreamLossEnvironment struct {
@@ -55,7 +53,6 @@ func TestScenario_AControlStreamLossContinuesTheTurn(t *testing.T) {
 			return &controlStreamLossAgent{
 				Server: server,
 				cut:    cut,
-				killed: killed,
 			}
 		}
 		return server
@@ -103,15 +100,9 @@ func (a *controlStreamLossAgent) Follow(ctx context.Context, consume func(*agent
 	return a.Server.Follow(ctx, consume)
 }
 
-// ReportRunEnd follows the supervisor's loss decision, rather than racing it.
-func (a *controlStreamLossAgent) ReportRunEnd(ctx context.Context, id int64, report sessionwire.RunEnd) error {
-	<-a.killed
-	return a.Server.ReportRunEnd(ctx, id, report)
-}
-
 // StartAgent exposes the first program's cancellation without cutting unary calls.
-func (e *controlStreamLossEnvironment) StartAgent(transport connect.Transport, token string) environment.Agent {
-	program := e.Service.StartAgent(transport, token)
+func (e *controlStreamLossEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
+	program := e.Service.StartAgent(tree, token)
 	if e.launches.Add(1) == 1 {
 		return &controlStreamLossProgram{
 			Agent:  program,
@@ -121,7 +112,6 @@ func (e *controlStreamLossEnvironment) StartAgent(transport connect.Transport, t
 	return program
 }
 
-// Kill releases the report only after the control stream's loss is known.
 func (p *controlStreamLossProgram) Kill() {
 	closeOnce(p.killed)
 	p.Agent.Kill()

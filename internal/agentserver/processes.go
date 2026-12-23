@@ -109,7 +109,7 @@ func (s *Server) FinalizeProcess(
 		State:      sessionwire.ProcessState(request.GetState()),
 		HostIntent: sessionwire.ProcessIntent(request.GetHostIntent()),
 		OutputSize: request.GetOutputSize(),
-		Preview:    sessionwire.OutputPreview{Status: request.GetPreviewStatus(), Text: request.GetPreview()},
+		Preview:    boundedProcessPreview(request.GetPreviewStatus(), request.GetPreview()),
 	}
 
 	if request.ExitCode != nil {

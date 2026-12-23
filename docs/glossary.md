@@ -39,8 +39,7 @@ capacity counters, creates each tree's **environment** and starts and stops its 
 model-facing tools: the model is reached through it, and tools run in the agent. It binds no *network* socket until
 `api.listen` is set, by the operator or by `coagent web` and `coagent install`; it binds the **loopback listener**.
 Its same-user Unix sockets are the **control socket**, the **API socket** when API clients are configured, and the
-**agent socket** ([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)). Until the
-agent leaves the process, the daemon process plays both roles.
+**agent socket** ([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)).
 _Avoid_: core, gateway, orchestrator; "server" alone where an MCP server, an LSP server or the local API server is meant.
 
 **daemon**:
@@ -53,8 +52,8 @@ _Avoid_: using "daemon" and "server" for two different things; "daemon" for an a
 The process that runs the **agent loop** and every tool for one session tree, a root and its subagents, beside the
 tree's files. It assembles each model request, image bytes included, and reaches the **server** only for the
 database, the model and web search, over the **agent protocol** with its **tree token**. It is stateless: a new agent reloads
-everything from the server. In the first version it is a re-exec of the server's own running image under the
-sandbox; today it is an object inside the server reached through the in-process transport
+everything from the server. In the first version it is a re-exec of the server's own running image, under
+Bubblewrap when the sandbox is on and a plain child when it is off
 ([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)).
 It leaves when asked or after 30 idle minutes, or one idle minute if it has reported no run, releasing its tool resources.
 _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the model) or for a session (say session or
@@ -274,8 +273,8 @@ derives the tree from it and refuses a calling session outside that tree. It end
 _Avoid_: session token, agent key; confusing it with an **API client** token.
 
 **agent socket**:
-`~/.coagent/agent.sock`, mode 0600: the Unix socket the **agent protocol** is served on once agents are processes.
-Bound into each agent's sandbox and masked from the agent's children.
+`~/.coagent/agent.sock`, mode 0600: the Unix socket that serves the **agent protocol** over HTTP/1.1.
+Bound before agents start, visible in each agent's sandbox and masked from its commands.
 _Avoid_: API socket, control socket (those carry `coagent.v1`).
 
 **activation bundle**:

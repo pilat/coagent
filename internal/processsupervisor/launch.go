@@ -1,14 +1,12 @@
 package processsupervisor
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -91,76 +89,6 @@ func (s *Processes) launch(
 	}
 
 	return process, nil
-}
-
-func (s *Supervisor) startGuardian(ctx context.Context, outputPath string) (*exec.Cmd, *os.File, error) {
-	readyReader, readyWriter, err := os.Pipe()
-	if err != nil {
-		return nil, nil, fmt.Errorf("create guardian readiness pipe: %w", err)
-	}
-	defer readyReader.Close()
-
-	leaseReader, leaseWriter, err := os.Pipe()
-	if err != nil {
-		_ = readyWriter.Close()
-
-		return nil, nil, fmt.Errorf("create guardian lease pipe: %w", err)
-	}
-
-	guardian := newGuardianCommand(ctx, outputPath+".guard", readyWriter, leaseReader)
-
-	guardian.SysProcAttr = guardianProcessSysProcAttr()
-	if err := guardian.Start(); err != nil {
-		_ = readyWriter.Close()
-		_ = leaseReader.Close()
-		_ = leaseWriter.Close()
-
-		return nil, nil, fmt.Errorf("start process guardian: %w", err)
-	}
-
-	_ = readyWriter.Close()
-	_ = leaseReader.Close()
-
-	ready := make(chan error, 1)
-
-	go func() {
-		line, readErr := bufio.NewReader(readyReader).ReadString('\n')
-		if readErr != nil {
-			ready <- fmt.Errorf("read process guardian readiness: %w", readErr)
-
-			return
-		}
-
-		line = strings.TrimSpace(line)
-		if line != guardianReady {
-			ready <- fmt.Errorf("process guardian readiness: %s", line)
-
-			return
-		}
-
-		ready <- nil
-	}()
-
-	fail := func(err error) (*exec.Cmd, *os.File, error) {
-		_ = leaseWriter.Close()
-		_ = guardian.Process.Kill()
-		_ = guardian.Wait()
-
-		return nil, nil, err
-	}
-
-	select {
-	case err := <-ready:
-		if err != nil {
-			return fail(err)
-		}
-
-		return guardian, leaseWriter, nil
-	case <-ctx.Done():
-		return fail(fmt.Errorf("arm process guardian: %w", ctx.Err()))
-	case <-time.After(joinGrace):
-		return fail(errors.New("arm process guardian: readiness timeout"))
-	}
 }
 
 func (s *Processes) prepareOutput(

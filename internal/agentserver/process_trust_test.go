@@ -23,7 +23,7 @@ func TestProcessCallsStayInsideTheCallingSession(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
 		for _, sibling := range []bool{false, true} {
 			for _, method := range []string{"update", "advertise", "finalize", "get"} {
-				name := map[bool]string{false: "inprocess", true: "http"}[overHTTP]
+				name := map[bool]string{false: "socket", true: "http"}[overHTTP]
 				name += map[bool]string{false: "/other-tree/", true: "/same-tree/"}[sibling] + method
 				t.Run(name, func(t *testing.T) {
 					t.Parallel()
@@ -84,7 +84,7 @@ func TestProcessCallsStayInsideTheCallingSession(t *testing.T) {
 
 func TestRegisterProcess_ServerDecidesOwnerAndPath(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			t.Parallel()
 			store, db, project, root := protocolDatabase(t)
 			child, err := store.CreateSubagentSession(t.Context(), project, root, root, "general", "m", "")

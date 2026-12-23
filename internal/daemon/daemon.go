@@ -151,6 +151,10 @@ func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
 
 		s.agents.close()
 
+		if err := s.agents.server.Close(); err != nil {
+			logger.Ctx(ctx).Named("daemon.agent").Warn("close_agent_socket", zap.Error(err))
+		}
+
 		close(done)
 	}()
 

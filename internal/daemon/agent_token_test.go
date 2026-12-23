@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agent"
+	"github.com/pilat/coagent/internal/agentclient"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -62,7 +63,7 @@ func TestStopEndsTheTreesTokenAndTheNextInputOpensANewOne(t *testing.T) {
 	waitForScenarioSignal(t, entered, "first agent model call")
 	h.waitUntil("first agent connected", func() bool { return len(connections) > 0 })
 	old := <-connections
-	require.Same(t, old.agent, requireTreeAgent(t, h, root))
+	require.Equal(t, old.token, h.treeAgent(root).token)
 	h.say(root, "/stop")
 	_, present := currentTreeAgent(h, root)
 	assert.False(t, present)
@@ -74,8 +75,7 @@ func TestStopEndsTheTreesTokenAndTheNextInputOpensANewOne(t *testing.T) {
 	h.waitUntil("replacement agent connected", func() bool { return len(connections) > 0 })
 	next := <-connections
 	assert.NotEqual(t, old.token, next.token)
-	assert.NotSame(t, old.agent, next.agent)
-	assert.Same(t, next.agent, requireTreeAgent(t, h, root))
+	assert.Equal(t, next.token, h.treeAgent(root).token)
 	_, err = next.agent.LoadActiveMessages(h.ctx, root)
 	require.NoError(t, err)
 }
@@ -100,11 +100,12 @@ func TestStopSubagentKeepsTheTreesToken(t *testing.T) {
 	require.NoError(t, err)
 	waitForScenarioSignal(t, entered, "background child model call")
 	agent := requireTreeAgent(t, h, root)
+	token := h.treeAgent(root).token
 	stopped, err := h.mgr.StopChild(h.ctx, root, child.ChildID)
 	require.NoError(t, err)
 	assert.True(t, stopped.Changed)
 	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(child.ChildID).Status)
-	assert.Same(t, agent, requireTreeAgent(t, h, root))
+	assert.Equal(t, token, h.treeAgent(root).token)
 	_, err = agent.ListPending(h.ctx, child.ChildID)
 	require.NoError(t, err)
 }
@@ -113,12 +114,13 @@ func TestBudgetParkKeepsTheTreesToken(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.ask("warm the agent", "done")
 	agent := requireTreeAgent(t, h, root)
+	token := h.treeAgent(root).token
 	fireHandoffBudget(t, h, root)
 	h.mgr.startPark(root)
 	h.waitUntil("budget tree parked", func() bool {
 		return h.session(root).Status == sessionwire.SessionStatusStopped && !h.mgr.parks.active(root)
 	})
-	assert.Same(t, agent, requireTreeAgent(t, h, root))
+	assert.Equal(t, token, h.treeAgent(root).token)
 	record, err := h.store.Get(h.ctx, root)
 	require.NoError(t, err)
 	assert.Equal(t, budget.Fired, record.State)
@@ -141,17 +143,17 @@ func (a *finalizingTreeAgent) FinalizeProcess(
 
 func observeTreeConnections(h *harness) <-chan observedTreeAgent {
 	connections := make(chan observedTreeAgent, 2)
-	h.agentConnections.observe = func(server agent.Server, token string) {
-		connections <- observedTreeAgent{agent: server, token: token}
+	h.agentConnections.observe = func(_ agent.Server, token string) {
+		connections <- observedTreeAgent{agent: agentclient.New(h.agentTransport(), token), token: token}
 	}
 	return connections
 }
 
 func requireTreeAgent(t *testing.T, h *harness, rootID int64) agent.Server {
 	t.Helper()
-	agent, present := currentTreeAgent(h, rootID)
+	_, present := currentTreeAgent(h, rootID)
 	require.True(t, present, "tree %d has a connected agent", rootID)
-	return agent
+	return agentclient.New(h.agentTransport(), h.treeAgent(rootID).token)
 }
 
 func currentTreeAgent(h *harness, rootID int64) (agent.Server, bool) {

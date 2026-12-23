@@ -71,7 +71,9 @@ func TestReads_GiveUpAfterTheirDeadline(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				server, client, _, _ := controlFixture(t)
+				server, client, _, _ := inProcessControlFixture(t)
+				// Only an attached agent has a response deadline.
+				require.NoError(t, server.treeControl(1).attach())
 				started := time.Now()
 				err := test.read(t.Context(), server)
 				require.ErrorIs(t, err, ErrNoAnswer)
@@ -95,7 +97,7 @@ func TestReads_WithoutAnAgentAndWithOneThatEnds(t *testing.T) {
 	})
 	t.Run("agent ends", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			server, _, token, ctx := controlFixture(t)
+			server, _, token, ctx := inProcessControlFixture(t)
 			result := make(chan error, 1)
 			go func() {
 				_, err := server.ReadSentFile(ctx, 1, sessionwire.File{Size: 1}, 0, 1)

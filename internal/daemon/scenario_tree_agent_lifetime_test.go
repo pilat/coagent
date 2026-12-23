@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/agent"
+	"github.com/pilat/coagent/internal/agentclient"
 )
 
 type leavingTreeAgent struct {
@@ -52,7 +53,7 @@ func TestTreeAgents_AStartWhileAnAgentLeavesGetsANewOne(t *testing.T) {
 	}
 	root := h.ask("warm the first agent", "done")
 	previous := h.treeAgent(root)
-	previousClient := h.agentClient(root)
+	previousClient := agentclient.New(h.agentTransport(), previous.token)
 	ending := h.treeEnding(root)
 	ended := make(chan error, 1)
 	go func() {
@@ -71,7 +72,7 @@ func TestTreeAgents_AStartWhileAnAgentLeavesGetsANewOne(t *testing.T) {
 	h.waitAnswer(root, "done")
 	nextClient := h.agentClient(root)
 	assert.Same(t, next, h.treeAgent(root))
-	assert.NotSame(t, previousClient, nextClient)
+	assert.NotEqual(t, previous.token, next.token)
 	_, err := nextClient.ListPending(h.ctx, root)
 	require.NoError(t, err, "ending the first token must preserve its successor")
 	_, err = previousClient.ListPending(h.ctx, root)
@@ -80,7 +81,8 @@ func TestTreeAgents_AStartWhileAnAgentLeavesGetsANewOne(t *testing.T) {
 
 func TestScenario_ABackgroundSubagentRunsWhileItsRootIsIdle(t *testing.T) {
 	s := newHeldEndingScenario(t, true)
-	connection := s.agentClient(s.root)
+	s.agentClient(s.root)
+	token := s.treeAgent(s.root).token
 	assert.False(t, s.mgr.HasActiveLoop(s.root))
 	assert.True(t, s.mgr.HasActiveLoop(s.target))
 	s.reply(s.root, "work while the background child runs", "done")
@@ -89,7 +91,7 @@ func TestScenario_ABackgroundSubagentRunsWhileItsRootIsIdle(t *testing.T) {
 	waitForScenarioSignal(t, s.reopened, "root's concurrent provider request")
 	assert.True(t, s.mgr.HasActiveLoop(s.root))
 	assert.True(t, s.mgr.HasActiveLoop(s.target))
-	assert.Same(t, connection, s.agentClient(s.root))
+	assert.Equal(t, token, s.treeAgent(s.root).token)
 	s.mgr.agents.mu.Lock()
 	count := len(s.mgr.agents.byRoot)
 	s.mgr.agents.mu.Unlock()

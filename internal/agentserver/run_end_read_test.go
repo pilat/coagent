@@ -58,7 +58,7 @@ func TestReportRunEnd_RefusesAnotherTreesActivatedRun(t *testing.T) {
 	require.ErrorContains(t, err, "session 2 has no activated run")
 	assert.Zero(t, store.reads)
 	assert.Contains(t, server.runs, int64(2))
-	other := agentv1connect.NewAgentServiceClient(bearerClient(server.Transport(), otherToken))
+	other := agentv1connect.NewAgentServiceClient(bearerClient(socketTransport(t, server), otherToken))
 	_, err = other.ReportRunEnd(ctx, &agentv1.ReportRunEndRequest{
 		SessionId: 2,
 		Answered:  true,

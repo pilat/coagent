@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 
-	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agent"
@@ -13,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/processsupervisor"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type harnessAgentConnections struct {
@@ -21,7 +21,42 @@ type harnessAgentConnections struct {
 	processes map[string]*processsupervisor.Supervisor
 	observe   func(agent.Server, string)
 	cuts      map[string]context.CancelFunc
+	socket    string
 }
+
+type harnessEnvironment struct {
+	environment.Service
+	program func(ctx context.Context, token string) error
+}
+
+type harnessAgent struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	err    error
+}
+
+func (e *harnessEnvironment) StartAgent(_ sessionwire.Tree, token string) environment.Agent {
+	ctx, cancel := context.WithCancel(context.Background())
+	a := &harnessAgent{cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(a.done)
+		defer cancel()
+		a.err = e.program(ctx, token)
+	}()
+	return a
+}
+
+func (a *harnessAgent) Done() <-chan struct{} { return a.done }
+func (a *harnessAgent) Err() error {
+	select {
+	case <-a.done:
+		return a.err
+	default:
+		return nil
+	}
+}
+func (*harnessAgent) Stale() bool { return false }
+func (a *harnessAgent) Kill()     { a.cancel() }
 
 func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
@@ -31,25 +66,31 @@ func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 		processes: make(map[string]*processsupervisor.Supervisor),
 		cuts:      make(map[string]context.CancelFunc),
 	}
-	return environment.New(cfg.UnifiedConfig, func(ctx context.Context, transport connect.Transport, token string) {
-		connection, cut := context.WithCancel(context.Background())
-		var server agent.Server = agentclient.New(&harnessAgentTransport{Transport: transport, connection: connection}, token)
-		if h.decorateAgent != nil {
-			server = h.decorateAgent(server)
-		}
-		build := h.build
-		build.Supervisor = processsupervisor.New(outputRoot)
-		h.agentConnections.mu.Lock()
-		h.agentConnections.byToken[token] = server
-		h.agentConnections.processes[token] = build.Supervisor
-		h.agentConnections.cuts[token] = cut
-		observe := h.agentConnections.observe
-		h.agentConnections.mu.Unlock()
-		if observe != nil {
-			observe(server, token)
-		}
-		agent.New(server, build).Run(ctx)
-	})
+	return &harnessEnvironment{
+		Service: environment.New(cfg.UnifiedConfig),
+		program: func(ctx context.Context, token string) error {
+			transport, closeTransport := agentclient.NewTransport(h.agentConnections.socket)
+			defer closeTransport()
+			connection, cut := context.WithCancel(ctx)
+			defer cut()
+			var server agent.Server = agentclient.New(&harnessAgentTransport{Transport: transport, connection: connection}, token)
+			if h.decorateAgent != nil {
+				server = h.decorateAgent(server)
+			}
+			build := h.build
+			build.Supervisor = processsupervisor.New(outputRoot)
+			h.agentConnections.mu.Lock()
+			h.agentConnections.byToken[token] = server
+			h.agentConnections.processes[token] = build.Supervisor
+			h.agentConnections.cuts[token] = cut
+			observe := h.agentConnections.observe
+			h.agentConnections.mu.Unlock()
+			if observe != nil {
+				observe(server, token)
+			}
+			return agent.New(server, build).Run(ctx)
+		},
+	}
 }
 
 func (h *harness) loseAgent(rootID int64) {

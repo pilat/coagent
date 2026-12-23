@@ -20,7 +20,7 @@ import (
 
 func TestConfigurationPayloadsSurviveTheWire(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			for _, filled := range []bool{false, true} {
 				t.Run(map[bool]string{false: "zero", true: "filled"}[filled], func(t *testing.T) {
 					owner := &protocolConfiguration{results: []sessionwire.SearchResult{{}}}
@@ -58,7 +58,7 @@ func TestConfigurationPayloadsSurviveTheWire(t *testing.T) {
 
 func TestConfigurationCallsRefuseSubagentsBeforeTheirOwner(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			owner := &protocolConfiguration{}
 			server := configurationProtocolServer(owner)
 			client := agentclient.New(protocolTransport(t, server, overHTTP), openTestTree(t, server, 2))
@@ -76,7 +76,7 @@ func TestConfigurationCallsRefuseSubagentsBeforeTheirOwner(t *testing.T) {
 
 func TestConfigurationErrorsKeepTheirTextAndCancellation(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			for _, failure := range []error{
 				errors.New("progress 100%: %s %w %%"),
 				fmt.Errorf("cancelled at 100%%: %w", context.Canceled),

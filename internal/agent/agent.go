@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"sync"
 
 	"go.uber.org/zap"
@@ -59,8 +61,8 @@ func New(server Server, build sessionbuild.BuildInput) *Agent {
 	}
 }
 
-// Run joins its runs and processes before closing tool resources and returning.
-func (a *Agent) Run(ctx context.Context) {
+// Run joins owned resources and reports unexpected control loss; cancellation is orderly.
+func (a *Agent) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 
 	a.cancel = cancel
@@ -68,9 +70,15 @@ func (a *Agent) Run(ctx context.Context) {
 	defer cancel()
 
 	err := a.server.Follow(ctx, func(message *agentv1.AttachResponse) { a.control(ctx, message) })
-	if err != nil && ctx.Err() == nil {
-		logger.Ctx(ctx).Named("agent.control").Error("control_stream_ended", zap.Error(err))
+	if ctx.Err() != nil {
+		return nil
 	}
+
+	if err == nil {
+		err = io.ErrUnexpectedEOF
+	}
+
+	return fmt.Errorf("follow agent control stream: %w", err)
 }
 
 func (a *Agent) control(ctx context.Context, message *agentv1.AttachResponse) {

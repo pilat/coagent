@@ -130,7 +130,11 @@ func (s *Server) closeRun(sessionID int64) {
 		return
 	}
 
-	closeModels(r.choices)
+	if r.control == nil {
+		closeModels(r.choices)
+		r.choices = nil
+	}
+
 	delete(s.runs, sessionID)
 }
 

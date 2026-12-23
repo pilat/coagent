@@ -2,6 +2,9 @@ package llmwire
 
 import "encoding/json"
 
+// MaxModelRequestBytes bounds each message of the agent protocol, including image bytes.
+const MaxModelRequestBytes = 32 << 20
+
 const (
 	RoleUser      = "user"
 	RoleAssistant = "assistant"

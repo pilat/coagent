@@ -43,7 +43,7 @@ func TestEnd_ReleasesARunWhoseAgentIsGone(t *testing.T) {
 
 func TestEnd_AnswersWhatAnEndedAgentHasDone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, _, token, _ := controlFixture(t)
+		server, _, token, _ := inProcessControlFixture(t)
 		server.OpenRun(1, grantModelChoice("m"))
 		server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, true, true)
 		first := server.RetireSession(1, 1)
@@ -82,26 +82,28 @@ func TestOpen_TheOlderTokenWorksUntilItsEnd(t *testing.T) {
 	next := openTestTree(t, server, 1)
 	t.Cleanup(func() { server.End(next, ErrAgentEnded) })
 	assert.NotSame(t, previousControl, server.treeControl(1))
-	client := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), previous))
+	client := agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), previous))
 	_, err := client.ListPending(ctx, &agentv1.ListPendingRequest{SessionId: 1})
 	require.NoError(t, err)
 	server.End(previous, ErrAgentEnded)
 	_, err = client.ListPending(ctx, &agentv1.ListPendingRequest{SessionId: 1})
 	require.Error(t, err)
-	nextClient := agentv1connect.NewSessionServiceClient(bearerClient(server.Transport(), next))
+	nextClient := agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), next))
 	_, err = nextClient.ListPending(ctx, &agentv1.ListPendingRequest{SessionId: 1})
 	require.NoError(t, err)
 }
 
 func TestActivate_WithoutAnAgentReleasesTheRun(t *testing.T) {
 	server := New(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	server.OpenRun(1, grantModelChoice("m"))
+	model := &protocolModel{}
+	server.OpenRun(1, ModelChoice{Model: "m", Client: model})
 	run := server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, true, true)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err := run.Wait(ctx)
 	require.ErrorIs(t, err, ErrAgentEnded)
 	assert.NotContains(t, server.runs, int64(1))
+	assert.Equal(t, 1, model.closed)
 }
 
 func TestDiscardRun_RevokesAnUnactivatedRun(t *testing.T) {
@@ -120,7 +122,7 @@ func TestDiscardRun_RevokesAnUnactivatedRun(t *testing.T) {
 		Client: choice,
 	}))
 	assert.Equal(t, 1, choice.closed)
-	client := agentv1connect.NewModelServiceClient(bearerClient(server.Transport(), token))
+	client := agentv1connect.NewModelServiceClient(bearerClient(socketTransport(t, server), token))
 	_, err := client.Chat(ctx, &agentv1.ChatRequest{
 		SessionId: 1,
 		Request:   []byte(`{"model":"m"}`),

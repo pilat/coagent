@@ -30,7 +30,7 @@ func TestStoreErrorsKeepTheirText(t *testing.T) {
 		{name: "percent signs", err: errors.New("progress 100%: %s %w %%")},
 	}
 	for _, overHTTP := range []bool{false, true} {
-		transport := map[bool]string{false: "inprocess", true: "http"}[overHTTP]
+		transport := map[bool]string{false: "socket", true: "http"}[overHTTP]
 		for _, tc := range cases {
 			t.Run(transport+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()

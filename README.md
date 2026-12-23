@@ -56,7 +56,7 @@ The browser uses an 8 MiB request limit; for a larger file, put it on the daemon
 
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
 your login user with no added capabilities. Beyond Git and a model provider, the
-sandbox needs only `bwrap` (Bubblewrap) on the host.
+sandbox needs Bubblewrap and a host that permits nesting; see [Requirements](docs/sandbox-boundary.md#requirements).
 
 Updating is a manual binary replace plus `coagent restart`.
 
@@ -428,7 +428,7 @@ browser:
 
 ## Know before you run
 
-- Linux requires Bubblewrap. Enabling the sandbox without it fails loudly.
+- Linux sandbox requirements, including Ubuntu's administrative setup, are in [Requirements](docs/sandbox-boundary.md#requirements); an unsupported host fails at startup.
   A binary built for any other OS refuses to run before it starts.
 - The first model-catalog lookup needs network access. Later starts try the
   network again but can fall back to the last valid disk snapshot. Arbitrary

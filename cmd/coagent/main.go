@@ -132,7 +132,7 @@ func run() int {
 				return true, err
 			}
 
-			return false, nil
+			return runAgent(args)
 		},
 		dispatch,
 	)

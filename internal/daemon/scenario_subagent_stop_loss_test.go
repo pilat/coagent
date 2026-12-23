@@ -5,10 +5,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,16 +26,19 @@ type heldSubagentStop struct {
 	disconnect chan context.CancelFunc
 	calls      *atomic.Int32
 	requests   chan uint64
+	started    chan time.Time
 }
 
 type stopDeadlineEnvironment struct {
 	environment.Service
 	release <-chan struct{}
+	entered chan<- time.Time
 }
 
 type stopDeadlineProgram struct {
 	environment.Agent
 	release <-chan struct{}
+	entered chan<- time.Time
 }
 
 func TestScenario_AStopSubagentCallLetsItsLostAgentLeave(t *testing.T) {
@@ -52,12 +53,15 @@ func TestScenario_AStopSubagentCallLetsItsLostAgentLeave(t *testing.T) {
 			stopped := make(chan struct{})
 			disconnect := make(chan context.CancelFunc, 1)
 			requests := make(chan uint64, 1)
+			stopStarted := make(chan time.Time, 1)
+			killEntered := make(chan time.Time, 1)
 			releaseKill := make(chan struct{})
-			t.Cleanup(func() { closeOnce(releaseKill) })
+			defer closeOnce(releaseKill)
 			if cause == "overdue stop" {
 				h.mgr.agents.environments = &stopDeadlineEnvironment{
 					Service: h.mgr.agents.environments,
 					release: releaseKill,
+					entered: killEntered,
 				}
 			}
 			var first atomic.Bool
@@ -70,6 +74,7 @@ func TestScenario_AStopSubagentCallLetsItsLostAgentLeave(t *testing.T) {
 					disconnect: disconnect,
 					calls:      &calls,
 					requests:   requests,
+					started:    stopStarted,
 				}
 			}
 			collector := h.collect()
@@ -82,7 +87,8 @@ func TestScenario_AStopSubagentCallLetsItsLostAgentLeave(t *testing.T) {
 			if cause == "broken stream" {
 				receiveRetirementValue(t, disconnect)()
 			} else {
-				markSubagentStopOverdue(t, h, root, link.ChildID, previous.token, requests)
+				markSubagentStopOverdue(t, h, root, link.ChildID, previous.token, requests,
+					receiveRetirementValue(t, stopStarted), killEntered)
 				closeOnce(releaseKill)
 			}
 			select {
@@ -131,6 +137,10 @@ func (a *heldSubagentStop) Follow(ctx context.Context, consume func(*agentv1.Att
 // StopChild counts actual transport calls so recovery cannot hide a repeated stop.
 func (a *heldSubagentStop) StopChild(ctx context.Context, parentID, childID int64) (sessionwire.SubagentStop, error) {
 	a.calls.Add(1)
+	select {
+	case a.started <- time.Now():
+	default:
+	}
 	return a.Server.StopChild(ctx, parentID, childID)
 }
 
@@ -156,35 +166,47 @@ func stoppedChildLossReply(messages []llmwire.Message, entered, release chan str
 		`{"prompt":"HELD_STOP_CHILD","description":"held child","subagent_type":"general","background":true}`)
 }
 
-func markSubagentStopOverdue(t *testing.T, h *harness, root, child int64, token string, requests <-chan uint64) {
+func markSubagentStopOverdue(t *testing.T, h *harness, root, child int64, token string,
+	requests <-chan uint64, started time.Time, entered <-chan time.Time,
+) {
 	t.Helper()
-	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithCancel(t.Context())
-		answer := make(chan error, 1)
-		go func() {
-			answer <- h.mgr.agents.server.CancelProcesses(ctx, root, []int64{child}, sessionwire.ProcessIntentSessionStopped)
-		}()
-		synctest.Wait()
-		requestID := <-requests
-		cancel()
-		require.ErrorIs(t, <-answer, context.Canceled)
-		time.Sleep(30 * time.Second)
-		synctest.Wait()
-		client := agentclient.New(h.mgr.agents.server.Transport(), token)
-		require.NoError(t, client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: requestID}))
-	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	answer := make(chan error, 1)
+	go func() {
+		answer <- h.mgr.agents.server.CancelProcesses(ctx, root, []int64{child}, sessionwire.ProcessIntentSessionStopped)
+	}()
+	requestID := receiveRetirementValue(t, requests)
+	cancel()
+	require.ErrorIs(t, receiveRetirementValue(t, answer), context.Canceled)
+
+	timer := time.NewTimer(35*time.Second - time.Since(started))
+	defer timer.Stop()
+	select {
+	case killed := <-entered:
+		require.GreaterOrEqual(t, killed.Sub(started), 30*time.Second, "agent was killed before its stop deadline")
+	case <-timer.C:
+		t.Fatal("agent was not killed within 35 seconds of its stop request")
+	}
+	client := agentclient.New(h.agentTransport(), token)
+	require.NoError(t, client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: requestID}))
 }
 
-// StartAgent keeps the deadline's cleanup inside the virtual-time test.
-func (e *stopDeadlineEnvironment) StartAgent(transport connect.Transport, token string) environment.Agent {
+// StartAgent holds the deadline's kill until the test has answered its request.
+func (e *stopDeadlineEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
 	return &stopDeadlineProgram{
-		Agent:   e.Service.StartAgent(transport, token),
+		Agent:   e.Service.StartAgent(tree, token),
 		release: e.release,
+		entered: e.entered,
 	}
 }
 
-// Kill waits until the test has removed the virtual timer from the control.
+// Kill records when the deadline fired before allowing control teardown.
 func (p *stopDeadlineProgram) Kill() {
+	select {
+	case p.entered <- time.Now():
+	default:
+	}
 	<-p.release
 	p.Agent.Kill()
 }

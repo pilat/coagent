@@ -18,7 +18,7 @@ import (
 
 func TestRootOnlyCallsRefuseASubagent(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			record := &sessionwire.SessionRecord{
 				ID:        3,
 				ParentID:  2,
@@ -51,7 +51,7 @@ func TestRootOnlyCallsRefuseASubagent(t *testing.T) {
 
 func TestListedMCPServersCarryNoVariableValue(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			record := &sessionwire.SessionRecord{
 				ID:        2,
 				ProjectID: 7,

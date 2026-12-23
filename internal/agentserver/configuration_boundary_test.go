@@ -22,7 +22,7 @@ import (
 
 func TestConfigurationDirectCallsKeepSecretBoundary(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "config.yaml")
 			fixtureValue := "private-configuration-key"
@@ -60,7 +60,7 @@ func TestConfigurationDirectCallsKeepSecretBoundary(t *testing.T) {
 
 func TestSearchDirectCallsKeepConfiguredPolicy(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inprocess", true: "http"}[overHTTP], func(t *testing.T) {
+		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			var requests atomic.Int64
 
 			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

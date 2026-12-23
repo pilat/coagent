@@ -93,10 +93,6 @@ func New(cfg Config, provider shellenv.Provider) (Runner, error) {
 		return nil, err
 	}
 
-	if err := Probe(); err != nil {
-		return nil, err
-	}
-
 	runner, err := newEnabledRunner(policy)
 	if err != nil {
 		return nil, fmt.Errorf("create Bash sandbox runner: %w", err)
@@ -109,11 +105,8 @@ func New(cfg Config, provider shellenv.Provider) (Runner, error) {
 	return runner, nil
 }
 
-// Probe verifies that the platform backend actually confines processes: a write
-// inside a granted root must succeed, one outside must fail and leave no file.
-// It runs at most once per process — New calls it lazily, main calls it at
-// startup so a backend that cannot enforce fails the daemon rather than the
-// first session.
+// Probe refuses hosts that cannot confine writes and nest an agent's commands.
+// The composition root calls it once before any tree can launch.
 func Probe() error {
 	enforcement.once.Do(func() {
 		enforcement.err = probeEnforcement(newEnabledRunner)
@@ -123,11 +116,7 @@ func Probe() error {
 }
 
 func (r disabledRunner) Command(ctx context.Context, request procexec.Request) (*exec.Cmd, error) {
-	cmd := exec.CommandContext(ctx, request.Path, request.Args...)
-	cmd.Dir = request.WorkDir
-	cmd.Env = request.Env
-
-	return procexec.Unprivileged(cmd), nil
+	return plainCommand(ctx, request), nil
 }
 
 func (r disabledRunner) BashCommand(ctx context.Context, command, workDir string, args ...string) (*exec.Cmd, error) {

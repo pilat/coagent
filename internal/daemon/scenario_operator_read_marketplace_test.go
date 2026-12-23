@@ -23,6 +23,9 @@ func TestScenario_AStopEndsAWaitingSkillList(t *testing.T) {
 	second := make(chan error, 1)
 	go func() { second <- requestEmptyReadSkills(t.Context(), t, client, root) }()
 	waitForScenarioSignal(t, waiting, "second list waits for the same marketplace")
+	lifecycleInput(h.ctx, t, h.mgr, root, "a turn waits for its sources")
+	require.NoError(t, h.mgr.start(h.ctx, root))
+	assert.True(t, h.mgr.HasActiveLoop(root))
 	assert.EqualValues(t, 1, git.pulls.Load())
 	_, err := newTestController(h.mgr).ForManager("alpha").StopSession(t.Context(),
 		controllerapi.SessionStopData{SessionID: root})

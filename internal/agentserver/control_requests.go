@@ -72,10 +72,7 @@ func (s *Server) RecoverProcesses(
 
 	previews := make(map[string]sessionwire.OutputPreview, len(response.GetPreviews()))
 	for _, preview := range response.GetPreviews() {
-		previews[preview.GetProcessId()] = sessionwire.OutputPreview{
-			Text:   preview.GetText(),
-			Status: preview.GetStatus(),
-		}
+		previews[preview.GetProcessId()] = boundedProcessPreview(preview.GetStatus(), preview.GetText())
 	}
 
 	for _, process := range processes {
@@ -97,25 +94,39 @@ func (c *control) ask(ctx context.Context,
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 
-	select {
-	case err := <-pending.done:
-		return pending.response, err
-	case <-ctx.Done():
-		c.forget(message.GetRequestId())
-
-		return nil, ctx.Err()
-	case <-timer.C:
-		c.forget(message.GetRequestId())
-
-		if ctx.Err() != nil {
+	for {
+		select {
+		case err := <-pending.done:
+			return pending.response, err
+		case <-ctx.Done():
+			c.forget(message.GetRequestId())
 			return nil, ctx.Err()
-		}
+		case <-timer.C:
+			c.mu.Lock()
 
-		if overdueCause != nil && c.miss(overdueCause) {
-			return nil, ErrAgentEnded
-		}
+			remaining := timeout - time.Since(c.attachedAt)
+			if !c.attached {
+				remaining = timeout
+			}
+			c.mu.Unlock()
 
-		return nil, context.DeadlineExceeded
+			if message.GetRecoverProcesses() == nil && remaining > 0 {
+				timer.Reset(remaining)
+				continue
+			}
+
+			c.forget(message.GetRequestId())
+
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+
+			if overdueCause != nil && c.miss(overdueCause) {
+				return nil, ErrAgentEnded
+			}
+
+			return nil, context.DeadlineExceeded
+		}
 	}
 }
 
