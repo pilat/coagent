@@ -99,6 +99,9 @@ func newProcessFixture(t *testing.T, boxed bool) *processFixture {
 
 func (f *processFixture) start(t *testing.T) {
 	t.Helper()
+	inherited := processInheritedFile(t, f)
+	defer inherited.Close()
+
 	command := exec.Command(f.binary, "daemon")
 	command.Dir = f.base
 	command.Env = isolatedProcessEnv(os.Environ(), f.home)

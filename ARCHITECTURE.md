@@ -960,7 +960,7 @@ A mandatory `deny` of `~/.coagent/web/`, which holds the web client's operator t
 Starting a tree's agent creates that directory and moves an earlier build's `~/.coagent/web.token` into
 it; the tmpfs over it also hides tokens written after a process started. The browser profile's copy of the token is
 outside it ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
-The outer box reopens only its process directory read-write and `agent.sock`, masks the shared shell-snapshot cache with private memory, and binds the running image by descriptor read-only at `/dev/coagent`.
+The outer box reopens only its process directory read-write and `agent.sock`, masks the shared shell-snapshot cache with private memory, and binds the running image by descriptor read-only at `/dev/coagent`. At daemon entry, inherited descriptors above stderr become close-on-exec, so agents receive only token stdin, output and the plain child's image descriptor.
 An unlinked or replaced image is copied from its descriptor instead, costing about the binary's size in private box memory; Bubblewrap cannot bind an unlinked file.
 
 A read-only mount does not stop `connect()`, and some host services run commands for any caller with the operator's

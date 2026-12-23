@@ -56,7 +56,7 @@ edges total 272
 edges transcript 1
 edges websearch 3
 edges worktree 3
-lines cmd/coagent 1925
+lines cmd/coagent 1933
 lines cmd/releasebuilder 251
 lines internal/agent 605
 lines internal/agentclient 1352
@@ -96,7 +96,7 @@ lines internal/memory 136
 lines internal/migrate 1225
 lines internal/orchestrator 148
 lines internal/processsupervisor 1803
-lines internal/procexec 307
+lines internal/procexec 367
 lines internal/progress 293
 lines internal/progressruntime 173
 lines internal/projectpath 98

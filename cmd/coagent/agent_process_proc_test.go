@@ -6,8 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -243,6 +241,7 @@ func (f *processFixture) descriptors(t *testing.T, pid int) {
 			continue
 		}
 		fds[entry.Name()] = target
+		assert.NotEqual(t, filepath.Join(f.base, "server-inherited"), target, "parent descriptor reached agent")
 		assert.NotContains(t, target, "daemon.db", "server database descriptor reached agent")
 		assert.NotContains(t, target, "daemon.lock", "instance lock descriptor reached agent")
 		assert.False(t, serverSockets[target], "server socket descriptor reached agent")
@@ -250,22 +249,7 @@ func (f *processFixture) descriptors(t *testing.T, pid int) {
 	args := processArguments(pid)
 	require.Len(t, args, 2)
 	assert.Equal(t, environment.AgentMode, args[1])
-	env, err := os.ReadFile(filepath.Join(root, "environ"))
-	require.NoError(t, err)
-	values := strings.Split(strings.TrimSuffix(string(env), "\x00"), "\x00")
-	expected := isolatedProcessEnv(os.Environ(), f.home)
-	workDir := "/"
-	if f.boxed {
-		workDir = f.project
-	}
-	for index, value := range expected {
-		if strings.HasPrefix(value, "PWD=") {
-			expected[index] = "PWD=" + workDir
-		}
-	}
-	sort.Strings(values)
-	sort.Strings(expected)
-	assert.True(t, slices.Equal(values, expected), "agent environment differs from the launcher's")
+	processAssertAgentEnvironment(t, f, pid)
 	t.Logf("real binary boxed=%t agent=%d fd=%v cmdline=%q; environ matches launcher", f.boxed, pid, fds, args)
 }
 

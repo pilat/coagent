@@ -17,6 +17,7 @@ import (
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/shellenv"
 )
@@ -32,24 +33,15 @@ type agentFixture struct {
 
 func newAgentFixture(t *testing.T, boxed bool) *agentFixture {
 	t.Helper()
+	require.NoError(t, procexec.CloseDescriptorsOnExec())
+
 	base, err := os.MkdirTemp("/tmp", "bx7b-agent-")
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, os.RemoveAll(base)) })
 	home := fixtureDir(t, filepath.Join(base, "home"))
 	project := fixtureDir(t, filepath.Join(base, "project"))
 	control := fixtureDir(t, filepath.Join(base, "control"))
-	for _, value := range os.Environ() {
-		name, _, _ := strings.Cut(value, "=")
-		if strings.HasPrefix(name, "XDG_") && strings.HasSuffix(name, "_HOME") {
-			t.Setenv(name, filepath.Join(home, strings.ToLower(name)))
-		}
-	}
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	setAgentFixtureHome(t, home)
 	f := &agentFixture{
 		service:     New(&config.UnifiedConfig{Sandbox: config.SandboxConfig{Enabled: boxed}}),
 		requestPath: filepath.Join(control, "request.json"),
@@ -78,6 +70,23 @@ func newAgentFixture(t *testing.T, boxed bool) *agentFixture {
 	t.Setenv(probeRequestVariable, f.requestPath)
 
 	return f
+}
+
+func setAgentFixtureHome(t *testing.T, home string) {
+	t.Helper()
+
+	for _, value := range os.Environ() {
+		name, _, _ := strings.Cut(value, "=")
+		if strings.HasPrefix(name, "XDG_") && strings.HasSuffix(name, "_HOME") {
+			t.Setenv(name, filepath.Join(home, strings.ToLower(name)))
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
 }
 
 func (f *agentFixture) start(t *testing.T, action string) *agentProcess {

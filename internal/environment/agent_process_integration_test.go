@@ -72,16 +72,7 @@ func TestAgentBox_HoldsNothingOfTheServer(t *testing.T) {
 				workDir = f.request.Tree.WorkDir
 			}
 			assert.Equal(t, environmentDigest(agentEnvironment(workDir)), report.EnvironmentDigest)
-			for fd, target := range report.Descriptors {
-				assert.NotEqual(t, serverFile, target)
-				if fd == "0" || fd == "1" || fd == "2" || strings.HasPrefix(target, "anon_inode:") {
-					continue
-				}
-				if !boxed && fd == "3" {
-					continue
-				}
-				t.Errorf("unexpected descriptor %s -> %s", fd, target)
-			}
+			assertAgentProbeDescriptors(t, report, boxed, serverFile)
 			namespace, err := os.Readlink("/proc/self/ns/pid")
 			require.NoError(t, err)
 			if boxed {
