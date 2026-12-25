@@ -1618,7 +1618,8 @@ Config apply owns secret hiding/restoring, the process-wide commit claim and res
 commit the restored document synchronously. The server posts the receipt before answering the tool;
 the daemon signals restart when the applying run ends. Boot resolves the rollback marker, posts a plain notice
 only on rollback, and clears it independently of session recovery.
-Migration owns SQLite opening and schema progression.
+Migration owns SQLite opening and schema progression. Transactions and writes take
+one slot in arrival order; queries outside a transaction do not wait for writes.
 A production upgrade of an existing database creates a consistent SQLite backup
 before applying pending migrations and fails closed if inspection, backup or
 publication fails; fixture migration runs do not surprise callers with a backup

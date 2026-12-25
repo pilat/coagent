@@ -45,7 +45,7 @@ func TestOpenDB_ExplicitTransactionsReserveWriterAtBegin(t *testing.T) {
 		}
 		t.Fatal("a second explicit transaction began before the current writer released its slot")
 	case <-time.After(100 * time.Millisecond):
-		// Expected: BEGIN IMMEDIATE is waiting under busy_timeout.
+		// Expected: the second writer is waiting.
 	}
 
 	require.NoError(t, first.Rollback())

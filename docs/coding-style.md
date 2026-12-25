@@ -439,6 +439,8 @@ func (s *store) Get(ctx context.Context, id int64) (*Row, error) {
 
 All Store methods take `ctx context.Context`. Use `ExecContext` / `QueryContext` / `QueryRowContext` — never the non-ctx variants. Context lets callers enforce deadlines and cancellation.
 
+Write through `ExecContext` or a transaction. A writing query such as `INSERT … RETURNING` belongs inside a transaction: `QueryContext` on `*sql.DB` does not take the writer slot.
+
 #### Migrations
 
 - Files live in `migrations/` as `<number>_<description>.sql` (zero-padded 5-digit number).
