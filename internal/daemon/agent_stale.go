@@ -13,6 +13,10 @@ func (s *Service) startRunAgent(
 	root *sessionwire.SessionRecord,
 	current *runner,
 ) (*treeAgent, error) {
+	if err := s.checkBoxFolder(ctx, root); err != nil {
+		return nil, err
+	}
+
 	stale := s.agents.stale(root.ID)
 	if stale == nil {
 		return s.startTreeAgent(ctx, root)
@@ -47,6 +51,24 @@ func (s *Service) startRunAgent(
 	s.agents.mu.Unlock()
 
 	return s.startTreeAgent(ctx, root)
+}
+
+// A box can keep a removed folder mounted, so only the host can tell that it is gone.
+func (s *Service) checkBoxFolder(ctx context.Context, root *sessionwire.SessionRecord) error {
+	if s.config.UnifiedConfig == nil || !s.config.UnifiedConfig.Sandbox.Enabled {
+		return nil
+	}
+
+	workDir, err := s.store.GetProjectWorkDir(ctx, root.ProjectID)
+	if err != nil {
+		return fmt.Errorf("load work directory for tree %d: %w", root.ID, err)
+	}
+
+	if err := s.environments.CheckFolder(ctx, workDir); err != nil {
+		return fmt.Errorf("resolve project root: %w", err)
+	}
+
+	return nil
 }
 
 func (a *treeAgents) stale(rootID int64) *treeAgent {
