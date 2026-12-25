@@ -67,6 +67,60 @@ func TestOpenDB_ACanceledWaiterLeavesTheLockToTheNextWriter(t *testing.T) {
 	requireWritable(t, db)
 }
 
+func TestOpenDB_ACanceledTransactionFreesTheLock(t *testing.T) {
+	tests := []struct {
+		name  string
+		write func(ctx context.Context, db *sql.DB) error
+	}{
+		{
+			name: "transaction",
+			write: func(ctx context.Context, db *sql.DB) error {
+				tx, err := db.BeginTx(ctx, nil)
+				if err != nil {
+					return err
+				}
+
+				return tx.Rollback()
+			},
+		},
+		{
+			name: "single statement",
+			write: func(ctx context.Context, db *sql.DB) error {
+				_, err := db.ExecContext(ctx, `INSERT INTO written (id) VALUES (2)`)
+
+				return err
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := openWriterDB(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			tx, err := db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			_, err = tx.ExecContext(ctx, `INSERT INTO written (id) VALUES (1)`)
+			require.NoError(t, err)
+			cancel()
+
+			writerCtx, cancelWriter := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancelWriter()
+
+			require.NoError(t, tt.write(writerCtx, db))
+			require.Error(t, tx.Commit())
+
+			var count int
+			require.NoError(
+				t,
+				db.QueryRowContext(t.Context(), `SELECT count(*) FROM written WHERE id = 1`).Scan(&count),
+			)
+			assert.Zero(t, count)
+		})
+	}
+}
+
 func TestOpenDB_AFailedWriteFreesTheLock(t *testing.T) {
 	db := openWriterDB(t)
 	_, err := db.ExecContext(t.Context(), `INSERT INTO missing (id) VALUES (1)`)
