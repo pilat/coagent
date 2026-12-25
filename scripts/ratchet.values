@@ -113,7 +113,7 @@ lines internal/marketplace 618
 lines internal/mcp 1500
 lines internal/mcpstore 324
 lines internal/memory 136
-lines internal/migrate 1225
+lines internal/migrate 1376
 lines internal/orchestrator 148
 lines internal/processsupervisor 1804
 lines internal/procexec 367
