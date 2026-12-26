@@ -90,7 +90,7 @@ lines internal/config 1891
 lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 763
-lines internal/daemon 8680
+lines internal/daemon 8713
 lines internal/environment 675
 lines internal/git 890
 lines internal/hooks 985
@@ -124,7 +124,7 @@ lines internal/registry 468
 lines internal/safefile 936
 lines internal/sandboxpolicy 930
 lines internal/schedule 963
-lines internal/session 4989
+lines internal/session 4995
 lines internal/sessionbuild 845
 lines internal/sessionbus 160
 lines internal/sessionevent 279

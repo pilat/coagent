@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,13 +14,59 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
+
+func TestSettleUnresolvedCallsRecordsOwnedWait(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status sessionwire.SessionStatus
+		owned  bool
+		want   sessionwire.SessionStatus
+	}{
+		{name: "active owned sleep", status: sessionwire.SessionStatusActive, owned: true, want: sessionwire.SessionStatusSuspended},
+		{name: "active orphan", status: sessionwire.SessionStatusActive, want: sessionwire.SessionStatusActive},
+		{name: "error owned sleep", status: sessionwire.SessionStatusError, owned: true, want: sessionwire.SessionStatusError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, harnessOptions{respond: trivialRespond})
+			root := h.createRoot(nil)
+			calls, err := json.Marshal([]llmwire.ToolCall{{ID: "owned-sleep", Name: tool.IDSleep}})
+			require.NoError(t, err)
+			_, err = h.store.Commit(h.ctx, sessionwire.Commit{
+				SessionID: root, State: sessionwire.StatePatch{Status: &tc.status},
+				Messages: []*transcript.Message{{Role: llmwire.RoleAssistant, ToolCalls: calls}},
+			})
+			require.NoError(t, err)
+			if tc.owned {
+				wake := time.Now().Add(time.Hour)
+				_, err = h.schedules.AddSchedule(h.ctx, root, "", &wake, "sleep result", false,
+					schedule.ScheduleMetadata{ToolCallID: "owned-sleep"})
+				require.NoError(t, err)
+			}
+			owners, err := h.mgr.callOwners(h.ctx, root)
+			require.NoError(t, err)
+			require.Equal(t, tc.owned, owners["owned-sleep"] == tool.IDSleep)
+			require.NoError(t, h.mgr.settleUnresolvedCalls(h.ctx))
+			assert.Equal(t, tc.want, h.session(root).Status)
+			pending, err := h.store.ListPending(h.ctx, root)
+			require.NoError(t, err)
+			if tc.owned {
+				assert.Empty(t, pending)
+			} else {
+				require.Len(t, pending, 1)
+				assert.Equal(t, "orphan:owned-sleep", pending[0].DeliveryKey)
+			}
+		})
+	}
+}
 
 func TestManager_KillTerminatingOnStartup(t *testing.T) {
 	h, factory, ch := newMockHarness(t)
