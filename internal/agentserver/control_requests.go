@@ -5,7 +5,10 @@ import (
 	"errors"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/pilat/coagent/api/coagent/agent/v1"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -161,12 +164,19 @@ func (c *control) requestWithin(timeout time.Duration, cause error, message *age
 func (s *Server) readAnswer(ctx context.Context, rootID int64,
 	message *agentv1.AttachResponse, timeout time.Duration, overdueCause error,
 ) (*agentv1.AnswerRequest, error) {
+	log := logger.Ctx(ctx).Named("agentserver.control_requests")
+
 	commands := s.treeControl(rootID)
 	if commands == nil {
 		return nil, ErrNoAnswer
 	}
 
 	response, err := commands.ask(ctx, message, timeout, overdueCause)
+	// Expired waits with a cause already end the agent and are logged.
+	if overdueCause == nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		log.Warn("answer_overdue", zap.Int64("root_id", rootID))
+	}
+
 	if errors.Is(err, ErrAgentEnded) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return nil, ErrNoAnswer
 	}

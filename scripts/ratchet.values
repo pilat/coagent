@@ -80,7 +80,7 @@ lines cmd/pathcalls 360
 lines cmd/releasebuilder 251
 lines internal/agent 605
 lines internal/agentclient 1352
-lines internal/agentserver 4001
+lines internal/agentserver 4011
 lines internal/backgroundprocess 593
 lines internal/bashsandbox 1859
 lines internal/budget 209

@@ -345,7 +345,7 @@ process directory.
   `/help` sent as a session's input is answered by a run, while Telegram's own `/help` and `/start` read the skill
   list. The server needs no agent types.
   In the first version the box is the host, so this fails only when the agent itself cannot start.
-  A skill read that gets no answer fails as unavailable. Any other failed one warns and returns an empty list for a valid root; built-in commands remain available.
+  A skill read that gets no answer, or cannot resolve the session's newest replacement, fails as unavailable. Any other failed one warns and returns an empty list for a valid root; built-in commands remain available.
 - Stop and kill have deadlines; killing the agent forcibly ends a program that ignores cancellation.
 - The server needs nested user namespaces for a sandboxed agent's children. Both this host and CI allow them. Ubuntu 25.04 and newer refuse them until one AppArmor profile is disabled; there a daemon with the sandbox on refuses to start and says so.
 - Under a Docker box, three things must be redone:
