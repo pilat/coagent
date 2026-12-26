@@ -86,6 +86,8 @@ func TestManager_Send(t *testing.T) {
 func TestManager_SendToSession_PersistsWhileRunning(t *testing.T) {
 	h, factory, ch := newMockHarness(t)
 	mgr, s := h.mgr, h.store
+	sess := &mockSession{}
+	factory.nextSess = sess
 	ctx := context.Background()
 	pid := testProject(t, s, t.TempDir())
 	id, err := mgr.Send(ctx, pid, "init", "", nil)
@@ -97,18 +99,14 @@ func TestManager_SendToSession_PersistsWhileRunning(t *testing.T) {
 		_, err := mgr.store.(*sessionstore.Store).PeekPending(context.Background(), id)
 		return errors.Is(err, sessionstore.ErrNoPendingInput)
 	})
-	h.waitUntil(
-		"client created",
-		func() bool { factory.mu.Lock(); defer factory.mu.Unlock(); return len(factory.sessions) == 1 },
-	)
+	h.waitUntil("model call started", func() bool {
+		sess.mu.Lock()
+		defer sess.mu.Unlock()
+		return sess.ran
+	})
 	factory.mu.Lock()
 	require.Len(t, factory.sessions, 1, "factory should have created one session")
-	mockSess := factory.sessions[0]
 	factory.mu.Unlock()
-	mockSess.mu.Lock()
-	ran := mockSess.ran
-	mockSess.mu.Unlock()
-	require.True(t, ran, "RunDaemon should have been called")
 	require.NoError(t, mgr.sendToSession(ctx, id, "do something"))
 	pending, err := mgr.store.PeekPending(ctx, id)
 	require.NoError(t, err)
