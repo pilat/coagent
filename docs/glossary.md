@@ -810,6 +810,7 @@ _Avoid_: cancellation alone, pause.
 
 **tree ending**:
 One operation that ends work in a session tree: a stop, a kill, a clear, a subagent's stop or a budget park. Endings of one tree run one after another under a lock of their own, taken before the tree fence and kept while they wait for the **agent**; the fence itself is never held across that wait.
+A kill and a clear end every descendant still working, also below an ended subagent, which keeps its result.
 _Avoid_: teardown, shutdown (that is the daemon's).
 
 **pending apply**:

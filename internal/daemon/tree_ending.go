@@ -121,26 +121,14 @@ func joinRunners(runners []*runner) {
 }
 
 func (s *Service) recordFinishedChildren(ctx context.Context, sessionID int64) error {
-	t, err := s.loadTree(ctx, sessionID)
+	links, err := s.pendingDescendantLinks(ctx, sessionID)
 	if err != nil {
-		return err
+		return fmt.Errorf("load finished children: %w", err)
 	}
 
-	ids, err := t.subtree(sessionID)
-	if err != nil {
-		return err
-	}
-
-	for _, id := range ids {
-		links, err := s.links.ListPendingChildLinks(ctx, id)
-		if err != nil {
-			return fmt.Errorf("load finished children: %w", err)
-		}
-
-		for _, link := range links {
-			if link.Terminal() && !link.Blocking {
-				s.recordBackgroundCompletion(ctx, link)
-			}
+	for _, link := range links {
+		if link.Terminal() && !link.Blocking {
+			s.recordBackgroundCompletion(ctx, link)
 		}
 	}
 

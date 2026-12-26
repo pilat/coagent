@@ -81,6 +81,8 @@ func testClearedRootRunsBesideSurvivor(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: tokenDescendantReplies(
 		childEntered, childRelease, grandchildEntered, grandchildRelease, marker,
 	)})
+	links := &unreadableChildLinks{Store: h.links}
+	h.mgr.links = links
 	t.Cleanup(func() { closeOnce(childRelease) })
 	t.Cleanup(func() { closeOnce(grandchildRelease) })
 	root := h.createRoot(nil)
@@ -105,6 +107,7 @@ func testClearedRootRunsBesideSurvivor(t *testing.T) {
 	closeOnce(childRelease)
 	h.waitDelivered(child.ChildID)
 	h.waitAnswer(root, "root awake")
+	links.rootID.Store(root)
 	replacement := clearReadTarget(t, h, root)
 	h.reply(replacement, "new root beside the surviving descendant", "root awake")
 	assert.True(t, h.mgr.HasActiveLoop(grandchild.ChildID))

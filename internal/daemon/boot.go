@@ -129,7 +129,7 @@ func (s *Service) finishInterruptedKills(ctx context.Context) error {
 		}
 
 		s.removeSchedules(cleanupCtx, record.ID)
-		s.killDescendants(cleanupCtx, record.ID, 0)
+		s.killDescendants(cleanupCtx, record.ID)
 	}
 
 	return nil

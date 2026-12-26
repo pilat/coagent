@@ -363,73 +363,28 @@ func (s *Service) completionContent(ctx context.Context, link subagent.Link) str
 	return sessionwire.FormatSubagentResult(res)
 }
 
-func (s *Service) killDescendants(ctx context.Context, parentID int64, depth int) []*runner {
-	if depth >= maxDepth {
-		return nil
-	}
-
-	// Pending links include terminal-undelivered and queued children; the
-	// terminal guard preserves the former's stored outcome.
-	links, err := s.links.ListPendingChildLinks(ctx, parentID)
+// pendingDescendantLinks reads undelivered links of the whole subtree, also below ended subagents.
+func (s *Service) pendingDescendantLinks(ctx context.Context, sessionID int64) ([]subagent.Link, error) {
+	t, err := s.loadTree(ctx, sessionID)
 	if err != nil {
-		// The walk stops here, so part of the subtree survives the teardown.
-		logger.Ctx(ctx).Named("daemon.completion").
-			Error("cascade_list_children", zap.Int64("parent", parentID), zap.Error(err))
-
-		return nil
+		return nil, err
 	}
 
-	var runners []*runner
+	ids, err := t.subtree(sessionID)
+	if err != nil {
+		return nil, err
+	}
 
-	for _, link := range links {
-		if link.Terminal() {
-			if !link.Blocking {
-				s.deliverBackgroundCompletion(ctx, link)
-			}
+	var links []subagent.Link
 
-			continue // already done (e.g. completed-but-undelivered) — keep its result
+	for _, id := range ids {
+		pending, err := s.links.ListPendingChildLinks(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("load pending children of session %d: %w", id, err)
 		}
 
-		runners = append(runners, s.killDescendants(ctx, link.ChildID, depth+1)...)
-		s.warnKilledDescendant(ctx, link)
-
-		if rs := s.killSubagent(ctx, link.ChildID); rs != nil {
-			runners = append(runners, rs)
-		}
+		links = append(links, pending...)
 	}
 
-	return runners
-}
-
-func (s *Service) warnKilledDescendant(ctx context.Context, link subagent.Link) {
-	iteration := 0
-	if rec, err := s.store.GetSession(ctx, link.ChildID); err == nil {
-		iteration = rec.Iteration
-	}
-
-	logger.Ctx(ctx).Named("daemon.completion").Warn(
-		"cascade_killed_descendant",
-		zap.Int64("child", link.ChildID),
-		zap.Int64("parent", link.ParentID),
-		zap.String("state", string(link.State)),
-		zap.Int("iteration", iteration),
-	)
-}
-
-// The terminal link precedes runner cancellation so teardown cannot deliver a killed activation.
-func (s *Service) killSubagent(ctx context.Context, childID int64) *runner {
-	if err := s.links.Kill(ctx, childID); err != nil {
-		logger.Ctx(ctx).
-			Named("daemon.completion").
-			Error("kill_link_terminal", zap.Int64("child", childID), zap.Error(err))
-	}
-
-	s.removeSchedules(ctx, childID)
-
-	if rs, ok := s.runners.load(childID); ok {
-		rs.Cancel()
-		return rs
-	}
-
-	return nil
+	return links, nil
 }

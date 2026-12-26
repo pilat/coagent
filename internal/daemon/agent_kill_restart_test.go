@@ -76,6 +76,8 @@ func heldSurvivorBelowKilledRoot(t *testing.T, marker string) killedSurvivorFixt
 	h := newHarness(t, harnessOptions{respond: tokenDescendantReplies(
 		childEntered, childRelease, survivorEntered, survivorRelease, marker,
 	)})
+	links := &unreadableChildLinks{Store: h.links}
+	h.mgr.links = links
 	t.Cleanup(func() {
 		closeOnce(childRelease)
 		closeOnce(survivorRelease)
@@ -108,6 +110,7 @@ func heldSurvivorBelowKilledRoot(t *testing.T, marker string) killedSurvivorFixt
 	h.waitAnswer(child.ChildID, "child finished")
 	h.waitAnswer(root, "root awake")
 	require.Equal(t, sessionwire.SubagentStateCompleted, h.link(child.ChildID).State)
+	links.rootID.Store(root)
 	h.say(root, "/kill")
 	require.NotNil(t, h.session(root).KilledAt)
 	require.True(t, h.mgr.HasActiveLoop(survivor.ChildID))
