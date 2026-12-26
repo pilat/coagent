@@ -11,6 +11,21 @@ import (
 	"github.com/pilat/coagent/internal/sessionevent"
 )
 
+const unstartedChildNotice = "Subagent could not start: %s.\n\n" +
+	"Its queued messages were not run. Once the cause is gone, send them again with send_to_subagent or launch a new subagent."
+
+func (s *Service) unstartedRun(ctx context.Context, rs *runner, err error) runOutcome {
+	out := runOutcome{errored: true, publishIdle: true}
+
+	if rs.child {
+		out.startFailure = fmt.Sprintf(unstartedChildNotice, logger.Redact(err.Error()))
+	} else {
+		s.reportSessionUnstarted(ctx, rs.sessionID, err)
+	}
+
+	return out
+}
+
 // Failed starts preserve input; only the first failure for that work is reported.
 // Shutdown cancellation leaves recovery to the next boot without an error receipt.
 func (s *Service) reportSessionUnstarted(ctx context.Context, sessionID int64, err error) {

@@ -18,14 +18,15 @@ import (
 const maxEmptyLoopIterations = 3
 
 type runOutcome struct {
-	lost        bool
-	again       bool
-	hadInput    bool
-	errored     bool
-	publishIdle bool
-	answered    bool
-	suspended   bool
-	budgetFired bool
+	lost         bool
+	again        bool
+	hadInput     bool
+	errored      bool
+	publishIdle  bool
+	answered     bool
+	suspended    bool
+	budgetFired  bool
+	startFailure string
 }
 
 func (s *Service) runSession(ctx context.Context, rs *runner) {
@@ -83,9 +84,7 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 	}
 
 	if err != nil {
-		s.reportSessionUnstarted(ctx, id, err)
-
-		return runOutcome{errored: true, publishIdle: idle}
+		return s.unstartedRun(ctx, rs, err)
 	}
 
 	defer s.applier.RestartIfApplied(id)
@@ -109,9 +108,7 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 	}
 
 	if result.OpenError != "" {
-		s.reportSessionUnstarted(ctx, id, errors.New(result.OpenError))
-
-		return runOutcome{errored: true, publishIdle: idle}
+		return s.unstartedRun(ctx, rs, errors.New(result.OpenError))
 	}
 
 	if result.Skipped {
@@ -233,7 +230,7 @@ func (s *Service) finishRunnerDelivery(ctx context.Context, rs *runner, out runO
 	cleanup := context.WithoutCancel(ctx)
 	id := rs.sessionID
 
-	deliver := s.finalizeChildLocked(cleanup, id, errored)
+	deliver := s.finalizeChildLocked(cleanup, id, errored, out.startFailure)
 	s.signalOutcome(ctx, id, runSignalKind(out, errored), 0, orchestrator.Actor{})
 
 	if out.publishIdle && ctx.Err() == nil {

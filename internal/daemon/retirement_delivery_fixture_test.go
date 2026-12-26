@@ -156,7 +156,7 @@ func newRetirementDeliveryScenario(t *testing.T, async bool) *retirementDelivery
 	require.True(t, end.Answered)
 	unlock, err := s.mgr.lockSessionTree(s.ctx, s.child)
 	require.NoError(t, err)
-	deliver := s.mgr.finalizeChildLocked(s.ctx, s.child, false)
+	deliver := s.mgr.finalizeChildLocked(s.ctx, s.child, false, "")
 	unlock()
 	require.NotNil(t, deliver)
 	go func() {

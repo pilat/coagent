@@ -111,7 +111,7 @@ func newFollowUpCancellationScenario(t *testing.T, failed, middle bool) *followU
 	}
 	unlock, err := s.mgr.lockSessionTree(s.ctx, s.child)
 	require.NoError(t, err)
-	deliver := s.mgr.finalizeChildLocked(s.ctx, s.child, failed)
+	deliver := s.mgr.finalizeChildLocked(s.ctx, s.child, failed, "")
 	unlock()
 	require.NotNil(t, deliver)
 	go func() {

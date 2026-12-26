@@ -53,7 +53,6 @@ func (s *store) deriveOutcome(
 			sessionwire.SubagentOutcomeError
 	}
 
-	finalText := lastAssistantText(messages)
 	switch {
 	case persistedError && lastAssistantHasCalls(messages):
 		return fmt.Sprintf("ended without a final answer after %d iterations", iterations),
@@ -61,25 +60,27 @@ func (s *store) deriveOutcome(
 	case persistedError || errored:
 		return fmt.Sprintf("crashed after %d iterations", iterations), sessionwire.SubagentOutcomeError
 	case lastMessageIsFinalAnswer(messages):
-		// A confirmed completion check leaves a durable pointer at the
-		// candidate row: the child's answer is that full text, not the
-		// trailing ack. Error and terminal-empty outcomes above keep
-		// precedence; without the pointer the final text stands (a
-		// background-yield child).
-		if record, recordErr := s.sessions.GetSession(ctx, childID); recordErr == nil &&
-			record.CompletionCheckConfirmedAnswerID != nil {
-			if answer, answerErr := s.sessions.LoadMessageContentByID(
-				ctx, childID, *record.CompletionCheckConfirmedAnswerID,
-			); answerErr == nil && strings.TrimSpace(answer) != "" {
-				return answer, sessionwire.SubagentOutcomeCompleted
-			}
-		}
-
-		return finalText, sessionwire.SubagentOutcomeCompleted
+		return s.lastAnswer(ctx, childID, messages), sessionwire.SubagentOutcomeCompleted
 	default:
 		return fmt.Sprintf("ended without a final answer after %d iterations", iterations),
 			sessionwire.SubagentOutcomeIncomplete
 	}
+}
+
+func (s *store) lastAnswer(ctx context.Context, childID int64, messages []*transcript.Message) string {
+	if record, err := s.sessions.GetSession(
+		ctx,
+		childID,
+	); err == nil &&
+		record.CompletionCheckConfirmedAnswerID != nil {
+		if answer, err := s.sessions.LoadMessageContentByID(
+			ctx, childID, *record.CompletionCheckConfirmedAnswerID,
+		); err == nil && strings.TrimSpace(answer) != "" {
+			return answer
+		}
+	}
+
+	return lastAssistantText(messages)
 }
 
 func (s *store) currentIntegrityOutcome(

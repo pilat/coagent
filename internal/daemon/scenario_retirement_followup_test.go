@@ -81,7 +81,7 @@ func followUpDuringRetirement(t *testing.T, sent bool) {
 	require.Zero(t, fake.exitedNoFail())
 	unlock, err := h.mgr.lockSessionTree(h.ctx, child)
 	require.NoError(t, err)
-	deliver := h.mgr.finalizeChildLocked(h.ctx, child, false)
+	deliver := h.mgr.finalizeChildLocked(h.ctx, child, false, "")
 	unlock()
 	require.NotNil(t, deliver)
 	delivered := make(chan struct{})

@@ -367,10 +367,10 @@ func TestRounds_KillEndsOnlyAnOpenRound(t *testing.T) {
 	assert.Equal(t, "stopped", f.last(stopped).endState.String, "a kill keeps the recorded stop")
 }
 
-func TestRounds_FailResumeEndsTheForegroundRound(t *testing.T) {
+func TestRounds_FailStartEndsTheRound(t *testing.T) {
 	f := newRoundsFixture(t)
 	child := f.spawn(f.parent, "fg", true)
-	failed, err := f.links.FailResume(f.ctx, child, "no capacity")
+	failed, err := f.links.FailStart(f.ctx, child, "no capacity")
 	require.NoError(t, err)
 	require.NotNil(t, failed)
 	f.requireAgreement(child)
@@ -404,8 +404,8 @@ func TestRounds_MissingRoundFailsClosed(t *testing.T) {
 			_, err := f.links.Finalize(f.ctx, child, false)
 			return err
 		}},
-		{name: "FailResume", run: func(f *roundsFixture, child int64) error {
-			_, err := f.links.FailResume(f.ctx, child, "no capacity")
+		{name: "FailStart", run: func(f *roundsFixture, child int64) error {
+			_, err := f.links.FailStart(f.ctx, child, "no capacity")
 			return err
 		}},
 		{name: "MarkLinkStopped", run: func(f *roundsFixture, child int64) error {
@@ -466,6 +466,20 @@ func TestRounds_FailedRoundWriteRollsBackTheTransition(t *testing.T) {
 		run     func(*roundsFixture, int64) error
 	}{
 		{
+			name: "FailStart", trigger: "UPDATE",
+			run: func(f *roundsFixture, child int64) error {
+				_, err := f.links.FailStart(f.ctx, child, "opening refused")
+				return err
+			},
+		},
+		{
+			name: "failed Finalize", trigger: "UPDATE",
+			run: func(f *roundsFixture, child int64) error {
+				_, err := f.links.Finalize(f.ctx, child, true)
+				return err
+			},
+		},
+		{
 			name: "Finalize", trigger: "UPDATE",
 			prepare: func(f *roundsFixture, child int64) { f.acceptPending(child) },
 			run: func(f *roundsFixture, child int64) error {
@@ -499,8 +513,14 @@ func TestRounds_FailedRoundWriteRollsBackTheTransition(t *testing.T) {
 			f := newRoundsFixture(t)
 			child := f.spawn(f.parent, "bg", false)
 			f.commitAnswer(child)
-			tt.prepare(f, child)
+			if tt.prepare != nil {
+				tt.prepare(f, child)
+			}
 			before, err := f.links.GetLink(f.ctx, child)
+			require.NoError(t, err)
+			pending, err := f.sessions.ListPending(f.ctx, child)
+			require.NoError(t, err)
+			record, err := f.sessions.GetSession(f.ctx, child)
 			require.NoError(t, err)
 			rounds := f.rounds(child)
 			_, err = f.db.ExecContext(f.ctx, `CREATE TEMP TRIGGER reject_round BEFORE `+tt.trigger+
@@ -512,6 +532,12 @@ func TestRounds_FailedRoundWriteRollsBackTheTransition(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, before, after, "the link change rolled back with the round write")
 			assert.Equal(t, rounds, f.rounds(child))
+			afterPending, err := f.sessions.ListPending(f.ctx, child)
+			require.NoError(t, err)
+			assert.Equal(t, pending, afterPending, "message cancellation rolls back with the round")
+			afterRecord, err := f.sessions.GetSession(f.ctx, child)
+			require.NoError(t, err)
+			assert.Equal(t, record.Status, afterRecord.Status)
 		})
 	}
 
