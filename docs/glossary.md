@@ -707,7 +707,7 @@ Prompt text is never authority.
 _Avoid_: command text authorization, hidden tool.
 
 **suspend** (`ErrSuspend`):
-A sentinel error a `sleep` longer than `tool.InTurnWaitLimit` returns to checkpoint and exit the agent loop *without* recording a result; the timer's exact result is injected on resume. The persisted status is `suspended`. Standalone `schedule` creates future work but does not suspend the calling session. An **in-turn sleep** never suspends.
+A sentinel error a `sleep` longer than `tool.InTurnWaitLimit` returns to checkpoint and exit the agent loop *without* recording a result; the timer's exact result is injected on resume. The persisted status is `suspended` until the last owed result enters the transcript. Standalone `schedule` creates future work but does not suspend the calling session. An **in-turn sleep** never suspends.
 
 **session input**:
 A user/agent action, scheduled turn, exact call result, process/subagent completion or outcome signal addressed to an

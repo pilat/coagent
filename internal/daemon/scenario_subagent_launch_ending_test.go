@@ -173,6 +173,9 @@ func (h *failedSubagentLaunchFixture) failLaunch(t *testing.T, later, ending boo
 func (h *failedSubagentLaunchFixture) assertFailed(t *testing.T) {
 	t.Helper()
 	h.waitDelivered(h.child)
+	h.waitUntil("parent consumes the launch failure", func() bool {
+		return countMessageContentContaining(h.messages(h.root), "agent launch refused") > 0
+	})
 	h.waitAnswer(h.root, "parent got the child result")
 
 	assert.Equal(t, sessionwire.SubagentStateError, h.link(h.child).State)

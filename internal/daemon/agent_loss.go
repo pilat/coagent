@@ -149,21 +149,6 @@ func (s *Service) awaitRecoveryRunners(ctx context.Context, rootID int64) error 
 	return nil
 }
 
-func (s *Service) settleTreeCalls(ctx context.Context, rootID int64) error {
-	tree, err := s.loadTree(ctx, rootID)
-	if err != nil {
-		return err
-	}
-
-	for _, record := range tree.byID {
-		if err := s.settleSessionCalls(ctx, record); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 func (s *Service) serviceEnding() bool {
 	select {
 	case <-s.ending:

@@ -19,6 +19,73 @@ import (
 	"github.com/pilat/coagent/internal/transcript"
 )
 
+func TestBoundary_LastResultMakesTheSessionActive(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		toolID  string
+		compact bool
+	}{
+		{name: "producer result", toolID: tool.IDTask},
+		{name: "sleep interrupted by compact", toolID: tool.IDSleep, compact: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, s, commits := newWaitingBoundaryFixture(t, tc.toolID)
+			input := sessionstore.Input{
+				SessionID: s.id, Source: sessionwire.InputSourceCallResult, Content: "producer finished",
+				Attributes: map[string]any{"call_id": "wait-1", "tool_id": tc.toolID},
+			}
+			if tc.compact {
+				input.Source = sessionwire.InputSourceUser
+				input.Content = "/compact"
+				input.Attributes = nil
+			}
+			_, err := store.Enqueue(t.Context(), input)
+			require.NoError(t, err)
+			client := &loopScriptLLM{onCall: func(n int, _ []llmwire.Message) (*llmwire.Response, error) {
+				if n == 1 {
+					record, loadErr := store.GetSession(t.Context(), s.id)
+					require.NoError(t, loadErr)
+					assert.Equal(
+						t,
+						sessionwire.SessionStatusActive,
+						record.Status,
+						"the result and active status commit together",
+					)
+				}
+				return textResponse("done"), nil
+			}}
+			s.model = client
+			result, err := s.Run(t.Context())
+			require.NoError(t, err)
+			assert.False(t, result.Suspended)
+			assert.Positive(t, client.calls)
+			require.Len(t, commits.results, 1)
+			require.NotNil(t, commits.results[0].State.Status, "the boundary itself records active")
+			assert.Equal(t, sessionwire.SessionStatusActive, *commits.results[0].State.Status)
+		})
+	}
+}
+
+func TestBoundary_AnEarlierResultLeavesTheSessionWaiting(t *testing.T) {
+	store, s, commits := newWaitingBoundaryFixture(t, tool.IDTask, tool.IDTask)
+	_, err := store.Enqueue(t.Context(), sessionstore.Input{
+		SessionID: s.id, Source: sessionwire.InputSourceCallResult, Content: "first producer finished",
+		Attributes: map[string]any{"call_id": "wait-1", "tool_id": tool.IDTask},
+	})
+	require.NoError(t, err)
+	client := &loopScriptLLM{}
+	s.model = client
+	result, err := s.Run(t.Context())
+	require.NoError(t, err)
+	assert.True(t, result.Suspended)
+	assert.Zero(t, client.calls)
+	require.Len(t, commits.results, 1)
+	assert.Nil(t, commits.results[0].State.Status, "another producer still owns a call")
+	record, err := store.GetSession(t.Context(), s.id)
+	require.NoError(t, err)
+	assert.Equal(t, sessionwire.SessionStatusSuspended, record.Status)
+}
+
 func TestRun_BoundarySettlesCallsBeforeContinuation(t *testing.T) {
 	for _, tc := range []struct {
 		name, toolID, result string

@@ -444,8 +444,9 @@ replays obligations, not decisions: a crash after candidate+nudge commit
 resumes the one owed confirmation without another nudge, a crash after
 confirmed final or background yield observes the accepted output and completes
 without another model call, and a pending empty streak resumes at its durable
-count. Before recovery agents start, a PASS 0 sweep settles every pending
-in-loop tool call as a typed failure ([ADR-0059](docs/adr/0059-pending-tool-calls-are-never-reexecuted-on-resume.md)):
+count. Before recovery agents start, a PASS 0 sweep records active sessions
+with owned external calls as `suspended` and settles every pending in-loop tool
+call as a typed failure ([ADR-0059](docs/adr/0059-pending-tool-calls-are-never-reexecuted-on-resume.md)):
 boot recovery never re-executes an operation the model did not watch complete, and
 the model retries explicitly. A stopped link is retained for explicit follow-up
 but is not automatically resumed.
@@ -735,7 +736,8 @@ and undelivered blocking links. The session accepts a result only if its call
 and tool identities match an unresolved owned call. The result enters the durable
 inbox, then the append-only transcript at an activation boundary. This exactness
 is what prevents stale timers or child completions from
-answering a newer call.
+answering a newer call. The boundary that writes the last owed result also sets
+the session `active`, in the same commit.
 
 ### Subagent creation and completion
 

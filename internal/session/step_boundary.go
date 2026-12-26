@@ -263,6 +263,12 @@ func (s *Session) prepareBoundaryBatch(r *runState, batch *boundaryBatch, inputC
 		batch.accepted = true
 	}
 
+	// Recovery must see the last owed result and the resumed status in the same commit.
+	if len(c.ToolResults) > 0 && len(batch.pending) == 0 {
+		status := sessionwire.SessionStatusActive
+		c.State.Status = &status
+	}
+
 	willModel := batch.accepted || s.unansweredWork() || len(c.ToolResults) > 0
 	if willModel && !r.boundaryAgain && len(batch.pending) == 0 && !r.backgroundInserted &&
 		s.activeBackgroundSnapshot != "" {
