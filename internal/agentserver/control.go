@@ -21,6 +21,7 @@ type control struct {
 	sequence      uint64
 	queue         []*agentv1.AttachResponse
 	requests      map[uint64]*answer
+	abandoned     map[uint64]struct{} // Answers the agent still owes to callers that gave up.
 	wake          chan struct{}
 	attached      bool
 	attachedAt    time.Time
@@ -75,7 +76,7 @@ func (s *Server) Attach(ctx context.Context, request *agentv1.AttachRequest,
 	}
 }
 
-// Answer resolves only a still-open request made to this token's own agent.
+// Answer resolves an open request of this token's own agent and drops the answer its caller gave up on.
 func (*Server) Answer(ctx context.Context, request *agentv1.AnswerRequest) (*agentv1.AnswerResponse, error) {
 	commands, _ := ctx.Value(controlKey{}).(*control)
 	if !commands.answer(request) {
@@ -103,9 +104,10 @@ func (s *Server) RetireSession(rootID, sessionID int64) <-chan error {
 
 func newControl() *control {
 	return &control{
-		requests: make(map[uint64]*answer),
-		wake:     make(chan struct{}, 1),
-		overdue:  make(chan error, 1),
+		requests:  make(map[uint64]*answer),
+		abandoned: make(map[uint64]struct{}),
+		wake:      make(chan struct{}, 1),
+		overdue:   make(chan error, 1),
 	}
 }
 
@@ -177,16 +179,6 @@ func (c *control) requestAnswer(message *agentv1.AttachResponse) *answer {
 	return pending
 }
 
-func (c *control) forget(requestID uint64) {
-	c.mu.Lock()
-	if pending := c.requests[requestID]; pending != nil && pending.timer != nil {
-		pending.timer.Stop()
-	}
-
-	delete(c.requests, requestID)
-	c.mu.Unlock()
-}
-
 func (c *control) enqueue(message *agentv1.AttachResponse) {
 	c.sequence++
 	message.Sequence = c.sequence
@@ -234,7 +226,10 @@ func (c *control) answer(request *agentv1.AnswerRequest) bool {
 
 	pending := c.requests[requestID]
 	if pending == nil {
-		return false
+		_, abandoned := c.abandoned[requestID]
+		delete(c.abandoned, requestID)
+
+		return abandoned
 	}
 
 	delete(c.requests, requestID)
@@ -284,6 +279,8 @@ func (c *control) end(err error) {
 
 		delete(c.requests, id)
 	}
+
+	clear(c.abandoned)
 
 	select {
 	case c.wake <- struct{}{}:

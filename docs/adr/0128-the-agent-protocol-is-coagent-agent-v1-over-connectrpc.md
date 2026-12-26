@@ -165,8 +165,13 @@ Measured at `1ca02063`:
 - A file read that gets no answer fails as unavailable, which is a different error from a missing file. A chat delivery that
   needs the file retries it as it retries any transient failure, and the chat's later messages wait behind it. A file
   that the agent reports missing or changed is failed for good, and so is a read whose agent cannot start, for example
-  because its folder is gone, so that one file cannot hold a chat for ever. A failed skill read instead warns and returns
-  an empty list for a valid, authorized root, keeping its built-in commands available.
+  because its folder is gone, so that one file cannot hold a chat for ever.
+- A skill list that gets no answer fails as unavailable too, so that a client asks again instead of showing an empty list
+  as the right one. When its agent cannot start or answers with an error, a retry would not help: the server warns and
+  returns an empty list for a valid, authorized root, keeping its built-in commands available.
+- When a caller gives up on a request, because it cancelled or the wait expired, the server remembers the request's id
+  until the agent answers it or ends. It accepts that one answer and drops it. An answer to any other id that is not open
+  is refused.
 - A closed `Attach` ends an agent that was not asked to leave; `Shutdown` keeps its cleanup grace. There is no resume of that control stream.
 
 **How data crosses.**

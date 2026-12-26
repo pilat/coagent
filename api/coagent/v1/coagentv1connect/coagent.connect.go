@@ -1553,10 +1553,12 @@ type DiscoveryServiceClient interface {
 	// ListModels lists the configured models.
 	ListModels(context.Context, *v1.ListModelsRequest) (*v1.ListModelsResponse, error)
 	// ListSkills lists the skills available to a root.
-	// A failed agent read returns an empty list; root checks and authorization still apply.
+	// Unavailable means that the same read may succeed later; any other failed agent read returns an empty list.
+	// Root checks and authorization still apply.
 	ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error)
 	// ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
-	// A failed skill read leaves the built-in commands available and the skills empty.
+	// Unavailable means that the same read may succeed later;
+	// any other failed skill read leaves the built-in commands available and the skills empty.
 	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
 	// ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
 	// Temporary projects are listed only while they have a live root.
@@ -1578,10 +1580,12 @@ type DiscoveryServiceHandler interface {
 	// ListModels lists the configured models.
 	ListModels(context.Context, *v1.ListModelsRequest) (*v1.ListModelsResponse, error)
 	// ListSkills lists the skills available to a root.
-	// A failed agent read returns an empty list; root checks and authorization still apply.
+	// Unavailable means that the same read may succeed later; any other failed agent read returns an empty list.
+	// Root checks and authorization still apply.
 	ListSkills(context.Context, *v1.ListSkillsRequest) (*v1.ListSkillsResponse, error)
 	// ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
-	// A failed skill read leaves the built-in commands available and the skills empty.
+	// Unavailable means that the same read may succeed later;
+	// any other failed skill read leaves the built-in commands available and the skills empty.
 	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
 	// ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
 	// Temporary projects are listed only while they have a live root.

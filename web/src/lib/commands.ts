@@ -1,31 +1,26 @@
 import { useEffect, useState } from "react";
 import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
-import { discovery, handleApiError, isAbort } from "./client";
+import { discovery } from "./client";
+import { useReread } from "./useReread";
 
 export type CommandList = { commands: SlashCommand[]; skills: SlashCommand[] };
 
 const EMPTY: CommandList = { commands: [], skills: [] };
 const cache = new Map<string, CommandList>();
 
-/** The root's slash commands and skills: cached per root, refetched each time the root is opened. */
+/** The root's slash commands and skills: cached per root, refetched each time the root is opened and until a read succeeds. */
 export function useCommands(sid: bigint): CommandList {
   const key = String(sid);
   const [list, setList] = useState<CommandList>(() => cache.get(key) ?? EMPTY);
-  useEffect(() => {
-    setList(cache.get(key) ?? EMPTY);
-    if (sid <= 0n) return;
-    const ac = new AbortController();
-    discovery
-      .listCommands({ sessionId: sid }, { signal: ac.signal })
-      .then((res) => {
-        const next = { commands: res.commands, skills: res.skills };
-        cache.set(key, next);
-        setList(next);
-      })
-      .catch((e) => {
-        if (!isAbort(e)) handleApiError(e);
-      });
-    return () => ac.abort();
+  useEffect(() => setList(cache.get(key) ?? EMPTY), [key]);
+  useReread(async (signal) => {
+    if (sid <= 0n) return false;
+    const res = await discovery.listCommands({ sessionId: sid }, { signal });
+    if (signal.aborted) return false;
+    const next = { commands: res.commands, skills: res.skills };
+    cache.set(key, next);
+    setList(next);
+    return false;
   }, [key, sid]);
   return list;
 }

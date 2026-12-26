@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"go.uber.org/zap"
@@ -22,6 +23,11 @@ func (s *Service) Skills(ctx context.Context, sessionID int64) ([]controllerapi.
 	}
 
 	list, err := readFromAgent(ctx, s, sessionID, s.agents.server.ListSkills)
+	if errors.Is(err, controllerapi.ErrUnavailable) {
+		return nil, err
+	}
+
+	// Clients get the built-in commands beside this list, so a final failure must not fail it.
 	if err != nil {
 		logger.Ctx(ctx).Named("daemon.skills").Warn("list_skills",
 			zap.Int64("session_id", sessionID), zap.Error(err))

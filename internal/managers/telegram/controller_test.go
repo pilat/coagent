@@ -29,6 +29,7 @@ type fakeController struct {
 
 	listSessions []controllerapi.SessionInfo
 	listSkills   []controllerapi.ConfigSkillInfo
+	skillsErr    error
 	messageCalls []controllerapi.SessionMessageData
 	uploadCalls  []uploadCall
 	uploadErr    error
@@ -158,7 +159,7 @@ func (f *fakeController) ListSkills(
 	context.Context,
 	controllerapi.ConfigSkillsData,
 ) (*controllerapi.ConfigSkillsResultData, error) {
-	return &controllerapi.ConfigSkillsResultData{Skills: f.listSkills}, nil
+	return &controllerapi.ConfigSkillsResultData{Skills: f.listSkills}, f.skillsErr
 }
 
 func (f *fakeController) Subscribe() <-chan controllerapi.SessionNotification {

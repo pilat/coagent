@@ -270,10 +270,12 @@ service DiscoveryService {
   // ListModels lists the configured models.
   rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
   // ListSkills lists the skills available to a root.
-  // A failed agent read returns an empty list; root checks and authorization still apply.
+  // Unavailable means that the same read may succeed later; any other failed agent read returns an empty list.
+  // Root checks and authorization still apply.
   rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse);
   // ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
-  // A failed skill read leaves the built-in commands available and the skills empty.
+  // Unavailable means that the same read may succeed later;
+  // any other failed skill read leaves the built-in commands available and the skills empty.
   rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
   // ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
   // Temporary projects are listed only while they have a live root.

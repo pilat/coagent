@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -47,7 +48,7 @@ func TestScenario_AFailedSkillReadKeepsTheBuiltInCommands(t *testing.T) {
 }
 
 func TestSkills_AFallbackLogsOneWarningWithItsCause(t *testing.T) {
-	for _, kind := range []string{"cannot start", "closing", "agent error"} {
+	for _, kind := range []string{"cannot start", "agent error"} {
 		t.Run(kind, func(t *testing.T) {
 			h := operatorReadHarness(t, harnessOptions{})
 			root := h.createRoot(nil)
@@ -66,6 +67,19 @@ func TestSkills_AFallbackLogsOneWarningWithItsCause(t *testing.T) {
 	}
 }
 
+func TestSkills_AnUnavailableReadIsAnErrorWithoutAWarning(t *testing.T) {
+	h := operatorReadHarness(t, harnessOptions{})
+	root := h.createRoot(nil)
+	core, logs := observer.New(zap.WarnLevel)
+	ctx := logger.ToContext(t.Context(), zap.New(core))
+	h.mgr.life.close()
+	_, err := h.mgr.Skills(ctx, root)
+	require.ErrorIs(t, err, controllerapi.ErrUnavailable)
+	assert.Empty(t, logs.All())
+	_, err = operatorReadDiscovery(t, h).ListCommands(t.Context(), &coagentv1.ListCommandsRequest{SessionId: root})
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+}
+
 // LoadSources forces a valid agent to return an explicit listing error.
 func (s failedSkillSources) LoadSources(ctx context.Context, sessionID int64) (sessionwire.Sources, error) {
 	return sessionwire.Sources{}, errors.New("skill sources unavailable")
@@ -80,9 +94,6 @@ func failSkillRead(t *testing.T, h *harness, kind string) string {
 			cause:   errors.New("skill agent cannot start"),
 		}
 		return "start the session's agent: skill agent cannot start"
-	case "closing":
-		h.mgr.life.close()
-		return controllerapi.ErrUnavailable.Error()
 	default:
 		h.decorateAgent = func(server agent.Server) agent.Server { return failedSkillSources{Server: server} }
 		return "load skill sources: skill sources unavailable"

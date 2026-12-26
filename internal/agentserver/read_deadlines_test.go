@@ -9,8 +9,11 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -82,7 +85,62 @@ func TestReads_GiveUpAfterTheirDeadline(t *testing.T) {
 				assert.Empty(t, commands.requests)
 				request := commands.queue[len(commands.queue)-1]
 				_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: request.GetRequestId()})
+				require.NoError(t, err, "the caller gave up, not the agent")
+				assert.Empty(t, commands.abandoned)
+				_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: request.GetRequestId()})
 				assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+			})
+		})
+	}
+}
+
+func TestListSkills_AnExpiredWaitIsLoggedOnce(t *testing.T) {
+	for _, kind := range []string{"wait expires", "caller cancels", "caller deadline", "agent ends"} {
+		t.Run(kind, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server, _, token, _ := inProcessControlFixture(t)
+				commands := server.treeControl(1)
+				require.NoError(t, commands.attach())
+				core, logs := observer.New(zap.DebugLevel)
+				ctx, cancel := context.WithCancel(logger.ToContext(t.Context(), zap.New(core)))
+				defer cancel()
+				if kind == "caller deadline" {
+					var stop context.CancelFunc
+					ctx, stop = context.WithTimeout(ctx, time.Second)
+					defer stop()
+				}
+
+				result := make(chan error, 1)
+				go func() {
+					_, err := server.ListSkills(ctx, 1)
+					result <- err
+				}()
+				synctest.Wait()
+				commands.mu.Lock()
+				pending := len(commands.requests)
+				commands.mu.Unlock()
+				require.Equal(t, 1, pending)
+
+				switch kind {
+				case "caller cancels":
+					cancel()
+				case "agent ends":
+					server.End(token, ErrAgentEnded)
+				}
+
+				require.ErrorIs(t, <-result, ErrNoAnswer)
+				entries := logs.All()
+				if kind != "wait expires" {
+					assert.Empty(t, entries)
+
+					return
+				}
+
+				require.Len(t, entries, 1)
+				assert.Equal(t, "agentserver.control_requests", entries[0].LoggerName)
+				assert.Equal(t, "answer_overdue", entries[0].Message)
+				assert.Equal(t, zap.WarnLevel, entries[0].Level)
+				assert.Equal(t, int64(1), entries[0].ContextMap()["root_id"])
 			})
 		})
 	}
