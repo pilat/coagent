@@ -40,7 +40,12 @@ func (s *Supervisor) supervise(ctx context.Context, launched *Process) {
 
 	s.mu.Lock()
 	end.HostIntent = launched.intent
+	recordAfter := launched.recordAfter
 	s.mu.Unlock()
+
+	if recordAfter != nil {
+		<-recordAfter
+	}
 
 	launched.result, launched.err = finalizeWithRetry(
 		ctx,
