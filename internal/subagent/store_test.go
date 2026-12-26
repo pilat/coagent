@@ -341,47 +341,63 @@ func TestLinkStore_FinalizeYieldsWhileChildOwnsLiveProcess(t *testing.T) {
 	assert.Equal(t, "interim report", final.Result)
 }
 
-func TestLinkStore_FailResumeKeepsLastAnswerForForegroundOnly(t *testing.T) {
+func TestLinkStore_FailStartKeepsLastAnswer(t *testing.T) {
 	links, ss, db, projectID := newTestStore(t)
 	ctx := t.Context()
 	parent := sessionstoretest.BareRoot(t, db, projectID, "m", "", nil)
-	create := func(blocking bool) int64 {
+	create := func(blocking, confirmed bool) int64 {
 		t.Helper()
 		childID, err := links.Create(ctx, Create{
 			ProjectID: projectID, ParentID: parent, RootID: parent, Model: "m",
-			TaskCallID: "c" + strconv.FormatBool(blocking), Blocking: blocking, State: sessionwire.SubagentStateRunning,
+			TaskCallID: "c" + strconv.FormatBool(blocking) + strconv.FormatBool(confirmed),
+			Blocking:   blocking, State: sessionwire.SubagentStateRunning,
 		})
 		require.NoError(t, err)
-		_, err = ss.Commit(ctx, sessionwire.Commit{
+		answer, err := ss.Commit(ctx, sessionwire.Commit{
 			SessionID: childID,
 			Messages:  []*transcript.Message{{Role: "assistant", Content: "full report"}},
+		})
+		require.NoError(t, err)
+		if !confirmed {
+			return childID
+		}
+
+		_, err = ss.Commit(ctx, sessionwire.Commit{
+			SessionID: childID,
+			Messages:  []*transcript.Message{{Role: "assistant", Content: "confirmation only"}},
+			State:     sessionwire.StatePatch{ConfirmedAnswerID: &answer.MessageIDs[0]},
 		})
 		require.NoError(t, err)
 		return childID
 	}
 
-	background := create(false)
-	skipped, err := links.FailResume(ctx, background, "no capacity")
-	require.NoError(t, err)
-	assert.Nil(t, skipped, "background children queue instead")
+	for _, variant := range []struct {
+		blocking  bool
+		confirmed bool
+	}{
+		{blocking: false, confirmed: false},
+		{blocking: true, confirmed: false},
+		{blocking: false, confirmed: true},
+		{blocking: true, confirmed: true},
+	} {
+		child := create(variant.blocking, variant.confirmed)
+		failed, err := links.FailStart(ctx, child, "no capacity")
+		require.NoError(t, err)
+		require.NotNil(t, failed)
+		assert.Equal(t, sessionwire.SubagentStateError, failed.State)
+		assert.Equal(t, sessionwire.SubagentOutcomeError, failed.Outcome)
+		assert.Equal(t, "no capacity\n\nLast answer before the interruption:\nfull report", failed.Result)
+		stored, err := links.GetLink(ctx, child)
+		require.NoError(t, err)
+		assert.Equal(t, failed.Result, stored.Result)
+		rec, err := ss.GetSession(ctx, child)
+		require.NoError(t, err)
+		assert.Equal(t, sessionwire.SessionStatusError, rec.Status)
 
-	foreground := create(true)
-	failed, err := links.FailResume(ctx, foreground, "no capacity")
-	require.NoError(t, err)
-	require.NotNil(t, failed)
-	assert.Equal(t, sessionwire.SubagentStateError, failed.State)
-	assert.Equal(t, sessionwire.SubagentOutcomeError, failed.Outcome)
-	assert.Equal(t, "no capacity\n\nLast answer before the interruption:\nfull report", failed.Result)
-	stored, err := links.GetLink(ctx, foreground)
-	require.NoError(t, err)
-	assert.Equal(t, failed.Result, stored.Result)
-	rec, err := ss.GetSession(ctx, foreground)
-	require.NoError(t, err)
-	assert.Equal(t, sessionwire.SessionStatusError, rec.Status)
-
-	again, err := links.FailResume(ctx, foreground, "no capacity")
-	require.NoError(t, err)
-	assert.Nil(t, again, "a terminal activation is never failed twice")
+		again, err := links.FailStart(ctx, child, "no capacity")
+		require.NoError(t, err)
+		assert.Nil(t, again, "a terminal activation is never failed twice")
+	}
 }
 
 func TestLinkStore_ResetRunning(t *testing.T) {

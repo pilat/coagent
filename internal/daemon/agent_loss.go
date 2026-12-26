@@ -53,13 +53,7 @@ func (s *Service) agentLost(rootID int64, gone <-chan struct{}) {
 	s.life.Go("daemon.recovery", func(ctx context.Context) {
 		<-gone
 
-		select {
-		case <-s.ending:
-			return
-		default:
-		}
-
-		if ctx.Err() != nil {
+		if s.serviceEnding() || ctx.Err() != nil {
 			return
 		}
 
@@ -168,4 +162,13 @@ func (s *Service) settleTreeCalls(ctx context.Context, rootID int64) error {
 	}
 
 	return nil
+}
+
+func (s *Service) serviceEnding() bool {
+	select {
+	case <-s.ending:
+		return true
+	default:
+		return false
+	}
 }

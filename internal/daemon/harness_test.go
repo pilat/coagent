@@ -703,7 +703,7 @@ func finalizeTestChild(ctx context.Context, t *testing.T, manager *Service, chil
 	t.Helper()
 	unlock, err := manager.lockSessionTree(ctx, childID)
 	require.NoError(t, err)
-	deliver := manager.finalizeChildLocked(ctx, childID, false)
+	deliver := manager.finalizeChildLocked(ctx, childID, false, "")
 	unlock()
 	if deliver != nil {
 		deliver()

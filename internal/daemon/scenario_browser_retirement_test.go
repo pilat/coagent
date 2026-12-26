@@ -71,7 +71,7 @@ func TestScenario_ABrowserRearmedDuringRetirementKeepsItsSleepingRoundWarm(t *te
 	require.Empty(t, end.RunError)
 	unlock, err := h.mgr.lockSessionTree(h.ctx, child)
 	require.NoError(t, err)
-	deliver := h.mgr.finalizeChildLocked(h.ctx, child, false)
+	deliver := h.mgr.finalizeChildLocked(h.ctx, child, false, "")
 	unlock()
 	require.NotNil(t, deliver)
 	previous := *h.link(child)

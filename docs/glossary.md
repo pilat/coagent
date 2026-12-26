@@ -176,6 +176,7 @@ _Avoid_: worker, child process (it is a session, not an OS process); using child
 
 **subagent round**:
 One bounded activation of an existing subagent session, ending in a completed, failed, or stopped outcome. Follow-ups accepted before terminalization join the active round in FIFO order; a follow-up accepted after terminalization starts the next serialized round, after the previous outcome is delivered. A subagent session may have many rounds while retaining the same conversation history and ID. A round is not a model-facing identity; persistence uses an internal monotonic `activation_seq` to reject delayed completion signals from older rounds and to key the round's durable history row (`subagent_rounds`): how it started, how it ended, when its result reached the parent, and the ids that anchor it to the caller's and parent's conversations.
+A failed round, including one whose run never started, ends together with its queued user/agent messages; completion facts and call results stay queued.
 _Avoid_: run, execution (both are overloaded by the runner and agent loop); treating the subagent session itself as one disposable invocation.
 
 **project**:

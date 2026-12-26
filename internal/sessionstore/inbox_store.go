@@ -101,41 +101,29 @@ func (s *Store) CancelPendingInput(ctx context.Context, inputID int64, reason st
 	return nil
 }
 
-func (s *Store) CancelPendingInputs(
+// CancelPendingMessagesTx keeps completion facts and call results for a later round.
+func CancelPendingMessagesTx(
 	ctx context.Context,
-	sessionIDs []int64,
+	tx *sql.Tx,
+	sessionID int64,
 	reason string,
-) (int64, error) {
-	if len(sessionIDs) == 0 {
-		return 0, nil
-	}
-
+) error {
 	if reason == "" {
-		return 0, errors.New(emptyInputCancellationReason)
+		return errors.New(emptyInputCancellationReason)
 	}
 
-	sessionIDsJSON, err := json.Marshal(sessionIDs)
-	if err != nil {
-		return 0, fmt.Errorf("marshal session ids: %w", err)
-	}
-
-	result, err := s.db.ExecContext(ctx, `
+	_, err := tx.ExecContext(ctx, `
 		UPDATE session_inbox
 		SET state = 'cancelled', resolved_at = ?, resolution_reason = ?
 		WHERE state = 'pending'
-			AND session_id IN (SELECT value FROM json_each(?))`,
-		time.Now().UTC(), reason, sessionIDsJSON,
+			AND session_id = ? AND source IN ('user', 'agent')`,
+		time.Now().UTC(), reason, sessionID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("cancel pending inputs: %w", err)
+		return fmt.Errorf("cancel pending messages: %w", err)
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("cancel inputs rows affected: %w", err)
-	}
-
-	return affected, nil
+	return nil
 }
 
 // CancelPendingInputsForStop preserves independently committed completion

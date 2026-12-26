@@ -233,8 +233,14 @@ func (s *Service) childDepth(ctx context.Context, parentID int64) (int, error) {
 	return link.Depth + 1, nil
 }
 
-func (s *Service) finalizeChildLocked(ctx context.Context, childID int64, errored bool) func() {
-	link, err := s.links.Finalize(ctx, childID, errored)
+func (s *Service) finalizeChildLocked(ctx context.Context, childID int64, errored bool, startFailure string) func() {
+	link, err := func() (*subagent.Link, error) {
+		if startFailure != "" {
+			return s.links.FailStart(ctx, childID, startFailure)
+		}
+
+		return s.links.Finalize(ctx, childID, errored)
+	}()
 	if err != nil {
 		logger.Ctx(ctx).Named("daemon.completion").Error("finalize_child", zap.Int64("child", childID), zap.Error(err))
 
@@ -256,7 +262,7 @@ func (s *Service) finalizeChildLocked(ctx context.Context, childID int64, errore
 // Foreground children are never queued (as at spawn), so a resumed one that finds
 // no capacity fails now instead of leaving its parent's call pending.
 func (s *Service) failUnresumableChildLocked(ctx context.Context, childID int64) error {
-	link, err := s.links.FailResume(ctx, childID, unresumableChildNotice)
+	link, err := s.links.FailStart(ctx, childID, unresumableChildNotice)
 	if err != nil {
 		return fmt.Errorf("fail unresumable child %d: %w", childID, err)
 	}

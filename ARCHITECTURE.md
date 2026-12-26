@@ -364,7 +364,7 @@ across a process or producer retry. Loop detection terminates repetitive tool
 patterns rather than treating repeated calls as progress.
 
 A failed activation does not reroute its remaining input or restart itself.
-Construction failures park the session in `error` without consuming its inbox.
+Root construction failures park the session in `error` without consuming its inbox.
 The status and first failure receipt commit together, keyed by the pending input
 or accepted-input generation; retries and daemon restarts cannot enqueue another
 receipt for that work. Stop/kill fences suppress late failure receipts. A fresh
@@ -428,6 +428,7 @@ Deliberate process-output diagnostics stay available.
 
 ### Shutdown and restart
 
+The service-ending signal preserves subagent rounds and queued messages on launch failure.
 Shutdown closes admission, cancels workers and runners, and joins startup,
 runners and workers before asking agents to leave and joining them. Each agent closes
 process admission, kills and joins live groups and launches in flight within
@@ -778,10 +779,11 @@ checks this under the caller's tree fence); any other id fails as unknown.
 Finalization leaves a successful activation open while the child owns a live
 advertised process, so
 its process completion resumes the same activation and the parent receives one
-result per assignment. A resumed foreground child that finds no runner capacity
-fails with an error result instead of queueing, and stop plans include such open
-yielded children
-([ADR-0071](docs/adr/0071-subagent-result-waits-for-its-own-background-work.md)).
+result per assignment. A failed round, including a start failure unrelated to service ending or foreground
+re-admission refused for capacity, ends with its queued user/agent messages and
+returns the reason to its parent; completion facts and call results stay queued
+([ADR-0129](docs/adr/0129-a-failed-subagent-round-ends-with-its-queued-messages.md)). Stop plans include open
+yielded children ([ADR-0071](docs/adr/0071-subagent-result-waits-for-its-own-background-work.md)).
 The same completion
 rules apply to roots and every subagent type: a child with no todo list
 receives the same generic second look, only its confirmed response becomes the
