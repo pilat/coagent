@@ -116,6 +116,39 @@ func TestAnswer_RefusesASecondAnswer(t *testing.T) {
 	}
 }
 
+func TestAnswer_ForgettingAnAnsweredRequestRemembersNothing(t *testing.T) {
+	server, client, _, ctx := controlFixture(t)
+	commands := server.treeControl(1)
+	message := &agentv1.AttachResponse{
+		Message: &agentv1.AttachResponse_GetBranch{GetBranch: &agentv1.GetBranch{}},
+	}
+	commands.requestAnswer(message)
+	_, err := client.Answer(ctx, &agentv1.AnswerRequest{RequestId: message.GetRequestId()})
+	require.NoError(t, err)
+	commands.forget(message.GetRequestId())
+	assert.Empty(t, commands.abandoned)
+	_, err = client.Answer(ctx, &agentv1.AnswerRequest{RequestId: message.GetRequestId()})
+	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+}
+
+func TestEnd_ForgetsTheAnswersNobodyOwes(t *testing.T) {
+	server, _, token, ctx := controlFixture(t)
+	commands := server.treeControl(1)
+	readCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err := server.ListSkills(readCtx, 1)
+	require.ErrorIs(t, err, ErrNoAnswer)
+	require.Len(t, commands.abandoned, 1)
+
+	cause := NewStartError(assert.AnError)
+	server.End(token, cause)
+	retained := server.treeControl(1)
+	require.Same(t, commands, retained)
+	assert.Empty(t, retained.abandoned)
+	_, err = server.ListSkills(ctx, 1)
+	require.ErrorIs(t, err, cause)
+}
+
 func TestEnd_KeepsTheSuccessorsToken(t *testing.T) {
 	server, _, previous, ctx := controlFixture(t)
 	next := openTestTree(t, server, 1)

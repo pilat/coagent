@@ -4233,7 +4233,8 @@ export const DiscoveryService: GenService<{
   },
   /**
    * ListSkills lists the skills available to a root.
-   * A failed agent read returns an empty list; root checks and authorization still apply.
+   * Unavailable means that the same read may succeed later; any other failed agent read returns an empty list.
+   * Root checks and authorization still apply.
    *
    * @generated from rpc coagent.v1.DiscoveryService.ListSkills
    */
@@ -4244,7 +4245,8 @@ export const DiscoveryService: GenService<{
   },
   /**
    * ListCommands lists the slash commands a root handles as input, and its skills in their typed form.
-   * A failed skill read leaves the built-in commands available and the skills empty.
+   * Unavailable means that the same read may succeed later;
+   * any other failed skill read leaves the built-in commands available and the skills empty.
    *
    * @generated from rpc coagent.v1.DiscoveryService.ListCommands
    */

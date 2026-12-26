@@ -221,7 +221,13 @@ func (m *Manager) handleHelp(ctx context.Context, command string, sessionID int6
 
 func (m *Manager) handleCommands(ctx context.Context, command string, sessionID int64) {
 	result, err := m.api.discovery.ListSkills(ctx, &coagentv1.ListSkillsRequest{SessionId: sessionID})
-	if err != nil || len(result.GetSkills()) == 0 {
+	if err != nil {
+		m.reply(ctx, command, strings.ReplaceAll(err.Error(), "\n", " "))
+
+		return
+	}
+
+	if len(result.GetSkills()) == 0 {
 		m.replyHTML(ctx, command, "No skills loaded.")
 		return
 	}

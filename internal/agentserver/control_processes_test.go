@@ -31,6 +31,9 @@ func TestRecoverProcesses_GivesUpAfterItsDeadline(t *testing.T) {
 		commands := server.treeControl(1)
 		assert.Empty(t, commands.requests)
 		_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: commands.queue[1].GetRequestId()})
+		require.NoError(t, err, "the caller gave up, not the agent")
+		assert.Empty(t, commands.abandoned)
+		_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: commands.queue[1].GetRequestId()})
 		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	})
 }

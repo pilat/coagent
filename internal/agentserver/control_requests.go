@@ -130,6 +130,23 @@ func (c *control) ask(ctx context.Context,
 	}
 }
 
+func (c *control) forget(requestID uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	pending := c.requests[requestID]
+	if pending == nil {
+		return
+	}
+
+	if pending.timer != nil {
+		pending.timer.Stop()
+	}
+
+	delete(c.requests, requestID)
+	c.abandoned[requestID] = struct{}{}
+}
+
 func (c *control) requestWithin(timeout time.Duration, cause error, message *agentv1.AttachResponse) <-chan error {
 	pending := c.requestAnswer(message)
 	c.mu.Lock()

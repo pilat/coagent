@@ -516,7 +516,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   while the root's own in-session `/help` lists its visible MCP skills.
   `ListCommands` lists the slash commands the daemon handles when they arrive through `SendInput`, from the
   same table its dispatch reads, plus the root's `ListSkills` set typed as `/skill <name>`; it carries the same
-  root check and authorization as `ListSkills`. `takes_arguments` false means only the exact text is the command;
+  root check and authorization as `ListSkills`. Both answer `Unavailable` when the tree's agent gave no answer; ask again.
+  `takes_arguments` false means only the exact text is the command;
   `read_only` commands are answered without the model and do not wake a stopped root; `immediate` ones act when
   sent, even mid-run. Manager navigation (`/new`, `/switch`, `/model`, `/title`, ...) is not session input and is
   not listed.

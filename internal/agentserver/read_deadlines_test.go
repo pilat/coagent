@@ -82,6 +82,9 @@ func TestReads_GiveUpAfterTheirDeadline(t *testing.T) {
 				assert.Empty(t, commands.requests)
 				request := commands.queue[len(commands.queue)-1]
 				_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: request.GetRequestId()})
+				require.NoError(t, err, "the caller gave up, not the agent")
+				assert.Empty(t, commands.abandoned)
+				_, err = client.Answer(t.Context(), &agentv1.AnswerRequest{RequestId: request.GetRequestId()})
 				assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 			})
 		})

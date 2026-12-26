@@ -1637,7 +1637,7 @@ in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 `ChatService`, `OutputService` and `SessionService` calls to the small local ports
 owned by `managerdelivery`. `managercontrol` owns root validation,
 liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution and creation;
-`managerdiscovery` owns project listing, model and spawn-favorites discovery; failed agent skill reads warn and return empty for a valid root, keeping built-in commands available. The
+`managerdiscovery` owns project listing, model and spawn-favorites discovery; a skill read without an answer is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
 composition root supplies the daemon backend, store, environments, discovery and session bus.
 Projects are identified by directory. `ListProjects` returns registered, non-hidden
 projects whose folders exist, except coagent worktrees. An operator's `CreateSession`
