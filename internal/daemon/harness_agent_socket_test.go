@@ -48,10 +48,10 @@ func (h *harness) serveAgentSocket() {
 	path, err := coagenthome.Join(coagenthome.AgentSocketFileName)
 	require.NoError(h.t, err)
 	require.NoError(h.t, os.MkdirAll(filepath.Dir(path), 0o700))
-	if err := os.Remove(path); !errors.Is(err, os.ErrNotExist) {
-		require.NoError(h.t, err)
-	}
-	require.NoError(h.t, os.Symlink(h.agentConnections.socket, path))
+	link := filepath.Join(filepath.Dir(path), filepath.Base(filepath.Dir(h.agentConnections.socket)))
+	require.NoError(h.t, os.Symlink(h.agentConnections.socket, link))
+	// Parallel tests share HOME, so replace the link atomically.
+	require.NoError(h.t, os.Rename(link, path))
 }
 
 func (h *harness) agentTransport() connect.Transport {
