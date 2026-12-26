@@ -28,6 +28,7 @@ type Process struct {
 	err          error
 	intent       sessionwire.ProcessIntent
 	reaped       bool
+	recordAfter  <-chan struct{}
 }
 
 // Record returns immutable launch facts rather than a live view of the ledger.

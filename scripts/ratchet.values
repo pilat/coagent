@@ -115,7 +115,7 @@ lines internal/mcpstore 324
 lines internal/memory 136
 lines internal/migrate 1376
 lines internal/orchestrator 148
-lines internal/processsupervisor 1804
+lines internal/processsupervisor 1830
 lines internal/procexec 367
 lines internal/progress 293
 lines internal/progressruntime 173

@@ -1,6 +1,7 @@
 package processsupervisor
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -59,7 +60,26 @@ func (s *Supervisor) cancelMatchingLocked(intent sessionwire.ProcessIntent, matc
 		processes = append(processes, process)
 	}
 
+	recordInStartOrder(processes)
+
 	return processes
+}
+
+// Processes still die together; only their ledger records wait for each other.
+func recordInStartOrder(processes []*Process) {
+	slices.SortFunc(processes, func(a, b *Process) int {
+		return cmp.Compare(a.record.ID, b.record.ID)
+	})
+
+	latest := make(map[int64]*Process)
+
+	for _, process := range processes {
+		if earlier := latest[process.record.SessionID]; earlier != nil {
+			process.recordAfter = earlier.done
+		}
+
+		latest[process.record.SessionID] = process
+	}
 }
 
 func (s *Supervisor) joinSessions(ctx context.Context, matches func(int64) bool) error {
