@@ -577,7 +577,8 @@ and the tree token. The supervisor sends its cause and preview; the recorded
 server cause wins, then the supervisor's, then natural exit. Waits use the
 process's own completion channel after finalization, without ledger polling.
 No ledger call holds the supervisor mutex. Finalization samples the cause once;
-later cancellation answers from that result. Signalling ends before guardian reap.
+later cancellation answers from that result. Processes matched by one cancellation
+die together, but each session's records are written one at a time in start order. Signalling ends before guardian reap.
 
 Each launch executes a guardian from `/proc/self/exe` through an inherited image descriptor; no installation path is looked up.
 It holds an output-path guard lock and an agent lease; lease loss kills the group. Boot finishes interrupted kills, stops,
