@@ -63,6 +63,8 @@ func TestKillKeepsTheTokenOfASubagentThatOutlivesIt(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: tokenDescendantReplies(
 		childEntered, childRelease, grandchildEntered, grandchildRelease, marker,
 	)})
+	links := &unreadableChildLinks{Store: h.links}
+	h.mgr.links = links
 	defer closeOnce(childRelease)
 	defer closeOnce(grandchildRelease)
 	root := h.createRoot(nil)
@@ -84,6 +86,7 @@ func TestKillKeepsTheTokenOfASubagentThatOutlivesIt(t *testing.T) {
 	h.waitAnswer(child.ChildID, "child finished")
 	h.waitAnswer(root, "root awake")
 	assert.Equal(t, sessionwire.SubagentStateCompleted, h.link(child.ChildID).State)
+	links.rootID.Store(root)
 	h.say(root, "/kill")
 	assert.NotNil(t, h.session(root).KilledAt)
 	assert.True(t, h.mgr.HasActiveLoop(grandchild.ChildID))

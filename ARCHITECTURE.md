@@ -1324,7 +1324,8 @@ An admitted subagent stop belongs to a daemon worker holding the ending lock; ca
 The first activation, process recovery or operator read starts the tree's agent and opens a token; the server keeps its hash.
 Stop, kill and clear retire and join that agent after runners and processes join. A new agent, including after clear, waits for its predecessor to leave.
 Both tokens remain valid while the predecessor leaves, allowing its final process records. Its token ends only when it is gone.
-A budget park keeps its agent. A background descendant below a finished subagent can outlive kill and keeps
+A budget park keeps its agent. Kill and clear also end work below an ended subagent, whose own result stays.
+A descendant that survives because the server could not read the tree's links or a concurrent follow-up reopened it keeps
 the tree's token, but the supervisor refuses further Bash launches for sessions of that killed root.
 The agent restores this admission ban from the opening's root-killed state, including after a restart.
 A surviving descendant releases the replacement root to run beside it; otherwise one agent owns the environment at a time.

@@ -163,7 +163,7 @@ func TestCascadeKill_KilledTreeSuppressesTerminalBackgroundCompletion(t *testing
 			func(tx *sql.Tx) error { return sessionstore.MarkSessionKilledTx(h.ctx, tx, parent) },
 		),
 	)
-	h.mgr.killDescendants(h.ctx, parent, 0)
+	h.mgr.killDescendants(h.ctx, parent)
 	link := h.link(childID)
 	require.NotNil(t, link)
 	assert.Equal(t, sessionwire.SubagentStateCompleted, link.State)
