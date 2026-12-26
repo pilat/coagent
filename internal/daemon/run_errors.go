@@ -15,6 +15,11 @@ const unstartedChildNotice = "Subagent could not start: %s.\n\n" +
 	"Its queued messages were not run. Once the cause is gone, send them again with send_to_subagent or launch a new subagent."
 
 func (s *Service) unstartedRun(ctx context.Context, rs *runner, err error) runOutcome {
+	// The next boot resumes this round; ending it here would cancel its messages.
+	if rs.child && s.serviceEnding() {
+		return runOutcome{lost: true}
+	}
+
 	out := runOutcome{errored: true, publishIdle: true}
 
 	if rs.child {

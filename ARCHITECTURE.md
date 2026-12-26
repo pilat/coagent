@@ -428,6 +428,7 @@ Deliberate process-output diagnostics stay available.
 
 ### Shutdown and restart
 
+The service-ending signal preserves subagent rounds and queued messages on launch failure.
 Shutdown closes admission, cancels workers and runners, and joins startup,
 runners and workers before asking agents to leave and joining them. Each agent closes
 process admission, kills and joins live groups and launches in flight within
@@ -778,7 +779,7 @@ checks this under the caller's tree fence); any other id fails as unknown.
 Finalization leaves a successful activation open while the child owns a live
 advertised process, so
 its process completion resumes the same activation and the parent receives one
-result per assignment. A failed round, including a failed start or foreground
+result per assignment. A failed round, including a start failure unrelated to service ending or foreground
 re-admission refused for capacity, ends with its queued user/agent messages and
 returns the reason to its parent; completion facts and call results stay queued
 ([ADR-0129](docs/adr/0129-a-failed-subagent-round-ends-with-its-queued-messages.md)). Stop plans include open

@@ -35,7 +35,8 @@ The link, session status, round end and cancellation of pending `user` and
 `agent` inbox rows commit in one transaction. Cancellation records the reason
 `subagent failed`. Failure bypasses the pending-input and live advertised-process
 guards; successful finalization keeps both. Stop and kill fences still suppress
-failure finalization, and daemon shutdown leaves recovery to restart.
+failure finalization. A subagent start that fails after the service-ending signal
+keeps its round and messages for restart, even before daemon shutdown begins.
 
 Completion facts and call results (`process`, `subagent`, `schedule`,
 `call_result`) stay queued. They cannot wake an errored subagent; its next

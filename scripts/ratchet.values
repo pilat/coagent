@@ -90,7 +90,7 @@ lines internal/config 1891
 lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 763
-lines internal/daemon 8672
+lines internal/daemon 8680
 lines internal/environment 675
 lines internal/git 890
 lines internal/hooks 985
