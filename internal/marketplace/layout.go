@@ -46,6 +46,10 @@ func parseGitHubURL(url string) (string, string, error) {
 		return "", "", errors.New("invalid GitHub URL: owner and repo cannot be empty")
 	}
 
+	if owner == "." || owner == ".." || repo == "." || repo == ".." {
+		return "", "", errors.New("invalid GitHub URL: . and .. are not an owner or repo")
+	}
+
 	return owner, repo, nil
 }
 

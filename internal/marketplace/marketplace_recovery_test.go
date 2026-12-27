@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/git"
 )
 
@@ -80,6 +81,36 @@ func recoveryTestResolver(t *testing.T, gc *recoveryGitClient) (repositoryResolv
 	require.NoError(t, err)
 
 	return newRepoResolver(gc), cacheDir
+}
+
+func TestRepoResolver_ClonesHTTPSAddress(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	gc := &recoveryGitClient{}
+	service := New(gc, nil)
+	entry := config.MarketplaceEntry{URL: "https://github.com/o/r"}
+
+	_, _, err := service.resolve(t.Context(), entry)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"https://github.com/o/r"}, gc.cloneURLs)
+}
+
+func TestRepoResolver_ReclonesHTTPSAddress(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	gc := &recoveryGitClient{
+		cloned:    true,
+		pullErr:   errors.New("pull failed"),
+		healthErr: errors.New("health check failed"),
+	}
+	cacheDir, err := cacheDir("o", "r")
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(cacheDir, 0o755))
+	service := New(gc, nil)
+	entry := config.MarketplaceEntry{URL: "https://github.com/o/r"}
+
+	_, _, err = service.resolve(t.Context(), entry)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"https://github.com/o/r"}, gc.cloneURLs)
+	assert.FileExists(t, filepath.Join(cacheDir, "clone-marker"))
 }
 
 // A pull failure plus a failed fsck probe (the production case: AppleDouble
