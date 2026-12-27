@@ -34,7 +34,7 @@ func TestClient_CloneRunsNoTemplateHook(t *testing.T) {
 	assert.Empty(t, entries)
 }
 
-func TestClient_PullRunsNothingAnExistingCloneNames(t *testing.T) {
+func TestClient_PullRunsNoHookOrFsmonitorAnExistingCloneNames(t *testing.T) {
 	for _, customHooks := range []bool{false, true} {
 		t.Run(map[bool]string{false: "git hooks", true: "core.hooksPath"}[customHooks], func(t *testing.T) {
 			isolatedGitConfig(t)
@@ -233,6 +233,9 @@ func isolatedGitConfig(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_COUNT", "0")
 	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
+	// An empty protocol allowlist denies every transport; remove it instead.
+	t.Setenv("GIT_ALLOW_PROTOCOL", "")
+	require.NoError(t, os.Unsetenv("GIT_ALLOW_PROTOCOL"))
 }
 
 func plantGitProgram(t *testing.T, path, marker, tail string) {

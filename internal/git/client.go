@@ -239,7 +239,8 @@ func noExecutionArgs(args []string) []string {
 	}, args...)
 }
 
-// Git ignores clean and smudge once process is set, even to nothing.
+// Git skips clean and smudge once process is set, even to nothing. Git before 2.11
+// has no process setting, so smudge is emptied too; required=false allows no filter.
 func noLFSArgs(args []string) []string {
 	return append([]string{
 		"-c", "filter.lfs.process=",

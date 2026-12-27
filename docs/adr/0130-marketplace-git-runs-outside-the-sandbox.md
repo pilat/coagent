@@ -18,9 +18,10 @@ need Bubblewrap, which ties the server to Linux.
 
 - **Marketplace Git is a plain unprivileged child in every configuration.** The server uses Bubblewrap only for agents'
   boxes: to start them, and to probe at its own start that the host can run them.
-- **It starts nothing a repository can bring or plant.** Every command carries `core.hooksPath=/dev/null`, an empty
-  `core.fsmonitor`, `protocol.ext.allow=never` and `submodule.recurse=false` on the command line, which outranks every
-  configuration file. `internal/git` defines them once, for this client, the state probes and agent-created worktrees.
+- **Hooks, fsmonitor, the `ext::` transport and submodule recursion are off.** Every command carries
+  `core.hooksPath=/dev/null`, an empty `core.fsmonitor`, `protocol.ext.allow=never` and `submodule.recurse=false` on
+  the command line, which outranks every configuration file. `internal/git` defines them once, for this client, the
+  state probes and agent-created worktrees.
 - **Git LFS is off for marketplace Git only.** `.gitattributes` lets a repository start the LFS filter from the
   operator's global configuration, and LFS reads settings from the repository in turn (CVE-2026-105803). Marketplace
   content is text. The agent's Git and `/gwt` keep LFS.
@@ -36,6 +37,9 @@ need Bubblewrap, which ties the server to Linux.
 - Files a marketplace keeps in Git LFS arrive as pointer texts. A clone made earlier with such files checked out in
   full can stop refreshing when one changes upstream; deleting its folder under `~/.coagent/cache/marketplaces` cures it.
 - Filter drivers, merge drivers and configuration-defined hooks that the operator set up himself still run.
+- Other keys that start a program, such as `credential.helper`, `core.sshCommand` or `filter.*`, still work when they
+  stand in a clone's own `.git/config`. A fetched repository cannot write that file without a defect in Git, such as
+  CVE-2026-111760; whoever can write the cache folder can.
 - Marketplace Git reaches the operator's SSH agent and credential files even where the sandbox rules deny them to
   sessions, so a private marketplace may start to work with the sandbox on.
 - A global sandbox rule that cannot be compiled, such as a `deny` of a missing folder, no longer stops the server from

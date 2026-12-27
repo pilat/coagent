@@ -92,7 +92,7 @@ lines internal/configops 808
 lines internal/controllerapi 763
 lines internal/daemon 8705
 lines internal/environment 675
-lines internal/git 915
+lines internal/git 916
 lines internal/hooks 985
 lines internal/humanize 24
 lines internal/id 17
