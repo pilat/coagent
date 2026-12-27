@@ -350,8 +350,6 @@ function EnvSection({ res }: { res: GetSessionStatusResponse }) {
             <dd>yes</dd>
           </>
         ) : null}
-        <dt>Sandbox</dt>
-        <dd>{e.sandboxEnabled ? "on" : "off"}</dd>
         {mcp ? (
           <>
             <dt>MCP</dt>

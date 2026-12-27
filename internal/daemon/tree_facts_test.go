@@ -10,14 +10,12 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	other := filepath.Join(t.TempDir(), "other-project")
 	enabled := true
 	writeSourcesFile(t, filepath.Join(project, "private"), "test-marker")
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
@@ -76,13 +74,6 @@ func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 			Effort:  "high",
 			Tools:   []string{"read"},
 		},
-		Sandbox: config.SandboxConfig{
-			Enabled: true,
-			Projects: map[string]sandboxpolicy.ProjectRules{
-				project: {Rules: []sandboxpolicy.Rule{{Deny: filepath.Join(project, "private")}}},
-				other:   {Rules: []sandboxpolicy.Rule{{Deny: filepath.Join(other, "marker-other-rule")}}},
-			},
-		},
 	}}
 	s := &Service{
 		config:       cfg,
@@ -94,7 +85,6 @@ func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 	assert.Contains(t, string(data), `"display_name":"marker-provider/Model Name"`)
 	assert.NotContains(t, string(data), "919.25")
 	assert.NotContains(t, string(data), "91925")
-	assert.NotContains(t, string(data), other)
 	assert.True(t, tree.WebSearch)
 	assert.Equal(t, "browser", tree.Browser.MCPServer)
 	require.Len(t, tree.Models, 1)

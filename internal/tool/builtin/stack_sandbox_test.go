@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -20,11 +19,9 @@ func TestBuildStack_BashSandboxConfigurationError(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	workDir := t.TempDir()
-	unified := &config.UnifiedConfig{}
-	unified.Sandbox.Enabled = true
 	// A declared rule path must be absolute; the policy compiler refuses the
 	// section before any sandbox process is constructed.
-	unified.Sandbox.Rules = []sandboxpolicy.Rule{{
+	rules := []sandboxpolicy.Rule{{
 		Allow: "relative/cache",
 		Mode:  sandboxpolicy.ModeReadWrite,
 	}}
@@ -34,7 +31,7 @@ func TestBuildStack_BashSandboxConfigurationError(t *testing.T) {
 			WorkDir: workDir,
 			Sandbox: &sessionwire.Sandbox{
 				Enabled: true,
-				Rules:   unified.Sandbox.Rules,
+				Rules:   rules,
 			},
 		},
 		Loader: loader.New(),
@@ -66,9 +63,7 @@ func TestBashSandboxConfig_Configured(t *testing.T) {
 	home, err := coagenthome.UserHome()
 	require.NoError(t, err)
 
-	unified := &config.UnifiedConfig{}
-	unified.Sandbox.Enabled = true
-	unified.Sandbox.Rules = []sandboxpolicy.Rule{
+	rules := sandboxpolicy.Request{GlobalRules: []sandboxpolicy.Rule{
 		{
 			Allow: filepath.Join(home, "tool-state"),
 			Mode:  sandboxpolicy.ModeReadWrite,
@@ -77,10 +72,10 @@ func TestBashSandboxConfig_Configured(t *testing.T) {
 			Allow: "/tmp/build-cache",
 			Mode:  sandboxpolicy.ModeReadWrite,
 		},
-	}
+	}}
 
 	cfg, err := bashSandboxConfig(StackConfig{
-		Tree: configuredStackTree(t, workDir, "", unified),
+		Tree: configuredStackTree(t, workDir, rules),
 	}, canonicalRoot)
 
 	require.NoError(t, err)

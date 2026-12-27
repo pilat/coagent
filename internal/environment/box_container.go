@@ -18,7 +18,6 @@ const (
 	boxFolderLabel = "coagent.folder"
 	boxShapeLabel  = "coagent.shape"
 
-	boxImage       = "buildpack-deps:noble-scm"
 	boxMemory      = "4g"
 	boxProcesses   = "2048"
 	boxRuntimeDir  = "/run/coagent"
@@ -105,6 +104,17 @@ func (b *box) fit(ctx context.Context, args []string) error {
 }
 
 func (b *box) create(ctx context.Context, args []string, shape string) error {
+	folders, err := b.docker.folderLabels(ctx, boxHomeFilter(b.home), "name=^"+b.name+"$")
+	if err != nil {
+		return err
+	}
+
+	if folder, labelled := folders[b.name]; labelled && folder != b.folder {
+		if _, err := b.docker.call(ctx, "volume", "rm", b.name); err != nil {
+			return err
+		}
+	}
+
 	if _, err := b.docker.call(ctx, "volume", "create",
 		"--label", boxHomeLabel+"="+b.home, "--label", boxFolderLabel+"="+b.folder, b.name); err != nil {
 		return err
@@ -113,10 +123,10 @@ func (b *box) create(ctx context.Context, args []string, shape string) error {
 	create := slices.Concat(
 		[]string{"create", "--quiet", "--name", b.name, "--label", boxShapeLabel + "=" + shape},
 		args,
-		[]string{boxImage, "infinity"},
+		[]string{b.image, "infinity"},
 	)
 
-	_, err := b.docker.call(ctx, create...)
+	_, err = b.docker.call(ctx, create...)
 
 	return err
 }

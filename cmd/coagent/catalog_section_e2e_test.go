@@ -41,8 +41,7 @@ models:
     provider: fake
   - id: vendor/dropped
     provider: pinned
-sandbox:
-  enabled: false
+box: {}
 `
 
 func TestHarnessE2E_CatalogSectionDropSurvivesRestart(t *testing.T) {

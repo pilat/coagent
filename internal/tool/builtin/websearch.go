@@ -20,9 +20,9 @@ const (
 Use this for:
 - Information beyond your knowledge cutoff
 - Current documentation, recent changes, latest versions
-- Finding URLs before fetching them with webfetch
+- Finding URLs
 
-Note: Results are search snippets only. Use webfetch to read a page's full content.`
+Note: Results are search snippets only. Fetching full pages needs network access in the box.`
 )
 
 var (

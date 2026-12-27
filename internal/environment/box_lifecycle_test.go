@@ -2,8 +2,8 @@ package environment
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,12 +52,13 @@ func TestBox_StopsWhatAnEarlierServerLeft(t *testing.T) {
 }
 
 func TestBox_OtherArgumentsMakeAnotherContainer(t *testing.T) {
+	previous := time.Local
+	time.Local = time.FixedZone("Europe/Berlin", 3600)
+	t.Cleanup(func() { time.Local = previous })
 	f := newBoxFixture(t)
 	f.enter(t)
 	require.NoError(t, f.box.leave(t.Context(), "unused", true))
-	other := filepath.Join(t.TempDir(), "other")
-	require.NoError(t, os.Mkdir(other, 0o700))
-	f.box.folder = other
+	time.Local = time.FixedZone("Asia/Tokyo", 9*3600)
 	f.enter(t)
 	assert.Equal(t, 2, f.count(t, "create"))
 	assert.Equal(t, 1, f.count(t, "rm"))

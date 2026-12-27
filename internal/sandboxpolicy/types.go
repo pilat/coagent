@@ -32,18 +32,6 @@ type Rule struct {
 	Mode  Mode   `json:"mode,omitempty"  yaml:"mode,omitempty"`
 }
 
-// ProjectRules are the rules that apply to one configured project.
-type ProjectRules struct {
-	Rules []Rule `json:"rules,omitempty" yaml:"rules,omitempty"`
-}
-
-// Section is the operator-supplied sandbox configuration.
-type Section struct {
-	Enabled  bool                    `json:"enabled"            yaml:"enabled"`
-	Rules    []Rule                  `json:"rules,omitempty"    yaml:"rules,omitempty"`
-	Projects map[string]ProjectRules `json:"projects,omitempty" yaml:"projects,omitempty"`
-}
-
 func (k ObjectKind) resolved() ObjectKind {
 	if k == KindFile || k == KindSocket {
 		return k

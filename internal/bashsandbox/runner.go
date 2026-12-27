@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/pilat/coagent/internal/procexec"
@@ -22,13 +21,6 @@ const (
 	preflightOutputLimit = 8 * 1024
 	preflightTimeout     = 3 * time.Second
 )
-
-// enforcement caches the backend confinement probe: it spawns sandboxed
-// processes and its outcome cannot change while the process runs.
-var enforcement struct {
-	once sync.Once
-	err  error
-}
 
 // Runner constructs processes with the configured sandbox policy.
 type Runner interface {
@@ -59,13 +51,10 @@ type Runner interface {
 
 var _ Runner = disabledRunner{}
 
-// providerAware lets New attach the shell-env provider to a platform runner
-// built by the provider-less runnerFactory, so probe runners never snapshot.
+// providerAware attaches shell snapshots after the platform runner is built.
 type providerAware interface {
 	setProvider(p shellenv.Provider)
 }
-
-type runnerFactory func(policy processPolicy) (Runner, error)
 
 type limitedBuffer struct {
 	buffer bytes.Buffer
@@ -103,16 +92,6 @@ func New(cfg Config, provider shellenv.Provider) (Runner, error) {
 	}
 
 	return runner, nil
-}
-
-// Probe refuses hosts that cannot confine writes and nest an agent's commands.
-// The composition root calls it once before any tree can launch.
-func Probe() error {
-	enforcement.once.Do(func() {
-		enforcement.err = probeEnforcement(newEnabledRunner)
-	})
-
-	return enforcement.err
 }
 
 // Plain starts the server's own tools without confinement.

@@ -12,9 +12,9 @@ You have web search capability via: mcp__brave-search__brave_local
 Use web search for:
 - Information beyond your knowledge cutoff
 - Current documentation, recent changes, latest versions
-- Finding URLs before fetching them with webfetch
+- Finding URLs
 
-Do not guess URLs — search first, then use webfetch for the found URL.
+Do not guess URLs — search first. Fetching pages needs network access in the box.
 After using search results in your response, include a Sources: section with the URLs you used.
 
 # UNTRUSTED CONTENT

@@ -19,6 +19,25 @@ Otherwise the first session waits while Docker fetches it. A stop cancels that
 preparation. Fetch it first when upgrading with leftover background processes:
 their recovery keeps its existing 30-second deadline.
 
+## Image
+
+`box.image` selects the image for boxes created after the change:
+
+```yaml
+box:
+  image: buildpack-deps:noble-scm
+```
+
+An empty or omitted image uses `buildpack-deps:noble-scm`. Changing it does not
+replace an existing container. Names starting with `-` or containing whitespace
+or control characters, including NUL, are refused.
+
+The image must provide `sh`, `bash`, `git`, `cut`, `grep`, `readlink`, `setpriv`, `sleep`,
+`env` and `tzdata`, plus glibc for a self-built server that links to it. The
+first start reports a missing `cut`, `grep`, `readlink`, `setpriv` or `sleep` by name.
+Without `tzdata`, a server with a named `TZ` silently schedules in UTC inside
+the box. Include other tools in the image: the box has no network yet.
+
 ## What a box shows
 
 Every project has one container and one volume, shared by its session trees.
@@ -41,8 +60,23 @@ Agents and commands use the operator's user id, primary group and supplementary
 groups. `sudo` gives root inside the container for package installation; do not use it on project files.
 Installed packages remain in the container; home files remain in its volume.
 The box has 4 GB of memory without swap and a limit of 2,048 processes. It has
-no network yet, so package downloads, pushes and network tools cannot work.
+no network yet: downloads, pushes, `webfetch` and MCP servers that need the network
+cannot work. `websearch` uses the server instead.
 Trees in the same project are not isolated from each other.
+
+## When a folder is replaced
+
+If the host folder is replaced, any agent of the project can report it. Before
+any session's next activation, including a new session or one whose agent has
+left, the server ends neighbours with no active run, process, open read or pending
+process recovery, including suspended sleepers, and waits for neighbours already
+leaving so the container can stop and mount the new folder. A held tree lock or
+a neighbour that misses the deadline also keeps the old folder mounted.
+
+- A message to a neighbour while it is leaving can restart it in the old container, keeping the old folder mounted for both until a quiet moment.
+- Two simultaneous activations can both keep the old folder; schedules on the same short interval can repeat this on every tick.
+- `/stop`, `/kill`, `/clear` and new messages to the activating tree wait up to 30 seconds while it waits for neighbours.
+- An idle neighbour that hangs can miss the deadline; the next activation still succeeds.
 
 ## What does not start
 
@@ -72,9 +106,20 @@ docker volume rm <name>
 An interactive shell works while a session keeps the container running.
 Removing the container loses packages installed into it; removing the volume
 loses the box's home and caches. Project files and captured process output stay
-on the host. Active turns recover after an unexpected container loss. A tree
+on the host. Reusing a box name for another folder replaces its volume only if
+the volume is labelled for this coagent home.
+Active turns recover after an unexpected container loss. A tree
 that prevents ten searches for its processes causes the whole box to stop,
 including the project's other agents.
 If retained links or other changes prevent a start, remove its container, then its volume if needed.
 Processes with unreadable marks, including `ssh-agent` and `gpg-agent`, outlive
 their tree until the container stops.
+
+During startup cleanup, a box is removed only when the host reports that its labelled
+project folder does not exist. Other inspection errors and a file in place of
+the folder keep the box. The container is removed first, then its volume; a
+failure is logged and a later start can finish the removal. A folder on an
+unmounted disk counts as gone. Removal loses installed tools and the box's home,
+never project files or the project's process directory.
+
+An unresponsive network mount can hang a server start while it inspects project folders.

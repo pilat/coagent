@@ -20,14 +20,16 @@ models:
     - id: claude-sonnet-5
       provider: work
 `
-	staged, v := f.svc.StageDocument([]byte(candidate))
-	require.True(t, v.Applied, "stage rejected: %s", v.Reason())
-	require.NotNil(t, staged)
-	assert.NotEmpty(t, staged.Hash)
-	assert.NotEmpty(t, staged.Summary)
-	assert.Equal(t, candidate, string(staged.Data), "the candidate stages verbatim")
-
-	assert.Equal(t, baseConfig, f.configBytes(t), "staging leaves the on-disk config unchanged")
+	for _, section := range []string{"", "\nsandbox:\n    enabled: false  # operator notes\n    unknown: 1\n"} {
+		document := candidate + section
+		staged, v := f.svc.StageDocument([]byte(document))
+		require.True(t, v.Applied, "stage rejected: %s", v.Reason())
+		require.NotNil(t, staged)
+		assert.NotEmpty(t, staged.Hash)
+		assert.NotEmpty(t, staged.Summary)
+		assert.Equal(t, document, string(staged.Data), "the candidate stages verbatim")
+		assert.Equal(t, baseConfig, f.configBytes(t), "staging leaves the on-disk config unchanged")
+	}
 }
 
 // Literal credentials are valid YAML values: the operator may keep secrets in
@@ -102,16 +104,14 @@ models:
 `,
 		},
 		{
-			name: "unknown escalated profile",
-			candidate: `sandbox:
-    enabled: true
-    escalated: [missing]
+			name: "unknown box key",
+			candidate: `box:
+    unknown: missing
 `,
 		},
 		{
-			name: "broad profile mount",
-			candidate: `sandbox:
-    enabled: true
+			name: "malformed tools entry",
+			candidate: `tools:
     profiles:
         wide:
             mounts:
@@ -121,16 +121,9 @@ models:
 `,
 		},
 		{
-			name: "malformed network entry",
-			candidate: `sandbox:
-    enabled: true
-    profiles:
-        db:
-            network:
-                - address: postgres.internal
-                  protocol: tcp
-                  ports: [5432]
-                  type: escalated
+			name: "malformed box image",
+			candidate: `box:
+    image: [invalid]
 `,
 		},
 	}
@@ -166,11 +159,11 @@ models:
 	assert.Equal(t, baseConfig, f.configBytes(t))
 }
 
-func TestStageDocument_RejectsSandboxFragmentWithoutChangingLiveConfig(t *testing.T) {
+func TestStageDocument_RejectsBoxFragmentWithoutChangingLiveConfig(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, baseConfig, baseSecrets)
 	staged, verdict := f.svc.StageDocument(
-		[]byte("sandbox:\n  enabled: true\n  projects:\n    /tmp/project:\n      rules: []\n"),
+		[]byte("box:\n  image: example/image\n"),
 	)
 	require.True(t, verdict.Failed())
 	assert.Nil(t, staged)

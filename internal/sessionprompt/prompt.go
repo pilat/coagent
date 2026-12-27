@@ -495,8 +495,8 @@ func appendWebSearchUsage(sb *strings.Builder, webFetch bool) {
 	sb.WriteString("- Current documentation, recent changes, latest versions\n")
 
 	if webFetch {
-		sb.WriteString("- Finding URLs before fetching them with webfetch\n\n")
-		sb.WriteString("Do not guess URLs — search first, then use webfetch for the found URL.\n")
+		sb.WriteString("- Finding URLs\n\n")
+		sb.WriteString("Do not guess URLs — search first. Fetching pages needs network access in the box.\n")
 	} else {
 		sb.WriteString("\n")
 	}

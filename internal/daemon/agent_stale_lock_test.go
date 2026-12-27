@@ -1,13 +1,17 @@
 package daemon
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/environment"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type slowStaleAgent struct {
@@ -15,6 +19,26 @@ type slowStaleAgent struct {
 	entered chan struct{}
 	release chan struct{}
 	once    sync.Once
+}
+
+type failedOccupancyQuery struct {
+	backgroundprocess.Store
+}
+
+func TestStartRunAgent_AFreshMountSkipsOccupancyQueries(t *testing.T) {
+	h := newHarness(t, harnessOptions{respond: trivialRespond})
+	root := h.ask("warm an agent", "done")
+	record := h.session(root)
+	previous := h.treeAgent(root)
+	store := h.mgr.processStore
+	h.mgr.processStore = &failedOccupancyQuery{Store: store}
+	defer func() { h.mgr.processStore = store }()
+	unlock, err := h.mgr.lockSessionTree(h.ctx, root)
+	require.NoError(t, err)
+	defer unlock()
+	entry, err := h.mgr.startRunAgent(h.ctx, record, nil)
+	require.NoError(t, err)
+	assert.Same(t, previous, entry)
 }
 
 func TestStale_DoesNotHoldAnotherTreesStart(t *testing.T) {
@@ -30,7 +54,7 @@ func TestStale_DoesNotHoldAnotherTreesStart(t *testing.T) {
 	h.mgr.agents.mu.Unlock()
 	checked := make(chan struct{})
 	go func() {
-		h.mgr.agents.stale(root)
+		h.mgr.agents.projectStale(h.projectID)
 		close(checked)
 	}()
 	requireBarrierSignal(t, slow.entered, "mount check did not start")
@@ -49,6 +73,10 @@ func TestStale_DoesNotHoldAnotherTreesStart(t *testing.T) {
 	}
 	release()
 	<-checked
+}
+
+func (*failedOccupancyQuery) ListRunningByRoot(context.Context, int64) ([]sessionwire.Process, error) {
+	return nil, assert.AnError
 }
 
 // Stale holds a mount check without needing a slow external filesystem.

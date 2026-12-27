@@ -30,9 +30,7 @@ type testRunRecorder struct {
 }
 
 func TestRunWith_PlatformGuardRefusesBeforeGuardianAndDispatch(t *testing.T) {
-	// The guard takes no configuration: rejection must hold with a sandbox
-	// config present and with sandbox.enabled disabled, so the decision cannot
-	// depend on sandbox.enabled.
+	// Platform refusal precedes configuration loading.
 	for _, goos := range []string{"darwin", "windows", "freebsd"} {
 		t.Run(goos, func(t *testing.T) {
 			rec := &testRunRecorder{}
@@ -59,16 +57,14 @@ func TestRunWith_PlatformGuardRefusesBeforeGuardianAndDispatch(t *testing.T) {
 	}
 }
 
-// TestRunWith_GuardIgnoresSandboxConfig pins that the platform decision does
-// not inspect configuration: even a config file disabling the sandbox cannot
-// change the refusal, because runWith never loads it.
-func TestRunWith_GuardIgnoresSandboxConfig(t *testing.T) {
+// A configured image cannot affect a platform refusal that precedes loading it.
+func TestRunWith_GuardIgnoresBoxConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".coagent"), 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(home, ".coagent", "config.yaml"),
-		[]byte("sandbox:\n  enabled: false\n"),
+		[]byte("box:\n  image: example/image\n"),
 		0o600,
 	))
 

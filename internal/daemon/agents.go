@@ -28,13 +28,14 @@ type treeAgents struct {
 }
 
 type treeAgent struct {
-	token   string
-	process environment.Agent
-	vacated chan struct{}
-	gone    chan struct{}
-	ran     bool
-	reads   int
-	lastUse time.Time
+	projectID int64
+	token     string
+	process   environment.Agent
+	vacated   chan struct{}
+	gone      chan struct{}
+	ran       bool
+	reads     int
+	lastUse   time.Time
 }
 
 func newTreeAgents(
@@ -93,10 +94,11 @@ func (a *treeAgents) start(rootID int64, tree sessionwire.Tree) (*treeAgent, err
 	}
 
 	entry := &treeAgent{
-		token:   token,
-		vacated: make(chan struct{}),
-		gone:    make(chan struct{}),
-		lastUse: time.Now(),
+		projectID: tree.ProjectID,
+		token:     token,
+		vacated:   make(chan struct{}),
+		gone:      make(chan struct{}),
+		lastUse:   time.Now(),
 	}
 
 	a.byRoot[rootID] = entry

@@ -290,7 +290,7 @@ type SessionServiceClient interface {
 	// With file_paths, Unavailable means that the same request may succeed later.
 	SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error)
 	// UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
-	// The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
+	// The root's box can read and change the file. It is authorized as SendInput.
 	// Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
 	// Unavailable means that the same request may succeed later.
 	UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error)
@@ -360,7 +360,7 @@ type SessionServiceHandler interface {
 	// With file_paths, Unavailable means that the same request may succeed later.
 	SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error)
 	// UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
-	// The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
+	// The root's box can read and change the file. It is authorized as SendInput.
 	// Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
 	// Unavailable means that the same request may succeed later.
 	UploadFile(context.Context, *v1.UploadFileRequest) (*v1.UploadFileResponse, error)

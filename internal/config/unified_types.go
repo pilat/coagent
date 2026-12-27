@@ -1,10 +1,6 @@
 package config
 
-import (
-	"cmp"
-
-	"github.com/pilat/coagent/internal/sandboxpolicy"
-)
+import "cmp"
 
 // Search provider names accepted by tools.search.provider.
 const (
@@ -12,9 +8,6 @@ const (
 	SearchProviderSearxng = "searxng"
 )
 
-// The yaml tags carry omitempty throughout, except sandbox.enabled: its explicit
-// false must survive the default-on behavior when config.yaml is rewritten.
-// The sandbox section's schema and yaml tags live in internal/sandboxpolicy.
 type (
 	MarketplaceEntry struct {
 		URL     string   `yaml:"url"`
@@ -134,8 +127,6 @@ type (
 		Whisper *ManagerWhisperEntry `yaml:"whisper,omitempty"`
 	}
 
-	SandboxConfig = sandboxpolicy.Section
-
 	// SearchToolConfig configures the builtin websearch tool. An empty section
 	// means unconfigured: no builtin tool, native passthrough if the driver
 	// supports it. Explicitly enabled=false switches integrated search off.
@@ -171,7 +162,7 @@ type (
 		ProjectsRoot   string                   `yaml:"projects_root,omitempty"` // root for /new folder-projects; empty → ~/.coagent/projects (resolved in daemon)
 		Managers       []ManagerEntry           `yaml:"managers,omitempty"`
 		API            APIConfig                `yaml:"api,omitempty"`
-		Sandbox        SandboxConfig            `yaml:"sandbox"`
+		Box            BoxConfig                `yaml:"box,omitempty"`
 		Tools          ToolsConfig              `yaml:"tools,omitempty"`
 		Browser        *BrowserConfig           `yaml:"browser,omitempty"`
 	}

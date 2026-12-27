@@ -39,20 +39,27 @@ func TestEnsureAPIClient_EditsOnlyTheLinesItNeeds(t *testing.T) {
 				"      role: operator\n      token_sha256: \"" + webHash + "\"\n",
 		},
 		{
+			name: "retired sandbox section keeps its exact bytes",
+			doc:  "# operator notes\nsandbox:\n    enabled: false  # keep\n    unknown: 1\n",
+			want: "# operator notes\nsandbox:\n    enabled: false  # keep\n    unknown: 1\n\n" +
+				"api:\n  listen: \"127.0.0.1:7878\"\n  clients:\n    - id: web\n      role: operator\n" +
+				"      token_sha256: \"" + webHash + "\"\n",
+		},
+		{
 			name: "no api section keeps comments, blank lines and indentation as a prefix",
-			doc:  "# operator notes\nprojects_root:    /srv/p   # aligned\n\n\nsandbox:\n    enabled: false\n",
-			want: "# operator notes\nprojects_root:    /srv/p   # aligned\n\n\nsandbox:\n    enabled: false\n\n" +
+			doc:  "# operator notes\nprojects_root:    /srv/p   # aligned\n\n\nbox:\n    image: example/image\n",
+			want: "# operator notes\nprojects_root:    /srv/p   # aligned\n\n\nbox:\n    image: example/image\n\n" +
 				"api:\n  listen: \"127.0.0.1:7878\"\n  clients:\n    - id: web\n      role: operator\n" +
 				"      token_sha256: \"" + webHash + "\"\n",
 		},
 		{
 			name: "four-space api without listen gets listen and the entry before the first dash",
 			doc: "api:\n    # who may call\n    clients:\n        - id: other\n          role: operator\n" +
-				"          token_sha256: " + otherHash + "\n\nsandbox:\n    enabled: false\n",
+				"          token_sha256: " + otherHash + "\n\nbox:\n    image: example/image\n",
 			want: "api:\n    listen: \"127.0.0.1:7878\"\n    # who may call\n    clients:\n" +
 				"        - id: web\n          role: operator\n          token_sha256: \"" + webHash + "\"\n" +
 				"        - id: other\n          role: operator\n" +
-				"          token_sha256: " + otherHash + "\n\nsandbox:\n    enabled: false\n",
+				"          token_sha256: " + otherHash + "\n\nbox:\n    image: example/image\n",
 		},
 		{
 			name: "wide dash spacing and an indentless sequence take the dash column",
@@ -64,9 +71,9 @@ func TestEnsureAPIClient_EditsOnlyTheLinesItNeeds(t *testing.T) {
 		},
 		{
 			name: "api without clients gets a clients block",
-			doc:  "api:\n  listen: 127.0.0.1:7000 # mine\nsandbox:\n  enabled: false\n",
+			doc:  "api:\n  listen: 127.0.0.1:7000 # mine\nbox:\n  image: example/image\n",
 			want: "api:\n  clients:\n    - id: web\n      role: operator\n      token_sha256: \"" + webHash + "\"\n" +
-				"  listen: 127.0.0.1:7000 # mine\nsandbox:\n  enabled: false\n",
+				"  listen: 127.0.0.1:7000 # mine\nbox:\n  image: example/image\n",
 		},
 		{
 			name: "existing entry with an unquoted hash",
@@ -93,8 +100,8 @@ func TestEnsureAPIClient_EditsOnlyTheLinesItNeeds(t *testing.T) {
 		},
 		{
 			name: "no final newline",
-			doc:  "sandbox:\n  enabled: false",
-			want: "sandbox:\n  enabled: false\n\napi:\n  listen: \"127.0.0.1:7878\"\n  clients:\n    - id: web\n" +
+			doc:  "box:\n  image: example/image",
+			want: "box:\n  image: example/image\n\napi:\n  listen: \"127.0.0.1:7878\"\n  clients:\n    - id: web\n" +
 				"      role: operator\n      token_sha256: \"" + webHash + "\"\n",
 		},
 	}
@@ -142,8 +149,8 @@ func TestEnsureAPIClient_RefusesShapesItCannotEditInPlace(t *testing.T) {
 	}{
 		{name: "flow api", doc: "api: {listen: 127.0.0.1:7878}\n", want: errAPIShape},
 		{name: "flow clients", doc: "api:\n  clients: []\n", want: errAPIShape},
-		{name: "null api", doc: "api:\nsandbox:\n  enabled: false\n", want: errAPIShape},
-		{name: "flow root", doc: "{sandbox: {enabled: false}}\n", want: errAPIShape},
+		{name: "null api", doc: "api:\nbox:\n  image: example/image\n", want: errAPIShape},
+		{name: "flow root", doc: "{box: {image: example/image}}\n", want: errAPIShape},
 		{name: "empty listen", doc: "api:\n  listen: \"\"\n  clients:\n" + client, want: errAPIEmptyListen},
 		{name: "null listen", doc: "api:\n  listen: ~\n", want: errAPIEmptyListen},
 		{name: "aliased clients", doc: "api:\n  clients: *missing\n"},
@@ -154,7 +161,7 @@ func TestEnsureAPIClient_RefusesShapesItCannotEditInPlace(t *testing.T) {
 				"\n    - <<: *o\n      id: web\n",
 			want: errAPIShape,
 		},
-		{name: "second document", doc: "sandbox:\n  enabled: false\n...\n"},
+		{name: "second document", doc: "box:\n  image: example/image\n...\n"},
 	}
 
 	for _, tt := range tests {

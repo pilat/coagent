@@ -43,6 +43,7 @@ func TestStopIdleAgent(t *testing.T) {
 		},
 		{
 			name: "read",
+			busy: true,
 			read: true,
 		},
 		{

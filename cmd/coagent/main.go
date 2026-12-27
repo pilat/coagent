@@ -13,7 +13,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
@@ -23,7 +22,6 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/managers"
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -39,9 +37,7 @@ const catalogEnrichTimeout = 30 * time.Second
 var errRestartRequested = errors.New("restart requested")
 
 // errUnsupportedPlatform is the stable refusal for a binary cross-compiled to
-// any OS other than Linux. It fires before the guardian, configuration, sandbox
-// probing, service handling, or dispatch, and is independent of sandbox
-// configuration.
+// any OS other than Linux, before the guardian or service dispatch.
 var errUnsupportedPlatform = errors.New("coagent supports Linux only")
 
 // selfExecPath is where this binary lives, resolved at process start. It must be
@@ -191,6 +187,10 @@ func bootDaemon(ctx context.Context) int {
 		state, outcome, bootErr = resolvePendingApply(ctx, ops, *pending, state, bootErr)
 	}
 
+	if state.cfg != nil {
+		logConfigStatus(state.cfg)
+	}
+
 	// No marker and a config that will not load stays fatal, exactly as before:
 	// a hand-edited breakage keeps its loud failure.
 	if bootErr != nil {
@@ -248,8 +248,8 @@ func resolvePendingApply(
 	return state, &outcome, bootErr
 }
 
-// loadStartupState runs every check that can refuse the boot, so a caller can
-// treat "the daemon cannot start on this config" as one error.
+// loadStartupState keeps a parsed config even when catalog validation refuses boot,
+// so the selected config can be reported before its error.
 func loadStartupState(ctx context.Context) (startupState, error) {
 	cfg, secrets, err := config.NewConfig()
 	if err != nil {
@@ -257,12 +257,6 @@ func loadStartupState(ctx context.Context) (startupState, error) {
 	}
 
 	logger.SetRedactedValues(cfg.SecretValues)
-
-	logConfigStatus(cfg)
-
-	if err := probeBashSandbox(cfg); err != nil {
-		return startupState{}, fmt.Errorf("bash sandbox: %w", err)
-	}
 
 	// Model metadata comes from external catalogs, so a model whose limits cannot
 	// be resolved is a config error — there is no override to fall back on.
@@ -272,7 +266,7 @@ func loadStartupState(ctx context.Context) (startupState, error) {
 	cancelEnrich()
 
 	if err != nil {
-		return startupState{}, fmt.Errorf("model catalog: %w", err)
+		return startupState{cfg: cfg, secrets: secrets}, fmt.Errorf("model catalog: %w", err)
 	}
 
 	return startupState{cfg: cfg, secrets: secrets}, nil
@@ -323,49 +317,12 @@ func logConfigStatus(cfg *config.Config) {
 
 	log.Info("config loaded",
 		zap.Int("marketplaces", len(cfg.UnifiedConfig.Marketplaces)),
-		zap.Bool("sandbox_enabled", cfg.UnifiedConfig.Sandbox.Enabled),
-		zap.Int("sandbox_global_rules", len(cfg.UnifiedConfig.Sandbox.Rules)),
-		zap.Int("sandbox_projects", len(cfg.UnifiedConfig.Sandbox.Projects)),
+		zap.String("box_image", cfg.UnifiedConfig.Box.ImageName()),
 	)
 
 	if keys := cfg.UnifiedConfig.RemovedKeys; len(keys) > 0 {
 		log.Warn("removed configuration keys ignored", zap.Strings("keys", keys))
 	}
-
-	// coagent ships no built-in deny rule: an allow-only configuration is a
-	// legitimate operator choice, not a default. This warns so nobody assumes
-	// the boundary withholds credentials when it does not.
-	if cfg.UnifiedConfig.Sandbox.Enabled && !sandboxHasDenyRule(cfg.UnifiedConfig.Sandbox) {
-		log.Warn("sandbox enabled with no deny rules: every file the daemon user can read is readable by sessions")
-	}
-}
-
-func sandboxHasDenyRule(section sandboxpolicy.Section) bool {
-	for _, rule := range section.Rules {
-		if rule.Deny != "" {
-			return true
-		}
-	}
-
-	for _, project := range section.Projects {
-		for _, rule := range project.Rules {
-			if rule.Deny != "" {
-				return true
-			}
-		}
-	}
-
-	return false
-}
-
-// probeBashSandbox fails startup when Bash confinement is configured but the
-// platform backend cannot enforce it, so sessions never run unconfined.
-func probeBashSandbox(cfg *config.Config) error {
-	if cfg.UnifiedConfig == nil || !cfg.UnifiedConfig.Sandbox.Enabled {
-		return nil
-	}
-
-	return bashsandbox.Probe()
 }
 
 func runDaemon(

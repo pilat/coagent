@@ -97,9 +97,7 @@ func ParseUnifiedConfig(data []byte) (*UnifiedConfig, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 
-	// Write confinement is enabled unless explicitly disabled. Initializing the
-	// field before decoding also covers configs that omit the sandbox section.
-	cfg := UnifiedConfig{Sandbox: SandboxConfig{Enabled: true}, RemovedKeys: removed}
+	cfg := UnifiedConfig{RemovedKeys: removed}
 	if err := decoder.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("parsing config file: %w", err)
 	}
@@ -175,7 +173,7 @@ func (c *UnifiedConfig) validate() error {
 		return err
 	}
 
-	if err := c.validateSandbox(); err != nil {
+	if err := c.validateBox(); err != nil {
 		return err
 	}
 

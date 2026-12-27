@@ -17,10 +17,49 @@ type staleTestAgent struct {
 	environment.Agent
 }
 
+type concurrentStaleAgent struct {
+	environment.Agent
+	entered chan<- struct{}
+	release <-chan struct{}
+}
+
 func (*staleTestAgent) Stale() bool { return true }
 
+func (a *concurrentStaleAgent) Stale() bool {
+	a.entered <- struct{}{}
+	<-a.release
+	return true
+}
+
+func TestScenario_AReplacedFolderEndsIdleNeighbours(t *testing.T) {
+	h := newHarness(t, harnessOptions{respond: trivialRespond})
+	root := h.ask("warm the first tree", "done")
+	neighbour := h.ask("warm the other tree", "done")
+	previous := h.treeAgent(root)
+	other := h.treeAgent(neighbour)
+	require.NotNil(t, previous)
+	require.NotNil(t, other)
+	h.waitUntil("both agents retain their processes", func() bool {
+		h.mgr.agents.mu.Lock()
+		defer h.mgr.agents.mu.Unlock()
+		return previous.process != nil && other.process != nil
+	})
+	h.mgr.agents.mu.Lock()
+	previous.process = &staleTestAgent{Agent: previous.process}
+	h.mgr.agents.mu.Unlock()
+	observeNeighbourExit(h, previous, other)
+	h.reply(root, "run with fresh mounts", "done")
+	select {
+	case <-other.gone:
+	default:
+		t.Fatal("the idle neighbour still holds the replaced folder mounted")
+	}
+	assert.NotEqual(t, previous.token, h.treeAgent(root).token)
+	assert.Empty(t, lossErrorRows(h, root))
+}
+
 func TestScenario_AStaleAgentIsReplacedBeforeTheNextRun(t *testing.T) {
-	for _, activity := range []string{"idle", "read", "process", "subagent"} {
+	for _, activity := range []string{"idle", "read", "process", "subagent", "recovery"} {
 		t.Run(activity, func(t *testing.T) {
 			h := newHarness(t, harnessOptions{respond: trivialRespond})
 			root := h.ask("warm the first agent", "done")
@@ -78,6 +117,9 @@ func holdStaleActivity(t *testing.T, h *harness, root int64, entry *treeAgent, a
 				sessionwire.ProcessEnd{State: sessionwire.ProcessStateCompleted, ExitCode: &exitCode})
 			assert.NoError(t, err)
 		}
+	case "recovery":
+		h.mgr.unrecovered.Store(root, true)
+		release = func() { h.mgr.unrecovered.Delete(root) }
 	case "subagent":
 		child := createBackgroundChild(t, h.mgr, h.projectID, root)
 		_, cancel := context.WithCancel(h.ctx)

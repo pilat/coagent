@@ -42,17 +42,6 @@ func ExpandPath(path string) (string, error) {
 	return filepath.Join(home, strings.TrimPrefix(path, "~/")), nil
 }
 
-// CanonicalProjectKey resolves a configured project key to the canonical root
-// it selects. Matching is exact.
-func CanonicalProjectKey(key string) (string, error) {
-	anchor, err := normalizeRootAnchor(key)
-	if err != nil {
-		return "", err
-	}
-
-	return anchor, nil
-}
-
 // placeholderPath substitutes a leading ~ with an inert absolute prefix, so
 // structural checks can run anywhere.
 func placeholderPath(path string) (string, error) {

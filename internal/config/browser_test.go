@@ -95,7 +95,7 @@ func TestUnifiedConfig_RejectsInvalidBrowser(t *testing.T) {
 		"browser:\n  mcp_name: ' remote'\n",
 		"tools: {search: &n ~}\nbrowser: *n\n",
 		"<<: {browser: ~}\n",
-		"<<: [{sandbox: {}}, {browser: ~}]\n",
+		"<<: [{box: {}}, {browser: ~}]\n",
 		"<<: [{browser: ~}, {browser: {mcp_name: remote}}]\n",
 		"<<: {<<: {browser: {mcp_name: remote}}, browser: ~}\n",
 	} {

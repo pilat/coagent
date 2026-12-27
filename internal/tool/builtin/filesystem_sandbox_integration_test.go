@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
@@ -40,16 +39,14 @@ func TestFilesystemTools_ProcessOutputOverridesDeny(t *testing.T) {
 	require.NoError(t, err)
 	assert.NoDirExists(t, outputRoot)
 	workDir := t.TempDir()
-	unified := &config.UnifiedConfig{Sandbox: config.SandboxConfig{
-		Enabled: true, Rules: []sandboxpolicy.Rule{{Deny: home}},
-		Projects: map[string]sandboxpolicy.ProjectRules{workDir: {
-			Rules: []sandboxpolicy.Rule{{Allow: outputRoot, Mode: sandboxpolicy.ModeReadWrite}, {Deny: outputRoot}},
-		}},
-	}}
+	rules := sandboxpolicy.Request{
+		GlobalRules:  []sandboxpolicy.Rule{{Deny: home}},
+		ProjectRules: []sandboxpolicy.Rule{{Allow: outputRoot, Mode: sandboxpolicy.ModeReadWrite}, {Deny: outputRoot}},
+	}
 	stacks := make([]*Stack, 0, 2)
 	for _, sessionID := range []int64{1, 2} {
 		stack, err := BuildStack(t.Context(), StackConfig{
-			Tree:          configuredStackTree(t, workDir, "", unified),
+			Tree:          configuredStackTree(t, workDir, rules),
 			ProjectID:     1,
 			SessionID:     sessionID,
 			RootSessionID: 1,
@@ -107,8 +104,8 @@ func TestMCPSkillFiles_ScriptRunsUnderDenyCoagentHome(t *testing.T) {
 	require.NoError(t, err)
 	workDir := t.TempDir()
 	stack, err := BuildStack(t.Context(), StackConfig{
-		Tree: configuredStackTree(t, workDir, "", &config.UnifiedConfig{
-			Sandbox: config.SandboxConfig{Enabled: true, Rules: []sandboxpolicy.Rule{{Deny: home}}},
+		Tree: configuredStackTree(t, workDir, sandboxpolicy.Request{
+			GlobalRules: []sandboxpolicy.Rule{{Deny: home}},
 		}),
 		ProjectID: 1,
 		SessionID: 1,

@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -18,12 +17,11 @@ func TestEffectivePolicy_IsTheStacksPolicy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fixture := newPolicyBytesFixture(t, name)
 			missing := filepath.Join(fixture.home, "not-created", "cache")
-			fixture.section.Rules = append(fixture.section.Rules, sandboxpolicy.Rule{
+			fixture.rules.GlobalRules = append(fixture.rules.GlobalRules, sandboxpolicy.Rule{
 				Allow: missing,
 				Mode:  sandboxpolicy.ModeReadWrite,
 			})
-			tree := configuredStackTree(t, fixture.project, fixture.repo,
-				&config.UnifiedConfig{Sandbox: fixture.section})
+			tree := configuredStackTree(t, fixture.project, fixture.rules)
 			tree.ProjectID = 7
 			policy, err := EffectivePolicy(tree)
 			require.NoError(t, err)

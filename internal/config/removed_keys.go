@@ -16,12 +16,15 @@ const (
 	browserSet
 )
 
-var removedManagerKeys = map[string]bool{
-	"service_topic_name":          true,
-	"service_topic_icon_emoji_id": true,
-	"session_topic_icon_emoji_id": true,
-	"target_chat_id":              true,
-}
+var (
+	removedManagerKeys = map[string]bool{
+		"service_topic_name":          true,
+		"service_topic_icon_emoji_id": true,
+		"session_topic_icon_emoji_id": true,
+		"target_chat_id":              true,
+	}
+	removedTopLevelKeys = map[string]bool{"worktrees_root": true, "sandbox": true}
+)
 
 type browserState int
 
@@ -82,7 +85,7 @@ func scanTopLevel(document *yaml.Node, found map[string]bool) error {
 
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		key, value := root.Content[i], root.Content[i+1]
-		if key.Value == "worktrees_root" {
+		if removedTopLevelKeys[key.Value] {
 			found[key.Value] = true
 
 			inlineRemovedAliases(root, value)
