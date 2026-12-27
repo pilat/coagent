@@ -2,10 +2,12 @@
 
 ## Requirements
 
-Sessions need Docker Engine on the same machine, tested with 29.1. The service
-user must be allowed to use it, usually through the `docker` group. Membership
-in that group gives the equivalent of root access to the host. After joining
-the group, use `coagent restart` to give the service its new membership.
+Sessions need rootful Docker Engine on the same machine, tested with 29.1,
+without user-namespace remapping. Rootless Docker or remapping changes the host
+ownership of files created by the operator's id. The service user must be
+allowed to use Docker, usually through the `docker` group. Membership gives the
+equivalent of root access to the host. After joining the group, use
+`coagent restart` to give the service its new membership.
 
 Fetch the image before the first session:
 
@@ -50,6 +52,7 @@ Trees in the same project are not isolated from each other.
   to its real path before starting the service.
 - A folder that contains the coagent home, or lies inside it except below its
   project and worktree folders, is refused to keep the service's secrets out.
+- A system folder such as `/etc`, `/usr/local` or `/run` is refused: preparing its box would write to it as root.
 - If a folder changes while Docker starts, the mount comparison refuses it and
   stops the container. Restore the intended folder and retry.
 
@@ -72,3 +75,6 @@ loses the box's home and caches. Project files and captured process output stay
 on the host. Active turns recover after an unexpected container loss. A tree
 that prevents ten searches for its processes causes the whole box to stop,
 including the project's other agents.
+If retained links or other changes prevent a start, remove its container, then its volume if needed.
+Processes with unreadable marks, including `ssh-agent` and `gpg-agent`, outlive
+their tree until the container stops.

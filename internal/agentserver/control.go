@@ -23,6 +23,7 @@ type control struct {
 	requests      map[uint64]*answer
 	abandoned     map[uint64]struct{} // Answers the agent still owes to callers that gave up.
 	wake          chan struct{}
+	createdAt     time.Time
 	attached      bool
 	attachedAt    time.Time
 	ended         bool
@@ -105,6 +106,7 @@ func (s *Server) RetireSession(rootID, sessionID int64) <-chan error {
 
 func newControl() *control {
 	return &control{
+		createdAt: time.Now(),
 		requests:  make(map[uint64]*answer),
 		abandoned: make(map[uint64]struct{}),
 		wake:      make(chan struct{}, 1),

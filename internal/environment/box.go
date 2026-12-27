@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -69,7 +70,19 @@ func (b *box) enter(ctx context.Context) (func(), error) {
 
 	release := func() { <-b.turn }
 
-	if b.inside == 0 || !b.unchanged(ctx) {
+	current := false
+	var err error
+
+	if b.inside > 0 {
+		current, err = b.unchanged(ctx)
+	}
+
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("check the project's box: %w", err)
+	}
+
+	if !current {
 		if err := b.start(ctx); err != nil {
 			release()
 			return nil, fmt.Errorf("prepare the project's box: %w", err)
@@ -129,10 +142,18 @@ func (b *box) endTree(ctx context.Context, mark string) error {
 }
 
 // unchanged reports whether the container still runs from the start whose mounts were compared.
-func (b *box) unchanged(ctx context.Context) bool {
+func (b *box) unchanged(ctx context.Context) (bool, error) {
 	pid, err := b.docker.call(ctx, "inspect", "--format", boxPID, b.name)
+	if err != nil {
+		running, runningErr := b.running(ctx)
+		if runningErr != nil || running {
+			return false, errors.Join(err, runningErr)
+		}
 
-	return err == nil && pid == b.pid
+		return false, nil
+	}
+
+	return pid == b.pid, nil
 }
 
 func (b *box) running(ctx context.Context) (bool, error) {

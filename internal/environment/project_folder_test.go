@@ -3,6 +3,8 @@ package environment
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +12,18 @@ import (
 )
 
 func TestAdmitFolder(t *testing.T) {
+	for _, folder := range []string{"/", "/etc", "/usr", "/usr/local", "/usr/local/bin",
+		"/usr/local/libexec", "/usr/sbin", "/sbin", "/run", "/proc", "/sys", "/dev", boxRuntimeDir,
+		"/proc/one", "/sys/one", "/dev/one", boxRuntimeDir + "/one"} {
+		t.Run("reserved "+folder, func(t *testing.T) {
+			require.ErrorContains(t, keepBoxOut(folder), "box's own path")
+		})
+	}
+	for _, folder := range []string{"/usr/local/src/x", "/srv/x", "/opt/x"} {
+		t.Run("allowed "+folder, func(t *testing.T) {
+			require.NoError(t, keepBoxOut(folder))
+		})
+	}
 	base := t.TempDir()
 	home := filepath.Join(base, "home", ".coagent")
 	project := filepath.Join(base, "project")
@@ -50,5 +64,48 @@ func TestAdmitFolder(t *testing.T) {
 			}
 			assert.ErrorContains(t, err, test.cause)
 		})
+	}
+}
+
+func TestPrepareBox_AbsolutePathsAreReserved(t *testing.T) {
+	paths := regexp.MustCompile(`"/[^"\n]+"|'/[^'\n]+'|/[^ \t\r\n"'$;<>]+`)
+	for line := range strings.Lines(prepareBoxScript) {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		// The passwd entry names a shell without writing to that executable.
+		line = strings.ReplaceAll(line, ":/bin/sh", "")
+		for _, path := range paths.FindAllString(line, -1) {
+			path = strings.Trim(path, `"'`)
+			assert.Error(t, keepBoxOut(path), "preparation path %s is not reserved", path)
+		}
+	}
+}
+
+func TestAdmitFolder_ReservedPathsAreCheckedBeforeLookup(t *testing.T) {
+	err := admitFolder(boxRuntimeDir+"/not-present", "/not-present-home")
+	require.ErrorContains(t, err, "box's own path")
+}
+
+func TestBox_FoldersAboveStayInTheVolume(t *testing.T) {
+	userHome := filepath.Join(t.TempDir(), "home")
+	home := filepath.Join(userHome, ".coagent")
+	require.NoError(t, os.MkdirAll(home, 0o700))
+	require.Error(t, keepHomeOut(filepath.Dir(userHome), home))
+	for _, folder := range []string{filepath.Join(userHome, "parents", "project"), t.TempDir()} {
+		require.NoError(t, keepHomeOut(folder, home))
+		b := &box{home: home}
+		mounts := []boxMount{
+			{target: folder},
+			{target: filepath.Join(home, "processes", "project-7")},
+			{target: boxRuntimeDir},
+		}
+		for _, parent := range b.foldersAbove(mounts) {
+			assert.True(t, inside(userHome, parent))
+			for _, mount := range mounts {
+				assert.NotEqual(t, mount.target, parent)
+				assert.False(t, inside(mount.target, parent))
+			}
+		}
 	}
 }

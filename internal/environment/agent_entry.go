@@ -113,10 +113,15 @@ func (a *boxAgent) admit(
 	}
 
 	// An exec queued before an external restart can enter another container generation.
-	if !a.box.unchanged(ctx) {
+	current, err := a.box.unchanged(ctx)
+	if err != nil || !current {
+		if err == nil {
+			err = errors.New("the project's box changed before its agent was admitted; try again")
+		}
+
 		a.cancel()
 
-		return errors.Join(errors.New("the project's box changed before its agent was admitted; try again"), <-done)
+		return errors.Join(err, <-done)
 	}
 
 	if _, err := io.WriteString(stdin, token); err != nil {

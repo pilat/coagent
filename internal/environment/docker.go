@@ -69,5 +69,5 @@ func dockerMount(fields ...string) string {
 	_ = writer.Write(fields) // A strings.Builder accepts every write.
 	writer.Flush()
 
-	return "--mount=" + strings.TrimSpace(line.String())
+	return "--mount=" + strings.TrimSuffix(line.String(), "\n")
 }

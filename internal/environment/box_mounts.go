@@ -125,7 +125,7 @@ func readMountPoints(process string) ([]mountPoint, error) {
 	var points []mountPoint
 
 	for line := range strings.Lines(string(data)) {
-		fields := strings.Fields(line)
+		fields := strings.Split(strings.TrimSuffix(line, "\n"), " ")
 		if len(fields) < mountInfoFields {
 			return nil, fmt.Errorf("read the mounts of a box: unexpected line %q", line)
 		}

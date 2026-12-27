@@ -940,17 +940,18 @@ project's folder read-write, the project's process directory read-write, the run
 the volume at the server's `HOME`. It has no network card, none of the server's environment variables, and
 memory and process limits of its own.
 
-A project starts only if its path has no links and its folder neither contains the coagent home nor lies in
-it, except below its folders for projects and worktrees. Docker resolves mount paths again at each start, so
-the server compares the kernel's list of the container's mounts with the folders it checked before anything
-runs there. It looks up the folder and creates directories by name; it never lists a project or opens what is
-inside. A system call filter tests the real server for that, and `make arch` counts its path calls.
+A project starts only if its path has no links and holds nothing that preparing a box writes or a box mounts for itself.
+Its folder must neither contain the coagent home nor lie in it, except below its project and worktree folders.
+At each start Docker resolves mount paths again; before entry, the server compares kernel mounts with the
+folders it checked. It looks up folders and creates directories by name, never listing a project or opening
+its contents. A system call filter tests the real server for that, and `make arch` counts its path calls.
+Before writing, preparation refuses paths through retained links in the container or volume.
 
 The container runs only while an agent is inside; one start, entry or stop happens at a time. Agents and
 commands have the operator's user id, primary group and supplementary groups. A setuid helper behind `sudo`
 makes package installs work, with seven capabilities and without `no-new-privileges`. The idle main process
-stays root, so an agent cannot end the box. An agent gets its token on standard input and the server's address
-as an argument.
+stays root, so an agent cannot end the box without `sudo`. Its token arrives on stdin; the server's address
+is an argument.
 
 Every process inherits its agent's random mark. The last agent stops the container; with neighbours, ending a tree
 needs three consecutive empty passes where both the operator's id and root searched successfully. Any find resets
@@ -1231,7 +1232,7 @@ Retirement is queued under the tree fence and awaited outside it before child-ou
 Operator reads take neither the ending lock nor the tree fence and follow replacements without a depth bound; a failed walk is unavailable.
 Entry readiness has a 30-second deadline; expiry cancels and joins the `docker` client and fails launch. The attach deadline starts after bootstrap admission; attach, stop, shutdown, cancellation and retirement have 30 seconds, model switches and reads 10 seconds, upload parts 30 seconds, and skills five minutes.
 When the daemon's outer shutdown deadline expires, it kills every remaining live or leaving agent before returning.
-Request-answer deadlines mark only attached agents; reads get their full grace from attachment, and skills never mark.
+Before launch, reads share 30 seconds from control creation and expire without marking or cancelling preparation. Request-answer deadlines mark only attached agents; reads get their full grace from attachment, and skills never mark.
 Recovery has 30 seconds from its request; unmarked recovery timeouts are reported.
 Expected stream closure keeps shutdown's cleanup grace; an unexpected closure ends the agent immediately.
 An end releases runs and requests; failed launches retain their cause for later activations and reads until a new token opens.

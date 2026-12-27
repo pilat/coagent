@@ -21,6 +21,11 @@ args = sys.argv[2:]
 log = os.open(state / "calls", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
 os.write(log, (json.dumps(args) + "\n").encode())
 os.close(log)
+token_file = state / "forbidden-token"
+token = token_file.read_text() if token_file.exists() else ""
+exposed = bool(token) and any(token in value for value in os.environ.values())
+with (state / "environment-checks").open("a") as checked:
+    checked.write(json.dumps({"checked": bool(token), "exposed": exposed}) + "\n")
 
 
 def fail(message, code=1):
@@ -197,6 +202,8 @@ elif command == "create":
         (box / "shape").write_text(shape)
     print(box.name)
 elif command == "ps":
+    if (state / "fail-ps").exists():
+        fail((state / "fail-ps").read_text())
     for box in sorted(state.iterdir()):
         if not (box / "args.json").is_file():
             continue
@@ -224,6 +231,8 @@ elif command == "start":
         (box / "state").write_text("running")
     print(box.name)
 elif command == "inspect":
+    if (state / "fail-inspect").exists():
+        fail((state / "fail-inspect").read_text())
     box = owned(rest[-1])
     if not (box / "state").exists():
         fail("no such container: " + box.name)

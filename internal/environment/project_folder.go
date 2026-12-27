@@ -7,8 +7,34 @@ import (
 	"github.com/pilat/coagent/internal/coagenthome"
 )
 
+var boxPaths = []boxPath{
+	{name: "/etc/passwd"},
+	{name: "/etc/localtime"},
+	{name: "/usr/local/libexec/coagent-root"},
+	{name: "/usr/local/bin/sudo"},
+	{name: boxRuntimeDir, tree: true},
+	{name: "/proc", tree: true},
+	{name: "/sys", tree: true},
+	{name: "/dev", tree: true},
+	{name: "/etc/hosts"},
+	{name: "/etc/hostname"},
+	{name: "/etc/resolv.conf"},
+	// Docker uses either init path, depending on the image's links.
+	{name: "/usr/sbin/docker-init"},
+	{name: "/sbin/docker-init"},
+}
+
+type boxPath struct {
+	name string
+	tree bool
+}
+
 // admitFolder refuses a project's folder whose mount would open more of the host than the project.
 func admitFolder(folder, home string) error {
+	if err := keepBoxOut(filepath.Clean(folder)); err != nil {
+		return err
+	}
+
 	if err := checkFolder(folder); err != nil {
 		return err
 	}
@@ -24,6 +50,17 @@ func admitFolder(folder, home string) error {
 	}
 
 	return keepHomeOut(folder, home)
+}
+
+func keepBoxOut(folder string) error {
+	for _, path := range boxPaths {
+		if folder == path.name || inside(folder, path.name) || path.tree && inside(path.name, folder) {
+			return fmt.Errorf("the project's folder %s overlaps the box's own path %s; "+
+				"preparing or mounting the box could change the host; use a different project folder", folder, path.name)
+		}
+	}
+
+	return nil
 }
 
 // keepHomeOut protects coagent's secrets; only single projects and worktrees under its home may be mounted.

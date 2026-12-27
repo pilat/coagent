@@ -79,7 +79,7 @@ lines cmd/pathcalls 360
 lines cmd/releasebuilder 251
 lines internal/agent 605
 lines internal/agentclient 1352
-lines internal/agentserver 4040
+lines internal/agentserver 4059
 lines internal/backgroundprocess 593
 lines internal/bashsandbox 1862
 lines internal/budget 209
@@ -90,7 +90,7 @@ lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 743
 lines internal/daemon 8641
-lines internal/environment 1230
+lines internal/environment 1293
 lines internal/git 584
 lines internal/hooks 985
 lines internal/humanize 24

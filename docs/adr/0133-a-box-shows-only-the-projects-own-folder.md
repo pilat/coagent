@@ -24,6 +24,8 @@ project and reads none of its records. The other mounts of ADR-0131 stay: the pr
 **A project starts only if its path has no links.** If the real path of the folder differs from the registered one, the project does not start,
 and the message names the real path. A command in some box may have put the link there, and one comparison needs no list. This replaces the list
 of mounted trees and its rule. The refusal of a folder that contains the coagent home, or lies inside it anywhere but below its folders for projects and worktrees, stays.
+A system folder is refused as well, if it holds a path that the server writes while it prepares a box (`/etc/passwd`, `/usr/local/bin/sudo`) or that a box
+mounts for itself (`/proc`, `/run/coagent`). The preparation runs as root, and with such a folder mounted it would write those files onto the host.
 
 **The server compares what is really mounted.** After every start, and before anything runs in the container, it reads the container's mounts from
 the kernel and compares them with the folders it checked. If they differ, it stops the container and reports an error.
@@ -41,6 +43,7 @@ mark in it. After ten failed attempts it stops the container, although ADR-0131 
 - A tree that fills its box to the process limit takes the project's other agents with it. Their turns are recovered like any lost agent's.
 - A box can no longer write the rest of a larger repository, or widen its mount by removing a `.git`. Those two accepted risks of ADR-0131 are gone.
 - Git in a box still does not prune worktree records by itself: a repository's root may have worktrees elsewhere, which look deleted there.
+- If a command replaces a folder in the box's home with a link into a mounted folder, Docker creates empty folders owned by root there at the next start before mount comparison refuses it; removing the container and its volume repairs the box.
 
 ## Alternatives Considered
 
