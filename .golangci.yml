@@ -263,7 +263,7 @@ linters:
         exec-confined:
           list-mode: lax
           files:
-            - "!**/internal/bashsandbox/**"
+            - "!**/internal/environment/**"
             - "!**/internal/lsp/**"
             - "!**/internal/mcp/**"
             - "!**/internal/git/**"
@@ -279,7 +279,7 @@ linters:
             - "!**/*_test.go"
           deny:
             - pkg: os/exec
-              desc: spawn processes through bashsandbox/lsp/mcp/git/shellenv or a builtin tool, not ad hoc
+              desc: spawn processes through shellenv/lsp/mcp/git/environment or a builtin tool, not ad hoc
 
   exclusions:
     paths:

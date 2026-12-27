@@ -9,9 +9,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/mcp"
-	"github.com/pilat/coagent/internal/procexec"
+	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/shellenv"
 )
 
@@ -84,7 +83,7 @@ func (r *Resources) Close() error {
 	return err
 }
 
-func (r *Resources) acquire(cfg StackConfig, policy bashsandbox.Config) (*resourceLease, error) {
+func (r *Resources) acquire(cfg StackConfig, policy sandboxpolicy.Policy) (*resourceLease, error) {
 	key, err := resourceKey(cfg, policy)
 	if err != nil {
 		return nil, err
@@ -138,18 +137,16 @@ func newResourceLease(cfg StackConfig) *resourceLease {
 	}
 }
 
-func resourceKey(cfg StackConfig, policy bashsandbox.Config) (string, error) {
+func resourceKey(cfg StackConfig, policy sandboxpolicy.Policy) (string, error) {
 	encoded, err := json.Marshal(struct {
 		WorkDir   string                      `json:"work_dir"`
 		ProjectID int64                       `json:"project_id"`
-		Enabled   bool                        `json:"enabled"`
 		Policy    string                      `json:"policy"`
 		Servers   map[string]mcp.ServerConfig `json:"servers"`
 	}{
 		WorkDir:   cfg.Tree.WorkDir,
 		ProjectID: cfg.ProjectID,
-		Enabled:   policy.Enabled,
-		Policy:    policy.Policy.Digest,
+		Policy:    policy.Digest,
 		Servers:   cfg.Servers,
 	})
 	if err != nil {
@@ -194,17 +191,11 @@ func (e *resourceLease) close() error {
 	return nil
 }
 
-func (e *resourceLease) acquireMCP(
-	ctx context.Context,
-	cfg StackConfig,
-	runner bashsandbox.Runner,
-) (mcp.Service, error) {
+func (e *resourceLease) acquireMCP(ctx context.Context, cfg StackConfig) (mcp.Service, error) {
 	var snapshot os.FileInfo
 
 	if len(cfg.Servers) > 0 {
-		confined, _ := runner.(shellenv.ConfinedRunner)
-
-		path := e.provider.Snapshot(ctx, confined, cfg.Tree.WorkDir)
+		path := e.provider.Snapshot(ctx, cfg.Tree.WorkDir)
 		if path != "" {
 			snapshot, _ = os.Stat(path)
 		}
@@ -226,8 +217,7 @@ func (e *resourceLease) acquireMCP(
 		return nil, fmt.Errorf("acquire MCP resources: %w", err)
 	}
 
-	processRunner := procexec.Runner(runner)
-	service, err := mcp.AcquireForWorkDir(ctx, cfg.Servers, cfg.Tree.WorkDir, e.provider, processRunner)
+	service, err := mcp.AcquireForWorkDir(ctx, cfg.Servers, cfg.Tree.WorkDir, e.provider)
 
 	e.mcp, e.snapshot = service, snapshot
 	if err != nil {

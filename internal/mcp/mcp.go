@@ -10,7 +10,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/shellenv"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -49,18 +48,16 @@ type svc struct {
 	clients  map[string]*Client
 	workDir  string
 	provider shellenv.Provider
-	runner   procexec.Runner
 	stats    ServerStats
 }
 
 // New creates a new MCP manager. provider (may be nil) routes each server spawn
 // through workDir shell activation.
-func New(workDir string, provider shellenv.Provider, runner procexec.Runner) Service {
+func New(workDir string, provider shellenv.Provider) Service {
 	return &svc{
 		clients:  make(map[string]*Client),
 		workDir:  workDir,
 		provider: provider,
-		runner:   runner,
 	}
 }
 
@@ -235,7 +232,7 @@ func (s *svc) startServer(ctx context.Context, name string, cfg ServerConfig) er
 	}
 
 	client, err := startClientBounded(ctx, defaultMCPStartTimeout, func(startCtx context.Context) (*Client, error) {
-		return NewClient(startCtx, name, cfg, s.provider, s.runner)
+		return NewClient(startCtx, name, cfg, s.provider)
 	})
 	if err != nil {
 		return err

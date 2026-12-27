@@ -22,8 +22,6 @@ jobs:
         with:
           install: true
           cache: true
-      - name: Install Linux sandbox runtime
-        uses: ./.github/actions/setup-sandbox
       - name: Fetch the box image
         run: docker pull --quiet buildpack-deps:noble-scm
       - name: Bootstrap pinned tools

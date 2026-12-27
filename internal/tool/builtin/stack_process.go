@@ -5,9 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-
-	"github.com/pilat/coagent/internal/procexec"
-	"github.com/pilat/coagent/internal/shellenv"
 )
 
 const processCaptureLimit = 64 * 1024
@@ -33,11 +30,9 @@ func (s *Stack) WorkDir() string {
 }
 
 func (s *Stack) RunProcess(ctx context.Context, run ProcessRun) (ProcessOutput, error) {
-	confined, _ := s.runner.(shellenv.ConfinedRunner)
-
-	cmd, err := s.provider.WrapExec(ctx, confined, s.workDir, run.Argv, run.Env)
+	cmd, err := s.provider.WrapExec(ctx, s.workDir, run.Argv, run.Env)
 	if err != nil {
-		return ProcessOutput{}, fmt.Errorf("prepare confined process: %w", err)
+		return ProcessOutput{}, fmt.Errorf("prepare process: %w", err)
 	}
 
 	output, err := runProcess(cmd, run.Stdin)
@@ -56,8 +51,6 @@ func (c *processCapture) Write(data []byte) (int, error) {
 }
 
 func runProcess(cmd *exec.Cmd, stdin []byte) (ProcessOutput, error) {
-	defer procexec.CloseExtraFiles(cmd)
-
 	configureCommandCancellation(cmd)
 
 	stdout := &processCapture{}
@@ -80,5 +73,5 @@ func runProcess(cmd *exec.Cmd, stdin []byte) (ProcessOutput, error) {
 		return output, nil
 	}
 
-	return output, fmt.Errorf("run confined process: %w", err)
+	return output, fmt.Errorf("run process: %w", err)
 }

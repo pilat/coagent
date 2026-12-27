@@ -5,30 +5,23 @@ import (
 	"context"
 	"strings"
 	"time"
-
-	"github.com/pilat/coagent/internal/procexec"
 )
 
 // probeWaitDelay bounds the pipe-drain grace after a probe kill: the
 // 10s network drain is disproportionate for a five-second local probe.
 const probeWaitDelay = time.Second
 
-// runProbe runs one read-only local git command through the client's runner.
+// runProbe runs one read-only local git command for the client.
 // Stdout is the parsed input; stderr is classification-only and must never reach callers.
 func (c *client) runProbe(ctx context.Context, dir string, args ...string) (string, string, error) {
-	cmd, err := c.command(ctx, dir, probeEnv(), args...)
-	if err != nil {
-		return "", "", err
-	}
-	defer procexec.CloseExtraFiles(cmd)
-
+	cmd := c.command(ctx, dir, probeEnv(), args...)
 	cmd.WaitDelay = probeWaitDelay
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	err = cmd.Run()
+	err := cmd.Run()
 
 	return stdout.String(), stderr.String(), err
 }

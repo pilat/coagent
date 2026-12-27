@@ -16,17 +16,19 @@ import (
 	"github.com/pilat/coagent/internal/shellenv"
 )
 
+var _ shellenv.Provider = (*recordingProvider)(nil)
+
 type recordingProvider struct {
 	path       string
 	lookedUp   [][]string
 	wrappedArg [][]string
 }
 
-func (p *recordingProvider) Snapshot(context.Context, shellenv.ConfinedRunner, string) string {
+func (p *recordingProvider) Snapshot(context.Context, string) string {
 	return ""
 }
 
-func (p *recordingProvider) Shell() string { return "" }
+func (p *recordingProvider) ShellCommand(context.Context, string, string) *exec.Cmd { return nil }
 
 func (p *recordingProvider) Fingerprint(string) string { return "" }
 
@@ -34,7 +36,6 @@ func (p *recordingProvider) Invalidate(string) {}
 
 func (p *recordingProvider) WrapExec(
 	ctx context.Context,
-	_ shellenv.ConfinedRunner,
 	workDir string,
 	argv, _ []string,
 ) (*exec.Cmd, error) {
@@ -46,7 +47,6 @@ func (p *recordingProvider) WrapExec(
 
 func (p *recordingProvider) LookPath(
 	_ context.Context,
-	_ shellenv.ConfinedRunner,
 	_ string,
 	names []string,
 ) (string, error) {

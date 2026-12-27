@@ -6,31 +6,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/pilat/coagent/internal/procexec"
 )
 
-// hostRunner stands in for a session's confinement runner: it records each
-// request and runs it with the git it was given.
-type hostRunner struct {
-	git      string
-	requests []procexec.Request
+type gitCall struct {
+	dir  string
+	args []string
+	env  []string
 }
-
-func (r *hostRunner) Command(ctx context.Context, request procexec.Request) (*exec.Cmd, error) {
-	r.requests = append(r.requests, request)
-	cmd := exec.CommandContext(ctx, r.git, request.Args...)
-	cmd.Dir = request.WorkDir
-	cmd.Env = request.Env
-
-	return cmd, nil
-}
-
-func (*hostRunner) PolicyKey() string { return "host" }
 
 // A session can write its repository's config, and the daemon probes that
 // repository at every input and status read.
@@ -67,39 +54,83 @@ func TestRepositoryState_StartsNoRepositoryConfiguredProgram(t *testing.T) {
 	assert.Empty(t, entries, "a probe started a repository-configured program")
 }
 
-func TestSandboxedClient_ProbesRunThroughItsRunner(t *testing.T) {
+func TestRepositoryState_ProbesIgnoreTheInheritedRepository(t *testing.T) {
+	other := newTestRepo(t)
+	createFile(t, other, "other.txt", "other")
+	commitAll(t, other, "initial")
+	gitCmd(t, other, "checkout", "-q", "-b", "elsewhere")
+
 	dir := newTestRepo(t)
 	createFile(t, dir, "README.md", "# Test")
 	commitAll(t, dir, "initial")
 	createFile(t, dir, "untracked.txt", "new")
 
-	gitPath, err := exec.LookPath("git")
-	require.NoError(t, err)
+	calls := recordGitCalls(t)
+	gitDir := filepath.Join(other, ".git")
+	t.Setenv("GIT_DIR", gitDir)
+	t.Setenv("GIT_WORK_TREE", other)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(gitDir, "index"))
+	t.Setenv("GIT_COMMON_DIR", gitDir)
 
-	runner := &hostRunner{git: gitPath}
-	client := NewSandboxed(runner)
-	// Without host git on PATH, a probe that bypasses the runner fails.
-	t.Setenv("PATH", "")
-
-	state, err := client.RepositoryState(context.Background(), dir)
+	state, err := New().RepositoryState(context.Background(), dir)
 	require.NoError(t, err)
-	assert.Equal(t, RepositoryAvailable, state.Status)
 	assert.Equal(t, "main", state.Branch)
-	assert.Regexp(t, `^[0-9a-f]{12,64}$`, state.Hash)
 	assert.Equal(t, 1, state.Untracked)
 
-	branch, err := client.Branch(context.Background(), dir)
+	branch, err := New().Branch(context.Background(), dir)
 	require.NoError(t, err)
 	assert.Equal(t, "main", branch)
 
-	require.NotEmpty(t, runner.requests)
-
-	for _, request := range runner.requests {
-		assert.Equal(t, "git", request.Path)
-		assert.Equal(t, dir, request.WorkDir)
-		assert.Subset(t, request.Args, []string{fsmonitorOff, "core.hooksPath=/dev/null"})
-		assert.Contains(t, request.Env, "GIT_OPTIONAL_LOCKS=0")
+	for _, call := range calls() {
+		assert.Equal(t, dir, call.dir)
+		assert.Subset(t, call.args, []string{fsmonitorOff, "core.hooksPath=/dev/null"})
+		assert.Contains(t, call.env, "GIT_OPTIONAL_LOCKS=0")
 	}
+}
+
+func recordGitCalls(t *testing.T) func() []gitCall {
+	t.Helper()
+
+	gitPath, err := exec.LookPath("git")
+	require.NoError(t, err)
+
+	log := t.TempDir()
+	shims := t.TempDir()
+	script := fmt.Sprintf(`#!/bin/sh
+call=$(mktemp -d %q/call.XXXXXX)
+pwd -P > "$call/dir"
+printf '%%s\n' "$@" > "$call/args"
+env > "$call/env"
+exec %q "$@"
+`, log, gitPath)
+	require.NoError(t, os.WriteFile(filepath.Join(shims, "git"), []byte(script), 0o755))
+	t.Setenv("PATH", shims+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	return func() []gitCall {
+		dirs, err := filepath.Glob(filepath.Join(log, "call.*"))
+		require.NoError(t, err)
+		require.NotEmpty(t, dirs)
+
+		calls := make([]gitCall, len(dirs))
+		for i, dir := range dirs {
+			calls[i] = gitCall{
+				dir:  recordedLines(t, dir, "dir")[0],
+				args: recordedLines(t, dir, "args"),
+				env:  recordedLines(t, dir, "env"),
+			}
+		}
+
+		return calls
+	}
+}
+
+func recordedLines(t *testing.T, dir, name string) []string {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	require.NoError(t, err)
+
+	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
 func writeMarkerScript(t *testing.T, path, marker, tail string) {

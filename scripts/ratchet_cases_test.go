@@ -124,8 +124,8 @@ var ratchetCountedCases = []ratchetCase{
 		count: 1,
 	},
 	{
-		name:  "bashsandbox",
-		code:  ratchetUses("bashsandbox", "bashsandbox.New(c)"),
+		name:  "mcp",
+		code:  ratchetUses("mcp", "mcp.New(c)"),
 		count: 1,
 	},
 	{

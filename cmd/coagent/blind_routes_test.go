@@ -105,11 +105,6 @@ func blindChildRoutes(project string) []blindAttempt {
 	entered := "server's child: enter " + project
 	return []blindAttempt{
 		{
-			name:    "box command",
-			refused: entered,
-			call:    func() error { return blindControlCheck(project, "cat AGENTS.md").Run() },
-		},
-		{
 			name:    "git -C",
 			refused: entered,
 			call:    func() error { return blindGit(project) },

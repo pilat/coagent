@@ -6,12 +6,11 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/shellenv"
 )
 
 // AcquireForWorkDir starts the enabled MCP servers for one tool stack.
-// provider prepares the activated environment and runner confines each process.
+// provider prepares the activated environment.
 //
 //nolint:nilnil // nil,nil means "no MCP configured", not failure; the only caller (tool/builtin) already checks Service != nil
 func AcquireForWorkDir(
@@ -19,14 +18,13 @@ func AcquireForWorkDir(
 	servers map[string]ServerConfig,
 	workDir string,
 	provider shellenv.Provider,
-	runner procexec.Runner,
 ) (Service, error) {
 	configs := stampWorkDir(servers, workDir)
 	if len(configs) == 0 {
 		return nil, nil
 	}
 
-	return startDirect(ctx, workDir, configs, provider, runner)
+	return startDirect(ctx, workDir, configs, provider)
 }
 
 // stampWorkDir binds caller-supplied definitions to this stack's workdir.
@@ -52,10 +50,9 @@ func startDirect(
 	workDir string,
 	configs map[string]ServerConfig,
 	provider shellenv.Provider,
-	runner procexec.Runner,
 ) (Service, error) {
 	log := logger.Ctx(ctx).Named("mcp.acquire")
-	mgr := New(workDir, provider, runner)
+	mgr := New(workDir, provider)
 
 	stats, err := mgr.Start(ctx, &Config{Servers: configs})
 	if err != nil {

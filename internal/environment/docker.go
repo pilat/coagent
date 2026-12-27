@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -15,15 +16,17 @@ import (
 const dockerTimeout = 30 * time.Second
 
 // docker runs the operator's docker command line tool as a plain child of the server.
-type docker struct {
-	runner procexec.Runner
+type docker struct{}
+
+func (docker) command(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Dir = "/"
+
+	return procexec.Unprivileged(cmd)
 }
 
 func (d docker) call(ctx context.Context, args ...string) (string, error) {
-	cmd, err := d.runner.Command(ctx, dockerRequest(args...))
-	if err != nil {
-		return "", fmt.Errorf("prepare docker %s: %w", args[0], err)
-	}
+	cmd := d.command(ctx, args...)
 
 	var stdout, stderr bytes.Buffer
 
@@ -51,14 +54,6 @@ func (d docker) stop(ctx context.Context, containers ...string) error {
 	_, err := d.finish(ctx, append([]string{"stop", "-t", "0"}, containers...)...)
 
 	return err
-}
-
-func dockerRequest(args ...string) procexec.Request {
-	return procexec.Request{
-		Path:    "docker",
-		Args:    args,
-		WorkDir: "/",
-	}
 }
 
 // dockerMount quotes the fields, because a folder name may hold a comma.

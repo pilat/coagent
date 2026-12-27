@@ -27,7 +27,6 @@ type environmentValue struct {
 // isolation settings win while the remaining activated environment survives.
 func (p *provider) WrapExec(
 	ctx context.Context,
-	runner ConfinedRunner,
 	workDir string,
 	argv, extraEnv []string,
 ) (*exec.Cmd, error) {
@@ -42,21 +41,8 @@ func (p *provider) WrapExec(
 
 	env := overriddenEnv(os.Environ(), values)
 
-	snap := p.Snapshot(ctx, runner, workDir)
+	snap := p.Snapshot(ctx, workDir)
 	if snap == "" {
-		// A confinement runner still owns the process: build the un-activated
-		// command through it so the caller never re-wraps by hand.
-		if runner != nil {
-			cmd, err := runner.Command(ctx, procexec.Request{
-				Path: argv[0], Args: argv[1:], WorkDir: workDir, Env: env,
-			})
-			if err != nil {
-				return nil, fmt.Errorf("confined server command: %w", err)
-			}
-
-			return cmd, nil
-		}
-
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 		cmd.Dir = workDir
 		cmd.Env = env
@@ -71,25 +57,24 @@ func (p *provider) WrapExec(
 
 	line := shellExports(values) + "exec " + strings.Join(quoted, " ")
 
-	if runner != nil {
-		cmd, err := runner.SnapshotShell(ctx, p.shell, snap, line, workDir, env)
-		if err != nil {
-			return nil, fmt.Errorf("confined snapshot shell: %w", err)
-		}
+	return p.snapshotShell(ctx, workDir, snap, line, env), nil
+}
 
-		return cmd, nil
+// ShellCommand replays workDir's snapshot, falling back to bash on PATH when capture is unavailable.
+func (p *provider) ShellCommand(ctx context.Context, command, workDir string) *exec.Cmd {
+	snap := p.Snapshot(ctx, workDir)
+	if snap != "" {
+		return p.snapshotShell(ctx, workDir, snap, command, nil)
 	}
 
-	cmd := exec.CommandContext(ctx, p.shell, "-c", "source "+shellQuote(snap)+"; "+line)
+	cmd := exec.CommandContext(ctx, "bash", "-c", command)
 	cmd.Dir = workDir
-	cmd.Env = env
 
-	return procexec.Unprivileged(cmd), nil
+	return procexec.Unprivileged(cmd)
 }
 
 func (p *provider) LookPath(
 	ctx context.Context,
-	runner ConfinedRunner,
 	workDir string,
 	names []string,
 ) (string, error) {
@@ -103,34 +88,20 @@ func (p *provider) LookPath(
 		}
 	}
 
-	snap := p.Snapshot(ctx, runner, workDir)
+	snap := p.Snapshot(ctx, workDir)
 	if snap == "" {
 		return lookPathWithoutSnapshot(workDir, names)
 	}
 
-	return p.lookPathFromSnapshot(ctx, runner, workDir, snap, names)
+	return p.lookPathFromSnapshot(ctx, workDir, snap, names)
 }
 
-// snapshotLookupCommand builds the activated lookup through the confinement
-// runner, so an rc file cannot reach outside the policy during resolution.
-func (p *provider) snapshotLookupCommand(
-	ctx context.Context,
-	runner ConfinedRunner,
-	workDir, snap, lookup string,
-) (*exec.Cmd, error) {
-	if runner != nil {
-		cmd, err := runner.SnapshotShell(ctx, p.shell, snap, lookup, workDir, nil)
-		if err != nil {
-			return nil, fmt.Errorf("confined snapshot lookup: %w", err)
-		}
-
-		return cmd, nil
-	}
-
-	cmd := exec.CommandContext(ctx, p.shell, "-c", "source "+shellQuote(snap)+"; "+lookup)
+func (p *provider) snapshotShell(ctx context.Context, workDir, snap, line string, env []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, p.shell, "-c", "source "+shellQuote(snap)+"; "+line)
 	cmd.Dir = workDir
+	cmd.Env = env
 
-	return procexec.Unprivileged(cmd), nil
+	return procexec.Unprivileged(cmd)
 }
 
 func lookPathWithoutSnapshot(workDir string, names []string) (string, error) {
@@ -148,7 +119,6 @@ func lookPathWithoutSnapshot(workDir string, names []string) (string, error) {
 
 func (p *provider) lookPathFromSnapshot(
 	ctx context.Context,
-	runner ConfinedRunner,
 	workDir, snap string,
 	names []string,
 ) (string, error) {
@@ -157,11 +127,7 @@ func (p *provider) lookPathFromSnapshot(
 		parts[i] = "type -P -- " + shellQuote(name)
 	}
 
-	cmd, err := p.snapshotLookupCommand(ctx, runner, workDir, snap, strings.Join(parts, " || "))
-	if err != nil {
-		return "", err
-	}
-	defer procexec.CloseExtraFiles(cmd)
+	cmd := p.snapshotShell(ctx, workDir, snap, strings.Join(parts, " || "), nil)
 
 	output, err := cmd.Output()
 	if err != nil {
@@ -264,8 +230,7 @@ func overriddenEnv(base []string, extra []environmentValue) []string {
 	return result
 }
 
-// shellQuote single-quotes s for safe folding into a `-c` string. Own copy:
-// mirrors bashsandbox.shellPath — importing it would invert the dep direction.
+// shellQuote single-quotes s for safe folding into a `-c` string.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

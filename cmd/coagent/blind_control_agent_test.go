@@ -45,18 +45,7 @@ func blindControlAgent() error {
 	if !bytes.Contains(output, []byte(label)) {
 		return fmt.Errorf("agent git: %q", output)
 	}
-	box := exec.Command("bwrap", "--die-with-parent", "--unshare-user", "--unshare-pid",
-		"--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "--",
-		"bash", "-c", "cat AGENTS.md")
-	box.Dir = project
-	output, err = box.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("agent nested box: %q, %w", output, err)
-	}
-	if string(output) != "project instructions" {
-		return fmt.Errorf("agent nested box: %q", output)
-	}
-	fmt.Printf("agent %s: read, write, git, nested box succeeded\n", label)
+	fmt.Printf("agent %s: read, write, git succeeded\n", label)
 	return nil
 }
 

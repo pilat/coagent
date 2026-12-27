@@ -49,8 +49,7 @@ type Client interface {
 var _ Client = (*client)(nil)
 
 type client struct {
-	runner procexec.Runner
-	noLFS  bool
+	noLFS bool
 }
 
 func New() Client {
@@ -61,11 +60,6 @@ func New() Client {
 // Files kept in Git LFS arrive as pointer texts.
 func NewMarketplace() Client {
 	return &client{noLFS: true}
-}
-
-// NewSandboxed creates a client whose Git subprocesses run through runner.
-func NewSandboxed(runner procexec.Runner) Client {
-	return &client{runner: runner}
 }
 
 func (c *client) Clone(ctx context.Context, repoURL, destPath string) error {
@@ -81,7 +75,7 @@ func (c *client) Clone(ctx context.Context, repoURL, destPath string) error {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 
-	cmd, err := c.command(
+	cmd := c.command(
 		ctx,
 		parentDir,
 		nonInteractiveGitEnv(),
@@ -92,10 +86,6 @@ func (c *client) Clone(ctx context.Context, repoURL, destPath string) error {
 		repoURL,
 		destPath,
 	)
-	if err != nil {
-		return fmt.Errorf("construct git clone: %w", err)
-	}
-	defer procexec.CloseExtraFiles(cmd)
 
 	cmd.WaitDelay = gitWaitDelay
 
@@ -116,11 +106,7 @@ func (c *client) Pull(ctx context.Context, repoPath string) error {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 
-	cmd, err := c.command(ctx, repoPath, nonInteractiveGitEnv(), "pull")
-	if err != nil {
-		return fmt.Errorf("construct git pull: %w", err)
-	}
-	defer procexec.CloseExtraFiles(cmd)
+	cmd := c.command(ctx, repoPath, nonInteractiveGitEnv(), "pull")
 
 	cmd.WaitDelay = gitWaitDelay
 
@@ -140,11 +126,7 @@ func (c *client) IsCloned(ctx context.Context, repoPath string) bool {
 		return false
 	}
 
-	cmd, err := c.command(ctx, repoPath, nil, "rev-parse", "--git-dir")
-	if err != nil {
-		return false
-	}
-	defer procexec.CloseExtraFiles(cmd)
+	cmd := c.command(ctx, repoPath, nil, "rev-parse", "--git-dir")
 
 	if err := cmd.Run(); err != nil {
 		return false
@@ -161,11 +143,7 @@ func (c *client) HealthCheck(ctx context.Context, repoPath string) error {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 
-	cmd, err := c.command(ctx, repoPath, nonInteractiveGitEnv(), "fsck", "--no-dangling")
-	if err != nil {
-		return fmt.Errorf("construct git fsck: %w", err)
-	}
-	defer procexec.CloseExtraFiles(cmd)
+	cmd := c.command(ctx, repoPath, nonInteractiveGitEnv(), "fsck", "--no-dangling")
 
 	cmd.WaitDelay = gitWaitDelay
 
@@ -182,11 +160,7 @@ func (c *client) GetRemoteURL(ctx context.Context, repoPath string) (string, err
 		return "", fmt.Errorf("%w: %s", ErrNotARepo, repoPath)
 	}
 
-	cmd, err := c.command(ctx, repoPath, nil, "remote", "get-url", "origin")
-	if err != nil {
-		return "", fmt.Errorf("construct git remote lookup: %w", err)
-	}
-	defer procexec.CloseExtraFiles(cmd)
+	cmd := c.command(ctx, repoPath, nil, "remote", "get-url", "origin")
 
 	output, err := cmd.Output()
 	if err != nil {
@@ -196,35 +170,21 @@ func (c *client) GetRemoteURL(ctx context.Context, repoPath string) (string, err
 	return strings.TrimSpace(string(output)), nil
 }
 
-func (c *client) command(ctx context.Context, workDir string, env []string, args ...string) (*exec.Cmd, error) {
+func (c *client) command(ctx context.Context, workDir string, env []string, args ...string) *exec.Cmd {
 	if c.noLFS {
 		args = noLFSArgs(args)
 	}
 
 	args = noExecutionArgs(args)
 
-	if c.runner == nil {
-		cmd := exec.CommandContext(ctx, "git", args...)
-		cmd.Dir = workDir
-		cmd.Env = env
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = workDir
+	cmd.Env = env
 
-		return procexec.Unprivileged(cmd), nil
-	}
-
-	cmd, err := c.runner.Command(ctx, procexec.Request{
-		Path:    "git",
-		Args:    args,
-		WorkDir: workDir,
-		Env:     env,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("sandbox git command: %w", err)
-	}
-
-	return cmd, nil
+	return procexec.Unprivileged(cmd)
 }
 
-// Filter drivers have no blanket off switch, so only a runner confines them.
+// Filter drivers have no blanket off switch: they run with the rights of the process.
 func noExecutionArgs(args []string) []string {
 	return append([]string{
 		"-c", "core.hooksPath=/dev/null",

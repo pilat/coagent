@@ -22,38 +22,10 @@ import (
 
 var hookSubreaperProcess = flag.Bool("hook-test-subreaper", false, "run the isolated hook cancellation fixture")
 
-func TestRunProcessClosesExtraFiles(t *testing.T) {
-	tests := []struct {
-		name     string
-		command  string
-		args     []string
-		wantCode int
-		wantErr  bool
-	}{
-		{
-			name:     "success",
-			command:  "bash",
-			args:     []string{"-c", "exit 0"},
-			wantCode: 0,
-		},
-		{
-			name:     "nonzero",
-			command:  "bash",
-			args:     []string{"-c", "exit 7"},
-			wantCode: 7,
-		},
-		{
-			name:    "failedStart",
-			command: filepath.Join(t.TempDir(), "missing"),
-			wantErr: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), tt.command, tt.args...)
-			assertRunProcessExtraFilesClosed(t, cmd, tt.wantCode, tt.wantErr)
-		})
-	}
+func TestRunProcessReportsAFailedStart(t *testing.T) {
+	output, err := runProcess(exec.CommandContext(t.Context(), filepath.Join(t.TempDir(), "missing")), nil)
+	require.ErrorIs(t, err, os.ErrNotExist)
+	assert.Equal(t, -1, output.ExitCode)
 }
 
 func TestRunProcessCapsOutputAndReturnsExitCode(t *testing.T) {
@@ -126,25 +98,6 @@ func runHookSubreaperFixture(t *testing.T) {
 		"-test.run=^TestRunProcessCancellationKillsDescendants$", "-hook-test-subreaper")
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(output))
-}
-
-func assertRunProcessExtraFilesClosed(t *testing.T, cmd *exec.Cmd, wantCode int, wantErr bool) {
-	t.Helper()
-
-	readEnd, writeEnd, err := os.Pipe()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = readEnd.Close() })
-	t.Cleanup(func() { _ = writeEnd.Close() })
-	cmd.ExtraFiles = []*os.File{readEnd}
-	output, err := runProcess(cmd, nil)
-	if wantErr {
-		require.Error(t, err)
-	} else {
-		require.NoError(t, err)
-		assert.Equal(t, wantCode, output.ExitCode)
-	}
-	_, err = readEnd.Stat()
-	assert.ErrorIs(t, err, os.ErrClosed)
 }
 
 func waitHookDescendantPID(t *testing.T, path string) int {

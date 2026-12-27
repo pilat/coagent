@@ -23,7 +23,7 @@ func processInheritedFile(t *testing.T, f *processFixture) *os.File {
 	require.NoError(t, err)
 	defer file.Close()
 
-	// Avoid the descriptors that an image or pinned mounts deliberately replace.
+	// Avoid the descriptors that an image deliberately replaces.
 	fd, err := unix.FcntlInt(file.Fd(), unix.F_DUPFD, 256)
 	require.NoError(t, err)
 

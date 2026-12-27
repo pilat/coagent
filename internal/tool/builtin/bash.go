@@ -10,11 +10,11 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/shellenv"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -47,7 +47,7 @@ type bashParams struct {
 
 type bashTool struct {
 	workDir   string
-	runner    bashsandbox.Runner
+	provider  shellenv.Provider
 	process   *processsupervisor.Processes
 	access    *safefile.Access
 	waitGuard *WaitGuard
@@ -55,14 +55,14 @@ type bashTool struct {
 
 func newBashToolWithAccess(
 	workDir string,
-	runner bashsandbox.Runner,
+	provider shellenv.Provider,
 	process *processsupervisor.Processes,
 	access *safefile.Access,
 	waitGuard *WaitGuard,
 ) *bashTool {
 	return &bashTool{
 		workDir:   workDir,
-		runner:    runner,
+		provider:  provider,
 		process:   process,
 		access:    access,
 		waitGuard: waitGuard,
@@ -193,13 +193,7 @@ func (t *bashTool) run(
 	}
 
 	process, err := t.process.Start(ctx, spec, func(processCtx context.Context) (*exec.Cmd, error) {
-		// The sandbox runner keeps command-construction authority.
-		cmd, cmdErr := t.runner.ShellCommand(processCtx, p.Command, workDir)
-		if cmdErr != nil {
-			return nil, fmt.Errorf("create bash command: %w", cmdErr)
-		}
-
-		return cmd, nil
+		return t.provider.ShellCommand(processCtx, p.Command, workDir), nil
 	})
 	if err != nil {
 		if errors.Is(err, processsupervisor.ErrSlotLimit) {

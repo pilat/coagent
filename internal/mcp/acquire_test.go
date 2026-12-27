@@ -33,7 +33,7 @@ func TestAcquireForWorkDirWithNoServers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, err := AcquireForWorkDir(context.Background(), tt.servers, "/work", nil, nil)
+			svc, err := AcquireForWorkDir(context.Background(), tt.servers, "/work", nil)
 			require.NoError(t, err)
 			assert.Nil(t, svc)
 		})

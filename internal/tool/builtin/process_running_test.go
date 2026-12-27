@@ -96,8 +96,8 @@ func TestCancelProcessTool_UnknownIDListsRunningProcesses(t *testing.T) {
 		`INSERT INTO sessions (id, project_id, model, agent_type) VALUES (2, 1, 'm', 'build')`,
 	)
 	require.NoError(t, err)
-	bash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service.Processes, nil, nil)
-	otherBash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service.forSession(2), nil, nil)
+	bash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, service.Processes, nil, nil)
+	otherBash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, service.forSession(2), nil, nil)
 	own := startProcessFactsCommand(t, bash, service, "sleep 30")
 	foreign := startProcessFactsCommand(t, otherBash, service, "sleep 30")
 	var first string

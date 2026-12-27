@@ -134,7 +134,7 @@ func build(
 	}
 
 	registerMCPSkills(ctx, in.Loader, stack.MCPSkills(), unfiltered, reg)
-	prompt := preparePrompt(in, agentConfig, skills, todos, reg, stack, facts)
+	prompt := preparePrompt(in, agentConfig, skills, todos, reg, facts)
 
 	var frames tool.FrameRule
 	if agentConfig.FrameSession {

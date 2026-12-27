@@ -76,13 +76,13 @@ func TestStartsWithLongWait(t *testing.T) {
 
 func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 	pendingErr := errors.New("background completion pending")
-	runnerErr := errors.New("sandbox unavailable")
+	startErr := errors.New("launcher unavailable")
 	const probe = "sleep 240; ls node_modules | wc -l; tail /tmp/bgp_X.output"
 	tests := []struct {
 		name       string
 		params     bashParams
 		guard      *bashBackgroundWaits
-		runnerErr  error
+		startErr   error
 		wantError  bool
 		guardCalls int
 	}{
@@ -137,25 +137,25 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 			name:       "nothing pending",
 			params:     bashParams{Command: probe},
 			guard:      &bashBackgroundWaits{},
-			runnerErr:  runnerErr,
+			startErr:   startErr,
 			guardCalls: 1,
 		},
 		{
-			name:      "no guard",
-			params:    bashParams{Command: probe},
-			runnerErr: runnerErr,
+			name:     "no guard",
+			params:   bashParams{Command: probe},
+			startErr: startErr,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			service, _ := newTestProcessService(t)
-			runner := &bashRunnerStub{err: tt.runnerErr}
+			provider := &shellProviderStub{err: tt.startErr}
 			var waitGuard *WaitGuard
 			if tt.guard != nil {
 				waitGuard = NewWaitGuard(tt.guard, 1)
 			}
-			bash := newBashToolWithAccess(t.TempDir(), runner, service.Processes, nil, waitGuard)
+			bash := newBashToolWithAccess(t.TempDir(), provider, service.Processes, nil, waitGuard)
 			params, err := json.Marshal(tt.params)
 			require.NoError(t, err)
 			result, err := bash.Execute(tool.WithCallID(t.Context(), "wait-probe"), params)
@@ -168,22 +168,22 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 				refused = fmt.Errorf("check pending background work before sleep: %w", refused)
 				require.EqualError(t, err, "this command starts with a long wait: "+refused.Error())
 				assert.Nil(t, result)
-				assert.Empty(t, runner.command, "refusal must precede shell construction")
+				assert.Empty(t, provider.command, "refusal must precede shell construction")
 
 				return
 			}
 
-			if tt.runnerErr != nil {
-				require.ErrorIs(t, err, tt.runnerErr)
+			if tt.startErr != nil {
+				require.ErrorIs(t, err, tt.startErr)
 				assert.Nil(t, result)
-				assert.Equal(t, tt.params.Command, runner.command)
+				assert.Equal(t, tt.params.Command, provider.command)
 
 				return
 			}
 
 			require.NoError(t, err)
 			require.NotNil(t, result)
-			assert.Equal(t, tt.params.Command, runner.command)
+			assert.Equal(t, tt.params.Command, provider.command)
 		})
 	}
 }

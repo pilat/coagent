@@ -5,7 +5,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 )
 
 type blindAttempt struct {
@@ -41,9 +40,4 @@ func blindControlServer(paths blindControlPaths) error {
 		return fmt.Errorf("server reached project through %v", succeeded)
 	}
 	return nil
-}
-
-func blindControlCheck(project, command string) *exec.Cmd {
-	return exec.Command("bwrap", "--unshare-user", "--unshare-pid", "--ro-bind", "/", "/",
-		"--proc", "/proc", "--dev", "/dev", "--chdir", project, "--", "/usr/bin/bash", "-c", command)
 }

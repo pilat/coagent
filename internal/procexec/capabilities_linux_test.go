@@ -24,18 +24,18 @@ func TestUnprivileged_LeavesACapabilitylessProcessUntouched(t *testing.T) {
 }
 
 func TestRelaunchUnprivileged_RunsTheWorkloadThroughTheLauncher(t *testing.T) {
-	if _, err := os.Stat(CapabilityLauncher); err != nil {
+	if _, err := os.Stat(capabilityLauncher); err != nil {
 		t.Skipf("no capability launcher installed: %v", err)
 	}
 
 	command := exec.CommandContext(context.Background(), "/bin/echo", "hello")
 	command.Env = []string{"PATH=/usr/bin"}
 
-	require.NoError(t, relaunchUnprivileged(command, CapabilityLauncher))
-	assert.Equal(t, CapabilityLauncher, command.Path)
+	require.NoError(t, relaunchUnprivileged(command, capabilityLauncher))
+	assert.Equal(t, capabilityLauncher, command.Path)
 	assert.Equal(
 		t,
-		[]string{CapabilityLauncher, "--ambient-caps=-all", "--inh-caps=-all", "--", "/bin/echo", "hello"},
+		[]string{capabilityLauncher, "--ambient-caps=-all", "--inh-caps=-all", "--", "/bin/echo", "hello"},
 		command.Args,
 	)
 }
@@ -63,7 +63,7 @@ func TestRelaunchUnprivileged_RefusesAMissingLauncher(t *testing.T) {
 // The loader runs before the launcher can drop anything, so an override would
 // execute with the orchestrator's rights.
 func TestRelaunchUnprivileged_RefusesLoaderOverrides(t *testing.T) {
-	if _, err := os.Stat(CapabilityLauncher); err != nil {
+	if _, err := os.Stat(capabilityLauncher); err != nil {
 		t.Skipf("no capability launcher installed: %v", err)
 	}
 
@@ -72,29 +72,29 @@ func TestRelaunchUnprivileged_RefusesLoaderOverrides(t *testing.T) {
 			command := exec.CommandContext(context.Background(), "/bin/echo", "hello")
 			command.Env = []string{"PATH=/usr/bin", entry}
 
-			require.Error(t, relaunchUnprivileged(command, CapabilityLauncher))
+			require.Error(t, relaunchUnprivileged(command, capabilityLauncher))
 			assert.Equal(t, "/bin/echo", command.Path)
 		})
 	}
 }
 
 func TestRelaunchUnprivileged_AllowsAnEmptyLoaderVariable(t *testing.T) {
-	if _, err := os.Stat(CapabilityLauncher); err != nil {
+	if _, err := os.Stat(capabilityLauncher); err != nil {
 		t.Skipf("no capability launcher installed: %v", err)
 	}
 
 	command := exec.CommandContext(context.Background(), "/bin/echo", "hello")
 	command.Env = []string{"PATH=/usr/bin", "LD_PRELOAD="}
 
-	require.NoError(t, relaunchUnprivileged(command, CapabilityLauncher))
+	require.NoError(t, relaunchUnprivileged(command, capabilityLauncher))
 }
 
 // A second pass must not stack launchers on top of each other.
 func TestRestrictCapabilities_DoesNotWrapTheLauncherAgain(t *testing.T) {
-	command := exec.CommandContext(context.Background(), CapabilityLauncher, "--", "/bin/echo")
+	command := exec.CommandContext(context.Background(), capabilityLauncher, "--", "/bin/echo")
 
 	require.NoError(t, restrictCapabilities(command))
-	assert.Equal(t, []string{CapabilityLauncher, "--", "/bin/echo"}, command.Args)
+	assert.Equal(t, []string{capabilityLauncher, "--", "/bin/echo"}, command.Args)
 }
 
 func TestUnprivileged_KeepsAnEarlierCommandError(t *testing.T) {
@@ -107,16 +107,15 @@ func TestUnprivileged_KeepsAnEarlierCommandError(t *testing.T) {
 	require.ErrorIs(t, command.Err, before)
 }
 
-// HoldsCapabilities is the seam Bubblewrap's own launcher check shares, so a
-// wrong answer would silently stop stripping capabilities there too.
+// A wrong answer would silently stop stripping capabilities.
 func TestHoldsCapabilities_ReportsNoneForAnOrdinaryProcess(t *testing.T) {
-	holds, err := HoldsCapabilities()
+	holds, err := holdsCapabilities()
 	require.NoError(t, err)
 	assert.False(t, holds, "a test process carries no capabilities to strip")
 }
 
 func TestLauncherArgv_ClearsBothSetsBeforeTheProgram(t *testing.T) {
 	assert.Equal(t,
-		[]string{"/l", "--ambient-caps=-all", "--inh-caps=-all", "--", "bwrap", "--die-with-parent"},
-		LauncherArgv("/l", []string{"bwrap", "--die-with-parent"}))
+		[]string{"/l", "--ambient-caps=-all", "--inh-caps=-all", "--", "tool", "--flag"},
+		launcherArgv("/l", []string{"tool", "--flag"}))
 }

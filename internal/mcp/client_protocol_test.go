@@ -70,7 +70,7 @@ func TestNewClient_LegacyServerAnswersProbeAndFallsBackFast(t *testing.T) {
 
 	client, err := NewClient(context.Background(), "legacy", ServerConfig{
 		Command: "sh", Args: []string{writeMCPServerScript(t, legacySpecMCPScript)},
-	}, nil, nil)
+	}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, client.Close()) })
 
@@ -83,7 +83,7 @@ func TestNewClient_LegacyServerAnswersProbeAndFallsBackFast(t *testing.T) {
 func TestNewClient_ModernServerSkipsHandshake(t *testing.T) {
 	client, err := NewClient(context.Background(), "modern", ServerConfig{
 		Command: "sh", Args: []string{writeMCPServerScript(t, modernMCPScript)},
-	}, nil, nil)
+	}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, client.Close()) })
 

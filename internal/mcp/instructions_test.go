@@ -52,7 +52,7 @@ func TestClientInstructions(t *testing.T) {
 			ctx := logger.ToContext(t.Context(), zap.New(core))
 			client, err := NewClient(ctx, "remote", ServerConfig{
 				Command: "sh", Args: []string{writeMCPServerScript(t, instructionsMCPScript), string(raw)},
-			}, nil, nil)
+			}, nil)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, client.Close()) })
 			assert.Equal(t, tc.want, client.Instructions())

@@ -50,10 +50,7 @@ func (a *boxAgent) launch(
 ) (<-chan error, error) {
 	defer release()
 
-	cmd, err := a.box.docker.runner.Command(ctx, dockerRequest(a.box.agentCommand(a.mark)...))
-	if err != nil {
-		return nil, fmt.Errorf("prepare agent process: %w", err)
-	}
+	cmd := a.box.docker.command(ctx, a.box.agentCommand(a.mark)...)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

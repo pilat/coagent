@@ -15,12 +15,11 @@ import (
 	"github.com/pilat/coagent/internal/todo"
 )
 
-func TestBuildStack_BashSandboxConfigurationError(t *testing.T) {
+func TestBuildStack_RefusesARuleThatDoesNotCompile(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	workDir := t.TempDir()
-	// A declared rule path must be absolute; the policy compiler refuses the
-	// section before any sandbox process is constructed.
+	// Relative grants must be refused before any tool is built.
 	rules := []sandboxpolicy.Rule{{
 		Allow: "relative/cache",
 		Mode:  sandboxpolicy.ModeReadWrite,
@@ -42,24 +41,20 @@ func TestBuildStack_BashSandboxConfigurationError(t *testing.T) {
 	assert.Contains(t, err.Error(), "compile sandbox policy")
 }
 
-func TestBashSandboxConfig_Disabled(t *testing.T) {
-	cfg, err := bashSandboxConfig(StackConfig{
+func TestSandboxPolicy_DisabledIsEmpty(t *testing.T) {
+	policy, err := sandboxPolicy(StackConfig{
 		Tree: disabledStackTree("/tmp/project"),
-	}, "/tmp/project")
+	})
 
 	require.NoError(t, err)
-	assert.False(t, cfg.Enabled)
-	assert.Equal(t, "/tmp/project", cfg.WorkDir)
-	assert.Empty(t, cfg.Policy.Digest)
+	assert.Empty(t, policy.Entries)
+	assert.Empty(t, policy.Digest)
 }
 
-func TestBashSandboxConfig_Configured(t *testing.T) {
+func TestSandboxPolicy_Configured(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	workDir := t.TempDir()
-	canonicalRoot, err := filepath.EvalSymlinks(workDir)
-	require.NoError(t, err)
-
 	home, err := coagenthome.UserHome()
 	require.NoError(t, err)
 
@@ -74,21 +69,19 @@ func TestBashSandboxConfig_Configured(t *testing.T) {
 		},
 	}}
 
-	cfg, err := bashSandboxConfig(StackConfig{
+	policy, err := sandboxPolicy(StackConfig{
 		Tree: configuredStackTree(t, workDir, rules),
-	}, canonicalRoot)
+	})
 
 	require.NoError(t, err)
-	assert.True(t, cfg.Enabled)
-	assert.Equal(t, workDir, cfg.WorkDir)
-	assert.NotEmpty(t, cfg.Policy.Digest)
-	assert.True(t, cfg.Policy.AllowsRead("/etc/passwd"), "an ordinary session reads the host filesystem")
+	assert.NotEmpty(t, policy.Digest)
+	assert.True(t, policy.AllowsRead("/etc/passwd"), "an ordinary policy permits host reads")
 
-	entry, ok := entryWithPath(cfg.Policy.Entries, filepath.Join(home, "tool-state"))
+	entry, ok := entryWithPath(policy.Entries, filepath.Join(home, "tool-state"))
 	require.True(t, ok)
 	assert.Equal(t, sandboxpolicy.ModeReadWrite, entry.Mode)
 
-	entry, ok = entryWithPath(cfg.Policy.Entries, "/tmp/build-cache")
+	entry, ok = entryWithPath(policy.Entries, "/tmp/build-cache")
 	require.True(t, ok)
 	assert.Equal(t, sandboxpolicy.ModeReadWrite, entry.Mode)
 }

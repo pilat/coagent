@@ -103,7 +103,7 @@ func skillsClient(t *testing.T, declared, modern bool) (*Client, string) {
 	t.Helper()
 
 	dir, cfg := skillsFixture(t, declared, modern)
-	c, err := NewClient(t.Context(), "docs", cfg, nil, nil)
+	c, err := NewClient(t.Context(), "docs", cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, c.Close()) })
 

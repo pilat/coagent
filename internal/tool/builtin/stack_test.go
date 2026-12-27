@@ -133,7 +133,7 @@ func TestRegisterCoreTools_SharesFileMutator(t *testing.T) {
 		todo.New(),
 		nil,
 		nil,
-		&bashRunnerStub{},
+		&shellProviderStub{},
 		mutator,
 		nil,
 		nil,
