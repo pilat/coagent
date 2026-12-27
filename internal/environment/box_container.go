@@ -104,6 +104,17 @@ func (b *box) fit(ctx context.Context, args []string) error {
 }
 
 func (b *box) create(ctx context.Context, args []string, shape string) error {
+	folders, err := b.docker.folderLabels(ctx, boxHomeFilter(b.home), "name=^"+b.name+"$")
+	if err != nil {
+		return err
+	}
+
+	if folder, labelled := folders[b.name]; labelled && folder != b.folder {
+		if _, err := b.docker.call(ctx, "volume", "rm", b.name); err != nil {
+			return err
+		}
+	}
+
 	if _, err := b.docker.call(ctx, "volume", "create",
 		"--label", boxHomeLabel+"="+b.home, "--label", boxFolderLabel+"="+b.folder, b.name); err != nil {
 		return err
@@ -115,7 +126,7 @@ func (b *box) create(ctx context.Context, args []string, shape string) error {
 		[]string{b.image, "infinity"},
 	)
 
-	_, err := b.docker.call(ctx, create...)
+	_, err = b.docker.call(ctx, create...)
 
 	return err
 }

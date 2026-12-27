@@ -2,7 +2,6 @@ package environment
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -45,7 +44,7 @@ func (s *svc) settleBoxes(ctx context.Context) error {
 		return fmt.Errorf("resolve coagent home of the boxes: %w", err)
 	}
 
-	ours := "label=" + boxHomeLabel + "=" + home
+	ours := boxHomeFilter(home)
 
 	running, err := s.docker.finish(ctx, "ps", "--quiet", "--filter", ours)
 	if err != nil {
@@ -57,29 +56,21 @@ func (s *svc) settleBoxes(ctx context.Context) error {
 		failures = append(failures, s.docker.stop(ctx, name))
 	}
 
-	volumes, err := s.docker.finish(ctx, "volume", "ls", "--filter", ours,
-		"--format", `{{.Name}} {{json (.Label "`+boxFolderLabel+`")}}`)
+	volumes, err := s.docker.folderLabels(context.WithoutCancel(ctx), ours)
 	if err != nil {
 		return errors.Join(append(failures, err)...)
 	}
 
-	for line := range strings.Lines(volumes) {
-		failures = append(failures, s.removeOrphan(ctx, strings.TrimSuffix(line, "\n"), ours))
+	for name, folder := range volumes {
+		failures = append(failures, s.removeOrphan(ctx, name, folder, ours))
 	}
 
 	return errors.Join(failures...)
 }
 
-func (s *svc) removeOrphan(ctx context.Context, volume, ours string) error {
+func (s *svc) removeOrphan(ctx context.Context, name, folder, ours string) error {
 	ctx, cancel := context.WithTimeout(ctx, dockerTimeout)
 	defer cancel()
-
-	name, label, _ := strings.Cut(volume, " ")
-
-	var folder string
-	if err := json.Unmarshal([]byte(label), &folder); err != nil {
-		return fmt.Errorf("read the folder of box %s: %w", name, err)
-	}
 
 	if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder ||
 		!errors.Is(checkFolder(folder), ErrFolderMissing) {

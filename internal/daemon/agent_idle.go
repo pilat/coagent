@@ -56,7 +56,13 @@ func (s *Service) stopIdleAgent(ctx context.Context, rootID int64) error {
 	}
 	defer unlock()
 
-	_, err = s.retireIdleAgent(ctx, rootID, (*treeAgent).idle)
+	busy, err = s.treeBusy(ctx, rootID)
+	if err != nil {
+		s.agents.use(rootID)
+		return err
+	}
+
+	_, err = s.retireIdleAgent(rootID, busy, (*treeAgent).idle)
 	if errors.Is(err, errNeighbourBusy) {
 		return nil
 	}
@@ -66,16 +72,10 @@ func (s *Service) stopIdleAgent(ctx context.Context, rootID int64) error {
 
 // Callers hold the tree lock; reads and age are checked under the retirement lock.
 func (s *Service) retireIdleAgent(
-	ctx context.Context,
 	rootID int64,
+	busy bool,
 	eligible func(*treeAgent) bool,
 ) (*treeAgent, error) {
-	busy, err := s.treeBusy(ctx, rootID)
-	if err != nil {
-		s.agents.use(rootID)
-		return nil, err
-	}
-
 	s.agents.mu.Lock()
 	defer s.agents.mu.Unlock()
 
@@ -97,26 +97,14 @@ func (s *Service) retireIdleAgent(
 }
 
 func (s *Service) treeBusy(ctx context.Context, rootID int64) (bool, error) {
-	if s.processRecoveryPending(rootID) {
-		return true, nil
-	}
-
 	tree, err := s.loadTree(ctx, rootID)
 	if err != nil {
 		return false, err
 	}
 
-	if len(s.liveRunners(tree)) != 0 {
-		return true, nil
-	}
-
-	processes, err := s.processStore.ListRunningByRoot(ctx, rootID)
-	if err != nil {
-		return false, fmt.Errorf("list live processes for tree %d: %w", rootID, err)
-	}
-
-	if len(processes) != 0 {
-		return true, nil
+	busy, err := s.treeOccupied(ctx, tree, nil)
+	if err != nil || busy {
+		return busy, err
 	}
 
 	for id := range tree.byID {

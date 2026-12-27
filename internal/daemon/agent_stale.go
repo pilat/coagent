@@ -59,21 +59,29 @@ func (s *Service) runAgentBusy(ctx context.Context, rootID int64, current *runne
 		return false, err
 	}
 
+	return s.treeOccupied(ctx, tree, current)
+}
+
+func (s *Service) treeOccupied(ctx context.Context, tree *tree, current *runner) (bool, error) {
+	if s.processRecoveryPending(tree.rootID) {
+		return true, nil
+	}
+
 	for _, live := range s.liveRunners(tree) {
 		if live != current {
 			return true, nil
 		}
 	}
 
-	processes, err := s.processStore.ListRunningByRoot(ctx, rootID)
+	processes, err := s.processStore.ListRunningByRoot(ctx, tree.rootID)
 	if err != nil {
-		return false, fmt.Errorf("list processes before replacing tree %d agent: %w", rootID, err)
+		return false, fmt.Errorf("list processes before replacing tree %d agent: %w", tree.rootID, err)
 	}
 
 	s.agents.mu.Lock()
 	defer s.agents.mu.Unlock()
 
-	entry := s.agents.byRoot[rootID]
+	entry := s.agents.byRoot[tree.rootID]
 
 	return len(processes) != 0 || entry != nil && entry.reads != 0, nil
 }
@@ -123,7 +131,13 @@ func (s *Service) endIdleNeighbour(ctx context.Context, neighbour projectAgent) 
 	}
 	defer unlock()
 
-	return s.retireIdleAgent(ctx, neighbour.rootID, nil)
+	busy, err := s.runAgentBusy(ctx, neighbour.rootID, nil)
+	if err != nil {
+		s.agents.use(neighbour.rootID)
+		return nil, err
+	}
+
+	return s.retireIdleAgent(neighbour.rootID, busy, nil)
 }
 
 // A box can keep a removed folder mounted, so only the host can tell that it is gone.

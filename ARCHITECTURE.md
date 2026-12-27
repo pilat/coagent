@@ -941,6 +941,7 @@ the volume at the server's `HOME`. It has no network card, none of the server's 
 memory and process limits of its own.
 At a server start, a box whose project folder no longer exists loses its container and then its volume;
 any other inspection error keeps it.
+A volume labelled for this coagent home but another folder is replaced before a new container is created.
 
 A project starts only if its path has no links and holds nothing that preparing a box writes or a box mounts for itself.
 Its folder must neither contain the coagent home nor lie in it, except below its project and worktree folders.
@@ -955,9 +956,9 @@ makes package installs work, with seven capabilities and without `no-new-privile
 stays root, so an agent cannot end the box without `sudo`. Its token arrives on stdin; the server's address
 is an argument.
 Before any session's next activation in a project, the server checks whether any of the project's agents reports
-that its folder was replaced, including when that session has no running agent. It ends idle neighbours one by one
-and waits for neighbours already leaving, so the container can stop and mount the new folder. Busy trees, open reads,
-held tree locks or a neighbour that has not left before the deadline keep the old mount.
+that its folder was replaced, including when that session has no running agent. It ends neighbours with no active run,
+process, open read or pending process recovery, including suspended sleepers, and waits for neighbours already leaving
+so the container can stop and mount the new folder. Held tree locks or a neighbour that misses the deadline also keep the old mount.
 
 Every process inherits its agent's random mark. The last agent stops the container; with neighbours, ending a tree
 needs three consecutive empty passes where both the operator's id and root searched successfully. Any find resets

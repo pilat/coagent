@@ -24,7 +24,9 @@ func (c BoxConfig) ImageName() string {
 
 func (c *UnifiedConfig) validateBox() error {
 	image := c.Box.Image
-	if strings.HasPrefix(image, "-") || strings.ContainsFunc(image, unicode.IsSpace) {
+	if strings.HasPrefix(image, "-") || strings.ContainsFunc(image, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}) {
 		return errors.New("box.image must not start with '-' or contain whitespace")
 	}
 

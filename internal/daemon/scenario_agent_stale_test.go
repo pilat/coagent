@@ -59,7 +59,7 @@ func TestScenario_AReplacedFolderEndsIdleNeighbours(t *testing.T) {
 }
 
 func TestScenario_AStaleAgentIsReplacedBeforeTheNextRun(t *testing.T) {
-	for _, activity := range []string{"idle", "read", "process", "subagent"} {
+	for _, activity := range []string{"idle", "read", "process", "subagent", "recovery"} {
 		t.Run(activity, func(t *testing.T) {
 			h := newHarness(t, harnessOptions{respond: trivialRespond})
 			root := h.ask("warm the first agent", "done")
@@ -117,6 +117,9 @@ func holdStaleActivity(t *testing.T, h *harness, root int64, entry *treeAgent, a
 				sessionwire.ProcessEnd{State: sessionwire.ProcessStateCompleted, ExitCode: &exitCode})
 			assert.NoError(t, err)
 		}
+	case "recovery":
+		h.mgr.unrecovered.Store(root, true)
+		release = func() { h.mgr.unrecovered.Delete(root) }
 	case "subagent":
 		child := createBackgroundChild(t, h.mgr, h.projectID, root)
 		_, cancel := context.WithCancel(h.ctx)

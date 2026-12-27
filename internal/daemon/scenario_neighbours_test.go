@@ -13,7 +13,7 @@ import (
 )
 
 func TestScenario_AReplacedFolderKeepsBusyNeighbours(t *testing.T) {
-	for _, activity := range []string{"read", "process", "subagent", "lock", "own read"} {
+	for _, activity := range []string{"read", "process", "subagent", "lock", "own read", "recovery"} {
 		t.Run(activity, func(t *testing.T) {
 			h := newHarness(t, harnessOptions{respond: trivialRespond})
 			root := h.ask("warm the first tree", "done")

@@ -8,7 +8,7 @@ daemon. Give it work from Telegram, or let a schedule wake it later. It can
 inspect and edit code, run commands
 and tests, delegate parts of the work to subagents, and report back when it
 finishes or needs a decision.
-Sessions run in a Docker container per project; your machine shows them the project's folder and nothing else.
+Sessions run in one Docker box per project, with the project's folder, its process directory and a read-only runtime directory.
 
 Accepted input, conversations, schedules, and subagent links are persisted in
 SQLite and recovered from durable boundaries after a restart. Telegram uses
@@ -188,8 +188,9 @@ What is enforced:
   server executable and time zone. Its home is a separate volume. Nothing above
   the project or in neighbouring projects is mounted.
 - **No network yet.** Commands have no route to the host, LAN or public internet.
-  The built-in web tools reach the server through the agent socket; a host Unix
-  socket inside the project's folder remains reachable.
+  Only `websearch` uses the server through the agent socket. `webfetch` and MCP
+  servers that need the network cannot work until the box has its way out.
+  A host Unix socket inside the project's folder remains reachable.
 - **Unsafe project mounts are refused.** A missing folder, a path through a link,
   overlap with the coagent home or the box's own system paths prevents a start.
   Mounts are compared after every container start before an agent runs.
@@ -332,9 +333,9 @@ tools:
     enabled: false
 ```
 
-MCP search servers (e.g. Tavily MCP) keep working unchanged. At most one
-*integrated* mechanism is active per session — the builtin REST tool or the
-native injection — while configured MCP search tools coexist alongside it.
+MCP search servers that need the network cannot work until the box has its way out.
+At most one *integrated* mechanism is active per session — the builtin REST tool
+or the native injection — while configured MCP search tools coexist alongside it.
 
 ### Browser
 

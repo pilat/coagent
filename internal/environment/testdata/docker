@@ -184,7 +184,8 @@ command, rest = args[0], args[1:]
 if command == "volume" and rest and rest[0] == "create":
     volume = state / "volumes" / owned(rest[-1]).name
     volume.parent.mkdir(exist_ok=True)
-    volume.write_text(json.dumps(rest[1:]))
+    if not volume.exists():
+        volume.write_text(json.dumps(rest[1:]))
     print(volume.name)
 elif command == "volume" and rest and rest[0] == "rm":
     for name in rest[1:]:
@@ -194,10 +195,16 @@ elif command == "volume" and rest and rest[0] == "rm":
             fail("fixture volume removal failed")
         (state / "volumes" / owned(name).name).unlink(missing_ok=True)
 elif command == "volume" and rest and rest[0] == "ls":
+    if (state / "fail-volume-ls").exists():
+        fail("fixture volume inspection failed")
     volumes = state / "volumes"
     for volume in sorted(volumes.iterdir()) if volumes.exists() else []:
         labels = dict(value.split("=", 1) for value in options(json.loads(volume.read_text()), "--label"))
-        if any(value.startswith("label=") and value[6:] not in [key + "=" + val for key, val in labels.items()]
+        if any(value.startswith("label=") and value[6:] not in labels
+               and value[6:] not in [key + "=" + val for key, val in labels.items()]
+               for value in options(rest, "--filter")):
+            continue
+        if any(value.startswith("name=") and volume.name != value[5:].strip("^$")
                for value in options(rest, "--filter")):
             continue
         print(volume.name, json.dumps(labels.get("coagent.folder", "")))

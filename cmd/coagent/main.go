@@ -55,8 +55,11 @@ type app struct {
 	stops []namedStop
 }
 
-// startupState covers the whole boot configuration so pending edits can roll back
-// catalog failures as well as parse failures.
+// startupState is everything the daemon needs and everything that can refuse to
+// let it start. A pending-apply marker wraps the *whole* of it, not just the
+// config parse: the failures a pre-write check cannot see — a cold catalog cache
+// with models.dev unreachable, a model id that drifted out of the catalog — are
+// exactly what the rollback exists for.
 type startupState struct {
 	cfg     *config.Config
 	secrets config.Secrets

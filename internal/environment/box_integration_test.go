@@ -173,3 +173,32 @@ func TestBoxEngine_ARemovedFolderRemovesItsBox(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "keep", string(content))
 }
+
+func TestBoxEngine_ReplacesAVolumeFromAnotherFolder(t *testing.T) {
+	f := newEngineFixture(t)
+	old := filepath.Join(f.base, "old ' folder\nwith newline")
+	require.NoError(t, os.Mkdir(old, 0o700))
+	f.docker(t, "volume", "create", "--label", boxHomeLabel+"="+f.box.home,
+		"--label", boxFolderLabel+"="+old, f.box.name)
+	a := f.start(t, "sleep 300")
+	assert.Equal(
+		t,
+		f.folder,
+		f.docker(t, "volume", "inspect", "--format", `{{index .Labels "coagent.folder"}}`, f.box.name),
+	)
+	require.NoError(t, os.Rename(old, old+".gone"))
+	require.NoError(t, f.service.PrepareBoxes(t.Context()))
+	engineDone(t, a)
+	filter := "label=" + boxHomeLabel + "=" + f.box.home
+	assert.Equal(t, f.box.name, f.docker(t, "ps", "--all", "--filter", filter, "--format", "{{.Names}}"))
+	assert.Equal(t, f.box.name, f.docker(t, "volume", "ls", "--quiet", "--filter", filter))
+	b := f.start(t, "sleep 300")
+	f.shell(t, "touch \"$HOME/kept\"")
+	b.Kill()
+	engineDone(t, b)
+	f.docker(t, "rm", f.box.name)
+	c := f.start(t, "sleep 300")
+	assert.Equal(t, "kept", f.shell(t, "test -f \"$HOME/kept\" && echo kept"))
+	c.Kill()
+	engineDone(t, c)
+}

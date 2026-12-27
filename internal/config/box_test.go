@@ -20,9 +20,9 @@ func TestBox_ImageName(t *testing.T) {
 	encoded, err := MarshalUnifiedConfig(cfg)
 	require.NoError(t, err)
 	assert.Contains(t, string(encoded), "image: registry.invalid/tools:v2")
-	for _, image := range []string{"-option", "with space", "with\ttab", "with\nnewline", "trailing ", " leading", "non\u00a0breaking"} {
+	for _, image := range []string{"-option", "with space", "with\ttab", "with\nnewline", "trailing ", " leading", "non\u00a0breaking", "with\x00control"} {
 		cfg := &UnifiedConfig{Box: BoxConfig{Image: image}}
-		require.ErrorContains(t, cfg.validate(), "box.image", image)
+		require.ErrorContains(t, cfg.validate(), "box.image must not start with '-' or contain whitespace", image)
 	}
 
 	_, err = ParseAndResolve([]byte("box: {unknown: value}\n"), nil)

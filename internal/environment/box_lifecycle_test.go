@@ -55,9 +55,10 @@ func TestBox_OtherArgumentsMakeAnotherContainer(t *testing.T) {
 	f := newBoxFixture(t)
 	f.enter(t)
 	require.NoError(t, f.box.leave(t.Context(), "unused", true))
-	other := filepath.Join(t.TempDir(), "other")
-	require.NoError(t, os.Mkdir(other, 0o700))
-	f.box.folder = other
+	require.NoError(
+		t,
+		os.WriteFile(filepath.Join(f.state, f.box.name, "shape"), []byte("earlier-container-arguments"), 0o600),
+	)
 	f.enter(t)
 	assert.Equal(t, 2, f.count(t, "create"))
 	assert.Equal(t, 1, f.count(t, "rm"))
