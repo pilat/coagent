@@ -6,6 +6,7 @@
 - **Amends:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — agents run in a container instead of on the host; the trees of one project share a box; the agent gets none of the server's environment variables; a folder replaced on the host is seen once the container has restarted; the server no longer creates worktrees
 - **Amends:** [ADR-0128](0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md) — the agent socket is mounted into boxes and not masked from commands; the attach deadline starts when the agent has been started; the tree's facts carry no sandbox
 - **Amends:** [ADR-0062](0062-linux-only-supported-runtime.md) — the process boundary is a container, not Bubblewrap, and there is no opt-out; Linux stays the only platform
+- **Amends:** [ADR-0072](0072-flat-chat-with-a-focus.md) — there is no `/gwt` command that creates and focuses a session
 - **Amends:** [ADR-0097](0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md) — a spawned session can no longer ask for a fresh worktree
 - **Amends:** [ADR-0108](0108-an-app-acts-with-delegated-authority.md) — an app's project scope covers the listed folders only, not worktrees made from them
 - **Amends:** [ADR-0111](0111-operator-hooks-follow-the-claude-code-command-contract.md) — hook commands run in the box, so a global hook that is a host script fails to start
