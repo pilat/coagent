@@ -306,11 +306,11 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
 - `SessionService.SendInput` takes `session_id`, `text`, optional `file_paths` and a client-chosen `idempotency_key` of
   1–128 bytes. Reuse a key only to retry the same input. Keys are per root and author: two clients may use the same
   key without colliding. Text may be blank only when files are named. Each path is absolute, has no control
-  characters and names a regular file on the daemon's host. An operator may name any such file; an app may name
+  characters and names a regular file on the daemon's host. An operator may name any such file that the session's policy lets its agent read, and a hidden one is refused as missing; an app may name
   only files uploaded to the root's project with `UploadFile`. Outside paths are refused before the daemon looks at
   them. A link out of the directory is refused in the same words as a missing or non-regular file. The daemon
   appends a note with each file's name, actual size and path after the typed text; the model opens it with its own
-  tools. An operator-named file is not copied and remains subject to the session's policy when opened.
+  tools. An operator-named file is not copied, and the policy applies again when a tool opens it.
   Read-only and immediate session commands refuse files, for example `/stop takes no files`; `/skill` can take them.
   An operator sends human input; an app sends a sent message, with session commands kept
   as plain text. The model sees `[Message from the program "<id>" — sent through the local API, not by the human]`
@@ -396,7 +396,7 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   Subagent counts, running background processes (never their command text), TODOs, waits, iterations, the episode
   start and the root's environment (work directory, worktree origin, model, effort, agent type, orchestrator mode,
   the daemon-wide sandbox switch, the enabled MCP server names and the work directory's checked-out `branch`)
-  complete it. It costs one `/status` capture and one git branch read.
+  complete it. It costs one `/status` capture and one git branch read by the tree's agent: the call starts that agent when none runs and waits up to 10 seconds for its answer once it is attached. `branch` is empty when the read fails.
 - `SessionService.ListInputs` pages backwards through the human, app, orchestrator-session and scheduled inputs a
   root received, slash commands included: `limit` 1–100, `before_id` 0 for the newest page, then the first id
   received; inputs are oldest first and `has_more` means older ones remain. Ids are inbox ids, a separate id space
@@ -573,7 +573,11 @@ prove the turn is over.
 
 ## Errors and retries
 
-`Unavailable` and transport errors mean reconnect with the last received session id and row id.
+On a stream, `Unavailable` and transport errors mean reconnect with the last received session id and row id.
+On a unary call they mean that no answer came: the daemon is stopping or restarting, or the tree's agent did not
+answer a file or output read, an upload, a send with files, or a skill or command list. Repeat a read or
+an upload as it was (a repeated upload may leave an unused copy) and a send under the same key; before repeating
+another change, read the state it would have changed.
 `InvalidArgument` (malformed request) and `Unauthenticated` (missing or wrong token) never succeed unchanged.
 `FailedPrecondition` carries the controller's refusal text and may succeed after the session's state changes;
 the message says why. Retry sends under the same key. A first tail read failure is a refusal; a later read

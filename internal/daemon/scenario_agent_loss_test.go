@@ -61,6 +61,10 @@ func TestScenario_ALostAgentsProcessesAreInterruptedOnce(t *testing.T) {
 	final := h.waitProcess(process.ID, sessionwire.ProcessStateInterrupted)
 	assert.Equal(t, sessionwire.ProcessIntentNone, final.HostIntent)
 	assert.Equal(t, 1, h.processInputs(process.ID))
+	assert.True(t, hasUserContaining(
+		h.messages(root),
+		"state: interrupted\nreason: the coagent daemon or the agent process of this session stopped while it was running",
+	))
 	assert.NotSame(t, previous, h.treeAgent(root))
 	h.agentConnections.mu.Lock()
 	assert.Len(t, h.agentConnections.byToken, 2)

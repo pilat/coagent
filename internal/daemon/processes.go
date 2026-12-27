@@ -53,16 +53,10 @@ func (s *Service) processRecoveryPending(rootID int64) bool {
 	return pending
 }
 
-func (s *Service) reportProcessRecoveryFailure(ctx context.Context, rec *sessionwire.SessionRecord, err error) error {
-	if rec.ParentID != 0 {
-		return fmt.Errorf("start subagent %d: %w", rec.ID, err)
-	}
-
-	s.reportSessionUnstarted(ctx, rec.ID, err)
-	s.signalOutcome(ctx, rec.ID, orchestrator.SignalError, 0, orchestrator.Actor{})
-	s.publishIdle(rec.ID)
-
-	return nil
+func (s *Service) reportProcessRecoveryFailure(ctx context.Context, rootID int64, err error) {
+	s.reportSessionUnstarted(ctx, rootID, err)
+	s.signalOutcome(ctx, rootID, orchestrator.SignalError, 0, orchestrator.Actor{})
+	s.publishIdle(rootID)
 }
 
 func (s *Service) cancelSessionSubtreeProcesses(
@@ -214,10 +208,7 @@ func (s *Service) retryProcessRecovery(ctx context.Context, sessionID int64) {
 	}
 
 	if recoveryErr != nil && !errors.Is(recoveryErr, errTreeSettled) && s.processRecoveryPending(rootID) {
-		record, err = s.store.GetSession(ctx, rootID)
-		if err == nil {
-			err = s.reportProcessRecoveryFailure(ctx, record, recoveryErr)
-		}
+		s.reportProcessRecoveryFailure(ctx, rootID, recoveryErr)
 	} else {
 		err = s.startLocked(ctx, sessionID)
 	}

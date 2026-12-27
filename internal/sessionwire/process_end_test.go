@@ -29,7 +29,15 @@ func TestProcessEndReason(t *testing.T) {
 			state: ProcessStateOutputDrainTimeout,
 			want:  "its output could not be collected to the end, so no exit code is recorded",
 		},
-		{state: ProcessStateInterrupted, want: "the coagent daemon stopped while it was running"},
+		{
+			state: ProcessStateInterrupted,
+			want:  "the coagent daemon or the agent process of this session stopped while it was running",
+		},
+		{
+			state:  ProcessStateInterrupted,
+			intent: ProcessIntentDaemonShutdown,
+			want:   "the coagent daemon or the agent process of this session stopped while it was running",
+		},
 		{state: ProcessStateCancelled, intent: ProcessIntentAgentCancelled, want: "cancelled with cancel_process"},
 		{
 			state:  ProcessStateCancelled,

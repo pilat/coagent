@@ -7,7 +7,7 @@
 
 [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) splits coagent into a server and one
 agent per session tree. The agent reaches the server for history, the model, web search, live events and the ledgers
-behind its tools. The server reaches the agent for stop, wake and reads of the files.
+behind its tools. The server reaches the agent to run and stop sessions and to read the files.
 
 Measured at `1ca02063`:
 - **The loop's seams.** `session.Store` has 10 methods, `session.Events` has 1, and `llm.Client` has 10, of which the
@@ -130,8 +130,7 @@ Measured at `1ca02063`:
   read gets the rest from `LoadSources`.
 - Each message carries a sequence number and one of these:
   - `Activate` (run a session once, with the server's facts for the skip decision: pending runnable input, settled
-    activation);
-  - `Wake` (a hint: the agent re-reads `ListPending`);
+    activation). Between runs it is the only message that makes the agent look at pending input; inside a run the loop calls `ListPending` itself at every step boundary;
   - `Stop` (one session, whose run ends; the server sends one for each run it cancels);
   - `SetModel`;
   - `CancelProcesses`;
@@ -155,7 +154,7 @@ Measured at `1ca02063`:
 - Deadlines:
   - `Stop` is acknowledged by the run-end report of the session it names; its deadline is 30 seconds.
   - `Attach` 30 seconds after the launch, leaving after `Shutdown` 30, `CancelProcesses` and `RetireSession` 30, `SetModel` 10. An agent that misses a deadline is killed, except for the skill list, where the server's own refresh is what is slow.
-  - Request waits can expire before attachment; only attached agents are marked for missing an answer. Waiting for a
+  - Before the agent attaches, a request's wait starts over instead of expiring, except that of `RecoverProcesses`; only attached agents are marked for missing an answer. Waiting for a
     predecessor does not spend the new agent's attach grace, and a newly attached agent gets the full read deadline.
   - `RecoverProcesses` waits 30 seconds from its request. The agent joins the named groups at the same time, each within today's
     10-second grace. A recovery timeout is silent only when it marked an attached agent; otherwise its text is reported.

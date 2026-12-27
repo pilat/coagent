@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-06
 - **Amends:** [ADR-0063](0063-explicit-filesystem-boundary.md) — the global section opens with masks of the host's execution sockets
+- **Amended by:** [ADR-0130](0130-marketplace-git-runs-outside-the-sandbox.md) — marketplace Git no longer runs under the global rules
 
 ## Context
 

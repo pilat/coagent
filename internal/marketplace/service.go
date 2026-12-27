@@ -53,11 +53,13 @@ func newRepoResolver(gitClient git.Client) repositoryResolver {
 			return "", err
 		}
 
+		repoURL := "https://github.com/" + owner + "/" + repo
+
 		if gitClient.IsCloned(ctx, cacheDir) {
 			if err := gitClient.Pull(ctx, cacheDir); err != nil {
 				logger.Named("marketplace").Warn("marketplace_pull_failed", zap.String("url", url), zap.Error(err))
 
-				recoverMarketplace(ctx, gitClient, "https://"+url, cacheDir)
+				recoverMarketplace(ctx, gitClient, repoURL, cacheDir)
 			}
 
 			return cacheDir, nil
@@ -77,7 +79,6 @@ func newRepoResolver(gitClient git.Client) repositoryResolver {
 			}
 		}
 
-		repoURL := "https://" + url
 		if err := gitClient.Clone(ctx, repoURL, cacheDir); err != nil {
 			return "", fmt.Errorf("cloning repository: %w", err)
 		}

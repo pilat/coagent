@@ -75,7 +75,7 @@ holds internal/sessionfile 1
 holds internal/sessionprompt 1
 holds internal/shellenv 1
 holds internal/tool/builtin 1
-lines cmd/coagent 1933
+lines cmd/coagent 1884
 lines cmd/pathcalls 360
 lines cmd/releasebuilder 251
 lines internal/agent 605
@@ -90,9 +90,9 @@ lines internal/config 1891
 lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 763
-lines internal/daemon 8724
+lines internal/daemon 8705
 lines internal/environment 675
-lines internal/git 890
+lines internal/git 916
 lines internal/hooks 985
 lines internal/humanize 24
 lines internal/id 17
@@ -109,7 +109,7 @@ lines internal/managerdelivery 481
 lines internal/managerdiscovery 273
 lines internal/managers 210
 lines internal/managers/telegram 3069
-lines internal/marketplace 618
+lines internal/marketplace 623
 lines internal/mcp 1500
 lines internal/mcpstore 324
 lines internal/memory 136
@@ -143,8 +143,8 @@ lines internal/version 8
 lines internal/websearch 344
 lines internal/webui 86
 lines internal/worktree 281
-nolint total 113
-paths cmd/coagent 34
+nolint total 112
+paths cmd/coagent 27
 paths cmd/pathcalls 2
 paths cmd/releasebuilder 5
 paths internal/catalog 8

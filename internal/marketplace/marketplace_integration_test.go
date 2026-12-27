@@ -73,7 +73,7 @@ func TestIntegration_Marketplace_LocalGitRepository(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	sourceDir := newLocalMarketplaceRepository(t)
-	gitClient := &localRepoGitClient{delegate: coagentgit.New(), sourceDir: sourceDir}
+	gitClient := &localRepoGitClient{delegate: coagentgit.NewMarketplace(), sourceDir: sourceDir}
 	entry := fixtureMarketplaceEntry()
 	service := New(gitClient, []config.MarketplaceEntry{entry})
 	skills, agents := service.Sources(context.Background())
@@ -103,7 +103,7 @@ func TestIntegration_Marketplace_DiskCachePullsLocalRepository(t *testing.T) {
 
 	t.Setenv("HOME", t.TempDir())
 	sourceDir := newLocalMarketplaceRepository(t)
-	gitClient := &localRepoGitClient{delegate: coagentgit.New(), sourceDir: sourceDir}
+	gitClient := &localRepoGitClient{delegate: coagentgit.NewMarketplace(), sourceDir: sourceDir}
 	entry := fixtureMarketplaceEntry()
 
 	first := New(gitClient, []config.MarketplaceEntry{entry})
@@ -134,7 +134,7 @@ func TestIntegration_Marketplace_RecoversCorruptClone(t *testing.T) {
 
 	t.Setenv("HOME", t.TempDir())
 	sourceDir := newLocalMarketplaceRepository(t)
-	gitClient := &localRepoGitClient{delegate: coagentgit.New(), sourceDir: sourceDir}
+	gitClient := &localRepoGitClient{delegate: coagentgit.NewMarketplace(), sourceDir: sourceDir}
 	entry := fixtureMarketplaceEntry()
 
 	first := New(gitClient, []config.MarketplaceEntry{entry})

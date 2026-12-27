@@ -55,10 +55,17 @@ var _ Client = (*client)(nil)
 
 type client struct {
 	runner procexec.Runner
+	noLFS  bool
 }
 
 func New() Client {
 	return &client{}
+}
+
+// NewMarketplace creates a client for marketplace repositories.
+// Files kept in Git LFS arrive as pointer texts.
+func NewMarketplace() Client {
+	return &client{noLFS: true}
 }
 
 // NewSandboxed creates a client whose Git subprocesses run through runner.
@@ -86,6 +93,7 @@ func (c *client) Clone(ctx context.Context, repoURL, destPath string) error {
 		"clone",
 		"--depth",
 		strconv.Itoa(CloneDepth),
+		"--",
 		repoURL,
 		destPath,
 	)
@@ -194,6 +202,12 @@ func (c *client) GetRemoteURL(ctx context.Context, repoPath string) (string, err
 }
 
 func (c *client) command(ctx context.Context, workDir string, env []string, args ...string) (*exec.Cmd, error) {
+	if c.noLFS {
+		args = noLFSArgs(args)
+	}
+
+	args = noExecutionArgs(args)
+
 	if c.runner == nil {
 		cmd := exec.CommandContext(ctx, "git", args...)
 		cmd.Dir = workDir
@@ -213,6 +227,26 @@ func (c *client) command(ctx context.Context, workDir string, env []string, args
 	}
 
 	return cmd, nil
+}
+
+// Filter drivers have no blanket off switch, so only a runner confines them.
+func noExecutionArgs(args []string) []string {
+	return append([]string{
+		"-c", "core.hooksPath=/dev/null",
+		"-c", fsmonitorOff,
+		"-c", "protocol.ext.allow=never",
+		"-c", "submodule.recurse=false",
+	}, args...)
+}
+
+// Git skips clean and smudge once process is set, even to nothing. Git before 2.11
+// has no process setting, so smudge is emptied too; required=false allows no filter.
+func noLFSArgs(args []string) []string {
+	return append([]string{
+		"-c", "filter.lfs.process=",
+		"-c", "filter.lfs.smudge=",
+		"-c", "filter.lfs.required=false",
+	}, args...)
 }
 
 // nonInteractiveGitEnv disables every credential-prompt path so git fails fast

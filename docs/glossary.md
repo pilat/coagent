@@ -255,10 +255,10 @@ the **local API**, not a public contract and never served to clients
 _Avoid_: agent API, internal API, RPC server.
 
 **control stream**:
-The one long-lived server stream an **agent** opens with `Attach`. The server sends activate, wake, stop, model,
+The one long-lived server stream an **agent** opens with `Attach`. The server sends activate, stop, model,
 shutdown, session retirement, process-cancel, process-recover and file, branch and skill-list requests on it; a request that
 needs a reply is answered by the agent's unary `Answer`.
-Wake is a hint: the agent re-reads its pending input.
+New input is not announced on it: a running loop reads its pending input at each step boundary, and between runs the server sends activate.
 _Avoid_: channel, socket, event stream (that is `StreamSessionEvents` of the local API).
 
 **model choice**:
@@ -495,7 +495,7 @@ names the originating server.
 _Avoid_: served skill, remote skill, plugin skill.
 
 **marketplace**:
-A git repo supplying loadable skills and subagent definitions, cloned and cached with a TTL. Configured under `marketplaces:` in `config.yaml`.
+A git repo supplying loadable skills and subagent definitions, cloned and cached with a TTL. Configured under `marketplaces:` in `config.yaml`. Its Git runs on the **server** outside any sandbox, with hooks, submodules and Git LFS off, so files a repository keeps in Git LFS arrive as pointer texts.
 
 **MCP client**:
 One external MCP-server process and its discovered tools and skills, retained for one
@@ -796,7 +796,7 @@ A tool call whose outcome comes from outside the loop — a sleep timer or a sub
 _Avoid_: suspended call, blocked tool.
 
 **interrupted in-loop call**:
-A non-external tool call left pending in the transcript by a daemon restart. The boot sweep settles it as a typed failure before the session resumes, so the loop never re-executes an operation the model did not watch complete; the model retries explicitly. See [ADR-0059](adr/0059-pending-tool-calls-are-never-reexecuted-on-resume.md).
+A non-external tool call left pending in the transcript when the daemon restarts or the session's **agent** is lost. Recovery settles it as a typed failure before the session resumes, so the loop never re-executes an operation the model did not watch complete; the model retries explicitly. See [ADR-0059](adr/0059-pending-tool-calls-are-never-reexecuted-on-resume.md).
 _Avoid_: orphaned call (the orphaned-call pass covers external calls only), re-executed call.
 
 **stop boundary**:

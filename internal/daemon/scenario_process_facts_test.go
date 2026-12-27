@@ -219,7 +219,10 @@ func TestHarnessScenario_RestartListsNoDeadProcess(t *testing.T) {
 	messages := second.messages(root)
 	assert.True(
 		t,
-		hasUserContaining(messages, "state: interrupted\nreason: the coagent daemon stopped while it was running"),
+		hasUserContaining(
+			messages,
+			"state: interrupted\nreason: the coagent daemon or the agent process of this session stopped while it was running",
+		),
 	)
 	assert.Contains(t, lastToolResultContent(messages, tool.IDCancelProcess),
 		"background process not found for this agent; this agent has no running background processes")

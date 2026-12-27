@@ -90,6 +90,10 @@ func TestParseGitHubURL(t *testing.T) {
 		{name: "invalid URL - no repo", url: "github.com/user", wantErr: true},
 		{name: "invalid URL - empty", url: "", wantErr: true},
 		{name: "invalid URL - wrong domain", url: "gitlab.com/user/repo", wantErr: true},
+		{name: "invalid URL - parent owner and repo", url: "github.com/../..", wantErr: true},
+		{name: "invalid URL - parent repo", url: "github.com/x/..", wantErr: true},
+		{name: "invalid URL - current owner", url: "github.com/./r", wantErr: true},
+		{name: "invalid URL - current repo", url: "github.com/o/.", wantErr: true},
 	}
 
 	for _, tt := range tests {
