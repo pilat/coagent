@@ -17,10 +17,10 @@ func TestInputFiles_InspectionFailureKeepsTheSamePrefixForEveryClient(t *testing
 	root := h.createRoot(nil)
 	file, err := sessionfile.SaveInput(h.projectID, root, "input.txt", []byte("input"))
 	require.NoError(t, err)
-	h.mgr.environments = refusedReadEnvironment{
+	h.setEnvironments(refusedReadEnvironment{
 		Service: h.mgr.environments,
 		cause:   errors.New("inspection agent cannot start"),
-	}
+	})
 	for _, app := range []bool{false, true} {
 		client := baselineSessionClient(t, h)
 		prefix := "send resolved session message: persist session input: "

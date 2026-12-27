@@ -127,7 +127,10 @@ func TestScenario_AFailedAssemblyReportsOnceAndRetries(t *testing.T) {
 	rows := h.outbox(root)
 	require.Len(t, rows, 1)
 	assert.Contains(t, rows[0].Content, "⚠️ Session error: assemble session: ")
-	assert.Contains(t, rows[0].Content, "canonicalize")
+	assert.Contains(t, rows[0].Content, fmt.Sprintf(
+		"assemble session: resolve project root: directory %q does not exist",
+		workDir,
+	))
 	assert.Contains(t, rows[0].Content, "The session is still alive — send a message to retry.")
 	pending, err := h.store.PeekPending(h.ctx, root)
 	require.NoError(t, err)

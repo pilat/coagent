@@ -148,6 +148,11 @@ func TestScenario_AReadWhoseAgentCannotStartIsRefused(t *testing.T) {
 	}
 }
 
+func (h *harness) setEnvironments(environments environment.Service) {
+	h.mgr.environments = environments
+	h.mgr.agents.environments = environments
+}
+
 func assertMissingProjectInputs(t *testing.T, h *harness, root int64, path, workDir string) {
 	t.Helper()
 	for _, app := range []bool{false, true} {
