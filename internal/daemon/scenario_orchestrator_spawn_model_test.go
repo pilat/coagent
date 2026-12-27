@@ -47,10 +47,9 @@ func TestOrchestratorSpawnModelRefusals(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			before := orchestratorModelCounts(t, h)
 			_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
-				Project:  "nope",
-				Worktree: "login",
-				Prompt:   "do work",
-				Model:    model,
+				Project: "nope",
+				Prompt:  "do work",
+				Model:   model,
 			})
 			require.EqualError(t, err, fmt.Sprintf(
 				"model %q is not an advertised tagged candidate; choose one of: fast, deep, or omit model for the daemon's default model",
@@ -80,15 +79,14 @@ func TestOrchestratorSpawnModelWithoutCandidates(t *testing.T) {
 
 func orchestratorModelHarness(t *testing.T) *harness {
 	t.Helper()
-	root, worktrees := t.TempDir(), t.TempDir()
+	root := t.TempDir()
 	return newHarness(t, harnessOptions{
 		respond: trivialRespond,
 		configure: func(cfg *config.Config) {
 			cfg.WorkDir = filepath.Join(root, "initial")
 			require.NoError(t, os.MkdirAll(cfg.WorkDir, 0o755))
 			cfg.UnifiedConfig = &config.UnifiedConfig{
-				ProjectsRoot:  root + "/.",
-				WorktreesRoot: worktrees,
+				ProjectsRoot: root + "/.",
 				Models: []config.ModelEntry{
 					{
 						ID:            "fake-model",

@@ -11,8 +11,8 @@ import (
 )
 
 func TestCreateSession_RejectsCallerSuppliedOrchestrator(t *testing.T) {
-	backend := &stubWorktreeBackend{}
-	s := worktreeSessionService(t, backend)
+	backend := &stubBackend{}
+	s := stubSessionService(t, backend)
 	_, err := s.createSession(t.Context(), "owner", controllerapi.SessionCreateData{
 		Attributes: map[string]any{"orchestrator": true},
 	})
@@ -22,8 +22,8 @@ func TestCreateSession_RejectsCallerSuppliedOrchestrator(t *testing.T) {
 
 func TestCreateSession_RejectsCallerSuppliedSpawnedBy(t *testing.T) {
 	for _, value := range []any{int64(12), float64(12), "12", nil} {
-		backend := &stubWorktreeBackend{}
-		s := worktreeSessionService(t, backend)
+		backend := &stubBackend{}
+		s := stubSessionService(t, backend)
 		_, err := s.createSession(t.Context(), "owner", controllerapi.SessionCreateData{
 			Attributes: map[string]any{"spawned_by": value},
 		})

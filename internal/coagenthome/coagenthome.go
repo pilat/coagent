@@ -29,7 +29,6 @@ const (
 	legacyWebTokenFileName = "web.token"
 
 	ProjectsDirName       = "projects"
-	WorktreesDirName      = "worktrees"
 	CacheDirName          = "cache"
 	CatalogDirName        = "catalog"
 	MarketplacesDirName   = "marketplaces"

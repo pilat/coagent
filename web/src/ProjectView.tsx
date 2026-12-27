@@ -4,7 +4,6 @@ import { handleApiError, sessions } from "./lib/client";
 import { CAP, HOLD, STEP, capped, goThread, hold, orderedRoots, projectNode, rowName, rowWord, showMore } from "./lib/navstate";
 import { sendLocal } from "./lib/send";
 import { S, hhmm, loadAll, needs, openThread, previewLine, stateOf, toNav, tsDate, type Root } from "./lib/store";
-import { WorktreeChip } from "./ui";
 
 const H = 3600_000;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -40,10 +39,7 @@ function PRow({ r, clock }: { r: Root; clock: { w0: number; w1: number } | null 
     <button className={`pj st-${st.k}`} onClick={() => goThread(r.key)} title={rowName(r)}>
       <span className="pj-t">
         <i className="lamp" />
-        <span className="nm">
-          {rowName(r)}
-          {r.worktree ? <WorktreeChip name={r.worktree} /> : null}
-        </span>
+        <span className="nm">{rowName(r)}</span>
         <b className="stw">{rowWord(r)}</b>
         <span className="ll">
           {d ? <time className="pj-at">{hhmm(d)}</time> : null}

@@ -96,7 +96,7 @@ func TestReplyLogsFailure(t *testing.T) {
 }
 
 func TestCommandReplyLogsCommand(t *testing.T) {
-	for _, command := range []string{"/sessions", "/model", "/new", "/spawn", "/gwt", "/switch"} {
+	for _, command := range []string{"/sessions", "/model", "/new", "/spawn", "/switch"} {
 		t.Run(command, func(t *testing.T) {
 			t.Parallel()
 			core, logs := observer.New(zap.InfoLevel)

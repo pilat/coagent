@@ -24,7 +24,6 @@ function root(key: string, over: Partial<Root> = {}): Root {
     over: true,
     orch: false,
     temp: false,
-    worktree: "",
     at: 0,
     state: RuntimeState.IDLE,
     ctx: 0,

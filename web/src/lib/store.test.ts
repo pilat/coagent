@@ -32,7 +32,6 @@ function root(over: Partial<Root> = {}): Root {
     over: true,
     orch: false,
     temp: false,
-    worktree: "",
     latest: create(OutputPreviewSchema, { id: 10n, type: OutputType.MESSAGE, kind: OutputKind.ANSWER, preview: "done" }),
     at: 0,
     state: RuntimeState.IDLE,

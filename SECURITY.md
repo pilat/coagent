@@ -23,8 +23,8 @@ details; open a minimal issue asking maintainers to enable the private channel.
 Default project confinement is an integrity boundary, not a confidentiality or
 multi-tenant boundary. The host is readable and the project is writable.
 Coagent ships no credential-path rules: the operator configures ordered
-allow/deny rules globally and per project. A linked worktree inherits its source
-project's rules. Session processes and built-in file tools enforce the same
+allow/deny rules globally and per project. A root made by an earlier build whose stored `repo_root` names a main
+repository inherits that project's rules. Session processes and built-in file tools enforce the same
 compiled policy; `sandbox.enabled: false` disables confinement.
 The project section ends with mandatory read-only access to its captured process
 output, including for subagents; this exception exposes no other daemon

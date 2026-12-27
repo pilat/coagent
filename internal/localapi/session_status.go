@@ -51,8 +51,8 @@ func (sessionService) GetSessionStatus(
 		RootIteration:       int64(status.RootIteration), ChildIterations: int64(status.ChildIterations),
 		ObservedAt: timestamppb.New(status.ObservedAt), EpisodeStartedAt: optionalTimestamp(status.EpisodeStartedAt),
 		Environment: &coagentv1.SessionEnvironment{
-			WorkDir: status.Environment.WorkDir, WorktreeRepoRoot: status.Environment.WorktreeRepoRoot,
-			Model: status.Environment.Model, Effort: status.Environment.Effort,
+			WorkDir: status.Environment.WorkDir,
+			Model:   status.Environment.Model, Effort: status.Environment.Effort,
 			AgentType: status.Environment.AgentType, Orchestrator: status.Environment.Orchestrator,
 			SandboxEnabled: status.Environment.SandboxEnabled, McpServers: status.Environment.MCPServers,
 			Branch: status.Environment.Branch,

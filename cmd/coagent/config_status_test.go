@@ -13,8 +13,9 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 )
 
-func TestConfigStatus_WarnsOnceForRemovedManagerKeys(t *testing.T) {
-	parsed, err := config.ParseUnifiedConfig([]byte(`managers:
+func TestConfigStatus_WarnsOnceForRemovedKeys(t *testing.T) {
+	parsed, err := config.ParseUnifiedConfig([]byte(`worktrees_root: ~/wt
+managers:
   - service_topic_name: old
     service_topic_icon_emoji_id: old
     session_topic_icon_emoji_id: old
@@ -26,8 +27,8 @@ func TestConfigStatus_WarnsOnceForRemovedManagerKeys(t *testing.T) {
 	logger.Init(logger.WithConsoleOutput(&output))
 	defer logger.Init(logger.WithConsoleOutput(os.Stderr))
 	logConfigStatus(&config.Config{UnifiedConfig: parsed})
-	assert.Equal(t, 1, strings.Count(output.String(), "removed manager configuration keys ignored"))
-	for _, key := range parsed.RemovedManagerKeys {
+	assert.Equal(t, 1, strings.Count(output.String(), "removed configuration keys ignored"))
+	for _, key := range parsed.RemovedKeys {
 		assert.Equal(t, 1, strings.Count(output.String(), key))
 	}
 }

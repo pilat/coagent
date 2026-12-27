@@ -46,8 +46,6 @@ type blindfold struct {
 	refused       []string
 	agentUse      int
 	agentProjects map[string]int
-	creation      [][]string
-	creationPaths []string
 }
 
 func (b *blindfold) run() {
@@ -162,11 +160,6 @@ func (b *blindfold) projectOf(path string) string {
 }
 
 func (b *blindfold) mayName(who side, location string) bool {
-	if who == sideCreation {
-		return slices.ContainsFunc(b.creationPaths, func(allowed string) bool {
-			return location == allowed || strings.HasPrefix(location, allowed+"/")
-		})
-	}
 	if who != sideServer && who != sideBoxCheck {
 		return false
 	}
@@ -174,9 +167,6 @@ func (b *blindfold) mayName(who side, location string) bool {
 }
 
 func mayCall(who side, call pathCall, request notification) bool {
-	if who == sideCreation {
-		return true
-	}
 	if who == sideBoxCheck {
 		return call.name == "look up" || call.name == "enter"
 	}

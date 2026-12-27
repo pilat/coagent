@@ -9,31 +9,24 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/git"
 )
 
 func TestClearKeepsTheOldRootsWorkDirectory(t *testing.T) {
 	for _, name := range []string{"existing", "worktree"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			worktreeName := ""
-			if name == "worktree" {
-				dir = orchestratorClone(t)
-				worktreeName = "api"
-			}
-
 			h := newHarness(t, harnessOptions{respond: trivialRespond, configure: func(cfg *config.Config) {
 				cfg.UnifiedConfig = &config.UnifiedConfig{
-					ProjectsRoot:  t.TempDir(),
-					WorktreesRoot: t.TempDir(),
+					ProjectsRoot: t.TempDir(),
 				}
 			}})
-			controller := newTestController(h.mgr).ForManager("telegram")
-			id, err := controller.CreateSession(h.ctx, controllerapi.SessionCreateData{
-				WorkDir:      dir,
-				WorktreeName: worktreeName,
-			})
+			projectID, err := h.store.GetOrCreateProject(h.ctx, dir)
+			require.NoError(t, err)
+			var attrs map[string]any
+			if name == "worktree" {
+				attrs = map[string]any{"repo_root": t.TempDir()}
+			}
+			id, err := h.mgr.CreateSession(h.ctx, projectID, "", "", attrs)
 			require.NoError(t, err)
 			previous := h.session(id)
 			workDir, err := h.store.GetProjectWorkDir(h.ctx, previous.ProjectID)
@@ -48,22 +41,9 @@ func TestClearKeepsTheOldRootsWorkDirectory(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, workDir, nextDir)
 			assert.NotNil(t, h.session(id).KilledAt)
-			if worktreeName != "" {
-				require.Equal(t, dir, previous.Attributes["repo_root"])
+			if name == "worktree" {
+				require.Equal(t, attrs["repo_root"], previous.Attributes["repo_root"])
 				assert.Equal(t, previous.Attributes["repo_root"], next.Attributes["repo_root"])
-				require.Equal(
-					t,
-					controllerapi.WorktreeOriginController,
-					previous.Attributes[controllerapi.SessionAttributeWorktreeOrigin],
-				)
-				assert.Equal(
-					t,
-					previous.Attributes[controllerapi.SessionAttributeWorktreeOrigin],
-					next.Attributes[controllerapi.SessionAttributeWorktreeOrigin],
-				)
-				exists, err := git.NewWorktreeClient().BranchExists(h.ctx, dir, worktreeName)
-				require.NoError(t, err)
-				assert.True(t, exists)
 			}
 
 			content, err := os.ReadFile(marker)

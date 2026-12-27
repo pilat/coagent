@@ -25,7 +25,7 @@ var removedManagerKeys = map[string]bool{
 
 type browserState int
 
-func stripRemovedManagerKeys(data []byte) ([]byte, []string, error) {
+func stripRemovedKeys(data []byte) ([]byte, []string, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	var document yaml.Node
 
@@ -60,14 +60,14 @@ func stripRemovedManagerKeys(data []byte) ([]byte, []string, error) {
 
 	filtered, err := yaml.Marshal(&document)
 	if err != nil {
-		return nil, nil, fmt.Errorf("remove retired manager keys: %w", err)
+		return nil, nil, fmt.Errorf("remove retired keys: %w", err)
 	}
 
 	return filtered, keys, nil
 }
 
 // scanTopLevel rejects a null browser section, which strict decoding would read as
-// absent, and strips retired manager keys.
+// absent, and strips retired keys.
 func scanTopLevel(document *yaml.Node, found map[string]bool) error {
 	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
 		return nil
@@ -78,13 +78,42 @@ func scanTopLevel(document *yaml.Node, found map[string]bool) error {
 		return errors.New("browser must be a mapping with a non-empty mcp_name")
 	}
 
+	kept := root.Content[:0]
+
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value == "managers" {
-			stripManagerSequence(root.Content[i+1], found)
+		key, value := root.Content[i], root.Content[i+1]
+		if key.Value == "worktrees_root" {
+			found[key.Value] = true
+
+			inlineRemovedAliases(root, value)
+
+			continue
 		}
+
+		if key.Value == "managers" {
+			stripManagerSequence(value, found)
+		}
+
+		kept = append(kept, key, value)
 	}
 
+	root.Content = kept
+
 	return nil
+}
+
+// Current settings may still reuse an anchor defined by a retired key.
+func inlineRemovedAliases(node, removed *yaml.Node) {
+	if node.Kind == yaml.AliasNode && node.Alias == removed && removed.Kind == yaml.ScalarNode {
+		*node = *removed
+		node.Anchor = ""
+
+		return
+	}
+
+	for _, child := range node.Content {
+		inlineRemovedAliases(child, removed)
+	}
 }
 
 // browserStateOf follows aliases and merge keys with yaml.v3 precedence: an explicit

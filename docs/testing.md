@@ -317,7 +317,7 @@ testing convention:
   under a seccomp filter cannot access project contents, while its plain or boxed
   agent can (`integration && linux && amd64`). A refused call means the server or
   its own child tried an operation outside the predetermined folder metadata,
-  directory creation, `O_PATH`, exact worktree-creation Git commands and empty
+  directory creation, `O_PATH` and empty
   box-check exceptions. Never add a name to make a refused call pass.
 
 The model protocol also includes scheduled-delivery duplicate, conflict, fresh

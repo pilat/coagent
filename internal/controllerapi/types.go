@@ -25,10 +25,6 @@ const (
 	SessionAttributeOrchestrator = "orchestrator"
 	SessionAttributeSpawnedBy    = "spawned_by"
 	SessionAttributeSpawnedByApp = "spawned_by_app"
-	// SessionAttributeWorktreeOrigin attests that the daemon created the root's
-	// worktree; it is not accepted from a manager or ordinary session attributes.
-	SessionAttributeWorktreeOrigin = "coagent_worktree_origin"
-	WorktreeOriginController       = "controller-created-v1"
 )
 
 // State aliases the notification-layer runtime state for controller clients.
@@ -42,10 +38,6 @@ type SessionCreateData struct {
 	Prompt     string         `json:"prompt"`
 	Model      string         `json:"model,omitempty"`
 	Attributes map[string]any `json:"attributes,omitempty"`
-	// WorktreeName, when set, forks WorkDir's repository into a new git worktree
-	// of that name (branched off the repository's default branch pulled fresh
-	// from its remote) and runs the session there instead of in WorkDir.
-	WorktreeName string `json:"worktree_name,omitempty"`
 }
 
 // SessionMessageData defines one durable normal message for a session.
@@ -204,16 +196,4 @@ func SpawnedByApp(attrs map[string]any) string {
 	id, _ := attrs[SessionAttributeSpawnedByApp].(string)
 
 	return id
-}
-
-// WorktreeRepoRoot is the repository a coagent-created worktree root was forked from, read only under the
-// daemon's origin attestation; empty for any other root.
-func WorktreeRepoRoot(attrs map[string]any) string {
-	if attrs[SessionAttributeWorktreeOrigin] != WorktreeOriginController {
-		return ""
-	}
-
-	repo, _ := attrs["repo_root"].(string)
-
-	return repo
 }

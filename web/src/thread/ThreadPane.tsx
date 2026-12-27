@@ -26,7 +26,6 @@ function fallbackRoot(key: string): Root {
     over: true,
     orch: false,
     temp: false,
-    worktree: "",
     at: 0,
     state: RuntimeState.UNSPECIFIED,
     ctx: 0,

@@ -13,7 +13,6 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/worktree"
 )
 
 type blindServer struct {
@@ -21,6 +20,7 @@ type blindServer struct {
 	filters   []*blindfold
 	projects  []blindProject
 	worktree  string
+	oldRoot   int64
 	temporary string
 }
 
@@ -49,10 +49,10 @@ func newBlindServer(t *testing.T, boxed bool) *blindServer {
 		startDaemon:        s.launch,
 	})
 	s.fixture = f
-	s.worktree = worktree.WorktreePath(filepath.Join(f.home, ".coagent", "worktrees"), f.project, "agent-change")
 	s.temporary = filepath.Join(f.home, ".coagent", "projects", ".temporary", "scratch")
-	s.projects = blindProjects(f.project, s.temporary, s.worktree)
 	processSeedRepository(t, f)
+	s.oldRoot, s.worktree = processSeedWorktree(t, f)
+	s.projects = blindProjects(f.project, s.temporary, s.worktree)
 	for _, directory := range []string{f.project, filepath.Join(f.base, "origin.git")} {
 		processGit(t, f, directory, "config", "maintenance.auto", "false")
 		processGit(t, f, directory, "config", "gc.auto", "0")

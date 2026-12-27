@@ -270,27 +270,24 @@ api:
 
 Each project must be an absolute, cleaned path with no duplicates; the paths need not exist at config load.
 `projects` is refused on an operator. Project scope compares registered work directories, never project names or
-session ownership. It covers a root in a listed directory and a coagent-created worktree whose `repo_root` is
-listed and whose `coagent_worktree_origin` is `controller-created-v1`. Reads and writes both use that rule;
+session ownership. It covers a root by its project's work directory. Reads and writes both use that rule;
 lists omit roots and projects outside the project scope. Such a root returns `session N not found`, identical
 to a missing id; unknown and out-of-project-scope create paths both return `no project at "<dir>"`.
 
-A project that is a subdirectory of its repository does not bring along that repository's worktrees: an app may
-create one there and then receive `session N not found` for it. For symlinked paths, list the work directory as
-the daemon registered it (`filepath.Abs`) and the repository path as git reports `repo_root`.
+A project that is a subdirectory of its repository covers only roots in that folder. For symlinked paths, list
+the work directory as the daemon registered it (`filepath.Abs`).
 Project scope limits access through coagent; sessions still use the host-readable sandbox default, including
 other clients' plaintext token files. This is a single-tenant delegation, with no owner or tenant visibility rule.
 
 ## Calls
 
-- `SessionService.CreateSession` takes an absolute `work_dir`, optional configured `model` id and optional
-  `worktree_name`. `work_dir` must be an existing directory: a missing path is refused with
+- `SessionService.CreateSession` takes an absolute `work_dir` and optional configured `model` id;
+  a nonempty `worktree_name` is refused. `work_dir` must be an existing directory: a missing path is refused with
   `directory "<path>" does not exist`, and a file with `"<path>" is not a directory`, before registration.
-  An operator's first session there registers the project. A worktree name forks the directory's repository
-  into that named worktree and runs the root there; empty runs in `work_dir`. It creates an empty root;
+  An operator's first session there registers the project. It creates an empty root in `work_dir`;
   send the first input separately. Retrying a lost
   create response can leave an extra empty root. An app may create only in an existing, visible registered
-  project within its project scope that is not itself a coagent worktree. Its model is the default or a tagged
+  project within its project scope. Its model is the default or a tagged
   candidate, at that model's default effort; the orchestrator's capacity headroom check applies.
 - `SessionService.UploadFile` takes a positive `session_id`, `name` and nonempty `content` bytes, and returns
   `path`. It follows replacements and is authorized as a send, including project scope and the refusal to upload
@@ -366,10 +363,9 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   schedule and orchestrator flags, last activity, a one-line preview of its newest output row, runtime state
   and `turn_over` as `GetTurnOutcome` reports it: one call feeds a session list. An optional `limit` pages
   it; `has_more` means ask again with the last root's `last_activity` and `id` as `before_activity` and
-  `before_id`. A root in a coagent-created worktree carries `worktree_name` and is listed under the project
-  registered at its repository, or its own project when none is; `name` and `work_dir` stay its own.
-  `project_work_dir` is the directory of the project that `project_name` names, including the repository's
-  directory when a worktree root is listed under it. Clients group roots by this directory rather than the name.
+  `before_id`. `worktree_name` is always empty; a root is listed under its own project.
+  `project_work_dir` is the directory of the project that `project_name` names, equal to `work_dir`.
+  Clients group roots by this directory rather than the name.
   `ListSessionDetails` lists every root, killed ones included;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
@@ -394,7 +390,7 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   window is unknown or nothing is in context. Tokens and USD `cost_usd` are lifetime sums over the whole root
   tree, cache reads and writes included in `prompt_tokens`. `budget` is the one-shot budget record when one exists.
   Subagent counts, running background processes (never their command text), TODOs, waits, iterations, the episode
-  start and the root's environment (work directory, worktree origin, model, effort, agent type, orchestrator mode,
+  start and the root's environment (work directory, model, effort, agent type, orchestrator mode,
   the daemon-wide sandbox switch, the enabled MCP server names and the work directory's checked-out `branch`)
   complete it. It costs one `/status` capture and one git branch read by the tree's agent: the call starts that agent when none runs and waits up to 10 seconds for its answer once it is attached. `branch` is empty when the read fails.
 - `SessionService.ListInputs` pages backwards through the human, app, orchestrator-session and scheduled inputs a
@@ -521,8 +517,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   `read_only` commands are answered without the model and do not wake a stopped root; `immediate` ones act when
   sent, even mid-run. Manager navigation (`/new`, `/switch`, `/model`, `/title`, ...) is not session input and is
   not listed.
-  `ListProjects` lists registered, non-hidden projects whose directories exist, except coagent worktrees,
-  most recently active first, a live worktree root counting for its repository's project as `ListSessions` lists it.
+  `ListProjects` lists registered, non-hidden projects whose directories exist, most recently active first,
+  each project's own roots determining its activity.
   Each project's `work_dir` identifies its directory; two projects may share a name. `under_projects_root`
   says the directory is directly under the projects root, where `CreateProject` creates and opens projects
   by name. Start in a listed project by passing its `work_dir` to `CreateSession`. For an ordinary project

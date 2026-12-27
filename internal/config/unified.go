@@ -89,7 +89,7 @@ func LoadUnifiedConfig(configPath string, secrets Secrets) (*UnifiedConfig, erro
 // fields are fatal: a typo that silently disables a section is worse than a
 // refusal.
 func ParseUnifiedConfig(data []byte) (*UnifiedConfig, error) {
-	data, removed, err := stripRemovedManagerKeys(data)
+	data, removed, err := stripRemovedKeys(data)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func ParseUnifiedConfig(data []byte) (*UnifiedConfig, error) {
 
 	// Write confinement is enabled unless explicitly disabled. Initializing the
 	// field before decoding also covers configs that omit the sandbox section.
-	cfg := UnifiedConfig{Sandbox: SandboxConfig{Enabled: true}, RemovedManagerKeys: removed}
+	cfg := UnifiedConfig{Sandbox: SandboxConfig{Enabled: true}, RemovedKeys: removed}
 	if err := decoder.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("parsing config file: %w", err)
 	}

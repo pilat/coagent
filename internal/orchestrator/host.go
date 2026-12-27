@@ -41,8 +41,8 @@ type Entry struct {
 	Subscribed, Armed, Signalled bool
 }
 
-// SpawnRequest is one spawn_session call. An empty Worktree, Model or Effort means no worktree,
-// the default model, or that model's default level.
+// SpawnRequest is one spawn_session call. A non-empty Worktree is refused.
+// An empty Model or Effort selects the default model or that model's default level.
 type SpawnRequest struct {
 	Project  string
 	Worktree string

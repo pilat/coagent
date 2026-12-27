@@ -38,7 +38,7 @@ func (f *apiFixture) webTree(t *testing.T) webTree {
 	tree := webTree{dir: t.TempDir()}
 	project, err := f.store.GetOrCreateProject(ctx, tree.dir)
 	require.NoError(t, err)
-	tree.root, err = f.backend.CreateSession(ctx, project, "", "", "model", nil)
+	tree.root, err = f.backend.CreateSession(ctx, project, "", "model", nil)
 	require.NoError(t, err)
 	tree.child, err = subagent.NewStore(f.db, f.store).Create(ctx, subagent.Create{
 		ProjectID: project, ParentID: tree.root, RootID: tree.root, Model: "model",
@@ -426,30 +426,29 @@ func TestWebReads_ListSessionsPagesByActivityAndID(t *testing.T) {
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }
 
-// A root in a coagent-created worktree is listed under the project registered at its repository, named by its
-// worktree; it keeps its own project when none is registered there or when the daemon did not attest the worktree.
-func TestWebReads_ListSessionsListsWorktreeRootsUnderTheirRepository(t *testing.T) {
+func TestWebReads_ListSessionsListsAnOldWorktreeUnderItsOwnProject(t *testing.T) {
 	t.Parallel()
 	f := newAPIFixture(t)
 	ctx := t.Context()
 	repo, worktrees := filepath.Join(t.TempDir(), "coagent"), t.TempDir()
 	_, err := f.store.GetOrCreateProject(ctx, repo)
 	require.NoError(t, err)
-	root := func(dir, name string, attrs map[string]any) int64 {
-		project, err := f.store.GetOrCreateNamedProject(ctx, filepath.Join(worktrees, dir), name)
+	root := func(dir string, attrs map[string]any) int64 {
+		project, err := f.store.GetOrCreateProject(ctx, dir)
 		require.NoError(t, err)
-		id, err := f.backend.CreateSession(ctx, project, "", "", "model", attrs)
+		id, err := f.backend.CreateSession(ctx, project, "", "model", attrs)
 		require.NoError(t, err)
 		return id
 	}
 	attested := func(repoRoot string) map[string]any {
 		return map[string]any{
-			"repo_root": repoRoot, controllerapi.SessionAttributeWorktreeOrigin: controllerapi.WorktreeOriginController,
+			"repo_root": repoRoot, "coagent_worktree_origin": "controller-created-v1",
 		}
 	}
-	listed := root("coagent-0d5355a4/depcheck", "coagent-0d5355a4/depcheck", attested(repo))
-	orphan := root("gone-1a2b3c4d/fix", "gone-1a2b3c4d/fix", attested(filepath.Join(t.TempDir(), "gone")))
-	unattested := root("coagent-0d5355a4/manual", "coagent-0d5355a4/manual", map[string]any{"repo_root": repo})
+	listed := root(filepath.Join(worktrees, "coagent-0d5355a4", "depcheck"), attested(repo))
+	orphan := root(filepath.Join(worktrees, "gone-1a2b3c4d", "fix"), attested(filepath.Join(t.TempDir(), "gone")))
+	unattested := root(filepath.Join(worktrees, "coagent-0d5355a4", "manual"), map[string]any{"repo_root": repo})
+	ordinary := root(repo, nil)
 
 	sessions := coagentv1connect.NewSessionServiceClient(inProcessClient(t, f, "alpha"))
 	response, err := sessions.ListSessions(ctx, &coagentv1.ListSessionsRequest{})
@@ -464,20 +463,22 @@ func TestWebReads_ListSessionsListsWorktreeRootsUnderTheirRepository(t *testing.
 	}
 	assert.Equal(t, map[int64]row{
 		listed: {
-			name: "coagent-0d5355a4/depcheck", project: "coagent", worktree: "depcheck",
-			workDir: filepath.Join(worktrees, "coagent-0d5355a4", "depcheck"), projectDir: repo,
+			name: "depcheck", project: "depcheck",
+			workDir:    filepath.Join(worktrees, "coagent-0d5355a4", "depcheck"),
+			projectDir: filepath.Join(worktrees, "coagent-0d5355a4", "depcheck"),
 		},
 		orphan: {
-			name: "gone-1a2b3c4d/fix", project: "gone-1a2b3c4d/fix", worktree: "fix",
+			name: "fix", project: "fix",
 			workDir:    filepath.Join(worktrees, "gone-1a2b3c4d", "fix"),
 			projectDir: filepath.Join(worktrees, "gone-1a2b3c4d", "fix"),
 		},
 		unattested: {
-			name: "coagent-0d5355a4/manual", project: "coagent-0d5355a4/manual",
+			name: "manual", project: "manual",
 			workDir:    filepath.Join(worktrees, "coagent-0d5355a4", "manual"),
 			projectDir: filepath.Join(worktrees, "coagent-0d5355a4", "manual"),
 		},
-	}, got, "name and work_dir stay the worktree's own; only the listing project moves")
+		ordinary: {name: "coagent", project: "coagent", workDir: repo, projectDir: repo},
+	}, got, "every root is listed under the project it runs in")
 }
 
 func TestWebReads_ListCommandsServesTheTable(t *testing.T) {

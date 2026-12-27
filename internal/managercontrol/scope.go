@@ -18,12 +18,6 @@ func (s projectScope) coversWorkDir(dir string) bool {
 	return len(s) == 0 || slices.Contains(s, filepath.Clean(dir))
 }
 
-func (s projectScope) coversRoot(dir string, attrs map[string]any) bool {
-	repo := controllerapi.WorktreeRepoRoot(attrs)
-
-	return s.coversWorkDir(dir) || repo != "" && s.coversWorkDir(repo)
-}
-
 func (c *appController) root(ctx context.Context, id int64) (*sessionwire.SessionRecord, error) {
 	if err := requireManagerIdentity(c.operator.managerID); err != nil {
 		return nil, err
@@ -47,7 +41,7 @@ func (c *appController) root(ctx context.Context, id int64) (*sessionwire.Sessio
 		return nil, fmt.Errorf("read session %d project: %w", id, err)
 	}
 
-	if !c.scope.coversRoot(dir, record.Attributes) {
+	if !c.scope.coversWorkDir(dir) {
 		return nil, fmt.Errorf("session %d not found", id)
 	}
 

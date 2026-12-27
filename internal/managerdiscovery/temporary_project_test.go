@@ -41,6 +41,15 @@ func TestListRecentProjects_ShowsTemporaryProjectsOnlyWithALiveRoot(t *testing.T
 		return flags
 	}
 	assert.Equal(t, map[int64]bool{ordinary.ID: false}, listed(), "no live root hides a temporary project")
+	sessionstoretest.BareRoot(t, db, ordinary.ID, "m", "", map[string]any{
+		"repo_root": scratch.Path, "coagent_worktree_origin": "controller-created-v1",
+	})
+	assert.Equal(
+		t,
+		map[int64]bool{ordinary.ID: false},
+		listed(),
+		"another project's root does not keep a temporary project listed",
+	)
 
 	rootID := sessionstoretest.BareRoot(t, db, scratch.ID, "m", "", nil)
 	assert.Equal(t, map[int64]bool{ordinary.ID: false, scratch.ID: true}, listed())

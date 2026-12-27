@@ -43,7 +43,6 @@ describe("the open thread", () => {
     over: true,
     orch: false,
     temp: false,
-    worktree: "",
     at: 0,
     state: RuntimeState.IDLE,
     ctx: 0,

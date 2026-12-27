@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
-	"time"
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
@@ -14,11 +13,11 @@ import (
 )
 
 type projectRoots struct {
-	projects, temporary, worktrees string
+	projects, temporary string
 }
 
-// listRecentProjects lists visible registered directories except worktrees, newest activity first;
-// temporary projects need a live root, with worktree roots counting for their repository.
+// listRecentProjects lists visible registered directories, newest activity first;
+// temporary projects need a live root.
 func listRecentProjects(
 	ctx context.Context,
 	backend *sessionstore.Store,
@@ -30,9 +29,9 @@ func listRecentProjects(
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
 
-	live, worktreeActivity, err := liveProjects(ctx, backend, rows)
+	live, err := backend.LiveProjects(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("live projects: %w", err)
 	}
 
 	var (
@@ -52,12 +51,6 @@ func listRecentProjects(
 	activity, err := backend.LatestActivityByProject(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("latest activity: %w", err)
-	}
-
-	for id, t := range worktreeActivity {
-		if current, ok := activity[id]; !ok || t.After(current) {
-			activity[id] = t
-		}
 	}
 
 	projects := make([]controllerapi.RecentProjectInfo, 0, len(filtered))
@@ -81,7 +74,7 @@ func listRecentProjects(
 }
 
 func (r projectRoots) includes(project sessionstore.ProjectRow, live bool) bool {
-	if project.Hidden || projectpath.IsWorktreePath(r.worktrees, project.WorkDir) {
+	if project.Hidden {
 		return false
 	}
 
@@ -90,45 +83,6 @@ func (r projectRoots) includes(project sessionstore.ProjectRow, live bool) bool 
 	}
 
 	return true
-}
-
-// liveProjects reports which projects have a live root, a worktree root counting for its repository's project,
-// and the newest activity of the live worktree roots each project's repository holds.
-func liveProjects(
-	ctx context.Context,
-	backend *sessionstore.Store,
-	rows []sessionstore.ProjectRow,
-) (map[int64]bool, map[int64]time.Time, error) {
-	roots, err := backend.LiveRoots(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("live roots: %w", err)
-	}
-
-	byDir := make(map[string]int64, len(rows))
-	for _, r := range rows {
-		byDir[r.WorkDir] = r.ID
-	}
-
-	live := make(map[int64]bool, len(roots))
-	worktreeActivity := make(map[int64]time.Time)
-
-	for _, root := range roots {
-		live[root.ProjectID] = true
-
-		repo := controllerapi.WorktreeRepoRoot(root.Attributes)
-
-		id, ok := byDir[repo]
-		if repo == "" || !ok {
-			continue
-		}
-
-		live[id] = true
-		if root.UpdatedAt.After(worktreeActivity[id]) {
-			worktreeActivity[id] = root.UpdatedAt
-		}
-	}
-
-	return live, worktreeActivity, nil
 }
 
 // sortRecentProjects orders newest-activity-first; a nil LastActivity (no

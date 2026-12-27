@@ -32,10 +32,6 @@ type (
 		Resume    bool
 		SessionID int64
 
-		// RepoRoot is the path to the main git repository (for worktree sessions).
-		// Empty for non-worktree sessions.
-		RepoRoot string
-
 		// Unified config (loaded from ~/.coagent/config.yaml)
 		UnifiedConfig *UnifiedConfig
 

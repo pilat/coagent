@@ -163,6 +163,13 @@ func TestToolsResultsAndHostArguments(t *testing.T) {
 	}
 }
 
+func TestSpawnToolOffersNoWorktree(t *testing.T) {
+	t.Parallel()
+	spawn := findTool(t, &fakeHost{}, orchestrator.IDSpawnSession)
+	assert.NotContains(t, string(spawn.Parameters()), "worktree")
+	assert.NotContains(t, spawn.Description(), "worktree")
+}
+
 func TestSpawnSessionOffersOptionalModel(t *testing.T) {
 	t.Parallel()
 	var schema struct {

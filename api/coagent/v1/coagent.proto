@@ -95,7 +95,8 @@ message CreateSessionRequest {
   string work_dir = 1;
   // A configured model id; empty selects the default model.
   string model = 2;
-  // Forks work_dir's repository into a new git worktree of this name and runs the root there; empty runs in work_dir.
+  // A name is refused as a failed precondition. An operator creates the worktree with git and passes its folder
+  // as work_dir. An app can only name a folder that is already a project in its scope.
   string worktree_name = 3;
 }
 
@@ -277,7 +278,7 @@ service DiscoveryService {
   // Unavailable means that the same read may succeed later;
   // any other failed skill read leaves the built-in commands available and the skills empty.
   rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
-  // ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
+  // ListProjects lists registered, visible projects whose directories exist, newest activity first.
   // Temporary projects are listed only while they have a live root.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
   // ListSpawnFavorites lists the configured favorite project paths.
@@ -348,8 +349,7 @@ message SessionSummary {
   string name = 2;
   // The root has a schedule.
   bool scheduled = 3;
-  // The project the root is listed under: for a root in a coagent-created worktree, the project registered at the
-  // repository the worktree was forked from, or the worktree's own project when none is registered there.
+  // The project the root runs in.
   string project_name = 4;
   // Empty while the root is untitled.
   string title = 5;
@@ -374,7 +374,7 @@ message SessionSummary {
   int64 context_window = 16;
   // The root runs in a temporary project.
   bool temporary = 17;
-  // The name of the coagent-created worktree the root runs in, its directory's base name; empty otherwise.
+  // Always empty: the daemon no longer creates worktrees.
   string worktree_name = 18;
   // Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, orchestrator or
   // scheduled input; unspecified while it has none. Completion facts, outcome signals and call results never count.
@@ -827,10 +827,9 @@ message ListProjectsResponse {
 
 message Project {
   string name = 1;
-  // Absent while the project has no sessions. A live root listed under it from a worktree counts.
+  // Absent while the project has no sessions.
   google.protobuf.Timestamp last_activity = 2;
-  // The project lives under the temporary directory; listed only while it has a live root, worktree roots
-  // listed under it included.
+  // The project lives under the temporary directory; listed only while it has a live root.
   bool temporary = 3;
   // Absolute path of the project's directory, its identity: two projects may share a name.
   // CreateSession takes it as work_dir.
@@ -1030,7 +1029,7 @@ message TodoItem {
 message SessionEnvironment {
   // Absolute path of the directory the root runs in.
   string work_dir = 1;
-  // The repository a coagent-created worktree was forked from; empty otherwise.
+  // Always empty: the daemon no longer creates worktrees.
   string worktree_repo_root = 2;
   string model = 3;
   string effort = 4;

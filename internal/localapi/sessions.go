@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -32,8 +33,15 @@ func (sessionService) CreateSession(
 		return nil, connect.Errorf(connect.CodeInvalidArgument, "work_dir must be an absolute path")
 	}
 
+	if req.GetWorktreeName() != "" {
+		return nil, refusal(ctx, fmt.Errorf(
+			"%w; create one with git and start a session in its folder",
+			controllerapi.ErrWorktreeCreation,
+		))
+	}
+
 	id, err := author.control.CreateSession(ctx, controllerapi.SessionCreateData{
-		WorkDir: req.GetWorkDir(), Model: req.GetModel(), WorktreeName: req.GetWorktreeName(),
+		WorkDir: req.GetWorkDir(), Model: req.GetModel(),
 	})
 	if err != nil {
 		return nil, refusal(ctx, err)

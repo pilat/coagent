@@ -19,7 +19,7 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/worktree"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func TestOrchestratorListSessions(t *testing.T) {
@@ -112,16 +112,8 @@ func TestOrchestratorSpawn(t *testing.T) {
 	require.NoError(t, err)
 	names := []string{known, "named"}
 	slices.Sort(names)
-	worktreeDir := worktree.WorktreePath(
-		projectpath.ResolveWorktreesRoot(h.mgr.config.UnifiedConfig),
-		path,
-		"existing",
-	)
-	require.NoError(t, os.MkdirAll(worktreeDir, 0o755))
-	_, err = h.store.GetOrCreateNamedProject(h.ctx, worktreeDir, "named/existing")
-	require.NoError(t, err)
 	stale := filepath.Join(t.TempDir(), "stale")
-	_, err = h.store.GetOrCreateNamedProject(h.ctx, stale, "stale")
+	_, err = h.store.GetOrCreateProject(h.ctx, stale)
 	require.NoError(t, err)
 	for _, selection := range []string{"missing", "hidden", hiddenPath} {
 		before := orchestratorSessionCount(t, h)
@@ -135,14 +127,6 @@ func TestOrchestratorSpawn(t *testing.T) {
 			fmt.Sprintf("no project named %q; known projects: %s", selection, strings.Join(names, ", ")),
 		)
 		assert.Equal(t, before, orchestratorSessionCount(t, h))
-	}
-	for _, selection := range []string{"named/existing", worktreeDir} {
-		_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
-			Project: selection,
-			Prompt:  "do work",
-		})
-		require.EqualError(t, err, fmt.Sprintf(
-			"project %q is a worktree; name its base project and pass worktree to create a fresh one", selection))
 	}
 	for _, selection := range []string{"stale", stale} {
 		_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
@@ -206,6 +190,51 @@ func TestOrchestratorSpawnCapacity(t *testing.T) {
 	assert.Equal(t, before+1, orchestratorSessionCount(t, h))
 }
 
+func TestOrchestratorSpawnRefusesAWorktree(t *testing.T) {
+	const want = "coagent no longer creates worktrees; call spawn_session again without worktree, " +
+		"and the new session works in the project's own folder; " +
+		"a folder made with git becomes a project only once the operator registers it, for example by opening a session in it"
+
+	h := orchestratorProjectHarness(t)
+	caller := modeRoot(t, h)
+	path, err := h.store.GetProjectWorkDir(h.ctx, h.projectID)
+	require.NoError(t, err)
+	beforeSessions := orchestratorSessionCount(t, h)
+	beforeProjects, err := h.store.ListProjects(h.ctx)
+	require.NoError(t, err)
+	t.Run("host", func(t *testing.T) {
+		_, _, err := (orchestratorHost{s: h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
+			Project:  path,
+			Prompt:   "do work",
+			Worktree: "api",
+		})
+		require.ErrorIs(t, err, controllerapi.ErrWorktreeCreation)
+		require.EqualError(t, err, want)
+	})
+	t.Run("tool", func(t *testing.T) {
+		args, err := json.Marshal(map[string]string{"project": path, "worktree": "api", "prompt": "do work"})
+		require.NoError(t, err)
+		agent := h.agentClient(caller)
+		for _, candidate := range builtin.NewOrchestratorTools(agent, caller) {
+			if candidate.ID() != orchestrator.IDSpawnSession {
+				continue
+			}
+
+			result, err := candidate.Execute(h.ctx, args)
+			require.EqualError(t, err, want)
+			assert.Nil(t, result)
+
+			return
+		}
+
+		t.Fatal("orchestrator tool missing")
+	})
+	assert.Equal(t, beforeSessions, orchestratorSessionCount(t, h))
+	afterProjects, err := h.store.ListProjects(h.ctx)
+	require.NoError(t, err)
+	assert.Len(t, afterProjects, len(beforeProjects))
+}
+
 func assertSpawnedRoot(t *testing.T, h *harness, caller, id, project int64, prompt string) {
 	t.Helper()
 	record := h.session(id)
@@ -249,14 +278,16 @@ func orchestratorProject(t *testing.T, h *harness, name string) (int64, string) 
 	t.Helper()
 	path := filepath.Join(projectpath.ResolveRoot(h.mgr.config.UnifiedConfig), filepath.Base(t.TempDir()))
 	require.NoError(t, os.MkdirAll(path, 0o755))
-	id, err := h.store.GetOrCreateNamedProject(h.ctx, path, name)
+	result, err := h.db.ExecContext(h.ctx, "INSERT INTO projects (work_dir, name) VALUES (?, ?)", path, name)
+	require.NoError(t, err)
+	id, err := result.LastInsertId()
 	require.NoError(t, err)
 	return id, path
 }
 
 func orchestratorProjectHarness(t *testing.T, responses ...func(string, []llmwire.Message) *llmwire.Response) *harness {
 	t.Helper()
-	root, worktrees := t.TempDir(), t.TempDir()
+	root := t.TempDir()
 	respond := trivialRespond
 	if len(responses) > 0 {
 		respond = responses[0]
@@ -264,7 +295,7 @@ func orchestratorProjectHarness(t *testing.T, responses ...func(string, []llmwir
 	return newHarness(t, harnessOptions{respond: respond, configure: func(cfg *config.Config) {
 		cfg.WorkDir = filepath.Join(root, "initial")
 		require.NoError(t, os.MkdirAll(cfg.WorkDir, 0o755))
-		cfg.UnifiedConfig = &config.UnifiedConfig{ProjectsRoot: root + "/.", WorktreesRoot: worktrees}
+		cfg.UnifiedConfig = &config.UnifiedConfig{ProjectsRoot: root + "/."}
 	}})
 }
 

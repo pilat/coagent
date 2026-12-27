@@ -44,8 +44,8 @@ type appFixture struct {
 	p, q    string
 }
 
-func (b *appTestBackend) SpawnForApp(_ context.Context, app, dir, worktree, model string) (int64, error) {
-	b.calls = append(b.calls, appBackendCall{verb: "spawn", app: app, text: dir, key: worktree + model})
+func (b *appTestBackend) SpawnForApp(_ context.Context, app, dir, model string) (int64, error) {
+	b.calls = append(b.calls, appBackendCall{verb: "spawn", app: app, text: dir, key: model})
 	return 77, nil
 }
 
@@ -85,7 +85,7 @@ func (b *appTestBackend) SendToSessionResolved(
 	return id + 1, nil
 }
 
-func (b *appTestBackend) CreateSession(context.Context, int64, string, string, string, map[string]any) (int64, error) {
+func (b *appTestBackend) CreateSession(context.Context, int64, string, string, map[string]any) (int64, error) {
 	b.calls = append(b.calls, appBackendCall{verb: "create"})
 	return 77, nil
 }
@@ -117,7 +117,7 @@ func newAppFixture(t *testing.T) *appFixture {
 	require.NoError(t, os.MkdirAll(p, 0o755))
 	require.NoError(t, os.MkdirAll(q, 0o755))
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
-		ProjectsRoot: projects, WorktreesRoot: t.TempDir(), SpawnFavorites: []string{p, q},
+		ProjectsRoot: projects, SpawnFavorites: []string{p, q},
 	}}
 	environments := environment.New(cfg.UnifiedConfig)
 	backend := &appTestBackend{}

@@ -21,7 +21,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 			return textReply("done")
 		})
 		t.Cleanup(func() { closeOnce(release) })
-		target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", "")
+		target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "")
 		require.NoError(t, err)
 		assertAppTurnOver(t, h, target, target, true)
 		_, err = h.mgr.SendForApp(h.ctx, "bot", target, "work", "", nil)

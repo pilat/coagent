@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -17,7 +16,6 @@ const (
 	sideServer
 	sideServerChild
 	sideAgent
-	sideCreation
 	sideBoxCheck
 )
 
@@ -29,7 +27,7 @@ type processIdentity struct {
 }
 
 func (s side) String() string {
-	return [...]string{"unattributed process", "server", "server's child", "agent", "worktree creation", "box check"}[s]
+	return [...]string{"unattributed process", "server", "server's child", "agent", "box check"}[s]
 }
 
 func (b *blindfold) attribute(task int) side {
@@ -47,7 +45,7 @@ func (b *blindfold) attribute(task int) side {
 		}
 		if parent == b.server {
 			who := b.directChild(at.pid)
-			if who == sideAgent || who == sideCreation {
+			if who == sideAgent {
 				b.known[at] = who
 				b.known[identity] = who
 			}
@@ -69,10 +67,6 @@ func (b *blindfold) directChild(pid int) side {
 	argv := strings.Split(strings.TrimSuffix(string(line), "\x00"), "\x00")
 	if isBlindAgent(argv) {
 		return sideAgent
-	}
-	if len(b.creation) > 0 && slices.Equal(argv, b.creation[0]) {
-		b.creation = b.creation[1:]
-		return sideCreation
 	}
 	if isBoxCheck(argv) {
 		return sideBoxCheck

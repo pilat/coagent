@@ -8,7 +8,6 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/worktree"
 )
 
 var _ Service = (*svc)(nil)
@@ -20,7 +19,6 @@ type Service interface {
 	CheckFolder(ctx context.Context, workDir string) error
 	CreateProject(ctx context.Context, name string) (Environment, error)
 	CreateTemporaryProject(ctx context.Context, name string) (Environment, error)
-	ForkWorktree(ctx context.Context, sourceDir, name string, noExecution bool) (Environment, error)
 	StartAgent(tree sessionwire.Tree, token string) Agent
 	Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error)
 }
@@ -52,19 +50,4 @@ func (*svc) CheckFolder(_ context.Context, workDir string) error {
 	}
 
 	return nil
-}
-
-// ForkWorktree forks the remote default and retains rollback for a failed root creation.
-func (s *svc) ForkWorktree(ctx context.Context, sourceDir, name string, noExecution bool) (Environment, error) {
-	created, err := worktree.Create(ctx, s.cfg, sourceDir, name, noExecution)
-	if err != nil {
-		return Environment{}, err //nolint:wrapcheck // worktree words the refusal the caller shows.
-	}
-
-	return Environment{
-		WorkDir:  created.Path,
-		Name:     created.DisplayName,
-		repoRoot: created.RepoRoot,
-		remove:   created.Remove,
-	}, nil
 }

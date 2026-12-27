@@ -143,8 +143,8 @@ schema keys).
 **implicit default**:
 An unwritten rule at the head of the global section (`allow / ro`, then the
 denies of the host's execution-socket locations such as `/run/user`) or a
-project's section (`allow <project root> rw`, plus the work directory and a
-`/gwt` worktree's `.git` when applicable) that the operator's own rules are
+project's section (`allow <project root> rw`, plus the work directory and
+the main repository's `.git` when the root's stored `repo_root` names one) that the operator's own rules are
 written under. An execution-socket deny is repeated after any broader allow, so
 only a rule naming its path or a path beneath it reopens it. Because the project default sits after the global rules, a
 broad global `deny` cannot make the project unwritable; only a rule inside that
@@ -207,7 +207,7 @@ The identity a session runs in: one `projects` row keyed by absolute `work_dir`,
 plus the folder's instructions, skills and curated memory. Any folder can be a
 project, with or without code or Git; many independent sessions can share it.
 An operator's first session in a folder registers it. Ordinary projects are listed
-while their folders exist, unless hidden or coagent worktrees; names may repeat.
+while their folders exist, unless hidden; names may repeat.
 _Avoid_: workspace, space; dialog (a dialog is a session in a project).
 
 **projects root**:
@@ -217,15 +217,14 @@ _Avoid_: workspace root, managed directory.
 
 **temporary project**:
 A project whose work directory is a direct child of `<projects root>/.temporary`, derived from the path with
-nothing stored. Its sessions get ordinary project confinement; `ListProjects` lists it only while it, or a worktree
-forked from it, has a live root, and nothing deletes it when its sessions end
+nothing stored. Its sessions get ordinary project confinement; `ListProjects` lists it only while it has a live root,
+and nothing deletes it when its sessions end
 ([ADR-0116](adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
 _Avoid_: scratch project, temp dir (it is not the system temp directory), ephemeral project (it is never deleted).
 
 **project scope**:
 The optional list of project work directories that limits an **app**'s delegation. A root is covered by its
-project's work directory or by the listed `repo_root` of a coagent-created worktree, attested by
-`coagent_worktree_origin = controller-created-v1`. Omitting `projects` reaches every project; an explicit empty list is refused.
+project's work directory. Omitting `projects` reaches every project; an explicit empty list is refused.
 _Avoid_: bare "scope" (that is the MCP registry's), tenant, owner.
 
 **agent type**:
@@ -719,7 +718,7 @@ can release a fired budget. The server opens a tool activation grant from its ow
 `/budget` accepted at a root, whatever tools the session has.
 Session commands are read only from human input and scheduled turns; other
 sources reach the model as text. `controllerapi.SessionCommands` declares their descriptions and read-only and immediate flags;
-`sessionwire` declares the commands the loop answers; `tool` declares `/skill`, `/config` and `/budget`. Manager navigation (`/new`, `/switch`, `/gwt`, ...) is not among them.
+`sessionwire` declares the commands the loop answers; `tool` declares `/skill`, `/config` and `/budget`. Manager navigation (`/new`, `/switch`, ...) is not among them.
 The daemon host also writes one: the fixed `/stop` or `/kill` an orchestrator or app issues on a session it started,
 with sender attributes naming it — authority the human delegated through orchestrator mode or an app token.
 _Avoid_: real user message (authority follows the source field).

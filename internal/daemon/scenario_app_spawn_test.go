@@ -3,17 +3,19 @@ package daemon
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/projectpath"
-	"github.com/pilat/coagent/internal/worktree"
 )
 
 func TestAppSpawnRefusals(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	h := orchestratorModelHarness(t)
 	_, path := orchestratorProject(t, h, "private-project-name")
 	unknown := t.TempDir()
@@ -26,21 +28,20 @@ func TestAppSpawnRefusals(t *testing.T) {
 		}
 	})
 	for _, selection := range []string{unknown, "private-project-name"} {
-		_, err := h.mgr.SpawnForApp(h.ctx, "bot", selection, "", "")
+		_, err := h.mgr.SpawnForApp(h.ctx, "bot", selection, "")
 		require.EqualError(t, err, fmt.Sprintf("no project at %q", selection))
 		if selection == unknown {
 			assert.NotContains(t, err.Error(), "private-project-name")
 		}
 	}
-	worktreeDir := worktree.WorktreePath(
-		projectpath.ResolveWorktreesRoot(h.mgr.config.UnifiedConfig), path, "existing")
+	worktreeDir := filepath.Join(home, coagenthome.DirName, oldWorktreesDirName, "repo-01234567", "fix")
 	require.NoError(t, os.MkdirAll(worktreeDir, 0o755))
-	_, err := h.store.GetOrCreateNamedProject(h.ctx, worktreeDir, "private-project-name/existing")
+	projectID, err := h.store.GetOrCreateProject(h.ctx, worktreeDir)
 	require.NoError(t, err)
-	_, err = h.mgr.SpawnForApp(h.ctx, "bot", worktreeDir, "", "")
-	require.EqualError(t, err, fmt.Sprintf(
-		"project %q is a worktree; name its base project and pass worktree to create a fresh one", worktreeDir))
-	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "", "plain")
+	id, err := h.mgr.SpawnForApp(h.ctx, "bot", worktreeDir, "")
+	require.NoError(t, err)
+	assert.Equal(t, projectID, h.session(id).ProjectID)
+	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "plain")
 	require.EqualError(
 		t,
 		err,
@@ -58,7 +59,7 @@ func TestAppSpawnRefusals(t *testing.T) {
 		held++
 	}
 	before := orchestratorSessionCount(t, h)
-	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "", "")
+	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "")
 	require.EqualError(t, err, fmt.Sprintf(
 		"daemon is near its session capacity (%d of %d running); try again after some sessions finish", held, maxTotal))
 	assert.Equal(t, before, orchestratorSessionCount(t, h))

@@ -43,10 +43,6 @@ func TestHarnessE2E_TheBlindfoldHidesAProject(t *testing.T) {
 			)
 			require.NoError(t, err, "%s", logs.String())
 			defer func() { require.NoError(t, blind.close()) }()
-			blind.mu.Lock()
-			blind.creation = [][]string{{"git", "check-ref-format", "refs/heads/expected"}}
-			blind.creationPaths = []string{paths.project}
-			blind.mu.Unlock()
 			err = command.Wait()
 			t.Log(logs.String())
 			require.NoError(t, err, "%s", logs.String())
@@ -56,12 +52,10 @@ func TestHarnessE2E_TheBlindfoldHidesAProject(t *testing.T) {
 			blind.mu.Lock()
 			refused := slices.Clone(blind.refused)
 			agentUse := blind.agentUse
-			pending := len(blind.creation)
 			blind.mu.Unlock()
 			t.Log("refused calls:\n" + strings.Join(refused, "\n"))
 			requireBlindEntries(t, blindControlAttempts(paths), refused)
 			require.Positive(t, agentUse)
-			require.Equal(t, 1, pending, "unrelated Git consumed an expected creation command")
 		})
 	}
 }

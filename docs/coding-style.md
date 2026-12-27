@@ -324,7 +324,7 @@ architecture configuration; the shell keeps the other measures and comparison.
 
 ### Files a server package opens
 
-The server never touches a file inside a project: a work directory, a worktree or
+The server never touches a file inside a project: a work directory or
 a project's process directory. Only the tree's agent does. `make arch` counts the
 path-based file calls of every package that `internal/agent` does not reach, and
 the uses of agent-side packages that hold such calls directly or through another

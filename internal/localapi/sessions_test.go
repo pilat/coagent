@@ -169,16 +169,40 @@ func TestTailOutput_RejectsMalformedRequests(t *testing.T) {
 	}
 }
 
-func TestCreateSession_PassesTheWorktreeName(t *testing.T) {
+func TestCreateSession_RefusesAWorktreeName(t *testing.T) {
 	t.Parallel()
-	f := newAPIFixture(t)
-	client := coagentv1connect.NewSessionServiceClient(inProcessClient(t, f, "alpha"))
-	_, err := client.CreateSession(
-		t.Context(),
-		&coagentv1.CreateSessionRequest{WorkDir: t.TempDir(), WorktreeName: "api"},
-	)
-	require.NoError(t, err)
-	f.backend.mu.Lock()
-	defer f.backend.mu.Unlock()
-	assert.Equal(t, []string{"api"}, f.backend.worktrees)
+	for _, app := range []bool{false, true} {
+		t.Run(map[bool]string{false: "operator", true: "app"}[app], func(t *testing.T) {
+			f := newAPIFixture(t)
+			dir := t.TempDir()
+			var conn *connect.Client
+			if app {
+				_, err := f.store.GetOrCreateProject(t.Context(), dir)
+				require.NoError(t, err)
+				conn = f.appClient(t, "alpha", dir)
+			} else {
+				conn = inProcessClient(t, f, "alpha")
+			}
+			before, err := f.store.ListProjects(t.Context())
+			require.NoError(t, err)
+			client := coagentv1connect.NewSessionServiceClient(conn)
+			_, err = client.CreateSession(t.Context(), &coagentv1.CreateSessionRequest{
+				WorkDir: dir, WorktreeName: "api",
+			})
+			assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+			if assert.Error(t, err) {
+				assert.Equal(
+					t,
+					"coagent no longer creates worktrees; create one with git and start a session in its folder",
+					refusalMessage(t, err),
+				)
+			}
+			after, err := f.store.ListProjects(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, before, after)
+			f.backend.mu.Lock()
+			defer f.backend.mu.Unlock()
+			assert.Zero(t, f.backend.creates)
+		})
+	}
 }

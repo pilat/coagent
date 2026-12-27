@@ -36,8 +36,8 @@ func TestChatCapability_SetSessionTitle(t *testing.T) {
 
 func TestCreateSession_RejectsCallerSuppliedTitle(t *testing.T) {
 	t.Parallel()
-	backend := &stubWorktreeBackend{}
-	s := worktreeSessionService(t, backend)
+	backend := &stubBackend{}
+	s := stubSessionService(t, backend)
 	_, err := s.createSession(t.Context(), "owner", controllerapi.SessionCreateData{
 		Attributes: map[string]any{controllerapi.SessionAttributeTitle: "injected"},
 	})

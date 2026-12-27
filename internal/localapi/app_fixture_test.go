@@ -5,12 +5,12 @@ import (
 	"fmt"
 )
 
-func (b *apiBackend) SpawnForApp(ctx context.Context, _ string, workDir, worktree, model string) (int64, error) {
+func (b *apiBackend) SpawnForApp(ctx context.Context, _ string, workDir, model string) (int64, error) {
 	project, err := b.store.GetOrCreateProject(ctx, workDir)
 	if err != nil {
 		return 0, fmt.Errorf("create app test project: %w", err)
 	}
-	return b.CreateSession(ctx, project, worktree, "", model, nil)
+	return b.CreateSession(ctx, project, "", model, nil)
 }
 
 func (b *apiBackend) SendForApp(

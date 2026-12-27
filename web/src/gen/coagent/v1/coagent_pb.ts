@@ -33,7 +33,8 @@ export type CreateSessionRequest = Message<"coagent.v1.CreateSessionRequest"> & 
   model: string;
 
   /**
-   * Forks work_dir's repository into a new git worktree of this name and runs the root there; empty runs in work_dir.
+   * A name is refused as a failed precondition. An operator creates the worktree with git and passes its folder
+   * as work_dir. An app can only name a folder that is already a project in its scope.
    *
    * @generated from field: string worktree_name = 3;
    */
@@ -758,8 +759,7 @@ export type SessionSummary = Message<"coagent.v1.SessionSummary"> & {
   scheduled: boolean;
 
   /**
-   * The project the root is listed under: for a root in a coagent-created worktree, the project registered at the
-   * repository the worktree was forked from, or the worktree's own project when none is registered there.
+   * The project the root runs in.
    *
    * @generated from field: string project_name = 4;
    */
@@ -850,7 +850,7 @@ export type SessionSummary = Message<"coagent.v1.SessionSummary"> & {
   temporary: boolean;
 
   /**
-   * The name of the coagent-created worktree the root runs in, its directory's base name; empty otherwise.
+   * Always empty: the daemon no longer creates worktrees.
    *
    * @generated from field: string worktree_name = 18;
    */
@@ -2413,15 +2413,14 @@ export type Project = Message<"coagent.v1.Project"> & {
   name: string;
 
   /**
-   * Absent while the project has no sessions. A live root listed under it from a worktree counts.
+   * Absent while the project has no sessions.
    *
    * @generated from field: google.protobuf.Timestamp last_activity = 2;
    */
   lastActivity?: Timestamp | undefined;
 
   /**
-   * The project lives under the temporary directory; listed only while it has a live root, worktree roots
-   * listed under it included.
+   * The project lives under the temporary directory; listed only while it has a live root.
    *
    * @generated from field: bool temporary = 3;
    */
@@ -3059,7 +3058,7 @@ export type SessionEnvironment = Message<"coagent.v1.SessionEnvironment"> & {
   workDir: string;
 
   /**
-   * The repository a coagent-created worktree was forked from; empty otherwise.
+   * Always empty: the daemon no longer creates worktrees.
    *
    * @generated from field: string worktree_repo_root = 2;
    */
@@ -4256,7 +4255,7 @@ export const DiscoveryService: GenService<{
     output: typeof ListCommandsResponseSchema;
   },
   /**
-   * ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
+   * ListProjects lists registered, visible projects whose directories exist, newest activity first.
    * Temporary projects are listed only while they have a live root.
    *
    * @generated from rpc coagent.v1.DiscoveryService.ListProjects

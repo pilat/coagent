@@ -846,7 +846,8 @@ type CreateSessionRequest struct {
 	WorkDir string `protobuf:"bytes,1,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
 	// A configured model id; empty selects the default model.
 	Model string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
-	// Forks work_dir's repository into a new git worktree of this name and runs the root there; empty runs in work_dir.
+	// A name is refused as a failed precondition. An operator creates the worktree with git and passes its folder
+	// as work_dir. An app can only name a folder that is already a project in its scope.
 	WorktreeName  string `protobuf:"bytes,3,opt,name=worktree_name,json=worktreeName,proto3" json:"worktree_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2359,8 +2360,7 @@ type SessionSummary struct {
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// The root has a schedule.
 	Scheduled bool `protobuf:"varint,3,opt,name=scheduled,proto3" json:"scheduled,omitempty"`
-	// The project the root is listed under: for a root in a coagent-created worktree, the project registered at the
-	// repository the worktree was forked from, or the worktree's own project when none is registered there.
+	// The project the root runs in.
 	ProjectName string `protobuf:"bytes,4,opt,name=project_name,json=projectName,proto3" json:"project_name,omitempty"`
 	// Empty while the root is untitled.
 	Title string `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
@@ -2385,7 +2385,7 @@ type SessionSummary struct {
 	ContextWindow int64 `protobuf:"varint,16,opt,name=context_window,json=contextWindow,proto3" json:"context_window,omitempty"`
 	// The root runs in a temporary project.
 	Temporary bool `protobuf:"varint,17,opt,name=temporary,proto3" json:"temporary,omitempty"`
-	// The name of the coagent-created worktree the root runs in, its directory's base name; empty otherwise.
+	// Always empty: the daemon no longer creates worktrees.
 	WorktreeName string `protobuf:"bytes,18,opt,name=worktree_name,json=worktreeName,proto3" json:"worktree_name,omitempty"`
 	// Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, orchestrator or
 	// scheduled input; unspecified while it has none. Completion facts, outcome signals and call results never count.
@@ -5748,10 +5748,9 @@ func (x *ListProjectsResponse) GetProjects() []*Project {
 type Project struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// Absent while the project has no sessions. A live root listed under it from a worktree counts.
+	// Absent while the project has no sessions.
 	LastActivity *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_activity,json=lastActivity,proto3" json:"last_activity,omitempty"`
-	// The project lives under the temporary directory; listed only while it has a live root, worktree roots
-	// listed under it included.
+	// The project lives under the temporary directory; listed only while it has a live root.
 	Temporary bool `protobuf:"varint,3,opt,name=temporary,proto3" json:"temporary,omitempty"`
 	// Absolute path of the project's directory, its identity: two projects may share a name.
 	// CreateSession takes it as work_dir.
@@ -6954,7 +6953,7 @@ type SessionEnvironment struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Absolute path of the directory the root runs in.
 	WorkDir string `protobuf:"bytes,1,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
-	// The repository a coagent-created worktree was forked from; empty otherwise.
+	// Always empty: the daemon no longer creates worktrees.
 	WorktreeRepoRoot string `protobuf:"bytes,2,opt,name=worktree_repo_root,json=worktreeRepoRoot,proto3" json:"worktree_repo_root,omitempty"`
 	Model            string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
 	Effort           string `protobuf:"bytes,4,opt,name=effort,proto3" json:"effort,omitempty"`

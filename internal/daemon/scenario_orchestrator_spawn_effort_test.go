@@ -10,7 +10,6 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 )
 
@@ -88,32 +87,27 @@ func TestOrchestratorSpawnEffortRefusals(t *testing.T) {
 			}
 			before := orchestratorModelCounts(t, h)
 			_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
-				Project:  h.workDir(),
-				Worktree: "login",
-				Prompt:   "do work",
-				Model:    tc.model,
-				Effort:   tc.effort,
+				Project: h.workDir(),
+				Prompt:  "do work",
+				Model:   tc.model,
+				Effort:  tc.effort,
 			})
 			require.EqualError(t, err, tc.want)
 			assert.Equal(t, before, orchestratorModelCounts(t, h))
-			entries, err := os.ReadDir(projectpath.ResolveWorktreesRoot(h.mgr.config.UnifiedConfig))
-			require.NoError(t, err)
-			assert.Empty(t, entries)
 		})
 	}
 }
 
 func orchestratorEffortHarness(t *testing.T, baseURL string) *harness {
 	t.Helper()
-	root, worktrees := t.TempDir(), t.TempDir()
+	root := t.TempDir()
 	configure := func(cfg *config.Config) {
 		cfg.WorkDir = filepath.Join(root, "initial")
 		require.NoError(t, os.MkdirAll(cfg.WorkDir, 0o755))
 		fast := reasoningModelEntry("fast", []string{"low", "high"}, "low")
 		fast.Tags = []string{"fast"}
 		cfg.UnifiedConfig = &config.UnifiedConfig{
-			ProjectsRoot:  root + "/.",
-			WorktreesRoot: worktrees,
+			ProjectsRoot: root + "/.",
 			Providers: map[string]config.ProviderEntry{
 				"or": {Driver: "openrouter", APIKey: "key", BaseURL: baseURL},
 			},

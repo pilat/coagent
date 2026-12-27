@@ -132,7 +132,7 @@ func TestTelegramCommandAndPollingContract(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"new", "spawn", "sessions", "switch", "title", "orchestrate", "kill", "stop", "help", "start",
-		"gwt", "model", "clear", "compact", "status", "budget", "schedules", "config", "skill",
+		"model", "clear", "compact", "status", "budget", "schedules", "config", "skill",
 	}, commands)
 	assert.Equal(t, []string{"message"}, updates)
 }
