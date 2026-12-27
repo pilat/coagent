@@ -20,20 +20,9 @@ Repository owners must enable GitHub private vulnerability reporting before the
 first public release. If the private form is unavailable, do not publish exploit
 details; open a minimal issue asking maintainers to enable the private channel.
 
-Default project confinement is an integrity boundary, not a confidentiality or
-multi-tenant boundary. The host is readable and the project is writable.
-Coagent ships no credential-path rules: the operator configures ordered
-allow/deny rules globally and per project. A root made by an earlier build whose stored `repo_root` names a main
-repository inherits that project's rules. Session processes and built-in file tools enforce the same
-compiled policy; `sandbox.enabled: false` disables confinement.
-The project section ends with mandatory read-only access to its captured process
-output, including for subagents; this exception exposes no other daemon
-state or project output.
-
-Project-local instructions use project-confined access, and marketplace
-instructions stay within their own repository clone. Global instructions are
-trusted daemon inputs. The filesystem policy does not restrict network egress,
-inherited environment variables, prior model history, or access through an
-allowed service socket. Stronger isolation belongs to the daemon's deployment.
-The complete boundary is defined in [ARCHITECTURE.md](ARCHITECTURE.md)
-and [the filesystem policy](docs/sandbox-boundary.md).
+Every session runs in its project's Docker box, with the project and its process directory writable, a private home volume and a read-only runtime directory.
+Agents inherit none of the server's environment variables; commands have no network yet, but can use host Unix sockets in the project's folder.
+Project credentials and `.env` files remain readable, and commands can change hooks and scripts later run on the host; `sudo` is root on mounted project files too.
+Trees of one project share files, processes and tree tokens; captured output, uploads and sent copies can be changed from the box.
+A container shares the host's kernel, and the service user's Docker access gives root-equivalent host authority; this is a single-operator system.
+See [project boxes](docs/box.md), [ADR-0131](docs/adr/0131-agents-run-in-one-docker-box-per-project.md) and [ADR-0133](docs/adr/0133-a-box-shows-only-the-projects-own-folder.md) for the boundary and its limits.

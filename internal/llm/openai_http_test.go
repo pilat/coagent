@@ -90,7 +90,7 @@ func TestTruncateBody(t *testing.T) {
 
 func TestConfigurationDocumentSurvivesProviderRoundTrip(t *testing.T) {
 	document := "models:\n  - id: anthropic/claude-sonnet-4.6\n    provider: gateway\n" +
-		"  - id: anthropic/claude-opus-4.6\n    provider: gateway\nsandbox:\n  rules:\n    - deny: ~/.ssh\n"
+		"  - id: anthropic/claude-opus-4.6\n    provider: gateway\nbox:\n  image: example/image\n"
 	arguments, err := json.Marshal(map[string]string{"document": document})
 	require.NoError(t, err)
 	for _, streaming := range []bool{false, true} {

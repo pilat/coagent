@@ -2,6 +2,7 @@ package environment
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -31,34 +32,74 @@ func (s *svc) PrepareBoxes(ctx context.Context) error {
 		return err
 	}
 
-	if err := s.stopLeftBoxes(ctx); err != nil {
-		logger.Ctx(ctx).Named("environment.box").Warn("stop_left_boxes", zap.Error(err))
+	if err := s.settleBoxes(ctx); err != nil {
+		logger.Ctx(ctx).Named("environment.box").Warn("settle_boxes", zap.Error(err))
 	}
 
 	return nil
 }
 
-func (s *svc) stopLeftBoxes(ctx context.Context) error {
+func (s *svc) settleBoxes(ctx context.Context) error {
 	home, err := coagenthome.Dir()
 	if err != nil {
 		return fmt.Errorf("resolve coagent home of the boxes: %w", err)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, dockerTimeout)
-	defer cancel()
-
 	ours := "label=" + boxHomeLabel + "=" + home
 
-	running, err := s.docker.call(ctx, "ps", "--quiet", "--filter", ours)
+	running, err := s.docker.finish(ctx, "ps", "--quiet", "--filter", ours)
 	if err != nil {
 		return err
 	}
 
-	if running == "" {
+	var failures []error
+	for name := range strings.FieldsSeq(running) {
+		failures = append(failures, s.docker.stop(ctx, name))
+	}
+
+	volumes, err := s.docker.finish(ctx, "volume", "ls", "--filter", ours,
+		"--format", `{{.Name}} {{json (.Label "`+boxFolderLabel+`")}}`)
+	if err != nil {
+		return errors.Join(append(failures, err)...)
+	}
+
+	for line := range strings.Lines(volumes) {
+		failures = append(failures, s.removeOrphan(ctx, strings.TrimSuffix(line, "\n"), ours))
+	}
+
+	return errors.Join(failures...)
+}
+
+func (s *svc) removeOrphan(ctx context.Context, volume, ours string) error {
+	ctx, cancel := context.WithTimeout(ctx, dockerTimeout)
+	defer cancel()
+
+	name, label, _ := strings.Cut(volume, " ")
+
+	var folder string
+	if err := json.Unmarshal([]byte(label), &folder); err != nil {
+		return fmt.Errorf("read the folder of box %s: %w", name, err)
+	}
+
+	if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder ||
+		!errors.Is(checkFolder(folder), ErrFolderMissing) {
 		return nil
 	}
 
-	return s.docker.stop(ctx, strings.Fields(running)...)
+	container, err := s.docker.call(ctx, "ps", "--all", "--quiet", "--filter", ours, "--filter", "name=^"+name+"$")
+	if err != nil {
+		return err
+	}
+
+	if container != "" {
+		if _, err := s.docker.call(ctx, "rm", "--force", name); err != nil {
+			return err
+		}
+	}
+
+	_, err = s.docker.call(ctx, "volume", "rm", name)
+
+	return err
 }
 
 // The agent words schedule times, so a box must share the server's time zone.

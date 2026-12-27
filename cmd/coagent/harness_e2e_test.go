@@ -35,8 +35,7 @@ models:
     provider: fake
   - id: vendor/dropped
     provider: fake
-sandbox:
-  enabled: false
+box: {}
 `
 
 const catalogDropModel = `{"id":"vendor/%s","name":"%s","context_length":10000,
@@ -64,10 +63,11 @@ func TestHarnessE2E_CatalogDropSurvivesRestart(t *testing.T) {
 	t.Cleanup(srv.Close)
 	path := filepath.Join(home, coagenthome.DirName, coagenthome.ConfigFileName)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
-	configBody := fmt.Sprintf(catalogDropConfig, srv.URL)
+	configBody := fmt.Sprintf(catalogDropConfig, srv.URL) + "sandbox: {enabled: true, unknown: 1}\n"
 	require.NoError(t, os.WriteFile(path, []byte(configBody), 0o600))
 	for boot := range 4 {
-		assertCatalogDropBoot(t, binary, home, socket, boot == 1 || boot == 2)
+		stderr := assertCatalogDropBoot(t, binary, home, socket, boot == 1 || boot == 2)
+		assert.Equal(t, 1, strings.Count(stderr, "removed configuration keys ignored"))
 		body.Store(&one)
 		if boot == 2 {
 			assertCatalogTypoBoot(t, binary, home, path, configBody)
@@ -94,7 +94,12 @@ func TestHarnessE2E_CatalogRollbackPreservesLastResolution(t *testing.T) {
 	dir := filepath.Join(home, coagenthome.DirName)
 	path := filepath.Join(dir, coagenthome.ConfigFileName)
 	socket := filepath.Join(dir, coagenthome.SocketFileName)
-	configBody := strings.Replace(fmt.Sprintf(catalogDropConfig, srv.URL), keptEntry, "", 1)
+	configBody := strings.Replace(
+		fmt.Sprintf(catalogDropConfig, srv.URL),
+		keptEntry,
+		"",
+		1,
+	) + "sandbox: {enabled: true}\n"
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	require.NoError(t, os.WriteFile(path, []byte(configBody), 0o600))
 	for range 2 {
@@ -103,27 +108,31 @@ func TestHarnessE2E_CatalogRollbackPreservesLastResolution(t *testing.T) {
 		stopDaemon(t, process)
 		dropped.Store(true)
 	}
-	cache := filepath.Join(dir, "cache", "catalog", "resolved-models.json")
-	before, err := os.ReadFile(cache)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		after, err := os.ReadFile(cache)
-		require.NoError(t, err)
-		assert.Equal(t, string(before), string(after))
-	})
+	assertResolutionCacheUnchanged(t, filepath.Join(dir, "cache", "catalog", "resolved-models.json"))
 	ops := configops.New(path, filepath.Join(dir, coagenthome.SecretsFileName))
 	candidate := strings.Replace(configBody, srv.URL, srv.URL+"/repointed", 1)
-	candidate = strings.Replace(candidate, "enabled: false", "enabled: true", 1)
+	candidate = strings.Replace(candidate, "box: {}", "  - id: vendor/typo\n    provider: fake\nbox: {}", 1)
 	staged, verdict := ops.StageDocument([]byte(candidate))
 	require.True(t, verdict.Applied, verdict.Reason())
 	require.True(t, ops.Commit(staged, configops.Pending{}).Applied)
-	t.Setenv("PATH", t.TempDir())
 	process, stderr := startCapturedDaemon(t, binary, home)
 	st := waitForStatus(t, socket, func(st *coagentv1.GetStatusResponse) bool { return st.ModelCount == 1 })
 	stopDaemon(t, process)
 	assert.Equal(t, []string{"vendor/dropped"}, st.StaleModels)
 	assert.Contains(t, stderr.String(), `"rolled_back": true`)
-	assert.Contains(t, stderr.String(), "bash sandbox:")
+	assert.Contains(t, stderr.String(), "model catalog:")
+	assert.Equal(t, 1, strings.Count(stderr.String(), "removed configuration keys ignored"))
+}
+
+func assertResolutionCacheUnchanged(t *testing.T, path string) {
+	t.Helper()
+	before, err := os.ReadFile(path)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		after, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, string(before), string(after))
+	})
 }
 
 func TestHarnessE2E_DaemonAnswersReadinessAndStatus(t *testing.T) {
@@ -158,7 +167,7 @@ func TestHarnessE2E_DaemonAnswersReadinessAndStatus(t *testing.T) {
 	}
 }
 
-func assertCatalogDropBoot(t *testing.T, binary, home, socket string, stale bool) {
+func assertCatalogDropBoot(t *testing.T, binary, home, socket string, stale bool) string {
 	t.Helper()
 
 	process, stderr := startCapturedDaemon(t, binary, home)
@@ -186,12 +195,14 @@ func assertCatalogDropBoot(t *testing.T, binary, home, socket string, stale bool
 		map[bool]int{true: 1, false: 0}[stale],
 		strings.Count(stderr.String(), "catalog_model_missing_upstream"),
 	)
+
+	return stderr.String()
 }
 
 func assertCatalogTypoBoot(t *testing.T, binary, home, path, configBody string) {
 	t.Helper()
 
-	typo := strings.Replace(configBody, "sandbox:", "  - id: vendor/typo\n    provider: fake\nsandbox:", 1)
+	typo := strings.Replace(configBody, "box: {}", "  - id: vendor/typo\n    provider: fake\nbox: {}", 1)
 	require.NoError(t, os.WriteFile(path, []byte(typo), 0o600))
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()

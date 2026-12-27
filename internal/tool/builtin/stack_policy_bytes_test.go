@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 )
 
@@ -26,7 +25,7 @@ type policyBytesFixture struct {
 	home    string
 	project string
 	repo    string
-	section sandboxpolicy.Section
+	rules   sandboxpolicy.Request
 }
 
 type policyBytesSnapshot struct {
@@ -63,16 +62,14 @@ func newPolicyBytesFixture(t *testing.T, name string) policyBytesFixture {
 	fixture := policyBytesFixture{
 		home:    home,
 		project: filepath.Join(home, "projects", "main"),
-		section: sandboxpolicy.Section{
-			Enabled: true,
-			Rules: []sandboxpolicy.Rule{
+		rules: sandboxpolicy.Request{
+			GlobalRules: []sandboxpolicy.Rule{
 				{
 					Allow: filepath.Join(home, "shared"),
 					Mode:  sandboxpolicy.ModeReadWrite,
 				},
 				{Deny: filepath.Join(home, "global-private")},
 			},
-			Projects: map[string]sandboxpolicy.ProjectRules{},
 		},
 	}
 	for _, path := range []string{fixture.project, filepath.Join(home, "shared"), filepath.Join(home, "global-private")} {
@@ -97,15 +94,14 @@ func addPolicyBytesProject(t *testing.T, fixture *policyBytesFixture, root strin
 	for _, name := range []string{"private", "cache"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(root, name), 0o755))
 	}
-	fixture.section.Projects[root] = sandboxpolicy.ProjectRules{
-		Rules: []sandboxpolicy.Rule{
-			{Deny: filepath.Join(root, "private")},
-			{
-				Allow: filepath.Join(root, "cache"),
-				Mode:  sandboxpolicy.ModeReadWrite,
-			},
-		},
+	if root != fixture.project && root != fixture.repo {
+		return
 	}
+	rules := []sandboxpolicy.Rule{
+		{Deny: filepath.Join(root, "private")},
+		{Allow: filepath.Join(root, "cache"), Mode: sandboxpolicy.ModeReadWrite},
+	}
+	fixture.rules.ProjectRules = append(rules, fixture.rules.ProjectRules...)
 }
 
 func compilePolicyBytesFixture(t *testing.T, fixture policyBytesFixture) sandboxpolicy.Policy {
@@ -114,8 +110,7 @@ func compilePolicyBytesFixture(t *testing.T, fixture policyBytesFixture) sandbox
 		Tree: configuredStackTree(
 			t,
 			fixture.project,
-			fixture.repo,
-			&config.UnifiedConfig{Sandbox: fixture.section},
+			fixture.rules,
 		),
 		ProjectID: 7,
 		SessionID: 11,

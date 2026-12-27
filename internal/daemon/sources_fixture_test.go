@@ -125,7 +125,6 @@ func (f sourcesFixture) harness(t *testing.T, respond func(string, []llmwire.Mes
 				}},
 				Browser: &config.BrowserConfig{MCPName: "surface"},
 			}
-			cfg.UnifiedConfig.Sandbox.Enabled = false
 			search := false
 			cfg.UnifiedConfig.Tools.Search.Enabled = &search
 		},

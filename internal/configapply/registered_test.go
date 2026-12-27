@@ -72,7 +72,7 @@ func registeredDocuments() []registeredDocumentCase {
 			provider: "work",
 		},
 		{
-			document: document + "sandbox:\n  rules:\n    - deny: /tmp/12345678\n",
+			document: document + "box:\n  image: example/12345678\n",
 			provider: "work",
 		},
 		{

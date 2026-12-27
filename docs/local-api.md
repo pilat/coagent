@@ -108,9 +108,8 @@ namespace can connect.
 If another local OS user binds the `api.listen` port before the daemon does, they receive whatever a browser
 sends there, including its bearer token; the daemon only logs `local_api_start_failed`, so a failed bind in
 the log means do not use that port.
-There is no peer-UID check, rate limit or token lockout. A sandboxed session reaches
-the loopback listener like any loopback service and gains nothing beyond what `api.sock` already gives it:
-with a readable token it can already act through the API socket. Remote access belongs to the operator's
+There is no peer-UID check, rate limit or token lockout. A session's box reaches
+neither the host's loopback listener nor `api.sock`. Remote access belongs to the operator's
 tunnel or proxy. See [ADR-0110](adr/0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md).
 
 ### Web client
@@ -133,8 +132,8 @@ else is `no-cache`. A missing file under `/assets/` or with an extension is a pl
 Paste a screenshot or copied file into any message box, or use its file picker. Files upload when the message
 is sent, and a message may contain files alone. The browser reserves 4 KiB of the 8 MiB request for the envelope
 and sends file bytes with the binary codec; sent-file downloads use it too, while other calls remain JSON. A file interrupted by a page reload
-is marked not sent: discard that message and add the file again. Larger files can be placed on the daemon's
-host and named in the message text.
+is marked not sent: discard that message and add the file again. Put a bigger file into the project's
+folder and write its path.
 
 A session's sent file appears in its thread with its stored name, size and a Download button. The browser
 reads all parts before saving, shows progress, and leaves nothing saved if a read fails. Pictures download
@@ -237,20 +236,18 @@ boot rollback. The plaintext token lives in `~/.coagent/web/token` (0600) and is
 for the daemon and the listener and prints `http://<listen>/#token=<token>`. The page stores the token and removes the
 fragment from the URL. `coagent install` does the same before and after its own restart. A `web` client with role
 `app` is refused and left alone, and an `api` section in flow style or built from aliases or merge keys is refused
-with a request to rewrite it in block style. Every sandboxed session's policy masks the directory `~/.coagent/web/`,
-so no `allow` lets a session read the token, even one written after the session's processes started; a token an
-earlier build kept at `~/.coagent/web.token` is moved there. The browser's copy is not masked: its profile keeps the
-token in `localStorage` and in the history entry of the `#token=` link, and a sandboxed session on the same host can
-find it there, since tokens start with `coagent_`. On the daemon's own host, deny the browser profile directory in the
-sandbox rules, or open the web client from another device
+with a request to rewrite it in block style. The directory `~/.coagent/web/` is not in a box; a token an
+earlier build kept at `~/.coagent/web.token` is moved there. The browser keeps its copy in `localStorage`
+and the history entry of the `#token=` link. A box can read a browser profile or another client token file
+only if it lies in the project's folder
 ([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
 
-`operator` names the person who owns the machine, config and sandbox rules. Its input is human input,
+`operator` names the person who owns the machine and `config.yaml`. Its input is human input,
 including session commands and `/config`; the host stamps its source, never the request.
 A read-only host mount still permits connecting to a Unix socket, so socket mode alone is no boundary.
-An operator client's plaintext token file outside `~/.coagent/web/` is as readable from the sandbox as any operator
-credential; with it a session can send `/config` to every root and edit config, or use the chat, session-setting and
-discovery calls on every root. With the sandbox off, a session already has the user's authority.
+An operator client's plaintext token file is not in a box unless it lies in the project's folder.
+A holder that can reach the local API can send `/config` to every root and edit config, or use the chat,
+session-setting and discovery calls on every root.
 See [ADR-0104](adr/0104-the-local-api-is-the-two-durable-ledgers.md) and
 [ADR-0105](adr/0105-built-in-managers-are-local-api-clients-in-process.md).
 
@@ -276,8 +273,8 @@ to a missing id; unknown and out-of-project-scope create paths both return `no p
 
 A project that is a subdirectory of its repository covers only roots in that folder. For symlinked paths, list
 the work directory as the daemon registered it (`filepath.Abs`).
-Project scope limits access through coagent; sessions still use the host-readable sandbox default, including
-other clients' plaintext token files. This is a single-tenant delegation, with no owner or tenant visibility rule.
+Project scope limits access through coagent; each session works in its project's box and sees the files there.
+This is a single-tenant delegation, with no owner or tenant visibility rule.
 
 ## Calls
 
@@ -292,8 +289,8 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
 - `SessionService.UploadFile` takes a positive `session_id`, `name` and nonempty `content` bytes, and returns
   `path`. It follows replacements and is authorized as a send, including project scope and the refusal to upload
   to an orchestrator from a project-scoped app. The daemon keeps the named file beneath
-  `~/.coagent/processes/project-<id>/input-files/<session>/<random>/<name>`, where that project's sandbox-enabled
-  sessions can read and cannot write it. The last element of the returned path is the file's name. Files are not deleted.
+  `~/.coagent/processes/project-<id>/input-files/<session>/<random>/<name>`, where that project's box
+  can read and change it. The last element of the returned path is the file's name. Files are not deleted.
   A client's name shapes only the last path element and is reduced to Unicode letters, combining marks, digits, `.`, `_`,
   `-` and ASCII space, with every other character replaced by `_`.
   An upload is one unary call. The HTTP bound covers the whole request: use binary for nearly 8 MiB of file;
@@ -303,11 +300,12 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
 - `SessionService.SendInput` takes `session_id`, `text`, optional `file_paths` and a client-chosen `idempotency_key` of
   1–128 bytes. Reuse a key only to retry the same input. Keys are per root and author: two clients may use the same
   key without colliding. Text may be blank only when files are named. Each path is absolute, has no control
-  characters and names a regular file on the daemon's host. An operator may name any such file that the session's policy lets its agent read, and a hidden one is refused as missing; an app may name
+  characters and names a regular file in the root's box. An operator may name any such file; a file that
+  is not in the box is refused as missing. An app may name
   only files uploaded to the root's project with `UploadFile`. Outside paths are refused before the daemon looks at
   them. A link out of the directory is refused in the same words as a missing or non-regular file. The daemon
   appends a note with each file's name, actual size and path after the typed text; the model opens it with its own
-  tools. An operator-named file is not copied, and the policy applies again when a tool opens it.
+  tools. An operator-named file is not copied; a tool reads whatever bytes are there when it opens it.
   Read-only and immediate session commands refuse files, for example `/stop takes no files`; `/skill` can take them.
   An operator sends human input; an app sends a sent message, with session commands kept
   as plain text. The model sees `[Message from the program "<id>" — sent through the local API, not by the human]`
@@ -358,6 +356,11 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   `read output file: the sent file of output <id> has changed on disk`, without a path.
   A file is an ordinary `MESSAGE`/`NOTICE` row with `file.path` and `file.size_bytes`, unset on other rows.
   Its text is `📎 name (size) → <copy path>`; the stored name is the path's last component. Clients never submit a path.
+  `send_file` sends any regular file that the session's box can read. It opens the file without blocking on
+  a pipe, checks the bytes through that handle and copies the same bytes. It refuses empty files, files over
+  50 MB and literal matches of credentials registered from coagent's configuration; encoded, compressed or
+  unregistered ones are not found. The copy is kept indefinitely, and later edits to the source do not
+  change it. A command in the box can still change the kept copy.
 - `SessionService` also serves session reads and settings. `ListSessions` lists the live roots,
   newest activity first, each with project, title, work directory, model and effort, persisted status,
   schedule and orchestrator flags, last activity, a one-line preview of its newest output row, runtime state
@@ -391,7 +394,7 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   tree, cache reads and writes included in `prompt_tokens`. `budget` is the one-shot budget record when one exists.
   Subagent counts, running background processes (never their command text), TODOs, waits, iterations, the episode
   start and the root's environment (work directory, model, effort, agent type, orchestrator mode,
-  the daemon-wide sandbox switch, the enabled MCP server names and the work directory's checked-out `branch`)
+  `sandbox_enabled` (always false), the enabled MCP server names and the work directory's checked-out `branch`)
   complete it. It costs one `/status` capture and one git branch read by the tree's agent: the call starts that agent when none runs and waits up to 10 seconds for its answer once it is attached. `branch` is empty when the read fails.
 - `SessionService.ListInputs` pages backwards through the human, app, orchestrator-session and scheduled inputs a
   root received, slash commands included: `limit` 1–100, `before_id` 0 for the newest page, then the first id
@@ -531,6 +534,7 @@ other clients' plaintext token files. This is a single-tenant delegation, with n
   `temporary` generates a fresh `tmp-MMDD-HHMM-xxxx` name and never reopens an existing folder. A project is
   temporary exactly when its work directory sits there; no flag is stored. `ListProjects` marks such projects
   `temporary` and lists one only while it has a live root, as `ListSessions` counts them.
+  A temporary project has a box of its own.
   `ListSessions` rows carry the same `temporary` flag. Nothing deletes a temporary
   project's folder or registration when its sessions end.
 

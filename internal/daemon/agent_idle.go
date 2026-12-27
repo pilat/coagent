@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -55,20 +56,44 @@ func (s *Service) stopIdleAgent(ctx context.Context, rootID int64) error {
 	}
 	defer unlock()
 
-	busy, err = s.treeBusy(ctx, rootID)
-	if err != nil || busy {
+	_, err = s.retireIdleAgent(ctx, rootID, (*treeAgent).idle)
+	if errors.Is(err, errNeighbourBusy) {
+		return nil
+	}
+
+	return err
+}
+
+// Callers hold the tree lock; reads and age are checked under the retirement lock.
+func (s *Service) retireIdleAgent(
+	ctx context.Context,
+	rootID int64,
+	eligible func(*treeAgent) bool,
+) (*treeAgent, error) {
+	busy, err := s.treeBusy(ctx, rootID)
+	if err != nil {
 		s.agents.use(rootID)
-		return err
+		return nil, err
 	}
 
 	s.agents.mu.Lock()
 	defer s.agents.mu.Unlock()
 
-	if entry := s.agents.byRoot[rootID]; entry != nil && entry.idle() {
-		s.agents.retire(rootID)
+	entry := s.agents.byRoot[rootID]
+	if entry == nil {
+		return s.agents.leaving[rootID], nil
 	}
 
-	return nil
+	if busy {
+		entry.use()
+		return nil, errNeighbourBusy
+	}
+
+	if entry.reads != 0 || eligible != nil && !eligible(entry) {
+		return nil, errNeighbourBusy
+	}
+
+	return s.agents.retire(rootID), nil
 }
 
 func (s *Service) treeBusy(ctx context.Context, rootID int64) (bool, error) {

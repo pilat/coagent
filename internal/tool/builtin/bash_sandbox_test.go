@@ -80,7 +80,7 @@ func TestBashTool_SandboxHintOnDeniedWrite(t *testing.T) {
 	readOnlyRoot := t.TempDir()
 
 	workDir := t.TempDir()
-	policy, err := bashsandbox.FixturePolicy(workDir)
+	policy, err := fixturePolicy(workDir)
 	require.NoError(t, err)
 	policy.Entries = append(policy.Entries, sandboxpolicy.Entry{
 		Path: readOnlyRoot, Action: sandboxpolicy.ActionAllow, Mode: sandboxpolicy.ModeReadOnly,
@@ -115,9 +115,13 @@ func sandboxRunnerConfig(t *testing.T, workDir string, enabled bool) bashsandbox
 		return cfg
 	}
 
-	policy, err := bashsandbox.FixturePolicy(workDir)
+	policy, err := fixturePolicy(workDir)
 	require.NoError(t, err)
 	cfg.Policy = policy
 
 	return cfg
+}
+
+func fixturePolicy(project string) (sandboxpolicy.Policy, error) {
+	return sandboxpolicy.Compile(sandboxpolicy.Request{ProjectRoot: project, WorkDir: project})
 }

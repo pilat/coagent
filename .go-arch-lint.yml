@@ -127,7 +127,7 @@ deps:
   # global "common" exceptions: even logging/config/protocol imports are part of
   # a component's contract and a new one must be reviewed.
   config:
-    mayDependOn: [coagenthome, sandboxpolicy]
+    mayDependOn: [coagenthome]
   controllerapi:
     mayDependOn: [sessionevent]
   install:

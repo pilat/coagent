@@ -172,7 +172,7 @@ func TestScenario_ConcurrentAppliesResolveExactlyOnce(t *testing.T) {
 	assert.Contains(t, lastToolResultContent(msgsWinner, tool.IDConfigEdit), "Config applied")
 }
 
-func TestScenario_ConfigQuestionCannotReplaceDocumentWithSandboxFragment(t *testing.T) {
+func TestScenario_ConfigQuestionCannotReplaceDocumentWithBoxFragment(t *testing.T) {
 	configDir := newApplyConfigDir(t)
 	configPath := filepath.Join(configDir, "config.yaml")
 	before, err := os.ReadFile(configPath)
@@ -185,7 +185,7 @@ func TestScenario_ConfigQuestionCannotReplaceDocumentWithSandboxFragment(t *test
 			if hasUserContaining(messages, "/config") {
 				return callReply(
 					"fragment", tool.IDConfigEdit,
-					`{"document":"sandbox:\n  enabled: true\n  projects:\n    /tmp/project:\n      rules: []\n"}`,
+					`{"document":"box:\n  image: example/image:tag\n"}`,
 				)
 			}
 			return textReply("ready")
@@ -193,7 +193,7 @@ func TestScenario_ConfigQuestionCannotReplaceDocumentWithSandboxFragment(t *test
 	d.startInboxWake()
 	id := openConfigRoot(t, d, "telegram:main", "hello")
 	d.waitUntil("opening turn settled", func() bool { return !d.mgr.HasActiveLoop(id) })
-	require.NoError(t, d.mgr.sendToSession(d.ctx, id, "/config - is the sandbox unconfigured?"))
+	require.NoError(t, d.mgr.sendToSession(d.ctx, id, "/config - is the box image configured?"))
 	d.waitUntil("invalid replacement answered", func() bool {
 		return hasToolResultFor(d.messages(id), tool.IDConfigEdit) && !d.mgr.HasActiveLoop(id)
 	})
@@ -559,7 +559,7 @@ func testConfigDocumentThroughHTTP(t *testing.T, damaged bool) {
 	t.Helper()
 	initial := strings.ReplaceAll(toolConfig, "claude-sonnet-5", "anthropic/claude-sonnet-4.6")
 	initial = strings.ReplaceAll(initial, "claude-opus-5", "anthropic/claude-opus-4.6")
-	candidate := initial + "sandbox:\n    rules:\n        - deny: ~/.ssh\n"
+	candidate := initial + "box:\n    image: example/image:tag\n"
 	if damaged {
 		candidate = strings.ReplaceAll(candidate, "claude-sonnet-4.6", "")
 		candidate = strings.ReplaceAll(candidate, "claude-opus-4.6", "")

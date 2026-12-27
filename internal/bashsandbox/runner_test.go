@@ -18,7 +18,6 @@ import (
 
 var (
 	_ Runner            = errorRunner{}
-	_ Runner            = noopRunner{}
 	_ shellenv.Provider = fakeProvider{}
 )
 
@@ -49,10 +48,6 @@ type errorRunner struct {
 }
 
 type noisyRunner struct{}
-
-// noopRunner stands in for a backend that accepts the command and silently
-// runs nothing.
-type noopRunner struct{}
 
 // testSandboxHome isolates HOME and the environment names the shipped catalog
 // resolves, so catalog paths are deterministic and the real coagent home is
@@ -215,25 +210,6 @@ func (errorRunner) AllowsRead(string) bool  { return true }
 
 func (r errorRunner) ShellCommand(context.Context, string, string) (*exec.Cmd, error) {
 	return nil, r.err
-}
-
-func (noopRunner) Command(ctx context.Context, request procexec.Request) (*exec.Cmd, error) {
-	return exec.CommandContext(ctx, request.Path, request.Args...), nil
-}
-
-func (noopRunner) BashCommand(ctx context.Context, _, _ string, _ ...string) (*exec.Cmd, error) {
-	return exec.CommandContext(ctx, "bash", "-c", ":"), nil
-}
-
-func (noopRunner) PolicyKey() string { return "noop" }
-
-func (noopRunner) WritableRoots() []string { return nil }
-func (noopRunner) ProjectRoot() string     { return "" }
-func (noopRunner) ReadScope() ReadScope    { return HostReadable }
-func (noopRunner) AllowsRead(string) bool  { return true }
-
-func (noopRunner) ShellCommand(ctx context.Context, _, _ string) (*exec.Cmd, error) {
-	return exec.CommandContext(ctx, "bash", "-c", ":"), nil
 }
 
 func (noisyRunner) Command(ctx context.Context, request procexec.Request) (*exec.Cmd, error) {

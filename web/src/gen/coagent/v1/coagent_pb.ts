@@ -90,7 +90,7 @@ export type SendInputRequest = Message<"coagent.v1.SendInputRequest"> & {
 
   /**
    * Absolute paths of the input files on the daemon's host. The session gets a note with their names, sizes and paths after
-   * the text. An operator names any regular file the root's sandbox rules let it read; a hidden file is refused as missing;
+   * the text. An operator names any regular file in the root's box; one that is not there is refused as missing;
    * an app only files uploaded to the root's project.
    *
    * @generated from field: repeated string file_paths = 4;
@@ -3085,7 +3085,7 @@ export type SessionEnvironment = Message<"coagent.v1.SessionEnvironment"> & {
   orchestrator: boolean;
 
   /**
-   * The daemon-wide sandbox switch.
+   * Always false: every session runs in its project's box.
    *
    * @generated from field: bool sandbox_enabled = 7;
    */
@@ -3875,7 +3875,7 @@ export const SessionService: GenService<{
   },
   /**
    * UploadFile keeps bytes for a root's input and returns the path to name in SendInputRequest.file_paths.
-   * The root's sandbox-enabled sessions can read the file and cannot change it. It is authorized as SendInput.
+   * The root's box can read and change the file. It is authorized as SendInput.
    * Over HTTP the whole request is at most 8 MiB; in JSON, where content is base64, that is 6 MiB of file.
    * Unavailable means that the same request may succeed later.
    *

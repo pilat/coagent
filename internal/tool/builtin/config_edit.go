@@ -23,7 +23,7 @@ const configDisplayPath = "~/" + coagenthome.DirName + "/" + coagenthome.ConfigF
 // refusal because a model that sends only its change wipes the rest.
 const wholeDocumentRule = "config_edit is not a patch or merge: the document replaces the ENTIRE configuration " +
 	"in " + configDisplayPath + ", and every section or entry missing from it is DELETED " +
-	"(providers, models, managers, marketplaces, sandbox, tools and everything else). " +
+	"(providers, models, managers, marketplaces, box, tools and everything else). " +
 	"First read the current file with config_read, change only what the user asked for, and send back " +
 	"the complete document with every untouched section copied verbatim. Never send a fragment or only the changed keys. " +
 	"If you cannot read the current file, stop and ask the operator for it; never reconstruct it from memory."
@@ -35,9 +35,7 @@ const editAuthorityDoc = wholeDocumentRule + " " +
 	"Credentials may be literal values or ${VAR} references to entries in " + secretsDisplayPath + ", " +
 	"which the operator maintains by hand outside this protocol. " +
 	"An invalid candidate is refused immediately with nothing written. " +
-	"The sandbox is one ordered list of allow/deny path rules under sandbox.rules and sandbox.projects.<path>.rules; " +
-	"the last matching rule decides. The current project's daemon-owned process output is always read-only after " +
-	"all operator rules. A rule that buries a project's own writability is refused. " +
+	"box.image names the container image that new project boxes are made from. " +
 	"browser.mcp_name names the MCP server whose tools the browser subagent alone uses; without the section there is no browser subagent. " +
 	"Optional browser.model (an id from models) pins every new browser child; browser.effort requires it and must be " +
 	"one of that model's effort levels. browser.tools lists built-in tool ids the browser may also use; " +

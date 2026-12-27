@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -33,7 +34,7 @@ func fTree(f *engineFixture) sessionwire.Tree {
 func requireBoxImage(t *testing.T) {
 	t.Helper()
 	t.Setenv("DOCKER_HOST", "unix:///var/run/docker.sock")
-	out, err := exec.Command("docker", "image", "inspect", boxImage).CombinedOutput()
+	out, err := exec.Command("docker", "image", "inspect", config.BoxConfig{}.ImageName()).CombinedOutput()
 	if err != nil {
 		if os.Getenv("CI") != "" {
 			t.Fatalf("box image required: %v: %s", err, out)

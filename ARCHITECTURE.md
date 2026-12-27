@@ -838,7 +838,7 @@ retain their delivery and retry behavior.
 The agent's configuration tools call the server, where config apply hides secret values with per-process keyed
 placeholders and refuses a parsed document when a credential cannot be hidden whole.
 An edit restores current placeholders verbatim and refuses unknown ones or placements that would reveal their values after restart.
-Config operations validate the restored whole document and refuse candidates with no models, including sandbox-only fragments.
+Config operations validate the restored whole document and refuse candidates with no models, including fragments.
 Config apply takes one process-wide commit slot; config operations write a recoverable backup, a pending-apply marker
 and the new file atomically. The server posts the receipt before returning the ordinary tool result; the daemon requests one restart
 when the applying session's run ends, after its reply commits. A successful write holds the slot for the process image.
@@ -939,6 +939,8 @@ container and one volume, named and labelled by the coagent home and the project
 project's folder read-write, the project's process directory read-write, the runtime directory read-only and
 the volume at the server's `HOME`. It has no network card, none of the server's environment variables, and
 memory and process limits of its own.
+At a server start, a box whose project folder no longer exists loses its container and then its volume;
+any other inspection error keeps it.
 
 A project starts only if its path has no links and holds nothing that preparing a box writes or a box mounts for itself.
 Its folder must neither contain the coagent home nor lie in it, except below its project and worktree folders.
@@ -952,6 +954,10 @@ commands have the operator's user id, primary group and supplementary groups. A 
 makes package installs work, with seven capabilities and without `no-new-privileges`. The idle main process
 stays root, so an agent cannot end the box without `sudo`. Its token arrives on stdin; the server's address
 is an argument.
+Before any session's next activation in a project, the server checks whether any of the project's agents reports
+that its folder was replaced, including when that session has no running agent. It ends idle neighbours one by one
+and waits for neighbours already leaving, so the container can stop and mount the new folder. Busy trees, open reads,
+held tree locks or a neighbour that has not left before the deadline keep the old mount.
 
 Every process inherits its agent's random mark. The last agent stops the container; with neighbours, ending a tree
 needs three consecutive empty passes where both the operator's id and root searched successfully. Any find resets
@@ -1001,8 +1007,8 @@ non-empty. It serves the four session, output, chat and discovery services with 
 Every call carries `Authorization: Bearer <token>`. The daemon keeps only each client's
 SHA-256 token hash from `config.yaml`. The server checks the token in front of
 the RPC layer on every request to the socket, compares in constant time, and
-removes the bearer value from the request before any handler runs. Boxes expose the private agent socket,
-not this API socket; host clients still need the token regardless of socket mode. The token authenticates an author and grants
+removes the bearer value from the request before any handler runs. A session reaches neither this socket nor the host's loopback listener;
+its box exposes only the private agent socket. Host clients still need the token regardless of socket mode. The token authenticates an author and grants
 nothing itself: as everywhere in the core, authority follows the source the
 host stamps on the input. An `operator` sends human input, `/config` included;
 an `app` sends plain-text sent messages with host-stamped program provenance.
@@ -1078,8 +1084,8 @@ stored rows and the model's view unchanged. Subagents still raise no wake hints
 
 ## Configuration and product surfaces
 
-The unified YAML configuration names providers, models, managers, marketplaces
-and tool policy; unknown fields fail closed. Model entries identify a provider
+The unified YAML configuration names providers, models, managers, marketplaces,
+`box.image` for newly created boxes and tool policy; unknown fields fail closed. Model entries identify a provider
 and model ID, while model dimensions and pricing come from the provider catalog.
 An OpenRouter model may also carry validated per-request preferences for the
 provider endpoints serving that same configured model ID. Omitted preferences
@@ -1134,9 +1140,9 @@ sessions and projects and its server's skills carry operator trust, so the model
 makes one on its own judgment ([ADR-0114](docs/adr/0114-mcp-registry-changes-take-the-config-grant.md)).
 An edit replaces the complete document, restarts, boot-validates and rolls back
 on failure. A configuration question or bare activation is not a change request.
-Subagents receive none of these tools. Retired transport config keys in explicit manager lists and a leftover
-`worktrees_root` are stripped and reported before strict typed decoding; unrelated
-unknown fields remain errors.
+Subagents receive none of these tools. Retired transport config keys in explicit manager lists, `worktrees_root`
+and `sandbox` are stripped before strict typed decoding. After pending configuration changes are settled, boot
+reports these keys once for its selected configuration; unrelated unknown fields remain errors.
 
 ## Package profiles
 
@@ -1448,7 +1454,7 @@ implicit controller or daemon API. Shell environment capture is per project and
 replayed for Bash, LSP and MCP subprocesses, without merging the secrets map. The prepared command is then converted to the shared
 process request contract, so each session's Bash, LSP and stdio MCP processes
 use the same plain runner in the box. Marketplace Git runs on
-the server, outside any sandbox.
+the server, outside any box.
 
 ### MCP, schedules and memory
 

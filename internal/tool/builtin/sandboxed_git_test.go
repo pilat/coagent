@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/todo"
 )
 
@@ -41,10 +41,8 @@ func TestSandboxedGit_RepositoryStateRunsUnderThePolicy(t *testing.T) {
 	writeTestFile(t, filepath.Join(workDir, ".git", "info", "attributes"), "* filter=planted\n")
 	writeTestFile(t, filepath.Join(workDir, "tracked.txt"), "after!")
 
-	unified := &config.UnifiedConfig{}
-	unified.Sandbox.Enabled = true
 	stack, err := BuildStack(t.Context(), StackConfig{
-		Tree:   configuredStackTree(t, workDir, "", unified),
+		Tree:   configuredStackTree(t, workDir, sandboxpolicy.Request{}),
 		Loader: loader.New(),
 		Todo:   todo.New(),
 	})

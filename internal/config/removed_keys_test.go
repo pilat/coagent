@@ -8,6 +8,34 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestParse_ASandboxSectionIsStrippedAndRecorded(t *testing.T) {
+	for _, section := range []string{
+		"sandbox: {projects: {/x: {rules: []}}, unknown: 1}\n",
+		"sandbox: {enabled: true}\n",
+		"sandbox: {enabled: false}\n",
+		"sandbox: {rules: [{deny: /srv/private}], projects: {/x: {rules: [{allow: /x, mode: rw}], unknown: 1}}}\n",
+		"sandbox: {}\n",
+		"sandbox:\n",
+	} {
+		for _, earlier := range []bool{false, true} {
+			input := section
+			want := []string{"sandbox"}
+			if earlier {
+				input += "worktrees_root: ~/wt\nmanagers:\n  - id: main\n    driver: telegram\n    enabled: true\n" +
+					"    bot_token: test-token\n    allowed_user_ids: [7]\n    service_topic_name: old\n"
+				want = []string{"sandbox", "service_topic_name", "worktrees_root"}
+			}
+
+			cfg, err := ParseAndResolve([]byte(input), nil)
+			require.NoError(t, err, input)
+			assert.Equal(t, want, cfg.RemovedKeys)
+			encoded, err := MarshalUnifiedConfig(cfg)
+			require.NoError(t, err)
+			assert.NotContains(t, string(encoded), "sandbox:")
+		}
+	}
+}
+
 func TestUnifiedConfig_RemovedManagerKeysAreStrippedAndRecordedOnce(t *testing.T) {
 	cfg, err := ParseAndResolve([]byte(`providers:
   test: {driver: anthropic, api_key: test-key}
@@ -66,14 +94,12 @@ managers:
 	t.Run("anchor reused by a current setting", func(t *testing.T) {
 		cfg, err := ParseUnifiedConfig([]byte(`worktrees_root: &root /srv/projects
 projects_root: *root
-sandbox:
-  rules:
-    - deny: *root
+box:
+  image: *root
 `))
 		require.NoError(t, err)
 		assert.Equal(t, "/srv/projects", cfg.ProjectsRoot)
-		require.Len(t, cfg.Sandbox.Rules, 1)
-		assert.Equal(t, "/srv/projects", cfg.Sandbox.Rules[0].Deny)
+		assert.Equal(t, "/srv/projects", cfg.Box.Image)
 		assert.Equal(t, []string{"worktrees_root"}, cfg.RemovedKeys)
 		encoded, err := MarshalUnifiedConfig(cfg)
 		require.NoError(t, err)
@@ -88,6 +114,8 @@ func TestUnifiedConfig_RemovedKeysDoNotHideUnknownFieldsOrTrailingDocuments(t *t
 		"service_topic_name: unsupported outside managers\n",
 		"worktrees_root: ~/wt\nunknown_key: true\n",
 		"worktrees_root: &wt {self: *wt}\nprojects_root: *wt\n",
+		"sandbox:\n  rules:\n    - deny: &root /srv/projects\nprojects_root: *root\n",
+		"<<: {sandbox: {enabled: true}}\n",
 	} {
 		_, err := ParseUnifiedConfig([]byte(input))
 		require.Error(t, err)

@@ -18,7 +18,6 @@ const (
 	boxFolderLabel = "coagent.folder"
 	boxShapeLabel  = "coagent.shape"
 
-	boxImage       = "buildpack-deps:noble-scm"
 	boxMemory      = "4g"
 	boxProcesses   = "2048"
 	boxRuntimeDir  = "/run/coagent"
@@ -113,7 +112,7 @@ func (b *box) create(ctx context.Context, args []string, shape string) error {
 	create := slices.Concat(
 		[]string{"create", "--quiet", "--name", b.name, "--label", boxShapeLabel + "=" + shape},
 		args,
-		[]string{boxImage, "infinity"},
+		[]string{b.image, "infinity"},
 	)
 
 	_, err := b.docker.call(ctx, create...)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -22,6 +23,7 @@ type box struct {
 	folder       string
 	home         string
 	name         string // Of the container and of its volume.
+	image        string
 	entryTimeout time.Duration
 
 	turn   chan struct{} // Held by the one start, entry or stop in progress.
@@ -52,9 +54,14 @@ func (s *svc) projectBox(tree sessionwire.Tree) (*box, error) {
 		folder:       tree.WorkDir,
 		home:         home,
 		name:         boxName(home, tree.ProjectID),
+		image:        config.BoxConfig{}.ImageName(),
 		turn:         make(chan struct{}, 1),
 		entryTimeout: dockerTimeout,
 	}
+	if s.cfg != nil {
+		created.image = s.cfg.Box.ImageName()
+	}
+
 	s.boxes[tree.ProjectID] = created
 
 	return created, nil

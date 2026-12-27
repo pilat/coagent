@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sync"
 
 	"go.uber.org/zap"
 
@@ -28,12 +27,6 @@ type tree struct {
 	rootID   int64
 	byID     map[int64]*sessionwire.SessionRecord
 	children map[int64][]int64
-}
-
-type treeLocks struct{ locks sync.Map }
-
-type sessionTreeLock struct {
-	token chan struct{}
 }
 
 type stopPlan struct {
@@ -292,31 +285,6 @@ func (s *Service) removeSchedules(ctx context.Context, sessionID int64) {
 	}
 }
 
-func newSessionTreeLock() *sessionTreeLock {
-	lock := &sessionTreeLock{token: make(chan struct{}, 1)}
-	lock.token <- struct{}{}
-
-	return lock
-}
-
-func (l *sessionTreeLock) acquire(ctx context.Context) (func(), error) {
-	select {
-	case <-ctx.Done():
-		return nil, fmt.Errorf("acquire session tree lock: %w", ctx.Err())
-	case <-l.token:
-		return func() { l.token <- struct{}{} }, nil
-	}
-}
-
-func (s *Service) lockSessionTree(ctx context.Context, sessionID int64) (func(), error) {
-	record, err := s.store.GetSession(ctx, sessionID)
-	if err != nil {
-		return nil, fmt.Errorf("load session tree lock: %w", err)
-	}
-
-	return s.trees.lock(ctx, sessionRootID(record))
-}
-
 // commitStoppedSession is runner-owned transcript mutation used by the /stop
 // lifecycle after every live writer has joined.
 func (s *Service) commitStoppedSession(ctx context.Context, sessionID int64) error {
@@ -438,17 +406,6 @@ func (s *Service) liveRunners(t *tree) []*runner {
 	}
 
 	return runners
-}
-
-func (t *treeLocks) lock(ctx context.Context, rootID int64) (func(), error) {
-	value, _ := t.locks.LoadOrStore(rootID, newSessionTreeLock())
-
-	lock, ok := value.(*sessionTreeLock)
-	if !ok {
-		return nil, fmt.Errorf("invalid session tree lock for root %d", rootID)
-	}
-
-	return lock.acquire(ctx)
 }
 
 func (p *stopPlan) SessionIDs() []int64 {

@@ -151,7 +151,7 @@ func TestConfigEditTool_StatesWholeDocumentReplacementWhereTheModelDecides(t *te
 		"First read the current file with config_read",
 		"change only what the user asked for",
 		"every untouched section copied verbatim",
-		"providers, models, managers, marketplaces, sandbox",
+		"providers, models, managers, marketplaces, box",
 		"stop and ask the operator for it",
 	} {
 		assert.Contains(t, tl.Description(), want)

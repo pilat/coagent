@@ -8,6 +8,7 @@ daemon. Give it work from Telegram, or let a schedule wake it later. It can
 inspect and edit code, run commands
 and tests, delegate parts of the work to subagents, and report back when it
 finishes or needs a decision.
+Sessions run in a Docker container per project; your machine shows them the project's folder and nothing else.
 
 Accepted input, conversations, schedules, and subagent links are persisted in
 SQLite and recovered from durable boundaries after a restart. Telegram uses
@@ -52,11 +53,11 @@ into the web client; new tabs and bookmarks stay signed in. `coagent web` prints
 the token.
 The web client starts a task in any existing folder by its path.
 Paste a screenshot or copied file into its message box, or use the file picker, to send files with a message.
-The browser uses an 8 MiB request limit; for a larger file, put it on the daemon's host and write its path.
+The browser uses an 8 MiB request limit. Put a bigger file into the project's folder and write its path.
 
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
 your login user with no added capabilities. Beyond Git and a model provider, sessions
-need Docker Engine; see [box requirements](docs/box.md#requirements). The startup check still requires Bubblewrap during this transition.
+need Docker Engine; see [box requirements](docs/box.md#requirements).
 
 Updating is a manual binary replace plus `coagent restart`.
 
@@ -65,7 +66,7 @@ numeric user ID as the sole entry in the manager's `allowed_user_ids` list. The
 manager uses the private chat with that user. Each enabled manager needs its
 own bot token.
 Documents, photos, videos and audio can accompany a caption. Telegram and the web client use the same local API
-to keep input files in the project's read-only process directory; the daemon adds their names, sizes and paths
+to keep input files in the project's process directory; the daemon adds their names, sizes and paths
 after the message, and the model opens them with its own tools.
 
 Ask the session to send a report, picture or archive with `send_file`. It keeps a copy taken during the call,
@@ -145,7 +146,7 @@ framework with a public plugin API.
   at startup instead of running with guessed metadata.
 - **Coding tools:** Bash, file operations, unified patches, search, LSP code
   intelligence, web fetch, parallel batches, todos, and persistent per-project
-  memory. Language servers are supplied by the project or user toolchain and
+  memory. Language servers must be installed in the box and
   must be available on the activated project `PATH`.
 - **MCP:** global and project-scoped servers stored in SQLite, changed only under
   your `/config` message. Each session keeps
@@ -154,8 +155,7 @@ framework with a public plugin API.
 - **Skills and subagents:** project and user `SKILL.md` files, project-defined
   agent types, opt-in git marketplaces, and skills served by enabled MCP servers
   (`<server>:<skill>`). Tool restrictions are enforced by
-  the registered tool set, but Bash remains a powerful escape hatch wherever a
-  policy allows it.
+  the registered tool set, but Bash can run arbitrary commands in the box.
 - **Schedules:** cron expressions with `CRON_TZ` and one-shot wakes. Fresh
   schedules reset the transcript on every run while curated memory persists.
 - **Telegram:** one chat with session switching. Entry shows a header and the
@@ -164,8 +164,6 @@ framework with a public plugin API.
   and a hard user allow-list are built in.
 
 ## Security model
-
-This section still describes the removed sandbox and is being rewritten next. Sessions now run in a [Docker box](docs/box.md).
 
 coagent is an autonomous program running as your user. Its boundaries are
 deliberately narrow and explicit.
@@ -177,84 +175,58 @@ What is enforced:
   Unix sockets created with mode `0600`: `~/.coagent/daemon.sock` for the tokenless `coagent status` read and,
   when API clients are configured, `~/.coagent/api.sock` for the local API, where
   every call carries a bearer token whose SHA-256 is in `config.yaml`.
-  `~/.coagent/agent.sock` serves the private agent protocol, authenticated by one tree token per agent.
+  `~/.coagent/runtime/agent.sock` serves the private agent protocol, authenticated by one tree token per agent.
   `api.listen` binds a loopback address for browsers with the same token on every
   call and an `Origin` allowlist; it also serves the web client's static files, which need no token.
   Every local user can connect, so the token is the boundary.
 - **Coagent-managed credentials are not injected into tool subprocesses.** The
   secrets file is parsed into memory rather than loaded into the environment.
-  Ordinary environment variables inherited by the daemon remain visible to its
-  children, so do not start it with unrelated credentials exported.
-- **One ordered rule list, last match wins.** On Linux, shell preparation, Bash
-  descendants, LSP and stdio MCP processes, and the file tools all run under one
-  compiled policy: an ordered list of `allow`/`deny` path rules, evaluated with
-  the last matching rule deciding. Coagent ships no rules of its own about the
-  operator's credentials — every rule names a path only the operator knows. Startup
-  fails if the backend cannot enforce the policy.
-- **Execution sockets are hidden.** A read-only mount does not stop a connection
-  to a Unix socket, and some services run any command for whoever connects with
-  your uid or group. By default sessions do not see `/run/user` (the user's
-  systemd manager, session bus, rootless containers and agents), Docker, Podman,
-  libvirt, LXD, Incus or Multipass sockets, GNU screen's socket directories,
-  `/tmp/.X11-unix` or `/tmp/tmux-<uid>`. A rule naming one of those paths, or a path beneath it,
-  reopens it; a broader rule does not. Random-named sockets in `/tmp` and
-  sockets elsewhere stay reachable unless you deny them.
-- **Process output stays readable.** The project section ends with mandatory
-  read-only access to its captured output, including for subagents. Denying `~/.coagent`
-  still hides other daemon state and does not block inspection of that output.
-- **The web token file stays hidden; the browser's copy does not.** Every sandboxed session's policy ends by masking
-  `~/.coagent/web/`, where `coagent web` keeps the web client's operator token, so no `allow` reopens it. The browser
-  also keeps that token in its profile (`localStorage` and the history entry of the `#token=` link), and a sandboxed
-  session on the same host can find it there: tokens start with `coagent_`. On the daemon's own host, deny your
-  browser profile directory in the sandbox rules, or open the web client from another device.
-- **The host is readable, the project is writable, by implicit default.**
-  With no configuration at all, the whole host is readable and nothing is
-  writable except the session's project — the `projects:` map attaches rules to
-  a project, it does not grant it. A read-only `allow` only matters as a
-  carve-out from an earlier `deny`.
-- **The use without the secret.** The recommended config denies `~/.ssh`, so no
-  private key is readable — yet Git over SSH still works: a key is used to
-  sign, not to be read, and the sandbox reaches the ssh-agent socket rather
-  than the key. Only `known_hosts` and `~/.ssh/config` need re-allowing,
-  because host verification and host aliases are not credentials, plus the
-  agent's socket when it lives under `/run/user`. A bearer token has no such
-  split, so denying it disables the tool that needs it.
-- **Confined shell preparation.** Shell activation capture and executable lookup
-  run inside the session sandbox; each command sources its snapshot through an
-  inherited file descriptor.
+  An agent gets none of the daemon's environment variables. Configured MCP
+  environment variables are supplied separately.
+- **One box per project.** The box shows the project's own folder, its process
+  directory and a read-only runtime directory containing the agent socket,
+  server executable and time zone. Its home is a separate volume. Nothing above
+  the project or in neighbouring projects is mounted.
+- **No network yet.** Commands have no route to the host, LAN or public internet.
+  The built-in web tools reach the server through the agent socket; a host Unix
+  socket inside the project's folder remains reachable.
+- **Unsafe project mounts are refused.** A missing folder, a path through a link,
+  overlap with the coagent home or the box's own system paths prevents a start.
+  Mounts are compared after every container start before an agent runs.
 - **Configuration fails closed.** Unknown YAML keys, missing secret references,
-  catalog-unknown models, malformed paths and rules that bury a project's own
-  writability are errors rather than silent fallbacks.
+  catalog-unknown models and malformed paths are errors rather than silent fallbacks.
 
 What is not enforced:
 
-- Project confinement is an *integrity* boundary, not confidentiality. With no
-  rules, an ordinary session reads everything the host filesystem exposes —
-  another checkout, the operator's keys, coagent's own secrets file — and
-  writes only the project unless the operator's rules say otherwise. Set
-  `sandbox.enabled: false` to opt out explicitly.
-- **There is no network boundary.** Sessions share the daemon's network: your
-  LAN, your host services and your shared database are reachable, and so is the
-  whole public internet. The built-in web tools still refuse link-local and
-  cloud-metadata addresses, but Bash does not. If you need a network boundary,
-  run the whole daemon inside a container or VM you built — that is a deployment
-  decision, and coagent does not pretend to make it for you. Abstract Unix
-  sockets belong to that shared network, and Linux X servers (Xorg, Xtigervnc,
-  Xwayland) listen on `@/tmp/.X11-unix/X<n>` by default, which libxcb tries
-  first. Debian and Ubuntu X11 desktops also admit any same-uid client without a
-  cookie (`xhost +si:localuser:$USER`), and `~/.Xauthority` is readable by
-  default, so a session can type into your windows. Start the X server with
-  `-nolisten local`, run `xhost -si:localuser:$USER` and deny `~/.Xauthority`.
-  A `dbus-launch` session bus (`unix:abstract=…`) stays reachable the same way.
-- Inherited environment variables and data already inside the project or model
-  history are unchanged. The read-only command runtime includes resolver,
-  host-name, account, loader, and certificate data needed by system tools.
+- `.env` files, ignored files and credentials in the project's folder are in the
+  box. Commands can change Git hooks, settings and build scripts you later run on the host.
+- `sudo` in a box is root on the project's files too. It can read protected files,
+  leave root-owned files and create setuid programs on the host's mounted folder.
+- Sessions of one project share files and processes. They can read each other's
+  tree tokens and change process output, uploads, sent copies and stored skill files.
+- A container shares the host's kernel. Membership in the `docker` group gives
+  the daemon root-equivalent authority on the host.
 - Global and marketplace instruction sources remain trusted daemon inputs and
   are read outside the project boundary. Project-local instructions, skills,
   and subagent definitions use the same rooted project access as file tools.
 - This is a single-operator system. It provides no multi-tenant isolation and
   should not accept tasks from people you would not trust with the daemon user's
   files.
+
+What a session cannot do:
+
+- Reach databases and services on localhost or the LAN.
+- Serve a page from the box to the host's browser.
+- Use the host's browser profile and logins.
+- Use the host's SSH credentials or sign commits with its keys; commands have no network yet.
+- Run a global hook whose script exists only on the host. A blocking hook then
+  lets the action through unless its settings say otherwise.
+- Open a host file outside the project by path. Upload it or put it into the project.
+- Use host folders, caches, shell aliases, exported variables or installed tools.
+  Install tools in the box; downloads currently need an operator-prepared image.
+- Use Docker, or run a program that needs to create its own user namespaces.
+- Use Git or files above a project that is not its repository's root, including
+  a worktree or submodule whose Git directory lies elsewhere. Open the repository root instead.
 
 Treat coagent like a capable contractor: give it scoped access, review its work,
 and do not hand it production credentials on day one. See [SECURITY.md](SECURITY.md)
@@ -313,36 +285,16 @@ from `.agents/`, `.coagent/`, and `.claude/`, and subagent definitions from
 `.coagent/agents` and `.claude/agents`. Later, more local sources win when names
 collide.
 
-Project confinement:
+Project box image:
 
 ```yaml
-sandbox:
-  enabled: true              # omitted means enabled; false is the explicit opt-out
-  rules:
-    - deny: ~/.ssh
-    - allow: ~/.ssh/known_hosts
-    - allow: ~/.ssh/config
-    - deny: ~/.coagent
-    - allow: ~/.cache
-      mode: rw
-  projects:
-    /home/example/projects/service:
-      rules:
-        - allow: ~/go/pkg/mod
-          mode: rw
+box:
+  image: buildpack-deps:noble-scm
 ```
 
-The policy is one ordered list; the last matching rule decides. Apart from
-hiding the host's execution sockets, coagent ships no rules about the operator's
-machine — every path above is something the operator chose to name. The host is readable and the session's project is
-writable by implicit default even with an empty `rules:` list; `projects:`
-attaches rules to a project, it does not grant it. A read-only `allow` can reopen
-reads after a `deny` or revoke writes from an earlier writable grant. Active
-deny targets and read-only exceptions beneath writable grants must exist;
-otherwise session startup or process preparation fails explicitly.
-
-See [sandbox-boundary.md](docs/sandbox-boundary.md) for the full model, a
-worked example, and a recommended starting block to copy in.
+An empty or omitted image uses this default. A change applies to boxes created
+after it, leaving existing boxes as they are. See [project boxes](docs/box.md)
+for image requirements. An earlier `sandbox:` section is ignored with a warning.
 
 ### Web search
 
@@ -427,11 +379,11 @@ browser:
   ignored without an error or a log line. Granted tools are not frames: they
   do not take `task_state` and do not count toward the one-action rule.
   Granting `bash` lets an agent that reads untrusted web content run arbitrary
-  sandboxed commands, including network access.
+  commands in the box.
 
 ## Know before you run
 
-- Linux sandbox requirements, including Ubuntu's administrative setup, are in [Requirements](docs/sandbox-boundary.md#requirements); an unsupported host fails at startup.
+- Sessions require Docker Engine; see [Requirements](docs/box.md#requirements).
   A binary built for any other OS refuses to run before it starts.
 - The first model-catalog lookup needs network access. Later starts try the
   network again but can fall back to the last valid disk snapshot. Arbitrary
@@ -441,8 +393,9 @@ browser:
 - `/spawn <path>` selects an existing checkout in Telegram.
 - Shell environment activation is Bash-based. zsh and fish users can still run
   coagent, but do not get automatic per-directory mise/asdf/nvm/direnv capture.
-- Language servers are user- or project-owned. Coagent discovers them through
-  the project's activated shell PATH. Coagent never downloads or installs them.
+- Language servers and other command-line tools must be installed in the box.
+  Coagent discovers language servers through the project's activated shell PATH.
+  A box has no network yet; provide tools in its image or install from local files.
 - Config, storage schema, and internal manager contracts may still change before
   1.0. Database migrations are automatic and forward-only.
 

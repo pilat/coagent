@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
@@ -67,14 +66,12 @@ func newNativeToolSandbox(t *testing.T) nativeToolSandbox {
 		}
 	}
 
-	unified := &config.UnifiedConfig{}
-	unified.Sandbox.Enabled = true
-	unified.Sandbox.Rules = []sandboxpolicy.Rule{{
+	rules := sandboxpolicy.Request{GlobalRules: []sandboxpolicy.Rule{{
 		Allow: configured,
 		Mode:  sandboxpolicy.ModeReadWrite,
-	}}
+	}}}
 	stack, err := BuildStack(context.Background(), StackConfig{
-		Tree:   configuredStackTree(t, workDir, "", unified),
+		Tree:   configuredStackTree(t, workDir, rules),
 		Loader: loader.New(),
 		Todo:   todo.New(),
 	})

@@ -90,27 +90,6 @@ func TestSandboxOpenImageHelper(t *testing.T) {
 	require.Error(t, err, "the running image must refuse writes")
 }
 
-func TestProbe_RefusesAHostWithoutNesting(t *testing.T) {
-	home := testSandboxHome(t)
-	project := testDir(t, filepath.Join(home, "project"))
-	runner := testRunnerFromPolicy(t, compileFixturePolicy(t, project, nil), project, "nesting-probe")
-	require.NoError(
-		t,
-		os.WriteFile(filepath.Join(project, "bwrap"), []byte("#!/bin/sh\necho nesting-refused >&2\nexit 1\n"), 0o700),
-	)
-	t.Setenv("PATH", project+":/usr/bin:/bin")
-
-	err := probeNestedSandbox(runner, project)
-	require.ErrorContains(
-		t,
-		err,
-		"this host does not allow a sandbox inside a sandbox, which an agent's commands need; "+
-			"user namespaces may be disabled for setuid bwrap, or Ubuntu 25.04 and newer's AppArmor profile bwrap-userns-restrict may forbid it: "+
-			"see Requirements in docs/sandbox-boundary.md",
-	)
-	assert.ErrorContains(t, err, "nesting-refused")
-}
-
 func copySandboxImage(t *testing.T, path string) {
 	t.Helper()
 

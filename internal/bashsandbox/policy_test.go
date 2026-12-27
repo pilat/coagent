@@ -1,7 +1,6 @@
 package bashsandbox
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -291,30 +290,4 @@ func TestNewRejectsEnabledSandboxWithoutCompiledPolicy(t *testing.T) {
 	_, err := New(Config{Enabled: true, WorkDir: t.TempDir()}, nil)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "without a compiled policy")
-}
-
-func TestProbeEnforcementRejectsBackendThatRunsNothing(t *testing.T) {
-	err := probeEnforcement(func(processPolicy) (Runner, error) {
-		return noopRunner{}, nil
-	})
-	require.Error(t, err)
-	assert.ErrorContains(t, err, "verify allowed probe")
-}
-
-func TestProbeEnforcementRejectsBackendThatDoesNotConfine(t *testing.T) {
-	err := probeEnforcement(func(processPolicy) (Runner, error) {
-		return disabledRunner{}, nil
-	})
-	require.Error(t, err)
-	assert.ErrorContains(t, err, "sandbox allowed write to denied probe path")
-}
-
-func TestProbeEnforcementPropagatesBackendConstructionError(t *testing.T) {
-	want := errors.New("no backend")
-
-	err := probeEnforcement(func(processPolicy) (Runner, error) {
-		return nil, want
-	})
-	require.Error(t, err)
-	assert.ErrorIs(t, err, want)
 }

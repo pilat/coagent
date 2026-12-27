@@ -25,8 +25,8 @@ describe("addFiles", () => {
     const result = addFiles([at, over, video]);
     expect(result.taken).toEqual([at]);
     expect(result.error).toBe(
-      "over.bin is 8.0 MB; the browser can send at most 8.0 MB. Put a bigger file on the daemon's host and write its path.\n" +
-      "video.mov is 31.0 MB; the browser can send at most 8.0 MB. Put a bigger file on the daemon's host and write its path.",
+      "over.bin is 8.0 MB; the browser can send at most 8.0 MB. Put a bigger file into the project's folder and write its path.\n" +
+      "video.mov is 31.0 MB; the browser can send at most 8.0 MB. Put a bigger file into the project's folder and write its path.",
     );
   });
 });

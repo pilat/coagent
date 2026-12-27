@@ -420,17 +420,6 @@ func TestSandboxLinkedWorktreeGitMetadata(t *testing.T) {
 	assert.FileExists(t, metadata)
 }
 
-func TestSandboxProbeConfirmsEnforcement(t *testing.T) {
-	testSandboxHome(t)
-	requireBubblewrap(t)
-	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-
-	require.NoError(t, probeEnforcement(newEnabledRunner))
-}
-
-// TestBubblewrapIntegration proves the ordinary policy denies host writes
-// outside its grants, keeps the project writable and gives the sandbox a
-// private /dev/shm.
 func TestBubblewrapIntegration(t *testing.T) {
 	home := testSandboxHome(t)
 	project := testDir(t, filepath.Join(home, "project"))

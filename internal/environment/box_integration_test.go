@@ -156,3 +156,20 @@ func TestBoxEngine_ToolsSurviveAStop(t *testing.T) {
 	b.Kill()
 	engineDone(t, b)
 }
+
+func TestBoxEngine_ARemovedFolderRemovesItsBox(t *testing.T) {
+	f := newEngineFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.folder, "operator-file"), []byte("keep"), 0o600))
+	a := f.start(t, "sleep 300")
+	f.shell(t, "touch \"$HOME/installed\"")
+	require.NoError(t, os.Rename(f.folder, f.folder+".removed"))
+	require.NoError(t, f.service.PrepareBoxes(t.Context()))
+	engineDone(t, a)
+	filter := "label=" + boxHomeLabel + "=" + f.box.home
+	assert.Empty(t, f.docker(t, "ps", "--all", "--quiet", "--filter", filter))
+	assert.Empty(t, f.docker(t, "volume", "ls", "--quiet", "--filter", filter))
+	assert.DirExists(t, f.folder+".removed")
+	content, err := os.ReadFile(filepath.Join(f.folder+".removed", "operator-file"))
+	require.NoError(t, err)
+	assert.Equal(t, "keep", string(content))
+}

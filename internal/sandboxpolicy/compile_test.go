@@ -372,80 +372,6 @@ func TestCompile_OperatorRuleCanStillDenyTheWorktreeGitDir(t *testing.T) {
 	assert.False(t, policy.AllowsWrite(gitDir))
 }
 
-func TestValidateSection_BothAllowAndDenySetIsRejected(t *testing.T) {
-	err := ValidateSection(Section{Rules: []Rule{{Allow: "/a", Deny: "/b"}}})
-	assert.Error(t, err)
-}
-
-func TestValidateSection_NeitherAllowNorDenySetIsRejected(t *testing.T) {
-	err := ValidateSection(Section{Rules: []Rule{{}}})
-	assert.Error(t, err)
-}
-
-func TestValidateSection_ModeOnDenyRuleIsRejected(t *testing.T) {
-	err := ValidateSection(Section{Rules: []Rule{{Deny: "/a", Mode: ModeReadWrite}}})
-	assert.Error(t, err)
-}
-
-func TestValidateSection_BadModeValueIsRejected(t *testing.T) {
-	err := ValidateSection(Section{Rules: []Rule{{Allow: "/a", Mode: "rx"}}})
-	assert.Error(t, err)
-}
-
-func TestValidateSection_RelativePathIsRejected(t *testing.T) {
-	err := ValidateSection(Section{Rules: []Rule{{Allow: "relative/path"}}})
-	assert.Error(t, err)
-}
-
-func TestValidateSection_DotDotTraversalIsRejected(t *testing.T) {
-	err := ValidateSection(Section{Rules: []Rule{{Allow: "/a/../b"}}})
-	assert.Error(t, err)
-}
-
-func TestValidateSection_TwoProjectKeysNamingTheSameProjectAreRejected(t *testing.T) {
-	err := ValidateSection(Section{
-		Projects: map[string]ProjectRules{
-			"/home/example/project":  {},
-			"/home/example/project/": {},
-		},
-	})
-	assert.Error(t, err)
-}
-
-func TestValidateSection_ValidSectionPasses(t *testing.T) {
-	err := ValidateSection(Section{
-		Enabled: true,
-		Rules: []Rule{
-			{Deny: "~/.ssh"},
-			{Allow: "~/.ssh/known_hosts"},
-			{Allow: "~/.cache", Mode: ModeReadWrite},
-		},
-		Projects: map[string]ProjectRules{
-			"/home/example/projects/service": {
-				Rules: []Rule{{Allow: "/var/run/docker.sock", Mode: ModeReadWrite}},
-			},
-		},
-	})
-	assert.NoError(t, err)
-}
-
-func TestCanonicalProjectAliasesAreRejected(t *testing.T) {
-	f := newFixture(t)
-	f.project = filepath.Join(f.home, "project")
-	require.NoError(t, os.Mkdir(f.project, 0o700))
-	link := filepath.Join(f.home, "alias")
-	require.NoError(t, os.Symlink(f.project, link))
-	rel, err := filepath.Rel(f.home, f.project)
-	require.NoError(t, err)
-	for _, alias := range []string{"~/" + rel, link} {
-		section := Section{Projects: map[string]ProjectRules{
-			f.project: {Rules: []Rule{{Allow: f.project}}},
-			alias:     {Rules: []Rule{{Deny: f.project}}},
-		}}
-		require.ErrorContains(t, ValidateSection(section), "same project")
-	}
-}
-
 func TestCompileCanonicalizesRuleAliases(t *testing.T) {
 	f := newFixture(t)
 	secret := f.writeFile(t, filepath.Join(f.home, "secret"), "private")
@@ -459,6 +385,28 @@ func TestCompileCanonicalizesRuleAliases(t *testing.T) {
 	assert.False(t, policy.AllowsRead(secret))
 	assert.False(t, policy.AllowsRead("relative"))
 	assert.Equal(t, secret, policy.Entries[1+len(executionSocketPaths())].Path)
+}
+
+func TestCompile_RejectsMalformedRules(t *testing.T) {
+	f := newFixture(t)
+	for _, rule := range []Rule{
+		{Allow: "/a", Deny: "/b"},
+		{},
+		{Deny: "/a", Mode: ModeReadWrite},
+		{Allow: "/a", Mode: "rx"},
+		{Allow: "relative/path"},
+		{Allow: "/a/../b"},
+	} {
+		for _, project := range []bool{false, true} {
+			request := Request{ProjectRoot: f.project, WorkDir: f.project, GlobalRules: []Rule{rule}}
+			if project {
+				request.GlobalRules = nil
+				request.ProjectRules = []Rule{rule}
+			}
+			_, err := Compile(request)
+			require.Error(t, err, "%+v", rule)
+		}
+	}
 }
 
 func TestCompileIgnoresSupersededAbsentDeny(t *testing.T) {

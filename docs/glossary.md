@@ -63,7 +63,7 @@ subagent); "agent" unqualified where **agent type**, **agent loop** or `source=a
 Where the **agent**s of one **project** run: one Docker container and one **box volume**. The project's folder is mounted into it at its own
 path; nothing else of the host is there except the project's process directory and the way to the server. Several session trees work in it
 at once and are not isolated from each other. The container is their confinement. It stops when its last agent has left;
-its container and volume remain until removed
+its container and volume remain until removed, including at a server start when the project's folder is missing
 ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](adr/0133-a-box-shows-only-the-projects-own-folder.md)).
 Boxes of different projects never talk to each other.
 _Avoid_: sandbox, dev container, workspace; "the container" for the box as a whole; host box (removed).
@@ -300,7 +300,7 @@ token in `~/.coagent/web/token`, inside a directory no box mounts; the browser's
 An operator client's id keys its chat rows; an app keeps no chat. The token authenticates
 an author and grants nothing itself: authority follows the source the host
 stamps on its input. The role `operator` names who holds the token: the person
-who owns the machine, `config.yaml` and the sandbox rules. Its input is
+who owns the machine and `config.yaml`. Its input is
 **human input** and it reaches every root. The role `app` holds delegated authority instead.
 _Avoid_: manager (a built-in front end), user.
 
@@ -477,7 +477,7 @@ names the originating server.
 _Avoid_: served skill, remote skill, plugin skill.
 
 **marketplace**:
-A git repo supplying loadable skills and subagent definitions, cloned and cached with a TTL. Configured under `marketplaces:` in `config.yaml`. Its Git runs on the **server** outside any sandbox, with hooks, submodules and Git LFS off, so files a repository keeps in Git LFS arrive as pointer texts.
+A git repo supplying loadable skills and subagent definitions, cloned and cached with a TTL. Configured under `marketplaces:` in `config.yaml`. Its Git runs on the **server** outside any box, with hooks, submodules and Git LFS off, so files a repository keeps in Git LFS arrive as pointer texts.
 
 **MCP client**:
 One external MCP-server process and its discovered tools and skills, retained for one
@@ -925,9 +925,6 @@ A per-session, per-cwd snapshot of a login+interactive shell (mise / asdf / nvm 
 **box** and replayed for Bash / LSP / MCP subprocess spawns. It survives loop activations in the same work directory until a subagent's
 terminal link; fingerprint validation and a 30-minute backstop keep it fresh ([ADR-0001](adr/0001-shellenv-fingerprint-invalidation.md)).
 Resource retirement removes its snapshots. Capture and `type -P` lookup run in the box. Captures the box's `os.Environ()` only — never a secrets map.
-
-**filesystem-write sandbox**:
-Retired: the **box** is the confinement. There is no host execution or operator opt-out.
 
 **composition root**:
 `cmd/coagent/main.go` — hand-wires every component in dependency order (no DI framework) and records a named stop closure per component, replayed in reverse on shutdown.

@@ -956,7 +956,7 @@ type SendInputRequest struct {
 	// 1-128 bytes, chosen by the client; reuse it only to retry the same input.
 	IdempotencyKey string `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// Absolute paths of the input files on the daemon's host. The session gets a note with their names, sizes and paths after
-	// the text. An operator names any regular file the root's sandbox rules let it read; a hidden file is refused as missing;
+	// the text. An operator names any regular file in the root's box; one that is not there is refused as missing;
 	// an app only files uploaded to the root's project.
 	FilePaths     []string `protobuf:"bytes,4,rep,name=file_paths,json=filePaths,proto3" json:"file_paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -6959,7 +6959,7 @@ type SessionEnvironment struct {
 	Effort           string `protobuf:"bytes,4,opt,name=effort,proto3" json:"effort,omitempty"`
 	AgentType        string `protobuf:"bytes,5,opt,name=agent_type,json=agentType,proto3" json:"agent_type,omitempty"`
 	Orchestrator     bool   `protobuf:"varint,6,opt,name=orchestrator,proto3" json:"orchestrator,omitempty"`
-	// The daemon-wide sandbox switch.
+	// Always false: every session runs in its project's box.
 	SandboxEnabled bool `protobuf:"varint,7,opt,name=sandbox_enabled,json=sandboxEnabled,proto3" json:"sandbox_enabled,omitempty"`
 	// Enabled MCP servers of the project and global scope by name, as the next activation attaches them.
 	McpServers []string `protobuf:"bytes,8,rep,name=mcp_servers,json=mcpServers,proto3" json:"mcp_servers,omitempty"`
