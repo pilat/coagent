@@ -2,6 +2,8 @@ package sessionbuild
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 
 	"github.com/pilat/coagent/internal/git"
@@ -13,6 +15,16 @@ import (
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
+
+// boxPrompt tells the model what its tools cannot show it about the project's box.
+const boxPrompt = "\n- You work in the project's own Docker container, shared with the project's other sessions. " +
+	"It has the project's folder and none of the operator's other files or programs, and it has no network." +
+	"\n- Install packages with `sudo apt-get`; they stay in the container. " +
+	"Never use `sudo` on files in the project's folder: they belong to the operator, and root would take them over."
+
+// The box holds nothing above the project's folder, so a repository that starts higher up is not in it.
+const partialRepositoryPrompt = "\n- The project's folder is not the root of a Git repository. If it is part of one, " +
+	"`git` does not work here: the operator has to open the repository's root as the project."
 
 func preparePrompt(
 	in BuildInput,
@@ -56,7 +68,12 @@ func buildPrompt(
 		in.Tree.WorkDir,
 		runtime.GOOS,
 		runtime.GOARCH,
-	)
+	) + boxPrompt
+
+	// A worktree or a submodule has a file there, which names a folder outside the box.
+	if info, err := os.Lstat(filepath.Join(in.Tree.WorkDir, ".git")); err != nil || !info.IsDir() {
+		base += partialRepositoryPrompt
+	}
 
 	prompt := sessionprompt.NewBuilder(base, facts.PromptSection, skills...)
 	prompt.SetNativeSearch(facts.NativeSearch)

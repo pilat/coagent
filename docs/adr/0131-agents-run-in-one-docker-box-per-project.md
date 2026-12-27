@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
+- **Amended by:** [ADR-0133](0133-a-box-shows-only-the-projects-own-folder.md) — only the project's own folder is mounted; a path through a link is refused; mounts are compared after every start; a tree that cannot be searched for ends its whole box
 - **Supersedes:** [ADR-0063](0063-explicit-filesystem-boundary.md) (project confinement), [ADR-0121](0121-the-sandbox-hides-the-hosts-execution-sockets.md) (execution-socket masks), [ADR-0051](0051-nestable-bubblewrap-in-rootless-namespaces.md) (nested Bubblewrap), [ADR-0040](0040-gwt-forks-a-worktree-off-the-remote-default-branch.md) (`/gwt` worktrees)
 - **Amends:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — agents run in a container instead of on the host; the trees of one project share a box; the agent gets none of the server's environment variables; a folder replaced on the host is seen once the container has restarted; the server no longer creates worktrees
 - **Amends:** [ADR-0128](0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md) — the agent socket is mounted into boxes and not masked from commands; the attach deadline starts when the agent has been started; the tree's facts carry no sandbox

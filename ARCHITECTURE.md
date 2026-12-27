@@ -29,7 +29,7 @@ network listener until `api.listen` binds the loopback listener; the operator se
 It listens on three same-user Unix sockets: `internal/localapi` owns the control
 socket, which serves only tokenless `coagent.v1` `DaemonService.GetStatus` behind
 `coagent status`; when API clients are configured, the API socket serves the
-authenticated session, output, chat and discovery services; `agentserver` serves agents on `agent.sock`
+authenticated session, output, chat and discovery services; `agentserver` serves agents on `~/.coagent/runtime/agent.sock`
 ([ADR-0109](docs/adr/0109-status-is-a-coagent-v1-call-on-the-control-socket.md)).
 
 ```
@@ -73,18 +73,18 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/agent` — the separate process runtime of one tree; follows its control stream, runs sessions, answers operator reads, and owns the tree's process supervisor and tool resources.
 - `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token.
 - `internal/agentserver` — owns the agent socket's HTTP server, tree authentication, control stream, checked handlers and their joins, run sources and model grants, host-authored rows and output masking.
-- `internal/bashsandbox` — shared Linux Bubblewrap launcher for agents and their commands; ordered mount plans, running-image binding and startup nesting probe. Non-Linux builds refuse an enabled backend.
+- `internal/bashsandbox` — plain process runner of the server's `docker` calls and of the tools in a box; the Bubblewrap launcher behind it is never switched on.
 - `internal/budget` — one-shot root-tree budget policy, ledger contract and receipt rendering.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
-- `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including each project's process output; opens the operator's global instruction, skill, subagent and hook files.
+- `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including the runtime directory and each project's process output; opens the operator's global instruction, skill, subagent and hook files.
 - `internal/config` — typed configuration, credential-field enumeration, secrets resolution policy and the pure rules that pick a session's model and effort.
 - `internal/configapply` — configuration secret hiding and restoring, serialized commit claim and restart trigger; owns no tools.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
-- `internal/environment` — launches agents from the running image, builds their outer policies, relays masked logs and checks mount identities for replacement; creates and checks work directories.
+- `internal/environment` — owns each project's box: the folder's admission, container, volume and mounts, entering it, ending one tree by its mark and stopping it behind the last agent; relays masked agent logs; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
-- `internal/hooks` — operator command hooks from settings files: matching, confined execution, Claude Code payloads and decisions around tool calls and a root's stop.
+- `internal/hooks` — operator command hooks from settings files: matching, execution in the box, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
 - `internal/id` — local identity generation utilities.
 - `internal/install` — Linux systemd service installation and lifecycle integration. Refuses non-Linux hosts before target resolution.
@@ -114,8 +114,8 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/backgroundprocess` — the ledger of background Bash processes, its completion input, and the settling of rows that no live process owns.
 - `internal/processsupervisor` — runs each session's background Bash processes on the agent's side: slots, launch, guardian, output capture and its readers, deadline, cancellation, waits, and the list of running processes the model sees.
 - `internal/procexec` — implementation-neutral process request and confinement-runner contract.
-- `internal/safefile` — filesystem access under the compiled ordered policy, with pinned writable roots, exact-file identity checks and separate project-confined instruction loading.
-- `internal/sandboxpolicy` — pure compilation of the operator's ordered allow/deny rules into an effective policy and its digest, with the implicit global and project defaults, operator path validation, and last-match-wins evaluation. Owns the single deny decision both the launcher and the file tools consult. Holds no process lifetime.
+- `internal/safefile` — regular-file opens and project-confined instruction loading; its compiled-policy confinement is never switched on.
+- `internal/sandboxpolicy` — retained compilation and validation of ordered allow/deny rules; its effective-policy confinement is never switched on. Holds no process lifetime.
 - `internal/registry` — immutable per-session agent-type policy and prompt
   templates. The build-agent template owns the runtime identity contract: the
   agent presents as Coagent with the repo URL and does not volunteer the
@@ -133,7 +133,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/sessionstore` — project registry, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor, orchestrator read positions and the session-file-read ledger for write-guard checks.
 - `internal/sessionstore/sessionstoretest` — test fixture for a bare root row; imported only by tests, never by a binary.
 - `internal/sessionwire` — shared session and ledger vocabulary: tree facts, run openings and sources with shared directory readers, commits, inbox, output, session and completion state, processes, subagents, schedules, curated memories, MCP definitions, budget state, limits and receipts, configuration edit outcomes, search results and shared host texts.
-- `internal/shellenv` — captured per-worktree shell environment for child processes.
+- `internal/shellenv` — captured per-work-directory shell environment for child processes in a box.
 - `internal/subagent` — the server's parent-child link ledger and completion transactions.
 - `internal/todo` — session-local task tracking.
 - `internal/tool` — tool protocol, registry, suspension sentinel, ordered stage execution, tool-trail renderer and its argument table.
@@ -158,6 +158,7 @@ for write-guard checks), and the background-process lifecycle ledger. Configurat
 backups and the pending-apply marker are atomic filesystem state owned by config operations. Sent files are
 durable filesystem copies beneath the project's process directory; output-log rows hold their paths and sizes.
 Copies have no automatic cleanup, and a crash before the announcing commit can leave an unannounced copy.
+A box's container and volume are disposable: losing them loses installed tools, never project data.
 Coordination and caches are reconstructible from durable state; budget parking
 and server-held one-turn tool grants are deliberately process-local. A runtime state label shown by a controller is an in-memory
 projection; persisted session status is the recovery source.
@@ -302,7 +303,8 @@ session's policy. Model metadata belongs to catalogs and drivers.
 
 The executable resolves configuration and coagent-home paths, opens and
 migrates SQLite, builds durable stores and daemon services, starts pooled
-resources and managers, then marks the daemon ready. The local API server binds
+resources and managers, then marks the daemon ready. Before recovery, the server renews the runtime directory
+and stops containers an earlier server left running. The local API server binds
 and serves the control socket before managers start; `GetStatus` answers
 `Unavailable` until manager startup finishes. A manager startup
 failure is isolated to that manager: the daemon remains up while the operator
@@ -435,7 +437,8 @@ its supervisor's join grace, then closes tool resources. Unowned rows wait for
 boot recovery. The daemon uses the composition root's independent shutdown
 deadline; process finalization also outlives agent cancellation.
 The agent socket stays open through final reports and process records, then closes after agents join.
-The composition root stops managers and pooled resources before closing stores; a boxed agent dies with its launcher, and a plain agent leaves on control-stream loss.
+The composition root stops managers and pooled resources before closing stores. Killing the `docker` client does not end an agent;
+the server ends its tree by the mark, and the next server stops what a killed one left.
 The API server closes before the daemon: it ends its tails, waits briefly for
 their handlers, then drops any connection still open. Startup recovery
 rebuilds runnable sessions from persisted rows and producer ledgers. Restart
@@ -917,7 +920,7 @@ Short values are hidden at their own key lines and URL password positions. Every
 Credential keys and values resolve aliases once; non-scalar credential values are refused.
 Edits must keep restored values hidden under the candidate's registration after restart.
 The forms that may remain visible are listed in [ADR-0128](docs/adr/0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md).
-The file itself stays readable through session file tools. Search requests use the server's own key;
+The file itself stays outside every box. Search requests use the server's own key;
 that key and registered secrets are hidden in search errors, and provider results are returned unchanged.
 
 Known resolved credentials of at least eight characters are registered for structured-log redaction. The server
@@ -930,116 +933,41 @@ invent inconsistent or test-leaking state locations.
 
 ### Filesystem boundary
 
-When a tree's agent starts, `environment` builds its outer box through `sandboxpolicy` and `bashsandbox`, looking up,
-creating and pinning the project folder, main repository's `.git` and process directory by name; it never
-lists them or opens what is inside. `make arch` counts server path calls and uses of agent-side packages
-that hold them directly or through another agent-side package.
-A system call filter tests the real server with project contents hidden from it and its own children but visible to its agent;
-only the named folders and empty box check are exceptions
-([ADR-0127](docs/adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)). Commands keep their inner boxes.
-Both derive their **effective policy** from the same tree facts (`internal/sandboxpolicy`):
-ordered allow/deny rules, with the last match deciding. Coagent ships no rules about the
-operator's credentials: every operator rule names a path only the operator knows. Coagent's
-rules mask its web-token directory, its agent socket and the host's execution sockets.
+The container is the boundary ([ADR-0131](docs/adr/0131-agents-run-in-one-docker-box-per-project.md),
+[ADR-0133](docs/adr/0133-a-box-shows-only-the-projects-own-folder.md)). `environment` gives each project one
+container and one volume, named and labelled by the coagent home and the project's id. A box shows the
+project's folder read-write, the project's process directory read-write, the runtime directory read-only and
+the volume at the server's `HOME`. It has no network card, none of the server's environment variables, and
+memory and process limits of its own.
 
-The list carries implicit defaults at the head of two sections. The **global**
-section opens with `allow / ro` — the whole host readable, nothing writable — and
-the execution-socket masks, under which the operator's global rules sit. The **project** section then opens
-with the canonical project read-write, the work directory read-write when it
-differs from the project root, and — for a root whose stored `repo_root` names a main repository — the main
-repository's `.git` read-write; the project's own rules sit under those. Because
-the project defaults sit after the global rules, a broad global `deny` cannot
-make the project unwritable; only a rule inside the project's own section can,
-and an explicit `deny` naming the project root exactly is honoured while a
-broader rule that buries it incidentally is refused as a configuration error
-([ADR-0063](docs/adr/0063-explicit-filesystem-boundary.md)).
+A project starts only if its path has no links and holds nothing that preparing a box writes or a box mounts for itself.
+Its folder must neither contain the coagent home nor lie in it, except below its project and worktree folders.
+At each start Docker resolves mount paths again; before entry, the server compares kernel mounts with the
+folders it checked. It looks up folders and creates directories by name, never listing a project or opening
+its contents. A system call filter tests the real server for that, and `make arch` counts its path calls.
+Before writing, preparation refuses paths through retained links in the container or volume.
 
-The project section ends with mandatory read-only access to its agent-owned
-process-output directory, after the project's configured rules. Stack construction materializes
-that directory before mounting it, so later process output, uploaded input files, sent-file copies and MCP attachments
-from roots and subagents remain readable. Verified MCP-skill files live there too;
-sessions can read and execute them but cannot write them. The exception opens no
-other coagent state or project output; the agent remains the writer. Shell
-snapshots instead use inherited descriptors,
-and subagent results and context summaries remain database-backed.
-`send_file` shares `read`'s policy authority and `tail`'s nonblocking regular-file open. Kept copies are
-read by the agent through rooted opens beneath the project's `sent-files` directory. A copy reached through a link at or
-beneath its project's directory, or whose type or size changed, is refused.
-A mandatory `deny` of `~/.coagent/web/`, which holds the web client's operator token, and of `agent.sock` follows operator rules.
-Starting a tree's agent creates that directory and moves an earlier build's `~/.coagent/web.token` into
-it; the tmpfs over it also hides tokens written after a process started. The browser profile's copy of the token is
-outside it ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
-The outer box reopens only its process directory read-write and `agent.sock`, masks the shared shell-snapshot cache with private memory, and binds the running image by descriptor read-only at `/dev/coagent`. At daemon entry, inherited descriptors above stderr become close-on-exec, so agents receive only token stdin, output and the plain child's image descriptor.
-Each agent starts a separate session without a controlling terminal. Forced loss ends its group, including MCP and language servers; commands and guardians retain their own lease-controlled groups.
-An unlinked or replaced image is copied from its descriptor instead, costing about the binary's size in private box memory; Bubblewrap cannot bind an unlinked file.
+The container runs only while an agent is inside; one start, entry or stop happens at a time. Agents and
+commands have the operator's user id, primary group and supplementary groups. A setuid helper behind `sudo`
+makes package installs work, with seven capabilities and without `no-new-privileges`. The idle main process
+stays root, so an agent cannot end the box without `sudo`. Its token arrives on stdin; the server's address
+is an argument.
 
-A read-only mount does not stop `connect()`, and some host services run commands for any caller with the operator's
-uid or group. The execution-socket masks deny `/run/user`, `/var/run/docker.sock`, `/run/podman`, `/run/libvirt`,
-`/var/lib/lxd`, `/var/snap/lxd/common/lxd`, `/var/lib/incus`, `/var/snap/multipass/common/multipass_socket`,
-`/run/screen`, `/run/screens`, `~/.screen`, `/tmp/.X11-unix` and `/tmp/tmux-<uid>`:
-the user's systemd manager and session bus, container and VM engines, display servers, terminal multiplexers and the
-agents in the runtime directory. Compilation repeats each mask after any later allow naming one of its ancestors, so
-only a rule naming the masked path or a path beneath it reopens it, such as the SSH agent's socket. An absent target
-masks nothing and every launch probes again; compilation creates the tmux directory as tmux would, only a directory or
-socket counts, and the last path component is never resolved. Docker's and Multipass's sockets are masked by their own
-paths; commands renew masks at launch, and an idle tree replaces its agent before a new run when mounted objects change. The environment is unchanged. The system bus stays reachable behind
-polkit. Abstract-namespace sockets stay reachable, which on Linux X11 is the default (servers listen on
-`@/tmp/.X11-unix/X<n>` too), as do random-named sockets in `/tmp`; sockets elsewhere are the operator's to deny
-([ADR-0121](docs/adr/0121-the-sandbox-hides-the-hosts-execution-sockets.md)).
+Every process inherits its agent's random mark. The last agent stops the container; with neighbours, ending a tree
+needs three consecutive empty passes where both the operator's id and root searched successfully. Any find resets
+the count; a search has at most 50 passes, and repeated failures stop the container. Processes with cleared marks
+or on third accounts live until it stops. The project's trees are not isolated from each other.
 
-Operator rules are `config.yaml` data validated before a candidate replaces the
-live file; repository content, MCP registration, model output and shell
-variables grant nothing.
-
-Hook commands use the session's confinement runner and shell environment;
-project hook settings are read through project-confined file access. The global
-`~/.coagent/settings.json` is read-only under the implicit defaults, except for
-a project rooted at home or the coagent home, or an operator rule granting writes
-to that file or its parent. Disabling confinement also permits global-file edits.
-
-Compilation resolves declared anchors to canonical absolute paths, rejects
-duplicate canonical project keys and traversal
-components, and folds project identity and the ordered rule list into one policy
-digest that identifies a policy generation. Object presence and inode are
-deliberately excluded from that identity; individual mount and open operations
-validate and pin the object at its anchor instead. An absent effective deny, other than an execution-socket mask, or
-read-only exception beneath a writable grant fails compilation or process preparation.
-
-`internal/bashsandbox` turns that policy into one ordered mount-operation list —
-excluding wholly superseded rules and preserving the remaining order. A `deny` becomes an
-empty tmpfs or empty file; an `allow` becomes a read-only or read-write bind.
-Bubblewrap's read-only root bind already remounts the host mounts beneath it
-read-only; coagent re-binds each one read-only itself as defence in depth, so the
-boundary does not rest on that launcher behaviour. A writable grant's recursive
-bind does bring the host mounts beneath it back with their host write flags, so
-each one strictly inside the grant is re-bound read-only right after it, and
-only a later read-write rule for that mount makes it writable. Outside writable grants, a host mount that has vanished
-or that the daemon's uid cannot reach is not re-bound: there the sandbox reaches
-the host only through read-only binds, as that uid without capabilities. A fresh
-`/proc` and `/dev` are mounted last so no host bind placed above them can shadow
-them.
-Launcher validation checks effective write authority on the executable and every
-parent directory, so a read-only file cannot be replaced through a writable parent.
-
-File tools hold the same compiled grants (`internal/safefile`) in the agent process, inside its outer box.
-The inner mount plan protects commands; rooted file access enforces the same ordered policy for file tools. Symlinks are resolved before a path
-is checked, so a link into a denied directory is not a way around it.
-Writable directory entries hold rooted handles; exact file grants hold their
-parent and file identity. Writes require a
-read-write grant, deferred attachment reads re-check the recorded root identity
-and current authority, and sockets, FIFOs and devices are refused as ordinary
-files. The agent reads project-local sources through `safefile`'s project-confined
-root; `marketplace` reads skill and subagent files through `os.OpenRoot` of their clone.
-`coagenthome` opens trusted global inputs, whose raw bytes `agentserver` sends.
-
-This is an integrity boundary, not confidentiality: without `deny: ~/.coagent`, keys and every session's history stay readable.
-Before a run, replacement of any object the outer box binds—writable grants, masks or read-only carve-outs—retires an otherwise idle agent; live runners, processes or reads defer it. Identity uses device, inode and available birth time, never change time.
+Commands and file tools run plainly inside. Still checked: project instructions and hook settings may not lead
+out of the project through a link, only regular files are opened, and a file is not overwritten unread.
+Commands can change process output, uploads, kept copies and stored MCP skill files. `marketplace` reads its
+files through `os.OpenRoot`, and `coagenthome` opens the trusted global inputs whose bytes `agentserver`
+sends.
 
 Sessions can
 write their repository's `.git` configuration and hooks; those settings can
 affect ordinary git in the user's terminal. The daemon's repository-state and
-branch reads run with fsmonitor, hooks and optional index writes off, and the
-Git-state probe on incoming input runs inside the session's policy: filter drivers have no off switch.
+branch reads run with fsmonitor, hooks and optional index writes off.
 
 Before process admission, the Bash tool parses a direct simple `cat` command
 without an explicit working directory and pushes regular project-file operands
@@ -1047,34 +975,8 @@ to the native `read` tool. Dynamic or compound shell syntax and paths outside
 the project remain Bash operations. This is model-facing ergonomics only;
 rooted file access and the read-fingerprint ledger remain authoritative.
 
-Startup with the sandbox enabled probes allowed and refused writes, then nested Bubblewrap; an unusable host refuses boot.
-Ubuntu 25.04 and newer need the AppArmor setup in [Requirements](docs/sandbox-boundary.md#requirements); disabling the sandbox skips the probe.
-The daemon holds no added capabilities. `procexec.Unprivileged` still re-execs every host
-child — Bash, Git, MCP, LSP, shell activation, background guardians — so a
-child never inherits more than the daemon's own authority. Marketplace Git is such a
-plain child whatever `sandbox.enabled` says: hooks, fsmonitor, `ext::`, submodules and
+Marketplace Git runs on the server as a plain child: hooks, fsmonitor, `ext::`, submodules and
 Git LFS are off for it ([ADR-0130](docs/adr/0130-marketplace-git-runs-outside-the-sandbox.md)).
-
-**Coagent enforces no network boundary.** Sessions share the daemon's network
-namespace: the host's LAN, its loopback services and the public internet are all
-reachable, and a dev server a session starts is reachable from the operator's
-browser. The built-in web fetch and REST search tools still refuse link-local and
-cloud-metadata destinations at dial time, which is a property of those tools, not
-of the sandbox. An operator who needs a network boundary runs the whole daemon
-inside a container or VM; that is a deployment decision
-([ADR-0063](docs/adr/0063-explicit-filesystem-boundary.md)).
-Sessions reach the loopback listener when enabled, like any loopback service,
-and need a token there for every `coagent.v1` call, as on `api.sock`.
-
-Shell environment capture and executable lookup execute through the session's
-confinement runner (`shellenv.ConfinedRunner`), so a project hook or rc file
-cannot reach outside the policy while activation is captured or resolved. The
-snapshot's cache key carries the effective policy digest, so a snapshot taken
-under a wider policy is never replayed for a narrower one. Each command sources
-its snapshot through an inherited file descriptor, even when the snapshot's
-host directory is denied by the policy. With the sandbox disabled
-there is no confinement runner and capture falls back to host execution, which
-is the same authority that session's other processes already have.
 
 ### Local control boundary
 
@@ -1086,7 +988,7 @@ procedures are `Unimplemented`, even while starting. The token middleware has no
 exemption ([ADR-0109](docs/adr/0109-status-is-a-coagent-v1-call-on-the-control-socket.md)).
 All listeners bound header reads with `ReadHeaderTimeout`; stopping closes status
 connections at once and drains the API socket and loopback listener within one `closeGrace` deadline.
-The third socket, `agent.sock`, is bound before recovery starts; `agentserver` owns its authenticated HTTP/1.1 protocol and closes it after agents join.
+The third socket, `~/.coagent/runtime/agent.sock`, is bound before recovery starts; `agentserver` owns its authenticated HTTP/1.1 protocol and closes it after agents join.
 
 Service installation registers the Linux systemd unit while running
 the daemon as the login user from a user-owned binary. Lifecycle verbs are
@@ -1099,9 +1001,8 @@ non-empty. It serves the four session, output, chat and discovery services with 
 Every call carries `Authorization: Bearer <token>`. The daemon keeps only each client's
 SHA-256 token hash from `config.yaml`. The server checks the token in front of
 the RPC layer on every request to the socket, compares in constant time, and
-removes the bearer value from the request before any handler runs. A sandboxed
-session can connect through the read-only host bind, so the token, not the
-socket mode, is the boundary. The token authenticates an author and grants
+removes the bearer value from the request before any handler runs. Boxes expose the private agent socket,
+not this API socket; host clients still need the token regardless of socket mode. The token authenticates an author and grants
 nothing itself: as everywhere in the core, authority follows the source the
 host stamps on the input. An `operator` sends human input, `/config` included;
 an `app` sends plain-text sent messages with host-stamped program provenance.
@@ -1109,16 +1010,14 @@ The composition root binds the appropriate controller capability; the API server
 no session commands.
 A configuration or MCP registry change therefore still runs only through a
 session's `/config` flow, except the operator's own `coagent web`; no RPC mutates configuration, carries secrets or
-streams model tokens. With the sandbox off a session already has the user's
-authority. An operator client's plaintext token file outside the masked `~/.coagent/web/` is as readable from the
-sandbox as any operator credential, and with it a session can reach `/config` and every
-other `coagent.v1` call as that client, `SetOrchestratorMode` and `CreateProject` included
+streams model tokens. The operator client's plaintext token file stays outside every box unless the operator
+places it in the project's folder; an API client holding it has that operator's authority
 ([ADR-0104](docs/adr/0104-the-local-api-is-the-two-durable-ledgers.md),
 [ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
 Built-in managers use the same services over an in-process connection with no
 socket or token; configuration binds the author, never request fields
 ([ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
-An operator may name any regular file the tree's policy lets the agent read; hidden files read as missing.
+An operator may name any regular file the agent can read in the box.
 An app's outside names are refused first; target, caller and park checks precede one rooted inspection of its uploads.
 `Unavailable` means a file read may succeed later; other refusals, including an agent that cannot start, are final.
 
@@ -1140,14 +1039,14 @@ leaves the daemon and API socket running
 the operator client `web` through config operations, keeps the plaintext token in `~/.coagent/web/token` (0600),
 restarts the service through the escalation gate and prints `http://<listen>/#token=…` once the listener accepts; it
 opens no browser. The client stores the fragment's token and removes it from the URL; the browser profile keeps that
-copy on disk, readable from a sandbox on the same host unless the operator denies the profile directory
+copy on disk, outside the box unless the operator opens the profile directory as a project
 ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
 a root by its project's work directory; an out-of-project-scope root reads as missing.
 An app cannot mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
 app cannot send or upload to a root whose newest replacement has orchestrator mode on. Wake hints remain unfiltered root ids.
-An operator may name any regular file its tree's policy lets it read; an app names only clean paths beneath
+An operator may name any regular file its box lets it read; an app names only clean paths beneath
 its root project's input-files directory. After name and target checks, its files are inspected once;
 hidden files, links out, missing files and non-regular files use the same app-upload refusal.
 The app controller explicitly implements its capabilities without embedding an operator controller, so a new
@@ -1272,7 +1171,7 @@ The subagent package owns the durable parent-child link ledger. The daemon must
 keep transient maps reconstructible and defer to stores for durable ordering/CAS
 decisions.
 
-The agent uses `sessionfile` to keep uploads beneath the project's process directory and inspect named files under the tree's policy.
+The agent uses `sessionfile` to keep uploads beneath the project's process directory and inspect named files in the box.
 The server renders the note and enqueues it with typed text and file metadata; session-store preserves both for client reads.
 Image advice uses llmwire's limit and sniffing
 ([ADR-0125](docs/adr/0125-input-files.md)).
@@ -1315,23 +1214,25 @@ Neither session nor manager may recreate a delivery by parsing message content.
 ### Agent protocol
 
 The agent loop and its tools reach run sources, history, live events, the model, configuration, web search, processes, subagents, orchestration and the tool ledgers through `coagent.agent.v1`,
-over HTTP/1.1 on `agent.sock`, with compression off and one 32 MiB read limit on both sides; the client enforces the same send limit.
+over HTTP/1.1 on `~/.coagent/runtime/agent.sock`, with compression off and one 32 MiB read limit on both sides; the client enforces the same send limit.
 An admitted subagent stop belongs to a daemon worker holding the ending lock; caller cancellation releases the request. The file check writes nothing.
 The first activation, process recovery or operator read starts the tree's agent and opens a token; the server keeps its hash.
+The agent acknowledges entry before reading its tree token. The server holds the box's turn until that acknowledgement,
+a check that the container PID still matches its verified start, and token input through EOF have completed.
 Stop, kill and clear retire and join that agent after runners and processes join. A new agent, including after clear, waits for its predecessor to leave.
 Both tokens remain valid while the predecessor leaves, allowing its final process records. Its token ends only when it is gone.
 A budget park keeps its agent. Kill and clear also end work below an ended subagent, whose own result stays.
 A descendant that survives because the server could not read the tree's links or a concurrent follow-up reopened it keeps
 the tree's token, but the supervisor refuses further Bash launches for sessions of that killed root.
 The agent restores this admission ban from the opening's root-killed state, including after a restart.
-A surviving descendant releases the replacement root to run beside it; otherwise one agent owns the environment at a time.
+A surviving descendant releases the replacement root to run beside it; otherwise the tree has one agent at a time.
 An idle agent leaves after 30 minutes, or one minute if it has reported no run; reads and busy checks refresh its last use.
 Its ordered control stream starts with JSON tree facts, then carries activation, stop, shutdown, model switch, session retirement, process control and file, branch and skill reads. Control reads require a work directory and sandbox facts.
 Retirement is queued under the tree fence and awaited outside it before child-outcome delivery and that session's next run; stop or park records finished background outcomes before marking parents stopping.
 Operator reads take neither the ending lock nor the tree fence and follow replacements without a depth bound; a failed walk is unavailable.
-Attach, stop, shutdown, cancellation and retirement have 30-second deadlines; model switches and reads have 10 seconds, upload parts 30, and skills five minutes.
+Entry readiness has a 30-second deadline; expiry cancels and joins the `docker` client and fails launch. The attach deadline starts after bootstrap admission; attach, stop, shutdown, cancellation and retirement have 30 seconds, model switches and reads 10 seconds, upload parts 30 seconds, and skills five minutes.
 When the daemon's outer shutdown deadline expires, it kills every remaining live or leaving agent before returning.
-Request-answer deadlines mark only attached agents; reads get their full grace from attachment, and skills never mark.
+Before launch, reads share 30 seconds from control creation and expire without marking or cancelling preparation. Request-answer deadlines mark only attached agents; reads get their full grace from attachment, and skills never mark.
 Recovery has 30 seconds from its request; unmarked recovery timeouts are reported.
 Expected stream closure keeps shutdown's cleanup grace; an unexpected closure ends the agent immediately.
 An end releases runs and requests; failed launches retain their cause for later activations and reads until a new token opens.
@@ -1407,10 +1308,8 @@ and [ADR-0128](docs/adr/0128-the-agent-protocol-is-coagent-agent-v1-over-connect
 
 The tool package is a pure protocol leaf. It defines the tool registry and the
 suspension sentinel and ordered stage executor without depending on tool implementations, LLM drivers or
-the daemon. Built-in tools build a stack from session-scoped dependencies: the
-stack compiles one effective policy, creates the confinement runner from it and
-holds the same grants as its rooted file access, so direct mutations, reads and
-process launches cannot disagree about declared authority. A suspending tool may
+the daemon. Built-in tools build a stack from session-scoped dependencies in the box;
+commands and file tools use their plain execution branches. A suspending tool may
 not be batched with ordinary synchronous tools because its result is delivered
 after the loop exits.
 Process tools use a concrete `*processsupervisor.Processes` view bound to their session;
@@ -1424,7 +1323,7 @@ It owns per-handler timeouts, parallel event dispatch and ordered result combina
 Project settings are read through project-confined access; global settings are
 trusted host input, fixed for the activation. Hook projections are captured before
 execution, keeping PreToolUse and PostToolUse identities consistent after mutation.
-The stack owns confined process launch, process-group cancellation, bounded stream
+The stack owns process launch in the box, process-group cancellation, bounded stream
 capture and descriptor release;
 the hook package receives only a run-to-completion launch function.
 
@@ -1436,11 +1335,11 @@ group, description and prompt capabilities; the tool stack marks MCP search tool
 are one table in `tool`, used for new steps and stored calls alike; the core keeps
 prompt group titles and order, while prompt prose and agent allowlists may name tools.
 
-Each tree's agent owns a tool-resource cache keyed by session ID, canonical workdir,
-policy and MCP configuration. It retains shell snapshots and MCP clients across
+Each tree's agent owns a tool-resource cache keyed by session ID, canonical workdir
+and MCP configuration. It retains shell snapshots and MCP clients across
 replies and sleep/resume; distinct IDs never share them. Stacks lease those
-resources exclusively and own their LSP manager, rooted access and registry.
-Policy/configuration changes retire the previous generation; shell recapture
+resources exclusively and own their LSP manager, file access and registry.
+Work-directory/configuration changes retire the previous generation; shell recapture
 restarts MCP. Stop/kill retire the whole tree, including idle descendants.
 A subagent's resources also retire when its link becomes terminal, so a later round starts fresh ([ADR-0096](docs/adr/0096-a-finished-subagent-retires-its-tool-resources.md)).
 An agent closes its cache after its runs and retirements join. MCP registry changes replace clients lazily when the next stack acquires the
@@ -1486,17 +1385,15 @@ agent protocol; the daemon's adapter checks current pricing and mutates through 
 
 The LSP package owns language selection, project-root discovery, subprocess
 lifecycle and the JSON-RPC connection used by code-intelligence tools. File
-paths are canonicalized and confined to the session project before server
+paths are canonicalized in the box before server
 selection, synchronization, requests or diagnostic aggregation. Workspace
 symbol requests use an explicit file anchor rather than an arbitrary cached
 client.
 
 Language servers are user- or project-owned executables. Resolution and
 preparation use the captured project shell environment when the session has one.
-The session policy checks the resolved executable before launch.
-Every spawn then goes through the session process runner, so a
-language server runs under the same compiled policy as Bash and MCP; coagent
-neither downloads nor installs servers.
+Every spawn goes through the plain session process runner inside the box, as Bash and MCP do;
+coagent neither downloads nor installs servers.
 
 Each client serializes writes, distinguishes requests, notifications and
 responses by their JSON-RPC shape, and answers server requests through the same
@@ -1550,7 +1447,7 @@ Loaded content influences a session prompt and policy input; it never gains an
 implicit controller or daemon API. Shell environment capture is per project and
 replayed for Bash, LSP and MCP subprocesses, without merging the secrets map. The prepared command is then converted to the shared
 process request contract, so each session's Bash, LSP and stdio MCP processes
-use the same runner and policy identity. Marketplace Git runs on
+use the same plain runner in the box. Marketplace Git runs on
 the server, outside any sandbox.
 
 ### MCP, schedules and memory
@@ -1590,7 +1487,7 @@ a bare suffix shared by MCP skills and exactly one non-MCP skill resolves to
 the latter. Guidance and skills read one visible-server computation: a session
 with the skill tool sees the skills of servers whose tools it sees, plus those of
 skills-only servers (no tools after profiles, before agent filtering). SKILL.md and supporting files are fetched lazily from their own
-server, verified against listed size and SHA-256, and stored in the project's read-only process-output
+server, verified against listed size and SHA-256, and stored in the project's process-output
 directory; the loader also verifies frontmatter. Activation envelopes identify
 the operator-installed origin and treat its instructions like disk skills
 ([ADR-0112](docs/adr/0112-mcp-skills-load-like-disk-skills-from-verified-copies.md)).
@@ -1646,8 +1543,7 @@ asks `environment` to check that the path is an existing directory before regist
 picker shows only direct children of the projects root
 ([ADR-0124](docs/adr/0124-every-registered-project-is-listed-by-its-directory.md)).
 A project is temporary exactly when its work directory is a direct child of
-`<projects root>/.temporary`; nothing is stored. Its sessions get ordinary project
-confinement, `ListProjects` lists it only while it has a live root, Telegram's picker
+`<projects root>/.temporary`; nothing is stored. Its sessions get a box of their own; `ListProjects` lists it only while it has a live root, Telegram's picker
 omits it, and nothing deletes it
 ([ADR-0116](docs/adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
 Only `environment` creates or checks project work directories on the server.

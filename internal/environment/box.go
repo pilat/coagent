@@ -1,117 +1,170 @@
 package environment
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
+	"sync"
+	"time"
 
-	"golang.org/x/sys/unix"
-
-	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionwire"
-	"github.com/pilat/coagent/internal/shellenv"
 )
 
-func boxPolicy(tree sessionwire.Tree) (bashsandbox.Config, error) {
-	if tree.Sandbox == nil {
-		return bashsandbox.Config{}, errors.New(sessionwire.TreeSandboxRequired)
-	}
+// box is one project's container and volume. The container runs only while an agent is inside.
+type box struct {
+	docker       docker
+	projectID    int64
+	folder       string
+	home         string
+	name         string // Of the container and of its volume.
+	entryTimeout time.Duration
 
-	if !tree.Sandbox.Enabled {
-		return bashsandbox.Config{WorkDir: "/"}, nil
-	}
+	turn   chan struct{} // Held by the one start, entry or stop in progress.
+	inside int           // Guarded by turn.
+	pid    string        // Of the start whose mounts were compared; guarded by turn.
 
-	output, err := coagenthome.ProcessProjectDir(tree.ProjectID)
-	if err != nil {
-		return bashsandbox.Config{}, fmt.Errorf("resolve agent process directory: %w", err)
-	}
-
-	if err := os.MkdirAll(output, 0o700); err != nil {
-		return bashsandbox.Config{}, fmt.Errorf("create agent process directory: %w", err)
-	}
-
-	cache, err := shellenv.CacheRoot()
-	if err != nil {
-		return bashsandbox.Config{}, fmt.Errorf("resolve shell snapshot cache to mask: %w", err)
-	}
-
-	socket, err := coagenthome.Join(coagenthome.AgentSocketFileName)
-	if err != nil {
-		return bashsandbox.Config{}, fmt.Errorf("resolve agent socket to grant: %w", err)
-	}
-
-	policy, err := compileBoxPolicy(tree, output, cache, socket)
-	if err != nil {
-		return bashsandbox.Config{}, err
-	}
-
-	emptyFile, err := prepareEmptyFile()
-	if err != nil {
-		return bashsandbox.Config{}, err
-	}
-
-	return bashsandbox.Config{
-		Enabled:   true,
-		Policy:    policy,
-		WorkDir:   tree.WorkDir,
-		EmptyFile: emptyFile,
-	}, nil
+	mu     sync.Mutex
+	mounts []boxMount
 }
 
-func compileBoxPolicy(
-	tree sessionwire.Tree,
-	output string,
-	cache string,
-	socket string,
-) (sandboxpolicy.Policy, error) {
-	request := tree.PolicyRequest(output)
-	request.Masked = append(append([]string(nil), request.Masked...), cache)
-	request.BoxGrants = []sandboxpolicy.Rule{
-		{Allow: output, Mode: sandboxpolicy.ModeReadWrite},
-		{Allow: socket},
-	}
-
-	policy, err := sandboxpolicy.Compile(request)
+func (s *svc) projectBox(tree sessionwire.Tree) (*box, error) {
+	home, err := coagenthome.Dir()
 	if err != nil {
-		return sandboxpolicy.Policy{}, fmt.Errorf("compile agent box policy: %w", err)
+		return nil, fmt.Errorf("resolve coagent home of a box: %w", err)
 	}
 
-	return policy, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	existing := s.boxes[tree.ProjectID]
+	if existing != nil {
+		return existing, nil
+	}
+
+	created := &box{
+		docker:       s.docker,
+		projectID:    tree.ProjectID,
+		folder:       tree.WorkDir,
+		home:         home,
+		name:         boxName(home, tree.ProjectID),
+		turn:         make(chan struct{}, 1),
+		entryTimeout: dockerTimeout,
+	}
+	s.boxes[tree.ProjectID] = created
+
+	return created, nil
 }
 
-func prepareEmptyFile() (string, error) {
-	dir, err := coagenthome.Join(coagenthome.CacheDirName)
+// enter keeps the turn until bootstrap admission, so exec cannot overlap an unchecked start.
+func (b *box) enter(ctx context.Context) (func(), error) {
+	select {
+	case b.turn <- struct{}{}:
+	case <-ctx.Done():
+		return nil, fmt.Errorf("wait for the project's box: %w", ctx.Err())
+	}
+
+	release := func() { <-b.turn }
+
+	current := false
+	var err error
+
+	if b.inside > 0 {
+		current, err = b.unchanged(ctx)
+	}
+
 	if err != nil {
-		return "", fmt.Errorf("resolve agent mask directory: %w", err)
+		release()
+		return nil, fmt.Errorf("check the project's box: %w", err)
 	}
 
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", fmt.Errorf("create agent mask directory: %w", err)
+	if !current {
+		if err := b.start(ctx); err != nil {
+			release()
+			return nil, fmt.Errorf("prepare the project's box: %w", err)
+		}
 	}
 
-	path, err := coagenthome.Join(coagenthome.CacheDirName, "empty")
+	b.inside++
+
+	return release, nil
+}
+
+// leave fails while anything of the tree may still run. The last agent stops the container, which also ends what
+// lost its mark; so does force, because a box at its process limit admits no search for the mark.
+func (b *box) leave(ctx context.Context, mark string, force bool) error {
+	b.turn <- struct{}{}
+	defer func() { <-b.turn }()
+
+	end := func() error { return b.docker.stop(ctx, b.name) }
+	if b.inside > 1 && !force {
+		end = func() error { return b.endTree(ctx, mark) }
+	}
+
+	if err := end(); err != nil {
+		running, runningErr := b.running(ctx)
+		if runningErr != nil || running {
+			return err
+		}
+	}
+
+	b.inside--
+
+	return nil
+}
+
+func (b *box) stale() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	for _, mount := range b.mounts {
+		if mount.replaced() {
+			return true
+		}
+	}
+
+	return false
+}
+
+// endTree succeeds only when both users looked for the mark and found nothing.
+func (b *box) endTree(ctx context.Context, mark string) error {
+	uid := strconv.Itoa(os.Getuid())
+	gid := strconv.Itoa(os.Getgid())
+
+	_, err := b.docker.finish(ctx,
+		"exec", "--user=0:0", b.name, "sh", "-c", endTreeScript, "end_tree", treeMark+"="+mark, uid, gid)
+
+	return err
+}
+
+// unchanged reports whether the container still runs from the start whose mounts were compared.
+func (b *box) unchanged(ctx context.Context) (bool, error) {
+	pid, err := b.docker.call(ctx, "inspect", "--format", boxPID, b.name)
 	if err != nil {
-		return "", fmt.Errorf("resolve linked agent mask: %w", err)
+		running, runningErr := b.running(ctx)
+		if runningErr != nil || running {
+			return false, errors.Join(err, runningErr)
+		}
+
+		return false, nil
 	}
 
-	fd, err := unix.Open(path, unix.O_CREAT|unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o400)
-	if err != nil {
-		return "", fmt.Errorf("open linked agent mask: %w", err)
-	}
+	return pid == b.pid, nil
+}
 
-	file := os.NewFile(uintptr(fd), path)
-	defer file.Close()
+func (b *box) running(ctx context.Context) (bool, error) {
+	id, err := b.docker.finish(ctx, "ps", "--quiet", "--filter", "name=^"+b.name+"$")
 
-	info, err := file.Stat()
-	if err != nil {
-		return "", fmt.Errorf("inspect linked agent mask: %w", err)
-	}
+	return id != "", err
+}
 
-	if !info.Mode().IsRegular() || info.Size() != 0 || info.Mode().Perm() != 0o400 {
-		return "", fmt.Errorf("agent mask %q must be an empty regular file with mode 0400", path)
-	}
+// boxName keeps the boxes of two coagent homes on one engine apart.
+func boxName(home string, projectID int64) string {
+	sum := sha256.Sum256([]byte(home))
 
-	return path, nil
+	return "coagent-" + hex.EncodeToString(sum[:4]) + "-" + strconv.FormatInt(projectID, 10)
 }

@@ -11,7 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/environment"
+	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -24,15 +24,27 @@ func disabledStackTree(workDir string) sessionwire.Tree {
 
 func configuredStackTree(t *testing.T, workDir, repoRoot string, cfg *config.UnifiedConfig) sessionwire.Tree {
 	t.Helper()
-	sandbox, err := environment.New(cfg).Sandbox(workDir, repoRoot)
-	require.NoError(t, err)
-	if sandbox.Enabled {
+	sandbox := sessionwire.Sandbox{}
+	if cfg.Sandbox.Enabled {
+		require.NoError(t, sandboxpolicy.ValidateSection(cfg.Sandbox))
+		web, err := coagenthome.PrepareWebDir()
+		require.NoError(t, err)
+		socket, err := coagenthome.Join(coagenthome.AgentSocketFileName)
+		require.NoError(t, err)
+		sandbox = sessionwire.Sandbox{
+			Enabled: true,
+			Rules:   cfg.Sandbox.Rules,
+			Masked:  []string{web, socket},
+		}
+		if repoRoot != "" {
+			sandbox.ProjectRules = append(sandbox.ProjectRules, cfg.Sandbox.Projects[repoRoot].Rules...)
+		}
+		sandbox.ProjectRules = append(sandbox.ProjectRules, cfg.Sandbox.Projects[workDir].Rules...)
 		prepareStackAgentSocket(t)
 	}
 	tree := sessionwire.Tree{
-		WorkDir:  workDir,
-		RepoRoot: repoRoot,
-		Sandbox:  &sandbox,
+		WorkDir: workDir,
+		Sandbox: &sandbox,
 	}
 	if cfg.Browser != nil {
 		tree.Browser = sessionwire.Browser{

@@ -1,0 +1,306 @@
+#!/bin/sh
+exec /usr/bin/python3 -c "$(cat <<'PY'
+from contextlib import contextmanager
+import csv
+import fcntl
+import json
+import os
+from pathlib import Path
+import select
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import uuid
+
+state = Path(os.environ["COAGENT_FAKE_DOCKER"]).resolve()
+state.mkdir(parents=True, exist_ok=True)
+args = sys.argv[2:]
+log = os.open(state / "calls", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+os.write(log, (json.dumps(args) + "\n").encode())
+os.close(log)
+token_file = state / "forbidden-token"
+token = token_file.read_text() if token_file.exists() else ""
+exposed = bool(token) and any(token in value for value in os.environ.values())
+with (state / "environment-checks").open("a") as checked:
+    checked.write(json.dumps({"checked": bool(token), "exposed": exposed}) + "\n")
+
+
+def fail(message, code=1):
+    print(message, file=sys.stderr)
+    raise SystemExit(code)
+
+
+def owned(name):
+    if not name or Path(name).name != name or name in (".", ".."):
+        fail("invalid fixture object name", 64)
+    return state / name
+
+
+@contextmanager
+def locked(box):
+    with (state / (".lock-" + box.name)).open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        yield
+
+
+def wait_hold(name):
+    while (state / name).exists():
+        time.sleep(0.02)
+
+
+def option(arguments, name):
+    for i, value in enumerate(arguments):
+        if value == name:
+            return arguments[i + 1]
+        if value.startswith(name + "="):
+            return value[len(name) + 1:]
+    return None
+
+
+def options(arguments, name):
+    values = []
+    for i, value in enumerate(arguments):
+        if value == name:
+            values.append(arguments[i + 1])
+        elif value.startswith(name + "="):
+            values.append(value[len(name) + 1:])
+    return values
+
+
+def configuration(box):
+    return json.loads((box / "args.json").read_text())
+
+
+def mounts(box):
+    result = []
+    for value in options(configuration(box), "--mount"):
+        fields = next(csv.reader([value]))
+        result.append(dict(field.split("=", 1) if "=" in field else (field, "") for field in fields))
+    return result
+
+
+def labelled(box, label):
+    return label in options(configuration(box), "--label")
+
+
+def marked(box, mark=None):
+    marker = ("COAGENT_FAKE_BOX=" + str(box)).encode()
+    for process in Path("/proc").iterdir():
+        if not process.name.isdecimal() or int(process.name) == os.getpid():
+            continue
+        try:
+            environ = (process / "environ").read_bytes().split(b"\0")
+            if marker in environ and (mark is None or mark.encode() in environ):
+                yield int(process.name)
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+
+
+def end(box, mark=None):
+    for _ in range(200):
+        pids = list(marked(box, mark))
+        if not pids:
+            return
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        time.sleep(0.01)
+    fail("fixture processes did not end")
+
+
+def escape(path):
+    return str(path).replace("\\", "\\134").replace(" ", "\\040").replace("\t", "\\011").replace("\n", "\\012")
+
+
+def mountinfo(box):
+    rows = []
+    for mount in mounts(box):
+        if mount["type"] != "bind":
+            continue
+        source = mount["src"]
+        if not Path(source).is_dir():
+            fail("bind source path does not exist: " + source)
+        found = subprocess.check_output(
+            ["findmnt", "--json", "-n", "-o", "MAJ:MIN,FSROOT,TARGET", "-T", source], text=True
+        )
+        filesystem = json.loads(found)["filesystems"][0]
+        relative = os.path.relpath(os.path.realpath(source), filesystem["target"])
+        root = os.path.normpath(os.path.join(filesystem["fsroot"], relative))
+        if (state / "swap-mount").exists():
+            root += ".swapped"
+        rows.append("1 0 %s %s %s rw - fixture fixture rw\n" % (
+            filesystem["maj:min"], escape(root), escape(mount["dst"])))
+    (box / "mountinfo").write_text("".join(rows))
+
+
+def fifo(box, name):
+    path = box / (name + "-" + uuid.uuid4().hex)
+    os.mkfifo(path, 0o600)
+    return os.open(path, os.O_RDONLY | os.O_NONBLOCK), os.open(path, os.O_RDWR), path
+
+
+def interactive(box, command, variables):
+    wait_hold("hold-exec")
+    with locked(box):
+        if not (box / "state").exists() or (box / "state").read_text() != "running":
+            fail("container is not running")
+        environment = dict(value.split("=", 1) for value in options(configuration(box), "--env"))
+        environment.update(value.split("=", 1) for value in variables)
+        environment["PATH"] = os.environ.get("PATH", "/usr/bin:/bin")
+        environment["COAGENT_FAKE_BOX"] = str(box)
+        runtime = next(mount["src"] for mount in mounts(box) if mount["dst"] == "/run/coagent")
+        command = [value.replace("/run/coagent", runtime) for value in command]
+        pipes = [fifo(box, "stdout"), fifo(box, "stderr")]
+        process = subprocess.Popen(command, env=environment, cwd="/", stdout=pipes[0][1],
+                                   stderr=pipes[1][1], start_new_session=True)
+        for _, writer, _ in pipes:
+            os.close(writer)
+    # O_RDWR keeps a reader in each child descriptor after the client leaves.
+    readers = {pipes[0][0]: 1, pipes[1][0]: 2}
+    while True:
+        ready = select.select(list(readers), [], [], 0.02 if process.poll() is None else 0)[0]
+        for reader in ready:
+            data = os.read(reader, 65536)
+            if data:
+                os.write(readers[reader], data)
+            else:
+                del readers[reader]
+        if process.poll() is not None and not ready:
+            break
+    for reader, _, path in pipes:
+        os.close(reader)
+        path.unlink(missing_ok=True)
+    return process.returncode if process.returncode >= 0 else 128 - process.returncode
+
+
+if not args:
+    fail("missing fixture command", 64)
+command, rest = args[0], args[1:]
+if command == "volume" and rest and rest[0] == "create":
+    volume = state / "volumes" / owned(rest[-1]).name
+    volume.parent.mkdir(exist_ok=True)
+    volume.write_text(json.dumps(rest[1:]))
+    print(volume.name)
+elif command == "volume" and rest and rest[0] == "rm":
+    for name in rest[1:]:
+        if name.startswith("-"):
+            continue
+        (state / "volumes" / owned(name).name).unlink(missing_ok=True)
+elif command == "create":
+    wait_hold("hold-create")
+    box = owned(option(rest, "--name"))
+    with locked(box):
+        box.mkdir(exist_ok=True)
+        (box / "args.json").write_text(json.dumps(rest))
+        (box / "state").write_text("created")
+        shape = next(value.split("=", 1)[1] for value in options(rest, "--label") if value.startswith("coagent.shape="))
+        (box / "shape").write_text(shape)
+    print(box.name)
+elif command == "ps":
+    if (state / "fail-ps").exists():
+        fail((state / "fail-ps").read_text())
+    for box in sorted(state.iterdir()):
+        if not (box / "args.json").is_file():
+            continue
+        running = (box / "state").read_text() == "running"
+        if not running and "--all" not in rest and "-a" not in rest and "-aq" not in rest:
+            continue
+        filters = options(rest, "--filter")
+        if any(value.startswith("name=") and box.name != value[5:].strip("^$") for value in filters):
+            continue
+        if any(value.startswith("label=") and not labelled(box, value[6:]) for value in filters):
+            continue
+        if "--quiet" in rest or "-q" in rest or "-aq" in rest:
+            print(box.name)
+        elif option(rest, "--format") == '{{.State}} {{.Label "coagent.shape"}}':
+            print((box / "state").read_text(), (box / "shape").read_text())
+        else:
+            fail("unsupported fixture ps format", 64)
+elif command == "start":
+    box = owned(rest[-1])
+    with locked(box):
+        mountinfo(box)
+        generation = box / ("start-" + uuid.uuid4().hex)
+        generation.mkdir()
+        (box / "pid").write_text(".." + str(generation) + "/..")
+        (box / "state").write_text("running")
+    print(box.name)
+elif command == "inspect":
+    if (state / "fail-inspect").exists():
+        fail((state / "fail-inspect").read_text())
+    box = owned(rest[-1])
+    if not (box / "state").exists():
+        fail("no such container: " + box.name)
+    running = (box / "state").read_text() == "running"
+    shape = option(rest, "--format")
+    if shape == "{{.State.Pid}}":
+        print((box / "pid").read_text() if running else "0")
+    elif shape == "{{.State.Status}}":
+        print((box / "state").read_text())
+    elif shape == "{{.State.Running}}":
+        print(str(running).lower())
+    else:
+        fail("unsupported fixture inspect format", 64)
+elif command == "exec":
+    index = 0
+    variables = []
+    while index < len(rest) and rest[index].startswith("-"):
+        value = rest[index]
+        if value in ("--user", "--env"):
+            index += 1
+            if value == "--env":
+                variables.append(rest[index])
+        elif value.startswith("--env="):
+            variables.append(value[6:])
+        elif not (value.startswith("--user=") or value in ("--interactive", "-i")):
+            fail("unsupported fixture exec option: " + value, 64)
+        index += 1
+    box = owned(rest[index])
+    program = rest[index + 1:]
+    if "--interactive" in rest or "-i" in rest:
+        raise SystemExit(interactive(box, program, variables))
+    with locked(box):
+        if not (box / "state").exists() or (box / "state").read_text() != "running":
+            fail("container is not running")
+        if len(program) > 3 and program[:2] == ["sh", "-c"] and program[3] == "prepare_box":
+            if (state / "fail-prepare").exists():
+                fail((state / "fail-prepare").read_text())
+        elif len(program) > 3 and program[:2] == ["sh", "-c"] and program[3] == "end_tree":
+            failure = state / "fail-end"
+            if failure.exists():
+                remaining = failure.read_text().strip()
+                if not remaining.isdecimal() or int(remaining) > 0:
+                    if remaining.isdecimal():
+                        failure.write_text(str(int(remaining) - 1))
+                    fail("could not look for the processes of the tree")
+            end(box, program[4])
+        else:
+            fail("unsupported fixture exec", 64)
+elif command == "stop":
+    wait_hold("hold-stop")
+    names = rest[2:] if rest[:2] == ["-t", "0"] else rest
+    for name in names:
+        box = owned(name)
+        with locked(box):
+            if not (box / "state").exists():
+                fail("no such container: " + name)
+            end(box)
+            (box / "state").write_text("exited")
+elif command == "rm":
+    for name in rest:
+        if name.startswith("-"):
+            continue
+        box = owned(name)
+        with locked(box):
+            end(box)
+            if box.exists():
+                shutil.rmtree(box, ignore_errors=True)
+else:
+    fail("unsupported fixture command: " + shlex.join(args), 64)
+PY
+)" "$0" "$@"

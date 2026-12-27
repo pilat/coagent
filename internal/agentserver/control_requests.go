@@ -93,8 +93,11 @@ func (c *control) ask(ctx context.Context,
 	overdueCause error,
 ) (*agentv1.AnswerRequest, error) {
 	pending := c.requestAnswer(message)
+	started := time.Now()
+	recovery := message.GetRecoverProcesses() != nil
+	wait, _ := c.answerWait(started, timeout, recovery)
 
-	timer := time.NewTimer(timeout)
+	timer := time.NewTimer(min(timeout, wait))
 	defer timer.Stop()
 
 	for {
@@ -105,16 +108,10 @@ func (c *control) ask(ctx context.Context,
 			c.forget(message.GetRequestId())
 			return nil, ctx.Err()
 		case <-timer.C:
-			c.mu.Lock()
+			remaining, preparing := c.answerWait(started, timeout, recovery)
 
-			remaining := timeout - time.Since(c.attachedAt)
-			if !c.attached {
-				remaining = timeout
-			}
-			c.mu.Unlock()
-
-			if message.GetRecoverProcesses() == nil && remaining > 0 {
-				timer.Reset(remaining)
+			if remaining > 0 {
+				timer.Reset(min(timeout, remaining))
 				continue
 			}
 
@@ -124,12 +121,32 @@ func (c *control) ask(ctx context.Context,
 				return nil, ctx.Err()
 			}
 
-			if overdueCause != nil && c.miss(overdueCause) {
+			if overdueCause != nil && !preparing && c.miss(overdueCause) {
 				return nil, ErrAgentEnded
 			}
 
 			return nil, context.DeadlineExceeded
 		}
+	}
+}
+
+func (c *control) answerWait(started time.Time, timeout time.Duration, recovery bool) (time.Duration, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	switch {
+	case recovery:
+		return timeout - time.Since(started), false
+	case c.unreachable():
+		return attachTimeout - time.Since(c.createdAt), true
+	case !c.attached:
+		return timeout, false
+	default:
+		if c.attachedAt.After(started) {
+			started = c.attachedAt
+		}
+
+		return timeout - time.Since(started), false
 	}
 }
 

@@ -66,7 +66,7 @@ func blindFileRoutes(paths blindControlPaths) []blindAttempt {
 }
 
 func blindDescriptorRoutes(project string) []blindAttempt {
-	instructions := "server: open " + filepath.Join(project, "AGENTS.md")
+	folder := "server: open " + project
 	return []blindAttempt{
 		{
 			name:    "root",
@@ -80,22 +80,22 @@ func blindDescriptorRoutes(project string) []blindAttempt {
 		},
 		{
 			name:    "O_PATH",
-			refused: instructions,
+			refused: folder,
 			call:    func() error { return blindDescriptorRead(project, "relative") },
 		},
 		{
 			name:    "/proc/self/fd",
-			refused: instructions,
+			refused: folder,
 			call:    func() error { return blindDescriptorRead(project, "self") },
 		},
 		{
 			name:    "proc root",
-			refused: instructions,
+			refused: folder,
 			call:    func() error { return blindDescriptorRead(project, "proc") },
 		},
 		{
 			name:    "//proc/./self/fd",
-			refused: instructions,
+			refused: folder,
 			call:    func() error { return blindDescriptorRead(project, "clean") },
 		},
 	}

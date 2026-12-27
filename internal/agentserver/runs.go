@@ -65,7 +65,11 @@ func (r *Run) Wait(ctx context.Context) (sessionwire.RunEnd, error) {
 	case <-ctx.Done():
 		if r.control != nil {
 			r.control.mu.Lock()
-			if !r.control.ended {
+
+			switch {
+			case r.control.unreachable():
+				r.control.mark(errNotLaunched)
+			case !r.control.ended:
 				r.control.enqueue(&agentv1.AttachResponse{
 					Message: &agentv1.AttachResponse_Stop{Stop: &agentv1.Stop{SessionId: r.opening.Record.ID}},
 				})

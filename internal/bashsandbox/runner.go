@@ -115,6 +115,9 @@ func Probe() error {
 	return enforcement.err
 }
 
+// Plain starts the server's own tools without confinement.
+func Plain() procexec.Runner { return disabledRunner{} }
+
 func (r disabledRunner) Command(ctx context.Context, request procexec.Request) (*exec.Cmd, error) {
 	return plainCommand(ctx, request), nil
 }

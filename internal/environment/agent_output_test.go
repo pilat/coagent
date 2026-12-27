@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestAgentOutput_MasksAndCutsLines(t *testing.T) {
@@ -44,11 +43,4 @@ func TestAgentOutput_MasksAndCutsLines(t *testing.T) {
 	assert.Equal(t, "last [REDACTED]", output.last)
 	assert.NotContains(t, logs.String(), "test-key")
 	assert.NotContains(t, logs.String(), "test-token")
-}
-
-func TestAgentProcess_RequiresASandboxDecision(t *testing.T) {
-	a := New(nil).StartAgent(sessionwire.Tree{}, "test-key")
-	<-a.Done()
-	require.ErrorContains(t, a.Err(), "tree sandbox is required")
-	assert.False(t, a.Stale())
 }

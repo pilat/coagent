@@ -14,7 +14,8 @@ func TestReads_ANewlyAttachedAgentGetsItsWholeDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server, _, token, _ := inProcessControlFixture(t)
 		commands := server.treeControl(1)
-		overdue := server.Launched(token)
+		overdue := server.Overdue(token)
+		server.Launched(token)
 		result := deadlineCall(func() error {
 			_, err := server.Branch(t.Context(), 1)
 			return err
@@ -53,7 +54,8 @@ func TestReads_WaitForAttachmentBeforeStartingTheirDeadline(t *testing.T) {
 				commands := server.treeControl(1)
 				var overdue <-chan error
 				if test.launched {
-					overdue = server.Launched(token)
+					overdue = server.Overdue(token)
+					server.Launched(token)
 				}
 				var branch string
 				result := deadlineCall(func() error {
@@ -70,7 +72,8 @@ func TestReads_WaitForAttachmentBeforeStartingTheirDeadline(t *testing.T) {
 				default:
 				}
 				if !test.launched {
-					overdue = server.Launched(token)
+					overdue = server.Overdue(token)
+					server.Launched(token)
 				}
 				require.NoError(t, commands.attach())
 				time.Sleep(readTimeout - time.Second)

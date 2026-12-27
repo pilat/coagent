@@ -44,6 +44,7 @@ func TestEnd_ReleasesARunWhoseAgentIsGone(t *testing.T) {
 func TestEnd_AnswersWhatAnEndedAgentHasDone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server, _, token, _ := inProcessControlFixture(t)
+		server.Launched(token)
 		server.OpenRun(1, grantModelChoice("m"))
 		server.Activate(1, sessionwire.Opening{Record: &sessionwire.SessionRecord{ID: 1}}, true, true)
 		first := server.RetireSession(1, 1)

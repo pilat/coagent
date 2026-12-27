@@ -1,10 +1,16 @@
 package environment
 
-// AgentMode enters the private process mode before ordinary CLI dispatch.
-const AgentMode = "__coagent_agent"
+const (
+	// AgentMode enters the private process mode before ordinary CLI dispatch.
+	AgentMode = "__coagent_agent"
+	// AgentReady precedes token input so the server can check the entered container's generation.
+	AgentReady = "\x00"
+)
 
-// Agent reports its end only after its process and stderr have drained.
+// Agent reports its end only after nothing of its tree runs in the box any more.
 type Agent interface {
+	// Started closes once the agent runs in its box; one that fails earlier closes only Done.
+	Started() <-chan struct{}
 	Done() <-chan struct{}
 	Err() error
 	Kill()

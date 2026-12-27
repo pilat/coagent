@@ -25,10 +25,10 @@ type failedSkillSources struct {
 func TestScenario_AFailedSkillReadKeepsTheBuiltInCommands(t *testing.T) {
 	h := operatorReadHarness(t, harnessOptions{})
 	root := h.createRoot(nil)
-	h.mgr.environments = refusedReadEnvironment{
+	h.setEnvironments(refusedReadEnvironment{
 		Service: h.mgr.environments,
 		cause:   errors.New("skill agent cannot start"),
-	}
+	})
 	client := operatorReadDiscovery(t, h)
 	commands, err := client.ListCommands(t.Context(), &coagentv1.ListCommandsRequest{SessionId: root})
 	require.NoError(t, err)
@@ -89,10 +89,10 @@ func failSkillRead(t *testing.T, h *harness, kind string) string {
 	t.Helper()
 	switch kind {
 	case "cannot start":
-		h.mgr.environments = refusedReadEnvironment{
+		h.setEnvironments(refusedReadEnvironment{
 			Service: h.mgr.environments,
 			cause:   errors.New("skill agent cannot start"),
-		}
+		})
 		return "start the session's agent: skill agent cannot start"
 	default:
 		h.decorateAgent = func(server agent.Server) agent.Server { return failedSkillSources{Server: server} }

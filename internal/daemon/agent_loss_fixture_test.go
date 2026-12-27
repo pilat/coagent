@@ -33,6 +33,12 @@ type failedLaunchAgent struct {
 	cause error
 }
 
+func (*failedLaunchAgent) Started() <-chan struct{} {
+	started := make(chan struct{})
+	close(started)
+	return started
+}
+
 type failedLaunchEnvironment struct {
 	environment.Service
 	h       *harness

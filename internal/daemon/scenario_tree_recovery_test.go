@@ -3,8 +3,8 @@
 package daemon
 
 import (
+	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -21,10 +21,6 @@ import (
 )
 
 func TestScenario_ATreeWithoutSandboxFactsStaysUnrecoveredAtBoot(t *testing.T) {
-	if _, err := exec.LookPath("bwrap"); err != nil {
-		t.Skip("bwrap is not installed")
-	}
-
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("SHELL", "/bin/false")
 	blockedDir := filepath.Join(t.TempDir(), "blocked-project")
@@ -45,9 +41,6 @@ func TestScenario_ATreeWithoutSandboxFactsStaysUnrecoveredAtBoot(t *testing.T) {
 		},
 		configure: func(cfg *config.Config) {
 			cfg.WorkDir = blockedDir
-			cfg.UnifiedConfig = &config.UnifiedConfig{
-				Sandbox: config.SandboxConfig{Enabled: true},
-			}
 		},
 	}
 	first := newHarness(t, options)
@@ -57,10 +50,13 @@ func TestScenario_ATreeWithoutSandboxFactsStaysUnrecoveredAtBoot(t *testing.T) {
 	blocked := plantRecoveryProcess(t, first, blockedRoot, "blocked output", false)
 	healthy := plantRecoveryProcess(t, first, healthyRoot, "healthy output", false)
 	first.shutdown()
-	require.NoError(t, os.Rename(blockedDir, filepath.Join(t.TempDir(), "displaced-project")))
-	require.NoError(t, os.Symlink(blockedDir, blockedDir))
-
 	second := newHarness(t, options)
+	second.mgr.environments = refusedReadEnvironment{
+		Service: second.mgr.environments,
+		cause:   errors.New("box preparation refused for " + blockedDir),
+		folder:  blockedDir,
+	}
+	second.mgr.agents.environments = second.mgr.environments
 	collector := second.collect()
 	require.NoError(t, second.mgr.Start(second.ctx))
 	collector.waitIdleAfter(healthyRoot, "healthy tree recovered at boot")
@@ -98,7 +94,7 @@ func TestScenario_ATreeWithoutSandboxFactsStaysUnrecoveredAtBoot(t *testing.T) {
 
 	rows := second.outbox(blockedRoot)
 	require.Len(t, rows, 1)
-	assert.Contains(t, rows[0].Content, "assemble session: select project sandbox rules: resolve path ")
+	assert.Contains(t, rows[0].Content, "start the session's agent: box preparation refused for ")
 	assert.Contains(t, rows[0].Content, blockedDir)
 	assert.Contains(t, rows[0].Content, "The session is still alive — send a message to retry.")
 	pending, err := second.store.ListPending(second.ctx, blockedRoot)

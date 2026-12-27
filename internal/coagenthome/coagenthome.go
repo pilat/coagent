@@ -23,7 +23,7 @@ const (
 	LockFileName         = "daemon.lock"
 	DBFileName           = "daemon.db"
 	PendingApplyFileName = "pending-apply.json"
-	// WebTokenFileName lives in WebDirName, which every sandboxed session masks.
+	// WebTokenFileName lives in WebDirName, which no box mounts.
 	WebTokenFileName = "token"
 	// legacyWebTokenFileName is where an earlier build kept the web token, directly in the home.
 	legacyWebTokenFileName = "web.token"
@@ -38,6 +38,10 @@ const (
 	SentFilesDirName      = "sent-files"
 	MCPSkillsDirName      = "mcp-skills"
 	WebDirName            = "web"
+	// RuntimeDirName holds what every box mounts: the agent socket and a copy of the running image.
+	RuntimeDirName = "runtime"
+	// WorktreesDirName holds worktrees that earlier versions created.
+	WorktreesDirName = "worktrees"
 )
 
 var startupUserHome = resolveStartupUserHome()
@@ -93,6 +97,20 @@ func PrepareWebDir() (string, error) {
 	err = os.Rename(filepath.Join(filepath.Dir(dir), legacyWebTokenFileName), filepath.Join(dir, WebTokenFileName))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("move the web token into %s: %w", dir, err)
+	}
+
+	return dir, nil
+}
+
+// PrepareRuntimeDir creates the 0700 directory that boxes mount read-only.
+func PrepareRuntimeDir() (string, error) {
+	dir, err := Join(RuntimeDirName)
+	if err != nil {
+		return "", err
+	}
+
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create runtime directory: %w", err)
 	}
 
 	return dir, nil

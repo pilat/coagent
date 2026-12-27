@@ -206,6 +206,10 @@ run may be reported as canonical CI. The privileged
 Testcontainers Bubblewrap test remains explicit opt-in and is not implied by an
 ordinary Linux workflow.
 
+Tests of the box against a real engine are tagged `integration` and need
+`buildpack-deps:noble-scm`; the workflow fetches it, a test never does. With `CI`
+set they fail without it.
+
 The build-tagged environment integration uses locally installed programs such as
 `git` and `gopls`. Git repositories are temporary local fixtures: the suite must
 never clone a mutable network repository. Scheduled/manual CI adds repeated E2E,
@@ -314,11 +318,10 @@ testing convention:
   model catalog/LLM server, real SQLite and CLI manager (`integration` tag);
 - `TestHarnessE2E_ABlindServerServesItsProjects` and its control
   `TestHarnessE2E_TheBlindfoldHidesAProject` in `cmd/coagent` — the real server
-  under a seccomp filter cannot access project contents, while its plain or boxed
-  agent can (`integration && linux && amd64`). A refused call means the server or
-  its own child tried an operation outside the predetermined folder metadata,
-  directory creation, `O_PATH` and empty
-  box-check exceptions. Never add a name to make a refused call pass.
+  under a seccomp filter cannot access project contents, while its agent can
+  (`integration && linux && amd64`). A refused call means the server or its own
+  child tried an operation outside looking up the folder itself and making
+  directories. Never add a name to make a refused call pass.
 
 The model protocol also includes scheduled-delivery duplicate, conflict, fresh
 reset and restart commands, and a `compact` command interleaving whole-transcript

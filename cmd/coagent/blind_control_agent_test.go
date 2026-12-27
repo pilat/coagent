@@ -4,18 +4,28 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"syscall"
+	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/pilat/coagent/internal/environment"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func blindControlAgent() error {
-	project := os.Getenv("BLINDFOLD_CONTROL_PROJECT")
-	label := os.Getenv("BLINDFOLD_CONTROL_LABEL")
+	if _, err := io.WriteString(os.Stdout, environment.AgentReady); err != nil {
+		return err
+	}
+	input, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return fmt.Errorf("read control project: %w", err)
+	}
+	project := string(input)
+	label := "agent"
 	content, err := os.ReadFile(filepath.Join(project, "AGENTS.md"))
 	if err != nil {
 		return fmt.Errorf("agent read: %w", err)
@@ -50,50 +60,24 @@ func blindControlAgent() error {
 	return nil
 }
 
-func blindControlStartAgent(project string, boxed bool) error {
-	image, err := os.Open("/proc/self/exe")
-	if err != nil {
-		return fmt.Errorf("open own image: %w", err)
+func blindControlStartAgent(project string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	service := environment.New(nil)
+	if err := service.PrepareBoxes(ctx); err != nil {
+		return err
 	}
-	defer image.Close()
-	command := exec.Command("/proc/self/fd/3")
-	command.Args = []string{"coagent", agentArgument}
-	command.ExtraFiles = []*os.File{image}
-	label := "plain-agent"
-	if boxed {
-		command, err = blindControlBox(project, image)
-		if err != nil {
-			return fmt.Errorf("make the agent's box: %w", err)
+	program := service.StartAgent(sessionwire.Tree{ProjectID: 1, WorkDir: project}, project)
+	select {
+	case <-program.Done():
+		return program.Err()
+	case <-ctx.Done():
+		program.Kill()
+		select {
+		case <-program.Done():
+		case <-time.After(5 * time.Second):
+			return fmt.Errorf("control agent did not end")
 		}
-		defer command.ExtraFiles[0].Close()
-		defer command.ExtraFiles[1].Close()
-		label = "boxed-agent"
+		return ctx.Err()
 	}
-	command.Dir = "/"
-	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Pdeathsig: syscall.SIGKILL}
-	command.Env = isolatedProcessEnv(os.Environ(), os.Getenv("HOME"))
-	command.Env = append(command.Env, "BLINDFOLD_CONTROL_PROJECT="+project, "BLINDFOLD_CONTROL_LABEL="+label)
-	command.Stdout = os.Stdout
-	command.Stderr = os.Stderr
-	return command.Run()
-}
-
-func blindControlBox(project string, image *os.File) (*exec.Cmd, error) {
-	pin, err := unix.Openat2(unix.AT_FDCWD, project,
-		&unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
-	if err != nil {
-		return nil, fmt.Errorf("pin the project: %w", err)
-	}
-	projectFile := os.NewFile(uintptr(pin), "project")
-	root, err := unix.Open("/", unix.O_PATH|unix.O_CLOEXEC, 0)
-	if err != nil {
-		_ = projectFile.Close()
-		return nil, fmt.Errorf("pin the root: %w", err)
-	}
-	command := exec.Command("bwrap", "--die-with-parent", "--unshare-user", "--unshare-pid", "--unshare-ipc",
-		"--cap-drop", "ALL", "--ro-bind-fd", "3", "/", "--bind-fd", "4", project,
-		"--proc", "/proc", "--dev", "/dev", "--ro-bind-fd", "5", "/dev/coagent",
-		"--chdir", "/", "--", "/dev/coagent", agentArgument)
-	command.ExtraFiles = []*os.File{os.NewFile(uintptr(root), "root"), projectFile, image}
-	return command, nil
 }

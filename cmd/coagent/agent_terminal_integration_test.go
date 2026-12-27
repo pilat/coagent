@@ -13,9 +13,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestHarnessE2E_APlainAgentTakesATurnWithAControllingTerminal(t *testing.T) {
+func TestHarnessE2E_AnAgentTakesATurnWithAControllingTerminal(t *testing.T) {
 	terminal := processTerminal(t)
-	f := newProcessFixture(t, false)
+	f := newProcessFixture(t)
 	marker := filepath.Join(f.project, "terminal-command")
 	f.provider.set(func(request processModelRequest) processModelReply {
 		if _, ok := request.result("terminal-bash"); !ok {
@@ -33,7 +33,7 @@ func TestHarnessE2E_APlainAgentTakesATurnWithAControllingTerminal(t *testing.T) 
 		_, err := os.Stat(marker)
 		return err == nil || processFrozen(pid)
 	}, 10*time.Second, 10*time.Millisecond)
-	require.False(t, processFrozen(pid), "the plain agent stopped on SIGTTIN from its controlling terminal")
+	require.False(t, processFrozen(pid), "the agent stopped on SIGTTIN from its controlling terminal")
 	f.await(t, id, "terminal-turn-complete")
 	f.idle(t, id)
 }

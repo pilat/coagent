@@ -11,8 +11,6 @@ var (
 	atPath          = []pathArgument{{directory: 0, path: 1}}
 	blindSocketPath = []pathArgument{{directory: -1, path: 1, socket: true}}
 
-	openFlagArgument = map[int32]int{unix.SYS_OPEN: 1, unix.SYS_OPENAT: 2}
-
 	// Privileged calls are outside the ordinary-user server exercised here.
 	pathCalls = map[int32]pathCall{
 		unix.SYS_OPEN:              {name: "open", paths: plainPath},

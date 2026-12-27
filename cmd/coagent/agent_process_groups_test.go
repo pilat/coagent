@@ -11,8 +11,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A fresh session's group is already orphaned, so server death cannot resume it
-// through the job-control SIGHUP/SIGCONT transition instead of the parent-death flag.
+// An independent session keeps server death from resuming the frozen agent
+// through the orphaned-group SIGHUP/SIGCONT transition.
 func processAssertIndependentSession(t *testing.T, pid int) {
 	t.Helper()
 	group, err := syscall.Getpgid(pid)

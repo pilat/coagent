@@ -15,8 +15,7 @@ const (
 	sideUnknown side = iota
 	sideServer
 	sideServerChild
-	sideAgent
-	sideBoxCheck
+	sideDocker
 )
 
 type side int
@@ -27,7 +26,7 @@ type processIdentity struct {
 }
 
 func (s side) String() string {
-	return [...]string{"unattributed process", "server", "server's child", "agent", "box check"}[s]
+	return [...]string{"unattributed process", "server", "server's child", "docker"}[s]
 }
 
 func (b *blindfold) attribute(task int) side {
@@ -45,7 +44,7 @@ func (b *blindfold) attribute(task int) side {
 		}
 		if parent == b.server {
 			who := b.directChild(at.pid)
-			if who == sideAgent {
+			if who == sideDocker {
 				b.known[at] = who
 				b.known[identity] = who
 			}
@@ -65,29 +64,14 @@ func (b *blindfold) directChild(pid int) side {
 		return sideServerChild
 	}
 	argv := strings.Split(strings.TrimSuffix(string(line), "\x00"), "\x00")
-	if isBlindAgent(argv) {
-		return sideAgent
+	path, err := filepath.Abs("../../internal/environment/testdata/docker")
+	if err != nil {
+		return sideServerChild
 	}
-	if isBoxCheck(argv) {
-		return sideBoxCheck
+	if len(argv) >= 2 && argv[1] == path || len(argv) >= 4 && argv[3] == path {
+		return sideDocker
 	}
 	return sideServerChild
-}
-
-func isBlindAgent(argv []string) bool {
-	if len(argv) == 2 && argv[0] == "coagent" && argv[1] == agentArgument {
-		return true
-	}
-	return len(argv) >= 3 && filepath.Base(argv[0]) == "bwrap" &&
-		argv[len(argv)-2] == "/dev/coagent" && argv[len(argv)-1] == agentArgument
-}
-
-func isBoxCheck(argv []string) bool {
-	if len(argv) < 5 || filepath.Base(argv[0]) != "bwrap" {
-		return false
-	}
-	command := argv[len(argv)-4:]
-	return command[0] == "--" && filepath.Base(command[1]) == "bash" && command[2] == "-c" && command[3] == ":"
 }
 
 func blindProcessOf(task int) (processIdentity, int, bool) {

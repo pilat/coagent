@@ -37,29 +37,29 @@ type processDaemon struct {
 }
 
 type processFixtureOptions struct {
-	emptyOperatorRules bool
-	startDaemon        func(t *testing.T, command *exec.Cmd)
+	realEngine  bool
+	startDaemon func(t *testing.T, command *exec.Cmd)
 }
 
 type processFixture struct {
-	binary   string
-	base     string
-	home     string
-	project  string
-	boxed    bool
-	provider *processProvider
-	daemon   *processDaemon
-	client   *connect.Client
-	sessions coagentv1connect.SessionServiceClient
-	outputs  coagentv1connect.OutputServiceClient
-	cursors  map[int64]int64
-	rows     map[int64][]*coagentv1.OutputRow
-	owned    map[int]bool
-	logs     *processLogs
-	launch   func(t *testing.T, command *exec.Cmd)
+	binary     string
+	base       string
+	home       string
+	project    string
+	realEngine bool
+	provider   *processProvider
+	daemon     *processDaemon
+	client     *connect.Client
+	sessions   coagentv1connect.SessionServiceClient
+	outputs    coagentv1connect.OutputServiceClient
+	cursors    map[int64]int64
+	rows       map[int64][]*coagentv1.OutputRow
+	owned      map[int]bool
+	logs       *processLogs
+	launch     func(t *testing.T, command *exec.Cmd)
 }
 
-func newProcessFixture(t *testing.T, boxed bool, options ...processFixtureOptions) *processFixture {
+func newProcessFixture(t *testing.T, options ...processFixtureOptions) *processFixture {
 	t.Helper()
 	base, err := os.MkdirTemp("/tmp", "coagent-e2e-")
 	require.NoError(t, err)
@@ -70,7 +70,6 @@ func newProcessFixture(t *testing.T, boxed bool, options ...processFixtureOption
 		base:     base,
 		home:     filepath.Join(base, "home"),
 		project:  filepath.Join(base, "project"),
-		boxed:    boxed,
 		provider: newProcessProvider(t),
 		cursors:  make(map[int64]int64),
 		rows:     make(map[int64][]*coagentv1.OutputRow),
@@ -82,10 +81,11 @@ func newProcessFixture(t *testing.T, boxed bool, options ...processFixtureOption
 		option = options[0]
 	}
 	f.launch = option.startDaemon
+	f.realEngine = option.realEngine
 	require.NoError(t, os.MkdirAll(f.project, 0o700))
 	require.NoError(t, os.MkdirAll(f.home, 0o700))
 	token, apiBlock := localAPIE2EToken(t, binary, f.home)
-	document := processConfigDocument(f, option.emptyOperatorRules)
+	document := processConfigDocument(f)
 	dir := filepath.Join(f.home, coagenthome.DirName)
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, coagenthome.ConfigFileName), []byte(document+apiBlock), 0o600))
@@ -101,20 +101,9 @@ func newProcessFixture(t *testing.T, boxed bool, options ...processFixtureOption
 	return f
 }
 
-func processConfigDocument(f *processFixture, emptyOperatorRules bool) string {
-	document := strings.Replace(fmt.Sprintf(catalogDropConfig, f.provider.server.URL),
+func processConfigDocument(f *processFixture) string {
+	return strings.Replace(fmt.Sprintf(catalogDropConfig, f.provider.server.URL),
 		"  - id: vendor/dropped\n    provider: fake\n", "", 1)
-	if !f.boxed {
-		return document
-	}
-	if emptyOperatorRules {
-		return strings.Replace(document, "enabled: false", "enabled: true", 1)
-	}
-	document = strings.Replace(document, "enabled: false", "enabled: true\n  rules:\n    - deny: ~/.coagent", 1)
-	return document + fmt.Sprintf(
-		"  projects:\n    %q:\n      rules:\n        - allow: ~/.coagent/agent.sock\n",
-		f.project,
-	)
 }
 
 func (f *processFixture) start(t *testing.T) {
@@ -130,6 +119,9 @@ func (f *processFixture) startWithTerminal(t *testing.T, terminal *os.File) {
 	command := exec.Command(f.binary, "daemon")
 	command.Dir = f.base
 	command.Env = isolatedProcessEnv(os.Environ(), f.home)
+	if !f.realEngine {
+		command.Env = fakeDockerEnvironment(t, command.Env, f.home)
+	}
 	if terminal != nil {
 		command.Stdin = terminal
 		command.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}

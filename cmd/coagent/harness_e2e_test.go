@@ -197,6 +197,7 @@ func assertCatalogTypoBoot(t *testing.T, binary, home, path, configBody string) 
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "daemon")
 	cmd.Env = isolatedProcessEnv(os.Environ(), home)
+	cmd.Env = fakeDockerEnvironment(t, cmd.Env, home)
 	cmd.WaitDelay = 5 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -220,6 +221,7 @@ func startCapturedDaemon(t *testing.T, binary, home string) (*exec.Cmd, *bytes.B
 	stderr := &bytes.Buffer{}
 	cmd := exec.Command(binary, "daemon")
 	cmd.Env = isolatedProcessEnv(os.Environ(), home)
+	cmd.Env = fakeDockerEnvironment(t, cmd.Env, home)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = stderr
 	cmd.WaitDelay = 5 * time.Second
@@ -228,6 +230,7 @@ func startCapturedDaemon(t *testing.T, binary, home string) (*exec.Cmd, *bytes.B
 		if cmd.ProcessState == nil {
 			stopDaemon(t, cmd)
 		}
+		cleanupFakeBoxes(t, home)
 	})
 
 	return cmd, stderr
@@ -245,11 +248,16 @@ func startDaemon(t *testing.T, binary, home string) *exec.Cmd {
 
 	cmd := exec.Command(binary, "daemon")
 	cmd.Env = isolatedProcessEnv(os.Environ(), home)
+	cmd.Env = fakeDockerEnvironment(t, cmd.Env, home)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 	require.NoError(t, cmd.Start())
 
-	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		cleanupFakeBoxes(t, home)
+	})
 
 	return cmd
 }

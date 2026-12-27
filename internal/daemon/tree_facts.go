@@ -2,29 +2,21 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func (s *Service) treeFacts(projectID int64, workDir, repoRoot string) (sessionwire.Tree, error) {
-	sandbox, err := s.environments.Sandbox(workDir, repoRoot)
-	if err != nil {
-		// Run and read failures need exactly "assemble session: <cause>" and "start the session's agent: <cause>".
-		// No caller matches the cause.
-		return sessionwire.Tree{}, errors.New(err.Error())
-	}
-
+// The container is the confinement, so the tree's sandbox is always an explicit opt-out.
+func (s *Service) treeFacts(projectID int64, workDir string) sessionwire.Tree {
 	tree := sessionwire.Tree{
 		ProjectID: projectID,
 		WorkDir:   workDir,
-		RepoRoot:  repoRoot,
-		Sandbox:   &sandbox,
+		Sandbox:   &sessionwire.Sandbox{},
 	}
 	if s.config.UnifiedConfig == nil {
-		return tree, nil
+		return tree
 	}
 
 	cfg := s.config.UnifiedConfig
@@ -57,7 +49,7 @@ func (s *Service) treeFacts(projectID int64, workDir, repoRoot string) (sessionw
 		tree.Models = append(tree.Models, model)
 	}
 
-	return tree, nil
+	return tree
 }
 
 func (s *Service) startTreeAgent(ctx context.Context, root *sessionwire.SessionRecord) (*treeAgent, error) {
@@ -70,16 +62,9 @@ func (s *Service) startTreeAgent(ctx context.Context, root *sessionwire.SessionR
 		return nil, fmt.Errorf("load work directory for tree %d: %w", root.ID, err)
 	}
 
-	repoRoot, _ := root.Attributes["repo_root"].(string)
-
-	tree, err := s.treeFacts(root.ProjectID, workDir, repoRoot)
-	if err != nil {
-		return nil, err
-	}
-
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("start tree agent: %w", err)
 	}
 
-	return s.agents.start(root.ID, tree)
+	return s.agents.start(root.ID, s.treeFacts(root.ProjectID, workDir))
 }

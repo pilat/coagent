@@ -55,10 +55,6 @@ func (s *Service) startRunAgent(
 
 // A box can keep a removed folder mounted, so only the host can tell that it is gone.
 func (s *Service) checkBoxFolder(ctx context.Context, root *sessionwire.SessionRecord) error {
-	if s.config.UnifiedConfig == nil || !s.config.UnifiedConfig.Sandbox.Enabled {
-		return nil
-	}
-
 	workDir, err := s.store.GetProjectWorkDir(ctx, root.ProjectID)
 	if err != nil {
 		return fmt.Errorf("load work directory for tree %d: %w", root.ID, err)

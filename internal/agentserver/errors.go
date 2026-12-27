@@ -22,6 +22,7 @@ var (
 	ErrStopOverdue   = errors.New("the session's agent did not stop within 30 seconds")
 	errAttachOverdue = errors.New("the session's agent did not attach within 30 seconds")
 	errAnswerOverdue = errors.New("the session's agent did not answer before its deadline")
+	errNotLaunched   = errors.New("the session was stopped before its box was ready")
 	errDetached      = errors.New("the agent's control stream closed")
 )
 

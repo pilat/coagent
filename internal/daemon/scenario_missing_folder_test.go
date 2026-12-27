@@ -10,25 +10,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-type unboxedToolsEnvironment struct {
-	environment.Service
-}
-
-func TestScenario_ABoxedTreeReportsItsMissingFolder(t *testing.T) {
+func TestScenario_ATreeReportsItsMissingFolder(t *testing.T) {
 	for _, activity := range []string{"cold", "idle", "process"} {
 		t.Run(activity, func(t *testing.T) {
-			h := newHarness(t, harnessOptions{
-				respond: trivialRespond,
-				configure: func(cfg *config.Config) {
-					cfg.UnifiedConfig = &config.UnifiedConfig{Sandbox: config.SandboxConfig{Enabled: true}}
-				},
-			})
-			h.mgr.environments = unboxedToolsEnvironment{Service: h.mgr.environments}
+			h := newHarness(t, harnessOptions{respond: trivialRespond})
 			root := h.createRoot(nil)
 
 			if activity != "cold" {
@@ -72,9 +59,4 @@ func TestScenario_ABoxedTreeReportsItsMissingFolder(t *testing.T) {
 			assert.Equal(t, 1, h.countOutbox(root, failures))
 		})
 	}
-}
-
-// Sandbox keeps the harness tools on the host while the daemon's sandbox setting is on.
-func (unboxedToolsEnvironment) Sandbox(string, string) (sessionwire.Sandbox, error) {
-	return sessionwire.Sandbox{}, nil
 }

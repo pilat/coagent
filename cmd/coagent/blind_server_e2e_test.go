@@ -19,21 +19,15 @@ type blindServer struct {
 	fixture   *processFixture
 	filters   []*blindfold
 	projects  []blindProject
-	worktree  string
-	oldRoot   int64
 	temporary string
 }
 
 func TestHarnessE2E_ABlindServerServesItsProjects(t *testing.T) {
-	for _, mode := range []string{"plain", "boxed"} {
-		t.Run(mode, func(t *testing.T) {
-			s := newBlindServer(t, mode == "boxed")
-			s.serveProject(t)
-		})
-	}
+	s := newBlindServer(t)
+	s.serveProject(t)
 }
 
-func newBlindServer(t *testing.T, boxed bool) *blindServer {
+func newBlindServer(t *testing.T) *blindServer {
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
@@ -44,15 +38,13 @@ func newBlindServer(t *testing.T, boxed bool) *blindServer {
 			require.NoError(t, filter.close())
 		}
 	})
-	f := newProcessFixture(t, boxed, processFixtureOptions{
-		emptyOperatorRules: true,
-		startDaemon:        s.launch,
+	f := newProcessFixture(t, processFixtureOptions{
+		startDaemon: s.launch,
 	})
 	s.fixture = f
 	s.temporary = filepath.Join(f.home, ".coagent", "projects", ".temporary", "scratch")
 	processSeedRepository(t, f)
-	s.oldRoot, s.worktree = processSeedWorktree(t, f)
-	s.projects = blindProjects(f.project, s.temporary, s.worktree)
+	s.projects = blindProjects(f.project, s.temporary)
 	for _, directory := range []string{f.project, filepath.Join(f.base, "origin.git")} {
 		processGit(t, f, directory, "config", "maintenance.auto", "false")
 		processGit(t, f, directory, "config", "gc.auto", "0")
@@ -70,7 +62,7 @@ func (s *blindServer) launch(t *testing.T, command *exec.Cmd) {
 	require.NoError(t, err)
 	argv := append([]string(nil), command.Args...)
 	command.Path = launcher
-	names := []string{filepath.Join(f.project, ".git")}
+	var names []string
 	var projects []string
 	for _, project := range s.projects {
 		processes, err := coagenthome.ProcessProjectDirName(project.id)
@@ -125,7 +117,6 @@ func (s *blindServer) serveProject(t *testing.T) {
 	processID := s.backgroundTurn(t, newID)
 	s.restart(t, newID, newID, processID)
 	s.temporaryTurn(t, discovery)
-	s.worktreeTurn(t)
 	f.stop(t)
 	s.check(t, "shutdown")
 	for _, project := range s.projects {

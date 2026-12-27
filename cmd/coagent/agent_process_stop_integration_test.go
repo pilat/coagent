@@ -5,7 +5,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -15,15 +14,7 @@ import (
 )
 
 func TestHarnessE2E_AFrozenAgentIsKilledAtTheStopDeadline(t *testing.T) {
-	for _, boxed := range []bool{false, true} {
-		t.Run(strconv.FormatBool(boxed), func(t *testing.T) {
-			testFrozenAgentStop(t, boxed)
-		})
-	}
-}
-
-func testFrozenAgentStop(t *testing.T, boxed bool) {
-	f := newProcessFixture(t, boxed)
+	f := newProcessFixture(t)
 	script := filepath.Join(f.project, "mcp.py")
 	require.NoError(t, os.WriteFile(script, []byte(processStubbornMCPScript), 0o600))
 	f.start(t)

@@ -141,14 +141,6 @@
         "Optional": false
       },
       {
-        "Path": "<repo>/.git",
-        "Action": "allow",
-        "Mode": "rw",
-        "Kind": "dir",
-        "Present": true,
-        "Optional": false
-      },
-      {
         "Path": "<repo>/private",
         "Action": "deny",
         "Mode": "ro",
@@ -205,12 +197,11 @@
         "Optional": false
       }
     ],
-    "Digest": "ca59e078e4bfb3f80bd25589553e604b4ea1309e9219fd2c2a3e7ea3c137582e"
+    "Digest": "365bf32c6b2496bf08b0f5c4c717dde0ba40054c63ef4c439e14854517a39914"
   },
   "WritableRoots": [
     "<home>/shared",
     "<project>",
-    "<repo>/.git",
     "<repo>/cache",
     "<project>/cache"
   ]

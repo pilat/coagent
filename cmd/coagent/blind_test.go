@@ -89,7 +89,7 @@ func (b *blindfold) allows(request notification) bool {
 		if errors.Is(err, errNoPath) {
 			continue
 		}
-		if who == sideAgent {
+		if who == sideDocker {
 			b.countAgentUse(locations)
 			continue
 		}
@@ -160,21 +160,17 @@ func (b *blindfold) projectOf(path string) string {
 }
 
 func (b *blindfold) mayName(who side, location string) bool {
-	if who != sideServer && who != sideBoxCheck {
+	if who != sideServer {
 		return false
 	}
 	return slices.Contains(b.projects, location) || slices.Contains(b.names, location)
 }
 
 func mayCall(who side, call pathCall, request notification) bool {
-	if who == sideBoxCheck {
-		return call.name == "look up" || call.name == "enter"
-	}
 	if who != sideServer {
 		return false
 	}
-	return call.name == "look up" || call.name == "create directory" ||
-		call.name == "open" && openFlags(request)&unix.O_PATH != 0
+	return call.name == "look up" || call.name == "create directory"
 }
 
 func blindIoctl[T any](listener int, request uintptr, value *T) bool {

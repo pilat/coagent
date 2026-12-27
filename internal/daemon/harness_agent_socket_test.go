@@ -45,7 +45,7 @@ func testAgentTransport(t *testing.T, server *agentserver.Server) connect.Transp
 func (h *harness) serveAgentSocket() {
 	h.t.Helper()
 	h.agentConnections.socket = testAgentSocket(h.t, h.mgr.agents.server)
-	path, err := coagenthome.Join(coagenthome.AgentSocketFileName)
+	path, err := coagenthome.Join(coagenthome.RuntimeDirName, coagenthome.AgentSocketFileName)
 	require.NoError(h.t, err)
 	require.NoError(h.t, os.MkdirAll(filepath.Dir(path), 0o700))
 	link := filepath.Join(filepath.Dir(path), filepath.Base(filepath.Dir(h.agentConnections.socket)))
