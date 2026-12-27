@@ -11,6 +11,7 @@
   [ADR-0036](0036-explicit-stop-has-a-durable-terminal-output.md),
   [ADR-0061](0061-completion-check-publishes-the-candidate-answer.md)
 - **Amended by:** [ADR-0073](0073-chat-shows-where-each-message-comes-from-and-every-model-step.md) — session header on every delivered row, one message per tool-calling step, how `/sessions` measures activity
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — there is no `/gwt` command that creates and focuses a session
 
 ## Context
 

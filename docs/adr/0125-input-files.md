@@ -4,6 +4,7 @@
 - **Date:** 2026-12-08
 - **Amends:** [ADR-0034](0034-vision-via-referenced-tool-result-attachments.md) — files come with an input through the local API, and Telegram's files are no longer in the system temp directory
 - **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — the agent writes and inspects input files; the server writes the note; an operator may name any regular file the tree's policy lets the agent read, and a file it hides is refused as missing
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — a path an operator names is looked up in the box; commands in the box can change uploaded files
 
 ## Context
 

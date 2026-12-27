@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-26
 - **Amends:** [ADR-0121](0121-the-sandbox-hides-the-hosts-execution-sockets.md) — marketplace Git no longer runs under the global rules, so a rule for the agent socket need not be global for its sake
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — the server uses no Bubblewrap at all
 
 ## Context
 

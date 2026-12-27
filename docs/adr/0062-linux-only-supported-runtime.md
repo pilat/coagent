@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-19
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — the process boundary is a container, not Bubblewrap, and there is no opt-out
 
 ## Context
 

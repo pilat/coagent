@@ -16,6 +16,8 @@
 - **Amends:** [ADR-0085](0085-core-names-no-extensible-tool-by-literal.md) — the tools' trail arguments are one table in `tool`, and the server redacts and clips them
 - **Amends:** [ADR-0112](0112-mcp-skills-load-like-disk-skills-from-verified-copies.md) — the agent, not the daemon, writes the verified copies of MCP skill files
 - **Amends:** [ADR-0097](0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md) — the server, not the session, writes the chat line that names a sent message's sender
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — agents run in a container that the trees of one project share, without the server's environment variables; a folder replaced on the host is seen once the container has restarted; the server no longer creates worktrees
+- **Amended by:** [ADR-0132](0132-the-egress-proxy-is-a-boxs-only-way-out.md) — an MCP server gets virtual keys, not the operator's secrets
 
 ## Context
 

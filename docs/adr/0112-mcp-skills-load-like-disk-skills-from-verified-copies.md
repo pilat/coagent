@@ -4,6 +4,7 @@
 - **Date:** 2026-11-26
 - **Amends:** [ADR-0064](0064-untrusted-tool-output-is-data.md)
 - **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — the agent, not the daemon, writes the verified copies of MCP skill files
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — commands in the box can change the stored copies
 
 ## Context
 

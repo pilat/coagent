@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-25
 - **Amends:** [ADR-0068](0068-one-completion-nudge-per-model-input.md)
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — hook commands run in the box, so a global hook that is a host script fails to start
 
 ## Context
 

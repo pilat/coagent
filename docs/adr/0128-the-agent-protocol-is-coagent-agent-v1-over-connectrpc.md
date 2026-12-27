@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — the agent socket is mounted into boxes and not masked; the attach deadline starts when the agent has been started
+- **Amended by:** [ADR-0132](0132-the-egress-proxy-is-a-boxs-only-way-out.md) — the tree token also opens the egress socket, and MCP variables carry virtual keys
 
 ## Context
 

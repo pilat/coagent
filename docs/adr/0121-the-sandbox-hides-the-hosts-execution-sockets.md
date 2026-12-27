@@ -1,6 +1,6 @@
 # ADR-0121: The sandbox hides the host's execution sockets
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md): the masks go with the sandbox; a box has only what is mounted into it, sockets inside a mounted folder included
 - **Date:** 2026-12-06
 - **Amends:** [ADR-0063](0063-explicit-filesystem-boundary.md) — the global section opens with masks of the host's execution sockets
 - **Amended by:** [ADR-0130](0130-marketplace-git-runs-outside-the-sandbox.md) — marketplace Git no longer runs under the global rules

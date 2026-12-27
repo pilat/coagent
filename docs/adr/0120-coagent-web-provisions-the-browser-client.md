@@ -6,6 +6,7 @@
 - **Amends:** [ADR-0104](0104-the-local-api-is-the-two-durable-ledgers.md)
 - **Amends:** [ADR-0110](0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md) — install turns the loopback listener on
 - **Amends:** [ADR-0063](0063-explicit-filesystem-boundary.md) — every policy ends by masking coagent's own web-token directory
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — the web-token directory is not in a box, so nothing masks it
 
 ## Context
 
