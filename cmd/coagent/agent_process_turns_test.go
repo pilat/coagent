@@ -80,6 +80,7 @@ func TestHarnessE2E_AReplacedProjectFolderIsWritable(t *testing.T) {
 	f.send(t, id, "e2e:first")
 	f.await(t, id, "first-complete")
 	previous := f.agent(t)
+	f.idle(t, id)
 
 	// Keep the old inode alive as Docker's bind mount would; the fake engine does not pin it.
 	require.NoError(t, os.Rename(f.project, filepath.Join(f.base, "previous-project")))
@@ -92,6 +93,7 @@ func TestHarnessE2E_AReplacedProjectFolderIsWritable(t *testing.T) {
 	assert.Equal(t, "replaced", string(value))
 	assert.NotEqual(t, previous, f.agent(t))
 	require.Eventually(t, func() bool { return processGone(previous) }, 5*time.Second, 10*time.Millisecond)
+	f.idle(t, id)
 	require.NoError(t, os.RemoveAll(f.project))
 	f.send(t, id, "e2e:gone")
 	f.await(t, id, "resolve project root")
