@@ -47,7 +47,7 @@ type CatalogModel struct {
 	NativeSearch    bool     `json:"native_search"`
 }
 
-// PolicyRequest maps a tree's retained sandbox authority to the tool runner.
+// PolicyRequest gives file tools the tree's retained policy authority.
 func (t Tree) PolicyRequest(processOutputRoot string) sandboxpolicy.Request {
 	return sandboxpolicy.Request{
 		ProjectRoot:       t.WorkDir,

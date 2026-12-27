@@ -11,7 +11,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/shellenv"
 )
@@ -45,7 +44,6 @@ type manager struct {
 	clients  map[clientKey]*client
 	keyLocks sync.Map          // map[key]*sync.Mutex — per-root spawn dedupe without holding mu
 	provider shellenv.Provider // per-cwd shell activation; may be nil (fallback)
-	runner   procexec.Runner   // session process confinement; nil for unconfined callers
 	access   *safefile.Access
 	mu       sync.RWMutex
 	closed   bool
@@ -60,14 +58,10 @@ func (k clientKey) String() string { return k.serverID + ":" + k.root }
 
 // NewManagerWithAccess creates an LSP manager; nil provider inherits the daemon's environment.
 // A nil access leaves filesystem operations unconfined.
-func NewManagerWithAccess(
-	provider shellenv.Provider,
-	runner procexec.Runner,
-	access *safefile.Access,
-) Manager {
+func NewManagerWithAccess(provider shellenv.Provider, access *safefile.Access) Manager {
 	result := &manager{
 		servers: defaultServers(), clients: make(map[clientKey]*client),
-		provider: provider, runner: runner, access: access,
+		provider: provider, access: access,
 	}
 
 	return result
@@ -255,15 +249,4 @@ func (m *manager) evictClient(ctx context.Context, key clientKey, candidate *cli
 	if removed && candidate.processDone != nil {
 		go func() { _ = candidate.stop(ctx) }()
 	}
-}
-
-// confinedRunner exposes the session runner as shell activation's process seam
-// when it confines; a non-confining runner leaves activation on the host.
-func (m *manager) confinedRunner() shellenv.ConfinedRunner {
-	confined, ok := m.runner.(shellenv.ConfinedRunner)
-	if !ok {
-		return nil
-	}
-
-	return confined
 }

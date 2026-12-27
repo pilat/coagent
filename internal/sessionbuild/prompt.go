@@ -6,14 +6,12 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
-	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 // boxPrompt tells the model what its tools cannot show it about the project's box.
@@ -32,7 +30,6 @@ func preparePrompt(
 	skills []*loader.Skill,
 	todos *todo.Service,
 	reg *tool.Registry,
-	stack *builtin.Stack,
 	facts session.ModelFacts,
 ) *sessionprompt.Builder {
 	prompt := buildPrompt(in, cfg, skills, facts)
@@ -41,7 +38,7 @@ func preparePrompt(
 
 	prompt.WorkDir = in.Tree.WorkDir
 	if !cfg.OmitProjectContext {
-		prompt.GitClient = confineGitClient(in.GitClient, stack)
+		prompt.GitClient = in.GitClient
 	}
 
 	prompt.RefreshToolsSection(reg)
@@ -79,12 +76,4 @@ func buildPrompt(
 	prompt.SetNativeSearch(facts.NativeSearch)
 
 	return prompt
-}
-
-func confineGitClient(client git.Client, stack *builtin.Stack) git.Client {
-	if client != nil && stack.SandboxedGit() != nil {
-		return stack.SandboxedGit()
-	}
-
-	return client
 }

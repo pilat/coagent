@@ -17,16 +17,22 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/backgroundprocess"
-	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/shellenv"
 	"github.com/pilat/coagent/internal/tool"
 )
+
+type shellProviderStub struct {
+	shellenv.Provider
+	command string
+	workDir string
+	err     error
+}
 
 func TestBashTextsNameTheInTurnWaitLimit(t *testing.T) {
 	seconds := int(tool.InTurnWaitLimit / time.Second)
@@ -73,8 +79,8 @@ func TestBashTool_DirectCatPolicyRunsBeforeProcessAdmission(t *testing.T) {
 	access, err := safefile.New(sandboxpolicy.Policy{}, root)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, access.Close()) })
-	runner := &bashRunnerStub{}
-	bash := newBashToolWithAccess(root, runner, nil, access, nil)
+	provider := &shellProviderStub{}
+	bash := newBashToolWithAccess(root, provider, nil, access, nil)
 
 	params, _ := json.Marshal(bashParams{Command: "cat a.go"})
 	result, err := bash.Execute(context.Background(), params)
@@ -83,20 +89,12 @@ func TestBashTool_DirectCatPolicyRunsBeforeProcessAdmission(t *testing.T) {
 	canonicalPath, err := filepath.EvalSymlinks(filepath.Join(root, "a.go"))
 	require.NoError(t, err)
 	assert.Contains(t, result.Output, `read {"file_path":"`+canonicalPath+`"}`)
-	assert.Empty(t, runner.command, "policy rejection must happen before shell construction")
+	assert.Empty(t, provider.command, "policy rejection must happen before shell construction")
 
 	params, _ = json.Marshal(bashParams{Command: "cat a.go", WorkDir: root, Timeout: 5000})
 	result, err = bash.Execute(context.Background(), params)
 	require.NoError(t, err)
 	assert.Equal(t, "package a", result.Output)
-}
-
-type bashRunnerStub struct {
-	command string
-	workDir string
-	args    []string
-	err     error
-	roots   []string
 }
 
 func TestBackgroundToolDescriptionsPreventPollingAndDuplicateVerification(t *testing.T) {
@@ -108,38 +106,15 @@ func TestBackgroundToolDescriptionsPreventPollingAndDuplicateVerification(t *tes
 	assert.Contains(t, tailDescription, "final results arrive automatically")
 }
 
-func (r *bashRunnerStub) Command(ctx context.Context, request procexec.Request) (*exec.Cmd, error) {
-	r.command = request.Args[1]
-	r.workDir = request.WorkDir
-	r.args = append([]string(nil), request.Args[2:]...)
-	if r.err != nil {
-		return nil, r.err
-	}
+func (p *shellProviderStub) ShellCommand(ctx context.Context, command, workDir string) *exec.Cmd {
+	p.command = command
+	p.workDir = workDir
+	cmd := exec.CommandContext(ctx, "bash", "-c", command)
+	cmd.Dir = workDir
+	cmd.Err = errors.Join(cmd.Err, p.err)
 
-	cmd := exec.CommandContext(ctx, request.Path, request.Args...)
-	cmd.Dir = request.WorkDir
-
-	return cmd, nil
+	return cmd
 }
-
-func (r *bashRunnerStub) BashCommand(ctx context.Context, command, workDir string, args ...string) (*exec.Cmd, error) {
-	return r.Command(
-		ctx,
-		procexec.Request{Path: "bash", Args: append([]string{"-c", command}, args...), WorkDir: workDir},
-	)
-}
-
-// ShellCommand mirrors Command: the bash tool calls this path, and tests assert
-// on the recorded command/workDir.
-func (r *bashRunnerStub) ShellCommand(ctx context.Context, command, workDir string) (*exec.Cmd, error) {
-	return r.BashCommand(ctx, command, workDir)
-}
-
-func (r *bashRunnerStub) WritableRoots() []string          { return r.roots }
-func (r *bashRunnerStub) ProjectRoot() string              { return "" }
-func (r *bashRunnerStub) PolicyKey() string                { return "stub" }
-func (r *bashRunnerStub) ReadScope() bashsandbox.ReadScope { return bashsandbox.HostReadable }
-func (r *bashRunnerStub) AllowsRead(string) bool           { return true }
 
 func newTestProcessService(t *testing.T) (*testProcessService, int64) {
 	t.Helper()
@@ -190,17 +165,7 @@ func newTestBashTool(t *testing.T) (*bashTool, *testProcessService) {
 
 	service, _ := newTestProcessService(t)
 
-	return newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service.Processes, nil, nil), service
-}
-
-// newTestBashToolRunner builds a bash tool over a caller-supplied sandbox
-// runner and a real process service.
-func newTestBashToolRunner(t *testing.T, workDir string, runner bashsandbox.Runner) *bashTool {
-	t.Helper()
-
-	service, _ := newTestProcessService(t)
-
-	return newBashToolWithAccess(workDir, runner, service.Processes, nil, nil)
+	return newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, service.Processes, nil, nil), service
 }
 
 func TestBashTool_Execute(t *testing.T) {
@@ -471,9 +436,9 @@ func TestBashTool_Metadata(t *testing.T) {
 func TestBashTool_DelegatesCommandConstruction(t *testing.T) {
 	ctx := tool.WithCallID(context.Background(), "call_test")
 	service, _ := newTestProcessService(t)
-	runner := &bashRunnerStub{}
+	provider := &shellProviderStub{}
 	workDir := t.TempDir()
-	bash := newBashToolWithAccess(workDir, runner, service.Processes, nil, nil)
+	bash := newBashToolWithAccess(workDir, provider, service.Processes, nil, nil)
 
 	params, err := json.Marshal(bashParams{Command: "printf delegated"})
 	require.NoError(t, err)
@@ -481,19 +446,20 @@ func TestBashTool_DelegatesCommandConstruction(t *testing.T) {
 	result, err := bash.Execute(ctx, params)
 	require.NoError(t, err)
 	assert.Equal(t, "delegated", result.Output)
-	assert.Equal(t, "printf delegated", runner.command)
+	assert.Equal(t, "printf delegated", provider.command)
+	assert.Equal(t, workDir, provider.workDir)
 }
 
-func TestBashTool_CommandConstructionError(t *testing.T) {
+func TestBashTool_CommandThatCannotStartIsAnError(t *testing.T) {
 	service, _ := newTestProcessService(t)
-	runnerErr := errors.New("sandbox unavailable")
-	bash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{err: runnerErr}, service.Processes, nil, nil)
+	startErr := errors.New("launcher unavailable")
+	bash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{err: startErr}, service.Processes, nil, nil)
 
 	params, err := json.Marshal(bashParams{Command: "true"})
 	require.NoError(t, err)
 
 	result, err := bash.Execute(context.Background(), params)
-	require.ErrorIs(t, err, runnerErr)
+	require.ErrorIs(t, err, startErr)
 	assert.Nil(t, result)
 }
 

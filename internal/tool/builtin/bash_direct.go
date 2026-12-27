@@ -3,13 +3,11 @@ package builtin
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os/exec"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -33,12 +31,7 @@ func (t *bashTool) runDirect(
 	processCtx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 
-	cmd, err := t.runner.ShellCommand(processCtx, p.Command, workDir)
-	if err != nil {
-		return nil, fmt.Errorf("create bash command: %w", err)
-	}
-	defer procexec.CloseExtraFiles(cmd)
-
+	cmd := t.provider.ShellCommand(processCtx, p.Command, workDir)
 	output := &inlineWriter{}
 	cmd.Stdout = output
 	cmd.Stderr = output
@@ -65,12 +58,6 @@ func (t *bashTool) runDirect(
 	text, truncated := output.result()
 	if state == sessionwire.ProcessStateTimedOut {
 		text += "\n\n(Command timed out after " + deadline.String() + ")"
-	}
-
-	if state == sessionwire.ProcessStateFailed {
-		if hint := sandboxHint(text, t.runner.WritableRoots(), t.workDir); hint != "" {
-			text += "\n\n" + hint
-		}
 	}
 
 	if truncated {

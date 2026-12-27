@@ -174,16 +174,17 @@ func TestClient_EveryCommandCarriesTheNoExecutionSettings(t *testing.T) {
 			source := newTestRepo(t)
 			createFile(t, source, "content", "original")
 			commitAll(t, source, "initial")
-			gitPath, err := exec.LookPath("git")
-			require.NoError(t, err)
-			runner := &hostRunner{git: gitPath}
-			client := &client{runner: runner, noLFS: noLFS}
+			calls := recordGitCalls(t)
+			client := New()
+			if noLFS {
+				client = NewMarketplace()
+			}
 			clone := filepath.Join(t.TempDir(), "clone")
 
 			require.NoError(t, client.Clone(context.Background(), "file://"+source, clone))
 			require.NoError(t, client.Pull(context.Background(), clone))
 			require.NoError(t, client.HealthCheck(context.Background(), clone))
-			_, err = client.GetRemoteURL(context.Background(), clone)
+			_, err := client.GetRemoteURL(context.Background(), clone)
 			require.NoError(t, err)
 			_, err = client.RepositoryState(context.Background(), clone)
 			require.NoError(t, err)
@@ -201,14 +202,13 @@ func TestClient_EveryCommandCarriesTheNoExecutionSettings(t *testing.T) {
 			if noLFS {
 				want = append(want, lfs...)
 			}
-			require.NotEmpty(t, runner.requests)
-			for _, request := range runner.requests {
-				require.GreaterOrEqual(t, len(request.Args), len(want))
-				assert.Equal(t, want, request.Args[:len(want)])
+			for _, call := range calls() {
+				require.GreaterOrEqual(t, len(call.args), len(want))
+				assert.Equal(t, want, call.args[:len(want)])
 				if !noLFS {
 					for _, setting := range lfs {
 						if setting != "-c" {
-							assert.NotContains(t, request.Args, setting)
+							assert.NotContains(t, call.args, setting)
 						}
 					}
 				}

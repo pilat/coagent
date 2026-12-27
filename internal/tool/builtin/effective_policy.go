@@ -25,13 +25,5 @@ func EffectivePolicy(tree sessionwire.Tree) (sandboxpolicy.Policy, error) {
 
 	tree.WorkDir = canonicalRoot
 
-	config, err := bashSandboxConfig(StackConfig{
-		ProjectID: tree.ProjectID,
-		Tree:      tree,
-	}, canonicalRoot)
-	if err != nil {
-		return sandboxpolicy.Policy{}, err
-	}
-
-	return config.Policy, nil
+	return sandboxPolicy(StackConfig{ProjectID: tree.ProjectID, Tree: tree})
 }

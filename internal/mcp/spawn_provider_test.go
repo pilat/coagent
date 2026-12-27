@@ -14,6 +14,8 @@ import (
 	"github.com/pilat/coagent/internal/shellenv"
 )
 
+var _ shellenv.Provider = (*recordingProvider)(nil)
+
 var errRecorded = errors.New("recorded spawn")
 
 // recordingProvider records WrapExec calls and returns an error so the spawn
@@ -26,22 +28,25 @@ type recordingProvider struct {
 	env     []string
 }
 
-func (p *recordingProvider) Snapshot(context.Context, shellenv.ConfinedRunner, string) string {
+func (p *recordingProvider) Snapshot(context.Context, string) string {
 	return ""
 }
-func (p *recordingProvider) Shell() string { return "" }
+
+func (p *recordingProvider) ShellCommand(context.Context, string, string) *exec.Cmd {
+	return nil
+}
+
 func (p *recordingProvider) Fingerprint(string) string {
 	return ""
 }
 func (p *recordingProvider) Invalidate(string) {}
 func (p *recordingProvider) Close() error      { return nil }
-func (p *recordingProvider) LookPath(context.Context, shellenv.ConfinedRunner, string, []string) (string, error) {
+func (p *recordingProvider) LookPath(context.Context, string, []string) (string, error) {
 	return "", errRecorded
 }
 
 func (p *recordingProvider) WrapExec(
 	_ context.Context,
-	_ shellenv.ConfinedRunner,
 	workDir string,
 	argv, extraEnv []string,
 ) (*exec.Cmd, error) {
@@ -75,7 +80,7 @@ func TestNewClient_RoutesSpawnThroughProvider(t *testing.T) {
 		WorkDir: "/pinned/workdir",
 	}
 
-	_, err := NewClient(ctx, "srv", cfg, prov, nil)
+	_, err := NewClient(ctx, "srv", cfg, prov)
 	require.Error(t, err)
 
 	calls, workDir, argv, env := prov.snapshot()
@@ -96,7 +101,6 @@ func TestDirectSpawn_RoutesThroughProvider(t *testing.T) {
 		map[string]ServerConfig{"srv": {Command: "my-mcp-server"}},
 		"/pinned/workdir",
 		prov,
-		nil,
 	)
 	require.NoError(t, err) // direct start logs failures, never returns them
 	require.NotNil(t, svc)

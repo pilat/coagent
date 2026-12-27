@@ -33,8 +33,8 @@ type policyBytesSnapshot struct {
 	WritableRoots []string
 }
 
-func TestBashSandboxConfig_CompiledPolicyBytes(t *testing.T) {
-	for _, name := range []string{"plain", "worktree", "neighbor"} {
+func TestSandboxPolicy_CompiledPolicyBytes(t *testing.T) {
+	for _, name := range []string{"plain", "worktree"} {
 		t.Run(name, func(t *testing.T) {
 			fixture := newPolicyBytesFixture(t, name)
 			policy := compilePolicyBytesFixture(t, fixture)
@@ -106,7 +106,7 @@ func addPolicyBytesProject(t *testing.T, fixture *policyBytesFixture, root strin
 
 func compilePolicyBytesFixture(t *testing.T, fixture policyBytesFixture) sandboxpolicy.Policy {
 	t.Helper()
-	cfg, err := bashSandboxConfig(StackConfig{
+	policy, err := sandboxPolicy(StackConfig{
 		Tree: configuredStackTree(
 			t,
 			fixture.project,
@@ -114,10 +114,9 @@ func compilePolicyBytesFixture(t *testing.T, fixture policyBytesFixture) sandbox
 		),
 		ProjectID: 7,
 		SessionID: 11,
-	}, fixture.project)
+	})
 	require.NoError(t, err)
-	require.True(t, cfg.Enabled)
-	return cfg.Policy
+	return policy
 }
 
 func normalizedPolicyBytes(t *testing.T, policy sandboxpolicy.Policy, fixture policyBytesFixture) []byte {

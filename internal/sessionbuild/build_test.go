@@ -73,7 +73,6 @@ func TestBuildPrompt_AgentInventory(t *testing.T) {
 				nil,
 				todo.New(),
 				reg,
-				nil,
 				modelFacts(in.Tree.Models, in.ModelID, "medium"),
 			)
 			text := prompt.SystemPrompt()
@@ -109,7 +108,6 @@ func TestBuildPrompt_ReservedSubagentIsNotListed(t *testing.T) {
 				nil,
 				todo.New(),
 				reg,
-				nil,
 				modelFacts(in.Tree.Models, in.ModelID, "medium"),
 			)
 			text := prompt.SystemPrompt()

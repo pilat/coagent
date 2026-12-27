@@ -108,7 +108,7 @@ func TestNewClient_UnresponsiveServerTimesOut(t *testing.T) {
 	start := time.Now()
 
 	go func() {
-		_, err := NewClient(context.Background(), "hang", cfg, nil, nil)
+		_, err := NewClient(context.Background(), "hang", cfg, nil)
 		done <- err
 	}()
 

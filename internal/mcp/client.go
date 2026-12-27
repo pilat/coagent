@@ -89,29 +89,18 @@ func NewClient(
 	name string,
 	cfg ServerConfig,
 	provider shellenv.Provider,
-	runner procexec.Runner,
 ) (*Client, error) {
 	env := buildEnv(cfg.Env)
-
-	var prepared []*exec.Cmd
-	opts := activationOptions(cfg, provider, runner, func(cmd *exec.Cmd) {
-		prepared = append(prepared, cmd)
-	})
 
 	// runCtx owns the subprocess so Close can force-kill a mute child; detached
 	// from request cancellation because the stack outlives one request.
 	runCtx, cancelRun := context.WithCancel(context.WithoutCancel(ctx))
 
-	stdioTransport := transport.NewStdioWithOptions(cfg.Command, env, cfg.Args, opts...)
-	startErr := stdioTransport.Start(runCtx)
-
-	for _, cmd := range prepared {
-		procexec.CloseExtraFiles(cmd)
-	}
-
-	if startErr != nil {
+	stdioTransport := transport.NewStdioWithOptions(
+		cfg.Command, env, cfg.Args, activationOption(cfg.WorkDir, provider))
+	if err := stdioTransport.Start(runCtx); err != nil {
 		cancelRun()
-		return nil, fmt.Errorf("create MCP client: %w", startErr)
+		return nil, fmt.Errorf("create MCP client: %w", err)
 	}
 
 	c := client.NewClient(stdioTransport)
@@ -164,86 +153,26 @@ func NewClient(
 	}, nil
 }
 
-// confinedRunnerOf exposes a session runner as shell activation's process seam
-// when it confines; a non-confining runner leaves activation on the host.
-func confinedRunnerOf(runner procexec.Runner) shellenv.ConfinedRunner {
-	confined, ok := runner.(shellenv.ConfinedRunner)
-	if !ok {
-		return nil
-	}
-
-	return confined
-}
-
-// activationOptions wires the MCP server's command construction. A confinement
-// runner builds the command itself — snapshot mount included — so the caller
-// must not re-wrap it; without one, the activated command is re-created through
-// the runner by hand.
-func activationOptions(
-	cfg ServerConfig,
-	provider shellenv.Provider,
-	runner procexec.Runner,
-	prepared func(*exec.Cmd),
-) []transport.StdioOption {
-	return []transport.StdioOption{transport.WithCommandFunc(
+func activationOption(workDir string, provider shellenv.Provider) transport.StdioOption {
+	return transport.WithCommandFunc(
 		func(ctx context.Context, command string, envList []string, args []string) (*exec.Cmd, error) {
-			cmd, confinedCmd, err := activatedServerCommand(
-				ctx, cfg.WorkDir, provider, confinedRunnerOf(runner), command, envList, args,
-			)
-			if err != nil {
-				return nil, err
-			}
-
-			if runner == nil || confinedCmd {
-				if runner == nil {
-					cmd = procexec.Unprivileged(cmd)
+			if provider != nil {
+				cmd, err := provider.WrapExec(ctx, workDir, append([]string{command}, args...), envList)
+				if err != nil {
+					return nil, fmt.Errorf("activate MCP server command: %w", err)
 				}
-
-				prepared(cmd)
 
 				return cmd, nil
 			}
 
-			request, err := procexec.FromCommand(cmd)
-			if err != nil {
-				return nil, fmt.Errorf("prepare MCP sandbox command: %w", err)
-			}
+			cmd := exec.CommandContext(ctx, command, args...)
 
-			cmd, err = runner.Command(ctx, request)
-			if err != nil {
-				return nil, fmt.Errorf("prepare MCP confined command: %w", err)
-			}
+			cmd.Env = append(os.Environ(), envList...)
+			cmd.Dir = workDir
 
-			prepared(cmd)
-
-			return cmd, nil
+			return procexec.Unprivileged(cmd), nil
 		},
-	)}
-}
-
-//nolint:wsl_v5 // Activation and inherited-environment construction are exclusive branches.
-func activatedServerCommand(
-	ctx context.Context,
-	workDir string,
-	provider shellenv.Provider,
-	confined shellenv.ConfinedRunner,
-	command string,
-	envList, args []string,
-) (*exec.Cmd, bool, error) {
-	if provider != nil {
-		cmd, err := provider.WrapExec(ctx, confined, workDir, append([]string{command}, args...), envList)
-		if err != nil {
-			return nil, false, fmt.Errorf("activate MCP server command: %w", err)
-		}
-
-		return cmd, confined != nil, nil
-	}
-
-	cmd := exec.CommandContext(ctx, command, args...)
-	cmd.Env = append(os.Environ(), envList...)
-	cmd.Dir = workDir
-
-	return cmd, false, nil
+	)
 }
 
 // handshake runs Initialize then ListTools, each under its own initTimeout so a

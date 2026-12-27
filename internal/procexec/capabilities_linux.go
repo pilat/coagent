@@ -15,9 +15,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// CapabilityLauncher drops capabilities in an exec stage. Clearing them in the
+// capabilityLauncher drops capabilities in an exec stage. Clearing them in the
 // daemon would change one arbitrary Go runtime thread instead of the child.
-const CapabilityLauncher = "/usr/bin/setpriv"
+const capabilityLauncher = "/usr/bin/setpriv"
 
 // loaderVariables reach the dynamic loader before the launcher can drop
 // anything, so a workload that needs one must set it after activation.
@@ -33,9 +33,9 @@ func Unprivileged(command *exec.Cmd) *exec.Cmd {
 	return command
 }
 
-// HoldsCapabilities reports whether this process carries capabilities a child
+// holdsCapabilities reports whether this process carries capabilities a child
 // would inherit. A root orchestrator has nothing to strip.
-func HoldsCapabilities() (bool, error) {
+func holdsCapabilities() (bool, error) {
 	if os.Geteuid() == 0 {
 		return false, nil
 	}
@@ -50,20 +50,20 @@ func HoldsCapabilities() (bool, error) {
 	return capabilities[0].Permitted != 0 || capabilities[1].Permitted != 0, nil
 }
 
-// LauncherArgv prefixes a command so the launcher empties the ambient and
+// launcherArgv prefixes a command so the launcher empties the ambient and
 // inheritable sets before the program runs.
-func LauncherArgv(launcher string, argv []string) []string {
+func launcherArgv(launcher string, argv []string) []string {
 	return append([]string{launcher, "--ambient-caps=-all", "--inh-caps=-all", "--"}, argv...)
 }
 
 func restrictCapabilities(command *exec.Cmd) error {
 	// An already-failed command never starts, and the launcher must not wrap
 	// itself.
-	if command.Err != nil || command.Path == CapabilityLauncher {
+	if command.Err != nil || command.Path == capabilityLauncher {
 		return nil //nolint:nilerr // A prior Cmd.Err is the caller's to report, not ours to replace.
 	}
 
-	holds, err := HoldsCapabilities()
+	holds, err := holdsCapabilities()
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func restrictCapabilities(command *exec.Cmd) error {
 		return nil
 	}
 
-	return relaunchUnprivileged(command, CapabilityLauncher)
+	return relaunchUnprivileged(command, capabilityLauncher)
 }
 
 // relaunchUnprivileged rewrites the command to run through the launcher. The
@@ -86,7 +86,7 @@ func relaunchUnprivileged(command *exec.Cmd, launcher string) error {
 		return err
 	}
 
-	command.Args = LauncherArgv(launcher, append([]string{command.Path}, command.Args[1:]...))
+	command.Args = launcherArgv(launcher, append([]string{command.Path}, command.Args[1:]...))
 	command.Path = launcher
 
 	return nil

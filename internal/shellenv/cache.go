@@ -6,8 +6,7 @@ import (
 	"path/filepath"
 )
 
-// CacheRoot names the shared folder that each agent's outer box must hide.
-func CacheRoot() (string, error) {
+func cacheRoot() (string, error) {
 	base, err := os.UserCacheDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve user cache dir: %w", err)

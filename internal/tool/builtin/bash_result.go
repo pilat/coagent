@@ -77,9 +77,6 @@ func (t *bashTool) foregroundResult(
 		}
 	case sessionwire.ProcessStateFailed:
 		output, truncated := t.inlineOutput(process, record)
-		if hint := t.failureHint(output); hint != "" {
-			output += "\n\n" + hint
-		}
 
 		return &tool.Result{
 			Title:   title,
@@ -215,14 +212,6 @@ func bashTitle(command string) string {
 	}
 
 	return command[:50] + "..."
-}
-
-func (t *bashTool) failureHint(output string) string {
-	if hint := sandboxHint(output, t.runner.WritableRoots(), t.workDir); hint != "" {
-		return hint
-	}
-
-	return ""
 }
 
 func (t *bashTool) backgroundedResult(record sessionwire.Process, automatic bool) *tool.Result {

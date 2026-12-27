@@ -33,13 +33,6 @@ func (s *Processes) launch(
 
 		return nil, fmt.Errorf("spawn background process: %w", err)
 	}
-	defer func() {
-		for _, file := range cmd.ExtraFiles {
-			_ = file.Close()
-		}
-
-		cmd.ExtraFiles = nil
-	}()
 
 	collector, record, err := s.prepareOutput(spec, func() { process.stop(sessionwire.ProcessIntentOutputLimit) })
 	if err != nil {

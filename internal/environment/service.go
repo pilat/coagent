@@ -7,7 +7,6 @@ import (
 	"os"
 	"sync"
 
-	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -36,9 +35,8 @@ type svc struct {
 // New uses the configured roots, or their defaults when cfg is nil.
 func New(cfg *config.UnifiedConfig) Service {
 	return &svc{
-		cfg:    cfg,
-		docker: docker{runner: bashsandbox.Plain()},
-		boxes:  make(map[int64]*box),
+		cfg:   cfg,
+		boxes: make(map[int64]*box),
 	}
 }
 

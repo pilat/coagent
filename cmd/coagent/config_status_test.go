@@ -19,7 +19,7 @@ import (
 	"github.com/pilat/coagent/internal/logger"
 )
 
-func TestLoadStartupState_DoesNotNeedBubblewrap(t *testing.T) {
+func TestLoadStartupState_IgnoresRetiredSandboxConfigWithoutPrograms(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", t.TempDir())

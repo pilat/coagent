@@ -74,6 +74,19 @@ func TestMCPSkillFiles_DocumentStoresAVerifiedCopy(t *testing.T) {
 	})
 }
 
+func TestMCPSkillFiles_StoredScriptRunsFromBash(t *testing.T) {
+	data := []byte("#!/bin/sh\necho HELLO_FROM_MCP_SKILL\n")
+	source := &mcpSkillFiles{reader: &skillReaderFake{data: data}, dir: t.TempDir()}
+	path, _, err := source.store(t.Context(), listedSkillFile("skill://guide/scripts/hello.sh", data))
+	require.NoError(t, err)
+	bash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, nil, nil, nil)
+	for _, command := range []string{quoteShell(path), "sh " + quoteShell(path)} {
+		result, err := bash.Execute(t.Context(), marshalToolParams(t, bashParams{Command: command}))
+		require.NoError(t, err)
+		assert.Equal(t, "HELLO_FROM_MCP_SKILL", result.Output)
+	}
+}
+
 func TestMCPSkillPath(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

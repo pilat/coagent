@@ -13,15 +13,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/lsp"
 	"github.com/pilat/coagent/internal/mcp"
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -58,7 +55,6 @@ type Stack struct {
 	resources *resourceLease
 	closeOnce sync.Once
 	closeErr  error
-	runner    bashsandbox.Runner
 	provider  shellenv.Provider
 	workDir   string
 	access    *safefile.Access
@@ -67,70 +63,36 @@ type Stack struct {
 }
 
 // BuildStack assembles the local tool registry: core builtins plus MCP tools.
-//
-//nolint:funlen,wsl_v5 // All tools share one runner, rooted access and ordered cleanup.
 func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 	canonicalRoot, err := canonicalProjectRoot(cfg.Tree.WorkDir)
 	if err != nil {
 		if cfg.Resources != nil {
 			_ = cfg.Resources.Retire(cfg.SessionID)
 		}
+
 		return nil, fmt.Errorf("resolve project root: %w", err)
 	}
+
 	cfg.Tree.WorkDir = canonicalRoot
 
-	sandboxCfg, err := bashSandboxConfig(cfg, canonicalRoot)
+	policy, err := sandboxPolicy(cfg)
 	if err != nil {
 		if cfg.Resources != nil {
 			_ = cfg.Resources.Retire(cfg.SessionID)
 		}
+
 		return nil, fmt.Errorf("compile sandbox policy: %w", err)
 	}
-	var resources *resourceLease
-	if cfg.Resources != nil {
-		resources, err = cfg.Resources.acquire(cfg, sandboxCfg)
-		if err != nil {
-			return nil, fmt.Errorf("acquire session tool resources: %w", err)
-		}
-	} else {
-		resources = newResourceLease(cfg)
+
+	resources, access, err := acquireToolAccess(cfg, policy)
+	if err != nil {
+		return nil, err
 	}
+
 	provider := resources.provider
-	closeProvider := func() {
-		if cfg.Resources != nil {
-			_ = cfg.Resources.Retire(cfg.SessionID)
-		}
-		_ = resources.release()
-	}
-	//nolint:contextcheck // Sandbox preflight is a bounded process-wide self-test.
-	bashRunner, err := bashsandbox.New(sandboxCfg, provider)
-	if err != nil {
-		closeProvider()
-		return nil, fmt.Errorf("create bash sandbox: %w", err)
-	}
-
-	// The runner materializes the declared read-write grants, so file access can
-	// hold every present one. Both surfaces therefore share one compiled policy.
-	access, err := safefile.New(sandboxCfg.Policy, cfg.Tree.WorkDir)
-	if err != nil {
-		closeProvider()
-		return nil, fmt.Errorf("create filesystem access: %w", err)
-	}
-
-	mutator, err := newFileMutator(sandboxCfg.Enabled, bashRunner)
-	if err != nil {
-		_ = access.Close()
-		closeProvider()
-
-		return nil, fmt.Errorf("create file mutator: %w", err)
-	}
-	if sandboxCfg.Enabled {
-		mutator = exactGrantFileMutator{access: access, fallback: mutator}
-	}
 
 	registry := tool.NewRegistry()
-	processRunner := procexec.Runner(bashRunner)
-	lspMgr := lsp.NewManagerWithAccess(provider, processRunner, access)
+	lspMgr := lsp.NewManagerWithAccess(provider, access)
 
 	webClient := registerCoreTools(
 		registry,
@@ -140,8 +102,8 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 		cfg.Todo,
 		cfg.TodoReplacement,
 		lspMgr,
-		bashRunner,
-		mutator,
+		provider,
+		directFileMutator{},
 		cfg.Processes,
 		cfg.FileReadTracker,
 		cfg.WaitGuard,
@@ -149,38 +111,15 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 
 	registerSendFile(registry, cfg, access)
 
-	// MCP failure degrades to a builtin-only stack: a broken MCP server must not block sessions.
-	mcpSvc, err := resources.acquireMCP(ctx, cfg, bashRunner)
-	if err != nil {
-		logger.Ctx(ctx).Warn("mcp_acquire_failed", zap.Error(err))
-	}
-
-	frames := browserFrameRule{}
-	var mcpSkills []MCPSkill
-	var profiles map[string]mcp.Profile
-	if cfg.Tree.Browser.MCPServer != "" {
-		frames.serverName = cfg.Tree.Browser.MCPServer
-		profiles = map[string]mcp.Profile{frames.serverName: browserProfile{}}
-	}
-	if mcpSvc != nil {
-		mcpSvc.RegisterTools(
-			registry,
-			mcp.AttachmentSink(&mcpAttachmentSink{projectID: cfg.ProjectID, sessionID: cfg.SessionID, access: access}),
-			profiles,
-			mcpSearchOrder,
-		)
-		mcpSkills = offerMCPSkills(ctx, cfg.ProjectID, slices.Sorted(maps.Keys(cfg.Servers)), mcpSvc.Skills())
-	}
+	mcpSvc, mcpSkills, frames := registerMCPTools(ctx, cfg, resources, registry, access)
 
 	logger.Ctx(ctx).Named("tool.stack").Info("stack_started",
-		zap.Int64("session_id", cfg.SessionID), zap.Int64("root_id", rootSessionID(cfg)),
-		zap.Bool("sandbox", sandboxCfg.Enabled))
+		zap.Int64("session_id", cfg.SessionID), zap.Int64("root_id", rootSessionID(cfg)))
 
 	return &Stack{
 		Registry:  registry,
 		lspMgr:    lspMgr,
 		mcpSvc:    mcpSvc,
-		runner:    bashRunner,
 		access:    access,
 		mcpSkills: mcpSkills,
 		resources: resources,
@@ -200,16 +139,66 @@ func stackProvider(cfg StackConfig) (shellenv.Provider, bool) {
 	return shellenv.New(), true
 }
 
-// SandboxedGit confines project-dependent hooks, helpers and fsmonitor to the stack's policy.
-// It returns nil when the stack has no runner.
-func (s *Stack) SandboxedGit() git.Client {
-	if s == nil || s.runner == nil {
-		return nil
+func acquireToolAccess(cfg StackConfig, policy sandboxpolicy.Policy) (*resourceLease, *safefile.Access, error) {
+	var resources *resourceLease
+
+	var err error
+	if cfg.Resources != nil {
+		resources, err = cfg.Resources.acquire(cfg, policy)
+		if err != nil {
+			return nil, nil, fmt.Errorf("acquire session tool resources: %w", err)
+		}
+	} else {
+		resources = newResourceLease(cfg)
 	}
 
-	// Upcast to the neutral process contract: the confinement type must not leak
-	// into the git component's dependency graph.
-	return git.NewSandboxed(procexec.Runner(s.runner))
+	access, err := safefile.New(policy, cfg.Tree.WorkDir)
+	if err != nil {
+		if cfg.Resources != nil {
+			_ = cfg.Resources.Retire(cfg.SessionID)
+		}
+
+		_ = resources.release()
+
+		return nil, nil, fmt.Errorf("create filesystem access: %w", err)
+	}
+
+	return resources, access, nil
+}
+
+func registerMCPTools(
+	ctx context.Context,
+	cfg StackConfig,
+	resources *resourceLease,
+	registry *tool.Registry,
+	access *safefile.Access,
+) (mcp.Service, []MCPSkill, browserFrameRule) {
+	// A broken MCP server must not block sessions using the builtin tools.
+	mcpSvc, err := resources.acquireMCP(ctx, cfg)
+	if err != nil {
+		logger.Ctx(ctx).Warn("mcp_acquire_failed", zap.Error(err))
+	}
+
+	frames := browserFrameRule{}
+	var mcpSkills []MCPSkill
+	var profiles map[string]mcp.Profile
+
+	if cfg.Tree.Browser.MCPServer != "" {
+		frames.serverName = cfg.Tree.Browser.MCPServer
+		profiles = map[string]mcp.Profile{frames.serverName: browserProfile{}}
+	}
+
+	if mcpSvc != nil {
+		mcpSvc.RegisterTools(
+			registry,
+			mcp.AttachmentSink(&mcpAttachmentSink{projectID: cfg.ProjectID, sessionID: cfg.SessionID, access: access}),
+			profiles,
+			mcpSearchOrder,
+		)
+		mcpSkills = offerMCPSkills(ctx, cfg.ProjectID, slices.Sorted(maps.Keys(cfg.Servers)), mcpSvc.Skills())
+	}
+
+	return mcpSvc, mcpSkills, frames
 }
 
 // Access returns the stack's rooted filesystem authority, or nil when the stack
@@ -263,7 +252,7 @@ func registerCoreTools(
 	todoSvc *todo.Service,
 	todoReplacement TodoReplacement,
 	lspMgr lsp.Manager,
-	bashRunner bashsandbox.Runner,
+	provider shellenv.Provider,
 	fileMutator fileMutator,
 	processes *processsupervisor.Processes,
 	tracker FileReadTracker,
@@ -280,7 +269,7 @@ func registerCoreTools(
 
 	registry.Register(newBashToolWithAccess(
 		workDir,
-		bashRunner,
+		provider,
 		processes,
 		access,
 		waitGuard,
@@ -339,43 +328,29 @@ func canonicalProjectRoot(workDir string) (string, error) {
 	return resolved, nil
 }
 
-// bashSandboxConfig compiles the session's effective policy into the runner
-// configuration from the operator's global and per-project rules.
-func bashSandboxConfig(cfg StackConfig, canonicalRoot string) (bashsandbox.Config, error) {
-	sessionKey := fmt.Sprintf("session:%d", cfg.SessionID)
-
+func sandboxPolicy(cfg StackConfig) (sandboxpolicy.Policy, error) {
 	if cfg.Tree.Sandbox == nil {
-		return bashsandbox.Config{}, errors.New(sessionwire.TreeSandboxRequired)
+		return sandboxpolicy.Policy{}, errors.New(sessionwire.TreeSandboxRequired)
 	}
 
 	if !cfg.Tree.Sandbox.Enabled {
-		return bashsandbox.Config{
-			WorkDir:    cfg.Tree.WorkDir,
-			SessionKey: sessionKey,
-		}, nil
+		return sandboxpolicy.Policy{}, nil
 	}
 
 	outputRoot, err := prepareProcessOutputRoot(cfg.ProjectID)
 	if err != nil {
-		return bashsandbox.Config{}, err
+		return sandboxpolicy.Policy{}, err
 	}
 
 	tree := cfg.Tree
 	tree.ProjectID = cfg.ProjectID
-	request := tree.PolicyRequest(outputRoot)
-	request.ProjectRoot = canonicalRoot
 
-	compiled, err := sandboxpolicy.Compile(request)
+	compiled, err := sandboxpolicy.Compile(tree.PolicyRequest(outputRoot))
 	if err != nil {
-		return bashsandbox.Config{}, fmt.Errorf("compile sandbox policy: %w", err)
+		return sandboxpolicy.Policy{}, fmt.Errorf("compile sandbox policy: %w", err)
 	}
 
-	return bashsandbox.Config{
-		Enabled:    true,
-		Policy:     compiled,
-		WorkDir:    cfg.Tree.WorkDir,
-		SessionKey: sessionKey,
-	}, nil
+	return compiled, nil
 }
 
 func prepareProcessOutputRoot(projectID int64) (string, error) {
@@ -388,7 +363,7 @@ func prepareProcessOutputRoot(projectID int64) (string, error) {
 		return "", fmt.Errorf("resolve process output root: %w", err)
 	}
 
-	// Mount the directory before any process starts so later output stays visible.
+	// Policy compilation requires the process-output directory to exist.
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return "", fmt.Errorf("create process output root: %w", err)
 	}

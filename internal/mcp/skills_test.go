@@ -86,7 +86,7 @@ func TestClientSkills_ListFailureKeepsTools(t *testing.T) {
 				writeSkillFixture(t, dir, "skills-again.json", page)
 			}
 			core, logs := observer.New(zap.WarnLevel)
-			service := New("", nil, nil)
+			service := New("", nil)
 			t.Cleanup(service.Stop)
 			stats, err := service.Start(
 				logger.ToContext(t.Context(), zap.New(core)),
@@ -103,7 +103,7 @@ func TestClientSkills_ListFailureKeepsTools(t *testing.T) {
 
 func TestServiceRefresh_RelistsSkillsOnTheLiveProcess(t *testing.T) {
 	dir, cfg := skillsFixture(t, true, false)
-	service := New("", nil, nil)
+	service := New("", nil)
 	t.Cleanup(service.Stop)
 	_, err := service.Start(t.Context(), &Config{Servers: map[string]ServerConfig{"docs": cfg}})
 	require.NoError(t, err)

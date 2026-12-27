@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -12,11 +11,8 @@ import (
 // TestCoreRegistry_ParallelSafePolicies pins the concurrency declarations of
 // the model-facing core stack: an accidental opt-in or opt-out must fail here.
 func TestCoreRegistry_ParallelSafePolicies(t *testing.T) {
-	mutator, err := newFileMutator(false, nil)
-	require.NoError(t, err)
-
 	reg := tool.NewRegistry()
-	registerCoreTools(reg, t.TempDir(), nil, nil, nil, nil, nil, nil, mutator, nil, nil, nil)
+	registerCoreTools(reg, t.TempDir(), nil, nil, nil, nil, nil, nil, directFileMutator{}, nil, nil, nil)
 	reg.Register(NewWebSearchTool(&stubSearchProvider{}, 1))
 
 	want := map[string]bool{

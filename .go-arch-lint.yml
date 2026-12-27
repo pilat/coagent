@@ -78,7 +78,6 @@ components:
   budget:        { in: internal/budget }
 
   tool:       { in: internal/tool }
-  bashsandbox: { in: internal/bashsandbox }
   sandboxpolicy: { in: internal/sandboxpolicy }
   procexec:   { in: internal/procexec }
   backgroundprocess: { in: internal/backgroundprocess }
@@ -102,7 +101,7 @@ components:
 
   configops:  { in: internal/configops }
 
-# Server packages never depend on the agent side; bashsandbox and shellenv are shared.
+# Server packages never depend on the agent side.
 deps:
   agent:
     mayDependOn: [agentclient, agentv1, builtin, git, loader, logger, processsupervisor, safefile, session, sessionbuild, sessionfile, sessionwire]
@@ -153,7 +152,7 @@ deps:
   projectpath:
     mayDependOn: [coagenthome, config, controllerapi]
   environment:
-    mayDependOn: [bashsandbox, coagenthome, config, logger, procexec, projectpath, sessionwire]
+    mayDependOn: [coagenthome, config, logger, procexec, projectpath, sessionwire]
   safefile:
     mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:
@@ -162,9 +161,6 @@ deps:
   managerdiscovery:
     mayDependOn: [coagenthome, config, controllerapi, environment, projectpath, sessionstore]
 
-  # Per-cwd shell activation, consumed by the three per-cwd spawners.
-  bashsandbox:
-    mayDependOn: [coagenthome, procexec, sandboxpolicy, shellenv]
   # Pure permission compilation: grants, the protected list, the digest. No
   # process lifetime, no runner.
   sandboxpolicy:
@@ -216,7 +212,7 @@ deps:
 
   # Capability hub: tool implementations reach into a few leaf services.
   builtin:
-    mayDependOn: [processsupervisor, bashsandbox, coagenthome, git, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, procexec, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
+    mayDependOn: [processsupervisor, coagenthome, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
 
   # The loop receives assembled dependencies and only emits live events.
   session:

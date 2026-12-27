@@ -73,7 +73,6 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/agent` — the separate process runtime of one tree; follows its control stream, runs sessions, answers operator reads, and owns the tree's process supervisor and tool resources.
 - `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token.
 - `internal/agentserver` — owns the agent socket's HTTP server, tree authentication, control stream, checked handlers and their joins, run sources and model grants, host-authored rows and output masking.
-- `internal/bashsandbox` — plain process runner of the server's `docker` calls and of the tools in a box; the Bubblewrap launcher behind it is never switched on.
 - `internal/budget` — one-shot root-tree budget policy, ledger contract and receipt rendering.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
 - `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including the runtime directory and each project's process output; opens the operator's global instruction, skill, subagent and hook files.
@@ -82,7 +81,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
-- `internal/environment` — owns each project's box: the folder's admission, container, volume and mounts, entering it, ending one tree by its mark and stopping it behind the last agent; relays masked agent logs; creates and checks work directories.
+- `internal/environment` — owns each project's box: the folder's admission, container, volume and mounts, entering it, ending one tree by its mark and stopping it behind the last agent; starts the server's `docker` client; relays masked agent logs; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, execution in the box, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
@@ -113,7 +112,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/projectpath` — project-root text resolution, the temporary-project path rule, and project-name validation.
 - `internal/backgroundprocess` — the ledger of background Bash processes, its completion input, and the settling of rows that no live process owns.
 - `internal/processsupervisor` — runs each session's background Bash processes on the agent's side: slots, launch, guardian, output capture and its readers, deadline, cancellation, waits, and the list of running processes the model sees.
-- `internal/procexec` — implementation-neutral process request and confinement-runner contract.
+- `internal/procexec` — what every package that starts programs shares: the running image, inherited descriptors, and stripping capabilities.
 - `internal/safefile` — regular-file opens and project-confined instruction loading; its compiled-policy confinement is never switched on.
 - `internal/sandboxpolicy` — retained compilation and validation of ordered allow/deny rules; its effective-policy confinement is never switched on. Holds no process lifetime.
 - `internal/registry` — immutable per-session agent-type policy and prompt
@@ -1316,7 +1315,7 @@ and [ADR-0128](docs/adr/0128-the-agent-protocol-is-coagent-agent-v1-over-connect
 The tool package is a pure protocol leaf. It defines the tool registry and the
 suspension sentinel and ordered stage executor without depending on tool implementations, LLM drivers or
 the daemon. Built-in tools build a stack from session-scoped dependencies in the box;
-commands and file tools use their plain execution branches. A suspending tool may
+commands and file tools run plainly. A suspending tool may
 not be batched with ordinary synchronous tools because its result is delivered
 after the loop exits.
 Process tools use a concrete `*processsupervisor.Processes` view bound to their session;
@@ -1330,8 +1329,7 @@ It owns per-handler timeouts, parallel event dispatch and ordered result combina
 Project settings are read through project-confined access; global settings are
 trusted host input, fixed for the activation. Hook projections are captured before
 execution, keeping PreToolUse and PostToolUse identities consistent after mutation.
-The stack owns process launch in the box, process-group cancellation, bounded stream
-capture and descriptor release;
+The stack owns process launch in the box, process-group cancellation and bounded stream capture;
 the hook package receives only a run-to-completion launch function.
 
 The core recognises tools by declared traits, not tool ID ([ADR-0083](docs/adr/0083-core-recognises-tools-by-declared-traits.md)).
@@ -1399,7 +1397,7 @@ client.
 
 Language servers are user- or project-owned executables. Resolution and
 preparation use the captured project shell environment when the session has one.
-Every spawn goes through the plain session process runner inside the box, as Bash and MCP do;
+Every server is a plain child of the agent, as Bash commands and MCP servers are;
 coagent neither downloads nor installs servers.
 
 Each client serializes writes, distinguishes requests, notifications and
@@ -1452,10 +1450,9 @@ files; `marketplace` owns clones, refresh, layout and their skill and subagent f
 and reads project sources through `safefile`'s project-confined root.
 Loaded content influences a session prompt and policy input; it never gains an
 implicit controller or daemon API. Shell environment capture is per project and
-replayed for Bash, LSP and MCP subprocesses, without merging the secrets map. The prepared command is then converted to the shared
-process request contract, so each session's Bash, LSP and stdio MCP processes
-use the same plain runner in the box. Marketplace Git runs on
-the server, outside any box.
+replayed for Bash, LSP and MCP subprocesses, without merging the secrets map.
+Bash commands, language servers and stdio MCP servers start as plain children of the agent.
+Marketplace Git runs on the server.
 
 ### MCP, schedules and memory
 

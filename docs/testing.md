@@ -202,9 +202,7 @@ module in named shards and publishes JSON reports; it never runs for pull
 requests or main pushes and is not a branch-protection signal.
 These targets require the `CI=true` environment supplied by the workflow and
 must not be bypassed during local agent work. Only an unmodified default-budget
-run may be reported as canonical CI. The privileged
-Testcontainers Bubblewrap test remains explicit opt-in and is not implied by an
-ordinary Linux workflow.
+run may be reported as canonical CI.
 
 Tests of the box against a real engine are tagged `integration` and need
 `buildpack-deps:noble-scm`; the workflow fetches it, a test never does. With `CI`

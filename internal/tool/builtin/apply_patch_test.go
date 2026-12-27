@@ -18,6 +18,11 @@ type redirectedFileMutator struct {
 	path string
 }
 
+type refusingFileMutator struct {
+	directFileMutator
+	path string
+}
+
 func (silentFileMutator) WriteFile(context.Context, string, []byte, bool) error {
 	return nil
 }
@@ -30,6 +35,14 @@ func (m redirectedFileMutator) WriteFile(_ context.Context, _ string, content []
 	}
 
 	return os.WriteFile(m.path, content, 0o644)
+}
+
+func (m refusingFileMutator) WriteFile(ctx context.Context, path string, content []byte, createParents bool) error {
+	if path == m.path {
+		return os.ErrPermission
+	}
+
+	return m.directFileMutator.WriteFile(ctx, path, content, createParents)
 }
 
 func TestApplyPatchTool_CreateRelativeFile(t *testing.T) {
@@ -50,45 +63,48 @@ func TestApplyPatchTool_CreateRelativeFile(t *testing.T) {
 }
 
 func TestApplyPatchTool_UpdatesExistingFile(t *testing.T) {
-	workDir := t.TempDir()
-	path := filepath.Join(workDir, "file.txt")
-	require.NoError(t, os.WriteFile(path, []byte("before\n"), 0o644))
-	tool := newApplyPatchToolWithAccess(workDir, nil, directFileMutator{}, nil)
-	params := marshalApplyPatchParams(t, `--- a/file.txt
+	for name, test := range map[string]struct {
+		file   string
+		before string
+		patch  string
+		after  string
+	}{
+		"replace with final newline": {
+			file:   "file.txt",
+			before: "before\n",
+			patch: `--- a/file.txt
 +++ b/file.txt
 @@ -1,1 +1,1 @@
 -before
-+after`)
-
-	_, err := tool.Execute(context.Background(), params)
-
-	require.NoError(t, err)
-	content, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, "after\n", string(content))
-}
-
-func TestApplyPatchTool_SandboxUpdatesTargetFile(t *testing.T) {
-	workDir := t.TempDir()
-	path := filepath.Join(workDir, "tmp", "patch-bug-repro.txt")
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-	require.NoError(t, os.WriteFile(path, []byte("alpha\nbeta"), 0o644))
-
-	tool := newApplyPatchToolWithAccess(workDir, nil, &sandboxFileMutator{runner: &bashRunnerStub{}}, nil)
-	params := marshalApplyPatchParams(t, `--- a/tmp/patch-bug-repro.txt
++after`,
+			after: "after\n",
+		},
+		"insert without final newline": {
+			file:   "tmp/patch-bug-repro.txt",
+			before: "alpha\nbeta",
+			patch: `--- a/tmp/patch-bug-repro.txt
 +++ b/tmp/patch-bug-repro.txt
 @@ -1,2 +1,3 @@
  alpha
 +inserted line
- beta`)
-
-	result, err := tool.Execute(context.Background(), params)
-
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	content, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, "alpha\ninserted line\nbeta", string(content))
+ beta`,
+			after: "alpha\ninserted line\nbeta",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			workDir := t.TempDir()
+			path := filepath.Join(workDir, test.file)
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+			require.NoError(t, os.WriteFile(path, []byte(test.before), 0o644))
+			tool := newApplyPatchToolWithAccess(workDir, nil, directFileMutator{}, nil)
+			result, err := tool.Execute(t.Context(), marshalApplyPatchParams(t, test.patch))
+			require.NoError(t, err)
+			require.NotNil(t, result)
+			content, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, test.after, string(content))
+		})
+	}
 }
 
 func TestApplyPatchTool_RejectsSilentMutation(t *testing.T) {
@@ -168,6 +184,27 @@ func TestApplyPatchTool_PlansAllFilesBeforeWriting(t *testing.T) {
 	content, readErr := os.ReadFile(first)
 	require.NoError(t, readErr)
 	assert.Equal(t, "before\n", string(content))
+}
+
+func TestApplyPatchTool_FailedWriteRestoresEarlierFiles(t *testing.T) {
+	workDir := t.TempDir()
+	first := filepath.Join(workDir, "first.txt")
+	second := filepath.Join(workDir, "second.txt")
+	require.NoError(t, os.WriteFile(first, []byte("before\n"), 0o644))
+	require.NoError(t, os.WriteFile(second, []byte("before\n"), 0o644))
+	tool := newApplyPatchToolWithAccess(workDir, nil, refusingFileMutator{path: second}, nil)
+	patch := "--- a/first.txt\n+++ b/first.txt\n@@ -1,1 +1,1 @@\n-before\n+after\n" +
+		"--- a/second.txt\n+++ b/second.txt\n@@ -1,1 +1,1 @@\n-before\n+after"
+
+	result, err := tool.Execute(context.Background(), marshalApplyPatchParams(t, patch))
+
+	require.ErrorIs(t, err, os.ErrPermission)
+	assert.Nil(t, result)
+	for _, path := range []string{first, second} {
+		content, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		assert.Equal(t, "before\n", string(content))
+	}
 }
 
 func TestApplyPatchTool_RejectsEmptyAndMalformedPatch(t *testing.T) {

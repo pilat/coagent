@@ -25,10 +25,8 @@ func TestStackConfig_UsesConcreteProcessSupervisorView(t *testing.T) {
 
 func TestProcessTools_NilViewLeavesDirectBashAvailable(t *testing.T) {
 	registry := tool.NewRegistry()
-	mutator, err := newFileMutator(false, nil)
-	require.NoError(t, err)
 	client := registerCoreTools(
-		registry, t.TempDir(), nil, nil, nil, nil, nil, &bashRunnerStub{}, mutator, nil, nil, nil,
+		registry, t.TempDir(), nil, nil, nil, nil, nil, &shellProviderStub{}, directFileMutator{}, nil, nil, nil,
 	)
 	t.Cleanup(client.CloseIdleConnections)
 	assert.Nil(t, registry.Get(tool.IDCancelProcess))

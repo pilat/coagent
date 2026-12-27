@@ -401,7 +401,7 @@ func (h *registryModelHarness) rebuild(t *testing.T) {
 	for _, def := range defs {
 		configs[def.Name] = mcp.ServerConfig{Command: def.Command, Args: def.Args, Env: def.Env}
 	}
-	service, err := mcp.AcquireForWorkDir(context.Background(), configs, h.workDir, nil, nil)
+	service, err := mcp.AcquireForWorkDir(context.Background(), configs, h.workDir, nil)
 	require.NoError(t, err)
 	h.service = service
 	actual := service != nil && service.Stats().Started == 1

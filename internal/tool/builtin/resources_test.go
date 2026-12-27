@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/mcp"
+	"github.com/pilat/coagent/internal/sandboxpolicy"
 )
 
 type countedResourceMCP struct {
@@ -59,7 +59,7 @@ func TestResourcesModelLifetime(t *testing.T) {
 			lease, err := owner.acquire(StackConfig{
 				Tree:      disabledStackTree("/project"),
 				SessionID: step.id,
-			}, bashsandbox.Config{})
+			}, sandboxpolicy.Policy{})
 			if closed || previous != nil && previous.active {
 				require.Error(t, err)
 				continue
@@ -113,7 +113,7 @@ func TestBuildStackResourcesReuseShellSnapshot(t *testing.T) {
 	}
 	first, err := BuildStack(t.Context(), cfg)
 	require.NoError(t, err)
-	path := first.resources.provider.Snapshot(t.Context(), nil, home)
+	path := first.resources.provider.Snapshot(t.Context(), home)
 	require.NotEmpty(t, path)
 	before, err := os.Stat(path)
 	require.NoError(t, err)
@@ -122,7 +122,7 @@ func TestBuildStackResourcesReuseShellSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, second.Close()) })
 	assert.Same(t, first.resources.provider, second.resources.provider)
-	afterPath := second.resources.provider.Snapshot(t.Context(), nil, home)
+	afterPath := second.resources.provider.Snapshot(t.Context(), home)
 	after, err := os.Stat(afterPath)
 	require.NoError(t, err)
 	assert.True(t, os.SameFile(before, after), "resume must not recapture the activated shell")
@@ -142,12 +142,12 @@ func TestResourcePolicyChangeRetiresPriorStack(t *testing.T) {
 		SessionID: 1,
 		ProjectID: 7,
 	}
-	first, err := owner.acquire(cfg, bashsandbox.Config{})
+	first, err := owner.acquire(cfg, sandboxpolicy.Policy{})
 	require.NoError(t, err)
 	client := &countedResourceMCP{}
 	first.mcp = client
 	require.NoError(t, first.release())
-	second, err := owner.acquire(cfg, bashsandbox.Config{Enabled: true})
+	second, err := owner.acquire(cfg, sandboxpolicy.Policy{Digest: "changed"})
 	require.NoError(t, err)
 	assert.NotSame(t, first.provider, second.provider)
 	assert.Equal(t, 1, client.stops)
