@@ -1,6 +1,6 @@
 # ADR-0040: /gwt forks a worktree off the remote default branch
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md): coagent no longer creates worktrees
 - **Date:** 2026-09-02
 
 ## Context

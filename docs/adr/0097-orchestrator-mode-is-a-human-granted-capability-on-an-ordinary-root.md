@@ -9,6 +9,7 @@
 - **Amended by:** [ADR-0107](0107-every-root-is-a-root.md)
 - **Amended by:** [ADR-0108](0108-an-app-acts-with-delegated-authority.md) — the same delegation can be given to an app
 - **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — the server, not the session, writes the chat line that names a sent message's sender
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — a spawned session can no longer ask for a fresh worktree
 
 ## Context
 

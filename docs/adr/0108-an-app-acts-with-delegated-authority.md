@@ -6,6 +6,7 @@
 - **Amends:** [ADR-0101](0101-an-orchestrator-ends-only-sessions-it-spawned.md)
 - **Amends:** [ADR-0104](0104-the-local-api-is-the-two-durable-ledgers.md)
 - **Amends:** [ADR-0106](0106-one-operator-every-surface-reaches-every-root.md)
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — an app's project scope covers the listed folders only, not worktrees made from them
 
 ## Context
 

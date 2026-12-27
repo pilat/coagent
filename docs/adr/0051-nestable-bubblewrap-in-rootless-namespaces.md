@@ -1,6 +1,6 @@
 # ADR-0051: Allow nested Bubblewrap in rootless outer namespaces
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md): coagent runs no Bubblewrap
 - **Date:** 2026-09-10
 
 ## Context

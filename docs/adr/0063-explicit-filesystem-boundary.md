@@ -1,6 +1,6 @@
 # ADR-0063: Explicit filesystem confinement on the operator's host
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md): project confinement is replaced by one Docker box per project
 - **Date:** 2026-09-26
 - **Amended by:** [ADR-0096](0096-a-finished-subagent-retires-its-tool-resources.md) — a finished subagent retires its tool resources
 - **Amended by:** [ADR-0120](0120-coagent-web-provisions-the-browser-client.md) — every policy ends by masking coagent's own web-token directory

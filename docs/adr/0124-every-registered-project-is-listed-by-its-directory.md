@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-07
 - **Amends:** [ADR-0116](0116-a-temporary-project-is-a-directory-under-the-temporary-root.md) — ordinary projects are listed wherever their directory is, and only while it exists
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — a worktree's folder is listed like any other project
 
 ## Context
 

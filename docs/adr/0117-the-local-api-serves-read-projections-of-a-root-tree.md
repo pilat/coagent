@@ -6,6 +6,7 @@
 - **Amended by:** [ADR-0123](0123-the-local-api-serves-a-tool-call-by-its-id-and-clients-read-tool-output-masked.md)
 - **Amends:** [ADR-0104](0104-the-local-api-is-the-two-durable-ledgers.md)
 - **Amends:** [ADR-0107](0107-every-root-is-a-root.md)
+- **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — `sandbox_enabled` is always false
 
 ## Context
 

@@ -38,8 +38,9 @@ lifecycle, admission and
 capacity counters, creates each tree's **environment** and starts and stops its **agent**. It has no model and no
 model-facing tools: the model is reached through it, and tools run in the agent. It binds no *network* socket until
 `api.listen` is set, by the operator or by `coagent web` and `coagent install`; it binds the **loopback listener**.
-Its same-user Unix sockets are the **control socket**, the **API socket** when API clients are configured, and the
-**agent socket** ([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)).
+Its same-user Unix sockets are the **control socket**, the **API socket** when API clients are configured, the
+**agent socket** ([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)) and the
+**egress socket**.
 _Avoid_: core, gateway, orchestrator; "server" alone where an MCP server, an LSP server or the local API server is meant.
 
 **daemon**:
@@ -52,26 +53,47 @@ _Avoid_: using "daemon" and "server" for two different things; "daemon" for an a
 The process that runs the **agent loop** and every tool for one session tree, a root and its subagents, beside the
 tree's files. It assembles each model request, image bytes included, and reaches the **server** only for the
 database, the model and web search, over the **agent protocol** with its **tree token**. It is stateless: a new agent reloads
-everything from the server. In the first version it is a re-exec of the server's own running image, under
-Bubblewrap when the sandbox is on and a plain child when it is off
-([ADR-0127](adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)).
+everything from the server. It runs in its project's **box**, from a copy of the server's own running image, with the
+operator's user id ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md)).
 It leaves when asked or after 30 idle minutes, or one idle minute if it has reported no run, releasing its tool resources.
 _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the model) or for a session (say session or
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
 
 **box**:
-Where an **agent** runs: a host process under the sandbox in the first version, later a container, a VM, or a
-virtual box with no files. Project files, images, process output and sent and input files live on the box's volume
-and share its fate. Boxes never talk to each other.
-_Avoid_: sandbox (that is the filesystem confinement inside or around a box), container, VM (kinds of box), workspace.
+Where the **agent**s of one **project** run: one Docker container and one **box volume**. The project's folder is mounted into it at its own path;
+nothing else of the host is there except the project's process directory and the way to the server. Several session trees work in it at once and
+are not isolated from each other. The container is their confinement. It stops when its last agent has left and is removed, with its volume,
+when the project's folder is gone ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md)). Boxes of different projects
+never talk to each other.
+_Avoid_: sandbox, dev container, workspace; "the container" for the box as a whole; host box (removed).
+
+**box volume**:
+The Docker volume of one **box**, mounted at the path of the server's `HOME`: caches and what the agent installs under its home. Packages
+installed with `apt` are in the container itself. Project files and process output are in neither; they are on the host.
+_Avoid_: workspace, disk.
+
+**tree mark**:
+The environment variable that names the **root** of every process of a session tree inside a **box**. The **server** ends a tree by ending every process
+that carries its mark. It grants nothing; the right to call the server is the **tree token**.
+_Avoid_: tag, label (Docker's own), token.
+
+**egress proxy**:
+The **server**'s proxy that is a **box**'s only way to the network. It refuses private addresses and exchanges
+**virtual key**s for real secrets on the hosts that `box.secrets` lists; only there does it open HTTPS
+([ADR-0132](adr/0132-the-egress-proxy-is-a-boxs-only-way-out.md)).
+_Avoid_: gateway, firewall, MITM proxy; "proxy" alone where a provider's own proxy is meant.
+
+**virtual key**:
+The random stand-in for one of the operator's secrets, given to one **agent** as an environment variable. The set of them belongs to the project's
+**box**. The **egress proxy** accepts a virtual key only with that agent's **tree token**, while the agent lives, and only for the secret's hosts.
+_Avoid_: placeholder (that is what a configuration document shows), fake key, credential.
 
 **environment**:
-What the **server** creates for a session tree before its **agent** starts: the **box** plus its work directory.
-An existing folder, a **temporary project** and a `/gwt` worktree are three ways to create one. `internal/environment`
-creates and checks them. With its Git helper `worktree` and with `coagenthome`, it is one of the only server packages
-that may open or resolve a path inside a project; it does part of it through `sandboxpolicy` and `bashsandbox`.
-It outlives its agent: a new agent of the tree uses the same environment, and `/clear` moves the old tree's environment
-to the new root.
+What the **server** prepares before an **agent** starts: the project's **box** plus the work directory mounted into it.
+An existing folder and a **temporary project** are two ways to get one. `internal/environment`
+creates and checks them. With `coagenthome`, it is one of the only server packages
+that may open or resolve a path inside a project.
+It outlives its agents, and the trees of one project share it; `/clear` changes nothing about it.
 _Avoid_: "environment" for environment variables (say environment variables; a captured shell environment is
 **shellenv**) or for `SessionEnvironment` (the facts about a root that `coagent.v1` serves in **session status**, which
 keep their name); workspace.
@@ -274,9 +296,14 @@ derives the tree from it and refuses a calling session outside that tree. It end
 _Avoid_: session token, agent key; confusing it with an **API client** token.
 
 **agent socket**:
-`~/.coagent/agent.sock`, mode 0600: the Unix socket that serves the **agent protocol** over HTTP/1.1.
-Bound before agents start, visible in each agent's sandbox and masked from its commands.
+The Unix socket that serves the **agent protocol** over HTTP/1.1. It lies, beside the **egress socket**, in the runtime directory under the
+coagent home that is mounted read-only into every **box**. Bound before agents start; commands in a box can reach it, so the **tree
+token** is the boundary.
 _Avoid_: API socket, control socket (those carry `coagent.v1`).
+
+**egress socket**:
+The Unix socket on which the **egress proxy** takes connections from **box**es. Each one opens with the **tree token**.
+_Avoid_: proxy port (a box's programs see only a loopback address that their agent serves).
 
 **activation bundle**:
 Everything a live session is assembled from that the **agent** cannot read itself. It arrives in three parts:
@@ -936,6 +963,7 @@ _Avoid_: capability, model role.
 The in-memory credential map parsed from `~/.coagent/secrets`, deliberately kept out of the process environment (tool subprocesses inherit no credentials) and scrubbed from all log output.
 The server masks registered values in every output row except the model's own text.
 In a configuration document the agent sees a placeholder in place of each value the server recognises as a secret; what still shows is listed in [ADR-0128](adr/0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md).
+In a **box**, commands and MCP servers get **virtual key**s in place of the values.
 
 **shellenv**:
 A per-session, per-cwd snapshot of a login+interactive shell (mise / asdf / nvm / direnv toolchain activation), captured lazily and replayed for Bash / LSP / MCP subprocess spawns. It survives loop activations under the same policy until a subagent's terminal link; fingerprint validation and a 30-minute backstop keep it fresh ([ADR-0001](adr/0001-shellenv-fingerprint-invalidation.md)). Resource retirement removes its snapshots. Capture and `type -P` lookup execute through the session's confinement runner. The snapshot is exposed to the sandbox read-only through an inherited descriptor — never the user cache directory. Captures `os.Environ()` only — never a secrets map.
@@ -985,6 +1013,8 @@ Naming conflicts this vocabulary resolves. "Resolved" means the winner above is 
   server, an LSP server and the local API server are always qualified.
 - **wall vs wall time** — *Resolved.* **the wall** is the server/agent boundary; wall time is elapsed time in budgets
   and `/status`. Always "the wall", never "wall" as an adjective.
-- **environment vs environment variables vs `SessionEnvironment`** — *Resolved.* **environment** is a tree's box plus
-  its work directory. Say environment variables for variables; a captured shell environment is **shellenv**.
+- **environment vs environment variables vs `SessionEnvironment`** — *Resolved.* **environment** is the project's box plus
+  the work directory. Say environment variables for variables; a captured shell environment is **shellenv**.
   `SessionEnvironment` keeps its name for the facts about a root that `coagent.v1` serves in **session status**.
+- **box vs container vs sandbox** — *Resolved.* A **box** is where a project's agents run. Say container only for the Docker object.
+  Sandbox names the removed confinement on the operator's machine and nothing else.
