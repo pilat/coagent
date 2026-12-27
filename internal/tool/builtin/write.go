@@ -176,7 +176,7 @@ func parseWriteParams(params json.RawMessage, log *zap.Logger) (writeParams, err
 	return parsed, nil
 }
 
-//nolint:wsl_v5 // Rooted metadata and sandboxed replacement stay under one file lock.
+//nolint:wsl_v5 // Rooted metadata and file replacement stay under one file lock.
 func (t *writeTool) writeFile(
 	ctx context.Context,
 	filePath, content string,
