@@ -1560,7 +1560,7 @@ type DiscoveryServiceClient interface {
 	// Unavailable means that the same read may succeed later;
 	// any other failed skill read leaves the built-in commands available and the skills empty.
 	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
-	// ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
+	// ListProjects lists registered, visible projects whose directories exist, newest activity first.
 	// Temporary projects are listed only while they have a live root.
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	// ListSpawnFavorites lists the configured favorite project paths.
@@ -1587,7 +1587,7 @@ type DiscoveryServiceHandler interface {
 	// Unavailable means that the same read may succeed later;
 	// any other failed skill read leaves the built-in commands available and the skills empty.
 	ListCommands(context.Context, *v1.ListCommandsRequest) (*v1.ListCommandsResponse, error)
-	// ListProjects lists registered, visible projects whose directories exist, excluding coagent worktrees, newest activity first.
+	// ListProjects lists registered, visible projects whose directories exist, newest activity first.
 	// Temporary projects are listed only while they have a live root.
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	// ListSpawnFavorites lists the configured favorite project paths.

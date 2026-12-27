@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -124,4 +125,10 @@ func (f operatorReadsFixture) readAll(ctx context.Context, t *testing.T) {
 		}
 	}
 	assert.True(t, found)
+}
+
+func orchestratorGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	require.NoError(t, err, "git %v: %s", args, out)
 }

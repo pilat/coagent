@@ -46,7 +46,6 @@ func TestManagerInputAttributesRemainSessionOnly(t *testing.T) {
 func (b *inputBackend) CreateSession(
 	ctx context.Context,
 	project int64,
-	_ string,
 	prompt, model string,
 	attrs map[string]any,
 ) (int64, error) {

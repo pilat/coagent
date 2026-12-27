@@ -74,7 +74,6 @@ components:
   progress:      { in: internal/progress }
   projectpath:   { in: internal/projectpath }
   environment:  { in: internal/environment }
-  worktree:      { in: internal/worktree }
   progressruntime: { in: internal/progressruntime }
   budget:        { in: internal/budget }
 
@@ -153,10 +152,8 @@ deps:
     mayDependOn: [budget, controllerapi, logger, progress, sessionbus, sessionevent, sessionstore, todo]
   projectpath:
     mayDependOn: [coagenthome, config, controllerapi]
-  worktree:
-    mayDependOn: [config, git, projectpath]
   environment:
-    mayDependOn: [bashsandbox, coagenthome, config, controllerapi, logger, procexec, projectpath, sandboxpolicy, sessionwire, shellenv, worktree]
+    mayDependOn: [bashsandbox, coagenthome, config, logger, procexec, projectpath, sandboxpolicy, sessionwire, shellenv]
   safefile:
     mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:
@@ -245,7 +242,7 @@ deps:
 
   # Lifecycle owner.
   daemon:
-    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, orchestrator, progress, progressruntime, projectpath, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
+    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, orchestrator, progress, progressruntime, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
 
   configops:
     mayDependOn: [coagenthome, config, logger]

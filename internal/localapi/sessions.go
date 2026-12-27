@@ -32,8 +32,12 @@ func (sessionService) CreateSession(
 		return nil, connect.Errorf(connect.CodeInvalidArgument, "work_dir must be an absolute path")
 	}
 
+	if req.GetWorktreeName() != "" {
+		return nil, refusal(ctx, controllerapi.ErrWorktreeCreation)
+	}
+
 	id, err := author.control.CreateSession(ctx, controllerapi.SessionCreateData{
-		WorkDir: req.GetWorkDir(), Model: req.GetModel(), WorktreeName: req.GetWorktreeName(),
+		WorkDir: req.GetWorkDir(), Model: req.GetModel(),
 	})
 	if err != nil {
 		return nil, refusal(ctx, err)

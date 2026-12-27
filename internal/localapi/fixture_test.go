@@ -48,7 +48,6 @@ type apiBackend struct {
 	mu            sync.Mutex
 	creates       int
 	create        func(context.Context)
-	worktrees     []string
 	models        []controllerapi.SessionSetModelData
 	sends         []apiSend
 	uploads       []apiUpload
@@ -86,13 +85,12 @@ type apiServer struct {
 func (b *apiBackend) CreateSession(
 	ctx context.Context,
 	project int64,
-	worktree, _ string,
+	_ string,
 	model string,
 	attrs map[string]any,
 ) (int64, error) {
 	b.mu.Lock()
 	b.creates++
-	b.worktrees = append(b.worktrees, worktree)
 	create := b.create
 	b.mu.Unlock()
 

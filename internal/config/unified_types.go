@@ -163,18 +163,17 @@ type (
 
 	// UnifiedConfig represents the unified configuration file (~/.coagent/config.yaml)
 	UnifiedConfig struct {
-		RemovedManagerKeys []string                 `yaml:"-"`
-		Providers          map[string]ProviderEntry `yaml:"providers,omitempty"`
-		Marketplaces       []MarketplaceEntry       `yaml:"marketplaces,omitempty"`
-		Models             []ModelEntry             `yaml:"models,omitempty"`
-		SpawnFavorites     []string                 `yaml:"spawn_favorites,omitempty"`
-		ProjectsRoot       string                   `yaml:"projects_root,omitempty"`  // root for /new folder-projects; empty → ~/.coagent/projects (resolved in daemon)
-		WorktreesRoot      string                   `yaml:"worktrees_root,omitempty"` // root for /gwt worktrees; empty → ~/.coagent/worktrees (resolved in daemon)
-		Managers           []ManagerEntry           `yaml:"managers,omitempty"`
-		API                APIConfig                `yaml:"api,omitempty"`
-		Sandbox            SandboxConfig            `yaml:"sandbox"`
-		Tools              ToolsConfig              `yaml:"tools,omitempty"`
-		Browser            *BrowserConfig           `yaml:"browser,omitempty"`
+		RemovedKeys    []string                 `yaml:"-"`
+		Providers      map[string]ProviderEntry `yaml:"providers,omitempty"`
+		Marketplaces   []MarketplaceEntry       `yaml:"marketplaces,omitempty"`
+		Models         []ModelEntry             `yaml:"models,omitempty"`
+		SpawnFavorites []string                 `yaml:"spawn_favorites,omitempty"`
+		ProjectsRoot   string                   `yaml:"projects_root,omitempty"` // root for /new folder-projects; empty → ~/.coagent/projects (resolved in daemon)
+		Managers       []ManagerEntry           `yaml:"managers,omitempty"`
+		API            APIConfig                `yaml:"api,omitempty"`
+		Sandbox        SandboxConfig            `yaml:"sandbox"`
+		Tools          ToolsConfig              `yaml:"tools,omitempty"`
+		Browser        *BrowserConfig           `yaml:"browser,omitempty"`
 	}
 )
 

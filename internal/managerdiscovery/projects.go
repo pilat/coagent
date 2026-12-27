@@ -15,7 +15,6 @@ func (s *Service) ListRecentProjects(ctx context.Context) (*controllerapi.Projec
 		ctx, s.backend, s.environments, projectRoots{
 			projects:  projectpath.ResolveRoot(unified),
 			temporary: projectpath.ResolveTemporaryRoot(unified),
-			worktrees: projectpath.ResolveWorktreesRoot(unified),
 		},
 	)
 	if err != nil {

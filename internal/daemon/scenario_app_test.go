@@ -53,7 +53,7 @@ func TestAppSendIsASentMessage(t *testing.T) {
 
 func TestAppStartedRootTakesItsFirstMessageAsTitle(t *testing.T) {
 	h := orchestratorProjectHarness(t)
-	id, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", "")
+	id, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "")
 	require.NoError(t, err)
 	_, err = h.mgr.SendForApp(h.ctx, "bot", id, "first line\nmore", "bot:first", nil)
 	require.NoError(t, err)
@@ -68,7 +68,7 @@ func TestAppStartedRootTakesItsFirstMessageAsTitle(t *testing.T) {
 	_, err = h.mgr.SendForApp(h.ctx, "bot", foreign, "not my root", "", nil)
 	require.NoError(t, err)
 	assert.NotContains(t, h.session(foreign).Attributes, controllerapi.SessionAttributeTitle)
-	untitled, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", "")
+	untitled, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "")
 	require.NoError(t, err)
 	require.NoError(t, h.store.SetSessionTitle(h.ctx, untitled, "human title"))
 	_, err = h.mgr.SendForApp(h.ctx, "bot", untitled, "app title", "", nil)
@@ -85,7 +85,7 @@ func TestAppSpawn(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := orchestratorModelHarness(t)
-			id, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", tc.model)
+			id, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), tc.model)
 			require.NoError(t, err)
 			record := h.session(id)
 			assert.Equal(t, "bot", controllerapi.SpawnedByApp(record.Attributes))

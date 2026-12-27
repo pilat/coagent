@@ -19,7 +19,7 @@ invisible rules at the head of two sections:
 3  <the operator's global rules>     written under them
 4  allow  <project root>      rw     implicit default — heads the PROJECT section
 5  allow  <work directory>    rw     implicit default, only when it differs from the project root
-6  allow  <worktree .git>     rw     implicit default, only for a worktree coagent created with /gwt
+6  allow  <repository .git>   rw     implicit default, when an earlier build's root has a stored repo_root
 7  <that project's rules>            written under them
 8  allow  <project process-output dir> ro   mandatory last entry of the PROJECT section
 9  deny   ~/.coagent/web/               mandatory mask of coagent's web token, after everything
@@ -37,8 +37,8 @@ unwritable, and an explicit `deny` naming the project root exactly is honoured
 as deliberate — but a broader rule in that section that buries the project
 incidentally is refused as a configuration error.
 
-A `/gwt` worktree inherits the rules of the project it was created from, and
-may add its own.
+A root made by an earlier build whose stored `repo_root` names a main repository inherits that project's
+rules and may add its own.
 
 Process output is agent-owned: the project's section ends with mandatory
 read-only access to `~/.coagent/processes/project-<id>/`, after its configured

@@ -160,7 +160,7 @@ framework with a public plugin API.
   schedules reset the transcript on every run while curated memory persists.
 - **Telegram:** one chat with session switching. Entry shows a header and the
   last three messages, followed by the selected session's live output in order.
-  Numbered project/model lists, git worktrees via `/gwt <name>`, status, schedules
+  Numbered project/model lists, status, schedules
   and a hard user allow-list are built in.
 
 ## Security model
@@ -436,9 +436,7 @@ browser:
   local model IDs need a matching catalog entry. A model that
   resolved before and later leaves its catalog keeps its last resolution: the daemon starts, warns, and
   marks it `(stale catalog)` in `/model` and `coagent status`.
-- `/spawn <path>` selects an existing checkout in Telegram; `/gwt <name>` from
-  a selected session forks its repository into a fresh worktree branched
-  off the remote default branch.
+- `/spawn <path>` selects an existing checkout in Telegram.
 - Shell environment activation is Bash-based. zsh and fish users can still run
   coagent, but do not get automatic per-directory mise/asdf/nvm/direnv capture.
 - Language servers are user- or project-owned. Coagent discovers them through
@@ -466,7 +464,6 @@ Telegram commands operate on the selected session unless they name an ID:
 | `/spawn <path>` | Start and select a session in an existing directory |
 | `/sessions` | Show up to 30 live sessions, newest activity first; mark the focus and report any overflow |
 | `/switch N` | Select a live session; repeat to see its last three messages again |
-| `/gwt <name>` | Create and select a worktree session from the selected session's repository |
 | `/kill [N]`, `/stop [N]` | Kill a session or stop its loop; an ID leaves focus unchanged |
 | `/model [N [effort]]` | List configured models or select one by its number |
 | `/status`, `/budget <request>`, `/schedules` | Inspect status, authorize a budget change, or list schedules |

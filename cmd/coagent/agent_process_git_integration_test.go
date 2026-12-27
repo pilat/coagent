@@ -15,6 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/api/coagent/v1"
+	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/sessionstore"
 )
 
 const processWorktreeCommitCommand = "git add -- committed.txt && " +
@@ -58,32 +61,38 @@ func processGit(t *testing.T, f *processFixture, directory string, arguments ...
 	return strings.TrimSpace(string(output))
 }
 
-func processCreateWorktree(t *testing.T, f *processFixture) (int64, string) {
+// Seed repo_root before startup so the first agent receives the existing repository grant.
+func processSeedWorktree(t *testing.T, f *processFixture) (int64, string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	created, err := f.sessions.CreateSession(ctx, &coagentv1.CreateSessionRequest{
-		WorkDir:      f.project,
-		Model:        "vendor/kept",
-		WorktreeName: "agent-change",
+	directory := filepath.Join(
+		f.home,
+		coagenthome.DirName,
+		coagenthome.WorktreesDirName,
+		"project-1a2b3c4d",
+		"agent-change",
+	)
+	processGit(t, f, f.project, "worktree", "add", "-q", "-b", "agent-change", directory, "origin/trunk")
+
+	db, err := migrate.OpenDB(t.Context(), filepath.Join(f.home, coagenthome.DirName, coagenthome.DBFileName))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	provider, err := migrate.NewProvider(db)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+	store := sessionstore.NewStore(db)
+	project, err := store.GetOrCreateProject(t.Context(), directory)
+	require.NoError(t, err)
+	root, _, err := store.CreateRoot(t.Context(), sessionstore.RootCreate{
+		ProjectID:  project,
+		Name:       "agent-change",
+		WorkDir:    directory,
+		Model:      "vendor/kept",
+		Attributes: map[string]any{"repo_root": f.project},
 	})
 	require.NoError(t, err)
-	details, err := f.sessions.ListSessionDetails(ctx, &coagentv1.ListSessionDetailsRequest{})
-	require.NoError(t, err)
 
-	for _, session := range details.GetSessions() {
-		if session.GetId() == created.GetSessionId() {
-			directory := session.GetWorkDir()
-			require.NotEqual(t, f.project, directory)
-			require.DirExists(t, directory)
-
-			return session.GetId(), directory
-		}
-	}
-
-	t.Fatal("created worktree session was not listed")
-
-	return 0, ""
+	return root.ID, directory
 }
 
 func processWorktreeTurn(request processModelRequest) processModelReply {

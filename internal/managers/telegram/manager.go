@@ -41,7 +41,6 @@ type Manager struct {
 
 	chatID       int64
 	updateOffset int64
-	workDirs     map[int64]string
 
 	delivery managerdelivery.ChatLoop
 	cancel   context.CancelFunc
@@ -122,7 +121,6 @@ func New(
 		api:        newAPI(transport),
 		httpClient: &http.Client{Timeout: timeout},
 		fileClient: &http.Client{}, // File transfers must outlive the poll timeout; each request sets its own deadline.
-		workDirs:   make(map[int64]string),
 	}
 
 	chatID, err := m.resolveChatID()

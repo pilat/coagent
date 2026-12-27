@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	defaultRoot          = "~/" + coagenthome.DirName + "/" + coagenthome.ProjectsDirName
-	defaultWorktreesRoot = "~/" + coagenthome.DirName + "/" + coagenthome.WorktreesDirName
-	maxProjectNameRunes  = 64
+	defaultRoot         = "~/" + coagenthome.DirName + "/" + coagenthome.ProjectsDirName
+	maxProjectNameRunes = 64
 	// TemporaryDirName holds temporary projects under the projects root; the dot keeps
 	// it from colliding with a sanitized project name or listing as a direct child.
 	TemporaryDirName = ".temporary"
@@ -37,28 +36,6 @@ func ResolveTemporaryRoot(unified *config.UnifiedConfig) string {
 // IsTemporaryPath reports whether dir is a direct child of the temporary root.
 func IsTemporaryPath(temporaryRoot, dir string) bool {
 	return filepath.Dir(filepath.Clean(dir)) == filepath.Clean(temporaryRoot)
-}
-
-// ResolveWorktreesRoot resolves the root under which /gwt materializes worktrees,
-// defaulting to ~/.coagent/worktrees. It is deliberately distinct from the
-// projects root so worktree projects never land as direct children of it and thus
-// never surface in the /new picker.
-func ResolveWorktreesRoot(unified *config.UnifiedConfig) string {
-	root := defaultWorktreesRoot
-	if unified != nil && strings.TrimSpace(unified.WorktreesRoot) != "" {
-		root = strings.TrimSpace(unified.WorktreesRoot)
-	}
-
-	return resolveRoot(root)
-}
-
-// IsWorktreePath reports whether dir is exactly two levels below root,
-// matching the namespace/name layout without inspecting the filesystem.
-func IsWorktreePath(root, dir string) bool {
-	root = filepath.Clean(root)
-	parent := filepath.Dir(dir)
-
-	return parent != root && filepath.Dir(parent) == root
 }
 
 func resolveRoot(root string) string {

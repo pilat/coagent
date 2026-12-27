@@ -569,6 +569,7 @@ message SendToSessionResponse {
 message SpawnSessionRequest {
   int64 session_id = 1;
   string project = 2;
+  // Refused when set.
   string worktree = 3;
   string prompt = 4;
   string model = 5;

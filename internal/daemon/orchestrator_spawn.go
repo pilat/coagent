@@ -10,7 +10,6 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -31,6 +30,10 @@ func (h orchestratorHost) SpawnSession(
 func (h orchestratorHost) spawn(
 	ctx context.Context, from delegate, request orchestrator.SpawnRequest,
 ) (int64, string, error) {
+	if request.Worktree != "" {
+		return 0, "", controllerapi.ErrWorktreeCreation
+	}
+
 	var err error
 
 	request.Model, request.Effort, err = h.modelChoice(request.Model, request.Effort)
@@ -68,17 +71,19 @@ func (h orchestratorHost) spawn(
 		attrs[controllerapi.SessionAttributeTitle] = title
 	}
 
-	return h.s.createRoot(ctx, rootRequest{
-		Root: sessionstore.RootCreate{
-			ProjectID: selected.ID, Name: selected.Name, WorkDir: selected.WorkDir,
-			Model: request.Model, ReasoningLevel: request.Effort, Attributes: attrs,
-			Input: sessionstore.Input{
-				Source: sessionwire.InputSourceAgent, Content: request.Prompt, Attributes: sender,
-			},
-			Watcher: watcher,
+	record, _, err := h.s.store.CreateRoot(ctx, sessionstore.RootCreate{
+		ProjectID: selected.ID, Name: selected.Name, WorkDir: selected.WorkDir,
+		Model: request.Model, ReasoningLevel: request.Effort, Attributes: attrs,
+		Input: sessionstore.Input{
+			Source: sessionwire.InputSourceAgent, Content: request.Prompt, Attributes: sender,
 		},
-		Worktree: request.Worktree, NoExecution: true,
+		Watcher: watcher,
 	})
+	if err != nil {
+		return 0, "", fmt.Errorf("create manager root: %w", err)
+	}
+
+	return record.ID, selected.Name, nil
 }
 
 // modelChoice settles the new root's model and reasoning effort before anything is created.
@@ -208,11 +213,6 @@ func (h orchestratorHost) projectRefusal(ctx context.Context, project sessionsto
 
 	if err != nil {
 		return fmt.Errorf("inspect project directory: %w", errors.Unwrap(err))
-	}
-
-	if projectpath.IsWorktreePath(projectpath.ResolveWorktreesRoot(h.s.config.UnifiedConfig), project.WorkDir) {
-		return fmt.Errorf(
-			"project %q is a worktree; name its base project and pass worktree to create a fresh one", selection)
 	}
 
 	return nil

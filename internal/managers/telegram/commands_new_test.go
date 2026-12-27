@@ -188,6 +188,17 @@ func TestSpawn_BareWithoutFavorites(t *testing.T) {
 	assert.Empty(t, ctrl.createSessionCalls)
 }
 
+func TestSpawn_FailureSendsOneErrorAndKeepsSelection(t *testing.T) {
+	var messages []string
+	ctrl := &fakeController{focus: 42, createSessionErr: errors.New("start failed")}
+	m := newCmdTestManager(t, ctrl, &messages)
+	m.handleChatText(t.Context(), "/spawn /repo/work")
+
+	require.Len(t, messages, 1)
+	assert.Contains(t, messages[0], "start failed")
+	assert.Equal(t, int64(42), ctrl.focus)
+}
+
 func TestSpawn_FavoritesError(t *testing.T) {
 	t.Parallel()
 

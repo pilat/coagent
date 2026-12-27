@@ -10,9 +10,9 @@ import (
 )
 
 // SpawnForApp creates an empty ordinary root under the app's delegated authority.
-func (s *Service) SpawnForApp(ctx context.Context, app, workDir, worktree, model string) (int64, error) {
+func (s *Service) SpawnForApp(ctx context.Context, app, workDir, model string) (int64, error) {
 	id, _, err := (orchestratorHost{s: s}).spawn(ctx, delegate{app: app}, orchestrator.SpawnRequest{
-		Project: workDir, Worktree: worktree, Model: model,
+		Project: workDir, Model: model,
 	})
 
 	return id, err

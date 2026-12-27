@@ -82,7 +82,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
-- `internal/environment` — launches agents from the running image, builds their outer policies, relays masked logs and checks mount identities for replacement; creates and checks work directories, attests worktree origin and undoes failed creation.
+- `internal/environment` — launches agents from the running image, builds their outer policies, relays masked logs and checks mount identities for replacement; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, confined execution, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
@@ -110,7 +110,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
-- `internal/projectpath` — project-root text resolution, the temporary-project and worktree path rules, and project-name validation.
+- `internal/projectpath` — project-root text resolution, the temporary-project path rule, and project-name validation.
 - `internal/backgroundprocess` — the ledger of background Bash processes, its completion input, and the settling of rows that no live process owns.
 - `internal/processsupervisor` — runs each session's background Bash processes on the agent's side: slots, launch, guardian, output capture and its readers, deadline, cancellation, waits, and the list of running processes the model sees.
 - `internal/procexec` — implementation-neutral process request and confinement-runner contract.
@@ -142,7 +142,6 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/version` — build-stamped version vocabulary.
 - `internal/websearch` — server-owned search provider clients, provider-key protection, availability checks and configured result limits; receives the restricted HTTP client from the composition root.
 - `internal/webui` — the embedded web client build and its static handler: security headers, cache policy, and a notice when the binary was built without the client.
-- `internal/worktree` — Git helper for remote-default worktree creation, path layout and removal.
 - `migrations` — immutable SQLite schema migration assets.
 
 ## Ownership and dependency boundaries
@@ -886,9 +885,8 @@ and the server's host re-reads the mode on every call, including after it change
 The server words a sent message's chat row from stored sender provenance when
 the target accepts it. Its authority is plain text: no commands, grants, skill
 expansion, budget release or changes to an existing title. A send wakes a stopped root but refuses
-a budget-parked target. Spawn accepts visible registered projects with existing directories,
-excluding coagent worktrees identified by the configured worktrees-root layout; optional
-worktrees use guarded no-execution creation. Spawn may name the new root's model only from the tagged
+a budget-parked target. Spawn accepts visible registered projects with existing directories;
+a leftover `worktree` argument is refused. Spawn may name the new root's model only from the tagged
 candidates `task` offers; omitted, it starts on the default model
 ([ADR-0100](docs/adr/0100-a-spawned-session-takes-a-tagged-model.md)). It may also name an effort level, checked
 against that model's allowlist as `task.effort` is and before anything is created; omitted, the root takes the
@@ -933,11 +931,11 @@ invent inconsistent or test-leaking state locations.
 ### Filesystem boundary
 
 When a tree's agent starts, `environment` builds its outer box through `sandboxpolicy` and `bashsandbox`, looking up,
-creating and pinning the project folder, worktree, main repository's `.git` and process directory by name; it never
+creating and pinning the project folder, main repository's `.git` and process directory by name; it never
 lists them or opens what is inside. `make arch` counts server path calls and uses of agent-side packages
 that hold them directly or through another agent-side package.
 A system call filter tests the real server with project contents hidden from it and its own children but visible to its agent;
-only the named folders, exact worktree-creation Git commands and empty box check are exceptions
+only the named folders and empty box check are exceptions
 ([ADR-0127](docs/adr/0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)). Commands keep their inner boxes.
 Both derive their **effective policy** from the same tree facts (`internal/sandboxpolicy`):
 ordered allow/deny rules, with the last match deciding. Coagent ships no rules about the
@@ -948,7 +946,7 @@ The list carries implicit defaults at the head of two sections. The **global**
 section opens with `allow / ro` — the whole host readable, nothing writable — and
 the execution-socket masks, under which the operator's global rules sit. The **project** section then opens
 with the canonical project read-write, the work directory read-write when it
-differs from the project root, and — for a linked `/gwt` worktree — the main
+differs from the project root, and — for a root whose stored `repo_root` names a main repository — the main
 repository's `.git` read-write; the project's own rules sit under those. Because
 the project defaults sit after the global rules, a broad global `deny` cannot
 make the project unwritable; only a rule inside the project's own section can,
@@ -1037,9 +1035,9 @@ root; `marketplace` reads skill and subagent files through `os.OpenRoot` of thei
 This is an integrity boundary, not confidentiality: without `deny: ~/.coagent`, keys and every session's history stay readable.
 Before a run, replacement of any object the outer box binds—writable grants, masks or read-only carve-outs—retires an otherwise idle agent; live runners, processes or reads defer it. Identity uses device, inode and available birth time, never change time.
 
-Human `/gwt` retains repository hooks, global helpers and filters. Sessions can
+Sessions can
 write their repository's `.git` configuration and hooks; those settings can
-also affect ordinary git in the user's terminal. The daemon's repository-state and
+affect ordinary git in the user's terminal. The daemon's repository-state and
 branch reads run with fsmonitor, hooks and optional index writes off, and the
 Git-state probe on incoming input runs inside the session's policy: filter drivers have no off switch.
 
@@ -1146,7 +1144,7 @@ copy on disk, readable from a sandbox on the same host unless the operator denie
 ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
-a root by its project's work directory or an attested coagent worktree's listed `repo_root`; an out-of-project-scope root reads as missing.
+a root by its project's work directory; an out-of-project-scope root reads as missing.
 An app cannot mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
 app cannot send or upload to a root whose newest replacement has orchestrator mode on. Wake hints remain unfiltered root ids.
 An operator may name any regular file its tree's policy lets it read; an app names only clean paths beneath
@@ -1178,8 +1176,6 @@ stored rows and the model's view unchanged. Subagents still raise no wake hints
 [ADR-0122](docs/adr/0122-the-local-api-lists-background-processes-by-their-command-and-serves-their-output.md),
 [ADR-0123](docs/adr/0123-the-local-api-serves-a-tool-call-by-its-id-and-clients-read-tool-output-masked.md),
 [ADR-0126](docs/adr/0126-sent-files.md)).
-The session and project lists count a coagent-created worktree root for the project registered at its attested
-`repo_root`, the project-scope rule, naming the worktree; the root still runs in its own project.
 
 ## Configuration and product surfaces
 
@@ -1239,8 +1235,8 @@ sessions and projects and its server's skills carry operator trust, so the model
 makes one on its own judgment ([ADR-0114](docs/adr/0114-mcp-registry-changes-take-the-config-grant.md)).
 An edit replaces the complete document, restarts, boot-validates and rolls back
 on failure. A configuration question or bare activation is not a change request.
-Subagents receive none of these tools. Explicit manager lists have retired transport
-config keys stripped and reported before strict typed decoding; unrelated
+Subagents receive none of these tools. Retired transport config keys in explicit manager lists and a leftover
+`worktrees_root` are stripped and reported before strict typed decoding; unrelated
 unknown fields remain errors.
 
 ## Package profiles
@@ -1251,15 +1247,14 @@ The daemon, session and session-store boundary divides global coordination,
 per-task execution and SQLite transaction ownership. The tree's agent assembles and runs sessions;
 the daemon activates runs and routes session events. `managercontrol` implements
 operator and app controller capabilities over the daemon's command backend and reads persistence
-and subscriptions directly from their owners. The daemon creates every new
-root through one path, whoever asks: the human's `/new`, `/spawn`
-and `/gwt` through the controller, an orchestrator's `spawn_session`, or an app's `CreateSession`. A
+and subscriptions directly from their owners. Every new root is written by one session-store transaction,
+whoever asks: the human's `/new` and `/spawn` through the controller,
+an orchestrator's `spawn_session`, or an app's `CreateSession`. A
 `/clear` replacement root is written by its own replacement transaction instead.
-`environment` creates an optional fresh worktree first (guarded no-execution for either delegate's spawn),
-then one session-store transaction writes the root, its `session_opened` row,
+The creation transaction writes the root, its `session_opened` row,
 its nonempty first input and an orchestrator spawner's one-shot watch. An app creates an empty root with no watch.
 A human's root starts at once
-and is killed, its worktree removed, if it cannot start; a spawned root is woken
+and is killed if it cannot start; a spawned root is woken
 by its first input. The daemon owns capacity decisions and `sessionbus` owns
 fan-out.
 The daemon owns concrete runner state, one synchronized runner set with capacity
@@ -1646,7 +1641,7 @@ liveness validation, app authority and project scope checks, DTO conversion, foc
 `managerdiscovery` owns project listing, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
 composition root supplies the daemon backend, store, environments, discovery and session bus.
 Projects are identified by directory. `ListProjects` returns registered, non-hidden
-projects whose folders exist, except coagent worktrees. An operator's `CreateSession`
+projects whose folders exist. An operator's `CreateSession`
 asks `environment` to check that the path is an existing directory before registering it. Telegram's
 picker shows only direct children of the projects root
 ([ADR-0124](docs/adr/0124-every-registered-project-is-listed-by-its-directory.md)).
@@ -1655,7 +1650,7 @@ A project is temporary exactly when its work directory is a direct child of
 confinement, `ListProjects` lists it only while it has a live root, Telegram's picker
 omits it, and nothing deletes it
 ([ADR-0116](docs/adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
-Only `environment` and its Git helper `worktree` create or check project work directories on the server.
+Only `environment` creates or checks project work directories on the server.
 `/clear` hands the directory to the new root through the project and attributes its replacement transaction copies.
 
 Each Telegram manager owns one private chat with its sole allowed user. Startup

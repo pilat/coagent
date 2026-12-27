@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/projectpath"
@@ -27,7 +28,8 @@ func TestListRecentProjects_ListsRegisteredProjectsWhoseDirectoryExists(t *testi
 		{name: "missing under the projects root", location: "direct", missing: true},
 		{name: "missing elsewhere with a live session", location: "outside", missing: true, live: true},
 		{name: "a file", location: "direct", file: true},
-		{name: "a coagent worktree with a live session", location: "worktree", live: true},
+		{name: "an old worktree with a live session", location: "worktree", live: true, listed: true},
+		{name: "an old worktree with no live session", location: "worktree", listed: true},
 		{name: "temporary all sessions killed", location: "temporary"},
 		{name: "temporary a live session", location: "temporary", live: true, listed: true},
 		{name: "hidden with a live session", location: "direct", hidden: true, live: true},
@@ -35,12 +37,20 @@ func TestListRecentProjects_ListsRegisteredProjectsWhoseDirectoryExists(t *testi
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			store, db := newProjectTestManager(t)
-			root, worktrees := t.TempDir(), t.TempDir()
+			home, root := t.TempDir(), t.TempDir()
+			t.Setenv("HOME", home)
 			paths := map[string]string{
-				"direct": filepath.Join(root, "posts"), "outside": filepath.Join(t.TempDir(), "posts"),
+				"direct":    filepath.Join(root, "posts"),
+				"outside":   filepath.Join(t.TempDir(), "posts"),
 				"nested":    filepath.Join(root, "posts", "sub"),
 				"temporary": filepath.Join(root, projectpath.TemporaryDirName, "scratch"),
-				"worktree":  filepath.Join(worktrees, "repo-01234567", "fix"),
+				"worktree": filepath.Join(
+					home,
+					coagenthome.DirName,
+					coagenthome.WorktreesDirName,
+					"repo-01234567",
+					"fix",
+				),
 			}
 			dir := paths[tc.location]
 			if tc.location == "nested" {
@@ -65,7 +75,7 @@ func TestListRecentProjects_ListsRegisteredProjectsWhoseDirectoryExists(t *testi
 				require.NoError(t, err)
 			}
 			svc := New(store, environment.New(nil), &config.Config{UnifiedConfig: &config.UnifiedConfig{
-				ProjectsRoot: root, WorktreesRoot: worktrees,
+				ProjectsRoot: root,
 			}})
 			result, err := svc.ListRecentProjects(t.Context())
 			require.NoError(t, err)

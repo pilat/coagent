@@ -68,6 +68,22 @@ func TestFocusedCommandsEnterDurableInboxVerbatim(t *testing.T) {
 	assert.Empty(t, messages)
 }
 
+func TestGwtIsOrdinaryText(t *testing.T) {
+	var messages []string
+	ctrl := &fakeController{focus: 42, listSessions: []controllerapi.SessionInfo{{
+		ID: 42, WorkDir: "/repo/work", Attributes: map[string]any{},
+	}}}
+	m := newCmdTestManager(t, ctrl, &messages)
+	m.handleChatText(t.Context(), "/gwt api")
+
+	assert.Equal(t, []controllerapi.SessionMessageData{{SessionID: 42, Message: "/gwt api"}}, ctrl.messageCalls)
+	assert.Empty(t, ctrl.createSessionCalls)
+	assert.Empty(t, messages)
+	for _, command := range publishedCommands {
+		assert.NotEqual(t, "gwt", command[tgKeyCommand])
+	}
+}
+
 func TestNumberedControlsDoNotChangeSelection(t *testing.T) {
 	var messages []string
 	ctrl := &fakeController{focus: 42, listSessions: []controllerapi.SessionInfo{

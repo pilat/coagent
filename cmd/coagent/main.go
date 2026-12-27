@@ -328,8 +328,8 @@ func logConfigStatus(cfg *config.Config) {
 		zap.Int("sandbox_projects", len(cfg.UnifiedConfig.Sandbox.Projects)),
 	)
 
-	if keys := cfg.UnifiedConfig.RemovedManagerKeys; len(keys) > 0 {
-		log.Warn("removed manager configuration keys ignored", zap.Strings("keys", keys))
+	if keys := cfg.UnifiedConfig.RemovedKeys; len(keys) > 0 {
+		log.Warn("removed configuration keys ignored", zap.Strings("keys", keys))
 	}
 
 	// coagent ships no built-in deny rule: an allow-only configuration is a

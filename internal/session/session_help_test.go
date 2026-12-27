@@ -14,7 +14,7 @@ import (
 )
 
 // /help mirrors the one command table, so it cannot advertise a command the daemon does not
-// handle as session input (manager navigation such as /gwt) or miss one it does.
+// handle as session input (manager navigation such as /switch) or miss one it does.
 func TestRenderSessionHelp_ListsTheCommandTable(t *testing.T) {
 	want := []string{"## Session commands"}
 
@@ -33,7 +33,7 @@ func TestRenderSessionHelp_ListsTheCommandTable(t *testing.T) {
 
 	help := (&Session{}).renderSessionHelp()
 	assert.Equal(t, strings.Join(want, "\n"), help)
-	assert.NotContains(t, help, "/gwt", "manager navigation is not session input")
+	assert.NotContains(t, help, "/switch", "manager navigation is not session input")
 }
 
 // Packages that dispatch a command may not import controllerapi, so their literals are pinned here.

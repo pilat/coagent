@@ -22,7 +22,7 @@ func TestAppScope(t *testing.T) {
 	in := f.root(t, f.p, nil)
 	out := f.root(t, f.q, nil)
 	worktree := f.root(t, "/worktrees/attested", map[string]any{
-		"repo_root": f.p, controllerapi.SessionAttributeWorktreeOrigin: controllerapi.WorktreeOriginController,
+		"repo_root": f.p, "coagent_worktree_origin": "controller-created-v1",
 	})
 	unattested := f.root(t, "/worktrees/unattested", map[string]any{"repo_root": f.p})
 	outside, err := f.store.GetSession(t.Context(), out)
@@ -81,7 +81,7 @@ func TestAppScope(t *testing.T) {
 			require.EqualError(t, call(unattested), fmt.Sprintf("session %d not found", unattested))
 			require.EqualError(t, call(child), fmt.Sprintf("session %d not found", child))
 			require.NoError(t, call(in))
-			require.NoError(t, call(worktree))
+			require.EqualError(t, call(worktree), fmt.Sprintf("session %d not found", worktree))
 		})
 	}
 	_, _, err = app.TurnOver(t.Context(), 0)
@@ -100,7 +100,8 @@ func TestAppScope(t *testing.T) {
 		projects  []string
 		favorites []string
 	}{
-		{name: "scoped", control: app, want: []int64{in, worktree}, projects: []string{f.p}, favorites: []string{f.p}},
+		{name: "scoped", control: app, want: []int64{in}, projects: []string{f.p}, favorites: []string{f.p}},
+		{name: "worktree folder", control: f.control(t, []string{"/worktrees/attested"}), want: []int64{worktree}},
 		{
 			name: "unscoped", control: f.control(t, nil), want: []int64{in, out, worktree, unattested},
 			projects: []string{initial[0].WorkDir, f.p, f.q, external}, favorites: []string{f.p, f.q},

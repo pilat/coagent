@@ -653,7 +653,7 @@ func TestUnifiedConfig_Managers_RemovedChatTargetIsRecorded(t *testing.T) {
 `)
 	cfg, err := LoadUnifiedConfig(path, nil)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"target_chat_id"}, cfg.RemovedManagerKeys)
+	assert.Equal(t, []string{"target_chat_id"}, cfg.RemovedKeys)
 	require.Len(t, cfg.Managers, 1)
 	assert.Equal(t, []int64{123}, cfg.Managers[0].AllowedUserIDs)
 	encoded, err := MarshalUnifiedConfig(cfg)

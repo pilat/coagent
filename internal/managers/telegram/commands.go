@@ -15,7 +15,6 @@ const (
 	commandKill      = "/kill"
 	commandStop      = "/stop"
 	commandClear     = "/clear"
-	commandGWT       = "/gwt"
 	noFocusHint      = "No session in focus. /new, /spawn or /switch N."
 	sessionListLimit = 30
 )
@@ -31,7 +30,6 @@ var publishedCommands = []map[string]string{
 	{tgKeyCommand: "stop", tgKeyDescription: "Stop the current run, or /stop N"},
 	{tgKeyCommand: "help", tgKeyDescription: "Show commands and current skills"},
 	{tgKeyCommand: "start", tgKeyDescription: "Show commands and current skills"},
-	{tgKeyCommand: "gwt", tgKeyDescription: "Create a worktree with /gwt name"},
 	{tgKeyCommand: "model", tgKeyDescription: "List models, or /model N effort"},
 	{tgKeyCommand: "clear", tgKeyDescription: "Clear the current session"},
 	{tgKeyCommand: "compact", tgKeyDescription: "Compact the current context"},
@@ -127,9 +125,6 @@ func (m *Manager) handleFocusedText(ctx context.Context, command, text string) {
 		m.handleTitle(ctx, focus.GetSessionId(), arg)
 	case "/orchestrate":
 		m.handleOrchestrate(ctx, focus.GetSessionId(), arg)
-	case commandGWT:
-		name, _ := parseGwtCommand(text)
-		m.handleGWT(ctx, focus.GetSessionId(), name)
 	case "/model":
 		m.handleModel(ctx, focus.GetSessionId(), strings.TrimSpace(arg))
 	case "/help", "/start":

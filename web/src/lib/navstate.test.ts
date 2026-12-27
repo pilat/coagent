@@ -6,13 +6,13 @@ import { N, openStart, orderedRoots, projectNodes, searchHits, startTask } from 
 import * as send from "./send";
 import { S, type Root } from "./store";
 
-function root(key: string, project: string, workDir: string, worktree = ""): Root {
+function root(key: string, project: string, workDir: string): Root {
   return {
     id: BigInt(key),
     key,
     name: "",
     project,
-    projectDir: worktree ? "/srv/oss/api" : workDir,
+    projectDir: workDir,
     title: "",
     scheduled: false,
     workDir,
@@ -22,7 +22,6 @@ function root(key: string, project: string, workDir: string, worktree = ""): Roo
     over: true,
     orch: false,
     temp: false,
-    worktree,
     at: 0,
     state: RuntimeState.IDLE,
     ctx: 0,
@@ -50,7 +49,7 @@ describe("the project tree", () => {
   it("keeps same-named projects apart, each with its own sessions", () => {
     S.projects = ["/srv/oss/api", "/srv/work/api"].map((workDir) => create(ProjectSchema, { name: "api", workDir }));
     S.roots = new Map([
-      ["1", root("1", "api", "/worktrees/api-123/fix", "fix")],
+      ["1", root("1", "api", "/srv/oss/api")],
       ["2", root("2", "api", "/srv/work/api")],
     ]);
     expect(projectNodes().map((p) => [p.dir, p.label])).toEqual([

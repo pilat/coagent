@@ -332,14 +332,6 @@ function EnvSection({ res }: { res: GetSessionStatusResponse }) {
             <dd title={e.branch}>{e.branch}</dd>
           </>
         ) : null}
-        {e.worktreeRepoRoot ? (
-          <>
-            <dt>Worktree of</dt>
-            <dd className="path" title={e.worktreeRepoRoot}>
-              {"‎" + e.worktreeRepoRoot}
-            </dd>
-          </>
-        ) : null}
         {e.model ? (
           <>
             <dt>Model</dt>

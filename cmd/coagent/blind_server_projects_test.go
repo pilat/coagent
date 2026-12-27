@@ -17,13 +17,12 @@ type blindProject struct {
 	id        int64
 }
 
-// A known folder is inserted again and ignored, which still takes an id: 3 is the temporary
-// project's session, and 4 is the source repository looked up for the worktree.
+// The worktree is registered before the server starts, so it gets the first project id.
 func blindProjects(existing, temporary, worktree string) []blindProject {
 	return []blindProject{
-		{directory: existing, id: 1},
-		{directory: temporary, id: 2},
-		{directory: worktree, id: 5},
+		{directory: existing, id: 2},
+		{directory: temporary, id: 3},
+		{directory: worktree, id: 1},
 	}
 }
 

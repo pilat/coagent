@@ -2,7 +2,6 @@ package managercontrol
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -48,7 +47,6 @@ func (s *service) createSession(
 	sessionID, err := s.backend.CreateSession(
 		ctx,
 		projectID,
-		data.WorktreeName,
 		data.Prompt,
 		data.Model,
 		data.Attributes,
@@ -109,19 +107,11 @@ func reservedAttributes(attrs map[string]any) error {
 	for _, key := range []string{
 		controllerapi.SessionAttributeOrchestrator, controllerapi.SessionAttributeSpawnedBy,
 		controllerapi.SessionAttributeSpawnedByApp, controllerapi.SessionAttributeTitle,
-		sessionwire.ContextOverheadAttribute,
+		sessionwire.ContextOverheadAttribute, "repo_root",
 	} {
 		if _, supplied := attrs[key]; supplied {
 			return fmt.Errorf("%s attribute is reserved", key)
 		}
-	}
-
-	if _, supplied := attrs["repo_root"]; supplied {
-		return errors.New("repo_root attribute is reserved for created worktrees")
-	}
-
-	if _, supplied := attrs[controllerapi.SessionAttributeWorktreeOrigin]; supplied {
-		return errors.New("worktree origin is reserved for created worktrees")
 	}
 
 	return nil
@@ -234,20 +224,6 @@ func (s *service) runtimeState(row sessionstore.ChatSession) (sessionevent.State
 	return state, !row.PendingInput && !row.BackgroundWake
 }
 
-func (s *service) projectNamesByDir(ctx context.Context) (map[string]string, error) {
-	projects, err := s.store.ListProjects(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list projects: %w", err)
-	}
-
-	names := make(map[string]string, len(projects))
-	for _, project := range projects {
-		names[project.WorkDir] = project.Name
-	}
-
-	return names, nil
-}
-
 // contextWindows maps configured model ids to their catalog context windows.
 func (s *service) contextWindows(ctx context.Context) map[string]int {
 	windows := map[string]int{}
@@ -265,21 +241,4 @@ func (s *service) contextWindows(ctx context.Context) map[string]int {
 	}
 
 	return windows
-}
-
-// listedProject lists a coagent-created worktree root under the project registered at its repository, or under
-// its own project when none is, and names the worktree.
-func listedProject(row sessionstore.ChatSession, projectsByDir map[string]string) (string, string, string) {
-	repo := controllerapi.WorktreeRepoRoot(row.Attributes)
-	if repo == "" {
-		return row.ProjectName, row.WorkDir, ""
-	}
-
-	project, ok := projectsByDir[repo]
-	if !ok {
-		project = row.ProjectName
-		repo = row.WorkDir
-	}
-
-	return project, repo, filepath.Base(row.WorkDir)
 }

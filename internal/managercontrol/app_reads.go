@@ -136,7 +136,7 @@ func (c *appController) ListSessions(ctx context.Context) ([]controllerapi.Sessi
 	var result []controllerapi.SessionInfo
 
 	for _, row := range rows {
-		if c.scope.coversRoot(row.WorkDir, row.Attributes) {
+		if c.scope.coversWorkDir(row.WorkDir) {
 			result = append(result, row)
 		}
 	}
@@ -153,7 +153,7 @@ func (c *appController) ChatSessions(ctx context.Context, chat string) ([]contro
 	var result []controllerapi.ChatSessionInfo
 
 	for _, row := range rows {
-		if c.scope.coversRoot(row.WorkDir, row.Attributes) {
+		if c.scope.coversWorkDir(row.WorkDir) {
 			result = append(result, row)
 		}
 	}

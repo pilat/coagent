@@ -22,7 +22,7 @@ func TestAppEndsOnlyWhatItStarted(t *testing.T) {
 	})
 	t.Cleanup(func() { closeOnce(release) })
 	caller := modeRoot(t, h)
-	other, err := h.mgr.SpawnForApp(h.ctx, "another", h.workDir(), "", "")
+	other, err := h.mgr.SpawnForApp(h.ctx, "another", h.workDir(), "")
 	require.NoError(t, err)
 	spawned := spawnEndTarget(t, h, caller, "orchestrator work")
 	human := h.createRoot(nil)
@@ -38,7 +38,7 @@ func TestAppEndsOnlyWhatItStarted(t *testing.T) {
 	}
 	for _, replacement := range []bool{false, true} {
 		t.Run(fmt.Sprintf("replacement=%t", replacement), func(t *testing.T) {
-			id, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", "")
+			id, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "")
 			require.NoError(t, err)
 			target := id
 			if replacement {
@@ -69,7 +69,7 @@ func TestAppStopSignalsWatchersWithTheApp(t *testing.T) {
 		t.Run(fmt.Sprintf("kill=%t", kill), func(t *testing.T) {
 			h := orchestratorProjectHarness(t)
 			watcher := modeRoot(t, h)
-			target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", "")
+			target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "")
 			require.NoError(t, err)
 			_, _, err = (orchestratorHost{s: h.mgr}).Subscribe(h.ctx, watcher, target)
 			require.NoError(t, err)
@@ -92,7 +92,7 @@ func TestAppStopSignalsWatchersWithTheApp(t *testing.T) {
 func TestAppEndCommandSurvivesRestart(t *testing.T) {
 	h := orchestratorProjectHarness(t)
 	watcher := modeRoot(t, h)
-	target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "", "")
+	target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "")
 	require.NoError(t, err)
 	_, err = h.mgr.SendForApp(h.ctx, "bot", target, "queued work", "", nil)
 	require.NoError(t, err)

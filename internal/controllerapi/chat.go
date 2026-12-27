@@ -78,9 +78,8 @@ type ChatSessionInfo struct {
 	ID        int64  `json:"id"`
 	Name      string `json:"name"`
 	Scheduled bool   `json:"scheduled"`
-	// ProjectName is where the root is listed: a worktree root's repository project when one is registered.
+	// ProjectName is the project the root runs in.
 	ProjectName    string         `json:"project_name"`
-	ProjectWorkDir string         `json:"project_work_dir"`
 	Title          string         `json:"title,omitempty"`
 	WorkDir        string         `json:"work_dir"`
 	Model          string         `json:"model,omitempty"`
@@ -98,8 +97,6 @@ type ChatSessionInfo struct {
 	ContextWindow int `json:"context_window,omitempty"`
 	// Temporary reports that the root's project lives under the temporary root.
 	Temporary bool `json:"temporary,omitempty"`
-	// WorktreeName names the coagent-created worktree the root runs in; empty otherwise.
-	WorktreeName string `json:"worktree_name,omitempty"`
 	// LastAskSender is the InputSender* of the newest pending or model-accepted sent input; empty when none.
 	LastAskSender string `json:"last_ask_sender,omitempty"`
 	// LastAskSenderSessionID is that input's orchestrator root when LastAskSender is InputSenderSession.
@@ -261,15 +258,14 @@ type TodoInfo struct {
 }
 
 type SessionEnvironmentInfo struct {
-	WorkDir          string   `json:"work_dir"`
-	WorktreeRepoRoot string   `json:"worktree_repo_root,omitempty"`
-	Model            string   `json:"model"`
-	Effort           string   `json:"effort,omitempty"`
-	AgentType        string   `json:"agent_type"`
-	Orchestrator     bool     `json:"orchestrator"`
-	SandboxEnabled   bool     `json:"sandbox_enabled"`
-	MCPServers       []string `json:"mcp_servers,omitempty"`
-	Branch           string   `json:"branch,omitempty"`
+	WorkDir        string   `json:"work_dir"`
+	Model          string   `json:"model"`
+	Effort         string   `json:"effort,omitempty"`
+	AgentType      string   `json:"agent_type"`
+	Orchestrator   bool     `json:"orchestrator"`
+	SandboxEnabled bool     `json:"sandbox_enabled"`
+	MCPServers     []string `json:"mcp_servers,omitempty"`
+	Branch         string   `json:"branch,omitempty"`
 }
 
 // Input senders as served to clients.

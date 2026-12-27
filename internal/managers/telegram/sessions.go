@@ -17,9 +17,3 @@ func filterActiveSessions(sessions []*coagentv1.SessionDetails) []*coagentv1.Ses
 
 	return active
 }
-
-func (m *Manager) setWorkDir(sessionID int64, workDir string) {
-	m.mu.Lock()
-	m.workDirs[sessionID] = workDir
-	m.mu.Unlock()
-}
