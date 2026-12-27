@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -33,7 +34,10 @@ func (sessionService) CreateSession(
 	}
 
 	if req.GetWorktreeName() != "" {
-		return nil, refusal(ctx, controllerapi.ErrWorktreeCreation)
+		return nil, refusal(ctx, fmt.Errorf(
+			"%w; create one with git and start a session in its folder",
+			controllerapi.ErrWorktreeCreation,
+		))
 	}
 
 	id, err := author.control.CreateSession(ctx, controllerapi.SessionCreateData{

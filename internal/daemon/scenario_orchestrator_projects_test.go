@@ -13,6 +13,8 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 )
 
+const oldWorktreesDirName = "worktrees"
+
 func TestOrchestratorSpawnRegisteredProjects(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -23,7 +25,7 @@ func TestOrchestratorSpawnRegisteredProjects(t *testing.T) {
 	require.NoError(t, os.MkdirAll(external, 0o755))
 	projectID, err := h.store.GetOrCreateProject(h.ctx, external)
 	require.NoError(t, err)
-	worktreeDir := filepath.Join(home, coagenthome.DirName, coagenthome.WorktreesDirName, "repo-01234567", "fix")
+	worktreeDir := filepath.Join(home, coagenthome.DirName, oldWorktreesDirName, "repo-01234567", "fix")
 	require.NoError(t, os.MkdirAll(worktreeDir, 0o755))
 	worktreeID, err := h.store.GetOrCreateProject(h.ctx, worktreeDir)
 	require.NoError(t, err)

@@ -34,7 +34,7 @@ func TestAppSpawnRefusals(t *testing.T) {
 			assert.NotContains(t, err.Error(), "private-project-name")
 		}
 	}
-	worktreeDir := filepath.Join(home, coagenthome.DirName, coagenthome.WorktreesDirName, "repo-01234567", "fix")
+	worktreeDir := filepath.Join(home, coagenthome.DirName, oldWorktreesDirName, "repo-01234567", "fix")
 	require.NoError(t, os.MkdirAll(worktreeDir, 0o755))
 	projectID, err := h.store.GetOrCreateProject(h.ctx, worktreeDir)
 	require.NoError(t, err)

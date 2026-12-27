@@ -79,15 +79,6 @@ sandbox:
 		require.NoError(t, err)
 		assert.NotContains(t, string(encoded), "worktrees_root")
 	})
-
-	t.Run("anchor on the retired key", func(t *testing.T) {
-		cfg, err := ParseUnifiedConfig([]byte(`&retired worktrees_root: /srv/wt
-projects_root: *retired
-`))
-		require.NoError(t, err)
-		assert.Equal(t, "worktrees_root", cfg.ProjectsRoot)
-		assert.Equal(t, []string{"worktrees_root"}, cfg.RemovedKeys)
-	})
 }
 
 func TestUnifiedConfig_RemovedKeysDoNotHideUnknownFieldsOrTrailingDocuments(t *testing.T) {

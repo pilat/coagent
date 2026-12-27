@@ -846,8 +846,8 @@ type CreateSessionRequest struct {
 	WorkDir string `protobuf:"bytes,1,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
 	// A configured model id; empty selects the default model.
 	Model string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
-	// Leave empty: the daemon no longer creates worktrees and refuses a name as a failed precondition. Create the worktree
-	// with git and pass its folder as work_dir.
+	// A name is refused as a failed precondition. An operator creates the worktree with git and passes its folder
+	// as work_dir. An app can only name a folder that is already a project in its scope.
 	WorktreeName  string `protobuf:"bytes,3,opt,name=worktree_name,json=worktreeName,proto3" json:"worktree_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

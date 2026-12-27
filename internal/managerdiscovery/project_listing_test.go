@@ -15,6 +15,8 @@ import (
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 )
 
+const oldWorktreesDirName = "worktrees"
+
 func TestListRecentProjects_ListsRegisteredProjectsWhoseDirectoryExists(t *testing.T) {
 	cases := []struct {
 		name, location        string
@@ -47,7 +49,7 @@ func TestListRecentProjects_ListsRegisteredProjectsWhoseDirectoryExists(t *testi
 				"worktree": filepath.Join(
 					home,
 					coagenthome.DirName,
-					coagenthome.WorktreesDirName,
+					oldWorktreesDirName,
 					"repo-01234567",
 					"fix",
 				),

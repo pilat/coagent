@@ -20,6 +20,8 @@ import (
 	"github.com/pilat/coagent/internal/sessionstore"
 )
 
+const oldWorktreesDirName = "worktrees"
+
 const processWorktreeCommitCommand = "git add -- committed.txt && " +
 	"git -c user.name=Test -c user.email=test@example.test -c commit.gpgsign=false " +
 	"commit -m 'test: worktree commit' && printf 'worktree-commit-ok\\n'"
@@ -67,7 +69,7 @@ func processSeedWorktree(t *testing.T, f *processFixture) (int64, string) {
 	directory := filepath.Join(
 		f.home,
 		coagenthome.DirName,
-		coagenthome.WorktreesDirName,
+		oldWorktreesDirName,
 		"project-1a2b3c4d",
 		"agent-change",
 	)

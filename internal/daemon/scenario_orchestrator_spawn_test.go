@@ -19,6 +19,7 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func TestOrchestratorListSessions(t *testing.T) {
@@ -190,6 +191,10 @@ func TestOrchestratorSpawnCapacity(t *testing.T) {
 }
 
 func TestOrchestratorSpawnRefusesAWorktree(t *testing.T) {
+	const want = "coagent no longer creates worktrees; call spawn_session again without worktree, " +
+		"and the new session works in the project's own folder; " +
+		"a folder made with git becomes a project only once the operator registers it, for example by opening a session in it"
+
 	h := orchestratorProjectHarness(t)
 	caller := modeRoot(t, h)
 	path, err := h.store.GetProjectWorkDir(h.ctx, h.projectID)
@@ -197,16 +202,33 @@ func TestOrchestratorSpawnRefusesAWorktree(t *testing.T) {
 	beforeSessions := orchestratorSessionCount(t, h)
 	beforeProjects, err := h.store.ListProjects(h.ctx)
 	require.NoError(t, err)
-	_, _, err = (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
-		Project:  path,
-		Prompt:   "do work",
-		Worktree: "api",
+	t.Run("host", func(t *testing.T) {
+		_, _, err := (orchestratorHost{s: h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
+			Project:  path,
+			Prompt:   "do work",
+			Worktree: "api",
+		})
+		require.ErrorIs(t, err, controllerapi.ErrWorktreeCreation)
+		require.EqualError(t, err, want)
 	})
-	require.EqualError(
-		t,
-		err,
-		"coagent no longer creates worktrees; create one with git and start a session in its folder",
-	)
+	t.Run("tool", func(t *testing.T) {
+		args, err := json.Marshal(map[string]string{"project": path, "worktree": "api", "prompt": "do work"})
+		require.NoError(t, err)
+		agent := h.agentClient(caller)
+		for _, candidate := range builtin.NewOrchestratorTools(agent, caller) {
+			if candidate.ID() != orchestrator.IDSpawnSession {
+				continue
+			}
+
+			result, err := candidate.Execute(h.ctx, args)
+			require.EqualError(t, err, want)
+			assert.Nil(t, result)
+
+			return
+		}
+
+		t.Fatal("orchestrator tool missing")
+	})
 	assert.Equal(t, beforeSessions, orchestratorSessionCount(t, h))
 	afterProjects, err := h.store.ListProjects(h.ctx)
 	require.NoError(t, err)

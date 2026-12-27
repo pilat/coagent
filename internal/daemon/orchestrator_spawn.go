@@ -31,7 +31,11 @@ func (h orchestratorHost) spawn(
 	ctx context.Context, from delegate, request orchestrator.SpawnRequest,
 ) (int64, string, error) {
 	if request.Worktree != "" {
-		return 0, "", controllerapi.ErrWorktreeCreation
+		return 0, "", fmt.Errorf(
+			"%w; call spawn_session again without worktree, and the new session works in the project's own folder; "+
+				"a folder made with git becomes a project only once the operator registers it, for example by opening a session in it",
+			controllerapi.ErrWorktreeCreation,
+		)
 	}
 
 	var err error

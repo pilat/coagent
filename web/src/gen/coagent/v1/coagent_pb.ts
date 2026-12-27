@@ -33,8 +33,8 @@ export type CreateSessionRequest = Message<"coagent.v1.CreateSessionRequest"> & 
   model: string;
 
   /**
-   * Leave empty: the daemon no longer creates worktrees and refuses a name as a failed precondition. Create the worktree
-   * with git and pass its folder as work_dir.
+   * A name is refused as a failed precondition. An operator creates the worktree with git and passes its folder
+   * as work_dir. An app can only name a folder that is already a project in its scope.
    *
    * @generated from field: string worktree_name = 3;
    */

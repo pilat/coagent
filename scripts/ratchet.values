@@ -84,12 +84,12 @@ lines internal/backgroundprocess 593
 lines internal/bashsandbox 1859
 lines internal/budget 209
 lines internal/catalog 455
-lines internal/coagenthome 272
-lines internal/config 1916
+lines internal/coagenthome 271
+lines internal/config 1915
 lines internal/configapply 446
 lines internal/configops 808
-lines internal/controllerapi 744
-lines internal/daemon 8644
+lines internal/controllerapi 743
+lines internal/daemon 8648
 lines internal/environment 633
 lines internal/git 584
 lines internal/hooks 985
@@ -100,7 +100,7 @@ lines internal/llm 4452
 lines internal/llm/llmtest 56
 lines internal/llmwire 246
 lines internal/loader 941
-lines internal/localapi 2470
+lines internal/localapi 2474
 lines internal/logger 499
 lines internal/lsp 3093
 lines internal/managercontrol 1896

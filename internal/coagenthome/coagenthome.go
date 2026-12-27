@@ -29,7 +29,6 @@ const (
 	legacyWebTokenFileName = "web.token"
 
 	ProjectsDirName       = "projects"
-	WorktreesDirName      = "worktrees" // Holds worktrees that earlier builds created.
 	CacheDirName          = "cache"
 	CatalogDirName        = "catalog"
 	MarketplacesDirName   = "marketplaces"

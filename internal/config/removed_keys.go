@@ -85,7 +85,6 @@ func scanTopLevel(document *yaml.Node, found map[string]bool) error {
 		if key.Value == "worktrees_root" {
 			found[key.Value] = true
 
-			inlineRemovedAliases(root, key)
 			inlineRemovedAliases(root, value)
 
 			continue
