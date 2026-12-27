@@ -315,15 +315,13 @@ func parseSymrefHead(out string) string {
 }
 
 func (c *WorktreeClient) gitArgs(dir string, args ...string) []string {
-	var full []string
-	if c.noExecution {
-		full = append(full, "-c", "core.hooksPath=/dev/null", "-c", fsmonitorOff,
-			"-c", "protocol.ext.allow=never", "-c", "submodule.recurse=false")
-	}
-
 	if dir != "" {
-		full = append(full, "-C", dir)
+		args = append([]string{"-C", dir}, args...)
 	}
 
-	return append(full, args...)
+	if !c.noExecution {
+		return args
+	}
+
+	return noExecutionArgs(args)
 }

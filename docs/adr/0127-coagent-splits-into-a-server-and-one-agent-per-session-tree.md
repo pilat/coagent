@@ -116,7 +116,7 @@ Measured at `1ca02063`:
   It also holds the pure transcript helpers the server runs on stored rows (context estimate, trail rendering and its
   argument table, compaction summary text, settling unresolved calls), and `orchestrator`, which keeps its `Host`
   contract and types. The orchestration tools leave it for `tool/builtin`.
-  `bashsandbox`, because the server starts an agent's box and confines the marketplace's Git with it, and `shellenv`, whose snapshot folder it hides, are shared too.
+  `bashsandbox`, because the server starts an agent's box with it, and `shellenv`, whose snapshot folder it hides, are shared too.
   The agent never loads configuration or secrets: loading them is allowed only in the server's composition root.
 - **Seven new packages** (packages split by these decisions and their dividing lines):
   - `internal/agent`: the agent runtime. It attaches, follows the control stream, runs the runs it is sent and holds

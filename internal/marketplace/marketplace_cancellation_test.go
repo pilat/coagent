@@ -71,7 +71,7 @@ func cancellationMarketplaceClone(t *testing.T) (git.Client, string, config.Mark
 	}
 	cacheDir, err := cacheDir("example", "cancellation-fixture")
 	require.NoError(t, err)
-	client := git.New()
+	client := git.NewMarketplace()
 	require.NoError(t, client.Clone(t.Context(), source, cacheDir))
 	require.True(t, client.IsCloned(t.Context(), cacheDir))
 

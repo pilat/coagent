@@ -14,18 +14,15 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/bashsandbox"
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/managers"
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -467,46 +464,4 @@ func noticeConfigRollback(
 	if err := ops.ClearPending(outcome.Pending); err != nil {
 		log.Error("clear_pending_apply_marker", zap.Error(err))
 	}
-}
-
-func newMarketplaceGitClient(_ context.Context, cfg *config.Config) (git.Client, error) {
-	if cfg == nil || cfg.UnifiedConfig == nil || !cfg.UnifiedConfig.Sandbox.Enabled {
-		return git.New(), nil
-	}
-
-	marketplaceDir, err := coagenthome.Join(coagenthome.CacheDirName, coagenthome.MarketplacesDirName)
-	if err != nil {
-		return nil, fmt.Errorf("resolve marketplace cache directory: %w", err)
-	}
-
-	if err := os.MkdirAll(marketplaceDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create marketplace cache directory: %w", err)
-	}
-
-	policy, err := marketplacePolicy(cfg.UnifiedConfig, marketplaceDir)
-	if err != nil {
-		return nil, fmt.Errorf("compile marketplace sandbox policy: %w", err)
-	}
-
-	//nolint:contextcheck // Sandbox preflight owns a bounded process-wide context.
-	runner, err := bashsandbox.New(bashsandbox.Config{
-		Enabled:    true,
-		Policy:     policy,
-		WorkDir:    marketplaceDir,
-		SessionKey: "marketplace",
-	}, nil)
-	if err != nil {
-		return nil, fmt.Errorf("create marketplace sandbox: %w", err)
-	}
-
-	return git.NewSandboxed(procexec.Runner(runner)), nil
-}
-
-// marketplacePolicy confines the daemon's own marketplace Git operations. It is
-// an operator-owned action rather than a session, so it takes the operator's
-// global rules and no project rules of its own.
-func marketplacePolicy(unified *config.UnifiedConfig, dir string) (sandboxpolicy.Policy, error) {
-	return sandboxpolicy.Compile(sandboxpolicy.Request{
-		ProjectRoot: dir, WorkDir: dir, GlobalRules: unified.Sandbox.Rules,
-	})
 }

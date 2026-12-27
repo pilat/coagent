@@ -16,7 +16,7 @@ const probeWaitDelay = time.Second
 // runProbe runs one read-only local git command through the client's runner.
 // Stdout is the parsed input; stderr is classification-only and must never reach callers.
 func (c *client) runProbe(ctx context.Context, dir string, args ...string) (string, string, error) {
-	cmd, err := c.command(ctx, dir, probeEnv(), probeArgs(args)...)
+	cmd, err := c.command(ctx, dir, probeEnv(), args...)
 	if err != nil {
 		return "", "", err
 	}
@@ -31,12 +31,6 @@ func (c *client) runProbe(ctx context.Context, dir string, args ...string) (stri
 	err = cmd.Run()
 
 	return stdout.String(), stderr.String(), err
-}
-
-// probeArgs turns off what session-writable repository config could start during a
-// read; filter drivers have no such switch, so only the session's runner confines them.
-func probeArgs(args []string) []string {
-	return append([]string{"-c", fsmonitorOff, "-c", "core.hooksPath=/dev/null"}, args...)
 }
 
 // probeEnv disables prompting and optional index writes and strips directory selectors: an

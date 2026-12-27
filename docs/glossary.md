@@ -495,7 +495,7 @@ names the originating server.
 _Avoid_: served skill, remote skill, plugin skill.
 
 **marketplace**:
-A git repo supplying loadable skills and subagent definitions, cloned and cached with a TTL. Configured under `marketplaces:` in `config.yaml`.
+A git repo supplying loadable skills and subagent definitions, cloned and cached with a TTL. Configured under `marketplaces:` in `config.yaml`. Its Git runs on the **server** outside any sandbox, with hooks, submodules and Git LFS off, so files a repository keeps in Git LFS arrive as pointer texts.
 
 **MCP client**:
 One external MCP-server process and its discovered tools and skills, retained for one

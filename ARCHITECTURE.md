@@ -73,7 +73,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/agent` — the separate process runtime of one tree; follows its control stream, runs sessions, answers operator reads, and owns the tree's process supervisor and tool resources.
 - `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token.
 - `internal/agentserver` — owns the agent socket's HTTP server, tree authentication, control stream, checked handlers and their joins, run sources and model grants, host-authored rows and output masking.
-- `internal/bashsandbox` — shared Linux Bubblewrap launcher for agents, their commands and marketplace Git; ordered mount plans, running-image binding and startup nesting probe. Non-Linux builds refuse an enabled backend.
+- `internal/bashsandbox` — shared Linux Bubblewrap launcher for agents and their commands; ordered mount plans, running-image binding and startup nesting probe. Non-Linux builds refuse an enabled backend.
 - `internal/budget` — one-shot root-tree budget policy, ledger contract and receipt rendering.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
 - `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including each project's process output; opens the operator's global instruction, skill, subagent and hook files.
@@ -1053,9 +1053,9 @@ Startup with the sandbox enabled probes allowed and refused writes, then nested 
 Ubuntu 25.04 and newer need the AppArmor setup in [Requirements](docs/sandbox-boundary.md#requirements); disabling the sandbox skips the probe.
 The daemon holds no added capabilities. `procexec.Unprivileged` still re-execs every host
 child — Bash, Git, MCP, LSP, shell activation, background guardians — so a
-child never inherits more than the daemon's own authority. Marketplace Git uses
-its own compiled policy whose project root is the marketplace cache; it inherits
-no session project.
+child never inherits more than the daemon's own authority. Marketplace Git is such a
+plain child whatever `sandbox.enabled` says: hooks, fsmonitor, `ext::`, submodules and
+Git LFS are off for it ([ADR-0130](docs/adr/0130-marketplace-git-runs-outside-the-sandbox.md)).
 
 **Coagent enforces no network boundary.** Sessions share the daemon's network
 namespace: the host's LAN, its loopback services and the public internet are all
@@ -1555,8 +1555,8 @@ Loaded content influences a session prompt and policy input; it never gains an
 implicit controller or daemon API. Shell environment capture is per project and
 replayed for Bash, LSP and MCP subprocesses, without merging the secrets map. The prepared command is then converted to the shared
 process request contract, so each session's Bash, LSP and stdio MCP processes
-use the same runner and policy identity. Marketplace Git is intentionally
-separate and cache-scoped.
+use the same runner and policy identity. Marketplace Git runs on
+the server, outside any sandbox.
 
 ### MCP, schedules and memory
 
