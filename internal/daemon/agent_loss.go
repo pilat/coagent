@@ -86,8 +86,6 @@ func (s *Service) agentLost(rootID int64, gone <-chan struct{}) {
 }
 
 func (s *Service) reportAgentLoss(ctx context.Context, rootID int64, recoveryErr error) {
-	log := logger.Ctx(ctx).Named("daemon.agent")
-
 	if errors.Is(recoveryErr, errTreeSettled) || errors.Is(recoveryErr, agentserver.ErrAgentEnded) {
 		return
 	}
@@ -102,19 +100,11 @@ func (s *Service) reportAgentLoss(ctx context.Context, rootID int64, recoveryErr
 		return
 	}
 
-	root, err := s.store.GetSession(ctx, rootID)
-	if err != nil {
-		log.Error("report_agent_loss", zap.Int64("root_id", rootID), zap.Error(err))
-		return
-	}
-
 	if s.agents.exhausted(rootID) {
 		s.agents.clearLosses(rootID)
 	}
 
-	if err := s.reportProcessRecoveryFailure(ctx, root, recoveryErr); err != nil {
-		log.Error("report_agent_loss", zap.Int64("root_id", rootID), zap.Error(err))
-	}
+	s.reportProcessRecoveryFailure(ctx, rootID, recoveryErr)
 }
 
 func (s *Service) awaitRecoveryRunners(ctx context.Context, rootID int64) error {

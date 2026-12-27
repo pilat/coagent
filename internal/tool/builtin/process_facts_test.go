@@ -86,6 +86,13 @@ func TestCancelProcessTool_SaysWhyAProcessAlreadyEnded(t *testing.T) {
 	}{
 		{name: "failed", command: "exit 7", state: sessionwire.ProcessStateFailed, reason: "exited with code 7"},
 		{name: "stopped", command: "sleep 30", intent: sessionwire.ProcessIntentSessionStopped, state: sessionwire.ProcessStateCancelled, reason: "cancelled because its session was stopped"},
+		{
+			name:    "interrupted",
+			command: "sleep 30",
+			intent:  sessionwire.ProcessIntentDaemonShutdown,
+			state:   sessionwire.ProcessStateInterrupted,
+			reason:  "the coagent daemon or the agent process of this session stopped while it was running",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bash, service := newTestBashTool(t)

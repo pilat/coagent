@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-26
 - **Amends:** [ADR-0071](0071-subagent-result-waits-for-its-own-background-work.md)
+- **Amends:** [ADR-0115](0115-subagent-rounds-are-recorded-per-round-and-backfilled-from-evidence.md) — FailStart, not FailResume, ends the round of a subagent that cannot start
 
 ## Context
 

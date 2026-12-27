@@ -33,7 +33,7 @@ func (p Process) EndReason() string {
 	case ProcessStateOutputDrainTimeout:
 		return "its output could not be collected to the end, so no exit code is recorded"
 	case ProcessStateInterrupted:
-		return "the coagent daemon stopped while it was running"
+		return "the coagent daemon or the agent process of this session stopped while it was running"
 	case ProcessStateCancelled:
 		if p.HostIntent == ProcessIntentAgentCancelled {
 			return "cancelled with cancel_process"
