@@ -20,16 +20,13 @@ type blindControlPaths struct {
 	nestedLink string
 }
 
-func blindControlServer(paths blindControlPaths, boxed bool) error {
+func blindControlServer(paths blindControlPaths) error {
 	project := paths.project
 	if _, err := os.Stat(project); err != nil {
 		return fmt.Errorf("project name: %w", err)
 	}
-	if err := blindControlStartAgent(project, boxed); err != nil {
+	if err := blindControlStartAgent(project); err != nil {
 		return fmt.Errorf("agent: %w", err)
-	}
-	if output, err := blindControlCheck(project, ":").CombinedOutput(); err != nil {
-		return fmt.Errorf("empty box check: %q, %w", output, err)
 	}
 	var succeeded []string
 	for _, attempt := range blindControlAttempts(paths) {

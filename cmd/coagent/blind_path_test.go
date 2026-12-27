@@ -185,19 +185,6 @@ func readSocketName(request notification, address uint64) (string, error) {
 	return string(name), nil
 }
 
-func openFlags(request notification) uint64 {
-	if request.Nr != unix.SYS_OPENAT2 {
-		return request.Args[openFlagArgument[request.Nr]]
-	}
-
-	how := readMemory(request.Pid, request.Args[2], 8)
-	if len(how) < 8 {
-		return 0
-	}
-
-	return binary.NativeEndian.Uint64(how)
-}
-
 // readMemory returns less than size where the memory behind the argument is not mapped.
 func readMemory(pid uint32, address uint64, size int) []byte {
 	memory, err := os.Open(fmt.Sprintf("/proc/%d/mem", pid))

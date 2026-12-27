@@ -11,7 +11,6 @@ import (
 
 	coagentv1 "github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/sessionfile"
@@ -20,12 +19,18 @@ import (
 
 type refusedReadEnvironment struct {
 	environment.Service
-	cause error
+	cause  error
+	folder string
 }
 
-// Sandbox injects start failures before any file request reaches an agent.
-func (e refusedReadEnvironment) Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error) {
-	return sessionwire.Sandbox{}, e.cause
+// StartAgent refuses before a file request can reach the agent.
+func (e refusedReadEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
+	if e.folder != "" && tree.WorkDir != e.folder {
+		return e.Service.StartAgent(tree, token)
+	}
+	done := make(chan struct{})
+	close(done)
+	return &failedLaunchAgent{done: done, cause: e.cause}
 }
 
 func TestScenario_AReadWhoseAgentCannotStartIsRefused(t *testing.T) {
@@ -52,13 +57,7 @@ func TestScenario_AReadWhoseAgentCannotStartIsRefused(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			h := operatorReadHarness(t, harnessOptions{configure: func(cfg *config.Config) {
-				if test.missing {
-					cfg.UnifiedConfig = &config.UnifiedConfig{
-						Sandbox: config.SandboxConfig{Enabled: true},
-					}
-				}
-			}})
+			h := operatorReadHarness(t, harnessOptions{})
 			root := h.createRoot(nil)
 			fixture := seedOperatorReads(t, h, root)
 			upload, err := sessionfile.SaveInput(h.projectID, root, "input.txt", []byte("input bytes"))
@@ -66,6 +65,10 @@ func TestScenario_AReadWhoseAgentCannotStartIsRefused(t *testing.T) {
 			if test.missing {
 				workDir := h.workDir()
 				require.NoError(t, os.Rename(workDir, workDir+".gone"))
+				cause := h.mgr.environments.CheckFolder(t.Context(), workDir)
+				require.ErrorIs(t, cause, environment.ErrFolderMissing)
+				h.mgr.environments = refusedReadEnvironment{Service: h.mgr.environments, cause: cause}
+				h.mgr.agents.environments = h.mgr.environments
 				assertMissingProjectInputs(t, h, root, upload.Path, workDir)
 				return
 			}
@@ -73,6 +76,7 @@ func TestScenario_AReadWhoseAgentCannotStartIsRefused(t *testing.T) {
 				Service: h.mgr.environments,
 				cause:   test.cause,
 			}
+			h.mgr.agents.environments = h.mgr.environments
 			want := "start the session's agent: " + test.cause.Error()
 			for _, app := range []bool{false, true} {
 				role := "operator"
@@ -161,9 +165,9 @@ func assertMissingProjectInputs(t *testing.T, h *harness, root int64, path, work
 		refused, ok := errors.AsType[*connect.Error](err)
 		require.True(t, ok)
 		assert.Equal(t, connect.CodeFailedPrecondition, refused.Code())
-		assert.Contains(t, refused.Message(), "resolve project root: canonicalize")
+		assert.Contains(t, refused.Message(), "start the session's agent: directory")
 		assert.Contains(t, refused.Message(), workDir)
-		assert.Contains(t, refused.Message(), "no such file or directory")
+		assert.Contains(t, refused.Message(), "does not exist")
 		assert.NotContains(t, refused.Message(), "an app may name only files uploaded")
 		inputs, _, readErr := h.store.SessionInputs(t.Context(), root, 0, 100)
 		require.NoError(t, readErr)

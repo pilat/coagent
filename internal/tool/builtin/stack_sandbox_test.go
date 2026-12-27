@@ -2,7 +2,6 @@ package builtin
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -97,43 +96,6 @@ func TestBashSandboxConfig_Configured(t *testing.T) {
 	entry, ok = entryWithPath(cfg.Policy.Entries, "/tmp/build-cache")
 	require.True(t, ok)
 	assert.Equal(t, sandboxpolicy.ModeReadWrite, entry.Mode)
-}
-
-func TestBashSandboxConfig_WorktreeTrustsMainGitDir(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-
-	repoRoot := t.TempDir()
-	gitDir := filepath.Join(repoRoot, ".git")
-	require.NoError(t, os.Mkdir(gitDir, 0o755))
-
-	// The work tree name contains a dot: the trusted path must not be
-	// derived from the work tree basename.
-	workDir := filepath.Join(t.TempDir(), "worktrees", "repo-a1b2", "fix-release.v2")
-	require.NoError(t, os.MkdirAll(workDir, 0o755))
-	canonicalRoot, err := filepath.EvalSymlinks(workDir)
-	require.NoError(t, err)
-
-	unified := &config.UnifiedConfig{}
-	unified.Sandbox.Enabled = true
-
-	cfg, err := bashSandboxConfig(StackConfig{
-		Tree: configuredStackTree(t, workDir, repoRoot, unified),
-	}, canonicalRoot)
-
-	require.NoError(t, err)
-	assert.True(t, cfg.Enabled)
-
-	entry, ok := entryWithPath(cfg.Policy.Entries, gitDir)
-	require.True(t, ok, "a worktree session must receive a read-write entry for the main git dir")
-	assert.Equal(t, sandboxpolicy.ModeReadWrite, entry.Mode)
-
-	plain, err := bashSandboxConfig(StackConfig{
-		Tree: configuredStackTree(t, workDir, "", unified),
-	}, canonicalRoot)
-
-	require.NoError(t, err)
-	_, ok = entryWithPath(plain.Policy.Entries, gitDir)
-	assert.False(t, ok, "a plain session must not receive an entry for an unrelated repository's git dir")
 }
 
 func entryWithPath(entries []sandboxpolicy.Entry, path string) (sandboxpolicy.Entry, bool) {

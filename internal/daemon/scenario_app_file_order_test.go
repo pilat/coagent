@@ -81,17 +81,14 @@ func TestAppSend_InspectsUploadedFilesOnce(t *testing.T) {
 	assert.EqualValues(t, 1, inspections.Load())
 }
 
-// Sandbox makes the refusal order observable when preparing an agent would fail.
-func (e *countedAppReadEnvironment) Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error) {
-	if e.cause != nil {
-		return sessionwire.Sandbox{}, e.cause
-	}
-	return e.Service.Sandbox(workDir, repoRoot)
-}
-
 // StartAgent counts launches even when a refusal leaves no model run.
 func (e *countedAppReadEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
 	e.starts.Add(1)
+	if e.cause != nil {
+		done := make(chan struct{})
+		close(done)
+		return &failedLaunchAgent{done: done, cause: e.cause}
+	}
 	return e.Service.StartAgent(tree, token)
 }
 

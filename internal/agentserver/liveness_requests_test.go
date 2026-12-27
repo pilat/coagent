@@ -16,11 +16,12 @@ func TestDeadlines_ARequestWaitsForItsAgentToAttach(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server, _, token, _ := inProcessControlFixture(t)
 		commands := server.treeControl(1)
+		server.Launched(token)
 		answer := server.RetireSession(1, 1)
-		time.Sleep(2 * stopTimeout)
+		time.Sleep(attachTimeout - time.Second)
 		synctest.Wait()
 		assertNoOverdue(t, commands.overdue)
-		overdue := server.Launched(token)
+		overdue := server.Overdue(token)
 		require.NoError(t, commands.attach())
 		time.Sleep(stopTimeout)
 		synctest.Wait()
@@ -38,7 +39,8 @@ func TestDeadlines_ARequestWaitsForItsAgentToAttach(t *testing.T) {
 func TestDeadlines_ACallerCancelsWithoutKillingTheAgent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server, _, token, _ := inProcessControlFixture(t)
-		overdue := server.Launched(token)
+		overdue := server.Overdue(token)
+		server.Launched(token)
 		require.NoError(t, server.treeControl(1).attach())
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
@@ -59,7 +61,8 @@ func TestDeadlines_AReadBeforeLaunchDoesNotKillTheNextAgent(t *testing.T) {
 		defer cancel()
 		_, err := server.Branch(ctx, 1)
 		require.ErrorIs(t, err, ErrNoAnswer)
-		overdue := server.Launched(token)
+		overdue := server.Overdue(token)
+		server.Launched(token)
 		require.NoError(t, server.treeControl(1).attach())
 		time.Sleep(2 * readTimeout)
 		synctest.Wait()
@@ -70,7 +73,8 @@ func TestDeadlines_AReadBeforeLaunchDoesNotKillTheNextAgent(t *testing.T) {
 func TestDeadlines_ShutdownAllowsTheAgentToCloseItsStream(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server, client, token, _ := inProcessControlFixture(t)
-		overdue := server.Launched(token)
+		overdue := server.Overdue(token)
+		server.Launched(token)
 		stream := attachControl(t.Context(), t, client)
 		server.Shutdown(token)
 		message, err := stream.Receive()

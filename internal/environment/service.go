@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 
+	"github.com/pilat/coagent/internal/bashsandbox"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -19,23 +21,33 @@ type Service interface {
 	CheckFolder(ctx context.Context, workDir string) error
 	CreateProject(ctx context.Context, name string) (Environment, error)
 	CreateTemporaryProject(ctx context.Context, name string) (Environment, error)
+	// PrepareBoxes must run before any agent starts; it ends the agents an earlier server left.
+	PrepareBoxes(ctx context.Context) error
 	StartAgent(tree sessionwire.Tree, token string) Agent
-	Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error)
 }
 
 type svc struct {
-	cfg *config.UnifiedConfig
+	cfg    *config.UnifiedConfig
+	docker docker
+	mu     sync.Mutex
+	boxes  map[int64]*box
 }
 
 // New uses the configured roots, or their defaults when cfg is nil.
 func New(cfg *config.UnifiedConfig) Service {
 	return &svc{
-		cfg: cfg,
+		cfg:    cfg,
+		docker: docker{runner: bashsandbox.Plain()},
+		boxes:  make(map[int64]*box),
 	}
 }
 
 // CheckFolder refuses a missing or non-directory path and follows directory symlinks.
 func (*svc) CheckFolder(_ context.Context, workDir string) error {
+	return checkFolder(workDir)
+}
+
+func checkFolder(workDir string) error {
 	info, err := os.Stat(workDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("directory %q %w", workDir, ErrFolderMissing)

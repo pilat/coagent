@@ -31,14 +31,16 @@ type harnessEnvironment struct {
 }
 
 type harnessAgent struct {
-	cancel context.CancelFunc
-	done   chan struct{}
-	err    error
+	cancel  context.CancelFunc
+	started chan struct{}
+	done    chan struct{}
+	err     error
 }
 
 func (e *harnessEnvironment) StartAgent(_ sessionwire.Tree, token string) environment.Agent {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &harnessAgent{cancel: cancel, done: make(chan struct{})}
+	a := &harnessAgent{cancel: cancel, started: make(chan struct{}), done: make(chan struct{})}
+	close(a.started)
 	go func() {
 		defer close(a.done)
 		defer cancel()
@@ -47,7 +49,9 @@ func (e *harnessEnvironment) StartAgent(_ sessionwire.Tree, token string) enviro
 	return a
 }
 
-func (a *harnessAgent) Done() <-chan struct{} { return a.done }
+func (a *harnessAgent) Done() <-chan struct{}                  { return a.done }
+func (a *harnessAgent) Started() <-chan struct{}               { return a.started }
+func (*harnessEnvironment) PrepareBoxes(context.Context) error { return nil }
 func (a *harnessAgent) Err() error {
 	select {
 	case <-a.done:

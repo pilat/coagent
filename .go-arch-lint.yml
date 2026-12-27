@@ -153,7 +153,7 @@ deps:
   projectpath:
     mayDependOn: [coagenthome, config, controllerapi]
   environment:
-    mayDependOn: [bashsandbox, coagenthome, config, logger, procexec, projectpath, sandboxpolicy, sessionwire, shellenv]
+    mayDependOn: [bashsandbox, coagenthome, config, logger, procexec, projectpath, sessionwire]
   safefile:
     mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:

@@ -18,6 +18,10 @@ func (s *Service) Start(ctx context.Context) error {
 
 	defer s.life.leave()
 
+	if err := s.environments.PrepareBoxes(ctx); err != nil {
+		return fmt.Errorf("prepare boxes: %w", err)
+	}
+
 	// Must precede the sweep: a session left mid-clear or mid-kill by the previous
 	// run would otherwise be resumed in that half-torn state.
 	if err := s.finishInterruptedKills(ctx); err != nil {

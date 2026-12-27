@@ -5,7 +5,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,11 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/coagenthome"
 )
 
-func TestHarnessE2E_AMissingProjectFolderBelowADenyRuleIsNamed(t *testing.T) {
-	if _, err := exec.LookPath("bwrap"); err != nil {
-		t.Skip("bwrap not installed")
-	}
-
+func TestHarnessE2E_AMissingProjectFolderIsNamed(t *testing.T) {
 	for _, moved := range []bool{false, true} {
 		name := "removed"
 
@@ -29,10 +24,9 @@ func TestHarnessE2E_AMissingProjectFolderBelowADenyRuleIsNamed(t *testing.T) {
 		}
 
 		t.Run(name, func(t *testing.T) {
-			f := newProcessFixture(t, true)
+			f := newProcessFixture(t)
 			f.start(t)
 
-			// The deny rule masks the parent, so the host cannot detach the project's mount from the agent's box.
 			project := filepath.Join(f.home, coagenthome.DirName, "projects", "demo")
 			f.provider.set(func(request processModelRequest) processModelReply {
 				marker := strings.TrimPrefix(request.marker(), "e2e:")

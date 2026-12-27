@@ -65,23 +65,6 @@ func processFrozen(pid int) bool {
 	return true
 }
 
-func processReportOuterFlags(t *testing.T, children []int) {
-	t.Helper()
-	for _, pid := range children {
-		args := processArguments(pid)
-		if len(args) <= 2 || args[len(args)-1] != environment.AgentMode {
-			continue
-		}
-		count := 0
-		for _, arg := range args {
-			if arg == "--die-with-parent" {
-				count++
-			}
-		}
-		t.Logf("outer launcher pid=%d parent=%d die-with-parent-count=%d", pid, processParent(pid), count)
-	}
-}
-
 func processArguments(pid int) []string {
 	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
 	if err != nil || len(data) == 0 {
@@ -115,21 +98,28 @@ func (f *processFixture) remember() []int {
 	if pid == 0 {
 		pid = f.daemon.command.Process.Pid
 	}
-	children := processChildren(pid)
+	children := append(processChildren(pid), fakeBoxProcesses(f.home)...)
+	remembered := make([]int, 0, len(children))
+	seen := make(map[int]bool)
 	for _, child := range children {
+		if seen[child] {
+			continue
+		}
+		seen[child] = true
+		remembered = append(remembered, child)
 		f.owned[child] = true
 	}
 	f.owned[pid] = true
 	f.owned[f.daemon.command.Process.Pid] = true
 
-	return children
+	return remembered
 }
 
 func (f *processFixture) agents() []int {
 	var agents []int
 	for _, pid := range f.remember() {
 		args := processArguments(pid)
-		if len(args) == 2 && args[1] == environment.AgentMode {
+		if len(args) == 3 && args[1] == environment.AgentMode {
 			agents = append(agents, pid)
 		}
 	}
@@ -208,6 +198,7 @@ func (f *processFixture) stop(t *testing.T) {
 func (f *processFixture) cleanup(t *testing.T) {
 	t.Helper()
 	f.stop(t)
+	f.remember()
 	for pid := range f.owned {
 		if !processGone(pid) {
 			f.signal(t, pid, syscall.SIGKILL)
@@ -247,10 +238,10 @@ func (f *processFixture) descriptors(t *testing.T, pid int) {
 		assert.False(t, serverSockets[target], "server socket descriptor reached agent")
 	}
 	args := processArguments(pid)
-	require.Len(t, args, 2)
+	require.Len(t, args, 3)
 	assert.Equal(t, environment.AgentMode, args[1])
 	processAssertAgentEnvironment(t, f, pid)
-	t.Logf("real binary boxed=%t agent=%d fd=%v cmdline=%q; environ matches launcher", f.boxed, pid, fds, args)
+	t.Logf("real agent=%d fd=%v cmdline=%q; environment matches its box", pid, fds, args)
 }
 
 func processWaitFile(t *testing.T, path string) {

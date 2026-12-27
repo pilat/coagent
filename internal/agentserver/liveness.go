@@ -11,15 +11,27 @@ import (
 
 const attachTimeout = 30 * time.Second
 
-// Launched starts the attach deadline and returns this agent's first overdue reason.
-func (s *Server) Launched(token string) <-chan error {
+// Overdue returns the first reason for which this agent, or the preparation of its box, must be ended.
+func (s *Server) Overdue(token string) <-chan error {
 	c := s.tokenControl(token)
 	if c == nil {
 		return nil
 	}
 
+	return c.overdue
+}
+
+// Launched starts the attach deadline once the agent runs in its box.
+func (s *Server) Launched(token string) {
+	c := s.tokenControl(token)
+	if c == nil {
+		return
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	c.launched = true
 
 	if !c.attached && !c.ended {
 		c.attachTimer = time.AfterFunc(attachTimeout, func() {
@@ -31,8 +43,6 @@ func (s *Server) Launched(token string) <-chan error {
 			}
 		})
 	}
-
-	return c.overdue
 }
 
 // Attached reports whether this token's agent established its control stream.
@@ -57,6 +67,11 @@ func (s *Server) Shutdown(token string) {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	if c.unreachable() {
+		c.mark(errNotLaunched)
+		return
+	}
 
 	if !c.ended {
 		c.enqueue(&agentv1.AttachResponse{Message: &agentv1.AttachResponse_Shutdown{Shutdown: &agentv1.Shutdown{}}})
@@ -127,6 +142,11 @@ func (c *control) miss(cause error) bool {
 	}
 
 	return false
+}
+
+// unreachable is true while the box is being prepared.
+func (c *control) unreachable() bool {
+	return !c.launched && !c.attached && !c.ended
 }
 
 func (c *control) mark(cause error) {

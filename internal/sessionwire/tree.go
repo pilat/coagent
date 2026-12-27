@@ -1,8 +1,6 @@
 package sessionwire
 
 import (
-	"path/filepath"
-
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 )
 
@@ -13,7 +11,6 @@ const TreeSandboxRequired = "tree sandbox is required"
 type Tree struct {
 	ProjectID int64          `json:"project_id"`
 	WorkDir   string         `json:"work_dir"`
-	RepoRoot  string         `json:"repo_root"` // Main repository of a worktree tree, empty otherwise.
 	Sandbox   *Sandbox       `json:"sandbox"`
 	WebSearch bool           `json:"web_search"`
 	Browser   Browser        `json:"browser"`
@@ -50,20 +47,14 @@ type CatalogModel struct {
 	NativeSearch    bool     `json:"native_search"`
 }
 
-// PolicyRequest keeps the inner and outer boxes on the same authority mapping.
+// PolicyRequest maps a tree's retained sandbox authority to the tool runner.
 func (t Tree) PolicyRequest(processOutputRoot string) sandboxpolicy.Request {
-	gitDir := ""
-	if t.RepoRoot != "" {
-		gitDir = filepath.Join(t.RepoRoot, ".git")
-	}
-
 	return sandboxpolicy.Request{
 		ProjectRoot:       t.WorkDir,
 		ProjectID:         t.ProjectID,
 		WorkDir:           t.WorkDir,
 		GlobalRules:       t.Sandbox.Rules,
 		ProjectRules:      t.Sandbox.ProjectRules,
-		WorktreeGitDir:    gitDir,
 		ProcessOutputRoot: processOutputRoot,
 		Masked:            t.Sandbox.Masked,
 	}

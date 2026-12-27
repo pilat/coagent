@@ -16,48 +16,47 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
+
+	"github.com/pilat/coagent/internal/procexec"
 )
 
 func TestHarnessE2E_TheBlindfoldHidesAProject(t *testing.T) {
-	for _, mode := range []string{"plain", "boxed"} {
-		t.Run(mode, func(t *testing.T) {
-			base := t.TempDir()
-			home := filepath.Join(base, "home")
-			paths := newBlindControlPaths(t, base, home)
-			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-			defer cancel()
-			self, err := os.Executable()
-			require.NoError(t, err)
-			command := exec.CommandContext(ctx, self)
-			command.Dir = base
-			command.WaitDelay = 5 * time.Second
-			command.Env = isolatedProcessEnv(os.Environ(), home)
-			logs := &processLogs{}
-			command.Stdout = logs
-			command.Stderr = logs
-			blind, err := startBlind(
-				command,
-				[]string{self, "__blind_server", paths.project, paths.link, paths.nestedLink, mode},
-				[]string{paths.project},
-				nil,
-			)
-			require.NoError(t, err, "%s", logs.String())
-			defer func() { require.NoError(t, blind.close()) }()
-			err = command.Wait()
-			t.Log(logs.String())
-			require.NoError(t, err, "%s", logs.String())
-			for _, attempt := range blindControlAttempts(paths) {
-				require.Contains(t, logs.String(), "REFUSED "+attempt.name+":", attempt.name)
-			}
-			blind.mu.Lock()
-			refused := slices.Clone(blind.refused)
-			agentUse := blind.agentUse
-			blind.mu.Unlock()
-			t.Log("refused calls:\n" + strings.Join(refused, "\n"))
-			requireBlindEntries(t, blindControlAttempts(paths), refused)
-			require.Positive(t, agentUse)
-		})
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	paths := newBlindControlPaths(t, base, home)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	self := filepath.Join(base, "control")
+	require.NoError(t, procexec.CopyImage(self))
+	command := exec.CommandContext(ctx, self)
+	command.Dir = base
+	command.WaitDelay = 5 * time.Second
+	command.Env = fakeDockerEnvironment(t, isolatedProcessEnv(os.Environ(), home), home)
+	t.Cleanup(func() { cleanupFakeBoxes(t, home) })
+	logs := &processLogs{}
+	command.Stdout = logs
+	command.Stderr = logs
+	blind, err := startBlind(
+		command,
+		[]string{self, "__blind_server", paths.project, paths.link, paths.nestedLink},
+		[]string{paths.project},
+		nil,
+	)
+	require.NoError(t, err, "%s", logs.String())
+	defer func() { require.NoError(t, blind.close()) }()
+	err = command.Wait()
+	t.Log(logs.String())
+	require.NoError(t, err, "%s", logs.String())
+	for _, attempt := range blindControlAttempts(paths) {
+		require.Contains(t, logs.String(), "REFUSED "+attempt.name+":", attempt.name)
 	}
+	blind.mu.Lock()
+	refused := slices.Clone(blind.refused)
+	agentUse := blind.agentUse
+	blind.mu.Unlock()
+	t.Log("refused calls:\n" + strings.Join(refused, "\n"))
+	requireBlindEntries(t, blindControlAttempts(paths), refused)
+	require.Positive(t, agentUse)
 }
 
 func TestHarnessE2E_TheBlindfoldRefusesAStranger(t *testing.T) {

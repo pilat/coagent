@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,23 +15,11 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1"
 )
 
-func TestHarnessE2E_ABoxedAgentTakesATurn(t *testing.T) {
-	processOrdinaryTurn(t, true)
-}
-
-func TestHarnessE2E_APlainAgentTakesATurn(t *testing.T) {
-	processOrdinaryTurn(t, false)
-}
-
-func processOrdinaryTurn(t *testing.T, boxed bool) {
-	t.Helper()
-	f := newProcessFixture(t, boxed)
+func TestHarnessE2E_AnAgentTakesATurn(t *testing.T) {
+	f := newProcessFixture(t)
 	f.start(t)
 	file := filepath.Join(f.project, "written.txt")
 	command := "test -s " + processQuote(file) + "; printf 'plain-command-ok\\n'"
-	if boxed {
-		command = processIsolationCommand(f)
-	}
 	f.provider.set(func(request processModelRequest) processModelReply {
 		if _, ok := request.result("write-one"); !ok {
 			return processCall(
@@ -60,43 +47,13 @@ func processOrdinaryTurn(t *testing.T, boxed bool) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, coagentv1.ToolCallState_TOOL_CALL_STATE_COMPLETED, response.GetToolCall().GetState())
-	want := "plain-command-ok"
-	if boxed {
-		want = "boxed-command-ok"
-	}
-	assert.Contains(t, response.GetResult(), want, "the real Bash command did not confirm its checks")
+	assert.Contains(t, response.GetResult(), "plain-command-ok", "the real Bash command did not confirm its checks")
 	pid := f.agent(t)
 	f.descriptors(t, pid)
 }
 
-func processIsolationCommand(f *processFixture) string {
-	dir := filepath.Join(f.home, ".coagent")
-	var checks []string
-	checks = append(checks, "set -eu", "command -v python3 >/dev/null")
-	for _, name := range []string{"secrets", "config.yaml", "daemon.db"} {
-		checks = append(
-			checks,
-			"if head -c 1 "+processQuote(filepath.Join(dir, name))+" >/dev/null 2>&1; then exit 31; fi",
-		)
-	}
-	python := "import socket,sys; s=socket.socket(socket.AF_UNIX); " +
-		"s.settimeout(1); " +
-		"s.connect(sys.argv[1])"
-	checks = append(checks, "if python3 -c "+processQuote(python)+" "+processQuote(filepath.Join(dir, "agent.sock"))+
-		" >/dev/null 2>&1; then exit 32; fi")
-	checks = append(checks, fmt.Sprintf("test ! -e /proc/%d", f.daemon.pid))
-	checks = append(checks, "printf 'visible-process:%s\\n' /proc/[0-9]*")
-	checks = append(checks,
-		"sleep 100 & sleeper=$!",
-		"kill \"$sleeper\"",
-		"if wait \"$sleeper\"; then exit 33; fi",
-		"printf 'boxed-command-ok\\n'",
-	)
-	return strings.Join(checks, "; ")
-}
-
 func TestHarnessE2E_AReplacedProjectFolderIsWritable(t *testing.T) {
-	f := newProcessFixture(t, true)
+	f := newProcessFixture(t)
 	f.start(t)
 	f.provider.set(func(request processModelRequest) processModelReply {
 		marker := strings.TrimPrefix(request.marker(), "e2e:")
@@ -123,7 +80,9 @@ func TestHarnessE2E_AReplacedProjectFolderIsWritable(t *testing.T) {
 	f.send(t, id, "e2e:first")
 	f.await(t, id, "first-complete")
 	previous := f.agent(t)
-	require.NoError(t, os.RemoveAll(f.project))
+
+	// Keep the old inode alive as Docker's bind mount would; the fake engine does not pin it.
+	require.NoError(t, os.Rename(f.project, filepath.Join(f.base, "previous-project")))
 	require.NoError(t, os.Mkdir(f.project, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(f.project, "new.txt"), []byte("new directory"), 0o600))
 	f.send(t, id, "e2e:replaced")

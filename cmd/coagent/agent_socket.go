@@ -15,7 +15,7 @@ import (
 )
 
 func startAgentSocket(ctx context.Context, service *daemon.Service) error {
-	path, err := coagenthome.Join(coagenthome.AgentSocketFileName)
+	path, err := coagenthome.Join(coagenthome.RuntimeDirName, coagenthome.AgentSocketFileName)
 	if err != nil {
 		return fmt.Errorf("resolve agent socket: %w", err)
 	}

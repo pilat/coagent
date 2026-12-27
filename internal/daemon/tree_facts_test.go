@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
@@ -87,8 +88,7 @@ func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 		config:       cfg,
 		environments: environment.New(cfg.UnifiedConfig),
 	}
-	tree, err := s.treeFacts(7, project, "")
-	require.NoError(t, err)
+	tree := s.treeFacts(7, project)
 	data, err := json.Marshal(tree)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `"display_name":"marker-provider/Model Name"`)
@@ -101,7 +101,7 @@ func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 	assert.Equal(t, "marker-provider/Model Name", tree.Models[0].DisplayName)
 	assert.Equal(t, []string{"low", "high"}, tree.Models[0].AcceptedEfforts)
 	assert.Equal(t, []string{"text", "image"}, tree.Models[0].InputModalities)
-	assert.Equal(t, cfg.UnifiedConfig.Sandbox.Projects[project].Rules, tree.Sandbox.ProjectRules)
+	assert.Equal(t, &sessionwire.Sandbox{}, tree.Sandbox)
 	tree.Models[0].DisplayName = ""
 	data, err = json.Marshal(tree)
 	require.NoError(t, err)
@@ -153,8 +153,7 @@ func TestTreeFacts_SearchAvailability(t *testing.T) {
 				config:       cfg,
 				environments: environment.New(test.unified),
 			}
-			tree, err := s.treeFacts(7, t.TempDir(), "")
-			require.NoError(t, err)
+			tree := s.treeFacts(7, t.TempDir())
 			assert.Equal(t, test.search, tree.WebSearch)
 		})
 	}

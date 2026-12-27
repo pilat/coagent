@@ -27,6 +27,7 @@ type control struct {
 	attachedAt    time.Time
 	ended         bool
 	err           error
+	launched      bool // Until then nobody hears a stop, so it ends the preparation.
 	overdue       chan error
 	missed        bool
 	attachTimer   *time.Timer
@@ -161,7 +162,10 @@ func (c *control) requestAnswer(message *agentv1.AttachResponse) *answer {
 	pending.settledOnEnd = message.GetCancelProcesses() != nil ||
 		message.GetRetireSession() != nil || message.GetSetModel() != nil
 
-	if c.ended {
+	// An agent that was not launched has no process to end and no session to retire.
+	nothingToEnd := c.unreachable() && (message.GetCancelProcesses() != nil || message.GetRetireSession() != nil)
+
+	if c.ended || nothingToEnd {
 		err := c.err
 		if pending.settledOnEnd {
 			err = nil

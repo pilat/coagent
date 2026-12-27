@@ -18,6 +18,7 @@ type heldReadEnvironment struct {
 	environment.Service
 	entered chan struct{}
 	release chan struct{}
+	done    chan struct{}
 	starts  atomic.Int32
 }
 
@@ -34,6 +35,7 @@ func TestScenario_ShutdownDuringReadPreparationStartsNoAgent(t *testing.T) {
 		Service: h.mgr.environments,
 		entered: make(chan struct{}),
 		release: make(chan struct{}),
+		done:    make(chan struct{}),
 	}
 	release := sync.OnceFunc(func() { close(environments.release) })
 	t.Cleanup(release)
@@ -57,28 +59,49 @@ func TestScenario_ShutdownDuringReadPreparationStartsNoAgent(t *testing.T) {
 		close(stopped)
 	}()
 	waitForScenarioSignal(t, cancelled, "shutdown cancels the admitted read")
+	waitForScenarioSignal(t, stopped, "shutdown joins the read and its preparation")
 	release()
+	waitForScenarioSignal(t, environments.done, "preparation cannot launch after shutdown")
 	err := receiveRetirementValue(t, read)
 	require.ErrorIs(t, err, controllerapi.ErrUnavailable)
-	waitForScenarioSignal(t, stopped, "shutdown joins the read")
 	assert.Zero(t, environments.starts.Load())
 }
 
-// Sandbox holds tree preparation across shutdown to expose a late agent start.
-func (e *heldReadEnvironment) Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error) {
-	close(e.entered)
-	<-e.release
-	return e.Service.Sandbox(workDir, repoRoot)
-}
-
-// StartAgent counts launches even after shutdown has removed their tree entries.
+// Preparation must remain cancellable before it can delegate to a running agent.
 func (e *heldReadEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
-	e.starts.Add(1)
-	return e.Service.StartAgent(tree, token)
+	ctx, cancel := context.WithCancel(context.Background())
+	a := &harnessAgent{cancel: cancel, started: make(chan struct{}), done: e.done}
+	close(e.entered)
+	go e.prepare(ctx, a, tree, token)
+	return a
 }
 
-// GetProjectWorkDir lets the test await read cancellation before releasing Sandbox.
+// Read cancellation precedes joining the agent's independently cancellable preparation.
 func (s cancelledReadStore) GetProjectWorkDir(ctx context.Context, projectID int64) (string, error) {
 	context.AfterFunc(ctx, func() { close(s.cancelled) })
 	return s.Store.GetProjectWorkDir(ctx, projectID)
+}
+
+func (e *heldReadEnvironment) prepare(ctx context.Context, a *harnessAgent, tree sessionwire.Tree, token string) {
+	defer close(a.done)
+	defer a.cancel()
+	select {
+	case <-e.release:
+	case <-ctx.Done():
+	}
+	if err := ctx.Err(); err != nil {
+		a.err = err
+		return
+	}
+	e.starts.Add(1)
+	program := e.Service.StartAgent(tree, token)
+	stop := context.AfterFunc(ctx, program.Kill)
+	defer stop()
+	select {
+	case <-program.Started():
+		close(a.started)
+	case <-program.Done():
+	}
+	<-program.Done()
+	a.err = program.Err()
 }

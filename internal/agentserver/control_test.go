@@ -73,7 +73,8 @@ func TestAttach_DeliversQueuedMessagesInOrder(t *testing.T) {
 }
 
 func TestAnswer_RefusesARequestOfAnotherTree(t *testing.T) {
-	server, own, _, ctx := controlFixture(t)
+	server, own, token, ctx := controlFixture(t)
+	server.Launched(token)
 	otherToken := openTestTree(t, server, 2)
 	other := agentv1connect.NewAgentServiceClient(bearerClient(socketTransport(t, server), otherToken))
 	control := server.treeControl(1)

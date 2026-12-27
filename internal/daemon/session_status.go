@@ -164,10 +164,6 @@ func (s *Service) sessionEnvironment(
 		Branch:       branch,
 	}
 
-	if cfg := s.config; cfg != nil && cfg.UnifiedConfig != nil {
-		env.SandboxEnabled = cfg.UnifiedConfig.Sandbox.Enabled
-	}
-
 	if s.mcpStore != nil {
 		servers, err := s.mcpStore.ListForProject(ctx, rec.ProjectID)
 		if err != nil {

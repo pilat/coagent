@@ -727,6 +727,9 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	if err := os.Setenv("DOCKER_HOST", "unix:///coagent-test-no-engine.sock"); err != nil {
+		panic(err)
+	}
 	home, err := os.MkdirTemp("", "daemon-test-home-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

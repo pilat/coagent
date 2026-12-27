@@ -14,36 +14,23 @@ import (
 
 	coagentv1 "github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
 )
 
 func TestScenario_AHiddenInputFileIsRefusedAsMissing(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	hidden := filepath.Join(project, "hidden.txt")
-	link := filepath.Join(project, "linked.txt")
 	missing := filepath.Join(project, "missing.txt")
 	allowed := filepath.Join(project, "allowed.txt")
-	require.NoError(t, os.WriteFile(hidden, []byte("hidden"), 0o600))
-	require.NoError(t, os.Symlink(hidden, link))
 	require.NoError(t, os.WriteFile(allowed, []byte("allowed"), 0o600))
 	h := newHarness(t, harnessOptions{
 		respond: trivialRespond,
 		configure: func(cfg *config.Config) {
 			cfg.WorkDir = project
-			cfg.UnifiedConfig = &config.UnifiedConfig{
-				Sandbox: config.SandboxConfig{
-					Enabled: true,
-					Projects: map[string]sandboxpolicy.ProjectRules{
-						project: {Rules: []sandboxpolicy.Rule{{Deny: hidden}}},
-					},
-				},
-			}
 		},
 	})
 	root := h.createRoot(nil)
 	client := baselineSessionClient(t, h)
-	for _, path := range []string{hidden, link, missing} {
+	for _, path := range []string{missing} {
 		_, err := client.SendInput(t.Context(), &coagentv1.SendInputRequest{
 			SessionId:      root,
 			Text:           "inspect",

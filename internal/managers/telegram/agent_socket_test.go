@@ -24,9 +24,10 @@ type telegramEnvironment struct {
 }
 
 type telegramAgent struct {
-	cancel context.CancelFunc
-	done   chan struct{}
-	err    error
+	cancel  context.CancelFunc
+	started chan struct{}
+	done    chan struct{}
+	err     error
 }
 
 type telegramAgentTransport struct {
@@ -67,7 +68,8 @@ func (s *telegramAgentStream) Close() error {
 
 func (e *telegramEnvironment) StartAgent(_ sessionwire.Tree, token string) environment.Agent {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &telegramAgent{cancel: cancel, done: make(chan struct{})}
+	a := &telegramAgent{cancel: cancel, started: make(chan struct{}), done: make(chan struct{})}
+	close(a.started)
 	go func() {
 		defer close(a.done)
 		defer cancel()
@@ -76,7 +78,11 @@ func (e *telegramEnvironment) StartAgent(_ sessionwire.Tree, token string) envir
 	return a
 }
 
-func (a *telegramAgent) Done() <-chan struct{} { return a.done }
+func (a *telegramAgent) Done() <-chan struct{}    { return a.done }
+func (a *telegramAgent) Started() <-chan struct{} { return a.started }
+
+func (*telegramEnvironment) PrepareBoxes(context.Context) error { return nil }
+
 func (a *telegramAgent) Err() error {
 	select {
 	case <-a.done:
@@ -100,8 +106,9 @@ func serveTelegramAgents(t *testing.T, service *daemon.Service, socket string) {
 	t.Helper()
 	listener, err := localapi.ListenUnix(t.Context(), socket)
 	require.NoError(t, err)
-	path, err := coagenthome.Join(coagenthome.AgentSocketFileName)
+	path, err := coagenthome.Join(coagenthome.RuntimeDirName, coagenthome.AgentSocketFileName)
 	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 	require.NoError(t, os.Symlink(socket, path))
 	go func() {
 		err := service.ServeAgents(listener)

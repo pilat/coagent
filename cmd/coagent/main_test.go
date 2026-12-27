@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == environment.AgentMode {
 		os.Exit(run())
 	}
+	if err := os.Setenv("DOCKER_HOST", "unix:///coagent-test-no-engine.sock"); err != nil {
+		panic(err)
+	}
 	code := m.Run()
 	if binaryBuild.dir != "" {
 		_ = os.RemoveAll(binaryBuild.dir)

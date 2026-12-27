@@ -49,7 +49,19 @@ func (a *treeAgents) run(rootID int64, entry, previous *treeAgent, tree sessionw
 }
 
 func (a *treeAgents) supervise(token string, program environment.Agent) error {
-	overdue := a.server.Launched(token)
+	overdue := a.server.Overdue(token)
+	select {
+	case <-program.Started():
+		a.server.Launched(token)
+	case <-program.Done():
+		return nil
+	case cause := <-overdue:
+		program.Kill()
+		<-program.Done()
+
+		return cause
+	}
+
 	select {
 	case <-program.Done():
 		// A completed program must not turn a stop deadline into an unexpected loss.

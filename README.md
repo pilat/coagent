@@ -55,8 +55,8 @@ Paste a screenshot or copied file into its message box, or use the file picker, 
 The browser uses an 8 MiB request limit; for a larger file, put it on the daemon's host and write its path.
 
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
-your login user with no added capabilities. Beyond Git and a model provider, the
-sandbox needs Bubblewrap and a host that permits nesting; see [Requirements](docs/sandbox-boundary.md#requirements).
+your login user with no added capabilities. Beyond Git and a model provider, sessions
+need Docker Engine; see [box requirements](docs/box.md#requirements). The startup check still requires Bubblewrap during this transition.
 
 Updating is a manual binary replace plus `coagent restart`.
 
@@ -164,6 +164,8 @@ framework with a public plugin API.
   and a hard user allow-list are built in.
 
 ## Security model
+
+This section still describes the removed sandbox and is being rewritten next. Sessions now run in a [Docker box](docs/box.md).
 
 coagent is an autonomous program running as your user. Its boundaries are
 deliberately narrow and explicit.

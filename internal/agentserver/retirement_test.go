@@ -12,7 +12,8 @@ import (
 )
 
 func TestRetireSession_QueuesBeforeTheNextActivation(t *testing.T) {
-	server, client, _, ctx := controlFixture(t)
+	server, client, token, ctx := controlFixture(t)
+	server.Launched(token)
 	answer := server.RetireSession(1, 1)
 	require.NotNil(t, answer)
 	server.OpenRun(1, grantModelChoice("m"))

@@ -60,12 +60,12 @@ _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the mo
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
 
 **box**:
-Where the **agent**s of one **project** run: one Docker container and one **box volume**. The Git working tree that holds the project, or
-the project's folder outside Git, is mounted into it at its own path, with the shared Git directory if that lies elsewhere; nothing else of
-the host is there except the project's process directory and the way to the server. Several session trees work in it at once and are not
-isolated from each other. The container is their confinement. It stops when its last agent has left and is removed, with its volume, when
-the project's folder is gone ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md)). Boxes of different projects never talk to
-each other.
+Where the **agent**s of one **project** run: one Docker container and one **box volume**. The project's folder is mounted into it at its own
+path; nothing else of the host is there except the project's process directory and the way to the server. Several session trees work in it
+at once and are not isolated from each other. The container is their confinement. It stops when its last agent has left;
+its container and volume remain until removed
+([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](adr/0133-a-box-shows-only-the-projects-own-folder.md)).
+Boxes of different projects never talk to each other.
 _Avoid_: sandbox, dev container, workspace; "the container" for the box as a whole; host box (removed).
 
 **box volume**:
@@ -74,8 +74,8 @@ installed with `apt` are in the container itself. Project files and process outp
 _Avoid_: workspace, disk.
 
 **tree mark**:
-The environment variable that names the **root** of every process of a session tree inside a **box**. The **server** ends a tree by ending every process
-that carries its mark. It grants nothing; the right to call the server is the **tree token**.
+The environment variable that is common to every process of one **agent**'s tree inside a **box**, with a random value per agent.
+The **server** ends a tree by ending every process that carries its mark. It grants nothing; the right to call the server is the **tree token**.
 _Avoid_: tag, label (Docker's own), token.
 
 **egress proxy**:
@@ -111,57 +111,13 @@ One task's isolated runtime — its own model settings, tool registry,
 and conversation history — that runs the agent loop. "Session" names both the live object and the persisted `SessionRecord` row; the append-only design keeps those two deliberately distinct.
 _Avoid_: conversation (that's the history), job.
 
-**project confinement**:
-The default, sandbox-enabled authority every session's processes and file tools
-share, built from the **effective policy**: one ordered list of **sandbox
-rule**s, evaluated last-match-wins, with **implicit default**s heading its
-global and project sections. The project section ends with mandatory read-only
-access to that project's process output, after its configured rules; mandatory
-masks of `~/.coagent/web/`, coagent's own web-token directory, and `~/.coagent/agent.sock` follow it for commands.
-Applies to shell preparation, Bash, LSP, stdio MCP
-processes and the `read`/`glob`/`grep`/`write`/`edit`/`apply_patch` tools alike;
-`sandbox.enabled: false` is the explicit operator opt-out. It is an *integrity*
-boundary, not confidentiality: with no rules, another checkout and the
-operator's own credentials are readable, and only the project is writable. It
-governs no network: sessions share the daemon's network namespace, abstract Unix
-sockets included.
-_Avoid_: sandbox (unqualified — implies more isolation than it gives), write
-sandbox (it governs reads as well), allowlist/denylist (the policy is one
-ordered list, not two sets), protected list, execution substrate, session
-shields (all retired terms — see below).
+**project confinement**: Retired: the **box** is the confinement. The code still holds it, switched off.
 
-**sandbox rule**:
-One operator-authored entry in `sandbox.rules` or a project's `sandbox.projects.<path>.rules`:
-exactly one of `allow` or `deny` naming an absolute or `~/`-prefixed path, with
-`mode` (`ro` default, or `rw`) meaningful only on `allow`. Coagent ships no
-credential or toolchain path lists; these rules name operator-owned paths. The
-`projects:` map attaches rules to a project, it does not grant the project —
-that comes from the **implicit default**.
-_Avoid_: sandbox.denied, sandbox.writable_paths, writable_paths (retired
-schema keys).
+**sandbox rule**: Retired: the **box** is the confinement. The code still holds it, switched off.
 
-**implicit default**:
-An unwritten rule at the head of the global section (`allow / ro`, then the
-denies of the host's execution-socket locations such as `/run/user`) or a
-project's section (`allow <project root> rw`, plus the work directory and
-the main repository's `.git` when the root's stored `repo_root` names one) that the operator's own rules are
-written under. An execution-socket deny is repeated after any broader allow, so
-only a rule naming its path or a path beneath it reopens it. Because the project default sits after the global rules, a
-broad global `deny` cannot make the project unwritable; only a rule inside that
-project's own section can, and a `deny` naming the project root exactly is
-honoured while a broader one that buries it incidentally is a configuration
-error.
-_Avoid_: built-in grant, base grant (both imply something coagent enumerates
-rather than an unwritten rule position).
+**implicit default**: Retired: the **box** is the confinement. The code still holds it, switched off.
 
-**effective policy**:
-The compiled authority for one project: the ordered rule list with its
-**implicit default**s resolved, mandatory read-only process output as the
-last entry of the project section and the web-token and agent-socket masks after it for commands. Its **digest** identifies one policy
-generation — authorized anchors (including declarations whose object is
-absent), permissions and project identity — and never object presence or
-inode. Compiled by `internal/sandboxpolicy`, which owns no process lifetime.
-_Avoid_: "sandbox config" (that is the operator's input, not the compiled result).
+**effective policy**: Retired: the **box** is the confinement. The code still holds it, switched off.
 
 **task**:
 A unit of work a manager submits to the daemon. It has no Go type of its own — a task is realized as a **session** created from a prompt. Beware: the bare word `task` in code means only the **`task` tool** (which spawns subagents), never the work-unit — qualify accordingly.
@@ -217,7 +173,7 @@ _Avoid_: workspace root, managed directory.
 
 **temporary project**:
 A project whose work directory is a direct child of `<projects root>/.temporary`, derived from the path with
-nothing stored. Its sessions get ordinary project confinement; `ListProjects` lists it only while it has a live root,
+nothing stored. Its sessions get a **box** of their own; `ListProjects` lists it only while it has a live root,
 and nothing deletes it when its sessions end
 ([ADR-0116](adr/0116-a-temporary-project-is-a-directory-under-the-temporary-root.md)).
 _Avoid_: scratch project, temp dir (it is not the system temp directory), ephemeral project (it is never deleted).
@@ -308,8 +264,7 @@ _Avoid_: proxy port (a box's programs see only a loopback address that their age
 **activation bundle**:
 Everything a live session is assembled from that the **agent** cannot read itself. It arrives in three parts:
 - **The tree's part** comes with `Attach` and is fixed for the agent's life: the project's id, the work directory,
-  the operator's global sandbox rules and those of its own project, the server's masked paths, whether the web search
-  tool is on, browser settings, and model facts.
+  whether the web search tool is on, browser settings, and model facts.
 - **The sources** come from `LoadSources` at each run and for a read that needs them: the winning global context file,
   global and marketplace skills, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with
   their resolved environment variables.
@@ -341,8 +296,8 @@ _Avoid_: Web UI as a component name, frontend, dashboard, SPA.
 **API client**:
 One `api.clients` entry (`id`, `role`, `token_sha256`, optional `projects`) and the program holding its
 token, which `coagent token <id>` prints once. `coagent web` provisions the operator client `web` and keeps its
-token in `~/.coagent/web/token`, inside the directory every sandboxed session's policy masks; the browser's own copy
-is not masked. An operator client's id keys its chat rows; an app keeps no chat. The token authenticates
+token in `~/.coagent/web/token`, inside a directory no box mounts; the browser's own copy stays on the host.
+An operator client's id keys its chat rows; an app keeps no chat. The token authenticates
 an author and grants nothing itself: authority follows the source the host
 stamps on its input. The role `operator` names who holds the token: the person
 who owns the machine, `config.yaml` and the sandbox rules. Its input is
@@ -517,7 +472,7 @@ name with bytes outside `[A-Za-z0-9_-]` replaced by `_`; duplicate names within 
 server use skill paths)
 and listed with the MCP client's catalog each activation. SKILL.md and supporting
 files are fetched on demand, checked against the listing's size and SHA-256,
-and stored read-only beneath the project's process-output directory. The envelope
+and stored beneath the project's process-output directory. The envelope
 names the originating server.
 _Avoid_: served skill, remote skill, plugin skill.
 
@@ -527,7 +482,7 @@ A git repo supplying loadable skills and subagent definitions, cloned and cached
 **MCP client**:
 One external MCP-server process and its discovered tools and skills, retained for one
 session ID across loop activations. Each stack refreshes the live client's
-catalog before use and keeps its schemas fixed during that activation. Policy,
+catalog before use and keeps its schemas fixed during that activation. Work directory,
 configuration or shell-snapshot changes replace the client; a subagent's terminal
 link, stop/kill and daemon shutdown close it. Distinct from the **MCP registry**, which stores server definitions.
 _Avoid_: MCP pool, MCP catalog (neither has a separate lifetime).
@@ -750,11 +705,11 @@ session; “steering” and “waking” are no longer separate data transports.
 _Avoid_: steering message, wake message, in-memory inbox.
 
 **input file**:
-A file given to a root with a **session input**, by `SendInput.file_paths`. The **agent** inspects it under the
-**effective policy**. For an app, the **server** checks names and the target before asking for one inspection of its
+A file given to a root with a **session input**, by `SendInput.file_paths`. The **agent** looks it up in its **box**.
+For an app, the **server** checks names and the target before asking for one inspection of its
 uploads. The server writes a note with names, sizes and paths after the sender's text, and the model opens them with
 its tools. Bytes sent with `UploadFile` are kept by the agent beneath the project's process directory, where
-sandbox-enabled sessions read and cannot write.
+commands in the box can change them.
 _Avoid_: attachment (an image reference on a tool-result row), upload (that is the call), media.
 
 **last ask**:
@@ -966,14 +921,13 @@ In a configuration document the agent sees a placeholder in place of each value 
 In a **box**, commands and MCP servers get **virtual key**s in place of the values.
 
 **shellenv**:
-A per-session, per-cwd snapshot of a login+interactive shell (mise / asdf / nvm / direnv toolchain activation), captured lazily and replayed for Bash / LSP / MCP subprocess spawns. It survives loop activations under the same policy until a subagent's terminal link; fingerprint validation and a 30-minute backstop keep it fresh ([ADR-0001](adr/0001-shellenv-fingerprint-invalidation.md)). Resource retirement removes its snapshots. Capture and `type -P` lookup execute through the session's confinement runner. The snapshot is exposed to the sandbox read-only through an inherited descriptor — never the user cache directory. Captures `os.Environ()` only — never a secrets map.
+A per-session, per-cwd snapshot of a login+interactive shell (mise / asdf / nvm / direnv toolchain activation), captured lazily inside the
+**box** and replayed for Bash / LSP / MCP subprocess spawns. It survives loop activations in the same work directory until a subagent's
+terminal link; fingerprint validation and a 30-minute backstop keep it fresh ([ADR-0001](adr/0001-shellenv-fingerprint-invalidation.md)).
+Resource retirement removes its snapshots. Capture and `type -P` lookup run in the box. Captures the box's `os.Environ()` only — never a secrets map.
 
 **filesystem-write sandbox**:
-Retired as a term: the default is **project confinement**, one ordered
-allow/deny rule list for reads and writes alike. `sandbox.enabled: false`
-remains the operator's explicit opt-out and restores unrestricted host reads
-with no write confinement.
-_Avoid_: using it for the default boundary.
+Retired: the **box** is the confinement. There is no host execution or operator opt-out.
 
 **composition root**:
 `cmd/coagent/main.go` — hand-wires every component in dependency order (no DI framework) and records a named stop closure per component, replayed in reverse on shutdown.

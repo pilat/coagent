@@ -17,12 +17,10 @@ type blindProject struct {
 	id        int64
 }
 
-// The worktree is registered before the server starts, so it gets the first project id.
-func blindProjects(existing, temporary, worktree string) []blindProject {
+func blindProjects(existing, temporary string) []blindProject {
 	return []blindProject{
-		{directory: existing, id: 2},
-		{directory: temporary, id: 3},
-		{directory: worktree, id: 1},
+		{directory: existing, id: 1},
+		{directory: temporary, id: 2},
 	}
 }
 
@@ -41,21 +39,13 @@ func (s *blindServer) requireProjectID(t *testing.T, sessionID int64, directory 
 	require.Contains(t, s.projects, actual, "the project got another id, so its process directory is not hidden")
 }
 
-// requireAgentIsolation looks at the server's own child, because inside a box the agent's arguments are the same.
+// The fake engine preserves the box marker after the client exits.
 func (s *blindServer) requireAgentIsolation(t *testing.T) {
 	t.Helper()
 	f := s.fixture
 	pid := f.agent(t)
-	for processParent(pid) != f.daemon.pid {
-		pid = processParent(pid)
-		require.Greater(t, pid, 1, "the agent does not descend from the server")
-	}
 	arguments := processArguments(pid)
-	if !f.boxed {
-		require.Equal(t, []string{"coagent", agentArgument}, arguments)
-		return
-	}
-	require.NotEmpty(t, arguments)
-	require.Equal(t, "bwrap", filepath.Base(arguments[0]))
-	require.Equal(t, []string{"/dev/coagent", agentArgument}, arguments[len(arguments)-2:])
+	require.Len(t, arguments, 3)
+	require.Equal(t, agentArgument, arguments[1])
+	processAssertAgentEnvironment(t, f, pid)
 }

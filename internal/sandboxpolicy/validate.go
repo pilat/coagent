@@ -46,55 +46,6 @@ func ValidateSection(section Section) error {
 	return nil
 }
 
-// SelectProjectRules returns the rules that apply to a project: the entry whose
-// canonical key equals canonicalRoot, plus — when sourceRepoRoot is non-empty —
-// the entry for that source repository, because a worktree coagent created from
-// a project inherits that project's rules. Source-repository rules come first,
-// then the project's own, so the more specific ones win.
-func SelectProjectRules(section Section, canonicalRoot, sourceRepoRoot string) ([]Rule, error) {
-	if err := ValidateSection(section); err != nil {
-		return nil, err
-	}
-
-	rules := make([]Rule, 0)
-
-	if sourceRepoRoot != "" {
-		sourceRules, err := lookupProjectRules(section, sourceRepoRoot)
-		if err != nil {
-			return nil, err
-		}
-
-		rules = append(rules, sourceRules...)
-	}
-
-	ownRules, err := lookupProjectRules(section, canonicalRoot)
-	if err != nil {
-		return nil, err
-	}
-
-	return append(rules, ownRules...), nil
-}
-
-func lookupProjectRules(section Section, canonicalRoot string) ([]Rule, error) {
-	canonicalRoot, err := CanonicalProjectKey(canonicalRoot)
-	if err != nil {
-		return nil, err
-	}
-
-	for key, project := range section.Projects {
-		resolved, err := CanonicalProjectKey(key)
-		if err != nil {
-			return nil, fmt.Errorf("sandbox.projects %q: %w", key, err)
-		}
-
-		if resolved == canonicalRoot {
-			return project.Rules, nil
-		}
-	}
-
-	return nil, nil
-}
-
 func validateRule(rule Rule) error {
 	action, path, err := ruleActionPath(rule)
 	if err != nil {

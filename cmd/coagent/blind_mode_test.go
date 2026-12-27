@@ -17,9 +17,9 @@ func runBlindMode() (bool, int) {
 		err = launchBlind(os.Args[2:])
 	case "__blind_server":
 		paths := blindControlPaths{project: os.Args[2], link: os.Args[3], nestedLink: os.Args[4]}
-		err = blindControlServer(paths, os.Args[5] == "boxed")
+		err = blindControlServer(paths)
 	case agentArgument:
-		if os.Getenv("BLINDFOLD_CONTROL_PROJECT") == "" {
+		if os.Getenv("COAGENT_FAKE_BOX") == "" {
 			return false, 0
 		}
 		err = blindControlAgent()

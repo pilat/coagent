@@ -372,42 +372,6 @@ func TestCompile_OperatorRuleCanStillDenyTheWorktreeGitDir(t *testing.T) {
 	assert.False(t, policy.AllowsWrite(gitDir))
 }
 
-func TestSelectProjectRules_OnlyTheExactlyMatchingProjectKeyApplies(t *testing.T) {
-	f := newFixture(t)
-	other := t.TempDir()
-
-	section := Section{
-		Enabled: true,
-		Projects: map[string]ProjectRules{
-			f.project: {Rules: []Rule{{Allow: "/var/run/docker.sock", Mode: ModeReadWrite}}},
-			other:     {Rules: []Rule{{Deny: "/etc/shadow"}}},
-		},
-	}
-
-	rules, err := SelectProjectRules(section, f.project, "")
-	require.NoError(t, err)
-	require.Len(t, rules, 1)
-	assert.Equal(t, "/var/run/docker.sock", rules[0].Allow)
-}
-
-func TestSelectProjectRules_WorktreeInheritsSourceRepositoryRulesBeforeItsOwn(t *testing.T) {
-	f := newFixture(t)
-	source := t.TempDir()
-
-	section := Section{
-		Projects: map[string]ProjectRules{
-			source:    {Rules: []Rule{{Deny: "/etc/shadow"}}},
-			f.project: {Rules: []Rule{{Allow: "/var/run/docker.sock", Mode: ModeReadWrite}}},
-		},
-	}
-
-	rules, err := SelectProjectRules(section, f.project, source)
-	require.NoError(t, err)
-	require.Len(t, rules, 2)
-	assert.Equal(t, "/etc/shadow", rules[0].Deny)
-	assert.Equal(t, "/var/run/docker.sock", rules[1].Allow)
-}
-
 func TestValidateSection_BothAllowAndDenySetIsRejected(t *testing.T) {
 	err := ValidateSection(Section{Rules: []Rule{{Allow: "/a", Deny: "/b"}}})
 	assert.Error(t, err)
@@ -479,8 +443,6 @@ func TestCanonicalProjectAliasesAreRejected(t *testing.T) {
 			alias:     {Rules: []Rule{{Deny: f.project}}},
 		}}
 		require.ErrorContains(t, ValidateSection(section), "same project")
-		_, err := SelectProjectRules(section, f.project, "")
-		require.ErrorContains(t, err, "same project")
 	}
 }
 

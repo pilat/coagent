@@ -120,12 +120,19 @@ func (s *waitingFileAnswer) Answer(ctx context.Context, answer *agentv1.AnswerRe
 	return s.Server.Answer(ctx, answer)
 }
 
-func (e *readStartEnvironment) Sandbox(workDir, repoRoot string) (sessionwire.Sandbox, error) {
+func (e *readStartEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
 	if e.fail.Load() {
-		return sessionwire.Sandbox{}, errors.New("project directory is gone")
+		done := make(chan struct{})
+		close(done)
+		return &telegramAgent{
+			cancel:  func() {},
+			started: make(chan struct{}),
+			done:    done,
+			err:     errors.New("project directory is gone"),
+		}
 	}
 
-	return e.Service.Sandbox(workDir, repoRoot)
+	return e.Service.StartAgent(tree, token)
 }
 
 func sentFileModel(_ *config.Config) (llm.Client, error) {

@@ -11,11 +11,9 @@ import (
 
 	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/agentclient"
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/procexec"
 	"github.com/pilat/coagent/internal/sessionbuild"
 )
 
@@ -24,11 +22,13 @@ func runAgent(args []string) (bool, error) {
 		return false, nil
 	}
 
-	if len(args) != 1 {
-		return true, errors.New("agent mode accepts no arguments")
+	if len(args) != 2 {
+		return true, errors.New("agent mode requires the server's address")
 	}
 
-	procexec.CloseImageOnExec(3)
+	if _, err := os.Stdout.WriteString(environment.AgentReady); err != nil {
+		return true, fmt.Errorf("signal agent readiness: %w", err)
+	}
 
 	token, err := io.ReadAll(io.LimitReader(os.Stdin, 65))
 	if err != nil {
@@ -47,12 +47,7 @@ func runAgent(args []string) (bool, error) {
 
 	logger.Init(logger.WithConsoleOutput(os.Stderr), logger.WithSessionPrefix())
 
-	socket, err := coagenthome.Join(coagenthome.AgentSocketFileName)
-	if err != nil {
-		return true, fmt.Errorf("resolve agent socket: %w", err)
-	}
-
-	transport, closeTransport := agentclient.NewTransport(socket)
+	transport, closeTransport := agentclient.NewTransport(args[1])
 	defer closeTransport()
 
 	ctx := context.Background()
