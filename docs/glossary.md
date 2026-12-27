@@ -60,11 +60,12 @@ _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the mo
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
 
 **box**:
-Where the **agent**s of one **project** run: one Docker container and one **box volume**. The project's folder is mounted into it at its own path;
-nothing else of the host is there except the project's process directory and the way to the server. Several session trees work in it at once and
-are not isolated from each other. The container is their confinement. It stops when its last agent has left and is removed, with its volume,
-when the project's folder is gone ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md)). Boxes of different projects
-never talk to each other.
+Where the **agent**s of one **project** run: one Docker container and one **box volume**. The Git working tree that holds the project, or
+the project's folder outside Git, is mounted into it at its own path, with the shared Git directory if that lies elsewhere; nothing else of
+the host is there except the project's process directory and the way to the server. Several session trees work in it at once and are not
+isolated from each other. The container is their confinement. It stops when its last agent has left and is removed, with its volume, when
+the project's folder is gone ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md)). Boxes of different projects never talk to
+each other.
 _Avoid_: sandbox, dev container, workspace; "the container" for the box as a whole; host box (removed).
 
 **box volume**:

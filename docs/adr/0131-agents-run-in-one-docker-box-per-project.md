@@ -64,14 +64,19 @@ run in their project's box. A temporary project has its own.
 - Paths are the same inside and outside, so projects, memory, MCP scope, app rights and stored file references keep their identity.
 - To find the working tree the server asks Git one question in the project's folder: an exception to ADR-0127's rule on
   what the server may open.
-- **Git's answer is not trusted**, because a box can write the repository's settings. The tree must be the project's folder or a folder above it, and
-  `core.worktree` is ignored. A Git directory outside the tree is mounted only if its own record points back to this tree. Anything else is
-  an error, and nothing is mounted.
+- **Git's answer is not trusted**, because a box can write the repository's settings. The tree must be the project's folder or a folder
+  above it, and `core.worktree` is ignored. A Git directory outside the tree is mounted only if its own record points back to this tree.
+  Anything else is an error, and nothing is mounted. So a repository made with a separate Git directory that holds no such record is
+  refused.
 - A project does not start, and says why, if the working tree or the shared Git directory, with links resolved, contains the coagent home, or lies
   inside it anywhere but under its folders for projects and worktrees. The home folder is one such case, also when it is a repository around the project. The mount
   would hand over coagent's own secrets.
+- A project also does not start, and says why, if a component of its path is a link that lies inside a tree the server has ever mounted into
+  a box. A command could otherwise replace the project's folder, or one above it, with a link, and any host folder it names would be mounted
+  at the next start. For this the server keeps a list of the trees it has mounted in a file of its own, outside every box, and the list
+  outlives containers and volumes. A link anywhere else, such as a linked projects folder above the mounted tree, still works.
 - coagent never mounts the Docker socket itself; one that lies inside a mounted folder is in the box with it. There is no network card; the
-  [egress proxy](0132-the-egress-proxy-is-a-boxs-only-way-out.md) is the only way to the network.
+  [egress proxy](0132-the-egress-proxy-is-a-boxs-only-way-out.md) is the only way to the network for what runs in a box.
 
 **The container.**
 - The server drives Docker through the `docker` command line tool.
@@ -84,6 +89,8 @@ run in their project's box. A temporary project has its own.
   and AppArmor profiles stay on.
 - The container has its own memory and process limit, because the service's limits do not cover it.
 - The agent gets none of the server's environment variables, only the few that a box needs.
+- Git in a box is configured through environment variables, as in ADR-0132, not to prune worktree records by itself: worktrees outside the
+  mounted tree look deleted there.
 
 **Agents in a box.** One agent per session tree stays. A box holds several at once.
 - The server enters the container with `docker exec` as the operator, hands over the tree token on standard input and relays
@@ -111,16 +118,16 @@ gets the current build and finds the current sockets.
 A folder that was replaced on the host is mounted anew when the container next starts. The server restarts the container for it before an activation if
 no other tree of the project is busy, ending idle agents for that.
 
-Removing a box loses installed tools and the box's home. Project files, process output, uploads and sent files are on the
-host.
+Removing a box loses installed tools and the box's home. Project files, process output, uploads and sent files are on the host. A folder on
+a disk that is not mounted when the server starts counts as gone.
 
-**Confinement inside.** The container is the boundary. Commands and file tools run plainly: the sandbox rules, the
-per-command Bubblewrap, the masks and the compiled policy are removed with their packages. What stays in the file tools is what
-was never sandbox policy: project instructions and hook settings may not lead out of the project through a link, only regular files are
-opened, and a file is not overwritten unread. A `sandbox:` section left in the configuration is ignored with a logged warning.
+**Confinement inside.** The container is the boundary. Commands and file tools run plainly: the sandbox rules, the per-command Bubblewrap,
+the masks and the compiled policy are removed with their packages. What stays in the file tools is what was never sandbox policy: project
+instructions, skills, subagent definitions and hook settings may not lead out of the project through a link, only regular files are opened,
+and a file is not overwritten unread. A `sandbox:` section left in the configuration is ignored with a logged warning.
 
-**Skills.** The text of global and marketplace skills crosses as today. Their other files are copied into the project's process directory, because their host folders
-are not in the box.
+**Skills.** The text of global and marketplace skills crosses as today. The agent copies their other files into the project's process
+directory, inside the box, because their host folders are not there. The server writes no file into a directory that a box can write.
 
 **Tool resources.** This rule of ADR-0063 stands on its own now: an agent keeps each session's shell snapshots and MCP clients across
 activations, apart from every other session's, and MCP catalogs live with their clients. They are reused only while the work directory and the
@@ -163,13 +170,22 @@ therefore takes the server's address from its box and never assumes a path.
 - use host folders and caches opened by sandbox rules, shell aliases and exported variables, and the operator's installed tools. The agent installs
   its own, once per project.
 
+Found after the owner accepted that list:
+- use Docker from a session, or run a program that has to create user namespaces of its own, as Bubblewrap does.
+
 **What the mounted folder lets through,** accepted:
 - `.env` and other ignored files are in the box, and so are credentials in the repository's own Git settings, such as a password in a remote's
   address. The server cannot take them out of a mounted folder.
 - A box can change `.git/hooks`, `.git/config` and build scripts, which the operator later runs on the host. Sessions can do this today.
+- `sudo` in a box is root on the mounted folders too. A command can read files there that the operator's id cannot, and leave root's files
+  and setuid programs, which run as root on the host for whoever starts them. Root's files break the operator's own Git, as the table above
+  shows.
+- `git worktree prune` in a box removes the records of worktrees that the box cannot see. A worktree that a session makes outside the
+  mounted tree exists only in the container; the host gets its record without its files.
 - A Unix socket that a program on the host keeps inside a mounted folder can be used from the box, past the proxy: a development server's,
   a database's, or a Docker socket put there. Sessions can do this today.
-- A project inside a larger repository can write the rest of that repository.
+- A project inside a larger repository can write the rest of that repository. So can a submodule, or a repository nested in another, once a
+  box has removed its `.git`: Git then answers with the outer repository.
 - While another tree of the project is busy, an activation after the folder was replaced still works on the old one, and what it writes there is lost.
 
 **Between the trees of one project,** accepted: a command can read another tree's token, signal its processes and change its files. The token is
@@ -178,9 +194,12 @@ worth nothing where the server's sockets are not mounted; another project's box 
 **Other limits.**
 - A process whose mark cannot be read outlives its tree until the container stops: one that cleared its environment, or one that `sudo` started and that then
   switched to a third account, such as a database service. The tree counts as ended although it still runs.
+- The agent runs as the operator and cannot end a command that was started with `sudo`. Such a command outlives its timeout and
+  `cancel_process`, and runs on until its tree ends.
 - With the token a command can do what its own tree may. During a turn a human opened with `/config` that includes registering an MCP server, which then
   runs in the project's box, or in every box if it is global.
-- A sent file is checked for registered secrets when it is sent. A command can change the kept copy afterwards.
+- A sent file is checked for registered secrets when it is sent. A command can change the kept copy afterwards, and also captured process
+  output, uploads, and the stored attachments and skill files of MCP servers.
 - A changed `box.image` applies to a box created after the change.
 - An orchestrator still reaches sessions of other projects. The box confines files and processes, not what sessions may tell each other.
 - A container shares the host's kernel. An operator can make another runtime Docker's default; coagent has no key for it.

@@ -8,9 +8,10 @@
 
 ## Context
 
-[ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) gives each project a container that sees the project's folder and nothing
-else of the host. Two things would still make that boundary dishonest. With an open network a box reaches the operator's LAN and
-host services. And a session needs credentials to push, while everything in a box can read whatever is in it.
+[ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) gives each project a container that sees the project's folder or the Git
+working tree that holds it, the shared Git directory if that lies elsewhere, the project's process directory and the server's runtime
+directory, and nothing else of the host's files. Two things would still make that boundary dishonest. With an open network a box reaches the
+operator's LAN and host services. And a session needs credentials to push, while everything in a box can read whatever is in it.
 
 The owner decided on 2026-12-27 that a box's only way out is a proxy, and that a real secret does not enter a box: it holds
 **virtual keys**, which the server exchanges on the way out. The server can keep that promise for the secrets it knows, those
@@ -27,8 +28,9 @@ one loopback, and passes each connection to the server's **egress socket**, wher
 variables of its commands point at that port, so programs need neither the token nor the socket. The **egress proxy** on the server resolves names
 and connects.
 - It carries plain HTTP and tunnels for any public host. HTTPS passes through unopened.
-- It refuses loopback, private, link-local, overlay and cloud metadata addresses, the server machine's own addresses, public ones included, and the
-  networks that machine is directly attached to. It checks the resolved address, so a name cannot point a box at the operator's network.
+- It refuses loopback, private, link-local, overlay and cloud metadata addresses, the server machine's own addresses, public ones included,
+  and the networks that machine is directly attached to. It checks the resolved address and connects to that same address, so a name cannot
+  point a box at the operator's network.
 - `webfetch` goes through it too.
 
 **Virtual keys.** `box.secrets` maps a name from the secrets file to the only hosts it may be sent to. The set of keys is granted to a
@@ -37,6 +39,7 @@ next agent. Each agent gets a random virtual key per name, as an environment var
 with that agent's tree token, and only while that agent lives.
 - For a listed host the proxy ends TLS, replaces the virtual key in request headers, HTTP Basic credentials included, and
   makes its own verified HTTPS request to that same host. No other host's traffic is opened.
+- A request whose `Host` is not the tunnel's host is refused. The proxy never follows a redirect; it goes back to the client.
 - The real value is never sent over plain HTTP, never to an unlisted host, and never written to a log.
 - The proxy ends TLS with a certificate authority the server makes at each start and keeps in memory. The agent adds it to
   the trust bundle that the box's environment variables name. No agent outlives its server, so none holds an old one.
@@ -60,9 +63,13 @@ owns the way to the server.
 
 ## Consequences
 
-- "What leaves a box over the network" has one answer and one place to change it. An allowlist of hosts would be one check there; it is not built.
+- "What leaves a box over the network" has one answer and one place to change it, with one exception: model calls and web searches, which
+  the server makes for an agent with content that the box chose, do not pass the proxy, and a search server on the LAN is reachable that
+  way. An allowlist of hosts would be one check there; it is not built.
 - A token that someone typed into an MCP server's definition, and that is in no configuration or secrets file, reaches the box as
   it is. The server cannot recognise it.
+- A registered secret written literally in the global context file, a skill, a subagent definition or the hook settings crosses to the box
+  as it is. Only the definitions of MCP servers are checked.
 - A real secret that a session's stored history or process output already holds reaches the box with them, because the agent reads both as
   they are stored. So does one that [ADR-0128](0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md) lists as still visible in a
   configuration document.
