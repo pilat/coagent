@@ -40,7 +40,11 @@ func probeEnforcement(newRunner runnerFactory) error {
 		return err
 	}
 
-	return probeDeniedWrite(runner, fixture.project, fixture.denied)
+	if err := probeDeniedWrite(runner, fixture.project, fixture.denied); err != nil {
+		return err
+	}
+
+	return probeNestedSandbox(runner, fixture.project)
 }
 
 // FixturePolicy compiles the policy a test or probe fixture executes under:
@@ -131,6 +135,20 @@ func probeDeniedWrite(runner Runner, workDir, dir string) error {
 
 	if !os.IsNotExist(err) {
 		return fmt.Errorf("inspect denied probe path %q: %w", path, err)
+	}
+
+	return nil
+}
+
+func probeNestedSandbox(runner Runner, workDir string) error {
+	command := "bwrap --die-with-parent --unshare-user --unshare-pid --unshare-ipc --cap-drop ALL " +
+		"--ro-bind / / --proc /proc --dev /dev -- true"
+
+	output, err := runProbeIn(runner, command, workDir)
+	if err != nil {
+		return fmt.Errorf("this host does not allow a sandbox inside a sandbox, which an agent's commands need; "+
+			"user namespaces may be disabled for setuid bwrap, or Ubuntu 25.04 and newer's AppArmor profile bwrap-userns-restrict may forbid it: "+
+			"see Requirements in docs/sandbox-boundary.md: %w: %s", err, output)
 	}
 
 	return nil

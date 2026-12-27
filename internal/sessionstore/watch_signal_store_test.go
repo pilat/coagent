@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestWatchSignals_FireArmRead(t *testing.T) {
@@ -23,10 +25,10 @@ func TestWatchSignals_FireArmRead(t *testing.T) {
 		rows, err := store.ListPending(t.Context(), watcher)
 		require.NoError(t, err)
 		require.Len(t, rows, 1)
-		assert.Equal(t, InputSourceSubagent, rows[0].Source)
+		assert.Equal(t, sessionwire.InputSourceSubagent, rows[0].Source)
 		assert.Equal(t, fire.Line, rows[0].RawContent)
-		assert.EqualValues(t, target, rows[0].Attributes[InputAttributeSignalTargetID])
-		assert.Equal(t, fire.Notice, rows[0].Attributes[InputAttributeSignalNotice])
+		assert.EqualValues(t, target, rows[0].Attributes[sessionwire.InputAttributeSignalTargetID])
+		assert.Equal(t, fire.Notice, rows[0].Attributes[sessionwire.InputAttributeSignalNotice])
 		count, err = store.FireWatches(t.Context(), fire)
 		require.NoError(t, err)
 		assert.Zero(t, count)

@@ -13,11 +13,13 @@ const (
 	// DirName is the coagent home directory name under the user's home.
 	DirName = ".coagent"
 
-	ConfigFileName       = "config.yaml"
-	SettingsFileName     = "settings.json"
-	SecretsFileName      = "secrets"
-	SocketFileName       = "daemon.sock"
-	APISocketFileName    = "api.sock"
+	ConfigFileName    = "config.yaml"
+	SettingsFileName  = "settings.json"
+	SecretsFileName   = "secrets"
+	SocketFileName    = "daemon.sock"
+	APISocketFileName = "api.sock"
+	// AgentSocketFileName keeps tree-token calls apart from public clients and daemon status.
+	AgentSocketFileName  = "agent.sock"
 	LockFileName         = "daemon.lock"
 	DBFileName           = "daemon.db"
 	PendingApplyFileName = "pending-apply.json"
@@ -114,6 +116,16 @@ func ProcessProjectDirName(projectID int64) (string, error) {
 	}
 
 	return "project-" + strconv.FormatInt(projectID, 10), nil
+}
+
+// ProcessOutputName names output relative to the processes directory; callers must validate the process ID.
+func ProcessOutputName(projectID, sessionID int64, processID string) (string, error) {
+	project, err := ProcessProjectDirName(projectID)
+	if err != nil {
+		return "", fmt.Errorf("name process output: %w", err)
+	}
+
+	return filepath.Join(project, strconv.FormatInt(sessionID, 10), processID+".output"), nil
 }
 
 func resolveStartupUserHome() string {

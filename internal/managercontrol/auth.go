@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func requireManagerIdentity(managerID string) error {
@@ -17,7 +17,7 @@ func requireManagerIdentity(managerID string) error {
 	return nil
 }
 
-func (s *service) requireRoot(ctx context.Context, sessionID int64) (*sessionstore.SessionRecord, error) {
+func (s *service) requireRoot(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error) {
 	record, err := s.store.GetSession(ctx, sessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("session %d not found", sessionID)
@@ -35,7 +35,7 @@ func (s *service) requireRoot(ctx context.Context, sessionID int64) (*sessionsto
 }
 
 // subagentRecord loads a subagent; a root or an unknown id is not found.
-func (s *service) subagentRecord(ctx context.Context, sessionID int64) (*sessionstore.SessionRecord, error) {
+func (s *service) subagentRecord(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error) {
 	if sessionID <= 0 {
 		return nil, fmt.Errorf("subagent %d not found", sessionID)
 	}

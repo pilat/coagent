@@ -37,7 +37,7 @@ func loadHooks(ctx context.Context, in BuildInput, stack *builtin.Stack) *hooks.
 		return result, nil
 	}
 
-	loaded, err := hooks.Load(ctx, stack.WorkDir(), in.Record.ID, launch)
+	loaded, err := hooks.Load(ctx, stack.WorkDir(), in.Record.ID, in.Sources.HookSettings, launch)
 	if err != nil {
 		logger.Ctx(ctx).Warn("hooks_load_failed", zap.Error(err))
 		return nil

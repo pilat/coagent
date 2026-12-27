@@ -8,6 +8,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOrchestratorSignalEmptyResponseError(t *testing.T) {
@@ -31,7 +32,7 @@ func testSignalEmptyTurn(t *testing.T) {
 	_, _, err := (orchestratorHost{s: h.mgr}).SendToSession(h.ctx, watcher, target, "work")
 	require.NoError(t, err)
 	h.waitUntil("empty response termination", func() bool {
-		return h.session(target).Status == sessionstore.SessionStatusError && !h.mgr.HasActiveLoop(target)
+		return h.session(target).Status == sessionwire.SessionStatusError && !h.mgr.HasActiveLoop(target)
 	})
 	assertOutcomeSignal(t, h, watcher, target, target, "stopped on an error", "stopped on an error")
 	states, err := h.store.WatchStates(h.ctx, watcher)
@@ -55,7 +56,7 @@ func testSignalEmptyFollowUp(t *testing.T) {
 			return &llmwire.Response{FinishType: llmwire.FinishStop}
 		case hasUserContaining(messages, completionNudgeMarker):
 			_, err := h.store.Enqueue(h.ctx, sessionstore.Input{
-				SessionID: target, Source: sessionstore.InputSourceUser, Content: "EMPTY_FOLLOWUP",
+				SessionID: target, Source: sessionwire.InputSourceUser, Content: "EMPTY_FOLLOWUP",
 			})
 			queued <- err
 		}
@@ -71,7 +72,7 @@ func testSignalEmptyFollowUp(t *testing.T) {
 	h.waitUntil("follow-up queued before first answer", func() bool { return len(queued) == 1 })
 	require.NoError(t, <-queued)
 	h.waitUntil("follow-up empty response termination", func() bool {
-		return h.session(target).Status == sessionstore.SessionStatusError && !h.mgr.HasActiveLoop(target)
+		return h.session(target).Status == sessionwire.SessionStatusError && !h.mgr.HasActiveLoop(target)
 	})
 	assert.Equal(t, 1, h.countOutbox(target, func(content string) bool { return content == "first answer" }))
 	assertOutcomeSignal(t, h, watcher, target, target, "stopped on an error", "stopped on an error")

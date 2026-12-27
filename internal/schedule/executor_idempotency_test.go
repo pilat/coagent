@@ -13,6 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type staleCronStore struct {
@@ -62,7 +63,7 @@ func TestExecutor_CronAckRetryKeepsCanonicalIdentityAndPayload(t *testing.T) {
 	sender := &cronCommitSender{t: t, store: store, sessionID: root}
 	executor := NewExecutor(staleCronStore{Store: store, due: due}, sender)
 	firstTick := time.Date(2026, time.August, 14, 12, 0, 5, 0, time.UTC)
-	require.NoError(t, sessions.UpdateSessionStatus(ctx, root, sessionstore.SessionStatusKilled))
+	require.NoError(t, sessions.UpdateSessionStatus(ctx, root, sessionwire.SessionStatusKilled))
 	require.NoError(t, executor.fireCronSchedules(ctx, firstTick, zap.NewNop()))
 	assert.Zero(t, sender.notifications)
 	rows, err := store.ListSchedules(ctx, root)
@@ -70,7 +71,7 @@ func TestExecutor_CronAckRetryKeepsCanonicalIdentityAndPayload(t *testing.T) {
 	require.Len(t, rows, 1)
 	assert.Nil(t, rows[0].lastFiredAt)
 	assert.Zero(t, rows[0].fireCount)
-	require.NoError(t, sessions.UpdateSessionStatus(ctx, root, sessionstore.SessionStatusActive))
+	require.NoError(t, sessions.UpdateSessionStatus(ctx, root, sessionwire.SessionStatusActive))
 	require.NoError(t, executor.fireCronSchedules(ctx, firstTick.Add(20*time.Second), zap.NewNop()))
 	require.NoError(t, executor.fireCronSchedules(ctx, firstTick.Add(40*time.Second), zap.NewNop()))
 	inputs, err := sessions.ListPending(ctx, root)

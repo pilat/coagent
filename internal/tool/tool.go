@@ -29,15 +29,17 @@ const (
 
 	IDConfigEdit = "config_edit"
 	IDConfigRead = "config_read"
+	IDSetBudget  = "set_budget"
 )
 
 // ConfigCommand is the user command authorizing configuration and MCP registry changes.
 const ConfigCommand = "/config"
 
-// FrameAvailability configures the task tool after MCP discovery.
-type FrameAvailability interface { //nolint:iface // Its implementation and consumer are in other packages.
-	SetFramesAvailable(bool)
-}
+// BudgetCommand is the user command authorizing one-shot checkpoint changes.
+const BudgetCommand = "/budget"
+
+// SkillCommand expands a skill before its input reaches the model.
+const SkillCommand = "/skill"
 
 // externalCallTools can suspend the loop awaiting an outcome produced outside it.
 // Never re-executed, never stubbed by repair; once pending, only an injection resolves one.
@@ -96,7 +98,7 @@ type SkillLoader interface { //nolint:iface // Declared by builtin, consulted by
 }
 
 // ActivationDeclarer marks mutations that require an exact user command turn.
-// Execution must revalidate the grant carried by the tool context (ActivationGranted).
+// The server holds and checks the authority; the tool context only allows early refusal.
 type ActivationDeclarer interface {
 	Tool
 	ActivationCommands() []string

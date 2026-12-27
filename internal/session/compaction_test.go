@@ -16,6 +16,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 var _ tool.SkillLoader = (*skillLoaderTool)(nil)
@@ -42,7 +43,7 @@ func TestCompactionSucceedsAroundAnAbortedToolCall(t *testing.T) {
 
 	messages := s.ms.getMessages()
 	require.NotEmpty(t, messages)
-	assert.True(t, isMarkedSummary(messages[2].Content), "the checkpoint is committed")
+	assert.True(t, transcript.IsSummary(messages[2].Content), "the checkpoint is committed")
 
 	for _, m := range messages {
 		for _, tc := range m.ToolCalls {
@@ -161,7 +162,7 @@ func TestSecondCheckpointReplaysTheNativePrefixFromTheStart(t *testing.T) {
 	input := llm.lastMessages
 	require.NotEmpty(t, input)
 
-	assert.True(t, isMarkedSummary(input[2].Content), "the previous marked summary is replayed as its row")
+	assert.True(t, transcript.IsSummary(input[2].Content), "the previous marked summary is replayed as its row")
 	assert.Contains(t, input[2].Content, validSummary)
 	assert.Contains(t, transcriptText(input), "recent work", "former-tail rows above the split ride along")
 	assert.NotContains(t, transcriptText(input), "NEWLY-AGED", "the newest group stays verbatim in the non-empty tail")
@@ -321,7 +322,8 @@ func TestCompactionCommitsAtExactCutoff(t *testing.T) {
 	setTestMessages(s, append(header, append(
 		[]llmwire.Message{compactionUserMessage("raw")}, retainedTail...)...))
 
-	target := compactionCutoff(window) - estimateTokens(header) - s.requestOverhead() - estimateTokens(retainedTail)
+	target := compactionCutoff(window) - transcript.EstimateTokens(header) -
+		s.requestOverhead() - transcript.EstimateTokens(retainedTail)
 	llm.response = &llmwire.Response{
 		Text:       summarySizedForProjection(t, target),
 		FinishType: llmwire.FinishStop,
@@ -331,7 +333,7 @@ func TestCompactionCommitsAtExactCutoff(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok, "a projection exactly on the cutoff is relieving")
 
-	size := estimateTokens(s.ms.getMessages()) + s.requestOverhead()
+	size := transcript.EstimateTokens(s.ms.getMessages()) + s.requestOverhead()
 	assert.Equal(t, compactionCutoff(window), size)
 }
 
@@ -353,7 +355,8 @@ func TestCompactionRejectsWhenOverheadPushesOverCutoff(t *testing.T) {
 	setTestMessages(s, append(header, append(
 		[]llmwire.Message{compactionUserMessage("raw")}, retainedTail...)...))
 
-	target := compactionCutoff(window) - estimateTokens(header) - s.requestOverhead() - estimateTokens(retainedTail) + 1
+	target := compactionCutoff(window) - transcript.EstimateTokens(header) -
+		s.requestOverhead() - transcript.EstimateTokens(retainedTail) + 1
 	llm.response = &llmwire.Response{
 		Text:       summarySizedForProjection(t, target),
 		FinishType: llmwire.FinishStop,
@@ -450,7 +453,7 @@ func TestCompactLeavesTheTranscriptIntactOnFailure(t *testing.T) {
 			assert.False(t, hasSummaryRow(after), "no partial summary survives the failure")
 
 			for _, message := range store.messages {
-				assert.NotContains(t, message.Content, compactionMarkOpen)
+				assert.NotContains(t, message.Content, transcript.SummaryOpen)
 			}
 		})
 	}
@@ -914,7 +917,7 @@ func TestCheckpointRetainsTheTailVerbatim(t *testing.T) {
 	splitAt := -1
 
 	for i, m := range after {
-		if isMarkedSummary(m.Content) {
+		if transcript.IsSummary(m.Content) {
 			splitAt = i + 1
 
 			break
@@ -959,7 +962,7 @@ func TestRestartDerivesTheAnchorFromTheMarkedSummaryRow(t *testing.T) {
 	// A malformed wrapper in the scaffolding position is ordinary history: it
 	// neither becomes an anchor nor hides the raw rows behind it.
 	tampered := s.ms.getMessages()
-	tampered[2] = compactionUserMessage(compactionMarkOpen + "\n\nbroken checkpoint without a close")
+	tampered[2] = compactionUserMessage(transcript.SummaryOpen + "\n\nbroken checkpoint without a close")
 
 	cp = parseCheckpointPrefix(tampered, compactionHeaderSize(tampered))
 	assert.Equal(t, -1, cp.summaryRowIdx, "an incomplete wrapper is ordinary history")
@@ -1032,7 +1035,7 @@ func TestOutsideSnapshotCompletionLoadsAfterTheTailInBothReloadOrders(t *testing
 			// The outside-snapshot rows sort after the selected tail.
 			summaryAt := -1
 			for i, m := range final {
-				if isMarkedSummary(m.Content) {
+				if transcript.IsSummary(m.Content) {
 					summaryAt = i
 				}
 			}
@@ -1237,7 +1240,7 @@ func TestCompactIfNeeded_AboveThreshold_Compacts(t *testing.T) {
 	assert.Equal(t, llmwire.RoleSystem, messages[0].Role)
 	assert.Equal(t, llmwire.RoleUser, messages[1].Role)
 	assert.Equal(t, llmwire.RoleUser, messages[2].Role)
-	assert.True(t, isMarkedSummary(messages[2].Content), "the marked summary follows the header")
+	assert.True(t, transcript.IsSummary(messages[2].Content), "the marked summary follows the header")
 	for _, m := range messages[3:] {
 		assert.NotEqual(t, llmwire.RoleUser, m.Role, "only the summary row sits between header and tail")
 	}
@@ -1286,7 +1289,7 @@ func TestCompactionAttributesOwnCostToSummaryRow(t *testing.T) {
 		{Role: llmwire.RoleSystem, Content: "sys"},
 		compactionUserMessage("task"),
 	}
-	for estimateTokens(msgs) < compactionCutoff(32000)+10000 {
+	for transcript.EstimateTokens(msgs) < compactionCutoff(32000)+10000 {
 		id := fmt.Sprintf("cost-%d", len(msgs))
 		msgs = append(msgs, llmwire.Message{
 			Role: llmwire.RoleAssistant, Content: "step", CostUSD: 0.5,
@@ -1447,7 +1450,7 @@ func TestImagePressureCompactionRelievesTheByteAxis(t *testing.T) {
 
 	summaryIdx := -1
 	for i, m := range after {
-		if isMarkedSummary(m.Content) {
+		if transcript.IsSummary(m.Content) {
 			summaryIdx = i
 			break
 		}

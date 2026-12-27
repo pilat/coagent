@@ -15,7 +15,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -113,15 +113,15 @@ func TestWebReads_OutputRowsCarryToolCalls(t *testing.T) {
 		{ID: "pending", Name: "read"}, {ID: "completed", Name: "read"}, {ID: "failed", Name: "read"},
 	})
 	require.NoError(t, err)
-	commit, err := f.store.Commit(t.Context(), sessionstore.Commit{
+	commit, err := f.store.Commit(t.Context(), sessionwire.Commit{
 		SessionID: id,
 		Messages: []*transcript.Message{
 			{Role: llmwire.RoleAssistant, Content: "checking", ToolCalls: calls},
 			{Role: llmwire.RoleTool, ToolCallID: "completed", Content: "ok"},
 			{Role: llmwire.RoleTool, ToolCallID: "failed", Content: "bad", ToolError: true},
 		},
-		Outputs: []sessionstore.Output{
-			{Type: sessionstore.OutputMessage, Content: "checking", Phase: "reply", MessageRef: 0},
+		Outputs: []sessionwire.Output{
+			{Type: sessionwire.OutputMessage, Content: "checking", Phase: "reply", MessageRef: 0},
 		},
 	})
 	require.NoError(t, err)

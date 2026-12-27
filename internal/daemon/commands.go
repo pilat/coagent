@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const budgetParkingNotice = "session %d is parking after a budget checkpoint — send the message again once it stops"
@@ -71,7 +71,7 @@ func (s *Service) sendToSessionLocked(ctx context.Context, sessionID int64, prom
 		return fmt.Errorf("session %d is killed", sessionID)
 	}
 
-	if rec.Status == sessionstore.SessionStatusStopping {
+	if rec.Status == sessionwire.SessionStatusStopping {
 		return fmt.Errorf("session %d is stopping", sessionID)
 	}
 
@@ -103,73 +103,18 @@ func (s *Service) SendToSessionResolved(
 	return sessionID, nil
 }
 
-// SetModel keeps client construction and the persisted model choice consistent under the tree fence.
-func (s *Service) SetModel(ctx context.Context, sessionID int64, model, reasoningLevel string) error {
-	if err := s.models.configured(model); err != nil {
-		return err
-	}
-
-	unlock, err := s.lockSessionTree(ctx, sessionID)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-
-	record, err := s.store.GetSession(ctx, sessionID)
-	if err != nil {
-		return fmt.Errorf("load session for model switch: %w", err)
-	}
-
-	if err := s.checkBudgetModel(ctx, sessionRootID(record), model); errors.Is(err, errUnpricedModel) {
-		return errors.New("cannot switch an armed budget tree to a model without catalog pricing")
-	} else if err != nil {
-		return fmt.Errorf("load budget for model switch: %w", err)
-	}
-
-	workDir, err := s.store.GetProjectWorkDir(ctx, record.ProjectID)
-	if err != nil {
-		return fmt.Errorf("resolve model-switch project: %w", err)
-	}
-
-	in := s.build
-	in.Record, in.WorkDir, in.Loader = record, workDir, nil
-
-	client, section, err := sessionbuild.BuildClient(ctx, in, model, reasoningLevel)
-	if err != nil {
-		return fmt.Errorf("construct model %s: %w", model, err)
-	}
-
-	level := client.GetReasoningLevel()
-	if err := s.store.UpdateSessionModel(ctx, sessionID, model, level); err != nil {
-		_ = client.Close()
-		return fmt.Errorf("update session model: %w", err)
-	}
-
-	rs, ok := s.runners.load(sessionID)
-	if ok {
-		if sess := rs.Service(); sess != nil {
-			sess.SwitchModel(client, section)
-			return nil
-		}
-	}
-
-	_ = client.Close()
-
-	return nil
-}
-
 // A runner exit also dispatches pending commands, so the second holder of the fence finds this one resolved.
-func (s *Service) commandPending(ctx context.Context, input *sessionstore.InboxInput) (bool, error) {
+func (s *Service) commandPending(ctx context.Context, input *sessionwire.InboxInput) (bool, error) {
 	rows, err := s.store.ListPending(ctx, input.SessionID)
 	if err != nil {
 		return false, fmt.Errorf("list pending commands: %w", err)
 	}
 
-	return slices.ContainsFunc(rows, func(row *sessionstore.InboxInput) bool { return row.ID == input.ID }), nil
+	return slices.ContainsFunc(rows, func(row *sessionwire.InboxInput) bool { return row.ID == input.ID }), nil
 }
 
-func (s *Service) handleGenericCommand(ctx context.Context, input *sessionstore.InboxInput) (bool, error) {
-	if input.Source != sessionstore.InputSourceUser || !isEnqueueCommand(input.RawContent) {
+func (s *Service) handleGenericCommand(ctx context.Context, input *sessionwire.InboxInput) (bool, error) {
+	if input.Source != sessionwire.InputSourceUser || !isEnqueueCommand(input.RawContent) {
 		return false, nil
 	}
 
@@ -194,22 +139,22 @@ func (s *Service) handleGenericCommand(ctx context.Context, input *sessionstore.
 	}
 }
 
-func (s *Service) handleStatusInput(ctx context.Context, input *sessionstore.InboxInput) error {
+func (s *Service) handleStatusInput(ctx context.Context, input *sessionwire.InboxInput) error {
 	current, err := s.currentStatus(ctx, input.SessionID)
 	if err != nil {
 		return fmt.Errorf("current progress: %w", err)
 	}
 
-	_, err = s.store.Commit(ctx, sessionstore.Commit{
+	_, err = s.store.Commit(ctx, sessionwire.Commit{
 		SessionID: input.SessionID,
-		Accept: []sessionstore.Accept{
-			{InputID: input.ID, State: sessionstore.InputStateHandled, Reason: "status command", LinkRef: -1},
+		Accept: []sessionwire.Accept{
+			{InputID: input.ID, State: sessionwire.InputStateHandled, Reason: "status command", LinkRef: -1},
 		},
-		Outputs: []sessionstore.Output{
-			{Type: sessionstore.OutputMessage, Content: current, MessageRef: -1},
+		Outputs: []sessionwire.Output{
+			{Type: sessionwire.OutputMessage, Content: current, MessageRef: -1},
 		},
 	})
-	if errors.Is(err, sessionstore.ErrInputResolved) {
+	if errors.Is(err, sessionwire.ErrInputResolved) {
 		return nil
 	}
 
@@ -229,15 +174,15 @@ func (s *Service) handleStatusInput(ctx context.Context, input *sessionstore.Inb
 	return nil
 }
 
-func (s *Service) handleStoppedStop(ctx context.Context, input *sessionstore.InboxInput) error {
-	_, err := s.store.Commit(ctx, sessionstore.Commit{
+func (s *Service) handleStoppedStop(ctx context.Context, input *sessionwire.InboxInput) error {
+	_, err := s.store.Commit(ctx, sessionwire.Commit{
 		SessionID: input.SessionID,
-		Accept: []sessionstore.Accept{
-			{InputID: input.ID, State: sessionstore.InputStateHandled, Reason: "stop command", LinkRef: -1},
+		Accept: []sessionwire.Accept{
+			{InputID: input.ID, State: sessionwire.InputStateHandled, Reason: "stop command", LinkRef: -1},
 		},
-		Outputs: []sessionstore.Output{
+		Outputs: []sessionwire.Output{
 			{
-				Type:       sessionstore.OutputMessage,
+				Type:       sessionwire.OutputMessage,
 				Content:    "Session already stopped.",
 				Key:        fmt.Sprintf("input:%d:stop:already_stopped", input.ID),
 				MessageRef: -1,
@@ -251,17 +196,17 @@ func (s *Service) handleStoppedStop(ctx context.Context, input *sessionstore.Inb
 	return nil
 }
 
-func (s *Service) handleLifecycleInput(ctx context.Context, input *sessionstore.InboxInput, content string) error {
+func (s *Service) handleLifecycleInput(ctx context.Context, input *sessionwire.InboxInput, content string) error {
 	command := strings.TrimPrefix(strings.TrimSpace(input.RawContent), "/")
 
 	_, err := s.store.BeginLifecycleInput(ctx, input.ID, command, content)
 	if errors.Is(err, sessionstore.ErrOutputNotRoot) {
 		if _, err := s.store.Commit(
 			ctx,
-			sessionstore.Commit{
+			sessionwire.Commit{
 				SessionID: input.SessionID,
-				Accept: []sessionstore.Accept{
-					{InputID: input.ID, State: sessionstore.InputStateHandled, Reason: command, LinkRef: -1},
+				Accept: []sessionwire.Accept{
+					{InputID: input.ID, State: sessionwire.InputStateHandled, Reason: command, LinkRef: -1},
 				},
 			},
 		); err != nil {
@@ -280,16 +225,16 @@ func (s *Service) handleLifecycleInput(ctx context.Context, input *sessionstore.
 
 func (s *Service) prepareStoppedSessionInput(
 	ctx context.Context,
-	record *sessionstore.SessionRecord,
+	record *sessionwire.SessionRecord,
 	prompt string,
 ) (bool, error) {
-	if record.Status != sessionstore.SessionStatusStopped {
+	if record.Status != sessionwire.SessionStatusStopped {
 		return false, nil
 	}
 
 	if !isReadOnlyCommand(prompt) {
 		if err := s.store.UpdateSessionStatus(
-			ctx, record.ID, sessionstore.SessionStatusActive,
+			ctx, record.ID, sessionwire.SessionStatusActive,
 		); err != nil {
 			return false, fmt.Errorf("resume stopped session %d: %w", record.ID, err)
 		}
@@ -310,8 +255,8 @@ func (s *Service) enqueueUserSessionInput(
 	sessionID int64,
 	prompt, key string,
 	filePaths []string,
-) (*sessionstore.InboxInput, error) {
-	files, note, err := inputFiles(filePaths, "user")
+) (*sessionwire.InboxInput, error) {
+	files, note, err := s.inputFiles(ctx, sessionID, filePaths, "user", false)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +274,7 @@ func (s *Service) enqueueUserSessionInput(
 		ctx,
 		sessionstore.Input{
 			SessionID:   sessionID,
-			Source:      sessionstore.InputSourceUser,
+			Source:      sessionwire.InputSourceUser,
 			Content:     prompt,
 			Attributes:  attributes,
 			DeliveryKey: key,
@@ -354,14 +299,14 @@ func (s *Service) sessionInputAttributes(ctx context.Context, sessionID int64, p
 			return nil, fmt.Errorf("render schedules: %w", err)
 		}
 
-		attributes["schedules"] = content
+		attributes[sessionwire.InputAttributeSchedules] = content
 	case statusCommand:
 		current, err := s.currentStatus(ctx, sessionID)
 		if err != nil {
 			return nil, fmt.Errorf("current progress: %w", err)
 		}
 
-		attributes["status"] = current
+		attributes[sessionwire.InputAttributeStatus] = current
 	}
 
 	return attributes, nil

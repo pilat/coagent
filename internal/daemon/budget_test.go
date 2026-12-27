@@ -14,6 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -26,7 +27,7 @@ func TestBackgroundObligationProjectsTreeLedgersAndInbox(t *testing.T) {
 	assert.False(t, obligation)
 	h.attachChildLink(subagent.Link{
 		ParentID: root, ChildID: child, TaskCallID: "background", Blocking: false,
-		State: subagent.StateRunning,
+		State: sessionwire.SubagentStateRunning,
 	})
 	obligation, err = h.mgr.store.HasBackgroundObligationByRoot(h.ctx, root)
 	require.NoError(t, err)
@@ -41,7 +42,7 @@ func TestBackgroundObligationProjectsTreeLedgersAndInbox(t *testing.T) {
 	_, err = h.store.Enqueue(
 		h.ctx, sessionstore.Input{
 			SessionID:  other,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "other",
 			Attributes: nil,
 		},
@@ -53,11 +54,11 @@ func TestBackgroundObligationProjectsTreeLedgersAndInbox(t *testing.T) {
 
 	// A stopped or killed link promises no wake: it neither bypasses the
 	// completion check nor retains the budget on that promise (D4/D5).
-	for _, state := range []subagent.State{subagent.StateStopped, subagent.StateKilled} {
+	for _, state := range []sessionwire.SubagentState{sessionwire.SubagentStateStopped, sessionwire.SubagentStateKilled} {
 		h.createChild(root, subagent.Link{TaskCallID: "background-" + string(state), Blocking: false, State: state})
 	}
 	otherRoot := h.createRoot(nil)
-	for _, state := range []subagent.State{subagent.StateStopped, subagent.StateKilled} {
+	for _, state := range []sessionwire.SubagentState{sessionwire.SubagentStateStopped, sessionwire.SubagentStateKilled} {
 		h.createChild(otherRoot, subagent.Link{
 			TaskCallID: "background-" + string(state), Blocking: false, State: state,
 		})

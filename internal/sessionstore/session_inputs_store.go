@@ -8,6 +8,8 @@ import (
 	"math"
 	"slices"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // sentInputBranch ends one indexed branch of SessionInputs; completion facts and call results are not sent input.
@@ -17,10 +19,10 @@ const sentInputBranch = ` AND source IN ('user', 'agent', 'schedule') AND id < ?
 const sessionInputsQuery = `SELECT id, session_id, source,
 	COALESCE(json_extract(attributes, '$.` + InputAttributeText + `'), raw_content), received_at, state,
 	COALESCE(delivery_key, ''),
-	COALESCE(json_extract(attributes, '$.` + InputAttributeSenderSessionID + `'), 0),
-	COALESCE(json_extract(attributes, '$.` + InputAttributeSenderApp + `'), ''),
-	COALESCE(json_extract(attributes, '$.` + InputAttributeSenderName + `'), ''),
-	json_type(attributes, '$.` + InputAttributeSignalTargetID + `') IS NOT NULL,
+	COALESCE(json_extract(attributes, '$.` + sessionwire.InputAttributeSenderSessionID + `'), 0),
+	COALESCE(json_extract(attributes, '$.` + sessionwire.InputAttributeSenderApp + `'), ''),
+	COALESCE(json_extract(attributes, '$.` + sessionwire.InputAttributeSenderName + `'), ''),
+	json_type(attributes, '$.` + sessionwire.InputAttributeSignalTargetID + `') IS NOT NULL,
 	COALESCE(json_extract(attributes, '$.` + InputAttributeFiles + `'), '[]')
 FROM (
 	SELECT * FROM (SELECT * FROM session_inbox WHERE session_id = ?1 AND state = 'pending'` + sentInputBranch + `
@@ -36,16 +38,16 @@ FROM (
 type SessionInput struct {
 	ID              int64
 	SessionID       int64
-	Source          InputSource
+	Source          sessionwire.InputSource
 	Content         string
 	ReceivedAt      time.Time
-	State           InputState
+	State           sessionwire.InputState
 	DeliveryKey     string
 	SenderSessionID int64
 	SenderApp       string
 	SenderName      string
 	Signal          bool
-	Files           []File
+	Files           []sessionwire.File
 }
 
 // SessionInputs pages backwards through a root's user, agent and schedule inputs: the newest limit below before

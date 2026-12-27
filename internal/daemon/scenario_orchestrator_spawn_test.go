@@ -18,7 +18,8 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectpath"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/worktree"
 )
 
 func TestOrchestratorListSessions(t *testing.T) {
@@ -35,7 +36,7 @@ func TestOrchestratorListSessions(t *testing.T) {
 	idle := h.createRoot(nil)
 	require.NoError(t, h.store.SetSessionTitle(h.ctx, idle, "needle"))
 	stopped := h.createRoot(nil)
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, stopped, sessionstore.SessionStatusStopped))
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, stopped, sessionwire.SessionStatusStopped))
 	parked := h.createRoot(nil)
 	fireOrchestratorBudget(t, h, parked)
 	foreign := h.createRoot(nil)
@@ -111,13 +112,13 @@ func TestOrchestratorSpawn(t *testing.T) {
 	require.NoError(t, err)
 	names := []string{known, "named"}
 	slices.Sort(names)
-	worktree := projectpath.WorktreePath(
-		projectpath.ResolveWorktreesRoot(h.mgr.build.Config.UnifiedConfig),
+	worktreeDir := worktree.WorktreePath(
+		projectpath.ResolveWorktreesRoot(h.mgr.config.UnifiedConfig),
 		path,
 		"existing",
 	)
-	require.NoError(t, os.MkdirAll(worktree, 0o755))
-	_, err = h.store.GetOrCreateNamedProject(h.ctx, worktree, "named/existing")
+	require.NoError(t, os.MkdirAll(worktreeDir, 0o755))
+	_, err = h.store.GetOrCreateNamedProject(h.ctx, worktreeDir, "named/existing")
 	require.NoError(t, err)
 	stale := filepath.Join(t.TempDir(), "stale")
 	_, err = h.store.GetOrCreateNamedProject(h.ctx, stale, "stale")
@@ -135,7 +136,7 @@ func TestOrchestratorSpawn(t *testing.T) {
 		)
 		assert.Equal(t, before, orchestratorSessionCount(t, h))
 	}
-	for _, selection := range []string{"named/existing", worktree} {
+	for _, selection := range []string{"named/existing", worktreeDir} {
 		_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
 			Project: selection,
 			Prompt:  "do work",
@@ -226,9 +227,9 @@ func assertSpawnedRoot(t *testing.T, h *harness, caller, id, project int64, prom
 	assert.Equal(t, prompt, raw)
 	var attributes map[string]any
 	require.NoError(t, json.Unmarshal([]byte(attrs), &attributes))
-	assert.InDelta(t, float64(caller), attributes[sessionstore.InputAttributeSenderSessionID], 0)
-	assert.NotEmpty(t, attributes[sessionstore.InputAttributeSenderName])
-	assert.Contains(t, attributes, sessionstore.InputAttributeSenderTitle)
+	assert.InDelta(t, float64(caller), attributes[sessionwire.InputAttributeSenderSessionID], 0)
+	assert.NotEmpty(t, attributes[sessionwire.InputAttributeSenderName])
+	assert.Contains(t, attributes, sessionwire.InputAttributeSenderTitle)
 	var rows int
 	require.NoError(
 		t,
@@ -246,7 +247,7 @@ func assertSpawnedRoot(t *testing.T, h *harness, caller, id, project int64, prom
 
 func orchestratorProject(t *testing.T, h *harness, name string) (int64, string) {
 	t.Helper()
-	path := filepath.Join(projectpath.ResolveRoot(h.mgr.build.Config.UnifiedConfig), filepath.Base(t.TempDir()))
+	path := filepath.Join(projectpath.ResolveRoot(h.mgr.config.UnifiedConfig), filepath.Base(t.TempDir()))
 	require.NoError(t, os.MkdirAll(path, 0o755))
 	id, err := h.store.GetOrCreateNamedProject(h.ctx, path, name)
 	require.NoError(t, err)

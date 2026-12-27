@@ -7,97 +7,63 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/processsupervisor"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 func (t *bashTool) waitForegroundTerminal(
 	ctx context.Context,
-	record backgroundprocess.Process,
+	process *processsupervisor.Process,
 	command string,
 ) (*tool.Result, error) {
-	ticker := time.NewTicker(25 * time.Millisecond)
-	defer ticker.Stop()
-
-	timer := time.NewTimer(time.Until(record.Deadline.Add(tool.InTurnWaitLimit)))
-	defer timer.Stop()
-
-	lifecycleCtx := context.WithoutCancel(ctx)
-	var lastErr error
-
-	for {
-		if ctx.Err() != nil {
-			return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentSessionStopped, ctx.Err())
-		}
-
-		current, err := t.process.Store().GetProcess(lifecycleCtx, record.ID)
-		if err != nil {
-			lastErr = err
-		} else if current.State.Terminal() {
-			return t.foregroundResult(ctx, current, command), nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentSessionStopped, ctx.Err())
-		case <-ticker.C:
-		case <-timer.C:
-			cause := errors.New("foreground process did not terminalize after its deadline")
-			if lastErr != nil {
-				cause = fmt.Errorf("load foreground process: %w", lastErr)
-			}
-
-			return nil, t.abortCandidate(lifecycleCtx, record, backgroundprocess.IntentDaemonShutdown, cause)
-		}
+	result, done, err := t.waitForeground(ctx, process, process.Record().Deadline.Add(tool.InTurnWaitLimit), command)
+	if done || err != nil {
+		return result, err
 	}
+
+	return nil, t.abortCandidate(context.WithoutCancel(ctx), process, sessionwire.ProcessIntentDaemonShutdown,
+		errors.New("foreground process did not terminalize after its deadline"))
 }
 
-// waitForeground polls the ledger until the grace expires; foreground
-// completion is produced here rather than through a wake event.
 func (t *bashTool) waitForeground(
 	ctx context.Context,
-	record backgroundprocess.Process,
+	process *processsupervisor.Process,
 	until time.Time,
 	command string,
 ) (*tool.Result, bool, error) {
-	ledgerCtx := context.WithoutCancel(ctx)
-
-	ticker := time.NewTicker(25 * time.Millisecond)
-	defer ticker.Stop()
-
-	for {
-		if ctx.Err() != nil {
-			return nil, false, t.abortCandidate(ledgerCtx, record, backgroundprocess.IntentSessionStopped, ctx.Err())
-		}
-
-		current, err := t.process.Store().GetProcess(ledgerCtx, record.ID)
-		if err == nil && current.State.Terminal() {
-			return t.foregroundResult(ctx, current, command), true, nil
-		}
-
-		if !time.Now().Before(until) {
-			return nil, false, nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, false, t.abortCandidate(ledgerCtx, record, backgroundprocess.IntentSessionStopped, ctx.Err())
-		case <-ticker.C:
-		}
+	record, done, err := process.Wait(ctx, until)
+	if ctx.Err() != nil {
+		return nil, false, t.abortCandidate(
+			context.WithoutCancel(ctx),
+			process,
+			sessionwire.ProcessIntentSessionStopped,
+			ctx.Err(),
+		)
 	}
+
+	if err != nil {
+		return nil, false, fmt.Errorf("wait for foreground process: %w", err)
+	}
+
+	if !done {
+		return nil, false, nil
+	}
+
+	return t.foregroundResult(process, record, command), true, nil
 }
 
 func (t *bashTool) foregroundResult(
-	ctx context.Context,
-	record backgroundprocess.Process,
+	process *processsupervisor.Process,
+	record sessionwire.Process,
 	command string,
 ) *tool.Result {
 	title := bashTitle(command)
 
 	//nolint:exhaustive // Only terminal states reach this switch.
 	switch record.State {
-	case backgroundprocess.StateCompleted:
-		output, truncated := t.inlineOutput(ctx, record)
+	case sessionwire.ProcessStateCompleted:
+		output, truncated := t.inlineOutput(process, record)
 
 		return &tool.Result{
 			Title:  title,
@@ -109,8 +75,8 @@ func (t *bashTool) foregroundResult(
 				metaKeyTruncated: truncated,
 			},
 		}
-	case backgroundprocess.StateFailed:
-		output, truncated := t.inlineOutput(ctx, record)
+	case sessionwire.ProcessStateFailed:
+		output, truncated := t.inlineOutput(process, record)
 		if hint := t.failureHint(output); hint != "" {
 			output += "\n\n" + hint
 		}
@@ -125,8 +91,8 @@ func (t *bashTool) foregroundResult(
 				metaKeyTruncated: truncated,
 			},
 		}
-	case backgroundprocess.StateTimedOut:
-		output, truncated := t.inlineOutput(ctx, record)
+	case sessionwire.ProcessStateTimedOut:
+		output, truncated := t.inlineOutput(process, record)
 		output += "\n\n(Command timed out after " + record.Deadline.Sub(record.CreatedAt).String() + ")"
 
 		return &tool.Result{
@@ -139,7 +105,7 @@ func (t *bashTool) foregroundResult(
 				metaKeyTruncated: truncated,
 			},
 		}
-	case backgroundprocess.StateOutputLimitExceeded:
+	case sessionwire.ProcessStateOutputLimitExceeded:
 		return &tool.Result{
 			Title: title,
 			Output: "Output exceeded the 100 MiB capture cap; the process group was killed." +
@@ -149,12 +115,12 @@ func (t *bashTool) foregroundResult(
 				metaKeyProcessID: record.ID,
 			},
 		}
-	case backgroundprocess.StateCancelled, backgroundprocess.StateInterrupted:
+	case sessionwire.ProcessStateCancelled, sessionwire.ProcessStateInterrupted:
 		output, truncated := t.retainedInlineOutput(record)
 
 		return terminatedForegroundResult(title, record, output, truncated)
 	default:
-		output, truncated := t.inlineOutput(ctx, record)
+		output, truncated := t.inlineOutput(process, record)
 
 		return terminatedForegroundResult(title, record, output, truncated)
 	}
@@ -162,7 +128,7 @@ func (t *bashTool) foregroundResult(
 
 func terminatedForegroundResult(
 	title string,
-	record backgroundprocess.Process,
+	record sessionwire.Process,
 	output string,
 	truncated bool,
 ) *tool.Result {
@@ -178,8 +144,8 @@ func terminatedForegroundResult(
 	}
 }
 
-func (t *bashTool) retainedInlineOutput(record backgroundprocess.Process) (string, bool) {
-	text, truncated, ok := backgroundprocess.ExtractTail(record.OutputPath, 100000, maxOutputSize)
+func (t *bashTool) retainedInlineOutput(record sessionwire.Process) (string, bool) {
+	text, truncated, ok := processsupervisor.ExtractTail(record.OutputPath, 100000, maxOutputSize)
 	if !ok {
 		return "(text preview unavailable)\nOutput file: " + record.OutputPath, true
 	}
@@ -197,8 +163,8 @@ func (t *bashTool) retainedInlineOutput(record backgroundprocess.Process) (strin
 	return text + "\nOutput file: " + record.OutputPath, truncated
 }
 
-func (t *bashTool) inlineOutput(ctx context.Context, record backgroundprocess.Process) (string, bool) {
-	text, truncated, ok := backgroundprocess.ExtractTail(record.OutputPath, 100000, maxOutputSize)
+func (t *bashTool) inlineOutput(process *processsupervisor.Process, record sessionwire.Process) (string, bool) {
+	text, truncated, ok := processsupervisor.ExtractTail(record.OutputPath, 100000, maxOutputSize)
 	if !ok {
 		return "(text preview unavailable)\nOutput file: " + record.OutputPath, true
 	}
@@ -208,39 +174,37 @@ func (t *bashTool) inlineOutput(ctx context.Context, record backgroundprocess.Pr
 	}
 
 	if strings.TrimSpace(text) == "" {
-		return t.consumeInlineCandidate(ctx, record, noOutput)
+		return t.consumeInlineCandidate(process, record, noOutput)
 	}
 
-	return t.consumeInlineCandidate(ctx, record, strings.TrimSuffix(text, "\n"))
+	return t.consumeInlineCandidate(process, record, strings.TrimSuffix(text, "\n"))
 }
 
 func (t *bashTool) consumeInlineCandidate(
-	ctx context.Context,
-	record backgroundprocess.Process,
+	process *processsupervisor.Process,
+	record sessionwire.Process,
 	text string,
 ) (string, bool) {
-	if err := t.removeCandidate(ctx, record); err != nil {
+	if err := t.removeCandidate(process); err != nil {
 		return text + retainedOutputNotice(record, err), false
 	}
 
 	return text, false
 }
 
-func (t *bashTool) removeCandidate(ctx context.Context, record backgroundprocess.Process) error {
-	if t.process != nil {
-		if err := t.process.RemoveOutput(context.WithoutCancel(ctx), record.ID); err != nil {
-			return fmt.Errorf("remove inline candidate: %w", err)
-		}
+func (t *bashTool) removeCandidate(process *processsupervisor.Process) error {
+	if err := t.process.RemoveOutput(process); err != nil {
+		return fmt.Errorf("remove inline candidate: %w", err)
 	}
 
 	return nil
 }
 
-func retainedOutputNotice(record backgroundprocess.Process, err error) string {
+func retainedOutputNotice(record sessionwire.Process, err error) string {
 	return "\n\nOutput file retained after cleanup failure: " + record.OutputPath + " (" + err.Error() + ")"
 }
 
-func (t *bashTool) spillNotice(record backgroundprocess.Process) string {
+func (t *bashTool) spillNotice(record sessionwire.Process) string {
 	return "Output exceeded the inline limit (" + fmt.Sprintf("%.1f", float64(record.OutputSize)/1024) +
 		" KB); read a suffix of " + record.OutputPath + " with the tail tool"
 }
@@ -261,7 +225,7 @@ func (t *bashTool) failureHint(output string) string {
 	return ""
 }
 
-func (t *bashTool) backgroundedResult(record backgroundprocess.Process, automatic bool) *tool.Result {
+func (t *bashTool) backgroundedResult(record sessionwire.Process, automatic bool) *tool.Result {
 	status := "Background execution was requested, so the command is now running in the background."
 	if automatic {
 		status = "The command was still running after 10 seconds, so it was moved to the background and is still running."

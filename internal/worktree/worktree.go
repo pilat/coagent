@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/projectpath"
 )
@@ -28,7 +27,8 @@ type Result struct {
 	Path        string
 	DisplayName string
 	RepoRoot    string
-	remove      func() error
+	// Remove undoes the newly created worktree and branch.
+	Remove func() error
 }
 
 // Create forks the freshly fetched remote default, leaving the invoking checkout untouched.
@@ -60,11 +60,11 @@ func Create(ctx context.Context, cfg *config.UnifiedConfig, workDir, name string
 	worktreesRoot := projectpath.ResolveWorktreesRoot(cfg)
 
 	projectsRoot := projectpath.ResolveRoot(cfg)
-	if err := projectpath.ValidateNoOverlap(projectsRoot, worktreesRoot); err != nil {
+	if err := ValidateNoOverlap(projectsRoot, worktreesRoot); err != nil {
 		return Result{}, fmt.Errorf("validating root layout: %w", err)
 	}
 
-	worktreePath := projectpath.WorktreePath(worktreesRoot, repoRoot, name)
+	worktreePath := WorktreePath(worktreesRoot, repoRoot, name)
 	if pathExists(worktreePath) {
 		return Result{}, fmt.Errorf("worktree path already exists: %s", worktreePath)
 	}
@@ -108,30 +108,13 @@ func Create(ctx context.Context, cfg *config.UnifiedConfig, workDir, name string
 
 	return Result{
 		Path: worktreePath,
-		DisplayName: projectpath.RepoDisplayName(
+		DisplayName: RepoDisplayName(
 			repoRoot,
 			maxDisplayNameRunes-1-utf8.RuneCountInString(name),
 		) + "/" + name,
 		RepoRoot: repoRoot,
-		remove:   remove,
+		Remove:   remove,
 	}, nil
-}
-
-// Abandon preserves the original failure and any failure to undo the newly created state.
-func (r Result) Abandon(err error) error {
-	if r.remove == nil {
-		return err
-	}
-
-	return errors.Join(err, r.remove())
-}
-
-// StampAttributes attests the shared git directory for session confinement.
-func (r Result) StampAttributes(attributes map[string]any) {
-	if r.RepoRoot != "" {
-		attributes["repo_root"] = r.RepoRoot
-		attributes[controllerapi.SessionAttributeWorktreeOrigin] = controllerapi.WorktreeOriginController
-	}
 }
 
 func sourceRepository(

@@ -77,9 +77,9 @@ func TestRunProcessCancellationKillsDescendants(t *testing.T) {
 
 	workDir := t.TempDir()
 	stack, err := BuildStack(t.Context(), StackConfig{
-		WorkDir: workDir,
-		Loader:  loader.New(),
-		Todo:    todo.New(),
+		Tree:   disabledStackTree(workDir),
+		Loader: loader.New(),
+		Todo:   todo.New(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })

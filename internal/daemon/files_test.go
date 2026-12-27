@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestAppSend_NamesOnlyUploadedFiles(t *testing.T) {
@@ -50,7 +50,7 @@ func TestAppSend_NamesOnlyUploadedFiles(t *testing.T) {
 	input, err := h.store.PeekPending(h.ctx, id)
 
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.InputSourceAgent, input.Source)
+	assert.Equal(t, sessionwire.InputSourceAgent, input.Source)
 	assert.Equal(t, "The program attached a file:\n- name: report.txt\n- size: 6B\n- path: "+path, input.RawContent)
 	assert.Equal(t, "report.txt", h.session(id).Attributes[controllerapi.SessionAttributeTitle])
 
@@ -60,7 +60,7 @@ func TestAppSend_NamesOnlyUploadedFiles(t *testing.T) {
 	assert.False(t, more)
 	require.Len(t, inputs, 1)
 	assert.Empty(t, inputs[0].Content)
-	assert.Equal(t, []sessionstore.File{{Path: path, Size: 6}}, inputs[0].Files)
+	assert.Equal(t, []sessionwire.File{{Path: path, Size: 6}}, inputs[0].Files)
 }
 
 func TestSendInput_CommandsTakeNoFiles(t *testing.T) {

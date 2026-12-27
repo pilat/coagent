@@ -108,73 +108,6 @@ func (r *bubblewrapRunner) ReadScope() ReadScope { return r.policy.readScope() }
 
 func (r *bubblewrapRunner) setProvider(p shellenv.Provider) { r.provider = p }
 
-// command constructs one Bubblewrap invocation. snapshot, when non-empty, is
-// the host path of a shell-env snapshot to source through an inherited
-// descriptor rather than a bind mount — see SnapshotShell.
-func (r *bubblewrapRunner) command(
-	ctx context.Context,
-	request procexec.Request,
-	snapshot string,
-) (*exec.Cmd, error) {
-	environment, err := innerEnvironment(request.Env, request.WorkDir)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := r.policy.validateWorkDir(request.WorkDir); err != nil {
-		return nil, err
-	}
-
-	path, err := r.policy.resolveExecutable(request.Path, request.WorkDir)
-	if err != nil {
-		return nil, err
-	}
-
-	plan, err := r.currentMountPlan()
-	if err != nil {
-		return nil, err
-	}
-
-	plan, mountFiles, err := pinMountPlan(plan)
-	if err != nil {
-		return nil, err
-	}
-
-	args := request.Args
-
-	var snapshotFile *os.File
-
-	if snapshot != "" {
-		snapshotFile, err = os.Open(snapshot)
-		if err != nil {
-			for _, file := range mountFiles {
-				_ = file.Close()
-			}
-
-			return nil, fmt.Errorf("open shell-env snapshot %q: %w", snapshot, err)
-		}
-
-		args = withSnapshotSource(args, 3+len(mountFiles))
-	}
-
-	cmd := exec.CommandContext(ctx, r.executable, r.argv(request.WorkDir, path, args, environment, plan)...)
-	cmd.Dir = "/"
-	cmd.Env = sandboxLauncherEnvironment()
-
-	cmd.ExtraFiles = append(cmd.ExtraFiles, mountFiles...)
-	if snapshotFile != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, snapshotFile)
-	}
-
-	if err := restrictLauncherCapabilities(cmd, r.policy.policy); err != nil {
-		procexec.CloseExtraFiles(cmd)
-
-		return nil, err
-	}
-
-	return cmd, nil
-}
-
 // withSnapshotSource prefixes a `<shell> -c <script>` argv with a source of
 // the snapshot at its inherited descriptor, which /proc always exposes.
 func withSnapshotSource(args []string, fd int) []string {
@@ -238,6 +171,8 @@ func mountArgs(ops []mountOp) []string {
 			args = append(args, "--bind-fd", strconv.Itoa(op.fd), op.target)
 		case opEmptyFile:
 			args = append(args, "--ro-bind-data", strconv.Itoa(op.fd), op.target)
+		case opImage:
+			args = append(args, "--perms", "0500", "--ro-bind-data", strconv.Itoa(op.fd), op.target)
 		case opTmpfs:
 			args = append(args, "--tmpfs", op.target)
 		case opProc:

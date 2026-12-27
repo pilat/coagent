@@ -8,6 +8,7 @@
 - **Amended by:** [ADR-0106](0106-one-operator-every-surface-reaches-every-root.md) — an orchestrator reaches every manager root
 - **Amended by:** [ADR-0107](0107-every-root-is-a-root.md)
 - **Amended by:** [ADR-0108](0108-an-app-acts-with-delegated-authority.md) — the same delegation can be given to an app
+- **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — the server, not the session, writes the chat line that names a sent message's sender
 
 ## Context
 

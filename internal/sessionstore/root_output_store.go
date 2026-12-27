@@ -7,14 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *Store) CreateRoot(
 	ctx context.Context,
 	create RootCreate,
-) (*SessionRecord, *OutputCommit, error) {
-	var record *SessionRecord
-	var output *OutputCommit
+) (*sessionwire.SessionRecord, *sessionwire.OutputCommit, error) {
+	var record *sessionwire.SessionRecord
+	var output *sessionwire.OutputCommit
 	err := s.WithTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		record, output, err = createRootTx(ctx, tx, create)
@@ -29,7 +31,7 @@ func createRootTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	create RootCreate,
-) (*SessionRecord, *OutputCommit, error) {
+) (*sessionwire.SessionRecord, *sessionwire.OutputCommit, error) {
 	if create.ProjectID <= 0 || create.Name == "" || create.WorkDir == "" {
 		return nil, nil, errors.New("manager root requires project, name, and work dir")
 	}
@@ -49,7 +51,7 @@ func createRootTx(
 		ctx,
 		tx,
 		record.ID,
-		OutputSessionOpened,
+		sessionwire.OutputSessionOpened,
 		map[string]any{
 			outputAttributeName:    create.Name,
 			outputAttributeWorkDir: create.WorkDir,
@@ -79,7 +81,7 @@ func (s *Store) ReplaceRoot(
 	ctx context.Context,
 	oldSessionID int64,
 	name, workDir string,
-) (*SessionRecord, *OutputCommit, error) {
+) (*sessionwire.SessionRecord, *sessionwire.OutputCommit, error) {
 	return s.replaceRoot(ctx, oldSessionID, 0, name, workDir)
 }
 
@@ -87,7 +89,7 @@ func (s *Store) ReplaceRootForInput(
 	ctx context.Context,
 	oldSessionID, inputID int64,
 	name, workDir string,
-) (*SessionRecord, *OutputCommit, error) {
+) (*sessionwire.SessionRecord, *sessionwire.OutputCommit, error) {
 	if inputID <= 0 {
 		return nil, nil, errors.New("manager root replacement requires command input")
 	}
@@ -99,7 +101,7 @@ func (s *Store) replaceRoot(
 	ctx context.Context,
 	oldSessionID, inputID int64,
 	name, workDir string,
-) (*SessionRecord, *OutputCommit, error) {
+) (*sessionwire.SessionRecord, *sessionwire.OutputCommit, error) {
 	if oldSessionID <= 0 || name == "" || workDir == "" {
 		return nil, nil, errors.New("manager root replacement requires session, name, and work dir")
 	}
@@ -149,7 +151,7 @@ func (s *Store) replaceRoot(
 		outputAttributeWorkDir: workDir,
 	}
 
-	commit, err := insertLifecycleOutput(ctx, tx, newRecord.ID, OutputSessionReplaced, attrs,
+	commit, err := insertLifecycleOutput(ctx, tx, newRecord.ID, sessionwire.OutputSessionReplaced, attrs,
 		fmt.Sprintf("session:%d:replaced:%d", oldSessionID, newRecord.ID), now)
 	if err != nil {
 		return nil, nil, err
@@ -171,7 +173,7 @@ func (s *Store) replaceRoot(
 	return newRecord, commit, nil
 }
 
-func loadReplacementRoot(ctx context.Context, tx *sql.Tx, sessionID int64) (*SessionRecord, error) {
+func loadReplacementRoot(ctx context.Context, tx *sql.Tx, sessionID int64) (*sessionwire.SessionRecord, error) {
 	record, err := scanSession(
 		tx.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM sessions WHERE id = ?`, sessionID),
 	)
@@ -179,8 +181,8 @@ func loadReplacementRoot(ctx context.Context, tx *sql.Tx, sessionID int64) (*Ses
 		return nil, fmt.Errorf("load replacement root: %w", err)
 	}
 
-	if record.ParentID != 0 || record.KilledAt != nil || record.Status == SessionStatusTerminating ||
-		record.Status == SessionStatusKilled {
+	if record.ParentID != 0 || record.KilledAt != nil || record.Status == sessionwire.SessionStatusTerminating ||
+		record.Status == sessionwire.SessionStatusKilled {
 		return nil, errors.New("session cannot be replaced")
 	}
 
@@ -205,9 +207,9 @@ func handleReplacementInput(ctx context.Context, tx *sql.Tx, inputID, sessionID 
 func replaceChatTx(ctx context.Context, tx *sql.Tx, oldID, newID, inputID int64, now time.Time) error {
 	if inputID > 0 {
 		if _, err := insertOutputTx(ctx, tx, OutputDraft{
-			SessionID: newID, Type: OutputMessage, Content: "Session cleared.",
+			SessionID: newID, Type: sessionwire.OutputMessage, Content: "Session cleared.",
 			SourceKey: fmt.Sprintf("input:%d:clear:result", inputID), ReleasesInput: true, CreatedAt: now,
-		}, CommitLifecycle); err != nil {
+		}, sessionwire.CommitLifecycle); err != nil {
 			return err
 		}
 	}
@@ -225,7 +227,7 @@ func insertRoot(
 	tx *sql.Tx,
 	create RootCreate,
 	now time.Time,
-) (*SessionRecord, error) {
+) (*sessionwire.SessionRecord, error) {
 	if create.Attributes == nil {
 		create.Attributes = map[string]any{}
 	}
@@ -248,10 +250,16 @@ func insertRoot(
 		return nil, fmt.Errorf("manager root id: %w", err)
 	}
 
-	return &SessionRecord{
-		ID: id, ProjectID: create.ProjectID, Model: create.Model, ReasoningLevel: create.ReasoningLevel,
-		AgentType: rootAgentType, Status: SessionStatusActive, Attributes: cloneAttributes(create.Attributes),
-		CreatedAt: now, UpdatedAt: now,
+	return &sessionwire.SessionRecord{
+		ID:             id,
+		ProjectID:      create.ProjectID,
+		Model:          create.Model,
+		ReasoningLevel: create.ReasoningLevel,
+		AgentType:      rootAgentType,
+		Status:         sessionwire.SessionStatusActive,
+		Attributes:     cloneAttributes(create.Attributes),
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}, nil
 }
 
@@ -259,13 +267,13 @@ func insertLifecycleOutput(
 	ctx context.Context,
 	tx *sql.Tx,
 	sessionID int64,
-	kind OutputType,
+	kind sessionwire.OutputType,
 	attrs map[string]any,
 	key string,
 	now time.Time,
-) (*OutputCommit, error) {
+) (*sessionwire.OutputCommit, error) {
 	return insertOutputTx(ctx, tx, OutputDraft{
 		SessionID: sessionID, Type: kind, Attributes: attrs,
 		SourceKey: key, CreatedAt: now,
-	}, CommitLifecycle)
+	}, sessionwire.CommitLifecycle)
 }

@@ -31,3 +31,7 @@ func (*apiBackend) ClientText(text string, width int) (string, bool) {
 
 	return text, false
 }
+
+func (*apiBackend) MaskClientText(text string) string {
+	return text
+}

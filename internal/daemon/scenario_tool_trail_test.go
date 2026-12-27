@@ -2,6 +2,9 @@ package daemon
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -66,6 +69,41 @@ func TestHarnessScenario_SubagentToolStepsHaveNoOutbox(t *testing.T) {
 	for _, row := range h.outbox(root) {
 		assert.NotContains(t, row.Content, "Child inspecting")
 	}
+}
+
+func TestHarnessScenario_AStopHookContinuationShowsItsWorkSteps(t *testing.T) {
+	h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
+		if toolResultForCallID(messages, "verify-ls") != nil {
+			return textReply("answer B")
+		}
+		if hasUserContaining(messages, "verify it first") {
+			return assistantCalls("", llmwire.ToolCall{
+				ID:        "verify-ls",
+				Name:      "ls",
+				Arguments: []byte(`{"path":"."}`),
+			})
+		}
+		return textReply("answer A")
+	}})
+	dir := filepath.Join(h.workDir(), ".claude")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	settings := `{"hooks":{"Stop":[{"hooks":[{"type":"command",` +
+		`"command":"test -e .stopped && exit 0; touch .stopped; echo verify it first >&2; exit 2"}]}]}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600))
+	collector := h.collect()
+	root := h.send("complete the request", nil)
+	events := collector.waitIdleAfter(root, "answer B")
+	assert.True(t, hasAssistantText(h.messages(root), "answer A"))
+
+	var published []string
+	for _, row := range h.outbox(root) {
+		assert.NotContains(t, row.Content, "answer A")
+		if strings.TrimSpace(row.Content) != "" {
+			published = append(published, row.Content)
+		}
+	}
+	assert.Equal(t, []string{"→ ls: `.`", "answer B"}, published)
+	assert.Equal(t, published, visibleEventMessages(events, root))
 }
 
 func assistantCalls(text string, calls ...llmwire.ToolCall) *llmwire.Response {

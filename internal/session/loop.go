@@ -13,13 +13,12 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 const (
 	workingAttribute = "working"
-	sourceAttribute  = "source"
 )
 
 //nolint:gosec // Loop-detection instructions contain no credentials.
@@ -61,14 +60,6 @@ type runState struct {
 	stopHookContinuations int
 }
 
-// Context reports the live projection without exposing progress-runtime policy.
-type Context struct {
-	Used, Max              int
-	Approximate, Available bool
-	// Parts is a len/4 estimate of the next request by part, keyed by ContextPart* names.
-	Parts map[string]int
-}
-
 // sessionStatus holds session statistics for /status command. Two honest numbers:
 // current window occupancy (this turn) and lifetime session total (all-in, from DB).
 type sessionStatus struct {
@@ -106,12 +97,13 @@ func (s *Session) Run(ctx context.Context) (RunResult, error) {
 	return s.finishRun(ctx, r, s.runIterations(ctx, r))
 }
 
-func (s *Session) ContextProjection(ctx context.Context) Context {
-	status := s.buildSessionStatus(ctx)
+func (s *Session) contextProjection() sessionevent.Context {
+	used, approximate := s.projectContextSize()
+	window := s.contextWindow()
 
-	return Context{
-		Used: status.ContextUsed, Max: status.ContextMax, Approximate: status.ContextIsEst,
-		Available: status.ContextMax > 0 && status.ContextUsed > 0, Parts: s.contextParts(),
+	return sessionevent.Context{
+		Used: used, Max: window, Approximate: approximate,
+		Available: window > 0 && used > 0, Parts: s.contextParts(),
 	}
 }
 
@@ -226,15 +218,20 @@ func (s *Session) admitModelStep(ctx context.Context, r *runState) (bool, error)
 
 func (s *Session) emit(n sessionevent.Notification) {
 	if s.events != nil {
+		if n.Type == sessionevent.NotifyContextChanged || n.Type == sessionevent.NotifyModelWorking {
+			projection := s.contextProjection()
+			n.Context = &projection
+		}
+
 		s.events.Emit(n)
 	}
 }
 
-func (s *Session) newCommit() sessionstore.Commit {
-	return sessionstore.Commit{SessionID: s.id, RootID: s.rootID, At: time.Now().UTC()}
+func (s *Session) newCommit() sessionwire.Commit {
+	return sessionwire.Commit{SessionID: s.id, RootID: s.rootID, At: time.Now().UTC()}
 }
 
-func (s *Session) commit(ctx context.Context, c sessionstore.Commit) (*sessionstore.CommitResult, error) {
+func (s *Session) commit(ctx context.Context, c sessionwire.Commit) (*sessionwire.CommitResult, error) {
 	invalidateBaseline := false
 
 	if s.ms.frames != nil {
@@ -251,18 +248,7 @@ func (s *Session) commit(ctx context.Context, c sessionstore.Commit) (*sessionst
 		}
 	}
 
-	for _, output := range append(append([]sessionstore.Output{}, c.Outputs...), c.Unfired.Outputs...) {
-		if output.ReleasesInput {
-			s.emit(
-				sessionevent.Notification{
-					Type:       sessionevent.NotifyModelWorking,
-					Attributes: map[string]any{workingAttribute: false},
-				},
-			)
-
-			break
-		}
-	}
+	s.emitInputRelease(c)
 
 	result, err := s.store.Commit(ctx, c)
 	if err != nil {
@@ -270,6 +256,8 @@ func (s *Session) commit(ctx context.Context, c sessionstore.Commit) (*sessionst
 	}
 
 	s.budgetFired = s.budgetFired || result.BudgetFired
+	s.adoptOpenCommand(result.OpenCommand)
+
 	if overhead := c.State.ContextOverhead; overhead != nil {
 		s.overhead = [2]int{overhead.SystemPrompt, overhead.Tools}
 	}
@@ -288,97 +276,37 @@ func (s *Session) commit(ctx context.Context, c sessionstore.Commit) (*sessionst
 	return result, nil
 }
 
-func (s *Session) liveOutputs(c sessionstore.Commit, result *sessionstore.CommitResult) []*sessionstore.OutputCommit {
-	outputs := append([]sessionstore.Output{}, c.Outputs...)
-	if !result.BudgetFired {
-		outputs = append(outputs, c.Unfired.Outputs...)
-	}
-
-	if s.outputEnabled || len(result.Outputs) > 0 {
-		live := make([]*sessionstore.OutputCommit, 0, len(result.Outputs))
-		for _, output := range result.Outputs {
-			if !output.PersistOnly {
-				live = append(live, output)
-			}
-		}
-
-		return live
-	}
-
-	live := make([]*sessionstore.OutputCommit, 0, len(outputs))
-	for _, output := range outputs {
-		if !output.PersistOnly {
-			live = append(live, &sessionstore.OutputCommit{LiveContent: output.Content})
-		}
-	}
-
-	return live
-}
-
 func (s *Session) observeBudget(ctx context.Context) (bool, error) {
-	result, err := s.store.Commit(ctx, sessionstore.Commit{SessionID: s.id, RootID: s.rootID, ObserveBudget: true})
+	result, err := s.store.Commit(ctx, sessionwire.Commit{SessionID: s.id, RootID: s.rootID, ObserveBudget: true})
 	if err != nil {
 		return false, fmt.Errorf("observe budget: %w", err)
 	}
 
+	s.adoptOpenCommand(result.OpenCommand)
+
 	return result.BudgetFired, nil
 }
 
-func (s *Session) expireActivation(ctx context.Context) error {
-	grant := s.currentActivation
-	if grant == nil {
+func (s *Session) closeCommandTurn(ctx context.Context) error {
+	if s.openCommand == "" {
 		return nil
 	}
 
 	c := s.newCommit()
+	c.ClosesRun = true
 
-	c.Outputs = []sessionstore.Output{
-		{
-			Type:          sessionstore.OutputMessage,
-			Content:       grant.Command + " was not changed",
-			Key:           fmt.Sprintf("input:%d:activation:expired", grant.InputID),
-			MessageRef:    -1,
-			ReleasesInput: true,
-		},
-	}
 	if _, err := s.commit(ctx, c); err != nil {
 		return err
 	}
 
-	s.currentActivation = nil
-
 	return nil
-}
-
-func (s *Session) emitCommitted(outputs []*sessionstore.OutputCommit, fired bool) {
-	if fired {
-		s.emit(
-			sessionevent.Notification{
-				Type:       sessionevent.NotifyModelWorking,
-				Attributes: map[string]any{workingAttribute: false},
-			},
-		)
-	}
-
-	for _, output := range outputs {
-		if output != nil && !output.Existing {
-			content := output.LiveContent
-			if content == "" {
-				content = output.Content
-			}
-
-			if content != "" {
-				s.emit(sessionevent.Notification{Type: sessionevent.NotifyMessage, Message: content})
-			}
-		}
-	}
 }
 
 // buildSessionStatus reports the compaction trigger's own projection and the
 // lifetime tree-sum. A backward usage scan would read 0% right after a compaction.
 func (s *Session) buildSessionStatus(ctx context.Context) sessionStatus {
 	s.modelMu.RLock()
-	model := s.model
+	model := s.modelFacts.ID
 	s.modelMu.RUnlock()
 
 	contextUsed, estimated := s.projectContextSize()
@@ -499,7 +427,7 @@ func (s *Session) finishRun(ctx context.Context, r *runState, runErr error) (Run
 		return r.result, runErr
 	}
 
-	if err := s.expireActivation(ctx); err != nil {
+	if err := s.closeCommandTurn(ctx); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
 
@@ -521,7 +449,7 @@ func (s *Session) commitRunState(ctx context.Context, r *runState, runErr error)
 
 	raw := json.RawMessage(todoData)
 	c := s.newCommit()
-	c.State = sessionstore.StatePatch{Status: &status, Iteration: &iteration, TodoItems: &raw}
+	c.State = sessionwire.StatePatch{Status: &status, Iteration: &iteration, TodoItems: &raw}
 
 	if runErr != nil {
 		if r.result.ErrorNotice == "" {
@@ -533,9 +461,9 @@ func (s *Session) commitRunState(ctx context.Context, r *runState, runErr error)
 			return errors.Join(runErr, stateErr)
 		}
 
-		key := fmt.Sprintf("run:%d:%d:error", state.ModelInputGeneration, iteration)
-		c.Outputs = []sessionstore.Output{{
-			Type: sessionstore.OutputMessage, Content: r.result.ErrorNotice,
+		key := sessionwire.RunErrorKey(state.ModelInputGeneration, iteration)
+		c.Outputs = []sessionwire.Output{{
+			Type: sessionwire.OutputMessage, Content: r.result.ErrorNotice,
 			Key: key, MessageRef: -1, ReleasesInput: true,
 		}}
 	}
@@ -548,20 +476,20 @@ func (s *Session) commitRunState(ctx context.Context, r *runState, runErr error)
 	return runErr
 }
 
-func (s *Session) runStatus(r *runState, runErr error) sessionstore.SessionStatus {
+func (s *Session) runStatus(r *runState, runErr error) sessionwire.SessionStatus {
 	if runErr != nil {
-		return sessionstore.SessionStatusError
+		return sessionwire.SessionStatusError
 	}
 
 	if s.preserveStopped {
-		return sessionstore.SessionStatusStopped
+		return sessionwire.SessionStatusStopped
 	}
 
 	if r.result.Suspended || r.result.BudgetFired {
-		return sessionstore.SessionStatusSuspended
+		return sessionwire.SessionStatusSuspended
 	}
 
-	return sessionstore.SessionStatusCompleted
+	return sessionwire.SessionStatusCompleted
 }
 
 func (s *Session) startHeartbeat(ctx context.Context) func() {

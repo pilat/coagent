@@ -11,16 +11,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 func TestTailTool_RepeatedMistypedProcessIDKeepsTheErrorIdentical(t *testing.T) {
 	bash, service := newTestBashTool(t)
 	process := startProcessFactsCommand(t, bash, service, "sleep 30")
-	tail := newTailTool(bash.workDir, nil, service, 1)
+	tail := newTailTool(bash.workDir, nil, service.Processes)
 	params := json.RawMessage(`{"file_path":"bgp_mistyped.output"}`)
 	_, first := tail.Execute(t.Context(), params)
 	require.Error(t, first)
@@ -54,7 +55,7 @@ func TestTailTool_UnopenableProcessOutputListsRunningProcesses(t *testing.T) {
 	access, err := safefile.New(policy, project)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, access.Close()) })
-	tail := newTailTool(project, access, service, 1)
+	tail := newTailTool(project, access, service.Processes)
 	for _, path := range []string{"bgp_1.output", filepath.Join(t.TempDir(), "bgp_1.output")} {
 		t.Run(path, func(t *testing.T) {
 			params, err := json.Marshal(tailParams{FilePath: path})
@@ -77,11 +78,11 @@ func TestTailTool_OtherMissingFilesKeepTheirError(t *testing.T) {
 	for _, path := range []string{"notes.txt", "bgp_unknown.output"} {
 		params, err := json.Marshal(tailParams{FilePath: path})
 		require.NoError(t, err)
-		_, original := newTailTool(bash.workDir, nil, nil, 0).Execute(t.Context(), params)
+		_, original := newTailTool(bash.workDir, nil, nil).Execute(t.Context(), params)
 		require.Error(t, original)
 		assert.NotContains(t, original.Error(), "running background processes")
 		if path == "notes.txt" {
-			_, current := newTailTool(bash.workDir, nil, service, 1).Execute(t.Context(), params)
+			_, current := newTailTool(bash.workDir, nil, service.Processes).Execute(t.Context(), params)
 			require.Error(t, current)
 			assert.Equal(t, original.Error(), current.Error())
 		}
@@ -95,15 +96,15 @@ func TestCancelProcessTool_UnknownIDListsRunningProcesses(t *testing.T) {
 		`INSERT INTO sessions (id, project_id, model, agent_type) VALUES (2, 1, 'm', 'build')`,
 	)
 	require.NoError(t, err)
-	bash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service, "project-1", 1, 1, nil, nil)
-	otherBash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service, "project-1", 2, 2, nil, nil)
+	bash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service.Processes, nil, nil)
+	otherBash := newBashToolWithAccess(t.TempDir(), &bashRunnerStub{}, service.forSession(2), nil, nil)
 	own := startProcessFactsCommand(t, bash, service, "sleep 30")
 	foreign := startProcessFactsCommand(t, otherBash, service, "sleep 30")
 	var first string
 	for _, id := range []string{"bgp_unknown", foreign.ID} {
 		params, err := json.Marshal(cancelProcessParams{ProcessID: id})
 		require.NoError(t, err)
-		_, err = newCancelProcessTool(service, 1).Execute(t.Context(), params)
+		_, err = newCancelProcessTool(service.Processes).Execute(t.Context(), params)
 		require.Error(t, err)
 		assert.Contains(
 			t,
@@ -117,9 +118,11 @@ func TestCancelProcessTool_UnknownIDListsRunningProcesses(t *testing.T) {
 			assert.Equal(t, first, err.Error())
 		}
 	}
-	_, err = service.CancelProcess(t.Context(), own.ID, backgroundprocess.IntentAgentCancelled)
+	_, err = service.Cancel(t.Context(), own.ID, sessionwire.ProcessIntentAgentCancelled)
 	require.NoError(t, err)
-	_, err = newCancelProcessTool(service, 1).Execute(t.Context(), json.RawMessage(`{"process_id":"bgp_unknown"}`))
+	_, err = newCancelProcessTool(
+		service.Processes,
+	).Execute(t.Context(), json.RawMessage(`{"process_id":"bgp_unknown"}`))
 	require.EqualError(
 		t,
 		err,
@@ -153,7 +156,7 @@ func TestBashTool_BackgroundStartListsTheOthers(t *testing.T) {
 func TestBashTool_SlotLimitListsTheRunningProcesses(t *testing.T) {
 	bash, service := newTestBashTool(t)
 	var ids []string
-	for range backgroundprocess.BackgroundProcessLimit {
+	for range processsupervisor.BackgroundProcessLimit {
 		process := startProcessFactsCommand(t, bash, service, "sleep 30")
 		ids = append(ids, process.ID)
 	}
@@ -162,9 +165,9 @@ func TestBashTool_SlotLimitListsTheRunningProcesses(t *testing.T) {
 		json.RawMessage(`{"command":"sleep 30","background":true}`),
 	)
 	require.Error(t, err)
-	require.ErrorIs(t, err, backgroundprocess.ErrSlotLimit)
+	require.ErrorIs(t, err, processsupervisor.ErrSlotLimit)
 	assert.Contains(t, err.Error(), "; this agent's running background processes:\n")
-	assert.Equal(t, backgroundprocess.BackgroundProcessLimit, strings.Count(err.Error(), "- process "))
+	assert.Equal(t, processsupervisor.BackgroundProcessLimit, strings.Count(err.Error(), "- process "))
 	for _, id := range ids {
 		assert.Contains(t, err.Error(), fmt.Sprintf("- process %s (started ", id))
 	}

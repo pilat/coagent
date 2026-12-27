@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // The killed transition and its close output must commit in one transaction: a
@@ -21,7 +23,7 @@ func TestOutputStore_BootKillCloseIsAtomicWithKilledTransition(t *testing.T) {
 		Name: "project", WorkDir: "/work/project",
 	})
 	require.NoError(t, err)
-	require.NoError(t, store.UpdateSessionStatus(ctx, record.ID, SessionStatusTerminating))
+	require.NoError(t, store.UpdateSessionStatus(ctx, record.ID, sessionwire.SessionStatusTerminating))
 
 	// Inject the crash between the killed UPDATE and the close-row INSERT.
 	_, err = db.ExecContext(ctx, `
@@ -38,7 +40,7 @@ func TestOutputStore_BootKillCloseIsAtomicWithKilledTransition(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(
 		ctx, `SELECT status, killed_at FROM sessions WHERE id = ?`, record.ID,
 	).Scan(&status, &killedAt))
-	assert.Equal(t, string(SessionStatusTerminating), status,
+	assert.Equal(t, string(sessionwire.SessionStatusTerminating), status,
 		"the failed close insert must roll back the killed transition too")
 	assert.Nil(t, killedAt)
 
@@ -52,7 +54,7 @@ func TestOutputStore_BootKillCloseIsAtomicWithKilledTransition(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(
 		ctx, `SELECT status, killed_at FROM sessions WHERE id = ?`, record.ID,
 	).Scan(&status, &killedAt))
-	assert.Equal(t, string(SessionStatusKilled), status)
+	assert.Equal(t, string(sessionwire.SessionStatusKilled), status)
 	require.NotNil(t, killedAt)
 
 	var closeRows int

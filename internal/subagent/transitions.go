@@ -5,12 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"html"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -62,7 +60,7 @@ func (s *store) Create(ctx context.Context, create Create) (int64, error) {
 				tx,
 				sessionstore.Input{
 					SessionID: childID,
-					Source:    sessionstore.InputSourceAgent,
+					Source:    sessionwire.InputSourceAgent,
 					Content:   create.InitialInput,
 				},
 			)
@@ -81,7 +79,7 @@ func (s *store) Create(ctx context.Context, create Create) (int64, error) {
 	return childID, nil
 }
 
-// Finalize commits the terminal link and session status together, preserving pending activations.
+// Finalize cancels a failed round's messages while successful rounds preserve pending activations.
 // A successful stop while the child owns a live advertised process is a yield: the link stays open.
 func (s *store) Finalize(ctx context.Context, childID int64, errored bool) (*Link, error) {
 	var finalized *Link
@@ -91,7 +89,7 @@ func (s *store) Finalize(ctx context.Context, childID int64, errored bool) (*Lin
 		return link, err
 	}
 
-	if link == nil || link.Terminal() || link.State == StateStopped {
+	if link == nil || link.Terminal() || link.State == sessionwire.SubagentStateStopped {
 		return finalized, nil
 	}
 
@@ -100,50 +98,34 @@ func (s *store) Finalize(ctx context.Context, childID int64, errored bool) (*Lin
 		return link, fmt.Errorf("load child session: %w", err)
 	}
 
-	if record.Status == sessionstore.SessionStatusSuspended && !errored {
+	if record.Status == sessionwire.SessionStatusSuspended && !errored {
 		return finalized, nil
 	}
 
-	state := StateCompleted
-	status := sessionstore.SessionStatusCompleted
+	state := sessionwire.SubagentStateCompleted
+	status := sessionwire.SessionStatusCompleted
 
-	if (errored || record.Status == sessionstore.SessionStatusError) &&
+	if (errored || record.Status == sessionwire.SessionStatusError) &&
 		record.EmptyStopStreak < sessionstore.EmptyStopTerminalStreak {
-		state = StateError
-		status = sessionstore.SessionStatusError
+		state = sessionwire.SubagentStateError
+		status = sessionwire.SessionStatusError
 	}
 
 	result, outcome := s.deriveOutcome(ctx, childID, record.Iteration, errored,
-		record.Status == sessionstore.SessionStatusError, record.EmptyStopStreak)
+		record.Status == sessionwire.SessionStatusError, record.EmptyStopStreak)
 
-	var committed bool
+	link.State = state
+	link.Result = result
+	link.Outcome = outcome
 
-	err = s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
-		var txErr error
-
-		committed, txErr = finalizeTx(ctx, tx, childID, state, status, result, outcome)
-
-		return txErr
-	})
-	if err != nil {
-		return link, fmt.Errorf("finalize child: %w", err)
-	}
-
-	if committed {
-		link.State = state
-		link.Result = result
-		link.Outcome = outcome
-		finalized = link
-	}
-
-	return finalized, nil
+	return s.terminalize(ctx, link, status)
 }
 
-// FailResume terminalizes an open foreground activation that cannot be re-admitted.
-// The result keeps the child's last answer so its work is not lost.
-func (s *store) FailResume(ctx context.Context, childID int64, reason string) (*Link, error) {
+// FailStart ends a round that could not start, retaining its last answer for the parent.
+func (s *store) FailStart(ctx context.Context, childID int64, reason string) (*Link, error) {
 	link, err := s.GetLink(ctx, childID)
-	if err != nil || link == nil || !link.Blocking || link.Terminal() || link.State == StateStopped {
+	if err != nil || link == nil || link.Terminal() ||
+		link.State == sessionwire.SubagentStateStopped {
 		return nil, err
 	}
 
@@ -153,62 +135,15 @@ func (s *store) FailResume(ctx context.Context, childID int64, reason string) (*
 	}
 
 	result := reason
-	if text := lastAssistantText(messages); text != "" {
+	if text := s.lastAnswer(ctx, childID, messages); text != "" {
 		result += "\n\nLast answer before the interruption:\n" + text
 	}
 
-	var failed *Link
+	link.State = sessionwire.SubagentStateError
+	link.Result = result
+	link.Outcome = sessionwire.SubagentOutcomeError
 
-	err = s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
-		execResult, err := tx.ExecContext(ctx, `UPDATE subagent_links
-   SET state = 'error', result = ?, outcome = ?
-   WHERE child_id = ? AND blocking = 1 AND state IN ('spawned', 'running')
-    AND EXISTS (SELECT 1 FROM sessions sess
-     WHERE sess.id = subagent_links.child_id
-      AND sess.status NOT IN ('stopping', 'stopped', 'killed') AND sess.killed_at IS NULL)`,
-			result, OutcomeError, childID)
-		if err != nil {
-			return fmt.Errorf("fail unresumable subagent activation: %w", err)
-		}
-
-		rows, err := execResult.RowsAffected()
-		if err != nil {
-			return fmt.Errorf("fail unresumable activation rows affected: %w", err)
-		}
-
-		if rows == 0 {
-			return nil
-		}
-
-		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionstore.SessionStatusError); err != nil {
-			return fmt.Errorf("fail unresumable child status: %w", err)
-		}
-
-		if err := endRoundTx(
-			ctx,
-			tx,
-			childID,
-			string(StateError),
-			string(OutcomeError),
-			time.Now().UTC(),
-			true,
-		); err != nil {
-			return err
-		}
-
-		failed = link
-
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("fail resume: %w", err)
-	}
-
-	if failed != nil {
-		failed.State, failed.Result, failed.Outcome = StateError, result, OutcomeError
-	}
-
-	return failed, nil
+	return s.terminalize(ctx, link, sessionwire.SessionStatusError)
 }
 
 // Kill terminalizes the link before killing its session in the same transaction.
@@ -237,7 +172,15 @@ func (s *store) Kill(ctx context.Context, childID int64) error {
 		}
 
 		// An already-ended round keeps its recorded end; only an open one ends killed.
-		return endRoundTx(ctx, tx, childID, roundEndKilled, string(OutcomeKilled), time.Now().UTC(), false)
+		return endRoundTx(
+			ctx,
+			tx,
+			childID,
+			roundEndKilled,
+			string(sessionwire.SubagentOutcomeKilled),
+			time.Now().UTC(),
+			false,
+		)
 	})
 	if err != nil {
 		return fmt.Errorf("kill child: %w", err)
@@ -265,7 +208,7 @@ func (s *store) Resume(ctx context.Context, childID int64) error {
 			return fmt.Errorf("subagent link for child %d not found", childID)
 		}
 
-		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionstore.SessionStatusActive); err != nil {
+		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionwire.SessionStatusActive); err != nil {
 			return fmt.Errorf("resume child session: %w", err)
 		}
 
@@ -312,12 +255,12 @@ func (s *store) Rearm(ctx context.Context, childID int64) (bool, error) {
 			return nil
 		}
 
-		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionstore.SessionStatusActive); err != nil {
+		if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, sessionwire.SessionStatusActive); err != nil {
 			return fmt.Errorf("rearm child status: %w", err)
 		}
 
 		// An errored child reopens only for user or agent input, so only those can open its round.
-		return openNextRoundTx(ctx, tx, childID, prior == string(StateError), time.Now().UTC())
+		return openNextRoundTx(ctx, tx, childID, prior == string(sessionwire.SubagentStateError), time.Now().UTC())
 	})
 	if err != nil {
 		return false, fmt.Errorf("rearm child: %w", err)
@@ -334,7 +277,7 @@ func (s *store) DeliverBackgroundCompletion(ctx context.Context, link Link, iter
 	content := formatBackgroundCompletion(link, iterations)
 
 	return s.deliver(ctx, link, sessionstore.Input{
-		SessionID: link.ParentID, Source: sessionstore.InputSourceSubagent, Content: content,
+		SessionID: link.ParentID, Source: sessionwire.InputSourceSubagent, Content: content,
 		Attributes:  map[string]any{"child_id": link.ChildID, "activation_seq": link.ActivationSeq},
 		DeliveryKey: fmt.Sprintf("subagent:%d:%d", link.ChildID, link.ActivationSeq),
 	})
@@ -346,7 +289,7 @@ func (s *store) DeliverCompletion(ctx context.Context, link Link, content string
 	}
 
 	return s.deliver(ctx, link, sessionstore.Input{
-		SessionID: link.ParentID, Source: sessionstore.InputSourceCallResult, Content: content,
+		SessionID: link.ParentID, Source: sessionwire.InputSourceCallResult, Content: content,
 		Attributes:  map[string]any{"call_id": link.TaskCallID, "tool_id": tool.IDTask},
 		DeliveryKey: fmt.Sprintf("task:%d:%d", link.ChildID, link.ActivationSeq),
 	})
@@ -375,7 +318,7 @@ func (s *store) deliver(ctx context.Context, link Link, input sessionstore.Input
 			return nil
 		}
 
-		if blocking != link.Blocking || !validTerminalLink(State(state), link.Outcome) {
+		if blocking != link.Blocking || !validTerminalLink(sessionwire.SubagentState(state), link.Outcome) {
 			return fmt.Errorf("completion link %d changed before delivery", link.ChildID)
 		}
 		var skip bool
@@ -433,29 +376,33 @@ func (s *store) deliver(ctx context.Context, link Link, input sessionstore.Input
 	return won, nil
 }
 
-func formatBackgroundCompletion(link Link, iterations int) string {
-	result := link.Result
-	if result == "" {
-		result = "(no output)"
+func (s *store) terminalize(ctx context.Context, link *Link, status sessionwire.SessionStatus) (*Link, error) {
+	var ended *Link
+	var committed bool
+
+	err := s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
+		var txErr error
+
+		committed, txErr = finalizeTx(ctx, tx, link, status)
+
+		return txErr
+	})
+	if err != nil {
+		return nil, fmt.Errorf("finalize child: %w", err)
 	}
 
-	return strings.Join([]string{
-		"<subagent_completion>", "child_id: " + strconv.FormatInt(link.ChildID, 10),
-		"activation_seq: " + strconv.FormatInt(link.ActivationSeq, 10),
-		"outcome: " + html.EscapeString(string(link.Outcome)), "iterations: " + strconv.Itoa(iterations),
-		"result:", html.EscapeString(result), "</subagent_completion>",
-	}, "\n")
+	if committed {
+		ended = link
+	}
+
+	return ended, nil
 }
 
-// finalizeTx reports whether the open activation was terminalized under the guarded update.
 func finalizeTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	childID int64,
-	state State,
-	status sessionstore.SessionStatus,
-	result string,
-	outcome Outcome,
+	link *Link,
+	status sessionwire.SessionStatus,
 ) (bool, error) {
 	execResult, err := tx.ExecContext(ctx, `UPDATE subagent_links
    SET state = ?, result = ?, outcome = ?
@@ -463,12 +410,13 @@ func finalizeTx(
     AND EXISTS (SELECT 1 FROM sessions sess
      WHERE sess.id = subagent_links.child_id
       AND sess.status NOT IN ('stopping', 'stopped', 'killed') AND sess.killed_at IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM session_inbox input
-     WHERE input.session_id = subagent_links.child_id AND input.state = 'pending')
+    AND (? OR NOT EXISTS (SELECT 1 FROM session_inbox input
+     WHERE input.session_id = subagent_links.child_id AND input.state = 'pending'))
     AND (? OR NOT EXISTS (SELECT 1 FROM background_processes process
      WHERE process.session_id = subagent_links.child_id AND process.state = 'running'
       AND process.advertised_at IS NOT NULL))`,
-		state, result, outcome, childID, state == StateError)
+		link.State, link.Result, link.Outcome, link.ChildID,
+		link.State == sessionwire.SubagentStateError, link.State == sessionwire.SubagentStateError)
 	if err != nil {
 		return false, fmt.Errorf("conditionally finalize subagent activation: %w", err)
 	}
@@ -482,11 +430,25 @@ func finalizeTx(
 		return false, nil
 	}
 
-	if err := sessionstore.UpdateSessionStatusTx(ctx, tx, childID, status); err != nil {
+	if link.State == sessionwire.SubagentStateError {
+		if err := sessionstore.CancelPendingMessagesTx(ctx, tx, link.ChildID, "subagent failed"); err != nil {
+			return false, fmt.Errorf("cancel failed child messages: %w", err)
+		}
+	}
+
+	if err := sessionstore.UpdateSessionStatusTx(ctx, tx, link.ChildID, status); err != nil {
 		return false, fmt.Errorf("finalize child status: %w", err)
 	}
 
-	if err := endRoundTx(ctx, tx, childID, string(state), string(outcome), time.Now().UTC(), true); err != nil {
+	if err := endRoundTx(
+		ctx,
+		tx,
+		link.ChildID,
+		string(link.State),
+		string(link.Outcome),
+		time.Now().UTC(),
+		true,
+	); err != nil {
 		return false, err
 	}
 

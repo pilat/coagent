@@ -5,13 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"html"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -24,12 +27,12 @@ func (s *store) deriveOutcome(
 	errored bool,
 	persistedError bool,
 	emptyStopStreak int,
-) (string, Outcome) {
+) (string, sessionwire.SubagentOutcome) {
 	// A durable terminal empty streak is recovery evidence, not an error: the
 	// shared host notice is the child's successful result even when the daemon
 	// restarts before link terminalization.
 	if emptyStopStreak >= sessionstore.EmptyStopTerminalStreak {
-		return sessionstore.EmptyStopTerminalNotice(emptyStopStreak), OutcomeCompleted
+		return sessionwire.EmptyStopTerminalNotice(emptyStopStreak), sessionwire.SubagentOutcomeCompleted
 	}
 
 	if persistedError {
@@ -47,49 +50,50 @@ func (s *store) deriveOutcome(
 		)
 
 		return fmt.Sprintf("could not load final messages after %d iterations", iterations),
-			OutcomeError
+			sessionwire.SubagentOutcomeError
 	}
 
-	finalText := lastAssistantText(messages)
 	switch {
 	case persistedError && lastAssistantHasCalls(messages):
 		return fmt.Sprintf("ended without a final answer after %d iterations", iterations),
-			OutcomeIncomplete
+			sessionwire.SubagentOutcomeIncomplete
 	case persistedError || errored:
-		return fmt.Sprintf("crashed after %d iterations", iterations), OutcomeError
+		return fmt.Sprintf("crashed after %d iterations", iterations), sessionwire.SubagentOutcomeError
 	case lastMessageIsFinalAnswer(messages):
-		// A confirmed completion check leaves a durable pointer at the
-		// candidate row: the child's answer is that full text, not the
-		// trailing ack. Error and terminal-empty outcomes above keep
-		// precedence; without the pointer the final text stands (a
-		// background-yield child).
-		if record, recordErr := s.sessions.GetSession(ctx, childID); recordErr == nil &&
-			record.CompletionCheckConfirmedAnswerID != nil {
-			if answer, answerErr := s.sessions.LoadMessageContentByID(
-				ctx, childID, *record.CompletionCheckConfirmedAnswerID,
-			); answerErr == nil && strings.TrimSpace(answer) != "" {
-				return answer, OutcomeCompleted
-			}
-		}
-
-		return finalText, OutcomeCompleted
+		return s.lastAnswer(ctx, childID, messages), sessionwire.SubagentOutcomeCompleted
 	default:
 		return fmt.Sprintf("ended without a final answer after %d iterations", iterations),
-			OutcomeIncomplete
+			sessionwire.SubagentOutcomeIncomplete
 	}
+}
+
+func (s *store) lastAnswer(ctx context.Context, childID int64, messages []*transcript.Message) string {
+	if record, err := s.sessions.GetSession(
+		ctx,
+		childID,
+	); err == nil &&
+		record.CompletionCheckConfirmedAnswerID != nil {
+		if answer, err := s.sessions.LoadMessageContentByID(
+			ctx, childID, *record.CompletionCheckConfirmedAnswerID,
+		); err == nil && strings.TrimSpace(answer) != "" {
+			return answer
+		}
+	}
+
+	return lastAssistantText(messages)
 }
 
 func (s *store) currentIntegrityOutcome(
 	ctx context.Context,
 	childID int64,
-) (string, Outcome, bool) {
+) (string, sessionwire.SubagentOutcome, bool) {
 	rejection, err := s.sessions.LoadCurrentTerminalRejection(ctx, childID)
 	if err == nil {
 		switch rejection.RejectedReason {
-		case sessionstore.RejectedReasonOutputLength:
-			return sessionstore.OutputLengthTerminalError, OutcomeError, true
-		case sessionstore.RejectedReasonUnknownFinish:
-			return sessionstore.UnknownFinishTerminalError, OutcomeError, true
+		case sessionwire.RejectedReasonOutputLength:
+			return sessionwire.OutputLengthTerminalError, sessionwire.SubagentOutcomeError, true
+		case sessionwire.RejectedReasonUnknownFinish:
+			return sessionwire.UnknownFinishTerminalError, sessionwire.SubagentOutcomeError, true
 		}
 	}
 
@@ -102,7 +106,7 @@ func (s *store) currentIntegrityOutcome(
 	)
 
 	if err != nil {
-		return "protocol inconsistency while loading the current session error", OutcomeError, true
+		return "protocol inconsistency while loading the current session error", sessionwire.SubagentOutcomeError, true
 	}
 
 	return "", "", false
@@ -149,4 +153,18 @@ func isFinalAssistantMessage(message *transcript.Message) bool {
 	return message.Role == assistantRole && len(message.ToolCalls) == 0 &&
 		strings.TrimSpace(message.Content) != "" &&
 		(message.FinishType == "" || message.FinishType == "stop")
+}
+
+func formatBackgroundCompletion(link Link, iterations int) string {
+	result := link.Result
+	if result == "" {
+		result = "(no output)"
+	}
+
+	return strings.Join([]string{
+		"<subagent_completion>", "child_id: " + strconv.FormatInt(link.ChildID, 10),
+		"activation_seq: " + strconv.FormatInt(link.ActivationSeq, 10),
+		"outcome: " + html.EscapeString(string(link.Outcome)), "iterations: " + strconv.Itoa(iterations),
+		"result:", html.EscapeString(result), "</subagent_completion>",
+	}, "\n")
 }

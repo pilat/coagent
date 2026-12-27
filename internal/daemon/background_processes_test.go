@@ -12,11 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -186,15 +185,15 @@ func seedReadableProcess(
 	owner, root int64,
 	id, call string,
 	output []byte,
-) backgroundprocess.Process {
+) sessionwire.Process {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "output")
 	require.NoError(t, os.WriteFile(path, output, 0o600))
 	now := time.Now().UTC()
-	process := backgroundprocess.Process{
+	process := sessionwire.Process{
 		ID: id, SessionID: owner, RootSessionID: root, ToolCallID: call, OutputPath: path,
 		CreatedAt: now, Deadline: now.Add(time.Minute), AdvertisedAt: &now,
-		OutputSize: int64(len(output)), State: backgroundprocess.StateRunning,
+		OutputSize: int64(len(output)), State: sessionwire.ProcessStateRunning,
 	}
 	require.NoError(t, h.mgr.processStore.InsertProcess(h.ctx, process))
 	return process
@@ -204,7 +203,7 @@ func seedProcessCalls(t *testing.T, h *harness, owner int64, calls []llmwire.Too
 	t.Helper()
 	raw, err := json.Marshal(calls)
 	require.NoError(t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: owner, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{SessionID: owner, Messages: []*transcript.Message{{
 		Role: llmwire.RoleAssistant, ToolCalls: raw,
 	}}})
 	require.NoError(t, err)

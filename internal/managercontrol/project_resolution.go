@@ -5,8 +5,41 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
+
+func (s *service) createProject(
+	ctx context.Context,
+	data controllerapi.ProjectCreateData,
+) (*controllerapi.ProjectCreateResultData, error) {
+	var (
+		created environment.Environment
+		err     error
+	)
+
+	if data.Temporary {
+		created, err = s.environments.CreateTemporaryProject(ctx, data.Name)
+	} else {
+		created, err = s.environments.CreateProject(ctx, data.Name)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("create project: %w", err)
+	}
+
+	projectID, err := s.store.GetOrCreateProject(ctx, created.WorkDir)
+	if err != nil {
+		return nil, fmt.Errorf("create project: resolve project: %w", err)
+	}
+
+	return &controllerapi.ProjectCreateResultData{
+		ID:   projectID,
+		Name: created.Name,
+		Path: created.WorkDir,
+	}, nil
+}
 
 // resolveSessionProject resolves the registered project a session runs in or forks a worktree from.
 func (s *service) resolveSessionProject(ctx context.Context, workDir string) (int64, error) {

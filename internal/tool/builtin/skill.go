@@ -8,12 +8,12 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 var (
 	_ tool.Tool           = (*skillTool)(nil)
-	_ tool.TrailDeclarer  = (*skillTool)(nil)
 	_ tool.PromptDeclarer = (*skillTool)(nil)
 	_ tool.SkillLoader    = (*skillTool)(nil)
 )
@@ -43,10 +43,6 @@ func (t *skillTool) SkillLoader()       {}
 
 // Description builds a deterministic skill listing for the LLM prompt cache key.
 func (t *skillTool) Description() string { return t.buildDescription() }
-
-func (t *skillTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: "name"}
-}
 
 func (t *skillTool) PromptDeclaration() tool.PromptDeclaration {
 	return tool.PromptDeclaration{Group: tool.PromptGroupSkills, Order: 1, Description: "load domain knowledge"}
@@ -107,7 +103,7 @@ func (t *skillTool) Execute(ctx context.Context, params json.RawMessage) (*tool.
 		},
 		// The receipt commits atomically with this result; owner filtering
 		// happens at the store boundary.
-		DirectMessages: []string{loader.SkillReceipt(sk.Name)},
+		DirectMessages: []string{sessionwire.SkillReceiptText(sk.Name)},
 	}, nil
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // legacyReadOnlySQL is the predicate boot recovery used before the command table existed.
@@ -27,9 +28,9 @@ func TestReadOnlyCommandArgs_SelectTheSameInputsAsBefore(t *testing.T) {
 		"/skill review", "/foo", "hello", "/compact*", "/Status",
 	} {
 		root := sessionstoretest.BareRoot(t, db, projectID, "model", "", nil)
-		_, err := enqueueInput(ctx, store, root, InputSourceUser, content)
+		_, err := enqueueInput(ctx, store, root, sessionwire.InputSourceUser, content)
 		require.NoError(t, err)
-		require.NoError(t, store.UpdateSessionStatus(ctx, root, SessionStatusError))
+		require.NoError(t, store.UpdateSessionStatus(ctx, root, sessionwire.SessionStatusError))
 		roots[content] = root
 	}
 

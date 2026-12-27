@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestStore_ListAdvertisedBySessions(t *testing.T) {
@@ -23,10 +25,10 @@ func TestStore_ListAdvertisedBySessions(t *testing.T) {
 		if i%2 == 1 {
 			at = at.In(time.FixedZone("PST", -12*60*60))
 		}
-		record := Process{
+		record := sessionwire.Process{
 			ID: fmt.Sprintf("bgp_000000000000000000%d_1", i+1), SessionID: owner, RootSessionID: root,
 			ToolCallID: "call", OutputPath: "/tmp/output", Deadline: at.Add(time.Hour),
-			CreatedAt: at, AdvertisedAt: &at, State: StateRunning,
+			CreatedAt: at, AdvertisedAt: &at, State: sessionwire.ProcessStateRunning,
 		}
 		if i == 4 {
 			record.AdvertisedAt = nil
@@ -34,7 +36,11 @@ func TestStore_ListAdvertisedBySessions(t *testing.T) {
 		require.NoError(t, store.InsertProcess(ctx, record))
 		if i == 0 || i == 2 {
 			exit := 3
-			_, won, err := store.Finalize(ctx, record.ID, StateFailed, &exit, 0)
+			_, won, err := store.Finalize(
+				ctx,
+				record.ID,
+				sessionwire.ProcessEnd{State: sessionwire.ProcessStateFailed, ExitCode: &exit, OutputSize: 0},
+			)
 			require.NoError(t, err)
 			require.True(t, won)
 		}
@@ -45,8 +51,8 @@ func TestStore_ListAdvertisedBySessions(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, page, 2)
 	assert.Equal(t, []string{"bgp_0000000000000000003_1", "bgp_0000000000000000004_1"}, processIDs(page))
-	assert.Equal(t, StateFailed, page[0].State)
-	assert.Equal(t, StateRunning, page[1].State)
+	assert.Equal(t, sessionwire.ProcessStateFailed, page[0].State)
+	assert.Equal(t, sessionwire.ProcessStateRunning, page[1].State)
 	assert.True(t, more)
 
 	page, more, err = store.ListAdvertisedBySessions(ctx, owners, page[0].ID, 2)
@@ -66,7 +72,7 @@ func TestStore_ListAdvertisedBySessions(t *testing.T) {
 	assert.False(t, more)
 }
 
-func processIDs(processes []Process) []string {
+func processIDs(processes []sessionwire.Process) []string {
 	ids := make([]string, 0, len(processes))
 	for _, process := range processes {
 		ids = append(ids, process.ID)

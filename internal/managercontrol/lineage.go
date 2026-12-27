@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ controllerapi.LineageController = (*controller)(nil)
@@ -16,7 +16,7 @@ func (c *controller) Successor(ctx context.Context, sessionID int64) (int64, err
 		return 0, err
 	}
 
-	if record.Status != sessionstore.SessionStatusTerminating && record.KilledAt == nil {
+	if record.Status != sessionwire.SessionStatusTerminating && record.KilledAt == nil {
 		return 0, nil
 	}
 

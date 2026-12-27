@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestHarnessScenario_EndedBackgroundProcessIsListedAfterRestart(t *testing.T) {
@@ -32,7 +32,7 @@ func TestHarnessScenario_EndedBackgroundProcessIsListedAfterRestart(t *testing.T
 		).Scan(&id)
 		return err == nil
 	})
-	first.waitProcess(id, backgroundprocess.StateFailed)
+	first.waitProcess(id, sessionwire.ProcessStateFailed)
 	first.waitAnswer(root, "command finished")
 	first.waitUntil("the root is idle", func() bool { return !first.mgr.HasActiveLoop(root) })
 	first.shutdown()

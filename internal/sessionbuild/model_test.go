@@ -12,30 +12,63 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/registry"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
-
-type levelClient struct {
-	llm.Client
-	level string
-}
-
-func (c *levelClient) SetReasoningLevel(level string) { c.level = level }
-func (*levelClient) SetSessionID(string)              {}
 
 func TestBuildPromptModelIdentity(t *testing.T) {
 	for _, tc := range []struct {
-		name, display, stored, want string
-		levels                      []string
-		missing                     bool
+		name    string
+		display string
+		stored  string
+		want    string
+		levels  []string
+		missing bool
 	}{
-		{"effort", "Display", "high", "Display (model), effort high", []string{"low", "high"}, false},
-		{"stored fallback", "Display", "", "Display (model), effort low", []string{"low", "high"}, false},
-		{"unsupported stored level", "Display", "medium", "Display (model), effort low", []string{"low", "high"}, false},
-		{"narrowed catalog", "Display", "high", "Display (model), effort low", []string{"low"}, false},
-		{"no levels", "Display", "medium", "Display (model)", nil, false},
-		{"name fallback", "", "high", "Name (model), effort high", []string{"high"}, false},
-		{"missing", "", "high", "model", nil, true},
+		{
+			name:    "effort",
+			display: "Display",
+			stored:  "high",
+			want:    "Display (model), effort high",
+			levels:  []string{"low", "high"},
+		},
+		{
+			name:    "stored fallback",
+			display: "Display",
+			want:    "Display (model), effort low",
+			levels:  []string{"low", "high"},
+		},
+		{
+			name:    "unsupported stored level",
+			display: "Display",
+			stored:  "medium",
+			want:    "Display (model), effort low",
+			levels:  []string{"low", "high"},
+		},
+		{
+			name:    "narrowed catalog",
+			display: "Display",
+			stored:  "high",
+			want:    "Display (model), effort low",
+			levels:  []string{"low"},
+		},
+		{
+			name:    "no levels",
+			display: "Display",
+			stored:  "medium",
+			want:    "Display (model)",
+		},
+		{
+			name:   "name fallback",
+			stored: "high",
+			want:   "Name (model), effort high",
+			levels: []string{"high"},
+		},
+		{
+			name:    "missing",
+			stored:  "high",
+			want:    "model",
+			missing: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -46,17 +79,24 @@ func TestBuildPromptModelIdentity(t *testing.T) {
 				}
 				cfg.UnifiedConfig.Models[0].Reasoning = &config.ReasoningSpec{Supported: true, Efforts: tc.levels}
 			}
-			in := BuildInput{Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, ReasoningLevel: tc.stored}}
-			client := &levelClient{}
-			level := configureClient(client, in.Record)
-			assert.Equal(t, client.level, level)
+			in := BuildInput{
+				Tree:    sessionwire.Tree{Models: testCatalog(cfg.UnifiedConfig)},
+				ModelID: cfg.Model,
+				Record: &sessionwire.SessionRecord{
+					ID:             1,
+					ReasoningLevel: tc.stored,
+				},
+			}
+			level := config.StoredEffort(in.Record.ReasoningLevel)
+			facts := modelFacts(in.Tree.Models, in.ModelID, level)
+			assert.Equal(t, level, facts.Effort)
 			for _, agent := range []registry.AgentType{registry.AgentTypeBuild, registry.AgentTypeExplore, registry.AgentTypeBrowser} {
-				cfg, ok := registry.NewSet(nil, registry.BrowserSettings{}).Get(agent)
+				cfg, ok := registry.NewSet(nil, sessionwire.Browser{}).Get(agent)
 				require.True(t, ok)
-				prompt := buildPrompt(in, cfg, nil, level).SystemPrompt()
+				prompt := buildPrompt(in, cfg, nil, facts).SystemPrompt()
 				assert.Contains(t, prompt, "You are running on "+tc.want+". Trust this over anything said earlier")
 				if len(tc.levels) == 0 {
-					assert.NotContains(t, modelSection(in.Config, "model", level), ", effort ")
+					assert.NotContains(t, modelSection(in.Tree.Models, "model", level), ", effort ")
 				}
 			}
 		})
@@ -65,14 +105,51 @@ func TestBuildPromptModelIdentity(t *testing.T) {
 
 func TestModelIdentityMatchesRequestEffort(t *testing.T) {
 	for _, tc := range []struct {
-		name, stored, defaultEffort, want string
-		levels, allowlist                 []string
+		name          string
+		stored        string
+		defaultEffort string
+		want          string
+		levels        []string
+		allowlist     []string
 	}{
-		{"missing stored level", "", "high", "low", []string{"low", "high"}, []string{"low", "high"}},
-		{"unsupported stored level", "medium", "high", "low", []string{"low", "high"}, []string{"low", "high"}},
-		{"narrowed catalog", "high", "low", "low", []string{"low"}, []string{"low"}},
-		{"supported stored level", "high", "high", "high", []string{"low", "high"}, []string{"low", "high"}},
-		{"any effort", "max", "medium", "max", []string{"low", "medium", "high"}, nil},
+		{
+			name:          "missing stored level",
+			defaultEffort: "high",
+			want:          "low",
+			levels:        []string{"low", "high"},
+			allowlist:     []string{"low", "high"},
+		},
+		{
+			name:          "unsupported stored level",
+			stored:        "medium",
+			defaultEffort: "high",
+			want:          "low",
+			levels:        []string{"low", "high"},
+			allowlist:     []string{"low", "high"},
+		},
+		{
+			name:          "narrowed catalog",
+			stored:        "high",
+			defaultEffort: "low",
+			want:          "low",
+			levels:        []string{"low"},
+			allowlist:     []string{"low"},
+		},
+		{
+			name:          "supported stored level",
+			stored:        "high",
+			defaultEffort: "high",
+			want:          "high",
+			levels:        []string{"low", "high"},
+			allowlist:     []string{"low", "high"},
+		},
+		{
+			name:          "any effort",
+			stored:        "max",
+			defaultEffort: "medium",
+			want:          "max",
+			levels:        []string{"low", "medium", "high"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -117,9 +194,17 @@ func TestModelIdentityMatchesRequestEffort(t *testing.T) {
 			client, err := llm.NewClient(cfg)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, client.Close()) })
-			in := BuildInput{Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, ReasoningLevel: tc.stored}}
-			level := configureClient(client, in.Record)
-			prompt := buildPrompt(in, registry.AgentTypeConfig{}, nil, level).SystemPrompt()
+			in := BuildInput{
+				Tree:    sessionwire.Tree{Models: testCatalog(cfg.UnifiedConfig)},
+				ModelID: cfg.Model,
+				Record: &sessionwire.SessionRecord{
+					ID:             1,
+					ReasoningLevel: tc.stored,
+				},
+			}
+			facts := modelFacts(in.Tree.Models, in.ModelID, config.StoredEffort(in.Record.ReasoningLevel))
+			client.SetReasoningLevel(facts.Effort)
+			prompt := buildPrompt(in, registry.AgentTypeConfig{}, nil, facts).SystemPrompt()
 			_, err = client.Chat(t.Context(), prompt, nil, nil)
 			require.NoError(t, err)
 			select {
@@ -130,20 +215,6 @@ func TestModelIdentityMatchesRequestEffort(t *testing.T) {
 				t.Fatal("no model request received")
 			}
 		})
-	}
-}
-
-func TestPrepareClientInput_RunsARemovedModelOnTheDefault(t *testing.T) {
-	t.Parallel()
-	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
-		Models: []config.ModelEntry{{ID: "default"}, {ID: "other"}},
-	}}
-	for stored, want := range map[string]string{"removed": "default", "other": "other", "": "default"} {
-		in := BuildInput{Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, Model: stored}, WorkDir: t.TempDir()}
-		_, _, err := prepareClientInput(t.Context(), &in)
-		require.NoError(t, err)
-		assert.Equal(t, want, in.Config.Model, stored)
-		assert.Equal(t, stored, in.Record.Model, "the record keeps its model")
 	}
 }
 
@@ -164,16 +235,29 @@ func TestBuildClientModelIdentity(t *testing.T) {
 			{ID: "plain", Provider: "fixture"},
 		},
 	}}
-	for _, tc := range []struct{ model, effort, want string }{
-		{"model", "", "Display (model), effort low"},
-		{"model", "high", "Display (model), effort high"},
-		{"plain", "medium", "plain (plain)"},
+	for _, tc := range []struct {
+		model  string
+		effort string
+		want   string
+	}{
+		{
+			model: "model",
+			want:  "Display (model), effort low",
+		},
+		{
+			model:  "model",
+			effort: "high",
+			want:   "Display (model), effort high",
+		},
+		{
+			model:  "plain",
+			effort: "medium",
+			want:   "plain (plain)",
+		},
 	} {
-		client, section, err := BuildClient(t.Context(), BuildInput{
-			Config: cfg, Record: &sessionstore.SessionRecord{ID: 1, AgentType: "build"},
-		}, tc.model, tc.effort)
+		level, err := config.ResolveReasoningLevel(cfg.UnifiedConfig.Models, tc.model, tc.effort)
 		require.NoError(t, err)
-		require.NoError(t, client.Close())
-		assert.Contains(t, section.Text, "You are running on "+tc.want+".")
+		facts := ModelFacts(testCatalog(cfg.UnifiedConfig), "build", tc.model, config.StoredEffort(level))
+		assert.Contains(t, facts.PromptSection, "You are running on "+tc.want+".")
 	}
 }

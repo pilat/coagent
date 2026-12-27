@@ -15,6 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/safefile"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestNew(t *testing.T) {
@@ -46,7 +47,7 @@ This skill helps with coding tasks.
 
 Use this skill when writing code.`
 	require.NoError(t, os.WriteFile(
-		filepath.Join(codingSkillDir, config.SkillFileName),
+		filepath.Join(codingSkillDir, sessionwire.SkillFileName),
 		[]byte(codingSkillContent),
 		0o644,
 	))
@@ -61,7 +62,7 @@ This skill helps with debugging.`
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 2)
@@ -100,7 +101,7 @@ This skill provides advanced coding patterns.
 - Interface-first design
 - Dependency injection`
 	require.NoError(t, os.WriteFile(
-		filepath.Join(testSkillDir, config.SkillFileName),
+		filepath.Join(testSkillDir, sessionwire.SkillFileName),
 		[]byte(skillContent),
 		0o644,
 	))
@@ -118,7 +119,7 @@ Minimal content here.`
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 2)
@@ -141,7 +142,7 @@ func TestLoadSkills_NoSkillsDir(t *testing.T) {
 	t.Setenv("HOME", tempDir)
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Empty(t, skills)
@@ -154,7 +155,7 @@ func TestLoadSkills_EmptyDir(t *testing.T) {
 	require.NoError(t, os.MkdirAll(skillsDir, 0o755))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Empty(t, skills)
@@ -169,7 +170,7 @@ func TestLoadSkills_InvalidFrontmatter(t *testing.T) {
 	validSkillDir := filepath.Join(skillsDir, "valid")
 	require.NoError(t, os.MkdirAll(validSkillDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(validSkillDir, config.SkillFileName),
+		filepath.Join(validSkillDir, sessionwire.SkillFileName),
 		[]byte("Valid content"),
 		0o644,
 	))
@@ -182,13 +183,13 @@ name: [invalid: yaml: content
 
 Some content`
 	require.NoError(t, os.WriteFile(
-		filepath.Join(invalidSkillDir, config.SkillFileName),
+		filepath.Join(invalidSkillDir, sessionwire.SkillFileName),
 		[]byte(invalidContent),
 		0o644,
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 1)
@@ -207,14 +208,14 @@ func TestListSkills(t *testing.T) {
 		skillDir := filepath.Join(skillsDir, name)
 		require.NoError(t, os.MkdirAll(skillDir, 0o755))
 		require.NoError(t, os.WriteFile(
-			filepath.Join(skillDir, config.SkillFileName),
+			filepath.Join(skillDir, sessionwire.SkillFileName),
 			[]byte("# "+name),
 			0o644,
 		))
 	}
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 
 	skills := svc.ListSkills()
@@ -266,14 +267,14 @@ func TestListUserInvocableSkills(t *testing.T) {
 		skillDir := filepath.Join(skillsDir, tc.name)
 		require.NoError(t, os.MkdirAll(skillDir, 0o755))
 		require.NoError(t, os.WriteFile(
-			filepath.Join(skillDir, config.SkillFileName),
+			filepath.Join(skillDir, sessionwire.SkillFileName),
 			[]byte(tc.frontmatter),
 			0o644,
 		))
 	}
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 
 	allSkills := svc.ListSkills()
@@ -349,13 +350,13 @@ func TestGetSkill(t *testing.T) {
 	skillDir := filepath.Join(skillsDir, "existent")
 	require.NoError(t, os.MkdirAll(skillDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(skillDir, config.SkillFileName),
+		filepath.Join(skillDir, sessionwire.SkillFileName),
 		[]byte("Content"),
 		0o644,
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("existent")
@@ -402,7 +403,7 @@ You are a technical writer. Create clear, concise documentation.`
 	))
 
 	svc := New()
-	err := svc.LoadSubagents(tempDir)
+	err := svc.LoadSubagents(nil, tempDir)
 	require.NoError(t, err)
 	agents := svc.ListSubagents()
 	assert.Len(t, agents, 2)
@@ -441,7 +442,7 @@ It uses the filename as its name.`
 	))
 
 	svc := New()
-	err := svc.LoadSubagents(tempDir)
+	err := svc.LoadSubagents(nil, tempDir)
 	require.NoError(t, err)
 	agents := svc.ListSubagents()
 	assert.Len(t, agents, 1)
@@ -459,7 +460,7 @@ func TestLoadSubagents_NoAgentsDir(t *testing.T) {
 	t.Setenv("HOME", tempDir)
 
 	svc := New()
-	err := svc.LoadSubagents(tempDir)
+	err := svc.LoadSubagents(nil, tempDir)
 	require.NoError(t, err)
 	agents := svc.ListSubagents()
 	assert.Empty(t, agents)
@@ -486,7 +487,7 @@ func TestLoadSubagents_NonMarkdownFiles(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(agentsDir, "subdir"), 0o755))
 
 	svc := New()
-	err := svc.LoadSubagents(tempDir)
+	err := svc.LoadSubagents(nil, tempDir)
 	require.NoError(t, err)
 	agents := svc.ListSubagents()
 	assert.Len(t, agents, 1)
@@ -515,7 +516,7 @@ Content for ` + name
 	}
 
 	svc := New()
-	err := svc.LoadSubagents(tempDir)
+	err := svc.LoadSubagents(nil, tempDir)
 	require.NoError(t, err)
 
 	agents := svc.ListSubagents()
@@ -543,7 +544,7 @@ func TestGetSubagent(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSubagents(tempDir)
+	err := svc.LoadSubagents(nil, tempDir)
 	require.NoError(t, err)
 
 	agent := svc.GetSubagent("existent")
@@ -567,7 +568,7 @@ Follow these guidelines when working on this project.`
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(tempDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, tempDir)
 	require.NoError(t, err)
 	assert.Contains(t, result, "Project Guidelines")
 	assert.Contains(t, result, "Follow these guidelines")
@@ -608,7 +609,7 @@ Config directory guidelines.`
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.NoError(t, err)
 	assert.Equal(t, "[project] "+filepath.Join(workDir, config.AgentsFileName)+"\n\n"+agentsContent, result)
 	assert.NotContains(t, result, "Root Guidelines")
@@ -621,7 +622,7 @@ func TestLoadAgentsMD_NoFiles(t *testing.T) {
 	t.Setenv("HOME", tempDir)
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(tempDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, tempDir)
 	require.NoError(t, err)
 	assert.Empty(t, result)
 }
@@ -646,7 +647,7 @@ func TestLoadAgentsMD_EmptyFiles(t *testing.T) {
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.NoError(t, err)
 	assert.Equal(
 		t,
@@ -675,80 +676,13 @@ With surrounding whitespace.
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.NoError(t, err)
 	assert.Equal(
 		t,
 		"[project] "+filepath.Join(workDir, config.ContextFileName)+"\n\n# Content\n\nWith surrounding whitespace.",
 		result,
 	)
-}
-
-func TestLoadAgentsMD_GlobalChainFirstNonEmptyWins(t *testing.T) {
-	tmpHome := t.TempDir()
-	t.Setenv("HOME", tmpHome)
-	workDir := t.TempDir()
-
-	bodies := []struct {
-		path string
-		body string
-	}{
-		{filepath.Join(tmpHome, coagenthome.DirName, config.AgentsFileName), "coagent global body"},
-		{filepath.Join(tmpHome, ".claude", config.ContextFileName), "claude global body"},
-		{filepath.Join(tmpHome, ".codex", config.AgentsFileName), "codex global body"},
-		{filepath.Join(tmpHome, ".config", "opencode", config.AgentsFileName), "opencode global body"},
-		{filepath.Join(tmpHome, ".gemini", "GEMINI.md"), "gemini global body"},
-	}
-	for _, c := range bodies {
-		require.NoError(t, os.MkdirAll(filepath.Dir(c.path), 0o755))
-		require.NoError(t, os.WriteFile(c.path, []byte(c.body), 0o644))
-	}
-
-	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
-	require.NoError(t, err)
-	assert.Equal(
-		t,
-		"[global] ~/"+coagenthome.DirName+"/"+config.AgentsFileName+"\n\ncoagent global body",
-		result,
-	)
-	for _, c := range bodies[1:] {
-		assert.NotContains(t, result, c.body)
-	}
-}
-
-func TestLoadAgentsMD_GlobalFallbackToClaude(t *testing.T) {
-	tmpHome := t.TempDir()
-	t.Setenv("HOME", tmpHome)
-	workDir := t.TempDir()
-
-	claudePath := filepath.Join(tmpHome, ".claude", config.ContextFileName)
-	require.NoError(t, os.MkdirAll(filepath.Dir(claudePath), 0o755))
-	require.NoError(t, os.WriteFile(claudePath, []byte("claude global body"), 0o644))
-
-	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
-	require.NoError(t, err)
-	assert.Equal(t, "[global] ~/.claude/"+config.ContextFileName+"\n\nclaude global body", result)
-}
-
-func TestLoadAgentsMD_GlobalBrokenSymlinkSkipped(t *testing.T) {
-	tmpHome := t.TempDir()
-	t.Setenv("HOME", tmpHome)
-	workDir := t.TempDir()
-
-	coagentPath := filepath.Join(tmpHome, coagenthome.DirName, config.AgentsFileName)
-	require.NoError(t, os.MkdirAll(filepath.Dir(coagentPath), 0o755))
-	require.NoError(t, os.Symlink(filepath.Join(tmpHome, "deleted-target.md"), coagentPath))
-
-	claudePath := filepath.Join(tmpHome, ".claude", config.ContextFileName)
-	require.NoError(t, os.MkdirAll(filepath.Dir(claudePath), 0o755))
-	require.NoError(t, os.WriteFile(claudePath, []byte("claude global body"), 0o644))
-
-	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
-	require.NoError(t, err)
-	assert.Equal(t, "[global] ~/.claude/"+config.ContextFileName+"\n\nclaude global body", result)
 }
 
 func TestLoadAgentsMD_ProjectChainFirstNonEmptyWins(t *testing.T) {
@@ -775,7 +709,7 @@ func TestLoadAgentsMD_ProjectChainFirstNonEmptyWins(t *testing.T) {
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.NoError(t, err)
 	assert.Equal(
 		t,
@@ -803,7 +737,7 @@ func TestLoadAgentsMD_SymlinkAliasLoadedOnce(t *testing.T) {
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.NoError(t, err)
 	assert.Equal(t, "[project] "+filepath.Join(workDir, config.AgentsFileName)+"\n\n"+body, result)
 	assert.Equal(t, 1, strings.Count(result, body))
@@ -827,7 +761,7 @@ func TestLoadAgentsMD_LocalIsAppendNotReplacement(t *testing.T) {
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.NoError(t, err)
 	assert.Equal(
 		t,
@@ -848,7 +782,7 @@ func TestLoadAgentsMD_LocalChainAGENTSFirst(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workDir, claudeLocal), []byte("claude local body"), 0o644))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.NoError(t, err)
 	assert.Equal(t, "[local] "+filepath.Join(workDir, agentsLocal)+"\n\nagents local body", result)
 	assert.NotContains(t, result, "claude local body")
@@ -863,7 +797,7 @@ func TestLoadAgentsMD_MergeLabelsAndTildeRendering(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(workDir, config.AgentsFileName), []byte("project body"), 0o644))
 
 		svc := New()
-		result, err := svc.LoadAgentsMD(workDir)
+		result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 		require.NoError(t, err)
 		assert.Equal(t, "[project] ~/project/"+config.AgentsFileName+"\n\nproject body", result)
 	})
@@ -875,7 +809,7 @@ func TestLoadAgentsMD_MergeLabelsAndTildeRendering(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(workDir, config.AgentsFileName), []byte("project body"), 0o644))
 
 		svc := New()
-		result, err := svc.LoadAgentsMD(workDir)
+		result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 		require.NoError(t, err)
 		assert.Equal(t, "[project] "+filepath.Join(workDir, config.AgentsFileName)+"\n\nproject body", result)
 	})
@@ -887,7 +821,7 @@ func TestLoadAgentsMD_NoArtifacts(t *testing.T) {
 	workDir := t.TempDir()
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.NoError(t, err)
 	assert.Empty(t, result)
 }
@@ -902,7 +836,7 @@ func TestLoadAgentsMD_DirectoryCandidateSkippedWithRecordedError(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workDir, config.ContextFileName), []byte("claude body"), 0o644))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(workDir)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, workDir)
 	require.Error(t, err)
 	require.ErrorContains(t, err, agentsPath)
 	assert.Equal(t, "[project] "+filepath.Join(workDir, config.ContextFileName)+"\n\nclaude body", result)
@@ -930,7 +864,7 @@ func TestLoadAgentsMD_EscapingSymlinkRejected(t *testing.T) {
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(project)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, project)
 	require.Error(t, err)
 	require.ErrorContains(t, err, safefile.ErrOutsideProject.Error())
 	assert.NotContains(t, result, "outside context")
@@ -958,7 +892,7 @@ func TestLoadAgentsMD_EscapingSymlinkOnlyCandidate(t *testing.T) {
 	))
 
 	svc := New()
-	result, err := svc.LoadAgentsMD(project)
+	result, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, project)
 	require.Error(t, err)
 	require.ErrorContains(t, err, safefile.ErrOutsideProject.Error())
 	assert.Empty(t, result)
@@ -971,13 +905,13 @@ func TestLoadSkills_MissingWorkDirKeepsGlobalSources(t *testing.T) {
 	globalSkillDir := filepath.Join(tmpHome, config.ProjectCoagentDir, config.SkillsDirName, "demo")
 	require.NoError(t, os.MkdirAll(globalSkillDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(globalSkillDir, config.SkillFileName),
+		filepath.Join(globalSkillDir, sessionwire.SkillFileName),
 		[]byte("global skill body"),
 		0o644,
 	))
 
 	svc := New()
-	err := svc.LoadSkills(filepath.Join(tmpHome, "missing-workdir"))
+	err := svc.LoadSkills(globalSkillSources(t), filepath.Join(tmpHome, "missing-workdir"))
 	require.Error(t, err)
 	require.NotNil(t, svc.GetSkill("demo"))
 }
@@ -997,58 +931,9 @@ func TestLoadSubagents_MissingWorkDirKeepsGlobalSources(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSubagents(filepath.Join(tmpHome, "missing-workdir"))
+	err := svc.LoadSubagents(globalSubagentSources(t), filepath.Join(tmpHome, "missing-workdir"))
 	require.Error(t, err)
 	require.NotNil(t, svc.GetSubagent("demo"))
-}
-
-func TestLoadSkills_MarketplaceEscapingSymlinkRejected(t *testing.T) {
-	base := t.TempDir()
-	repo := filepath.Join(base, "repo")
-	skillsDir := filepath.Join(repo, "plugins", "plug", config.SkillsDirName)
-	outside := filepath.Join(base, "outside")
-	require.NoError(t, os.MkdirAll(skillsDir, 0o755))
-	require.NoError(t, os.MkdirAll(outside, 0o755))
-	require.NoError(t, os.WriteFile(
-		filepath.Join(outside, "secrets.txt"),
-		[]byte("outside secret"),
-		0o644,
-	))
-	require.NoError(t, os.Symlink(
-		filepath.Join(outside, "secrets.txt"),
-		filepath.Join(skillsDir, "escape.md"),
-	))
-	require.NoError(t, os.WriteFile(filepath.Join(skillsDir, "ok.md"), []byte("fine skill"), 0o644))
-
-	svc := New()
-	svc.marketplaceSkillPaths = []sourceInfo{{path: skillsDir, pluginName: "plug", root: repo}}
-	require.NoError(t, svc.LoadSkills(t.TempDir()))
-
-	assert.Nil(t, svc.GetSkill("plug:escape"))
-	require.NotNil(t, svc.GetSkill("plug:ok"))
-}
-
-// The containment root is the repository clone, not the cache base: a symlink
-// crossing to a sibling repo under the same cache base must be denied.
-func TestLoadSkills_MarketplaceSiblingRepoSymlinkRejected(t *testing.T) {
-	base := t.TempDir()
-	cacheBase := filepath.Join(base, "cache")
-	repoA := filepath.Join(cacheBase, "owner", "repo-a")
-	repoB := filepath.Join(cacheBase, "owner", "repo-b")
-	skillsDir := filepath.Join(repoA, "plugins", "plug", config.SkillsDirName)
-	require.NoError(t, os.MkdirAll(skillsDir, 0o755))
-	require.NoError(t, os.MkdirAll(repoB, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(repoB, "secret.md"), []byte("sibling secret"), 0o644))
-	require.NoError(t, os.Symlink(
-		filepath.Join(repoB, "secret.md"),
-		filepath.Join(skillsDir, "sneak.md"),
-	))
-
-	svc := New()
-	svc.marketplaceSkillPaths = []sourceInfo{{path: skillsDir, pluginName: "plug", root: repoA}}
-	require.NoError(t, svc.LoadSkills(t.TempDir()))
-
-	assert.Nil(t, svc.GetSkill("plug:sneak"))
 }
 
 func TestIntegration_LoadAll(t *testing.T) {
@@ -1060,7 +945,7 @@ func TestIntegration_LoadAll(t *testing.T) {
 	skillDir := filepath.Join(skillsDir, "my-skill")
 	require.NoError(t, os.MkdirAll(skillDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(skillDir, config.SkillFileName),
+		filepath.Join(skillDir, sessionwire.SkillFileName),
 		[]byte("Skill content"),
 		0o644,
 	))
@@ -1081,17 +966,17 @@ func TestIntegration_LoadAll(t *testing.T) {
 
 	svc := New()
 
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 1)
 
-	err = svc.LoadSubagents(tempDir)
+	err = svc.LoadSubagents(nil, tempDir)
 	require.NoError(t, err)
 	agents := svc.ListSubagents()
 	assert.Len(t, agents, 1)
 
-	claudeContent, err := svc.LoadAgentsMD(tempDir)
+	claudeContent, err := svc.LoadAgentsMD(sessionwire.SourceFile{}, tempDir)
 	require.NoError(t, err)
 	assert.NotEmpty(t, claudeContent)
 
@@ -1108,13 +993,13 @@ func TestLoadSkills_Overwrite(t *testing.T) {
 	skillDir1 := filepath.Join(skillsDir, "skill-1")
 	require.NoError(t, os.MkdirAll(skillDir1, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(skillDir1, config.SkillFileName),
+		filepath.Join(skillDir1, sessionwire.SkillFileName),
 		[]byte("First content"),
 		0o644,
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	assert.NotNil(t, svc.GetSkill("skill-1"))
 
@@ -1122,12 +1007,12 @@ func TestLoadSkills_Overwrite(t *testing.T) {
 	skillDir2 := filepath.Join(skillsDir, "skill-2")
 	require.NoError(t, os.MkdirAll(skillDir2, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(skillDir2, config.SkillFileName),
+		filepath.Join(skillDir2, sessionwire.SkillFileName),
 		[]byte("Second content"),
 		0o644,
 	))
 
-	err = svc.LoadSkills(tempDir)
+	err = svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 
 	assert.Nil(t, svc.GetSkill("skill-1"))
@@ -1141,11 +1026,11 @@ func TestSkillPathField(t *testing.T) {
 
 	skillDir := filepath.Join(skillsDir, "test")
 	require.NoError(t, os.MkdirAll(skillDir, 0o755))
-	skillPath := filepath.Join(skillDir, config.SkillFileName)
+	skillPath := filepath.Join(skillDir, sessionwire.SkillFileName)
 	require.NoError(t, os.WriteFile(skillPath, []byte("Content"), 0o644))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("test")
@@ -1162,7 +1047,7 @@ func TestSubagentPathField(t *testing.T) {
 	require.NoError(t, os.WriteFile(agentPath, []byte("Content"), 0o644))
 
 	svc := New()
-	err := svc.LoadSubagents(tempDir)
+	err := svc.LoadSubagents(nil, tempDir)
 	require.NoError(t, err)
 
 	agent := svc.GetSubagent("test")
@@ -1183,7 +1068,7 @@ func TestLoadSkills_FromClaudeCommands(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 1)
@@ -1201,13 +1086,13 @@ func TestLoadSkills_FromAgentsSkills(t *testing.T) {
 	require.NoError(t, os.MkdirAll(agentsSkillsDir, 0o755))
 
 	require.NoError(t, os.WriteFile(
-		filepath.Join(agentsSkillsDir, config.SkillFileName),
+		filepath.Join(agentsSkillsDir, sessionwire.SkillFileName),
 		[]byte("Skill from .agents"),
 		0o644,
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 1)
@@ -1236,13 +1121,13 @@ func TestLoadSkills_ClaudeSkillsOverridesCommands(t *testing.T) {
 	skillsDir := filepath.Join(tempDir, config.ProjectConfigDir, config.SkillsDirName, "clash")
 	require.NoError(t, os.MkdirAll(skillsDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(skillsDir, config.SkillFileName),
+		filepath.Join(skillsDir, sessionwire.SkillFileName),
 		[]byte("from skills"),
 		0o644,
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("clash")
@@ -1259,7 +1144,7 @@ func TestLoadSkills_CommandsOverridesAgentsSkills(t *testing.T) {
 	agentsSkillsDir := filepath.Join(tempDir, config.AgentsConfigDir, config.SkillsDirName, "clash")
 	require.NoError(t, os.MkdirAll(agentsSkillsDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(agentsSkillsDir, config.SkillFileName),
+		filepath.Join(agentsSkillsDir, sessionwire.SkillFileName),
 		[]byte("from agents"),
 		0o644,
 	))
@@ -1274,7 +1159,7 @@ func TestLoadSkills_CommandsOverridesAgentsSkills(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("clash")
@@ -1291,7 +1176,7 @@ func TestLoadSkills_CoagentSkillsOverridesAgentsSkills(t *testing.T) {
 	agentsSkillsDir := filepath.Join(tempDir, config.AgentsConfigDir, config.SkillsDirName, "clash")
 	require.NoError(t, os.MkdirAll(agentsSkillsDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(agentsSkillsDir, config.SkillFileName),
+		filepath.Join(agentsSkillsDir, sessionwire.SkillFileName),
 		[]byte("from agents"),
 		0o644,
 	))
@@ -1300,13 +1185,13 @@ func TestLoadSkills_CoagentSkillsOverridesAgentsSkills(t *testing.T) {
 	coagentSkillsDir := filepath.Join(tempDir, config.ProjectCoagentDir, config.SkillsDirName, "clash")
 	require.NoError(t, os.MkdirAll(coagentSkillsDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(coagentSkillsDir, config.SkillFileName),
+		filepath.Join(coagentSkillsDir, sessionwire.SkillFileName),
 		[]byte("from coagent"),
 		0o644,
 	))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(nil, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("clash")
@@ -1323,7 +1208,7 @@ func TestLoadSkills_SymlinkedSkillDir(t *testing.T) {
 	realSkillDir := filepath.Join(tempDir, "real-skill-location", "auto-care")
 	require.NoError(t, os.MkdirAll(realSkillDir, 0o755))
 	require.NoError(t, os.WriteFile(
-		filepath.Join(realSkillDir, config.SkillFileName),
+		filepath.Join(realSkillDir, sessionwire.SkillFileName),
 		[]byte("Skill via symlink"),
 		0o644,
 	))
@@ -1333,7 +1218,7 @@ func TestLoadSkills_SymlinkedSkillDir(t *testing.T) {
 	require.NoError(t, os.Symlink(realSkillDir, filepath.Join(globalSkillsDir, "auto-care")))
 
 	svc := New()
-	err := svc.LoadSkills(tempDir)
+	err := svc.LoadSkills(globalSkillSources(t), tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("auto-care")

@@ -9,7 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -31,14 +31,14 @@ func TestPublishWaiting_ProjectsOnlyOneShotsOwnedByPendingSleepCalls(t *testing.
 	)
 	require.NoError(t, err)
 	sleepAt := now.Add(20 * time.Minute)
-	_, err = mgr.store.Commit(ctx, sessionstore.Commit{
+	_, err = mgr.store.Commit(ctx, sessionwire.Commit{
 		SessionID: rec,
 		Messages: []*transcript.Message{
 			{Role: "assistant", ToolCalls: []byte(`[{"ID":"sleep-call","Name":"sleep","Arguments":"e30="}]`)},
 		},
 	})
 	require.NoError(t, err)
-	_, err = schedule.NewService(schedules, mgr.store.(*sessionstore.Store)).
+	_, err = schedule.NewService(schedules).
 		AddSleep(
 			ctx, rec, "sleep-call", sleepAt, "wake",
 		)

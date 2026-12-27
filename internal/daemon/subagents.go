@@ -9,134 +9,41 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
-	"github.com/pilat/coagent/internal/tool"
 )
 
 const unresumableChildNotice = "Subagent could not resume: the daemon's session capacity is full. " +
 	"Its work stopped here; retry later."
 
-var _ subagent.Spawner = (*Service)(nil)
-
 // Spawn starts a durably linked child and returns its ID without waiting.
-func (s *Service) Spawn(ctx context.Context, req subagent.SpawnRequest) (subagent.ChildResult, error) {
+func (s *Service) Spawn(ctx context.Context, req sessionwire.SubagentSpawn) (sessionwire.SubagentResult, error) {
 	unlock, err := s.lockSessionTree(ctx, req.ParentID)
 	if err != nil {
-		return subagent.ChildResult{}, err
+		return sessionwire.SubagentResult{}, err
 	}
 	defer unlock()
 
 	childID, _, _, err := s.createChildSession(ctx, req)
 	if err != nil {
-		return subagent.ChildResult{}, fmt.Errorf("guard child spawn: %w", err)
+		return sessionwire.SubagentResult{}, fmt.Errorf("guard child spawn: %w", err)
 	}
 
 	if err := s.startLocked(context.WithoutCancel(ctx), childID); err != nil {
-		return subagent.ChildResult{}, fmt.Errorf("guard child spawn: start child runner: %w", err)
+		return sessionwire.SubagentResult{}, fmt.Errorf("guard child spawn: start child runner: %w", err)
 	}
 
-	return subagent.ChildResult{ChildID: childID, State: subagent.StateSpawned}, nil
+	return sessionwire.SubagentResult{ChildID: childID, State: sessionwire.SubagentStateSpawned}, nil
 }
 
 // Result returns a descendant's state and, once terminal, its output.
 // Ancestry is write-once, so the check needs no tree fence.
-func (s *Service) Result(ctx context.Context, callerID, childID int64) (subagent.ChildResult, error) {
+func (s *Service) Result(ctx context.Context, callerID, childID int64) (sessionwire.SubagentResult, error) {
 	if err := s.requireDescendant(ctx, callerID, childID); err != nil {
-		return subagent.ChildResult{}, err
+		return sessionwire.SubagentResult{}, err
 	}
 
 	return s.childSnapshot(ctx, childID)
-}
-
-// SendToChild preserves completion delivery before rearming a terminal child.
-// It returns the child's parent, which receives the child's result.
-func (s *Service) SendToChild(ctx context.Context, callerID, childID int64, msg string) (int64, error) {
-	requestCtx := ctx
-
-	// Every descendant shares the caller's fence; any other id then fails as unknown.
-	unlock, err := s.lockSessionTree(ctx, callerID)
-	if err != nil {
-		return 0, err
-	}
-
-	locked := true
-	defer func() {
-		if locked {
-			unlock()
-		}
-	}()
-
-	ctx = context.WithoutCancel(ctx)
-
-	if err := s.requireDescendant(ctx, callerID, childID); err != nil {
-		return 0, err
-	}
-
-	link, err := s.enqueueChildFollowUpLocked(ctx, callerID, childID, msg)
-	if err != nil {
-		return 0, err
-	}
-
-	if link.State == subagent.StateStopped {
-		return link.ParentID, s.resumeStoppedChildLocked(ctx, childID)
-	}
-
-	if link.State == subagent.StateError && link.DeliveredAt != 0 {
-		return link.ParentID, s.resumeChildWithPendingInputLocked(ctx, childID)
-	}
-
-	unlock()
-
-	locked = false
-
-	if link.Terminal() {
-		return link.ParentID, s.finishChildFollowUp(requestCtx, *link)
-	}
-
-	return link.ParentID, s.start(requestCtx, childID)
-}
-
-func (s *Service) enqueueChildFollowUpLocked(
-	ctx context.Context, callerID, childID int64, msg string,
-) (*subagent.Link, error) {
-	link, err := s.links.GetLink(ctx, childID)
-	if err != nil {
-		return nil, fmt.Errorf("load subagent link: %w", err)
-	}
-
-	if link == nil {
-		return nil, fmt.Errorf("subagent %d not found", childID)
-	}
-
-	if link.State == subagent.StateKilled {
-		return nil, fmt.Errorf("subagent %d is killed", childID)
-	}
-
-	// The caller and call let the round this input opens point back at the call that sent it.
-	if _, err := s.store.Enqueue(ctx, sessionstore.Input{
-		SessionID: childID, Source: sessionstore.InputSourceAgent, Content: msg,
-		Attributes: map[string]any{
-			sessionstore.InputAttributeFollowUpSessionID: callerID,
-			sessionstore.InputAttributeFollowUpCallID:    tool.CallIDFromContext(ctx),
-		},
-	}); err != nil {
-		return nil, fmt.Errorf("persist subagent follow-up: %w", err)
-	}
-
-	// Re-read after enqueue. The child may have crossed its terminal boundary
-	// while the durable write committed.
-	link, err = s.links.GetLink(ctx, childID)
-	if err != nil {
-		return nil, fmt.Errorf("reload subagent link: %w", err)
-	}
-
-	if link == nil {
-		return nil, fmt.Errorf("subagent %d disappeared after accepting follow-up", childID)
-	}
-
-	return link, nil
 }
 
 func (s *Service) resumeStoppedChildLocked(ctx context.Context, childID int64) error {
@@ -145,7 +52,7 @@ func (s *Service) resumeStoppedChildLocked(ctx context.Context, childID int64) e
 		return fmt.Errorf("load stopped subagent session: %w", recErr)
 	}
 
-	if rec.Status == sessionstore.SessionStatusStopping {
+	if rec.Status == sessionwire.SessionStatusStopping {
 		return nil // /stop won; it will cancel this accepted input
 	}
 
@@ -158,7 +65,9 @@ func (s *Service) finishChildFollowUp(ctx context.Context, link subagent.Link) e
 		return s.rearmChildAfterDelivery(ctx, childID)
 	}
 
-	s.deliverCompletionToParent(ctx, link)
+	if err := s.deliverTerminalChild(ctx, link); err != nil {
+		return err
+	}
 
 	updated, err := s.links.GetLink(ctx, childID)
 	if err != nil {
@@ -169,7 +78,7 @@ func (s *Service) finishChildFollowUp(ctx context.Context, link subagent.Link) e
 		return nil
 	}
 
-	if updated.State != subagent.StateError {
+	if updated.State != sessionwire.SubagentStateError {
 		return s.rearmChildAfterDelivery(ctx, childID)
 	}
 
@@ -192,7 +101,7 @@ func (s *Service) LinkPending(ctx context.Context, parentID int64, taskCallID st
 	return link != nil, nil
 }
 
-func (s *Service) createChildSession(ctx context.Context, req subagent.SpawnRequest) (int64, string, int64, error) {
+func (s *Service) createChildSession(ctx context.Context, req sessionwire.SubagentSpawn) (int64, string, int64, error) {
 	parentRec, err := s.store.GetSession(ctx, req.ParentID)
 	if err != nil {
 		return 0, "", 0, fmt.Errorf("parent session %d: %w", req.ParentID, err)
@@ -220,7 +129,10 @@ func (s *Service) createChildSession(ctx context.Context, req subagent.SpawnRequ
 		rootID = req.ParentID
 	}
 
-	model := s.resolveChildModel(req, parentRec)
+	model, requestedEffort, err := s.childModel(req, parentRec)
+	if err != nil {
+		return 0, "", 0, err
+	}
 
 	if err := s.checkBudgetModel(ctx, rootID, model); errors.Is(err, errUnpricedModel) {
 		return 0, "", 0, errors.New("cannot spawn an armed budget tree onto a model without catalog pricing")
@@ -228,7 +140,7 @@ func (s *Service) createChildSession(ctx context.Context, req subagent.SpawnRequ
 		return 0, "", 0, fmt.Errorf("load root budget for child model: %w", err)
 	}
 
-	reasoning, err := s.models.effort(model, req.ReasoningLevel, parentRec.ReasoningLevel)
+	reasoning, err := s.models.effort(model, requestedEffort, parentRec.ReasoningLevel)
 	if err != nil {
 		return 0, "", 0, fmt.Errorf("spawn subagent on model %s: %w", model, err)
 	}
@@ -243,7 +155,7 @@ func (s *Service) createChildSession(ctx context.Context, req subagent.SpawnRequ
 		TaskCallID:     req.TaskCallID,
 		Blocking:       req.Blocking,
 		Depth:          depth,
-		State:          subagent.StateSpawned,
+		State:          sessionwire.SubagentStateSpawned,
 		InitialInput:   req.Prompt,
 	})
 	if err != nil {
@@ -279,17 +191,17 @@ func (s *Service) requireDescendant(ctx context.Context, callerID, childID int64
 	return nil
 }
 
-func (s *Service) childSnapshot(ctx context.Context, childID int64) (subagent.ChildResult, error) {
+func (s *Service) childSnapshot(ctx context.Context, childID int64) (sessionwire.SubagentResult, error) {
 	link, err := s.links.GetLink(ctx, childID)
 	if err != nil {
-		return subagent.ChildResult{}, fmt.Errorf("get link: %w", err)
+		return sessionwire.SubagentResult{}, fmt.Errorf("get link: %w", err)
 	}
 
 	if link == nil {
-		return subagent.ChildResult{}, fmt.Errorf("subagent %d not found", childID)
+		return sessionwire.SubagentResult{}, fmt.Errorf("subagent %d not found", childID)
 	}
 
-	res := subagent.ChildResult{
+	res := sessionwire.SubagentResult{
 		ChildID:  childID,
 		State:    link.State,
 		Terminal: link.Terminal(),
@@ -321,19 +233,14 @@ func (s *Service) childDepth(ctx context.Context, parentID int64) (int, error) {
 	return link.Depth + 1, nil
 }
 
-func (s *Service) resolveChildModel(req subagent.SpawnRequest, parentRec *sessionstore.SessionRecord) string {
-	switch {
-	case req.Model != "":
-		return req.Model
-	case req.AgentModel != "":
-		return req.AgentModel
-	default:
-		return sessionbuild.RunningModel(s.build.Config, parentRec.Model)
-	}
-}
+func (s *Service) finalizeChildLocked(ctx context.Context, childID int64, errored bool, startFailure string) func() {
+	link, err := func() (*subagent.Link, error) {
+		if startFailure != "" {
+			return s.links.FailStart(ctx, childID, startFailure)
+		}
 
-func (s *Service) finalizeChildLocked(ctx context.Context, childID int64, errored bool) func() {
-	link, err := s.links.Finalize(ctx, childID, errored)
+		return s.links.Finalize(ctx, childID, errored)
+	}()
 	if err != nil {
 		logger.Ctx(ctx).Named("daemon.completion").Error("finalize_child", zap.Int64("child", childID), zap.Error(err))
 
@@ -344,23 +251,18 @@ func (s *Service) finalizeChildLocked(ctx context.Context, childID int64, errore
 		return nil
 	}
 
-	s.retireChildToolResources(ctx, childID)
+	answer := s.retireChildToolResources(ctx, childID)
 
-	return func() { s.deliverCompletionToParent(ctx, *link) }
-}
-
-func (s *Service) retireChildToolResources(ctx context.Context, childID int64) {
-	if err := sessionbuild.RetireToolResources(s.build.Resources, childID); err != nil {
-		logger.Ctx(ctx).
-			Named("daemon.completion").
-			Warn("retire_child_tools", zap.Int64("child", childID), zap.Error(err))
+	return func() {
+		s.awaitChildToolRetirement(context.WithoutCancel(ctx), childID, answer)
+		s.deliverCompletionToParent(ctx, *link)
 	}
 }
 
 // Foreground children are never queued (as at spawn), so a resumed one that finds
 // no capacity fails now instead of leaving its parent's call pending.
 func (s *Service) failUnresumableChildLocked(ctx context.Context, childID int64) error {
-	link, err := s.links.FailResume(ctx, childID, unresumableChildNotice)
+	link, err := s.links.FailStart(ctx, childID, unresumableChildNotice)
 	if err != nil {
 		return fmt.Errorf("fail unresumable child %d: %w", childID, err)
 	}
@@ -369,12 +271,15 @@ func (s *Service) failUnresumableChildLocked(ctx context.Context, childID int64)
 		return nil
 	}
 
-	s.retireChildToolResources(ctx, childID)
-
 	// Delivery re-locks the tree; the restart sweep redelivers if this goroutine never runs.
 	failed := *link
 
-	s.life.Go("daemon.completion", func(ctx context.Context) { s.deliverCompletionToParent(ctx, failed) })
+	answer := s.retireChildToolResources(ctx, childID)
+
+	s.life.Go("daemon.completion", func(ctx context.Context) {
+		s.awaitChildToolRetirement(context.WithoutCancel(ctx), childID, answer)
+		s.deliverCompletionToParent(ctx, failed)
+	})
 
 	return nil
 }
@@ -431,25 +336,7 @@ func (s *Service) deliverCompletionToParent(ctx context.Context, link subagent.L
 }
 
 func (s *Service) deliverBackgroundCompletion(ctx context.Context, link subagent.Link) {
-	child, err := s.store.GetSession(ctx, link.ChildID)
-	if err != nil {
-		logger.Ctx(ctx).Named("daemon.completion").Error(
-			"load_background_child", zap.Int64("child", link.ChildID), zap.Error(err),
-		)
-
-		return
-	}
-
-	won, err := s.links.DeliverBackgroundCompletion(ctx, link, child.Iteration)
-	if err != nil {
-		logger.Ctx(ctx).Named("daemon.completion").Error(
-			"deliver_background_completion", zap.Int64("child", link.ChildID), zap.Error(err),
-		)
-
-		return
-	}
-
-	if !won {
+	if !s.recordBackgroundCompletion(ctx, link) {
 		return
 	}
 
@@ -461,7 +348,7 @@ func (s *Service) deliverBackgroundCompletion(ctx context.Context, link subagent
 }
 
 func (s *Service) completionContent(ctx context.Context, link subagent.Link) string {
-	res := subagent.ChildResult{
+	res := sessionwire.SubagentResult{
 		ChildID:  link.ChildID,
 		State:    link.State,
 		Outcome:  link.Outcome,
@@ -473,70 +360,31 @@ func (s *Service) completionContent(ctx context.Context, link subagent.Link) str
 		res.Iteration = rec.Iteration
 	}
 
-	return subagent.FormatChildResult(res)
+	return sessionwire.FormatSubagentResult(res)
 }
 
-func (s *Service) killDescendants(ctx context.Context, parentID int64, depth int) {
-	if depth >= maxDepth {
-		return
-	}
-
-	// Pending links include terminal-undelivered and queued children; the
-	// terminal guard preserves the former's stored outcome.
-	links, err := s.links.ListPendingChildLinks(ctx, parentID)
+// pendingDescendantLinks reads undelivered links of the whole subtree, also below ended subagents.
+func (s *Service) pendingDescendantLinks(ctx context.Context, sessionID int64) ([]subagent.Link, error) {
+	t, err := s.loadTree(ctx, sessionID)
 	if err != nil {
-		// The walk stops here, so part of the subtree survives the teardown.
-		logger.Ctx(ctx).Named("daemon.completion").
-			Error("cascade_list_children", zap.Int64("parent", parentID), zap.Error(err))
-
-		return
+		return nil, err
 	}
 
-	for _, link := range links {
-		if link.Terminal() {
-			if !link.Blocking {
-				s.deliverBackgroundCompletion(ctx, link)
-			}
+	ids, err := t.subtree(sessionID)
+	if err != nil {
+		return nil, err
+	}
 
-			continue // already done (e.g. completed-but-undelivered) — keep its result
+	var links []subagent.Link
+
+	for _, id := range ids {
+		pending, err := s.links.ListPendingChildLinks(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("load pending children of session %d: %w", id, err)
 		}
 
-		s.killDescendants(ctx, link.ChildID, depth+1)
-		s.warnKilledDescendant(ctx, link)
-		s.killSubagent(ctx, link.ChildID)
-	}
-}
-
-func (s *Service) warnKilledDescendant(ctx context.Context, link subagent.Link) {
-	iteration := 0
-	if rec, err := s.store.GetSession(ctx, link.ChildID); err == nil {
-		iteration = rec.Iteration
+		links = append(links, pending...)
 	}
 
-	logger.Ctx(ctx).Named("daemon.completion").Warn(
-		"cascade_killed_descendant",
-		zap.Int64("child", link.ChildID),
-		zap.Int64("parent", link.ParentID),
-		zap.String("state", string(link.State)),
-		zap.Int("iteration", iteration),
-	)
-}
-
-// The terminal link precedes runner cancellation so teardown cannot deliver a killed activation.
-func (s *Service) killSubagent(ctx context.Context, childID int64) {
-	if err := s.retireTreeToolResources(ctx, childID); err != nil {
-		logger.Ctx(ctx).Named("daemon.completion").Warn("retire_child_tools", zap.Error(err))
-	}
-
-	if err := s.links.Kill(ctx, childID); err != nil {
-		logger.Ctx(ctx).
-			Named("daemon.completion").
-			Error("kill_link_terminal", zap.Int64("child", childID), zap.Error(err))
-	}
-
-	s.removeSchedules(ctx, childID)
-
-	if rs, ok := s.runners.load(childID); ok {
-		rs.Stop()
-	}
+	return links, nil
 }

@@ -13,8 +13,10 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 const getSubagentResultID = "get_subagent_result"
@@ -58,7 +60,7 @@ func TestHarnessScenario_RootCannotReachAnotherRootsSubagent(t *testing.T) {
 		assert.Equal(t, fmt.Sprintf(want, victimID), result.Content)
 	}
 	assert.Equal(t, before, *h.link(victimID))
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(victimID).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(victimID).Status)
 	assert.False(t, h.mgr.HasActiveLoop(victimID))
 	assert.Empty(t, h.messages(victimID))
 	_, err := h.store.PeekPending(h.ctx, victimID)
@@ -74,7 +76,7 @@ func TestSubagentToolsReachOnlyTheCallersDescendants(t *testing.T) {
 	}
 	targets := []int64{tr.child, tr.sibling, tr.grandchild, tr.otherChild}
 	links := make(map[int64]subagent.Link, len(targets))
-	statuses := make(map[int64]sessionstore.SessionStatus, len(targets))
+	statuses := make(map[int64]sessionwire.SessionStatus, len(targets))
 	for _, id := range targets {
 		links[id], statuses[id] = *h.link(id), h.session(id).Status
 	}
@@ -155,13 +157,17 @@ func subagentScopeFixture(t *testing.T) (*harness, scopeTree) {
 
 func stopScopeLink(t *testing.T, h *harness, childID int64) {
 	t.Helper()
-	h.setLinkState(childID, subagent.StateStopped, "")
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, childID, sessionstore.SessionStatusStopped))
+	h.setLinkState(childID, sessionwire.SubagentStateStopped, "")
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, childID, sessionwire.SessionStatusStopped))
 }
 
 func ownerTool(t *testing.T, h *harness, callerID int64, id string) tool.Tool {
 	t.Helper()
-	for _, candidate := range h.mgr.ownerTools(h.session(callerID), nil) {
+	agent := h.agentClient(sessionRootID(h.session(callerID)))
+	for _, candidate := range []tool.Tool{
+		builtin.NewGetSubagentResultTool(agent, callerID),
+		builtin.NewSendToSubagentTool(agent, callerID),
+	} {
 		if candidate.ID() == id {
 			return candidate
 		}

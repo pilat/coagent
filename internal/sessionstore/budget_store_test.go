@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -21,28 +22,31 @@ func TestEnqueueCompactWithFocusKeepsParkedBudget(t *testing.T) {
 			ctx := context.Background()
 			store, db, projectID := newTestStore(t)
 			root := sessionstoretest.BareRoot(t, store.db, projectID, "priced", "", map[string]any{})
-			_, err := enqueueInput(ctx, store, root, InputSourceUser, "/budget")
+			_, err := enqueueInput(ctx, store, root, sessionwire.InputSourceUser, "/budget")
 			require.NoError(t, err)
 			limit := 1.0
 			_, err = store.Arm(ctx, budget.Mutation{
-				RootSessionID: root, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "Budget armed",
+				RootSessionID: root,
+				InputID:       1,
+				CostLimitUSD:  &limit,
+				Receipt:       "Budget armed",
 			})
 			require.NoError(t, err)
 			_, _, err = store.FireBudget(ctx, root, 1, "cost", 1.5, "Budget checkpoint reached (cost).")
 			require.NoError(t, err)
-			require.NoError(t, store.UpdateSessionStatus(ctx, root, SessionStatusStopped))
+			require.NoError(t, store.UpdateSessionStatus(ctx, root, sessionwire.SessionStatusStopped))
 			var before time.Time
 			require.NoError(t, db.QueryRowContext(ctx, `SELECT episode_started_at FROM sessions WHERE id = ?`,
 				root).Scan(&before))
 
-			_, err = enqueueInput(ctx, store, root, InputSourceUser, content)
+			_, err = enqueueInput(ctx, store, root, sessionwire.InputSourceUser, content)
 			require.NoError(t, err)
 			record, err := store.Get(ctx, root)
 			require.NoError(t, err)
 			if content == "keep going" {
 				assert.Equal(t, budget.Released, record.State)
 				assert.Equal(t, "resumed", record.ReleasedReason)
-				rearm := targetedBudgetMutation(t, store, root, root, "rearm")
+				rearm := targetedBudgetMutation(root, root, 2, "rearm")
 				rearmed, armErr := store.Arm(ctx, rearm)
 				require.NoError(t, armErr)
 				assert.Equal(t, budget.Armed, rearmed.State)
@@ -66,8 +70,10 @@ func TestBudgetStore_ArmFireAndReplayAreAtomic(t *testing.T) {
 	root := sessionstoretest.BareRoot(t, store.db, projectID, "priced", "", map[string]any{})
 	limit := 2.0
 	mutation := budget.Mutation{
-		RootSessionID: root, ToolCallID: "call-budget",
-		CostLimitUSD: &limit, Receipt: "Budget armed: $2.000000 additional persisted cost",
+		RootSessionID: root,
+		InputID:       1,
+		CostLimitUSD:  &limit,
+		Receipt:       "Budget armed: $2.000000 additional persisted cost",
 	}
 
 	armed, err := store.Arm(ctx, mutation)
@@ -76,7 +82,7 @@ func TestBudgetStore_ArmFireAndReplayAreAtomic(t *testing.T) {
 
 	var receipts int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_outbox
-		WHERE session_id = ? AND source_key = 'tool:call-budget:direct:0'`, root).Scan(&receipts))
+		WHERE session_id = ? AND source_key = ?`, root, sessionwire.ActivationAppliedKey(mutation.InputID)).Scan(&receipts))
 	assert.Equal(t, 1, receipts)
 
 	fired, checkpoint, err := store.FireBudget(ctx, root, armed.Generation, "cost", 2.25,
@@ -99,13 +105,16 @@ func TestBudgetStore_CrossingResponseCommitsUsageNonExecutionAndCheckpointTogeth
 	root := sessionstoretest.BareRoot(t, store.db, projectID, "priced", "", map[string]any{})
 	limit := 0.5
 	_, err := store.Arm(ctx, budget.Mutation{
-		RootSessionID: root, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "Budget armed",
+		RootSessionID: root,
+		InputID:       1,
+		CostLimitUSD:  &limit,
+		Receipt:       "Budget armed",
 	})
 	require.NoError(t, err)
 
 	result, err := store.Commit(
 		ctx,
-		Commit{SessionID: root, RootID: root, ObserveBudget: true, Messages: []*transcript.Message{{
+		sessionwire.Commit{SessionID: root, RootID: root, ObserveBudget: true, Messages: []*transcript.Message{{
 			Role: "assistant", Content: "checkpoint summary", CostUSD: 0.75,
 			ToolCalls: json.RawMessage(`[{"ID":"danger","Name":"bash","Arguments":{"command":"false"}}]`),
 		}}},
@@ -114,7 +123,7 @@ func TestBudgetStore_CrossingResponseCommitsUsageNonExecutionAndCheckpointTogeth
 	require.True(t, result.BudgetFired)
 	late, err := store.Commit(
 		ctx,
-		Commit{SessionID: root, RootID: root, ObserveBudget: true, Messages: []*transcript.Message{{
+		sessionwire.Commit{SessionID: root, RootID: root, ObserveBudget: true, Messages: []*transcript.Message{{
 			Role: "assistant", Content: "late parallel response", CostUSD: 0.1,
 			ToolCalls: json.RawMessage(`[{"ID":"late","Name":"bash","Arguments":{}}]`),
 		}}},

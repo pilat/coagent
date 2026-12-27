@@ -13,35 +13,20 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/bashsandbox"
-	"github.com/pilat/coagent/internal/budget"
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/daemon"
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llm"
-	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/managercontrol"
-	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/managers"
-	"github.com/pilat/coagent/internal/mcpstore"
-	"github.com/pilat/coagent/internal/memory"
-	"github.com/pilat/coagent/internal/migrate"
-	"github.com/pilat/coagent/internal/procexec"
-	"github.com/pilat/coagent/internal/progressruntime"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/subagent"
-	"github.com/pilat/coagent/internal/tool/builtin"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // catalogEnrichTimeout bounds the whole enrichment pass; individual catalog
@@ -140,11 +125,11 @@ func run() int {
 		runtime.GOOS,
 		os.Args[1:],
 		func(args []string) (bool, error) {
-			if handled, err := backgroundprocess.RunGuardian(args); handled {
+			if handled, err := processsupervisor.RunGuardian(args); handled {
 				return true, err
 			}
 
-			return false, nil
+			return runAgent(args)
 		},
 		dispatch,
 	)
@@ -463,7 +448,7 @@ func noticeConfigRollback(
 	if outcome.RolledBack && outcome.Pending.SessionID != 0 {
 		_, err := store.EnqueueOutput(ctx, sessionstore.OutputDraft{
 			SessionID: outcome.Pending.SessionID,
-			Type:      sessionstore.OutputMessage,
+			Type:      sessionwire.OutputMessage,
 			Content:   "⚠️ Config change not applied — " + logger.Redact(outcome.Verdict.Reason()),
 			SourceKey: "config_rollback:" + outcome.Pending.BakPath,
 		})
@@ -479,122 +464,4 @@ func noticeConfigRollback(
 	if err := ops.ClearPending(outcome.Pending); err != nil {
 		log.Error("clear_pending_apply_marker", zap.Error(err))
 	}
-}
-
-func startCore(
-	ctx context.Context,
-	a *app,
-	cfg *config.Config,
-	secrets config.Secrets,
-	ops configops.Service,
-) (*core, error) {
-	gitClient := git.New()
-
-	marketplaceGitClient, err := newMarketplaceGitClient(ctx, cfg)
-	if err != nil {
-		return nil, err
-	}
-
-	cache := loader.NewMarketplaceCache(marketplaceGitClient)
-
-	db, err := migrate.Open(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("open database: %w", err)
-	}
-
-	a.onStop("db", func(context.Context) error { return db.Close() })
-
-	sessionStore := sessionstore.NewStore(db)
-	scheduleStore := schedule.NewStore(db, sessionStore)
-	curatedStore := memory.NewCuratedStore(db)
-	linkStore := subagent.NewStore(db, sessionStore)
-	applier := configapply.New(ops)
-
-	budgetSvc := budget.New(budget.PolicyStore(sessionStore))
-	mcpRegistry := mcpstore.NewStore(db)
-
-	scheduleSvc := schedule.NewService(scheduleStore, sessionStore)
-
-	buildInput := sessionbuild.BuildInput{
-		Config: cfg, Secrets: secrets, MemoryStore: curatedStore, Store: sessionStore,
-		GitClient: gitClient, MCPStore: mcpRegistry, MarketplaceCache: cache, Resources: builtin.NewResources(),
-	}
-
-	bus := sessionbus.New()
-	progressSvc := progressruntime.New(sessionStore)
-	daemonSvc := daemon.New(
-		ctx,
-		buildInput,
-		sessionStore,
-		linkStore,
-		budgetSvc,
-		backgroundprocess.NewStore(db, sessionStore),
-		progressSvc,
-		bus,
-		scheduleSvc,
-		cfg,
-		mcpRegistry,
-		applier,
-	)
-
-	discovery := managerdiscovery.New(sessionStore, cfg, cache)
-	controller := managercontrol.New(daemonSvc, sessionStore, discovery, bus, cache)
-
-	noticeSearchUnconfigured(ctx, cfg)
-
-	if err := daemonSvc.Start(ctx); err != nil {
-		return nil, fmt.Errorf("start daemon: %w", err)
-	}
-
-	a.onStop("daemon", func(ctx context.Context) error { daemonSvc.Shutdown(ctx, 30*time.Second); return nil })
-
-	return &core{
-		controller:     controller,
-		scheduleStore:  scheduleStore,
-		scheduleSender: daemonSvc,
-		sessionStore:   sessionStore,
-		applier:        applier,
-	}, nil
-}
-
-func newMarketplaceGitClient(_ context.Context, cfg *config.Config) (git.Client, error) {
-	if cfg == nil || cfg.UnifiedConfig == nil || !cfg.UnifiedConfig.Sandbox.Enabled {
-		return git.New(), nil
-	}
-
-	marketplaceDir, err := coagenthome.Join(coagenthome.CacheDirName, coagenthome.MarketplacesDirName)
-	if err != nil {
-		return nil, fmt.Errorf("resolve marketplace cache directory: %w", err)
-	}
-
-	if err := os.MkdirAll(marketplaceDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create marketplace cache directory: %w", err)
-	}
-
-	policy, err := marketplacePolicy(cfg.UnifiedConfig, marketplaceDir)
-	if err != nil {
-		return nil, fmt.Errorf("compile marketplace sandbox policy: %w", err)
-	}
-
-	//nolint:contextcheck // Sandbox preflight owns a bounded process-wide context.
-	runner, err := bashsandbox.New(bashsandbox.Config{
-		Enabled:    true,
-		Policy:     policy,
-		WorkDir:    marketplaceDir,
-		SessionKey: "marketplace",
-	}, nil)
-	if err != nil {
-		return nil, fmt.Errorf("create marketplace sandbox: %w", err)
-	}
-
-	return git.NewSandboxed(procexec.Runner(runner)), nil
-}
-
-// marketplacePolicy confines the daemon's own marketplace Git operations. It is
-// an operator-owned action rather than a session, so it takes the operator's
-// global rules and no project rules of its own.
-func marketplacePolicy(unified *config.UnifiedConfig, dir string) (sandboxpolicy.Policy, error) {
-	return sandboxpolicy.Compile(sandboxpolicy.Request{
-		ProjectRoot: dir, WorkDir: dir, GlobalRules: unified.Sandbox.Rules,
-	})
 }

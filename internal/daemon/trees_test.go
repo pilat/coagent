@@ -2,47 +2,34 @@ package daemon
 
 import (
 	"context"
-	"os/exec"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
-
-type enqueueAfterFinishSchedules struct {
-	schedule.Service
-	h *harness
-}
-
-func (s *enqueueAfterFinishSchedules) CancelPendingSleeps(ctx context.Context, sessionID int64) (int64, error) {
-	_, err := s.h.store.Enqueue(ctx, sessionstore.Input{
-		SessionID: sessionID, Source: sessionstore.InputSourceUser, Content: "after finish",
-	})
-	require.NoError(s.h.t, err)
-
-	return s.Service.CancelPendingSleeps(ctx, sessionID)
-}
 
 func TestStopTreeCleanupKeepsInputAcceptedAfterFinish(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	root := h.createRoot(nil)
 	h.mgr.schedules = &enqueueAfterFinishSchedules{Service: h.mgr.schedules, h: h}
 
-	require.NoError(t, h.mgr.stopTreeCleanup(h.ctx, root, stopTreeOptions{}))
+	ending := h.treeEnding(root)
+	defer ending.end()
+	require.NoError(t, h.mgr.stopTreeCleanup(h.ctx, root, stopTreeOptions{}, ending))
 
 	var state string
 	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT state FROM session_inbox
 		WHERE session_id = ? AND raw_content = 'after finish'`, root).Scan(&state))
 	assert.Equal(t, "pending", state)
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(root).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(root).Status)
 }
 
 func TestManager_GracefulKill(t *testing.T) {
@@ -161,12 +148,12 @@ func TestManager_StopCancelsPendingSleepButPreservesScheduledWork(t *testing.T) 
 		schedule.ScheduleMetadata{},
 	)
 	require.NoError(t, err)
-	_, err = schedule.NewService(schedStore, mgr.build.Store.(*sessionstore.Store)).AddSleep(
+	_, err = schedule.NewService(schedStore).AddSleep(
 		ctx, sessionID, "sleep-call", time.Now().Add(2*time.Hour).UTC(), "wake",
 	)
 	require.NoError(t, err)
 	require.NoError(t, mgr.sendToSession(ctx, sessionID, "/stop"))
-	pendingSleeps, err := schedule.NewService(schedStore, mgr.build.Store.(*sessionstore.Store)).
+	pendingSleeps, err := schedule.NewService(schedStore).
 		PendingSleeps(
 			ctx, sessionID,
 		)
@@ -284,34 +271,34 @@ func TestStopParksWholeTreeAndExplicitFollowUpResumesOnlyChild(t *testing.T) {
 		Model:      "fake-model",
 		TaskCallID: "blocking-task",
 		Blocking:   true,
-		State:      subagent.StateRunning,
+		State:      sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	_, err = mgr.store.Enqueue(
-		ctx, sessionstore.Input{SessionID: childID, Source: sessionstore.InputSourceAgent, Content: "not consumed"},
+		ctx, sessionstore.Input{SessionID: childID, Source: sessionwire.InputSourceAgent, Content: "not consumed"},
 	)
 	require.NoError(t, err)
 	require.NoError(t, mgr.sendToSession(ctx, parent, "/stop"))
 	for _, id := range []int64{parent, childID} {
 		rec := h.session(id)
-		assert.Equal(t, sessionstore.SessionStatusStopped, rec.Status)
+		assert.Equal(t, sessionwire.SessionStatusStopped, rec.Status)
 		_, pendingErr := mgr.store.PeekPending(ctx, id)
 		require.ErrorIs(t, pendingErr, sessionstore.ErrNoPendingInput)
 	}
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateStopped, link.State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, link.State)
 	assert.False(
 		t, link.Blocking, "the resolved foreground task becomes an explicitly resumable background continuation",
 	)
 	h.followUp(parent, childID, "resume just this child")
 	h.waitUntil("child resumed", func() bool {
 		resumed, getErr := mgr.links.GetLink(ctx, childID)
-		return getErr == nil && resumed != nil && resumed.State == subagent.StateRunning
+		return getErr == nil && resumed != nil && resumed.State == sessionwire.SubagentStateRunning
 	})
 	parentRec := h.session(parent)
-	assert.Equal(t, sessionstore.SessionStatusStopped, parentRec.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, parentRec.Status)
 	mgr.Shutdown(t.Context(), 3*time.Second)
 }
 
@@ -322,15 +309,15 @@ func TestStopParksActiveDescendantBelowCompletedChild(t *testing.T) {
 	projectID := h.projectID
 	root := h.createRoot(nil)
 	completedID := createBackgroundChild(t, mgr, projectID, root)
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, completedID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, completedID, sessionwire.SessionStatusCompleted))
 	// A completed session with an open link is a yield (ADR-0071), so the ancestor's activation is terminal too.
-	h.setLinkState(completedID, subagent.StateCompleted, subagent.OutcomeCompleted)
+	h.setLinkState(completedID, sessionwire.SubagentStateCompleted, sessionwire.SubagentOutcomeCompleted)
 	activeID := createBackgroundChild(t, mgr, projectID, completedID)
 	require.NoError(t, mgr.sendToSession(ctx, root, "/stop"))
 	completed := h.session(completedID)
-	assert.Equal(t, sessionstore.SessionStatusCompleted, completed.Status)
+	assert.Equal(t, sessionwire.SessionStatusCompleted, completed.Status)
 	active := h.session(activeID)
-	assert.Equal(t, sessionstore.SessionStatusStopped, active.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, active.Status)
 }
 
 func TestStopDirectChildParksItsOwnLinkWithoutStoppingParent(t *testing.T) {
@@ -341,39 +328,33 @@ func TestStopDirectChildParksItsOwnLinkWithoutStoppingParent(t *testing.T) {
 	parent := h.createRoot(nil)
 	childID, err := mgr.links.Create(ctx, subagent.Create{
 		ProjectID: projectID, ParentID: parent, RootID: parent,
-		Model: "fake-model", TaskCallID: "background", State: subagent.StateRunning,
+		Model: "fake-model", TaskCallID: "background", State: sessionwire.SubagentStateRunning,
 	})
 	require.NoError(t, err)
 	require.NoError(t, mgr.sendToSession(ctx, childID, "/stop"))
 	parentRec := h.session(parent)
-	assert.Equal(t, sessionstore.SessionStatusActive, parentRec.Status)
+	assert.Equal(t, sessionwire.SessionStatusActive, parentRec.Status)
 	childRec := h.session(childID)
-	assert.Equal(t, sessionstore.SessionStatusStopped, childRec.Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, childRec.Status)
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateStopped, link.State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, link.State)
 }
 
 func TestStopTreeCleanupPreservesBackgroundProcessesForBudgetPark(t *testing.T) {
 	h := newHarness(t, harnessOptions{configure: withTestModels, clientFor: (&mockFactory{}).client})
-	ctx := h.ctx
 	mgr := h.mgr
 	root := h.createRoot(nil)
-	service := backgroundprocess.NewService(mgr.processStore, backgroundprocess.Options{OutputDir: t.TempDir()})
-	mgr.processes = service
-	process, err := service.Start(ctx, backgroundprocess.Spec{
-		ProjectDir: "project-test", SessionID: root, RootSessionID: root, ToolCallID: "budget-process",
-		Deadline: time.Minute, Advertise: true,
-	}, func(ctx context.Context) (*exec.Cmd, error) {
-		return exec.CommandContext(ctx, "sleep", "30"), nil
-	})
+	process := startScenarioProcess(t, h, root, root, "sleep 30")
+	supervisor := h.agentSupervisor(root)
+	ending := h.treeEnding(root)
+	defer ending.end()
+	require.NoError(t, mgr.stopTreeCleanup(h.ctx, root, stopTreeOptions{preserveBackgroundProcesses: true}, ending))
+	record, err := mgr.processStore.GetProcess(h.ctx, process.ID)
 	require.NoError(t, err)
-	require.NoError(t, mgr.stopTreeCleanup(ctx, root, stopTreeOptions{preserveBackgroundProcesses: true}))
-	record, err := mgr.processStore.GetProcess(ctx, process.ID)
-	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateRunning, record.State)
-	_, err = service.CancelAll(ctx, backgroundprocess.IntentDaemonShutdown)
+	assert.Equal(t, sessionwire.ProcessStateRunning, record.State)
+	err = supervisor.CancelAll(h.ctx)
 	require.NoError(t, err)
 }
 

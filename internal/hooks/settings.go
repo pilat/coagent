@@ -11,15 +11,15 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/safefile"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func loadSettings(ctx context.Context, workDir string) (map[string][]handler, error) {
-	globalPath, err := coagenthome.Join(coagenthome.SettingsFileName)
-	if err != nil {
-		return nil, fmt.Errorf("resolve hook settings: %w", err)
+func loadSettings(ctx context.Context, workDir string, source sessionwire.SourceFile) (map[string][]handler, error) {
+	global := settingsFile{Path: source.Path}
+	if source.Path != "" {
+		global = decodeSettings(ctx, source.Path, source.Content)
 	}
 
-	global := readGlobalSettings(ctx, globalPath)
 	if global.DisableAllHooks != nil && *global.DisableAllHooks {
 		logger.Ctx(ctx).Info("hooks_disabled", zap.String("path", global.Path))
 		return map[string][]handler{}, nil

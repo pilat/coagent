@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
@@ -25,6 +24,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -115,14 +115,14 @@ func TestHarnessScenario_CompletionCheckBackgroundProcessYieldPublishesOnce(t *t
 	h := newHarness(t, harnessOptions{respond: respond})
 	collector := collectEvents(t, h.mgr.bus.SubscribeAll())
 	defer collector.stop()
-	service := installScenarioProcessService(t, h)
+	installScenarioProcessService(t, h)
 	root := h.send("start a process", nil)
 
 	// The process holds until the test releases it, so the completion wake lands after the yield has settled.
 	release := filepath.Join(t.TempDir(), "release")
-	process := startScenarioProcess(t, service, root, root,
+	process := startScenarioProcess(t, h, root, root,
 		fmt.Sprintf("while [ ! -f %s ]; do sleep 0.05; done; printf 'done\\n'", release))
-	h.waitProcess(process.ID, backgroundprocess.StateRunning)
+	h.waitProcess(process.ID, sessionwire.ProcessStateRunning)
 	close(processRunning)
 	collector.waitMessage(root, "yielding to the running process")
 	h.waitAnswer(root, "")
@@ -161,12 +161,12 @@ func TestHarnessScenario_CompletionCheckEmptyBackgroundYieldYieldsSilently(t *te
 	h := newHarness(t, harnessOptions{respond: respond})
 	collector := collectEvents(t, h.mgr.bus.SubscribeAll())
 	defer collector.stop()
-	service := installScenarioProcessService(t, h)
+	installScenarioProcessService(t, h)
 	root := h.send("start a process and wait", nil)
 	release := filepath.Join(t.TempDir(), "release")
-	process := startScenarioProcess(t, service, root, root,
+	process := startScenarioProcess(t, h, root, root,
 		fmt.Sprintf("while [ ! -f %s ]; do sleep 0.05; done; printf 'done\\n'", release))
-	h.waitProcess(process.ID, backgroundprocess.StateRunning)
+	h.waitProcess(process.ID, sessionwire.ProcessStateRunning)
 	close(processRunning)
 	h.waitAnswer(root, "")
 	assert.Equal(t, int64(1), calls.Load(), "an empty wake yield ends the activation immediately")
@@ -194,7 +194,7 @@ func TestHarnessScenario_CompletionCheckStoppedLinkIsNotAWakeSource(t *testing.T
 			h := newHarness(t, harnessOptions{respond: respond})
 			collector := h.collect()
 			root := h.send("work while child is dead", nil)
-			h.createChild(root, subagent.Link{TaskCallID: "task-dead", State: subagent.State(state)})
+			h.createChild(root, subagent.Link{TaskCallID: "task-dead", State: sessionwire.SubagentState(state)})
 			close(linkSeeded)
 			collector.waitMessage(root, "premature answer over dead child")
 			assert.Equal(t, int64(2), calls.Load(), "a %s link promises no wake: the two-phase check runs", state)
@@ -341,7 +341,7 @@ func TestHarnessScenario_OutputChainReportedOrder(t *testing.T) {
 	_, err := h.store.Enqueue(
 		h.ctx, sessionstore.Input{
 			SessionID: root,
-			Source:    sessionstore.InputSourceUser,
+			Source:    sessionwire.InputSourceUser,
 			Content:   "follow-up: also check the docs",
 		},
 	)
@@ -426,7 +426,7 @@ func TestHarnessScenario_ProcessCompletionAtBusyToolBoundary(t *testing.T) {
 		return textReply("unexpected activation")
 	}
 	h := newHarness(t, harnessOptions{respond: respond})
-	service := installScenarioProcessService(t, h)
+	installScenarioProcessService(t, h)
 	collector := collectEvents(t, h.mgr.bus.SubscribeAll())
 	defer func() {
 		closeOnce(release)
@@ -435,8 +435,8 @@ func TestHarnessScenario_ProcessCompletionAtBusyToolBoundary(t *testing.T) {
 	}()
 	rootID := h.send("start busy process scenario", nil)
 	<-entered
-	process := startScenarioProcess(t, service, rootID, rootID, "printf 'finished\\n'")
-	h.waitProcess(process.ID, backgroundprocess.StateCompleted)
+	process := startScenarioProcess(t, h, rootID, rootID, "printf 'finished\\n'")
+	h.waitProcess(process.ID, sessionwire.ProcessStateCompleted)
 	close(release)
 	collector.waitMessage(rootID, "busy process completion observed")
 	observedMu.Lock()
@@ -454,7 +454,7 @@ func TestHarnessScenario_ProcessCompletionAtBusyToolBoundary(t *testing.T) {
 	var state string
 	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT state FROM session_inbox
 		WHERE source = 'process' AND json_extract(attributes, '$.process_id') = ?`, process.ID).Scan(&state))
-	assert.Equal(t, string(sessionstore.InputStateAccepted), state)
+	assert.Equal(t, string(sessionwire.InputStateAccepted), state)
 	collector.waitIdleAfter(rootID, "busy process completion observed")
 	// The completion wake opened the two-phase check; the confirming stop adds one model call.
 	assert.Equal(t, int64(3), modelCalls.Load())
@@ -478,8 +478,7 @@ func TestHarnessScenario_AgentCancelsOwnedBackgroundProcess(t *testing.T) {
 		return callReply("start-background", "bash", `{"command":"sleep 30","background":true}`)
 	}
 	h := newHarness(t, harnessOptions{respond: respond})
-	service := installScenarioProcessService(t, h)
-	h.mgr.build.ProcessService = service
+	installScenarioProcessService(t, h)
 	collector := h.collect()
 	rootID := h.send("start then cancel background work", nil)
 	collector.waitMessage(rootID, "unused background process cancelled")
@@ -487,8 +486,8 @@ func TestHarnessScenario_AgentCancelsOwnedBackgroundProcess(t *testing.T) {
 	require.True(t, ok)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, id)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateCancelled, process.State)
-	assert.Equal(t, backgroundprocess.IntentAgentCancelled, process.HostIntent)
+	assert.Equal(t, sessionwire.ProcessStateCancelled, process.State)
+	assert.Equal(t, sessionwire.ProcessIntentAgentCancelled, process.HostIntent)
 	assert.Zero(t, h.processInputs(id), "explicit cancellation must not schedule a later completion")
 }
 
@@ -503,11 +502,11 @@ func TestHarnessScenario_ProcessCompletionAtIdleTransition(t *testing.T) {
 	rootID := sessionstoretest.BareRoot(h.t, h.db, h.projectID, "fake-model", "", nil)
 	root, err := h.store.GetSession(h.ctx, rootID)
 	require.NoError(t, err)
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root.ID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root.ID, sessionwire.SessionStatusCompleted))
 	_, err = h.mgr.store.Enqueue(
 		h.ctx, sessionstore.Input{
 			SessionID:  root.ID,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "<process_completion>idle transition</process_completion>",
 			Attributes: map[string]any{"process_id": "idle-transition"},
 		},
@@ -536,11 +535,11 @@ func TestHarnessScenario_ProcessCompletionRevivesCompletedRoot(t *testing.T) {
 		require.True(t, hasUserContaining(messages, "<process_completion>"))
 		return textReply("idle process completion observed")
 	}})
-	service := installScenarioProcessService(t, h)
+	installScenarioProcessService(t, h)
 	collector := h.collect()
 	root := h.createRoot(nil)
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionstore.SessionStatusCompleted))
-	process := startScenarioProcess(t, service, root, root, "printf 'finished\\n'")
+	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, sessionwire.SessionStatusCompleted))
+	process := startScenarioProcess(t, h, root, root, "printf 'finished\\n'")
 	collector.waitMessage(root, "idle process completion observed")
 	collector.waitIdleAfter(root, "idle process completion observed")
 
@@ -560,7 +559,7 @@ func TestHarnessScenario_ProcessCompletionRevivesCompletedRoot(t *testing.T) {
 	var state string
 	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT state FROM session_inbox
 		WHERE source = 'process' AND json_extract(attributes, '$.process_id') = ?`, process.ID).Scan(&state))
-	assert.Equal(t, string(sessionstore.InputStateAccepted), state)
+	assert.Equal(t, string(sessionwire.InputStateAccepted), state)
 	assertHarnessTrace(t, h, "process_completed_root.json", collector.snapshot(), root)
 }
 
@@ -574,11 +573,11 @@ func TestHarnessScenario_ProcessCompletionInterruptsSleep(t *testing.T) {
 		return callReply("process-sleep", tool.IDSleep, `{"duration":"1h","reason":"wait for process"}`)
 	}
 	h := newHarness(t, harnessOptions{respond: respond})
-	service := installScenarioProcessService(t, h)
+	installScenarioProcessService(t, h)
 	collector := h.collect()
 	rootID := h.send("start process sleep", nil)
 	collector.waitWait(rootID, sessionevent.WaitSleep)
-	process := startScenarioProcess(t, service, rootID, rootID, "printf 'wake\\n'")
+	process := startScenarioProcess(t, h, rootID, rootID, "printf 'wake\\n'")
 	collector.waitMessage(rootID, "process interrupted sleep")
 	turn := collector.waitIdleAfter(rootID, "process interrupted sleep")
 	messages := h.messages(rootID)
@@ -588,8 +587,8 @@ func TestHarnessScenario_ProcessCompletionInterruptsSleep(t *testing.T) {
 	assert.Equal(t, 1, countToolResultsFor(messages, tool.IDSleep))
 	toolOutput := lastToolResultContent(messages, tool.IDSleep)
 	assert.Contains(t, toolOutput, "Sleep interrupted")
-	assert.Equal(t, backgroundprocess.StateCompleted,
-		h.waitProcess(process.ID, backgroundprocess.StateCompleted).State)
+	assert.Equal(t, sessionwire.ProcessStateCompleted,
+		h.waitProcess(process.ID, sessionwire.ProcessStateCompleted).State)
 	assertHarnessTrace(t, h, "process_interrupts_sleep.json", turn, rootID)
 }
 
@@ -614,7 +613,7 @@ func TestHarnessScenario_ProcessCompletionWaitsForForegroundChild(t *testing.T) 
 		)
 	}
 	h := newHarness(t, harnessOptions{respond: respond})
-	service := installScenarioProcessService(t, h)
+	installScenarioProcessService(t, h)
 	collector := collectEvents(t, h.mgr.bus.SubscribeAll())
 	defer func() {
 		closeOnce(childRelease)
@@ -624,16 +623,16 @@ func TestHarnessScenario_ProcessCompletionWaitsForForegroundChild(t *testing.T) 
 	rootID := h.send("start foreground process ordering", nil)
 	collector.waitWait(rootID, sessionevent.WaitSubagent)
 	h.waitUntil("foreground parent parked", func() bool { return !h.mgr.HasActiveLoop(rootID) })
-	process := startScenarioProcess(t, service, rootID, rootID, "printf 'queued\\n'")
-	h.waitProcess(process.ID, backgroundprocess.StateCompleted)
+	process := startScenarioProcess(t, h, rootID, rootID, "printf 'queued\\n'")
+	h.waitProcess(process.ID, sessionwire.ProcessStateCompleted)
 	h.waitUntil("process wake blocked", func() bool {
 		pending, err := h.store.PeekPending(h.ctx, rootID)
-		return err == nil && pending.Source == sessionstore.InputSourceProcess
+		return err == nil && pending.Source == sessionwire.InputSourceProcess
 	})
 	h.waitUntil("process wake runner parked", func() bool { return !h.mgr.HasActiveLoop(rootID) })
 	pending, err := h.mgr.store.PeekPending(h.ctx, rootID)
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.InputSourceProcess, pending.Source)
+	assert.Equal(t, sessionwire.InputSourceProcess, pending.Source)
 	assert.Equal(t, int64(1), parentCalls.Load(), "process input cannot cross the foreground task call")
 	close(childRelease)
 	collector.waitMessage(rootID, "foreground result preceded process input")
@@ -648,9 +647,9 @@ func TestHarnessScenario_ProcessCompletionWaitsForForegroundChild(t *testing.T) 
 }
 
 func TestProcessCompletionRetainsInputWithoutWakingStoppedOrErroredSession(t *testing.T) {
-	for _, status := range []sessionstore.SessionStatus{
-		sessionstore.SessionStatusStopped,
-		sessionstore.SessionStatusError,
+	for _, status := range []sessionwire.SessionStatus{
+		sessionwire.SessionStatusStopped,
+		sessionwire.SessionStatusError,
 	} {
 		t.Run(string(status), func(t *testing.T) {
 			var calls atomic.Int64
@@ -659,17 +658,22 @@ func TestProcessCompletionRetainsInputWithoutWakingStoppedOrErroredSession(t *te
 				return textReply("must not run")
 			}})
 			collector := collectEvents(t, h.mgr.bus.SubscribeAll())
-			service := backgroundprocess.NewService(h.mgr.processStore, backgroundprocess.Options{
-				OutputDir: t.TempDir(),
-			})
-			h.mgr.processes = service
+			installScenarioProcessService(t, h)
 			defer collector.stop()
 			root := h.createRoot(nil)
+			release := filepath.Join(t.TempDir(), "release")
+			process := startScenarioProcess(
+				t,
+				h,
+				root,
+				root,
+				"while [ ! -f "+release+" ]; do sleep 0.02; done; printf parked",
+			)
 			require.NoError(t, h.store.UpdateSessionStatus(h.ctx, root, status))
 			observer := &wakeObserver{Store: h.mgr.store, sessionID: root, observed: make(chan struct{})}
 			h.mgr.store = observer
 			h.startInboxWake()
-			process := startScenarioProcess(t, service, root, root, "printf 'parked\\n'")
+			require.NoError(t, os.WriteFile(release, nil, 0o600))
 			h.waitUntil("process input retained", func() bool {
 				row, err := h.store.PeekPending(h.ctx, root)
 				return err == nil && row.Attributes["process_id"] == process.ID
@@ -682,9 +686,9 @@ func TestProcessCompletionRetainsInputWithoutWakingStoppedOrErroredSession(t *te
 			assert.Zero(t, calls.Load())
 			pending, err := h.mgr.store.PeekPending(h.ctx, root)
 			require.NoError(t, err)
-			assert.Equal(t, sessionstore.InputSourceProcess, pending.Source)
+			assert.Equal(t, sessionwire.InputSourceProcess, pending.Source)
 			assert.Equal(t, process.ID, pending.Attributes["process_id"])
-			if status == sessionstore.SessionStatusStopped {
+			if status == sessionwire.SessionStatusStopped {
 				h.say(root, "/help")
 				assert.False(t, h.mgr.HasActiveLoop(root))
 				head, peekErr := h.mgr.store.PeekPending(h.ctx, root)
@@ -781,7 +785,7 @@ func TestIdleIsSuppressedByReplacementRunner(t *testing.T) {
 	require.True(t, registered)
 	mgr.publishIdle(record.ID)
 	requireNoNotification(t, notifications)
-	mgr.removeRunner(ctx, replacement)
+	mgr.removeRunner(replacement)
 	replacement.Complete()
 }
 
@@ -796,7 +800,7 @@ func TestHarnessScenario_LengthAttemptIsDiscardedBeforeToolExecution(t *testing.
 	assert.Zero(t, countToolResultsFor(messages, "bash"))
 	assert.NotContains(t, scenarioTranscriptText(messages), "rejected private fragment")
 	assert.NotContains(t, strings.Join(visibleEventMessages(collector.snapshot(), sessionID), "\n"),
-		sessionstore.OutputLengthRecoveryPrompt)
+		sessionwire.OutputLengthRecoveryPrompt)
 	var todoItems string
 	require.NoError(t, h.db.QueryRowContext(h.ctx,
 		`SELECT todo_items FROM sessions WHERE id = ?`, sessionID).Scan(&todoItems))
@@ -816,7 +820,7 @@ func TestHarnessScenario_RejectedFinishPublishesCanonicalError(t *testing.T) {
 		{
 			name:     "repeated length",
 			response: llmwire.Response{Text: "discarded", FinishType: llmwire.FinishLength},
-			prompt:   "repeat the limit", error: sessionstore.OutputLengthTerminalError,
+			prompt:   "repeat the limit", error: sessionwire.OutputLengthTerminalError,
 			trace:      "model_response_length_exhausted.json",
 			sourceTest: "TestHarnessScenario_RepeatedLengthPublishesCanonicalError",
 		},
@@ -825,7 +829,7 @@ func TestHarnessScenario_RejectedFinishPublishesCanonicalError(t *testing.T) {
 			response: llmwire.Response{
 				Text: "filtered partial", FinishType: llmwire.FinishUnknown, ProviderFinishReason: "content_filter",
 			},
-			prompt: "unknown finish", error: sessionstore.UnknownFinishTerminalError,
+			prompt: "unknown finish", error: sessionwire.UnknownFinishTerminalError,
 			trace:      "model_response_unknown_finish.json",
 			sourceTest: "TestHarnessScenario_UnknownFinishPublishesCanonicalError",
 		},
@@ -837,7 +841,7 @@ func TestHarnessScenario_RejectedFinishPublishesCanonicalError(t *testing.T) {
 			}})
 			collector := h.collect()
 			sessionID := h.send(tt.prompt, nil)
-			want := sessionstore.IntegrityErrorNotice(tt.error)
+			want := sessionwire.IntegrityErrorNotice(tt.error)
 			collector.waitMessage(sessionID, want)
 			collector.waitIdleAfter(sessionID, want)
 			assert.NotContains(
@@ -873,15 +877,15 @@ func TestScenario_StartFailureParksWithoutConsumingInput(t *testing.T) {
 	})
 	h.waitAnswer(id, "")
 	// Still configured, so no default fallback: its client can no longer be built.
-	h.mgr.build.Config.UnifiedConfig.Models[0].Provider = "missing-provider"
+	h.mgr.config.UnifiedConfig.Models[0].Provider = "missing-provider"
 	h.say(id, "keep this input")
 	h.waitUntil("failure observed", func() bool {
 		record, err := h.store.GetSession(h.ctx, id)
-		return err == nil && record.Status == sessionstore.SessionStatusError
+		return err == nil && record.Status == sessionwire.SessionStatusError
 	})
 	h.waitAnswer(id, "")
 	record := h.session(id)
-	assert.Equal(t, sessionstore.SessionStatusError, record.Status)
+	assert.Equal(t, sessionwire.SessionStatusError, record.Status)
 	pending, err := h.store.PeekPending(h.ctx, id)
 	require.NoError(t, err)
 	assert.Equal(t, "keep this input", pending.RawContent)
@@ -905,7 +909,7 @@ func TestScenario_RepeatedStartFailureCreatesOneOutput(t *testing.T) {
 	)
 	record := sessionstoretest.BareRoot(h.t, h.db, h.projectID, "removed-model", "", nil)
 	_, err := h.store.Enqueue(
-		h.ctx, sessionstore.Input{SessionID: record, Source: sessionstore.InputSourceUser, Content: "work"},
+		h.ctx, sessionstore.Input{SessionID: record, Source: sessionwire.InputSourceUser, Content: "work"},
 	)
 	require.NoError(t, err)
 	notifications := h.mgr.bus.Subscribe(record)
@@ -939,7 +943,7 @@ func TestScenario_StartFailureRestartKeepsOneReceipt(t *testing.T) {
 	root := sessionstoretest.BareRoot(t, first.db, first.projectID, "anthropic/unbuildable", "", nil)
 	input, err := first.store.Enqueue(
 		first.ctx,
-		sessionstore.Input{SessionID: root, Source: sessionstore.InputSourceUser, Content: "preserved work"},
+		sessionstore.Input{SessionID: root, Source: sessionwire.InputSourceUser, Content: "preserved work"},
 	)
 	require.NoError(t, err)
 	first.shutdown()
@@ -950,7 +954,7 @@ func TestScenario_StartFailureRestartKeepsOneReceipt(t *testing.T) {
 		h.resume()
 		h.waitUntil("failed recovery parked", func() bool {
 			record, err := h.store.GetSession(h.ctx, root)
-			return err == nil && record.Status == sessionstore.SessionStatusError && !h.mgr.HasActiveLoop(root)
+			return err == nil && record.Status == sessionwire.SessionStatusError && !h.mgr.HasActiveLoop(root)
 		})
 		h.shutdown()
 		assert.Len(t, h.outbox(root), 1)
@@ -970,7 +974,7 @@ func TestScenario_RootOnARemovedModelRunsOnTheDefaultAfterRestart(t *testing.T) 
 	})
 	root := sessionstoretest.BareRoot(t, first.db, first.projectID, "removed-model", "", nil)
 	_, err := first.store.Enqueue(first.ctx, sessionstore.Input{
-		SessionID: root, Source: sessionstore.InputSourceUser, Content: "work queued before the restart",
+		SessionID: root, Source: sessionwire.InputSourceUser, Content: "work queued before the restart",
 	})
 	require.NoError(t, err)
 
@@ -990,7 +994,7 @@ func TestScenario_RootOnARemovedModelRunsOnTheDefaultAfterRestart(t *testing.T) 
 	h.waitAnswer(root, "")
 
 	record := h.session(root)
-	assert.NotEqual(t, sessionstore.SessionStatusError, record.Status)
+	assert.NotEqual(t, sessionwire.SessionStatusError, record.Status)
 	assert.Equal(t, "removed-model", record.Model, "the record keeps the model the operator chose")
 }
 
@@ -1013,7 +1017,7 @@ func TestScenario_RootOnARemovedModelSpawnsOnTheDefault(t *testing.T) {
 	})
 	root := sessionstoretest.BareRoot(t, h.db, h.projectID, "removed-model", "", nil)
 	_, err := h.store.Enqueue(h.ctx, sessionstore.Input{
-		SessionID: root, Source: sessionstore.InputSourceUser, Content: "delegate this",
+		SessionID: root, Source: sessionwire.InputSourceUser, Content: "delegate this",
 	})
 	require.NoError(t, err)
 
@@ -1140,7 +1144,7 @@ func TestHarnessScenario_StatusFullTodoListOrderingAndIcons(t *testing.T) {
 		`]`
 	raw := json.RawMessage(todos)
 	_, err := h.store.Commit(
-		h.ctx, sessionstore.Commit{SessionID: root, State: sessionstore.StatePatch{TodoItems: &raw}},
+		h.ctx, sessionwire.Commit{SessionID: root, State: sessionwire.StatePatch{TodoItems: &raw}},
 	)
 	require.NoError(t, err)
 	h.say(root, "/status")
@@ -1192,7 +1196,7 @@ func TestScenario_StoppedRootAnswersStatusWithoutReactivating(t *testing.T) {
 	require.NoError(t, h.mgr.sendToSession(h.ctx, sessionID, "/stop"))
 	h.waitUntil("stop completed", func() bool {
 		rec, getErr := h.store.GetSession(h.ctx, sessionID)
-		return getErr == nil && rec.Status == sessionstore.SessionStatusStopped
+		return getErr == nil && rec.Status == sessionwire.SessionStatusStopped
 	})
 	h.say(sessionID, "/status")
 	collector.waitFor(t, "status report reaches the controller", func(e []controllerapi.SessionNotification) bool {
@@ -1209,7 +1213,7 @@ func TestScenario_StoppedRootAnswersStatusWithoutReactivating(t *testing.T) {
 	h.waitAnswer(sessionID, "")
 	assert.Len(t, statusReports(collector.snapshot(), sessionID), 1, "the stopped root answers /status")
 	rec := h.session(sessionID)
-	assert.Equal(t, sessionstore.SessionStatusStopped, rec.Status,
+	assert.Equal(t, sessionwire.SessionStatusStopped, rec.Status,
 		"a read-only command must not reactivate the stopped root")
 	idle := lastIdleStatus(collector.snapshot(), sessionID)
 	if idle != nil {
@@ -1262,7 +1266,7 @@ func registerTestRunner(ctx context.Context, manager *Service, rs *runner) (*run
 	existing, registered := manager.runners.register(rs)
 	if !registered {
 		manager.runners.release(rs.child, rs.parentID)
-		manager.updateLiveLocked(ctx, rs.sessionID)
+		manager.updateLiveLocked(rs.sessionID)
 	}
 	return existing, registered
 }
@@ -1315,7 +1319,7 @@ type wakeObserver struct {
 	once      sync.Once
 }
 
-func (s *wakeObserver) GetSession(ctx context.Context, id int64) (*sessionstore.SessionRecord, error) {
+func (s *wakeObserver) GetSession(ctx context.Context, id int64) (*sessionwire.SessionRecord, error) {
 	record, err := s.Store.GetSession(ctx, id)
 	if id == s.sessionID {
 		s.once.Do(func() { close(s.observed) })
@@ -1331,7 +1335,7 @@ func lengthRecoveryResponder(t *testing.T) func(string, []llmwire.Message) *llmw
 		if calls > 1 {
 			visible := scenarioTranscriptText(messages)
 			require.NotContains(t, visible, "rejected private fragment")
-			require.Contains(t, visible, sessionstore.OutputLengthRecoveryPrompt)
+			require.Contains(t, visible, sessionwire.OutputLengthRecoveryPrompt)
 			return &llmwire.Response{Text: "recovered complete answer", FinishType: llmwire.FinishStop}
 		}
 		return &llmwire.Response{

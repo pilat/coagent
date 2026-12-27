@@ -8,15 +8,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // The wire outbox vocabulary must match sessionstore without importing it.
 func TestOutputTypeVocabularyMatchesStore(t *testing.T) {
-	assert.Equal(t, controllerapi.OutputMessage, string(sessionstore.OutputMessage))
-	assert.Equal(t, controllerapi.OutputSessionOpened, string(sessionstore.OutputSessionOpened))
-	assert.Equal(t, controllerapi.OutputSessionReplaced, string(sessionstore.OutputSessionReplaced))
-	assert.Equal(t, controllerapi.OutputSessionClosed, string(sessionstore.OutputSessionClosed))
+	assert.Equal(t, controllerapi.OutputMessage, string(sessionwire.OutputMessage))
+	assert.Equal(t, controllerapi.OutputSessionOpened, string(sessionwire.OutputSessionOpened))
+	assert.Equal(t, controllerapi.OutputSessionReplaced, string(sessionwire.OutputSessionReplaced))
+	assert.Equal(t, controllerapi.OutputSessionClosed, string(sessionwire.OutputSessionClosed))
 }
 
 func TestStore_GetOrCreateProject(t *testing.T) {

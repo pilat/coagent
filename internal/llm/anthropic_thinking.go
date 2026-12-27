@@ -6,7 +6,6 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
-	"github.com/pilat/coagent/internal/catalog"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
 )
@@ -54,7 +53,7 @@ func buildThinkingParams(spec *config.ReasoningSpec, level ReasoningLevel, maxTo
 	if spec.NativeEffort {
 		return thinkingParams{
 			Thinking: anthropic.ThinkingConfigParamUnion{OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{}},
-			Effort:   anthropic.OutputConfigEffort(catalog.ClampEffort(string(level), spec.Efforts)),
+			Effort:   anthropic.OutputConfigEffort(config.ClampEffort(string(level), spec.Efforts)),
 			Enabled:  true,
 		}
 	}

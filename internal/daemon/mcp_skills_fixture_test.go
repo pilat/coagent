@@ -12,7 +12,7 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const mcpSkillsScenarioScript = `#!/bin/sh
@@ -57,7 +57,7 @@ func newMCPSkillsHarness(
 		},
 	})
 	dir := writeMCPSkillsScenarioServer(t)
-	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, mcpstore.ServerDef{
+	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, sessionwire.MCPServer{
 		Name: "docs", Command: "sh", Args: []string{filepath.Join(dir, "server.sh"), dir}, Enabled: true,
 	}))
 

@@ -10,7 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOrchestratorKillFromInsideATurnSurvivesCallerStop(t *testing.T) {
@@ -40,7 +40,7 @@ func TestOrchestratorKillFromInsideATurnSurvivesCallerStop(t *testing.T) {
 	}}, answer: "target killed"}}
 	h.say(caller, "END_TARGET")
 	waitForScenarioSignal(t, hold.cancelled, "kill cancelled the target runner")
-	require.Equal(t, sessionstore.SessionStatusTerminating, h.session(target).Status)
+	require.Equal(t, sessionwire.SessionStatusTerminating, h.session(target).Status)
 	callerRunner, ok := h.mgr.runners.load(caller)
 	require.True(t, ok)
 	callerCancelled := make(chan struct{})
@@ -58,15 +58,15 @@ func TestOrchestratorKillFromInsideATurnSurvivesCallerStop(t *testing.T) {
 		close(done)
 	}()
 	waitForScenarioSignal(t, callerCancelled, "human stop cancelled the caller runner")
-	require.Equal(t, sessionstore.SessionStatusStopping, h.session(caller).Status)
+	require.Equal(t, sessionwire.SessionStatusStopping, h.session(caller).Status)
 	closeOnce(hold.release)
 	require.True(t, closedInTime(done), "caller stop must complete")
 	require.NoError(t, <-stopped)
 	require.NotNil(t, h.session(target).KilledAt, "target kill must complete after the caller's context is cancelled")
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(caller).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(caller).Status)
 	for _, id := range []int64{caller, target} {
-		assert.NotEqual(t, sessionstore.SessionStatusStopping, h.session(id).Status)
-		assert.NotEqual(t, sessionstore.SessionStatusTerminating, h.session(id).Status)
+		assert.NotEqual(t, sessionwire.SessionStatusStopping, h.session(id).Status)
+		assert.NotEqual(t, sessionwire.SessionStatusTerminating, h.session(id).Status)
 		assert.False(t, h.mgr.HasActiveLoop(id))
 	}
 	closed := 0

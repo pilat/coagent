@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/progress"
-	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // SessionStatus returns the /status facts of a root as data, with its environment.
@@ -70,7 +70,7 @@ func (s *Service) SessionStatus(ctx context.Context, rootID int64) (controllerap
 func (s *Service) contextUsage(
 	ctx context.Context,
 	live progress.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 ) (*controllerapi.ContextUsageInfo, error) {
 	usage := &controllerapi.ContextUsageInfo{
 		Used: live.Used, Window: live.Max, Approximate: live.Approximate, Live: true, Parts: live.Parts,
@@ -94,9 +94,9 @@ func (s *Service) contextUsage(
 // idleContextUsage reports false, not an error, for an unknown window or an empty conversation.
 func (s *Service) idleContextUsage(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 ) (controllerapi.ContextUsageInfo, bool, error) {
-	model := sessionbuild.RunningModel(s.build.Config, rec.Model)
+	model := config.RunningModel(s.config, rec.Model)
 
 	window := s.models.contextWindow(model)
 	if window <= 0 {
@@ -146,21 +146,26 @@ func (s *Service) idleContextUsage(
 
 func (s *Service) sessionEnvironment(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 ) (controllerapi.SessionEnvironmentInfo, error) {
 	workDir, err := s.store.GetProjectWorkDir(ctx, rec.ProjectID)
 	if err != nil {
 		return controllerapi.SessionEnvironmentInfo{}, fmt.Errorf("session environment: %w", err)
 	}
 
-	model := sessionbuild.RunningModel(s.build.Config, rec.Model)
+	model := config.RunningModel(s.config, rec.Model)
+	branch, _ := readFromAgent(ctx, s, rec.ID, s.agents.server.Branch) // status must not fail on git
 	env := controllerapi.SessionEnvironmentInfo{
-		WorkDir: workDir, WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),
-		Model: model, Effort: rec.ReasoningLevel, AgentType: rec.AgentType,
-		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes), Branch: s.workDirBranch(ctx, workDir),
+		WorkDir:          workDir,
+		WorktreeRepoRoot: controllerapi.WorktreeRepoRoot(rec.Attributes),
+		Model:            model,
+		Effort:           rec.ReasoningLevel,
+		AgentType:        rec.AgentType,
+		Orchestrator:     controllerapi.OrchestratorMode(rec.Attributes),
+		Branch:           branch,
 	}
 
-	if cfg := s.build.Config; cfg != nil && cfg.UnifiedConfig != nil {
+	if cfg := s.config; cfg != nil && cfg.UnifiedConfig != nil {
 		env.SandboxEnabled = cfg.UnifiedConfig.Sandbox.Enabled
 	}
 
@@ -176,20 +181,6 @@ func (s *Service) sessionEnvironment(
 	}
 
 	return env, nil
-}
-
-// workDirBranch reads no branch for a non-repository or a failed probe: status must not fail on git.
-func (s *Service) workDirBranch(ctx context.Context, workDir string) string {
-	if s.build.GitClient == nil {
-		return ""
-	}
-
-	branch, err := s.build.GitClient.Branch(ctx, workDir)
-	if err != nil {
-		return ""
-	}
-
-	return branch
 }
 
 func budgetInfo(value *progress.Budget) *controllerapi.BudgetInfo {

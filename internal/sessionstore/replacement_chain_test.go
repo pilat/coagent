@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestReplacementChain(t *testing.T) {
@@ -74,9 +76,9 @@ func TestReplacementChain(t *testing.T) {
 
 func TestResolveReplacement_StatusFidelity(t *testing.T) {
 	store, db, project := newTestStore(t)
-	for _, status := range []SessionStatus{
-		SessionStatusActive, SessionStatusCompleted, SessionStatusSuspended, SessionStatusError,
-		SessionStatusStopping, SessionStatusStopped, SessionStatusTerminating, SessionStatusKilled,
+	for _, status := range []sessionwire.SessionStatus{
+		sessionwire.SessionStatusActive, sessionwire.SessionStatusCompleted, sessionwire.SessionStatusSuspended, sessionwire.SessionStatusError,
+		sessionwire.SessionStatusStopping, sessionwire.SessionStatusStopped, sessionwire.SessionStatusTerminating, sessionwire.SessionStatusKilled,
 	} {
 		for _, killed := range []bool{false, true} {
 			for _, replaced := range []bool{false, true} {
@@ -86,7 +88,7 @@ func TestResolveReplacement_StatusFidelity(t *testing.T) {
 					if replaced {
 						replacement, _, err := store.ReplaceRoot(t.Context(), root.ID, "test", "/project")
 						require.NoError(t, err)
-						if status == SessionStatusTerminating || killed {
+						if status == sessionwire.SessionStatusTerminating || killed {
 							want = replacement.ID
 						}
 					}
@@ -99,7 +101,7 @@ func TestResolveReplacement_StatusFidelity(t *testing.T) {
 						`UPDATE sessions SET status = ?, killed_at = ? WHERE id = ?`, status, killedAt, root.ID)
 					require.NoError(t, err)
 					resolved, err := store.ResolveReplacement(t.Context(), root.ID)
-					if !replaced && (status == SessionStatusTerminating || killed) {
+					if !replaced && (status == sessionwire.SessionStatusTerminating || killed) {
 						require.ErrorIs(t, err, ErrSessionNotAcceptingInput)
 						assert.Zero(t, resolved)
 						return

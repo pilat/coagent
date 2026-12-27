@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/budget"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const budgetSelect = `SELECT root_session_id, state, generation, armed_at, baseline_cost_usd,
@@ -46,7 +47,7 @@ func (s *Store) FireBudget(
 	reason string,
 	observedCost float64,
 	content string,
-) (*budget.Record, *OutputCommit, error) {
+) (*budget.Record, *sessionwire.OutputCommit, error) {
 	if rootID <= 0 || generation <= 0 || (reason != "cost" && reason != "duration") || content == "" ||
 		observedCost < 0 || math.IsNaN(observedCost) || math.IsInf(observedCost, 0) {
 		return nil, nil, budget.ErrConflict
@@ -190,7 +191,7 @@ func fireBudgetTx(
 	reason string,
 	observedCost float64,
 	content string,
-) (*budget.Record, *OutputCommit, error) {
+) (*budget.Record, *sessionwire.OutputCommit, error) {
 	now := time.Now().UTC()
 
 	result, err := tx.ExecContext(ctx, `UPDATE session_budgets SET state = 'fired', fired_at = ?,
@@ -220,9 +221,9 @@ func fireBudgetTx(
 	key := fmt.Sprintf("budget:%d:checkpoint", generation)
 
 	commit, err := insertOutputTx(ctx, tx, OutputDraft{
-		SessionID: rootID, Type: OutputMessage,
+		SessionID: rootID, Type: sessionwire.OutputMessage,
 		Content: content, SourceKey: key, CreatedAt: now, ReleasesInput: true,
-	}, CommitLifecycle)
+	}, sessionwire.CommitLifecycle)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -271,7 +272,7 @@ func budgetOutputByKey(
 	ctx context.Context,
 	tx *sql.Tx,
 	rootID, generation int64,
-) (*OutputCommit, error) {
+) (*sessionwire.OutputCommit, error) {
 	var id int64
 
 	err := tx.QueryRowContext(ctx, `SELECT id
@@ -285,7 +286,7 @@ func budgetOutputByKey(
 		return nil, fmt.Errorf("load budget checkpoint output: %w", err)
 	}
 
-	return &OutputCommit{OutputID: id, Existing: true}, nil
+	return &sessionwire.OutputCommit{OutputID: id, Existing: true}, nil
 }
 
 func (s *Store) listBudgets(ctx context.Context, suffix string) ([]*budget.Record, error) {

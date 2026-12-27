@@ -4,15 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (h orchestratorHost) SpawnSession(
@@ -73,7 +73,7 @@ func (h orchestratorHost) spawn(
 			ProjectID: selected.ID, Name: selected.Name, WorkDir: selected.WorkDir,
 			Model: request.Model, ReasoningLevel: request.Effort, Attributes: attrs,
 			Input: sessionstore.Input{
-				Source: sessionstore.InputSourceAgent, Content: request.Prompt, Attributes: sender,
+				Source: sessionwire.InputSourceAgent, Content: request.Prompt, Attributes: sender,
 			},
 			Watcher: watcher,
 		},
@@ -101,12 +101,12 @@ func (h orchestratorHost) spawnModel(requested string) (string, error) {
 		return h.s.models.defaultModel, nil
 	}
 
-	if subagent.IsCandidate(h.s.models.infos, requested) {
+	if h.s.models.candidate(requested) {
 		return requested, nil
 	}
 
 	var ids []string
-	for _, model := range subagent.Candidates(h.s.models.infos) {
+	for _, model := range h.s.models.candidates {
 		ids = append(ids, model.ID)
 	}
 
@@ -146,7 +146,7 @@ func (h orchestratorHost) project(
 		}
 
 		selected := project.WorkDir == selection || (from.root != nil && strings.EqualFold(project.Name, selection))
-		if err := h.projectRefusal(project, selection); err != nil {
+		if err := h.projectRefusal(ctx, project, selection); err != nil {
 			if selected {
 				rejected = err
 			}
@@ -194,23 +194,23 @@ func (h orchestratorHost) project(
 		"no project named %q; known projects: %s", selection, strings.Join(known[:min(20, len(known))], ", "))
 }
 
-func (h orchestratorHost) projectRefusal(project sessionstore.ProjectRow, selection string) error {
-	info, err := os.Stat(project.WorkDir)
-	if errors.Is(err, os.ErrNotExist) {
+func (h orchestratorHost) projectRefusal(ctx context.Context, project sessionstore.ProjectRow, selection string) error {
+	err := h.s.environments.CheckFolder(ctx, project.WorkDir)
+	if errors.Is(err, environment.ErrFolderMissing) {
 		return fmt.Errorf(
 			"project %q directory is missing: %s; open an existing project instead", selection, project.WorkDir)
 	}
 
-	if err != nil {
-		return fmt.Errorf("inspect project directory: %w", err)
-	}
-
-	if !info.IsDir() {
+	if errors.Is(err, environment.ErrNotFolder) {
 		return fmt.Errorf(
 			"project %q path is not a directory: %s; open a project directory instead", selection, project.WorkDir)
 	}
 
-	if projectpath.IsWorktreePath(projectpath.ResolveWorktreesRoot(h.s.build.Config.UnifiedConfig), project.WorkDir) {
+	if err != nil {
+		return fmt.Errorf("inspect project directory: %w", errors.Unwrap(err))
+	}
+
+	if projectpath.IsWorktreePath(projectpath.ResolveWorktreesRoot(h.s.config.UnifiedConfig), project.WorkDir) {
 		return fmt.Errorf(
 			"project %q is a worktree; name its base project and pass worktree to create a fresh one", selection)
 	}

@@ -6,60 +6,32 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/registry"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
-
-func loadMarketplaces(ctx context.Context, p BuildInput, log *zap.Logger) {
-	if p.Config.UnifiedConfig == nil {
-		log.Info("marketplaces_skipped", zap.String("reason", "unified_config_not_loaded"))
-		return
-	}
-
-	if len(p.Config.UnifiedConfig.Marketplaces) == 0 {
-		log.Info("marketplaces_skipped", zap.String("reason", "no_marketplaces_configured"))
-		return
-	}
-
-	var resolver loader.RepositoryResolver
-	if p.GitClient != nil {
-		resolver = loader.NewRepoResolver(p.GitClient)
-	}
-
-	log.Info("marketplaces_loading", zap.Int("count", len(p.Config.UnifiedConfig.Marketplaces)))
-
-	p.Loader.ProcessMarketplaces(ctx, p.Config.UnifiedConfig.Marketplaces, resolver)
-}
 
 // Resolve the agent type before loading instructions that lean specialists omit.
 func loadProjectSubagents(ctx context.Context, p BuildInput, workDir string) []registry.AgentTypeConfig {
 	log := logger.Ctx(ctx).Named("session.setup")
 
-	loadMarketplaces(ctx, p, log)
-
-	if err := p.Loader.LoadSubagents(workDir); err != nil {
+	if err := p.Loader.LoadSubagents(p.Sources.Subagents, workDir); err != nil {
 		log.Warn("loading_subagents", zap.Error(err))
 	}
 
-	var models []config.ModelEntry
-	if p.Config.UnifiedConfig != nil {
-		models = p.Config.UnifiedConfig.Models
-	}
-
-	return subagentConfigs(ctx, p.Loader, models)
+	return subagentConfigs(ctx, p.Loader, p.Tree.Models)
 }
 
 func loadProjectInstructions(ctx context.Context, p BuildInput, workDir string) string {
 	log := logger.Ctx(ctx).Named("session.setup")
 
-	agentsMD, err := p.Loader.LoadAgentsMD(workDir)
+	agentsMD, err := p.Loader.LoadAgentsMD(p.Sources.Context, workDir)
 	if err != nil {
 		log.Warn("loading_agents_md", zap.Error(err))
 	}
 
-	if err := p.Loader.LoadSkills(workDir); err != nil {
+	if err := p.Loader.LoadSkills(p.Sources.Skills, workDir); err != nil {
 		log.Warn("loading_skills", zap.Error(err))
 	}
 
@@ -70,7 +42,7 @@ func loadProjectInstructions(ctx context.Context, p BuildInput, workDir string) 
 func subagentConfigs(
 	ctx context.Context,
 	ldr *loader.Service,
-	models []config.ModelEntry,
+	models []sessionwire.CatalogModel,
 ) []registry.AgentTypeConfig {
 	subs := ldr.ListSubagents()
 	configs := make([]registry.AgentTypeConfig, 0, len(subs))
@@ -106,11 +78,12 @@ func subagentConfigs(
 	return configs
 }
 
-// An absent catalog provides no evidence to reject an override.
-func modelConfigured(models []config.ModelEntry, model string) bool {
-	if model == "" || len(models) == 0 {
+func modelConfigured(models []sessionwire.CatalogModel, id string) bool {
+	if id == "" || len(models) == 0 {
 		return true
 	}
 
-	return slices.ContainsFunc(models, func(m config.ModelEntry) bool { return m.ID == model })
+	return slices.ContainsFunc(models, func(entry sessionwire.CatalogModel) bool {
+		return entry.ID == id
+	})
 }

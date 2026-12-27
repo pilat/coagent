@@ -1,0 +1,117 @@
+package builtin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/pilat/coagent/internal/tool"
+)
+
+const (
+	mcpStatusEnabled = "enabled"
+	mcpScopeGlobal   = "global"
+	mcpScopeProject  = "project"
+)
+
+func (d mcpDeps) scopeOf(scope string) (bool, error) {
+	switch scope {
+	case mcpScopeGlobal:
+		return true, nil
+	case mcpScopeProject:
+		if !d.hasProject {
+			return false, errors.New("this session has no project, so it cannot use project scope")
+		}
+
+		return false, nil
+	default:
+		return false, fmt.Errorf("scope must be \"global\" or \"project\", got %q", scope)
+	}
+}
+
+func (d mcpDeps) parseGatedNameScope(
+	ctx context.Context,
+	params json.RawMessage,
+) (mcpNameParams, bool, error) {
+	var p mcpNameParams
+	if err := json.Unmarshal(params, &p); err != nil {
+		return p, false, fmt.Errorf("parse parameters: %w", err)
+	}
+
+	if err := requireCommandTurn(ctx, tool.ConfigCommand); err != nil {
+		return p, false, err
+	}
+
+	if p.Name == "" {
+		return p, false, errors.New("name is required")
+	}
+
+	scope, err := d.scopeOf(p.Scope)
+
+	return p, scope, err
+}
+
+// writeServerSection renders one scope. Env keys only — a value could be a token
+// a user pasted despite the ${VAR} guidance.
+func writeServerSection(b *strings.Builder, title string, defs []MCPServerEntry) {
+	fmt.Fprintf(b, "%s:\n", title)
+
+	if len(defs) == 0 {
+		b.WriteString("  (none)\n")
+
+		return
+	}
+
+	for _, def := range defs {
+		status := mcpStatusEnabled
+		if !def.Enabled {
+			status = "disabled"
+		}
+
+		fmt.Fprintf(b, "  %s [%s]: %s", def.Name, status, def.Command)
+
+		if len(def.Args) > 0 {
+			fmt.Fprintf(b, " %s", strings.Join(def.Args, " "))
+		}
+
+		if len(def.EnvNames) > 0 {
+			fmt.Fprintf(b, " (env: %s)", strings.Join(def.EnvNames, ", "))
+		}
+
+		b.WriteString("\n")
+	}
+}
+
+func nameScopeSchema() json.RawMessage {
+	encoded, err := json.Marshal(scopeParamDoc)
+
+	description := `""`
+	if err == nil {
+		description = string(encoded)
+	}
+
+	return json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "name": {"type": "string", "description": "Registered server name."},
+    "scope": {"type": "string", "enum": ["global", "project"], "description": ` +
+		description + `}
+  },
+  "required": ["name", "scope"]
+}`)
+}
+
+func textResult(text string) *tool.Result {
+	return &tool.Result{Output: text}
+}
+
+func quote(s string) string {
+	encoded, err := json.Marshal(s)
+	if err != nil {
+		return `""`
+	}
+
+	return string(encoded)
+}

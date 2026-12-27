@@ -13,8 +13,8 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/schedule"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -76,7 +76,7 @@ func TestScenario_BrowserGrantedSleepWaitsInTurnAndSuspendsBeyondTheLimit(t *tes
 			Browser: &config.BrowserConfig{MCPName: "remote", Tools: []string{"sleep"}},
 		}
 	}})
-	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, mcpstore.ServerDef{
+	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, sessionwire.MCPServer{
 		Name: "remote", Command: server, Args: []string{log}, Enabled: true,
 	}))
 	rootID := h.send("inspect site", nil)

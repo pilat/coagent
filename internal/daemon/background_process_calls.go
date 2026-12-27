@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (s *Service) backgroundProcessInfos(
 	ctx context.Context,
-	rows []backgroundprocess.Process,
+	rows []sessionwire.Process,
 	projectID int64,
 ) ([]controllerapi.BackgroundProcessInfo, error) {
 	if len(rows) == 0 {
@@ -63,12 +63,12 @@ func (s *Service) backgroundProcessInfos(
 	return infos, nil
 }
 
-func backgroundProcessInfo(row backgroundprocess.Process) controllerapi.BackgroundProcessInfo {
+func backgroundProcessInfo(row sessionwire.Process) controllerapi.BackgroundProcessInfo {
 	info := controllerapi.BackgroundProcessInfo{
 		ID: row.ID, OwnerSessionID: row.SessionID, State: string(row.State),
 		StartedAt: row.CreatedAt, DeadlineAt: row.Deadline, OutputBytes: row.OutputSize, EndedAt: row.FinishedAt,
 	}
-	if row.State == backgroundprocess.StateCompleted || row.State == backgroundprocess.StateFailed {
+	if row.State == sessionwire.ProcessStateCompleted || row.State == sessionwire.ProcessStateFailed {
 		info.ExitCode = row.ExitCode
 	}
 

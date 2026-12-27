@@ -18,11 +18,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/configapply"
-	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -79,11 +78,11 @@ func TestScenario_ASecondSessionCannotOverwriteAStagedApply(t *testing.T) {
 	first := newApplyDaemonWith(t, dbPath, configDir, twoSessionApplyRespond)
 	first.startInboxWake()
 	sessionA := openConfigRoot(t, first, "telegram:main", "APPLY_A switch the default model")
-	require.NoError(t, first.mgr.sendToSession(first.ctx, sessionA, configapply.ConfigEditCommand))
+	require.NoError(t, first.mgr.sendToSession(first.ctx, sessionA, tool.ConfigCommand))
 	require.True(t, closedInTime(first.restarts), "restart requested")
 	first.waitUntil("A finished its reply", func() bool { return !first.mgr.HasActiveLoop(sessionA) })
 	sessionB := openConfigRoot(t, first, "telegram:other", "APPLY_B switch the default model")
-	require.NoError(t, first.mgr.sendToSession(first.ctx, sessionB, configapply.ConfigEditCommand))
+	require.NoError(t, first.mgr.sendToSession(first.ctx, sessionB, tool.ConfigCommand))
 	first.waitUntil("B answered", func() bool { return !first.mgr.HasActiveLoop(sessionB) })
 	pending, err := first.ops.LoadPending()
 	require.NoError(t, err)
@@ -142,7 +141,7 @@ func TestScenario_ConcurrentAppliesResolveExactlyOnce(t *testing.T) {
 	first.waitAnswer(sessionA, "")
 	first.waitAnswer(sessionB, "")
 	for _, session := range []int64{sessionA, sessionB} {
-		first.say(session, configapply.ConfigEditCommand)
+		first.say(session, tool.ConfigCommand)
 	}
 	require.True(t, closedInTime(first.restarts), "restart requested")
 	first.waitUntil("both sessions settled", func() bool {
@@ -256,6 +255,7 @@ func TestScenario_ConfigEditBootInvalidCandidateRollsBack(t *testing.T) {
 
 func TestConfigTool_SuccessWritesAndAnswers(t *testing.T) {
 	h := newConfigHarness(t)
+	inputID := grantAgentTurn(t, h.harness, h.sessionID, tool.ConfigCommand)
 	result, err := h.tools[tool.IDConfigEdit].Execute(
 		grantedCall(t.Context(), h.sessionID, "c1"), configEditArgs(configEditCandidate),
 	)
@@ -263,7 +263,17 @@ func TestConfigTool_SuccessWritesAndAnswers(t *testing.T) {
 	require.NotNil(t, result)
 	assert.Contains(t, result.Output, "Config applied")
 	assert.Contains(t, result.Output, "ENTIRE configuration")
-	assert.Equal(t, []string{"Config applied — the daemon restarts to load it."}, result.DirectMessages)
+	assert.Empty(t, result.DirectMessages)
+	var receipts []outboxRow
+
+	for _, row := range h.outbox(h.sessionID) {
+		if row.SourceKey == sessionwire.ActivationAppliedKey(inputID) {
+			receipts = append(receipts, row)
+		}
+	}
+
+	require.Len(t, receipts, 1)
+	assert.Equal(t, "Config applied — the daemon restarts to load it.", receipts[0].Content)
 	assert.Contains(t, h.configBytes(t), "id: claude-opus-5\n      provider: work\n    - id: claude-sonnet-5")
 	pending, err := h.mgr.applier.Ops().LoadPending()
 	require.NoError(t, err)
@@ -309,12 +319,12 @@ func TestConfigTool_TwoAppliesInSequence(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, pending)
 	require.NoError(t, h.mgr.applier.Ops().ClearPending(*pending))
-	h.mgr.applier = configapply.New(h.mgr.applier.Ops())
-	h.tools[tool.IDConfigEdit] = configapply.NewConfigEdit(h.sessionID, h.mgr.applier)
-	require.NoError(t, h.grantedCall(t, "c2", toolConfig))
-	assert.Contains(t, h.configBytes(t), "id: claude-sonnet-5\n      provider: work\n    - id: claude-opus-5")
-	h.mgr.applier.RestartIfApplied(h.sessionID)
-	assert.Equal(t, 1, h.restartCount(), "the new process image signals its own restart")
+	h.shutdown()
+	second := newConfigHarnessAt(t, filepath.Dir(h.config))
+	require.NoError(t, second.grantedCall(t, "c2", toolConfig))
+	assert.Contains(t, second.configBytes(t), "id: claude-sonnet-5\n      provider: work\n    - id: claude-opus-5")
+	second.mgr.applier.RestartIfApplied(second.sessionID)
+	assert.Equal(t, 1, second.restartCount(), "the new process image signals its own restart")
 }
 
 // The tool description states the restart contract a caller cannot see.
@@ -455,7 +465,7 @@ func unauthorizedConfigEditRespond(_ string, msgs []llmwire.Message) *llmwire.Re
 }
 
 func hasConfigInput(messages []llmwire.Message) bool {
-	return hasUserContaining(messages, configapply.ConfigEditCommand)
+	return hasUserContaining(messages, tool.ConfigCommand)
 }
 
 // Settle the opener so the command cannot race the initial model call.
@@ -463,7 +473,7 @@ func startConfigEditSession(t *testing.T, d *applyDaemon, prompt string) int64 {
 	t.Helper()
 	d.startInboxWake()
 	sessionID := openConfigRoot(t, d, "telegram:main", prompt)
-	require.NoError(t, d.mgr.sendToSession(d.ctx, sessionID, configapply.ConfigEditCommand))
+	require.NoError(t, d.mgr.sendToSession(d.ctx, sessionID, tool.ConfigCommand))
 	return sessionID
 }
 
@@ -490,36 +500,9 @@ type configHarness struct {
 	config    string
 }
 
-func newConfigHarness(t *testing.T) *configHarness {
-	t.Helper()
-	t.Setenv("HOME", t.TempDir())
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "config.yaml")
-	secretsPath := filepath.Join(dir, "secrets")
-	require.NoError(t, os.WriteFile(configPath, []byte(toolConfig), 0o600))
-	require.NoError(t, os.WriteFile(secretsPath, []byte(toolSecrets), 0o600))
-	factory := &mockFactory{}
-	base := newHarness(t, harnessOptions{configure: withTestModels, clientFor: factory.client})
-	h := &configHarness{harness: base, config: configPath}
-	mgr, store := base.mgr, base.store
-	sessions, ok := mgr.store.(*sessionstore.Store)
-	require.True(t, ok)
-	h.sessions = sessions
-	projectID, err := store.GetOrCreateProject(context.Background(), t.TempDir())
-	require.NoError(t, err)
-	h.projectID = projectID
-	mgr.applier = configapply.New(configops.New(configPath, secretsPath))
-	h.mgr = mgr
-	h.sessionID = h.liveSession(t)
-	h.tools = map[string]tool.Tool{tool.IDConfigEdit: configapply.NewConfigEdit(h.sessionID, mgr.applier)}
-	return h
-}
-
-func grantedCall(ctx context.Context, sessionID int64, callID string) context.Context {
+func grantedCall(ctx context.Context, _ int64, callID string) context.Context {
 	ctx = tool.WithCallID(ctx, callID)
-	return tool.WithActivationGrant(ctx, tool.ActivationGrant{
-		SessionID: sessionID, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config",
-	})
+	return tool.WithOpenCommand(ctx, tool.ConfigCommand)
 }
 
 func configEditArgs(document string) json.RawMessage {
@@ -532,6 +515,7 @@ func configEditArgs(document string) json.RawMessage {
 
 func (h *configHarness) grantedCall(t *testing.T, callID, document string) error {
 	t.Helper()
+	grantAgentTurn(t, h.harness, h.sessionID, tool.ConfigCommand)
 	h.recordCall(t, callID, tool.IDConfigEdit)
 	_, err := h.tools[tool.IDConfigEdit].Execute(
 		grantedCall(t.Context(), h.sessionID, callID), configEditArgs(document),
@@ -550,7 +534,7 @@ func (h *configHarness) recordCall(t *testing.T, callID, toolName string) {
 	t.Helper()
 	calls, err := json.Marshal([]llmwire.ToolCall{{ID: callID, Name: toolName}})
 	require.NoError(t, err)
-	_, err = h.sessions.Commit(t.Context(), sessionstore.Commit{
+	_, err = h.sessions.Commit(t.Context(), sessionwire.Commit{
 		SessionID: h.sessionID, Messages: []*transcript.Message{{Role: llmwire.RoleAssistant, ToolCalls: calls}},
 	})
 	require.NoError(t, err)
@@ -631,8 +615,8 @@ func testConfigDocumentThroughHTTP(t *testing.T, damaged bool) {
 		Providers: map[string]config.ProviderEntry{"test": {Driver: "openai", BaseURL: server.URL, APIKey: "test-key"}},
 		Models:    []config.ModelEntry{{ID: "fake-model", Provider: "test", MaxTokens: 8192, ContextWindow: 100000}},
 	}}
-	d.mgr.build.Config = wireConfig
-	d.mgr.build.WorkDir = workDir
+	d.mgr.config = wireConfig
+	wireConfig.WorkDir = workDir
 	id := startConfigEditSession(t, d, "hello")
 	d.waitAnswer(id, "")
 	assert.True(t, sawRead.Load())

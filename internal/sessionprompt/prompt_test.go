@@ -1,7 +1,6 @@
 package sessionprompt
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -10,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -134,7 +133,7 @@ func TestBuildToolsSection_SubagentsMustNotUseSleepOrPollingToWait(t *testing.T)
 func TestBuildActiveBackgroundSection_TeachesAutomaticWakeNotPolling(t *testing.T) {
 	const processes = "- process bgp_1 (started 00:00:00, deadline 00:02:00 UTC, running 14s, 0 bytes of output): " +
 		"go test; output file /tmp/process.out\n"
-	result := BuildActiveBackgroundSection(processes, []ActiveSubagentInfo{{
+	result := BuildActiveBackgroundSection(processes, []sessionwire.ActiveSubagent{{
 		ChildID:  42,
 		Blocking: false,
 		State:    "running",
@@ -299,26 +298,15 @@ func TestBuildToolsSection_UntrustedGuidanceIsDeterministic(t *testing.T) {
 	require.Equal(t, first, second)
 }
 
-// stubMemoryStore serves the prompt builder's only read.
-type stubMemoryStore struct {
-	memory.CuratedStore
-
-	entries []memory.MemoryEntry
-}
-
-func (s *stubMemoryStore) ListMemoryTexts(context.Context, int64) ([]memory.MemoryEntry, error) {
-	return s.entries, nil
-}
-
 // memory_delete takes an id, so the inventory the model reasons over has to
 // carry one — otherwise the only way to call the tool is to guess.
 func TestBuildMemoriesSectionRendersIDsTheDeleteToolNeeds(t *testing.T) {
-	store := &stubMemoryStore{entries: []memory.MemoryEntry{
+	memories := []sessionwire.Memory{
 		{ID: 3, Text: "prefers tabs"},
 		{ID: 7, Text: "deploys on Fridays"},
-	}}
+	}
 
-	result := BuildMemoriesSection(t.Context(), store, 1)
+	result := BuildMemoriesSection(memories)
 
 	assert.Contains(t, result, "- [3] prefers tabs")
 	assert.Contains(t, result, "- [7] deploys on Fridays")

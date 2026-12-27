@@ -56,7 +56,10 @@ func TestResourcesModelLifetime(t *testing.T) {
 		previous := model[step.id]
 		switch step.op {
 		case "acquire":
-			lease, err := owner.acquire(StackConfig{SessionID: step.id, WorkDir: "/project"}, bashsandbox.Config{})
+			lease, err := owner.acquire(StackConfig{
+				Tree:      disabledStackTree("/project"),
+				SessionID: step.id,
+			}, bashsandbox.Config{})
 			if closed || previous != nil && previous.active {
 				require.Error(t, err)
 				continue
@@ -103,7 +106,11 @@ func TestBuildStackResourcesReuseShellSnapshot(t *testing.T) {
 	t.Setenv("SHELL", "/bin/bash")
 	owner := NewResources()
 	t.Cleanup(func() { require.NoError(t, owner.Close()) })
-	cfg := StackConfig{SessionID: 1, WorkDir: home, Resources: owner}
+	cfg := StackConfig{
+		Tree:      disabledStackTree(home),
+		SessionID: 1,
+		Resources: owner,
+	}
 	first, err := BuildStack(t.Context(), cfg)
 	require.NoError(t, err)
 	path := first.resources.provider.Snapshot(t.Context(), nil, home)
@@ -130,7 +137,11 @@ func TestResourcePolicyChangeRetiresPriorStack(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	owner := NewResources()
 	defer func() { require.NoError(t, owner.Close()) }()
-	cfg := StackConfig{SessionID: 1, ProjectID: 7, WorkDir: "/project"}
+	cfg := StackConfig{
+		Tree:      disabledStackTree("/project"),
+		SessionID: 1,
+		ProjectID: 7,
+	}
 	first, err := owner.acquire(cfg, bashsandbox.Config{})
 	require.NoError(t, err)
 	client := &countedResourceMCP{}

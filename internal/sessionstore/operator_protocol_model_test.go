@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -25,7 +26,10 @@ func TestOperatorProtocolModel_ParallelCrossingReleaseAndReplay(t *testing.T) {
 			root := sessionstoretest.BareRoot(t, store.db, projectID, "priced", "", map[string]any{})
 			limit := 1.0
 			_, err := store.Arm(ctx, budget.Mutation{
-				RootSessionID: root, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "Budget armed",
+				RootSessionID: root,
+				InputID:       1,
+				CostLimitUSD:  &limit,
+				Receipt:       "Budget armed",
 			})
 			require.NoError(t, err)
 
@@ -34,10 +38,15 @@ func TestOperatorProtocolModel_ParallelCrossingReleaseAndReplay(t *testing.T) {
 				callID := fmt.Sprintf("call-%d", i)
 				result, responseErr := store.Commit(
 					ctx,
-					Commit{SessionID: root, RootID: root, ObserveBudget: true, Messages: []*transcript.Message{{
-						Role: "assistant", CostUSD: cost,
-						ToolCalls: json.RawMessage(fmt.Sprintf(`[{"ID":%q,"Name":"bash"}]`, callID)),
-					}}},
+					sessionwire.Commit{
+						SessionID:     root,
+						RootID:        root,
+						ObserveBudget: true,
+						Messages: []*transcript.Message{{
+							Role: "assistant", CostUSD: cost,
+							ToolCalls: json.RawMessage(fmt.Sprintf(`[{"ID":%q,"Name":"bash"}]`, callID)),
+						}},
+					},
 				)
 				require.NoError(t, responseErr)
 				modelFired = modelFired || result.BudgetFired

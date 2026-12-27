@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -53,7 +53,7 @@ func TestStore_CompactionKeepsACompletionPairCommittedOutsideItsSnapshot(t *test
 	require.True(t, won)
 	require.Len(t, msgIDs, 2)
 
-	_, err = replaceTranscript(ctx, s, parent, snapshot, []sessionstore.CompactionEntry{
+	_, err = replaceTranscript(ctx, s, parent, snapshot, []sessionwire.CompactionEntry{
 		{ExistingID: headerID},
 		{Message: &transcript.Message{Role: llmwire.RoleUser, Content: "[CONTEXT SUMMARY - previous work condensed]"}},
 		{Message: &transcript.Message{Role: llmwire.RoleAssistant, Content: "ack"}},

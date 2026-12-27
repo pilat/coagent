@@ -31,10 +31,10 @@ func TestRender_PreservesLiteralCronValues(t *testing.T) {
 			t.Parallel()
 
 			ctx := context.Background()
-			store, projects, sessions, db := newTestDB(t)
+			store, projects, _, db := newTestDB(t)
 			projectID := testProject(t, projects, "/tmp/project")
 			session := sessionstoretest.BareRoot(t, db, projectID, "", "", nil)
-			svc := schedule.NewService(store, sessions)
+			svc := schedule.NewService(store)
 			created, err := svc.AddRecurring(ctx, session, tt.value, "check", false)
 			require.NoError(t, err)
 

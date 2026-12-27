@@ -7,16 +7,16 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/progressruntime"
-	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/subagent"
 )
@@ -32,34 +32,42 @@ type lifetime struct {
 }
 
 // Service owns session runners, admission and recovery for the daemon lifetime.
+// Ending locks precede tree fences, which precede live-state locks.
 type Service struct {
+	agents       *treeAgents
+	environments environment.Service
 	store        Store
 	links        subagent.Store
 	schedules    schedule.Service
 	budgets      budget.Service
 	processStore backgroundprocess.Store
 	processes    backgroundprocess.Service
+	unrecovered  sync.Map
 	progress     *progressruntime.Runtime
 	applier      *configapply.Service
 	mcpStore     mcpstore.Store
+	memories     agentserver.Memories
 	bus          *sessionbus.Bus
-	build        sessionbuild.BuildInput
+	config       *config.Config
 	models       models
-	browser      registry.BrowserSettings
 	life         *lifetime
 	runners      *runnerSet
 	trees        *treeLocks
+	endings      *treeLocks
 	routes       *routes
 	clock        *budgetClock
-	parks        parkSet
+	parks        triggerSet
+	recoveries   triggerSet
+	ending       <-chan struct{}
 	liveMu       sync.Mutex
 	idleParts    idlePartsCache
 }
 
+// New keeps admission and agent ownership under the same daemon lifetime.
 func New(
 	ctx context.Context,
-	build sessionbuild.BuildInput,
 	store Store,
+	environments environment.Service,
 
 	links subagent.Store,
 	budgetSvc budget.Service,
@@ -70,13 +78,18 @@ func New(
 	cfg *config.Config,
 	mcpStore mcpstore.Store,
 	applier *configapply.Service,
+	search agentserver.WebSearch,
+	memories agentserver.Memories,
+	sources *agentserver.Sources,
 ) *Service {
 	s := &Service{
 		runners:      newRunnerSet(),
-		build:        build,
+		config:       cfg,
 		store:        store,
+		environments: environments,
 		processStore: processStore,
 		mcpStore:     mcpStore,
+		memories:     memories,
 		applier:      applier,
 
 		links:     links,
@@ -85,15 +98,33 @@ func New(
 		bus:       pubsub,
 		progress:  progressSvc,
 		trees:     &treeLocks{},
+		endings:   &treeLocks{},
 		routes:    &routes{child: make(map[int64]bool)},
 		life:      newLifetime(),
 		models:    newModels(cfg),
-		browser:   sessionbuild.BrowserSettings(cfg.UnifiedConfig),
 		clock:     newBudgetClock(),
+		ending:    ctx.Done(),
 	}
 
-	s.processes = s.newProcessService(ctx)
-	s.build.ProcessService = s.processes
+	s.agents = newTreeAgents(
+		store,
+		&agentEvents{daemon: s},
+		processLedger{Store: processStore, life: s.life},
+		s,
+		orchestratorHost{s: s},
+		scheduleSvc,
+		memories,
+		mcpStore,
+		agentBudgets{daemon: s},
+		applier,
+		search,
+		environments,
+		sources,
+		&s.unrecovered,
+		s.agentLost,
+	)
+
+	s.processes = backgroundprocess.NewService(processStore)
 
 	return s
 }
@@ -112,18 +143,16 @@ func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
 			rs.Cancel()
 		}
 
-		if _, err := s.processes.CancelAll(ctx, backgroundprocess.IntentDaemonShutdown); err != nil {
-			logger.Ctx(ctx).Named("daemon.process").Warn("shutdown_cancel_failed", zap.Error(err))
-		}
-
 		for _, rs := range runners {
 			<-rs.Done()
 		}
 
 		s.life.wait()
 
-		if err := sessionbuild.CloseToolResources(s.build.Resources); err != nil {
-			logger.Ctx(ctx).Named("manager.shutdown").Warn("close_tool_resources", zap.Error(err))
+		s.agents.close()
+
+		if err := s.agents.server.Close(); err != nil {
+			logger.Ctx(ctx).Named("daemon.agent").Warn("close_agent_socket", zap.Error(err))
 		}
 
 		close(done)
@@ -132,6 +161,7 @@ func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
 	select {
 	case <-done:
 	case <-ctx.Done():
+		s.agents.kill()
 		logger.Ctx(ctx).Named("manager.shutdown").Warn("shutdown_timeout", zap.Int("remaining_sessions", len(runners)))
 	}
 }
@@ -172,6 +202,10 @@ func (l *lifetime) enter() bool {
 	l.wg.Add(1)
 
 	return true
+}
+
+func (l *lifetime) afterClose(fn func()) func() bool {
+	return context.AfterFunc(l.ctx, fn)
 }
 
 func (l *lifetime) leave() { l.wg.Done() }

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,28 +20,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
-	"github.com/pilat/coagent/internal/budget"
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/configapply"
-	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/daemon"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/localapi"
-	"github.com/pilat/coagent/internal/managercontrol"
-	"github.com/pilat/coagent/internal/managerdiscovery"
-	"github.com/pilat/coagent/internal/mcpstore"
-	"github.com/pilat/coagent/internal/migrate"
-	"github.com/pilat/coagent/internal/progressruntime"
-	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/subagent"
-	"github.com/pilat/coagent/internal/tool/builtin"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const delayedTelegramManagerID = "telegram-delayed"
@@ -77,87 +62,6 @@ func TestHarnessScenario_DelayedTelegramManagerDrainsRealSessionOutput(t *testin
 	assert.NotZero(t, sessionID)
 }
 
-func newDelayedTelegramHarness(t *testing.T) *delayedTelegramHarness {
-	return newDelayedTelegramHarnessWithClient(t, func(*config.Config) (llm.Client, error) {
-		return delayedTelegramClient{}, nil
-	})
-}
-
-func newDelayedTelegramHarnessWithClient(
-	t *testing.T,
-	clientFactory func(*config.Config) (llm.Client, error),
-) *delayedTelegramHarness {
-	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	require.NoError(t, os.Mkdir(filepath.Join(home, coagenthome.DirName), 0o700))
-
-	dbPath := filepath.Join(home, "coagent.db")
-	db, err := migrate.OpenDB(t.Context(), dbPath)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-
-	provider, err := migrate.NewProvider(db)
-	require.NoError(t, err)
-	_, err = provider.Up(t.Context())
-	require.NoError(t, err)
-
-	sessions := sessionstore.NewStore(db)
-	workDir := filepath.Join(home, "project")
-	require.NoError(t, os.Mkdir(workDir, 0o700))
-	cfg := &config.Config{Model: "fake-model", WorkDir: workDir}
-	client, clientErr := clientFactory(cfg)
-	var build sessionbuild.BuildInput
-	if clientErr != nil {
-		cfg.UnifiedConfig = &config.UnifiedConfig{Models: []config.ModelEntry{{ID: "fake-model", Provider: "missing"}}}
-		build = sessionbuild.BuildInput{Config: cfg, Store: sessions, Resources: builtin.NewResources()}
-	} else {
-		build = scriptedBuildInput(
-			t,
-			cfg,
-			sessions,
-			nil,
-			func(*config.Config) (llm.Client, error) { return client, nil },
-		)
-	}
-	bus := sessionbus.New()
-	progress := progressruntime.New(sessions)
-	service := daemon.New(
-		context.Background(),
-		build,
-		sessions,
-		subagent.NewStore(db, sessions),
-		budget.New(sessions),
-		backgroundprocess.NewStore(db, sessions),
-		progress,
-		bus,
-		schedule.NewService(schedule.NewStore(db, sessions), sessions),
-		cfg,
-		mcpstore.NewStore(db),
-		configapply.New(
-			configops.New(filepath.Join(home, "config.yaml"), filepath.Join(home, "secrets.yaml")),
-		),
-	)
-
-	t.Cleanup(func() { service.Shutdown(context.Background(), 3*time.Second) })
-	controllers := managercontrol.New(
-		service,
-		sessions,
-		managerdiscovery.New(sessions, cfg, nil),
-		bus,
-		nil,
-	)
-	transport, err := localapi.NewInProcess(t.Context(), controllers).Transport(delayedTelegramManagerID)
-	require.NoError(t, err)
-
-	return &delayedTelegramHarness{
-		db:         db,
-		controller: controllers.ForManager(delayedTelegramManagerID), controllers: controllers, sessions: sessions,
-		transport: transport, bus: bus,
-		service: service, workDir: workDir, recorder: &delayedTelegramRecorder{},
-	}
-}
-
 func TestHarnessScenario_StartFailureCannotFloodTelegram(t *testing.T) {
 	var attempts atomic.Int64
 	h := newDelayedTelegramHarnessWithClient(t, func(*config.Config) (llm.Client, error) {
@@ -167,7 +71,7 @@ func TestHarnessScenario_StartFailureCannotFloodTelegram(t *testing.T) {
 	id := h.produceBeforeManager(t)
 	require.Eventually(t, func() bool {
 		record, err := h.sessions.GetSession(t.Context(), id)
-		return err == nil && record.Status == sessionstore.SessionStatusError && !h.service.HasActiveLoop(id)
+		return err == nil && record.Status == sessionwire.SessionStatusError && !h.service.HasActiveLoop(id)
 	}, 5*time.Second, 10*time.Millisecond)
 	assert.Equal(t, int64(1), attempts.Load())
 	for range 1109 {
@@ -253,15 +157,14 @@ func (delayedTelegramClient) Chat(
 	return &llmwire.Response{Text: "delayed telegram answer", FinishType: llmwire.FinishStop}, nil
 }
 
-func (delayedTelegramClient) Model() string                          { return "fake-model" }
-func (delayedTelegramClient) APIKey() string                         { return "" }
-func (delayedTelegramClient) Close() error                           { return nil }
-func (delayedTelegramClient) Provider() string                       { return "fake" }
-func (delayedTelegramClient) ContextWindow() int                     { return 200000 }
-func (delayedTelegramClient) SetReasoningLevel(string)               {}
-func (delayedTelegramClient) SetImageAuthorizer(llm.ImageAuthorizer) {}
-func (delayedTelegramClient) GetReasoningLevel() string              { return "medium" }
-func (delayedTelegramClient) SetSessionID(string)                    {}
+func (delayedTelegramClient) Model() string             { return "fake-model" }
+func (delayedTelegramClient) APIKey() string            { return "" }
+func (delayedTelegramClient) Close() error              { return nil }
+func (delayedTelegramClient) Provider() string          { return "fake" }
+func (delayedTelegramClient) ContextWindow() int        { return 200000 }
+func (delayedTelegramClient) SetReasoningLevel(string)  {}
+func (delayedTelegramClient) GetReasoningLevel() string { return "medium" }
+func (delayedTelegramClient) SetSessionID(string)       {}
 
 type delayedTelegramCall struct {
 	Method    string

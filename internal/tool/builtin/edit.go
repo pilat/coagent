@@ -40,7 +40,6 @@ var (
 
 	_ tool.Tool           = (*editTool)(nil)
 	_ tool.HookNamed      = (*editTool)(nil)
-	_ tool.TrailDeclarer  = (*editTool)(nil)
 	_ tool.PromptDeclarer = (*editTool)(nil)
 )
 
@@ -74,10 +73,6 @@ func (t *editTool) ParallelSafe() bool  { return false }
 func (t *editTool) Description() string { return editDescription }
 
 func (t *editTool) HookName() tool.HookName { return editHookName }
-
-func (t *editTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: filePathParam, Path: true}
-}
 
 func (t *editTool) PromptDeclaration() tool.PromptDeclaration {
 	return tool.PromptDeclaration{Group: tool.PromptGroupFiles, Order: 3, Description: "find-replace"}

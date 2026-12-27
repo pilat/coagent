@@ -15,7 +15,9 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -75,9 +77,20 @@ func (f hookFixture) launch(ctx context.Context, process Process) (Outcome, erro
 
 func (f hookFixture) load(t *testing.T) *Hooks {
 	t.Helper()
-	hooks, err := Load(f.ctx, f.dir, 42, f.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), f.launch)
 	require.NoError(t, err)
 	return hooks
+}
+
+func (f hookFixture) global(t *testing.T) sessionwire.SourceFile {
+	t.Helper()
+	path, content, err := coagenthome.ReadSettings()
+	if errors.Is(err, os.ErrNotExist) {
+		return sessionwire.SourceFile{}
+	}
+	require.NoError(t, err)
+
+	return sessionwire.SourceFile{Path: path, Content: content}
 }
 
 func (f hookFixture) settings(t *testing.T, location string, settings map[string]any) {

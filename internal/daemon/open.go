@@ -1,123 +1,89 @@
 package daemon
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"fmt"
-	"time"
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/budget"
-	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/mcpstore"
-	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/schedule"
-	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionbuild"
-	"github.com/pilat/coagent/internal/sessionprompt"
-	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/transcript"
 )
-
-type models struct {
-	defaultModel string
-	entries      []config.ModelEntry
-	infos        []subagent.ModelInfo
-}
-
-func newModels(cfg *config.Config) models {
-	result := models{defaultModel: cfg.DefaultModel()}
-	if cfg.UnifiedConfig != nil {
-		result.entries = cfg.UnifiedConfig.Models
-	}
-
-	for _, entry := range result.entries {
-		result.infos = append(result.infos, subagent.ModelInfo{ID: entry.ID, Name: entry.Name, Tags: entry.Tags})
-	}
-
-	return result
-}
 
 func (s *Service) openSession(
 	ctx context.Context,
 	sessionID int64,
-	workDir string,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
+	root *sessionwire.SessionRecord,
 	preserveStopped bool,
-) (*session.Session, func(), error) {
+) (sessionwire.Opening, error) {
 	externalCalls, err := s.callOwners(ctx, sessionID)
 	if err != nil {
-		return nil, nil, err
+		return sessionwire.Opening{}, err
 	}
-
-	repoRoot, err := s.sessionRepoRoot(ctx, rec)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	in := s.build
-	in.Record, in.WorkDir, in.RepoRoot = rec, workDir, repoRoot
-	in.ExternalCalls = externalCalls
-	in.Events = &sessionEvents{daemon: s, sessionID: sessionID}
-	in.CompactionDeferAnnounced = s.runners.deferAnnounced(sessionID)
-	in.PreserveStoppedStatus = preserveStopped
-	in.Loader = loader.New(in.MarketplaceCache)
-	in.WaitGuard = s.schedules.WaitGuard(rec.ID)
 
 	schedules, schedulesErr := s.schedules.Render(ctx, sessionID)
 	if schedulesErr != nil {
-		return nil, nil, fmt.Errorf("capture construction schedules: %w", schedulesErr)
+		return sessionwire.Opening{}, fmt.Errorf("capture construction schedules: %w", schedulesErr)
 	}
-
-	in.Schedules = schedules
 
 	status, statusErr := s.currentStatus(ctx, sessionRootID(rec))
 	if statusErr != nil {
-		return nil, nil, fmt.Errorf("capture construction status: %w", statusErr)
+		return sessionwire.Opening{}, fmt.Errorf("capture construction status: %w", statusErr)
 	}
 
-	in.Status = status
+	activeSubagents := s.activeSubagentInfos(ctx, sessionID)
 
-	in.OutputEnabled = rec.ParentID == 0
-	in.ToolTrail = in.OutputEnabled
-	in.ActiveSubagents = s.activeSubagentInfos(ctx, sessionID)
-
-	in.OwnerTools = s.ownerTools(rec, in.Loader)
-
-	sess, cleanup, err := sessionbuild.Build(ctx, in)
+	memories, err := s.memories.ListMemoryTexts(ctx, rec.ProjectID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("assemble session: %w", err)
+		logger.Ctx(ctx).Named("daemon.runner").
+			Warn("list_memories", zap.Int64("session_id", sessionID), zap.Error(err))
+
+		memories = nil
 	}
 
-	return sess, cleanup, nil
+	choice, err := s.openModel(ctx, rec)
+	if err != nil {
+		return sessionwire.Opening{}, errors.New(sessionwire.AssemblyErrorText(err.Error()))
+	}
+
+	return sessionwire.Opening{
+		Record:                   rec,
+		Memories:                 memories,
+		Model:                    choice.Model,
+		Effort:                   choice.Effort,
+		ModelPriced:              s.models.priced(choice.Model),
+		ExternalCalls:            externalCalls,
+		Schedules:                schedules,
+		Status:                   status,
+		ActiveSubagents:          activeSubagents,
+		OrchestratorMode:         rec.ParentID == 0 && controllerapi.OrchestratorMode(rec.Attributes),
+		CompactionDeferAnnounced: s.runners.deferAnnounced(sessionID),
+		PreserveStopped:          preserveStopped,
+		RootKilled:               root.KilledAt != nil,
+	}, nil
 }
 
 // Subagents do not copy root attributes, so confinement follows the durable root.
-func (s *Service) sessionRepoRoot(ctx context.Context, rec *sessionstore.SessionRecord) (string, error) {
+func (s *Service) sessionRoot(ctx context.Context, rec *sessionwire.SessionRecord) (*sessionwire.SessionRecord, error) {
 	if rec.RootID == 0 {
-		repoRoot, _ := rec.Attributes["repo_root"].(string)
-
-		return repoRoot, nil
+		return rec, nil
 	}
 
 	root, err := s.store.GetSession(ctx, rec.RootID)
 	if err != nil {
-		return "", fmt.Errorf("load root session %d for worktree policy: %w", rec.RootID, err)
+		return nil, fmt.Errorf("load root session %d for worktree policy: %w", rec.RootID, err)
 	}
 
 	if root == nil || root.ProjectID != rec.ProjectID {
-		return "", fmt.Errorf("root session %d does not match project %d", rec.RootID, rec.ProjectID)
+		return nil, fmt.Errorf("root session %d does not match project %d", rec.RootID, rec.ProjectID)
 	}
 
-	repoRoot, _ := root.Attributes["repo_root"].(string)
-
-	return repoRoot, nil
+	return root, nil
 }
 
 // Ownership comes from producer ledgers and exact queued results, never tool names alone.
@@ -127,7 +93,7 @@ func (s *Service) callOwners(ctx context.Context, sessionID int64) (map[string]s
 		return nil, fmt.Errorf("load pending external calls: %w", err)
 	}
 
-	unresolved, err := session.UnresolvedStoredCalls(stored)
+	unresolved, err := transcript.UnresolvedStoredCalls(stored)
 	if err != nil {
 		return nil, fmt.Errorf("load pending external calls: %w", err)
 	}
@@ -173,7 +139,7 @@ func (s *Service) callOwners(ctx context.Context, sessionID int64) (map[string]s
 	return calls, nil
 }
 
-func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []sessionprompt.ActiveSubagentInfo {
+func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []sessionwire.ActiveSubagent {
 	links, err := s.links.ListPendingChildLinks(ctx, sessionID)
 	if err != nil {
 		logger.Ctx(ctx).Named("daemon.runner").
@@ -186,13 +152,13 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 		return nil
 	}
 
-	infos := make([]sessionprompt.ActiveSubagentInfo, 0, len(links))
+	infos := make([]sessionwire.ActiveSubagent, 0, len(links))
 	for _, l := range links {
-		if l.State == subagent.StateStopped {
+		if l.State == sessionwire.SubagentStateStopped {
 			continue
 		}
 
-		infos = append(infos, sessionprompt.ActiveSubagentInfo{
+		infos = append(infos, sessionwire.ActiveSubagent{
 			ChildID:  l.ChildID,
 			Blocking: l.Blocking,
 			State:    string(l.State),
@@ -202,43 +168,6 @@ func (s *Service) activeSubagentInfos(ctx context.Context, sessionID int64) []se
 	return infos
 }
 
-func (s *Service) ownerTools(rec *sessionstore.SessionRecord, ldr *loader.Service) []tool.Tool {
-	tools := []tool.Tool{
-		subagent.NewTaskTool(subagent.Spawner(s), rec.ID, ldr, s.models.infos, s.browser),
-		subagent.NewGetSubagentResultTool(subagent.Spawner(s), rec.ID),
-		subagent.NewSendToSubagentTool(subagent.Spawner(s), rec.ID),
-		subagent.NewStopSubagentTool(subagent.Spawner(s), rec.ID),
-	}
-
-	if rec.ParentID == 0 {
-		tools = append(tools, schedule.NewScheduleTool(rec.ID, s.schedules, time.Local))
-	}
-
-	tools = append(tools, s.schedules.SleepTool(rec.ID))
-
-	if rec.ParentID == 0 {
-		tools = append(tools, s.administrationTools(rec, rec.ProjectID)...)
-		if controllerapi.OrchestratorMode(rec.Attributes) {
-			tools = append(tools, orchestrator.NewTools(orchestrator.Host(orchestratorHost{s}), rec.ID)...)
-		}
-
-		tools = append(
-			tools,
-			configapply.NewConfigEdit(rec.ID, s.applier),
-			configapply.NewConfigRead(rec.ID, s.applier),
-		)
-	}
-
-	return tools
-}
-
-func (s *Service) administrationTools(rec *sessionstore.SessionRecord, projectID int64) []tool.Tool {
-	tools := mcpstore.NewTools(s.mcpStore, rec.ID, projectID)
-	priced := s.models.priced(sessionbuild.RunningModel(s.build.Config, rec.Model))
-
-	return append(tools, budget.NewTool(budget.Store(s.store), rec.ID, priced))
-}
-
 func (s *Service) pendingResultOwners(ctx context.Context, sessionID int64, actual, calls map[string]string) error {
 	pending, err := s.store.ListPending(ctx, sessionID)
 	if err != nil {
@@ -246,7 +175,7 @@ func (s *Service) pendingResultOwners(ctx context.Context, sessionID int64, actu
 	}
 
 	for _, row := range pending {
-		if row.Source == sessionstore.InputSourceCallResult {
+		if row.Source == sessionwire.InputSourceCallResult {
 			callID, _ := row.Attributes["call_id"].(string)
 
 			toolID, _ := row.Attributes["tool_id"].(string)
@@ -257,62 +186,4 @@ func (s *Service) pendingResultOwners(ctx context.Context, sessionID int64, actu
 	}
 
 	return nil
-}
-
-func (m models) configured(id string) error {
-	if len(m.infos) == 0 {
-		return nil
-	}
-
-	for _, info := range m.infos {
-		if info.ID == id {
-			return nil
-		}
-	}
-
-	return fmt.Errorf("unknown model: %s", id)
-}
-
-func (m models) priced(id string) bool {
-	for _, model := range m.entries {
-		if model.ID == id {
-			return model.Pricing != nil
-		}
-	}
-
-	return false
-}
-
-// Explicit effort must fit the model; inherited effort can fall back to its default.
-// Errors name only the model; callers add any operation context.
-func (m models) effort(model, requested, inherited string) (string, error) {
-	if len(m.entries) == 0 {
-		return cmp.Or(requested, inherited), nil
-	}
-
-	if requested != "" {
-		for _, entry := range m.entries {
-			if entry.ID == model && len(entry.EffortLevels) == 0 {
-				return "", fmt.Errorf("model %s accepts no reasoning level; omit effort", model)
-			}
-		}
-
-		level, err := sessionbuild.ResolveReasoningLevel(m.entries, model, requested)
-		if err != nil {
-			return "", fmt.Errorf("%w", err)
-		}
-
-		return level, nil
-	}
-
-	if level, err := sessionbuild.ResolveReasoningLevel(m.entries, model, inherited); err == nil {
-		return level, nil
-	}
-
-	level, err := sessionbuild.ResolveReasoningLevel(m.entries, model, "")
-	if err != nil {
-		return "", fmt.Errorf("%w", err)
-	}
-
-	return level, nil
 }

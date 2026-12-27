@@ -26,9 +26,9 @@ func TestFilesystemTools_DisabledSandboxPreservesOutsideWrites(t *testing.T) {
 	require.False(t, disabledTestPathWithin(outside, workDir))
 
 	stack, err := BuildStack(context.Background(), StackConfig{
-		WorkDir: workDir,
-		Loader:  loader.New(),
-		Todo:    todo.New(),
+		Tree:   disabledStackTree(workDir),
+		Loader: loader.New(),
+		Todo:   todo.New(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })

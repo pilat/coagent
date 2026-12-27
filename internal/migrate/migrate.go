@@ -11,7 +11,7 @@ import (
 
 	"github.com/pressly/goose/v3"
 	"go.uber.org/zap"
-	_ "modernc.org/sqlite" // register sqlite3 driver
+	"modernc.org/sqlite"
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/logger"
@@ -52,16 +52,18 @@ func OpenDB(ctx context.Context, dbPath string) (*sql.DB, error) {
 	// them. Every explicit transaction in the repository writes; immediate mode
 	// reserves its writer slot before any reads, avoiding an impossible deferred
 	// read-snapshot -> writer upgrade when parent and child sessions commit at the
-	// same time. busy_timeout then waits for the current writer instead of failing.
+	// same time. busy_timeout covers writers in another process.
 	dsn := fmt.Sprintf(
 		"file:%s?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)",
 		escapeURIPath(dbPath),
 	)
 
-	db, err := sql.Open("sqlite", dsn)
+	connector, err := sqlite.NewConnector(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
+
+	db := sql.OpenDB(newWriterConnector(connector))
 
 	if err := configurePragmas(ctx, db); err != nil {
 		_ = db.Close() // cleanup

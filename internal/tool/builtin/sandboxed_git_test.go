@@ -44,7 +44,9 @@ func TestSandboxedGit_RepositoryStateRunsUnderThePolicy(t *testing.T) {
 	unified := &config.UnifiedConfig{}
 	unified.Sandbox.Enabled = true
 	stack, err := BuildStack(t.Context(), StackConfig{
-		WorkDir: workDir, Unified: unified, Loader: loader.New(), Todo: todo.New(),
+		Tree:   configuredStackTree(t, workDir, "", unified),
+		Loader: loader.New(),
+		Todo:   todo.New(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })

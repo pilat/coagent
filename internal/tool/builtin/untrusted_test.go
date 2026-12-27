@@ -16,7 +16,7 @@ func TestWebToolsDeclareUntrustedSource(t *testing.T) {
 		want      bool
 	}{
 		{candidate: newWebFetchTool(), want: true},
-		{candidate: newWebSearchTool(&stubSearchProvider{}, 5), want: true},
+		{candidate: NewWebSearchTool(&stubSearchProvider{}, 5), want: true},
 		{candidate: &readTool{}},
 		{candidate: &bashTool{}},
 	}

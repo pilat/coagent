@@ -20,7 +20,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/migrate"
@@ -28,6 +27,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -45,12 +45,6 @@ const (
 	cmdExecuteTools
 	cmdSupersedeWithUserTurn
 	cmdRunLoopPoint
-)
-
-const (
-	testPrompt       = "test prompt"
-	testReasoningLvl = "medium"
-	testMockModel    = "mock"
 )
 
 // mapOrderTrials is the number of repetitions used to expose logic that depends
@@ -152,7 +146,7 @@ type mockSessionStore struct {
 	messages                  []*transcript.Message
 	insertCalls, insertFailAt int
 	insertErr                 error
-	completion                sessionstore.CompletionCheckState
+	completion                sessionwire.CompletionCheckState
 	wake                      bool
 }
 
@@ -164,7 +158,6 @@ type mockLLMRunOnce struct {
 }
 
 type loopScriptLLM struct {
-	mockLLMRunOnce
 	responses    []*llmwire.Response
 	calls        int
 	err          error
@@ -184,14 +177,9 @@ type stubTool struct {
 	resultIsError bool
 }
 
-type trackedClient struct {
-	mockLLMRunOnce
-	closed    int
-	sessionID string
-}
-
 type reasoningSwitchClient struct {
 	mockLLMRunOnce
+	before   Model
 	requests [][]llmwire.Message
 }
 
@@ -249,8 +237,8 @@ func (t *imageStubTool) Execute(context.Context, json.RawMessage) (*tool.Result,
 
 func (s *compactionRecordingStore) Commit(
 	ctx context.Context,
-	c sessionstore.Commit,
-) (*sessionstore.CommitResult, error) {
+	c sessionwire.Commit,
+) (*sessionwire.CommitResult, error) {
 	beforeMessages := make([]*transcript.Message, len(s.messages))
 	for i, row := range s.messages {
 		copyRow := *row
@@ -258,7 +246,7 @@ func (s *compactionRecordingStore) Commit(
 	}
 	beforePositions := maps.Clone(s.positions)
 	beforeID := s.nextID
-	result := &sessionstore.CommitResult{}
+	result := &sessionwire.CommitResult{}
 	if c.Replace != nil {
 		if _, err := s.replaceRows(ctx, c.SessionID, c.Replace.HeadIDs, c.Replace.Entries); err != nil {
 			s.messages = beforeMessages
@@ -278,56 +266,28 @@ func (s *compactionRecordingStore) Commit(
 		result.MessageIDs = append(result.MessageIDs, id)
 	}
 	for _, output := range c.Outputs {
-		result.Outputs = append(result.Outputs, &sessionstore.OutputCommit{Content: output.Content})
+		result.Outputs = append(result.Outputs, &sessionwire.OutputCommit{Content: output.Content})
 	}
 	return result, nil
 }
 
-func (m *compactionMockLLM) Chat(
-	_ context.Context,
-	_ string,
-	messages []llmwire.Message,
-	_ []llmwire.ToolSchema,
-	opts ...llmwire.ChatOption,
-) (*llmwire.Response, error) {
+func (m *compactionMockLLM) Chat(_ context.Context, request llmwire.Request) (*llmwire.Response, error) {
 	m.callCount++
-	m.lastOptions = llmwire.ApplyChatOptions(opts)
-	m.lastMessages = messages
-
+	m.lastOptions = request.Options
+	m.lastMessages = request.Messages
 	prompt := ""
-	if len(messages) > 0 {
-		prompt = messages[0].Content
+	if len(request.Messages) > 0 {
+		prompt = request.Messages[0].Content
 	}
-
 	m.prompts = append(m.prompts, prompt)
-
 	if m.chat != nil {
 		return m.chat(m.callCount, prompt)
 	}
-
 	if m.err != nil {
 		return nil, m.err
 	}
 	return m.response, nil
 }
-
-func (m *compactionMockLLM) Model() string { return testMockModel }
-
-func (m *compactionMockLLM) APIKey() string { return "" }
-
-func (m *compactionMockLLM) Close() error { return nil }
-
-func (m *compactionMockLLM) Provider() string { return testMockModel }
-
-func (m *compactionMockLLM) ContextWindow() int { return m.contextWindow }
-
-func (m *compactionMockLLM) SetReasoningLevel(string) {}
-
-func (m *compactionMockLLM) SetImageAuthorizer(llm.ImageAuthorizer) {}
-
-func (m *compactionMockLLM) GetReasoningLevel() string { return testReasoningLvl }
-
-func (m *compactionMockLLM) SetSessionID(id string) {}
 
 func (s *compactionRecordingStore) LoadActiveMessages(
 	_ context.Context,
@@ -364,7 +324,7 @@ func (c *countingTool) Execute(context.Context, json.RawMessage) (*tool.Result, 
 	return &tool.Result{Output: "ran"}, nil
 }
 
-func (m *mockSessionStore) Commit(_ context.Context, c sessionstore.Commit) (*sessionstore.CommitResult, error) {
+func (m *mockSessionStore) Commit(_ context.Context, c sessionwire.Commit) (*sessionwire.CommitResult, error) {
 	if c.Replace != nil {
 		byID := map[int64]*transcript.Message{}
 		for _, message := range m.messages {
@@ -390,7 +350,7 @@ func (m *mockSessionStore) Commit(_ context.Context, c sessionstore.Commit) (*se
 			return nil, m.insertErr
 		}
 	}
-	result := &sessionstore.CommitResult{}
+	result := &sessionwire.CommitResult{}
 	for _, message := range batch {
 		m.nextMsgID++
 		copyMessage := *message
@@ -400,9 +360,9 @@ func (m *mockSessionStore) Commit(_ context.Context, c sessionstore.Commit) (*se
 		result.MessageIDs = append(result.MessageIDs, copyMessage.ID)
 	}
 	for _, output := range append(c.Outputs, c.Unfired.Outputs...) {
-		result.Outputs = append(result.Outputs, &sessionstore.OutputCommit{Content: output.Content})
+		result.Outputs = append(result.Outputs, &sessionwire.OutputCommit{Content: output.Content})
 	}
-	for _, state := range []sessionstore.StatePatch{c.Unfired.State, c.State} {
+	for _, state := range []sessionwire.StatePatch{c.Unfired.State, c.State} {
 		m.applyCandidate(state.Candidate, result.MessageIDs)
 
 		if state.EmptyStopStreak != nil {
@@ -416,7 +376,7 @@ func (m *mockSessionStore) LoadActiveMessages(context.Context, int64) ([]*transc
 	return m.messages, nil
 }
 
-func (*mockSessionStore) ListPending(context.Context, int64) ([]*sessionstore.InboxInput, error) {
+func (*mockSessionStore) ListPending(context.Context, int64) ([]*sessionwire.InboxInput, error) {
 	return nil, nil
 }
 
@@ -427,7 +387,7 @@ func (m *mockSessionStore) HasBackgroundWakeSource(context.Context, int64) (bool
 func (m *mockSessionStore) LoadCompletionCheckState(
 	context.Context,
 	int64,
-) (*sessionstore.CompletionCheckState, error) {
+) (*sessionwire.CompletionCheckState, error) {
 	return &m.completion, nil
 }
 
@@ -449,47 +409,17 @@ func (e noteEvents) Emit(n sessionevent.Notification) {
 	}
 }
 
-func (m *mockLLMRunOnce) Chat(
-	context.Context,
-	string,
-	[]llmwire.Message,
-	[]llmwire.ToolSchema,
-	...llmwire.ChatOption,
-) (*llmwire.Response, error) {
+func (m *mockLLMRunOnce) Chat(context.Context, llmwire.Request) (*llmwire.Response, error) {
 	m.called = true
 	return normalizeScriptedResponse(m.response), nil
 }
 
-func (*mockLLMRunOnce) Model() string { return testMockModel }
-
-func (*mockLLMRunOnce) APIKey() string { return "" }
-
-func (*mockLLMRunOnce) Close() error { return nil }
-
-func (*mockLLMRunOnce) Provider() string { return testMockModel }
-
-func (*mockLLMRunOnce) ContextWindow() int { return 0 }
-
-func (*mockLLMRunOnce) SetReasoningLevel(string) {}
-
-func (*mockLLMRunOnce) GetReasoningLevel() string { return testReasoningLvl }
-
-func (*mockLLMRunOnce) SetSessionID(string) {}
-
-func (*mockLLMRunOnce) SetImageAuthorizer(llm.ImageAuthorizer) {}
-
-func (m *loopScriptLLM) Chat(
-	_ context.Context,
-	_ string,
-	messages []llmwire.Message,
-	tools []llmwire.ToolSchema,
-	_ ...llmwire.ChatOption,
-) (*llmwire.Response, error) {
+func (m *loopScriptLLM) Chat(_ context.Context, request llmwire.Request) (*llmwire.Response, error) {
 	m.calls++
-	m.lastTools = tools
-	m.lastMessages = messages
+	m.lastTools = request.Tools
+	m.lastMessages = request.Messages
 	if m.onCall != nil {
-		r, err := m.onCall(m.calls, messages)
+		r, err := m.onCall(m.calls, request.Messages)
 		return normalizeScriptedResponse(r), err
 	}
 	if m.err != nil {
@@ -529,19 +459,12 @@ func (s *stubTool) Execute(_ context.Context, _ json.RawMessage) (*tool.Result, 
 	return &tool.Result{Output: s.result, IsError: s.resultIsError}, nil
 }
 
-func (c *trackedClient) Close() error { c.closed++; return nil }
-
-func (c *trackedClient) SetSessionID(id string) { c.sessionID = id }
-
-func (c *reasoningSwitchClient) Chat(
-	ctx context.Context,
-	system string,
-	messages []llmwire.Message,
-	tools []llmwire.ToolSchema,
-	options ...llmwire.ChatOption,
-) (*llmwire.Response, error) {
-	c.requests = append(c.requests, messages)
-	return c.mockLLMRunOnce.Chat(ctx, system, messages, tools, options...)
+func (c *reasoningSwitchClient) Chat(ctx context.Context, request llmwire.Request) (*llmwire.Response, error) {
+	if request.Model != "next" {
+		return c.before.Chat(ctx, request)
+	}
+	c.requests = append(c.requests, request.Messages)
+	return c.mockLLMRunOnce.Chat(ctx, request)
 }
 
 func (s *reasoningLoadStore) LoadActiveMessages(
@@ -608,7 +531,9 @@ func newImagePlumbAgent(t *testing.T) (*Session, *imageStubTool) {
 	registry.Register(stub)
 	s := newTestAgent()
 	s.id, s.rootID = sessionID, sessionID
-	s.store, s.ms = store, newMessageStore(store, sessionID)
+	protocol := newProtocolSessionStore(t, store, sessionID)
+	s.store = protocol
+	s.ms = newMessageStore(protocol, sessionID)
 	s.registry = registry
 
 	return s, stub
@@ -701,7 +626,7 @@ func transcriptWithAbortedCall(window int) []llmwire.Message {
 		ToolCalls: []llmwire.ToolCall{{ID: "", Name: "read"}},
 	})
 
-	for estimateTokens(msgs) < compactionCutoff(window)+10000 {
+	for transcript.EstimateTokens(msgs) < compactionCutoff(window)+10000 {
 		msgs = append(msgs, roundTokens(fmt.Sprintf("big-%d", len(msgs)), 20, 900)...)
 	}
 
@@ -746,7 +671,7 @@ func findSummaryRow(t *testing.T, messages []llmwire.Message) llmwire.Message {
 	t.Helper()
 
 	for _, m := range messages {
-		if isMarkedSummary(m.Content) {
+		if transcript.IsSummary(m.Content) {
 			return m
 		}
 	}
@@ -796,7 +721,7 @@ func oversizedTranscript(window int) []llmwire.Message {
 		compactionUserMessage("task"),
 	}
 
-	for estimateTokens(messages) < compactionCutoff(window)+10000 {
+	for transcript.EstimateTokens(messages) < compactionCutoff(window)+10000 {
 		messages = append(messages, roundTokens(fmt.Sprintf("big-%d", len(messages)), 20, 900)...)
 	}
 
@@ -1126,7 +1051,7 @@ func (s *compactionRecordingStore) replaceRows(
 	ctx context.Context,
 	sessionID int64,
 	compactedIDs []int64,
-	entries []sessionstore.CompactionEntry,
+	entries []sessionwire.CompactionEntry,
 ) ([]int64, error) {
 	if s.replaceErr != nil {
 		return nil, s.replaceErr
@@ -1167,7 +1092,8 @@ func (s *Session) compactIfNeeded(ctx context.Context, window int) error {
 
 func newCompactionTestSvc(mockLLM *compactionMockLLM) *Session {
 	s := newTestAgent()
-	s.llmClient = mockLLM
+	s.model = mockLLM
+	s.modelFacts.ContextWindow = mockLLM.contextWindow
 	return s
 }
 
@@ -1176,7 +1102,7 @@ func findStoredSummary(t *testing.T, store *compactionRecordingStore) *transcrip
 	t.Helper()
 
 	for _, m := range store.messages {
-		if isMarkedSummary(m.Content) {
+		if transcript.IsSummary(m.Content) {
 			return m
 		}
 	}
@@ -1219,7 +1145,7 @@ func newTestAgent(tools ...tool.Tool) *Session {
 	return &Session{
 		id:               1,
 		rootID:           1,
-		llmClient:        &mockLLMRunOnce{response: textResponse("ok")},
+		model:            &mockLLMRunOnce{response: textResponse("ok")},
 		loader:           loader.New(),
 		store:            store,
 		ms:               newMessageStore(store, 1),
@@ -1249,7 +1175,7 @@ func setTestMessages(s *Session, messages []llmwire.Message) {
 		}
 		rows = append(rows, row)
 	}
-	if _, err := store.Commit(context.Background(), sessionstore.Commit{SessionID: s.id, Messages: rows}); err != nil {
+	if _, err := store.Commit(context.Background(), sessionwire.Commit{SessionID: s.id, Messages: rows}); err != nil {
 		panic(err)
 	}
 	s.store = store
@@ -1265,7 +1191,7 @@ func appendTestMessage(ctx context.Context, ms *messageStore, message *llmwire.M
 	}
 	if _, err := ms.store.Commit(
 		ctx,
-		sessionstore.Commit{SessionID: ms.sessID, Messages: []*transcript.Message{row}},
+		sessionwire.Commit{SessionID: ms.sessID, Messages: []*transcript.Message{row}},
 	); err != nil {
 		return err
 	}
@@ -1351,14 +1277,14 @@ func transcriptText(messages []llmwire.Message) string {
 
 func hasSummaryRow(messages []llmwire.Message) bool {
 	for _, m := range messages {
-		if isMarkedSummary(m.Content) {
+		if transcript.IsSummary(m.Content) {
 			return true
 		}
 	}
 	return false
 }
 
-func (m *mockSessionStore) applyCandidate(change *sessionstore.CandidateChange, ids []int64) {
+func (m *mockSessionStore) applyCandidate(change *sessionwire.CandidateChange, ids []int64) {
 	if change == nil {
 		return
 	}

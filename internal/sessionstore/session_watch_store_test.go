@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestReadWatch_PagesAndPositions(t *testing.T) {
@@ -230,7 +232,7 @@ func watchTestOutput(t *testing.T, store *Store, id int64, key, content string) 
 		attrs["source"] = "scheduler"
 	}
 	out, err := store.EnqueueOutput(t.Context(), OutputDraft{
-		SessionID: id, Type: OutputMessage, SourceKey: key, Content: content, Attributes: attrs,
+		SessionID: id, Type: sessionwire.OutputMessage, SourceKey: key, Content: content, Attributes: attrs,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, out)

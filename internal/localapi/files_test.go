@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestUploadFile_PassesNameAndBytes(t *testing.T) {
@@ -142,11 +143,11 @@ func TestWebReads_ListInputsCarriesFiles(t *testing.T) {
 
 	f := newAPIFixture(t)
 	id := inProcessRoot(t, f, "alpha")
-	files := []sessionstore.File{{Path: "/uploaded/report.pdf", Size: 13}, {Path: "/uploaded/image.png", Size: 42}}
+	files := []sessionwire.File{{Path: "/uploaded/report.pdf", Size: 13}, {Path: "/uploaded/image.png", Size: 42}}
 
 	for _, text := range []string{"quarterly numbers", ""} {
 		_, err := f.store.Enqueue(t.Context(), sessionstore.Input{
-			SessionID: id, Source: sessionstore.InputSourceUser, Content: text, Files: files, FileNote: "the file note",
+			SessionID: id, Source: sessionwire.InputSourceUser, Content: text, Files: files, FileNote: "the file note",
 		})
 
 		require.NoError(t, err)

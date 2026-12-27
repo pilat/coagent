@@ -14,6 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -119,7 +120,7 @@ func runRetirementTrace(
 	t.Helper()
 	ctx := t.Context()
 	race := &retiredFirstStore{Store: store}
-	svc := schedule.NewService(race, sessions)
+	svc := schedule.NewService(race)
 	id := seedSleeps(t, db, projects, sessions, svc)
 	model := &sleepRetirementModel{callPending: true, settledRow: true, liveRow: true}
 	project := func(modelRace *sleepRetirer) {
@@ -139,7 +140,7 @@ func runRetirementTrace(
 		switch step {
 		case stepSettle:
 			model.callPending = false
-			_, err := sessions.Commit(ctx, sessionstore.Commit{SessionID: id, ToolResults: []*transcript.Message{
+			_, err := sessions.Commit(ctx, sessionwire.Commit{SessionID: id, ToolResults: []*transcript.Message{
 				{Role: llmwire.RoleTool, ToolCallID: settledSleepCall, ToolName: "sleep", Content: "Sleep interrupted"},
 			}})
 			require.NoError(t, err)
@@ -182,7 +183,7 @@ func seedSleeps(t *testing.T, db *sql.DB, projects, sessions *sessionstore.Store
 	t.Helper()
 	ctx := t.Context()
 	root := sessionstoretest.BareRoot(t, db, testProject(t, projects, "/tmp/project"), "", "", nil)
-	_, err := sessions.Commit(ctx, sessionstore.Commit{SessionID: root, Messages: []*transcript.Message{
+	_, err := sessions.Commit(ctx, sessionwire.Commit{SessionID: root, Messages: []*transcript.Message{
 		{
 			Role: "assistant",
 			ToolCalls: fmt.Appendf(

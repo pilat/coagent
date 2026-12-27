@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // lifecycleKill mirrors the daemon's canonical /kill command name.
@@ -21,7 +23,7 @@ func (s *Store) BeginLifecycleInput(
 	ctx context.Context,
 	inputID int64,
 	command, content string,
-) (*OutputCommit, error) {
+) (*sessionwire.OutputCommit, error) {
 	if content == "" {
 		return nil, errors.New("empty lifecycle output")
 	}
@@ -37,8 +39,8 @@ func (s *Store) BeginLifecycleInput(
 		return nil, err
 	}
 
-	if input.State != InputStatePending {
-		return nil, fmt.Errorf("%w: input %d is %s", ErrInputResolved, inputID, input.State)
+	if input.State != sessionwire.InputStatePending {
+		return nil, fmt.Errorf("%w: input %d is %s", sessionwire.ErrInputResolved, inputID, input.State)
 	}
 
 	if err := requireOutputRoot(ctx, tx, input.SessionID); err != nil {
@@ -49,9 +51,9 @@ func (s *Store) BeginLifecycleInput(
 
 	// Stop parks a tree it intends to finish itself; kill hands the root to boot
 	// reconciliation, which selects kill cleanup by the absence of a replacement.
-	fence := SessionStatusStopping
+	fence := sessionwire.SessionStatusStopping
 	if command == lifecycleKill {
-		fence = SessionStatusTerminating
+		fence = sessionwire.SessionStatusTerminating
 	}
 
 	result, err := tx.ExecContext(ctx, `
@@ -86,7 +88,7 @@ func (s *Store) BeginLifecycleInput(
 		return nil, fmt.Errorf("commit lifecycle input: %w", err)
 	}
 
-	return &OutputCommit{OutputID: outputID}, nil
+	return &sessionwire.OutputCommit{OutputID: outputID}, nil
 }
 
 // MarkSessionKilledWithOutput omits a close row for a terminating old root;
@@ -95,7 +97,7 @@ func (s *Store) MarkSessionKilledWithOutput(
 	ctx context.Context,
 	sessionID int64,
 	cancelledProcesses int,
-) (*OutputCommit, error) {
+) (*sessionwire.OutputCommit, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin killed output: %w", err)
@@ -165,7 +167,7 @@ func (s *Store) MarkSessionKilledWithOutput(
 		return nil, fmt.Errorf("commit killed output: %w", err)
 	}
 
-	return &OutputCommit{OutputID: outputID}, nil
+	return &sessionwire.OutputCommit{OutputID: outputID}, nil
 }
 
 // /stop keeps input blocked until its separate completion row commits.
@@ -176,7 +178,7 @@ func insertLifecycleAcknowledgement(
 	command, content string,
 	now time.Time,
 ) (int64, error) {
-	kind := OutputMessage
+	kind := sessionwire.OutputMessage
 	releases := true
 
 	key := fmt.Sprintf("input:%d:%s:result", inputID, command)
@@ -188,7 +190,7 @@ func insertLifecycleAcknowledgement(
 	out, err := insertOutputTx(ctx, tx, OutputDraft{
 		SessionID: sessionID, Type: kind, Content: content, SourceKey: key,
 		CreatedAt: now, ReleasesInput: releases,
-	}, CommitLifecycle)
+	}, sessionwire.CommitLifecycle)
 	if err != nil {
 		return 0, err
 	}
@@ -234,11 +236,11 @@ func insertClosedOutput(
 	cancelledProcesses int,
 ) (int64, error) {
 	out, err := insertOutputTx(ctx, tx, OutputDraft{
-		SessionID: sessionID, Type: OutputSessionClosed,
+		SessionID: sessionID, Type: sessionwire.OutputSessionClosed,
 		Content:    fmt.Sprintf("Session killed. Cancelled background processes: %d", cancelledProcesses),
 		Attributes: map[string]any{"reason": killedReason, "cancelled_processes": cancelledProcesses},
 		SourceKey:  fmt.Sprintf("session:%d:closed", sessionID), CreatedAt: now, ReleasesInput: true,
-	}, CommitLifecycle)
+	}, sessionwire.CommitLifecycle)
 	if err != nil {
 		return 0, err
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
@@ -21,6 +22,7 @@ type projectRoots struct {
 func listRecentProjects(
 	ctx context.Context,
 	backend *sessionstore.Store,
+	environments environment.Service,
 	roots projectRoots,
 ) ([]controllerapi.RecentProjectInfo, error) {
 	rows, err := backend.ListProjects(ctx)
@@ -39,7 +41,7 @@ func listRecentProjects(
 	)
 
 	for _, r := range rows {
-		if !roots.includes(r, live[r.ID]) {
+		if !roots.includes(r, live[r.ID]) || environments.CheckFolder(ctx, r.WorkDir) != nil {
 			continue
 		}
 
@@ -87,7 +89,7 @@ func (r projectRoots) includes(project sessionstore.ProjectRow, live bool) bool 
 		return false
 	}
 
-	return projectpath.RequireDirectory(project.WorkDir) == nil
+	return true
 }
 
 // liveProjects reports which projects have a live root, a worktree root counting for its repository's project,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/safefile"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // contextArtifact is one resolved instruction file: the search role that found
@@ -19,22 +20,18 @@ type contextArtifact struct {
 	body string
 }
 
-// LoadAgentsMD resolves the global, project, and local context artifacts, each
-// by a first-non-empty-wins search, and merges the winners into labeled
-// sections; the error joins every failed candidate without blanking the merge.
-// Project and local candidates read through a project-confined root; global
-// candidates are trusted daemon inputs read from the host.
-func (s *Service) LoadAgentsMD(workDir string) (string, error) {
+// LoadAgentsMD keeps the server's winning global context ahead of project and local instructions.
+func (s *Service) LoadAgentsMD(global sessionwire.SourceFile, workDir string) (string, error) {
 	var artifacts []contextArtifact
 	var errs []error
 
-	global, err := s.findGlobalArtifact()
-	if err != nil {
-		errs = append(errs, err)
-	}
-
-	if global != nil {
-		artifacts = append(artifacts, *global)
+	body := strings.TrimSpace(string(global.Content))
+	if global.Path != "" && body != "" {
+		artifacts = append(artifacts, contextArtifact{
+			role: "global",
+			path: global.Path,
+			body: body,
+		})
 	}
 
 	// An escaping symlink in a project candidate must be denied, not followed.
@@ -66,10 +63,6 @@ func (s *Service) LoadAgentsMD(workDir string) (string, error) {
 	}
 
 	return mergeContextArtifacts(artifacts), errors.Join(errs...)
-}
-
-func (s *Service) findGlobalArtifact() (*contextArtifact, error) {
-	return s.searchArtifact("global", globalContextCandidates(), nil)
 }
 
 func (s *Service) findProjectArtifact(workDir string, access *safefile.Access) (*contextArtifact, error) {

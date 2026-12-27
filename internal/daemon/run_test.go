@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
 )
 
 func TestManager_NormalCompletion(t *testing.T) {
@@ -59,40 +59,44 @@ func TestManager_ErrorPath(t *testing.T) {
 	assert.Contains(t, errMessage, "something went wrong")
 }
 
-func TestFinishRunnerCancellationEscapesContendedTreeFence(t *testing.T) {
-	ctx := context.Background()
-	h := newHarness(t, harnessOptions{configure: withTestModels, clientFor: (&mockFactory{}).client})
-	mgr, projects := h.mgr, h.store
-	projectID := testProject(t, projects, "/tmp/runner-fence-cancel")
-	recordID := sessionstoretest.BareRoot(t, h.db, projectID, "fake-model", "", nil)
-	record, err := mgr.store.GetSession(ctx, recordID)
-	require.NoError(t, err)
-	unlock, err := mgr.lockSessionTree(ctx, record.ID)
-	require.NoError(t, err)
-	runnerCtx, cancel := context.WithCancel(ctx)
-	rs := newRunner(cancel, t.TempDir(), record, waitingRunner{sessionID: record.ID}, false)
-	require.True(t, mgr.runners.tryAdmit(false, 0))
-	_, registered := mgr.runners.register(rs)
-	require.True(t, registered)
-	done := make(chan struct{})
-	go func() {
-		mgr.finishRunner(runnerCtx, rs, runOutcome{}, nil)
-		close(done)
-	}()
-	time.Sleep(50 * time.Millisecond)
-	cancel()
-	select {
-	case <-rs.Done():
-	case <-time.After(time.Second):
+func TestStopWaitsForACancelledRunnerOutsideTheFence(t *testing.T) {
+	h := newHarness(t, harnessOptions{respond: trivialRespond})
+	root := h.createRoot(nil)
+	synctest.Test(t, func(t *testing.T) {
+		runnerCtx, cancel := context.WithCancel(h.ctx)
+		rs := newRunner(cancel, h.workDir(), h.session(root), waitingRunner{sessionID: root}, false)
+		require.True(t, h.mgr.runners.tryAdmit(false, 0))
+		_, registered := h.mgr.runners.register(rs)
+		require.True(t, registered)
+		stopped := make(chan error, 1)
+		go func() { stopped <- h.mgr.stop(h.ctx, lifecycleInput(h.ctx, t, h.mgr, root, "/stop")) }()
+		waitForScenarioSignal(t, runnerCtx.Done(), "stop cancels the held runner")
+		fenceCtx, fenceCancel := context.WithTimeout(h.ctx, time.Second)
+		defer fenceCancel()
+		unlock, err := h.mgr.lockSessionTree(fenceCtx, root)
+		require.NoError(t, err, "stop must wait for the cancelled runner outside the tree fence")
+		finalized := make(chan struct{})
+		go func() {
+			h.mgr.finishRunner(runnerCtx, rs, runOutcome{}, nil)
+			close(finalized)
+		}()
+		// Quiescence proves finalization reached the held fence rather than only entering its goroutine.
+		synctest.Wait()
+		select {
+		case <-rs.Done():
+			assert.Fail(t, "cancelled runner joined before its fenced finalization")
+		default:
+		}
+		assert.True(t, h.mgr.HasActiveLoop(root), "runner removal cannot cross the held fence")
+		select {
+		case <-finalized:
+			assert.Fail(t, "runner finalization crossed the held fence")
+		default:
+		}
 		unlock()
-		t.Fatal("cancelled runner did not complete while the stop fence was held")
-	}
-	select {
-	case <-done:
-		unlock()
-		t.Fatal("runner finalization crossed the held tree fence")
-	default:
-	}
-	unlock()
-	requireBarrierSignal(t, done, "runner finalization did not resume after the tree fence")
+		waitForScenarioSignal(t, rs.Done(), "runner join follows finalization")
+		assert.False(t, h.mgr.HasActiveLoop(root), "the runner is removed before its join returns")
+		waitForScenarioSignal(t, finalized, "runner finalization returns")
+		require.NoError(t, <-stopped)
+	})
 }

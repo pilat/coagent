@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-05
+- **Amended by:** [ADR-0129](0129-a-failed-subagent-round-ends-with-its-queued-messages.md)
 
 ## Context
 

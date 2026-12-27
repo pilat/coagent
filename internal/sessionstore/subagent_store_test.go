@@ -13,6 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -89,13 +90,13 @@ func TestStore_GetChildSessionStats_ByRoot(t *testing.T) {
 
 	c1, _ := createChild(ctx, s, projectID, root.ID, root.ID, "general", "m", "")
 	c2, _ := createChild(ctx, s, projectID, c1, root.ID, "general", "m", "")
-	require.NoError(t, stepState(ctx, s, c1, 3, sessionstore.SessionStatusCompleted))
-	require.NoError(t, stepState(ctx, s, c2, 4, sessionstore.SessionStatusCompleted))
+	require.NoError(t, stepState(ctx, s, c1, 3, sessionwire.SessionStatusCompleted))
+	require.NoError(t, stepState(ctx, s, c2, 4, sessionwire.SessionStatusCompleted))
 
 	// A child of an unrelated root must not be counted.
 	other := sessionstoretest.BareRoot(t, sDB(s), projectID, "m", "", nil)
 	oc, _ := createChild(ctx, s, projectID, other, other, "general", "m", "")
-	require.NoError(t, stepState(ctx, s, oc, 99, sessionstore.SessionStatusCompleted))
+	require.NoError(t, stepState(ctx, s, oc, 99, sessionwire.SessionStatusCompleted))
 
 	count, iters, err := s.GetChildSessionStats(ctx, root.ID)
 	require.NoError(t, err)

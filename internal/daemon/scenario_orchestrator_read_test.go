@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -21,7 +21,7 @@ type readFocus struct {
 
 type readObservation struct {
 	inbox   int
-	record  *sessionstore.SessionRecord
+	record  *sessionwire.SessionRecord
 	outputs []outboxRow
 	focus   []readFocus
 }

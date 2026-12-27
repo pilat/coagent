@@ -25,6 +25,10 @@ excludeFiles:
   - "_test\\.go$"
 
 components:
+  agent: { in: internal/agent }
+  agentserver: { in: internal/agentserver }
+  agentclient: { in: internal/agentclient }
+  agentv1: { in: [api/coagent/agent/v1, api/coagent/agent/v1/agentv1connect] }
   main:           { in: cmd/coagent }
   coagentv1:      { in: [api/coagent/v1, api/coagent/v1/coagentv1connect] }
   localapi:       { in: internal/localapi }
@@ -32,6 +36,7 @@ components:
   coagenthome:    { in: internal/coagenthome }
   config:         { in: internal/config }
   configapply:    { in: internal/configapply }
+  websearch:      { in: internal/websearch }
   logger:         { in: internal/logger }
   llmwire:        { in: internal/llmwire }
   sessionfile:    { in: internal/sessionfile }
@@ -49,13 +54,16 @@ components:
   migrate:        { in: internal/migrate }
   migrations:     { in: migrations }
   releasebuilder: { in: cmd/releasebuilder }
+  pathcalls:      { in: cmd/pathcalls }
   registry:     { in: internal/registry }
   todo:         { in: internal/todo }
   lsp:          { in: internal/lsp }
   loader:       { in: internal/loader }
+  marketplace:  { in: internal/marketplace }
   memory:       { in: internal/memory }
   mcpstore:     { in: internal/mcpstore }
   sessionstore: { in: internal/sessionstore }
+  sessionwire:  { in: internal/sessionwire }
   sessionstoretest: { in: internal/sessionstore/sessionstoretest }
   subagent:     { in: internal/subagent }
   orchestrator: { in: internal/orchestrator }
@@ -65,6 +73,7 @@ components:
   managerdiscovery: { in: internal/managerdiscovery }
   progress:      { in: internal/progress }
   projectpath:   { in: internal/projectpath }
+  environment:  { in: internal/environment }
   worktree:      { in: internal/worktree }
   progressruntime: { in: internal/progressruntime }
   budget:        { in: internal/budget }
@@ -74,6 +83,7 @@ components:
   sandboxpolicy: { in: internal/sandboxpolicy }
   procexec:   { in: internal/procexec }
   backgroundprocess: { in: internal/backgroundprocess }
+  processsupervisor: { in: internal/processsupervisor }
   builtin:    { in: internal/tool/builtin }
   catalog:    { in: internal/catalog }
   llm:        { in: internal/llm }
@@ -93,7 +103,16 @@ components:
 
   configops:  { in: internal/configops }
 
+# Server packages never depend on the agent side; bashsandbox and shellenv are shared.
 deps:
+  agent:
+    mayDependOn: [agentclient, agentv1, builtin, git, loader, logger, processsupervisor, safefile, session, sessionbuild, sessionfile, sessionwire]
+  agentserver:
+    mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionfile, sessionwire, tool, transcript, version]
+  agentclient:
+    mayDependOn: [agentv1, builtin, llmwire, logger, orchestrator, processsupervisor, session, sessionevent, sessionwire, transcript, version]
+  agentv1:
+    mayDependOn: [agentv1]
   sessionfile:
     mayDependOn: [coagenthome, humanize, llmwire]
   # The generated bindings import the generated messages.
@@ -118,16 +137,16 @@ deps:
     mayDependOn: [coagenthome, logger, migrations]
   todo:
     mayDependOn: [id]
-  budget:
-    mayDependOn: [tool]
   sessionstore:
-    mayDependOn: [budget, controllerapi, progress, todo, transcript]
+    mayDependOn: [budget, controllerapi, progress, sessionwire, todo, transcript]
+  sessionwire:
+    mayDependOn: [sandboxpolicy, transcript]
   subagent:
-    mayDependOn: [loader, logger, registry, sessionstore, tool, transcript]
-  orchestrator:
-    mayDependOn: [tool]
+    mayDependOn: [logger, sessionstore, sessionwire, tool, transcript]
+  memory:
+    mayDependOn: [sessionwire]
   mcpstore:
-    mayDependOn: [coagenthome, tool]
+    mayDependOn: [sessionwire]
   sessionbus:
     mayDependOn: [controllerapi, logger, sessionevent]
   progressruntime:
@@ -135,14 +154,16 @@ deps:
   projectpath:
     mayDependOn: [coagenthome, config, controllerapi]
   worktree:
-    mayDependOn: [config, controllerapi, git, projectpath]
+    mayDependOn: [config, git, projectpath]
+  environment:
+    mayDependOn: [bashsandbox, coagenthome, config, controllerapi, logger, procexec, projectpath, sandboxpolicy, sessionwire, shellenv, worktree]
   safefile:
     mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:
     # Deep scan also checks the injected command backend; source imports use Backend.
-    mayDependOn: [config, controllerapi, daemon, git, loader, managerdiscovery, progressruntime, projectpath, sessionbus, sessionevent, sessionstore, worktree]
+    mayDependOn: [config, controllerapi, daemon, environment, git, managerdiscovery, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
   managerdiscovery:
-    mayDependOn: [coagenthome, config, controllerapi, loader, projectpath, sessionstore]
+    mayDependOn: [coagenthome, config, controllerapi, environment, projectpath, sessionstore]
 
   # Per-cwd shell activation, consumed by the three per-cwd spawners.
   bashsandbox:
@@ -156,14 +177,18 @@ deps:
   lsp:
     mayDependOn: [coagenthome, logger, procexec, safefile, shellenv]
   loader:
-    mayDependOn: [coagenthome, config, git, logger, safefile]
+    mayDependOn: [coagenthome, config, safefile, sessionwire]
+  marketplace:
+    mayDependOn: [coagenthome, config, git, logger, sessionwire]
   mcp:
     mayDependOn: [llmwire, logger, procexec, shellenv, tool]
   procexec:
     anyProjectDeps: false
     anyVendorDeps: true
   backgroundprocess:
-    mayDependOn: [logger, procexec, sessionstore]
+    mayDependOn: [sessionstore, sessionwire]
+  processsupervisor:
+    mayDependOn: [coagenthome, logger, procexec, sessionwire]
   shellenv:
     mayDependOn: [coagenthome, logger, procexec]
 
@@ -171,18 +196,21 @@ deps:
   tool:
     mayDependOn: [llmwire]
   hooks:
-    mayDependOn: [coagenthome, config, logger, safefile, tool]
+    mayDependOn: [coagenthome, config, logger, safefile, sessionwire, tool]
 
   # External model catalogs — the drivers' source of model metadata.
   catalog:
     mayDependOn: [coagenthome, config, logger]
   llm:
-    mayDependOn: [catalog, config, llmwire, logger, safefile]
+    mayDependOn: [catalog, config, llmwire, logger]
   llmtest:
     mayDependOn: [llmwire]
 
   progress:
     mayDependOn: [logger]
+
+  transcript:
+    mayDependOn: [llmwire]
 
   # Presentation-only formatting helpers shared across packages; stdlib only.
   humanize:
@@ -191,21 +219,21 @@ deps:
 
   # Capability hub: tool implementations reach into a few leaf services.
   builtin:
-    mayDependOn: [backgroundprocess, bashsandbox, coagenthome, config, git, humanize, llmwire, loader, logger, lsp, mcp, memory, procexec, projectpath, safefile, sandboxpolicy, sessionfile, shellenv, todo, tool]
+    mayDependOn: [processsupervisor, bashsandbox, coagenthome, git, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, procexec, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
 
   # The loop receives assembled dependencies and only emits live events.
   session:
-    mayDependOn: [llm, llmwire, loader, logger, sessionevent, sessionprompt, sessionstore, tool, transcript]
+    mayDependOn: [llmwire, loader, logger, safefile, sessionevent, sessionprompt, sessionwire, tool, transcript]
   sessionbuild:
-    mayDependOn: [backgroundprocess, builtin, catalog, config, git, hooks, llm, loader, logger, mcp, mcpstore, memory, registry, session, sessionprompt, sessionstore, todo, tool]
+    mayDependOn: [processsupervisor, builtin, config, git, hooks, loader, logger, mcp, orchestrator, registry, session, sessionprompt, sessionwire, todo, tool]
   sessionprompt:
-    mayDependOn: [git, llmwire, loader, logger, memory, todo, tool]
+    mayDependOn: [git, llmwire, loader, logger, sessionwire, todo, tool]
   registry:
-    mayDependOn: [sessionprompt, tool]
+    mayDependOn: [sessionprompt, sessionwire, tool]
 
   # Schedule writes inbox rows through sessionstore; its sender publishes only events.
   schedule:
-    mayDependOn: [logger, sessionevent, sessionstore, tool]
+    mayDependOn: [logger, sessionevent, sessionstore, sessionwire, tool]
 
   # Controllers.
   managerdelivery:
@@ -217,10 +245,12 @@ deps:
 
   # Lifecycle owner.
   daemon:
-    mayDependOn: [backgroundprocess, budget, coagenthome, config, configapply, controllerapi, git, id, llm, llmwire, loader, logger, mcp, mcpstore, orchestrator, progress, progressruntime, projectpath, registry, schedule, session, sessionbuild, sessionprompt, sessionbus, sessionevent, sessionfile, sessionstore, subagent, todo, tool, transcript, worktree]
+    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, orchestrator, progress, progressruntime, projectpath, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
 
   configops:
     mayDependOn: [coagenthome, config, logger]
 
   configapply:
-    mayDependOn: [coagenthome, configops, tool]
+    mayDependOn: [config, configops, sessionwire]
+  websearch:
+    mayDependOn: [config, logger, sessionwire]

@@ -955,7 +955,8 @@ type SendInputRequest struct {
 	// 1-128 bytes, chosen by the client; reuse it only to retry the same input.
 	IdempotencyKey string `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// Absolute paths of the input files on the daemon's host. The session gets a note with their names, sizes and paths after
-	// the text. An operator names any regular file; an app only files uploaded to the root's project.
+	// the text. An operator names any regular file the root's sandbox rules let it read; a hidden file is refused as missing;
+	// an app only files uploaded to the root's project.
 	FilePaths     []string `protobuf:"bytes,4,rep,name=file_paths,json=filePaths,proto3" json:"file_paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

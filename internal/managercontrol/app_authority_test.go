@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestCreateSession_RejectsCallerSuppliedSpawnedByApp(t *testing.T) {
@@ -31,7 +31,7 @@ func TestCreateSession_RejectsCallerSuppliedContextOverhead(t *testing.T) {
 	for _, control := range []controllerapi.Controller{f.factory.ForManager("owner"), f.control(t, nil)} {
 		_, err := control.CreateSession(t.Context(), controllerapi.SessionCreateData{
 			WorkDir:    f.p,
-			Attributes: map[string]any{sessionstore.ContextOverheadAttribute: map[string]any{"system": 1}},
+			Attributes: map[string]any{sessionwire.ContextOverheadAttribute: map[string]any{"system": 1}},
 		})
 		require.EqualError(t, err, "context_overhead attribute is reserved")
 	}

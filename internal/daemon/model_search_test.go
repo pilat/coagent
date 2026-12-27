@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,15 +12,10 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/registry"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
-	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
-
-var _ tool.Tool = modelSearchTool("")
-
-type modelSearchTool string
 
 type modelSearchRequest struct {
 	Model string `json:"model"`
@@ -34,11 +28,10 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	for _, tc := range []struct {
 		agent      registry.AgentType
-		tool       string
 		wantSearch bool
 	}{
-		{registry.AgentTypeBrowser, "mcp__playwright__" + "view", false},
-		{registry.AgentTypeBuild, "read_session", true},
+		{registry.AgentTypeBrowser, false},
+		{registry.AgentTypeBuild, true},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			release := make(chan struct{})
@@ -83,10 +76,16 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 					},
 				},
 			}}
-			h.mgr.build.Config = cfg
+			h.mgr.config = cfg
 			h.mgr.models = newModels(cfg)
 			require.True(t, cfg.UnifiedConfig.SearchNativeActive("after"))
 			project := testProject(t, h.store, cfg.WorkDir)
+			if tc.agent == registry.AgentTypeBrowser {
+				command, log := newBrowserMCPServer(t)
+				require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &project, sessionwire.MCPServer{
+					Name: "playwright", Command: command, Args: []string{log}, Enabled: true,
+				}))
+			}
 			recordID := sessionstoretest.BareRoot(h.t, h.db, project, "before", "", nil)
 			record, err := h.store.GetSession(h.ctx, recordID)
 			require.NoError(t, err)
@@ -95,56 +94,23 @@ func TestSetModelPreservesAgentSearchPolicy(t *testing.T) {
 			record = h.session(record.ID)
 			require.Equal(t, string(tc.agent), record.AgentType)
 			_, err = h.store.Enqueue(h.ctx, sessionstore.Input{
-				SessionID: record.ID, Source: sessionstore.InputSourceUser, Content: "answer",
+				SessionID: record.ID, Source: sessionwire.InputSourceUser, Content: "answer",
 			})
 			require.NoError(t, err)
-			in := h.mgr.build
-			in.Record, in.WorkDir = record, cfg.WorkDir
-			in.OwnerTools = []tool.Tool{modelSearchTool(tc.tool)}
-			sess, cleanup, err := sessionbuild.Build(h.ctx, in)
-			require.NoError(t, err)
-			t.Cleanup(cleanup)
-			t.Cleanup(sess.Close)
-			ctx, cancel := context.WithCancel(t.Context())
-			rs := newRunner(cancel, cfg.WorkDir, record, waitingRunner{sessionID: record.ID}, false)
-			rs.SetService(sess)
-			_, registered := h.mgr.runners.register(rs)
-			require.True(t, registered)
-			done := make(chan struct{})
-			var runErr error
-			t.Cleanup(func() {
-				closeOnce(release)
-				cancel()
-				assert.True(t, closedInTime(done), "model-switch activation did not stop")
-				h.mgr.runners.remove(record.ID)
-				rs.Complete()
-			})
-			go func() {
-				_, runErr = sess.Run(ctx)
-				close(done)
-			}()
+			require.NoError(t, h.mgr.start(h.ctx, record.ID))
 			before := nextModelSearchRequest(t, requests)
 			assertModelSearchPolicy(t, before, "before", tc.wantSearch)
 			require.NoError(t, h.mgr.SetModel(h.ctx, record.ID, "after", "high"))
 			closeOnce(release)
 			after := nextModelSearchRequest(t, requests)
 			assertModelSearchPolicy(t, after, "after", tc.wantSearch)
-			require.True(t, closedInTime(done), "model-switch activation did not complete")
-			require.NoError(t, runErr)
+			h.waitAnswer(record.ID, "answer")
 			stored := h.session(record.ID)
 			assert.Equal(t, "after", stored.Model)
 			assert.Equal(t, "high", stored.ReasoningLevel)
 			assert.True(t, cfg.UnifiedConfig.SearchNativeActive("after"), "shared configuration remains enabled")
 		})
 	}
-}
-
-func (t modelSearchTool) ID() string                  { return string(t) }
-func (t modelSearchTool) Description() string         { return "model switch fixture" }
-func (t modelSearchTool) Parameters() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
-func (t modelSearchTool) ParallelSafe() bool          { return true }
-func (t modelSearchTool) Execute(context.Context, json.RawMessage) (*tool.Result, error) {
-	return &tool.Result{Output: "done"}, nil
 }
 
 func nextModelSearchRequest(t *testing.T, requests <-chan modelSearchRequest) modelSearchRequest {

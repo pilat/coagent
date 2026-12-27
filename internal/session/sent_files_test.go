@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -22,7 +23,7 @@ func TestSentFiles_TravelWithTheCommittedResult(t *testing.T) {
 			t.Parallel()
 
 			s, stub := newImagePlumbAgent(t)
-			store := s.store.(*sessionstore.Store)
+			store := s.store.(*protocolSessionStore)
 			file := tool.SentFile{Path: "/kept/report.txt", Size: 7, Text: "📎 report.txt (7B) → /kept/report.txt"}
 			stub.result = &tool.Result{
 				Output:         "Sent report.txt (7B).\n" + strings.Repeat("long sibling output\n", 10000),
@@ -42,7 +43,7 @@ func TestSentFiles_TravelWithTheCommittedResult(t *testing.T) {
 			require.Len(t, rows, 2)
 			assert.Equal(t, "direct", rows[0].Content)
 			assert.Equal(t, file.Text, rows[1].Content)
-			assert.Equal(t, &sessionstore.File{Path: file.Path, Size: file.Size}, rows[1].File)
+			assert.Equal(t, &sessionwire.File{Path: file.Path, Size: file.Size}, rows[1].File)
 			assert.Equal(t, "notice", rows[1].Kind)
 			messages, err := store.LoadActiveMessages(t.Context(), s.id)
 			require.NoError(t, err)
@@ -61,7 +62,7 @@ func TestSentFiles_AnInterruptedCommitNeverSaysSent(t *testing.T) {
 			t.Parallel()
 
 			s, stub := newImagePlumbAgent(t)
-			store := s.store.(*sessionstore.Store)
+			store := s.store.(*protocolSessionStore)
 			stub.result = &tool.Result{
 				Output: "Sent report.txt (7B).",
 				SentFiles: []tool.SentFile{{

@@ -7,15 +7,84 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sessionprompt"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/tool/builtin"
 	"github.com/pilat/coagent/internal/transcript"
 )
+
+func TestBoundary_LastResultMakesTheSessionActive(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		toolID  string
+		compact bool
+	}{
+		{name: "producer result", toolID: tool.IDTask},
+		{name: "sleep interrupted by compact", toolID: tool.IDSleep, compact: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, s, commits := newWaitingBoundaryFixture(t, tc.toolID)
+			input := sessionstore.Input{
+				SessionID: s.id, Source: sessionwire.InputSourceCallResult, Content: "producer finished",
+				Attributes: map[string]any{"call_id": "wait-1", "tool_id": tc.toolID},
+			}
+			if tc.compact {
+				input.Source = sessionwire.InputSourceUser
+				input.Content = "/compact"
+				input.Attributes = nil
+			}
+			_, err := store.Enqueue(t.Context(), input)
+			require.NoError(t, err)
+			client := &loopScriptLLM{onCall: func(n int, _ []llmwire.Message) (*llmwire.Response, error) {
+				if n == 1 {
+					record, loadErr := store.GetSession(t.Context(), s.id)
+					require.NoError(t, loadErr)
+					assert.Equal(
+						t,
+						sessionwire.SessionStatusActive,
+						record.Status,
+						"the result and active status commit together",
+					)
+				}
+				return textResponse("done"), nil
+			}}
+			s.model = client
+			result, err := s.Run(t.Context())
+			require.NoError(t, err)
+			assert.False(t, result.Suspended)
+			assert.Positive(t, client.calls)
+			require.Len(t, commits.results, 1)
+			require.NotNil(t, commits.results[0].State.Status, "the boundary itself records active")
+			assert.Equal(t, sessionwire.SessionStatusActive, *commits.results[0].State.Status)
+		})
+	}
+}
+
+func TestBoundary_AnEarlierResultLeavesTheSessionWaiting(t *testing.T) {
+	store, s, commits := newWaitingBoundaryFixture(t, tool.IDTask, tool.IDTask)
+	_, err := store.Enqueue(t.Context(), sessionstore.Input{
+		SessionID: s.id, Source: sessionwire.InputSourceCallResult, Content: "first producer finished",
+		Attributes: map[string]any{"call_id": "wait-1", "tool_id": tool.IDTask},
+	})
+	require.NoError(t, err)
+	client := &loopScriptLLM{}
+	s.model = client
+	result, err := s.Run(t.Context())
+	require.NoError(t, err)
+	assert.True(t, result.Suspended)
+	assert.Zero(t, client.calls)
+	require.Len(t, commits.results, 1)
+	assert.Nil(t, commits.results[0].State.Status, "another producer still owns a call")
+	record, err := store.GetSession(t.Context(), s.id)
+	require.NoError(t, err)
+	assert.Equal(t, sessionwire.SessionStatusSuspended, record.Status)
+}
 
 func TestRun_BoundarySettlesCallsBeforeContinuation(t *testing.T) {
 	for _, tc := range []struct {
@@ -31,7 +100,7 @@ func TestRun_BoundarySettlesCallsBeforeContinuation(t *testing.T) {
 			assistant := asst("", call("owned-call", tc.toolID))
 			stored, err := storedMessage(&assistant)
 			require.NoError(t, err)
-			_, err = store.Commit(ctx, sessionstore.Commit{
+			_, err = store.Commit(ctx, sessionwire.Commit{
 				SessionID: id,
 				Messages: []*transcript.Message{
 					{Role: llmwire.RoleUser, Content: "original request"}, stored,
@@ -41,14 +110,14 @@ func TestRun_BoundarySettlesCallsBeforeContinuation(t *testing.T) {
 
 			if tc.producerReplied {
 				_, err = store.Enqueue(ctx, sessionstore.Input{
-					SessionID: id, Source: sessionstore.InputSourceCallResult, Content: tc.result,
+					SessionID: id, Source: sessionwire.InputSourceCallResult, Content: tc.result,
 					Attributes: map[string]any{"call_id": "owned-call", "tool_id": tc.toolID},
 				})
 				require.NoError(t, err)
 			}
 
 			followup, err := store.Enqueue(ctx, sessionstore.Input{
-				SessionID: id, Source: sessionstore.InputSourceUser, Content: "continue with the followup",
+				SessionID: id, Source: sessionwire.InputSourceUser, Content: "continue with the followup",
 			})
 			require.NoError(t, err)
 			record, err := store.GetSession(ctx, id)
@@ -76,13 +145,18 @@ func TestRun_BoundarySettlesCallsBeforeContinuation(t *testing.T) {
 				return textResponse("done"), nil
 			}}
 			s, err := New(ctx, Input{
-				Record: record, Client: client, Loader: loader.New(), Registry: registry,
-				Prompt: prompt, Store: store, OutputEnabled: true,
+				Record:             record,
+				Model:              client,
+				ModelFacts:         ModelFacts{ID: record.Model},
+				Loader:             loader.New(),
+				Registry:           registry,
+				Prompt:             prompt,
+				Store:              store,
+				OutputEnabled:      true,
 				ExternalCalls:      map[string]string{"owned-call": tc.toolID},
 				BackgroundSnapshot: "active background producer snapshot",
 			})
 			require.NoError(t, err)
-			t.Cleanup(s.Close)
 			result, err := s.Run(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, "done", result.Final)
@@ -132,14 +206,14 @@ func TestRun_ExternalCallOwnership(t *testing.T) {
 				require.NoError(t, err)
 				rows = append(rows, row)
 			}
-			_, err := store.Commit(t.Context(), sessionstore.Commit{SessionID: id, Messages: rows})
+			_, err := store.Commit(t.Context(), sessionwire.Commit{SessionID: id, Messages: rows})
 			require.NoError(t, err)
 			if tc.resultTool != "" {
 				_, err = store.Enqueue(
 					t.Context(),
 					sessionstore.Input{
 						SessionID:  id,
-						Source:     sessionstore.InputSourceCallResult,
+						Source:     sessionwire.InputSourceCallResult,
 						Content:    "applied",
 						Attributes: map[string]any{"call_id": "apply-1", "tool_id": tc.resultTool},
 					},
@@ -158,7 +232,8 @@ func TestRun_ExternalCallOwnership(t *testing.T) {
 				t.Context(),
 				Input{
 					Record:        record,
-					Client:        client,
+					Model:         client,
+					ModelFacts:    ModelFacts{ID: record.Model},
 					Loader:        loader.New(),
 					Registry:      reg,
 					Prompt:        prompt,
@@ -168,7 +243,6 @@ func TestRun_ExternalCallOwnership(t *testing.T) {
 				},
 			)
 			require.NoError(t, err)
-			t.Cleanup(s.Close)
 			result, err := s.Run(t.Context())
 			require.NoError(t, err)
 			assert.Zero(t, counter.runs.Load(), "an owned call never executes again")
@@ -217,22 +291,40 @@ func TestActivationInstruction_AllowsPreparationButIsolatesTheMutation(t *testin
 func TestBoundaryActivationRequiresHumanInput(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		source sessionstore.InputSource
+		source sessionwire.InputSource
 		root   bool
 		human  bool
 	}{
-		{"user", sessionstore.InputSourceUser, true, true},
-		{"agent", sessionstore.InputSourceAgent, true, false},
-		{"schedule", sessionstore.InputSourceSchedule, true, false},
-		{"process", sessionstore.InputSourceProcess, true, false},
-		{"subagent", sessionstore.InputSourceSubagent, true, false},
-		{"non-root user", sessionstore.InputSourceUser, false, false},
+		{"user", sessionwire.InputSourceUser, true, true},
+		{"agent", sessionwire.InputSourceAgent, true, false},
+		{"schedule", sessionwire.InputSourceSchedule, true, false},
+		{"process", sessionwire.InputSourceProcess, true, false},
+		{"subagent", sessionwire.InputSourceSubagent, true, false},
+		{"non-root user", sessionwire.InputSourceUser, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, store, s := newBoundaryFixture(t, nil)
+			db, store, s := newBoundaryFixture(t, nil)
+			if !tc.root {
+				parent := s.id
+				child := sessionstoretest.BareRoot(t, db, s.projectID, "model", "", nil)
+				_, err := db.ExecContext(
+					t.Context(),
+					"UPDATE sessions SET parent_id = ?, root_id = ? WHERE id = ?",
+					parent,
+					parent,
+					child,
+				)
+				require.NoError(t, err)
+				protocol := newProtocolSessionStore(t, store, child)
+				s.id = child
+				s.parentID = parent
+				s.rootID = parent
+				s.store = protocol
+				s.ms = newMessageStore(protocol, child)
+			}
 			s.outputEnabled = tc.root
-			s.registry.Register(configapply.NewConfigEdit(s.id, nil))
+			s.registry.Register(builtin.NewConfigEdit(s.id, nil))
 			require.NoError(t, s.prepareRun(t.Context()))
 			input, err := store.Enqueue(t.Context(), sessionstore.Input{
 				SessionID:  s.id,
@@ -247,17 +339,15 @@ func TestBoundaryActivationRequiresHumanInput(t *testing.T) {
 			require.Len(t, batch.commit.Messages, 1)
 			content := batch.commit.Messages[0].Content
 			assert.Contains(t, content, "/config x")
-			assert.Nil(t, s.currentActivation, "authority starts only after acceptance commits")
+			assert.Empty(t, s.openCommand, "authority starts only after acceptance commits")
 			_, err = s.commitBoundaryBatch(t.Context(), &runState{}, batch, 1)
 			require.NoError(t, err)
 			if tc.human {
 				assert.Contains(t, content, "[Host activation")
-				assert.Equal(t, &tool.ActivationGrant{
-					SessionID: s.id, InputID: input.Input.ID, ToolIDs: []string{tool.IDConfigEdit}, Command: "/config",
-				}, s.currentActivation)
+				assert.Equal(t, "/config", s.openCommand)
 			} else {
 				assert.NotContains(t, content, "[Host activation")
-				assert.Nil(t, s.currentActivation)
+				assert.Empty(t, s.openCommand)
 			}
 		})
 	}
@@ -267,28 +357,28 @@ func TestBoundaryActivationSurvivesAStaleCallResult(t *testing.T) {
 	_, store, s := newBoundaryFixture(t, []llmwire.Message{
 		usr("earlier task"), asst("", call("old-task", tool.IDTask)), toolRes("old-task"), asst("done"),
 	})
-	s.registry.Register(configapply.NewConfigEdit(s.id, nil))
+	s.registry.Register(builtin.NewConfigEdit(s.id, nil))
 	require.NoError(t, s.prepareRun(t.Context()))
 	_, err := store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceUser, Content: "/config x",
+		SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "/config x",
 	})
 	require.NoError(t, err)
 	_, err = s.boundaryStep(t.Context(), &runState{})
 	require.NoError(t, err)
-	grant := s.currentActivation
-	require.NotNil(t, grant)
+	command := s.openCommand
+	require.NotEmpty(t, command)
 	_, err = store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceCallResult, Content: "late child result",
+		SessionID: s.id, Source: sessionwire.InputSourceCallResult, Content: "late child result",
 		Attributes: map[string]any{"call_id": "old-task", "tool_id": tool.IDTask},
 	})
 	require.NoError(t, err)
 	_, err = store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceUser, Content: "wait for the command",
+		SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "wait for the command",
 	})
 	require.NoError(t, err)
 	_, err = s.boundaryStep(t.Context(), &runState{})
 	require.NoError(t, err)
-	assert.Equal(t, grant, s.currentActivation)
+	assert.Equal(t, command, s.openCommand)
 	pending, err := store.ListPending(t.Context(), s.id)
 	require.NoError(t, err)
 	require.Len(t, pending, 1)
@@ -299,7 +389,7 @@ func TestRunBoundaryScopesHumanInput(t *testing.T) {
 	db, store, s := newBoundaryFixture(t, []llmwire.Message{usr("history"), asst("answer")})
 	r := &runState{}
 	human, err := store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceUser, Content: "current",
+		SessionID: s.id, Source: sessionwire.InputSourceUser, Content: "current",
 	})
 	require.NoError(t, err)
 	accepted, err := s.boundaryStep(t.Context(), r)
@@ -310,7 +400,7 @@ func TestRunBoundaryScopesHumanInput(t *testing.T) {
 		`SELECT accepted_message_id FROM session_inbox WHERE id = ?`, human.Input.ID).Scan(&humanMessage))
 	require.Positive(t, humanMessage)
 	event, err := store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: s.id, Source: sessionstore.InputSourceAgent, Content: "mid-run event",
+		SessionID: s.id, Source: sessionwire.InputSourceAgent, Content: "mid-run event",
 	})
 	require.NoError(t, err)
 	accepted, err = s.boundaryStep(t.Context(), r)
@@ -333,8 +423,8 @@ func TestRunBoundaryScopesHumanInput(t *testing.T) {
 }
 
 func TestBoundaryNonHumanSlashTextReachesTheModelVerbatim(t *testing.T) {
-	for _, source := range []sessionstore.InputSource{
-		sessionstore.InputSourceAgent, sessionstore.InputSourceProcess, sessionstore.InputSourceSubagent,
+	for _, source := range []sessionwire.InputSource{
+		sessionwire.InputSourceAgent, sessionwire.InputSourceProcess, sessionwire.InputSourceSubagent,
 	} {
 		for _, content := range []string{
 			"/help", "/status", "/schedules", "/compact keep the todos", "/skill review now", "/skill nosuch", "/stop",
@@ -374,7 +464,7 @@ func TestBoundaryNonHumanSlashTextReachesTheModelVerbatim(t *testing.T) {
 }
 
 func TestBoundarySlashBarrierIsHumanOnly(t *testing.T) {
-	for _, source := range []sessionstore.InputSource{sessionstore.InputSourceAgent, sessionstore.InputSourceUser} {
+	for _, source := range []sessionwire.InputSource{sessionwire.InputSourceAgent, sessionwire.InputSourceUser} {
 		t.Run(string(source), func(t *testing.T) {
 			db, store, s := newBoundaryFixture(t, []llmwire.Message{usr("history"), asst("answer")})
 			for _, content := range []string{"first note", "/help me"} {
@@ -392,7 +482,7 @@ func TestBoundarySlashBarrierIsHumanOnly(t *testing.T) {
 				s.id).Scan(&acceptedCount))
 			pending, err := store.ListPending(t.Context(), s.id)
 			require.NoError(t, err)
-			if source == sessionstore.InputSourceUser {
+			if source == sessionwire.InputSourceUser {
 				assert.Equal(t, 1, acceptedCount)
 				require.Len(t, pending, 1)
 				assert.Equal(t, "/help me", pending[0].RawContent)
@@ -402,35 +492,6 @@ func TestBoundarySlashBarrierIsHumanOnly(t *testing.T) {
 			}
 		})
 	}
-}
-
-func newBoundaryFixture(t *testing.T, previous []llmwire.Message) (*sql.DB, *sessionstore.Store, *Session) {
-	t.Helper()
-	db, store, id := newAttachmentsStore(t)
-	var rows []*transcript.Message
-	for i := range previous {
-		row, err := storedMessage(&previous[i])
-		require.NoError(t, err)
-		rows = append(rows, row)
-	}
-	_, err := store.Commit(t.Context(), sessionstore.Commit{SessionID: id, Messages: rows})
-	require.NoError(t, err)
-	record, err := store.GetSession(t.Context(), id)
-	require.NoError(t, err)
-	prompt := sessionprompt.NewBuilder("stable", "")
-	prompt.Todos = todo.New()
-	s, err := New(t.Context(), Input{
-		Record:        record,
-		Client:        &loopScriptLLM{responses: []*llmwire.Response{textResponse("done"), textResponse("confirmed")}},
-		Loader:        loader.New(),
-		Registry:      tool.NewRegistry(),
-		Prompt:        prompt,
-		Store:         store,
-		OutputEnabled: true,
-	})
-	require.NoError(t, err)
-	t.Cleanup(s.Close)
-	return db, store, s
 }
 
 func TestBoundarySentMessageCarriesSenderProvenance(t *testing.T) {
@@ -449,7 +510,7 @@ func TestBoundarySentMessageCarriesSenderProvenance(t *testing.T) {
 			}
 			_, err := store.Enqueue(t.Context(), sessionstore.Input{
 				SessionID: s.id,
-				Source:    sessionstore.InputSourceAgent, Content: "hello", Attributes: attrs,
+				Source:    sessionwire.InputSourceAgent, Content: "hello", Attributes: attrs,
 			})
 			require.NoError(t, err)
 			_, err = s.boundaryStep(t.Context(), &runState{})

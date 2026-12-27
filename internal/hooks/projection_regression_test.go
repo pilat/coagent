@@ -28,7 +28,7 @@ func TestInvoke_ProjectionErrorKeepsNativeIdentity(t *testing.T) {
 	f := newHookFixture(t)
 	f.settings(t, "settings.json", hookSettings("PreToolUse", "*", commandHandler("guard")))
 	recorder := &hookPayloadRecorder{}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	candidate := &emptyHookProjector{
 		hookTool: &hookTool{id: "apply_patch"},
@@ -58,7 +58,7 @@ func TestInvoke_EmptyProjectionKeepsNativeIdentity(t *testing.T) {
 			recorder := &hookPayloadRecorder{respond: func(map[string]any) Outcome {
 				return Outcome{ExitCode: 2, Stderr: []byte("native guard")}
 			}}
-			hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+			hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 			require.NoError(t, err)
 			candidate := &emptyHookProjector{hookTool: &hookTool{id: "apply_patch"}}
 			report := tool.Schedule(tool.WithCallHooks(f.ctx, hooks), []tool.Call{{

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func seedBackgroundProcessSessions(ctx context.Context, t *testing.T, db *sql.DB) {
@@ -342,7 +343,7 @@ func TestMigrate_36_AsyncCompletionInboxNormalizesOpaqueLegacyTimestamp(t *testi
 
 	input, err := sessionstore.NewStore(db).PeekPending(ctx, 1)
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.InputSourceProcess, input.Source)
+	assert.Equal(t, sessionwire.InputSourceProcess, input.Source)
 	assert.Contains(t, input.RawContent, "process_id: opaque_time")
 	assert.Contains(t, input.RawContent, "\nduration: 0s\n")
 	assert.Equal(t, time.Unix(0, 0).UTC(), input.ReceivedAt)
@@ -378,7 +379,7 @@ func TestMigrate_36_AsyncCompletionInboxCancelsKilledTreeInput(t *testing.T) {
 	for rows.Next() {
 		var state, reason string
 		require.NoError(t, rows.Scan(&state, &reason))
-		assert.Equal(t, string(sessionstore.InputStateCancelled), state)
+		assert.Equal(t, string(sessionwire.InputStateCancelled), state)
 		assert.Equal(t, "killed", reason)
 		count++
 	}

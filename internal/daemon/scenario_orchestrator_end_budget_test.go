@@ -18,7 +18,7 @@ func TestOrchestratorStopRefusesArmedBudget(t *testing.T) {
 	armed := spawnEndTarget(t, h, caller, "queued budgeted work")
 	limit := 1.0
 	_, err := h.store.Arm(h.ctx, budget.Mutation{
-		RootSessionID: armed, ToolCallID: "end-budget", CostLimitUSD: &limit, Receipt: "armed",
+		RootSessionID: armed, InputID: 1, CostLimitUSD: &limit, Receipt: "armed",
 	})
 	require.NoError(t, err)
 	before := endRowCounts(t, h, armed)

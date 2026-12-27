@@ -5,8 +5,8 @@ allow/deny rules. Evaluation walks the list and the **last matching rule
 decides**. Coagent ships no rules of its own about the operator's credentials — no
 built-in credential list, no built-in writable directories, no per-tool
 profiles. Every operator rule names a path on the operator's machine, which is
-knowledge coagent does not have. The rules coagent adds mask its own credential
-directory and the standard locations of the host's execution sockets.
+knowledge coagent does not have. The rules coagent adds mask its web-token
+directory, its agent socket and the standard locations of the host's execution sockets.
 
 ## The model
 
@@ -23,6 +23,7 @@ invisible rules at the head of two sections:
 7  <that project's rules>            written under them
 8  allow  <project process-output dir> ro   mandatory last entry of the PROJECT section
 9  deny   ~/.coagent/web/               mandatory mask of coagent's web token, after everything
+10 deny   ~/.coagent/agent.sock         mandatory mask from the agent's commands
 ```
 
 The whole host is readable by default and not writable. The session's project
@@ -39,13 +40,13 @@ incidentally is refused as a configuration error.
 A `/gwt` worktree inherits the rules of the project it was created from, and
 may add its own.
 
-Process output is daemon-owned: the project's section ends with mandatory
+Process output is agent-owned: the project's section ends with mandatory
 read-only access to `~/.coagent/processes/project-<id>/`, after its configured
 rules. This applies to that project's sessions, including subagents, and keeps
 `read`, `tail` and Bash able to inspect output even under
 `deny: ~/.coagent`. It does not reopen secrets, the database or other projects'
 output, and sessions cannot alter the captured files. Verified MCP-skill files
-also live there: sessions can read and execute them, while the daemon writes
+also live there: sessions can read and execute them, while the agent writes
 them. Input files sent through `UploadFile`, including Telegram's documents, photos, videos and audio,
 also live there and remain readable under the same exception. The directory exists
 before process launch so files created later remain visible.
@@ -66,6 +67,18 @@ Coagent creates the directory before any process starts, and the empty mount
 over it also hides a token written later. The browser keeps its own copy of the
 token in its profile, outside this mask: on the daemon's host, deny the browser
 profile directory yourself or open the web client from another device.
+
+## The agent and its commands
+
+Each session tree has its own agent process. With the sandbox enabled, it runs
+inside an outer Bubblewrap box, and Bash, MCP, LSP, shell capture and confined
+writes run in boxes inside it. File tools enforce the same policy within the agent.
+The outer box gives its agent write access to the project's process directory
+and an empty private folder in place of the shared shell-snapshot cache. It exposes
+the agent socket and a read-only executable made from the server's running image.
+Its commands see process output read-only and cannot reach the agent socket or
+the agent's processes. With the sandbox disabled, the agent is a plain child;
+its files, processes and network have the operator's ordinary authority.
 
 ## Execution sockets
 
@@ -93,8 +106,8 @@ section opens with denies of their standard locations:
 A location that does not exist masks nothing and is checked again at every
 launch, so starting Docker later is covered for new commands, not for a process
 that was already running, such as an MCP server. Docker's and Multipass's
-sockets are masked by their own paths: when the daemon recreates one, running
-processes see the new one.
+sockets are masked by their own paths: commands renew their masks at each launch;
+the agent's outer mask is renewed before the tree's next run when it is idle.
 
 These are defaults, not mandatory masks: a rule naming a masked path or a path
 beneath it reopens exactly that. A broader rule does not — `allow: /` or a
@@ -201,8 +214,16 @@ here.
 
 - It is an **integrity** boundary, not confidentiality. With no rules, a
   session reads every file the daemon's user can read — including the
-  operator's keys and coagent's own secrets file. Writes are confined to the
-  project.
+  operator's keys, coagent's own secrets and every session's history. Add
+  `deny: ~/.coagent` to keep those keys and history outside both boxes; that rule
+  makes the wall hold them. Writes are confined to the project and the agent's
+  own artifacts.
+- A replaced mounted folder, file or socket, including a read-only carve-out,
+  can keep its previous binding until the tree's next run. The server replaces its agent once
+  no other run, background process or operator read holds it busy.
+- Replacing one hidden file by rename can expose the new file to the agent
+  until that replacement. Commands get fresh masks at every launch. Hide the
+  containing folder when that gap matters.
 - It hides the standard execution sockets, not every socket: abstract-namespace
   sockets stay reachable, and sockets in other places do unless you deny them.
 - There is **no network boundary**. The LAN, host services and the public
@@ -214,7 +235,29 @@ here.
 
 ## Requirements
 
-`bwrap` (Bubblewrap) on the host. No capabilities, no sysctl changes.
+The sandbox needs `bwrap` (Bubblewrap) and nested unprivileged user namespaces.
+Startup checks an allowed write, a refused write and a nested sandbox; refusal
+stops the daemon, and a configuration edit that enables it is rolled back.
+With `sandbox.enabled: false`, no sandbox probe runs.
+
+Ubuntu hosts that restrict unprivileged user namespaces need an administrator
+to allow them:
+
+```bash
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+Ubuntu 25.04 and newer also load the AppArmor profile `bwrap-userns-restrict`,
+which prevents an agent from starting its commands' boxes. Disable that profile
+when it is installed, using the same setup as CI:
+
+```bash
+sudo mkdir -p /etc/apparmor.d/disable
+sudo ln -sf /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
+sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+```
+
+No added process capabilities are required.
 
 ## A recommended starting block
 

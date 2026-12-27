@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -47,7 +47,7 @@ func TestInputPromotion_ClearsCompletionState(t *testing.T) {
 	sessionID := seedCompletionSession(t, store, db, projectID)
 	seedPendingCheck(t, db, sessionID)
 
-	input, err := enqueueInput(ctx, store, sessionID, sessionstore.InputSourceUser, "fresh user input")
+	input, err := enqueueInput(ctx, store, sessionID, sessionwire.InputSourceUser, "fresh user input")
 	require.NoError(t, err)
 
 	_, err = acceptInput(ctx, store, input.ID, "fresh user input")
@@ -65,7 +65,7 @@ func TestInputPromotion_CommandsClearCompletionState(t *testing.T) {
 	seedPendingCheck(t, db, sessionID)
 
 	for _, content := range []string{"/status", "/help", "/schedules", "/compact", "/compact focus"} {
-		input, err := enqueueInput(ctx, store, sessionID, sessionstore.InputSourceUser, content)
+		input, err := enqueueInput(ctx, store, sessionID, sessionwire.InputSourceUser, content)
 		require.NoError(t, err)
 
 		_, err = acceptInput(ctx, store, input.ID, content)
@@ -87,7 +87,7 @@ func TestInputAgentPromotion_ClearsCompletionState(t *testing.T) {
 	sessionID := seedCompletionSession(t, store, db, projectID)
 	seedPendingCheck(t, db, sessionID)
 
-	input, err := enqueueInput(ctx, store, sessionID, sessionstore.InputSourceAgent, "agent follow-up")
+	input, err := enqueueInput(ctx, store, sessionID, sessionwire.InputSourceAgent, "agent follow-up")
 	require.NoError(t, err)
 
 	_, err = acceptInput(ctx, store, input.ID, "agent follow-up")

@@ -10,12 +10,13 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/registry"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func TestFilterRegistryForAgent_BuiltInSubagentExcludesTodoTools(t *testing.T) {
-	set := registry.NewSet(nil, registry.BrowserSettings{})
+	set := registry.NewSet(nil, sessionwire.Browser{})
 
 	cfg, ok := set.Get(registry.AgentTypeGeneral)
 	require.True(t, ok)
@@ -33,7 +34,7 @@ func TestFilterRegistryForAgent_DynamicSubagentExcludesTodoTools(t *testing.T) {
 		Name:  customType,
 		Mode:  registry.ModeSubagent,
 		Tools: []string{"*"},
-	}}, registry.BrowserSettings{})
+	}}, sessionwire.Browser{})
 
 	cfg, ok := set.Get(customType)
 	require.True(t, ok)
@@ -46,7 +47,7 @@ func TestFilterRegistryForAgent_DynamicSubagentExcludesTodoTools(t *testing.T) {
 }
 
 func TestFilterRegistryForAgent_BuildAgentKeepsTodoTools(t *testing.T) {
-	set := registry.NewSet(nil, registry.BrowserSettings{})
+	set := registry.NewSet(nil, sessionwire.Browser{})
 
 	cfg, ok := set.Get(registry.AgentTypeBuild)
 	require.True(t, ok)
@@ -66,7 +67,7 @@ func TestFilterRegistryForAgent_BatchCannotReachExcludedTools(t *testing.T) {
 		Name:  customType,
 		Mode:  registry.ModeSubagent,
 		Tools: []string{"read", tool.IDBatch},
-	}}, registry.BrowserSettings{})
+	}}, sessionwire.Browser{})
 
 	cfg, ok := set.Get(customType)
 	require.True(t, ok)
@@ -107,7 +108,7 @@ func TestFilterRegistryForAgent_BrowserBinding(t *testing.T) {
 			reg, frames := realRegistry(t, false, mcpServerFixture(t, map[string][]string{
 				"remote": {"view"}, "playwright": {"view"},
 			}, nil), binding)
-			set := registry.NewSet(nil, registry.BrowserSettings{})
+			set := registry.NewSet(nil, sessionwire.Browser{})
 			assert.Equal(t, binding != nil, frames.Owns("mcp__remote__view"))
 			assert.False(t, frames.Owns("mcp__playwright__view"))
 			for _, agent := range []registry.AgentType{registry.AgentTypeBuild, registry.AgentTypeGeneral, registry.AgentTypeBrowser} {
@@ -139,7 +140,7 @@ func TestFilterRegistryForAgent_BrowserGrantedTools(t *testing.T) {
 	binding := &config.BrowserConfig{MCPName: "remote", Tools: []string{"read", "write", "sleep"}}
 	reg, frames := realRegistry(t, false, mcpServerFixture(t, map[string][]string{"remote": {"view"}}, nil), binding)
 	require.NotNil(t, reg.Get("bash"))
-	set := registry.NewSet(nil, BrowserSettings(&config.UnifiedConfig{Browser: binding}))
+	set := registry.NewSet(nil, testBrowser(binding))
 
 	cfg, ok := set.Get(registry.AgentTypeBrowser)
 	require.True(t, ok)

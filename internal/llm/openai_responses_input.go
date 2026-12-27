@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/logger"
 )
 
 func (c *openAIResponsesClient) convertInput(messages []llmwire.Message) []any {
@@ -51,19 +50,16 @@ func (c *openAIResponsesClient) inputContent(msg llmwire.Message) any {
 		parts = append(parts, responsesTextPart(msg.Content))
 	}
 
-	log := logger.Named("llm.client")
-
 	for _, ref := range msg.Images {
-		data, reason := resolveImage(c.inputModalities, ref, c.imageAuthorizer, log)
-		if data == nil {
-			parts = append(parts, responsesTextPart(llmwire.ImagePlaceholder(reason)))
+		if ref.OmitReason != "" {
+			parts = append(parts, responsesTextPart(llmwire.ImagePlaceholder(ref.OmitReason)))
 
 			continue
 		}
 
 		parts = append(parts, map[string]any{
 			msgKeyType:     respPartInputImage,
-			msgKeyImageURL: "data:" + ref.Mime + ";base64," + base64.StdEncoding.EncodeToString(data),
+			msgKeyImageURL: "data:" + ref.Mime + ";base64," + base64.StdEncoding.EncodeToString(ref.Data),
 		})
 	}
 

@@ -3,12 +3,14 @@ package procexec
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 )
 
 // Request describes a prepared process without deciding how it is isolated.
 type Request struct {
 	Path    string
+	Image   *os.File
 	Args    []string
 	WorkDir string
 	Env     []string

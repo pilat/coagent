@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-08
+- **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md)
 
 ## Context
 
@@ -21,8 +22,15 @@ no single review would object to.
 
 `scripts/ratchet.sh`, run by `make arch`, compares these measures with the committed
 `scripts/ratchet.values`: production Go lines per package, `mayDependOn` edges per
-component and in total, the number of components allowed `anyProjectDeps`, and `//nolint`
-directives in total.
+component and in total, the number of components allowed `anyProjectDeps`, `//nolint`
+directives in total, `holds` markers, and path-based file calls per server package, including uses
+of agent-side packages that hold such calls directly or through another package.
+`holds <package> 1` marks an agent-side package other than `coagenthome` or `config`
+with direct or transitive path calls, explaining sudden growth of `paths` in many
+packages.
+
+The build tool `cmd/pathcalls` measures file calls from parsed Go syntax and the
+YAML architecture configuration; `ratchet.sh` measures the rest and compares them.
 
 `anyProjectDeps` is counted because flipping a component to it deletes that component's
 edges, which would otherwise read as a shrink. Any `deps:` line the script cannot count
@@ -32,7 +40,8 @@ A value above its record fails, with zero slack: one extra line in one package f
 the gate. A value at or below its record passes, and a value below prints a one-line
 hint. The gate never writes the file. `make ratchet.record` rewrites it from the
 current tree, in the PR that deliberately moves a number, and that PR's description
-says why.
+says why. It refuses to raise a count of file calls: that value is typed by hand,
+because the gate guards a boundary and not only growth.
 
 ## Consequences
 
@@ -40,8 +49,9 @@ says why.
   reviewer has to notice.
 - Most feature PRs touch `scripts/ratchet.values`. That is the cost, and it is paid on
   purpose.
-- Raising a value takes one command, so the ratchet does not prevent growth. It makes
-  growth visible. The brake is the review that reads the values diff.
+- Raising a value takes one command (except a count of file calls), so the ratchet
+  does not prevent growth. It makes growth visible. The brake is the review that
+  reads the values diff.
 - Two PRs raising one package usually conflict in the values file and the second one
   re-records. Two can also pass alone and fail together without a conflict: both landing
   the identical value, or both spending headroom an unrecorded shrink left. `main` then

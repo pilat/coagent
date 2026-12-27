@@ -5,22 +5,24 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestChatOutputs_RowsCarryTheirFile(t *testing.T) {
 	t.Parallel()
 	store, _, project := newTestStore(t)
 	root := chatTestRoot(t, store, project)
-	file := File{Path: "/kept/report.txt", Size: 42}
-	_, err := store.Commit(t.Context(), Commit{
+	file := sessionwire.File{Path: "/kept/report.txt", Size: 42}
+	_, err := store.Commit(t.Context(), sessionwire.Commit{
 		SessionID: root.ID,
-		Outputs: []Output{{
-			Type:        OutputMessage,
+		Outputs: []sessionwire.Output{{
+			Type:        sessionwire.OutputMessage,
 			Content:     "📎 report.txt (42B) → /kept/report.txt",
 			Key:         "tool:send:file:0",
 			PersistOnly: true,
 			MessageRef:  -1,
-			Attributes:  map[string]any{OutputAttributeFile: file},
+			Attributes:  map[string]any{sessionwire.OutputAttributeFile: file},
 		}},
 	})
 	require.NoError(t, err)
@@ -49,16 +51,16 @@ func TestOutputFile_IsTheRowsOwn(t *testing.T) {
 	store, _, project := newTestStore(t)
 	root := chatTestRoot(t, store, project)
 	other := chatTestRoot(t, store, project)
-	want := File{Path: "/kept/report.txt", Size: 42}
-	_, err := store.Commit(t.Context(), Commit{
+	want := sessionwire.File{Path: "/kept/report.txt", Size: 42}
+	_, err := store.Commit(t.Context(), sessionwire.Commit{
 		SessionID: root.ID,
-		Outputs: []Output{{
-			Type:        OutputMessage,
+		Outputs: []sessionwire.Output{{
+			Type:        sessionwire.OutputMessage,
 			Content:     "📎 report.txt (42B) → /kept/report.txt",
 			Key:         "tool:send:file:0",
 			PersistOnly: true,
 			MessageRef:  -1,
-			Attributes:  map[string]any{OutputAttributeFile: want},
+			Attributes:  map[string]any{sessionwire.OutputAttributeFile: want},
 		}},
 	})
 	require.NoError(t, err)

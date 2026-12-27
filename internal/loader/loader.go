@@ -6,21 +6,12 @@ type Service struct {
 	// results, otherwise tool descriptions change on every call and break LLM cache.
 	skills    map[string]*Skill
 	subagents map[string]*Subagent
-
-	marketplaceSkillPaths []sourceInfo
-	marketplaceAgentPaths []sourceInfo
-	marketplaceCache      *MarketplaceCache
 }
 
-// New creates a new loader service. Optional cache enables daemon-level marketplace caching.
-func New(cache ...*MarketplaceCache) *Service {
-	s := &Service{
+// New creates a loader whose server-owned inputs arrive with each run.
+func New() *Service {
+	return &Service{
 		skills:    make(map[string]*Skill),
 		subagents: make(map[string]*Subagent),
 	}
-	if len(cache) > 0 {
-		s.marketplaceCache = cache[0]
-	}
-
-	return s
 }

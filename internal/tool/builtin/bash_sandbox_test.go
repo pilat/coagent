@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -104,10 +103,6 @@ func TestBashTool_SandboxHintOnDeniedWrite(t *testing.T) {
 	assert.NotEqual(t, 0, result.Metadata[metaKeyExitCode])
 	assert.Contains(t, result.Output, "sandbox.rules")
 	assert.NoFileExists(t, target)
-}
-
-func quoteShell(value string) string {
-	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
 }
 
 // sandboxRunnerConfig builds the runner configuration these fixtures need: an

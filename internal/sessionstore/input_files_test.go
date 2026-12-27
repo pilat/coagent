@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestEnqueue_InputFiles(t *testing.T) {
@@ -26,11 +27,11 @@ func TestEnqueue_InputFiles(t *testing.T) {
 
 			store, db, project := newTestStore(t)
 			id := sessionstoretest.BareRoot(t, db, project, "model", "", map[string]any{})
-			in := Input{SessionID: id, Source: InputSourceUser, Content: tc.text}
+			in := Input{SessionID: id, Source: sessionwire.InputSourceUser, Content: tc.text}
 			wantStored := tc.text
 
 			if tc.files {
-				in.Files = []File{{Path: "/project/input-files/42/123/report.pdf", Size: 13}}
+				in.Files = []sessionwire.File{{Path: "/project/input-files/42/123/report.pdf", Size: 13}}
 				in.FileNote = "The user attached a file:\n- name: report.pdf\n- size: 13B\n- path: " + in.Files[0].Path
 				wantStored = in.FileNote
 
@@ -59,7 +60,7 @@ func TestEnqueue_InputFiles(t *testing.T) {
 
 			if tc.files {
 				var text string
-				var files []File
+				var files []sessionwire.File
 
 				require.NoError(t, json.Unmarshal(attrs[InputAttributeText], &text))
 				require.NoError(t, json.Unmarshal(attrs[InputAttributeFiles], &files))

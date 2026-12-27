@@ -18,38 +18,6 @@ import (
 	"github.com/pilat/coagent/internal/sandboxpolicy"
 )
 
-// Later filesystem operations mount over earlier ones, so order determines access.
-type opKind uint8
-
-const (
-	opBindRO opKind = iota
-	opBindRW
-	opTmpfs
-	opEmptyFile
-	opProc
-	opDev
-)
-
-// mountOp is one ordered operation. source is a host path pinned to fd before
-// launch unless an optional op is dropped; tmpfs operations carry a target only.
-type mountOp struct {
-	kind     opKind
-	source   string
-	target   string
-	fd       int
-	optional bool
-}
-
-// mountPlan is the ordered operation list one sandbox invocation applies.
-type mountPlan struct {
-	ops []mountOp
-}
-
-type mountInfoEntry struct {
-	mountPoint string
-	fsType     string
-}
-
 // kernelOwnedRoots are the pseudo-filesystems Bubblewrap installs itself. A
 // host copy must never be bound over them.
 var kernelOwnedRoots = []string{"/proc", "/dev"}
@@ -358,7 +326,7 @@ func pinMountPlan(plan mountPlan) (mountPlan, []*os.File, error) {
 
 	for _, op := range plan.ops {
 		switch op.kind {
-		case opTmpfs, opProc, opDev:
+		case opTmpfs, opProc, opDev, opImage:
 			pinned.ops = append(pinned.ops, op)
 
 			continue

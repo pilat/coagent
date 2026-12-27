@@ -6,20 +6,19 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/mcp"
-	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/registry"
 	"github.com/pilat/coagent/internal/sessionprompt"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
@@ -49,13 +48,13 @@ var (
 		false,
 		"rewrite testdata/tools_section",
 	)
-	toolsSectionFiles                           = make(map[string]bool)
-	_                 backgroundprocess.Service = bytesProcessService{}
+	toolsSectionFiles                          = make(map[string]bool)
+	_                 processsupervisor.Ledger = bytesProcessLedger{}
 )
 
-type bytesMemoryStore struct{ memory.CuratedStore }
+type bytesMemoryStore struct{ builtin.Memories }
 
-type bytesProcessService struct{}
+type bytesProcessLedger struct{}
 
 func TestMain(m *testing.M) {
 	code := m.Run()
@@ -70,7 +69,7 @@ func TestMain(m *testing.M) {
 
 func TestToolsSectionBytes_AgentTypes(t *testing.T) {
 	reg, frames := realRegistry(t, true, nil, nil)
-	set := registry.NewSet(nil, registry.BrowserSettings{})
+	set := registry.NewSet(nil, sessionwire.Browser{})
 	for _, agent := range []registry.AgentType{registry.AgentTypeBuild, registry.AgentTypeGeneral, registry.AgentTypeExplore} {
 		cfg, ok := set.Get(agent)
 		require.True(t, ok)
@@ -118,13 +117,13 @@ func TestToolsSectionBytes_MCP(t *testing.T) {
 		"playwright":   {"browser_snapshot", "browser_click"},
 	}, nil)
 	reg, frames := realRegistry(t, true, servers, &config.BrowserConfig{MCPName: "playwright"})
-	set := registry.NewSet(nil, registry.BrowserSettings{})
+	set := registry.NewSet(nil, sessionwire.Browser{})
 	browser, ok := set.Get(registry.AgentTypeBrowser)
 	require.True(t, ok)
 	assertToolsSectionGolden(t, "agent-browser", renderToolsSection(
 		filterRegistryForAgent(set, reg, browser, frames.Owns), false,
 	))
-	granted := registry.NewSet(nil, registry.BrowserSettings{Tools: []string{"sleep"}})
+	granted := registry.NewSet(nil, sessionwire.Browser{Tools: []string{"sleep"}})
 	grantedBrowser, ok := granted.Get(registry.AgentTypeBrowser)
 	require.True(t, ok)
 	assertToolsSectionGolden(t, "agent-browser-sleep", renderToolsSection(
@@ -150,39 +149,34 @@ func TestToolsSectionBytes_GoldenInventory(t *testing.T) {
 	require.ErrorContains(t, checkToolsSectionFiles(dir, written), "stale.txt")
 }
 
-func (bytesProcessService) Store() backgroundprocess.Store { return nil }
+func (bytesProcessLedger) RegisterProcess(context.Context, int64, sessionwire.Process) error {
+	return nil
+}
 
-func (bytesProcessService) Running(context.Context, int64) ([]backgroundprocess.Process, error) {
+func (bytesProcessLedger) UpdateProcessOutput(context.Context, int64, string, int64) error {
+	return nil
+}
+
+func (bytesProcessLedger) AdvertiseProcess(context.Context, int64, string) (bool, error) {
+	return false, nil
+}
+
+func (bytesProcessLedger) FinalizeProcess(
+	context.Context,
+	int64,
+	string,
+	sessionwire.ProcessEnd,
+) (sessionwire.Process, error) {
+	return sessionwire.Process{}, nil
+}
+
+func (bytesProcessLedger) ListRunningProcesses(context.Context, int64) ([]sessionwire.Process, error) {
 	return nil, nil
 }
 
-func (bytesProcessService) RemoveOutput(context.Context, string) error { return nil }
-
-func (bytesProcessService) Start(
-	context.Context, backgroundprocess.Spec, func(context.Context) (*exec.Cmd, error),
-) (backgroundprocess.Process, error) {
-	return backgroundprocess.Process{}, nil
+func (bytesProcessLedger) GetProcess(context.Context, int64, string) (sessionwire.Process, error) {
+	return sessionwire.Process{}, sessionwire.ErrProcessNotFound
 }
-
-func (bytesProcessService) Advertise(context.Context, string) (bool, error) { return false, nil }
-
-func (bytesProcessService) CancelProcess(context.Context, string, backgroundprocess.HostIntent) (int, error) {
-	return 0, nil
-}
-
-func (bytesProcessService) CancelTree(context.Context, int64, backgroundprocess.HostIntent) (int, error) {
-	return 0, nil
-}
-
-func (bytesProcessService) CancelSessions(context.Context, []int64, backgroundprocess.HostIntent) (int, error) {
-	return 0, nil
-}
-
-func (bytesProcessService) CancelAll(context.Context, backgroundprocess.HostIntent) (int, error) {
-	return 0, nil
-}
-
-func (bytesProcessService) InterruptNonterminal(context.Context) (int, error) { return 0, nil }
 
 func coreForeverStubs() []tool.Tool {
 	ids := []string{"task", "send_to_subagent", "stop_subagent", "get_subagent_result", "schedule", "sleep"}
@@ -227,18 +221,25 @@ func realRegistry(
 ) (*tool.Registry, tool.FrameRule) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
-	unified := &config.UnifiedConfig{Browser: browser}
-	if search {
-		unified.Tools.Search = config.SearchToolConfig{Provider: config.SearchProviderTavily, APIKey: "tvly-test"}
-	}
+	tree := testTree(t.TempDir())
+	tree.Browser = testBrowser(browser)
+	tree.WebSearch = search
 	ldr := loader.New()
+	supervisor := processsupervisor.New(t.TempDir())
+	t.Cleanup(func() { require.NoError(t, supervisor.CancelAll(context.Background())) })
 	stack, err := builtin.BuildStack(t.Context(), builtin.StackConfig{
-		WorkDir: t.TempDir(), Loader: ldr, Todo: todo.New(), Unified: unified, Servers: servers,
-		ProcessService: bytesProcessService{},
+		Tree:      tree,
+		Loader:    ldr,
+		Todo:      todo.New(),
+		Servers:   servers,
+		Processes: supervisor.Session(bytesProcessLedger{}, 1, 1),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })
 	reg := stack.Registry
+	if search {
+		reg.Register(builtin.NewWebSearchTool(nil, 1))
+	}
 	reg.Register(builtin.NewMemorySaveTool(bytesMemoryStore{}, 1))
 	reg.Register(builtin.NewMemoryDeleteTool(bytesMemoryStore{}, 1))
 	for _, stub := range coreForeverStubs() {

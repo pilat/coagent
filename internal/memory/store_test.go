@@ -162,24 +162,6 @@ func TestCuratedStore_DeleteRefusesForeignProject(t *testing.T) {
 	require.NoError(t, s.DeleteMemory(context.Background(), pidB, idB), "the owner must still be able to delete it")
 }
 
-func TestCuratedStore_Count(t *testing.T) {
-	s, createProject := newTestCuratedStore(t)
-	pid := createProject("/tmp/project")
-
-	count, err := s.CountMemories(context.Background(), pid)
-	require.NoError(t, err)
-	assert.Equal(t, 0, count)
-
-	_, err = s.SaveMemory(context.Background(), pid, "one")
-	require.NoError(t, err)
-	_, err = s.SaveMemory(context.Background(), pid, "two")
-	require.NoError(t, err)
-
-	count, err = s.CountMemories(context.Background(), pid)
-	require.NoError(t, err)
-	assert.Equal(t, 2, count)
-}
-
 func TestCuratedStore_ListMemoryTexts(t *testing.T) {
 	s, createProject := newTestCuratedStore(t)
 	pid := createProject("/tmp/project")

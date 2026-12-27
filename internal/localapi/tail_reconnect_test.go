@@ -11,6 +11,7 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestTailOutput_ReconnectWithTheReplacedIDContinuesOnTheSuccessor(t *testing.T) {
@@ -90,7 +91,7 @@ func TestTailOutput_SkipsARowTheReplacedRootCommitsAfterItsReplacement(t *testin
 	id := f.root(t, h, "alpha")
 	limit := 1.0
 	armed, err := f.store.Arm(t.Context(), budget.Mutation{
-		RootSessionID: id, ToolCallID: "tail-budget", CostLimitUSD: &limit, Receipt: "Budget armed",
+		RootSessionID: id, InputID: 1, CostLimitUSD: &limit, Receipt: "Budget armed",
 	})
 	require.NoError(t, err)
 	before := f.tail(t, h, id, 0)
@@ -103,7 +104,7 @@ func TestTailOutput_SkipsARowTheReplacedRootCommitsAfterItsReplacement(t *testin
 		pending = append(pending, f.append(t, id, fmt.Sprintf("before clear %d", i)))
 	}
 	input, err := f.store.Enqueue(t.Context(), sessionstore.Input{
-		SessionID: id, Source: sessionstore.InputSourceUser, Content: "/clear",
+		SessionID: id, Source: sessionwire.InputSourceUser, Content: "/clear",
 	})
 	require.NoError(t, err)
 	root, replaced, err := f.store.ReplaceRootForInput(t.Context(), id, input.Input.ID, "test", "/project")

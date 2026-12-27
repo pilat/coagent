@@ -90,10 +90,10 @@ func TestInspect_RefusesWhatIsNotARegularFile(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := Inspect([]string{path})
+			file := Inspect(0, path, func(string) bool { return true })
 
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), strconv.Quote(path))
+			require.NotEmpty(t, file.Refusal)
+			assert.Contains(t, file.Refusal, strconv.Quote(path))
 		})
 	}
 
@@ -101,10 +101,13 @@ func TestInspect_RefusesWhatIsNotARegularFile(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(path, []byte("abc"), 0o600))
 
-	files, err := Inspect([]string{path})
+	file := Inspect(0, path, func(string) bool { return true })
 
-	require.NoError(t, err)
-	assert.Equal(t, []File{{Path: path, Size: 3}}, files)
+	require.Empty(t, file.Refusal)
+	assert.Equal(t, File{
+		Path: path,
+		Size: 3,
+	}, file.File)
 }
 
 func TestUploaded_AcceptsOnlyFilesKeptForTheProject(t *testing.T) {

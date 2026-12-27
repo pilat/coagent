@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestChatFocus_CAS(t *testing.T) {
@@ -52,7 +53,7 @@ func TestChatFocus_RefusesNonLiveOwnedRootsWithoutChangingSelection(t *testing.T
 	store, _, project := newTestStore(t)
 	current := chatTestRoot(t, store, project)
 	terminating := chatTestRoot(t, store, project)
-	require.NoError(t, store.UpdateSessionStatus(ctx, terminating.ID, SessionStatusTerminating))
+	require.NoError(t, store.UpdateSessionStatus(ctx, terminating.ID, sessionwire.SessionStatusTerminating))
 	killed := chatTestRoot(t, store, project)
 	_, err := store.MarkSessionKilledWithOutput(ctx, killed.ID, 0)
 	require.NoError(t, err)
@@ -85,8 +86,21 @@ func TestChatOutputs_OrderedBatchesIncludeLifecycleRows(t *testing.T) {
 	outputs, err := store.ChatOutputs(ctx, root.ID, 0, 2)
 	require.NoError(t, err)
 	require.Equal(t, []ChatOutput{
-		{ID: opened.OutputID, SessionID: root.ID, Name: "test", Type: OutputSessionOpened, Kind: WatchKindNotice},
-		{ID: first, SessionID: root.ID, Name: "test", Type: OutputMessage, Content: "first", Kind: WatchKindNotice},
+		{
+			ID:        opened.OutputID,
+			SessionID: root.ID,
+			Name:      "test",
+			Type:      sessionwire.OutputSessionOpened,
+			Kind:      WatchKindNotice,
+		},
+		{
+			ID:        first,
+			SessionID: root.ID,
+			Name:      "test",
+			Type:      sessionwire.OutputMessage,
+			Content:   "first",
+			Kind:      WatchKindNotice,
+		},
 	}, withoutCreatedAt(t, outputs))
 	require.NoError(t, store.SetChatFocus(ctx, "owner", "chat", root.ID))
 	_, cursor, entered, err := store.ChatCursor(ctx, "owner", "chat")
@@ -101,9 +115,16 @@ func TestChatOutputs_OrderedBatchesIncludeLifecycleRows(t *testing.T) {
 	outputs, err = store.ChatOutputs(ctx, root.ID, first, 10)
 	require.NoError(t, err)
 	require.Equal(t, []ChatOutput{
-		{ID: second, SessionID: root.ID, Name: "test", Type: OutputMessage, Content: "second", Kind: WatchKindNotice},
 		{
-			ID: closed.OutputID, SessionID: root.ID, Name: "test", Type: OutputSessionClosed,
+			ID:        second,
+			SessionID: root.ID,
+			Name:      "test",
+			Type:      sessionwire.OutputMessage,
+			Content:   "second",
+			Kind:      WatchKindNotice,
+		},
+		{
+			ID: closed.OutputID, SessionID: root.ID, Name: "test", Type: sessionwire.OutputSessionClosed,
 			Content: "Session killed. Cancelled background processes: 2", Kind: WatchKindClosed,
 		},
 	}, withoutCreatedAt(t, outputs))
@@ -121,7 +142,7 @@ func withoutCreatedAt(t *testing.T, outputs []ChatOutput) []ChatOutput {
 	return outputs
 }
 
-func chatTestRoot(t *testing.T, store *Store, project int64) *SessionRecord {
+func chatTestRoot(t *testing.T, store *Store, project int64) *sessionwire.SessionRecord {
 	t.Helper()
 
 	rootID := sessionstoretest.BareRoot(t, store.db, project, "model", "", map[string]any{})
@@ -136,7 +157,7 @@ func chatTestOutput(t *testing.T, store *Store, sessionID int64, content string)
 	t.Helper()
 
 	output, err := store.EnqueueOutput(t.Context(), OutputDraft{
-		SessionID: sessionID, Type: OutputMessage, Content: content,
+		SessionID: sessionID, Type: sessionwire.OutputMessage, Content: content,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, output)

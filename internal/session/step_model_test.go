@@ -22,8 +22,10 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool/builtin"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 // Metadata is plain text until the real read result supplies a durable image reference.
@@ -35,7 +37,14 @@ func TestImageTurns_ReadThroughDriverProjection(t *testing.T) {
 	imagePath := filepath.Join(workDir, "image.png")
 	require.NoError(t, os.WriteFile(imagePath, png, 0o600))
 
-	stack, err := builtin.BuildStack(ctx, builtin.StackConfig{WorkDir: workDir, Loader: loader.New(), Todo: todo.New()})
+	stack, err := builtin.BuildStack(ctx, builtin.StackConfig{
+		Tree: sessionwire.Tree{
+			WorkDir: workDir,
+			Sandbox: &sessionwire.Sandbox{},
+		},
+		Loader: loader.New(),
+		Todo:   todo.New(),
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })
 
@@ -130,8 +139,8 @@ func TestImageTurns_ReadThroughDriverProjection(t *testing.T) {
 			require.NoError(t, err)
 
 			t.Cleanup(func() { require.NoError(t, clientV.Close()) })
-			clientV.SetImageAuthorizer(stack.Access())
-			resp, chatErr := clientV.Chat(ctx, "", msgs, nil)
+			s.imageAuthorizer = stack.Access()
+			resp, chatErr := clientV.Chat(ctx, "", s.withImages(ctx, msgs, tt.modalities), nil)
 			require.NoError(t, chatErr)
 			assert.Equal(t, "ok", resp.Text)
 
@@ -152,7 +161,7 @@ func TestImageTurns_ReadThroughDriverProjection(t *testing.T) {
 
 func TestCallLLMRecordsTheProviderBaseline(t *testing.T) {
 	agent := newTestAgent()
-	agent.llmClient = &loopScriptLLM{responses: []*llmwire.Response{
+	agent.model = &loopScriptLLM{responses: []*llmwire.Response{
 		{Text: "done", Usage: &llmwire.MessageUsage{PromptTokens: 5000}},
 	}}
 	setTestMessages(agent, buildMessagesWithTokens(1000))
@@ -168,12 +177,12 @@ func TestCallLLMRecordsTheProviderBaseline(t *testing.T) {
 	size, estimated := agent.projectContextSize()
 	assert.False(t, estimated)
 	// The assistant reply ("done") is the tail the measurement did not cover.
-	assert.Equal(t, 5000+estimateTokens(agent.ms.getMessages()[1:]), size)
+	assert.Equal(t, 5000+transcript.EstimateTokens(agent.ms.getMessages()[1:]), size)
 }
 
 func TestCallLLMLeavesTheProjectionEstimatedWithoutUsage(t *testing.T) {
 	agent := newTestAgent()
-	agent.llmClient = &loopScriptLLM{responses: []*llmwire.Response{
+	agent.model = &loopScriptLLM{responses: []*llmwire.Response{
 		{Text: "done", Usage: &llmwire.MessageUsage{PromptTokens: 0}},
 	}}
 	setTestMessages(agent, buildMessagesWithTokens(1000))
@@ -207,7 +216,7 @@ func TestLoopReplaysReasoningPayloadOnTheNextTurn(t *testing.T) {
 	}}
 
 	agent := newTestAgent(&stubTool{id: "read", result: "content"})
-	agent.llmClient = llmClient
+	agent.model = llmClient
 
 	_, err := runTestLoop(t, agent)
 	require.NoError(t, err)

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const (
@@ -22,6 +24,9 @@ const newestConversationalInput = `source IN ('user', 'agent') ORDER BY id DESC 
 
 // newestAsk picks the input an answer replies to: completion facts, signals and call results never ask.
 const newestAsk = `source IN ('user', 'agent', 'schedule') ORDER BY id DESC LIMIT 1`
+
+const askSenderSQL = `COALESCE(json_extract(ask.attributes, '$.` + sessionwire.InputAttributeSenderSessionID + `'), 0),
+		COALESCE(json_extract(ask.attributes, '$.` + sessionwire.InputAttributeSenderApp + `'), '')`
 
 // ChatSessions lists live roots by their last output or conversational input, with what a session list shows.
 func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
@@ -47,8 +52,7 @@ func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
 		EXISTS (SELECT 1 FROM session_budgets WHERE root_session_id = s.id AND state = 'fired'),
 		CASE WHEN s.context_baseline_model = s.model THEN s.context_baseline_prompt_tokens ELSE 0 END,
 		COALESCE(ask.source, ''),
-		COALESCE(json_extract(ask.attributes, '$.`+InputAttributeSenderSessionID+`'), 0),
-		COALESCE(json_extract(ask.attributes, '$.`+InputAttributeSenderApp+`'), '')
+		`+askSenderSQL+`
 	FROM sessions s
 	JOIN projects p ON p.id = s.project_id
 	LEFT JOIN session_outbox output ON output.id = (SELECT MAX(id) FROM session_outbox WHERE session_id = s.id)
@@ -133,7 +137,7 @@ func scanChatSession(rows *sql.Rows) (ChatSession, error) {
 	session.ErrorWake = untypedTime(errorWake).After(updated)
 
 	if outputID.Valid {
-		kind := OutputType(outputType.String)
+		kind := sessionwire.OutputType(outputType.String)
 		session.Latest = &ChatOutput{
 			ID: outputID.Int64, SessionID: session.ID, Name: session.Name, Type: kind,
 			Content: chatPreview(outputContent.String), CreatedAt: outputAt.Time,

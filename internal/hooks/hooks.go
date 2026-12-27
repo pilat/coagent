@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -22,8 +23,15 @@ type Hooks struct {
 	handlers  map[string][]handler
 }
 
-func Load(ctx context.Context, workDir string, sessionID int64, launch Launcher) (*Hooks, error) {
-	handlers, err := loadSettings(ctx, workDir)
+// Load fixes one run's global settings before merging project-confined settings.
+func Load(
+	ctx context.Context,
+	workDir string,
+	sessionID int64,
+	global sessionwire.SourceFile,
+	launch Launcher,
+) (*Hooks, error) {
+	handlers, err := loadSettings(ctx, workDir, global)
 	if err != nil {
 		return nil, err
 	}

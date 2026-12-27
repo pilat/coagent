@@ -12,9 +12,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/safefile"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -43,19 +44,17 @@ type tailParams struct {
 }
 
 type tailTool struct {
-	workDir   string
-	access    *safefile.Access
-	process   backgroundprocess.Service
-	sessionID int64
+	workDir string
+	access  *safefile.Access
+	process *processsupervisor.Processes
 }
 
 func newTailTool(
 	workDir string,
 	access *safefile.Access,
-	process backgroundprocess.Service,
-	sessionID int64,
+	process *processsupervisor.Processes,
 ) *tailTool {
-	return &tailTool{workDir: workDir, access: access, process: process, sessionID: sessionID}
+	return &tailTool{workDir: workDir, access: access, process: process}
 }
 
 func (t *tailTool) ID() string          { return "tail" }
@@ -140,11 +139,11 @@ func (t *tailTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 }
 
 func (t *tailTool) openError(ctx context.Context, path string, err error) error {
-	if !strings.HasPrefix(filepath.Base(path), backgroundprocess.IDPrefix) {
+	if !strings.HasPrefix(filepath.Base(path), sessionwire.ProcessIDPrefix) {
 		return err
 	}
 
-	return runningError(ctx, t.process, t.sessionID, err)
+	return runningError(ctx, t.process, err)
 }
 
 func tailLines(requested *int) (int, error) {
@@ -170,7 +169,7 @@ func tailFromFile(file *os.File, size int64, lines int, filePath string) (string
 		return "", false, errors.New("tail requires a text file")
 	}
 
-	collected, full, err := backgroundprocess.ScanTailLines(
+	collected, full, err := processsupervisor.ScanTailLines(
 		file, size, lines, tailMaxBytes-int64(len(tailNotice)), maxLineLength,
 	)
 	if err != nil {

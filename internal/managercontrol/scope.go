@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type projectScope []string
@@ -24,7 +24,7 @@ func (s projectScope) coversRoot(dir string, attrs map[string]any) bool {
 	return s.coversWorkDir(dir) || repo != "" && s.coversWorkDir(repo)
 }
 
-func (c *appController) root(ctx context.Context, id int64) (*sessionstore.SessionRecord, error) {
+func (c *appController) root(ctx context.Context, id int64) (*sessionwire.SessionRecord, error) {
 	if err := requireManagerIdentity(c.operator.managerID); err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func (c *appController) root(ctx context.Context, id int64) (*sessionstore.Sessi
 	return record, nil
 }
 
-func (c *appController) newest(ctx context.Context, id int64) (*sessionstore.SessionRecord, error) {
+func (c *appController) newest(ctx context.Context, id int64) (*sessionwire.SessionRecord, error) {
 	chain, err := c.operator.app.store.ReplacementChain(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("read root replacement chain: %w", err)

@@ -2,7 +2,6 @@ package sessionprompt
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,7 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/loader"
-	"github.com/pilat/coagent/internal/memory"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -150,9 +149,8 @@ func (p *Builder) SetModelsSection(section string) {
 }
 
 // BuildMemoriesSection formats curated memories for persisted opening context.
-func BuildMemoriesSection(ctx context.Context, store memory.CuratedStore, projectID int64) string {
-	memories, err := store.ListMemoryTexts(ctx, projectID)
-	if err != nil || len(memories) == 0 {
+func BuildMemoriesSection(memories []sessionwire.Memory) string {
+	if len(memories) == 0 {
 		return ""
 	}
 	var sb strings.Builder
@@ -201,35 +199,6 @@ func BuildSkillsSection(ldr *loader.Service) string {
 		}
 
 		b.WriteString("\n")
-	}
-
-	return b.String()
-}
-
-// BuildActiveBackgroundSection keeps live process and subagent context across compaction.
-func BuildActiveBackgroundSection(processes string, links []ActiveSubagentInfo) string {
-	if processes == "" && len(links) == 0 {
-		return ""
-	}
-
-	var b strings.Builder
-	b.WriteString(BackgroundSectionMarker)
-	b.WriteString(
-		"Snapshot from activation start: these processes and subagents were running or awaiting result delivery. " +
-			"Later Bash, task, cancellation, and completion observations take precedence. " +
-			"Their result arrives automatically in a later turn; do not use timers to poll. " +
-			"Continue useful independent work; when none remains, briefly report what is still running and end the response.\n",
-	)
-
-	b.WriteString(processes)
-
-	for _, l := range links {
-		kind := "background"
-		if l.Blocking {
-			kind = "blocking"
-		}
-
-		fmt.Fprintf(&b, "- #%d (%s): %s\n", l.ChildID, kind, l.State)
 	}
 
 	return b.String()

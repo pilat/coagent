@@ -30,9 +30,9 @@ const (
 // session. The daemon projects these from schedule/subagent ledgers; clients do
 // not infer waiting from transcript text.
 type WaitItem struct {
-	Kind    WaitKind
-	ChildID int64
-	WakeAt  *time.Time
+	Kind    WaitKind   `json:"kind"`
+	ChildID int64      `json:"child_id"`
+	WakeAt  *time.Time `json:"wake_at"`
 }
 
 // State is the ephemeral runtime state published to controllers. It is not the
@@ -59,19 +59,20 @@ type NotificationType string
 
 // Notification is a message sent from a session to connected clients.
 type Notification struct {
-	Type          NotificationType
-	Message       string
-	Name          string         // only for NotifySessionCreated / NotifySessionCleared
-	Status        State          // only for NotifyStateChanged
-	Reason        string         // only for NotifyStateChanged
-	Source        string         // "user", "agent", "scheduler" — only for NotifyInputReceived
-	WorkDir       string         // only for NotifySessionCreated / NotifySessionCleared
-	Attributes    map[string]any // creation, clearing, or model-working payload
-	OldSessionID  int64          // only for NotifySessionCleared
-	NewSessionID  int64          // only for NotifySessionCleared
-	AfterOutputID int64          // only for NotifyStateChanged; 0 has no output barrier
+	Type          NotificationType `json:"type"`
+	Message       string           `json:"message"`
+	Name          string           `json:"name"`            // only for NotifySessionCreated / NotifySessionCleared
+	Status        State            `json:"status"`          // only for NotifyStateChanged
+	Reason        string           `json:"reason"`          // only for NotifyStateChanged
+	Source        string           `json:"source"`          // "user", "agent", "scheduler" — only for NotifyInputReceived
+	WorkDir       string           `json:"work_dir"`        // only for NotifySessionCreated / NotifySessionCleared
+	Attributes    map[string]any   `json:"attributes"`      // creation, clearing, or model-working payload
+	Context       *Context         `json:"context"`         // only for NotifyContextChanged / NotifyModelWorking
+	OldSessionID  int64            `json:"old_session_id"`  // only for NotifySessionCleared
+	NewSessionID  int64            `json:"new_session_id"`  // only for NotifySessionCleared
+	AfterOutputID int64            `json:"after_output_id"` // only for NotifyStateChanged; 0 has no output barrier
 
-	Waiting []WaitItem
+	Waiting []WaitItem `json:"waiting"`
 }
 
 // Validate checks the discriminated-union contract carried by Notification.
@@ -91,11 +92,15 @@ func (n Notification) variantContract() (map[string]bool, error) {
 	switch n.Type {
 	case NotifyMessage:
 		return fields("message"), n.require(n.Message != "", "message")
-	case NotifyHeartbeat, NotifyContextChanged:
+	case NotifyHeartbeat:
 		return fields(), nil
+	case NotifyContextChanged:
+		return fields("context"), nil
 	case NotifyModelWorking:
 		_, valid := n.Attributes["working"].(bool)
-		return fields("attributes"), n.require(valid && len(n.Attributes) == 1, "one boolean working attribute")
+		err := n.require(valid && len(n.Attributes) == 1, "one boolean working attribute")
+
+		return fields("attributes", "context"), err
 	case NotifyStateChanged:
 		if err := n.require(n.Status.valid(), "status running, idle, or error"); err != nil {
 			return nil, err
@@ -248,6 +253,7 @@ func validInputSource(source string) bool {
 
 func (n Notification) presentFields() map[string]bool {
 	return map[string]bool{
+		"context":         n.Context != nil,
 		"message":         n.Message != "",
 		"name":            n.Name != "",
 		"status":          n.Status != "",

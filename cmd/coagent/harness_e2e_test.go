@@ -240,17 +240,6 @@ func stopDaemon(t *testing.T, cmd *exec.Cmd) {
 	_ = cmd.Wait()
 }
 
-func buildBinary(t *testing.T) string {
-	t.Helper()
-
-	out := filepath.Join(t.TempDir(), "coagent")
-	cmd := exec.Command("go", "build", "-o", out, ".")
-	cmd.Stderr = os.Stderr
-	require.NoError(t, cmd.Run())
-
-	return out
-}
-
 func startDaemon(t *testing.T, binary, home string) *exec.Cmd {
 	t.Helper()
 

@@ -8,12 +8,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestPrepareStopResponseAfterNudge(t *testing.T) {
 	agent := newTestAgent()
-	state := &sessionstore.CompletionCheckState{NudgedThisGeneration: true}
+	state := &sessionwire.CompletionCheckState{NudgedThisGeneration: true}
 
 	final := agent.newCommit()
 	finalRun := &runState{}
@@ -60,14 +60,14 @@ func TestFinalPartsWithBackgroundWake(t *testing.T) {
 		agent := newTestAgent()
 		step := agent.newCommit()
 		run := &runState{}
-		state := &sessionstore.CompletionCheckState{NudgedThisGeneration: true}
+		state := &sessionwire.CompletionCheckState{NudgedThisGeneration: true}
 		require.NoError(
 			t,
 			agent.prepareStopResponse(t.Context(), run, &step, &llmwire.Response{Text: "answer"}, state, yield),
 		)
 		require.Len(t, step.Unfired.Outputs, 1)
 		assert.True(t, step.Unfired.Outputs[0].ReleasesInput)
-		assert.Equal(t, sessionstore.OutputMessage, step.Unfired.Outputs[0].Type)
+		assert.Equal(t, sessionwire.OutputMessage, step.Unfired.Outputs[0].Type)
 		assert.Equal(t, "answer", step.Unfired.Outputs[0].Content)
 	}
 }
@@ -104,7 +104,7 @@ func TestPrepareAcceptedAttempt_SubagentBackgroundExit(t *testing.T) {
 			require.True(t, ok)
 			store.wake = tt.processes != "" || tt.otherWake
 			agent.runningProcesses = func(context.Context) (string, error) { return tt.processes, nil }
-			store.completion = sessionstore.CompletionCheckState{NudgedThisGeneration: tt.nudged}
+			store.completion = sessionwire.CompletionCheckState{NudgedThisGeneration: tt.nudged}
 			setTestMessages(agent, []llmwire.Message{{
 				Role: llmwire.RoleAssistant,
 				ToolCalls: []llmwire.ToolCall{

@@ -3,16 +3,18 @@ package backgroundprocess
 import (
 	"context"
 	"fmt"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func (s *store) list(ctx context.Context, query string, args ...any) ([]Process, error) {
+func (s *store) list(ctx context.Context, query string, args ...any) ([]sessionwire.Process, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list background processes: %w", err)
 	}
 	defer rows.Close()
 
-	var processes []Process
+	var processes []sessionwire.Process
 
 	for rows.Next() {
 		process, err := scanProcess(rows)
@@ -34,8 +36,8 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanProcess(row rowScanner) (Process, error) {
-	var process Process
+func scanProcess(row rowScanner) (sessionwire.Process, error) {
+	var process sessionwire.Process
 	var hostIntent string
 	var state string
 
@@ -55,11 +57,11 @@ func scanProcess(row rowScanner) (Process, error) {
 		&process.FinishedAt,
 	)
 	if err != nil {
-		return Process{}, fmt.Errorf("scan background process row: %w", err)
+		return sessionwire.Process{}, fmt.Errorf("scan background process row: %w", err)
 	}
 
-	process.HostIntent = HostIntent(hostIntent)
-	process.State = State(state)
+	process.HostIntent = sessionwire.ProcessIntent(hostIntent)
+	process.State = sessionwire.ProcessState(state)
 
 	return process, nil
 }

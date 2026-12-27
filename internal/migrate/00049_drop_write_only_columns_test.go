@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestMigrate_00049_DropsWriteOnlyColumnsPreservingRows(t *testing.T) {
@@ -74,7 +75,7 @@ func seedWriteOnlyColumns(t *testing.T, db *sql.DB) sessionstore.OutputDraft {
 			(1, 3, 'undelivered', 0, 1, 'error', NULL, NULL, 200, 'failed', 'error', 4, NULL)`)
 	require.NoError(t, err)
 	draft := sessionstore.OutputDraft{
-		SessionID: 1, Type: sessionstore.OutputMessage, Content: "answer",
+		SessionID: 1, Type: sessionwire.OutputMessage, Content: "answer",
 		Attributes: map[string]any{"source": "agent"}, SourceKey: "message:10:final", ReleasesInput: true,
 	}
 	_, err = db.ExecContext(

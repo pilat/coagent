@@ -145,7 +145,13 @@ func resourceKey(cfg StackConfig, policy bashsandbox.Config) (string, error) {
 		Enabled   bool                        `json:"enabled"`
 		Policy    string                      `json:"policy"`
 		Servers   map[string]mcp.ServerConfig `json:"servers"`
-	}{cfg.WorkDir, cfg.ProjectID, policy.Enabled, policy.Policy.Digest, cfg.Servers})
+	}{
+		WorkDir:   cfg.Tree.WorkDir,
+		ProjectID: cfg.ProjectID,
+		Enabled:   policy.Enabled,
+		Policy:    policy.Policy.Digest,
+		Servers:   cfg.Servers,
+	})
 	if err != nil {
 		return "", fmt.Errorf("encode tool resource identity: %w", err)
 	}
@@ -198,7 +204,7 @@ func (e *resourceLease) acquireMCP(
 	if len(cfg.Servers) > 0 {
 		confined, _ := runner.(shellenv.ConfinedRunner)
 
-		path := e.provider.Snapshot(ctx, confined, cfg.WorkDir)
+		path := e.provider.Snapshot(ctx, confined, cfg.Tree.WorkDir)
 		if path != "" {
 			snapshot, _ = os.Stat(path)
 		}
@@ -221,7 +227,7 @@ func (e *resourceLease) acquireMCP(
 	}
 
 	processRunner := procexec.Runner(runner)
-	service, err := mcp.AcquireForWorkDir(ctx, cfg.Servers, cfg.WorkDir, e.provider, processRunner)
+	service, err := mcp.AcquireForWorkDir(ctx, cfg.Servers, cfg.Tree.WorkDir, e.provider, processRunner)
 
 	e.mcp, e.snapshot = service, snapshot
 	if err != nil {

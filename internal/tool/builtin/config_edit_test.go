@@ -1,0 +1,183 @@
+package builtin
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/tool"
+)
+
+type fakeConfiguration struct {
+	result sessionwire.ConfigEdit
+	called bool
+}
+
+func (f *fakeConfiguration) ReadConfig(context.Context, int64) (string, error) {
+	return "", nil
+}
+
+func (f *fakeConfiguration) EditConfig(context.Context, int64, string) (sessionwire.ConfigEdit, error) {
+	f.called = true
+	return f.result, nil
+}
+
+func newConfigEditFixture() (*configEditTool, *fakeConfiguration) {
+	configuration := &fakeConfiguration{
+		result: sessionwire.ConfigEdit{Summary: "replace"},
+	}
+	return &configEditTool{
+		edit:      configuration.EditConfig,
+		sessionID: 7,
+	}, configuration
+}
+
+func TestConfigEditTool_DeclaresExactCommandAndDeterministicSchema(t *testing.T) {
+	t.Parallel()
+
+	tl, _ := newConfigEditFixture()
+
+	declarer, ok := tool.Tool(tl).(tool.ActivationDeclarer)
+	require.True(t, ok)
+	assert.Equal(t, []string{"/config"}, declarer.ActivationCommands())
+
+	assert.Equal(t, tool.IDConfigEdit, tl.ID())
+	first := tl.Parameters()
+	second := tl.Parameters()
+	assert.Equal(t, string(first), string(second), "schema must be deterministic")
+	assert.NotEmpty(t, tl.Description())
+}
+
+func TestConfigEditTool_RequiresCurrentConfigGrant(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	tl, configuration := newConfigEditFixture()
+
+	params := mustJSON(t, map[string]any{"document": "providers: {}"})
+
+	_, err := tl.Execute(ctx, params)
+	require.EqualError(t, err, sessionwire.CommandTurnRefusalText(tool.ConfigCommand))
+	assert.False(t, configuration.called)
+
+	authoredCtx := func() context.Context {
+		return tool.WithOpenCommand(ctx, tool.ConfigCommand)
+	}
+
+	result, err := tl.Execute(authoredCtx(), params)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Contains(t, result.Output, "Config applied")
+	assert.Empty(t, result.DirectMessages)
+	assert.True(t, configuration.called)
+}
+
+func TestConfigEditTool_RejectsForeignGrants(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	tl, configuration := newConfigEditFixture()
+	params := mustJSON(t, map[string]any{"document": "providers: {}"})
+
+	for _, command := range []string{"/budget", "/configx"} {
+		authored := tool.WithOpenCommand(ctx, command)
+		_, err := tl.Execute(authored, params)
+		require.EqualError(
+			t,
+			err,
+			sessionwire.CommandTurnRefusalText(tool.ConfigCommand),
+			"command %s must not authorize",
+			command,
+		)
+	}
+
+	assert.False(t, configuration.called)
+}
+
+func TestConfigEditTool_InvalidCandidateReturnsOrdinaryError(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	tl, configuration := newConfigEditFixture()
+	configuration.result = sessionwire.ConfigEdit{Refusal: "parsing config file: bad yaml"}
+
+	authored := tool.WithOpenCommand(ctx, tool.ConfigCommand)
+
+	result, err := tl.Execute(authored, mustJSON(t, map[string]any{"document": "bad: [yaml"}))
+	require.EqualError(t, err, "parsing config file: bad yaml\n"+RefusalReminder)
+	assert.True(t, configuration.called)
+	assert.Nil(t, result)
+}
+
+// A model that sent only its change wiped the rest of a live config, so the
+// whole-document rule must be stated wherever the model composes the document.
+func TestConfigEditTool_StatesWholeDocumentReplacementWhereTheModelDecides(t *testing.T) {
+	t.Parallel()
+
+	tl, _ := newConfigEditFixture()
+
+	var schema struct {
+		Properties struct {
+			Document struct {
+				Description string `json:"description"`
+			} `json:"document"`
+		} `json:"properties"`
+	}
+	require.NoError(t, json.Unmarshal(tl.Parameters(), &schema), "schema must stay valid JSON")
+
+	surfaces := map[string]string{
+		"description": tl.Description(),
+		"parameter":   schema.Properties.Document.Description,
+	}
+	for name, text := range surfaces {
+		for _, want := range []string{
+			"~/.coagent/config.yaml",
+			"replaces the entire configuration",
+			"Never",
+			"fragment",
+		} {
+			assert.Contains(t, strings.ToLower(text), strings.ToLower(want), "%s: %s", name, want)
+		}
+		assert.Regexp(t, `(?i)(missing from it|omitted here) is deleted`, text, name)
+	}
+
+	for _, want := range []string{
+		"not a patch or merge",
+		"First read the current file with config_read",
+		"change only what the user asked for",
+		"every untouched section copied verbatim",
+		"providers, models, managers, marketplaces, sandbox",
+		"stop and ask the operator for it",
+	} {
+		assert.Contains(t, tl.Description(), want)
+	}
+
+	assert.Contains(t, RefusalReminder, "~/.coagent/config.yaml")
+	assert.Contains(t, RefusalReminder, "every section you were not asked to change")
+}
+
+func TestConfigEditTool_MissingDocumentParameter(t *testing.T) {
+	t.Parallel()
+
+	tl, configuration := newConfigEditFixture()
+
+	authored := tool.WithOpenCommand(context.Background(), tool.ConfigCommand)
+
+	_, err := tl.Execute(authored, mustJSON(t, map[string]any{}))
+	require.Error(t, err)
+	assert.False(t, configuration.called)
+}
+
+func TestConfigEditTool_CommitRefusalIncludesWholeDocumentReminder(t *testing.T) {
+	t.Parallel()
+	tl, configuration := newConfigEditFixture()
+	configuration.result = sessionwire.ConfigEdit{Refusal: "Config change rejected — write refused"}
+	ctx := tool.WithOpenCommand(t.Context(), tool.ConfigCommand)
+	_, err := tl.Execute(ctx, mustJSON(t, map[string]any{"document": "providers: {}"}))
+	require.EqualError(t, err, configuration.result.Refusal+"\n"+RefusalReminder)
+}

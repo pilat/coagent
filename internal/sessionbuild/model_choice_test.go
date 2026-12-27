@@ -1,0 +1,43 @@
+package sessionbuild
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/sessionwire"
+)
+
+type emptyModelStore struct{ Agent }
+
+func TestModelFactsUsesOnlyTheGrantedChoice(t *testing.T) {
+	for _, effort := range []string{"", "high"} {
+		cfg := &config.Config{Model: "other", UnifiedConfig: &config.UnifiedConfig{
+			Models: []config.ModelEntry{{ID: "other"}, {ID: "granted", ContextWindow: 12345}},
+		}}
+		record := &sessionwire.SessionRecord{ID: 1, Model: "removed", ReasoningLevel: "low"}
+		facts := ModelFacts(testCatalog(cfg.UnifiedConfig), record.AgentType, "granted", effort)
+		assert.Equal(t, "granted", facts.ID)
+		assert.Equal(t, effort, facts.Effort)
+		assert.Equal(t, 12345, facts.ContextWindow)
+		assert.Equal(t, "other", cfg.Model)
+		assert.Equal(t, "removed", record.Model)
+		assert.Equal(t, "low", record.ReasoningLevel)
+	}
+}
+
+func TestBuildRequiresAGrantedModel(t *testing.T) {
+	in := BuildInput{
+		Tree: testTree(t.TempDir()),
+		Record: &sessionwire.SessionRecord{
+			ID:    1,
+			Model: "default",
+		},
+		Store: &emptyModelStore{},
+	}
+	in.Tree.Models = []sessionwire.CatalogModel{{ID: "default"}}
+	_, _, err := Build(t.Context(), in)
+	require.EqualError(t, err, "model choice is required")
+}

@@ -11,10 +11,10 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -72,7 +72,7 @@ func TestSessionStatus_IdlePartsFollowTheTranscript(t *testing.T) {
 	assert.EqualValues(t, 1, loads.loads.Load(), "an unchanged transcript is not reloaded")
 	assert.Equal(t, want, reused.Parts, "a caller's change to returned parts does not reach the cache")
 
-	_, err := h.store.Commit(h.ctx, sessionstore.Commit{SessionID: rootID, Messages: []*transcript.Message{{
+	_, err := h.store.Commit(h.ctx, sessionwire.Commit{SessionID: rootID, Messages: []*transcript.Message{{
 		Role: llmwire.RoleAssistant, Content: "a much longer assistant answer that adds to the estimate",
 	}}})
 	require.NoError(t, err)
@@ -105,7 +105,7 @@ func TestSessionStatus_IdlePartsFollowTheTranscript(t *testing.T) {
 func TestSessionStatus_NeverRememberedOverheadIsTheRemainder(t *testing.T) {
 	h := statusTestHarness(t)
 	rootID := h.createRoot(nil)
-	_, err := h.store.Commit(h.ctx, sessionstore.Commit{SessionID: rootID, Messages: []*transcript.Message{
+	_, err := h.store.Commit(h.ctx, sessionwire.Commit{SessionID: rootID, Messages: []*transcript.Message{
 		{Role: llmwire.RoleUser, Content: "question"}, {Role: llmwire.RoleAssistant, Content: "answer"},
 	}})
 	require.NoError(t, err)
@@ -147,7 +147,7 @@ func TestSessionStatus_RemovedModelShowsTheModelItRunsOn(t *testing.T) {
 	}})
 	rootID := sessionstoretest.BareRoot(t, h.db, h.projectID, "removed-model", "", nil)
 	_, err := h.store.Enqueue(h.ctx, sessionstore.Input{
-		SessionID: rootID, Source: sessionstore.InputSourceUser, Content: "hello there",
+		SessionID: rootID, Source: sessionwire.InputSourceUser, Content: "hello there",
 	})
 	require.NoError(t, err)
 	h.resume()
@@ -170,7 +170,6 @@ func TestSessionStatus_RemovedModelShowsTheModelItRunsOn(t *testing.T) {
 // The environment carries the branch its work dir has checked out, read on each call; a non-git dir has none.
 func TestSessionStatus_EnvironmentCarriesTheWorkDirBranch(t *testing.T) {
 	h := statusTestHarness(t)
-	h.mgr.build.GitClient = git.New()
 	plain := h.createRoot(nil)
 
 	info, err := h.mgr.SessionStatus(h.ctx, plain)

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -44,7 +45,7 @@ func TestPostToolUseJSONBlockReasonAndAdditionalContext(t *testing.T) {
 			),
 		}
 	}}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	result := &tool.Result{Output: "unchanged"}
@@ -57,7 +58,12 @@ func TestPostToolUseJSONBlockReasonAndAdditionalContext(t *testing.T) {
 func TestPostToolUseBashResponseShape(t *testing.T) {
 	f := newHookFixture(t)
 	f.settings(t, "settings.json", hookSettings("PostToolUse", "Bash", commandHandler("guard")))
-	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{WorkDir: f.dir})
+	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{
+		Tree: sessionwire.Tree{
+			WorkDir: f.dir,
+			Sandbox: &sessionwire.Sandbox{},
+		},
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })
 	recorder := &hookPayloadRecorder{respond: func(payload map[string]any) Outcome {
@@ -65,7 +71,7 @@ func TestPostToolUseBashResponseShape(t *testing.T) {
 		encoded, _ := json.Marshal(map[string]any{"decision": "block", "reason": response["stdout"]})
 		return Outcome{Stdout: encoded}
 	}}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	call := tool.Call{
@@ -85,7 +91,7 @@ func TestPostToolUseDefaultResponseIsOutputObject(t *testing.T) {
 	f := newHookFixture(t)
 	f.settings(t, "settings.json", hookSettings("PostToolUse", "*", commandHandler("guard")))
 	recorder := &hookPayloadRecorder{}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	feedback := hooks.AfterCall(f.ctx, hookCall("native", "", `{}`), &tool.Result{Output: "native output"})
@@ -99,7 +105,7 @@ func TestPostToolUseRunsPerProjectedHunk(t *testing.T) {
 	f := newHookFixture(t)
 	f.settings(t, "settings.json", hookSettings("PostToolUse", "Edit", commandHandler("guard")))
 	recorder := &hookPayloadRecorder{}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	call := projectedPatchCall([]tool.HookCall{
@@ -127,11 +133,16 @@ func TestPostToolUseRunsPerProjectedHunk(t *testing.T) {
 func TestPostToolUseNewFileKeepsWriteProjection(t *testing.T) {
 	f := newHookFixture(t)
 	f.settings(t, "settings.json", hookSettings("PostToolUse", "Write", commandHandler("guard")))
-	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{WorkDir: f.dir})
+	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{
+		Tree: sessionwire.Tree{
+			WorkDir: f.dir,
+			Sandbox: &sessionwire.Sandbox{},
+		},
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stack.Close()) })
 	recorder := &hookPayloadRecorder{}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	params, err := json.Marshal(map[string]string{"patch": "--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,1 @@\n+created"})

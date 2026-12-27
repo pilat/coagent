@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Round start kinds and end states as subagent_rounds stores them.
@@ -73,8 +74,8 @@ func openNextRoundTx(ctx context.Context, tx *sql.Tx, childID int64, followUpOnl
 	var caller int64
 
 	err := tx.QueryRowContext(ctx, `SELECT id, source,
-		COALESCE(json_extract(attributes, '$.`+sessionstore.InputAttributeFollowUpSessionID+`'), 0),
-		COALESCE(json_extract(attributes, '$.`+sessionstore.InputAttributeFollowUpCallID+`'), '')
+		COALESCE(json_extract(attributes, '$.`+sessionwire.InputAttributeFollowUpSessionID+`'), 0),
+		COALESCE(json_extract(attributes, '$.`+sessionwire.InputAttributeFollowUpCallID+`'), '')
 		FROM session_inbox WHERE session_id = ? AND state = 'pending'
 			AND (NOT ? OR source IN ('user', 'agent'))
 		ORDER BY id LIMIT 1`, childID, followUpOnly).Scan(&start.inputID, &source, &caller, &callID)
@@ -82,8 +83,8 @@ func openNextRoundTx(ctx context.Context, tx *sql.Tx, childID int64, followUpOnl
 		return fmt.Errorf("load round opening input: %w", err)
 	}
 
-	if src := sessionstore.InputSource(source); src == sessionstore.InputSourceUser ||
-		src == sessionstore.InputSourceAgent {
+	if src := sessionwire.InputSource(source); src == sessionwire.InputSourceUser ||
+		src == sessionwire.InputSourceAgent {
 		start.kind = roundStartFollowUp
 	}
 

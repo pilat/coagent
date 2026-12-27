@@ -15,7 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -307,7 +307,7 @@ func TestScenario_CompactWaitsForABlockingChildThenRuns(t *testing.T) {
 	assert.Equal(t, 1, countToolResultsFor(final, "task"), "the result landed before the deferred compact ran")
 	res, err := h.mgr.Result(h.ctx, link.ParentID, link.ChildID)
 	require.NoError(t, err)
-	assert.Equal(t, subagent.StateCompleted, res.State, "no zombie link")
+	assert.Equal(t, sessionwire.SubagentStateCompleted, res.State, "no zombie link")
 }
 
 // Durable inbox delivery must preserve deferred compaction across the daemon crash.

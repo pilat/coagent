@@ -18,11 +18,13 @@ import (
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ managercontrol.Backend = (*apiBackend)(nil)
@@ -195,7 +197,7 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	backend := &apiBackend{store: store, bus: bus}
 	f := &apiFixture{
 		db: db, store: store, bus: bus, backend: backend,
-		factory: managercontrol.New(backend, store, nil, bus, nil),
+		factory: managercontrol.New(backend, store, environment.New(nil), nil, bus),
 		tokens:  make(map[string]string),
 	}
 	for _, id := range []string{"alpha", "beta"} {
@@ -270,7 +272,7 @@ func (f *apiFixture) root(t *testing.T, h *apiServer, owner string) int64 {
 func (f *apiFixture) append(t *testing.T, id int64, text string) int64 {
 	t.Helper()
 	commit, err := f.store.EnqueueOutput(t.Context(), sessionstore.OutputDraft{
-		SessionID: id, Type: sessionstore.OutputMessage, Content: text,
+		SessionID: id, Type: sessionwire.OutputMessage, Content: text,
 	})
 	require.NoError(t, err)
 	return commit.OutputID

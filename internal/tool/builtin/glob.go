@@ -36,7 +36,6 @@ Group independent searches in one response. Narrow the pattern or path when resu
 var (
 	_ tool.Tool           = (*globTool)(nil)
 	_ tool.HookNamed      = (*globTool)(nil)
-	_ tool.TrailDeclarer  = (*globTool)(nil)
 	_ tool.PromptDeclarer = (*globTool)(nil)
 )
 
@@ -64,10 +63,6 @@ func (t *globTool) ParallelSafe() bool  { return true }
 func (t *globTool) Description() string { return globDescription }
 
 func (t *globTool) HookName() tool.HookName { return tool.HookName{Name: "Glob"} }
-
-func (t *globTool) TrailArgument() tool.TrailArgument {
-	return tool.TrailArgument{Param: patternParam}
-}
 
 func (t *globTool) PromptDeclaration() tool.PromptDeclaration {
 	return tool.PromptDeclaration{Group: tool.PromptGroupFiles, Order: 5, Description: "find by pattern"}

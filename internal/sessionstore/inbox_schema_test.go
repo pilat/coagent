@@ -11,6 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/transcript"
 )
@@ -114,7 +115,7 @@ func TestSessionOutboxSchema_SessionTailIndex(t *testing.T) {
 	store, db, projectID := newTestStore(t)
 	record := sessionstoretest.BareRoot(t, sDB(store), projectID, "model", "", map[string]any{})
 	_, err := store.EnqueueOutput(ctx, sessionstore.OutputDraft{
-		SessionID: record, Type: sessionstore.OutputMessage, Content: "logged",
+		SessionID: record, Type: sessionwire.OutputMessage, Content: "logged",
 	})
 	require.NoError(t, err)
 

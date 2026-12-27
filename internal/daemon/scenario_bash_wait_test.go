@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func TestHarnessScenario_BashLongWaitIsRefusedWhileAProcessIsPending(t *testing.T) {
@@ -37,7 +37,9 @@ func TestHarnessScenario_BashLongWaitIsRefusedWhileAProcessIsPending(t *testing.
 	probe := toolResultForCallID(h.messages(root), "probe-build")
 	require.NotNil(t, probe)
 	assert.Contains(t, probe.Content, "this command starts with a long wait: sleep is unavailable")
-	_, err := h.mgr.schedules.SleepTool(root).Execute(h.ctx, []byte(`{"duration":"20ms"}`))
+	agent := h.agentClient(root)
+	sleep := builtin.NewSleepTool(agent, builtin.NewWaitGuard(agent, root), root)
+	_, err := sleep.Execute(h.ctx, []byte(`{"duration":"20ms"}`))
 	require.Error(t, err)
 	assert.Contains(t, probe.Content, err.Error())
 	var count int
@@ -53,7 +55,8 @@ func TestScenario_StoppedSubagentNoLongerBlocksSleep(t *testing.T) {
 	for _, name := range []string{"stop_subagent", "human stop"} {
 		t.Run(name, func(t *testing.T) {
 			h, root, child, _ := stopChildFixture(t, false)
-			sleep := h.mgr.schedules.SleepTool(root)
+			agent := h.agentClient(root)
+			sleep := builtin.NewSleepTool(agent, builtin.NewWaitGuard(agent, root), root)
 			params := []byte(`{"duration":"20ms"}`)
 			_, err := sleep.Execute(h.ctx, params)
 			require.ErrorContains(t, err, "sleep is unavailable while background completion is pending")
@@ -64,10 +67,12 @@ func TestScenario_StoppedSubagentNoLongerBlocksSleep(t *testing.T) {
 			}
 			require.NoError(t, err)
 			h.waitUntil("child stopped", func() bool {
-				return h.link(child).State == subagent.StateStopped &&
-					h.session(child).Status == sessionstore.SessionStatusStopped
+				return h.link(child).State == sessionwire.SubagentStateStopped &&
+					h.session(child).Status == sessionwire.SessionStatusStopped
 			})
 			assert.Zero(t, h.link(child).DeliveredAt, "a stopped child owes no completion")
+			agent = h.agentClient(root)
+			sleep = builtin.NewSleepTool(agent, builtin.NewWaitGuard(agent, root), root)
 			result, err := sleep.Execute(h.ctx, params)
 			require.NoError(t, err)
 			assert.Equal(t, "Sleep completed (20ms).", result.Output)

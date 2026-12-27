@@ -13,7 +13,9 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
+	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func spawnEndTarget(t *testing.T, h *harness, caller int64, prompt string) int64 {
@@ -28,7 +30,8 @@ func spawnEndTarget(t *testing.T, h *harness, caller int64, prompt string) int64
 
 func endToolResult(t *testing.T, h *harness, caller, target int64, id string) (*tool.Result, error) {
 	t.Helper()
-	for _, candidate := range orchestrator.NewTools(orchestratorHost{s: h.mgr}, caller) {
+	agent := h.agentClient(sessionRootID(h.session(caller)))
+	for _, candidate := range builtin.NewOrchestratorTools(agent, caller) {
 		if candidate.ID() == id {
 			return candidate.Execute(h.ctx, json.RawMessage(fmt.Sprintf(`{"session_id":%d}`, target)))
 		}
@@ -84,9 +87,9 @@ func assertEndCommand(t *testing.T, h *harness, caller, target int64, command, a
 	title, _ := h.session(caller).Attributes[controllerapi.SessionAttributeTitle].(string)
 	name := sessionstore.ChatDisplayName(project, title)
 	assert.Equal(t, map[string]any{
-		sessionstore.InputAttributeSenderSessionID: float64(caller),
-		sessionstore.InputAttributeSenderName:      name,
-		sessionstore.InputAttributeSenderTitle:     title,
+		sessionwire.InputAttributeSenderSessionID: float64(caller),
+		sessionwire.InputAttributeSenderName:      name,
+		sessionwire.InputAttributeSenderTitle:     title,
 	}, attrs)
 	assert.Equal(t, 1, h.countOutbox(target, func(content string) bool {
 		return content == fmt.Sprintf("%s — asked by #%d %s", acknowledgement, caller, name)

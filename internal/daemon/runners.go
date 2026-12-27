@@ -11,8 +11,8 @@ import (
 
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/progressruntime"
-	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionevent"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -58,7 +58,7 @@ type runner struct {
 	child           bool
 	cancel          context.CancelFunc
 	done            chan struct{}
-	service         *session.Session
+	projection      *sessionevent.Context
 	working         bool
 	hasRun          bool
 	preserveStopped bool
@@ -72,22 +72,6 @@ func (r refusal) Error() string                      { return string(r) }
 
 func newRunnerSet() *runnerSet {
 	return &runnerSet{byID: make(map[int64]*runner), perParent: make(map[int64]int), deferred: make(map[int64]bool)}
-}
-
-func (s *runnerSet) load(id int64) (*runner, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	r, ok := s.byID[id]
-
-	return r, ok
-}
-
-func (s *runnerSet) freeSlots() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return maxTotal - s.running
 }
 
 func (s *runnerSet) register(r *runner) (*runner, bool) {
@@ -167,18 +151,6 @@ func (s *runnerSet) releaseLocked(child bool, parentID int64) {
 	}
 }
 
-func (s *runnerSet) canAdmit(child bool, parentID int64) bool {
-	return !s.closed && s.running < maxTotal &&
-		(!child || s.children < maxChildren && s.perParent[parentID] < maxPerParent)
-}
-
-func (s *runnerSet) waitingForAdmission(id int64) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return slices.ContainsFunc(s.waiting, func(w waitingRunner) bool { return w.sessionID == id })
-}
-
 func (s *runnerSet) wait(w waitingRunner) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -202,25 +174,11 @@ func (s *runnerSet) nextAdmissible() (waitingRunner, bool) {
 	return waitingRunner{}, false
 }
 
-func (s *runnerSet) hasAdmissible() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return slices.ContainsFunc(s.waiting, func(w waitingRunner) bool { return s.canAdmit(w.child, w.parentID) })
-}
-
 func (s *runnerSet) forget(ids []int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.waiting = slices.DeleteFunc(s.waiting, func(w waitingRunner) bool { return slices.Contains(ids, w.sessionID) })
-}
-
-func (s *runnerSet) deferAnnounced(id int64) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return s.deferred[id]
 }
 
 func (s *runnerSet) recordDefer(id int64, announced bool) {
@@ -258,21 +216,18 @@ func (s *Service) startLocked(ctx context.Context, id int64) error {
 		return fmt.Errorf("load session %d before start: %w", id, err)
 	}
 
-	if rec.KilledAt != nil || rec.Status == sessionstore.SessionStatusKilled {
-		return refusal(fmt.Sprintf("session %d is killed", id))
-	}
-
-	if rec.Status == sessionstore.SessionStatusStopping || rec.Status == sessionstore.SessionStatusTerminating {
-		return refusal(fmt.Sprintf("session %d is %s", id, rec.Status))
-	}
-
-	preserve, err := s.commandOnlyStoppedRoot(ctx, rec)
+	preserve, err := s.startable(ctx, rec)
 	if err != nil {
 		return err
 	}
 
-	if rec.Status == sessionstore.SessionStatusStopped && !preserve {
-		return refusal(fmt.Sprintf("session %d is stopped", id))
+	settled, err := s.processesSettled(ctx, rec)
+	if err != nil {
+		return err
+	}
+
+	if !settled {
+		return nil
 	}
 
 	link, err := s.links.GetLink(ctx, id)
@@ -280,7 +235,7 @@ func (s *Service) startLocked(ctx context.Context, id int64) error {
 		return fmt.Errorf("classify session %d: %w", id, err)
 	}
 
-	if link != nil && (link.Terminal() || link.State == subagent.StateStopped) {
+	if link != nil && (link.Terminal() || link.State == sessionwire.SubagentStateStopped) {
 		return nil
 	}
 
@@ -299,7 +254,7 @@ func (s *Service) startLocked(ctx context.Context, id int64) error {
 // Foreground children never queue: a fresh one is refused, a resumed one fails.
 func (s *Service) deferUnadmitted(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 	link *subagent.Link,
 	w waitingRunner,
 ) error {
@@ -322,7 +277,7 @@ func (s *Service) deferUnadmitted(
 
 func (s *Service) startAdmitted(
 	ctx context.Context,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 	w waitingRunner,
 	preserve bool,
 ) error {
@@ -345,7 +300,7 @@ func (s *Service) startAdmitted(
 
 	_, registered := s.runners.register(rs)
 	if !registered {
-		s.updateLiveLocked(ctx, rec.ID)
+		s.updateLiveLocked(rec.ID)
 	}
 	s.liveMu.Unlock()
 
@@ -395,23 +350,23 @@ func (s *Service) drain(ctx context.Context) {
 	}
 }
 
-func (s *Service) removeRunner(ctx context.Context, rs *runner) {
+func (s *Service) removeRunner(rs *runner) {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
 
 	s.runners.remove(rs.sessionID)
-	s.updateLiveLocked(ctx, rs.sessionID)
+	s.updateLiveLocked(rs.sessionID)
 }
 
-func (s *Service) releaseRunner(ctx context.Context, rs *runner) {
-	s.removeRunner(ctx, rs)
+func (s *Service) releaseRunner(rs *runner) {
+	s.removeRunner(rs)
 	rs.Complete()
 }
 
 func newRunner(
 	cancel context.CancelFunc,
 	workDir string,
-	rec *sessionstore.SessionRecord,
+	rec *sessionwire.SessionRecord,
 	w waitingRunner,
 	preserve bool,
 ) *runner {
@@ -421,17 +376,9 @@ func newRunner(
 	}
 }
 
-func (r *runner) Cancel()                   { r.cancel() }
-func (r *runner) Stop()                     { r.cancel(); <-r.done }
-func (r *runner) Done() <-chan struct{}     { return r.done }
-func (r *runner) Complete()                 { close(r.done) }
-func (r *runner) Service() *session.Session { r.mu.Lock(); defer r.mu.Unlock(); return r.service }
-func (r *runner) SetService(service *session.Session) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.service = service
-}
+func (r *runner) Cancel()                 { r.cancel() }
+func (r *runner) Done() <-chan struct{}   { return r.done }
+func (r *runner) Complete()               { close(r.done) }
 func (r *runner) Working() bool           { r.mu.Lock(); defer r.mu.Unlock(); return r.working }
 func (r *runner) SetWorking(working bool) { r.mu.Lock(); defer r.mu.Unlock(); r.working = working }
 func (r *runner) SetPreserveStopped(preserve bool) {

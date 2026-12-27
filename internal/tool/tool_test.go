@@ -102,25 +102,19 @@ func TestActivationIndex_GroupsToolsSharingAnExactCommand(t *testing.T) {
 	}
 }
 
-func TestActivationGranted_RequiresTheSessionsGrantOfTheCommandNamingTheTool(t *testing.T) {
-	grant := ActivationGrant{SessionID: 7, InputID: 3, ToolIDs: []string{"one", "two"}, Command: "/config"}
-	ctx := WithActivationGrant(context.Background(), grant)
-
-	for _, toolID := range []string{"one", "two"} {
-		if !ActivationGranted(ctx, 7, toolID, "/config") {
-			t.Errorf("%s is named by its session's /config grant", toolID)
-		}
+func TestCommandOpen_OnlyInThatCommandsTurn(t *testing.T) {
+	ctx := WithOpenCommand(context.Background(), "/config")
+	if !CommandOpen(ctx, "/config") {
+		t.Error("the reported command turn must be open")
 	}
-	unbound := WithActivationGrant(context.Background(), ActivationGrant{ToolIDs: []string{"one"}, Command: "/config"})
-	for name, granted := range map[string]bool{
-		"no grant":       ActivationGranted(context.Background(), 7, "one", "/config"),
-		"other session":  ActivationGranted(ctx, 8, "one", "/config"),
-		"other command":  ActivationGranted(ctx, 7, "one", "/budget"),
-		"unnamed tool":   ActivationGranted(ctx, 7, "three", "/config"),
-		"unbound caller": ActivationGranted(unbound, 0, "one", "/config"),
+
+	for name, open := range map[string]bool{
+		"no turn":       CommandOpen(context.Background(), "/config"),
+		"other command": CommandOpen(ctx, "/budget"),
+		"empty command": CommandOpen(WithOpenCommand(ctx, ""), ""),
 	} {
-		if granted {
-			t.Errorf("%s must not authorize", name)
+		if open {
+			t.Errorf("%s must not report an open turn", name)
 		}
 	}
 }

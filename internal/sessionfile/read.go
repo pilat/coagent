@@ -47,7 +47,7 @@ func openSent(projectID int64, sent File) (*os.File, error) {
 		return nil, fmt.Errorf("resolve sent file: %w", err)
 	}
 
-	// The daemon writes no links here, so a redirected path is not the row's copy.
+	// The agent writes no links here, so a redirected path is not the row's copy.
 	if resolved != filepath.Join(processes, filepath.Base(project), coagenthome.SentFilesDirName, name) {
 		return nil, ErrChanged
 	}

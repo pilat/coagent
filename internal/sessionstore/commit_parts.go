@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func prepareCommitTx(ctx context.Context, tx *sql.Tx, c Commit) (Commit, error) {
+func prepareCommitTx(ctx context.Context, tx *sql.Tx, c sessionwire.Commit) (sessionwire.Commit, error) {
 	if c.At.IsZero() {
 		c.At = time.Now().UTC()
 	}
@@ -23,7 +25,7 @@ func prepareCommitTx(ctx context.Context, tx *sql.Tx, c Commit) (Commit, error) 
 	return c, nil
 }
 
-func applyCommitTx(ctx context.Context, tx *sql.Tx, c Commit, result *CommitResult) error {
+func applyCommitTx(ctx context.Context, tx *sql.Tx, c sessionwire.Commit, result *sessionwire.CommitResult) error {
 	if err := commitBoundaryPartsTx(ctx, tx, c, result); err != nil {
 		return err
 	}
@@ -55,7 +57,12 @@ func applyCommitTx(ctx context.Context, tx *sql.Tx, c Commit, result *CommitResu
 	return commitOutputPartsTx(ctx, tx, c, result)
 }
 
-func commitBoundaryPartsTx(ctx context.Context, tx *sql.Tx, c Commit, result *CommitResult) error {
+func commitBoundaryPartsTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	c sessionwire.Commit,
+	result *sessionwire.CommitResult,
+) error {
 	linked, err := commitAcceptPartsTx(ctx, tx, c, result)
 	if err != nil {
 		return err
@@ -67,13 +74,13 @@ func commitBoundaryPartsTx(ctx context.Context, tx *sql.Tx, c Commit, result *Co
 func commitAcceptPartsTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	c Commit,
-	result *CommitResult,
-) ([]Accept, error) {
-	var linked []Accept
+	c sessionwire.Commit,
+	result *sessionwire.CommitResult,
+) ([]sessionwire.Accept, error) {
+	var linked []sessionwire.Accept
 
 	for _, accept := range c.Accept {
-		if accept.State == InputStateAccepted && accept.Content == "" && accept.LinkRef >= 0 {
+		if accept.State == sessionwire.InputStateAccepted && accept.Content == "" && accept.LinkRef >= 0 {
 			linked = append(linked, accept)
 			continue
 		}
@@ -89,9 +96,9 @@ func commitAcceptPartsTx(
 func commitMessagePartsTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	c Commit,
-	linked []Accept,
-	result *CommitResult,
+	c sessionwire.Commit,
+	linked []sessionwire.Accept,
+	result *sessionwire.CommitResult,
 ) error {
 	if c.State.ResetContext {
 		if err := resetContextTx(ctx, tx, c.SessionID, c.At); err != nil {
@@ -117,7 +124,7 @@ func commitMessagePartsTx(
 	return nil
 }
 
-func commitToolResultsTx(ctx context.Context, tx *sql.Tx, c Commit) ([]int64, error) {
+func commitToolResultsTx(ctx context.Context, tx *sql.Tx, c sessionwire.Commit) ([]int64, error) {
 	var ids []int64
 
 	for _, message := range c.ToolResults {
@@ -138,7 +145,7 @@ func commitToolResultsTx(ctx context.Context, tx *sql.Tx, c Commit) ([]int64, er
 	return ids, nil
 }
 
-func commitReplaceTx(ctx context.Context, tx *sql.Tx, c Commit) error {
+func commitReplaceTx(ctx context.Context, tx *sql.Tx, c sessionwire.Commit) error {
 	if c.Replace == nil {
 		return nil
 	}
@@ -148,7 +155,12 @@ func commitReplaceTx(ctx context.Context, tx *sql.Tx, c Commit) error {
 	return err
 }
 
-func commitUnfiredPartsTx(ctx context.Context, tx *sql.Tx, c Commit, result *CommitResult) error {
+func commitUnfiredPartsTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	c sessionwire.Commit,
+	result *sessionwire.CommitResult,
+) error {
 	if result.BudgetFired {
 		return nil
 	}
@@ -160,7 +172,12 @@ func commitUnfiredPartsTx(ctx context.Context, tx *sql.Tx, c Commit, result *Com
 	return applyStatePatchTx(ctx, tx, c.SessionID, c.Unfired.State, result.MessageIDs, c.At)
 }
 
-func commitOutputPartsTx(ctx context.Context, tx *sql.Tx, c Commit, result *CommitResult) error {
+func commitOutputPartsTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	c sessionwire.Commit,
+	result *sessionwire.CommitResult,
+) error {
 	if !result.BudgetFired {
 		if err := commitOutputsTx(ctx, tx, c, c.Unfired.Outputs, result); err != nil {
 			return err

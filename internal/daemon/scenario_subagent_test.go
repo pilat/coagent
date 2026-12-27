@@ -19,6 +19,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm/llmtest"
@@ -27,6 +28,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -75,8 +77,8 @@ func TestIntegration_BlockingTaskSuspendsAndResumes(t *testing.T) {
 		"parent consumed the completion instead of re-suspending")
 	res, err := h.mgr.Result(h.ctx, link.ParentID, link.ChildID)
 	require.NoError(t, err)
-	assert.Equal(t, subagent.StateCompleted, res.State)
-	assert.Equal(t, subagent.OutcomeCompleted, res.Outcome, "clean finish → completed outcome")
+	assert.Equal(t, sessionwire.SubagentStateCompleted, res.State)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, res.Outcome, "clean finish → completed outcome")
 	assert.Contains(t, res.Output, "blocking child done")
 }
 
@@ -143,7 +145,7 @@ func TestScenario_SubagentContinuedCheckPublishesLastAnswerAndRenudgesOnFollowUp
 	childID := h.waitLink(parentID, "child-task").ChildID
 	h.waitUntil("child delivered", func() bool {
 		link := h.link(childID)
-		return link != nil && link.DeliveredAt != 0 && link.State == subagent.StateCompleted
+		return link != nil && link.DeliveredAt != 0 && link.State == sessionwire.SubagentStateCompleted
 	})
 	assert.Contains(t, h.link(childID).Result, "complete child answer after tool")
 	assert.NotContains(t, h.link(childID).Result, "initial child candidate")
@@ -242,15 +244,15 @@ func TestIntegration_DepthCapRejected(t *testing.T) {
 
 	// depth 1: root → child A
 	h.startInboxWake()
-	a, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{ParentID: root, AgentType: "general", Prompt: "x"})
+	a, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{ParentID: root, AgentType: "general", Prompt: "x"})
 	require.NoError(t, err)
 
 	// depth 2: A → grandchild B (allowed — root → child → grandchild)
-	b, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{ParentID: a.ChildID, AgentType: "general", Prompt: "x"})
+	b, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{ParentID: a.ChildID, AgentType: "general", Prompt: "x"})
 	require.NoError(t, err)
 
 	// depth 3: B → great-grandchild — rejected as a tool error.
-	_, err = h.mgr.Spawn(h.ctx, subagent.SpawnRequest{ParentID: b.ChildID, AgentType: "general", Prompt: "x"})
+	_, err = h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{ParentID: b.ChildID, AgentType: "general", Prompt: "x"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "nesting limit")
 }
@@ -294,8 +296,8 @@ func TestIntegration_CascadeKillsBlockingChild(t *testing.T) {
 	childRec := h.session(link.ChildID)
 	assert.NotNil(t, childRec.KilledAt, "blocking descendant is killed with its parent")
 	childLink := h.link(link.ChildID)
-	assert.Equal(t, subagent.StateKilled, childLink.State)
-	assert.Equal(t, subagent.OutcomeKilled, childLink.Outcome, "a killed child reports the killed outcome")
+	assert.Equal(t, sessionwire.SubagentStateKilled, childLink.State)
+	assert.Equal(t, sessionwire.SubagentOutcomeKilled, childLink.Outcome, "a killed child reports the killed outcome")
 	h.requireRoundsAgree(link.ChildID)
 	var end string
 	var endedAt sql.NullInt64
@@ -309,8 +311,10 @@ func TestIntegration_ChildPanicMarksError(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: blockingParentRespond(func() *llmwire.Response {
 		return textReply("child model result")
 	})})
-	// HTTP handler panics cannot reach the runner; the child's model commit can.
-	h.mgr.build.Store = &panickingChildCommitStore{Store: h.store}
+	// A handler panic becomes a protocol error; panic on the runner's client instead.
+	h.decorateAgent = func(server agent.Server) agent.Server {
+		return &panickingChildCommitAgent{Server: server, store: h.store}
+	}
 	parentID := h.send("spawn blocking", nil)
 	link := h.waitLink(parentID, taskCallID)
 
@@ -322,8 +326,8 @@ func TestIntegration_ChildPanicMarksError(t *testing.T) {
 	h.waitAnswer(parentID, "")
 	res, err := h.mgr.Result(h.ctx, link.ParentID, link.ChildID)
 	require.NoError(t, err)
-	assert.Equal(t, subagent.StateError, res.State)
-	assert.Equal(t, subagent.OutcomeError, res.Outcome, "a panicked child reports the error outcome")
+	assert.Equal(t, sessionwire.SubagentStateError, res.State)
+	assert.Equal(t, sessionwire.SubagentOutcomeError, res.Outcome, "a panicked child reports the error outcome")
 	msgs := h.messages(parentID)
 	require.NoError(t, llmtest.ValidateToolPairing(msgs))
 	assert.Equal(t, 1, countToolResultsFor(msgs, "task"), "parent's task call is resolved with the error")
@@ -636,16 +640,16 @@ func TestHarnessScenario_ForegroundChildHasNoLifetimeLimit(t *testing.T) {
 	})
 	h.waitUntil("parent suspended on the child", func() bool {
 		rec, recErr := h.store.GetSession(h.ctx, parentID)
-		return recErr == nil && rec.Status == sessionstore.SessionStatusSuspended
+		return recErr == nil && rec.Status == sessionwire.SessionStatusSuspended
 	})
 	link := h.linkByCall(parentID, taskCallID)
 	parentRec := h.session(parentID)
-	assert.Equal(t, sessionstore.SessionStatusSuspended, parentRec.Status,
+	assert.Equal(t, sessionwire.SessionStatusSuspended, parentRec.Status,
 		"the parent is durably suspended on the blocking child")
 	childRec := h.session(link.ChildID)
-	assert.Equal(t, sessionstore.SessionStatusActive, childRec.Status, "the child runs with no deadline over its head")
+	assert.Equal(t, sessionwire.SessionStatusActive, childRec.Status, "the child runs with no deadline over its head")
 	assert.True(t, link.Blocking)
-	assert.Equal(t, subagent.StateSpawned, link.State)
+	assert.Equal(t, sessionwire.SubagentStateSpawned, link.State)
 	assert.Zero(t, link.DeliveredAt, "the blocking link is undelivered")
 	parentMsgs := h.messages(parentID)
 	assert.Zero(t, countToolResultsFor(parentMsgs, tool.IDTask), "the parent's task call is still unresolved")
@@ -658,7 +662,7 @@ func TestHarnessScenario_ForegroundChildHasNoLifetimeLimit(t *testing.T) {
 	collector.waitIdleAfter(parentID, "parent collected the long child")
 	link = h.link(link.ChildID)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.OutcomeCompleted, link.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, link.Outcome)
 	status, err = h.mgr.currentStatus(h.ctx, parentID)
 	require.NoError(t, err)
 	assert.NotContains(t, status, "Active subagents:")
@@ -712,7 +716,7 @@ func TestHarnessScenario_SubagentTextWithToolsCompletes(t *testing.T) {
 	collector.waitIdleAfter(parentID, "child completion delivered")
 	link := h.linkByCall(parentID, taskCallID)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.OutcomeCompleted, link.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, link.Outcome)
 	assert.Equal(t, 1, countToolResultsFor(h.messages(link.ChildID), "ls"))
 	assertHarnessTrace(t, h, "subagent_text_with_tools.json", collector.snapshot(), parentID)
 }
@@ -930,7 +934,7 @@ func TestHarnessScenario_BackgroundFinalResponseResumesOnCompletion(t *testing.T
 	}
 	require.NotNil(t, outputRow)
 	outputType, output := outputRow.Type, outputRow.Content
-	assert.Equal(t, string(sessionstore.OutputMessage), outputType)
+	assert.Equal(t, string(sessionwire.OutputMessage), outputType)
 	assert.Equal(t, "child still running", output)
 
 	// Settle the old parent runner before releasing the child; the golden requires a fresh resumed loop.
@@ -1061,8 +1065,8 @@ func TestIntegration_BackgroundSubagentCompletes(t *testing.T) {
 	res, err := h.mgr.Result(h.ctx, link.ParentID, link.ChildID)
 	require.NoError(t, err)
 	assert.True(t, res.Terminal)
-	assert.Equal(t, subagent.StateCompleted, res.State)
-	assert.Equal(t, subagent.OutcomeCompleted, res.Outcome)
+	assert.Equal(t, sessionwire.SubagentStateCompleted, res.State)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, res.Outcome)
 	assert.Contains(t, res.Output, "child finished")
 	completion := ""
 	needle := "child_id: " + strconv.FormatInt(link.ChildID, 10)
@@ -1193,8 +1197,8 @@ func TestResponseIntegrity_ReusedChildReportsCurrentErrorInsteadOfPriorAnswer(t 
 			current.ActivationSeq == 2
 	})
 	current := h.link(link.ChildID)
-	assert.Equal(t, subagent.OutcomeError, current.Outcome)
-	assert.Equal(t, sessionstore.UnknownFinishTerminalError, current.Result)
+	assert.Equal(t, sessionwire.SubagentOutcomeError, current.Outcome)
+	assert.Equal(t, sessionwire.UnknownFinishTerminalError, current.Result)
 	assert.NotContains(t, current.Result, "prior child answer")
 }
 
@@ -1217,9 +1221,9 @@ func TestResponseIntegrity_IncompleteChildResponseCannotBecomeCompletion(t *test
 			_, current := runIncompleteChildResponse(t, &tt.response)
 			assert.NotContains(t, current.Result, tt.response.Text)
 			assert.Contains(
-				t, current.Result, sessionstore.EmptyStopTerminalNotice(sessionstore.EmptyStopTerminalStreak),
+				t, current.Result, sessionwire.EmptyStopTerminalNotice(sessionstore.EmptyStopTerminalStreak),
 			)
-			assert.Equal(t, subagent.OutcomeCompleted, current.Outcome)
+			assert.Equal(t, sessionwire.SubagentOutcomeCompleted, current.Outcome)
 		})
 	}
 }
@@ -1228,8 +1232,8 @@ func TestResponseIntegrity_ChildSecondLengthCutoffIsATerminalError(t *testing.T)
 	_, current := runIncompleteChildResponse(t, &llmwire.Response{
 		Text: "cut child text", FinishType: llmwire.FinishLength,
 	})
-	assert.Equal(t, subagent.OutcomeError, current.Outcome)
-	assert.Equal(t, sessionstore.OutputLengthTerminalError, current.Result)
+	assert.Equal(t, sessionwire.SubagentOutcomeError, current.Outcome)
+	assert.Equal(t, sessionwire.OutputLengthTerminalError, current.Result)
 	assert.NotContains(t, current.Result, "cut child text")
 }
 
@@ -1238,24 +1242,24 @@ func TestResponseIntegrity_MissingTerminalRejectionNeverReusesOlderAnswer(t *tes
 	var err error
 	parent := h.createRoot(nil)
 	childID := h.createChild(parent, subagent.Link{TaskCallID: "missing-rejection"})
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{SessionID: childID, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{SessionID: childID, Messages: []*transcript.Message{{
 		Role: llmwire.RoleAssistant, Content: "older accepted answer", FinishType: llmwire.FinishStop,
 	}}})
 	require.NoError(t, err)
 	require.NoError(t, func() error {
 		iteration := 2
-		status := sessionstore.SessionStatusError
+		status := sessionwire.SessionStatusError
 		_, err := h.store.Commit(
-			h.ctx, sessionstore.Commit{
+			h.ctx, sessionwire.Commit{
 				SessionID: childID,
-				State:     sessionstore.StatePatch{Iteration: &iteration, Status: &status},
+				State:     sessionwire.StatePatch{Iteration: &iteration, Status: &status},
 			},
 		)
 		return err
 	}())
 	finalizeTestChild(h.ctx, t, h.mgr, childID)
 	link := h.link(childID)
-	assert.Equal(t, subagent.OutcomeError, link.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeError, link.Outcome)
 	assert.NotContains(t, link.Result, "older accepted answer")
 	assert.Contains(t, link.Result, "crashed after 2 iterations")
 }
@@ -1284,7 +1288,7 @@ func TestSpawnSettlesTheChildEffortOnTheChildModel(t *testing.T) {
 	})
 	h.waitAnswer(parentID, "")
 	require.NoError(t, h.mgr.SetModel(h.ctx, parentID, "parent-model", "high"))
-	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID:  parentID,
 		AgentType: "general",
 		Model:     "child-model",
@@ -1307,7 +1311,7 @@ func TestSpawnExplicitEffortReachesChildProvider(t *testing.T) {
 	})
 	parent := sessionstoretest.BareRoot(t, h.db, h.projectID, "parent-model", "high", nil)
 	h.startInboxWake()
-	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+	child, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 		ParentID: parent, AgentType: "general", Model: "child-model",
 		Prompt: "child work", ReasoningLevel: "medium",
 	})
@@ -1321,11 +1325,13 @@ func TestSpawnEffortRefusalKeepsSubagentText(t *testing.T) {
 	h := newHarness(t, harnessOptions{
 		respond: trivialRespond,
 		configure: func(cfg *config.Config) {
+			child := reasoningModelEntry("child-model", []string{"low", "medium"}, "low")
+			child.Tags = []string{"coding"}
 			cfg.UnifiedConfig = &config.UnifiedConfig{
 				Models: []config.ModelEntry{
 					reasoningModelEntry("parent-model", []string{"low", "high"}, "high"),
-					reasoningModelEntry("child-model", []string{"low", "medium"}, "low"),
-					{ID: "plain-model", ContextWindow: 200_000},
+					child,
+					{ID: "plain-model", ContextWindow: 200_000, Tags: []string{"coding"}},
 				},
 			}
 		},
@@ -1344,11 +1350,11 @@ func TestSpawnEffortRefusalKeepsSubagentText(t *testing.T) {
 		},
 		{
 			model: "ghost",
-			want:  "guard child spawn: spawn subagent on model ghost: unknown model: ghost",
+			want:  `guard child spawn: model "ghost" is not an advertised tagged subagent candidate`,
 		},
 	} {
 		t.Run(tc.model, func(t *testing.T) {
-			_, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{
+			_, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{
 				ParentID:       parent,
 				AgentType:      "general",
 				Model:          tc.model,
@@ -1378,11 +1384,11 @@ func TestStopRejectsSpawnQueuedBehindDurableBoundary(t *testing.T) {
 	requireBarrierSignal(t, store.written, "stop did not durably mark the root stopping")
 	record, err := store.GetSession(h.ctx, root)
 	require.NoError(t, err)
-	require.Equal(t, sessionstore.SessionStatusStopping, record.Status)
+	require.Equal(t, sessionwire.SessionStatusStopping, record.Status)
 	spawnDone := make(chan error, 1)
 	go func() {
 		h.startInboxWake()
-		_, spawnErr := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{ParentID: root, AgentType: "general", Prompt: "x"})
+		_, spawnErr := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{ParentID: root, AgentType: "general", Prompt: "x"})
 		spawnDone <- spawnErr
 	}()
 	select {
@@ -1404,7 +1410,7 @@ func TestSpawnRejectsStoppedParent(t *testing.T) {
 	root := h.createRoot(nil)
 	require.NoError(t, h.mgr.sendToSession(context.Background(), root, "/stop"))
 	h.startInboxWake()
-	_, err = h.mgr.Spawn(h.ctx, subagent.SpawnRequest{ParentID: root, AgentType: "general", Prompt: "x"})
+	_, err = h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{ParentID: root, AgentType: "general", Prompt: "x"})
 	require.ErrorContains(t, err, "not found or already terminal")
 }
 
@@ -1417,7 +1423,7 @@ func TestChildDepth_ReadErrorCancelsSpawn(t *testing.T) {
 	var err error
 	root := h.createRoot(nil)
 	h.startInboxWake()
-	_, err = h.mgr.Spawn(h.ctx, subagent.SpawnRequest{ParentID: root, AgentType: "general", Prompt: "x"})
+	_, err = h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{ParentID: root, AgentType: "general", Prompt: "x"})
 	require.ErrorIs(t, err, errLinkRead)
 	records, err := h.store.ListAllSessions(h.ctx)
 	require.NoError(t, err)
@@ -1432,7 +1438,7 @@ func TestChildDepth_NoLinkKeepsDepthOne(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, depth)
 	h.startInboxWake()
-	child, err := h.mgr.Spawn(h.ctx, subagent.SpawnRequest{ParentID: root, AgentType: "general", Prompt: "x"})
+	child, err := h.mgr.Spawn(h.ctx, sessionwire.SubagentSpawn{ParentID: root, AgentType: "general", Prompt: "x"})
 	require.NoError(t, err)
 	link := h.link(child.ChildID)
 	require.NotNil(t, link)
@@ -1450,7 +1456,7 @@ func TestSubagentResult_CarriesCandidateAnswerNotAck(t *testing.T) {
 	finalizeTestChild(ctx, t, h.mgr, childID)
 	link := h.link(childID)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.OutcomeCompleted, link.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, link.Outcome)
 	assert.Contains(t, link.Result, "the full child answer", "the child result is the candidate answer")
 	assert.NotContains(t, link.Result, "why I am stopping", "the ack never becomes the child result")
 }
@@ -1465,8 +1471,8 @@ func TestSubagentResult_ErrorBeatsStalePointer(t *testing.T) {
 	seedChildCandidateConfirm(t, h, childID)
 
 	// The child then errors (max iterations persists error status).
-	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusError))
-	_, err = h.store.Commit(ctx, sessionstore.Commit{SessionID: childID, Messages: []*transcript.Message{{
+	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusError))
+	_, err = h.store.Commit(ctx, sessionwire.Commit{SessionID: childID, Messages: []*transcript.Message{{
 		Role: "assistant", ToolCalls: json.RawMessage(`[{"id":"x","name":"bash","arguments":{}}]`),
 	}}})
 	require.NoError(t, err)
@@ -1474,7 +1480,7 @@ func TestSubagentResult_ErrorBeatsStalePointer(t *testing.T) {
 	finalizeTestChild(ctx, t, h.mgr, childID)
 	link := h.link(childID)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.OutcomeIncomplete, link.Outcome,
+	assert.Equal(t, sessionwire.SubagentOutcomeIncomplete, link.Outcome,
 		"the pointer must not mask a failed child: error precedence gives the incomplete outcome")
 	assert.Contains(t, link.Result, "without a final answer", "the failure result stands")
 	assert.NotContains(t, link.Result, "the full child answer")
@@ -1490,18 +1496,18 @@ func TestFinalizeChild_IncompleteWhenNoFinalAnswer(t *testing.T) {
 	// The child's last message is a tool call — it stopped mid-tool / hit its cap.
 	toolCalls, err := json.Marshal([]llmwire.ToolCall{{ID: "x", Name: "bash", Arguments: []byte(`{}`)}})
 	require.NoError(t, err)
-	_, err = h.store.Commit(ctx, sessionstore.Commit{SessionID: childID, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(ctx, sessionwire.Commit{SessionID: childID, Messages: []*transcript.Message{{
 		Role: llmwire.RoleAssistant, ToolCalls: toolCalls,
 	}}})
 	require.NoError(t, err)
 	// Max-iterations persists status "error" with errored == false.
 	require.NoError(t, func() error {
 		iteration := 12
-		status := sessionstore.SessionStatusError
+		status := sessionwire.SessionStatusError
 		_, err := h.store.Commit(
-			ctx, sessionstore.Commit{
+			ctx, sessionwire.Commit{
 				SessionID: childID,
-				State:     sessionstore.StatePatch{Iteration: &iteration, Status: &status},
+				State:     sessionwire.StatePatch{Iteration: &iteration, Status: &status},
 			},
 		)
 		return err
@@ -1509,10 +1515,10 @@ func TestFinalizeChild_IncompleteWhenNoFinalAnswer(t *testing.T) {
 	h.startInboxWake()
 	finalizeTestChild(ctx, t, h.mgr, childID)
 	link := h.link(childID)
-	assert.Equal(t, subagent.OutcomeIncomplete, link.Outcome, "no final answer → incomplete")
+	assert.Equal(t, sessionwire.SubagentOutcomeIncomplete, link.Outcome, "no final answer → incomplete")
 	assert.Contains(t, link.Result, "without a final answer")
 	assert.Contains(t, link.Result, "12", "result note carries the iteration count")
-	assert.Equal(t, subagent.StateError, link.State, "max-iterations keeps the state=error lifecycle value")
+	assert.Equal(t, sessionwire.SubagentStateError, link.State, "max-iterations keeps the state=error lifecycle value")
 
 	// The parent receives the explicit incomplete outcome, never a masked completed.
 	h.waitDelivered(childID)
@@ -1544,19 +1550,19 @@ func TestSubagentResult_BackgroundYieldFallsBackToYieldText(t *testing.T) {
 	input, err := h.store.Enqueue(
 		ctx, sessionstore.Input{
 			SessionID:  childID,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "wake",
 			Attributes: nil,
 		},
 	)
 	require.NoError(t, err)
 	_, err = h.store.Commit(
-		ctx, sessionstore.Commit{
+		ctx, sessionwire.Commit{
 			SessionID: input.Input.SessionID,
-			Accept: []sessionstore.Accept{
+			Accept: []sessionwire.Accept{
 				{
 					InputID:    input.Input.ID,
-					State:      sessionstore.InputStateAccepted,
+					State:      sessionwire.InputStateAccepted,
 					Content:    "wake",
 					LinkRef:    -1,
 					ModelBound: true,
@@ -1567,11 +1573,11 @@ func TestSubagentResult_BackgroundYieldFallsBackToYieldText(t *testing.T) {
 	require.NoError(t, err)
 
 	// Activation 2 ends in a plain yield final (no pending check).
-	_, err = h.store.Commit(ctx, sessionstore.Commit{SessionID: childID, Messages: []*transcript.Message{{
+	_, err = h.store.Commit(ctx, sessionwire.Commit{SessionID: childID, Messages: []*transcript.Message{{
 		Role: "assistant", Content: "fresh yield text",
 	}}})
 	require.NoError(t, err)
-	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	var pointer int64
 	require.NoError(t, h.db.QueryRowContext(ctx,
 		`SELECT COALESCE(completion_check_confirmed_answer_id, 0) FROM sessions WHERE id = ?`,
@@ -1581,23 +1587,24 @@ func TestSubagentResult_BackgroundYieldFallsBackToYieldText(t *testing.T) {
 	finalizeTestChild(ctx, t, h.mgr, childID)
 	link := h.link(childID)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.OutcomeCompleted, link.Outcome)
+	assert.Equal(t, sessionwire.SubagentOutcomeCompleted, link.Outcome)
 	assert.Contains(t, link.Result, "fresh yield text", "the fallback is the real final text")
 	assert.NotContains(t, link.Result, "the full child answer",
 		"the stale confirmed answer must not resurface as the result")
 }
 
-type panickingChildCommitStore struct {
-	*sessionstore.Store
-	once sync.Once
+type panickingChildCommitAgent struct {
+	agent.Server
+	store *sessionstore.Store
+	once  sync.Once
 }
 
-func (s *panickingChildCommitStore) Commit(
+func (s *panickingChildCommitAgent) Commit(
 	ctx context.Context,
-	commit sessionstore.Commit,
-) (*sessionstore.CommitResult, error) {
+	commit sessionwire.Commit,
+) (*sessionwire.CommitResult, error) {
 	if commit.ObserveBudget && commit.State.Iteration != nil && *commit.State.Iteration > 0 {
-		record, err := s.GetSession(ctx, commit.SessionID)
+		record, err := s.store.GetSession(ctx, commit.SessionID)
 		if err != nil {
 			return nil, fmt.Errorf("load panic fixture session: %w", err)
 		}
@@ -1605,7 +1612,7 @@ func (s *panickingChildCommitStore) Commit(
 			s.once.Do(func() { panic("boom in child") })
 		}
 	}
-	result, err := s.Store.Commit(ctx, commit)
+	result, err := s.Server.Commit(ctx, commit)
 	if err != nil {
 		return nil, fmt.Errorf("commit panic fixture session: %w", err)
 	}
@@ -1624,12 +1631,12 @@ type stoppingGateStore struct {
 func (s *stoppingGateStore) UpdateSessionStatus(
 	ctx context.Context,
 	id int64,
-	status sessionstore.SessionStatus,
+	status sessionwire.SessionStatus,
 ) error {
 	if err := s.Store.UpdateSessionStatus(ctx, id, status); err != nil {
 		return err
 	}
-	if id == s.sessionID && status == sessionstore.SessionStatusStopping {
+	if id == s.sessionID && status == sessionwire.SessionStatusStopping {
 		s.writtenOnce.Do(func() { close(s.written) })
 		<-s.release
 	}
@@ -1758,13 +1765,13 @@ func seedChildCandidateConfirm(t *testing.T, h *harness, childID int64) int64 {
 	}
 	iteration := 1
 	_, err := h.store.Commit(
-		ctx, sessionstore.Commit{
+		ctx, sessionwire.Commit{
 			SessionID: childID,
 			Messages: []*transcript.Message{
 				stored("assistant", "the full child answer"),
 				stored("user", "[AUTOMATED CHECK] second look"),
 			},
-			State: sessionstore.StatePatch{Iteration: &iteration, Candidate: &sessionstore.CandidateChange{NextRef: 0}},
+			State: sessionwire.StatePatch{Iteration: &iteration, Candidate: &sessionwire.CandidateChange{NextRef: 0}},
 		},
 	)
 	require.NoError(t, err)
@@ -1774,18 +1781,18 @@ func seedChildCandidateConfirm(t *testing.T, h *harness, childID int64) int64 {
 	candidateID := *state.CandidateID
 	iteration = 2
 	_, err = h.store.Commit(
-		ctx, sessionstore.Commit{
+		ctx, sessionwire.Commit{
 			SessionID: childID,
 			Messages:  []*transcript.Message{stored("assistant", "why I am stopping")},
-			State: sessionstore.StatePatch{
+			State: sessionwire.StatePatch{
 				Iteration:         &iteration,
 				ConfirmedAnswerID: &candidateID,
-				Candidate:         &sessionstore.CandidateChange{Expected: candidateID, NextRef: -1},
+				Candidate:         &sessionwire.CandidateChange{Expected: candidateID, NextRef: -1},
 			},
 		},
 	)
 	require.NoError(t, err)
-	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, h.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	var pointer int64
 	require.NoError(t, h.db.QueryRowContext(ctx,
 		`SELECT COALESCE(completion_check_confirmed_answer_id, 0) FROM sessions WHERE id = ?`,

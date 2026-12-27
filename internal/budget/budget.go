@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// ClearedReceipt is committed with a successful checkpoint clear.
+const ClearedReceipt = "Budget cleared"
+
 type Service interface {
 	Get(ctx context.Context, rootID int64) (*Record, error)
 	Observe(
@@ -20,11 +23,6 @@ type Service interface {
 	Admit(ctx context.Context, rootID int64, now time.Time) error
 	Release(ctx context.Context, rootID, generation int64, reason string) (*Record, error)
 	ListArmed(ctx context.Context) ([]*Record, error)
-}
-
-type Grant struct {
-	RootID     int64
-	ToolCallID string
 }
 
 type svc struct {
@@ -85,6 +83,11 @@ func (s *svc) Admit(ctx context.Context, rootID int64, now time.Time) error {
 	}
 
 	return nil
+}
+
+// ArmedReceipt preserves the requested duration, including fractional seconds.
+func ArmedReceipt(cost *float64, duration *time.Duration) string {
+	return "Budget armed: " + renderLimits(cost, duration)
 }
 
 func renderLimits(cost *float64, duration *time.Duration) string {

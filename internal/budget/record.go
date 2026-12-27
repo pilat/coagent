@@ -37,8 +37,9 @@ type Record struct {
 type Mutation struct {
 	RootSessionID int64
 	// GrantSessionID receives the receipt; zero uses the root session.
-	GrantSessionID  int64
-	ToolCallID      string
+	GrantSessionID int64
+	// InputID names the human input whose grant permits the change.
+	InputID         int64
 	CostLimitUSD    *float64
 	DurationSeconds *int64
 	Receipt         string

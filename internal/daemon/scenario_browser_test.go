@@ -18,7 +18,7 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -41,7 +41,7 @@ func TestScenario_BrowserFramesStayStoredAndProjectToLatest(t *testing.T) {
 		mu.Unlock()
 	})
 	h := newHarness(t, options)
-	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, mcpstore.ServerDef{
+	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, sessionwire.MCPServer{
 		Name: "remote", Command: server, Args: []string{log}, Enabled: true,
 	}))
 	rootID := h.send("inspect site", nil)
@@ -152,7 +152,7 @@ func TestScenario_BrowserFramesProjectAfterBoundServerIsDisabled(t *testing.T) {
 		mu.Unlock()
 	})
 	h := newHarness(t, options)
-	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, mcpstore.ServerDef{
+	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, sessionwire.MCPServer{
 		Name: "remote", Command: server, Args: []string{log}, Enabled: true,
 	}))
 	rootID := h.send("inspect site", nil)
@@ -217,7 +217,7 @@ func TestScenario_BrowserRunsOnlyFirstActionInMessage(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: respond, configure: func(cfg *config.Config) {
 		cfg.UnifiedConfig = &config.UnifiedConfig{Browser: &config.BrowserConfig{MCPName: "remote"}}
 	}})
-	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, mcpstore.ServerDef{
+	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, sessionwire.MCPServer{
 		Name: "remote", Command: server, Args: []string{log}, Enabled: true,
 	}))
 	rootID := h.send("inspect site", nil)
@@ -277,8 +277,8 @@ func TestScenario_PlaywrightWithoutBrowserBindingIsOrdinary(t *testing.T) {
 		},
 		observeRequest: func(request providerRequest) { mu.Lock(); requests = append(requests, request); mu.Unlock() },
 	})
-	require.Nil(t, h.mgr.build.Config.UnifiedConfig.Browser)
-	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, mcpstore.ServerDef{
+	require.Nil(t, h.mgr.config.UnifiedConfig.Browser)
+	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, sessionwire.MCPServer{
 		Name: "playwright", Command: server, Args: []string{log}, Enabled: true,
 	}))
 	id := h.send("inspect site", nil)
@@ -350,7 +350,7 @@ func browserScenarioPNG(t *testing.T) []byte {
 	return out.Bytes()
 }
 
-// The task tool ownerTools builds must pin a browser child to browser.model/effort,
+// The task tool session assembly builds must pin a browser child to browser.model/effort,
 // whatever model the root asks for and whatever level the root runs at.
 func TestScenario_BrowserChildRunsOnConfiguredModelAndEffort(t *testing.T) {
 	server, log := newBrowserMCPServer(t)
@@ -387,7 +387,7 @@ func TestScenario_BrowserChildRunsOnConfiguredModelAndEffort(t *testing.T) {
 			},
 		},
 	)
-	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, mcpstore.ServerDef{
+	require.NoError(t, h.mgr.mcpStore.Add(h.ctx, &h.projectID, sessionwire.MCPServer{
 		Name: "remote", Command: server, Args: []string{log}, Enabled: true,
 	}))
 	rootID := h.send("browse", nil)

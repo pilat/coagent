@@ -14,6 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -57,7 +58,7 @@ func (f *roundsFixture) callMessage(sessionID int64, name, callID string) int64 
 	f.t.Helper()
 	raw, err := json.Marshal([]llmwire.ToolCall{{ID: callID, Name: name, Arguments: []byte(`{"description":"d"}`)}})
 	require.NoError(f.t, err)
-	result, err := f.sessions.Commit(f.ctx, sessionstore.Commit{
+	result, err := f.sessions.Commit(f.ctx, sessionwire.Commit{
 		SessionID: sessionID,
 		Messages:  []*transcript.Message{{Role: llmwire.RoleAssistant, ToolCalls: raw}},
 	})
@@ -70,7 +71,7 @@ func (f *roundsFixture) spawn(parent int64, callID string, blocking bool) int64 
 	f.t.Helper()
 	child, err := f.links.Create(f.ctx, Create{
 		ProjectID: f.project, ParentID: parent, RootID: f.parent, Model: "m",
-		TaskCallID: callID, Blocking: blocking, State: StateSpawned, InitialInput: "do " + callID,
+		TaskCallID: callID, Blocking: blocking, State: sessionwire.SubagentStateSpawned, InitialInput: "do " + callID,
 	})
 	require.NoError(f.t, err)
 	f.requireAgreement(child)
@@ -79,7 +80,7 @@ func (f *roundsFixture) spawn(parent int64, callID string, blocking bool) int64 
 
 func (f *roundsFixture) commitAnswer(child int64) {
 	f.t.Helper()
-	_, err := f.sessions.Commit(f.ctx, sessionstore.Commit{
+	_, err := f.sessions.Commit(f.ctx, sessionwire.Commit{
 		SessionID: child, Messages: []*transcript.Message{{Role: llmwire.RoleAssistant, Content: "answer"}},
 	})
 	require.NoError(f.t, err)
@@ -124,17 +125,17 @@ func (f *roundsFixture) deliver(child int64) {
 func (f *roundsFixture) followUp(child, caller int64, callID, text string) int64 {
 	f.t.Helper()
 	queued, err := f.sessions.Enqueue(f.ctx, sessionstore.Input{
-		SessionID: child, Source: sessionstore.InputSourceAgent, Content: text,
+		SessionID: child, Source: sessionwire.InputSourceAgent, Content: text,
 		Attributes: map[string]any{
-			sessionstore.InputAttributeFollowUpSessionID: caller,
-			sessionstore.InputAttributeFollowUpCallID:    callID,
+			sessionwire.InputAttributeFollowUpSessionID: caller,
+			sessionwire.InputAttributeFollowUpCallID:    callID,
 		},
 	})
 	require.NoError(f.t, err)
 	return queued.Input.ID
 }
 
-func (f *roundsFixture) enqueue(child int64, source sessionstore.InputSource, text string) int64 {
+func (f *roundsFixture) enqueue(child int64, source sessionwire.InputSource, text string) int64 {
 	f.t.Helper()
 	queued, err := f.sessions.Enqueue(f.ctx, sessionstore.Input{SessionID: child, Source: source, Content: text})
 	require.NoError(f.t, err)
@@ -188,11 +189,16 @@ func (f *roundsFixture) requireAgreement(child int64) {
 		}
 	}
 	current := rounds[len(rounds)-1]
-	active := link.State == StateSpawned || link.State == StateRunning
+	active := link.State == sessionwire.SubagentStateSpawned || link.State == sessionwire.SubagentStateRunning
 	require.Equal(f.t, !active, current.endState.Valid, "current round open ⇔ link active (%s)", link.State)
 	if current.endState.Valid && current.endState.String != string(link.State) {
-		require.Equal(f.t, StateKilled, link.State, "only a kill may leave an earlier end on the round")
-		require.Equal(f.t, string(StateStopped), current.endState.String)
+		require.Equal(
+			f.t,
+			sessionwire.SubagentStateKilled,
+			link.State,
+			"only a kill may leave an earlier end on the round",
+		)
+		require.Equal(f.t, string(sessionwire.SubagentStateStopped), current.endState.String)
 	}
 	require.Equal(f.t, link.DeliveredAt != 0, current.deliveredAt.Valid, "round delivered ⇔ link delivered")
 }
@@ -241,7 +247,7 @@ func TestRounds_NestedSpawnPointsAtTheSubagentCaller(t *testing.T) {
 	call := f.callMessage(child, "task", "inner")
 	grandchild, err := f.links.Create(f.ctx, Create{
 		ProjectID: f.project, ParentID: child, RootID: f.parent, Model: "m",
-		TaskCallID: "inner", Blocking: true, State: StateSpawned, InitialInput: "nested", Depth: 2,
+		TaskCallID: "inner", Blocking: true, State: sessionwire.SubagentStateSpawned, InitialInput: "nested", Depth: 2,
 	})
 	require.NoError(t, err)
 
@@ -306,8 +312,8 @@ func TestRounds_FollowUpsOpenLaterRounds(t *testing.T) {
 	f.deliver(child)
 
 	// An errored child reopens only for user or agent input; an earlier process wake cannot open it.
-	f.enqueue(child, sessionstore.InputSourceProcess, "process done")
-	legacy := f.enqueue(child, sessionstore.InputSourceAgent, "queued before the upgrade")
+	f.enqueue(child, sessionwire.InputSourceProcess, "process done")
+	legacy := f.enqueue(child, sessionwire.InputSourceAgent, "queued before the upgrade")
 	rearmed, err = f.links.Rearm(f.ctx, child)
 	require.NoError(t, err)
 	require.True(t, rearmed)
@@ -334,7 +340,7 @@ func TestRounds_StopEndsTheRoundAndResumeOpensTheNext(t *testing.T) {
 	require.NoError(t, f.links.MarkLinkStopped(f.ctx, child))
 	assert.Equal(t, stopped, f.last(child), "stopping a stopped link is a no-op")
 
-	wake := f.enqueue(child, sessionstore.InputSourceProcess, "process done")
+	wake := f.enqueue(child, sessionwire.InputSourceProcess, "process done")
 	require.NoError(t, f.links.Resume(f.ctx, child))
 	f.requireAgreement(child)
 	resumed := f.last(child)
@@ -361,10 +367,10 @@ func TestRounds_KillEndsOnlyAnOpenRound(t *testing.T) {
 	assert.Equal(t, "stopped", f.last(stopped).endState.String, "a kill keeps the recorded stop")
 }
 
-func TestRounds_FailResumeEndsTheForegroundRound(t *testing.T) {
+func TestRounds_FailStartEndsTheRound(t *testing.T) {
 	f := newRoundsFixture(t)
 	child := f.spawn(f.parent, "fg", true)
-	failed, err := f.links.FailResume(f.ctx, child, "no capacity")
+	failed, err := f.links.FailStart(f.ctx, child, "no capacity")
 	require.NoError(t, err)
 	require.NotNil(t, failed)
 	f.requireAgreement(child)
@@ -378,7 +384,7 @@ func TestRounds_SuppressedDeliveryRecordsNoInput(t *testing.T) {
 	child := f.spawn(f.parent, "bg", false)
 	f.commitAnswer(child)
 	f.finalize(child, false)
-	require.NoError(t, f.sessions.UpdateSessionStatus(f.ctx, f.parent, sessionstore.SessionStatusStopping))
+	require.NoError(t, f.sessions.UpdateSessionStatus(f.ctx, f.parent, sessionwire.SessionStatusStopping))
 
 	f.deliver(child)
 	round := f.last(child)
@@ -398,8 +404,8 @@ func TestRounds_MissingRoundFailsClosed(t *testing.T) {
 			_, err := f.links.Finalize(f.ctx, child, false)
 			return err
 		}},
-		{name: "FailResume", run: func(f *roundsFixture, child int64) error {
-			_, err := f.links.FailResume(f.ctx, child, "no capacity")
+		{name: "FailStart", run: func(f *roundsFixture, child int64) error {
+			_, err := f.links.FailStart(f.ctx, child, "no capacity")
 			return err
 		}},
 		{name: "MarkLinkStopped", run: func(f *roundsFixture, child int64) error {
@@ -447,7 +453,7 @@ func TestRounds_MissingRoundFailsClosed(t *testing.T) {
 		require.NoError(t, f.links.Kill(f.ctx, child), "a kill must always succeed")
 		link, err := f.links.GetLink(f.ctx, child)
 		require.NoError(t, err)
-		assert.Equal(t, StateKilled, link.State)
+		assert.Equal(t, sessionwire.SubagentStateKilled, link.State)
 	})
 }
 
@@ -459,6 +465,20 @@ func TestRounds_FailedRoundWriteRollsBackTheTransition(t *testing.T) {
 		prepare func(*roundsFixture, int64)
 		run     func(*roundsFixture, int64) error
 	}{
+		{
+			name: "FailStart", trigger: "UPDATE",
+			run: func(f *roundsFixture, child int64) error {
+				_, err := f.links.FailStart(f.ctx, child, "opening refused")
+				return err
+			},
+		},
+		{
+			name: "failed Finalize", trigger: "UPDATE",
+			run: func(f *roundsFixture, child int64) error {
+				_, err := f.links.Finalize(f.ctx, child, true)
+				return err
+			},
+		},
 		{
 			name: "Finalize", trigger: "UPDATE",
 			prepare: func(f *roundsFixture, child int64) { f.acceptPending(child) },
@@ -493,8 +513,14 @@ func TestRounds_FailedRoundWriteRollsBackTheTransition(t *testing.T) {
 			f := newRoundsFixture(t)
 			child := f.spawn(f.parent, "bg", false)
 			f.commitAnswer(child)
-			tt.prepare(f, child)
+			if tt.prepare != nil {
+				tt.prepare(f, child)
+			}
 			before, err := f.links.GetLink(f.ctx, child)
+			require.NoError(t, err)
+			pending, err := f.sessions.ListPending(f.ctx, child)
+			require.NoError(t, err)
+			record, err := f.sessions.GetSession(f.ctx, child)
 			require.NoError(t, err)
 			rounds := f.rounds(child)
 			_, err = f.db.ExecContext(f.ctx, `CREATE TEMP TRIGGER reject_round BEFORE `+tt.trigger+
@@ -506,6 +532,12 @@ func TestRounds_FailedRoundWriteRollsBackTheTransition(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, before, after, "the link change rolled back with the round write")
 			assert.Equal(t, rounds, f.rounds(child))
+			afterPending, err := f.sessions.ListPending(f.ctx, child)
+			require.NoError(t, err)
+			assert.Equal(t, pending, afterPending, "message cancellation rolls back with the round")
+			afterRecord, err := f.sessions.GetSession(f.ctx, child)
+			require.NoError(t, err)
+			assert.Equal(t, record.Status, afterRecord.Status)
 		})
 	}
 
@@ -516,7 +548,7 @@ func TestRounds_FailedRoundWriteRollsBackTheTransition(t *testing.T) {
 		require.NoError(t, err)
 		_, err = f.links.Create(f.ctx, Create{
 			ProjectID: f.project, ParentID: f.parent, RootID: f.parent, Model: "m",
-			TaskCallID: "c", State: StateSpawned, InitialInput: "x",
+			TaskCallID: "c", State: sessionwire.SubagentStateSpawned, InitialInput: "x",
 		})
 		require.ErrorContains(t, err, "injected")
 		var links, children int

@@ -17,11 +17,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
 	agentregistry "github.com/pilat/coagent/internal/registry"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -79,20 +78,24 @@ func TestHarnessScenario_ActiveProcessPromptAndSleepGuard(t *testing.T) {
 	var err error
 	root := h.createRoot(nil)
 	now := time.Now().UTC()
-	require.NoError(t, h.mgr.processStore.InsertProcess(context.Background(), backgroundprocess.Process{
+	require.NoError(t, h.mgr.processStore.InsertProcess(context.Background(), sessionwire.Process{
 		ID: "bgp_prompt_guard", SessionID: root, RootSessionID: root,
 		ToolCallID: "background-bash", OutputPath: filepath.Join(t.TempDir(), "process.out"),
-		Deadline: now.Add(time.Hour), CreatedAt: now, AdvertisedAt: &now, State: backgroundprocess.StateRunning,
+		Deadline: now.Add(time.Hour), CreatedAt: now, AdvertisedAt: &now, State: sessionwire.ProcessStateRunning,
 	}))
 	t.Cleanup(func() {
-		_, _, _ = h.mgr.processStore.FinalizeWithIntent(
-			context.Background(), "bgp_prompt_guard", backgroundprocess.IntentSessionKilled, 0,
+		_, _, _ = h.mgr.processStore.Finalize(
+			context.Background(),
+			"bgp_prompt_guard",
+			sessionwire.ProcessEnd{HostIntent: sessionwire.ProcessIntentSessionKilled},
 		)
 	})
 	h.say(root, "wait for the process")
 	collector.waitMessage(root, "background process polling rejected")
-	_, _, err = h.mgr.processStore.FinalizeWithIntent(
-		context.Background(), "bgp_prompt_guard", backgroundprocess.IntentSessionKilled, 0,
+	_, _, err = h.mgr.processStore.Finalize(
+		context.Background(),
+		"bgp_prompt_guard",
+		sessionwire.ProcessEnd{HostIntent: sessionwire.ProcessIntentSessionKilled},
 	)
 	require.NoError(t, err)
 	prompt := prompts.first(t, "root")
@@ -426,30 +429,6 @@ type registryPromptHarness struct {
 	*harness
 	schemas *activationSchemas
 	prompts *promptRecorder
-}
-
-func newRegistryPromptHarness(
-	t *testing.T,
-	respond func(string, []llmwire.Message) *llmwire.Response,
-) *registryPromptHarness {
-	t.Helper()
-	recorder := &activationSchemas{byID: make(map[int64][][]string)}
-	prompts := newPromptRecorder()
-	h := newHarness(t, harnessOptions{respond: respond, observeRequest: func(request providerRequest) {
-		id := request.SessionID
-		if index := strings.LastIndex(id, ":"); index >= 0 {
-			id = id[index+1:]
-		}
-		sessionID, _ := strconv.ParseInt(id, 10, 64)
-		prompts.record(strconv.FormatInt(sessionID, 10), providerSystemText(request))
-		var schemas []llmwire.ToolSchema
-		for _, entry := range request.Tools {
-			schemas = append(schemas, entry.Function)
-		}
-		recorder.record(sessionID, schemas)
-	}})
-	h.mgr.applier = configapply.New(newTestConfigOps(t, t.TempDir()))
-	return &registryPromptHarness{harness: h, schemas: recorder, prompts: prompts}
 }
 
 func firstLine(s string) string {

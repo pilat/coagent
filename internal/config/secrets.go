@@ -14,13 +14,18 @@ import (
 	"github.com/pilat/coagent/internal/coagenthome"
 )
 
-// minSecretValueLen filters out short strings whose redaction would mangle
-// ordinary log text; real credentials are always longer.
-const minSecretValueLen = 8
+// MinSecretValueLen keeps global redaction from rewriting ordinary short words.
+const MinSecretValueLen = 8
 
 // secretRef matches a braced reference only: a bare $NAME form would mangle
 // literal keys that contain '$'.
 var secretRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// Credential names a configured secret sink, including an empty one.
+type Credential struct {
+	Field string
+	Value string
+}
 
 // Secrets holds credentials parsed from ~/.coagent/secrets. They are never
 // exported into the process environment, so tool subprocesses cannot read them.
@@ -124,7 +129,7 @@ func SecretValues(secrets Secrets, unified *UnifiedConfig) []string {
 	var values []string
 
 	add := func(v string) {
-		if len(v) < minSecretValueLen {
+		if len(v) < MinSecretValueLen {
 			return
 		}
 
@@ -155,6 +160,11 @@ func SecretValues(secrets Secrets, unified *UnifiedConfig) []string {
 	add(unified.Tools.Search.APIKey)
 
 	return values
+}
+
+// OnlyReferences leaves operator-maintained references intact, including an empty value.
+func OnlyReferences(value string) bool {
+	return secretRef.ReplaceAllString(value, "") == ""
 }
 
 // Expand substitutes ${VAR} references from the secrets map. An undefined name is

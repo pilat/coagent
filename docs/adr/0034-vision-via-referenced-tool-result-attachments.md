@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-08-27
 - **Amended by:** [ADR-0125](0125-input-files.md) — input files use the local API and the project's process directory
+- **Amended by:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — the agent reads image bytes when it assembles a model request
 
 ## Context
 

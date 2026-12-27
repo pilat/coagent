@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/procexec"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -46,9 +46,9 @@ func (t *bashTool) runDirect(
 
 	code := 0
 
-	state := backgroundprocess.StateCompleted
+	state := sessionwire.ProcessStateCompleted
 	if runErr != nil {
-		state = backgroundprocess.StateFailed
+		state = sessionwire.ProcessStateFailed
 
 		if exitErr, ok := errors.AsType[*exec.ExitError](runErr); ok {
 			code = exitErr.ExitCode()
@@ -58,16 +58,16 @@ func (t *bashTool) runDirect(
 	}
 
 	if errors.Is(processCtx.Err(), context.DeadlineExceeded) {
-		state = backgroundprocess.StateTimedOut
+		state = sessionwire.ProcessStateTimedOut
 		code = -1
 	}
 
 	text, truncated := output.result()
-	if state == backgroundprocess.StateTimedOut {
+	if state == sessionwire.ProcessStateTimedOut {
 		text += "\n\n(Command timed out after " + deadline.String() + ")"
 	}
 
-	if state == backgroundprocess.StateFailed {
+	if state == sessionwire.ProcessStateFailed {
 		if hint := sandboxHint(text, t.runner.WritableRoots(), t.workDir); hint != "" {
 			text += "\n\n" + hint
 		}
@@ -80,9 +80,9 @@ func (t *bashTool) runDirect(
 	return &tool.Result{
 		Title:   bashTitle(p.Command),
 		Output:  text,
-		IsError: state != backgroundprocess.StateCompleted,
+		IsError: state != sessionwire.ProcessStateCompleted,
 		Metadata: map[string]any{
-			metaKeyExitCode: code, metaKeyTimedOut: state == backgroundprocess.StateTimedOut,
+			metaKeyExitCode: code, metaKeyTimedOut: state == sessionwire.ProcessStateTimedOut,
 			metaKeyTruncated: truncated,
 		},
 	}, nil

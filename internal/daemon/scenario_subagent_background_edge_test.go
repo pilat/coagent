@@ -7,10 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -43,13 +41,13 @@ func TestHarnessScenario_ForegroundYieldFailsWhenCapacityIsFull(t *testing.T) {
 
 	failed := h.link(link.ChildID)
 	require.NotNil(t, failed)
-	assert.Equal(t, subagent.StateError, failed.State)
-	assert.Equal(t, subagent.OutcomeError, failed.Outcome)
+	assert.Equal(t, sessionwire.SubagentStateError, failed.State)
+	assert.Equal(t, sessionwire.SubagentOutcomeError, failed.Outcome)
 	assert.Contains(t, failed.Result, "session capacity is full")
 	assert.Contains(t, failed.Result, "waiting for the search", "the child's last answer is kept")
 	assert.Equal(t, 1, h.parentDeliveries(parentID, link.ChildID))
 	assert.Contains(t, lastToolResultContent(h.messages(parentID), tool.IDTask), "could not resume")
-	assert.Equal(t, sessionstore.SessionStatusError, h.session(link.ChildID).Status)
+	assert.Equal(t, sessionwire.SessionStatusError, h.session(link.ChildID).Status)
 }
 
 // The process exits while the yielding child's runner is still registered; the
@@ -81,7 +79,7 @@ func TestHarnessScenario_CancelAfterNaturalExitDeliversOneResult(t *testing.T) {
 	id, _ := script.processID.Load().(string)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, id)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateCompleted, process.State)
+	assert.Equal(t, sessionwire.ProcessStateCompleted, process.State)
 	assert.Equal(t, 1, h.processInputs(id))
 }
 
@@ -92,17 +90,17 @@ func TestHarnessScenario_StopOverYieldedChildSettlesTheTree(t *testing.T) {
 
 	require.NoError(t, h.mgr.sendToSession(h.ctx, parentID, "/stop"))
 	h.waitUntil("root stopped", func() bool {
-		return h.session(parentID).Status == sessionstore.SessionStatusStopped
+		return h.session(parentID).Status == sessionwire.SessionStatusStopped
 	})
 	id, _ := script.processID.Load().(string)
-	h.waitProcess(id, backgroundprocess.StateCancelled)
-	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
+	h.waitProcess(id, sessionwire.ProcessStateCancelled)
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
 	assert.Zero(t, h.processInputs(id), "a stop-caused cancellation wakes nobody")
 
 	require.NoError(t, h.mgr.sendToSession(h.ctx, parentID, "continue"))
 	h.waitParentAnswer(parentID)
 	assert.Equal(t, 1, countToolResultsFor(h.messages(parentID), tool.IDTask), "the task call is settled once")
-	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
 	assert.Zero(t, h.parentDeliveries(parentID, link.ChildID), "a stopped child delivers no result")
 }
 
@@ -111,16 +109,18 @@ func TestHarnessScenario_BudgetParkOverYieldedChildKeepsItsProcess(t *testing.T)
 	h, parentID := script.start(t)
 	link := h.waitChildYield(parentID)
 
-	unlock, err := h.mgr.lockSessionTree(h.ctx, parentID)
-	require.NoError(t, err)
-	require.NoError(t, h.mgr.stopTreeCleanup(h.ctx, parentID, stopTreeOptions{preserveBackgroundProcesses: true}))
-	unlock()
-	assert.Equal(t, subagent.StateStopped, h.link(link.ChildID).State)
+	ending := h.treeEnding(parentID)
+	require.NoError(
+		t,
+		h.mgr.stopTreeCleanup(h.ctx, parentID, stopTreeOptions{preserveBackgroundProcesses: true}, ending),
+	)
+	ending.end()
+	assert.Equal(t, sessionwire.SubagentStateStopped, h.link(link.ChildID).State)
 
 	id, _ := script.processID.Load().(string)
 	process, err := h.mgr.processStore.GetProcess(h.ctx, id)
 	require.NoError(t, err)
-	assert.Equal(t, backgroundprocess.StateRunning, process.State, "parking preserves background work")
+	assert.Equal(t, sessionwire.ProcessStateRunning, process.State, "parking preserves background work")
 
 	script.releaseSearch(t)
 	h.waitUntil("process completion recorded", func() bool { return h.processInputs(id) == 1 })

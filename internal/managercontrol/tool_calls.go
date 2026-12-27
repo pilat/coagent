@@ -6,6 +6,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func (c *controller) ToolCall(
@@ -39,7 +40,7 @@ func (c *appController) ToolCall(
 }
 
 func (c *controller) chatOutputs(
-	ctx context.Context, record *sessionstore.SessionRecord, rows []sessionstore.ChatOutput,
+	ctx context.Context, record *sessionwire.SessionRecord, rows []sessionstore.ChatOutput,
 ) ([]controllerapi.ChatOutput, error) {
 	outputs := make([]controllerapi.ChatOutput, 0, len(rows))
 

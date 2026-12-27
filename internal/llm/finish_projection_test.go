@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -32,17 +33,17 @@ func TestRejectedAttemptProjectionNeverReachesProviderConverters(t *testing.T) {
 	require.NoError(t, err)
 	store := sessionstore.NewStore(db)
 	session := sessionstoretest.BareRoot(t, db, 1, "model", "", nil)
-	_, err = store.Commit(t.Context(), sessionstore.Commit{
+	_, err = store.Commit(t.Context(), sessionwire.Commit{
 		SessionID: session,
 		Messages:  []*transcript.Message{{Role: llmwire.RoleUser, Content: "task"}},
 	})
 	require.NoError(t, err)
-	_, err = store.Commit(t.Context(), sessionstore.Commit{
-		SessionID: session, RootID: session, State: sessionstore.StatePatch{Iteration: new(1)},
+	_, err = store.Commit(t.Context(), sessionwire.Commit{
+		SessionID: session, RootID: session, State: sessionwire.StatePatch{Iteration: new(1)},
 		Messages: []*transcript.Message{{
 			Role: llmwire.RoleAssistant, Content: "rejected provider text",
-			FinishType: llmwire.FinishLength, RejectedReason: sessionstore.RejectedReasonOutputLength,
-		}, {Role: llmwire.RoleUser, Content: sessionstore.OutputLengthRecoveryPrompt}},
+			FinishType: llmwire.FinishLength, RejectedReason: sessionwire.RejectedReasonOutputLength,
+		}, {Role: llmwire.RoleUser, Content: sessionwire.OutputLengthRecoveryPrompt}},
 	})
 	require.NoError(t, err)
 
@@ -60,6 +61,6 @@ func TestRejectedAttemptProjectionNeverReachesProviderConverters(t *testing.T) {
 	require.NoError(t, err)
 	for _, payload := range [][]byte{openAIJSON, anthropicJSON} {
 		assert.NotContains(t, string(payload), "rejected provider text")
-		assert.Contains(t, string(payload), sessionstore.OutputLengthRecoveryPrompt)
+		assert.Contains(t, string(payload), sessionwire.OutputLengthRecoveryPrompt)
 	}
 }

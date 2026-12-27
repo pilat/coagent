@@ -8,6 +8,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 var _ controllerapi.ChatFocusController = (*controller)(nil)
@@ -136,12 +137,12 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 		}
 
 		if row.Latest != nil {
-			latest := chatOutput(&sessionstore.SessionRecord{ID: row.ID}, *row.Latest)
+			latest := chatOutput(&sessionwire.SessionRecord{ID: row.ID}, *row.Latest)
 			info.Latest = &latest
 		}
 
 		if row.LastAsk != nil {
-			ask := sessionInputInfo(*row.LastAsk)
+			ask := c.sessionInputInfo(*row.LastAsk)
 			info.LastAskSender, info.LastAskSenderSessionID = ask.Sender, ask.SenderSessionID
 		}
 
@@ -311,7 +312,7 @@ func (c *controller) SessionInputs(
 
 	inputs := make([]controllerapi.SessionInputInfo, 0, len(rows))
 	for _, row := range rows {
-		inputs = append(inputs, sessionInputInfo(row))
+		inputs = append(inputs, c.sessionInputInfo(row))
 	}
 
 	return inputs, more, nil
@@ -414,7 +415,7 @@ func (c *controller) SetOrchestrator(ctx context.Context, _ string, id int64, on
 	return changed, nil
 }
 
-func (c *controller) chatSession(ctx context.Context, sessionID int64) (*sessionstore.SessionRecord, error) {
+func (c *controller) chatSession(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error) {
 	if err := requireManagerIdentity(c.managerID); err != nil {
 		return nil, err
 	}
@@ -426,7 +427,7 @@ func (c *controller) chatSession(ctx context.Context, sessionID int64) (*session
 	return c.app.requireRoot(ctx, sessionID)
 }
 
-func chatOutput(record *sessionstore.SessionRecord, row sessionstore.ChatOutput) controllerapi.ChatOutput {
+func chatOutput(record *sessionwire.SessionRecord, row sessionstore.ChatOutput) controllerapi.ChatOutput {
 	output := controllerapi.ChatOutput{
 		ID: row.ID, SessionID: record.ID, Name: row.Name, Type: string(row.Type), Content: row.Content,
 		CreatedAt: row.CreatedAt, Kind: row.Kind, SignalSessionID: row.SignalTargetID, InputID: row.InputID,
@@ -461,57 +462,32 @@ func subagentInfo(node sessionstore.SubagentNode, queued bool) controllerapi.Sub
 	return info
 }
 
-// subagentState mirrors subagent.State* link values without importing the ledger package.
+// subagentState mirrors sessionwire.SubagentState link values.
 // "spawned" is round 1's active state; queued is the runner's admission wait, not a link state.
 func subagentState(node sessionstore.SubagentNode, queued bool) string {
-	if node.Killed && node.LinkState != "completed" && node.LinkState != "error" {
+	state := sessionwire.SubagentState(node.LinkState)
+	if node.Killed && state != sessionwire.SubagentStateCompleted && state != sessionwire.SubagentStateError {
 		return controllerapi.SubagentKilled
 	}
 
-	switch node.LinkState {
-	case "spawned", "running":
+	switch state {
+	case sessionwire.SubagentStateSpawned, sessionwire.SubagentStateRunning:
 		if queued {
 			return controllerapi.SubagentQueued
 		}
 
 		return controllerapi.SubagentRunning
-	case "completed":
+	case sessionwire.SubagentStateCompleted:
 		return controllerapi.SubagentCompleted
-	case "error":
+	case sessionwire.SubagentStateError:
 		return controllerapi.SubagentFailed
-	case "stopped":
+	case sessionwire.SubagentStateStopped:
 		return controllerapi.SubagentStopped
-	case "killed":
+	case sessionwire.SubagentStateKilled:
 		return controllerapi.SubagentKilled
 	default:
 		return ""
 	}
-}
-
-// sessionInputInfo names the sender from the source and the sender attributes the host stamped.
-func sessionInputInfo(row sessionstore.SessionInput) controllerapi.SessionInputInfo {
-	info := controllerapi.SessionInputInfo{
-		ID: row.ID, SessionID: row.SessionID, Text: row.Content, ReceivedAt: row.ReceivedAt, State: string(row.State),
-		SenderName: row.SenderName,
-	}
-	for _, file := range row.Files {
-		info.Files = append(info.Files, controllerapi.FileInfo{Path: file.Path, Size: file.Size})
-	}
-
-	switch {
-	case row.SenderApp != "":
-		info.Sender, info.SenderID = controllerapi.InputSenderApp, row.SenderApp
-	case row.SenderSessionID > 0:
-		info.Sender, info.SenderSessionID = controllerapi.InputSenderSession, row.SenderSessionID
-	case row.Source == sessionstore.InputSourceSchedule:
-		info.Sender = controllerapi.InputSenderSchedule
-	case row.Source == sessionstore.InputSourceUser:
-		info.Sender, info.SenderID = controllerapi.InputSenderHuman, deliveryAuthor(row.DeliveryKey)
-	default:
-		info.Sender = controllerapi.InputSenderSession
-	}
-
-	return info
 }
 
 // deliveryAuthor reads <author> from a user:<author>:<key> delivery key; legacy user:<key> rows have none.

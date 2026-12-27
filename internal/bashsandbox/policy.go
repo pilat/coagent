@@ -25,6 +25,7 @@ type Config struct {
 	Policy     sandboxpolicy.Policy
 	WorkDir    string
 	SessionKey string
+	EmptyFile  string
 }
 
 // processPolicy is the runner's view of one compiled policy generation.
@@ -34,6 +35,7 @@ type processPolicy struct {
 	projectRoot   string
 	writableRoots []string
 	sessionKey    string
+	emptyFile     string
 }
 
 // buildProcessPolicy derives the process policy a runner executes under.
@@ -57,6 +59,7 @@ func buildProcessPolicy(cfg Config) (processPolicy, error) {
 		projectRoot:   cfg.Policy.ProjectRoot,
 		writableRoots: writableRootsOf(cfg.Policy),
 		sessionKey:    cfg.SessionKey,
+		emptyFile:     cfg.EmptyFile,
 	}, nil
 }
 

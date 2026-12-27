@@ -9,7 +9,17 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/sandboxpolicy"
 )
+
+// Readable checks both spellings so a symlink cannot reveal a policy-hidden target.
+func Readable(policy sandboxpolicy.Policy, path string) bool {
+	if len(policy.Entries) == 0 {
+		return true
+	}
+
+	return policy.AllowsRead(path) && policy.AllowsRead(canonicalPrefix(path))
+}
 
 func resolveHostPath(workDir, name string) (string, error) {
 	if name == "~" || strings.HasPrefix(name, "~/") {

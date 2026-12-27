@@ -87,7 +87,7 @@ func TestAnthropic_ImageBearingToolResult(t *testing.T) {
 		Content:    "[/tmp/coagent-x.png]\nimage loaded",
 		ToolCallID: "call-img",
 		Images: []llmwire.ImageRef{
-			{Path: png, Mime: llmwire.MimeImagePng, Size: int64(len("[/tmp/coagent-x.png]"))},
+			{Path: png, Mime: llmwire.MimeImagePng, Size: int64(len("[/tmp/coagent-x.png]")), Data: []byte("pixels")},
 		},
 	}
 
@@ -121,7 +121,14 @@ func TestAnthropic_UnreadableImageDegradesToPlaceholder(t *testing.T) {
 		Content:    "[gone]",
 		ToolCallID: "call-gone",
 		ToolName:   "read",
-		Images:     []llmwire.ImageRef{{Path: "/nonexistent/deleted.png", Mime: llmwire.MimeImagePng, Size: 12}},
+		Images: []llmwire.ImageRef{
+			{
+				Path:       "/nonexistent/deleted.png",
+				Mime:       llmwire.MimeImagePng,
+				Size:       12,
+				OmitReason: llmwire.ImageOmitReasonUnreadable,
+			},
+		},
 	}
 
 	body := messageParamBody(t, anthropic.NewUserMessage(c.toolResultBlock(msg)))
@@ -142,8 +149,8 @@ func TestAnthropic_NonVisionModelNeverSendsPixels(t *testing.T) {
 		ToolCallID: "call-text-only",
 		ToolName:   "read",
 		Images: []llmwire.ImageRef{
-			{Path: png, Mime: llmwire.MimeImagePng, Size: 10},
-			{Path: png, Mime: llmwire.MimeImageGif, Size: 10},
+			{Path: png, Mime: llmwire.MimeImagePng, Size: 10, OmitReason: llmwire.ImageOmitReasonNoVision},
+			{Path: png, Mime: llmwire.MimeImageGif, Size: 10, OmitReason: llmwire.ImageOmitReasonNoVision},
 		},
 	}
 
@@ -169,7 +176,9 @@ func TestAnthropic_UnsupportedMimeDegradesToPlaceholder(t *testing.T) {
 		Content:    "[pdf]",
 		ToolCallID: "call-pdf",
 		ToolName:   "read",
-		Images:     []llmwire.ImageRef{{Path: "/tmp/x.pdf", Mime: "application/pdf", Size: 5}},
+		Images: []llmwire.ImageRef{
+			{Path: "/tmp/x.pdf", Mime: "application/pdf", Size: 5, OmitReason: llmwire.ImageOmitReasonUnsupported},
+		},
 	}
 
 	body := messageParamBody(t, anthropic.NewUserMessage(c.toolResultBlock(msg)))
@@ -194,7 +203,7 @@ func TestAnthropic_CacheBreakpointSurvivesImageToolResult(t *testing.T) {
 			Content:    "[img]",
 			ToolCallID: "call-cache",
 			ToolName:   "read",
-			Images:     []llmwire.ImageRef{{Path: png, Mime: llmwire.MimeImagePng, Size: 10}},
+			Images:     []llmwire.ImageRef{{Path: png, Mime: llmwire.MimeImagePng, Size: 10, Data: []byte("pixels")}},
 		},
 	}
 

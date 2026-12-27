@@ -9,6 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOperatorProtocolModel_UserInputRacesPark(t *testing.T) {
@@ -25,7 +26,10 @@ func TestOperatorProtocolModel_UserInputRacesPark(t *testing.T) {
 		require.NoError(t, err)
 		limit := 1.0
 		_, err = store.Arm(ctx, budget.Mutation{
-			RootSessionID: root.ID, ToolCallID: "arm", CostLimitUSD: &limit, Receipt: "Budget armed",
+			RootSessionID: root.ID,
+			InputID:       1,
+			CostLimitUSD:  &limit,
+			Receipt:       "Budget armed",
 		})
 		require.NoError(t, err)
 		record, _, err := store.FireBudget(ctx, root.ID, 1, "cost", 1.5, "Budget checkpoint reached (cost).")
@@ -66,7 +70,7 @@ func TestOperatorProtocolModel_UserInputRacesPark(t *testing.T) {
 		require.True(t, stopped)
 		root, err := store.GetSession(ctx, rootID)
 		require.NoError(t, err)
-		assert.Equal(t, SessionStatusStopping, root.Status)
+		assert.Equal(t, sessionwire.SessionStatusStopping, root.Status)
 
 		_, err = enqueueUser(ctx, store, rootID, "continue")
 		require.ErrorIs(t, err, ErrSessionNotAcceptingInput)
@@ -85,7 +89,7 @@ func TestOperatorProtocolModel_UserInputRacesPark(t *testing.T) {
 		stopped, err := store.StopFiredBudgetRoot(ctx, rootID)
 		require.NoError(t, err)
 		require.True(t, stopped)
-		require.NoError(t, store.UpdateSessionStatus(ctx, rootID, SessionStatusStopped))
+		require.NoError(t, store.UpdateSessionStatus(ctx, rootID, sessionwire.SessionStatusStopped))
 
 		_, err = enqueueUser(ctx, store, rootID, "continue")
 		require.NoError(t, err)
@@ -100,7 +104,7 @@ func TestOperatorProtocolModel_UserInputRacesPark(t *testing.T) {
 		t.Parallel()
 
 		store, rootID, record := armFired(t)
-		armed, err := store.Arm(ctx, targetedBudgetMutation(t, store, rootID, rootID, "rearm"))
+		armed, err := store.Arm(ctx, targetedBudgetMutation(rootID, rootID, 2, "rearm"))
 		require.NoError(t, err)
 		require.Equal(t, record.Generation+1, armed.Generation)
 		stopped, err := store.StopFiredBudgetRoot(ctx, rootID)
@@ -117,25 +121,25 @@ func TestOperatorProtocolModel_UserInputRacesPark(t *testing.T) {
 		t.Parallel()
 
 		store, rootID, _ := armFired(t)
-		require.NoError(t, store.UpdateSessionStatus(ctx, rootID, SessionStatusCompleted))
+		require.NoError(t, store.UpdateSessionStatus(ctx, rootID, sessionwire.SessionStatusCompleted))
 		stopped, err := store.StopFiredBudgetRoot(ctx, rootID)
 		require.NoError(t, err)
 		assert.True(t, stopped)
 		root, err := store.GetSession(ctx, rootID)
 		require.NoError(t, err)
-		assert.Equal(t, SessionStatusStopping, root.Status)
+		assert.Equal(t, sessionwire.SessionStatusStopping, root.Status)
 	})
 
 	t.Run("a root under /stop is left alone", func(t *testing.T) {
 		t.Parallel()
 
 		store, rootID, _ := armFired(t)
-		require.NoError(t, store.UpdateSessionStatus(ctx, rootID, SessionStatusStopping))
+		require.NoError(t, store.UpdateSessionStatus(ctx, rootID, sessionwire.SessionStatusStopping))
 		stopped, err := store.StopFiredBudgetRoot(ctx, rootID)
 		require.NoError(t, err)
 		assert.False(t, stopped)
 		root, err := store.GetSession(ctx, rootID)
 		require.NoError(t, err)
-		assert.Equal(t, SessionStatusStopping, root.Status)
+		assert.Equal(t, sessionwire.SessionStatusStopping, root.Status)
 	})
 }

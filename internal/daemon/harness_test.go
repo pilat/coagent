@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -19,10 +18,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/agent"
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm"
@@ -31,13 +31,17 @@ import (
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/schedule"
+	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 	"github.com/pilat/coagent/internal/tool"
 	"github.com/pilat/coagent/internal/transcript"
@@ -157,18 +161,6 @@ func (h *harness) queueLen() int {
 	return runnerWaitingCount(h.mgr.runners)
 }
 
-func newApplyDaemonWith(
-	t *testing.T,
-	dbPath, configDir string,
-	respond func(system string, msgs []llmwire.Message) *llmwire.Response,
-) *applyDaemon {
-	t.Helper()
-	h := newHarness(t, harnessOptions{dbPath: dbPath, respond: respond})
-	ops := configops.New(filepath.Join(configDir, "config.yaml"), filepath.Join(configDir, "secrets"))
-	h.mgr.applier = configapply.New(ops)
-	return &applyDaemon{harness: h, ops: ops, restarts: h.mgr.applier.Restart()}
-}
-
 // Separate daemon images share durable state and config so restart-apply scenarios retain their real boundary.
 type applyDaemon struct {
 	*harness
@@ -242,7 +234,11 @@ func newTestController(svc *Service) controllerapi.ManagerControllerFactory {
 		outputs, _ = svc.store.(*sessionstore.Store)
 	}
 	return managercontrol.New(
-		svc, outputs, managerdiscovery.New(outputs, cfg, nil), svc.bus, nil,
+		svc,
+		outputs,
+		svc.environments,
+		managerdiscovery.New(outputs, svc.environments, cfg),
+		svc.bus,
 	)
 }
 
@@ -280,36 +276,6 @@ func (r *schemaRecorder) offered(sessionID int64) map[string]bool {
 	return out
 }
 
-func newGatingHarness(
-	t *testing.T,
-	agents map[string]string,
-	respond func(string, []llmwire.Message) *llmwire.Response,
-) *gatingHarness {
-	t.Helper()
-	rec := &schemaRecorder{names: make(map[int64]map[string]bool)}
-	h := newHarness(
-		t,
-		harnessOptions{
-			configure: func(cfg *config.Config) { writeProjectAgents(t, cfg.WorkDir, agents) },
-			clientFor: func(*config.Config) (llm.Client, error) {
-				return &recordingLLM{respond: respond, rec: rec}, nil
-			},
-		},
-	)
-	h.mgr.applier = configapply.New(newTestConfigOps(t, t.TempDir()))
-	return &gatingHarness{harness: h, schemas: rec}
-}
-
-// Root config tools require a real mutation layer backed by temporary files.
-func newTestConfigOps(t *testing.T, dir string) configops.Service {
-	t.Helper()
-	configPath := filepath.Join(dir, "config.yaml")
-	secretsPath := filepath.Join(dir, "secrets")
-	require.NoError(t, os.WriteFile(configPath, []byte(toolConfig), 0o600))
-	require.NoError(t, os.WriteFile(secretsPath, []byte(toolSecrets), 0o600))
-	return configops.New(configPath, secretsPath)
-}
-
 func writeProjectAgents(t *testing.T, workDir string, agents map[string]string) {
 	t.Helper()
 	if len(agents) == 0 {
@@ -343,22 +309,22 @@ type scheduleRestartHarness struct {
 
 // harness wires a real sessionbuild.BuildInput (fake LLM) + daemon svc over a temp SQLite DB.
 type harness struct {
-	t         *testing.T
-	db        *sql.DB
-	mgr       *Service
-	store     *sessionstore.Store
-	links     subagent.Store
-	schedules schedule.Store
-	projectID int64
-	ctx       context.Context
-	opts      harnessOptions
+	t                *testing.T
+	db               *sql.DB
+	mgr              *Service
+	store            *sessionstore.Store
+	links            subagent.Store
+	schedules        schedule.Store
+	projectID        int64
+	ctx              context.Context
+	opts             harnessOptions
+	build            sessionbuild.BuildInput
+	memories         memory.CuratedStore
+	decorateAgent    func(agent.Server) agent.Server
+	agentConnections *harnessAgentConnections
 
 	wakeOnce     sync.Once
 	shutdownOnce sync.Once
-}
-
-func (h *harness) startInboxWake() {
-	h.wakeOnce.Do(func() { h.mgr.startWake() })
 }
 
 func (h *harness) restart(respond func(string, []llmwire.Message) *llmwire.Response) *harness {
@@ -369,12 +335,6 @@ func (h *harness) restart(respond func(string, []llmwire.Message) *llmwire.Respo
 		o.respond = respond
 	}
 	return newHarness(h.t, o)
-}
-
-func (h *harness) resume() {
-	h.t.Helper()
-	h.startInboxWake()
-	h.mgr.resumeAfterRestart(h.ctx)
 }
 
 func (h *harness) send(prompt string, attrs map[string]any) int64 {
@@ -393,7 +353,7 @@ func (h *harness) say(id int64, prompt string) {
 
 func (h *harness) followUp(callerID, childID int64, msg string) {
 	h.t.Helper()
-	_, err := h.mgr.SendToChild(h.ctx, callerID, childID, msg)
+	_, err := h.mgr.SendToChild(h.ctx, callerID, childID, "", msg)
 	require.NoError(h.t, err)
 }
 
@@ -439,9 +399,9 @@ func (h *harness) collect() *eventCollector {
 	return c
 }
 
-func (h *harness) waitProcess(id string, state backgroundprocess.State) backgroundprocess.Process {
+func (h *harness) waitProcess(id string, state sessionwire.ProcessState) sessionwire.Process {
 	h.t.Helper()
-	var record backgroundprocess.Process
+	var record sessionwire.Process
 	h.waitUntil("process state", func() bool {
 		var err error
 		record, err = h.mgr.processStore.GetProcess(context.Background(), id)
@@ -482,15 +442,6 @@ type scriptTurn struct {
 
 type scriptTurns []scriptTurn
 
-type harnessOptions struct {
-	dbPath         string
-	respond        func(string, []llmwire.Message) *llmwire.Response
-	clientFor      func(*config.Config) (llm.Client, error)
-	configure      func(*config.Config)
-	links          func(subagent.Store) subagent.Store
-	observeRequest func(providerRequest)
-}
-
 func newHarness(t *testing.T, o harnessOptions) *harness {
 	t.Helper()
 	if o.dbPath == "" {
@@ -528,17 +479,50 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		}
 	}
 	registry := mcpstore.NewStore(db)
-	in := scriptedBuildInput(t, cfg, store, registry, clientFor, o.observeRequest)
+	in := scriptedBuildInput(t, cfg, clientFor, o.observeRequest)
+	h.memories = memory.NewCuratedStore(db)
+
+	h.build = in
 	budgets := budget.New(store)
-	scheduler := schedule.NewService(schedules, store)
+	scheduler := schedule.NewService(schedules)
 	bus := sessionbus.New()
-	applier := configapply.New(
-		configops.New(filepath.Join(cfg.WorkDir, "config.yaml"), filepath.Join(cfg.WorkDir, "secrets")),
-	)
+	applier := newHarnessApplier(cfg, o.applier)
+	search := newHarnessSearch(cfg)
+	sources := newHarnessSources(cfg, registry, o.secrets)
 	h.mgr = New(
-		ctx, in, store, links, budgets, backgroundprocess.NewStore(db, store),
-		progressruntime.New(store), bus, scheduler, cfg, registry, applier,
+		ctx,
+		store,
+		h.newEnvironments(cfg),
+		links,
+		budgets,
+		backgroundprocess.NewStore(db, store),
+		progressruntime.New(store),
+		bus,
+		scheduler,
+		cfg,
+		registry,
+		applier,
+		search,
+		h.memories,
+		sources,
 	)
+	if o.loopStore != nil {
+		h.mgr.agents.server = agentserver.New(
+			o.loopStore(store),
+			&agentEvents{daemon: h.mgr},
+			processLedger{Store: h.mgr.processStore, life: h.mgr.life},
+			h.mgr,
+			orchestratorHost{s: h.mgr},
+			scheduler,
+			h.memories,
+			registry,
+			agentBudgets{daemon: h.mgr},
+			applier,
+			search,
+			sources,
+		)
+	}
+	h.serveAgentSocket()
 	t.Cleanup(h.shutdown)
 	return h
 }
@@ -567,8 +551,6 @@ func countAssistantToolCallsFor(msgs []llmwire.Message, toolName string) int {
 	}
 	return count
 }
-
-func (h *harness) shutdown() { h.shutdownOnce.Do(func() { h.mgr.Shutdown(h.ctx, 5*time.Second) }) }
 
 func (h *harness) messages(parentID int64) []llmwire.Message {
 	h.t.Helper()
@@ -657,7 +639,7 @@ func (h *harness) attachChildLink(link subagent.Link) {
 
 func insertChildLink(ctx context.Context, tx *sql.Tx, link subagent.Link) error {
 	if link.State == "" {
-		link.State = subagent.StateSpawned
+		link.State = sessionwire.SubagentStateSpawned
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO subagent_links
 		(parent_id,child_id,task_call_id,blocking,depth,state,created_at,result,outcome) VALUES (?,?,?,?,?,?,?,?,?)`,
@@ -676,7 +658,7 @@ func insertChildLink(ctx context.Context, tx *sql.Tx, link subagent.Link) error 
 }
 
 func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childID int64,
-	state subagent.State, result string, outcome subagent.Outcome,
+	state sessionwire.SubagentState, result string, outcome sessionwire.SubagentOutcome,
 ) error {
 	return sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE subagent_links SET state=?,result=?,outcome=? WHERE child_id=?`,
@@ -689,7 +671,7 @@ func seedTerminalChild(ctx context.Context, sessions *sessionstore.Store, childI
 }
 
 // setLinkState writes a link state directly and makes its current round agree, as the transition would.
-func (h *harness) setLinkState(childID int64, state subagent.State, outcome subagent.Outcome) {
+func (h *harness) setLinkState(childID int64, state sessionwire.SubagentState, outcome sessionwire.SubagentOutcome) {
 	h.t.Helper()
 	require.NoError(h.t, h.store.WithTx(h.ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(h.ctx, `UPDATE subagent_links SET state = ?, outcome = ? WHERE child_id = ?`,
@@ -702,9 +684,13 @@ func (h *harness) setLinkState(childID int64, state subagent.State, outcome suba
 
 // syncCurrentRoundTx makes the link's current round open or ended to match a state a fixture wrote directly.
 func syncCurrentRoundTx(
-	ctx context.Context, tx *sql.Tx, childID int64, state subagent.State, outcome subagent.Outcome,
+	ctx context.Context,
+	tx *sql.Tx,
+	childID int64,
+	state sessionwire.SubagentState,
+	outcome sessionwire.SubagentOutcome,
 ) error {
-	open := state == subagent.StateSpawned || state == subagent.StateRunning
+	open := state == sessionwire.SubagentStateSpawned || state == sessionwire.SubagentStateRunning
 	_, err := tx.ExecContext(ctx, `UPDATE subagent_rounds
 		SET end_state = CASE WHEN ? THEN NULL ELSE ? END, outcome = CASE WHEN ? THEN '' ELSE ? END,
 			ended_at = CASE WHEN ? THEN NULL ELSE ? END, delivered_at = NULL, delivered_input_id = NULL
@@ -717,7 +703,7 @@ func finalizeTestChild(ctx context.Context, t *testing.T, manager *Service, chil
 	t.Helper()
 	unlock, err := manager.lockSessionTree(ctx, childID)
 	require.NoError(t, err)
-	deliver := manager.finalizeChildLocked(ctx, childID, false)
+	deliver := manager.finalizeChildLocked(ctx, childID, false, "")
 	unlock()
 	if deliver != nil {
 		deliver()
@@ -734,7 +720,7 @@ func waitForScenarioSignal(t *testing.T, signal <-chan struct{}, description str
 }
 
 func TestMain(m *testing.M) {
-	if handled, err := backgroundprocess.RunGuardian(os.Args[1:]); handled {
+	if handled, err := processsupervisor.RunGuardian(os.Args[1:]); handled {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -833,13 +819,15 @@ const fakeMCPScript = `#!/bin/sh
 LOG="$1"
 PONG="$2"
 RELEASE="$3"
+exec 4>> "$LOG"
 (
   parent=$$
   while kill -0 "$parent" 2>/dev/null; do sleep 0.01; done
-  echo exit >> "$LOG"
+  echo exit >&4
 ) &
 echo spawn >> "$LOG"
 echo $$ > "$LOG.pid"
+echo $$ >> "$LOG.pids"
 while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   [ -n "$id" ] || continue
@@ -883,32 +871,6 @@ func toolResultForCallID(msgs []llmwire.Message, callID string) *llmwire.Message
 		}
 	}
 	return nil
-}
-
-func installScenarioProcessService(t *testing.T, h *harness) backgroundprocess.Service {
-	t.Helper()
-	service := backgroundprocess.NewService(h.mgr.processStore, backgroundprocess.Options{OutputDir: t.TempDir()})
-	h.mgr.processes = service
-	h.mgr.build.ProcessService = service
-	h.startInboxWake()
-	return service
-}
-
-func startScenarioProcess(
-	t *testing.T,
-	service backgroundprocess.Service,
-	ownerID, rootID int64,
-	command string,
-) backgroundprocess.Process {
-	t.Helper()
-	record, err := service.Start(context.Background(), backgroundprocess.Spec{
-		ProjectDir: "project-test", SessionID: ownerID, RootSessionID: rootID, ToolCallID: "process-call",
-		Deadline: 30 * time.Second, Advertise: true,
-	}, func(ctx context.Context) (*exec.Cmd, error) {
-		return exec.CommandContext(ctx, "sh", "-c", command), nil
-	})
-	require.NoError(t, err)
-	return record
 }
 
 // Collect the full notification stream before asserting its order to avoid subscriber races.
@@ -1191,12 +1153,14 @@ func (h *harness) requireInboxDrained(sessionID int64) {
 
 func withSpawnEffortModels(baseURL string) func(*config.Config) {
 	return func(cfg *config.Config) {
+		child := reasoningModelEntry("child-model", []string{"low", "medium"}, "low")
+		child.Tags = []string{"coding"}
 		cfg.Model = "parent-model"
 		cfg.UnifiedConfig = &config.UnifiedConfig{
 			Providers: map[string]config.ProviderEntry{"or": {Driver: "openrouter", APIKey: "key", BaseURL: baseURL}},
 			Models: []config.ModelEntry{
 				reasoningModelEntry("parent-model", []string{"low", "high"}, "high"),
-				reasoningModelEntry("child-model", []string{"low", "medium"}, "low"),
+				child,
 			},
 		}
 	}
@@ -1244,7 +1208,7 @@ func createBackgroundChild(t *testing.T, mgr *Service, projectID, parentID int64
 		RootID:     rootID,
 		Model:      "fake-model",
 		TaskCallID: "task-follow-up",
-		State:      subagent.StateSpawned,
+		State:      sessionwire.SubagentStateSpawned,
 	})
 	require.NoError(t, err)
 	return childID
@@ -1275,7 +1239,7 @@ func callReply(id, name, args string) *llmwire.Response {
 	return &llmwire.Response{ToolCalls: []llmwire.ToolCall{{ID: id, Name: name, Arguments: []byte(args)}}}
 }
 
-func (h *harness) session(id int64) *sessionstore.SessionRecord {
+func (h *harness) session(id int64) *sessionwire.SessionRecord {
 	h.t.Helper()
 	record, err := h.store.GetSession(h.ctx, id)
 	require.NoError(h.t, err)
@@ -1335,13 +1299,13 @@ func newMockHarness(t *testing.T) (*harness, *mockFactory, *eventCollector) {
 func (h *harness) acceptUserInput(sessionID int64, raw, accepted string) int64 {
 	h.t.Helper()
 	input, err := h.store.Enqueue(
-		h.ctx, sessionstore.Input{SessionID: sessionID, Source: sessionstore.InputSourceUser, Content: raw},
+		h.ctx, sessionstore.Input{SessionID: sessionID, Source: sessionwire.InputSourceUser, Content: raw},
 	)
 	require.NoError(h.t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{
 		SessionID: input.Input.SessionID,
-		Accept: []sessionstore.Accept{{
-			InputID: input.Input.ID, State: sessionstore.InputStateAccepted,
+		Accept: []sessionwire.Accept{{
+			InputID: input.Input.ID, State: sessionwire.InputStateAccepted,
 			Content: accepted, LinkRef: -1, ModelBound: true,
 		}},
 	})

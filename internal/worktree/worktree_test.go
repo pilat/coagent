@@ -29,7 +29,7 @@ func TestCreateWorktree_HappyPath(t *testing.T) {
 	assert.Equal(t, "api", filepath.Base(wt.Path))
 	assert.Equal(
 		t,
-		projectpath.RepoNamespace(clone)+"/api",
+		RepoNamespace(clone)+"/api",
 		wt.DisplayName,
 		"project name must read as <repo>/<branch>",
 	)
@@ -117,7 +117,7 @@ func TestCreateWorktree_RollsBackWhenCheckoutHookFails(t *testing.T) {
 	client := git.NewWorktreeClient()
 	repoRoot, err := client.RepoRoot(ctx, clone)
 	require.NoError(t, err)
-	assert.NoDirExists(t, projectpath.WorktreePath(
+	assert.NoDirExists(t, WorktreePath(
 		projectpath.ResolveWorktreesRoot(s), repoRoot, "hooked",
 	), "materialized worktree must be rolled back")
 
@@ -140,7 +140,7 @@ func TestCreateWorktree_RemoveClosureRollsEverythingBack(t *testing.T) {
 	require.NoError(t, err)
 	require.DirExists(t, wt.Path)
 
-	require.NoError(t, wt.remove())
+	require.NoError(t, wt.Remove())
 	assert.NoDirExists(t, wt.Path, "remove must undo the worktree")
 
 	client := git.NewWorktreeClient()

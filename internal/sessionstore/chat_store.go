@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const liveChatRootSQL = `s.parent_id = 0 AND s.killed_at IS NULL
@@ -16,7 +18,7 @@ const liveChatRootSQL = `s.parent_id = 0 AND s.killed_at IS NULL
 
 // signalTargetSQL reads an outcome signal row's target from the inbox row its input:<id>:signal key names.
 const signalTargetSQL = `CASE WHEN source_key LIKE 'input:%:signal' THEN COALESCE((SELECT
-	json_extract(i.attributes, '$.` + InputAttributeSignalTargetID + `') FROM session_inbox i
+	json_extract(i.attributes, '$.` + sessionwire.InputAttributeSignalTargetID + `') FROM session_inbox i
 	WHERE i.id = CAST(substr(source_key, 7, length(source_key) - 13) AS INTEGER)
 		AND i.session_id = session_outbox.session_id), 0) ELSE 0 END`
 
@@ -36,11 +38,11 @@ type ChatOutput struct {
 	ID        int64
 	SessionID int64
 	Name      string
-	Type      OutputType
+	Type      sessionwire.OutputType
 	Content   string
 	CreatedAt time.Time
 	// File is the file the row announces; nil for other rows.
-	File *File
+	File *sessionwire.File
 	// Kind is a WatchKind derived from the row's source key: step, answer, notice and so on.
 	Kind string
 	// SignalTargetID is the watched root an outcome signal row reports on; 0 for other rows.
@@ -60,7 +62,7 @@ type ChatSession struct {
 	WorkDir        string
 	Model          string
 	ReasoningLevel string
-	Status         SessionStatus
+	Status         sessionwire.SessionStatus
 	Attributes     map[string]any
 	Orchestrator   bool
 	Scheduled      bool
@@ -307,11 +309,11 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 				ID:             id.Int64,
 				SessionID:      sessionID,
 				Name:           name,
-				Type:           OutputType(kind.String),
+				Type:           sessionwire.OutputType(kind.String),
 				Content:        content.String,
 				File:           file,
 				CreatedAt:      untypedTime(created),
-				Kind:           watchKind(OutputType(kind.String), key.String),
+				Kind:           watchKind(sessionwire.OutputType(kind.String), key.String),
 				SignalTargetID: signal.Int64,
 				InputID:        sentInputID(key.String),
 				messageID:      stepMessageID(key.String),

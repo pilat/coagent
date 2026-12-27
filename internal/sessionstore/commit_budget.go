@@ -8,10 +8,16 @@ import (
 	"slices"
 
 	"github.com/pilat/coagent/internal/budget"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-func observeCommitBudgetTx(ctx context.Context, tx *sql.Tx, c Commit, result *CommitResult) error {
+func observeCommitBudgetTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	c sessionwire.Commit,
+	result *sessionwire.CommitResult,
+) error {
 	record, err := scanBudget(tx.QueryRowContext(ctx, budgetSelect+` WHERE root_session_id = ?`, c.RootID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -21,14 +27,14 @@ func observeCommitBudgetTx(ctx context.Context, tx *sql.Tx, c Commit, result *Co
 		return fmt.Errorf("load commit budget: %w", err)
 	}
 
-	result.Budget = record
 	if record.State == budget.Armed {
-		if err := observeArmedCommitBudgetTx(ctx, tx, c, result); err != nil {
+		record, err = observeArmedCommitBudgetTx(ctx, tx, c, result, record)
+		if err != nil {
 			return err
 		}
 	}
 
-	result.BudgetFired = result.Budget.State == budget.Fired
+	result.BudgetFired = record.State == budget.Fired
 
 	message := lastCommitAssistant(c.Messages)
 	if !result.BudgetFired || message == nil || message.RejectedReason != "" {
@@ -38,14 +44,20 @@ func observeCommitBudgetTx(ctx context.Context, tx *sql.Tx, c Commit, result *Co
 	return insertBudgetNonExecution(ctx, tx, c.SessionID, message.ToolCalls, c.At)
 }
 
-func observeArmedCommitBudgetTx(ctx context.Context, tx *sql.Tx, c Commit, result *CommitResult) error {
-	reason, delta, err := budgetCrossing(ctx, tx, result.Budget, c.At)
+func observeArmedCommitBudgetTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	c sessionwire.Commit,
+	result *sessionwire.CommitResult,
+	record *budget.Record,
+) (*budget.Record, error) {
+	reason, delta, err := budgetCrossing(ctx, tx, record, c.At)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if reason == "" {
-		return nil
+		return record, nil
 	}
 
 	content := fmt.Sprintf(
@@ -55,26 +67,24 @@ func observeArmedCommitBudgetTx(ctx context.Context, tx *sql.Tx, c Commit, resul
 		content = text + "\n\n" + content
 	}
 
-	_, output, err := fireBudgetTx(ctx, tx, c.RootID, result.Budget.Generation, reason, delta, content)
+	_, output, err := fireBudgetTx(ctx, tx, c.RootID, record.Generation, reason, delta, content)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if output != nil {
 		result.Outputs = append(result.Outputs, output)
 	}
 
-	record, err := scanBudget(tx.QueryRowContext(ctx, budgetSelect+` WHERE root_session_id = ?`, c.RootID))
+	record, err = scanBudget(tx.QueryRowContext(ctx, budgetSelect+` WHERE root_session_id = ?`, c.RootID))
 	if err != nil {
-		return fmt.Errorf("reload fired budget: %w", err)
+		return nil, fmt.Errorf("reload fired budget: %w", err)
 	}
 
-	result.Budget = record
-
-	return nil
+	return record, nil
 }
 
-func budgetCheckpointText(c Commit) string {
+func budgetCheckpointText(c sessionwire.Commit) string {
 	message := lastCommitAssistant(c.Messages)
 	if c.SessionID != c.RootID || message == nil || message.RejectedReason != "" {
 		return ""

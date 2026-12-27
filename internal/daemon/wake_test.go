@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestProcessInputRearmsCompletedChildAfterPriorOutcomeHandoff(t *testing.T) {
@@ -24,14 +24,21 @@ func TestProcessInputRearmsCompletedChildAfterPriorOutcomeHandoff(t *testing.T) 
 	}
 	require.NoError(
 		t,
-		seedTerminalChild(ctx, projects, childID, subagent.StateCompleted, "first outcome", subagent.OutcomeCompleted),
+		seedTerminalChild(
+			ctx,
+			projects,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"first outcome",
+			sessionwire.SubagentOutcomeCompleted,
+		),
 	)
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	mgr.startWake()
 	processInput, err := mgr.store.Enqueue(
 		ctx, sessionstore.Input{
 			SessionID:  childID,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "<process_completion>late process</process_completion>",
 			Attributes: map[string]any{"process_id": "late-process"},
 		},
@@ -41,14 +48,14 @@ func TestProcessInputRearmsCompletedChildAfterPriorOutcomeHandoff(t *testing.T) 
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateRunning, link.State)
+	assert.Equal(t, sessionwire.SubagentStateRunning, link.State)
 	assert.Equal(t, int64(2), link.ActivationSeq)
 	assert.False(t, link.Blocking)
 	assert.Zero(t, link.DeliveredAt)
 	pending, err := mgr.store.PeekPending(ctx, childID)
 	require.NoError(t, err)
 	assert.Equal(t, processInput.Input.ID, pending.ID)
-	assert.Equal(t, sessionstore.InputSourceProcess, pending.Source)
+	assert.Equal(t, sessionwire.InputSourceProcess, pending.Source)
 	h.waitUntil("child rearmed", func() bool {
 		messages, msgErr := mgr.store.LoadActiveMessages(ctx, parent)
 		if msgErr != nil {
@@ -90,9 +97,16 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 	childID := createBackgroundChild(t, mgr, projectID, root)
 	require.NoError(
 		t,
-		seedTerminalChild(ctx, projects, childID, subagent.StateCompleted, "first outcome", subagent.OutcomeCompleted),
+		seedTerminalChild(
+			ctx,
+			projects,
+			childID,
+			sessionwire.SubagentStateCompleted,
+			"first outcome",
+			sessionwire.SubagentOutcomeCompleted,
+		),
 	)
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionstore.SessionStatusCompleted))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, childID, sessionwire.SessionStatusCompleted))
 	link, err := mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
@@ -102,7 +116,7 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 	_, err = mgr.store.Enqueue(
 		ctx, sessionstore.Input{
 			SessionID:  childID,
-			Source:     sessionstore.InputSourceProcess,
+			Source:     sessionwire.InputSourceProcess,
 			Content:    "<process_completion>late process</process_completion>",
 			Attributes: map[string]any{"process_id": "late-process"},
 		},
@@ -116,15 +130,15 @@ func assertProcessInputDoesNotRearmAfterStop(t *testing.T, stopChild bool) {
 	if stopChild {
 		stopID = childID
 	}
-	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, stopID, sessionstore.SessionStatusStopped))
+	require.NoError(t, mgr.store.UpdateSessionStatus(ctx, stopID, sessionwire.SessionStatusStopped))
 	unlock()
 	require.NoError(t, <-ready)
 	link, err = mgr.links.GetLink(ctx, childID)
 	require.NoError(t, err)
 	require.NotNil(t, link)
-	assert.Equal(t, subagent.StateCompleted, link.State)
+	assert.Equal(t, sessionwire.SubagentStateCompleted, link.State)
 	assert.Equal(t, int64(1), link.ActivationSeq)
 	pending, err := mgr.store.PeekPending(ctx, childID)
 	require.NoError(t, err)
-	assert.Equal(t, sessionstore.InputSourceProcess, pending.Source)
+	assert.Equal(t, sessionwire.InputSourceProcess, pending.Source)
 }

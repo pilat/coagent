@@ -10,9 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type chatTestBackend struct {
@@ -32,7 +34,7 @@ func TestChatCapability_EveryControllerReachesEveryRootsChat(t *testing.T) {
 	root, err := store.GetSession(ctx, rootID)
 	require.NoError(t, err)
 	output, err := store.EnqueueOutput(ctx, sessionstore.OutputDraft{
-		SessionID: root.ID, Type: sessionstore.OutputMessage, Content: "private output",
+		SessionID: root.ID, Type: sessionwire.OutputMessage, Content: "private output",
 	})
 	require.NoError(t, err)
 	require.NoError(t, one.SetChatFocus(ctx, "shared", root.ID))
@@ -95,7 +97,7 @@ func TestChatCapability_KillFenceDoesNotBecomeKilledBeforeClose(t *testing.T) {
 	root := sessionstoretest.BareRoot(t, db, project, "model", "", map[string]any{})
 	require.NoError(t, chat.SetChatFocus(ctx, "chat", root))
 	input, err := store.Enqueue(ctx, sessionstore.Input{
-		SessionID: root, Source: sessionstore.InputSourceUser, Content: "/kill",
+		SessionID: root, Source: sessionwire.InputSourceUser, Content: "/kill",
 	})
 	require.NoError(t, err)
 	_, err = store.BeginLifecycleInput(ctx, input.Input.ID, "kill", "Stopping session...")
@@ -180,7 +182,7 @@ func newChatControl(t *testing.T) (controllerapi.ManagerControllerFactory, *sess
 	require.NoError(t, err)
 	backend := &chatTestBackend{store: store, project: project}
 
-	return New(backend, store, nil, nil, nil), store, project, db
+	return New(backend, store, environment.New(nil), nil, nil), store, project, db
 }
 
 func chatCapability(

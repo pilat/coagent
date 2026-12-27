@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,6 +18,17 @@ func TestRefusalText_ReplyIsTheControllerTextByteForByte(t *testing.T) {
 	manager := newCmdTestManager(t, fake, &messages)
 	manager.handleChatText(t.Context(), "/spawn /x")
 	assert.Equal(t, []string{"line one line two"}, messages)
+}
+
+func TestHelp_AFailedSkillListIsNotAnEmptyOne(t *testing.T) {
+	t.Parallel()
+	fake := &fakeController{focus: 42, skillsErr: fmt.Errorf("list skills: %w", controllerapi.ErrUnavailable)}
+	var messages []string
+	manager := newCmdTestManager(t, fake, &messages)
+	manager.handleChatText(t.Context(), "/help")
+	require.Len(t, messages, 2)
+	assert.Contains(t, messages[0], "<b>Commands:</b>")
+	assert.Equal(t, "list skills: the session's files are unavailable right now; try again", messages[1])
 }
 
 func TestChatPort_MapsEveryOutputType(t *testing.T) {

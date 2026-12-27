@@ -96,7 +96,7 @@ func TestOrchestratorSpawnEffortRefusals(t *testing.T) {
 			})
 			require.EqualError(t, err, tc.want)
 			assert.Equal(t, before, orchestratorModelCounts(t, h))
-			entries, err := os.ReadDir(projectpath.ResolveWorktreesRoot(h.mgr.build.Config.UnifiedConfig))
+			entries, err := os.ReadDir(projectpath.ResolveWorktreesRoot(h.mgr.config.UnifiedConfig))
 			require.NoError(t, err)
 			assert.Empty(t, entries)
 		})

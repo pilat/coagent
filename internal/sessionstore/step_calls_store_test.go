@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
@@ -26,7 +27,7 @@ func TestChatOutputs_StepRowsCarryTheirCallsAndStates(t *testing.T) {
 	require.NoError(t, err)
 	raw := storedCalls(t, "pending", "completed", "failed")
 	_, _, err = appendPublished(t.Context(), store, root.ID,
-		&transcript.Message{Role: llmwire.RoleAssistant, ToolCalls: raw}, OutputMessage, "step", false)
+		&transcript.Message{Role: llmwire.RoleAssistant, ToolCalls: raw}, sessionwire.OutputMessage, "step", false)
 	require.NoError(t, err)
 	_, err = appendMessages(t.Context(), store, root.ID, []*transcript.Message{
 		{Role: llmwire.RoleTool, ToolCallID: "completed", Content: "ok"},
@@ -34,17 +35,17 @@ func TestChatOutputs_StepRowsCarryTheirCallsAndStates(t *testing.T) {
 	})
 	require.NoError(t, err)
 	chatTestOutput(t, store, root.ID, "notice")
-	_, err = store.Commit(t.Context(), Commit{
+	_, err = store.Commit(t.Context(), sessionwire.Commit{
 		SessionID: root.ID,
 		Messages: []*transcript.Message{{
 			Role:    llmwire.RoleAssistant,
 			Content: "answer",
 		}},
-		Outputs: []Output{{
-			Type:       OutputMessage,
+		Outputs: []sessionwire.Output{{
+			Type:       sessionwire.OutputMessage,
 			Content:    "answer",
 			MessageRef: 0,
-			Phase:      OutputPhaseFinal,
+			Phase:      sessionwire.OutputPhaseFinal,
 		}},
 	})
 	require.NoError(t, err)
@@ -97,7 +98,7 @@ func TestChatOutputs_FindsAResultStoredAfterALaterResponse(t *testing.T) {
 			Role:      llmwire.RoleAssistant,
 			ToolCalls: storedCalls(t, "first"),
 		},
-		OutputMessage,
+		sessionwire.OutputMessage,
 		"first step",
 		false,
 	)

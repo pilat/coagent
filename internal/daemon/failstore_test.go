@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 
 	"github.com/pilat/coagent/internal/subagent"
 )
@@ -14,6 +15,11 @@ var errLinkRead = errors.New("link store unavailable")
 // An unreadable ledger must not let spawning bypass the depth cap.
 type failingLinkReads struct {
 	subagent.Store
+}
+
+type unreadableChildLinks struct {
+	subagent.Store
+	rootID atomic.Int64
 }
 
 type blockingRecoveryLinks struct {
@@ -27,6 +33,13 @@ type blockingRecoveryLinks struct {
 
 func (failingLinkReads) GetLink(context.Context, int64) (*subagent.Link, error) {
 	return nil, errLinkRead
+}
+
+func (s *unreadableChildLinks) ListPendingChildLinks(ctx context.Context, parentID int64) ([]subagent.Link, error) {
+	if parentID == s.rootID.Load() {
+		return nil, errLinkRead
+	}
+	return s.Store.ListPendingChildLinks(ctx, parentID)
 }
 
 func (s *blockingRecoveryLinks) ListRunningChildLinks(ctx context.Context) ([]subagent.Link, error) {

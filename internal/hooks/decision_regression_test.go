@@ -96,7 +96,7 @@ func runMalformedHookCase(t *testing.T, stdout string, code int, policy string) 
 			ExitCode: code,
 		}
 	}}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	return f, hooks.BeforeCall(f.ctx, bashCall()).Refusal
@@ -110,7 +110,7 @@ func TestRunMarshalsPayloadOnceBeforeFanout(t *testing.T) {
 		hookSettings("PostToolUse", "Bash", commandHandler("first"), commandHandler("second")),
 	)
 	recorder := &hookPayloadRecorder{}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	require.NotNil(t, hooks)
 	payload := &countedHookPayload{}

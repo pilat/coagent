@@ -12,7 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type runFailureLLM struct {
@@ -36,7 +36,7 @@ func TestHarnessScenario_NewInputMakesRepeatedRunFailureVisible(t *testing.T) {
 			return client.calls.Load() == int64(attempt) && !h.mgr.HasActiveLoop(root)
 		})
 		record := h.session(root)
-		assert.Equal(t, sessionstore.SessionStatusError, record.Status, "attempt %d", attempt)
+		assert.Equal(t, sessionwire.SessionStatusError, record.Status, "attempt %d", attempt)
 		assert.Zero(t, record.Iteration, "a failed call must not advance the iteration")
 		assert.Greater(t, record.ModelInputGeneration, generation)
 		generation = record.ModelInputGeneration
@@ -82,7 +82,7 @@ func TestHarnessModel_RunFailureNoticePerInputAcrossRebuilds(t *testing.T) {
 			return client.calls.Load() == int64(step+1) && !h.mgr.HasActiveLoop(root)
 		})
 		record := h.session(root)
-		assert.Equal(t, sessionstore.SessionStatusError, record.Status)
+		assert.Equal(t, sessionwire.SessionStatusError, record.Status)
 		assert.Zero(t, record.Iteration)
 		assert.Equal(t, int64(len(noticeAttempts)), record.ModelInputGeneration)
 		outputs := h.outbox(root)
@@ -110,10 +110,12 @@ func (c *runFailureLLM) Chat(
 func replayFailedRun(t *testing.T, h *harness, root int64) {
 	t.Helper()
 
-	sess, cleanup, err := h.mgr.openSession(h.ctx, root, h.mgr.build.Config.WorkDir, h.session(root), false)
+	run, _, err := h.mgr.activateRun(h.ctx, &runner{
+		sessionID: root,
+		workDir:   h.workDir(),
+	})
 	require.NoError(t, err)
-	defer cleanup()
-	defer sess.Close()
-	_, err = sess.Run(h.ctx)
-	require.ErrorContains(t, err, "scripted provider failure")
+	result, err := run.Wait(h.ctx)
+	require.NoError(t, err)
+	require.Contains(t, result.RunError, "scripted provider failure")
 }

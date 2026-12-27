@@ -2,12 +2,12 @@ package builtin
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/processsupervisor"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -18,12 +18,11 @@ type cancelProcessParams struct {
 }
 
 type cancelProcessTool struct {
-	process   backgroundprocess.Service
-	sessionID int64
+	process *processsupervisor.Processes
 }
 
-func newCancelProcessTool(process backgroundprocess.Service, sessionID int64) tool.Tool {
-	return &cancelProcessTool{process: process, sessionID: sessionID}
+func newCancelProcessTool(process *processsupervisor.Processes) tool.Tool {
+	return &cancelProcessTool{process: process}
 }
 
 func (t *cancelProcessTool) ID() string         { return tool.IDCancelProcess }
@@ -55,9 +54,9 @@ func (t *cancelProcessTool) Execute(ctx context.Context, params json.RawMessage)
 		return nil, errors.New("process_id is required")
 	}
 
-	process, err := t.process.Store().GetProcess(ctx, p.ProcessID)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && process.SessionID != t.sessionID) {
-		return nil, runningError(ctx, t.process, t.sessionID, errors.New("background process not found for this agent"))
+	process, err := t.process.Find(ctx, p.ProcessID)
+	if errors.Is(err, sessionwire.ErrProcessNotFound) {
+		return nil, runningError(ctx, t.process, errors.New("background process not found for this agent"))
 	}
 
 	if err != nil {
@@ -76,12 +75,12 @@ func (t *cancelProcessTool) Execute(ctx context.Context, params json.RawMessage)
 		}, nil
 	}
 
-	cancelled, err := t.process.CancelProcess(ctx, process.ID, backgroundprocess.IntentAgentCancelled)
+	cancelled, err := t.process.Cancel(ctx, process.ID, sessionwire.ProcessIntentAgentCancelled)
 	if err != nil {
 		return nil, fmt.Errorf("cancel process: %w", err)
 	}
 
-	if cancelled == 0 {
+	if !cancelled {
 		return &tool.Result{
 			Title:  "background process already finished",
 			Output: fmt.Sprintf("Process %s finished before cancellation; its process slot is available.", process.ID),
@@ -96,13 +95,13 @@ func (t *cancelProcessTool) Execute(ctx context.Context, params json.RawMessage)
 		),
 	}
 
-	preview, status := backgroundprocess.OutputPreview(process.OutputPath)
-	switch status {
-	case backgroundprocess.PreviewText:
-		result.Output += "\nLast output (all of it is in " + process.OutputPath + "):\n" + preview
-	case backgroundprocess.PreviewEmpty:
-		result.Output += "\nOutput: " + backgroundprocess.NothingCaptured + "."
-	case backgroundprocess.PreviewBinaryOmitted:
+	preview := processsupervisor.OutputPreview(process.OutputPath)
+	switch preview.Status {
+	case sessionwire.PreviewText:
+		result.Output += "\nLast output (all of it is in " + process.OutputPath + "):\n" + preview.Text
+	case sessionwire.PreviewEmpty:
+		result.Output += "\nOutput: " + sessionwire.NothingCaptured + "."
+	case sessionwire.PreviewBinaryOmitted:
 		result.Output += "\nIts output cannot be shown as text: " + process.OutputPath
 	}
 

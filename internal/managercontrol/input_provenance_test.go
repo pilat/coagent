@@ -8,8 +8,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type inputBackend struct {
@@ -21,7 +23,7 @@ func TestManagerInputAttributesRemainSessionOnly(t *testing.T) {
 	t.Parallel()
 	_, store, project, _ := newChatControl(t)
 	backend := &inputBackend{store: store}
-	service := &service{backend: backend, store: store}
+	service := &service{backend: backend, store: store, environments: environment.New(nil)}
 	workDir, err := store.GetProjectWorkDir(t.Context(), project)
 	require.NoError(t, err)
 	id, err := service.createSession(t.Context(), "owner", controllerapi.SessionCreateData{
@@ -50,7 +52,7 @@ func (b *inputBackend) CreateSession(
 ) (int64, error) {
 	root, _, err := b.store.CreateRoot(ctx, sessionstore.RootCreate{
 		ProjectID: project, Model: "model", Attributes: attrs, Name: "project", WorkDir: "/project",
-		Input: sessionstore.Input{Source: sessionstore.InputSourceUser, Content: prompt},
+		Input: sessionstore.Input{Source: sessionwire.InputSourceUser, Content: prompt},
 	})
 	if err != nil {
 		return 0, err
@@ -66,7 +68,7 @@ func (b *inputBackend) SendToSessionResolved(
 ) (int64, error) {
 	_, err := b.store.Enqueue(
 		ctx,
-		sessionstore.Input{SessionID: id, Source: sessionstore.InputSourceUser, Content: message},
+		sessionstore.Input{SessionID: id, Source: sessionwire.InputSourceUser, Content: message},
 	)
 	return id, err
 }

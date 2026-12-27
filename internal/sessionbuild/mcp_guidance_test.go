@@ -9,6 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/registry"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestToolsSectionBytes_MCPGuidance(t *testing.T) {
@@ -25,7 +26,7 @@ func TestToolsSectionBytes_MCPGuidance(t *testing.T) {
 				"alpha":  "Use alpha for lookups.", "empty": "No visible tools, no guidance.",
 			})
 			reg, frames := realRegistry(t, false, servers, binding)
-			set := registry.NewSet(nil, registry.BrowserSettings{})
+			set := registry.NewSet(nil, sessionwire.Browser{})
 			for _, agent := range []registry.AgentType{registry.AgentTypeBuild, registry.AgentTypeGeneral, registry.AgentTypeBrowser} {
 				cfg, ok := set.Get(agent)
 				require.True(t, ok)

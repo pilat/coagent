@@ -146,7 +146,7 @@ CI_E2E_COUNT ?= 3
 
 harness-e2e:
 	$(require_ci)
-	go test -tags=integration -count=$(CI_E2E_COUNT) ./cmd/coagent -run '^TestHarnessE2E_'
+	go test -tags=integration -count=$(CI_E2E_COUNT) -timeout=20m ./cmd/coagent -run '^TestHarnessE2E_'
 
 CI_FUZZ_TIME ?= 5m
 
@@ -201,8 +201,8 @@ arch:
 	go-arch-lint check
 	./scripts/check-architecture.sh
 	./scripts/ratchet.sh
-	@echo "deadcode ./cmd/coagent ./cmd/releasebuilder"
-	@output="$$(GOOS=linux deadcode ./cmd/coagent ./cmd/releasebuilder)" || exit $$?; \
+	@echo "deadcode ./cmd/coagent ./cmd/releasebuilder ./cmd/pathcalls"
+	@output="$$(GOOS=linux deadcode ./cmd/coagent ./cmd/releasebuilder ./cmd/pathcalls)" || exit $$?; \
 		if [ -n "$$output" ]; then \
 			printf '%s\n' "$$output"; \
 			echo "Delete unreachable code or move test-only helpers into _test.go (see docs/testing.md)."; \
@@ -352,19 +352,19 @@ mutation.critical:
 # are report data (thresholds stay zero); execution and tooling errors still
 # fail the shard. Never add this target to all, ci, or branch protection.
 NIGHTLY_MUTATION_SHARDS := commands runtime persistence async managers models tooling config support daemon-lifecycle daemon-subagents daemon-ops daemon-output
-NIGHTLY_MUTATION_PATHS_commands := ./cmd/coagent ./cmd/releasebuilder
+NIGHTLY_MUTATION_PATHS_commands := ./cmd/coagent ./cmd/releasebuilder ./cmd/pathcalls
 NIGHTLY_MUTATION_PATHS_runtime := ./internal/session
 NIGHTLY_MUTATION_PATHS_persistence := ./internal/sessionstore
 NIGHTLY_MUTATION_PATHS_async := ./internal/budget ./internal/migrate ./internal/progress ./internal/progressruntime ./internal/schedule ./internal/sessionbus ./internal/sessionevent ./internal/subagent
 NIGHTLY_MUTATION_PATHS_managers := ./internal/controllerapi ./internal/managercontrol ./internal/managerdelivery ./internal/managerdiscovery ./internal/managers ./internal/managers/telegram
 NIGHTLY_MUTATION_PATHS_models := ./internal/catalog ./internal/llm ./internal/llmwire ./internal/registry
 NIGHTLY_MUTATION_PATHS_tooling := ./internal/bashsandbox ./internal/lsp ./internal/mcp ./internal/mcpstore ./internal/shellenv ./internal/tool ./internal/tool/builtin
-NIGHTLY_MUTATION_PATHS_config := ./internal/config ./internal/configapply ./internal/configops ./internal/loader ./internal/memory
+NIGHTLY_MUTATION_PATHS_config := ./internal/config ./internal/configapply ./internal/configops ./internal/loader ./internal/marketplace ./internal/memory
 NIGHTLY_MUTATION_PATHS_support := ./internal/coagenthome ./internal/git ./internal/humanize ./internal/id ./internal/install ./internal/logger ./internal/projectpath ./internal/todo ./internal/transcript ./internal/version
 NIGHTLY_MUTATION_PATHS_daemon-lifecycle := ./internal/daemon
-NIGHTLY_MUTATION_FILES_daemon-lifecycle := runners.go run.go trees.go boot.go wake.go
+NIGHTLY_MUTATION_FILES_daemon-lifecycle := runners.go runner_queries.go run.go run_errors.go trees.go tree_clear.go kill.go tree_ending.go agents.go agent_launch.go agent_stale.go tool_retirement.go agent_loss.go agent_idle.go boot.go wake.go
 NIGHTLY_MUTATION_PATHS_daemon-subagents := ./internal/daemon
-NIGHTLY_MUTATION_FILES_daemon-subagents := subagents.go open.go
+NIGHTLY_MUTATION_FILES_daemon-subagents := subagents.go followup.go terminal_delivery.go completion_record.go open.go
 NIGHTLY_MUTATION_PATHS_daemon-ops := ./internal/daemon
 NIGHTLY_MUTATION_FILES_daemon-ops := commands.go budget.go
 NIGHTLY_MUTATION_PATHS_daemon-output := ./internal/daemon

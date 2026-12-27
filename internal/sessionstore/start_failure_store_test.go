@@ -10,13 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestStartFailureLedgerSurvivesRestartRetryAndDelivery(t *testing.T) {
 	store, db, projectID := newTestStore(t)
 	ctx := t.Context()
 	root := sessionstoretest.BareRoot(t, store.db, projectID, "removed-model", "", map[string]any{})
-	input, err := enqueueInput(ctx, store, root, InputSourceUser, "preserve this task")
+	input, err := enqueueInput(ctx, store, root, sessionwire.InputSourceUser, "preserve this task")
 	require.NoError(t, err)
 	for i := range 100 {
 		reported, err := store.RecordSessionStartFailure(ctx, root, fmt.Sprintf("failure variant %d", i))
@@ -54,7 +55,7 @@ func TestStartFailureLedgerSurvivesRestartRetryAndDelivery(t *testing.T) {
 	assert.Empty(t, tail)
 	_, err = acceptInput(ctx, store, input.ID, input.RawContent)
 	require.NoError(t, err)
-	_, err = enqueueInput(ctx, store, root, InputSourceUser, "new task after recovery")
+	_, err = enqueueInput(ctx, store, root, sessionwire.InputSourceUser, "new task after recovery")
 	require.NoError(t, err)
 	reported, err = store.RecordSessionStartFailure(ctx, root, "failure for new work")
 	require.NoError(t, err)
@@ -62,7 +63,7 @@ func TestStartFailureLedgerSurvivesRestartRetryAndDelivery(t *testing.T) {
 }
 
 func TestStartFailureRespectsStopAndKillFences(t *testing.T) {
-	for _, status := range []SessionStatus{SessionStatusStopping, SessionStatusStopped, SessionStatusTerminating, SessionStatusKilled} {
+	for _, status := range []sessionwire.SessionStatus{sessionwire.SessionStatusStopping, sessionwire.SessionStatusStopped, sessionwire.SessionStatusTerminating, sessionwire.SessionStatusKilled} {
 		t.Run(string(status), func(t *testing.T) {
 			store, _, projectID := newTestStore(t)
 			root := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", map[string]any{})
@@ -80,7 +81,7 @@ func TestStartFailureRespectsStopAndKillFences(t *testing.T) {
 func TestStartFailureConcurrentProducersCommitOneReceipt(t *testing.T) {
 	store, db, projectID := newTestStore(t)
 	root := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", map[string]any{})
-	_, err := enqueueInput(t.Context(), store, root, InputSourceUser, "work")
+	_, err := enqueueInput(t.Context(), store, root, sessionwire.InputSourceUser, "work")
 	require.NoError(t, err)
 	var wg sync.WaitGroup
 	var reports atomic.Int64
@@ -112,7 +113,7 @@ func TestStartFailureConcurrentProducersCommitOneReceipt(t *testing.T) {
 func TestStartFailureRollsBackWhenReceiptCannotBeWritten(t *testing.T) {
 	store, db, projectID := newTestStore(t)
 	root := sessionstoretest.BareRoot(t, store.db, projectID, "model", "", map[string]any{})
-	input, err := enqueueInput(t.Context(), store, root, InputSourceUser, "work")
+	input, err := enqueueInput(t.Context(), store, root, sessionwire.InputSourceUser, "work")
 	require.NoError(t, err)
 	_, err = db.ExecContext(t.Context(), `CREATE TRIGGER fail_error_receipt BEFORE INSERT ON session_outbox
 		BEGIN SELECT RAISE(ABORT, 'outbox unavailable'); END`)
@@ -122,7 +123,7 @@ func TestStartFailureRollsBackWhenReceiptCannotBeWritten(t *testing.T) {
 	assert.False(t, reported)
 	record, err := store.GetSession(t.Context(), root)
 	require.NoError(t, err)
-	assert.Equal(t, SessionStatusActive, record.Status)
+	assert.Equal(t, sessionwire.SessionStatusActive, record.Status)
 	pending, err := store.PeekPending(t.Context(), root)
 	require.NoError(t, err)
 	assert.Equal(t, input.ID, pending.ID)

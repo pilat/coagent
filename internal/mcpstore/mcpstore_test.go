@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func newTestStore(t *testing.T) (Store, *sql.DB, int64) {
@@ -44,8 +45,8 @@ func migratedDB(t *testing.T) *sql.DB {
 	return db
 }
 
-func def(name string) ServerDef {
-	return ServerDef{
+func def(name string) sessionwire.MCPServer {
+	return sessionwire.MCPServer{
 		Name:    name,
 		Command: "npx",
 		Args:    []string{"-y", name},
@@ -54,7 +55,7 @@ func def(name string) ServerDef {
 	}
 }
 
-func names(defs []ServerDef) []string {
+func names(defs []sessionwire.MCPServer) []string {
 	out := make([]string, 0, len(defs))
 	for _, d := range defs {
 		out = append(out, d.Name)
@@ -132,7 +133,7 @@ func TestAddAndListRoundTripsJSON(t *testing.T) {
 	ctx := context.Background()
 	store, _, projectID := newTestStore(t)
 
-	want := ServerDef{
+	want := sessionwire.MCPServer{
 		Name:    "tavily",
 		Command: "npx",
 		Args:    []string{"-y", "tavily-mcp@latest"},
@@ -153,7 +154,7 @@ func TestAddDefaultsEmptyArgsAndEnv(t *testing.T) {
 	ctx := context.Background()
 	store, _, projectID := newTestStore(t)
 
-	require.NoError(t, store.Add(ctx, &projectID, ServerDef{Name: "bare", Command: "run", Enabled: true}))
+	require.NoError(t, store.Add(ctx, &projectID, sessionwire.MCPServer{Name: "bare", Command: "run", Enabled: true}))
 
 	got, err := store.ListForProject(ctx, projectID)
 	require.NoError(t, err)

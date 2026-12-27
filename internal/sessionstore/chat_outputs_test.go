@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // An outcome signal row names its target from the inbox row its key points at, in every read of the log; a row
@@ -16,21 +18,36 @@ func TestChatOutputs_SignalRowsNameTheirTarget(t *testing.T) {
 	store, _, project := newTestStore(t)
 	watcher := chatTestRoot(t, store, project)
 	target := chatTestRoot(t, store, project)
-	input, err := enqueueFact(ctx, store, watcher.ID, InputSourceSubagent, "host line",
-		map[string]any{InputAttributeSignalTargetID: target.ID, InputAttributeSignalNotice: "🔔 notice"})
+	input, err := enqueueFact(
+		ctx,
+		store,
+		watcher.ID,
+		sessionwire.InputSourceSubagent,
+		"host line",
+		map[string]any{
+			sessionwire.InputAttributeSignalTargetID: target.ID,
+			sessionwire.InputAttributeSignalNotice:   "🔔 notice",
+		},
+	)
 	require.NoError(t, err)
-	row := func(content, suffix string) Output {
-		return Output{
-			Type: OutputMessage, Content: content, PersistOnly: true, MessageRef: -1,
+	row := func(content, suffix string) sessionwire.Output {
+		return sessionwire.Output{
+			Type: sessionwire.OutputMessage, Content: content, PersistOnly: true, MessageRef: -1,
 			Key: fmt.Sprintf("input:%d:%s", input.ID, suffix),
 		}
 	}
-	_, err = store.Commit(ctx, Commit{
+	_, err = store.Commit(ctx, sessionwire.Commit{
 		SessionID: watcher.ID,
-		Accept: []Accept{{
-			InputID: input.ID, State: InputStateAccepted, Content: "host line", LinkRef: -1, ModelBound: true,
-		}},
-		Outputs: []Output{row("🔔 notice", "signal"), row("↪ sent", "sent")},
+		Accept: []sessionwire.Accept{
+			{
+				InputID:    input.ID,
+				State:      sessionwire.InputStateAccepted,
+				Content:    "host line",
+				LinkRef:    -1,
+				ModelBound: true,
+			},
+		},
+		Outputs: []sessionwire.Output{row("🔔 notice", "signal"), row("↪ sent", "sent")},
 	})
 	require.NoError(t, err)
 	chatTestOutput(t, store, watcher.ID, "answer")

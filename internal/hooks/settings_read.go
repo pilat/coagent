@@ -13,16 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/safefile"
 )
 
-func readGlobalSettings(ctx context.Context, path string) settingsFile {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		logSettingsReadError(ctx, path, err)
-		return settingsFile{Path: path}
-	}
-
-	return decodeSettings(ctx, path, data)
-}
-
 func readProjectSettings(ctx context.Context, path string, access *safefile.Access) settingsFile {
 	opened, err := access.Open(path)
 	if err != nil {

@@ -11,11 +11,6 @@ import (
 
 var leadingSleep = regexp.MustCompile(`^\s*sleep[ \t]+(\d+)([smh]?)\s*(?:;|&&|\n|$)`)
 
-// WaitGuard refuses timers while this session expects a background completion.
-type WaitGuard interface {
-	RefuseWait(ctx context.Context) error
-}
-
 func startsWithLongWait(command string) bool {
 	match := leadingSleep.FindStringSubmatch(command)
 	if match == nil {

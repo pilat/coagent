@@ -9,6 +9,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestProcessOutputName(t *testing.T) {
+	t.Parallel()
+	name, err := ProcessOutputName(7, 42, "bgp_1_2")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join("project-7", "42", "bgp_1_2.output"), name)
+	_, err = ProcessOutputName(0, 42, "bgp_1_2")
+	require.Error(t, err)
+}
+
 func TestDirUnderOverriddenHome(t *testing.T) {
 	t.Setenv("HOME", "/fake/home")
 

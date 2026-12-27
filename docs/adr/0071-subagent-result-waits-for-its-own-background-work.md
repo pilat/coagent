@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-12
 - **Amends:** [ADR-0060](0060-wake-aware-model-completion-check.md), [ADR-0068](0068-one-completion-nudge-per-model-input.md)
+- **Amended by:** [ADR-0129](0129-a-failed-subagent-round-ends-with-its-queued-messages.md)
 
 ## Context
 

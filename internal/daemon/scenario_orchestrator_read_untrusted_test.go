@@ -12,6 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -68,7 +69,7 @@ func TestOrchestratorBatchReadRefusalPreservesPosition(t *testing.T) {
 	target = h.createRoot(nil)
 	for i := range orchestrator.PageRows + 2 {
 		_, err := h.store.EnqueueOutput(h.ctx, sessionstore.OutputDraft{
-			SessionID: target, Type: sessionstore.OutputMessage, Content: fmt.Sprintf("target row %02d", i),
+			SessionID: target, Type: sessionwire.OutputMessage, Content: fmt.Sprintf("target row %02d", i),
 		})
 		require.NoError(t, err)
 	}

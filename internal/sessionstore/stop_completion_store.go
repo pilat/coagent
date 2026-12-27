@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // StopTerminalContent is the durable terminal fact of an explicit /stop.
@@ -33,7 +35,7 @@ func (s *Store) CompleteExplicitStop(
 	ctx context.Context,
 	rootID, inputID int64,
 	cancelledProcesses int,
-) (*OutputCommit, error) {
+) (*sessionwire.OutputCommit, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin explicit stop completion: %w", err)
@@ -79,7 +81,7 @@ func (s *Store) CompleteExplicitStop(
 		return nil, fmt.Errorf("commit explicit stop completion: %w", err)
 	}
 
-	return &OutputCommit{OutputID: outputID}, nil
+	return &sessionwire.OutputCommit{OutputID: outputID}, nil
 }
 
 func (s *Store) SelectInterruptedExplicitStops(
@@ -140,10 +142,10 @@ func insertExplicitStopOutput(
 	key := fmt.Sprintf("input:%d:stop:completed", inputID)
 
 	out, err := insertOutputTx(ctx, tx, OutputDraft{
-		SessionID: rootID, Type: OutputMessage,
+		SessionID: rootID, Type: sessionwire.OutputMessage,
 		Content:   fmt.Sprintf("%s\nCancelled background processes: %d", StopTerminalContent, cancelledProcesses),
 		SourceKey: key, CreatedAt: now, ReleasesInput: true,
-	}, CommitLifecycle)
+	}, sessionwire.CommitLifecycle)
 	if err != nil {
 		return 0, err
 	}

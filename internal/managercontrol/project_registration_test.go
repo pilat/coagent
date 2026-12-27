@@ -64,3 +64,28 @@ func TestAppCreateSession_NeverRegistersADirectory(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
 }
+
+func TestAppCreateSession_NeverRevealsAFolderOutsideItsScope(t *testing.T) {
+	t.Parallel()
+	f := newAppFixture(t)
+	for _, dir := range []string{f.p, f.q} {
+		_, err := f.store.GetOrCreateProject(t.Context(), dir)
+		require.NoError(t, err)
+	}
+
+	app := f.control(t, []string{f.p})
+	refuse := func(dir string) {
+		t.Helper()
+		id, err := app.CreateSession(t.Context(), controllerapi.SessionCreateData{WorkDir: dir})
+		require.EqualError(t, err, fmt.Sprintf("no project at %q", filepath.Clean(dir)))
+		assert.Zero(t, id)
+		assert.Empty(t, f.backend.calls)
+	}
+	refuse(f.q)
+	missing := filepath.Join(t.TempDir(), "missing")
+	require.NoError(t, os.Rename(f.q, missing))
+	refuse(f.q)
+	refuse(t.TempDir())
+	refuse(filepath.Join(t.TempDir(), "missing"))
+	refuse(f.p + "/../q")
+}

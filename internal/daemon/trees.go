@@ -2,24 +2,19 @@ package daemon
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"sync"
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/session"
-	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
+	"github.com/pilat/coagent/internal/transcript"
 )
 
 // keepRootStopping leaves the terminal status and visible output to the caller's transaction.
@@ -31,7 +26,7 @@ type stopTreeOptions struct {
 
 type tree struct {
 	rootID   int64
-	byID     map[int64]*sessionstore.SessionRecord
+	byID     map[int64]*sessionwire.SessionRecord
 	children map[int64][]int64
 }
 
@@ -47,12 +42,12 @@ type stopPlan struct {
 	links      []subagent.Link
 }
 
-func (s *Service) kill(ctx context.Context, input *sessionstore.InboxInput) error {
-	unlock, err := s.lockSessionTree(ctx, input.SessionID)
+func (s *Service) kill(ctx context.Context, input *sessionwire.InboxInput) error {
+	ending, err := s.lockTreeEnding(ctx, input.SessionID)
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer ending.end()
 
 	if pending, err := s.commandPending(ctx, input); err != nil || !pending {
 		return err
@@ -62,7 +57,7 @@ func (s *Service) kill(ctx context.Context, input *sessionstore.InboxInput) erro
 		return err
 	}
 
-	if err := s.killLocked(ctx, input.SessionID); err != nil {
+	if err := s.killLocked(ctx, input.SessionID, ending); err != nil {
 		return err
 	}
 
@@ -71,13 +66,13 @@ func (s *Service) kill(ctx context.Context, input *sessionstore.InboxInput) erro
 	return nil
 }
 
-// The already-stopped check and receipt share the fence with tree cleanup.
-func (s *Service) stop(ctx context.Context, input *sessionstore.InboxInput) error {
-	unlock, err := s.lockSessionTree(ctx, input.SessionID)
+// The ending lock keeps the already-stopped check and receipt serialized with tree cleanup.
+func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error {
+	ending, err := s.lockTreeEnding(ctx, input.SessionID)
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer ending.end()
 
 	if pending, err := s.commandPending(ctx, input); err != nil || !pending {
 		return err
@@ -88,15 +83,19 @@ func (s *Service) stop(ctx context.Context, input *sessionstore.InboxInput) erro
 		return fmt.Errorf("load stop session: %w", err)
 	}
 
-	if record.Status == sessionstore.SessionStatusStopped {
+	if record.Status == sessionwire.SessionStatusStopped {
 		return s.handleStoppedStop(ctx, input)
+	}
+
+	if err := s.recordFinishedChildren(ctx, input.SessionID); err != nil {
+		return err
 	}
 
 	if err := s.handleLifecycleInput(ctx, input, commandAcknowledgement(input, "⏳ Stopping…")); err != nil {
 		return err
 	}
 
-	if err := s.stopLocked(ctx, record, input.ID); err != nil {
+	if err := s.stopLocked(ctx, record, input.ID, ending); err != nil {
 		return err
 	}
 
@@ -105,53 +104,9 @@ func (s *Service) stop(ctx context.Context, input *sessionstore.InboxInput) erro
 	return nil
 }
 
-func (s *Service) Fence(fenceCtx context.Context, rootSessionID int64) (func(), error) {
-	unlock, err := s.lockSessionTree(fenceCtx, rootSessionID)
-	if err != nil {
-		return nil, fmt.Errorf("lock process tree %d: %w", rootSessionID, err)
-	}
-
-	if s.life.closed() {
-		unlock()
-
-		return nil, backgroundprocess.ErrFenced
-	}
-
-	rec, err := s.store.GetSession(fenceCtx, rootSessionID)
-	if err != nil {
-		unlock()
-
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, backgroundprocess.ErrFenced
-		}
-
-		return nil, fmt.Errorf("fence session %d lookup: %w", rootSessionID, err)
-	}
-
-	if rec.Status == sessionstore.SessionStatusStopping ||
-		rec.Status == sessionstore.SessionStatusTerminating ||
-		rec.KilledAt != nil {
-		unlock()
-
-		return nil, backgroundprocess.ErrFenced
-	}
-
-	return unlock, nil
-}
-
-func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
-	rs, ok := s.runners.load(sessionID)
-
-	if ok {
-		s.publish(
-			sessionID,
-			sessionevent.Notification{
-				Type:    sessionevent.NotifyMessage,
-				Message: "Stopping session...",
-			},
-		)
-
-		rs.Stop()
+func (s *Service) killLocked(ctx context.Context, sessionID int64, ending *treeEnding) error {
+	if err := s.joinKilledRoot(ctx, sessionID, ending); err != nil {
+		return err
 	}
 
 	rec, err := s.store.GetSession(ctx, sessionID)
@@ -160,7 +115,7 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 	}
 
 	if rec.KilledAt != nil {
-		return s.retireTreeToolResources(ctx, sessionID)
+		return ending.outsideFence(ctx, func() error { return s.retireTreeToolResources(ctx, sessionID) })
 	}
 
 	if rec.ParentID == 0 {
@@ -174,7 +129,7 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 	cleanupCtx := context.WithoutCancel(ctx)
 
 	cancelledProcesses, err := s.cancelSessionSubtreeProcesses(
-		cleanupCtx, sessionID, backgroundprocess.IntentSessionKilled,
+		cleanupCtx, sessionID, sessionwire.ProcessIntentSessionKilled, ending,
 	)
 	if err != nil {
 		return fmt.Errorf("cancel background processes: %w", err)
@@ -186,13 +141,19 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 		return fmt.Errorf("mark session killed with output: %w", err)
 	}
 
-	if err := s.retireTreeToolResources(cleanupCtx, sessionID); err != nil {
-		return err
+	if rec.ParentID == 0 {
+		s.unrecovered.Delete(sessionID)
 	}
 
 	s.removeSchedules(cleanupCtx, sessionID)
 
-	s.killDescendants(cleanupCtx, sessionID, 0)
+	if err := s.retireKilledDescendants(cleanupCtx, sessionID, ending); err != nil {
+		return err
+	}
+
+	if err := s.endTreeAgent(cleanupCtx, sessionID, ending); err != nil {
+		return err
+	}
 
 	s.publish(sessionID, sessionevent.Notification{
 		Type: sessionevent.NotifyStateChanged, Status: controllerapi.StateIdle, Reason: "killed",
@@ -201,7 +162,12 @@ func (s *Service) killLocked(ctx context.Context, sessionID int64) error {
 	return nil
 }
 
-func (s *Service) stopLocked(ctx context.Context, record *sessionstore.SessionRecord, inputID int64) error {
+func (s *Service) stopLocked(
+	ctx context.Context,
+	record *sessionwire.SessionRecord,
+	inputID int64,
+	ending *treeEnding,
+) error {
 	sessionID := record.ID
 	explicit := inputID > 0 && record.ParentID == 0
 
@@ -215,7 +181,7 @@ func (s *Service) stopLocked(ctx context.Context, record *sessionstore.SessionRe
 	cancelledProcesses := 0
 	if err := s.stopTreeCleanup(ctx, sessionID, stopTreeOptions{
 		keepRootStopping: explicit, cancelledProcesses: &cancelledProcesses,
-	}); err != nil {
+	}, ending); err != nil {
 		return err
 	}
 
@@ -234,40 +200,20 @@ func (s *Service) stopLocked(ctx context.Context, record *sessionstore.SessionRe
 	return nil
 }
 
-//nolint:wsl_v5 // The second stop phase belongs beside the public Stop transition.
-func (s *Service) stopTreeCleanup(ctx context.Context, sessionID int64, options stopTreeOptions) error {
+func (s *Service) stopTreeCleanup(
+	ctx context.Context,
+	sessionID int64,
+	options stopTreeOptions,
+	ending *treeEnding,
+) error {
 	cleanupCtx := context.WithoutCancel(ctx)
 
-	plan, err := s.beginStop(cleanupCtx, sessionID)
+	plan, err := s.stopTreeWork(cleanupCtx, sessionID, options, ending)
 	if err != nil {
-		return fmt.Errorf("begin stop tree: %w", err)
+		return err
 	}
 
 	ids := plan.SessionIDs()
-
-	s.runners.forget(ids)
-
-	runners := make([]*runner, 0, len(ids))
-	for _, id := range ids {
-		rs, _ := s.runners.load(id)
-
-		if rs != nil {
-			runners = append(runners, rs)
-		}
-	}
-
-	// Signal the entire tree before waiting for any one runner: a foreground
-	// parent can otherwise keep a child alive while stop is waiting on it.
-	for _, rs := range runners {
-		rs.Cancel()
-	}
-
-	for _, rs := range runners {
-		<-rs.Done()
-	}
-	if err := s.retireTreeToolResources(cleanupCtx, sessionID); err != nil {
-		return err
-	}
 
 	if err := s.cancelStopInputs(cleanupCtx, plan); err != nil {
 		return err
@@ -286,29 +232,21 @@ func (s *Service) stopTreeCleanup(ctx context.Context, sessionID int64, options 
 			return err
 		}
 	}
-	if err := s.stopTreeBackgroundProcesses(cleanupCtx, sessionID, options); err != nil {
-		return err
-	}
+
 	for _, id := range ids {
 		if _, err := s.schedules.CancelPendingSleeps(cleanupCtx, id); err != nil {
 			return fmt.Errorf("cancel one-shot waits for session %d: %w", id, err)
 		}
 	}
-	return nil
-}
 
-func (s *Service) stopTreeBackgroundProcesses(ctx context.Context, sessionID int64, options stopTreeOptions) error {
-	if options.preserveBackgroundProcesses {
-		return nil
-	}
+	if !options.preserveBackgroundProcesses {
+		if sessionID == ending.rootID {
+			s.unrecovered.Delete(sessionID)
+		}
 
-	cancelled, err := s.cancelSessionSubtreeProcesses(ctx, sessionID, backgroundprocess.IntentSessionStopped)
-	if err != nil {
-		return fmt.Errorf("cancel background processes: %w", err)
-	}
-
-	if options.cancelledProcesses != nil {
-		*options.cancelledProcesses = cancelled
+		if err := s.endTreeAgent(cleanupCtx, sessionID, ending); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -326,18 +264,18 @@ func (s *Service) settleStoppedTree(ctx context.Context, ids []int64) error {
 	return nil
 }
 
-func (s *Service) clear(ctx context.Context, input *sessionstore.InboxInput) (int64, error) {
-	unlock, err := s.lockSessionTree(ctx, input.SessionID)
+func (s *Service) clear(ctx context.Context, input *sessionwire.InboxInput) (int64, error) {
+	ending, err := s.lockTreeEnding(ctx, input.SessionID)
 	if err != nil {
 		return 0, err
 	}
-	defer unlock()
+	defer ending.end()
 
 	if pending, err := s.commandPending(ctx, input); err != nil || !pending {
 		return 0, err
 	}
 
-	replacement, err := s.clearLocked(ctx, input.SessionID, input.ID)
+	replacement, err := s.clearLocked(ctx, input.SessionID, input.ID, ending)
 	if err != nil {
 		return 0, err
 	}
@@ -345,66 +283,6 @@ func (s *Service) clear(ctx context.Context, input *sessionstore.InboxInput) (in
 	s.signalOutcome(ctx, replacement, orchestrator.SignalCleared, input.SessionID, orchestrator.Actor{})
 
 	return replacement, nil
-}
-
-func (s *Service) clearLocked(ctx context.Context, sessionID, inputID int64) (int64, error) {
-	log := logger.Ctx(ctx).Named("manager.clear")
-
-	rec, err := s.store.GetSession(ctx, sessionID)
-	if err != nil {
-		return 0, fmt.Errorf("session %d not found", sessionID)
-	}
-
-	if rec.KilledAt != nil {
-		return 0, fmt.Errorf("session %d is already killed", sessionID)
-	}
-
-	workDir, _ := s.store.GetProjectWorkDir(ctx, rec.ProjectID)
-	projectName, _ := s.store.GetProjectName(ctx, rec.ProjectID)
-	var newRec *sessionstore.SessionRecord
-
-	if inputID > 0 {
-		newRec, _, err = s.store.ReplaceRootForInput(ctx, sessionID, inputID, projectName, workDir)
-	} else {
-		newRec, _, err = s.store.ReplaceRoot(ctx, sessionID, projectName, workDir)
-	}
-
-	if err != nil {
-		return 0, fmt.Errorf("replace manager session: %w", err)
-	}
-
-	name := fmt.Sprintf("%s - %d", projectName, newRec.ID)
-	s.publish(sessionID, sessionevent.Notification{
-		Type:         sessionevent.NotifySessionCleared,
-		OldSessionID: sessionID,
-		NewSessionID: newRec.ID,
-		Name:         name,
-		WorkDir:      workDir,
-		Attributes:   rec.Attributes,
-	})
-
-	if err := s.killLocked(ctx, sessionID); err != nil {
-		log.Warn("clear_kill_old_session_failed", zap.Int64("session_id", sessionID), zap.Error(err))
-	}
-
-	return newRec.ID, nil
-}
-
-// newProcessService shares the tree lock between process admission and stop.
-func (s *Service) newProcessService(ctx context.Context) backgroundprocess.Service {
-	outputRoot, err := coagenthome.Join(coagenthome.ProcessesDirName)
-	if err != nil {
-		logger.Ctx(ctx).Named("daemon.process").Warn("process_output_dir", zap.Error(err))
-
-		return backgroundprocess.NewService(s.processStore, backgroundprocess.Options{
-			Fence: s,
-		})
-	}
-
-	return backgroundprocess.NewService(s.processStore, backgroundprocess.Options{
-		OutputDir: outputRoot,
-		Fence:     s,
-	})
 }
 
 func (s *Service) removeSchedules(ctx context.Context, sessionID int64) {
@@ -447,7 +325,7 @@ func (s *Service) commitStoppedSession(ctx context.Context, sessionID int64) err
 		return fmt.Errorf("settle stopped transcript: %w", err)
 	}
 
-	calls, err := session.UnresolvedStoredCalls(messages)
+	calls, err := transcript.UnresolvedStoredCalls(messages)
 	if err != nil {
 		return fmt.Errorf("settle stopped transcript: %w", err)
 	}
@@ -455,12 +333,12 @@ func (s *Service) commitStoppedSession(ctx context.Context, sessionID int64) err
 	return s.settleCalls(ctx, sessionID, calls, "Stopped by user.")
 }
 
-func (s *Service) settleCalls(ctx context.Context, sessionID int64, calls []session.PendingToolCall,
+func (s *Service) settleCalls(ctx context.Context, sessionID int64, calls []transcript.PendingToolCall,
 	notice string,
 ) error {
-	commit := sessionstore.Commit{
-		SessionID: sessionID, Mode: sessionstore.CommitLifecycle,
-		ToolResults: session.SettleResults(calls, notice),
+	commit := sessionwire.Commit{
+		SessionID: sessionID, Mode: sessionwire.CommitLifecycle,
+		ToolResults: transcript.SettleResults(calls, notice),
 	}
 
 	if _, err := s.store.Commit(ctx, commit); err != nil {
@@ -485,7 +363,7 @@ func (s *Service) loadTree(ctx context.Context, sessionID int64) (*tree, error) 
 
 	t := &tree{
 		rootID:   rootID,
-		byID:     make(map[int64]*sessionstore.SessionRecord, len(records)),
+		byID:     make(map[int64]*sessionwire.SessionRecord, len(records)),
 		children: make(map[int64][]int64),
 	}
 	for _, record := range records {
@@ -584,7 +462,7 @@ func (s *Service) beginStop(ctx context.Context, rootID int64) (*stopPlan, error
 	}
 
 	for _, id := range plan.sessionIDs {
-		if err := s.store.UpdateSessionStatus(ctx, id, sessionstore.SessionStatusStopping); err != nil {
+		if err := s.store.UpdateSessionStatus(ctx, id, sessionwire.SessionStatusStopping); err != nil {
 			return nil, fmt.Errorf("mark session %d stopping: %w", id, err)
 		}
 	}
@@ -618,7 +496,7 @@ func (s *Service) finishStop(ctx context.Context, plan *stopPlan, keepRootStoppi
 			continue
 		}
 
-		if err := s.store.UpdateSessionStatus(ctx, id, sessionstore.SessionStatusStopped); err != nil {
+		if err := s.store.UpdateSessionStatus(ctx, id, sessionwire.SessionStatusStopped); err != nil {
 			return fmt.Errorf("mark session %d stopped: %w", id, err)
 		}
 	}
@@ -709,7 +587,7 @@ func (s *Service) yieldedChildren(
 
 	for _, id := range subtree {
 		record := t.byID[id]
-		if included[id] || record.KilledAt != nil || record.Status != sessionstore.SessionStatusCompleted {
+		if included[id] || record.KilledAt != nil || record.Status != sessionwire.SessionStatusCompleted {
 			continue
 		}
 
@@ -718,7 +596,7 @@ func (s *Service) yieldedChildren(
 			return nil, fmt.Errorf("load subagent link for session %d: %w", id, err)
 		}
 
-		if link != nil && !link.Terminal() && link.State != subagent.StateStopped {
+		if link != nil && !link.Terminal() && link.State != sessionwire.SubagentStateStopped {
 			ids = append(ids, id)
 			included[id] = true
 		}
@@ -727,52 +605,31 @@ func (s *Service) yieldedChildren(
 	return ids, nil
 }
 
-func stopActive(status sessionstore.SessionStatus) bool {
-	return status == sessionstore.SessionStatusActive ||
-		status == sessionstore.SessionStatusSuspended ||
-		status == sessionstore.SessionStatusStopping ||
-		status == sessionstore.SessionStatusStopped
+func stopActive(status sessionwire.SessionStatus) bool {
+	return status == sessionwire.SessionStatusActive ||
+		status == sessionwire.SessionStatusSuspended ||
+		status == sessionwire.SessionStatusStopping ||
+		status == sessionwire.SessionStatusStopped
 }
 
-func (s *Service) cancelSessionSubtreeProcesses(
-	ctx context.Context,
-	sessionID int64,
-	intent backgroundprocess.HostIntent,
-) (int, error) {
-	t, err := s.loadTree(ctx, sessionID)
+// startable refuses lifecycle states that cannot run and preserves command-only stopped roots.
+func (s *Service) startable(ctx context.Context, rec *sessionwire.SessionRecord) (bool, error) {
+	if rec.KilledAt != nil || rec.Status == sessionwire.SessionStatusKilled {
+		return false, refusal(fmt.Sprintf("session %d is killed", rec.ID))
+	}
+
+	if rec.Status == sessionwire.SessionStatusStopping || rec.Status == sessionwire.SessionStatusTerminating {
+		return false, refusal(fmt.Sprintf("session %d is %s", rec.ID, rec.Status))
+	}
+
+	preserve, err := s.commandOnlyStoppedRoot(ctx, rec)
 	if err != nil {
-		return 0, err
+		return false, err
 	}
 
-	sessionIDs, err := t.subtree(sessionID)
-	if err != nil {
-		return 0, err
+	if rec.Status == sessionwire.SessionStatusStopped && !preserve {
+		return false, refusal(fmt.Sprintf("session %d is stopped", rec.ID))
 	}
 
-	cancelled, err := s.processes.CancelSessions(ctx, sessionIDs, intent)
-	if err != nil {
-		return cancelled, fmt.Errorf("cancel subtree processes: %w", err)
-	}
-
-	return cancelled, nil
-}
-
-func (s *Service) retireTreeToolResources(ctx context.Context, sessionID int64) error {
-	t, err := s.loadTree(ctx, sessionID)
-	if err != nil {
-		return err
-	}
-
-	ids, err := t.subtree(sessionID)
-	if err != nil {
-		return err
-	}
-
-	for _, id := range ids {
-		if err := sessionbuild.RetireToolResources(s.build.Resources, id); err != nil {
-			return fmt.Errorf("retire session %d tools: %w", id, err)
-		}
-	}
-
-	return nil
+	return preserve, nil
 }

@@ -117,7 +117,7 @@ func checkHookDecisionContract(t *testing.T, tt hookDecisionCase) {
 	maps.Copy(handler, tt.fields)
 	f.settings(t, "settings.json", hookSettings("PreToolUse", "*", handler))
 	recorder := &hookPayloadRecorder{respond: func(map[string]any) Outcome { return tt.outcome }}
-	hooks, err := Load(f.ctx, f.dir, 42, recorder.launch)
+	hooks, err := Load(f.ctx, f.dir, 42, f.global(t), recorder.launch)
 	require.NoError(t, err)
 	if tt.noHooks {
 		assert.Nil(t, hooks)

@@ -4,99 +4,62 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/memory"
-	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type fakeCuratedStore struct {
-	count         int
-	countErr      error
-	saveID        int64
-	saveErr       error
-	saved         []string
-	deleted       []int64
-	deletedScopes []int64
-	deleteErr     error
-	remaining     []memory.MemoryEntry
-	listErr       error
+	listCalls       int
+	saveID          int64
+	saveErr         error
+	saved           []string
+	deleted         []int64
+	deletedSessions []int64
+	deleteErr       error
+	remaining       []sessionwire.Memory
+	listErr         error
 }
 
-var _ memory.CuratedStore = (*fakeCuratedStore)(nil)
+var _ Memories = (*fakeCuratedStore)(nil)
 
 func (s *fakeCuratedStore) SaveMemory(_ context.Context, _ int64, text string) (int64, error) {
 	s.saved = append(s.saved, text)
 	return s.saveID, s.saveErr
 }
 
-func (s *fakeCuratedStore) DeleteMemory(_ context.Context, projectID, id int64) error {
+func (s *fakeCuratedStore) DeleteMemory(_ context.Context, sessionID, id int64) error {
 	s.deleted = append(s.deleted, id)
-	s.deletedScopes = append(s.deletedScopes, projectID)
+	s.deletedSessions = append(s.deletedSessions, sessionID)
 
 	return s.deleteErr
 }
 
-func (s *fakeCuratedStore) ListMemoryTexts(_ context.Context, _ int64) ([]memory.MemoryEntry, error) {
+func (s *fakeCuratedStore) ListMemories(_ context.Context, _ int64) ([]sessionwire.Memory, error) {
+	s.listCalls++
+
 	return s.remaining, s.listErr
 }
 
-func (s *fakeCuratedStore) CountMemories(_ context.Context, _ int64) (int, error) {
-	return s.count, s.countErr
-}
-
-func (s *fakeCuratedStore) ListMemories(_ context.Context, _ int64) ([]memory.CuratedMemory, error) {
-	return nil, nil
-}
-
-func newRealCuratedStore(t *testing.T) (memory.CuratedStore, func(workDir string) int64) {
-	t.Helper()
-
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-
-	db, err := migrate.OpenDB(context.Background(), dbPath)
+func TestMemoryDeleteSurfacesTheLedgerRefusal(t *testing.T) {
+	f := newLedgerFixture(t.Context(), t)
+	pidB, err := f.sessions.GetOrCreateProject(t.Context(), t.TempDir())
 	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-
-	provider, err := migrate.NewProvider(db)
+	sessionB := sessionstoretest.BareRoot(t, f.db, pidB, "model", "", nil)
+	store := f.ledgers
+	idB, err := store.SaveMemory(context.Background(), sessionB, "memory for B")
 	require.NoError(t, err)
-	_, err = provider.Up(context.Background())
-	require.NoError(t, err)
-
-	createProject := func(workDir string) int64 {
-		t.Helper()
-		res, err := db.Exec(`INSERT INTO projects (work_dir, name) VALUES (?, ?)`, workDir, filepath.Base(workDir))
-		require.NoError(t, err)
-		id, err := res.LastInsertId()
-		require.NoError(t, err)
-
-		return id
-	}
-
-	return memory.NewCuratedStore(db), createProject
-}
-
-func TestMemoryDeleteRefusesForeignProjectAgainstRealStore(t *testing.T) {
-	store, createProject := newRealCuratedStore(t)
-	pidA := createProject("/tmp/project-a")
-	pidB := createProject("/tmp/project-b")
-
-	idB, err := store.SaveMemory(context.Background(), pidB, "memory for B")
-	require.NoError(t, err)
-
 	raw, err := json.Marshal(memoryDeleteParams{ID: idB})
 	require.NoError(t, err)
-
-	_, err = NewMemoryDeleteTool(store, pidA).Execute(context.Background(), raw)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
-
-	remaining, err := store.ListMemories(context.Background(), pidB)
+	_, err = NewMemoryDeleteTool(store, f.rootID).Execute(context.Background(), raw)
+	require.EqualError(t, err, fmt.Sprintf("delete memory: memory %d not found", idB))
+	remaining, err := store.ListMemories(context.Background(), sessionB)
 	require.NoError(t, err)
 	require.Len(t, remaining, 1, "project B's memory must survive")
 }
@@ -108,10 +71,15 @@ func TestMemorySaveTextLengthBoundary(t *testing.T) {
 		wantSaved bool
 		wantText  string
 	}{
-		{name: "exactly at the cap is saved", length: memoryMaxTextLen, wantSaved: true, wantText: "Saved memory 7"},
+		{
+			name:      "exactly at the cap is saved",
+			length:    sessionwire.MemoryMaxTextLen,
+			wantSaved: true,
+			wantText:  "Saved memory 7",
+		},
 		{
 			name:      "one over the cap is refused",
-			length:    memoryMaxTextLen + 1,
+			length:    sessionwire.MemoryMaxTextLen + 1,
 			wantSaved: false,
 			wantText:  "Text too long",
 		},
@@ -141,10 +109,15 @@ func TestMemorySaveCountBoundary(t *testing.T) {
 		wantSaved bool
 		wantText  string
 	}{
-		{name: "one below the cap is saved", count: memoryMaxCount - 1, wantSaved: true, wantText: "(50/50)"},
+		{
+			name:      "one below the cap is saved",
+			count:     sessionwire.MemoryMaxCount - 1,
+			wantSaved: true,
+			wantText:  "(50/50)",
+		},
 		{
 			name:      "at the cap is refused",
-			count:     memoryMaxCount,
+			count:     sessionwire.MemoryMaxCount,
 			wantSaved: false,
 			wantText:  "Memory limit reached (50/50)",
 		},
@@ -152,7 +125,7 @@ func TestMemorySaveCountBoundary(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			store := &fakeCuratedStore{count: tt.count, saveID: 3}
+			store := &fakeCuratedStore{remaining: make([]sessionwire.Memory, tt.count), saveID: 3}
 
 			saveTool := NewMemorySaveTool(store, 1)
 
@@ -161,6 +134,7 @@ func TestMemorySaveCountBoundary(t *testing.T) {
 
 			assert.Contains(t, result.Output, tt.wantText)
 			assert.Equal(t, tt.wantSaved, len(store.saved) == 1)
+			assert.Equal(t, 1, store.listCalls)
 		})
 	}
 }
@@ -176,7 +150,7 @@ func TestMemorySaveSurfacesStoreErrors(t *testing.T) {
 		{name: "empty text", store: &fakeCuratedStore{}, raw: `{"text":""}`, wantErr: "text is required"},
 		{
 			name:    "count fails",
-			store:   &fakeCuratedStore{countErr: errors.New("db down")},
+			store:   &fakeCuratedStore{listErr: errors.New("db down")},
 			raw:     `{"text":"note"}`,
 			wantErr: "count memories: db down",
 		},
@@ -198,14 +172,15 @@ func TestMemorySaveSurfacesStoreErrors(t *testing.T) {
 }
 
 func TestMemoryDeleteListsRemaining(t *testing.T) {
-	store := &fakeCuratedStore{remaining: []memory.MemoryEntry{{ID: 2, Text: "kept"}}}
+	store := &fakeCuratedStore{remaining: []sessionwire.Memory{{ID: 2, Text: "kept"}}}
 
 	result, err := NewMemoryDeleteTool(store, 42).
 		Execute(context.Background(), json.RawMessage(`{"id":5}`))
 	require.NoError(t, err)
 
 	assert.Equal(t, []int64{5}, store.deleted)
-	assert.Equal(t, []int64{42}, store.deletedScopes, "the delete must carry the session's project scope")
+	assert.Equal(t, []int64{42}, store.deletedSessions, "the delete must carry the calling session")
+	assert.Equal(t, 1, store.listCalls)
 	assert.Equal(t, "Deleted memory 5. Remaining memories (1):\n- [2] kept\n", result.Output)
 }
 

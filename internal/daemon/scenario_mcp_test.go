@@ -15,6 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/mcp"
 	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -53,19 +54,19 @@ func TestScenario_CompletedSubagentStopsItsMCPProcesses(t *testing.T) {
 	h.reply(root, "SPAWN_CHILD now", "parent received child")
 	link := h.waitLink(root, taskCallID)
 	h.waitDelivered(link.ChildID)
-	spawn, live := counts()
+	spawn := fake.count(t, "spawn")
 	assert.GreaterOrEqual(t, spawn, 2)
-	t.Logf("after child delivery: spawn=%d live=%d", spawn, live)
+	t.Logf("after child delivery: spawn=%d live=%d", spawn, spawn-fake.exitedNoFail())
 	h.waitUntil("completed child's MCP process exited", func() bool {
 		_, live := counts()
 		return live == 1
 	})
-	spawnsBefore, _ := counts()
+	spawnsBefore := fake.count(t, "spawn")
 	h.followUp(link.ParentID, link.ChildID, "FOLLOW_UP one more")
 	h.waitUntil("parent received follow-up", func() bool {
 		return lastAssistantTextDTO(h.messages(root)) == "parent received follow-up"
 	})
-	spawn, _ = counts()
+	spawn = fake.count(t, "spawn")
 	assert.Greater(t, spawn, spawnsBefore)
 	h.waitUntil("follow-up child's MCP process exited", func() bool {
 		_, live := counts()
@@ -363,7 +364,7 @@ func (h *registryModelHarness) apply(t *testing.T, command registryModelCommand)
 	ctx := context.Background()
 	switch command {
 	case registryAdd:
-		err := h.registry.Add(ctx, &h.projectID, mcpstore.ServerDef{
+		err := h.registry.Add(ctx, &h.projectID, sessionwire.MCPServer{
 			Name: "fake", Command: h.fake.path, Args: h.fake.args(), Enabled: true,
 		})
 		require.NoError(t, err)

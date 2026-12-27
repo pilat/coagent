@@ -1,0 +1,884 @@
+syntax = "proto3";
+
+package coagent.agent.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/pilat/coagent/api/coagent/agent/v1;agentv1";
+
+// AgentService carries a tree's control stream and run reports.
+service AgentService {
+  rpc Attach(AttachRequest) returns (stream AttachResponse);
+  rpc Answer(AnswerRequest) returns (AnswerResponse);
+  rpc ReportRunStart(ReportRunStartRequest) returns (ReportRunStartResponse);
+  rpc ReportRunEnd(ReportRunEndRequest) returns (ReportRunEndResponse);
+}
+
+message AttachRequest {
+  string build_version = 1;
+}
+
+message AttachResponse {
+  uint64 sequence = 1;
+  uint64 request_id = 2;
+  oneof message {
+    Activate activate = 3;
+    Stop stop = 4;
+    SetModel set_model = 5;
+    RetireSession retire_session = 6;
+    CancelProcesses cancel_processes = 7;
+    RecoverProcesses recover_processes = 8;
+    bytes tree = 9;
+    ReadFile read_file = 10;
+    PutFile put_file = 11;
+    InspectFiles inspect_files = 12;
+    GetBranch get_branch = 13;
+    ListSkills list_skills = 14;
+    Shutdown shutdown = 15;
+  }
+}
+
+message Activate {
+  int64 session_id = 1;
+  bool input_pending = 2;
+  bool activation_settled = 3;
+}
+
+message Stop {
+  int64 session_id = 1;
+}
+
+message Shutdown {}
+
+message SetModel {
+  int64 session_id = 1;
+  string model = 2;
+  string effort = 3;
+}
+
+message RetireSession {
+  int64 session_id = 1;
+}
+
+message CancelProcesses {
+  repeated int64 session_ids = 1;
+  string host_intent = 2;
+}
+
+message RecoverProcesses {
+  repeated Process processes = 1;
+}
+
+message ProcessPreview {
+  string process_id = 1;
+  string text = 2;
+  string status = 3;
+}
+
+message ReadFile {
+  oneof file {
+    SentFile sent_file = 1;
+    string process_output_path = 2;
+  }
+  int64 offset = 3;
+  int64 max_bytes = 4;
+}
+
+message SentFile {
+  string path = 1;
+  int64 size_bytes = 2;
+}
+
+message PutFile {
+  int64 session_id = 1;
+  string name = 2;
+  string path = 3;
+  int64 offset = 4;
+  bytes content = 5;
+}
+
+message InspectFiles {
+  repeated string paths = 1;
+}
+
+message GetBranch {}
+
+message ListSkills {
+  int64 session_id = 1;
+}
+
+enum FileState {
+  FILE_STATE_UNSPECIFIED = 0;
+  FILE_STATE_READ = 1;
+  FILE_STATE_MISSING = 2;
+  FILE_STATE_CHANGED = 3;
+}
+
+message FileContent {
+  bytes content = 1;
+  int64 offset = 2;
+  int64 size_bytes = 3;
+  FileState state = 4;
+}
+
+message InspectedFile {
+  int64 size_bytes = 1;
+  bool image = 2;
+  bool uploaded = 3;
+  string refusal = 4;
+}
+
+message Skill {
+  string name = 1;
+  string description = 2;
+}
+
+message AnswerRequest {
+  uint64 request_id = 1;
+  string error = 2;
+  repeated ProcessPreview previews = 3;
+  FileContent file = 4;
+  string path = 5;
+  repeated InspectedFile files = 6;
+  string branch = 7;
+  repeated Skill skills = 8;
+}
+
+message AnswerResponse {}
+
+message ReportRunStartRequest {
+  int64 session_id = 1;
+}
+
+message ReportRunStartResponse {}
+
+message ReportRunEndRequest {
+  int64 session_id = 1;
+  bool skipped = 2;
+  string open_error = 3;
+  string run_error = 4;
+  bool panicked = 5;
+  bool answered = 6;
+  bool suspended = 7;
+  bool budget_fired = 8;
+  bool error_reported = 9;
+  bool defer_notice_announced = 10;
+}
+
+message ReportRunEndResponse {}
+
+message OpenSessionRequest {
+  int64 session_id = 1;
+}
+
+message OpenSessionResponse {
+  bytes opening = 1;
+}
+
+message LoadSourcesRequest {
+  int64 session_id = 1;
+}
+
+message LoadSourcesResponse {
+  bytes sources = 1;
+}
+
+// SessionService carries a tree's history and live events across the wall.
+service SessionService {
+  // OpenSession returns the facts captured when the server activated this run.
+  rpc OpenSession(OpenSessionRequest) returns (OpenSessionResponse);
+  // LoadSources returns the files and MCP launch facts refreshed for every run.
+  rpc LoadSources(LoadSourcesRequest) returns (LoadSourcesResponse);
+  // Commit applies one atomic loop step.
+  rpc Commit(CommitRequest) returns (CommitResponse);
+  // ListPending lists pending inbox input.
+  rpc ListPending(ListPendingRequest) returns (ListPendingResponse);
+  // LoadActiveMessages loads the active transcript.
+  rpc LoadActiveMessages(LoadActiveMessagesRequest) returns (LoadActiveMessagesResponse);
+  // LoadCompletionCheckState loads the completion check and its candidate.
+  rpc LoadCompletionCheckState(LoadCompletionCheckStateRequest) returns (LoadCompletionCheckStateResponse);
+  // HasBackgroundWakeSource reports whether external work can wake the session.
+  rpc HasBackgroundWakeSource(HasBackgroundWakeSourceRequest) returns (HasBackgroundWakeSourceResponse);
+  // HasOutstandingResponseRecovery reports whether a rejected response still needs recovery.
+  rpc HasOutstandingResponseRecovery(HasOutstandingResponseRecoveryRequest) returns (HasOutstandingResponseRecoveryResponse);
+  // GetChildSessionStats counts subagents and their iterations in the calling tree.
+  rpc GetChildSessionStats(GetChildSessionStatsRequest) returns (GetChildSessionStatsResponse);
+  // GetSessionTreeUsage reads lifetime model usage of the calling tree.
+  rpc GetSessionTreeUsage(GetSessionTreeUsageRequest) returns (GetSessionTreeUsageResponse);
+  // LookupRead reads remembered file metadata for the calling session.
+  rpc LookupRead(LookupReadRequest) returns (LookupReadResponse);
+  // RecordRead remembers file metadata for the calling session.
+  rpc RecordRead(RecordReadRequest) returns (RecordReadResponse);
+  // Emit handles one live session event before returning.
+  rpc Emit(EmitRequest) returns (EmitResponse);
+}
+
+service ModelService {
+  rpc Chat(ChatRequest) returns (ChatResponse);
+}
+
+service ProcessService {
+  // RegisterProcess records a launch; the server derives its owner and output path.
+  rpc RegisterProcess(RegisterProcessRequest) returns (RegisterProcessResponse);
+  // UpdateProcessOutput records the captured byte count.
+  rpc UpdateProcessOutput(UpdateProcessOutputRequest) returns (UpdateProcessOutputResponse);
+  // AdvertiseProcess promotes a running foreground candidate.
+  rpc AdvertiseProcess(AdvertiseProcessRequest) returns (AdvertiseProcessResponse);
+  // FinalizeProcess records the end and its completion input atomically.
+  rpc FinalizeProcess(FinalizeProcessRequest) returns (FinalizeProcessResponse);
+  // ListRunningProcesses lists only advertised running processes the calling session was told about.
+  rpc ListRunningProcesses(ListRunningProcessesRequest) returns (ListRunningProcessesResponse);
+  // GetProcess reads an owned row; missing rows and another session's processes both return NotFound.
+  rpc GetProcess(GetProcessRequest) returns (GetProcessResponse);
+}
+
+message Process {
+  string id = 1;
+  int64 session_id = 2;
+  int64 root_session_id = 3;
+  string tool_call_id = 4;
+  string output_path = 5;
+  google.protobuf.Timestamp deadline = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp advertised_at = 8;
+  int64 output_size = 9;
+  optional int64 exit_code = 10;
+  string host_intent = 11;
+  string state = 12;
+  google.protobuf.Timestamp finished_at = 13;
+}
+
+message RegisterProcessRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+  string tool_call_id = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp deadline = 5;
+  bool advertised = 6;
+}
+
+message RegisterProcessResponse {}
+
+message UpdateProcessOutputRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+  int64 output_size = 3;
+}
+
+message UpdateProcessOutputResponse {}
+
+message AdvertiseProcessRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+}
+
+message AdvertiseProcessResponse {
+  bool advertised = 1;
+}
+
+message FinalizeProcessRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+  string state = 3;
+  optional int64 exit_code = 4;
+  string host_intent = 5;
+  int64 output_size = 6;
+  string preview = 7;
+  string preview_status = 8;
+}
+
+message FinalizeProcessResponse {
+  Process process = 1;
+}
+
+message ListRunningProcessesRequest {
+  int64 session_id = 1;
+}
+
+message ListRunningProcessesResponse {
+  repeated Process processes = 1;
+}
+
+message GetProcessRequest {
+  int64 session_id = 1;
+  string process_id = 2;
+}
+
+message GetProcessResponse {
+  Process process = 1;
+}
+
+message ChatRequest {
+  int64 session_id = 1;
+  bytes request = 2;
+  // One entry per image slot in message order, empty where the slot carries an omission reason.
+  repeated bytes images = 3;
+}
+
+message ChatResponse {
+  bytes response = 1;
+}
+
+message CommitRequest {
+  int64 session_id = 1;
+  // JSON-encoded sessionwire.Commit.
+  bytes commit = 2;
+}
+
+message CommitResponse {
+  // JSON-encoded sessionwire.CommitResult.
+  bytes result = 1;
+}
+
+message ListPendingRequest {
+  int64 session_id = 1;
+}
+
+message ListPendingResponse {
+  // JSON-encoded []*sessionwire.InboxInput.
+  bytes inputs = 1;
+}
+
+message LoadActiveMessagesRequest {
+  int64 session_id = 1;
+}
+
+message LoadActiveMessagesResponse {
+  // JSON-encoded []*transcript.Message.
+  bytes messages = 1;
+}
+
+message LoadCompletionCheckStateRequest {
+  int64 session_id = 1;
+}
+
+message LoadCompletionCheckStateResponse {
+  // JSON-encoded sessionwire.CompletionCheckState.
+  bytes state = 1;
+}
+
+message HasBackgroundWakeSourceRequest {
+  int64 session_id = 1;
+}
+
+message HasBackgroundWakeSourceResponse {
+  bool has_source = 1;
+}
+
+message HasOutstandingResponseRecoveryRequest {
+  int64 session_id = 1;
+}
+
+message HasOutstandingResponseRecoveryResponse {
+  bool outstanding = 1;
+}
+
+message GetChildSessionStatsRequest {
+  int64 session_id = 1;
+}
+
+message GetChildSessionStatsResponse {
+  int64 count = 1;
+  int64 iterations = 2;
+}
+
+message GetSessionTreeUsageRequest {
+  int64 session_id = 1;
+}
+
+message GetSessionTreeUsageResponse {
+  int64 prompt_tokens = 1;
+  int64 completion_tokens = 2;
+  double cost_usd = 3;
+}
+
+message LookupReadRequest {
+  int64 session_id = 1;
+  string path = 2;
+}
+
+message LookupReadResponse {
+  bool found = 1;
+  // JSON-encoded sessionwire.FileReadRecord.
+  bytes record = 2;
+}
+
+message RecordReadRequest {
+  int64 session_id = 1;
+  string path = 2;
+  // JSON-encoded sessionwire.FileReadRecord.
+  bytes record = 3;
+}
+
+message RecordReadResponse {}
+
+message EmitRequest {
+  int64 session_id = 1;
+  // JSON-encoded sessionevent.Notification.
+  bytes notification = 2;
+}
+
+message EmitResponse {}
+
+service SubagentService {
+  // LinkPending reports whether the caller already owns this task call.
+  rpc LinkPending(LinkPendingRequest) returns (LinkPendingResponse);
+  // SpawnSubagent creates a child of the checked caller and starts its runner.
+  rpc SpawnSubagent(SpawnSubagentRequest) returns (SpawnSubagentResponse);
+  // GetSubagentResult reads a descendant's state and terminal result.
+  rpc GetSubagentResult(GetSubagentResultRequest) returns (GetSubagentResultResponse);
+  // SendToSubagent queues follow-up input with its originating call id.
+  rpc SendToSubagent(SendToSubagentRequest) returns (SendToSubagentResponse);
+  // StopSubagent stops only a background child launched by the checked caller.
+  rpc StopSubagent(StopSubagentRequest) returns (StopSubagentResponse);
+}
+
+service OrchestratorService {
+  // ListSessions lists roots visible to a caller whose orchestrator mode remains on.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  // SendToSession queues plain input and arms its outcome signal.
+  rpc SendToSession(SendToSessionRequest) returns (SendToSessionResponse);
+  // SpawnSession starts an independent root under the caller's delegated authority.
+  rpc SpawnSession(SpawnSessionRequest) returns (SpawnSessionResponse);
+  // ReadSession advances the caller's read position and clears the target's signal.
+  rpc ReadSession(ReadSessionRequest) returns (ReadSessionResponse);
+  // Subscribe arms standing outcome signals for the checked caller.
+  rpc Subscribe(SubscribeRequest) returns (SubscribeResponse);
+  // Unsubscribe clears standing signals while preserving any owed one-shot signal.
+  rpc Unsubscribe(UnsubscribeRequest) returns (UnsubscribeResponse);
+  // StopSession stops only a root the checked caller spawned.
+  rpc StopSession(StopSessionRequest) returns (StopSessionResponse);
+  // KillSession kills only a root the checked caller spawned.
+  rpc KillSession(KillSessionRequest) returns (KillSessionResponse);
+}
+
+message Subagent {
+  int64 id = 1;
+  string state = 2;
+  bool terminal = 3;
+  string output = 4;
+  int64 iterations = 5;
+  string outcome = 6;
+}
+
+message LinkPendingRequest {
+  int64 session_id = 1;
+  string task_call_id = 2;
+}
+
+message LinkPendingResponse {
+  bool pending = 1;
+}
+
+message SpawnSubagentRequest {
+  int64 session_id = 1;
+  string agent_type = 2;
+  string agent_type_model = 3;
+  string prompt = 4;
+  string model = 5;
+  string effort = 6;
+  bool foreground = 7;
+  string task_call_id = 8;
+}
+
+message SpawnSubagentResponse {
+  Subagent subagent = 1;
+}
+
+message GetSubagentResultRequest {
+  int64 session_id = 1;
+  int64 subagent_id = 2;
+}
+
+message GetSubagentResultResponse {
+  Subagent subagent = 1;
+}
+
+message SendToSubagentRequest {
+  int64 session_id = 1;
+  int64 subagent_id = 2;
+  string tool_call_id = 3;
+  string message = 4;
+}
+
+message SendToSubagentResponse {
+  int64 parent_id = 1;
+}
+
+message StopSubagentRequest {
+  int64 session_id = 1;
+  int64 subagent_id = 2;
+}
+
+message StopSubagentResponse {
+  int64 subagent_id = 1;
+  string state = 2;
+  bool stopped = 3;
+}
+
+message SessionEntry {
+  int64 id = 1;
+  string name = 2;
+  string state = 3;
+  google.protobuf.Timestamp activity = 4;
+  bool self = 5;
+  bool spawned = 6;
+  bool subscribed = 7;
+  bool armed = 8;
+  bool signalled = 9;
+}
+
+message SessionOutput {
+  int64 id = 1;
+  string kind = 2;
+  string content = 3;
+  int64 clipped = 4;
+  google.protobuf.Timestamp at = 5;
+}
+
+message EndedSession {
+  int64 id = 1;
+  string state = 2;
+  bool running = 3;
+  bool changed = 4;
+}
+
+message ListSessionsRequest {
+  int64 session_id = 1;
+  string filter = 2;
+}
+
+message ListSessionsResponse {
+  repeated SessionEntry sessions = 1;
+  int64 total = 2;
+}
+
+message SendToSessionRequest {
+  int64 session_id = 1;
+  int64 target_session_id = 2;
+  string message = 3;
+}
+
+message SendToSessionResponse {
+  int64 target_session_id = 1;
+  bool signal_unread = 2;
+}
+
+message SpawnSessionRequest {
+  int64 session_id = 1;
+  string project = 2;
+  string worktree = 3;
+  string prompt = 4;
+  string model = 5;
+  string effort = 6;
+}
+
+message SpawnSessionResponse {
+  int64 spawned_session_id = 1;
+  string project = 2;
+}
+
+message ReadSessionRequest {
+  int64 session_id = 1;
+  int64 target_session_id = 2;
+  bool latest = 3;
+}
+
+message ReadSessionResponse {
+  int64 requested_session_id = 1;
+  int64 target_session_id = 2;
+  string name = 3;
+  string state = 4;
+  repeated SessionOutput rows = 5;
+  int64 skipped = 6;
+  int64 remaining = 7;
+  int64 remaining_answers = 8;
+}
+
+message SubscribeRequest {
+  int64 session_id = 1;
+  int64 target_session_id = 2;
+}
+
+message SubscribeResponse {
+  int64 target_session_id = 1;
+  bool signal_unread = 2;
+}
+
+message UnsubscribeRequest {
+  int64 session_id = 1;
+  int64 target_session_id = 2;
+}
+
+message UnsubscribeResponse {
+  int64 target_session_id = 1;
+  bool was_subscribed = 2;
+}
+
+message StopSessionRequest {
+  int64 session_id = 1;
+  int64 target_session_id = 2;
+}
+
+message StopSessionResponse {
+  EndedSession ended = 1;
+}
+
+message KillSessionRequest {
+  int64 session_id = 1;
+  int64 target_session_id = 2;
+}
+
+message KillSessionResponse {
+  EndedSession ended = 1;
+}
+
+service ScheduleService {
+  // AddSchedule records a recurring root schedule or one suspended sleep call.
+  rpc AddSchedule(AddScheduleRequest) returns (AddScheduleResponse);
+  // ListSchedules lists the calling root's schedules, including sleep rows.
+  rpc ListSchedules(ListSchedulesRequest) returns (ListSchedulesResponse);
+  // RemoveSchedule removes only a schedule belonging to the calling root.
+  rpc RemoveSchedule(RemoveScheduleRequest) returns (RemoveScheduleResponse);
+  // HasPendingBackgroundWait reports whether the caller is still owed a completion.
+  rpc HasPendingBackgroundWait(HasPendingBackgroundWaitRequest) returns (HasPendingBackgroundWaitResponse);
+}
+
+service MemoryService {
+  // SaveMemory adds a curated entry to the calling session's project.
+  rpc SaveMemory(SaveMemoryRequest) returns (SaveMemoryResponse);
+  // DeleteMemory removes only an entry in the calling session's project.
+  rpc DeleteMemory(DeleteMemoryRequest) returns (DeleteMemoryResponse);
+  // ListMemories lists curated entries in the calling session's project.
+  rpc ListMemories(ListMemoriesRequest) returns (ListMemoriesResponse);
+}
+
+service McpRegistryService {
+  // ListMcpServers lists launch facts and variable names without their values.
+  rpc ListMcpServers(ListMcpServersRequest) returns (ListMcpServersResponse);
+  // ChangeMcpServer changes a global definition or one in the calling root's project.
+  rpc ChangeMcpServer(ChangeMcpServerRequest) returns (ChangeMcpServerResponse);
+}
+
+service BudgetService {
+  // GetBudget reads the calling root's current checkpoint, absent if none was configured.
+  rpc GetBudget(GetBudgetRequest) returns (GetBudgetResponse);
+  // ChangeBudget commits the checkpoint and its receipt under the calling root.
+  rpc ChangeBudget(ChangeBudgetRequest) returns (ChangeBudgetResponse);
+}
+
+service ConfigService {
+  // ReadConfig hides credentials in the calling root's current configuration.
+  rpc ReadConfig(ReadConfigRequest) returns (ReadConfigResponse);
+  // EditConfig restores current placeholders before staging the complete document.
+  rpc EditConfig(EditConfigRequest) returns (EditConfigResponse);
+}
+
+service WebSearchService {
+  // WebSearch uses the server's credentials and configured result ceiling.
+  rpc WebSearch(WebSearchRequest) returns (WebSearchResponse);
+}
+
+service SentFileService {
+  rpc CheckSentFile(stream CheckSentFileRequest) returns (CheckSentFileResponse);
+}
+
+message CheckSentFileRequest {
+  int64 session_id = 1;
+  bytes content = 2;
+}
+
+message CheckSentFileResponse {
+  bool contains_secret = 1;
+}
+
+message ReadConfigRequest {
+  int64 session_id = 1;
+}
+
+message ReadConfigResponse {
+  string document = 1;
+}
+
+message EditConfigRequest {
+  int64 session_id = 1;
+  string document = 2;
+}
+
+message EditConfigResponse {
+  string summary = 1;
+  string refusal = 2;
+}
+
+message WebSearchRequest {
+  int64 session_id = 1;
+  string query = 2;
+  int64 max_results = 3;
+}
+
+message SearchResult {
+  string title = 1;
+  string url = 2;
+  string snippet = 3;
+}
+
+message WebSearchResponse {
+  repeated SearchResult results = 1;
+}
+
+message Schedule {
+  int64 id = 1;
+  string cron_expr = 2;
+  google.protobuf.Timestamp one_shot_at = 3;
+  string input_message = 4;
+  google.protobuf.Timestamp last_fired_at = 5;
+  bool fresh = 6;
+}
+
+message RecurringSchedule {
+  string cron_expr = 1;
+  string input_message = 2;
+  bool fresh = 3;
+}
+
+message SleepSchedule {
+  string tool_call_id = 1;
+  google.protobuf.Timestamp wake_at = 2;
+  string result = 3;
+}
+
+message AddScheduleRequest {
+  int64 session_id = 1;
+  oneof kind {
+    RecurringSchedule recurring = 2;
+    SleepSchedule sleep = 3;
+  }
+}
+
+message AddScheduleResponse {
+  int64 schedule_id = 1;
+  google.protobuf.Timestamp next_fire = 2;
+}
+
+message ListSchedulesRequest {
+  int64 session_id = 1;
+}
+
+message ListSchedulesResponse {
+  repeated Schedule schedules = 1;
+}
+
+message RemoveScheduleRequest {
+  int64 session_id = 1;
+  int64 schedule_id = 2;
+}
+
+message RemoveScheduleResponse {}
+
+message HasPendingBackgroundWaitRequest {
+  int64 session_id = 1;
+}
+
+message HasPendingBackgroundWaitResponse {
+  bool pending = 1;
+}
+
+message Memory {
+  int64 id = 1;
+  string text = 2;
+}
+
+message SaveMemoryRequest {
+  int64 session_id = 1;
+  string text = 2;
+}
+
+message SaveMemoryResponse {
+  int64 memory_id = 1;
+}
+
+message DeleteMemoryRequest {
+  int64 session_id = 1;
+  int64 memory_id = 2;
+}
+
+message DeleteMemoryResponse {}
+
+message ListMemoriesRequest {
+  int64 session_id = 1;
+}
+
+message ListMemoriesResponse {
+  repeated Memory memories = 1;
+}
+
+message McpServer {
+  string name = 1;
+  string command = 2;
+  repeated string args = 3;
+  repeated string env_names = 4;
+  bool enabled = 5;
+}
+
+message McpServerLaunch {
+  string command = 1;
+  repeated string args = 2;
+  map<string, string> env = 3;
+}
+
+message ListMcpServersRequest {
+  int64 session_id = 1;
+}
+
+message ListMcpServersResponse {
+  repeated McpServer globals = 1;
+  repeated McpServer project = 2;
+}
+
+message ChangeMcpServerRequest {
+  int64 session_id = 1;
+  bool global = 2;
+  string name = 3;
+  oneof change {
+    McpServerLaunch add = 4;
+    bool enabled = 5;
+    google.protobuf.Empty remove = 6;
+  }
+}
+
+message ChangeMcpServerResponse {
+  string receipt = 1;
+}
+
+message Budget {
+  string state = 1;
+  int64 generation = 2;
+}
+
+message BudgetLimits {
+  optional double cost_usd = 1;
+  google.protobuf.Duration duration = 2;
+}
+
+message GetBudgetRequest {
+  int64 session_id = 1;
+}
+
+message GetBudgetResponse {
+  Budget budget = 1;
+}
+
+message ChangeBudgetRequest {
+  int64 session_id = 1;
+  oneof change {
+    BudgetLimits arm = 2;
+    google.protobuf.Empty clear = 3;
+  }
+}
+
+message ChangeBudgetResponse {
+  Budget budget = 1;
+  string receipt = 2;
+}

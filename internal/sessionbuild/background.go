@@ -7,22 +7,23 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/sessionprompt"
 )
 
 func (in BuildInput) runningProcesses(ctx context.Context) (string, error) {
-	if in.ProcessService == nil {
+	processes := in.processes()
+	if processes == nil {
 		return "", nil
 	}
 
-	processes, err := in.ProcessService.Running(ctx, in.Record.ID)
+	running, err := processes.Running(ctx)
 	if err != nil {
 		return "", fmt.Errorf("list running processes: %w", err)
 	}
 
-	return backgroundprocess.RenderRunningAt(processes, time.Now()), nil
+	return processsupervisor.RenderRunningAt(running, time.Now()), nil
 }
 
 func (in BuildInput) backgroundSnapshot(ctx context.Context) string {
@@ -34,4 +35,12 @@ func (in BuildInput) backgroundSnapshot(ctx context.Context) string {
 	}
 
 	return sessionprompt.BuildActiveBackgroundSection(processes, in.ActiveSubagents)
+}
+
+func (in BuildInput) processes() *processsupervisor.Processes {
+	if in.Supervisor == nil {
+		return nil
+	}
+
+	return in.Supervisor.Session(in.ProcessLedger, in.Record.ProjectID, in.Record.ID)
 }

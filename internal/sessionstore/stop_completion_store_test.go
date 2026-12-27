@@ -9,10 +9,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
 )
 
-func seededOwnedSession(ctx context.Context, t *testing.T, store *Store, projectID int64) *SessionRecord {
+func seededOwnedSession(ctx context.Context, t *testing.T, store *Store, projectID int64) *sessionwire.SessionRecord {
 	t.Helper()
 
 	sessionID := sessionstoretest.BareRoot(t, store.db, projectID, "m", "", map[string]any{})
@@ -28,7 +29,7 @@ func TestBeginLifecycleStopStartsPersistentNonReleasingRow(t *testing.T) {
 	ctx := context.Background()
 
 	session := seededOwnedSession(ctx, t, store, projectID)
-	input, err := enqueueInput(ctx, store, session.ID, InputSourceUser, "/stop")
+	input, err := enqueueInput(ctx, store, session.ID, sessionwire.InputSourceUser, "/stop")
 	require.NoError(t, err)
 
 	commit, err := store.BeginLifecycleInput(ctx, input.ID, "stop", "⏳ Stopping…")
@@ -63,7 +64,7 @@ func TestBeginLifecycleKillKeepsPersistentReleasingRow(t *testing.T) {
 	ctx := context.Background()
 
 	session := seededOwnedSession(ctx, t, store, projectID)
-	input, err := enqueueInput(ctx, store, session.ID, InputSourceUser, "/kill")
+	input, err := enqueueInput(ctx, store, session.ID, sessionwire.InputSourceUser, "/kill")
 	require.NoError(t, err)
 
 	commit, err := store.BeginLifecycleInput(ctx, input.ID, "kill", "Stopping session...")
@@ -80,7 +81,7 @@ func TestCompleteExplicitStopAtomic(t *testing.T) {
 	ctx := context.Background()
 
 	session := seededOwnedSession(ctx, t, store, projectID)
-	input, err := enqueueInput(ctx, store, session.ID, InputSourceUser, "/stop")
+	input, err := enqueueInput(ctx, store, session.ID, sessionwire.InputSourceUser, "/stop")
 	require.NoError(t, err)
 	_, err = store.BeginLifecycleInput(ctx, input.ID, "stop", "⏳ Stopping…")
 	require.NoError(t, err)
@@ -150,7 +151,7 @@ func TestSelectInterruptedExplicitStops(t *testing.T) {
 	session := seededOwnedSession(ctx, t, store, projectID)
 
 	// A historical completed stop: started and completed rows both exist.
-	old, err := enqueueInput(ctx, store, session.ID, InputSourceUser, "/stop")
+	old, err := enqueueInput(ctx, store, session.ID, sessionwire.InputSourceUser, "/stop")
 	require.NoError(t, err)
 	_, err = store.BeginLifecycleInput(ctx, old.ID, "stop", "⏳ Stopping…")
 	require.NoError(t, err)
@@ -160,7 +161,7 @@ func TestSelectInterruptedExplicitStops(t *testing.T) {
 	require.NoError(t, err)
 
 	// A legacy interrupted stop: only the old :result row exists.
-	legacy, err := enqueueInput(ctx, store, session.ID, InputSourceUser, "/stop")
+	legacy, err := enqueueInput(ctx, store, session.ID, sessionwire.InputSourceUser, "/stop")
 	require.NoError(t, err)
 	require.NoError(t, resolveHandled(ctx, store, legacy.ID, "stop"))
 	_, err = db.Exec(`UPDATE sessions SET status = 'stopping' WHERE id = ?`, session.ID)
@@ -183,7 +184,7 @@ func TestDirectOutputFailsClosedBehindStopFence(t *testing.T) {
 	ctx := context.Background()
 
 	session := seededOwnedSession(ctx, t, store, projectID)
-	input, err := enqueueInput(ctx, store, session.ID, InputSourceUser, "/stop")
+	input, err := enqueueInput(ctx, store, session.ID, sessionwire.InputSourceUser, "/stop")
 	require.NoError(t, err)
 	_, err = store.BeginLifecycleInput(ctx, input.ID, "stop", "⏳ Stopping…")
 	require.NoError(t, err)

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/sessionstore/sessionstoretest"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestWakeSource_AdvertisedProcessIsAWakeSource(t *testing.T) {
@@ -176,7 +177,7 @@ func TestWakeSource_PendingAsyncInboxIsAWakeSource(t *testing.T) {
 	store, _, projectID := newTestStore(t)
 	sessionID := seedCompletionSession(t, store, nil, projectID)
 
-	_, err := enqueueFact(ctx, store, sessionID, InputSourceProcess, "process done", nil)
+	_, err := enqueueFact(ctx, store, sessionID, sessionwire.InputSourceProcess, "process done", nil)
 	require.NoError(t, err)
 
 	has, err := store.HasBackgroundWakeSource(ctx, sessionID)

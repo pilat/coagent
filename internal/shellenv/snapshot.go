@@ -158,12 +158,12 @@ func (p *provider) ensureCacheDir() (string, error) {
 		return p.cacheDir, nil
 	}
 
-	base, err := os.UserCacheDir()
+	base, err := CacheRoot()
 	if err != nil {
-		return "", fmt.Errorf("resolve user cache dir: %w", err)
+		return "", err
 	}
 
-	dir := filepath.Join(base, "coagent", "shellenv", p.instanceID)
+	dir := filepath.Join(base, p.instanceID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create cache dir: %w", err)
 	}

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/sessionbus"
 )
@@ -26,13 +26,16 @@ type controller struct {
 func New(
 	backend Backend,
 	store Store,
+	environments environment.Service,
 	discovery *managerdiscovery.Service,
 	bus *sessionbus.Bus,
-	cache *loader.MarketplaceCache,
 ) controllerapi.ManagerControllerFactory {
 	return &factory{app: &service{
-		backend: backend, store: store, discovery: discovery,
-		bus: bus, cache: cache,
+		backend:      backend,
+		store:        store,
+		environments: environments,
+		discovery:    discovery,
+		bus:          bus,
 	}}
 }
 
@@ -114,6 +117,7 @@ func (c *controller) ListModels(ctx context.Context) (*controllerapi.ConfigModel
 	return result, nil
 }
 
+// ListSkills uses the daemon so discovery shares the tree's file boundary.
 func (c *controller) ListSkills(
 	ctx context.Context,
 	data controllerapi.ConfigSkillsData,
@@ -122,24 +126,19 @@ func (c *controller) ListSkills(
 		return nil, err
 	}
 
-	result, err := c.app.discovery.ListSkills(ctx, data)
+	skills, err := c.app.backend.Skills(ctx, data.SessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list skills: %w", err)
 	}
 
-	return result, nil
+	return &controllerapi.ConfigSkillsResultData{Skills: skills}, nil
 }
 
 func (c *controller) CreateProject(
 	ctx context.Context,
 	data controllerapi.ProjectCreateData,
 ) (*controllerapi.ProjectCreateResultData, error) {
-	result, err := c.app.discovery.CreateProject(ctx, data)
-	if err != nil {
-		return nil, fmt.Errorf("create project: %w", err)
-	}
-
-	return result, nil
+	return c.app.createProject(ctx, data)
 }
 
 func (c *controller) ListRecentProjects(ctx context.Context) (*controllerapi.ProjectListResultData, error) {

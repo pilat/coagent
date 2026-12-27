@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 const EmptyStopTerminalStreak = 6
@@ -14,29 +16,11 @@ const EmptyStopTerminalStreak = 6
 // identity: the caller's check no longer owns the durable transition.
 var ErrCompletionCheckConflict = errors.New("completion check candidate conflict")
 
-type CompletionCheckState struct {
-	CandidateID *int64
-	// CandidateText resolves CandidateID's messages.content in the same read,
-	// so a confirming disposition can publish the candidate instead of the
-	// nudge ack. Empty when no candidate is pending.
-	CandidateText        string
-	NudgedThisGeneration bool
-	ModelInputGeneration int64
-	EmptyStopStreak      int
-}
-
-// EmptyStopTerminalNotice is the durable host notice committed for the sixth
-// consecutive empty response. Sessionlifecycle reuses it as a child's
-// recovered result instead of fabricating a model-authored answer.
-func EmptyStopTerminalNotice(count int) string {
-	return fmt.Sprintf(
-		"⚠️ Model returned %d consecutive empty responses. Session paused — waiting for input.",
-		count,
-	)
-}
-
 // LoadCompletionCheckState restores the durable candidate, nudge and empty-stop streak.
-func (s *Store) LoadCompletionCheckState(ctx context.Context, sessionID int64) (*CompletionCheckState, error) {
+func (s *Store) LoadCompletionCheckState(
+	ctx context.Context,
+	sessionID int64,
+) (*sessionwire.CompletionCheckState, error) {
 	var candidate sql.NullInt64
 	var candidateText sql.NullString
 	var streak sql.NullInt64
@@ -48,6 +32,7 @@ func (s *Store) LoadCompletionCheckState(ctx context.Context, sessionID int64) (
 		COALESCE(sessions.completion_nudge_generation = sessions.model_input_generation, FALSE),
 		sessions.model_input_generation
 		FROM sessions LEFT JOIN messages ON messages.id = sessions.completion_check_candidate_id
+		AND messages.session_id = sessions.id
 		WHERE sessions.id = ?`, sessionID).
 		Scan(&candidate, &candidateText, &streak, &nudged, &generation)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -58,7 +43,7 @@ func (s *Store) LoadCompletionCheckState(ctx context.Context, sessionID int64) (
 		return nil, fmt.Errorf("load completion check state: %w", err)
 	}
 
-	state := &CompletionCheckState{
+	state := &sessionwire.CompletionCheckState{
 		CandidateText:        candidateText.String,
 		NudgedThisGeneration: nudged,
 		ModelInputGeneration: generation,

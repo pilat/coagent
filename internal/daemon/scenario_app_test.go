@@ -9,7 +9,7 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestAppSendIsASentMessage(t *testing.T) {
@@ -104,7 +104,7 @@ func TestAppSpawn(t *testing.T) {
 			replacement := clearReadTarget(t, h, id)
 			assert.Equal(t, "bot", controllerapi.SpawnedByApp(h.session(replacement).Attributes))
 			assert.Equal(t, int64(0), h.session(replacement).ParentID)
-			assert.NotEqual(t, sessionstore.SessionStatusKilled, h.session(replacement).Status)
+			assert.NotEqual(t, sessionwire.SessionStatusKilled, h.session(replacement).Status)
 			_, err = h.mgr.SendForApp(h.ctx, "bot", replacement, "app task", "", nil)
 			require.NoError(t, err)
 			h.waitAnswer(replacement, "done")

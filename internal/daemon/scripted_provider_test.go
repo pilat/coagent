@@ -25,11 +25,10 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
-	"github.com/pilat/coagent/internal/tool/builtin"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Record the registry schemas actually delivered to the session's model.
@@ -133,8 +132,6 @@ func (c *scriptedLLM) ContextWindow() int { return 200000 }
 
 func (c *scriptedLLM) SetReasoningLevel(_ string) {}
 
-func (c *scriptedLLM) SetImageAuthorizer(llm.ImageAuthorizer) {}
-
 func (c *scriptedLLM) GetReasoningLevel() string { return "medium" }
 
 func (c *scriptedLLM) SetSessionID(string) {}
@@ -232,8 +229,6 @@ type providerMessage struct {
 func scriptedBuildInput(
 	t *testing.T,
 	cfg *config.Config,
-	store *sessionstore.Store,
-	mcp mcpstore.Store,
 	clientFor func(*config.Config) (llm.Client, error),
 	observe func(providerRequest),
 ) sessionbuild.BuildInput {
@@ -373,10 +368,10 @@ func scriptedBuildInput(
 	for index := range cfg.UnifiedConfig.Models {
 		cfg.UnifiedConfig.Models[index].Provider = "scripted"
 	}
-	return sessionbuild.BuildInput{Config: cfg, Store: store, MCPStore: mcp, Resources: builtin.NewResources()}
+	return scriptedAgentBuildInput()
 }
 
-func lifecycleInput(ctx context.Context, t *testing.T, s *Service, id int64, command string) *sessionstore.InboxInput {
+func lifecycleInput(ctx context.Context, t *testing.T, s *Service, id int64, command string) *sessionwire.InboxInput {
 	t.Helper()
 	input, err := s.enqueueUserSessionInput(ctx, id, command, "", nil)
 	require.NoError(t, err)
@@ -388,7 +383,7 @@ func enqueueCallResult(ctx context.Context, store Store, id int64, callID, name,
 	result, err := store.Enqueue(
 		ctx, sessionstore.Input{
 			SessionID:   id,
-			Source:      sessionstore.InputSourceCallResult,
+			Source:      sessionwire.InputSourceCallResult,
 			Content:     content,
 			Attributes:  map[string]any{"call_id": callID, "tool_id": name},
 			DeliveryKey: key,
@@ -589,8 +584,8 @@ func normalizeHarnessTrace(
 		if len(n.Attributes) > 0 {
 			recorded.Attributes = maps.Clone(n.Attributes)
 			// The remembered overhead carries a wall-clock time and path-dependent sizes; its presence stays pinned.
-			if _, ok := recorded.Attributes[sessionstore.ContextOverheadAttribute]; ok {
-				recorded.Attributes[sessionstore.ContextOverheadAttribute] = contextOverheadPlaceholder
+			if _, ok := recorded.Attributes[sessionwire.ContextOverheadAttribute]; ok {
+				recorded.Attributes[sessionwire.ContextOverheadAttribute] = contextOverheadPlaceholder
 			}
 		}
 		if n.Name != "" {

@@ -11,7 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionfile"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOutputFile_ExactBytesAndPathlessRefusals(t *testing.T) {
@@ -20,14 +20,14 @@ func TestOutputFile_ExactBytesAndPathlessRefusals(t *testing.T) {
 	root := h.createRoot(nil)
 	file, err := sessionfile.SaveSent(h.projectID, root, "report.txt", []byte("exact bytes"))
 	require.NoError(t, err)
-	_, err = h.store.Commit(h.ctx, sessionstore.Commit{
+	_, err = h.store.Commit(h.ctx, sessionwire.Commit{
 		SessionID: root,
-		Outputs: []sessionstore.Output{{
-			Type:       sessionstore.OutputMessage,
+		Outputs: []sessionwire.Output{{
+			Type:       sessionwire.OutputMessage,
 			Content:    "file",
 			Key:        "tool:send:file:0",
 			MessageRef: -1,
-			Attributes: map[string]any{sessionstore.OutputAttributeFile: sessionstore.File(file)},
+			Attributes: map[string]any{sessionwire.OutputAttributeFile: sessionwire.File(file)},
 		}},
 	})
 	require.NoError(t, err)

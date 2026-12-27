@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func requireOutputRoot(ctx context.Context, tx *sql.Tx, sessionID int64) error {
@@ -28,7 +30,7 @@ func requireOutputRoot(ctx context.Context, tx *sql.Tx, sessionID int64) error {
 }
 
 func outputSessionWritable(ctx context.Context, tx *sql.Tx, sessionID int64) error {
-	var status SessionStatus
+	var status sessionwire.SessionStatus
 
 	var killedAt sql.NullTime
 	if err := tx.QueryRowContext(ctx, `SELECT status, killed_at FROM sessions WHERE id = ?`, sessionID).
@@ -36,8 +38,9 @@ func outputSessionWritable(ctx context.Context, tx *sql.Tx, sessionID int64) err
 		return fmt.Errorf("load output session state: %w", err)
 	}
 
-	if killedAt.Valid || status == SessionStatusStopping || status == SessionStatusTerminating ||
-		status == SessionStatusKilled {
+	if killedAt.Valid || status == sessionwire.SessionStatusStopping ||
+		status == sessionwire.SessionStatusTerminating ||
+		status == sessionwire.SessionStatusKilled {
 		return fmt.Errorf("session %d %w", sessionID, ErrOutputNotWritable)
 	}
 

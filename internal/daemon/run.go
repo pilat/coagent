@@ -2,24 +2,31 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/sessionevent"
-	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // A stale runnability projection must not spin runners without new input.
 const maxEmptyLoopIterations = 3
 
 type runOutcome struct {
-	again, hadInput, errored, publishIdle bool
-	answered, suspended, budgetFired      bool
+	lost         bool
+	again        bool
+	hadInput     bool
+	errored      bool
+	publishIdle  bool
+	answered     bool
+	suspended    bool
+	budgetFired  bool
+	startFailure string
 }
 
 func (s *Service) runSession(ctx context.Context, rs *runner) {
@@ -71,87 +78,67 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 
 	idle := true
 
-	sess, cleanup, err := s.openRunner(ctx, rs)
-	if err != nil {
-		s.reportSessionUnstarted(ctx, id, err)
-		return runOutcome{errored: true, publishIdle: idle}
+	run, pending, err := s.activateRun(ctx, rs)
+	if errors.Is(err, agentserver.ErrAgentEnded) {
+		return runOutcome{lost: true}
 	}
+
+	if err != nil {
+		return s.unstartedRun(ctx, rs, err)
+	}
+
 	defer s.applier.RestartIfApplied(id)
-	defer cleanup()
-	defer sess.Close()
-	defer func() { rs.SetService(nil); s.updateLive(context.WithoutCancel(ctx), id) }()
 
-	rows, err := s.store.ListPending(ctx, id)
+	result, err := run.Wait(ctx)
+	if errors.Is(err, agentserver.ErrAgentEnded) {
+		return runOutcome{lost: true}
+	}
+
 	if err != nil {
-		s.reportSessionUnstarted(ctx, id, err)
+		result.OpenError = err.Error()
+	} else {
+		s.agents.finished(sessionRootID(rec))
+	}
+
+	rs.SetContext(nil)
+	s.updateLive(id)
+
+	if result.Panicked {
 		return runOutcome{errored: true}
 	}
 
-	pending, err := s.pendingRunnable(ctx, id, rows)
-	if err != nil {
-		s.reportSessionUnstarted(ctx, id, err)
-		return runOutcome{errored: true}
+	if result.OpenError != "" {
+		return s.unstartedRun(ctx, rs, errors.New(result.OpenError))
 	}
 
-	if !pending && !sess.HasPendingWork() && settledActivation(rec, rs.HasRun()) {
+	if result.Skipped {
 		return runOutcome{publishIdle: idle}
 	}
 
-	rs.MarkRun()
-	s.publish(id, sessionevent.Notification{Type: sessionevent.NotifyStateChanged, Status: sessionevent.StateRunning})
+	s.runners.recordDefer(id, result.DeferNoticeAnnounced)
+	var runErr error
 
-	result, runErr := sess.Run(ctx)
+	if result.RunError != "" {
+		runErr = errors.New(result.RunError)
+	}
+
 	runErr = s.settleRunBudget(ctx, rec, result, runErr)
-	s.closeRunner(ctx, rs, result, sess, cleanup)
 
 	return s.concludeRun(ctx, rs, result, runErr, runOutcome{hadInput: pending}, idle)
 }
 
-func (s *Service) openRunner(ctx context.Context, rs *runner) (*session.Session, func(), error) {
-	unlock, err := s.lockSessionTree(ctx, rs.sessionID)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer unlock()
-
-	rec, err := s.store.GetSession(ctx, rs.sessionID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("load session before construction: %w", err)
-	}
-
-	sess, cleanup, err := s.openSession(ctx, rs.sessionID, rs.workDir, rec, rs.PreserveStopped())
-	if err != nil {
-		return nil, nil, err
-	}
-
-	rs.SetService(sess)
-	s.updateLive(ctx, rs.sessionID)
-
-	return sess, cleanup, nil
-}
-
-func (s *Service) closeRunner(ctx context.Context, rs *runner,
-	result session.RunResult, sess *session.Session, cleanup func(),
-) {
-	s.runners.recordDefer(rs.sessionID, result.DeferNoticeAnnounced)
-	rs.SetService(nil)
-	s.updateLive(ctx, rs.sessionID)
-
-	sess.Close()
-	cleanup()
-}
-
-func (s *Service) concludeRun(ctx context.Context, rs *runner, result session.RunResult,
+func (s *Service) concludeRun(ctx context.Context, rs *runner, result sessionwire.RunEnd,
 	runErr error, out runOutcome, idle bool,
 ) runOutcome {
-	out.answered = result.Final != ""
+	out.answered = result.Answered
 	out.suspended = result.Suspended
 	out.budgetFired = result.BudgetFired
 
 	if runErr != nil {
-		s.handleRunError(ctx, rs.sessionID, result.ErrorNotice, runErr)
+		s.handleRunError(ctx, rs.sessionID, result.ErrorReported, runErr)
 
-		out.errored, out.publishIdle = true, idle
+		out.errored = true
+		out.publishIdle = idle
 
 		return out
 	}
@@ -167,7 +154,7 @@ func (s *Service) concludeRun(ctx context.Context, rs *runner, result session.Ru
 
 	if rs.PreserveStopped() {
 		rec, err := s.store.GetSession(ctx, rs.sessionID)
-		if err != nil || rec.Status == sessionstore.SessionStatusStopped {
+		if err != nil || rec.Status == sessionwire.SessionStatusStopped {
 			return out
 		}
 	}
@@ -179,9 +166,6 @@ func (s *Service) concludeRun(ctx context.Context, rs *runner, result session.Ru
 
 func (s *Service) finishRunner(ctx context.Context, rs *runner, out runOutcome, panicValue any) {
 	id := rs.sessionID
-	closing := s.life.closed()
-
-	errored := out.errored || panicValue != nil || (ctx.Err() != nil && !closing)
 	if panicValue != nil {
 		logger.Ctx(ctx).Named("daemon.runner").
 			Error("session_panic", zap.Int64("session_id", id), zap.Any("panic", panicValue))
@@ -189,63 +173,56 @@ func (s *Service) finishRunner(ctx context.Context, rs *runner, out runOutcome, 
 
 	cleanup := context.WithoutCancel(ctx)
 
-	released := ctx.Err() != nil || closing
-	if released {
-		s.releaseRunner(cleanup, rs)
-	}
-
-	if closing {
+	if s.life.closed() {
+		s.releaseRunner(rs)
 		return
 	}
 
-	unlock, releasedNow, err := s.finishFence(ctx, cleanup, rs, released)
-	if releasedNow {
-		released = true
+	if out.lost {
+		s.removeRunner(rs)
+		s.drain(cleanup)
+		rs.Complete()
 
-		if !s.life.closed() {
-			errored = true
-		}
+		return
 	}
 
+	unlock, err := s.lockSessionTree(cleanup, id)
 	if err != nil {
 		logger.Ctx(cleanup).Named("daemon.runner").Error("finish_runner_fence_failed", zap.Error(err))
+		s.releaseRunner(rs)
+
+		return
 	}
 
-	if !released {
-		s.removeRunner(cleanup, rs)
-	}
+	closed := s.life.closed()
+	errored := out.errored || panicValue != nil || (ctx.Err() != nil && !closed)
 
-	s.finishRunnerState(cleanup, rs, released)
+	s.removeRunner(rs)
 	var deliver func()
 
-	if err == nil {
+	if !closed {
+		if rs.PreserveStopped() {
+			s.preserveRunnerStopped(cleanup, id)
+		}
+
 		deliver = s.finishRunnerDelivery(ctx, rs, out, errored)
 	}
 
-	if unlock != nil {
-		unlock()
-	}
+	unlock()
+	rs.Complete()
 
 	if deliver != nil {
 		deliver()
 	}
 
-	if !s.life.closed() {
-		s.drain(cleanup)
-
-		if ctx.Err() == nil && !errored {
-			s.restartPendingAfterExit(cleanup, id)
-		}
-	}
-}
-
-func (s *Service) finishRunnerState(ctx context.Context, rs *runner, released bool) {
-	if rs.PreserveStopped() {
-		s.preserveRunnerStopped(ctx, rs.sessionID)
+	if s.life.closed() {
+		return
 	}
 
-	if !released {
-		rs.Complete()
+	s.drain(cleanup)
+
+	if ctx.Err() == nil && !errored {
+		s.restartPendingAfterExit(cleanup, id)
 	}
 }
 
@@ -253,7 +230,7 @@ func (s *Service) finishRunnerDelivery(ctx context.Context, rs *runner, out runO
 	cleanup := context.WithoutCancel(ctx)
 	id := rs.sessionID
 
-	deliver := s.finalizeChildLocked(cleanup, id, errored)
+	deliver := s.finalizeChildLocked(cleanup, id, errored, out.startFailure)
 	s.signalOutcome(ctx, id, runSignalKind(out, errored), 0, orchestrator.Actor{})
 
 	if out.publishIdle && ctx.Err() == nil {
@@ -263,24 +240,7 @@ func (s *Service) finishRunnerDelivery(ctx context.Context, rs *runner, out runO
 	return deliver
 }
 
-func (s *Service) finishFence(ctx, cleanup context.Context, rs *runner, released bool) (func(), bool, error) {
-	if released {
-		unlock, err := s.lockSessionTree(cleanup, rs.sessionID)
-		return unlock, false, err
-	}
-
-	unlock, err := s.lockSessionTree(ctx, rs.sessionID)
-	if err == nil || ctx.Err() == nil {
-		return unlock, false, err
-	}
-	// Stop holds the tree fence while joining, so release the join before waiting again.
-	s.releaseRunner(cleanup, rs)
-	unlock, err = s.lockSessionTree(cleanup, rs.sessionID)
-
-	return unlock, true, err
-}
-
-func (s *Service) announceSession(ctx context.Context, rs *runner, rec *sessionstore.SessionRecord) {
+func (s *Service) announceSession(ctx context.Context, rs *runner, rec *sessionwire.SessionRecord) {
 	projectName, _ := s.store.GetProjectName(ctx, rs.projectID)
 	s.publish(rs.sessionID, sessionevent.Notification{
 		Type: sessionevent.NotifySessionCreated,
@@ -319,78 +279,19 @@ func (s *Service) restartPendingAfterExit(ctx context.Context, sessionID int64) 
 	}
 }
 
-// Failed starts preserve input; only the first failure for that work is reported.
-// Shutdown cancellation leaves recovery to the next boot without an error receipt.
-func (s *Service) reportSessionUnstarted(ctx context.Context, sessionID int64, err error) {
-	if ctx.Err() != nil {
-		return
-	}
-
-	message := fmt.Sprintf(
-		"⚠️ Session error: %s\n\nThe session is still alive — send a message to retry.",
-		logger.Redact(err.Error()),
-	)
-
-	reported, outputErr := s.store.RecordSessionStartFailure(ctx, sessionID, message)
-	if outputErr != nil {
-		logger.Ctx(ctx).Named("daemon.runner").Warn("enqueue_unstarted_error_output", zap.Error(outputErr))
-		return
-	}
-
-	if !reported {
-		return
-	}
-
-	s.publish(sessionID, sessionevent.Notification{
-		Type:    sessionevent.NotifyMessage,
-		Message: message,
-	})
-}
-
-func (s *Service) publishIdle(sessionID int64) {
-	if s.HasActiveLoop(sessionID) {
-		return
-	}
-
-	s.publish(sessionID, sessionevent.Notification{
-		Type: sessionevent.NotifyStateChanged, Status: controllerapi.StateIdle,
-	})
-}
-
-// The caller is responsible for closing the session before calling this.
-func (s *Service) handleRunError(ctx context.Context, sessionID int64, message string, runErr error) {
-	if ctx.Err() != nil {
-		// Shutdown leaves the session resumable without an error receipt.
-		return
-	}
-
-	logger.Ctx(ctx).Warn("session_error", zap.Int64("session_id", sessionID), zap.Error(runErr))
-
-	if message != "" {
-		return
-	}
-
-	message = fmt.Sprintf(
-		"⚠️ Session error: %s\n\nThe session is still alive — send a message to continue.",
-		logger.Redact(runErr.Error()),
-	)
-
-	s.publish(sessionID, sessionevent.Notification{Type: sessionevent.NotifyMessage, Message: message})
-}
-
 func (s *Service) preserveRunnerStopped(cleanup context.Context, sessionID int64) {
 	record, loadErr := s.store.GetSession(cleanup, sessionID)
-	if loadErr == nil && record.Status == sessionstore.SessionStatusActive {
+	if loadErr == nil && record.Status == sessionwire.SessionStatusActive {
 		if statusErr := s.store.UpdateSessionStatus(
 			cleanup,
 			sessionID,
-			sessionstore.SessionStatusStopped,
+			sessionwire.SessionStatusStopped,
 		); statusErr != nil {
 			logger.Ctx(cleanup).Named("daemon.runner").Error("preserve_stopped_status", zap.Error(statusErr))
 		}
 	}
 }
 
-func settledActivation(rec *sessionstore.SessionRecord, hasRun bool) bool {
+func settledActivation(rec *sessionwire.SessionRecord, hasRun bool) bool {
 	return hasRun || rec.CompletionCheckConfirmedAnswerID == nil
 }

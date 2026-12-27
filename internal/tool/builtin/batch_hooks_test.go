@@ -32,7 +32,9 @@ func (h *refusingBatchHooks) AfterCall(context.Context, tool.Call, *tool.Result)
 func TestBatchNestedCallSeesCallHooks(t *testing.T) {
 	workDir := t.TempDir()
 	stack, err := BuildStack(context.Background(), StackConfig{
-		WorkDir: workDir, Loader: loader.New(), Todo: todo.New(),
+		Tree:   disabledStackTree(workDir),
+		Loader: loader.New(),
+		Todo:   todo.New(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stack.Close() })

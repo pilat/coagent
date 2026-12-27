@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // admissionReader is the daemon's optional view of runners waiting for a run slot.
@@ -31,7 +31,7 @@ func (s *service) createSession(
 		return 0, err
 	}
 
-	if err := projectpath.RequireDirectory(filepath.Clean(data.WorkDir)); err != nil {
+	if err := s.environments.CheckFolder(ctx, filepath.Clean(data.WorkDir)); err != nil {
 		return 0, fmt.Errorf("%w", err)
 	}
 
@@ -109,7 +109,7 @@ func reservedAttributes(attrs map[string]any) error {
 	for _, key := range []string{
 		controllerapi.SessionAttributeOrchestrator, controllerapi.SessionAttributeSpawnedBy,
 		controllerapi.SessionAttributeSpawnedByApp, controllerapi.SessionAttributeTitle,
-		sessionstore.ContextOverheadAttribute,
+		sessionwire.ContextOverheadAttribute,
 	} {
 		if _, supplied := attrs[key]; supplied {
 			return fmt.Errorf("%s attribute is reserved", key)
@@ -211,7 +211,7 @@ func (s *service) runtimeState(row sessionstore.ChatSession) (sessionevent.State
 	}
 
 	state := sessionevent.StateIdle
-	if row.Status == sessionstore.SessionStatusError {
+	if row.Status == sessionwire.SessionStatusError {
 		state = sessionevent.StateError
 	}
 
@@ -223,11 +223,11 @@ func (s *service) runtimeState(row sessionstore.ChatSession) (sessionevent.State
 		return state, true
 	}
 
-	if row.Status == sessionstore.SessionStatusSuspended || row.Status == sessionstore.SessionStatusStopping {
+	if row.Status == sessionwire.SessionStatusSuspended || row.Status == sessionwire.SessionStatusStopping {
 		return state, false
 	}
 
-	if row.Status == sessionstore.SessionStatusError {
+	if row.Status == sessionwire.SessionStatusError {
 		return state, !row.ErrorWake
 	}
 

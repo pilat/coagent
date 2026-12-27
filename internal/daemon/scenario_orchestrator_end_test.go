@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionstore"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestOrchestratorStopSpawnedRunning(t *testing.T) {
@@ -18,7 +19,7 @@ func TestOrchestratorStopSpawnedRunning(t *testing.T) {
 	result, err := endToolResult(t, h, caller, target, orchestrator.IDStopSession)
 	require.NoError(t, err)
 	assert.Equal(t, fmt.Sprintf("Stopped session #%d; its running turn was cancelled.", target), result.Output)
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(target).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(target).Status)
 	assertEndCommand(t, h, caller, target, "/stop", "⏳ Stopping…")
 	assert.Equal(t, 1, h.countOutbox(target, func(content string) bool {
 		return content == sessionstore.StopTerminalContent+"\nCancelled background processes: 0"
@@ -60,7 +61,7 @@ func TestOrchestratorStopCancelsQueuedSpawnPrompt(t *testing.T) {
 		"Stopped session #%d; it had no running turn, and its queued and background work was cancelled.",
 		target,
 	), result.Output)
-	assert.Equal(t, sessionstore.SessionStatusStopped, h.session(target).Status)
+	assert.Equal(t, sessionwire.SessionStatusStopped, h.session(target).Status)
 	var state string
 	require.NoError(t, h.db.QueryRowContext(h.ctx,
 		`SELECT state FROM session_inbox WHERE session_id = ? AND source = 'agent'`, target).Scan(&state))

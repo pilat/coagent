@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // ErrDuplicate reports a server that already exists in the target scope.
@@ -15,29 +17,19 @@ var (
 	ErrNotFound  = errors.New("mcp server not found")
 )
 
-// ServerDef is one registry row. Env values are stored verbatim, references included.
-type ServerDef struct {
-	Name     string
-	Command  string
-	Args     []string
-	Env      map[string]string
-	Enabled  bool
-	Revision string
-}
-
 // Store is CRUD over the registry. A nil projectID addresses the global scope.
 type Store interface {
-	Add(ctx context.Context, projectID *int64, def ServerDef) error
+	Add(ctx context.Context, projectID *int64, def sessionwire.MCPServer) error
 	Remove(ctx context.Context, projectID *int64, name string) error
 	SetEnabled(ctx context.Context, projectID *int64, name string, enabled bool) error
 
 	// ListForProject returns the enabled set a session gets: globals overridden by
 	// project rows. A disabled project row suppresses its global, never falls back.
-	ListForProject(ctx context.Context, projectID int64) ([]ServerDef, error)
+	ListForProject(ctx context.Context, projectID int64) ([]sessionwire.MCPServer, error)
 
 	// ListAll returns every row, disabled included, split by scope — what the
 	// list tool renders.
-	ListAll(ctx context.Context, projectID int64) (globals, project []ServerDef, err error)
+	ListAll(ctx context.Context, projectID int64) (globals, project []sessionwire.MCPServer, err error)
 }
 
 var _ Store = (*store)(nil)
@@ -50,8 +42,8 @@ func NewStore(db *sql.DB) Store {
 	return &store{db: db}
 }
 
-func (s *store) Add(ctx context.Context, projectID *int64, def ServerDef) error {
-	args, env, err := def.encode()
+func (s *store) Add(ctx context.Context, projectID *int64, def sessionwire.MCPServer) error {
+	args, env, err := encodeServer(def)
 	if err != nil {
 		return err
 	}
@@ -125,7 +117,7 @@ func (s *store) SetEnabled(ctx context.Context, projectID *int64, name string, e
 	return s.requireAffected(ctx, result, projectID, name)
 }
 
-func (s *store) ListForProject(ctx context.Context, projectID int64) ([]ServerDef, error) {
+func (s *store) ListForProject(ctx context.Context, projectID int64) ([]sessionwire.MCPServer, error) {
 	globals, project, err := s.ListAll(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -133,7 +125,7 @@ func (s *store) ListForProject(ctx context.Context, projectID int64) ([]ServerDe
 
 	shadowed := make(map[string]struct{}, len(project))
 
-	var merged []ServerDef
+	var merged []sessionwire.MCPServer
 
 	for _, def := range project {
 		shadowed[def.Name] = struct{}{}
@@ -154,7 +146,10 @@ func (s *store) ListForProject(ctx context.Context, projectID int64) ([]ServerDe
 	return merged, nil
 }
 
-func (s *store) ListAll(ctx context.Context, projectID int64) ([]ServerDef, []ServerDef, error) {
+func (s *store) ListAll(
+	ctx context.Context,
+	projectID int64,
+) ([]sessionwire.MCPServer, []sessionwire.MCPServer, error) {
 	globals, err := s.query(ctx, `SELECT name, command, args, env, enabled, CAST(updated_at AS TEXT) FROM mcp_servers
 		WHERE project_id IS NULL ORDER BY name`)
 	if err != nil {
