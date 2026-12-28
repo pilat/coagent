@@ -119,7 +119,7 @@ func newAppFixture(t *testing.T) *appFixture {
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{
 		ProjectsRoot: projects, SpawnFavorites: []string{p, q},
 	}}
-	environments := environment.New(cfg.UnifiedConfig)
+	environments := environment.New(cfg.UnifiedConfig, nil)
 	backend := &appTestBackend{}
 	factory := New(
 		backend,

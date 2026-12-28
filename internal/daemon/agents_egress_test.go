@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"crypto/rand"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +21,7 @@ type lifetimeNetwork struct {
 	events chan string
 	token  string
 	agent  *lifetimeNetworkAgent
+	keys   map[string]string
 }
 
 type lifetimeNetworkEnvironment struct {
@@ -56,6 +59,7 @@ func TestTreeAgents_OpenTheNetworkForTheirLife(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, "open", network.next())
 			require.Equal(t, "launch", network.next())
+			previous := network.keys["BOX_CRED"]
 			if !failed {
 				select {
 				case event := <-network.events:
@@ -67,15 +71,31 @@ func TestTreeAgents_OpenTheNetworkForTheirLife(t *testing.T) {
 			waitForScenarioSignal(t, entry.gone, "agent and its network end")
 			require.Equal(t, "end", network.next())
 			require.Empty(t, network.events)
+			network.agent = &lifetimeNetworkAgent{started: make(chan struct{}), done: make(chan struct{})}
+			close(network.agent.started)
+			next, err := h.mgr.agents.start(root, sessionwire.Tree{ProjectID: h.projectID, WorkDir: h.workDir()})
+			require.NoError(t, err)
+			require.Equal(t, "open", network.next())
+			require.Equal(t, "launch", network.next())
+			assert.NotEqual(t, previous, network.keys["BOX_CRED"])
+			network.agent.Kill()
+			waitForScenarioSignal(t, next.gone, "next agent ends")
+			require.Equal(t, "end", network.next())
 		})
 	}
 }
 
-func (harnessEgress) Open(string) {}
-func (harnessEgress) End(string)  {}
+func (harnessEgress) NewKeys() map[string]string     { return nil }
+func (harnessEgress) Open(string, map[string]string) {}
+func (harnessEgress) End(string)                     {}
 
-func (n *lifetimeNetwork) Open(token string) {
+func (*lifetimeNetwork) NewKeys() map[string]string {
+	return map[string]string{"BOX_CRED": "coagent-virtual-" + rand.Text()}
+}
+
+func (n *lifetimeNetwork) Open(token string, keys map[string]string) {
 	n.token = token
+	n.keys = keys
 	n.events <- "open"
 }
 
@@ -100,8 +120,12 @@ func (n *lifetimeNetwork) next() string {
 	}
 }
 
-func (e *lifetimeNetworkEnvironment) StartAgent(_ sessionwire.Tree, token string) environment.Agent {
+func (e *lifetimeNetworkEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
 	assert.Equal(e.network.t, e.network.token, token, "agent launched before its network opened")
+	assert.Equal(e.network.t, e.network.keys, tree.VirtualKeys)
+	encoded, err := json.Marshal(tree)
+	require.NoError(e.network.t, err)
+	assert.Contains(e.network.t, string(encoded), "coagent-virtual-")
 	e.network.events <- "launch"
 	return e.network.agent
 }

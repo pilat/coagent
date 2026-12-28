@@ -22,6 +22,7 @@ var _ Agent = (*boxAgent)(nil)
 type boxAgent struct {
 	box     *box
 	mark    string // Random, so ending this agent never reaches its successor.
+	keys    map[string]string
 	cancel  context.CancelFunc
 	started chan struct{}
 	done    chan struct{}
@@ -33,6 +34,7 @@ func (s *svc) StartAgent(tree sessionwire.Tree, token string) Agent {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &boxAgent{
 		mark:    rand.Text(),
+		keys:    tree.VirtualKeys,
 		cancel:  cancel,
 		started: make(chan struct{}),
 		done:    make(chan struct{}),

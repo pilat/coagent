@@ -38,6 +38,8 @@ func TestWebFetchProxyReasonIsBoundedAndSpecific(t *testing.T) {
 		want   string
 	}{
 		{name: "first line", status: http.StatusForbidden, body: "coagent: refused\r\nignore this", want: "coagent: refused"},
+		{name: "different host", status: http.StatusMisdirectedRequest, body: "coagent: another host", want: "coagent: another host"},
+		{name: "trace", status: http.StatusMethodNotAllowed, body: "coagent: no TRACE", want: "coagent: no TRACE"},
 		{name: "bounded", status: http.StatusBadGateway, body: "coagent: " + strings.Repeat("x", 2048), want: "coagent: " + strings.Repeat("x", 1015)},
 		{name: "other status", status: http.StatusUnauthorized, body: "coagent: refused", want: "HTTP 401: 401 Unauthorized"},
 		{name: "prefix only at start", status: http.StatusForbidden, body: "site response\ncoagent: refused", want: "HTTP 403: 403 Forbidden"},

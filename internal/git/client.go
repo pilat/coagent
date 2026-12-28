@@ -44,6 +44,9 @@ type Client interface {
 	// Branch reads only workDir's branch as RepositoryState names it, in one git process. A
 	// non-repository is an error like any failed read; err never carries raw command output.
 	Branch(ctx context.Context, workDir string) (string, error)
+
+	// GlobalIdentity reads the operator's own name and mail address, never a repository's.
+	GlobalIdentity(ctx context.Context) (Identity, error)
 }
 
 var _ Client = (*client)(nil)

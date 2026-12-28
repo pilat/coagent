@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -33,6 +34,36 @@ type sourcesProtocolFixture struct {
 	server   *Server
 	token    string
 	client   agentv1connect.SessionServiceClient
+}
+
+func TestLoadSources_SendsVirtualKeysOnly(t *testing.T) {
+	value := strings.Repeat("sample", 4)
+	f := newSourcesProtocolFixture(t, config.Secrets{"BOX_CRED": value})
+	f.add(t, &f.project, "example", "run", map[string]string{"VALUE": "${BOX_CRED}"}, true)
+	response, err := f.client.LoadSources(t.Context(), &agentv1.LoadSourcesRequest{SessionId: f.root})
+	require.NoError(t, err)
+	assert.NotContains(t, string(response.GetSources()), value)
+	var sources sessionwire.Sources
+	require.NoError(t, json.Unmarshal(response.GetSources(), &sources))
+	require.Len(t, sources.MCPServers, 1)
+	assert.Equal(t, "coagent-virtual-BOX_CRED", sources.MCPServers[0].Env["VALUE"])
+}
+
+func TestListMcpServers_MasksARegisteredSecret(t *testing.T) {
+	value := strings.Repeat("sample", 4)
+	logger.SetRedactedValues([]string{value})
+	t.Cleanup(func() { logger.SetRedactedValues(nil) })
+	f := newSourcesProtocolFixture(t, nil)
+	for index, enabled := range []bool{false, true} {
+		require.NoError(t, f.registry.Add(t.Context(), &f.project, sessionwire.MCPServer{
+			Name: value + "-" + strings.Repeat("enabled", index), Command: "run-" + value,
+			Args: []string{value}, Env: map[string]string{value: "plain"}, Enabled: enabled,
+		}))
+	}
+	client := agentv1connect.NewMcpRegistryServiceClient(bearerClient(socketTransport(t, f.server), f.token))
+	response, err := client.ListMcpServers(t.Context(), &agentv1.ListMcpServersRequest{SessionId: f.root})
+	require.NoError(t, err)
+	assert.NotContains(t, response.String(), value)
 }
 
 func TestLoadSources_RefusesAnotherTree(t *testing.T) {
@@ -127,10 +158,10 @@ func TestLoadSources_CarriesNoOtherSecret(t *testing.T) {
 	require.NoError(t, json.Unmarshal(response.GetSources(), &sources))
 	require.Len(t, sources.MCPServers, 1)
 	assert.Equal(t, "enabled", sources.MCPServers[0].Name)
-	assert.Equal(t, map[string]string{"VALUE": "live-fixture"}, sources.MCPServers[0].Env)
+	assert.Equal(t, map[string]string{"VALUE": "coagent-virtual-LIVE_CRED"}, sources.MCPServers[0].Env)
 	encoded := string(response.GetSources())
-	assert.Contains(t, encoded, "live-fixture")
-	for _, name := range []string{"PROVIDER_CRED", "SEARCH_CRED", "HIDDEN_CRED"} {
+	assert.Contains(t, encoded, "coagent-virtual-LIVE_CRED")
+	for _, name := range []string{"PROVIDER_CRED", "SEARCH_CRED", "HIDDEN_CRED", "LIVE_CRED"} {
 		assert.NotContains(t, encoded, secrets[name])
 	}
 	skipped := logs.FilterMessage("mcp_server_skipped").All()
@@ -163,8 +194,13 @@ func newSourcesProtocolFixture(t *testing.T, secrets config.Secrets) sourcesProt
 	store, db, project, root := protocolDatabase(t)
 	registry := mcpstore.NewStore(db)
 	server := New(store, nil, nil, nil, nil, nil, nil, registry, nil, nil, nil,
-		NewSources(sourcesPayloadMarketplaces{}, registry, secrets))
-	token := openTestTree(t, server, root)
+		NewSources(sourcesPayloadMarketplaces{}, registry, testExpandReferences))
+	keys := make(map[string]string, len(secrets))
+	for name := range secrets {
+		keys[name] = "coagent-virtual-" + name
+	}
+	token, err := server.Open(root, sessionwire.Tree{ProjectID: project, VirtualKeys: keys})
+	require.NoError(t, err)
 	client := agentv1connect.NewSessionServiceClient(bearerClient(socketTransport(t, server), token))
 	return sourcesProtocolFixture{
 		home:     home,
@@ -177,6 +213,10 @@ func newSourcesProtocolFixture(t *testing.T, secrets config.Secrets) sourcesProt
 		token:    token,
 		client:   client,
 	}
+}
+
+func testExpandReferences(values map[string]string, text string) (string, error) {
+	return config.Secrets(values).Expand(text)
 }
 
 func (f sourcesProtocolFixture) add(

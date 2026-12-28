@@ -81,7 +81,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
-- `internal/egress` — the boxes' only way to the network: admits trees by token, forwards plain HTTP and tunnels to public hosts, and refuses private addresses, the server's own addresses and attached networks.
+- `internal/egress` — the boxes' only way to the network: tree-token admission, virtual keys and authority, header exchange on listed HTTPS hosts, public HTTP and tunnels; refuses private addresses, the server's own addresses and attached networks.
 - `internal/environment` — owns each project's box: the folder's admission, container, volume and mounts, entering it, ending one tree by its mark and stopping it behind the last agent; starts the server's `docker` client; relays masked agent logs; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, execution in the box, Claude Code payloads and decisions around tool calls and a root's stop.
@@ -908,11 +908,16 @@ For `/clear` the chat names the cleared session and replacement id. The target s
 Secrets are parsed from the coagent secrets file into an in-memory map, not
 loaded into the daemon environment. Child Bash, LSP and MCP processes therefore
 do not inherit provider credentials. There is no project-CWD `.env` load.
-Braced variable references resolve only from that secrets map and only at
-explicit credential sinks. An undefined reference refuses its configuration or
-skips its MCP server; MCP environment references remain literal in storage.
-The server resolves enabled servers for `LoadSources`; only the caller's project
-and global servers it does not override reach the agent with their resolved environment.
+Braced configuration references resolve from that map only at explicit credential sinks; undefined references refuse the configuration.
+MCP references remain literal in storage and resolve against the calling tree's virtual keys.
+An undefined name or a definition containing a registered secret skips that server with a masked warning.
+`LoadSources` sends only enabled global and project definitions selected by the caller's project, with their virtual environment.
+
+`box.secrets` grants each living tree fresh virtual keys; real values stay in server configuration memory and `egress`.
+Only header exchange sends a real value, over HTTPS to that secret's listed host on port 443, with system roots, matching server name and the address rules.
+Plain HTTP, other ports and unlisted hosts carry virtual keys unchanged; another Host, an absolute target or nested CONNECT gets 421, TRACE gets 405.
+The authority's private keys stay in `egress`; one public authority and listed-host certificate are made per server start.
+Registered bytes are refused in names and hosts and masked in the runtime Git identity; PATH, HOME and GIT_CONFIG* are reserved; no real value enters box variables, tree facts or runtime files.
 `config_read` hides registered values, values found on credential key lines and URL passwords everywhere when at least eight characters long, except credential-key names.
 Short values are hidden at their own key lines and URL password positions. Every YAML document is checked for credential values the scan did not hide whole.
 Credential keys and values resolve aliases once; non-scalar credential values are refused.
@@ -933,7 +938,8 @@ invent inconsistent or test-leaking state locations.
 
 The container is the boundary ([ADR-0131](docs/adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](docs/adr/0133-a-box-shows-only-the-projects-own-folder.md)).
 `environment` gives each project one container and volume, named and labelled by the coagent home and project id.
-A box shows the project's folder and process directory read-write, the runtime directory read-only and the volume at the server's `HOME`.
+A box shows the project's folder and process directory read-write, the runtime directory read-only and the volume at the server's `HOME`; the composition root gives `environment` the public egress authority and Git settings at construction for the runtime.
+Each container start rebuilds the trust bundle from image authorities and coagent's; `GIT_CONFIG_SYSTEM` names the runtime file below repository settings ([ADR-0134](docs/adr/0134-the-box-start-makes-the-trust-bundle-and-git-reads-one-file.md)).
 It has no network card and reaches public hosts through the egress proxy; it inherits none of the server's environment variables and has its own memory and process limits.
 At a server start, a box whose project folder no longer exists loses its container and then its volume;
 any other inspection error keeps it.
@@ -941,9 +947,9 @@ A volume labelled for this coagent home but another folder is replaced before a 
 
 Each agent's loopback relay carries its programs' bytes to `~/.coagent/runtime/egress.sock`, presenting the tree token before HTTP.
 The server admits only living trees and checks the resolved address at connect time, refusing private, local, metadata and overlay
-addresses, its own addresses and attached networks (global IPv6 host prefixes cover their /64); HTTPS tunnels stay unopened and redirects go back to the client. Refusal bodies name the requested host; resolved addresses remain in debug logs.
-Proxy variables are set at `docker exec`, leaving existing boxes intact; loopback servers inside the box are reached directly.
-Closing a client cancels its requests and pending dials; agent end revokes admission and closes active connections. Shared idle upstreams may remain for two minutes; proxy shutdown closes them. Request and response headers are capped at 128 KiB ([ADR-0132](docs/adr/0132-the-egress-proxy-is-a-boxs-only-way-out.md)).
+addresses, its own addresses and attached networks (global IPv6 host prefixes cover their /64); unlisted HTTPS tunnels stay unopened, listed hosts end TLS, and redirects go back to the client. Refusal bodies name the requested host; resolved addresses remain in debug logs.
+At `docker exec`, the tree mark, trust variables and proxies follow virtual keys and take precedence, leaving existing boxes intact; box loopback is reached directly.
+Closing a client cancels its requests and dials; agent end revokes admission and closes active connections. Shared idle upstreams may remain for two minutes; proxy shutdown closes them. Upstream TLS handshakes have a ten-second timeout. Headers are capped at 128 KiB ([ADR-0132](docs/adr/0132-the-egress-proxy-is-a-boxs-only-way-out.md)).
 
 A project starts only if its path has no links and holds nothing that preparing a box writes or a box mounts for itself.
 Its folder must neither contain the coagent home nor lie in it, except below its project and worktree folders.
@@ -1271,7 +1277,7 @@ Every parent or caller comes from the checked envelope; descendant, launching-pa
 `HasPendingBackgroundWait` reports whether that session is owed a producer completion.
 `SaveMemory`, `DeleteMemory` and `ListMemories` derive the project from its stored record.
 `ListMcpServers` and `ChangeMcpServer` address that project's registry or the global scope;
-listings carry sorted environment-variable names, never values. `GetBudget` and `ChangeBudget`
+listings carry environment-variable names sorted before masking, never values; registered secrets in names, commands, arguments and variable names are masked. `GetBudget` and `ChangeBudget`
 address the checked root; a change returns its state and the server's committed receipt.
 Recurring schedule creation, schedule listing and removal, MCP registry calls and budget calls
 refuse a named subagent session; the tree's shared token still permits naming its root.

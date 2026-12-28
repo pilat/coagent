@@ -10,10 +10,11 @@ import (
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// ListMcpServers exposes launch facts while keeping every environment-variable value on the server.
+// ListMcpServers masks registered secrets in launch facts; environment values stay on the server.
 func (s *Server) ListMcpServers(
 	ctx context.Context,
 	request *agentv1.ListMcpServersRequest,
@@ -146,11 +147,21 @@ func mcpServerMessages(servers []sessionwire.MCPServer) []*agentv1.McpServer {
 	messages := make([]*agentv1.McpServer, 0, len(servers))
 
 	for _, server := range servers {
+		args := make([]string, len(server.Args))
+		for i, arg := range server.Args {
+			args[i] = logger.Redact(arg)
+		}
+
+		names := slices.Sorted(maps.Keys(server.Env))
+		for i, name := range names {
+			names[i] = logger.Redact(name)
+		}
+
 		messages = append(messages, &agentv1.McpServer{
-			Name:     server.Name,
-			Command:  server.Command,
-			Args:     server.Args,
-			EnvNames: slices.Sorted(maps.Keys(server.Env)),
+			Name:     logger.Redact(server.Name),
+			Command:  logger.Redact(server.Command),
+			Args:     args,
+			EnvNames: names,
 			Enabled:  server.Enabled,
 		})
 	}

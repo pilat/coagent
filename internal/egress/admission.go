@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -18,8 +19,9 @@ const (
 )
 
 type tree struct {
-	mu    sync.Mutex
-	conns map[*clientConn]struct{} // Nil once the agent has ended.
+	replacers map[string]*strings.Replacer
+	mu        sync.Mutex
+	conns     map[*clientConn]struct{} // Nil once the agent has ended.
 }
 
 type clientConn struct {
@@ -30,7 +32,7 @@ type clientConn struct {
 }
 
 // Open admits connections that begin with token, until End.
-func (p *Proxy) Open(token string) {
+func (p *Proxy) Open(token string, virtualKeys map[string]string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -38,7 +40,10 @@ func (p *Proxy) Open(token string) {
 		return
 	}
 
-	p.trees[sha256.Sum256([]byte(token))] = &tree{conns: make(map[*clientConn]struct{})}
+	p.trees[sha256.Sum256([]byte(token))] = &tree{
+		replacers: p.replacers(virtualKeys),
+		conns:     make(map[*clientConn]struct{}),
+	}
 }
 
 // End closes everything the token's agent still has open.

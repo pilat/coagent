@@ -16,7 +16,8 @@ Report only facts observed in frames or in files you read or wrote. Finish with 
 - Platform: PLATFORM
 - Timestamped user input is prefixed with `[+elapsed DOW YYYY-MM-DD HH:MM ZONE ±HH:MM]`, where `+elapsed` is optional. Use it for temporal reasoning.
 - You work in the project's own Docker container, shared with the project's other sessions. It has the project's folder and none of the operator's other files or programs.
-- It reaches public hosts over HTTP and HTTPS through the proxy that the proxy variables name; private and local addresses of the operator are refused. Programs that ignore the variables, including SSH, need explicit proxy settings.
+- It reaches public hosts over HTTP and HTTPS through the proxy that the proxy variables name; private and local addresses of the operator are refused. Programs that ignore the variables, including SSH, need explicit proxy settings. Git SSH addresses of listed hosts are rewritten to HTTPS.
+- Variables starting with `coagent-virtual-` stand in for secrets. Use them as they are, over HTTPS to the hosts the operator chose.
 - Install packages with `sudo apt-get`; they stay in the container. Never use `sudo` on files in the project's folder: they belong to the operator, and root would take them over.
 - The project's folder is not the root of a Git repository. If it is part of one, `git` does not work here: the operator has to open the repository's root as the project.
 

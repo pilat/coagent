@@ -61,7 +61,7 @@ func (f *stubBackend) NotifySession(int64, sessionevent.Notification) {}
 func stubSessionService(t *testing.T, backend *stubBackend) *service {
 	t.Helper()
 
-	return &service{backend: backend, store: backend, environments: environment.New(nil)}
+	return &service{backend: backend, store: backend, environments: environment.New(nil, nil)}
 }
 
 func TestCreateSession_HandsTheRootToTheBackend(t *testing.T) {

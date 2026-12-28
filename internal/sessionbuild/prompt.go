@@ -19,6 +19,8 @@ const boxPrompt = "\n- You work in the project's own Docker container, shared wi
 	"It has the project's folder and none of the operator's other files or programs." +
 	"\n- It reaches public hosts over HTTP and HTTPS through the proxy that the proxy variables name; private and local addresses of the operator are refused. " +
 	"Programs that ignore the variables, including SSH, need explicit proxy settings." +
+	" Git SSH addresses of listed hosts are rewritten to HTTPS." +
+	"\n- Variables starting with `coagent-virtual-` stand in for secrets. Use them as they are, over HTTPS to the hosts the operator chose." +
 	"\n- Install packages with `sudo apt-get`; they stay in the container. " +
 	"Never use `sudo` on files in the project's folder: they belong to the operator, and root would take them over."
 

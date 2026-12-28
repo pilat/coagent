@@ -44,13 +44,15 @@ func runNetworkProbe() int {
 	}
 	defer relay.Close()
 	go relay.Serve()
-	if err := networkProbeDefaultClient(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 2
-	}
-	if err := networkProbeWebFetch(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 2
+	if os.Getenv("BOX_CRED") == "" {
+		if err := networkProbeDefaultClient(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		if err := networkProbeWebFetch(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
 	}
 	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "box loopback")

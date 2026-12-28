@@ -22,6 +22,10 @@ const (
 	AgentSocketFileName = "agent.sock"
 	// EgressSocketFileName is where the relays of boxes reach the network.
 	EgressSocketFileName = "egress.sock"
+	// EgressCertificateFileName is the public half of the egress proxy's authority.
+	EgressCertificateFileName = "egress-ca.pem"
+	// BoxGitConfigFileName stands in for the system's Git settings in a box.
+	BoxGitConfigFileName = "gitconfig"
 	LockFileName         = "daemon.lock"
 	DBFileName           = "daemon.db"
 	PendingApplyFileName = "pending-apply.json"

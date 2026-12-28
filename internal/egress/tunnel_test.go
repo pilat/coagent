@@ -18,7 +18,7 @@ import (
 func TestProxy_EndClosesOpenTunnels(t *testing.T) {
 	f := newProxyFixture(t)
 	otherToken := strings.Repeat("b", treeTokenLength)
-	f.proxy.Open(otherToken)
+	f.proxy.Open(otherToken, nil)
 	release := make(chan struct{})
 	ended := make(chan struct{})
 	finish := sync.OnceFunc(func() { close(release) })

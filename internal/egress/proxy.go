@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -34,19 +36,38 @@ type Proxy struct {
 	clients   *handoff
 	forward   *httputil.ReverseProxy
 	transport *http.Transport
+	https     *http.Server
+	tunnels   *handoff
+	exchange  *httputil.ReverseProxy
+	secrets   []Secret
+	listed    map[string]struct{}
+	authority *authority
+	identity  Identity
 	dial      dialFunc
 	mu        sync.Mutex
 	trees     map[[32]byte]*tree
 }
 
-// New returns a proxy that admits nothing until Open.
-func New() *Proxy {
+// New admits nothing until Open and ends TLS only for the hosts of secrets.
+func New(secrets []Secret, identity Identity) (*Proxy, error) {
+	listed := listedHosts(secrets)
+
+	authority, err := newAuthority(slices.Sorted(maps.Keys(listed)))
+	if err != nil {
+		return nil, err
+	}
+
 	dialer := &net.Dialer{Timeout: dialTimeout, ControlContext: netguard.Check(refusePrivate)}
 
 	p := &Proxy{
-		clients: newHandoff(),
-		dial:    dialer.DialContext,
-		trees:   make(map[[32]byte]*tree),
+		clients:   newHandoff(),
+		tunnels:   newHandoff(),
+		secrets:   secrets,
+		listed:    listed,
+		authority: authority,
+		identity:  identity,
+		dial:      dialer.DialContext,
+		trees:     make(map[[32]byte]*tree),
 	}
 	p.http = newServer(p)
 	p.transport = &http.Transport{
@@ -66,10 +87,14 @@ func New() *Proxy {
 		IdleConnTimeout:        idleTimeout,
 		MaxIdleConns:           maxTreeConnections,
 		MaxResponseHeaderBytes: maxHeaderBytes,
+		TLSHandshakeTimeout:    readHeaderTimeout,
 	}
-	p.forward = newForwarder(p.transport)
+	p.forward = newForwarder(p.transport, keepQuery)
+	p.https = newServer(http.HandlerFunc(p.serveListed))
+	p.https.ConnContext = withListedTunnel
+	p.exchange = newForwarder(p.transport, exchangeRequest)
 
-	return p
+	return p, nil
 }
 
 // Serve accepts the relays of boxes until Close.
@@ -77,6 +102,7 @@ func (p *Proxy) Serve(socket net.Listener) error {
 	defer socket.Close()
 
 	go netguard.ServeConns(socket, logger.Named("egress.admission"), p.admit)
+	go p.serveTunnels()
 
 	if err := p.http.Serve(p.clients); !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve the egress socket: %w", err)
@@ -98,7 +124,7 @@ func (p *Proxy) Close() error {
 
 	p.transport.CloseIdleConnections()
 
-	if err := p.http.Close(); err != nil {
+	if err := errors.Join(p.http.Close(), p.https.Close()); err != nil {
 		return fmt.Errorf("close the egress socket: %w", err)
 	}
 
@@ -141,9 +167,9 @@ func newServer(handler http.Handler) *http.Server {
 	}
 }
 
-func newForwarder(transport http.RoundTripper) *httputil.ReverseProxy {
+func newForwarder(transport http.RoundTripper, rewrite func(*httputil.ProxyRequest)) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
-		Rewrite:       keepQuery,
+		Rewrite:       rewrite,
 		Transport:     transport,
 		FlushInterval: -1,
 		ErrorLog:      zap.NewStdLog(logger.Named("egress.http")),

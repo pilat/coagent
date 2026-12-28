@@ -13,7 +13,8 @@ import (
 
 func TestAdmitFolder(t *testing.T) {
 	for _, folder := range []string{"/", "/etc", "/usr", "/usr/local", "/usr/local/bin",
-		"/usr/local/libexec", "/usr/sbin", "/sbin", "/run", "/proc", "/sys", "/dev", boxRuntimeDir,
+		"/usr/local/libexec", "/usr/local/share", boxTrustBundle,
+		"/usr/sbin", "/sbin", "/run", "/proc", "/sys", "/dev", boxRuntimeDir,
 		"/proc/one", "/sys/one", "/dev/one", boxRuntimeDir + "/one"} {
 		t.Run("reserved "+folder, func(t *testing.T) {
 			require.ErrorContains(t, keepBoxOut(folder), "box's own path")

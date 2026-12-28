@@ -26,17 +26,20 @@ type Service interface {
 }
 
 type svc struct {
-	cfg    *config.UnifiedConfig
-	docker docker
-	mu     sync.Mutex
-	boxes  map[int64]*box
+	cfg      *config.UnifiedConfig
+	boxFiles map[string][]byte
+	docker   docker
+	mu       sync.Mutex
+	boxes    map[int64]*box
 }
 
-// New uses the configured roots, or their defaults when cfg is nil.
-func New(cfg *config.UnifiedConfig) Service {
+// New uses configured roots, or defaults when cfg is nil, and keeps public runtime files.
+// Neither the supplied map nor its contents are modified.
+func New(cfg *config.UnifiedConfig, boxFiles map[string][]byte) Service {
 	return &svc{
-		cfg:   cfg,
-		boxes: make(map[int64]*box),
+		cfg:      cfg,
+		boxFiles: boxFiles,
+		boxes:    make(map[int64]*box),
 	}
 }
 

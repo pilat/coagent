@@ -148,10 +148,12 @@ func TestBoxEngine_ASwappedFolderIsNotAdmitted(t *testing.T) {
 func TestBoxEngine_ToolsSurviveAStop(t *testing.T) {
 	f := newEngineFixture(t)
 	a := f.start(t, "sleep 300")
+	bundle := f.shell(t, "sha256sum "+engineQuote(boxTrustBundle))
 	f.shell(t, "sudo touch /opt/coagent-tool; touch \"$HOME/installed\"")
 	a.Kill()
 	engineDone(t, a)
 	b := f.start(t, "sleep 300")
+	assert.Equal(t, bundle, f.shell(t, "sha256sum "+engineQuote(boxTrustBundle)))
 	assert.Equal(t, "kept", f.shell(t, "test -f /opt/coagent-tool && test -f \"$HOME/installed\" && echo kept"))
 	b.Kill()
 	engineDone(t, b)

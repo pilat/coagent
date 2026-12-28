@@ -28,7 +28,6 @@ type harnessOptions struct {
 	links          func(subagent.Store) subagent.Store
 	observeRequest func(providerRequest)
 	applier        func(*config.Config) *configapply.Service
-	secrets        config.Secrets
 }
 
 type harnessMarketplaceGit struct{}
@@ -61,12 +60,19 @@ func (harnessMarketplaceGit) Branch(ctx context.Context, workDir string) (string
 	return "", git.ErrNotARepo
 }
 
+func (harnessMarketplaceGit) GlobalIdentity(context.Context) (git.Identity, error) {
+	return git.Identity{}, nil
+}
+
 func newHarnessSources(
 	cfg *config.Config,
 	registry agentserver.MCPServers,
-	secrets config.Secrets,
 ) *agentserver.Sources {
-	return agentserver.NewSources(harnessMarketplaces(cfg), registry, secrets)
+	return agentserver.NewSources(harnessMarketplaces(cfg), registry, harnessExpandReferences)
+}
+
+func harnessExpandReferences(values map[string]string, text string) (string, error) {
+	return config.Secrets(values).Expand(text)
 }
 
 func harnessMarketplaces(cfg *config.Config) *marketplace.Service {

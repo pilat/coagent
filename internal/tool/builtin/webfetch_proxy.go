@@ -11,7 +11,9 @@ import (
 const maxWebFetchProxyReason = 1024
 
 func webFetchProxyError(response *http.Response) error {
-	if response.StatusCode != http.StatusForbidden && response.StatusCode != http.StatusBadGateway {
+	switch response.StatusCode {
+	case http.StatusForbidden, http.StatusBadGateway, http.StatusMisdirectedRequest, http.StatusMethodNotAllowed:
+	default:
 		return nil
 	}
 

@@ -110,7 +110,7 @@ func launchableMCPServers(
 	secrets config.Secrets,
 	projectID int64,
 ) map[string]sessionwire.MCPServer {
-	definitions := NewSources(nil, store, secrets).launchable(ctx, projectID)
+	definitions := NewSources(nil, store, testExpandReferences).launchable(ctx, projectID, secrets)
 	servers := make(map[string]sessionwire.MCPServer, len(definitions))
 	for _, definition := range definitions {
 		servers[definition.Name] = definition

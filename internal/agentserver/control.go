@@ -33,6 +33,7 @@ type control struct {
 	missed        bool
 	attachTimer   *time.Timer
 	shutdownTimer *time.Timer
+	virtualKeys   map[string]string
 }
 
 type answer struct {

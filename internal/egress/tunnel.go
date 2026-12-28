@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 
 	"go.uber.org/zap"
@@ -15,11 +16,24 @@ import (
 
 const established = "HTTP/1.1 200 Connection established\r\n\r\n"
 
-// tunnel does not look at what passes through it.
+// Unlisted tunnels preserve the peer's protocol and certificate.
 func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.Scheme != "" ||
 		r.URL.Path != "" || r.URL.RawQuery != "" {
 		http.Error(w, "coagent: a tunnel request requires only a host and port", http.StatusBadRequest)
+
+		return
+	}
+
+	host, port, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		http.Error(w, "coagent: a tunnel needs a host and a port", http.StatusBadRequest)
+
+		return
+	}
+
+	if p.isListed(host, port) {
+		p.endTLS(w, r, host)
 
 		return
 	}

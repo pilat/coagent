@@ -66,7 +66,9 @@ Trees in the same project are not isolated from each other.
 
 The box has no network card. Each agent's loopback relay passes connections to
 `/run/coagent/egress.sock`, where the server admits its tree token and proxies
-HTTP requests and tunnels to public hosts. HTTPS passes through unopened.
+HTTP requests and tunnels to public hosts. Unlisted HTTPS passes through unopened.
+For hosts listed in `box.secrets` on port 443, the proxy ends TLS and makes its
+own verified HTTPS request to exchange virtual keys in headers.
 Package installs with `sudo apt-get`, `curl`, public Git repositories over HTTPS,
 `webfetch` and MCP servers that use proxy settings work through it.
 
@@ -84,18 +86,94 @@ It checks the resolved address immediately before connecting and sends
 redirects back to the client. A box can send its work to any public host.
 Closing a client cancels its pending dials and requests. Both ends of active
 connections close when its agent ends, including half-closed tunnels and stalled
-uploads. Idle upstream connections are shared and may remain for up to two minutes
-after an agent ends; proxy shutdown closes them. Request and response headers are limited to 128 KiB;
+uploads. Idle upstream connections are shared, including for listed hosts, and
+may remain for up to two minutes after an agent ends; proxy shutdown closes them.
+Upstream TLS handshakes have a ten-second timeout. Request and response headers are limited to 128 KiB;
 bodies keep streaming without a size limit. `websearch` runs on the server and
 can still reach a search server on the operator's LAN.
 Refusals name the requested host and explain the rule without exposing resolved
-addresses. `webfetch` preserves the first line of the proxy's 403 or 502 explanation.
+addresses. `webfetch` preserves the first line of the proxy's 403, 502, 421 or 405 explanation.
 
 Programs that ignore the variables have no network, including SSH by default,
 `ping`, UDP clients and the JVM. SSH needs a `ProxyCommand`; Maven and Gradle
 need their own proxy settings. Older Node versions may ignore
 `NODE_USE_ENV_PROXY`. A host Unix socket inside the project's folder remains
 reachable.
+
+## Secrets
+
+After upgrading, an MCP server that references a name outside `box.secrets` is
+skipped. List each credential's name and hosts in `~/.coagent/config.yaml`, keep
+its real value in the secrets file, and restart the server:
+
+```yaml
+box:
+  secrets:
+    GITHUB_TOKEN: [github.com, api.github.com, uploads.github.com]
+```
+
+Every box gets every listed name as an environment variable whose value starts
+with `coagent-virtual-`. A new agent gets new virtual keys. The real value stays
+on the server; only the egress proxy puts it into an outgoing HTTPS request
+header to one of that secret's hosts on port 443. Basic authentication's decoded
+username and password are included in this exchange. Sending the virtual key to
+another host, over plain HTTP or on another port sends it unchanged. It grants
+nothing there. The proxy refuses private addresses even for listed hosts.
+
+Names must be environment-variable names already present in the secrets file.
+`PATH`, `HOME` and every name beginning with `GIT_CONFIG` are reserved for the box.
+Values must have at least eight characters, contain no control characters, and
+differ from provider, manager and web-search credentials. Each entry needs at
+least one plain lower-case DNS name: no scheme, port, path, wildcard or address.
+Names and hosts must not contain registered credential values.
+Invalid entries fail startup and `config_edit` without displaying their values.
+
+Git uses a credential helper for each listed host and rewrites both
+`git@host:repository` and `ssh://git@host/repository` to HTTPS. For GitHub, list
+`github.com` for Git, `api.github.com` for API calls and `uploads.github.com` for
+uploads. `gh` works with `GH_TOKEN` or `GITHUB_TOKEN` under the same name in
+`box.secrets`; use the variable normally. If several secrets list one host, Git
+uses the first by name. Other programs choose the variable they use.
+
+The operator's global Git name and email are read at server startup, including
+ordinary includes. Conditional includes do not contribute identity. The runtime
+Git file includes the image's `/etc/gitconfig` and ranks below a repository's
+settings, so a local `user.email` wins. A project's own `insteadOf` rule may also
+win. Signing keys and the host's SSH credentials remain outside the box.
+
+MCP environment references such as `${GITHUB_TOKEN}` resolve against the calling
+tree's virtual keys. A definition with an unknown name, or a registered secret
+written literally in its name, command, arguments or environment, is skipped;
+other servers still start. Look for `mcp_server_skipped` in the server log and
+the hint about `box.secrets`. Listings mask registered secrets in names, commands,
+arguments and environment names, including disabled servers. A credential used outside HTTPS
+headers, or by an MCP server that ignores proxy settings or validates the key's
+format itself, cannot use this exchange.
+
+At server startup, the server hands box preparation the public certificate and
+Git settings to write into the runtime directory. At every container start, preparation builds
+`/usr/local/share/coagent-ca-bundle.crt` from the image's
+`/etc/ssl/certs/ca-certificates.crt` and the server's public authority. It replaces
+the bundle rather than appending to it, and leaves the image's store unchanged.
+`SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` and `REQUESTS_CA_BUNDLE` name
+this bundle; `NODE_EXTRA_CA_CERTS` names just the public authority. A custom image
+without `/etc/ssl/certs/ca-certificates.crt` trusts only listed hosts through
+these variables. Authorities added to the image's store appear in the bundle
+after the next container start.
+
+Listed hosts use HTTP/1.1. Clients that pin certificates, use their own trust
+store (such as the JVM), require HTTP/2, or put credentials in the URL or body do
+not work with the exchange. A different `Host`, an absolute target or a nested
+`CONNECT` inside a listed tunnel receives 421; `TRACE` receives 405. Redirects go
+back to the client without being followed. `Forwarded` and
+`X-Forwarded-For/Host/Proto` headers supplied by programs are removed.
+
+A virtual key permits everything its real credential permits on the listed
+hosts; choose narrow permissions. A listed host that echoes request headers can
+show the real value in its response. Virtual keys are visible in the server's
+process list but need their agent's tree token and stop working when that agent
+ends. Trees in one box can read each other's tokens and keys. A turn a human
+opened with `/config` can change `box.secrets`, including adding hosts.
 
 ## When a folder is replaced
 

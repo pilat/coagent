@@ -119,7 +119,7 @@ func holdOperatorMarketplace(t *testing.T, h *harness) (*heldReadMarketplaceGit,
 		agentBudgets{daemon: s},
 		s.applier,
 		newHarnessSearch(s.config),
-		agentserver.NewSources(sources, s.mcpStore, h.opts.secrets),
+		agentserver.NewSources(sources, s.mcpStore, harnessExpandReferences),
 	)
 	h.serveAgentSocket()
 	return git, sources.waiting

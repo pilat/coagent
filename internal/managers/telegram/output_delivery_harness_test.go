@@ -99,7 +99,7 @@ func newDelayedTelegramHarnessWithReads(
 	progress := progressruntime.New(sessions)
 	socket := telegramAgentSocket(t)
 	var environments environment.Service = &telegramEnvironment{
-		Service: environment.New(cfg.UnifiedConfig),
+		Service: environment.New(cfg.UnifiedConfig, nil),
 		program: func(ctx context.Context, token string) error {
 			transport, closeTransport := agentclient.NewTransport(socket)
 			defer closeTransport()
@@ -138,7 +138,9 @@ func newDelayedTelegramHarnessWithReads(
 		),
 		websearch.New(config.SearchToolConfig{}, websearch.NewClient()),
 		memory.NewCuratedStore(db),
-		agentserver.NewSources(marketplaces, registry, config.Secrets{}),
+		agentserver.NewSources(marketplaces, registry, func(values map[string]string, text string) (string, error) {
+			return config.Secrets(values).Expand(text)
+		}),
 	)
 
 	serveTelegramAgents(t, service, socket)
@@ -161,5 +163,6 @@ func newDelayedTelegramHarnessWithReads(
 	}
 }
 
-func (telegramHarnessEgress) Open(string) {}
-func (telegramHarnessEgress) End(string)  {}
+func (telegramHarnessEgress) NewKeys() map[string]string     { return nil }
+func (telegramHarnessEgress) Open(string, map[string]string) {}
+func (telegramHarnessEgress) End(string)                     {}

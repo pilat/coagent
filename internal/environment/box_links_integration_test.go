@@ -17,6 +17,8 @@ func TestBoxEngine_PreparationRefusesLinks(t *testing.T) {
 		{path: "/usr/local/libexec", file: "coagent-root"},
 		{path: "/usr/local/bin", file: "sudo"},
 		{path: "/etc/passwd"},
+		{path: boxTrustBundle},
+		{path: "/usr/local/share", file: "coagent-ca-bundle.crt"},
 	} {
 		t.Run(filepath.Base(test.path), func(t *testing.T) {
 			f := newEngineFixture(t)

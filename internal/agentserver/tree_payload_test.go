@@ -16,8 +16,9 @@ import (
 func TestAttach_SendsTheTreeFirst(t *testing.T) {
 	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	tree := sessionwire.Tree{
-		WorkDir:   "/project",
-		WebSearch: true,
+		WorkDir:     "/project",
+		WebSearch:   true,
+		VirtualKeys: map[string]string{"BOX_CRED": "coagent-virtual-example"},
 	}
 	token, err := server.Open(1, tree)
 	require.NoError(t, err)

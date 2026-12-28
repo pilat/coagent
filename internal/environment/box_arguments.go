@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,6 +20,8 @@ import (
 const (
 	firstRelayPort = 20000
 	relayPorts     = 10000
+
+	boxTrustBundle = "/usr/local/share/coagent-ca-bundle.crt"
 )
 
 func (b *box) createArgs(mounts []boxMount) ([]string, error) {
@@ -64,13 +67,19 @@ func (b *box) createArgs(mounts []boxMount) ([]string, error) {
 	return append(args, boxMountArgs(mounts)...), nil
 }
 
-func (b *box) agentCommand(mark, relay string) []string {
+func (b *box) agentCommand(mark, relay string, virtualKeys map[string]string) []string {
 	args := []string{
 		"exec", "--interactive",
 		"--user=" + strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()),
-		"--env=" + treeMark + "=" + mark,
 	}
 
+	// The box's own variables come last and win.
+	for _, name := range slices.Sorted(maps.Keys(virtualKeys)) {
+		args = append(args, "--env="+name+"="+virtualKeys[name])
+	}
+
+	args = append(args, "--env="+treeMark+"="+mark)
+	args = append(args, trustArgs()...)
 	args = append(args, egressArgs(relay)...)
 
 	return append(args,
@@ -80,6 +89,18 @@ func (b *box) agentCommand(mark, relay string) []string {
 		filepath.Join(boxRuntimeDir, coagenthome.EgressSocketFileName),
 		relay,
 	)
+}
+
+// trustArgs name what the start of the box prepared. Without the bundle no client accepts a listed host.
+func trustArgs() []string {
+	return []string{
+		"--env=SSL_CERT_FILE=" + boxTrustBundle,
+		"--env=CURL_CA_BUNDLE=" + boxTrustBundle,
+		"--env=GIT_SSL_CAINFO=" + boxTrustBundle,
+		"--env=REQUESTS_CA_BUNDLE=" + boxTrustBundle,
+		"--env=NODE_EXTRA_CA_CERTS=" + filepath.Join(boxRuntimeDir, coagenthome.EgressCertificateFileName),
+		"--env=GIT_CONFIG_SYSTEM=" + filepath.Join(boxRuntimeDir, coagenthome.BoxGitConfigFileName),
+	}
 }
 
 // egressArgs name the relay to the agent's programs; what listens in the box itself is reached directly.
