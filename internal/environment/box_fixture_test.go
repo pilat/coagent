@@ -40,7 +40,7 @@ func newBoxFixture(t *testing.T) *boxFixture {
 	t.Setenv("PATH", docker+":"+os.Getenv("PATH"))
 	t.Setenv("COAGENT_FAKE_DOCKER", f.state)
 	t.Setenv("HOME", f.home)
-	f.service = New(nil).(*svc)
+	f.service = New(nil, nil).(*svc)
 	require.NoError(t, f.service.PrepareBoxes(t.Context()))
 	f.box, err = f.service.projectBox(f.tree())
 	require.NoError(t, err)

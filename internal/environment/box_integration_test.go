@@ -15,6 +15,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/coagenthome"
 )
 
 func engineUser() string {
@@ -146,12 +148,14 @@ func TestBoxEngine_ASwappedFolderIsNotAdmitted(t *testing.T) {
 }
 
 func TestBoxEngine_ToolsSurviveAStop(t *testing.T) {
-	f := newEngineFixture(t)
+	f := newEngineFixture(t, engineListedFiles(t))
 	a := f.start(t, "sleep 300")
+	bundle := f.shell(t, "sha256sum "+engineQuote(coagenthome.BoxTrustBundlePath))
 	f.shell(t, "sudo touch /opt/coagent-tool; touch \"$HOME/installed\"")
 	a.Kill()
 	engineDone(t, a)
 	b := f.start(t, "sleep 300")
+	assert.Equal(t, bundle, f.shell(t, "sha256sum "+engineQuote(coagenthome.BoxTrustBundlePath)))
 	assert.Equal(t, "kept", f.shell(t, "test -f /opt/coagent-tool && test -f \"$HOME/installed\" && echo kept"))
 	b.Kill()
 	engineDone(t, b)

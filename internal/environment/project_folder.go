@@ -12,6 +12,8 @@ var boxPaths = []boxPath{
 	{name: "/etc/localtime"},
 	{name: "/usr/local/libexec/coagent-root"},
 	{name: "/usr/local/bin/sudo"},
+	{name: coagenthome.BoxTrustBundlePath},
+	{name: "/etc/ssl/certs/ca-certificates.crt"},
 	{name: boxRuntimeDir, tree: true},
 	{name: "/proc", tree: true},
 	{name: "/sys", tree: true},

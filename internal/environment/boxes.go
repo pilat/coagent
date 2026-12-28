@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,8 +16,8 @@ import (
 	"github.com/pilat/coagent/internal/procexec"
 )
 
-// PrepareBoxes renews what every box mounts and ends what an earlier server left running. An engine that does
-// not answer is only logged: each session that needs it reports it, and stops its own box before using it.
+// PrepareBoxes renews mounted runtime files and ends an earlier server's boxes.
+// An unavailable engine is logged; each session retries before using its box.
 func (s *svc) PrepareBoxes(ctx context.Context) error {
 	dir, err := coagenthome.PrepareRuntimeDir()
 	if err != nil {
@@ -27,7 +28,12 @@ func (s *svc) PrepareBoxes(ctx context.Context) error {
 		return fmt.Errorf("copy the running image for the boxes: %w", err)
 	}
 
-	if err := copyTimeZone(filepath.Join(dir, runtimeZone)); err != nil {
+	zone, err := readTimeZone()
+	if err != nil {
+		return err
+	}
+
+	if err := writeRuntimeFiles(dir, zone, s.boxFiles); err != nil {
 		return err
 	}
 
@@ -93,20 +99,33 @@ func (s *svc) removeOrphan(ctx context.Context, name, folder, ours string) error
 	return err
 }
 
-// The agent words schedule times, so a box must share the server's time zone.
-func copyTimeZone(path string) error {
-	zone, err := os.ReadFile("/etc/localtime")
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+func writeRuntimeFiles(dir string, zone []byte, files map[string][]byte) error {
+	all := make(map[string][]byte, len(files)+1)
+	maps.Copy(all, files)
+
+	if zone != nil {
+		all[runtimeZone] = zone
 	}
 
-	if err != nil {
-		return fmt.Errorf("read the server's time zone: %w", err)
-	}
-
-	if err := os.WriteFile(path, zone, 0o600); err != nil {
-		return fmt.Errorf("copy the server's time zone for the boxes: %w", err)
+	for name, content := range all {
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0o600); err != nil {
+			return fmt.Errorf("write %s for the boxes: %w", name, err)
+		}
 	}
 
 	return nil
+}
+
+// The agent words schedule times, so a box must share the server's time zone.
+func readTimeZone() ([]byte, error) {
+	zone, err := os.ReadFile("/etc/localtime")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("read the server's time zone: %w", err)
+	}
+
+	return zone, nil
 }

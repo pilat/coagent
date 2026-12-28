@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agentclient"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -39,7 +38,7 @@ func roundTripSourcesPayload(t *testing.T, overHTTP, filled bool) {
 		skills:    expected.Skills,
 		subagents: expected.Subagents,
 	}
-	f.server.sources = NewSources(marketplaces, registry, config.Secrets{})
+	f.server.sources = NewSources(marketplaces, registry, testExpandReferences)
 	if filled {
 		contextPath := filepath.Join(f.home, ".coagent", "AGENTS.md")
 		settingsPath := filepath.Join(f.home, ".coagent", "settings.json")

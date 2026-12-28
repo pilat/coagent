@@ -65,6 +65,10 @@ func (c *localRepoGitClient) Branch(ctx context.Context, workDir string) (string
 	return c.delegate.Branch(ctx, workDir)
 }
 
+func (c *localRepoGitClient) GlobalIdentity(ctx context.Context) (coagentgit.Identity, error) {
+	return c.delegate.GlobalIdentity(ctx)
+}
+
 func TestIntegration_Marketplace_LocalGitRepository(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")

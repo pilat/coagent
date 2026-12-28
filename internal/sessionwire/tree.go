@@ -7,6 +7,8 @@ type Tree struct {
 	WebSearch bool           `json:"web_search"`
 	Browser   Browser        `json:"browser"`
 	Models    []CatalogModel `json:"models"`
+	// VirtualKeys stand in for secrets in the tree's box environment.
+	VirtualKeys map[string]string `json:"virtual_keys,omitempty"`
 }
 
 // Browser carries the configured type without exposing its server's launch settings.

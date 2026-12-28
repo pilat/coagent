@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -45,7 +44,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		ledgers,
 		configuration,
 		configuration,
-		NewSources(sourcesPayloadMarketplaces{}, ledgers, config.Secrets{}),
+		NewSources(sourcesPayloadMarketplaces{}, ledgers, testExpandReferences),
 	)
 	client := bearerClient(socketTransport(t, server), openTestTree(t, server, 1))
 	count := 0

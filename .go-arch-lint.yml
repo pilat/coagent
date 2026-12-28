@@ -244,7 +244,7 @@ deps:
     mayDependOn: [config, logger, netguard, sessionwire]
   # The server side of a box's network; it knows trees only by their token.
   egress:
-    mayDependOn: [logger, netguard]
+    mayDependOn: [coagenthome, logger, netguard]
   netguard:
     anyProjectDeps: false
     anyVendorDeps: true

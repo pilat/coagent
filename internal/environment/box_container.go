@@ -35,8 +35,6 @@ var (
 	endTreeScript string
 	// Root in a box has what package managers and ending processes need, and nothing else.
 	boxCapabilities = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID"}
-	// The docker tool adds the operator's own proxies to a container unless each name is set.
-	proxyVariables = []string{"HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "ALL_PROXY"}
 )
 
 // start leaves a running container that shows exactly the checked folders.

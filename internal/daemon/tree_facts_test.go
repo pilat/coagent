@@ -76,7 +76,7 @@ func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 	}}
 	s := &Service{
 		config:       cfg,
-		environments: environment.New(cfg.UnifiedConfig),
+		environments: environment.New(cfg.UnifiedConfig, nil),
 	}
 	tree := s.treeFacts(7, project)
 	data, err := json.Marshal(tree)
@@ -140,7 +140,7 @@ func TestTreeFacts_SearchAvailability(t *testing.T) {
 			}
 			s := &Service{
 				config:       cfg,
-				environments: environment.New(test.unified),
+				environments: environment.New(test.unified, nil),
 			}
 			tree := s.treeFacts(7, t.TempDir())
 			assert.Equal(t, test.search, tree.WebSearch)

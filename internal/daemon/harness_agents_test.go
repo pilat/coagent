@@ -72,7 +72,7 @@ func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 		cuts:      make(map[string]context.CancelFunc),
 	}
 	return &harnessEnvironment{
-		Service: environment.New(cfg.UnifiedConfig),
+		Service: environment.New(cfg.UnifiedConfig, nil),
 		program: func(ctx context.Context, token string) error {
 			transport, closeTransport := agentclient.NewTransport(h.agentConnections.socket)
 			defer closeTransport()

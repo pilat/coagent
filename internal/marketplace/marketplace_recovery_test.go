@@ -71,6 +71,10 @@ func (f *recoveryGitClient) Branch(_ context.Context, _ string) (string, error) 
 	return "", git.ErrNotARepo
 }
 
+func (*recoveryGitClient) GlobalIdentity(context.Context) (git.Identity, error) {
+	return git.Identity{}, nil
+}
+
 func recoveryTestResolver(t *testing.T, gc *recoveryGitClient) (repositoryResolver, string) {
 	t.Helper()
 

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/pilat/coagent/internal/egress"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -52,7 +53,12 @@ func blindControlAgent() error {
 func blindControlStartAgent(project string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	service := environment.New(nil)
+	proxy, err := egress.New(nil, egress.Identity{})
+	if err != nil {
+		return err
+	}
+	defer proxy.Close()
+	service := environment.New(nil, proxy.BoxFiles())
 	if err := service.PrepareBoxes(ctx); err != nil {
 		return err
 	}

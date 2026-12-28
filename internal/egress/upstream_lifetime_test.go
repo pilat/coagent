@@ -73,7 +73,7 @@ func checkUpstreamLifetime(t *testing.T, mode string, closeAll bool) {
 	}
 	startStalledUpstream(t, f, upstream, host, mode)
 	otherToken := strings.Repeat("b", treeTokenLength)
-	f.proxy.Open(otherToken)
+	f.proxy.Open(otherToken, nil)
 	other := f.tunnel(t, otherToken)
 	if closeAll {
 		require.NoError(t, f.proxy.Close())

@@ -18,7 +18,8 @@ var _ agentserver.Subagents = (*Service)(nil)
 
 // Egress opens the network to an agent's box for as long as its tree token is valid.
 type Egress interface {
-	Open(token string)
+	NewKeys() map[string]string
+	Open(token string, virtualKeys map[string]string)
 	End(token string)
 }
 
@@ -97,6 +98,8 @@ func (a *treeAgents) start(rootID int64, tree sessionwire.Tree) (*treeAgent, err
 		return entry, nil
 	}
 
+	tree.VirtualKeys = a.egress.NewKeys()
+
 	token, err := a.server.Open(rootID, tree)
 	if err != nil {
 		return nil, fmt.Errorf("open tree control: %w", err)
@@ -110,7 +113,7 @@ func (a *treeAgents) start(rootID int64, tree sessionwire.Tree) (*treeAgent, err
 		lastUse:   time.Now(),
 	}
 
-	a.egress.Open(token)
+	a.egress.Open(token, tree.VirtualKeys)
 
 	a.byRoot[rootID] = entry
 	go a.run(rootID, entry, a.leaving[rootID], tree)

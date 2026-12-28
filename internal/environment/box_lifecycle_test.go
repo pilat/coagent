@@ -40,7 +40,7 @@ func TestBox_ARemovedContainerCountsAsGone(t *testing.T) {
 func TestBox_StopsWhatAnEarlierServerLeft(t *testing.T) {
 	f := newBoxFixture(t)
 	f.enter(t)
-	next := New(nil).(*svc)
+	next := New(nil, nil).(*svc)
 	b, err := next.projectBox(f.tree())
 	require.NoError(t, err)
 	release, err := b.enter(t.Context())

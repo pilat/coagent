@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.uber.org/zap"
@@ -21,24 +23,22 @@ type Marketplaces interface {
 	Sources(ctx context.Context) (skills []sessionwire.SourceFile, subagents []sessionwire.SourceFile)
 }
 
-// SecretReferences resolves one configured reference without exposing the map.
-type SecretReferences interface {
-	Expand(value string) (string, error)
-}
+// ExpandReferences replaces ${NAME} in text by the value of that name and fails on an unknown one.
+type ExpandReferences func(values map[string]string, text string) (string, error)
 
 // Sources gathers server-owned inputs without choosing a path from an agent request.
 type Sources struct {
 	marketplaces Marketplaces
 	mcpServers   MCPServers
-	secrets      SecretReferences
+	expand       ExpandReferences
 }
 
-// NewSources keeps secret expansion on the server beside the registry.
-func NewSources(marketplaces Marketplaces, mcpServers MCPServers, secrets SecretReferences) *Sources {
+// NewSources keeps the expansion of references on the server beside the registry.
+func NewSources(marketplaces Marketplaces, mcpServers MCPServers, expand ExpandReferences) *Sources {
 	return &Sources{
 		marketplaces: marketplaces,
 		mcpServers:   mcpServers,
-		secrets:      secrets,
+		expand:       expand,
 	}
 }
 
@@ -56,7 +56,9 @@ func (s *Server) LoadSources(
 		return nil, callError(err)
 	}
 
-	data, err := encode(s.sources.load(ctx, record.ProjectID), nil)
+	commands, _ := ctx.Value(controlKey{}).(*control)
+
+	data, err := encode(s.sources.load(ctx, record.ProjectID, commands.virtualKeys), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +66,7 @@ func (s *Server) LoadSources(
 	return &agentv1.LoadSourcesResponse{Sources: data}, nil
 }
 
-func (s *Sources) load(ctx context.Context, projectID int64) sessionwire.Sources {
+func (s *Sources) load(ctx context.Context, projectID int64, virtualKeys map[string]string) sessionwire.Sources {
 	var sources sessionwire.Sources
 
 	skills, subagents := s.marketplaces.Sources(ctx)
@@ -88,13 +90,17 @@ func (s *Sources) load(ctx context.Context, projectID int64) sessionwire.Sources
 		sources.HookSettings = sourceFile(settingsPath, settingsContent)
 	}
 
-	sources.MCPServers = s.launchable(ctx, projectID)
+	sources.MCPServers = s.launchable(ctx, projectID, virtualKeys)
 
 	return sources
 }
 
-// One unresolvable server must not prevent the remaining session tools from starting.
-func (s *Sources) launchable(ctx context.Context, projectID int64) []sessionwire.MCPServer {
+// One unusable server must not prevent the remaining session tools from starting.
+func (s *Sources) launchable(
+	ctx context.Context,
+	projectID int64,
+	virtualKeys map[string]string,
+) []sessionwire.MCPServer {
 	log := logger.Ctx(ctx).Named("session.mcp")
 
 	defs, err := s.mcpServers.ListForProject(ctx, projectID)
@@ -107,15 +113,26 @@ func (s *Sources) launchable(ctx context.Context, projectID int64) []sessionwire
 	var servers []sessionwire.MCPServer
 
 	for _, def := range defs {
-		env, err := expandEnv(s.secrets, def.Env)
+		env, err := s.expandEnv(def.Env, virtualKeys)
 		if err != nil {
-			// Expansion errors identify variables without exposing their values.
-			log.Warn("mcp_server_skipped", zap.String("server", def.Name), zap.Error(err))
+			log.Warn("mcp_server_skipped", zap.String("server", logger.Redact(def.Name)),
+				zap.String("error", logger.Redact(err.Error())),
+				zap.String("hint", "a box gets only the names that box.secrets lists"))
 
 			continue
 		}
 
 		def.Env = env
+
+		if holdsSecret(def) {
+			log.Warn("mcp_server_skipped",
+				zap.String("server", logger.Redact(def.Name)),
+				zap.String("reason", "its definition holds a registered secret; use a name from box.secrets"),
+			)
+
+			continue
+		}
+
 		servers = append(servers, def)
 	}
 
@@ -134,13 +151,26 @@ func sourceFile(path string, content []byte) sessionwire.SourceFile {
 	}
 }
 
-func expandEnv(secrets SecretReferences, raw map[string]string) (map[string]string, error) {
+// Expansion must finish before this check, which guards only what the box would receive.
+func holdsSecret(server sessionwire.MCPServer) bool {
+	texts := append(slices.Collect(maps.Values(server.Env)), slices.Collect(maps.Keys(server.Env))...)
+	texts = append(texts, server.Args...)
+
+	return slices.ContainsFunc(append(texts, server.Name, server.Command), func(text string) bool {
+		scanner := logger.NewSecretScanner()
+		scanner.Write([]byte(text))
+
+		return scanner.Found()
+	})
+}
+
+func (s *Sources) expandEnv(raw, virtualKeys map[string]string) (map[string]string, error) {
 	env := make(map[string]string, len(raw))
 
 	for key, value := range raw {
-		expanded, err := secrets.Expand(value)
+		expanded, err := s.expand(virtualKeys, value)
 		if err != nil {
-			return nil, fmt.Errorf("env %q: %w", key, err)
+			return nil, fmt.Errorf("env %q: %w", logger.Redact(key), err)
 		}
 
 		env[key] = expanded

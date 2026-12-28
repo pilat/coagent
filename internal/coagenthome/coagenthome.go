@@ -22,6 +22,12 @@ const (
 	AgentSocketFileName = "agent.sock"
 	// EgressSocketFileName is where the relays of boxes reach the network.
 	EgressSocketFileName = "egress.sock"
+	// EgressCertificateFileName is the public half of the egress proxy's authority.
+	EgressCertificateFileName = "egress-ca.pem"
+	// BoxGitConfigFileName stands in for the system's Git settings in a box.
+	BoxGitConfigFileName = "gitconfig"
+	// BoxTrustBundlePath keeps Git and other clients on the bundle prepared inside a box.
+	BoxTrustBundlePath   = "/usr/local/share/coagent-ca-bundle.crt"
 	LockFileName         = "daemon.lock"
 	DBFileName           = "daemon.db"
 	PendingApplyFileName = "pending-apply.json"
@@ -104,7 +110,7 @@ func PrepareWebDir() (string, error) {
 	return dir, nil
 }
 
-// PrepareRuntimeDir creates the 0700 directory that boxes mount read-only.
+// PrepareRuntimeDir creates the 0700 runtime directory and clears the previous public authority.
 func PrepareRuntimeDir() (string, error) {
 	dir, err := Join(RuntimeDirName)
 	if err != nil {
@@ -113,6 +119,10 @@ func PrepareRuntimeDir() (string, error) {
 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create runtime directory: %w", err)
+	}
+
+	if err := os.Remove(filepath.Join(dir, EgressCertificateFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("remove the earlier egress authority: %w", err)
 	}
 
 	return dir, nil

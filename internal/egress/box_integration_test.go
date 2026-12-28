@@ -31,7 +31,9 @@ func TestBoxEngine_ReachesOnlyPublicHosts(t *testing.T) {
 	home := prepareNetworkBox(t)
 	folder := filepath.Join(home, "project")
 	require.NoError(t, os.Mkdir(folder, 0o700))
-	service := environment.New(nil)
+	proxy, err := New(nil, Identity{})
+	require.NoError(t, err)
+	service := environment.New(nil, proxy.BoxFiles())
 	require.NoError(t, service.PrepareBoxes(t.Context()))
 	var requests atomic.Int32
 	upstream := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -46,7 +48,6 @@ func TestBoxEngine_ReachesOnlyPublicHosts(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	tlsUpstream := httptest.NewTLSServer(upstream.Config.Handler)
 	t.Cleanup(tlsUpstream.Close)
-	proxy := New()
 	dial := proxy.dial
 	proxy.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
 		if address == "public.example.test:80" {
@@ -87,7 +88,7 @@ printf 'public hosts through the relay; box loopback directly\n' > %s
 `, upstream.URL, result)
 	require.NoError(t, os.WriteFile(filepath.Join(runtime, "egress-probe.sh"), []byte(script), 0o600))
 	token := strings.Repeat("a", treeTokenLength)
-	proxy.Open(token)
+	proxy.Open(token, nil)
 	agent := service.StartAgent(sessionwire.Tree{ProjectID: 1, WorkDir: folder}, token)
 	t.Cleanup(func() {
 		agent.Kill()

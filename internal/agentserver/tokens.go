@@ -27,6 +27,7 @@ func (s *Server) Open(rootID int64, tree sessionwire.Tree) (string, error) {
 	}
 
 	commands := newControl()
+	commands.virtualKeys = tree.VirtualKeys
 	commands.enqueue(&agentv1.AttachResponse{Message: &agentv1.AttachResponse_Tree{Tree: data}})
 	var raw [32]byte
 

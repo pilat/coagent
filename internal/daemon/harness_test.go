@@ -488,7 +488,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	bus := sessionbus.New()
 	applier := newHarnessApplier(cfg, o.applier)
 	search := newHarnessSearch(cfg)
-	sources := newHarnessSources(cfg, registry, o.secrets)
+	sources := newHarnessSources(cfg, registry)
 	h.mgr = New(
 		ctx,
 		store,

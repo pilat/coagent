@@ -182,12 +182,17 @@ What is enforced:
   Every local user can connect, so the token is the boundary.
 - **Coagent-managed credentials are not injected into tool subprocesses.** The
   secrets file is parsed into memory rather than loaded into the environment.
-  An agent gets none of the daemon's environment variables. Configured MCP
-  environment variables are supplied separately.
+  An agent gets none of the daemon's environment variables. Names listed in
+  `box.secrets` receive random virtual keys; the egress proxy exchanges them for
+  real values only in HTTPS request headers to their listed hosts on port 443.
+  Configured MCP environment variables are supplied separately, with `${NAME}`
+  resolved against that tree's virtual keys. A server using an unlisted name or
+  a literal registered secret is skipped with a warning.
 - **One box per project.** The box shows the project's own folder, its process
   directory and a read-only runtime directory containing the agent and egress sockets,
-  server executable and time zone. Its home is a separate volume. Nothing above
-  the project or in neighbouring projects is mounted.
+  server executable, time zone and Git settings, plus the public egress certificate
+  when hosts are listed in `box.secrets`. Its home is a separate volume. Nothing
+  above the project or in neighbouring projects is mounted.
 - **Public hosts only.** HTTP requests and tunnels pass through the egress proxy,
   which refuses private, local, metadata and overlay addresses, the server's own
   addresses and its attached networks. Package installs, public Git over HTTPS,
@@ -223,7 +228,10 @@ What a session cannot do:
 - Reach databases and services on localhost or the LAN.
 - Serve a page from the box to the host's browser.
 - Use the host's browser profile and logins.
-- Use the host's SSH credentials or sign commits with its keys; SSH has no route unless configured to use the proxy.
+- Use the host's SSH credentials or sign commits with its keys; SSH needs explicit proxy settings.
+  Git SSH addresses of hosts listed in `box.secrets` are rewritten to HTTPS and
+  use virtual keys instead. Commits use the operator's global name and email,
+  unless the repository supplies its own.
 - Run a global hook whose script exists only on the host. A blocking hook then
   lets the action through unless its settings say otherwise.
 - Open a host file outside the project by path. Upload it or put it into the project.
@@ -290,16 +298,27 @@ from `.agents/`, `.coagent/`, and `.claude/`, and subagent definitions from
 `.coagent/agents` and `.claude/agents`. Later, more local sources win when names
 collide.
 
-Project box image:
+Project box image and credentials:
 
 ```yaml
 box:
   image: buildpack-deps:noble-scm
+  secrets:
+    GITHUB_TOKEN: [github.com, api.github.com, uploads.github.com]
 ```
 
 An empty or omitted image uses this default. A change applies to boxes created
 after it, leaving existing boxes as they are. See [project boxes](docs/box.md)
 for image requirements. An earlier `sandbox:` section is ignored with a warning.
+`box.secrets` names entries maintained in `~/.coagent/secrets` and the only hosts
+each real value may reach. Every box gets these names as virtual keys; a key has
+the real credential's permissions on its listed hosts. Names used for the box's
+home, command lookup, locale, time zone, tree mark, proxies and trust settings,
+and all `GIT_CONFIG*` names, are reserved. With no listed hosts, clients use the
+image's live authority store. Git always reads a runtime system file with the
+operator's public identity, which repository settings can override. Restart after changing
+secrets or the operator's global Git identity. See [Secrets](docs/box.md#secrets)
+for Git, `gh`, MCP servers and client limitations.
 
 ### Web search
 

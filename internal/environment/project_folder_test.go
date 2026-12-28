@@ -9,11 +9,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/coagenthome"
 )
 
 func TestAdmitFolder(t *testing.T) {
 	for _, folder := range []string{"/", "/etc", "/usr", "/usr/local", "/usr/local/bin",
-		"/usr/local/libexec", "/usr/sbin", "/sbin", "/run", "/proc", "/sys", "/dev", boxRuntimeDir,
+		"/usr/local/libexec", "/usr/local/share", coagenthome.BoxTrustBundlePath,
+		"/usr/sbin", "/sbin", "/run", "/proc", "/sys", "/dev", boxRuntimeDir,
 		"/proc/one", "/sys/one", "/dev/one", boxRuntimeDir + "/one"} {
 		t.Run("reserved "+folder, func(t *testing.T) {
 			require.ErrorContains(t, keepBoxOut(folder), "box's own path")
@@ -68,6 +71,9 @@ func TestAdmitFolder(t *testing.T) {
 }
 
 func TestPrepareBox_AbsolutePathsAreReserved(t *testing.T) {
+	assert.Contains(t, prepareBoxScript, "\nbundle="+coagenthome.BoxTrustBundlePath+"\n")
+	assert.Contains(t, prepareBoxScript, `if [ "${SSL_CERT_FILE-}" = `+coagenthome.BoxTrustBundlePath+` ]; then`)
+
 	paths := regexp.MustCompile(`"/[^"\n]+"|'/[^'\n]+'|/[^ \t\r\n"'$;<>]+`)
 	for line := range strings.Lines(prepareBoxScript) {
 		if strings.HasPrefix(line, "#") {

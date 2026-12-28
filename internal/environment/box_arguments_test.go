@@ -63,6 +63,7 @@ func TestBox_AgentCommandNamesTheRelay(t *testing.T) {
 		"exec", "--interactive",
 		"--user=" + strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()),
 		"--env=COAGENT_TREE=tree-mark",
+		"--env=GIT_CONFIG_SYSTEM=/run/coagent/gitconfig",
 		"--env=HTTP_PROXY=http://" + relay,
 		"--env=http_proxy=http://" + relay,
 		"--env=HTTPS_PROXY=http://" + relay,
@@ -73,7 +74,7 @@ func TestBox_AgentCommandNamesTheRelay(t *testing.T) {
 		b.name, "/run/coagent/coagent", AgentMode,
 		"/run/coagent/agent.sock", "/run/coagent/egress.sock", relay,
 	}
-	assert.Equal(t, expected, b.agentCommand("tree-mark", relay))
+	assert.Equal(t, expected, b.agentCommand("tree-mark", relay, nil))
 	for range 100 {
 		address := relayAddress()
 		host, port, err := net.SplitHostPort(address)

@@ -50,7 +50,7 @@ func (a *boxAgent) launch(
 ) (<-chan error, error) {
 	defer release()
 
-	cmd := a.box.docker.command(ctx, a.box.agentCommand(a.mark, relayAddress())...)
+	cmd := a.box.docker.command(ctx, a.box.agentCommand(a.mark, relayAddress(), a.keys)...)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

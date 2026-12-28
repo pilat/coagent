@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
@@ -17,6 +19,7 @@ import (
 	"github.com/pilat/coagent/internal/egress"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/git"
+	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/managercontrol"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/marketplace"
@@ -43,7 +46,13 @@ func startCore(
 		marketplaceEntries = cfg.UnifiedConfig.Marketplaces
 	}
 
-	marketplaces := marketplace.New(git.NewMarketplace(), marketplaceEntries)
+	gitClient := git.NewMarketplace()
+	marketplaces := marketplace.New(gitClient, marketplaceEntries)
+
+	identity, err := gitClient.GlobalIdentity(ctx)
+	if err != nil {
+		logger.Ctx(ctx).Named("main.egress").Warn("read_git_identity", zap.Error(err))
+	}
 
 	db, err := migrate.Open(ctx)
 	if err != nil {
@@ -52,7 +61,10 @@ func startCore(
 
 	a.onStop("db", func(context.Context) error { return db.Close() })
 
-	proxy := egress.New()
+	proxy, err := newEgress(cfg, secrets, egress.Identity(identity))
+	if err != nil {
+		return nil, err
+	}
 
 	a.onStop("egress", func(context.Context) error { return proxy.Close() })
 
@@ -96,7 +108,7 @@ func newCoreComponents(
 
 	scheduleSvc := schedule.NewService(scheduleStore)
 
-	environments := environment.New(cfg.UnifiedConfig)
+	environments := environment.New(cfg.UnifiedConfig, proxy.BoxFiles())
 
 	bus := sessionbus.New()
 	progressSvc := progressruntime.New(sessionStore)
@@ -116,7 +128,7 @@ func newCoreComponents(
 		applier,
 		newWebSearch(cfg),
 		curatedStore,
-		agentserver.NewSources(marketplaces, mcpRegistry, secrets),
+		agentserver.NewSources(marketplaces, mcpRegistry, expandReferences),
 	)
 
 	return newCoreControl(daemonSvc, sessionStore, environments, cfg, bus, scheduleStore, applier), daemonSvc
@@ -141,6 +153,37 @@ func newCoreControl(
 		sessionStore:   sessions,
 		applier:        applier,
 	}
+}
+
+func newEgress(cfg *config.Config, secrets config.Secrets, identity egress.Identity) (*egress.Proxy, error) {
+	var listed []egress.Secret
+
+	if cfg.UnifiedConfig != nil {
+		boxSecrets, err := cfg.UnifiedConfig.BoxSecrets(secrets)
+		if err != nil {
+			return nil, fmt.Errorf("resolve the secrets of boxes: %w", err)
+		}
+
+		for _, secret := range boxSecrets {
+			listed = append(listed, egress.Secret(secret))
+		}
+	}
+
+	proxy, err := egress.New(listed, identity)
+	if err != nil {
+		return nil, fmt.Errorf("create the egress proxy: %w", err)
+	}
+
+	return proxy, nil
+}
+
+func expandReferences(values map[string]string, text string) (string, error) {
+	expanded, err := config.Secrets(values).Expand(text)
+	if err != nil {
+		return "", fmt.Errorf("expand references: %w", err)
+	}
+
+	return expanded, nil
 }
 
 func newWebSearch(cfg *config.Config) agentserver.WebSearch {

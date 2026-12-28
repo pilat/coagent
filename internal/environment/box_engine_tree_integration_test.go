@@ -58,7 +58,7 @@ func TestBoxEngine_AnotherServerStopsAFrozenAgent(t *testing.T) {
 	f := newEngineFixture(t)
 	a := f.start(t, "sleep 300")
 	f.shell(t, "pkill -STOP -f '^/run/coagent/coagent __coagent_agent'")
-	require.NoError(t, New(nil).PrepareBoxes(t.Context()))
+	require.NoError(t, New(nil, engineBoxFiles(t)).PrepareBoxes(t.Context()))
 	engineDone(t, a)
 	assert.Equal(t, "false", f.docker(t, "inspect", "--format", "{{.State.Running}}", f.box.name))
 }

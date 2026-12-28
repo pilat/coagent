@@ -131,6 +131,10 @@ func ParseAndResolve(data []byte, secrets Secrets) (*UnifiedConfig, error) {
 		return nil, err
 	}
 
+	if _, err := cfg.BoxSecrets(secrets); err != nil {
+		return nil, err
+	}
+
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}

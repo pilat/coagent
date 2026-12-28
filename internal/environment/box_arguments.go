@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/config"
 )
 
 // Below the ports that Linux gives out by itself.
@@ -57,18 +59,31 @@ func (b *box) createArgs(mounts []boxMount) ([]string, error) {
 		args = append(args, "--env=TZ="+zone)
 	}
 
-	for _, name := range proxyVariables {
+	for _, name := range config.BoxProxyEnvironment {
 		args = append(args, "--env="+name+"=", "--env="+strings.ToLower(name)+"=")
 	}
 
 	return append(args, boxMountArgs(mounts)...), nil
 }
 
-func (b *box) agentCommand(mark, relay string) []string {
+func (b *box) agentCommand(mark, relay string, virtualKeys map[string]string) []string {
 	args := []string{
 		"exec", "--interactive",
 		"--user=" + strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()),
-		"--env=" + treeMark + "=" + mark,
+	}
+
+	// The box's own variables come last and win.
+	for _, name := range slices.Sorted(maps.Keys(virtualKeys)) {
+		args = append(args, "--env="+name+"="+virtualKeys[name])
+	}
+
+	args = append(args,
+		"--env="+treeMark+"="+mark,
+		"--env=GIT_CONFIG_SYSTEM="+filepath.Join(boxRuntimeDir, coagenthome.BoxGitConfigFileName),
+	)
+
+	if b.trust {
+		args = append(args, trustArgs()...)
 	}
 
 	args = append(args, egressArgs(relay)...)
@@ -80,6 +95,16 @@ func (b *box) agentCommand(mark, relay string) []string {
 		filepath.Join(boxRuntimeDir, coagenthome.EgressSocketFileName),
 		relay,
 	)
+}
+
+// trustArgs name what the start of the box prepared. Without the bundle no client accepts a listed host.
+func trustArgs() []string {
+	return []string{
+		"--env=SSL_CERT_FILE=" + coagenthome.BoxTrustBundlePath,
+		"--env=CURL_CA_BUNDLE=" + coagenthome.BoxTrustBundlePath,
+		"--env=REQUESTS_CA_BUNDLE=" + coagenthome.BoxTrustBundlePath,
+		"--env=NODE_EXTRA_CA_CERTS=" + filepath.Join(boxRuntimeDir, coagenthome.EgressCertificateFileName),
+	}
 }
 
 // egressArgs name the relay to the agent's programs; what listens in the box itself is reached directly.

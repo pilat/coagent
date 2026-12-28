@@ -20,7 +20,7 @@ func TestPrepareBoxes_RenewsTheImageAndStopsWhatRuns(t *testing.T) {
 	boxStarted(t, a)
 	image := filepath.Join(f.home, ".coagent", "runtime", "coagent")
 	require.NoError(t, os.Rename(image, image+".old"))
-	require.NoError(t, New(nil).PrepareBoxes(t.Context()))
+	require.NoError(t, New(nil, nil).PrepareBoxes(t.Context()))
 	boxDone(t, a)
 	assert.FileExists(t, image)
 	original, err := os.ReadFile("/proc/self/exe")
@@ -34,7 +34,7 @@ func TestPrepareBoxes_RenewsTheImageAndStopsWhatRuns(t *testing.T) {
 func TestPrepareBoxes_SurvivesAnUnreachableEngine(t *testing.T) {
 	f := newBoxFixture(t)
 	t.Setenv("PATH", t.TempDir())
-	require.NoError(t, New(nil).PrepareBoxes(t.Context()))
+	require.NoError(t, New(nil, nil).PrepareBoxes(t.Context()))
 	assert.FileExists(t, filepath.Join(f.home, ".coagent", "runtime", "coagent"))
 }
 
