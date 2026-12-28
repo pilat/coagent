@@ -37,7 +37,7 @@ export function RunPage({ id }: { id: string }) {
   return (
     <div className={"page bridge d-afterglow" + (phone ? " ph" : "")}>
       <div className={layout}>
-        {covered ? null : <ThreadPane phone={phone} place={place} stored={details.find((d) => String(d.id) === id)} />}
+        {covered ? null : <ThreadPane phone={phone} place={place} stored={details?.find((d) => String(d.id) === id)} />}
         {pane}
       </div>
     </div>

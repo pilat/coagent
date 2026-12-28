@@ -20,7 +20,7 @@ export function PageFrame({ title, actions, error, loading, empty, children }: {
       {error ? <Alert color="red">{error}</Alert> : null}
       {loading ? <Loader /> : null}
       {children}
-      {!loading && empty ? <Text c="dimmed">{empty}</Text> : null}
+      {!loading && !error && empty ? <Text c="dimmed">{empty}</Text> : null}
     </Stack>
   );
 }

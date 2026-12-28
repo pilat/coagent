@@ -1,9 +1,11 @@
-import { Anchor, Badge, Group, Table, Text } from "@mantine/core";
+import { Anchor, Badge, Group, Pagination, Table, Text } from "@mantine/core";
+import { useState } from "react";
 import { hrefOf } from "../lib/route";
 import type { Run } from "../lib/runs";
 import { previewLine, stateOf, type StateKind } from "../lib/store";
 import { Ago } from "./Ago";
 
+const PAGE = 50;
 const STATE_COLOR: Record<StateKind, string> = {
   working: "yellow",
   replied: "teal",
@@ -55,26 +57,37 @@ function RunRow({ run, withProject }: { run: Run; withProject: boolean }) {
   );
 }
 
-export function RunsTable({ runs, withProject = false }: { runs: Run[]; withProject?: boolean }) {
+export function RunsTable({ runs, withProject = false, page, onPageChange }: {
+  runs: Run[];
+  withProject?: boolean;
+  page?: number;
+  onPageChange?: (page: number) => void;
+}) {
+  const [local, setLocal] = useState(1);
+  const pages = Math.max(1, Math.ceil(runs.length / PAGE));
+  const shown = Math.min(page ?? local, pages);
   return (
-    <Table.ScrollContainer minWidth={700}>
-      <Table highlightOnHover>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Run</Table.Th>
-            {withProject ? <Table.Th>Project</Table.Th> : null}
-            <Table.Th>State</Table.Th>
-            <Table.Th>Model</Table.Th>
-            <Table.Th>Started</Table.Th>
-            <Table.Th>Last activity</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {runs.map((run) => (
-            <RunRow key={run.id} run={run} withProject={withProject} />
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+    <>
+      <Table.ScrollContainer minWidth={700}>
+        <Table highlightOnHover>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Run</Table.Th>
+              {withProject ? <Table.Th>Project</Table.Th> : null}
+              <Table.Th>State</Table.Th>
+              <Table.Th>Model</Table.Th>
+              <Table.Th>Started</Table.Th>
+              <Table.Th>Last activity</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {runs.slice((shown - 1) * PAGE, shown * PAGE).map((run) => (
+              <RunRow key={run.id} run={run} withProject={withProject} />
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      {pages > 1 ? <Pagination total={pages} value={shown} onChange={onPageChange ?? setLocal} /> : null}
+    </>
   );
 }

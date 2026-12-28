@@ -1,5 +1,6 @@
 import { SegmentedControl, Text } from "@mantine/core";
 import { useState } from "react";
+import { projectList } from "../lib/projects";
 import { listRuns, useDetails, type RunFilter } from "../lib/runs";
 import { S } from "../lib/store";
 import { NewRunButton } from "./NewRun";
@@ -13,16 +14,19 @@ const FILTERS: { value: RunFilter; label: string }[] = [
 
 export function ProjectPage({ workDir }: { workDir: string }) {
   const [filter, setFilter] = useState<RunFilter>("live");
-  const { details, error } = useDetails();
-  const runs = listRuns(details, filter, workDir);
+  const { details, ended, error } = useDetails();
+  const ready = filter !== "ended" || details !== null;
+  const runs = filter === "ended"
+    ? ended.filter((run) => run.workDir === workDir)
+    : listRuns(details ?? [], filter, workDir);
   // A project whose folder is gone is not listed, but its runs still name it.
-  const name = S.projects.find((p) => p.workDir === workDir)?.name ?? workDir.split("/").pop() ?? workDir;
+  const name = projectList().find((p) => p.workDir === workDir)?.name ?? workDir.split("/").pop() ?? workDir;
   return (
     <PageFrame
       title={name}
       error={S.error ?? error}
-      loading={!S.loaded && !S.error}
-      empty={runs.length ? null : "No runs here."}
+      loading={filter === "ended" ? !ready && !error : !S.loaded && !S.error}
+      empty={!ready || runs.length ? null : "No runs here."}
       actions={
         <>
           <SegmentedControl data={FILTERS} value={filter} onChange={(v) => setFilter(v as RunFilter)} />
@@ -33,7 +37,7 @@ export function ProjectPage({ workDir }: { workDir: string }) {
       <Text ff="monospace" c="dimmed">
         {workDir}
       </Text>
-      <RunsTable runs={runs} />
+      {ready ? <RunsTable key={filter} runs={runs} /> : null}
     </PageFrame>
   );
 }

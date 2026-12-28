@@ -11,13 +11,30 @@ async function workDirOf({ kind, value }: RunPlace): Promise<string> {
   return created.path;
 }
 
+async function enableOrchestrator(sessionId: bigint): Promise<void> {
+  try {
+    await sessions.setOrchestratorMode({ sessionId, on: true });
+  } catch (error) {
+    // Keep the refusal that explains why the run never started.
+    await sessions.killSession({ sessionId }).catch(() => {});
+    throw error;
+  }
+}
+
 /** Creates the run and hands its first message to the durable sender; a refusal reaches the caller before that. */
-export async function startRun(place: RunPlace, model: string, text: string, files: File[]): Promise<string> {
+export async function startRun(
+  place: RunPlace,
+  model: string,
+  text: string,
+  files: File[],
+  orchestrator = false,
+): Promise<string> {
   // The daemon lists a temporary project only while it has a live root: create the session right after it.
   const workDir = await workDirOf(place);
   const { sessionId } = await sessions.createSession({ workDir, model });
   const id = String(sessionId);
-  await loadAll();
+  if (orchestrator) await enableOrchestrator(sessionId);
   void sendLocal(id, sessionId, text, 0n, files);
+  await loadAll();
   return id;
 }

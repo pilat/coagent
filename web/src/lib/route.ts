@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { adoptTokenFragment } from "./token";
 
 /** What is open beside a run's conversation; a call names the session that made it. */
 export type RunPane =
@@ -55,13 +56,14 @@ let current = parseRoute(window.location.hash);
 const listeners = new Set<() => void>();
 
 window.addEventListener("hashchange", () => {
+  const adopted = adoptTokenFragment();
   const { hash } = window.location;
   // Keep history entries reloadable after following a message anchor.
-  if (hash && !hash.startsWith("#/")) {
+  if (!adopted && hash && !hash.startsWith("#/")) {
     history.replaceState(null, "", hrefOf(current));
     return;
   }
-  current = parseRoute(hash);
+  current = adopted ? RUNS : parseRoute(hash);
   listeners.forEach((f) => f());
 });
 

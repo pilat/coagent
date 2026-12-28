@@ -1,9 +1,10 @@
-import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, TextInput, Textarea } from "@mantine/core";
+import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, Switch, TextInput, Textarea } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useState, type FormEvent } from "react";
 import { FileField } from "../FileField";
 import type { Model } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError } from "../lib/client";
+import { projectList } from "../lib/projects";
 import { go } from "../lib/route";
 import { startRun, type RunPlace } from "../lib/startRun";
 import { S } from "../lib/store";
@@ -30,9 +31,12 @@ function PlaceFields({ place, onChange }: { place: RunPlace; onChange: (place: R
         <Select
           label="Project"
           searchable
-          data={S.projects.map((p) => ({ value: p.workDir, label: `${p.name} · ${p.workDir}` }))}
+          data={projectList(place.value).map((p) => ({ value: p.workDir, label: `${p.name} · ${p.workDir}` }))}
           value={place.value || null}
           onChange={pick}
+          onSearchChange={(search) => {
+            if (place.value && !search.trim()) pick(null);
+          }}
         />
       ) : null}
       {place.kind === "folder" || place.kind === "new" ? (
@@ -54,6 +58,7 @@ function PlaceFields({ place, onChange }: { place: RunPlace; onChange: (place: R
 function NewRunForm({ initial, onStarted }: { initial: RunPlace; onStarted: () => void }) {
   const [place, setPlace] = useState(initial);
   const [model, setModel] = useState("");
+  const [orchestrator, setOrchestrator] = useState(false);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -65,7 +70,7 @@ function NewRunForm({ initial, onStarted }: { initial: RunPlace; onStarted: () =
     setBusy(true);
     setError("");
     try {
-      const id = await startRun({ ...place, value: place.value.trim() }, model, text.trim(), files);
+      const id = await startRun({ ...place, value: place.value.trim() }, model, text.trim(), files, orchestrator);
       onStarted();
       go({ page: "run", id, pane: null });
     } catch (err) {
@@ -77,6 +82,11 @@ function NewRunForm({ initial, onStarted }: { initial: RunPlace; onStarted: () =
     <form onSubmit={(e) => void start(e)}>
       <Stack>
         <PlaceFields place={place} onChange={setPlace} />
+        <Switch
+          label="Orchestrator"
+          checked={orchestrator}
+          onChange={(e) => setOrchestrator(e.currentTarget.checked)}
+        />
         <Select
           label="Model"
           placeholder="Default model"

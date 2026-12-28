@@ -1,4 +1,4 @@
-import { Pagination, SegmentedControl, TextInput } from "@mantine/core";
+import { SegmentedControl, TextInput } from "@mantine/core";
 import { useState } from "react";
 import { listRuns, useDetails, type Run, type RunFilter } from "../lib/runs";
 import { S } from "../lib/store";
@@ -12,7 +12,6 @@ const FILTERS: { value: RunFilter; label: string }[] = [
   { value: "needs", label: "Needs you" },
   { value: "ended", label: "Ended" },
 ];
-const PAGE = 50;
 
 type View = { filter: RunFilter; text: string; page: number };
 
@@ -27,16 +26,16 @@ export function RunsPage() {
     left = { ...left, page: 1, ...change };
     setView(left);
   };
-  const { details, error } = useDetails();
-  const runs = listRuns(details, filter).filter((run) => matches(run, text.trim().toLowerCase()));
-  const pages = Math.max(1, Math.ceil(runs.length / PAGE));
-  const shown = Math.min(page, pages);
+  const { details, ended, error } = useDetails();
+  const ready = filter !== "ended" || details !== null;
+  const runs = (filter === "ended" ? ended : listRuns(details ?? [], filter))
+    .filter((run) => matches(run, text.trim().toLowerCase()));
   return (
     <PageFrame
       title="Runs"
       error={S.error ?? error}
-      loading={!S.loaded && !S.error}
-      empty={runs.length ? null : "No runs here."}
+      loading={filter === "ended" ? !ready && !error : !S.loaded && !S.error}
+      empty={!ready || runs.length ? null : "No runs here."}
       actions={
         <>
           <SegmentedControl data={FILTERS} value={filter} onChange={(v) => show({ filter: v as RunFilter })} />
@@ -50,8 +49,7 @@ export function RunsPage() {
         </>
       }
     >
-      <RunsTable runs={runs.slice((shown - 1) * PAGE, shown * PAGE)} withProject />
-      {pages > 1 ? <Pagination total={pages} value={shown} onChange={(next) => show({ page: next })} /> : null}
+      {ready ? <RunsTable runs={runs} withProject page={page} onPageChange={(next) => show({ page: next })} /> : null}
     </PageFrame>
   );
 }

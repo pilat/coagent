@@ -1,6 +1,7 @@
 import { Anchor, Badge, Group, Table, Text, TextInput } from "@mantine/core";
 import { useState } from "react";
 import type { Project } from "../gen/coagent/v1/coagent_pb";
+import { projectList } from "../lib/projects";
 import { hrefOf } from "../lib/route";
 import { listRuns } from "../lib/runs";
 import { S, stateOf, tsDate } from "../lib/store";
@@ -36,7 +37,7 @@ function ProjectRow({ project }: { project: Project }) {
 export function ProjectsPage() {
   const [text, setText] = useState("");
   const wanted = text.trim().toLowerCase();
-  const shown = S.projects.filter((p) => `${p.name} ${p.workDir}`.toLowerCase().includes(wanted));
+  const shown = projectList().filter((p) => `${p.name} ${p.workDir}`.toLowerCase().includes(wanted));
   return (
     <PageFrame
       title="Projects"

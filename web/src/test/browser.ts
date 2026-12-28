@@ -30,7 +30,11 @@ Object.assign(globalThis, {
   location: testLocation,
   addEventListener: (type: string, f: () => void) => void (type === "hashchange" && hashListeners.add(f)),
   removeEventListener: (type: string, f: () => void) => void (type === "hashchange" && hashListeners.delete(f)),
-  history: { replaceState: () => {} },
+  history: {
+    replaceState: (_state: unknown, _unused: string, url?: string | URL | null) => {
+      if (url != null) hash = new URL(String(url), testLocation.origin).hash;
+    },
+  },
   localStorage: memoryStorage(),
   sessionStorage: memoryStorage(),
 });

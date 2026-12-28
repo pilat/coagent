@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SessionDetails } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "./client";
 import { S, needs, stateOf, tsDate, type Root } from "./store";
@@ -66,8 +66,8 @@ export function listRuns(details: SessionDetails[], filter: RunFilter, workDir =
 }
 
 /** What the daemon stored about every run; read again when a run starts or ends and with every read of the projects. */
-export function useDetails(): { details: SessionDetails[]; error: string | null } {
-  const [state, setState] = useState({ details: [] as SessionDetails[], error: null as string | null });
+export function useDetails(): { details: SessionDetails[] | null; ended: Run[]; error: string | null } {
+  const [state, setState] = useState({ details: null as SessionDetails[] | null, error: null as string | null });
   const live = [...S.roots.keys()].sort().join();
   useEffect(() => {
     let dead = false;
@@ -79,5 +79,6 @@ export function useDetails(): { details: SessionDetails[]; error: string | null 
       dead = true;
     };
   }, [live, S.projects]);
-  return state;
+  const ended = useMemo(() => listRuns(state.details ?? [], "ended"), [state.details]);
+  return { ...state, ended };
 }
