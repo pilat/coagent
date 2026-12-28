@@ -21,7 +21,11 @@ func TestEdit_UnreadableCurrentFileKeepsTheCommitRefusal(t *testing.T) {
 	service := New(configops.New(path, filepath.Join(dir, "secrets")), nil, nil)
 	result, err := service.Edit(t.Context(), 7, validDocumentFixture)
 	require.NoError(t, err)
-	assert.Equal(t, "Config change rejected — read config for backup: "+readErr.Error(), result.Refusal)
+	assert.Regexp(
+		t,
+		`^Config change rejected — read config for backup: read its content: read /proc/self/fd/[0-9]+: is a directory$`,
+		result.Refusal,
+	)
 	assert.Empty(t, result.Summary)
 }
 

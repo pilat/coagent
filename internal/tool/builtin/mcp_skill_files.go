@@ -93,52 +93,11 @@ func (s *mcpSkillFiles) store(ctx context.Context, file mcp.SkillFile) (string, 
 		return "", nil, fmt.Errorf("%s: %w", rel, err)
 	}
 
-	if err := writeMCPSkillFile(path, data); err != nil {
+	if err := loader.WriteSkillFile(path, data); err != nil {
 		return "", nil, fmt.Errorf("%s: %w", rel, err)
 	}
 
 	return path, data, nil
-}
-
-func writeMCPSkillFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create skill directory: %w", err)
-	}
-
-	file, err := os.CreateTemp(filepath.Dir(path), ".fetch-*")
-	if err != nil {
-		return fmt.Errorf("create skill file: %w", err)
-	}
-
-	if err := replaceMCPSkillFile(file, path, data); err != nil {
-		_ = os.Remove(file.Name())
-
-		return err
-	}
-
-	return nil
-}
-
-func replaceMCPSkillFile(file *os.File, path string, data []byte) error {
-	defer func() { _ = file.Close() }()
-
-	if _, err := file.Write(data); err != nil {
-		return fmt.Errorf("write skill file: %w", err)
-	}
-
-	if err := file.Chmod(0o500); err != nil {
-		return fmt.Errorf("set skill file mode: %w", err)
-	}
-
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("close skill file: %w", err)
-	}
-
-	if err := os.Rename(file.Name(), path); err != nil {
-		return fmt.Errorf("replace skill file: %w", err)
-	}
-
-	return nil
 }
 
 func mcpSkillPath(dir, uri string) (string, error) {

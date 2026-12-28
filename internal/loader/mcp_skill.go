@@ -69,9 +69,13 @@ func (s *Service) AddMCPSkill(skill *Skill) bool {
 	return true
 }
 
-// RenderSkill verifies an MCP document before rendering the canonical envelope.
+// RenderSkill stores a folder's copy or verifies an MCP document before rendering the canonical envelope.
 func RenderSkill(ctx context.Context, skill *Skill, args string) (string, error) {
 	if skill.Origin == nil {
+		if err := skill.Folder.store(); err != nil {
+			return "", fmt.Errorf("skill %s: %w", skill.Name, err)
+		}
+
 		return RenderSkillInvocation(skill, args), nil
 	}
 

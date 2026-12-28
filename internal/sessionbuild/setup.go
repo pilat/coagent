@@ -31,7 +31,7 @@ func loadProjectInstructions(ctx context.Context, p BuildInput, workDir string) 
 		log.Warn("loading_agents_md", zap.Error(err))
 	}
 
-	if err := p.Loader.LoadSkills(p.Sources.Skills, workDir); err != nil {
+	if err := p.Loader.LoadSkills(p.Sources.Skills, p.Record.ProjectID, workDir); err != nil {
 		log.Warn("loading_skills", zap.Error(err))
 	}
 

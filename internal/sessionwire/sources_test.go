@@ -25,6 +25,7 @@ func TestReadSkillFiles(t *testing.T) {
 				Name:    "guide",
 				Path:    "skills/guide/SKILL.md",
 				Content: []byte("folder body"),
+				folder:  true,
 			}},
 		},
 		{
@@ -37,6 +38,17 @@ func TestReadSkillFiles(t *testing.T) {
 				Path:    "skills/guide.md",
 				Content: []byte("file body"),
 			}},
+		},
+		{
+			name: "hidden source files and folders",
+			files: fstest.MapFS{
+				"skills/.hidden.md":        &fstest.MapFile{Data: []byte("hidden text")},
+				"skills/.private/SKILL.md": &fstest.MapFile{Data: []byte("hidden folder text")},
+			},
+			want: []SourceFile{
+				{Name: ".hidden", Path: "skills/.hidden.md", Content: []byte("hidden text")},
+				{Name: ".private", Path: "skills/.private/SKILL.md", Content: []byte("hidden folder text"), folder: true},
+			},
 		},
 		{
 			name: "folder without document",

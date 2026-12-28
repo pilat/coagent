@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 const (
@@ -36,7 +37,7 @@ func ReadGlobalContext() (string, []byte, error) {
 		parts := append([]string{home}, names...)
 		candidate := filepath.Join(parts...)
 
-		content, readErr := os.ReadFile(candidate)
+		content, readErr := readGlobalContext(home, names)
 		if readErr != nil {
 			if !errors.Is(readErr, os.ErrNotExist) {
 				failures = append(failures, fmt.Errorf("read global context %s: %w", candidate, readErr))
@@ -60,7 +61,7 @@ func ReadSettings() (string, []byte, error) {
 		return "", nil, fmt.Errorf("resolve global hook settings: %w", err)
 	}
 
-	content, err := os.ReadFile(settings)
+	content, err := readGlobalFile(openGlobal(SettingsFileName))
 	if err != nil {
 		return settings, nil, fmt.Errorf("read global hook settings %s: %w", settings, err)
 	}
@@ -68,12 +69,12 @@ func ReadSettings() (string, []byte, error) {
 	return settings, content, nil
 }
 
-// GlobalSkills leaves operator-placed symlinks trusted, including links outside the coagent home.
+// GlobalSkills follows the operator's own link to the skills or to one of them, and no link beyond it.
 func GlobalSkills() (fs.FS, string, error) {
 	return globalSources(skillsDirName)
 }
 
-// GlobalSubagents leaves operator-placed symlinks trusted, as global instruction files are.
+// GlobalSubagents follows the operator's own links as GlobalSkills does.
 func GlobalSubagents() (fs.FS, string, error) {
 	return globalSources(globalSubagentsDirName)
 }
@@ -84,5 +85,26 @@ func globalSources(name string) (fs.FS, string, error) {
 		return nil, "", fmt.Errorf("resolve global %s: %w", name, err)
 	}
 
-	return os.DirFS(directory), directory, nil
+	return globalDir(name), directory, nil
+}
+
+func readGlobalContext(home string, names []string) ([]byte, error) {
+	if names[0] == DirName {
+		return readGlobalFile(openGlobal(names[1:]...))
+	}
+
+	home, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return nil, fmt.Errorf("resolve the user's home: %w", err)
+	}
+
+	// Such a folder may be a project, so a link inside it can be a box's; only the link to it is the operator's.
+	folder := followOwnLink(home, names[0])
+
+	content, err := readGlobalFile(openChecked(filepath.Join(append([]string{folder}, names[1:]...)...)))
+	if errors.Is(err, syscall.ELOOP) {
+		return nil, fmt.Errorf("%w; link the real file to ~/%s/%s instead", err, DirName, globalContextFileName)
+	}
+
+	return content, err
 }

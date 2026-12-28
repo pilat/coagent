@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/pilat/coagent/internal/coagenthome"
 )
 
 // backupStamp is the timestamp format of config.yaml.bak.<ts>. Sortable as text,
@@ -25,8 +27,8 @@ const backupSuffix = ".bak."
 // missing file is not an error — the first write on a fresh install has nothing
 // to preserve, and reports an empty path.
 func backupConfig(path, stamp string) (string, error) {
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
+	data, err := coagenthome.ReadOwnFile(path)
+	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
 
@@ -98,9 +100,19 @@ func configTarget(path string) (string, error) {
 		return path, nil
 	}
 
-	target, err := filepath.EvalSymlinks(path)
+	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return "", fmt.Errorf("resolve config symlink: %w", err)
+	}
+
+	target, err := coagenthome.OwnFileTarget(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve config symlink: %w", err)
+	}
+
+	// A box may have placed the next link; writing through it would replace a file of the operator's.
+	if resolved != target {
+		return "", fmt.Errorf("config symlink leads through a second link; link it to %s", resolved)
 	}
 
 	return target, nil

@@ -62,6 +62,59 @@ Installed packages remain in the container; home files remain in its volume.
 The box has 4 GB of memory without swap and a limit of 2,048 processes.
 Trees in the same project are not isolated from each other.
 
+## Skills
+
+Global and marketplace folder skills bring `SKILL.md` and their supporting
+files from the server. Activation through `/skill`, the `skill` tool or a
+skill-seeded `task` copies them into
+`<project process directory>/skill-files/<name>-<digest>/` inside the box. The
+skill's envelope names the absolute folder; relative paths in its instructions
+start there. Listing skills writes nothing. A single-file skill has no folder
+to copy; project skills use the files already in the project.
+
+| Limit | What happens when it is reached |
+| --- | --- |
+| 2 MB per file | An oversized supporting file is skipped; an oversized skill document or subagent definition is left out. Reads stop at the limit even if the file grows. |
+| 8 MB and 500 entries per skill, including directories | Walking stops and the envelope says which files were omitted. The document counts toward the byte limit. |
+| 16 MB across all skills in one source bundle | Higher-precedence skills keep their files first. Texts, names, paths and omission messages count toward the limit; the skill keeps its instructions when its supporting files are dropped. Past the limit, incremental trimming can leave lower-precedence files omitted after space is freed; within-limit sets lose nothing. |
+
+Among a skill folder's supporting files, hidden files and folders such as `.env`,
+`.git` and `.venv`, links, pipes, sockets and devices are skipped by name with a
+reason in the envelope. A global skill may be reached through one operator-placed
+link: either `~/.coagent/skills`
+itself or one entry inside it. The target must name the folder's real path;
+another link anywhere along that path is refused. A `SKILL.md` link inside its
+own opened folder works; a link outside the folder is refused. A linked global
+skill folder cannot also have a linked `SKILL.md`.
+
+The digest covers the document and every copied path and byte. A changed
+document or script gets another folder, leaving earlier versions untouched.
+Each activation replaces every copied file by rename with mode `0500`, restoring
+copies that commands changed; all copies are executable and have no write bit.
+Old versions remain in the process directory. MCP skills keep their separate,
+verified copies fetched on demand.
+Marketplace single-file skill and subagent aliases, and folder aliases inside
+a clone, remain supported. Skill and subagent names beginning with a dot are
+still discovered; the hidden-file rule applies to supporting files.
+
+## Global files
+
+The server reads the global context file, skills, subagent definitions,
+`settings.json` and, for `config_read` and `config_edit`, `config.yaml`. Each may
+be one link in `~/.coagent` that names the file's real path; a second link is
+refused because a box may have placed it. The coagent home itself is resolved
+before applying this rule. For fallback context files only a link such as
+`~/.claude` itself is followed, not one inside that folder. The server log names
+each file it leaves out. Never link `config.yaml` or the secrets file into a
+project: its box could then choose who gets your secrets.
+
+- An input behind two links is omitted; link directly to its real path.
+- A linked skill folder with a linked `SKILL.md` is omitted; make the document a plain file.
+- A linked fallback context file is skipped; use `ln -s /absolute/path/to/real-file ~/.coagent/AGENTS.md`.
+- Refused `settings.json` leaves sessions without global hooks, including guards; fix its link.
+- Inputs over 2 MB or nonregular files are omitted; reduce the file or use a regular one.
+- A `config.yaml` behind two links is refused by `config_read`, `config_edit`, web provisioning writes and rollback; link it directly to the real path.
+
 ## The network
 
 The box has no network card. Each agent's loopback relay passes connections to

@@ -32,7 +32,7 @@ func TestLoadSkills_BrokenSourceSkippedNotFatal(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(skillDir, sessionwire.SkillFileName), []byte("review body"), 0o644))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 
 	require.Error(t, err, "the broken source must still be reported to the caller")
 	assert.Contains(t, err.Error(), filepath.Join(config.AgentsConfigDir, config.SkillsDirName))

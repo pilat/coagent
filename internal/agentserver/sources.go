@@ -26,6 +26,12 @@ type Marketplaces interface {
 // ExpandReferences replaces ${NAME} in text by the value of that name and fails on an unknown one.
 type ExpandReferences func(values map[string]string, text string) (string, error)
 
+// loggedFS names each file that cannot be opened, because a SourceReader leaves such a file out in silence.
+type loggedFS struct {
+	files fs.FS
+	log   func(err error)
+}
+
 // Sources gathers server-owned inputs without choosing a path from an agent request.
 type Sources struct {
 	marketplaces Marketplaces
@@ -40,6 +46,19 @@ func NewSources(marketplaces Marketplaces, mcpServers MCPServers, expand ExpandR
 		mcpServers:   mcpServers,
 		expand:       expand,
 	}
+}
+
+// Open records refused inputs before a reader can discard them.
+func (l loggedFS) Open(name string) (fs.File, error) {
+	file, err := l.files.Open(name)
+	if err != nil {
+		err = fmt.Errorf("open global source %s: %w", name, err)
+		l.log(err)
+
+		return nil, err
+	}
+
+	return file, nil
 }
 
 // LoadSources derives every source scope from the authenticated session's record.
@@ -79,6 +98,7 @@ func (s *Sources) load(ctx context.Context, projectID int64, virtualKeys map[str
 	sources.Context = sourceFile(path, content)
 
 	sources.Skills = append(sources.Skills, globalSources(ctx, coagenthome.GlobalSkills, sessionwire.ReadSkillFiles)...)
+	sessionwire.LimitSkillFiles(sources.Skills)
 	sources.Subagents = append(
 		sources.Subagents,
 		globalSources(ctx, coagenthome.GlobalSubagents, sessionwire.ReadSubagentFiles)...)
@@ -191,8 +211,14 @@ func globalSources(
 		return nil
 	}
 
-	files, err := reader(dir, ".")
+	files, err := reader(loggedFS{
+		files: dir,
+		log:   func(err error) { logSourceRead(ctx, "global_source_refused", err) },
+	}, ".")
 	logSourceRead(ctx, "global_sources_unreadable", err)
+
+	files, err = sessionwire.ReadSkillFolders(files, coagenthome.OpenSkillFolder)
+	logSourceRead(ctx, "global_skill_unreadable", err)
 
 	for index := range files {
 		files[index].Path = filepath.Join(path, filepath.FromSlash(files[index].Path))

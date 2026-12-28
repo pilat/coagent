@@ -33,7 +33,7 @@ func TestLoaderSkipsPipesWithoutHanging(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		assert.NoError(t, service.LoadSkills(nil, project))
+		assert.NoError(t, service.LoadSkills(nil, 1, project))
 		assert.NoError(t, service.LoadSubagents(nil, project))
 		instructions, err := service.LoadAgentsMD(sessionwire.SourceFile{}, project)
 		assert.ErrorContains(t, err, "not a regular file")

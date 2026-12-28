@@ -31,6 +31,10 @@ type SourceFile struct {
 	Plugin  string `json:"plugin"`
 	Path    string `json:"path"`
 	Content []byte `json:"content"`
+	// Files and Skipped describe the rest of a global or marketplace skill's folder.
+	Files   []SkillFile `json:"files,omitempty"`
+	Skipped []string    `json:"skipped,omitempty"`
+	folder  bool        `json:"-"`
 }
 
 // SourceReader leaves path authority and symlink handling to the supplied filesystem.
@@ -60,9 +64,12 @@ func readSourceFiles(dir fs.FS, dirPath string, skillFolders bool) ([]SourceFile
 
 		isDir := entry.IsDir()
 		if skillFolders && entry.Type()&fs.ModeSymlink != 0 {
-			if info, statErr := fs.Stat(dir, relativePath); statErr == nil {
-				isDir = info.IsDir()
+			info, statErr := fs.Stat(dir, relativePath)
+			if statErr != nil {
+				continue
 			}
+
+			isDir = info.IsDir()
 		}
 
 		if isDir {
@@ -79,7 +86,12 @@ func readSourceFiles(dir fs.FS, dirPath string, skillFolders bool) ([]SourceFile
 			name = strings.TrimSuffix(name, ".md")
 		}
 
-		content, readErr := fs.ReadFile(dir, relativePath)
+		// Opening a pipe would wait for its writer.
+		if info, statErr := fs.Stat(dir, relativePath); statErr != nil || !info.Mode().IsRegular() {
+			continue
+		}
+
+		content, readErr := readSourceFile(dir, relativePath)
 		if readErr != nil {
 			continue
 		}
@@ -88,6 +100,7 @@ func readSourceFiles(dir fs.FS, dirPath string, skillFolders bool) ([]SourceFile
 			Name:    name,
 			Path:    relativePath,
 			Content: content,
+			folder:  isDir,
 		})
 	}
 

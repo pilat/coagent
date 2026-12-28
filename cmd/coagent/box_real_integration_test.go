@@ -18,27 +18,7 @@ import (
 )
 
 func TestHarnessE2E_ARealBoxTakesATurn(t *testing.T) {
-	t.Setenv("DOCKER_HOST", "unix:///var/run/docker.sock")
-	image, err := exec.Command("docker", "image", "inspect", "buildpack-deps:noble-scm").CombinedOutput()
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatalf("box image required: %v: %s", err, image)
-		}
-		t.Skipf("box image unavailable: %v: %s", err, image)
-	}
-	f := newProcessFixture(t, processFixtureOptions{realEngine: true})
-	t.Cleanup(func() {
-		f.stop(t)
-		filter := "label=coagent.home=" + filepath.Join(f.home, ".coagent")
-		for name := range strings.FieldsSeq(realBoxDocker(t, "ps", "--all", "--quiet", "--filter", filter)) {
-			realBoxDocker(t, "rm", "--force", name)
-		}
-		for name := range strings.FieldsSeq(realBoxDocker(t, "volume", "ls", "--quiet", "--filter", filter)) {
-			realBoxDocker(t, "volume", "rm", name)
-		}
-		assert.Empty(t, realBoxDocker(t, "ps", "--all", "--quiet", "--filter", filter))
-		assert.Empty(t, realBoxDocker(t, "volume", "ls", "--quiet", "--filter", filter))
-	})
+	f := newRealBoxFixture(t)
 	f.start(t)
 	file := filepath.Join(f.project, "written.txt")
 	f.provider.set(func(request processModelRequest) processModelReply {
@@ -66,6 +46,36 @@ func TestHarnessE2E_ARealBoxTakesATurn(t *testing.T) {
 	assert.Contains(t, response.GetResult(), "box-command-ok")
 	f.send(t, id, "/stop")
 	f.await(t, id, "⏸️ Session stopped")
+}
+
+func newRealBoxFixture(t *testing.T) *processFixture {
+	t.Helper()
+	t.Setenv("DOCKER_HOST", "unix:///var/run/docker.sock")
+	image, err := exec.Command("docker", "image", "inspect", "buildpack-deps:noble-scm").CombinedOutput()
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("box image required: %v: %s", err, image)
+		}
+		t.Skipf("box image unavailable: %v: %s", err, image)
+	}
+	f := newProcessFixture(t, processFixtureOptions{realEngine: true})
+	t.Cleanup(func() {
+		f.stop(t)
+		filter := "label=coagent.home=" + filepath.Join(f.home, ".coagent")
+		for name := range strings.FieldsSeq(realBoxDocker(t, "ps", "--all", "--quiet", "--filter", filter)) {
+			realBoxDocker(t, "rm", "--force", name)
+		}
+		for name := range strings.FieldsSeq(realBoxDocker(t, "volume", "ls", "--quiet", "--filter", filter)) {
+			realBoxDocker(t, "volume", "rm", name)
+		}
+		containers := realBoxDocker(t, "ps", "--all", "--quiet", "--filter", filter)
+		volumes := realBoxDocker(t, "volume", "ls", "--quiet", "--filter", filter)
+		assert.Empty(t, containers)
+		assert.Empty(t, volumes)
+		t.Logf("Docker cleanup %s: containers=%q volumes=%q", filter, containers, volumes)
+	})
+
+	return f
 }
 
 func realBoxDocker(t *testing.T, args ...string) string {

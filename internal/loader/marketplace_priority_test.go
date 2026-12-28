@@ -33,7 +33,7 @@ func TestSvc_ProcessMarketplace_LocalPriority(t *testing.T) {
 		Content: []byte("# Marketplace"),
 	}}
 	svc := New()
-	err := svc.LoadSkills(sources, workDir)
+	err := svc.LoadSkills(sources, 1, workDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("marketplace-skill")

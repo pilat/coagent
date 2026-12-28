@@ -62,7 +62,7 @@ This skill helps with debugging.`
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 2)
@@ -119,7 +119,7 @@ Minimal content here.`
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 2)
@@ -142,7 +142,7 @@ func TestLoadSkills_NoSkillsDir(t *testing.T) {
 	t.Setenv("HOME", tempDir)
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Empty(t, skills)
@@ -155,7 +155,7 @@ func TestLoadSkills_EmptyDir(t *testing.T) {
 	require.NoError(t, os.MkdirAll(skillsDir, 0o755))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Empty(t, skills)
@@ -189,7 +189,7 @@ Some content`
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 1)
@@ -215,7 +215,7 @@ func TestListSkills(t *testing.T) {
 	}
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 
 	skills := svc.ListSkills()
@@ -274,7 +274,7 @@ func TestListUserInvocableSkills(t *testing.T) {
 	}
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 
 	allSkills := svc.ListSkills()
@@ -356,7 +356,7 @@ func TestGetSkill(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("existent")
@@ -911,7 +911,7 @@ func TestLoadSkills_MissingWorkDirKeepsGlobalSources(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(globalSkillSources(t), filepath.Join(tmpHome, "missing-workdir"))
+	err := svc.LoadSkills(globalSkillSources(t), 1, filepath.Join(tmpHome, "missing-workdir"))
 	require.Error(t, err)
 	require.NotNil(t, svc.GetSkill("demo"))
 }
@@ -966,7 +966,7 @@ func TestIntegration_LoadAll(t *testing.T) {
 
 	svc := New()
 
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 1)
@@ -999,7 +999,7 @@ func TestLoadSkills_Overwrite(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	assert.NotNil(t, svc.GetSkill("skill-1"))
 
@@ -1012,7 +1012,7 @@ func TestLoadSkills_Overwrite(t *testing.T) {
 		0o644,
 	))
 
-	err = svc.LoadSkills(nil, tempDir)
+	err = svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 
 	assert.Nil(t, svc.GetSkill("skill-1"))
@@ -1030,7 +1030,7 @@ func TestSkillPathField(t *testing.T) {
 	require.NoError(t, os.WriteFile(skillPath, []byte("Content"), 0o644))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("test")
@@ -1068,7 +1068,7 @@ func TestLoadSkills_FromClaudeCommands(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 1)
@@ -1092,7 +1092,7 @@ func TestLoadSkills_FromAgentsSkills(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 	skills := svc.ListSkills()
 	assert.Len(t, skills, 1)
@@ -1127,7 +1127,7 @@ func TestLoadSkills_ClaudeSkillsOverridesCommands(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("clash")
@@ -1159,7 +1159,7 @@ func TestLoadSkills_CommandsOverridesAgentsSkills(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("clash")
@@ -1191,7 +1191,7 @@ func TestLoadSkills_CoagentSkillsOverridesAgentsSkills(t *testing.T) {
 	))
 
 	svc := New()
-	err := svc.LoadSkills(nil, tempDir)
+	err := svc.LoadSkills(nil, 1, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("clash")
@@ -1218,7 +1218,7 @@ func TestLoadSkills_SymlinkedSkillDir(t *testing.T) {
 	require.NoError(t, os.Symlink(realSkillDir, filepath.Join(globalSkillsDir, "auto-care")))
 
 	svc := New()
-	err := svc.LoadSkills(globalSkillSources(t), tempDir)
+	err := svc.LoadSkills(globalSkillSources(t), 1, tempDir)
 	require.NoError(t, err)
 
 	skill := svc.GetSkill("auto-care")

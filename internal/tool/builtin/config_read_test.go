@@ -86,7 +86,7 @@ func TestConfigRead_ReportsUnavailableAndMissingConfiguration(t *testing.T) {
 	read := NewConfigRead(7, service)
 	_, err = read.Execute(ctx, json.RawMessage(`{}`))
 	_, readErr := os.ReadFile(path)
-	require.EqualError(t, err, "read current configuration: "+readErr.Error())
+	require.EqualError(t, err, "read current configuration: read config: "+readErr.Error())
 	_, err = read.Execute(ctx, json.RawMessage(`{`))
 	require.ErrorContains(t, err, "parse config read parameters")
 }

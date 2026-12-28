@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 // Read preserves operator formatting and refuses credentials that cannot be hidden whole.
 func (a *Service) Read() (string, error) {
-	data, err := os.ReadFile(a.ops.ConfigPath())
+	data, err := a.ops.ReadDocument()
 	if err != nil {
 		return "", fmt.Errorf("read current configuration: %w", err)
 	}
@@ -32,7 +31,7 @@ func (a *Service) Edit(ctx context.Context, sessionID int64, document string) (s
 		return sessionwire.ConfigEdit{}, errors.New(sessionwire.ConfigDocumentRequiredText())
 	}
 
-	data, err := os.ReadFile(a.ops.ConfigPath())
+	data, err := a.ops.ReadDocument()
 	if err != nil {
 		// Commit reports read failures after the candidate has been validated.
 		data = nil

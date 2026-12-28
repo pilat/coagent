@@ -29,6 +29,7 @@ type processModelRequest struct {
 	Messages []processModelMessage `json:"messages"`
 	Tools    []json.RawMessage     `json:"tools"`
 	Context  context.Context       `json:"-"`
+	Raw      []byte                `json:"-"`
 }
 
 type processToolCall struct {
@@ -45,9 +46,10 @@ type processModelReply struct {
 type processScript func(processModelRequest) processModelReply
 
 type processProvider struct {
-	server *httptest.Server
-	mu     sync.Mutex
-	script processScript
+	server  *httptest.Server
+	mu      sync.Mutex
+	script  processScript
+	observe func([]byte)
 }
 
 func newProcessProvider(t *testing.T) *processProvider {
@@ -87,9 +89,15 @@ func (p *processProvider) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.Context = r.Context()
+	request.Raw = data
 	p.mu.Lock()
 	script := p.script
+	observe := p.observe
 	p.mu.Unlock()
+	if observe != nil {
+		observe(data)
+	}
+
 	reply := processModelReply{Text: "ready"}
 	if script != nil && len(request.Tools) != 0 {
 		reply = script(request)
