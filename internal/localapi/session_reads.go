@@ -143,10 +143,16 @@ func sessionSummary(session controllerapi.ChatSessionInfo) *coagentv1.SessionSum
 }
 
 func sessionDetails(session controllerapi.SessionInfo) *coagentv1.SessionDetails {
-	return &coagentv1.SessionDetails{
+	details := &coagentv1.SessionDetails{
 		Id: session.ID, WorkDir: session.WorkDir, Model: session.Model, Effort: session.ReasoningLevel,
 		Status: session.Status, Killed: session.KilledAt != nil,
+		Title: session.Title, ProjectName: session.ProjectName, CreatedAt: timestamppb.New(session.CreatedAt),
 	}
+	if session.KilledAt != nil {
+		details.KilledAt = timestamppb.New(*session.KilledAt)
+	}
+
+	return details
 }
 
 func (sessionService) ListSubagents(

@@ -45,6 +45,14 @@ export function getToken(): string | null {
   return state.token;
 }
 
+export function adoptTokenFragment(): boolean {
+  if (state.token) return false;
+  const token = adoptFragment();
+  if (!token) return false;
+  set({ token, notice: null });
+  return true;
+}
+
 export function saveToken(token: string) {
   persist(token);
   set({ token, notice: null });

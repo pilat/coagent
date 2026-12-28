@@ -11,10 +11,30 @@ function memoryStorage() {
   };
 }
 
+// Setting the hash raises hashchange, as in a browser, but at once.
+const hashListeners = new Set<() => void>();
+let hash = "";
+const testLocation = {
+  origin: "http://127.0.0.1:8888",
+  pathname: "/",
+  search: "",
+  get hash() { return hash; },
+  set hash(next: string) {
+    hash = next;
+    hashListeners.forEach((f) => f());
+  },
+};
+
 Object.assign(globalThis, {
   window: globalThis,
-  location: { origin: "http://127.0.0.1:8888", pathname: "/", search: "", hash: "" },
-  history: { replaceState: () => {} },
+  location: testLocation,
+  addEventListener: (type: string, f: () => void) => void (type === "hashchange" && hashListeners.add(f)),
+  removeEventListener: (type: string, f: () => void) => void (type === "hashchange" && hashListeners.delete(f)),
+  history: {
+    replaceState: (_state: unknown, _unused: string, url?: string | URL | null) => {
+      if (url != null) hash = new URL(String(url), testLocation.origin).hash;
+    },
+  },
   localStorage: memoryStorage(),
   sessionStorage: memoryStorage(),
 });

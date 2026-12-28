@@ -41,8 +41,9 @@ export const statusOf = (rootKey: string) => STATUS.get(rootKey)?.res ?? null;
 
 /** Reads on open and hints, and while the root or a subagent works or a process runs; at most once per GAP.
  * Polling covers subagent activity that raises no root hints. */
-export function useStatus(rootKey: string, rootId: bigint, rootWorking: boolean) {
+export function useStatus(rootKey: string, rootId: bigint, rootWorking: boolean, live = true) {
   useEffect(() => {
+    if (!live) return;
     let timer = 0;
     const schedule = (minWait = 250) => {
       if (timer) return;
@@ -66,7 +67,7 @@ export function useStatus(rootKey: string, rootId: bigint, rootWorking: boolean)
       window.clearInterval(iv);
       window.clearTimeout(timer);
     };
-  }, [rootKey, rootId, rootWorking]);
+  }, [rootKey, rootId, rootWorking, live]);
 }
 
 /* ---------- the figures ---------- */

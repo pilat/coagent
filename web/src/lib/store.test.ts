@@ -137,94 +137,61 @@ describe("needs", () => {
   });
 });
 
-describe("the hash read at load", () => {
-  // The store reads the hash once, when its module loads.
+describe("what the old conversation reads of the address", () => {
   const load = async (hash: string) => {
     location.hash = hash;
     vi.resetModules();
-    return (await import("./store")).S;
+    return import("./store");
   };
 
   afterEach(() => {
     location.hash = "";
   });
 
-  it("opens a project by its directory", async () => {
-    const s = await load("#/p/%2Fsrv%2Foss%2Fapi");
-    expect([s.view, s.proj]).toEqual(["project", "/srv/oss/api"]);
-  });
-
-  it("opens a project named in the hash", async () => {
-    const s = await load("#/p/my%20app");
-    expect([s.view, s.proj]).toEqual(["project", "my app"]);
-  });
-
-  it("stays on Home for a malformed escape", async () => {
-    const s = await load("#/p/%");
-    expect([s.view, s.proj]).toEqual(["home", ""]);
-  });
-
-  it("opens a call of the root and a call of a subagent", async () => {
-    const id = "call/one:1";
-    for (const [suffix, helper, phone] of [["", "", "main"], ["/sub/13", "13", "helper"]]) {
-      const s = await load(`#/s/12${suffix}/call/${encodeURIComponent(id)}`);
-      expect([s.view, s.open, s.helper, s.call, s.phone]).toEqual(["thread", "12", helper, id, phone]);
-    }
-    expect((await load("#/s/12/call/%")).call).toBe("");
-    const s = await load("#/s/12");
-    const nav = await import("./store");
-    const write = vi.spyOn(history, "replaceState");
-    try {
-      nav.openCall("12", id);
-      expect([s.helper, s.call, s.phone]).toEqual(["", id, "main"]);
-      expect(write).toHaveBeenLastCalledWith(null, "", "#/s/12/call/call%2Fone%3A1");
-      nav.openCall("99", id);
-      expect([s.helper, s.call, s.phone]).toEqual(["99", id, "main"]);
-      expect(write).toHaveBeenLastCalledWith(null, "", "#/s/12/sub/99/call/call%2Fone%3A1");
-    } finally {
-      write.mockRestore();
-    }
+  it("opens a call of the root and one of a subagent", async () => {
+    const nav = await load("#/runs/12/call/12/call%2Fone%25");
+    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "", "", "call/one%"]);
+    nav.openCall("13", "call/two%");
+    expect(location.hash).toBe("#/runs/12/call/13/call%2Ftwo%25");
+    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "13", "", "call/two%"]);
   });
 
   it("closing a subagent's call returns to the subagent", async () => {
-    const s = await load("#/s/12/sub/13");
-    const nav = await import("./store");
-    const write = vi.spyOn(history, "replaceState");
-    try {
-      nav.openCall("13", "call");
-      expect([s.helper, s.call, s.process, s.phone]).toEqual(["13", "call", "", "helper"]);
-      nav.closeCall();
-      expect([s.helper, s.call, s.phone]).toEqual(["13", "", "helper"]);
-      expect(write).toHaveBeenLastCalledWith(null, "", "#/s/12/sub/13");
-      nav.openProcess("process");
-      nav.openCall("12", "call");
-      expect([s.helper, s.call, s.process, s.phone]).toEqual(["", "call", "", "helper"]);
-      for (const jump of [nav.openHome, () => nav.openProject("p"), () => nav.openThread("12"),
-        () => nav.openHelper("13"), () => nav.openProcess("process"), nav.closeHelper]) {
-        nav.openCall("12", "call");
-        jump();
-        expect(s.call).toBe("");
-      }
-    } finally {
-      write.mockRestore();
-    }
+    const nav = await load("#/runs/12/call/13/call");
+    nav.closeCall();
+    expect(location.hash).toBe("#/runs/12/subagent/13");
+    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "13", "", ""]);
+    nav.closeHelper();
+    expect(location.hash).toBe("#/runs/12");
+    nav.openCall("12", "call");
+    nav.closeCall();
+    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "", "", ""]);
   });
 
-  it("opens a background process named in the hash, never beside a subagent", async () => {
-    const s = await load("#/s/12/process/bgp_123_1");
-    expect([s.view, s.open, s.helper, s.process, s.phone]).toEqual(["thread", "12", "", "bgp_123_1", "helper"]);
-    const nav = await import("./store");
+  it("opens a background process, never beside a subagent", async () => {
+    const nav = await load("#/runs/12/process/process%2Fone");
+    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "", "process/one", ""]);
     nav.openHelper("13");
-    expect([s.helper, s.process]).toEqual(["13", ""]);
-    nav.openProcess("bgp_456_2");
-    expect([s.helper, s.process, s.phone]).toEqual(["", "bgp_456_2", "helper"]);
+    expect([nav.S.helper, nav.S.process, nav.S.call]).toEqual(["13", "", ""]);
+    nav.openCall("13", "call");
+    nav.openProcess("process/two");
+    expect([nav.S.helper, nav.S.process, nav.S.call]).toEqual(["", "process/two", ""]);
     nav.closeHelper();
-    expect([s.helper, s.process, s.phone]).toEqual(["", "", "main"]);
-    for (const jump of [() => nav.openThread("12"), () => nav.openProject("p"), nav.openHome]) {
-      nav.openProcess("bgp_456_2");
-      jump();
-      expect([s.helper, s.process]).toEqual(["", ""]);
+    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "", "", ""]);
+  });
+
+  it("clears all four fields on another page", async () => {
+    const nav = await load("#/runs/12");
+    for (const hash of ["#/projects", "#/projects/%2Fsrv%2Ftool", "#/runs"]) {
+      nav.openThread("12");
+      nav.openCall("13", "call");
+      location.hash = hash;
+      expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["", "", "", ""]);
     }
+    nav.openThread("12");
+    nav.openProcess("process");
+    nav.openProject("/srv/tool");
+    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["", "", "", ""]);
   });
 });
 
@@ -317,7 +284,6 @@ describe("the live connection", () => {
     }));
     const open = vi.fn();
     const other = vi.fn();
-    store.S.view = "thread";
     store.S.open = "1";
     store.S.hint.set("1", new Set([open]));
     store.S.hint.set("2", new Set([other]));

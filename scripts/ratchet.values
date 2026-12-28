@@ -83,7 +83,7 @@ lines internal/coagenthome 605
 lines internal/config 2054
 lines internal/configapply 445
 lines internal/configops 833
-lines internal/controllerapi 743
+lines internal/controllerapi 745
 lines internal/daemon 8831
 lines internal/egress 962
 lines internal/environment 1485
@@ -96,10 +96,10 @@ lines internal/llm 4452
 lines internal/llm/llmtest 56
 lines internal/llmwire 244
 lines internal/loader 1084
-lines internal/localapi 2474
+lines internal/localapi 2480
 lines internal/logger 499
 lines internal/lsp 2828
-lines internal/managercontrol 1896
+lines internal/managercontrol 1898
 lines internal/managerdelivery 481
 lines internal/managerdiscovery 226
 lines internal/managers 210
@@ -136,7 +136,7 @@ lines internal/tool/builtin 9360
 lines internal/transcript 309
 lines internal/version 8
 lines internal/websearch 386
-lines internal/webui 86
+lines internal/webui 108
 nolint total 80
 paths cmd/coagent 25
 paths cmd/pathcalls 2

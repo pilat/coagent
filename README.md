@@ -51,7 +51,8 @@ start the daemon as a system service:
 into the web client; new tabs and bookmarks stay signed in. `coagent web` prints the link again, adding
 `api.listen` and the `web` API client to `config.yaml` if they are missing; `coagent web --new-token` replaces
 the token.
-The web client starts a task in any existing folder by its path.
+The web client has Projects and Runs pages, including ended runs with their names and dates. New run starts
+work in a listed project, an existing folder, a new project by name or a temporary project.
 Paste a screenshot or copied file into its message box, or use the file picker, to send files with a message.
 The browser uses an 8 MiB request limit. Put a bigger file into the project's folder and write its path.
 

@@ -67,6 +67,10 @@ jobs:
         run: pnpm --dir web run test
       - name: Build web client
         run: make web
+      - name: Open the page in a browser under its security policy
+        run: go test -tags=integration -count=1 -run '^TestHandler_TheBuiltClientRunsUnderItsPolicy$' ./internal/webui
+        env:
+          COAGENT_WEB_BROWSER_CHECK: "1"
 
   deep:
     name: Scheduled CI

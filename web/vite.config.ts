@@ -37,7 +37,9 @@ function daemonProxy(): ProxyOptions {
 
 export default defineConfig({
   plugins: [react()],
+  html: { cspNonce: "COAGENT_STYLE_NONCE" },
   build: {
+    license: { fileName: "licenses.md" },
     // The daemon embeds this directory (internal/webui).
     outDir: "../internal/webui/dist/client",
     emptyOutDir: true,

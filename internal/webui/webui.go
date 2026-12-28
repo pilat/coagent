@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"crypto/rand"
 	"embed"
 	"io/fs"
 	"net/http"
@@ -12,11 +13,11 @@ import (
 
 const (
 	// Vite's build.outDir; dist/.gitkeep keeps the embed valid without a build.
-	clientDir             = "dist/client"
-	contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; " +
-		"font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; " +
-		"frame-ancestors 'none'"
-	notBuiltNotice = `coagent was built without its web client. Build it with "make web build", then reinstall.`
+	clientDir = "dist/client"
+	indexFile = "index.html"
+	// The client build writes this into the page as html.cspNonce (web/vite.config.ts).
+	noncePlaceholder = "COAGENT_STYLE_NONCE"
+	notBuiltNotice   = `coagent was built without its web client. Build it with "make web build", then reinstall.`
 )
 
 //go:embed all:dist
@@ -33,7 +34,7 @@ func Handler() http.Handler {
 }
 
 func newHandler(client fs.FS) http.Handler {
-	index, err := fs.ReadFile(client, "index.html")
+	index, err := fs.ReadFile(client, indexFile)
 	if err != nil {
 		return http.HandlerFunc(serveNotBuilt)
 	}
@@ -56,14 +57,29 @@ func serveClient(client fs.FS, index []byte, w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if err != nil {
-		name = "index.html"
-		data = index
-		asset = false
+	if err != nil || name == indexFile {
+		servePage(index, w, r)
+		return
 	}
 
 	setHeaders(w.Header(), asset)
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
+}
+
+// A page and its nonce must travel together, including on conditional and range requests.
+func servePage(index []byte, w http.ResponseWriter, r *http.Request) {
+	nonce := rand.Text()
+	page := bytes.ReplaceAll(index, []byte(noncePlaceholder), []byte(nonce))
+
+	setHeaders(w.Header(), false)
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy("'self' 'nonce-"+nonce+"'"))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	if r.Method == http.MethodHead {
+		return
+	}
+
+	_, _ = w.Write(page)
 }
 
 func serveNotBuilt(w http.ResponseWriter, _ *http.Request) {
@@ -72,7 +88,7 @@ func serveNotBuilt(w http.ResponseWriter, _ *http.Request) {
 }
 
 func setHeaders(h http.Header, immutable bool) {
-	h.Set("Content-Security-Policy", contentSecurityPolicy)
+	h.Set("Content-Security-Policy", contentSecurityPolicy("'self'"))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 
@@ -83,4 +99,10 @@ func setHeaders(h http.Header, immutable bool) {
 	}
 
 	h.Set("Cache-Control", "no-cache")
+}
+
+func contentSecurityPolicy(styleSources string) string {
+	return "default-src 'self'; script-src 'self'; style-src " + styleSources + "; img-src 'self'; " +
+		"font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; " +
+		"frame-ancestors 'none'"
 }

@@ -1,0 +1,47 @@
+import { MantineProvider } from "@mantine/core";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { S } from "../lib/store";
+import { RunsPage } from "./RunsPage";
+import { RunsTable } from "./RunsTable";
+
+const controls = vi.hoisted(() => ({
+  filter: undefined as ((value: string) => void) | undefined,
+  text: undefined as ((event: { currentTarget: { value: string } }) => void) | undefined,
+}));
+vi.mock("@mantine/core", async (original) => ({
+  ...await original<typeof import("@mantine/core")>(),
+  SegmentedControl: (props: { value: string; onChange: (value: string) => void }) => {
+    if (["live", "ended", "working", "needs"].includes(props.value)) controls.filter = props.onChange;
+    return null;
+  },
+  TextInput: (props: { "aria-label"?: string; onChange: typeof controls.text }) => {
+    if (props["aria-label"] === "Filter by name or project") controls.text = props.onChange;
+    return null;
+  },
+}));
+vi.mock("../lib/runs", async (original) => ({
+  ...await original<typeof import("../lib/runs")>(),
+  useDetails: () => ({ details: [], ended: [], error: null }),
+}));
+vi.mock("./RunsTable", () => ({ RunsTable: vi.fn(() => null) }));
+
+it("remembers the Runs page after reopening and resets it when text or filter changes", () => {
+  S.loaded = true;
+  S.error = null;
+  S.roots.clear();
+  const render = () => renderToStaticMarkup(<MantineProvider env="test"><RunsPage /></MantineProvider>);
+  const table = () => vi.mocked(RunsTable).mock.calls.at(-1)![0];
+  render();
+  table().onPageChange!(2);
+  render();
+  expect(table().page).toBe(2);
+  controls.text!({ currentTarget: { value: "task" } });
+  render();
+  expect(table().page).toBe(1);
+  table().onPageChange!(3);
+  render();
+  controls.filter!("ended");
+  render();
+  expect(table().page).toBe(1);
+});

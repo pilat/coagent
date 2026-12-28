@@ -141,7 +141,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/transcript` — durable append-only conversation row vocabulary and pure reads of stored rows: decoding, size estimates, unresolved calls and compaction-summary text.
 - `internal/version` — build-stamped version vocabulary.
 - `internal/websearch` — server-owned search provider clients, provider-key protection, availability checks and configured result limits; constructs its restricted HTTP client, refusing link-local and metadata addresses while permitting search servers on the LAN.
-- `internal/webui` — the embedded web client build and its static handler: security headers, cache policy, and a notice when the binary was built without the client.
+- `internal/webui` — the embedded web client build and its static handler: security headers with a fresh page style nonce, cache policy, and a notice when the binary was built without the client.
 - `migrations` — immutable SQLite schema migration assets.
 
 ## Ownership and dependency boundaries
@@ -1044,7 +1044,7 @@ own (`http://<bound address>`, `http://localhost:<port>`) or explicitly listed `
 request line, Go takes the request host (`r.Host`) from the request target, and the guard checks that value.
 It answers preflights without a token, before authenticating every other request.
 `GET` and `HEAD` outside `/coagent.v1.` serve the embedded web client after those checks and without a token;
-static files carry no authority ([ADR-0119](docs/adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)).
+static files carry no authority; the page alone receives a fresh style nonce ([ADR-0137](docs/adr/0137-the-web-client-is-an-admin-client-on-mantine.md)).
 There are no cookies, credentials header or TLS.
 Every local OS user and host-network container can connect: on TCP the token is
 the only boundary. `GetStatus` is not served there. A failed bind is logged and

@@ -117,12 +117,17 @@ tunnel or proxy. See [ADR-0110](adr/0110-an-opt-in-loopback-listener-carries-the
 After the guard's host and origin checks, `GET` and `HEAD` whose path does not start with `/coagent.v1.` are
 served from the web client embedded in the binary, without a token; every other request meets the token check.
 Open the link `coagent web` prints, or open `http://127.0.0.1:7878/` and paste an operator token. The page keeps the
-token in `localStorage` and calls `coagent.v1` on its own origin, so it needs no `origins` entry. Every static response carries this policy, `X-Content-Type-Options: nosniff` and
-`Referrer-Policy: no-referrer`:
+token in `localStorage` and calls `coagent.v1` on its own origin, so it needs no `origins` entry. Every static response
+carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The page carries this policy:
 
 ```text
-Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'nonce-…'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
+
+The nonce is fresh for every page response and permits the style elements Mantine writes. `script-src` stays
+exactly `'self'`; every other response, including assets, missing files and the not-built notice, keeps
+`style-src 'self'` without a nonce. The build's `licenses.md` is embedded and served beside the page. See
+[ADR-0137](adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
 Files under `/assets/` are named by content hash and cached as `public, max-age=31536000, immutable`; everything
 else is `no-cache`. A missing file under `/assets/` or with an extension is a plain 404; another path gets
@@ -369,7 +374,8 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `before_id`. `worktree_name` is always empty; a root is listed under its own project.
   `project_work_dir` is the directory of the project that `project_name` names, equal to `work_dir`.
   Clients group roots by this directory rather than the name.
-  `ListSessionDetails` lists every root, killed ones included;
+  `ListSessionDetails` lists every root, killed ones included, with its title, project's name, creation time
+  and, for an ended run, its end time when recorded;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
   a live root has orchestrator mode; `SetOrchestratorMode` turns it on or off.

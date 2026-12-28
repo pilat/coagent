@@ -147,12 +147,14 @@ func (s *service) listSessions(
 		}
 
 		workDir, projectName := projects[record.ProjectID].WorkDir, projects[record.ProjectID].Name
+		title, _ := record.Attributes[controllerapi.SessionAttributeTitle].(string)
 		infos = append(infos, controllerapi.SessionInfo{
-			ID: record.ID, Name: fmt.Sprintf("%s - %d", projectName, record.ID),
+			ID: record.ID, Name: fmt.Sprintf("%s - %d", projectName, record.ID), Title: title,
 			WorkDir: workDir, ProjectID: record.ProjectID, ProjectName: projectName,
 			HasActiveLoop: s.backend.HasActiveLoop(record.ID), Model: record.Model,
 			ReasoningLevel: record.ReasoningLevel, Status: string(record.Status),
-			Attributes: record.Attributes, UpdatedAt: record.UpdatedAt, KilledAt: record.KilledAt,
+			Attributes: record.Attributes, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
+			KilledAt: record.KilledAt,
 		})
 	}
 

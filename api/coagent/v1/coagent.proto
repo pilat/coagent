@@ -411,6 +411,13 @@ message SessionDetails {
   bool killed = 6;
   reserved 7;
   reserved "owner_id";
+  // Empty while the root is untitled.
+  string title = 8;
+  // The name of the project that work_dir belongs to; names may repeat.
+  string project_name = 9;
+  google.protobuf.Timestamp created_at = 10;
+  // When the root was killed or replaced by a clear; absent while it lives.
+  google.protobuf.Timestamp killed_at = 11;
 }
 
 message GetSessionKilledRequest {
