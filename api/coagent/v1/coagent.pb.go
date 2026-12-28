@@ -2740,8 +2740,15 @@ type SessionDetails struct {
 	Model   string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
 	Effort  string `protobuf:"bytes,4,opt,name=effort,proto3" json:"effort,omitempty"`
 	// The persisted session status, such as "active", "terminating" or "completed".
-	Status        string `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
-	Killed        bool   `protobuf:"varint,6,opt,name=killed,proto3" json:"killed,omitempty"`
+	Status string `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
+	Killed bool   `protobuf:"varint,6,opt,name=killed,proto3" json:"killed,omitempty"`
+	// Empty while the root is untitled.
+	Title string `protobuf:"bytes,8,opt,name=title,proto3" json:"title,omitempty"`
+	// The name of the project that work_dir belongs to; names may repeat.
+	ProjectName string                 `protobuf:"bytes,9,opt,name=project_name,json=projectName,proto3" json:"project_name,omitempty"`
+	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// When the root was killed or replaced by a clear; absent while it lives.
+	KilledAt      *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=killed_at,json=killedAt,proto3" json:"killed_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2816,6 +2823,34 @@ func (x *SessionDetails) GetKilled() bool {
 		return x.Killed
 	}
 	return false
+}
+
+func (x *SessionDetails) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *SessionDetails) GetProjectName() string {
+	if x != nil {
+		return x.ProjectName
+	}
+	return ""
+}
+
+func (x *SessionDetails) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *SessionDetails) GetKilledAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.KilledAt
+	}
+	return nil
 }
 
 type GetSessionKilledRequest struct {
@@ -7454,14 +7489,20 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x1b\n" +
 	"\x19ListSessionDetailsRequest\"T\n" +
 	"\x1aListSessionDetailsResponse\x126\n" +
-	"\bsessions\x18\x01 \x03(\v2\x1a.coagent.v1.SessionDetailsR\bsessions\"\xa9\x01\n" +
+	"\bsessions\x18\x01 \x03(\v2\x1a.coagent.v1.SessionDetailsR\bsessions\"\xd6\x02\n" +
 	"\x0eSessionDetails\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bwork_dir\x18\x02 \x01(\tR\aworkDir\x12\x14\n" +
 	"\x05model\x18\x03 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x04 \x01(\tR\x06effort\x12\x16\n" +
 	"\x06status\x18\x05 \x01(\tR\x06status\x12\x16\n" +
-	"\x06killed\x18\x06 \x01(\bR\x06killedJ\x04\b\a\x10\bR\bowner_id\"8\n" +
+	"\x06killed\x18\x06 \x01(\bR\x06killed\x12\x14\n" +
+	"\x05title\x18\b \x01(\tR\x05title\x12!\n" +
+	"\fproject_name\x18\t \x01(\tR\vprojectName\x129\n" +
+	"\n" +
+	"created_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x127\n" +
+	"\tkilled_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\bkilledAtJ\x04\b\a\x10\bR\bowner_id\"8\n" +
 	"\x17GetSessionKilledRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\"2\n" +
@@ -8118,137 +8159,139 @@ var file_coagent_v1_coagent_proto_depIdxs = []int32{
 	0,   // 17: coagent.v1.OutputPreview.kind:type_name -> coagent.v1.OutputKind
 	115, // 18: coagent.v1.OutputPreview.created_at:type_name -> google.protobuf.Timestamp
 	43,  // 19: coagent.v1.ListSessionDetailsResponse.sessions:type_name -> coagent.v1.SessionDetails
-	56,  // 20: coagent.v1.ListSubagentsResponse.subagents:type_name -> coagent.v1.Subagent
-	7,   // 21: coagent.v1.Subagent.state:type_name -> coagent.v1.SubagentState
-	115, // 22: coagent.v1.Subagent.created_at:type_name -> google.protobuf.Timestamp
-	63,  // 23: coagent.v1.Subagent.rounds:type_name -> coagent.v1.SubagentRound
-	57,  // 24: coagent.v1.Subagent.latest_tool_call:type_name -> coagent.v1.ToolCall
-	3,   // 25: coagent.v1.ToolCall.state:type_name -> coagent.v1.ToolCallState
-	57,  // 26: coagent.v1.GetToolCallResponse.tool_call:type_name -> coagent.v1.ToolCall
-	62,  // 27: coagent.v1.ListSubagentMessagesResponse.messages:type_name -> coagent.v1.SubagentMessage
-	115, // 28: coagent.v1.SubagentMessage.created_at:type_name -> google.protobuf.Timestamp
-	4,   // 29: coagent.v1.SubagentMessage.role:type_name -> coagent.v1.SubagentMessageRole
-	57,  // 30: coagent.v1.SubagentMessage.tool_calls:type_name -> coagent.v1.ToolCall
-	5,   // 31: coagent.v1.SubagentRound.start:type_name -> coagent.v1.SubagentRoundStart
-	115, // 32: coagent.v1.SubagentRound.started_at:type_name -> google.protobuf.Timestamp
-	6,   // 33: coagent.v1.SubagentRound.end:type_name -> coagent.v1.SubagentRoundEnd
-	115, // 34: coagent.v1.SubagentRound.ended_at:type_name -> google.protobuf.Timestamp
-	115, // 35: coagent.v1.SubagentRound.delivered_at:type_name -> google.protobuf.Timestamp
-	29,  // 36: coagent.v1.ListOutputResponse.rows:type_name -> coagent.v1.OutputRow
-	29,  // 37: coagent.v1.ReadEntryResponse.rows:type_name -> coagent.v1.OutputRow
-	8,   // 38: coagent.v1.StreamSessionEventsResponse.type:type_name -> coagent.v1.SessionEventType
-	86,  // 39: coagent.v1.ListModelsResponse.models:type_name -> coagent.v1.Model
-	89,  // 40: coagent.v1.ListSkillsResponse.skills:type_name -> coagent.v1.Skill
-	92,  // 41: coagent.v1.ListCommandsResponse.commands:type_name -> coagent.v1.SlashCommand
-	92,  // 42: coagent.v1.ListCommandsResponse.skills:type_name -> coagent.v1.SlashCommand
-	95,  // 43: coagent.v1.ListProjectsResponse.projects:type_name -> coagent.v1.Project
-	115, // 44: coagent.v1.Project.last_activity:type_name -> google.protobuf.Timestamp
-	102, // 45: coagent.v1.GetSessionStatusResponse.context:type_name -> coagent.v1.ContextUsage
-	104, // 46: coagent.v1.GetSessionStatusResponse.budget:type_name -> coagent.v1.OneShotBudget
-	105, // 47: coagent.v1.GetSessionStatusResponse.background_processes:type_name -> coagent.v1.BackgroundProcess
-	110, // 48: coagent.v1.GetSessionStatusResponse.todos:type_name -> coagent.v1.TodoItem
-	115, // 49: coagent.v1.GetSessionStatusResponse.episode_started_at:type_name -> google.protobuf.Timestamp
-	111, // 50: coagent.v1.GetSessionStatusResponse.environment:type_name -> coagent.v1.SessionEnvironment
-	115, // 51: coagent.v1.GetSessionStatusResponse.observed_at:type_name -> google.protobuf.Timestamp
-	103, // 52: coagent.v1.ContextUsage.parts:type_name -> coagent.v1.ContextPart
-	10,  // 53: coagent.v1.ContextPart.kind:type_name -> coagent.v1.ContextPartKind
-	9,   // 54: coagent.v1.ContextPart.source:type_name -> coagent.v1.ContextPartSource
-	115, // 55: coagent.v1.ContextPart.remembered_at:type_name -> google.protobuf.Timestamp
-	11,  // 56: coagent.v1.OneShotBudget.state:type_name -> coagent.v1.BudgetState
-	115, // 57: coagent.v1.BackgroundProcess.started_at:type_name -> google.protobuf.Timestamp
-	115, // 58: coagent.v1.BackgroundProcess.deadline_at:type_name -> google.protobuf.Timestamp
-	115, // 59: coagent.v1.BackgroundProcess.ended_at:type_name -> google.protobuf.Timestamp
-	57,  // 60: coagent.v1.BackgroundProcess.tool_call:type_name -> coagent.v1.ToolCall
-	105, // 61: coagent.v1.ListBackgroundProcessesResponse.processes:type_name -> coagent.v1.BackgroundProcess
-	105, // 62: coagent.v1.GetBackgroundProcessOutputResponse.process:type_name -> coagent.v1.BackgroundProcess
-	114, // 63: coagent.v1.ListInputsResponse.inputs:type_name -> coagent.v1.SessionInput
-	115, // 64: coagent.v1.SessionInput.received_at:type_name -> google.protobuf.Timestamp
-	12,  // 65: coagent.v1.SessionInput.sender:type_name -> coagent.v1.InputSender
-	13,  // 66: coagent.v1.SessionInput.state:type_name -> coagent.v1.InputState
-	20,  // 67: coagent.v1.SessionInput.files:type_name -> coagent.v1.File
-	14,  // 68: coagent.v1.SessionService.CreateSession:input_type -> coagent.v1.CreateSessionRequest
-	16,  // 69: coagent.v1.SessionService.SendInput:input_type -> coagent.v1.SendInputRequest
-	18,  // 70: coagent.v1.SessionService.UploadFile:input_type -> coagent.v1.UploadFileRequest
-	21,  // 71: coagent.v1.SessionService.StopSession:input_type -> coagent.v1.StopSessionRequest
-	23,  // 72: coagent.v1.SessionService.KillSession:input_type -> coagent.v1.KillSessionRequest
-	25,  // 73: coagent.v1.SessionService.GetTurnOutcome:input_type -> coagent.v1.GetTurnOutcomeRequest
-	37,  // 74: coagent.v1.SessionService.ListSessions:input_type -> coagent.v1.ListSessionsRequest
-	41,  // 75: coagent.v1.SessionService.ListSessionDetails:input_type -> coagent.v1.ListSessionDetailsRequest
-	44,  // 76: coagent.v1.SessionService.GetSessionKilled:input_type -> coagent.v1.GetSessionKilledRequest
-	46,  // 77: coagent.v1.SessionService.SetSessionModel:input_type -> coagent.v1.SetSessionModelRequest
-	48,  // 78: coagent.v1.SessionService.SetSessionTitle:input_type -> coagent.v1.SetSessionTitleRequest
-	50,  // 79: coagent.v1.SessionService.GetOrchestratorMode:input_type -> coagent.v1.GetOrchestratorModeRequest
-	52,  // 80: coagent.v1.SessionService.SetOrchestratorMode:input_type -> coagent.v1.SetOrchestratorModeRequest
-	54,  // 81: coagent.v1.SessionService.ListSubagents:input_type -> coagent.v1.ListSubagentsRequest
-	100, // 82: coagent.v1.SessionService.GetSessionStatus:input_type -> coagent.v1.GetSessionStatusRequest
-	112, // 83: coagent.v1.SessionService.ListInputs:input_type -> coagent.v1.ListInputsRequest
-	60,  // 84: coagent.v1.SessionService.ListSubagentMessages:input_type -> coagent.v1.ListSubagentMessagesRequest
-	58,  // 85: coagent.v1.SessionService.GetToolCall:input_type -> coagent.v1.GetToolCallRequest
-	106, // 86: coagent.v1.SessionService.ListBackgroundProcesses:input_type -> coagent.v1.ListBackgroundProcessesRequest
-	108, // 87: coagent.v1.SessionService.GetBackgroundProcessOutput:input_type -> coagent.v1.GetBackgroundProcessOutputRequest
-	27,  // 88: coagent.v1.OutputService.TailOutput:input_type -> coagent.v1.TailOutputRequest
-	64,  // 89: coagent.v1.OutputService.ListOutput:input_type -> coagent.v1.ListOutputRequest
-	66,  // 90: coagent.v1.OutputService.ReadEntry:input_type -> coagent.v1.ReadEntryRequest
-	30,  // 91: coagent.v1.OutputService.GetOutputFile:input_type -> coagent.v1.GetOutputFileRequest
-	68,  // 92: coagent.v1.OutputService.StreamSessionEvents:input_type -> coagent.v1.StreamSessionEventsRequest
-	70,  // 93: coagent.v1.ChatService.BindChat:input_type -> coagent.v1.BindChatRequest
-	72,  // 94: coagent.v1.ChatService.GetChatFocus:input_type -> coagent.v1.GetChatFocusRequest
-	74,  // 95: coagent.v1.ChatService.GetChatCursor:input_type -> coagent.v1.GetChatCursorRequest
-	76,  // 96: coagent.v1.ChatService.EnterChat:input_type -> coagent.v1.EnterChatRequest
-	78,  // 97: coagent.v1.ChatService.AdvanceChat:input_type -> coagent.v1.AdvanceChatRequest
-	80,  // 98: coagent.v1.ChatService.SetChatFocus:input_type -> coagent.v1.SetChatFocusRequest
-	82,  // 99: coagent.v1.ChatService.ResetChatFocus:input_type -> coagent.v1.ResetChatFocusRequest
-	84,  // 100: coagent.v1.DiscoveryService.ListModels:input_type -> coagent.v1.ListModelsRequest
-	87,  // 101: coagent.v1.DiscoveryService.ListSkills:input_type -> coagent.v1.ListSkillsRequest
-	90,  // 102: coagent.v1.DiscoveryService.ListCommands:input_type -> coagent.v1.ListCommandsRequest
-	93,  // 103: coagent.v1.DiscoveryService.ListProjects:input_type -> coagent.v1.ListProjectsRequest
-	96,  // 104: coagent.v1.DiscoveryService.ListSpawnFavorites:input_type -> coagent.v1.ListSpawnFavoritesRequest
-	98,  // 105: coagent.v1.DiscoveryService.CreateProject:input_type -> coagent.v1.CreateProjectRequest
-	33,  // 106: coagent.v1.DaemonService.GetStatus:input_type -> coagent.v1.GetStatusRequest
-	15,  // 107: coagent.v1.SessionService.CreateSession:output_type -> coagent.v1.CreateSessionResponse
-	17,  // 108: coagent.v1.SessionService.SendInput:output_type -> coagent.v1.SendInputResponse
-	19,  // 109: coagent.v1.SessionService.UploadFile:output_type -> coagent.v1.UploadFileResponse
-	22,  // 110: coagent.v1.SessionService.StopSession:output_type -> coagent.v1.StopSessionResponse
-	24,  // 111: coagent.v1.SessionService.KillSession:output_type -> coagent.v1.KillSessionResponse
-	26,  // 112: coagent.v1.SessionService.GetTurnOutcome:output_type -> coagent.v1.GetTurnOutcomeResponse
-	38,  // 113: coagent.v1.SessionService.ListSessions:output_type -> coagent.v1.ListSessionsResponse
-	42,  // 114: coagent.v1.SessionService.ListSessionDetails:output_type -> coagent.v1.ListSessionDetailsResponse
-	45,  // 115: coagent.v1.SessionService.GetSessionKilled:output_type -> coagent.v1.GetSessionKilledResponse
-	47,  // 116: coagent.v1.SessionService.SetSessionModel:output_type -> coagent.v1.SetSessionModelResponse
-	49,  // 117: coagent.v1.SessionService.SetSessionTitle:output_type -> coagent.v1.SetSessionTitleResponse
-	51,  // 118: coagent.v1.SessionService.GetOrchestratorMode:output_type -> coagent.v1.GetOrchestratorModeResponse
-	53,  // 119: coagent.v1.SessionService.SetOrchestratorMode:output_type -> coagent.v1.SetOrchestratorModeResponse
-	55,  // 120: coagent.v1.SessionService.ListSubagents:output_type -> coagent.v1.ListSubagentsResponse
-	101, // 121: coagent.v1.SessionService.GetSessionStatus:output_type -> coagent.v1.GetSessionStatusResponse
-	113, // 122: coagent.v1.SessionService.ListInputs:output_type -> coagent.v1.ListInputsResponse
-	61,  // 123: coagent.v1.SessionService.ListSubagentMessages:output_type -> coagent.v1.ListSubagentMessagesResponse
-	59,  // 124: coagent.v1.SessionService.GetToolCall:output_type -> coagent.v1.GetToolCallResponse
-	107, // 125: coagent.v1.SessionService.ListBackgroundProcesses:output_type -> coagent.v1.ListBackgroundProcessesResponse
-	109, // 126: coagent.v1.SessionService.GetBackgroundProcessOutput:output_type -> coagent.v1.GetBackgroundProcessOutputResponse
-	28,  // 127: coagent.v1.OutputService.TailOutput:output_type -> coagent.v1.TailOutputResponse
-	65,  // 128: coagent.v1.OutputService.ListOutput:output_type -> coagent.v1.ListOutputResponse
-	67,  // 129: coagent.v1.OutputService.ReadEntry:output_type -> coagent.v1.ReadEntryResponse
-	31,  // 130: coagent.v1.OutputService.GetOutputFile:output_type -> coagent.v1.GetOutputFileResponse
-	69,  // 131: coagent.v1.OutputService.StreamSessionEvents:output_type -> coagent.v1.StreamSessionEventsResponse
-	71,  // 132: coagent.v1.ChatService.BindChat:output_type -> coagent.v1.BindChatResponse
-	73,  // 133: coagent.v1.ChatService.GetChatFocus:output_type -> coagent.v1.GetChatFocusResponse
-	75,  // 134: coagent.v1.ChatService.GetChatCursor:output_type -> coagent.v1.GetChatCursorResponse
-	77,  // 135: coagent.v1.ChatService.EnterChat:output_type -> coagent.v1.EnterChatResponse
-	79,  // 136: coagent.v1.ChatService.AdvanceChat:output_type -> coagent.v1.AdvanceChatResponse
-	81,  // 137: coagent.v1.ChatService.SetChatFocus:output_type -> coagent.v1.SetChatFocusResponse
-	83,  // 138: coagent.v1.ChatService.ResetChatFocus:output_type -> coagent.v1.ResetChatFocusResponse
-	85,  // 139: coagent.v1.DiscoveryService.ListModels:output_type -> coagent.v1.ListModelsResponse
-	88,  // 140: coagent.v1.DiscoveryService.ListSkills:output_type -> coagent.v1.ListSkillsResponse
-	91,  // 141: coagent.v1.DiscoveryService.ListCommands:output_type -> coagent.v1.ListCommandsResponse
-	94,  // 142: coagent.v1.DiscoveryService.ListProjects:output_type -> coagent.v1.ListProjectsResponse
-	97,  // 143: coagent.v1.DiscoveryService.ListSpawnFavorites:output_type -> coagent.v1.ListSpawnFavoritesResponse
-	99,  // 144: coagent.v1.DiscoveryService.CreateProject:output_type -> coagent.v1.CreateProjectResponse
-	34,  // 145: coagent.v1.DaemonService.GetStatus:output_type -> coagent.v1.GetStatusResponse
-	107, // [107:146] is the sub-list for method output_type
-	68,  // [68:107] is the sub-list for method input_type
-	68,  // [68:68] is the sub-list for extension type_name
-	68,  // [68:68] is the sub-list for extension extendee
-	0,   // [0:68] is the sub-list for field type_name
+	115, // 20: coagent.v1.SessionDetails.created_at:type_name -> google.protobuf.Timestamp
+	115, // 21: coagent.v1.SessionDetails.killed_at:type_name -> google.protobuf.Timestamp
+	56,  // 22: coagent.v1.ListSubagentsResponse.subagents:type_name -> coagent.v1.Subagent
+	7,   // 23: coagent.v1.Subagent.state:type_name -> coagent.v1.SubagentState
+	115, // 24: coagent.v1.Subagent.created_at:type_name -> google.protobuf.Timestamp
+	63,  // 25: coagent.v1.Subagent.rounds:type_name -> coagent.v1.SubagentRound
+	57,  // 26: coagent.v1.Subagent.latest_tool_call:type_name -> coagent.v1.ToolCall
+	3,   // 27: coagent.v1.ToolCall.state:type_name -> coagent.v1.ToolCallState
+	57,  // 28: coagent.v1.GetToolCallResponse.tool_call:type_name -> coagent.v1.ToolCall
+	62,  // 29: coagent.v1.ListSubagentMessagesResponse.messages:type_name -> coagent.v1.SubagentMessage
+	115, // 30: coagent.v1.SubagentMessage.created_at:type_name -> google.protobuf.Timestamp
+	4,   // 31: coagent.v1.SubagentMessage.role:type_name -> coagent.v1.SubagentMessageRole
+	57,  // 32: coagent.v1.SubagentMessage.tool_calls:type_name -> coagent.v1.ToolCall
+	5,   // 33: coagent.v1.SubagentRound.start:type_name -> coagent.v1.SubagentRoundStart
+	115, // 34: coagent.v1.SubagentRound.started_at:type_name -> google.protobuf.Timestamp
+	6,   // 35: coagent.v1.SubagentRound.end:type_name -> coagent.v1.SubagentRoundEnd
+	115, // 36: coagent.v1.SubagentRound.ended_at:type_name -> google.protobuf.Timestamp
+	115, // 37: coagent.v1.SubagentRound.delivered_at:type_name -> google.protobuf.Timestamp
+	29,  // 38: coagent.v1.ListOutputResponse.rows:type_name -> coagent.v1.OutputRow
+	29,  // 39: coagent.v1.ReadEntryResponse.rows:type_name -> coagent.v1.OutputRow
+	8,   // 40: coagent.v1.StreamSessionEventsResponse.type:type_name -> coagent.v1.SessionEventType
+	86,  // 41: coagent.v1.ListModelsResponse.models:type_name -> coagent.v1.Model
+	89,  // 42: coagent.v1.ListSkillsResponse.skills:type_name -> coagent.v1.Skill
+	92,  // 43: coagent.v1.ListCommandsResponse.commands:type_name -> coagent.v1.SlashCommand
+	92,  // 44: coagent.v1.ListCommandsResponse.skills:type_name -> coagent.v1.SlashCommand
+	95,  // 45: coagent.v1.ListProjectsResponse.projects:type_name -> coagent.v1.Project
+	115, // 46: coagent.v1.Project.last_activity:type_name -> google.protobuf.Timestamp
+	102, // 47: coagent.v1.GetSessionStatusResponse.context:type_name -> coagent.v1.ContextUsage
+	104, // 48: coagent.v1.GetSessionStatusResponse.budget:type_name -> coagent.v1.OneShotBudget
+	105, // 49: coagent.v1.GetSessionStatusResponse.background_processes:type_name -> coagent.v1.BackgroundProcess
+	110, // 50: coagent.v1.GetSessionStatusResponse.todos:type_name -> coagent.v1.TodoItem
+	115, // 51: coagent.v1.GetSessionStatusResponse.episode_started_at:type_name -> google.protobuf.Timestamp
+	111, // 52: coagent.v1.GetSessionStatusResponse.environment:type_name -> coagent.v1.SessionEnvironment
+	115, // 53: coagent.v1.GetSessionStatusResponse.observed_at:type_name -> google.protobuf.Timestamp
+	103, // 54: coagent.v1.ContextUsage.parts:type_name -> coagent.v1.ContextPart
+	10,  // 55: coagent.v1.ContextPart.kind:type_name -> coagent.v1.ContextPartKind
+	9,   // 56: coagent.v1.ContextPart.source:type_name -> coagent.v1.ContextPartSource
+	115, // 57: coagent.v1.ContextPart.remembered_at:type_name -> google.protobuf.Timestamp
+	11,  // 58: coagent.v1.OneShotBudget.state:type_name -> coagent.v1.BudgetState
+	115, // 59: coagent.v1.BackgroundProcess.started_at:type_name -> google.protobuf.Timestamp
+	115, // 60: coagent.v1.BackgroundProcess.deadline_at:type_name -> google.protobuf.Timestamp
+	115, // 61: coagent.v1.BackgroundProcess.ended_at:type_name -> google.protobuf.Timestamp
+	57,  // 62: coagent.v1.BackgroundProcess.tool_call:type_name -> coagent.v1.ToolCall
+	105, // 63: coagent.v1.ListBackgroundProcessesResponse.processes:type_name -> coagent.v1.BackgroundProcess
+	105, // 64: coagent.v1.GetBackgroundProcessOutputResponse.process:type_name -> coagent.v1.BackgroundProcess
+	114, // 65: coagent.v1.ListInputsResponse.inputs:type_name -> coagent.v1.SessionInput
+	115, // 66: coagent.v1.SessionInput.received_at:type_name -> google.protobuf.Timestamp
+	12,  // 67: coagent.v1.SessionInput.sender:type_name -> coagent.v1.InputSender
+	13,  // 68: coagent.v1.SessionInput.state:type_name -> coagent.v1.InputState
+	20,  // 69: coagent.v1.SessionInput.files:type_name -> coagent.v1.File
+	14,  // 70: coagent.v1.SessionService.CreateSession:input_type -> coagent.v1.CreateSessionRequest
+	16,  // 71: coagent.v1.SessionService.SendInput:input_type -> coagent.v1.SendInputRequest
+	18,  // 72: coagent.v1.SessionService.UploadFile:input_type -> coagent.v1.UploadFileRequest
+	21,  // 73: coagent.v1.SessionService.StopSession:input_type -> coagent.v1.StopSessionRequest
+	23,  // 74: coagent.v1.SessionService.KillSession:input_type -> coagent.v1.KillSessionRequest
+	25,  // 75: coagent.v1.SessionService.GetTurnOutcome:input_type -> coagent.v1.GetTurnOutcomeRequest
+	37,  // 76: coagent.v1.SessionService.ListSessions:input_type -> coagent.v1.ListSessionsRequest
+	41,  // 77: coagent.v1.SessionService.ListSessionDetails:input_type -> coagent.v1.ListSessionDetailsRequest
+	44,  // 78: coagent.v1.SessionService.GetSessionKilled:input_type -> coagent.v1.GetSessionKilledRequest
+	46,  // 79: coagent.v1.SessionService.SetSessionModel:input_type -> coagent.v1.SetSessionModelRequest
+	48,  // 80: coagent.v1.SessionService.SetSessionTitle:input_type -> coagent.v1.SetSessionTitleRequest
+	50,  // 81: coagent.v1.SessionService.GetOrchestratorMode:input_type -> coagent.v1.GetOrchestratorModeRequest
+	52,  // 82: coagent.v1.SessionService.SetOrchestratorMode:input_type -> coagent.v1.SetOrchestratorModeRequest
+	54,  // 83: coagent.v1.SessionService.ListSubagents:input_type -> coagent.v1.ListSubagentsRequest
+	100, // 84: coagent.v1.SessionService.GetSessionStatus:input_type -> coagent.v1.GetSessionStatusRequest
+	112, // 85: coagent.v1.SessionService.ListInputs:input_type -> coagent.v1.ListInputsRequest
+	60,  // 86: coagent.v1.SessionService.ListSubagentMessages:input_type -> coagent.v1.ListSubagentMessagesRequest
+	58,  // 87: coagent.v1.SessionService.GetToolCall:input_type -> coagent.v1.GetToolCallRequest
+	106, // 88: coagent.v1.SessionService.ListBackgroundProcesses:input_type -> coagent.v1.ListBackgroundProcessesRequest
+	108, // 89: coagent.v1.SessionService.GetBackgroundProcessOutput:input_type -> coagent.v1.GetBackgroundProcessOutputRequest
+	27,  // 90: coagent.v1.OutputService.TailOutput:input_type -> coagent.v1.TailOutputRequest
+	64,  // 91: coagent.v1.OutputService.ListOutput:input_type -> coagent.v1.ListOutputRequest
+	66,  // 92: coagent.v1.OutputService.ReadEntry:input_type -> coagent.v1.ReadEntryRequest
+	30,  // 93: coagent.v1.OutputService.GetOutputFile:input_type -> coagent.v1.GetOutputFileRequest
+	68,  // 94: coagent.v1.OutputService.StreamSessionEvents:input_type -> coagent.v1.StreamSessionEventsRequest
+	70,  // 95: coagent.v1.ChatService.BindChat:input_type -> coagent.v1.BindChatRequest
+	72,  // 96: coagent.v1.ChatService.GetChatFocus:input_type -> coagent.v1.GetChatFocusRequest
+	74,  // 97: coagent.v1.ChatService.GetChatCursor:input_type -> coagent.v1.GetChatCursorRequest
+	76,  // 98: coagent.v1.ChatService.EnterChat:input_type -> coagent.v1.EnterChatRequest
+	78,  // 99: coagent.v1.ChatService.AdvanceChat:input_type -> coagent.v1.AdvanceChatRequest
+	80,  // 100: coagent.v1.ChatService.SetChatFocus:input_type -> coagent.v1.SetChatFocusRequest
+	82,  // 101: coagent.v1.ChatService.ResetChatFocus:input_type -> coagent.v1.ResetChatFocusRequest
+	84,  // 102: coagent.v1.DiscoveryService.ListModels:input_type -> coagent.v1.ListModelsRequest
+	87,  // 103: coagent.v1.DiscoveryService.ListSkills:input_type -> coagent.v1.ListSkillsRequest
+	90,  // 104: coagent.v1.DiscoveryService.ListCommands:input_type -> coagent.v1.ListCommandsRequest
+	93,  // 105: coagent.v1.DiscoveryService.ListProjects:input_type -> coagent.v1.ListProjectsRequest
+	96,  // 106: coagent.v1.DiscoveryService.ListSpawnFavorites:input_type -> coagent.v1.ListSpawnFavoritesRequest
+	98,  // 107: coagent.v1.DiscoveryService.CreateProject:input_type -> coagent.v1.CreateProjectRequest
+	33,  // 108: coagent.v1.DaemonService.GetStatus:input_type -> coagent.v1.GetStatusRequest
+	15,  // 109: coagent.v1.SessionService.CreateSession:output_type -> coagent.v1.CreateSessionResponse
+	17,  // 110: coagent.v1.SessionService.SendInput:output_type -> coagent.v1.SendInputResponse
+	19,  // 111: coagent.v1.SessionService.UploadFile:output_type -> coagent.v1.UploadFileResponse
+	22,  // 112: coagent.v1.SessionService.StopSession:output_type -> coagent.v1.StopSessionResponse
+	24,  // 113: coagent.v1.SessionService.KillSession:output_type -> coagent.v1.KillSessionResponse
+	26,  // 114: coagent.v1.SessionService.GetTurnOutcome:output_type -> coagent.v1.GetTurnOutcomeResponse
+	38,  // 115: coagent.v1.SessionService.ListSessions:output_type -> coagent.v1.ListSessionsResponse
+	42,  // 116: coagent.v1.SessionService.ListSessionDetails:output_type -> coagent.v1.ListSessionDetailsResponse
+	45,  // 117: coagent.v1.SessionService.GetSessionKilled:output_type -> coagent.v1.GetSessionKilledResponse
+	47,  // 118: coagent.v1.SessionService.SetSessionModel:output_type -> coagent.v1.SetSessionModelResponse
+	49,  // 119: coagent.v1.SessionService.SetSessionTitle:output_type -> coagent.v1.SetSessionTitleResponse
+	51,  // 120: coagent.v1.SessionService.GetOrchestratorMode:output_type -> coagent.v1.GetOrchestratorModeResponse
+	53,  // 121: coagent.v1.SessionService.SetOrchestratorMode:output_type -> coagent.v1.SetOrchestratorModeResponse
+	55,  // 122: coagent.v1.SessionService.ListSubagents:output_type -> coagent.v1.ListSubagentsResponse
+	101, // 123: coagent.v1.SessionService.GetSessionStatus:output_type -> coagent.v1.GetSessionStatusResponse
+	113, // 124: coagent.v1.SessionService.ListInputs:output_type -> coagent.v1.ListInputsResponse
+	61,  // 125: coagent.v1.SessionService.ListSubagentMessages:output_type -> coagent.v1.ListSubagentMessagesResponse
+	59,  // 126: coagent.v1.SessionService.GetToolCall:output_type -> coagent.v1.GetToolCallResponse
+	107, // 127: coagent.v1.SessionService.ListBackgroundProcesses:output_type -> coagent.v1.ListBackgroundProcessesResponse
+	109, // 128: coagent.v1.SessionService.GetBackgroundProcessOutput:output_type -> coagent.v1.GetBackgroundProcessOutputResponse
+	28,  // 129: coagent.v1.OutputService.TailOutput:output_type -> coagent.v1.TailOutputResponse
+	65,  // 130: coagent.v1.OutputService.ListOutput:output_type -> coagent.v1.ListOutputResponse
+	67,  // 131: coagent.v1.OutputService.ReadEntry:output_type -> coagent.v1.ReadEntryResponse
+	31,  // 132: coagent.v1.OutputService.GetOutputFile:output_type -> coagent.v1.GetOutputFileResponse
+	69,  // 133: coagent.v1.OutputService.StreamSessionEvents:output_type -> coagent.v1.StreamSessionEventsResponse
+	71,  // 134: coagent.v1.ChatService.BindChat:output_type -> coagent.v1.BindChatResponse
+	73,  // 135: coagent.v1.ChatService.GetChatFocus:output_type -> coagent.v1.GetChatFocusResponse
+	75,  // 136: coagent.v1.ChatService.GetChatCursor:output_type -> coagent.v1.GetChatCursorResponse
+	77,  // 137: coagent.v1.ChatService.EnterChat:output_type -> coagent.v1.EnterChatResponse
+	79,  // 138: coagent.v1.ChatService.AdvanceChat:output_type -> coagent.v1.AdvanceChatResponse
+	81,  // 139: coagent.v1.ChatService.SetChatFocus:output_type -> coagent.v1.SetChatFocusResponse
+	83,  // 140: coagent.v1.ChatService.ResetChatFocus:output_type -> coagent.v1.ResetChatFocusResponse
+	85,  // 141: coagent.v1.DiscoveryService.ListModels:output_type -> coagent.v1.ListModelsResponse
+	88,  // 142: coagent.v1.DiscoveryService.ListSkills:output_type -> coagent.v1.ListSkillsResponse
+	91,  // 143: coagent.v1.DiscoveryService.ListCommands:output_type -> coagent.v1.ListCommandsResponse
+	94,  // 144: coagent.v1.DiscoveryService.ListProjects:output_type -> coagent.v1.ListProjectsResponse
+	97,  // 145: coagent.v1.DiscoveryService.ListSpawnFavorites:output_type -> coagent.v1.ListSpawnFavoritesResponse
+	99,  // 146: coagent.v1.DiscoveryService.CreateProject:output_type -> coagent.v1.CreateProjectResponse
+	34,  // 147: coagent.v1.DaemonService.GetStatus:output_type -> coagent.v1.GetStatusResponse
+	109, // [109:148] is the sub-list for method output_type
+	70,  // [70:109] is the sub-list for method input_type
+	70,  // [70:70] is the sub-list for extension type_name
+	70,  // [70:70] is the sub-list for extension extendee
+	0,   // [0:70] is the sub-list for field type_name
 }
 
 func init() { file_coagent_v1_coagent_proto_init() }

@@ -111,6 +111,7 @@ type RecentProjectInfo struct {
 type SessionInfo struct {
 	ID             int64          `json:"id"`
 	Name           string         `json:"name"`
+	Title          string         `json:"title,omitempty"`
 	WorkDir        string         `json:"work_dir"`
 	ProjectID      int64          `json:"project_id,omitempty"`
 	ProjectName    string         `json:"project_name,omitempty"`
@@ -119,6 +120,7 @@ type SessionInfo struct {
 	ReasoningLevel string         `json:"reasoning_level,omitempty"`
 	Status         string         `json:"status,omitempty"`
 	Attributes     map[string]any `json:"attributes,omitempty"`
+	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
 	KilledAt       *time.Time     `json:"killed_at,omitempty"`
 }

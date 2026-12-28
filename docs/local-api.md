@@ -369,7 +369,8 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `before_id`. `worktree_name` is always empty; a root is listed under its own project.
   `project_work_dir` is the directory of the project that `project_name` names, equal to `work_dir`.
   Clients group roots by this directory rather than the name.
-  `ListSessionDetails` lists every root, killed ones included;
+  `ListSessionDetails` lists every root, killed ones included, with its title, project's name, creation time
+  and, for an ended run, its end time when recorded;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
   a live root has orchestrator mode; `SetOrchestratorMode` turns it on or off.

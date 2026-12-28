@@ -23,6 +23,7 @@ func TestSessionService_ListsAndReadsEveryRoot(t *testing.T) {
 	killed := inProcessRoot(t, f, "alpha")
 	require.NoError(t, f.store.UpdateSessionModel(t.Context(), id, "live-model", "high"))
 	require.NoError(t, f.store.UpdateSessionModel(t.Context(), killed, "old-model", "low"))
+	require.NoError(t, f.store.SetSessionTitle(t.Context(), killed, "ended title"))
 	require.NoError(t, f.store.WithTx(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(),
 			`INSERT INTO schedules(session_id,cron_expr,input_message) VALUES (?, '0 9 * * *', '')`, id)
@@ -60,7 +61,14 @@ func TestSessionService_ListsAndReadsEveryRoot(t *testing.T) {
 		assert.Equal(t, session.ReasoningLevel, got.GetEffort())
 		assert.Equal(t, session.Status, got.GetStatus())
 		assert.Equal(t, session.KilledAt != nil, got.GetKilled())
+		assert.Equal(t, session.ProjectName, got.GetProjectName())
+		require.NotNil(t, got.GetCreatedAt())
+		assert.False(t, got.GetCreatedAt().AsTime().IsZero())
 	}
+	assert.Equal(t, "ended title", byID[killed].GetTitle())
+	require.NotNil(t, byID[killed].GetKilledAt())
+	assert.Equal(t, "live title", byID[id].GetTitle())
+	assert.Nil(t, byID[id].GetKilledAt())
 	state, err := client.GetSessionKilled(t.Context(), &coagentv1.GetSessionKilledRequest{SessionId: id})
 	require.NoError(t, err)
 	assert.False(t, state.GetKilled())
