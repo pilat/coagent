@@ -1,6 +1,6 @@
 # coagent web
 
-The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine). A menu opens Projects and Runs, a project's runs, or one run's conversation. Projects includes the folders of live runs even when discovery leaves them out. New run starts work in a project, a folder, a new project or a temporary one, with optional orchestrator mode; ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
+The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks. A menu opens Projects and Runs, a project's runs, or one run's conversation, message box, figures, subagents and processes. Projects includes the folders of live runs even when discovery leaves them out. New run starts work in a project, a folder, a new project or a temporary one, with optional orchestrator mode; ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
 
 ## Prerequisites
 
@@ -44,6 +44,8 @@ The page calls `coagent.v1` on its own origin. Served by the daemon, that origin
 
 A `#token=` fragment signs in on load or when pasted into a signed-out tab, and is removed from the address and its history entry. On hash changes while signed in, a token fragment behaves like any other message anchor and cannot replace the stored token.
 
+A page belongs to the one run in its address. After `/clear`, a page that saw its run live waits for pending sends, carries failed messages and the unsent draft, and opens the replacement's address. An already cleared run stays read-only with a link to its replacement; Back stays there too. Text and attached files are remembered per run in memory. An ended run automatically reads only stored data, never its agent's status or commands. Reading process output requires the explicit “Read the output” button; that and downloading a sent file start the project's box.
+
 On the dev server, Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
 By default the dev server listens on `127.0.0.1` only. With `COAGENT_WEB_HOST=0.0.0.0` anyone on the LAN can reach the page and the proxy, and the token is the only boundary. That mode is plain HTTP: the operator token crosses the network in clear text on every call, readable by anyone who can observe that traffic.
@@ -64,13 +66,19 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 ## Code map
 
-- `src/App.tsx`, `src/theme.ts`: the Mantine shell, section menu and dark theme.
+- `src/App.tsx`, `src/theme.ts`: the Mantine shell, section menu and browser colour scheme.
 - `src/pages/{ProjectsPage,ProjectPage,RunsPage,RunsTable,PageFrame,Ago}.tsx`: project and run pages, filters, tables and shared page states.
 - `src/pages/NewRun.tsx`, `src/lib/startRun.ts`: the shared New run dialog and ordered project creation, session creation, optional orchestrator mode and durable sending before the list refresh. A refused mode change ends the run it made, keeps the draft and sends nothing; a failed cleanup does not replace the original refusal.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the dialog's preset folder, deduplicated by folder.
 - `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.
-- `src/pages/RunPage.tsx`, `src/styles/bridge.css` and the address listener and navigation functions in `src/lib/store.ts`: the named bridge to the old conversation. The bridge and the old `demo.css` and `app.css` styles go when the conversation gets its own page.
-- `src/thread/`, `src/Subagents.tsx`: the old conversation, Status, subagents, calls and process output inside the shell. Status and command reads run only while the session followed by the conversation log is live. Opening a background process's output or downloading a sent file of an ended run still asks its agent and starts its box.
+- `src/lib/preview.ts`: plain previews and recognition of the daemon's status reports.
+- `src/pages/RunPage.tsx`, `src/run/useRunPage.ts`: the addressed run, panes, read mark, local sends and replacement navigation.
+- `src/run/{RunHead,StateBadge}.tsx`: identity, live actions and shared state words.
+- `src/run/{Timeline,Rows,Fold,FileRow,Prose,Time,Disclosure}.tsx`, `useFollowEnd.ts`, `items.ts`: the conversation, bounded text and scrolling.
+- `src/run/{Composer,Suggestions}.tsx`, `composerKeys.ts`, `src/FileField.tsx`: input, commands, files and drafts.
+- `src/run/{SubagentList,SubagentLink,SubagentView,SubagentConversation}.tsx`, `useSubagents.ts`, `rounds.ts`, `subagentItems.ts`: subagents and stored conversations.
+- `src/run/{RunFacts,CallView,ProcessList,ProcessOutput}.tsx`, `useRunRead.ts`: figures, tool calls and background processes; idle readers stop polling.
+- `src/run/RunContext.ts`, `run.module.css`: the run identity and component styles.
 - `src/lib/token.ts`: token store (localStorage `coagent.token`), shared adoption and removal of a `#token=` fragment on load and while signed out, `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
 - `src/lib/store.ts`, `src/lib/send.ts`: live state, event stream and root state words; operator sends kept in localStorage until `ListInputs` returns them.
@@ -78,6 +86,6 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 - `src/Boundary.tsx`: a render error shows a message's plain text, or a way back to Runs for the whole page, instead of unmounting the client.
 - `src/Gate.tsx`, `src/lib/nonce.ts`: the token gate and the page's style nonce.
 - `buf.gen.yaml`: generation template (protoc-gen-es, `target=ts`); the repo's root `buf.gen.yaml` is untouched.
-- `src/**/*.test.ts`: unit tests for root state words, thread placement and send matching; `src/test/browser.ts` stands in for the URL and web storage the modules read at load.
+- `src/**/*.test.ts`: unit tests for root state words, conversation placement and send matching; `src/test/browser.ts` stands in for the URL and web storage the modules read at load.
 
 int64 fields are `bigint` in TypeScript; convert with `String()` for display.

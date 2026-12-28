@@ -7,10 +7,10 @@ import { markSeen, S, type Root } from "./store";
 
 function root(key: string, change: Partial<Root> = {}): Root {
   return {
-    id: BigInt(key), key, name: "", project: "api", projectDir: "/srv/api", title: "Live task",
-    scheduled: false, workDir: "/srv/api", model: "model", effort: "", status: "active",
+    id: BigInt(key), key, project: "api", projectDir: "/srv/api", title: "Live task",
+    scheduled: false, model: "model", effort: "", status: "active",
     over: true, orch: false, temp: false, at: 1000, state: RuntimeState.IDLE,
-    ctx: 0, win: 0, ask: InputSender.HUMAN, askFrom: 0n, ...change,
+    ask: InputSender.HUMAN, ...change,
   };
 }
 

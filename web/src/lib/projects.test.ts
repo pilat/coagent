@@ -9,12 +9,10 @@ function root(id: bigint, workDir: string, project = "tool"): Root {
   return {
     id,
     key: String(id),
-    name: "",
     project,
     projectDir: workDir,
     title: "Task",
     scheduled: false,
-    workDir,
     model: "model",
     effort: "",
     status: "active",
@@ -23,10 +21,7 @@ function root(id: bigint, workDir: string, project = "tool"): Root {
     temp: false,
     at: 1000,
     state: RuntimeState.IDLE,
-    ctx: 0,
-    win: 0,
     ask: InputSender.HUMAN,
-    askFrom: 0n,
   };
 }
 

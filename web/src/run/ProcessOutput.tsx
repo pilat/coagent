@@ -84,10 +84,15 @@ export function useOutput(sessionId: bigint, id: string, live: boolean, request 
   return { got, error };
 }
 
-type Props = { sessionId: bigint; id: string; live: boolean };
+type Props = {
+  sessionId: bigint;
+  id: string;
+  live: boolean;
+  ended: boolean;
+};
 
 /** The end of a background process's output. */
-export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live }: Props) {
+export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, ended }: Props) {
   const [request, setRequest] = useState(0);
   // The run's agent holds the output, and asking it starts the box: for an ended run only on request.
   const { got, error } = useOutput(sessionId, id, live, request);
@@ -96,7 +101,7 @@ export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live }
     <>
       {got?.process ? <Facts process={got.process} live={live} /> : null}
       {error ? <Alert color="red" className={css.plain}>{error}</Alert> : null}
-      {!live ? (
+      {ended ? (
         <>
           <Text size="sm">Reading the output starts its project&apos;s box.</Text>
           <Button variant="default" onClick={() => setRequest((now) => now + 1)}>
@@ -107,7 +112,7 @@ export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live }
       <div ref={box} onScroll={onScroll} className={css.log} tabIndex={0} role="region" aria-label="Output">
         <div>
           {got ? <Output got={got} /> : null}
-          {!got && !error && (live || request > 0) ? <Text c="dimmed">Loading output…</Text> : null}
+          {!got && !error && (!ended || request > 0) ? <Text c="dimmed">Loading output…</Text> : null}
         </div>
       </div>
     </>

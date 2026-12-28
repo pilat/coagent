@@ -21,13 +21,15 @@ vi.mock("../lib/commands", async (original) => ({
 
 type Field = {
   value: string; disabled: boolean; placeholder: string;
+  onFocus: () => void;
+  onBlur: (event: { currentTarget: { disabled: boolean } }) => void;
   onChange: (event: { currentTarget: { value: string } }) => void;
   onKeyDown: (event: { nativeEvent: { key: string; shiftKey: boolean; isComposing: boolean }; preventDefault: () => void }) => void;
 };
 type Attachments = { files: File[]; disabled: boolean; onChange: (files: File[]) => void; children: (pick: ReactNode) => ReactNode };
 let lastId = 100;
 const nextId = () => String(++lastId);
-const effects: (() => void | (() => void))[] = [];
+const effects: { effect: () => void | (() => void); deps?: readonly unknown[] }[] = [];
 
 function find<P>(node: ReactNode, type: ElementType): P | undefined {
   if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
@@ -41,6 +43,8 @@ function find<P>(node: ReactNode, type: ElementType): P | undefined {
 
 function box(runId = nextId(), state = { live: true, ended: false }) {
   const slots: unknown[] = [];
+  const cleanups: (() => void)[] = [];
+  const dependencies: (readonly unknown[] | undefined)[] = [];
   const focus = vi.fn();
   const draw = () => {
     for (let index = 0; index < 3; index++) {
@@ -51,7 +55,13 @@ function box(runId = nextId(), state = { live: true, ended: false }) {
     }
     vi.mocked(useRef).mockReturnValueOnce({ current: { focus } });
     const node = Composer({ runId, newest: 10n, ...state });
-    effects.splice(0).forEach((effect) => effect());
+    effects.splice(0).forEach(({ effect, deps }, index) => {
+      if (deps && dependencies[index] && deps.every((value, i) => Object.is(value, dependencies[index]?.[i]))) return;
+      cleanups[index]?.();
+      dependencies[index] = deps;
+      const cleanup = effect();
+      cleanups[index] = cleanup ?? (() => {});
+    });
     return node;
   };
   const attachments = () => find<Attachments>(draw(), FileField)!;
@@ -59,14 +69,15 @@ function box(runId = nextId(), state = { live: true, ended: false }) {
   const type = (value: string) => field().onChange({ currentTarget: { value } });
   const attach = (files: File[]) => attachments().onChange(files);
   const submit = () => draw().props.onSubmit({ preventDefault: vi.fn() });
-  return { runId, field, attachments, type, attach, submit, state, focus };
+  const dispose = () => cleanups.splice(0).forEach((cleanup) => cleanup());
+  return { runId, field, attachments, type, attach, submit, state, focus, dispose };
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   vi.mocked(useCommands).mockClear();
-  vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect); });
+  vi.mocked(useEffect).mockImplementation((effect, deps) => { effects.push({ effect, deps }); });
 });
 afterEach(() => {
   vi.clearAllTimers();
@@ -119,14 +130,52 @@ it("keeps an unlisted replacement's box enabled without asking for commands", ()
 it.each([true, false])("carries keyboard focus only when the old box had it: %s", (focused) => {
   const source = box();
   source.type("draft");
-  vi.stubGlobal("document", { activeElement: { getAttribute: () => focused ? source.runId : "elsewhere" } });
+  if (focused) source.field().onFocus();
   const targetId = nextId();
   expect(carryUnsent(source.runId, targetId)).toBe(true);
+  source.dispose();
   const target = box(targetId, { live: false, ended: false });
   target.field();
   expect(target.focus).toHaveBeenCalledTimes(focused ? 1 : 0);
   target.field();
   expect(target.focus).toHaveBeenCalledTimes(focused ? 1 : 0);
+});
+
+it("keeps focus through disabling the old box while the clear send settles", () => {
+  const source = box();
+  source.field().onFocus();
+  source.state.ended = true;
+  source.field().onBlur({ currentTarget: { disabled: true } });
+  const targetId = nextId();
+  expect(carryUnsent(source.runId, targetId)).toBe(true);
+  const target = box(targetId, { live: false, ended: false });
+  target.field();
+  expect(target.focus).toHaveBeenCalledOnce();
+});
+
+it.each(["blur", "unmount"])("clears focus when the old box leaves by %s", (leave) => {
+  const source = box();
+  source.field().onFocus();
+  if (leave === "blur") source.field().onBlur({ currentTarget: { disabled: false } });
+  else source.dispose();
+  const targetId = nextId();
+  expect(carryUnsent(source.runId, targetId)).toBe(true);
+  const target = box(targetId, { live: false, ended: false });
+  target.field();
+  expect(target.focus).not.toHaveBeenCalled();
+});
+
+it("waits until a focused replacement's box is enabled", () => {
+  const source = box();
+  source.field().onFocus();
+  const targetId = nextId();
+  expect(carryUnsent(source.runId, targetId)).toBe(true);
+  const target = box(targetId, { live: false, ended: true });
+  target.field();
+  expect(target.focus).not.toHaveBeenCalled();
+  target.state.ended = false;
+  target.field();
+  expect(target.focus).toHaveBeenCalledOnce();
 });
 
 it("leaves Enter that ends composition to the browser", () => {

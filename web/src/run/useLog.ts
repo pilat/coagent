@@ -174,6 +174,9 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
       } catch (e) {
         if (isAbort(e)) return;
         setLog((l) => ({ ...l, loading: false, error: handleApiError(e) }));
+        set.delete(onHint);
+        window.clearTimeout(timer);
+        abort.abort();
         return;
       }
       // The tail follows /clear, but a page holds only the run in its address.

@@ -55,3 +55,10 @@ it("shows Loading while neither live nor ended is known", () => {
   expect(html).not.toContain("/stored/shop");
   expect(html).not.toContain("Context and cost are not read");
 });
+
+it("reports a refused stored-details read for an ended run", () => {
+  const html = render(<RunFacts status={null} error="Stored details unavailable" live={false} ended />);
+  expect(html).toContain("Stored details unavailable");
+  expect(html).not.toContain("Loading…");
+  expect(html).not.toContain("nothing measured yet");
+});

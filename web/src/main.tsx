@@ -1,10 +1,6 @@
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "@mantine/core/styles.css";
-import "./styles/demo.css";
-import "./styles/app.css";
-import "./styles/thread.css";
-import "./styles/bridge.css";
 import { Button, MantineProvider, Stack, Text } from "@mantine/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,7 +24,7 @@ const crashed = (
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <MantineProvider theme={theme} forceColorScheme="dark" getStyleNonce={styleNonce}>
+    <MantineProvider theme={theme} defaultColorScheme="auto" getStyleNonce={styleNonce}>
       <Boundary fallback={crashed}>
         <App />
       </Boundary>

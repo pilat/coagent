@@ -15,7 +15,7 @@ describe("a sent file row", () => {
       file: { path: "/private/sent-files/7/random/report_.pdf", sizeBytes: 1048576n },
     });
     const html = render(<OutRow row={row} at="12:34" />);
-    for (const text of ["📎 report_.pdf", "1.0 MB", ">Download<", "12:34"]) expect(html).toContain(text);
+    for (const text of ["File: report_.pdf", "1.0 MB", ">Download<", "12:34"]) expect(html).toContain(text);
     expect(html).not.toContain("/private");
     expect(html).not.toContain("Daemon");
   });

@@ -1,45 +1,131 @@
-import { useSyncExternalStore } from "react";
-import { useDetails } from "../lib/runs";
-import { S } from "../lib/store";
-import { HelperPane, subagentsOf } from "../Subagents";
-import { CallPane } from "../thread/CallPane";
-import { ProcessPane } from "../thread/Processes";
-import { statusPlace } from "../thread/Status";
-import { ThreadPane } from "../thread/ThreadPane";
+import { Alert, Box, Drawer, Stack, Tabs, Text } from "@mantine/core";
+import { useMemo, useState } from "react";
+import { go, type RunPane } from "../lib/route";
+import { storedRoot, useDetails } from "../lib/runs";
+import { S, stateOf } from "../lib/store";
+import { CallView } from "../run/CallView";
+import { Composer } from "../run/Composer";
+import { ProcessList } from "../run/ProcessList";
+import { ProcessOutput } from "../run/ProcessOutput";
+import css from "../run/run.module.css";
+import { RunContext } from "../run/RunContext";
+import { RunFacts, useRunStatus } from "../run/RunFacts";
+import { RunHead } from "../run/RunHead";
+import { SubagentList } from "../run/SubagentList";
+import { SubagentView } from "../run/SubagentView";
+import { Timeline } from "../run/Timeline";
+import { useLog } from "../run/useLog";
+import { useItems, useReadMark, useReplacement, useRuntime } from "../run/useRunPage";
+import { isActive, useSubagents } from "../run/useSubagents";
 
-const PHONE = 900;
+const PANE_TITLE = { subagent: "Subagent", process: "Background process", call: "Tool call" };
 
-function onResize(changed: () => void) {
-  window.addEventListener("resize", changed);
-  return () => window.removeEventListener("resize", changed);
+type PaneProps = {
+  sessionId: bigint;
+  pane: RunPane;
+  live: boolean;
+  ended: boolean;
+  subagentsError: string;
+};
+
+function Pane({ sessionId, pane, live, ended, subagentsError }: PaneProps) {
+  switch (pane.kind) {
+    case "subagent":
+      return <SubagentView key={pane.id} id={pane.id} error={subagentsError} />;
+    case "process":
+      return <ProcessOutput key={pane.id} sessionId={sessionId} id={pane.id} live={live} ended={ended} />;
+    case "call":
+      return <CallView key={`${pane.owner}/${pane.id}`} owner={BigInt(pane.owner)} id={pane.id} live={live} />;
+  }
 }
 
-const isSubagent = (id: string) => subagentsOf(S.open).some((x) => String(x.sessionId) === id);
+type Props = {
+  id: string;
+  pane?: RunPane | null;
+};
 
-function openPane(phone: boolean) {
-  if (S.process) return <ProcessPane key={S.process} phone={phone} />;
-  if (isSubagent(S.helper)) return <HelperPane phone={phone} />;
-  if (S.call) return <CallPane key={`${S.helper}:${S.call}`} phone={phone} />;
-  return null;
+/** Each address owns one run; an unlisted run's refused first read leaves no other readers mounted. */
+export function RunPage({ id, pane = null }: Props) {
+  const log = useLog(BigInt(id));
+  if (log.loading) return <Text c="dimmed">Loading the conversation…</Text>;
+  if (log.error && !log.rows.length && !S.roots.has(id)) return <Alert color="red" className={css.plain}>{log.error}</Alert>;
+  return <RunContent id={id} pane={pane} log={log} />;
 }
 
-/** Holds the conversation of the client before this one, which reads what is open from the store. */
-export function RunPage({ id }: { id: string }) {
-  const width = useSyncExternalStore(onResize, () => window.innerWidth);
-  const { details } = useDetails();
-  const phone = width < PHONE;
-  const pane = openPane(phone);
-  const split = !!pane && !phone;
-  const place = statusPlace(width, split, S.statusOpen);
-  const layout = ["app", split && "split", place === "column" && "stat"].filter(Boolean).join(" ");
-  // On a phone a subagent or a process takes the place of the conversation; a call of the run lies over it.
-  const covered = phone && (!!S.process || isSubagent(S.helper));
+function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof useLog> }) {
+  const { details, error: detailsError } = useDetails();
+  const sessionId = BigInt(id);
+  const stored = details?.find((d) => d.id === sessionId);
+  const root = S.roots.get(id) ?? storedRoot(sessionId, stored);
+  const ended = log.ended || !!log.next;
+  const live = S.roots.has(id) && !ended;
+  useRuntime(id, log.runtime);
+  useReplacement(id, log.next, live);
+  const state = live ? stateOf(root) : null;
+  const working = state?.k === "working";
+  const [atEnd, setAtEnd] = useState(false);
+  const [tab, setTab] = useState<string | null>("facts");
+  const newest = log.rows.at(-1)?.id ?? 0n;
+  const unreadAfter = useReadMark(id, newest, atEnd);
+  const items = useItems(id, log, unreadAfter);
+  const { status, error, busy } = useRunStatus(sessionId, working, live);
+  const { subagents, error: subagentsError } = useSubagents(sessionId, busy, live);
+  const run = useMemo(() => ({ id, subagents, live }), [id, subagents, live]);
+
+  const closePane = () => {
+    const owner = pane?.kind === "call" ? pane.owner : "";
+    const bySubagent = subagents.some((s) => String(s.sessionId) === owner);
+    go({ page: "run", id, pane: bySubagent ? { kind: "subagent", id: owner } : null });
+  };
+
+  const active = subagents.filter(isActive).length;
+  const processes = status?.backgroundProcesses.length ?? 0;
   return (
-    <div className={"page bridge d-afterglow" + (phone ? " ph" : "")}>
-      <div className={layout}>
-        {covered ? null : <ThreadPane phone={phone} place={place} stored={details?.find((d) => String(d.id) === id)} />}
-        {pane}
+    <RunContext value={run}>
+      <div className={css.page} data-beside={pane ? true : undefined}>
+        <Stack flex={1} miw={0} gap="xs">
+          <RunHead root={root} state={state} ended={ended} />
+          <Timeline items={items} log={log} working={working} onAtEnd={setAtEnd} />
+          <Composer runId={id} newest={newest} live={live} ended={ended} />
+        </Stack>
+        <Box w={320} visibleFrom="md" className={css.facts}>
+          <Tabs value={tab} onChange={setTab} keepMounted={false}>
+            <Tabs.List>
+              <Tabs.Tab value="facts">Status</Tabs.Tab>
+              <Tabs.Tab value="subagents">Subagents{active ? ` ${active}` : ""}</Tabs.Tab>
+              <Tabs.Tab value="processes">Processes{processes ? ` ${processes}` : ""}</Tabs.Tab>
+            </Tabs.List>
+            <Tabs.Panel pt="sm" value="facts">
+              <RunFacts
+                status={status}
+                error={live ? error : detailsError ?? ""}
+                live={live}
+                ended={ended}
+                details={stored}
+              />
+            </Tabs.Panel>
+            <Tabs.Panel pt="sm" value="subagents">
+              <SubagentList error={subagentsError} />
+            </Tabs.Panel>
+            <Tabs.Panel pt="sm" value="processes">
+              <ProcessList sessionId={sessionId} status={status} />
+            </Tabs.Panel>
+          </Tabs>
+        </Box>
       </div>
-    </div>
+      <Drawer
+        opened={!!pane}
+        onClose={closePane}
+        title={pane ? PANE_TITLE[pane.kind] : ""}
+        position="right"
+        size="30rem"
+        withOverlay={false}
+        lockScroll={false}
+        trapFocus={false}
+        classNames={{ content: css.pane, body: css.paneBody }}
+      >
+        {pane ? <Pane sessionId={sessionId} pane={pane} live={live} ended={ended} subagentsError={subagentsError} /> : null}
+      </Drawer>
+    </RunContext>
   );
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   ListInputsResponseSchema, ListOutputResponseSchema, OutputKind, OutputRowSchema,
-  RuntimeState, TailOutputResponseSchema, ToolCallState, type OutputRow,
+  RuntimeState, SessionEventType, TailOutputResponseSchema, ToolCallState, type OutputRow,
 } from "../gen/coagent/v1/coagent_pb";
 import { output, sessions } from "../lib/client";
 import { S } from "../lib/store";
@@ -76,6 +76,19 @@ it("keeps only the addressed run and closes the tail at its first replacement ro
   expect(tail).toHaveBeenCalledExactlyOnceWith({ sessionId: 1n, afterId: 10n }, expect.anything());
   expect(read).toHaveBeenCalledOnce();
   expect(sessions.listInputs).toHaveBeenCalledExactlyOnceWith({ sessionId: 1n, limit: 100 }, expect.anything());
+});
+
+it("stops reading an address whose first read was refused, including later hints", async () => {
+  const read = vi.spyOn(output, "listOutput").mockRejectedValue(new Error("No such run"));
+  const tail = vi.spyOn(output, "tailOutput");
+  open();
+  await vi.advanceTimersByTimeAsync(0);
+  S.hint.get("1")?.forEach((hint) => hint(SessionEventType.ACTIVITY));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(log).toMatchObject({ loading: false, error: "No such run" });
+  expect(read).toHaveBeenCalledOnce();
+  expect(sessions.listInputs).toHaveBeenCalledOnce();
+  expect(tail).not.toHaveBeenCalled();
 });
 
 it("clears an Earlier error on retry and still pages the addressed run after replacement", async () => {

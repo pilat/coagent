@@ -42,7 +42,7 @@ export function FileLine({ name, size, at, state, onDownload }: LineProps) {
     <div>
       <Group gap="xs">
         <Text size="sm" fw={500} className={css.plain}>
-          📎 {name}
+          File: {name}
         </Text>
         <Text size="sm" c="dimmed">
           {byteSize(size)}

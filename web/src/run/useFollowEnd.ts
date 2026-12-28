@@ -15,7 +15,7 @@ function firstInView(box: HTMLElement) {
 export function useFollowEnd(first: string, drawn: readonly unknown[]) {
   const box = useRef<HTMLDivElement>(null);
   const held = useRef({ first, atEnd: true, below: 0, view: undefined as ReturnType<typeof firstInView> });
-  const [atEnd, setAtEnd] = useState(true);
+  const [atEnd, setAtEnd] = useState(false);
 
   const remember = (el: HTMLElement) => {
     held.current.below = el.scrollHeight - el.scrollTop;
@@ -44,7 +44,7 @@ export function useFollowEnd(first: string, drawn: readonly unknown[]) {
     if (held.current.atEnd) el.scrollTop = el.scrollHeight;
     else if (held.current.first !== first) el.scrollTop = el.scrollHeight - held.current.below;
     held.current.first = first;
-    remember(el);
+    onScroll();
   }, [first, ...drawn]);
 
   // The input box grows, a pane narrows the log and a fold opens without a new block.

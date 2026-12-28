@@ -11,7 +11,8 @@ import {
 import { byteSize } from "../lib/format";
 import { hrefOf } from "../lib/route";
 import { dropLocal, retryLocal } from "../lib/send";
-import { STATUS_HEAD, rootLabel, useStore, type LocalMsg } from "../lib/store";
+import { STATUS_HEAD } from "../lib/preview";
+import { rootLabel, useStore, type LocalMsg } from "../lib/store";
 import { Disclosure } from "./Disclosure";
 import { FileRow } from "./FileRow";
 import { Prose } from "./Prose";

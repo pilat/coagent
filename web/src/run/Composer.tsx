@@ -12,7 +12,7 @@ type Draft = { text: string; files: File[] };
 type Props = { runId: string; newest: bigint; live: boolean; ended: boolean };
 
 const drafts = new Map<string, Draft>();
-let focusNext = "";
+let focusedRun = "";
 
 /** Moves failed sends and an unoccupied draft to a replacement; false leaves everything untouched while a send is pending. */
 export function carryUnsent(from: string, to: string): boolean {
@@ -27,7 +27,7 @@ export function carryUnsent(from: string, to: string): boolean {
     drafts.set(to, draft);
     drafts.delete(from);
   }
-  focusNext = typeof document !== "undefined" && document.activeElement?.getAttribute("data-run-composer") === from ? to : "";
+  if (focusedRun === from) focusedRun = to;
   emit();
   return true;
 }
@@ -44,10 +44,12 @@ export function Composer({ runId, newest, live, ended }: Props) {
   // Listing commands starts the project's box, so only a live run asks for them.
   const commands = useCommands(live && !ended ? BigInt(runId) : 0n);
 
+  useEffect(() => () => {
+    if (focusedRun === runId) focusedRun = "";
+  }, [runId]);
+
   useEffect(() => {
-    if (focusNext !== runId) return;
-    focusNext = "";
-    if (!ended) field.current?.focus();
+    if (focusedRun === runId && !disabled) field.current?.focus();
   }, [runId, ended]);
 
   const groups = disabled || closedFor === text ? null : suggest(commands, text);
@@ -115,6 +117,12 @@ export function Composer({ runId, newest, live, ended }: Props) {
               disabled={disabled}
               placeholder={ended ? "This run has ended" : "Message…"}
               data-run-composer={runId}
+              onFocus={() => {
+                focusedRun = runId;
+              }}
+              onBlur={(e) => {
+                if (!e.currentTarget.disabled) focusedRun = "";
+              }}
               aria-label="Message"
               role="combobox"
               aria-autocomplete="list"

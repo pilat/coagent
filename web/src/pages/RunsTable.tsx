@@ -1,34 +1,20 @@
 import { Anchor, Badge, Group, Pagination, Table, Text } from "@mantine/core";
 import { useState } from "react";
 import { hrefOf } from "../lib/route";
-import type { Run } from "../lib/runs";
-import { previewLine, stateOf, type StateKind } from "../lib/store";
+import { runName, type Run } from "../lib/runs";
+import { previewLine } from "../lib/preview";
+import { stateOf } from "../lib/store";
+import { StateBadge } from "../run/StateBadge";
 import { Ago } from "./Ago";
 
 const PAGE = 50;
-const STATE_COLOR: Record<StateKind, string> = {
-  working: "yellow",
-  replied: "teal",
-  blocked: "red",
-  later: "violet",
-  quiet: "gray",
-};
-
-function RunState({ run }: { run: Run }) {
-  const state = run.root ? stateOf(run.root) : { k: "quiet" as const, word: "Ended" };
-  return (
-    <Badge variant="light" color={STATE_COLOR[state.k]}>
-      {state.word}
-    </Badge>
-  );
-}
 
 function RunRow({ run, withProject }: { run: Run; withProject: boolean }) {
   return (
     <Table.Tr>
       <Table.Td>
         <Group gap="xs">
-          <Anchor href={hrefOf({ page: "run", id: run.id, pane: null })}>{run.title || `Untitled #${run.id}`}</Anchor>
+          <Anchor href={hrefOf({ page: "run", id: run.id, pane: null })}>{runName(run.id, run.title)}</Anchor>
           {run.root?.scheduled ? <Badge variant="outline" color="gray">scheduled</Badge> : null}
           {run.root?.orch ? <Badge variant="outline" color="violet">orchestrator</Badge> : null}
         </Group>
@@ -44,7 +30,7 @@ function RunRow({ run, withProject }: { run: Run; withProject: boolean }) {
         </Table.Td>
       ) : null}
       <Table.Td>
-        <RunState run={run} />
+        <StateBadge state={run.root ? stateOf(run.root) : null} />
       </Table.Td>
       <Table.Td>{run.model}</Table.Td>
       <Table.Td>

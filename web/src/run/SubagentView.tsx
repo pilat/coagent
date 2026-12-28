@@ -56,7 +56,7 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
   const facts = [subagent.agentType, subagent.model, mode, live ? elapsed(subagent) : ""];
   return (
     <>
-      <Stack gap="xs" pb="sm">
+      <Stack gap="xs" pb="sm" mah="40%" flex="0 1 auto" className={css.scrolled}>
         <Ancestors subagents={ancestors} />
         <Group gap="xs">
           <Title order={4} className={css.plain}>{subagentName(subagent)}</Title>

@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   InputSender,
   ListModelsResponseSchema,
@@ -20,12 +20,10 @@ function root(over: Partial<Root> = {}): Root {
   return {
     id: 1n,
     key: KEY,
-    name: "",
     project: "p",
     projectDir: "/w",
     title: "t",
     scheduled: false,
-    workDir: "/w",
     model: "",
     effort: "",
     status: "active",
@@ -35,10 +33,7 @@ function root(over: Partial<Root> = {}): Root {
     latest: create(OutputPreviewSchema, { id: 10n, type: OutputType.MESSAGE, kind: OutputKind.ANSWER, preview: "done" }),
     at: 0,
     state: RuntimeState.IDLE,
-    ctx: 0,
-    win: 0,
     ask: InputSender.HUMAN,
-    askFrom: 0n,
     ...over,
   };
 }
@@ -88,7 +83,7 @@ describe("stateOf", () => {
     expect(stateOf(root({ state: RuntimeState.ERROR }))).toEqual({ k: "quiet", word: "Error" });
   });
 
-  it("never reads an answer to a coordinator or an app as unread", () => {
+  it("never reads an answer to a orchestrator or an app as unread", () => {
     markSeen(KEY, 9n);
     for (const ask of [InputSender.SESSION, InputSender.APP]) {
       expect(stateOf(root({ ask }))).toEqual({ k: "quiet", word: "Idle" });
@@ -119,7 +114,7 @@ describe("needs", () => {
     expect(needs(root({ state: RuntimeState.ERROR }))).toBe(false);
   });
 
-  it("leaves out answers to a coordinator or an app", () => {
+  it("leaves out answers to a orchestrator or an app", () => {
     markSeen(KEY, 9n);
     expect(needs(root({ ask: InputSender.SESSION }))).toBe(false);
     expect(needs(root({ ask: InputSender.APP, state: RuntimeState.ERROR }))).toBe(false);
@@ -134,87 +129,6 @@ describe("needs", () => {
   it("does not hold a working root", () => {
     markSeen(KEY, 9n);
     expect(needs(root({ over: false }))).toBe(false);
-  });
-});
-
-describe("what the old conversation reads of the address", () => {
-  const load = async (hash: string) => {
-    location.hash = hash;
-    vi.resetModules();
-    return import("./store");
-  };
-
-  afterEach(() => {
-    location.hash = "";
-  });
-
-  it("opens a call of the root and one of a subagent", async () => {
-    const nav = await load("#/runs/12/call/12/call%2Fone%25");
-    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "", "", "call/one%"]);
-    nav.openCall("13", "call/two%");
-    expect(location.hash).toBe("#/runs/12/call/13/call%2Ftwo%25");
-    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "13", "", "call/two%"]);
-  });
-
-  it("closing a subagent's call returns to the subagent", async () => {
-    const nav = await load("#/runs/12/call/13/call");
-    nav.closeCall();
-    expect(location.hash).toBe("#/runs/12/subagent/13");
-    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "13", "", ""]);
-    nav.closeHelper();
-    expect(location.hash).toBe("#/runs/12");
-    nav.openCall("12", "call");
-    nav.closeCall();
-    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "", "", ""]);
-  });
-
-  it("opens a background process, never beside a subagent", async () => {
-    const nav = await load("#/runs/12/process/process%2Fone");
-    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "", "process/one", ""]);
-    nav.openHelper("13");
-    expect([nav.S.helper, nav.S.process, nav.S.call]).toEqual(["13", "", ""]);
-    nav.openCall("13", "call");
-    nav.openProcess("process/two");
-    expect([nav.S.helper, nav.S.process, nav.S.call]).toEqual(["", "process/two", ""]);
-    nav.closeHelper();
-    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["12", "", "", ""]);
-  });
-
-  it("clears all four fields on another page", async () => {
-    const nav = await load("#/runs/12");
-    for (const hash of ["#/projects", "#/projects/%2Fsrv%2Ftool", "#/runs"]) {
-      nav.openThread("12");
-      nav.openCall("13", "call");
-      location.hash = hash;
-      expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["", "", "", ""]);
-    }
-    nav.openThread("12");
-    nav.openProcess("process");
-    nav.openProject("/srv/tool");
-    expect([nav.S.open, nav.S.helper, nav.S.process, nav.S.call]).toEqual(["", "", "", ""]);
-  });
-});
-
-describe("the Status column", () => {
-  const load = async () => {
-    vi.resetModules();
-    return import("./store");
-  };
-
-  it("is expanded in a new browser", async () => {
-    expect((await load()).S.statusOpen).toBe(true);
-  });
-
-  it("stays collapsed, then expanded, across a reload", async () => {
-    const first = await load();
-    first.setStatusOpen(false);
-    expect(first.S.statusOpen).toBe(false);
-    expect(localStorage.getItem("coagent.status.column")).toBe("0");
-    const second = await load();
-    expect(second.S.statusOpen).toBe(false);
-    second.setStatusOpen(true);
-    expect(localStorage.getItem("coagent.status.column")).toBe("1");
-    expect((await load()).S.statusOpen).toBe(true);
   });
 });
 
@@ -284,7 +198,6 @@ describe("the live connection", () => {
     }));
     const open = vi.fn();
     const other = vi.fn();
-    store.S.open = "1";
     store.S.hint.set("1", new Set([open]));
     store.S.hint.set("2", new Set([other]));
     try {

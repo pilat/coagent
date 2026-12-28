@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { SessionDetails } from "../gen/coagent/v1/coagent_pb";
+import { InputSender, RuntimeState, type SessionDetails } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "./client";
 import { S, needs, stateOf, tsDate, type Root } from "./store";
 
@@ -16,6 +16,30 @@ export type Run = {
   last: Date | null;
   root?: Root;
 };
+
+/** An empty title stays identifiable in the list and at its address. */
+export const runName = (id: string | bigint, title: string) => title || `Untitled #${id}`;
+
+/** The daemon's stored identity while the live list does not hold this run. */
+export function storedRoot(id: bigint, details?: SessionDetails): Root {
+  return {
+    id,
+    key: String(id),
+    project: details?.projectName ?? "",
+    projectDir: details?.workDir ?? "",
+    title: details?.title ?? "",
+    model: details?.model ?? "",
+    effort: details?.effort ?? "",
+    scheduled: false,
+    orch: false,
+    temp: false,
+    status: details?.status ?? "",
+    over: true,
+    at: 0,
+    state: RuntimeState.IDLE,
+    ask: InputSender.UNSPECIFIED,
+  };
+}
 
 // Without a date a run has just started or is still ending: it goes first.
 const time = (d: Date | null) => d?.getTime() ?? Infinity;

@@ -72,7 +72,7 @@ after the message, and the model opens them with its own tools.
 
 Ask the session to send a report, picture or archive with `send_file`. It keeps a copy taken during the call,
 up to 50 MB. Telegram receives small JPEG, PNG and WebP images as photos and other files as documents;
-the web thread shows the name, size and a Download button for the exact bytes. API clients read the same
+the run's page shows the name, size and a Download button for the exact bytes. API clients read the same
 copy with [`GetOutputFile`](docs/local-api.md#calls), addressed by its output row.
 
 One chat holds the sessions you select with `/switch N`. With no session

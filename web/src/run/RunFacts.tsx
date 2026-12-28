@@ -65,12 +65,17 @@ function budgetText(budget?: OneShotBudget): string {
 }
 
 type FactsProps = {
-  status: GetSessionStatusResponse | null; error: string; live: boolean; ended: boolean; details?: SessionDetails | null;
+  status: GetSessionStatusResponse | null;
+  error: string;
+  live: boolean;
+  ended: boolean;
+  details?: SessionDetails | null;
 };
 
 /** Live figures or the daemon's stored facts for an ended run; an unclassified run shows neither. */
 export function RunFacts({ status, error, live, ended, details }: FactsProps) {
   if (!live) {
+    if (ended && error && !details) return <Alert color="red" className={css.plain}>{error}</Alert>;
     if (!ended || !details) return <Text size="sm" c="dimmed">Loading…</Text>;
     const stored = [
       ["Folder", details.workDir],
@@ -85,7 +90,8 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
       </Stack>
     );
   }
-  if (!status) return error ? <Alert color="red" className={css.plain}>{error}</Alert> : <Text size="sm" c="dimmed">Loading…</Text>;
+  if (!status && error) return <Alert color="red" className={css.plain}>{error}</Alert>;
+  if (!status) return <Text size="sm" c="dimmed">Loading…</Text>;
   const { environment } = status;
   const facts = [
     ["Cost", usd(status.costUsd)],
