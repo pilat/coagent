@@ -73,7 +73,7 @@ func (a *Agent) listSkills(ctx context.Context, sessionID int64) (*agentv1.Answe
 	}
 
 	skills := loader.New()
-	if err := skills.LoadSkills(sources.Skills, a.tree.WorkDir); err != nil {
+	if err := skills.LoadSkills(sources.Skills, a.tree.ProjectID, a.tree.WorkDir); err != nil {
 		logger.Ctx(ctx).Named("agent.read").Warn("load_skills", zap.Error(err))
 	}
 

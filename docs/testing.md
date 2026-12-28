@@ -319,7 +319,14 @@ testing convention:
   under a seccomp filter cannot access project contents, while its agent can
   (`integration && linux && amd64`). A refused call means the server or its own
   child tried an operation outside looking up the folder itself and making
-  directories. Never add a name to make a refused call pass.
+  directories. Never add a name to make a refused call pass;
+- `TestHarnessE2E_OrdinaryUseInARealBox` in `cmd/coagent` — one compiled server
+  and `coagent.v1` walk skill scripts, uploaded and sent files, package installation
+  shared across sessions, virtual keys and a refused metadata address, subagents,
+  MCP, stop, clear, background-process recovery across restart, schedule ticks
+  and kill. It needs real Docker Engine and the prefetched `buildpack-deps:noble-scm`
+  image (`integration && linux`), needs no internet and cleans up only its own
+  labelled containers and volumes.
 
 The model protocol also includes scheduled-delivery duplicate, conflict, fresh
 reset and restart commands, and a `compact` command interleaving whole-transcript

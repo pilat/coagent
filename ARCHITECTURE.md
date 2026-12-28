@@ -91,7 +91,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/llm` — provider protocol drivers, client creation, retries and cost handling.
 - `internal/llm/llmtest` — test-support oracle for provider transcript validity; imported only by tests, never by a binary.
 - `internal/llmwire` — provider-neutral model request, message, response and tool vocabulary, canonical image sniffing and byte limit.
-- `internal/loader` — project context, skills, MCP-skill activation and subagent definitions; parsing and precedence over the server's sources.
+- `internal/loader` — project context, skills and their stored folder copies, MCP-skill activation and subagent definitions; parsing and precedence over the server's sources.
 - `internal/localapi` — authenticated session, output, chat and discovery services on the API socket and in process, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
 - `internal/logger` — structured logging, agent-log relay, registered-secret redaction and streaming secret scans.
 - `internal/lsp` — language-server process client for code-intelligence tools.
@@ -154,8 +154,8 @@ identity, subagent links and their per-round history, schedules, curated memory,
 delivery records, append-only manager output, chat focus and its cursor,
 root-tree budgets, durable
 TODO state, per-session file-read ledger (storing `{mtime_unix_nano, size, hash}`
-for write-guard checks), and the background-process lifecycle ledger. Configuration files, their recoverable
-backups and the pending-apply marker are atomic filesystem state owned by config operations. Sent files are
+for write-guard checks), and the background-process lifecycle ledger. Config operations own configuration files, their recoverable
+backups and the pending-apply marker; configuration and marker replacements are atomic. Sent files are
 durable filesystem copies beneath the project's process directory; output-log rows hold their paths and sizes.
 Copies have no automatic cleanup, and a crash before the announcing commit can leave an unannounced copy.
 A box's container and volume are disposable: losing them loses installed tools, never project data.
@@ -918,7 +918,7 @@ Only header exchange sends a real value, over HTTPS to that secret's listed host
 Plain HTTP, other ports and unlisted hosts carry virtual keys unchanged; another Host, an absolute target or nested CONNECT gets 421, TRACE gets 405.
 The authority's private keys stay in `egress`; one public authority and listed-host certificate are made per server start.
 Valid names and hosts remain usable even when present in the secrets file; server-owned environment names and all GIT_CONFIG* names are reserved, with a bidirectional test pinning Docker environment names to that list; public Git identity is copied unchanged.
-`config_read` hides registered values, values found on credential key lines and URL passwords everywhere when at least eight characters long, except credential-key names.
+`config_read` and `config_edit` follow one operator link to `config.yaml`; reads hide registered values, values found on credential key lines and URL passwords everywhere when at least eight characters long, except credential-key names.
 Short values are hidden at their own key lines and URL password positions. Every YAML document is checked for credential values the scan did not hide whole.
 Credential keys and values resolve aliases once; non-scalar credential values are refused.
 Edits must keep restored values hidden under the candidate's registration after restart.
@@ -975,9 +975,9 @@ or on third accounts live until it stops. The project's trees are not isolated f
 
 Commands and file tools run plainly inside. Still checked: project instructions, skills, subagent definitions
 and hook settings may not lead out of the project through a link, only regular files are opened, and a file is not overwritten unread.
-Commands can change process output, uploads, kept copies and stored MCP skill files. `marketplace` reads its
-files through `os.OpenRoot`, and `coagenthome` opens the trusted global inputs whose bytes `agentserver`
-sends.
+Commands can change process output, uploads, kept copies and stored skill files. `marketplace` reads sources through a clone-confined root and opens skill folders as roots; aliases inside the clone remain supported.
+`coagenthome` follows at most one operator link to global inputs; global skill entries open relative to a held directory without links, with descriptor type checks before reading; fallbacks follow only a link at the user's home ([ADR-0135](docs/adr/0135-the-server-follows-one-link-of-the-operators-own.md)).
+Global skill documents are plain files; marketplace documents stay inside their opened folder. Other files exclude hidden entries and links; `agentserver` sends one bounded instruction bundle.
 
 Sessions can
 write their repository's `.git` configuration and hooks; those settings can
@@ -1457,6 +1457,7 @@ Catalog owns externally fetched model metadata and cache validity, not product r
 files; `marketplace` owns clones, refresh, layout and their skill and subagent files.
 `agentserver` sends raw run sources; loader owns parsing and precedence over them
 and reads project sources through `safefile.Project`.
+Global and marketplace skills bring their other files with the sources; activation stores them in a folder named by its content in the project's process directory.
 Loaded content influences a session prompt and policy input; it never gains an
 implicit controller or daemon API. Shell environment capture is per project and
 replayed for Bash, LSP and MCP subprocesses, without merging the secrets map.

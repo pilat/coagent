@@ -67,19 +67,30 @@ func keepBoxOut(folder string) error {
 
 // keepHomeOut protects coagent's secrets; only single projects and worktrees under its home may be mounted.
 func keepHomeOut(folder, home string) error {
-	home, err := filepath.EvalSymlinks(home)
+	homes, err := coagenthome.HomePaths(home)
 	if err != nil {
 		return fmt.Errorf("resolve coagent home: %w", err)
 	}
 
-	if inside(filepath.Join(home, coagenthome.ProjectsDirName), folder) ||
-		inside(filepath.Join(home, coagenthome.WorktreesDirName), folder) {
-		return nil
+	for _, home := range homes {
+		if folder == home || inside(folder, home) {
+			return fmt.Errorf("the project's folder %s would show its box coagent's own folder %s with its secrets; "+
+				"use a folder that does not contain it", folder, home)
+		}
 	}
 
-	if folder == home || inside(folder, home) || inside(home, folder) {
-		return fmt.Errorf("the project's folder %s would show its box coagent's own folder %s with its secrets; "+
-			"use a folder that does not contain it", folder, home)
+	for _, home := range homes {
+		if inside(filepath.Join(home, coagenthome.ProjectsDirName), folder) ||
+			inside(filepath.Join(home, coagenthome.WorktreesDirName), folder) {
+			return nil
+		}
+	}
+
+	for _, home := range homes {
+		if inside(home, folder) {
+			return fmt.Errorf("the project's folder %s would show its box coagent's own folder %s with its secrets; "+
+				"use a folder that does not contain it", folder, home)
+		}
 	}
 
 	return nil

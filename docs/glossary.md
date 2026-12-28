@@ -258,7 +258,7 @@ Everything a live session is assembled from that the **agent** cannot read itsel
 - **The tree's part** comes with `Attach` and is fixed for the agent's life: the project's id, the work directory,
   whether the web search tool is on, browser settings, and model facts.
 - **The sources** come from `LoadSources` at each run and for a read that needs them: the winning global context file,
-  global and marketplace skills, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with
+  global and marketplace skills with their other files, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with
   their resolved environment variables.
 - **The session's part** comes from `OpenSession` at each run: the record, external calls, memories and the boundary
   facts (schedules, status, active subagents).
@@ -311,7 +311,7 @@ _Avoid_: request id, dedup key.
 ## Agent loop & context management
 
 **context artifact**:
-One of the three instruction files a session loads at open — **global**, **project**, or **local** — each resolved by a first-match-wins search over an ordered candidate list, the global one by the **server** and the other two by the **agent**, then merged into the opening context as a `[role] <path>` labeled section with the home directory abbreviated to `~`. The section's path is the winning candidate, not the resolved symlink target.
+One of the three instruction files a session loads at open — **global**, **project**, or **local** — each resolved by a first-match-wins search over an ordered candidate list, the global one by the **server** and the other two by the **agent**, then merged into the opening context as a `[role] <path>` labeled section with the home directory abbreviated to `~`. The section's path is the winning candidate, not the resolved symlink target; a global candidate follows at most one link of the operator's own.
 _Avoid_: project instructions (the pre-rename name for the merged string), AGENTS.md (one candidate, not the resolved artifact).
 
 **agent loop**:
@@ -455,6 +455,7 @@ _Avoid_: worker pool (there is no shared queue), fan-out (the removed unconditio
 **skill**:
 A `SKILL.md` instruction bundle loaded from project, global, or marketplace dirs, or served by an enabled MCP server (an **MCP skill**). Two *independent* discovery axes: `disable-model-invocation: true` hides it from the model's available-skills inventory and skill-tool activation; `user-invocable: false` rejects `/skill <name>`. Opening a supporting file through the skill tool's `file` argument needs the exact canonical name and works for a model-hidden MCP skill. A leading `/skill <name> [args]` in **human input** expands before the LLM call.
 The `task` tool may also seed a new subagent from one model-invocable skill: the parent resolves the canonical name and renders the envelope before spawn, so the child receives content rather than rediscovering the skill.
+A global or marketplace folder skill brings its other nonhidden regular files; activation copies them with its document into a folder named by its content in the project's process directory and names it in the envelope.
 _Avoid_: plugin (a plugin is a marketplace bundle), command.
 
 **MCP skill**:

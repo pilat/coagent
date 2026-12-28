@@ -17,6 +17,7 @@ type Skill struct {
 	Content                string       `yaml:"-"`
 	Path                   string       `yaml:"-"`
 	Origin                 *SkillOrigin `yaml:"-"`
+	Folder                 *SkillFolder `yaml:"-"`
 }
 
 type Subagent struct {

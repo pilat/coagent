@@ -14,25 +14,17 @@ import (
 )
 
 func TestAdmitFolder(t *testing.T) {
-	for _, folder := range []string{"/", "/etc", "/usr", "/usr/local", "/usr/local/bin",
-		"/usr/local/libexec", "/usr/local/share", coagenthome.BoxTrustBundlePath,
-		"/usr/sbin", "/sbin", "/run", "/proc", "/sys", "/dev", boxRuntimeDir,
-		"/proc/one", "/sys/one", "/dev/one", boxRuntimeDir + "/one"} {
-		t.Run("reserved "+folder, func(t *testing.T) {
-			require.ErrorContains(t, keepBoxOut(folder), "box's own path")
-		})
-	}
-	for _, folder := range []string{"/usr/local/src/x", "/srv/x", "/opt/x"} {
-		t.Run("allowed "+folder, func(t *testing.T) {
-			require.NoError(t, keepBoxOut(folder))
-		})
-	}
+	t.Run("linked coagent home", checkLinkedCoagentHome)
+	t.Run("crossed home paths", checkCrossedCoagentHomePaths)
+	checkBoxPaths(t)
 	base := t.TempDir()
 	home := filepath.Join(base, "home", ".coagent")
 	project := filepath.Join(base, "project")
-	paths := []string{home, project, filepath.Join(home, "private"), filepath.Join(home, "processes"),
+	paths := []string{
+		home, project, filepath.Join(home, "private"), filepath.Join(home, "processes"),
 		filepath.Join(home, "projects", "one"), filepath.Join(home, "projects", ".temporary", "one"),
-		filepath.Join(home, "worktrees", "one")}
+		filepath.Join(home, "worktrees", "one"),
+	}
 	for _, path := range paths {
 		require.NoError(t, os.MkdirAll(path, 0o700))
 	}
@@ -67,6 +59,48 @@ func TestAdmitFolder(t *testing.T) {
 			}
 			assert.ErrorContains(t, err, test.cause)
 		})
+	}
+}
+
+func checkCrossedCoagentHomePaths(t *testing.T) {
+	t.Helper()
+	base := t.TempDir()
+	home := filepath.Join(base, "state")
+	userHome := filepath.Join(home, "projects", "one", "home")
+	require.NoError(t, os.MkdirAll(userHome, 0o700))
+	require.NoError(t, os.Symlink(home, filepath.Join(userHome, ".coagent")))
+	parent := filepath.Join(base, "linked-parent")
+	require.NoError(t, os.Symlink(filepath.Dir(userHome), parent))
+	namedHome := filepath.Join(parent, "home", ".coagent")
+	require.ErrorContains(t, admitFolder(userHome, namedHome), "would show its box coagent's own folder")
+	project := filepath.Join(home, "projects", "other")
+	require.NoError(t, os.Mkdir(project, 0o700))
+	require.NoError(t, admitFolder(project, namedHome))
+}
+
+func checkLinkedCoagentHome(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	linked := filepath.Join(home, ".coagent")
+	realHome := filepath.Join(t.TempDir(), "coagent")
+	require.NoError(t, os.Mkdir(realHome, 0o700))
+	require.NoError(t, os.Symlink(realHome, linked))
+	paths, err := coagenthome.HomePaths(linked)
+	require.NoError(t, err)
+	assert.Equal(t, []string{linked, realHome}, paths)
+	alias := filepath.Join(t.TempDir(), "parent")
+	require.NoError(t, os.Symlink(home, alias))
+	paths, err = coagenthome.HomePaths(filepath.Join(alias, ".coagent"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{linked, realHome}, paths)
+	project := filepath.Join(home, "project")
+	require.NoError(t, os.Mkdir(project, 0o700))
+	require.ErrorContains(t, admitFolder(home, linked), "would show its box coagent's own folder")
+	require.NoError(t, admitFolder(project, linked))
+	for _, name := range []string{"projects", "worktrees"} {
+		project := filepath.Join(realHome, name, "one")
+		require.NoError(t, os.MkdirAll(project, 0o700))
+		require.NoError(t, admitFolder(project, linked))
 	}
 }
 
@@ -113,5 +147,24 @@ func TestBox_FoldersAboveStayInTheVolume(t *testing.T) {
 				assert.False(t, inside(mount.target, parent))
 			}
 		}
+	}
+}
+
+func checkBoxPaths(t *testing.T) {
+	t.Helper()
+	for _, folder := range []string{
+		"/", "/etc", "/usr", "/usr/local", "/usr/local/bin",
+		"/usr/local/libexec", "/usr/local/share", coagenthome.BoxTrustBundlePath,
+		"/usr/sbin", "/sbin", "/run", "/proc", "/sys", "/dev", boxRuntimeDir,
+		"/proc/one", "/sys/one", "/dev/one", boxRuntimeDir + "/one",
+	} {
+		t.Run("reserved "+folder, func(t *testing.T) {
+			require.ErrorContains(t, keepBoxOut(folder), "box's own path")
+		})
+	}
+	for _, folder := range []string{"/usr/local/src/x", "/srv/x", "/opt/x"} {
+		t.Run("allowed "+folder, func(t *testing.T) {
+			require.NoError(t, keepBoxOut(folder))
+		})
 	}
 }

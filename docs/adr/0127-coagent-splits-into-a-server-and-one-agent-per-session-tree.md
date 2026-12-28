@@ -18,6 +18,7 @@
 - **Amends:** [ADR-0097](0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md) — the server, not the session, writes the chat line that names a sent message's sender
 - **Amended by:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — agents run in a container that the trees of one project share, without the server's environment variables; a folder replaced on the host is seen once the container has restarted; the server no longer creates worktrees
 - **Amended by:** [ADR-0132](0132-the-egress-proxy-is-a-boxs-only-way-out.md) — an MCP server gets virtual keys, not the operator's secrets
+- **Amended by:** [ADR-0135](0135-the-server-follows-one-link-of-the-operators-own.md) — a global input may link into a project, but no further link is followed
 
 ## Context
 

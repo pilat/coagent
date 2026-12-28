@@ -74,6 +74,7 @@ func RenderSkillInvocation(skill *Skill, args string) string {
 	}
 
 	appendSkillOrigin(&output, skill)
+	appendSkillFolder(&output, skill)
 	output.WriteString("---\n")
 	output.WriteString(body)
 
@@ -107,6 +108,29 @@ func matchSkillSuffix(skills []*Skill, name string) []*Skill {
 	}
 
 	return matches
+}
+
+func appendSkillFolder(output *strings.Builder, skill *Skill) {
+	if skill.Folder == nil {
+		return
+	}
+
+	output.WriteString("<folder>\n")
+	fmt.Fprintf(
+		output,
+		"The skill's files are in %s. Relative paths in the text below start there.\n",
+		html.EscapeString(skill.Folder.Dir),
+	)
+
+	if len(skill.Folder.Skipped) > 0 {
+		output.WriteString("Not copied there:\n")
+	}
+
+	for _, name := range skill.Folder.Skipped {
+		output.WriteString(html.EscapeString(name) + "\n")
+	}
+
+	output.WriteString("</folder>\n")
 }
 
 func appendSkillOrigin(output *strings.Builder, skill *Skill) {

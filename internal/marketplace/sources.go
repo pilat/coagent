@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,8 +25,7 @@ type sourceDir struct {
 func (c *Service) Sources(ctx context.Context) ([]sessionwire.SourceFile, []sessionwire.SourceFile) {
 	log := logger.Ctx(ctx).Named("marketplace.sources")
 
-	var skills []sessionwire.SourceFile
-	var subagents []sessionwire.SourceFile
+	var sources sessionwire.Sources
 
 	for _, entry := range c.marketplaces {
 		skillDirs, agentDirs, err := c.resolve(ctx, entry)
@@ -36,15 +36,23 @@ func (c *Service) Sources(ctx context.Context) ([]sessionwire.SourceFile, []sess
 		}
 
 		for _, dir := range skillDirs {
-			skills = append(skills, dir.read(ctx, sessionwire.ReadSkillFiles)...)
+			sources.Skills = append(sources.Skills, dir.read(ctx, sessionwire.ReadSkillFiles)...)
+			limitSources(ctx, &sources)
 		}
 
 		for _, dir := range agentDirs {
-			subagents = append(subagents, dir.read(ctx, sessionwire.ReadSubagentFiles)...)
+			sources.Subagents = append(sources.Subagents, dir.read(ctx, sessionwire.ReadSubagentFiles)...)
+			limitSources(ctx, &sources)
 		}
 	}
 
-	return skills, subagents
+	return sources.Skills, sources.Subagents
+}
+
+func limitSources(ctx context.Context, sources *sessionwire.Sources) {
+	for _, path := range sessionwire.LimitSources(sources) {
+		logger.Ctx(ctx).Named("marketplace.sources").Warn("source_limit", zap.String("path", path))
+	}
 }
 
 func (d sourceDir) read(ctx context.Context, reader sessionwire.SourceReader) []sessionwire.SourceFile {
@@ -72,13 +80,15 @@ func (d sourceDir) readFiles(reader sessionwire.SourceReader) ([]sessionwire.Sou
 		return nil, fmt.Errorf("name marketplace source directory: %w", err)
 	}
 
-	files, err := reader(root.FS(), filepath.ToSlash(relative))
+	files, readErr := reader(root.FS(), filepath.ToSlash(relative))
+	files, folderErr := sessionwire.ReadSkillFolders(files, root.OpenRoot)
+
 	for index := range files {
 		files[index].Plugin = d.pluginName
 		files[index].Path = filepath.Join(d.root, filepath.FromSlash(files[index].Path))
 	}
 
-	if err != nil {
+	if err := errors.Join(readErr, folderErr); err != nil {
 		return files, fmt.Errorf("read marketplace sources: %w", err)
 	}
 

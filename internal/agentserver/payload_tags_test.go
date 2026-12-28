@@ -30,6 +30,11 @@ func requirePayloadJSONTags(t *testing.T, shape reflect.Type) {
 	for field := range shape.Fields() {
 		tag, present := field.Tag.Lookup("json")
 		require.True(t, present, "missing JSON tag: %s.%s", shape, field.Name)
+		if !field.IsExported() {
+			require.Equal(t, "-", tag, "private field %s.%s must stay off the wire", shape, field.Name)
+			continue
+		}
+
 		if tag == "-" {
 			require.Equal(t, reflect.TypeFor[llmwire.ImageRef](), shape)
 			require.Equal(t, "Data", field.Name)

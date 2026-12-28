@@ -268,7 +268,17 @@ func fillStruct(t *testing.T, value reflect.Value) {
 	t.Helper()
 	for i := range value.NumField() {
 		field := value.Type().Field(i)
-		require.True(t, field.IsExported(), "unsupported private field %s.%s", value.Type(), field.Name)
+		if !field.IsExported() {
+			require.Equal(
+				t,
+				"-",
+				field.Tag.Get("json"),
+				"private field %s.%s must stay off the wire",
+				value.Type(),
+				field.Name,
+			)
+			continue
+		}
 		if field.Tag.Get("json") == "-" {
 			value.Field(i).SetBytes([]byte("image pixels outside JSON"))
 			continue

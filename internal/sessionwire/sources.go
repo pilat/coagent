@@ -31,6 +31,10 @@ type SourceFile struct {
 	Plugin  string `json:"plugin"`
 	Path    string `json:"path"`
 	Content []byte `json:"content"`
+	// Files and Skipped describe the rest of a global or marketplace skill's folder.
+	Files   []SkillFile `json:"files,omitempty"`
+	Skipped []string    `json:"skipped,omitempty"`
+	folder  bool        `json:"-"`
 }
 
 // SourceReader leaves path authority and symlink handling to the supplied filesystem.
@@ -53,43 +57,67 @@ func readSourceFiles(dir fs.FS, dirPath string, skillFolders bool) ([]SourceFile
 	}
 
 	var files []SourceFile
+	total := 0
 
 	for _, entry := range entries {
-		name := entry.Name()
-		relativePath := path.Join(dirPath, name)
-
-		isDir := entry.IsDir()
-		if skillFolders && entry.Type()&fs.ModeSymlink != 0 {
-			if info, statErr := fs.Stat(dir, relativePath); statErr == nil {
-				isDir = info.IsDir()
-			}
-		}
-
-		if isDir {
-			if !skillFolders {
-				continue
-			}
-
-			relativePath = path.Join(relativePath, SkillFileName)
-		} else {
-			if !strings.HasSuffix(name, ".md") {
-				continue
-			}
-
-			name = strings.TrimSuffix(name, ".md")
-		}
-
-		content, readErr := fs.ReadFile(dir, relativePath)
-		if readErr != nil {
+		source := readSourceEntry(dir, dirPath, entry, skillFolders)
+		if source == nil {
 			continue
 		}
 
-		files = append(files, SourceFile{
-			Name:    name,
-			Path:    relativePath,
-			Content: content,
-		})
+		total += skillSize(*source)
+		if total > maxSkillsBytes {
+			return files, fmt.Errorf("sources exceed 16 MB; left out %q and what follows it", source.Path)
+		}
+
+		files = append(files, *source)
 	}
 
 	return files, nil
+}
+
+func readSourceEntry(dir fs.FS, dirPath string, entry fs.DirEntry, skillFolders bool) *SourceFile {
+	name := entry.Name()
+	relativePath := path.Join(dirPath, name)
+
+	isDir := entry.IsDir()
+	if skillFolders && entry.Type()&fs.ModeSymlink != 0 {
+		info, statErr := fs.Stat(dir, relativePath)
+		if statErr != nil {
+			return nil
+		}
+
+		isDir = info.IsDir()
+	}
+
+	if isDir {
+		if !skillFolders {
+			return nil
+		}
+
+		relativePath = path.Join(relativePath, SkillFileName)
+	} else {
+		if !strings.HasSuffix(name, ".md") {
+			return nil
+		}
+
+		name = strings.TrimSuffix(name, ".md")
+	}
+
+	// Opening a pipe would wait for its writer.
+	if info, statErr := fs.Stat(dir, relativePath); statErr != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+
+	content, readErr := readSourceFile(dir, relativePath)
+	if readErr != nil {
+		return nil
+	}
+
+	return &SourceFile{
+		Name:    name,
+		Path:    relativePath,
+		Content: content,
+		folder:  isDir,
+	}
 }

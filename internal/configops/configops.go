@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"time"
 
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 )
 
@@ -40,6 +42,8 @@ type Service interface {
 	ConfigHash() (string, error)
 	// ConfigPath is where the config this service mutates lives.
 	ConfigPath() string
+	// ReadDocument reads config.yaml for an agent, through one link at most.
+	ReadDocument() ([]byte, error)
 }
 
 // Staged is a validated candidate config: the exact bytes that will replace
@@ -68,6 +72,15 @@ func New(configPath, secretsPath string) Service {
 }
 
 func (s *svc) ConfigPath() string { return s.configPath }
+
+func (s *svc) ReadDocument() ([]byte, error) {
+	data, err := coagenthome.ReadOwnFile(s.configPath)
+	if err != nil {
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+
+	return data, nil
+}
 
 // StageDocument validates the complete candidate as given. Credentials may be
 // literal values or ${VAR} references; semantic validation resolves against a

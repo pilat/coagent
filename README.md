@@ -154,7 +154,9 @@ framework with a public plugin API.
   shell activation changes replace them. Stop and shutdown close them.
 - **Skills and subagents:** project and user `SKILL.md` files, project-defined
   agent types, opt-in git marketplaces, and skills served by enabled MCP servers
-  (`<server>:<skill>`). Tool restrictions are enforced by
+  (`<server>:<skill>`). Global and marketplace skills' supporting files are
+  copied into the box on activation; their envelope names the folder
+  ([details](docs/box.md#skills)). Tool restrictions are enforced by
   the registered tool set, but Bash can run arbitrary commands in the box.
 - **Schedules:** cron expressions with `CRON_TZ` and one-shot wakes. Fresh
   schedules reset the transcript on every run while curated memory persists.
@@ -216,7 +218,8 @@ What is not enforced:
 - A container shares the host's kernel. Membership in the `docker` group gives
   the daemon root-equivalent authority on the host.
 - Global and marketplace instruction sources remain trusted daemon inputs and
-  are read outside the project boundary. Project-local instructions, skills,
+  are read outside the project boundary. A global source is read through at
+  most one link of the operator's own. Project-local instructions, skills,
   subagent definitions and hook settings may not lead out of the project through
   a link.
 - This is a single-operator system. It provides no multi-tenant isolation and

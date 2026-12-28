@@ -45,6 +45,7 @@ const (
 	InputFilesDirName     = "input-files"
 	SentFilesDirName      = "sent-files"
 	MCPSkillsDirName      = "mcp-skills"
+	SkillFilesDirName     = "skill-files"
 	WebDirName            = "web"
 	// RuntimeDirName holds what every box mounts: the agent and egress sockets and a copy of the running image.
 	RuntimeDirName = "runtime"

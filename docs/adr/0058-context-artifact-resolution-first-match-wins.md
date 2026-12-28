@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-13
+- **Amended by:** [ADR-0135](0135-the-server-follows-one-link-of-the-operators-own.md) — a global candidate is read through at most one link placed by the operator
 
 ## Context
 

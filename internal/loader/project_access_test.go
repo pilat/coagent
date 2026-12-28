@@ -65,7 +65,7 @@ func TestLoaderFollowsProjectLinksOnlyInsideTheProject(t *testing.T) {
 			}
 
 			service := New()
-			skillsErr := service.LoadSkills(nil, project)
+			skillsErr := service.LoadSkills(nil, 1, project)
 			subagentsErr := service.LoadSubagents(nil, project)
 			instructions, err := service.LoadAgentsMD(sessionwire.SourceFile{}, project)
 			if tc.target == "outside" {
@@ -100,7 +100,7 @@ func TestLoaderLoadsSkillFolderLinkedInsideProject(t *testing.T) {
 	require.NoError(t, os.Symlink("../../shared/foo", filepath.Join(skills, "foo")))
 
 	service := New()
-	require.NoError(t, service.LoadSkills(nil, project))
+	require.NoError(t, service.LoadSkills(nil, 1, project))
 	skill := service.GetSkill("foo")
 	require.NotNil(t, skill)
 	assert.Equal(t, "linked skill body", skill.Content)
@@ -123,7 +123,7 @@ func TestLoaderReportsLinksWithoutTargets(t *testing.T) {
 			var err error
 			switch name {
 			case filepath.Join(config.ProjectConfigDir, config.SkillsDirName):
-				err = service.LoadSkills(nil, project)
+				err = service.LoadSkills(nil, 1, project)
 			case filepath.Join(config.ProjectConfigDir, config.AgentsDirName):
 				err = service.LoadSubagents(nil, project)
 			default:

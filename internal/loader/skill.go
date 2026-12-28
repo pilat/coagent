@@ -12,7 +12,7 @@ import (
 )
 
 // LoadSkills overlays project files on the server's sources in rising precedence.
-func (s *Service) LoadSkills(sources []sessionwire.SourceFile, workDir string) error {
+func (s *Service) LoadSkills(sources []sessionwire.SourceFile, projectID int64, workDir string) error {
 	s.skills = make(map[string]*Skill)
 	project, err := readProject(workDir, []string{
 		projectAgentsSkillsDir(workDir),
@@ -28,6 +28,7 @@ func (s *Service) LoadSkills(sources []sessionwire.SourceFile, workDir string) e
 		}
 
 		item.Name = sourceName(item.Name, source)
+		item.Folder = newSkillFolder(projectID, item.Name, source)
 		s.skills[item.Name] = item
 	}
 
