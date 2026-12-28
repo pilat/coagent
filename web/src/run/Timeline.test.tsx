@@ -1,0 +1,49 @@
+import { create } from "@bufbuild/protobuf";
+import { expect, it } from "vitest";
+import { OutputRowSchema } from "../gen/coagent/v1/coagent_pb";
+import { render } from "../test/render";
+import type { Item } from "./items";
+import { outputsBelow, Timeline } from "./Timeline";
+import type { Log } from "./useLog";
+
+const log = (extra: Partial<Log> = {}): Log & { loadEarlier: () => void } => ({
+  rows: [], inputs: [], loading: false, earlier: false, loadingEarlier: false,
+  breaks: new Set(), floor: -Infinity, ended: false, next: 0n, error: null,
+  loadEarlier: () => {}, ...extra,
+});
+
+it.each([
+  { working: true, ended: false, next: 0n, text: "Working…" },
+  { working: true, ended: true, next: 0n, text: "This run has ended." },
+  { working: true, ended: true, next: 8n, text: "This run was cleared. It continues in" },
+])("ends the conversation with $text", ({ working, ended, next, text }) => {
+  const html = render(<Timeline items={[]} log={log({ ended, next })} working={working} onAtEnd={() => {}} />);
+  expect(html).toContain(text);
+  if (next) {
+    expect(html).toContain('href="#/runs/8"');
+    expect(html).not.toContain("This run has ended.");
+  }
+  if (ended || next) expect(html).not.toContain("Working…");
+});
+
+it("offers Earlier after a failed page and shows the error", () => {
+  const html = render(<Timeline items={[]} log={log({ earlier: true, error: "try again" })} working={false} onAtEnd={() => {}} />);
+  expect(html).toContain("try again");
+  expect(html).toContain(">Earlier<");
+});
+
+it("counts only output blocks below the last read block", () => {
+  const row = create(OutputRowSchema);
+  const items: Item[] = [
+    { k: "row", row, at: "", key: "r1" },
+    { k: "day", label: "Today", key: "day" },
+    { k: "new", key: "new" },
+    { k: "you", m: { ikey: "local", text: "hello", status: "sending", after: "0", at: 0 }, at: "", key: "local" },
+    { k: "fold", steps: [row], key: "fold" },
+    { k: "row", row, at: "", key: "r2" },
+  ];
+  expect(outputsBelow(items, "r1")).toBe(2);
+  expect(outputsBelow(items, "fold")).toBe(1);
+  expect(outputsBelow(items, "r2")).toBe(0);
+  expect(outputsBelow(items, "unknown")).toBe(0);
+});

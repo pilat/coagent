@@ -1,0 +1,146 @@
+import { Alert, Anchor, Button, Stack, Text } from "@mantine/core";
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
+import { hrefOf } from "../lib/route";
+import { selfId } from "../lib/send";
+import { Fold } from "./Fold";
+import type { Item } from "./items";
+import { DayRow, InRow, NewRow, OutRow, YouRow } from "./Rows";
+import css from "./run.module.css";
+import { useFollowEnd } from "./useFollowEnd";
+import type { Log } from "./useLog";
+
+// The earlier page is asked for this far before the top is reached.
+const NEAR_TOP = 400;
+const ABOVE_NEW = 24;
+
+type Props = {
+  items: Item[];
+  log: Log & { loadEarlier: () => void };
+  working: boolean;
+  onAtEnd: (atEnd: boolean) => void;
+};
+
+type BlockProps = { item: Item; self: string; live: boolean };
+
+function Block({ item, self, live }: BlockProps) {
+  switch (item.k) {
+    case "day":
+      return <DayRow label={item.label} />;
+    case "new":
+      return <NewRow />;
+    case "you":
+      return <YouRow m={item.m} at={item.at} />;
+    case "in":
+      return <InRow x={item.x} at={item.at} self={self} />;
+    case "fold":
+      return <Fold rows={item.steps} live={live} />;
+    case "row":
+      return <OutRow row={item.row} at={item.at} />;
+  }
+}
+
+// What the run wrote. Other blocks change their key or vanish, as a send does once the daemon shows it.
+const isOutput = (item: Item) => item.k === "row" || item.k === "fold";
+
+/** How many blocks of output stand below the one with this key; 0 when it is not drawn. */
+export function outputsBelow(items: Item[], key: string): number {
+  const at = items.findIndex((item) => item.key === key);
+  return at < 0 ? 0 : items.slice(at + 1).filter(isOutput).length;
+}
+
+type ViewProps = Omit<Props, "log"> & Props["log"];
+
+// The page is redrawn every second; the props of the log keep their identity until it changes.
+const LogView = memo(function LogView({ items, working, onAtEnd, loadEarlier, ...log }: ViewProps) {
+  const { box, atEnd, onScroll, toEnd } = useFollowEnd(items[0]?.key ?? "", [items, working, log.ended, log.next]);
+  const lastBlock = useRef("");
+  const lastRead = useRef("");
+  const canLoad = log.earlier && !log.loadingEarlier && !log.loading && !log.error;
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    const last = items.at(-1);
+    // Unconfirmed sends are drawn before the log is read, and must not count as its opening.
+    if (!el || !last || log.loading) return;
+    const divider = lastBlock.current ? null : el.querySelector("[data-new]");
+    if (divider) {
+      // Unread output taller than the view opens at its start.
+      const above = divider.getBoundingClientRect().top - el.getBoundingClientRect().top - ABOVE_NEW;
+      if (above < 0) {
+        el.scrollTop += above;
+        onScroll();
+      }
+    } else if (lastBlock.current && last.key !== lastBlock.current && last.k === "you") {
+      toEnd();
+    }
+    lastBlock.current = last.key;
+  }, [items, log.loading]);
+
+  useEffect(() => {
+    if (atEnd) lastRead.current = items.findLast(isOutput)?.key ?? "";
+  }, [items, atEnd]);
+
+  useEffect(() => onAtEnd(atEnd), [atEnd, onAtEnd]);
+
+  // A log about as short as the view cannot be scrolled up, so it fills itself.
+  useEffect(() => {
+    const el = box.current;
+    if (el && canLoad && el.scrollHeight <= el.clientHeight + NEAR_TOP) loadEarlier();
+  }, [items, canLoad, loadEarlier]);
+
+  const scrolled = () => {
+    onScroll();
+    if (canLoad && box.current && box.current.scrollTop < NEAR_TOP) loadEarlier();
+  };
+
+  const self = selfId();
+  const unread = atEnd ? 0 : outputsBelow(items, lastRead.current);
+  return (
+    <Stack flex={1} mih={0} gap="xs" pos="relative">
+      {log.error ? <Alert color="red" className={css.plain}>{log.error}</Alert> : null}
+      <div ref={box} className={css.log} onScroll={scrolled} tabIndex={0} role="region" aria-label="Conversation">
+        <Stack gap="md" pb="md">
+          {log.loading ? <Text c="dimmed">Loading the conversation…</Text> : null}
+          {log.earlier ? (
+            <Button variant="subtle" size="xs" mx="auto" disabled={log.loadingEarlier} onClick={loadEarlier}>
+              {log.loadingEarlier ? "Loading earlier…" : "Earlier"}
+            </Button>
+          ) : null}
+          {items.map((item) => (
+            <Block
+              key={item.key}
+              item={item}
+              self={self}
+              live={working && !log.ended && !log.next && item === items.at(-1)}
+            />
+          ))}
+          {working && !log.ended && !log.next ? (
+            <Text size="sm" c="dimmed">
+              Working…
+            </Text>
+          ) : null}
+          {log.next ? (
+            <Text size="sm" c="dimmed">
+              This run was cleared. It continues in{" "}
+              <Anchor inherit href={hrefOf({ page: "run", id: String(log.next), pane: null })}>run #{String(log.next)}</Anchor>.
+            </Text>
+          ) : log.ended ? (
+            <Text size="sm" c="dimmed">
+              This run has ended.
+            </Text>
+          ) : null}
+        </Stack>
+      </div>
+      {atEnd ? null : (
+        <Button size="xs" pos="absolute" bottom={8} right={16} onClick={toEnd}>
+          {unread ? `Latest · ${unread} new` : "Latest"}
+        </Button>
+      )}
+    </Stack>
+  );
+});
+
+/** The conversation, held at its end while the reader is there. */
+export function Timeline({ log, ...rest }: Props) {
+  return <LogView {...log} {...rest} />;
+}

@@ -10,7 +10,8 @@ function firstInView(box: HTMLElement) {
   return element && { element, offset: element.getBoundingClientRect().top - top };
 }
 
-// A tall answer or open fold can fill the view; anchoring its innermost element survives rewrapping.
+/** Keeps a log at its end or its innermost visible element in place on prepends and rewrapping.
+ * The scroller disables overflow anchoring and has one child; drawn lists every content change that should follow. */
 export function useFollowEnd(first: string, drawn: readonly unknown[]) {
   const box = useRef<HTMLDivElement>(null);
   const held = useRef({ first, atEnd: true, below: 0, view: undefined as ReturnType<typeof firstInView> });
@@ -50,15 +51,15 @@ export function useFollowEnd(first: string, drawn: readonly unknown[]) {
   useEffect(() => {
     const el = box.current;
     if (!el?.firstElementChild) return;
-    const resized = new ResizeObserver(() => {
+    const resized = new ResizeObserver((changed) => {
       const { atEnd, view } = held.current;
-      if (atEnd) {
+      if (atEnd && changed.some((entry) => entry.target === el)) {
         el.scrollTop = el.scrollHeight;
-      } else if (view?.element.isConnected) {
+      } else if (!atEnd && view?.element.isConnected) {
         const offset = view.element.getBoundingClientRect().top - el.getBoundingClientRect().top;
         el.scrollTop += offset - view.offset;
       }
-      remember(el);
+      onScroll();
     });
     resized.observe(el);
     resized.observe(el.firstElementChild);

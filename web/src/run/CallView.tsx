@@ -35,6 +35,7 @@ function Arguments({ call }: { call: GetToolCallResponse }) {
   return args.map((arg) => <Part key={arg.name} name={arg.name} text={arg.text} />);
 }
 
+/** One call's arguments and result; only a live run can still store a result, so only then is it read again. */
 export function CallView({ owner, id, live }: { owner: bigint; id: string; live: boolean }) {
   const [call, setCall] = useState<GetToolCallResponse | null>(null);
   const error = useReread(

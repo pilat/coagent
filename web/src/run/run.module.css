@@ -24,6 +24,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-width: 0;
 }
 
 .paneBody {
@@ -37,8 +38,10 @@
 .log,
 .scrolled {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .log {
@@ -50,6 +53,8 @@
 .plain,
 .output,
 .prose :global(.md-raw) {
+  min-width: 0;
+  max-width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
