@@ -35,7 +35,6 @@ export function oneAtATime(
 
 type LineProps = { name: string; size: bigint; at: string; state: DownloadState; onDownload: () => void };
 
-/** A sent file with its download as it stands. */
 export function FileLine({ name, size, at, state, onDownload }: LineProps) {
   const { done, error } = state;
   return (

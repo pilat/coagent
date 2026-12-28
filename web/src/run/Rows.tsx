@@ -22,7 +22,6 @@ import { Time } from "./Time";
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** A calendar boundary in the conversation. */
 export function DayRow({ label }: { label: string }) {
   return <Divider label={label} className={css.plain} />;
 }
@@ -170,7 +169,6 @@ export const InRow = memo(
   (a, b) => a.at === b.at && a.self === b.self && a.x.id === b.x.id && a.x.state === b.x.state && a.x.text === b.x.text,
 );
 
-/** A quiet line of the daemon's between the voices. */
 function Note({ at, children }: { at: string; children: ReactNode }) {
   return (
     <Group gap="xs">
@@ -188,7 +186,6 @@ const LIFECYCLE: Partial<Record<OutputType, string>> = {
   [OutputType.SESSION_CLOSED]: "Session closed",
 };
 
-/** One output that is not a step: a file, another run's signal, the daemon's own words, or the model's answer. */
 export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: string }) {
   if (row.file) return <FileRow row={row} at={at} name={fileName(row.file.path)} />;
   if (row.signalSessionId) {

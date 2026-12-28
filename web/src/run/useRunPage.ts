@@ -53,7 +53,7 @@ export function useReplacement(id: string, next: bigint, live: boolean) {
   seenLive.current ||= live;
   const sent = JSON.stringify(localMsgs(id));
   useEffect(() => {
-    if (!next || carried.current || localMsgs(id).some((message) => message.status === "sending")) return;
+    if (!next || carried.current) return;
     if (!carryUnsent(id, String(next))) return;
     carried.current = true;
     if (seenLive.current) go({ page: "run", id: String(next), pane: null });

@@ -17,7 +17,6 @@ export const isActive = (subagent: Subagent) =>
 export const spawnedBy = (subagents: Subagent[], owner: bigint, callId: string) =>
   subagents.find((s) => s.parentId === owner && s.taskCallId === callId);
 
-/** Every subagent followed by its own subagents. */
 export function inTreeOrder(subagents: Subagent[]): Subagent[] {
   const withChildren = (subagent: Subagent): Subagent[] => [
     subagent,

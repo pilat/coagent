@@ -31,7 +31,7 @@ export function endWord(round: SubagentRound): string {
   return round.incomplete ? `${word}, incomplete` : word;
 }
 
-/** "21:23 → 21:33 · 10 m", or "21:23 → now"; a time that was never recorded is named as such. */
+/** A round's recorded times and duration, or its start followed by now while open; missing times are named. */
 export function span(round: SubagentRound): string {
   const start = tsDate(round.startedAt);
   const end = tsDate(round.endedAt);
@@ -42,7 +42,6 @@ export function span(round: SubagentRound): string {
   return `${from} → ${to}${length}`;
 }
 
-/** The line where a round begins in the conversation. */
 export function roundLine(rounds: SubagentRound[], seq: bigint): string {
   const round = rounds.find((r) => r.seq === seq);
   if (!round) return `round ${seq}`;

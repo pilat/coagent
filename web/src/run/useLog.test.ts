@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   ListInputsResponseSchema, ListOutputResponseSchema, OutputKind, OutputRowSchema,
-  RuntimeState, SessionEventType, TailOutputResponseSchema, ToolCallState, type OutputRow,
+  RuntimeState, SessionEventType, TailOutputResponseSchema, ToolCallState, type ListInputsResponse, type OutputRow,
 } from "../gen/coagent/v1/coagent_pb";
 import { output, sessions } from "../lib/client";
 import { S } from "../lib/store";
@@ -75,7 +75,40 @@ it("keeps only the addressed run and closes the tail at its first replacement ro
   expect(tooFar).not.toHaveBeenCalled();
   expect(tail).toHaveBeenCalledExactlyOnceWith({ sessionId: 1n, afterId: 10n }, expect.anything());
   expect(read).toHaveBeenCalledOnce();
-  expect(sessions.listInputs).toHaveBeenCalledExactlyOnceWith({ sessionId: 1n, limit: 100 }, expect.anything());
+  expect(sessions.listInputs).toHaveBeenCalledTimes(2);
+  expect(sessions.listInputs).toHaveBeenLastCalledWith({ sessionId: 1n, limit: 100 }, expect.anything());
+});
+
+it("reads the cleared run's final inputs before reporting its replacement", async () => {
+  let finish!: (value: ListInputsResponse) => void;
+  vi.mocked(sessions.listInputs).mockResolvedValueOnce(create(ListInputsResponseSchema))
+    .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  vi.spyOn(output, "listOutput").mockResolvedValue(page([row(10n)]));
+  vi.spyOn(output, "tailOutput").mockImplementation(async function* () {
+    yield create(TailOutputResponseSchema, { event: { case: "output", value: row(11n, 2n) } });
+  });
+  open();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sessions.listInputs).toHaveBeenCalledTimes(2);
+  expect(sessions.listInputs).toHaveBeenLastCalledWith({ sessionId: 1n, limit: 100 }, expect.anything());
+  expect(log.next).toBe(0n);
+  finish(create(ListInputsResponseSchema, { inputs: [{ id: 2n, text: "Taken before clear" }] }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(log.inputs.map((input) => input.text)).toContain("Taken before clear");
+  expect(log).toMatchObject({ next: 2n, ended: true });
+});
+
+it("still reports a replacement when its final input read fails", async () => {
+  vi.mocked(sessions.listInputs).mockResolvedValueOnce(create(ListInputsResponseSchema))
+    .mockRejectedValueOnce(new Error("Final inputs unavailable"));
+  vi.spyOn(output, "listOutput").mockResolvedValue(page([row(10n)]));
+  vi.spyOn(output, "tailOutput").mockImplementation(async function* () {
+    yield create(TailOutputResponseSchema, { event: { case: "output", value: row(11n, 2n) } });
+  });
+  open();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sessions.listInputs).toHaveBeenCalledTimes(2);
+  expect(log).toMatchObject({ next: 2n, ended: true });
 });
 
 it("stops reading an address whose first read was refused, including later hints", async () => {

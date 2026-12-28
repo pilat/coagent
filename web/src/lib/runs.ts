@@ -17,7 +17,6 @@ export type Run = {
   root?: Root;
 };
 
-/** An empty title stays identifiable in the list and at its address. */
 export const runName = (id: string | bigint, title: string) => title || `Untitled #${id}`;
 
 /** The daemon's stored identity while the live list does not hold this run. */

@@ -17,7 +17,6 @@ import { isActive } from "./useSubagents";
 const LIMIT = 60;
 const COLLAPSED_INPUT = 140;
 
-/** The newest messages, read again while the subagent works, and older pages on demand. */
 function useConversation(subagentId: bigint, active: boolean, live: boolean) {
   const [held, setHeld] = useState<Page | null>(null);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
@@ -103,7 +102,6 @@ const Item = memo(function Item({ item, owner, live }: { item: SubagentItem; own
 
 type Props = { subagent: Subagent; parent: string };
 
-/** What a subagent was asked, did and answered, opened at its end. */
 // The page is redrawn every second; a subagent keeps its identity until it changes.
 export const SubagentConversation = memo(function SubagentConversation({ subagent, parent }: Props) {
   const { live } = useContext(RunContext);

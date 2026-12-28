@@ -66,7 +66,7 @@ export async function readProcesses(
   return { processes, hasMore };
 }
 
-/** Running processes before ended ones, the newest first in both; without `all`, only the last few ended. */
+/** Running processes before ended ones, newest first in both; without `all`, only the last few ended. */
 export function shownProcesses(processes: BackgroundProcess[], all: boolean): BackgroundProcess[] {
   const newestFirst = [...processes].reverse();
   const ended = newestFirst.filter((p) => !isRunning(p));

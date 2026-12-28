@@ -43,7 +43,6 @@ function Children({ subagents }: { subagents: Subagent[] }) {
   );
 }
 
-/** One subagent of the open run: what it is, what it started, and its conversation. */
 export function SubagentView({ id, error }: { id: string; error: string }) {
   const { subagents, live } = useContext(RunContext);
   const subagent = subagents.find((s) => String(s.sessionId) === id);

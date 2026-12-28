@@ -116,6 +116,8 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
       });
     };
 
+    const readNewestInputs = () => sessions.listInputs({ sessionId: rootId, limit: PAGE }, { signal: abort.signal });
+
     // The newest input page again, on the root's hints: new inputs and changed states.
     let reading = false;
     let again = false;
@@ -128,7 +130,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
       try {
         do {
           again = false;
-          const res = await sessions.listInputs({ sessionId: rootId, limit: PAGE }, { signal: abort.signal });
+          const res = await readNewestInputs();
           setLog((l) => ({ ...l, inputs: mergeInputs(l.inputs, res.inputs) }));
         } while (again && !abort.signal.aborted);
       } catch (e) {
@@ -136,6 +138,21 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
       } finally {
         reading = false;
       }
+    };
+    const replaceRun = async (replacement: OutputRow) => {
+      const next = replacement.sessionId;
+      pending.current.forEach((row) => void rereadStep(row, replacement));
+      let inputs: SessionInput[] = [];
+      try {
+        const final = await readNewestInputs();
+        inputs = final.inputs;
+      } catch (e) {
+        if (isAbort(e)) return;
+        handleApiError(e);
+      }
+      if (abort.signal.aborted) return;
+      setLog((l) => ({ ...l, inputs: mergeInputs(l.inputs, inputs), next, ended: true }));
+      setRuntime(undefined);
     };
     let timer = 0;
     const onHint = (type: SessionEventType) => {
@@ -154,7 +171,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
       try {
         const [out, ins] = await Promise.all([
           output.listOutput({ sessionId: rootId, newest: true, limit: PAGE }, { signal: abort.signal }),
-          sessions.listInputs({ sessionId: rootId, limit: PAGE }, { signal: abort.signal }),
+          readNewestInputs(),
         ]);
         const c = cur.current;
         c.outMore = out.hasMore;
@@ -189,11 +206,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
             delay = 1000;
             if (ev.event.case === "output") {
               if (ev.event.value.sessionId !== rootId) {
-                const replacement = ev.event.value;
-                const next = replacement.sessionId;
-                pending.current.forEach((row) => void rereadStep(row, replacement));
-                setLog((l) => ({ ...l, next, ended: true }));
-                setRuntime(undefined);
+                await replaceRun(ev.event.value);
                 return;
               }
               add([ev.event.value]);

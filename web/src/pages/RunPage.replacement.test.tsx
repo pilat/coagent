@@ -1,0 +1,70 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { InputSender, SessionInputSchema } from "../gen/coagent/v1/coagent_pb";
+import { go } from "../lib/route";
+import { storedRoot } from "../lib/runs";
+import { localMsgs, S, saveLocalMsgs } from "../lib/store";
+import { useLog, type Log } from "../run/useLog";
+import { useItems } from "../run/useRunPage";
+import { RunPage } from "./RunPage";
+
+vi.mock("react", async (original) => ({
+  ...await original<typeof import("react")>(),
+  useEffect: vi.fn(), useMemo: vi.fn(), useRef: vi.fn(), useState: vi.fn(),
+}));
+vi.mock("../lib/route", async (original) => ({
+  ...await original<typeof import("../lib/route")>(), go: vi.fn(),
+}));
+vi.mock("../lib/runs", async (original) => ({
+  ...await original<typeof import("../lib/runs")>(), useDetails: () => ({ details: [], error: null }),
+}));
+vi.mock("../run/RunFacts", () => ({ RunFacts: () => null, useRunStatus: () => ({ status: null, error: "", busy: false }) }));
+vi.mock("../run/useSubagents", async (original) => ({
+  ...await original<typeof import("../run/useSubagents")>(), useSubagents: () => ({ subagents: [], error: "" }),
+}));
+vi.mock("../run/useLog", () => ({ useLog: vi.fn() }));
+
+afterEach(() => {
+  S.roots.clear();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+it("settles the final accepted input before carrying in the same render", () => {
+  const effects: (() => void | (() => void))[] = [];
+  const refs = [{ current: false }, { current: false }];
+  vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect); });
+  vi.mocked(useMemo).mockImplementation((value) => value());
+  vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, vi.fn()]);
+  const log: Log & { loadEarlier: () => void } = {
+    rows: [], inputs: [], loading: false, earlier: false, loadingEarlier: false,
+    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(),
+  };
+  vi.mocked(useLog).mockImplementation(() => log);
+  const draw = () => {
+    refs.forEach((ref) => vi.mocked(useRef).mockReturnValueOnce(ref));
+    const page = RunPage({ id: "1" });
+    page.type(page.props);
+    effects.splice(0).forEach((effect) => effect());
+  };
+  const at = Date.now();
+  saveLocalMsgs("1", [{
+    ikey: "accepted", text: "Taken but the response was lost", status: "failed", error: "Offline", at, after: "0",
+    files: [{ name: "notes.txt", size: 5, path: "/input/notes.txt" }],
+  }]);
+  S.roots.set("1", storedRoot(1n));
+  draw();
+  log.inputs = [create(SessionInputSchema, {
+    id: 1n, sender: InputSender.HUMAN, senderId: "browser", text: "Taken but the response was lost",
+    receivedAt: timestampFromDate(new Date(at)), files: [{ path: "/input/notes.txt" }],
+  })];
+  log.next = 2n;
+  log.ended = true;
+  draw();
+  expect(localMsgs("1")).toEqual([]);
+  expect(localMsgs("2")).toEqual([]);
+  expect(useItems("2", { ...log, inputs: [], next: 0n }, null)).toEqual([]);
+  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "2", pane: null });
+});

@@ -160,7 +160,6 @@ type HeadProps = {
   ended: boolean;
 };
 
-/** A run's name, project and state, and what the operator can do to a live one as a whole. */
 export function RunHead({ root, state, ended }: HeadProps) {
   const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState("");

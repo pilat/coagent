@@ -10,7 +10,6 @@ import { inTreeOrder, isActive, wasRead } from "./useSubagents";
 
 const INDENT = 16;
 
-/** What an active subagent does right now: its newest tool call and how long its round has lasted. */
 function Progress({ subagent }: { subagent: Subagent }) {
   const call = subagent.latestToolCall;
   return (
@@ -27,7 +26,6 @@ function Progress({ subagent }: { subagent: Subagent }) {
   );
 }
 
-/** Every subagent of the open run, each under the one that started it. */
 export function SubagentList({ error }: { error: string }) {
   const { subagents, live } = useContext(RunContext);
   if (!subagents.length) {

@@ -16,7 +16,6 @@ const STATE: Partial<Record<SubagentState, { word: string; color: string }>> = {
 };
 const UNKNOWN = { word: "Unknown", color: "gray" };
 
-/** The subagent state recorded by the daemon. */
 export function SubagentBadge({ subagent }: { subagent: Subagent }) {
   const { word, color } = STATE[subagent.state] ?? UNKNOWN;
   return (
@@ -26,7 +25,6 @@ export function SubagentBadge({ subagent }: { subagent: Subagent }) {
   );
 }
 
-/** A subagent in the addressed run, under its present name. */
 export function SubagentLink({ subagent }: { subagent: Subagent }) {
   const { id } = useContext(RunContext);
   const pane = { kind: "subagent" as const, id: String(subagent.sessionId) };

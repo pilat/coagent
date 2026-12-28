@@ -66,7 +66,6 @@ function inputFrom(subagent: Subagent, seq: bigint, opensRound: boolean, parent:
   return round?.start === SubagentRoundStart.FOLLOW_UP ? `Follow-up from ${parent}` : "Input";
 }
 
-/** The messages as blocks: answers as text, a run of tool steps behind one fold, a line where a round begins. */
 export function buildSubagentItems({ messages, hasMore }: Page, subagent: Subagent, parent: string): SubagentItem[] {
   const items: SubagentItem[] = [];
   const results = new Map(messages.filter((m) => m.role === Role.TOOL).map((m) => [m.toolCallId, m]));

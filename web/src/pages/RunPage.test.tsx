@@ -1,14 +1,28 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { Drawer } from "@mantine/core";
 import { RuntimeState } from "../gen/coagent/v1/coagent_pb";
+import { go, type RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/runs";
 import { S, saveLocalMsgs } from "../lib/store";
 import { Composer } from "../run/Composer";
 import { useRunStatus } from "../run/RunFacts";
 import { useLog } from "../run/useLog";
 import { useSubagents } from "../run/useSubagents";
+import { SubagentView } from "../run/SubagentView";
 import { render } from "../test/render";
 import { RunPage } from "./RunPage";
 
+vi.mock("@mantine/core", async (original) => ({
+  ...await original<typeof import("@mantine/core")>(),
+  Drawer: vi.fn(({ children }) => <div>{children}</div>),
+}));
+vi.mock("../lib/route", async (original) => ({
+  ...await original<typeof import("../lib/route")>(), go: vi.fn(),
+}));
+vi.mock("../run/SubagentView", () => ({
+  SubagentView: vi.fn(({ id }) => <div>Conversation {id}</div>),
+}));
+vi.mock("../run/CallView", () => ({ CallView: () => <div>Opened call</div> }));
 vi.mock("../lib/runs", async (original) => ({
   ...await original<typeof import("../lib/runs")>(), useDetails: vi.fn(() => ({ details: [], ended: [], error: null })),
 }));
@@ -23,12 +37,12 @@ vi.mock("../run/RunFacts", async (original) => ({
   ...await original<typeof import("../run/RunFacts")>(), useRunStatus: vi.fn(() => ({ status: null, error: "", busy: false })),
 }));
 
-function open(ended: boolean, next = 0n, error: string | null = null) {
+function open(ended: boolean, next = 0n, error: string | null = null, pane: RunPane | null = null) {
   vi.mocked(useLog).mockReturnValue({
     rows: [], inputs: [], loading: false, earlier: false, loadingEarlier: false,
     breaks: new Set(), floor: -Infinity, ended, error, next, loadEarlier: vi.fn(),
   });
-  return render(<RunPage id="1" pane={null} />);
+  return render(<RunPage id="1" pane={pane} />);
 }
 afterEach(() => {
   S.roots.clear();
@@ -98,4 +112,20 @@ it("keeps an ended address read-only even when its replacement is listed live", 
   open(true, 2n);
   expect(useRunStatus).toHaveBeenCalledWith(1n, false, false);
   expect(vi.mocked(Composer).mock.calls[0][0]).toMatchObject({ runId: "1", live: false, ended: true });
+});
+
+it("keeps a subagent's conversation mounted and inert under its opened call", () => {
+  const html = open(false, 0n, null, { kind: "call", owner: "12", id: "read" });
+  expect(SubagentView).toHaveBeenCalledWith(expect.objectContaining({ id: "12" }), undefined);
+  expect(html).toContain('inert=""');
+  expect(html).toContain("Opened call");
+});
+
+it.each([
+  { owner: "1", pane: null },
+  { owner: "12", pane: { kind: "subagent", id: "12" } },
+])("closes a call by its address even without a subagent list: $owner", ({ owner, pane }) => {
+  open(false, 0n, null, { kind: "call", owner, id: "read" });
+  vi.mocked(Drawer).mock.calls.at(-1)![0].onClose();
+  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "1", pane });
 });

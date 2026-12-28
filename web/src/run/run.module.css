@@ -35,6 +35,26 @@
   min-height: 0;
 }
 
+.paneLayers {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* A covered conversation keeps its scroller's geometry and its open state. */
+.paneLayer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--mantine-color-body);
+}
+
 .log,
 .scrolled {
   flex: 1;

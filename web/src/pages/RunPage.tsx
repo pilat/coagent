@@ -29,14 +29,28 @@ type PaneProps = {
 };
 
 function Pane({ sessionId, pane, live, ended, subagentsError }: PaneProps) {
-  switch (pane.kind) {
-    case "subagent":
-      return <SubagentView key={pane.id} id={pane.id} error={subagentsError} />;
-    case "process":
-      return <ProcessOutput key={pane.id} sessionId={sessionId} id={pane.id} live={live} ended={ended} />;
-    case "call":
-      return <CallView key={`${pane.owner}/${pane.id}`} owner={BigInt(pane.owner)} id={pane.id} live={live} />;
-  }
+  let subagentId = "";
+  if (pane.kind === "subagent") subagentId = pane.id;
+  if (pane.kind === "call" && BigInt(pane.owner) !== sessionId) subagentId = pane.owner;
+  return (
+    <div className={css.paneLayers}>
+      {subagentId ? (
+        <div key={subagentId} className={css.paneLayer} inert={pane.kind === "call"}>
+          <SubagentView id={subagentId} error={subagentsError} />
+        </div>
+      ) : null}
+      {pane.kind === "process" ? (
+        <div className={css.paneLayer}>
+          <ProcessOutput key={pane.id} sessionId={sessionId} id={pane.id} live={live} ended={ended} />
+        </div>
+      ) : null}
+      {pane.kind === "call" ? (
+        <div className={css.paneLayer}>
+          <CallView key={`${pane.owner}/${pane.id}`} owner={BigInt(pane.owner)} id={pane.id} live={live} />
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 type Props = {
@@ -60,7 +74,6 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
   const ended = log.ended || !!log.next;
   const live = S.roots.has(id) && !ended;
   useRuntime(id, log.runtime);
-  useReplacement(id, log.next, live);
   const state = live ? stateOf(root) : null;
   const working = state?.k === "working";
   const [atEnd, setAtEnd] = useState(false);
@@ -68,13 +81,15 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
   const newest = log.rows.at(-1)?.id ?? 0n;
   const unreadAfter = useReadMark(id, newest, atEnd);
   const items = useItems(id, log, unreadAfter);
+  // Final inputs must settle accepted sends before unsent work moves to the replacement.
+  useReplacement(id, log.next, live);
   const { status, error, busy } = useRunStatus(sessionId, working, live);
   const { subagents, error: subagentsError } = useSubagents(sessionId, busy, live);
   const run = useMemo(() => ({ id, subagents, live }), [id, subagents, live]);
 
   const closePane = () => {
     const owner = pane?.kind === "call" ? pane.owner : "";
-    const bySubagent = subagents.some((s) => String(s.sessionId) === owner);
+    const bySubagent = !!owner && BigInt(owner) !== sessionId;
     go({ page: "run", id, pane: bySubagent ? { kind: "subagent", id: owner } : null });
   };
 

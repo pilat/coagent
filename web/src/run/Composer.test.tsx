@@ -254,7 +254,7 @@ it("moves nothing while an old message is still sending", () => {
   source.type("waiting draft");
   const messages: LocalMsg[] = [
     { ikey: "failed", text: "keep", status: "failed", at: 0, after: "10", error: "offline" },
-    { ikey: "pending", text: "/clear", status: "sending", at: 1, after: "10" },
+    { ikey: "pending", text: "/clear", status: "sending", at: performance.timeOrigin, after: "10" },
   ];
   saveLocalMsgs(source.runId, messages);
   expect(carryUnsent(source.runId, target.runId)).toBe(false);
@@ -262,4 +262,23 @@ it("moves nothing while an old message is still sending", () => {
   expect(localMsgs(target.runId)).toEqual([]);
   expect(box(source.runId).field().value).toBe("waiting draft");
   expect(box(target.runId).field().value).toBe("");
+});
+
+it("carries a send interrupted by closing the page as failed, in order with its files and key", () => {
+  const source = box();
+  const target = box();
+  const interrupted: LocalMsg = {
+    ikey: "interrupted", text: "Before reload", status: "sending", at: performance.timeOrigin - 1, after: "10",
+    files: [{ name: "notes.txt", size: 5, path: "/input/notes.txt" }],
+  };
+  const failed: LocalMsg = {
+    ikey: "failed", text: "Another failure", status: "failed", at: performance.timeOrigin + 1, after: "10", error: "Offline",
+  };
+  saveLocalMsgs(source.runId, [interrupted, failed]);
+  expect(carryUnsent(source.runId, target.runId)).toBe(true);
+  expect(localMsgs(source.runId)).toEqual([]);
+  expect(localMsgs(target.runId)).toEqual([
+    { ...interrupted, status: "failed", error: "The page was closed before the daemon confirmed this message." },
+    failed,
+  ]);
 });

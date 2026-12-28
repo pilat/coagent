@@ -9,7 +9,7 @@ import css from "./run.module.css";
 import { useFollowEnd } from "./useFollowEnd";
 import type { Log } from "./useLog";
 
-// The earlier page is asked for this far before the top is reached.
+// Ask for an earlier page this many pixels before the reader reaches the top.
 const NEAR_TOP = 400;
 const ABOVE_NEW = 24;
 
@@ -140,7 +140,6 @@ const LogView = memo(function LogView({ items, working, onAtEnd, loadEarlier, ..
   );
 });
 
-/** The conversation, held at its end while the reader is there. */
 export function Timeline({ log, ...rest }: Props) {
   return <LogView {...log} {...rest} />;
 }

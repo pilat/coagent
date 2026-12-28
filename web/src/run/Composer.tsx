@@ -14,12 +14,19 @@ type Props = { runId: string; newest: bigint; live: boolean; ended: boolean };
 const drafts = new Map<string, Draft>();
 let focusedRun = "";
 
-/** Moves failed sends and an unoccupied draft to a replacement; false leaves everything untouched while a send is pending. */
+/** Moves failed sends and a free draft; only a send started in this page can still block the handover. */
 export function carryUnsent(from: string, to: string): boolean {
   const messages = localMsgs(from);
-  if (messages.some((message) => message.status === "sending")) return false;
+  // Only sends started in this page still have a response handler.
+  if (messages.some((message) => message.status === "sending" && message.at >= performance.timeOrigin)) return false;
+  const failed = messages.filter((message) => message.status !== "sent");
+  for (const message of failed) {
+    if (message.status !== "sending") continue;
+    message.status = "failed";
+    message.error = "The page was closed before the daemon confirmed this message.";
+  }
   // Upload bytes belong to message keys in send.ts; keeping those keys keeps Retry's bytes available.
-  saveLocalMsgs(to, [...localMsgs(to), ...messages.filter((message) => message.status === "failed")]);
+  saveLocalMsgs(to, [...localMsgs(to), ...failed]);
   saveLocalMsgs(from, []);
   const draft = drafts.get(from);
   const target = drafts.get(to);
@@ -32,7 +39,6 @@ export function carryUnsent(from: string, to: string): boolean {
   return true;
 }
 
-/** The message box of a run. What it sends appears in the log at once, and a failed send is retried there. */
 export function Composer({ runId, newest, live, ended }: Props) {
   const [draft, setDraft] = useState<Draft>(() => drafts.get(runId) ?? { text: "", files: [] });
   const { text, files } = draft;

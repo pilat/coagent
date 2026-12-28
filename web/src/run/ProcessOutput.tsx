@@ -91,7 +91,6 @@ type Props = {
   ended: boolean;
 };
 
-/** The end of a background process's output. */
 export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, ended }: Props) {
   const [request, setRequest] = useState(0);
   // The run's agent holds the output, and asking it starts the box: for an ended run only on request.
