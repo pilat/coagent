@@ -1,7 +1,0 @@
-/* The old conversation inside the new shell: full height under the header, no navigation column. */
-.page.bridge{height:calc(100dvh - var(--app-shell-header-offset,0rem));margin:calc(-1 * var(--app-shell-padding))}
-.bridge .app{grid-template-columns:minmax(0,1fr)}
-.bridge .app.split{grid-template-columns:minmax(400px,1fr) clamp(340px,34%,440px)}
-.bridge .app.stat{grid-template-columns:minmax(0,1fr) clamp(240px,18%,300px)}
-.bridge .app.split.stat{grid-template-columns:minmax(440px,1fr) 240px clamp(340px,30%,440px)}
-.bridge.ph .sheet{top:var(--app-shell-header-offset,0rem)}

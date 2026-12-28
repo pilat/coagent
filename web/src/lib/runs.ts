@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { SessionDetails } from "../gen/coagent/v1/coagent_pb";
+import { InputSender, RuntimeState, type SessionDetails } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "./client";
 import { S, needs, stateOf, tsDate, type Root } from "./store";
 
@@ -16,6 +16,29 @@ export type Run = {
   last: Date | null;
   root?: Root;
 };
+
+export const runName = (id: string | bigint, title: string) => title || `Untitled #${id}`;
+
+/** The daemon's stored identity while the live list does not hold this run. */
+export function storedRoot(id: bigint, details?: SessionDetails): Root {
+  return {
+    id,
+    key: String(id),
+    project: details?.projectName ?? "",
+    projectDir: details?.workDir ?? "",
+    title: details?.title ?? "",
+    model: details?.model ?? "",
+    effort: details?.effort ?? "",
+    scheduled: false,
+    orch: false,
+    temp: false,
+    status: details?.status ?? "",
+    over: true,
+    at: 0,
+    state: RuntimeState.IDLE,
+    ask: InputSender.UNSPECIFIED,
+  };
+}
 
 // Without a date a run has just started or is still ending: it goes first.
 const time = (d: Date | null) => d?.getTime() ?? Infinity;
@@ -66,7 +89,11 @@ export function listRuns(details: SessionDetails[], filter: RunFilter, workDir =
 }
 
 /** What the daemon stored about every run; read again when a run starts or ends and with every read of the projects. */
-export function useDetails(): { details: SessionDetails[] | null; ended: Run[]; error: string | null } {
+export function useDetails(finished = false): {
+  details: SessionDetails[] | null;
+  ended: Run[];
+  error: string | null;
+} {
   const [state, setState] = useState({ details: null as SessionDetails[] | null, error: null as string | null });
   const live = [...S.roots.keys()].sort().join();
   useEffect(() => {
@@ -78,7 +105,7 @@ export function useDetails(): { details: SessionDetails[] | null; ended: Run[]; 
     return () => {
       dead = true;
     };
-  }, [live, S.projects]);
+  }, [live, S.projects, finished]);
   const ended = useMemo(() => listRuns(state.details ?? [], "ended"), [state.details]);
   return { ...state, ended };
 }

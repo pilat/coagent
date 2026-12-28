@@ -34,6 +34,10 @@ describe("page addresses", () => {
       expect(parseRoute(`#/runs/12/${pane}`)).toEqual({ page: "run", id: "12", pane: null });
     });
 
+  it("a call whose owner is no session leaves the run open", () => {
+    expect(parseRoute("#/runs/7/call/abc/x")).toEqual({ page: "run", id: "7", pane: null });
+  });
+
   it("moves the current route and tells listeners on go and hash changes", () => {
     const changed = vi.fn();
     const off = onRoute(changed);

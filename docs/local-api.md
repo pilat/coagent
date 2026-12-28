@@ -129,6 +129,11 @@ exactly `'self'`; every other response, including assets, missing files and the 
 `style-src 'self'` without a nonce. The build's `licenses.md` is embedded and served beside the page. See
 [ADR-0137](adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
+A run's page shows only the run in its address. If it sees a live run replaced by `/clear`, it carries unsent work
+and opens the replacement's address after pending sends settle. A run already cleared opens read-only with a
+continuation link. Ended runs read stored facts without asking their agent; process output needs an explicit
+read, and that or a sent-file download starts the project's box.
+
 Files under `/assets/` are named by content hash and cached as `public, max-age=31536000, immutable`; everything
 else is `no-cache`. A missing file under `/assets/` or with an extension is a plain 404; another path gets
 `index.html`. A binary built without `make web` answers every such request with a 404 notice saying so. See
@@ -140,9 +145,9 @@ and sends file bytes with the binary codec; sent-file downloads use it too, whil
 is marked not sent: discard that message and add the file again. Put a bigger file into the project's
 folder and write its path.
 
-A session's sent file appears in its thread with its stored name, size and a Download button. The browser
+A session's sent file appears on the run's page with its stored name, size and a Download button. The browser
 reads all parts before saving, shows progress, and leaves nothing saved if a read fails. Pictures download
-as files with their exact bytes; the thread does not show them inline.
+as files with their exact bytes; the run's page does not show them inline.
 
 ## Daemon status
 

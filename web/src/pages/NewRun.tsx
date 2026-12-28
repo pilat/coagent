@@ -107,7 +107,7 @@ function NewRunForm({ initial, onStarted }: { initial: RunPlace; onStarted: () =
                 value={text}
                 onChange={(e) => setText(e.currentTarget.value)}
                 onKeyDown={(e) => {
-                  if (e.key !== "Enter" || e.shiftKey) return;
+                  if (e.nativeEvent.isComposing || e.key !== "Enter" || e.shiftKey) return;
                   e.preventDefault();
                   e.currentTarget.form?.requestSubmit();
                 }}

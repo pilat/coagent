@@ -1,0 +1,139 @@
+import { create } from "@bufbuild/protobuf";
+import { describe, expect, it } from "vitest";
+import {
+  InputSender,
+  InputState,
+  OutputKind,
+  OutputRowSchema,
+  OutputType,
+  SessionInputSchema,
+} from "../gen/coagent/v1/coagent_pb";
+import type { LocalMsg } from "../lib/store";
+import { render } from "../test/render";
+import { InRow, OutRow, YouRow } from "./Rows";
+import { RunContext } from "./RunContext";
+
+const send = (extra: Partial<LocalMsg>): LocalMsg => ({
+  ikey: "upload",
+  text: "",
+  at: 0,
+  after: "0",
+  status: "sending",
+  ...extra,
+});
+
+describe("this browser's own send", () => {
+  it("names a file as it was picked, then as the daemon stored it", () => {
+    const picked = { name: "report?.pdf", size: 12 };
+    const draw = (m: LocalMsg) => render(<YouRow m={m} at="" />);
+    expect(draw(send({ files: [picked] }))).toContain("report?.pdf · 12 bytes");
+    const uploaded = draw(send({ files: [{ ...picked, path: "/input/random/report_.pdf" }] }));
+    expect(uploaded).toContain("report_.pdf · 12 bytes");
+    expect(uploaded).not.toContain("report?.pdf");
+  });
+
+  it("can be retried or discarded only after it failed", () => {
+    const failed = render(
+      <RunContext value={{ id: "7", subagents: [], live: true }}>
+        <YouRow m={send({ status: "failed", error: "no route" })} at="" />
+      </RunContext>,
+    );
+    for (const word of ["not sent", "no route", "Retry", "Discard"]) expect(failed).toContain(word);
+    const sending = render(<YouRow m={send({})} at="" />);
+    expect(sending).toContain("sending…");
+    expect(sending).not.toContain("Retry");
+  });
+});
+
+it("offers only Discard on an ended run, with the text and error left to copy", () => {
+  const html = render(
+    <RunContext value={{ id: "7", subagents: [], live: false }}>
+      <YouRow m={send({ status: "failed", text: "keep these words", error: "no route" })} at="" />
+    </RunContext>,
+  );
+  for (const word of ["keep these words", "no route", "Discard"]) expect(html).toContain(word);
+  expect(html).not.toContain("Retry");
+});
+
+describe("another run in the log", () => {
+  it("is a link, from an orchestrator's input and from a signal", () => {
+    const input = create(SessionInputSchema, {
+      id: 1n,
+      text: "go on",
+      sender: InputSender.SESSION,
+      senderSessionId: 9n,
+      senderName: "coagent · Release",
+      state: InputState.PENDING,
+    });
+    const asked = render(<InRow x={input} at="" self="" />);
+    expect(asked).toContain('href="#/runs/9"');
+    expect(asked).toContain("Release");
+    expect(asked).toContain("queued");
+
+    const signal = create(OutputRowSchema, {
+      type: OutputType.MESSAGE,
+      kind: OutputKind.NOTICE,
+      signalSessionId: 12n,
+      content: "it finished",
+    });
+    const told = render(<OutRow row={signal} at="" />);
+    expect(told).toContain('href="#/runs/12"');
+    expect(told).not.toContain("Daemon");
+  });
+});
+
+describe("the daemon's inputs and outputs", () => {
+  it.each([
+    { sender: InputSender.HUMAN, senderId: "web", senderName: "", word: "You" },
+    { sender: InputSender.HUMAN, senderId: "telegram", senderName: "", word: "You · telegram" },
+    { sender: InputSender.APP, senderId: "automation", senderName: "Build app", word: "Build app" },
+    { sender: InputSender.SCHEDULE, senderId: "", senderName: "", word: "Schedule" },
+  ])("names the input's source: $word", ({ sender, senderId, senderName, word }) => {
+    const input = create(SessionInputSchema, { sender, senderId, senderName, text: "**as typed**\nnext line" });
+    const html = render(<InRow x={input} at="12:34" self="web" />);
+    expect(html).toContain(word);
+    expect(html).toContain("**as typed**\nnext line");
+    expect(html).not.toContain("<strong>");
+    expect(html).toContain("12:34");
+  });
+
+  it.each([
+    { state: InputState.PENDING, word: "queued" },
+    { state: InputState.REJECTED, word: "rejected" },
+    { state: InputState.CANCELLED, word: "cancelled" },
+  ])("keeps $word inputs with their command and files", ({ state, word }) => {
+    const input = create(SessionInputSchema, {
+      state, sender: InputSender.HUMAN, text: "/status", files: [{ path: "/input/report.pdf", sizeBytes: 12n }],
+    });
+    const html = render(<InRow x={input} at="" self="web" />);
+    expect(html).toContain(word);
+    expect(html).toMatch(/<code[^>]*>\/status<\/code>/);
+    expect(html).toContain("report.pdf · 12 bytes");
+  });
+
+  it.each([
+    { type: OutputType.SESSION_OPENED, word: "Session opened" },
+    { type: OutputType.SESSION_REPLACED, word: "Replaced by a new session" },
+    { type: OutputType.SESSION_CLOSED, word: "Session closed" },
+  ])("keeps the lifecycle mark $word", ({ type, word }) => {
+    const row = create(OutputRowSchema, { type, content: "details" });
+    const html = render(<OutRow row={row} at="12:34" />);
+    expect(html).toContain(`${word}: details`);
+    expect(html).toContain("12:34");
+  });
+
+  it("keeps notices plain, status reports folded and answers as safe Markdown", () => {
+    const row = create(OutputRowSchema, { type: OutputType.MESSAGE, kind: OutputKind.NOTICE, content: "**notice**" });
+    const notice = render(<OutRow row={row} at="" />);
+    expect(notice).toContain("Daemon: **notice**");
+    expect(notice).not.toContain("<strong>");
+    const report = render(<OutRow row={{ ...row, content: "## Session progress\nprivate figures" }} at="" />);
+    expect(report).toContain("Status report");
+    expect(report).toContain('aria-expanded="false"');
+    expect(report).not.toContain("private figures");
+    const answer = render(<OutRow row={{ ...row, kind: OutputKind.ANSWER, content: "**Answer** ![picture](https://example.test/image.png) <script>bad()</script>" }} at="" />);
+    expect(answer).toContain("<strong>Answer</strong>");
+    expect(answer).not.toContain("<img");
+    expect(answer).not.toContain("<script>");
+  });
+});

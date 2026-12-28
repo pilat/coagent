@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,6 +33,10 @@ type pageReport struct {
 	DialogShown      bool     `json:"dialog_shown"`
 	RefusalShown     bool     `json:"refusal_shown"`
 	KeptText         string   `json:"kept_text"`
+	LogScrolls       bool     `json:"log_scrolls"`
+	LogFits          bool     `json:"log_fits"`
+	PlaceMoved       float64  `json:"place_moved"`
+	Images           int      `json:"images"`
 	ConversationFits bool     `json:"conversation_fits"`
 }
 
@@ -52,17 +58,46 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 
 	var report pageReport
 	require.NoError(t, json.Unmarshal([]byte(html.UnescapeString(string(found[1]))), &report))
+	t.Logf("log_fits=%t place_moved=%.3f", report.LogFits, report.PlaceMoved)
 	assert.Equal(t, []string{"script-src-elem inline"}, report.Blocked, "only the inline script added here is blocked")
 	assert.False(t, report.InlineRan)
 	assert.InDelta(t, 220, report.NavbarWidth, 1)
 	assert.Greater(t, report.MainPadding, 220.0)
 	assert.True(t, report.DialogShown)
-	assert.True(t, report.RefusalShown, "the API answers 503, so the run is refused")
+	assert.True(t, report.RefusalShown, "the API answers 503 to a new run, so it is refused")
 	assert.Equal(t, "keep me", report.KeptText)
-	assert.True(t, report.ConversationFits, "the old conversation fills the window and the page does not scroll")
+	assert.True(t, report.LogScrolls, "the log scrolls inside the window")
+	assert.True(t, report.LogFits, "a wide table scrolls by itself and nothing is wider than the log")
+	assert.Less(t, report.PlaceMoved, 3.0, "opening a pane narrows the log and keeps the reader's place")
+	assert.Zero(t, report.Images)
+	assert.True(t, report.ConversationFits, "the message box is in view and the page does not scroll")
 }
 
-// probedClient serves the embedded client with the probe and an inline script added to its page, and no API behind it.
+// Scrolling checks need repeatable long answers without a running daemon.
+func runAnswers() map[string]any {
+	row := strings.Repeat("| a-wide-column ", 30) + "|\n"
+	answer := row + strings.Repeat("| --- ", 30) + "|\n" + row +
+		"\n```go\n" + strings.Repeat("code ", 200) + "\n```\n\n" +
+		strings.Repeat("w", 300) + "\n\n![A picture](https://example.com/picture.png)\n\n"
+	run := map[string]any{"id": "7", "title": "Check", "state": "RUNTIME_STATE_IDLE", "turnOver": true}
+
+	var rows []any
+	for id := 1; id <= 10; id++ {
+		rows = append(rows, map[string]any{
+			"id": strconv.Itoa(id), "sessionId": "7", "type": "OUTPUT_TYPE_MESSAGE", "kind": "OUTPUT_KIND_ANSWER",
+			"createdAt": "2026-12-28T10:00:00Z", "content": answer,
+		})
+	}
+
+	return map[string]any{
+		"DiscoveryService/ListProjects": map[string]any{},
+		"SessionService/ListSessions":   map[string]any{"sessions": []any{run}},
+		"SessionService/ListInputs":     map[string]any{},
+		"OutputService/ListOutput":      map[string]any{"rows": rows},
+	}
+}
+
+// Calls outside the probe's reads stay refused, so the New run dialog must keep its draft.
 func probedClient() http.Handler {
 	client := Handler()
 	mux := http.NewServeMux()
@@ -73,6 +108,12 @@ func probedClient() http.Handler {
 	mux.HandleFunc("POST /", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
+	for call, answer := range runAnswers() {
+		mux.HandleFunc("POST /coagent.v1."+call, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(answer)
+		})
+	}
 	mux.Handle("GET /assets/", client)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		recorder := httptest.NewRecorder()

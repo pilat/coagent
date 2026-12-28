@@ -27,7 +27,7 @@ function decoded(part = ""): string {
 function parsePane([kind, first, second]: string[]): RunPane | null {
   const id = decoded(first);
   if ((kind === "subagent" || kind === "process") && id) return { kind, id };
-  if (kind === "call" && id && decoded(second)) return { kind, owner: id, id: decoded(second) };
+  if (kind === "call" && /^\d+$/.test(id) && decoded(second)) return { kind, owner: id, id: decoded(second) };
   return null;
 }
 
@@ -76,7 +76,7 @@ export function onRoute(changed: () => void) {
   };
 }
 
-export const useRoute = () => useSyncExternalStore(onRoute, currentRoute);
+export const useRoute = () => useSyncExternalStore(onRoute, currentRoute, currentRoute);
 
 export function go(route: Route) {
   window.location.hash = hrefOf(route);

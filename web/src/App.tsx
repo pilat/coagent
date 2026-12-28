@@ -30,7 +30,7 @@ function Page({ route }: { route: Route }) {
     case "runs":
       return <RunsPage />;
     case "run":
-      return <RunPage key={route.id} id={route.id} />;
+      return <RunPage key={route.id} id={route.id} pane={route.pane} />;
   }
 }
 

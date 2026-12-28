@@ -8,17 +8,22 @@ export function useReread(read: (signal: AbortSignal) => Promise<boolean>, deps:
   useEffect(() => {
     let dead = false;
     let timer = 0;
+    let delay = GAP;
     const abort = new AbortController();
     const load = async () => {
       try {
         const again = await read(abort.signal);
         if (dead) return;
         setError("");
+        delay = GAP;
         if (again) timer = window.setTimeout(load, GAP);
       } catch (e) {
         if (dead || isAbort(e)) return;
         setError(handleApiError(e));
-        if (!isRefusal(e)) timer = window.setTimeout(load, GAP);
+        if (!isRefusal(e)) {
+          timer = window.setTimeout(load, delay);
+          delay = Math.min(delay * 2, 15000);
+        }
       }
     };
     void load();

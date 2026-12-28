@@ -1,0 +1,25 @@
+import { OutputType, type OutputPreview } from "../gen/coagent/v1/coagent_pb";
+
+const LIFE_LINE: Partial<Record<OutputType, string>> = {
+  [OutputType.SESSION_OPENED]: "Session opened",
+  [OutputType.SESSION_CLOSED]: "Session closed",
+  [OutputType.SESSION_REPLACED]: "Replaced by a new session",
+};
+
+/** How the daemon's /status reply starts. */
+export const STATUS_HEAD = /^(## Session progress|📊 \*\*Session Status\*\*)/;
+
+/** First readable line of a message, markdown marks stripped. */
+export function firstLine(x?: { type: OutputType; content: string }): string {
+  if (!x) return "";
+  const life = LIFE_LINE[x.type];
+  if (life) return life;
+  if (STATUS_HEAD.test(x.content.trimStart())) return "Status report";
+  const line =
+    x.content
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith("```") && !/^\|?[-:| ]+\|?$/.test(l)) ?? "";
+  return line.replace(/^#+\s*|^[-*>]\s+|^\[.\]\s*/g, "").replace(/[`*_]/g, "");
+}
+export const previewLine = (p?: OutputPreview) => (p ? firstLine({ type: p.type, content: p.preview }) : "");

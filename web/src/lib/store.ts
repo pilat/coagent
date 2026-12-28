@@ -1,8 +1,7 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   InputSender,
-  OutputType,
   RuntimeState,
   SessionEventType,
   type Model,
@@ -11,36 +10,28 @@ import {
   type SessionSummary,
 } from "../gen/coagent/v1/coagent_pb";
 import { discovery, handleApiError, isAbort, output, sessions } from "./client";
-import { currentRoute, go, onRoute } from "./route";
 
-/** One live root as the tree knows it: the ListSessions summary plus what the open thread adds. */
+/** One live root as the tree knows it: the ListSessions summary plus what the open run adds. */
 export type Root = {
   id: bigint;
   key: string;
-  name: string;
   project: string;
   projectDir: string;
   title: string;
   scheduled: boolean;
-  workDir: string;
   model: string;
   effort: string;
   status: string;
   over: boolean;
   orch: boolean;
-  /** The root runs in a temporary project, as the daemon says. */
   temp: boolean;
   latest?: OutputPreview;
   /** Last activity in ms: newest output row or input. */
   at: number;
   state: RuntimeState;
-  /** The last measured request and the model's window, in tokens; 0 when unknown. */
-  ctx: number;
-  win: number;
-  /** Who sent the root's last ask, the input its answer belongs to; `askFrom` is the coordinator for SESSION. */
+  /** Who owns the answer: replies to another agent are not the operator's unread output. */
   ask: InputSender;
-  askFrom: bigint;
-  /** The open thread's tail: fresher than the list's state while it lasts. */
+  /** The open run's tail: fresher than the list's state while it lasts. */
   runtime?: RuntimeState;
   heartbeatAt?: number;
 };
@@ -55,13 +46,7 @@ export const S = {
   projects: [] as Project[],
   roots: new Map<string, Root>(),
   models: [] as Model[],
-  /** What the old conversation shows of the address: the run and what is open beside it. */
-  open: "",
-  helper: "",
-  process: "",
-  call: "",
-  statusOpen: lsGet("coagent.status.column") !== "0",
-  /** Thread subscriptions, so a hint for the open root reaches it. */
+  /** Run subscriptions, so a hint for the open root reaches it. */
   hint: new Map<string, Set<(type: SessionEventType) => void>>(),
 };
 
@@ -80,31 +65,6 @@ export function useStore() {
   }, []);
 }
 
-/**
- * Re-renders only when what `read` returns changes under `same`. `read` must return a primitive or a
- * fresh value comparable by `same`: roots are mutated in place, so a Root reference never changes.
- */
-export function useSlice<T>(read: () => T, same: (a: T, b: T) => boolean = Object.is): T {
-  const [, set] = useState(0);
-  const value = read();
-  const ref = useRef({ read, same, value });
-  ref.current = { read, same, value };
-  useEffect(() => {
-    const f = () => {
-      const c = ref.current;
-      if (!c.same(c.read(), c.value)) set((x) => x + 1);
-    };
-    subs.add(f);
-    return () => {
-      subs.delete(f);
-    };
-  }, []);
-  return value;
-}
-
-/** Element-wise Object.is, for a slice that is a list or tuple. */
-export const sameList = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
-
 /* ---------- local storage: what this browser has seen and sent ---------- */
 
 function lsGet(k: string): string | null {
@@ -122,12 +82,6 @@ function lsSet(k: string, v: string) {
   }
 }
 
-export function setStatusOpen(open: boolean) {
-  S.statusOpen = open;
-  lsSet("coagent.status.column", open ? "1" : "0");
-  emit();
-}
-
 export function seenOf(key: string): bigint | null {
   const v = lsGet("coagent.seen." + key);
   return v ? BigInt(v) : null;
@@ -141,7 +95,7 @@ export type LocalMsg = {
   ikey: string;
   text: string;
   at: number;
-  /** The newest output id the thread had when this was sent; the message is drawn after it. */
+  /** The newest output id the run's page had when this was sent; the message is drawn after it. */
   after: string;
   status: "sending" | "sent" | "failed";
   error?: string;
@@ -166,7 +120,7 @@ export const hhmm = (d: Date) => pad(d.getHours()) + ":" + pad(d.getMinutes());
 
 const HEARTBEAT_MS = 3500;
 
-/** The root's answer belongs to a coordinator or an app: its replies and errors are theirs, not the operator's. */
+/** The root's answer belongs to an orchestrator or an app: its replies and errors are theirs, not the operator's. */
 const delegated = (r: Root) => r.ask === InputSender.SESSION || r.ask === InputSender.APP;
 const sendFailed = (r: Root) => localMsgs(r.key).some((m) => m.status === "failed");
 
@@ -188,36 +142,11 @@ export const needs = (r: Root) => {
   return k === "replied" || k === "blocked" || sendFailed(r);
 };
 
-export const displayTitle = (r: Root) => r.title || "Untitled session";
 /** A root's title as the tree holds it; `fallback`, then its id, when the tree does not hold it. */
 export function rootLabel(id: bigint, fallback = ""): string {
   const r = S.roots.get(String(id));
-  return r ? displayTitle(r) : fallback || `#${id}`;
+  return r?.title || fallback || `#${id}`;
 }
-const LIFE_LINE: Partial<Record<OutputType, string>> = {
-  [OutputType.SESSION_OPENED]: "Session opened",
-  [OutputType.SESSION_CLOSED]: "Session closed",
-  [OutputType.SESSION_REPLACED]: "Replaced by a new session",
-};
-
-/** How the daemon's /status reply starts. */
-export const STATUS_HEAD = /^(## Session progress|📊 \*\*Session Status\*\*)/;
-
-/** First readable line of a message, markdown marks stripped. */
-export function firstLine(x?: { type: OutputType; content: string }): string {
-  if (!x) return "";
-  const life = LIFE_LINE[x.type];
-  if (life) return life;
-  if (STATUS_HEAD.test(x.content.trimStart())) return "Status report";
-  const line =
-    x.content
-      .split("\n")
-      .map((l) => l.trim())
-      .find((l) => l && !l.startsWith("```") && !/^\|?[-:| ]+\|?$/.test(l)) ?? "";
-  return line.replace(/^#+\s*|^[-*>]\s+|^\[.\]\s*/g, "").replace(/[`*_]/g, "");
-}
-export const previewLine = (p?: OutputPreview) => (p ? firstLine({ type: p.type, content: p.preview }) : "");
-
 /* ---------- loading: one ListSessions call feeds the tree ---------- */
 
 function toRoot(x: SessionSummary, old?: Root): Root {
@@ -227,12 +156,10 @@ function toRoot(x: SessionSummary, old?: Root): Root {
   return {
     id: x.id,
     key,
-    name: x.name,
     project: x.projectName,
     projectDir: x.projectWorkDir,
     title: x.title,
     scheduled: x.scheduled,
-    workDir: x.workDir,
     model: x.model,
     effort: x.effort,
     status: x.status,
@@ -242,10 +169,7 @@ function toRoot(x: SessionSummary, old?: Root): Root {
     latest: x.latestOutput,
     at: tsDate(x.lastActivity)?.getTime() ?? 0,
     state: x.state,
-    ctx: Number(x.contextTokens),
-    win: Number(x.contextWindow),
     ask: x.lastAskSender,
-    askFrom: x.lastAskSenderSessionId,
     runtime: old?.runtime,
     heartbeatAt: old?.heartbeatAt,
   };
@@ -373,29 +297,3 @@ function loadModels(delay = 2000) {
       window.setTimeout(() => loadModels(Math.min(delay * 2, 15000)), delay);
     });
 }
-
-/* ---------- the old conversation's jumps: all of them are addresses ---------- */
-
-function followRoute() {
-  const route = currentRoute();
-  const run = route.page === "run" ? route : null;
-  const pane = run?.pane;
-  const owner = pane?.kind === "call" && pane.owner !== run?.id ? pane.owner : "";
-  S.open = run?.id ?? "";
-  S.helper = pane?.kind === "subagent" ? pane.id : owner;
-  S.process = pane?.kind === "process" ? pane.id : "";
-  S.call = pane?.kind === "call" ? pane.id : "";
-}
-followRoute();
-onRoute(() => {
-  followRoute();
-  emit();
-});
-
-export const openProject = (workDir: string) => go({ page: "project", workDir });
-export const openThread = (id: string) => go({ page: "run", id, pane: null });
-export const openHelper = (id: string) => go({ page: "run", id: S.open, pane: { kind: "subagent", id } });
-export const openProcess = (id: string) => go({ page: "run", id: S.open, pane: { kind: "process", id } });
-export const openCall = (owner: string, id: string) => go({ page: "run", id: S.open, pane: { kind: "call", owner, id } });
-export const closeHelper = () => openThread(S.open);
-export const closeCall = () => (S.helper ? openHelper(S.helper) : closeHelper());

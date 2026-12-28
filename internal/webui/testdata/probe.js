@@ -40,15 +40,44 @@ window.addEventListener("load", async () => {
     dialog_shown: shown,
     refusal_shown: refused,
     kept_text: kept,
+    log_scrolls: false,
+    log_fits: false,
+    place_moved: 10000,
+    images: 0,
     conversation_fits: false,
   };
   location.hash = "#/runs/7";
-  const composer = await until(() => document.querySelector(".cp"));
+  const table = await until(() => document.querySelector(".mantine-AppShell-main .tw"));
   await pause(200);
+  const log = document.querySelector("[role=region][aria-label=Conversation]");
+  const message = document.querySelector("textarea[aria-label=Message]");
+  const page = document.documentElement;
+  if (table) {
+    report.log_scrolls = log.scrollHeight > log.clientHeight && log.getBoundingClientRect().bottom <= innerHeight;
+    report.log_fits = log.scrollWidth <= log.clientWidth && table.scrollWidth > table.clientWidth;
+  }
+  if (table) {
+    // Virtual time can reach the pane before Chromium delivers its scroll event.
+    await new Promise((done) => {
+      log.addEventListener("scroll", done, { once: true });
+      log.scrollTop = log.scrollHeight / 2;
+    });
+    await pause(200);
+    const top = log.getBoundingClientRect().top;
+    const block = [...log.querySelectorAll("p, pre, table")].find((b) => b.getBoundingClientRect().bottom > top);
+    const before = block.getBoundingClientRect().top;
+    const width = log.clientWidth;
+    location.hash = "#/runs/7/call/7/x";
+    await until(() => log.clientWidth < width);
+    await pause(400);
+    if (log.clientWidth < width) report.place_moved = Math.abs(block.getBoundingClientRect().top - before);
+  }
+  report.images = document.images.length;
   report.conversation_fits =
-    visible(composer) &&
-    composer.getBoundingClientRect().bottom <= innerHeight &&
-    document.documentElement.scrollHeight <= innerHeight;
+    visible(message) &&
+    message.getBoundingClientRect().bottom <= innerHeight &&
+    page.scrollHeight <= innerHeight &&
+    page.scrollWidth <= innerWidth;
   const out = document.createElement("pre");
   out.id = "probe";
   out.textContent = JSON.stringify(report);
