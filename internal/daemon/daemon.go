@@ -68,6 +68,7 @@ func New(
 	ctx context.Context,
 	store Store,
 	environments environment.Service,
+	egress Egress,
 
 	links subagent.Store,
 	budgetSvc budget.Service,
@@ -119,6 +120,7 @@ func New(
 		applier,
 		search,
 		environments,
+		egress,
 		sources,
 		&s.unrecovered,
 		s.agentLost,

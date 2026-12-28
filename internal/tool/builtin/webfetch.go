@@ -24,8 +24,8 @@ const (
 Usage:
 - Only http and https URLs are supported
 - A URL without a scheme is fetched over HTTPS; write http:// explicitly for plain HTTP
-- Link-local and cloud metadata addresses are refused and cannot be reached with this tool
-- No network yet; localhost is the box's loopback
+- Only public hosts can be reached; private, local and cloud metadata addresses are refused
+- localhost is your own container, for servers you start there
 - HTML is converted to plain text
 - Content is limited to ~50K characters
 
@@ -54,7 +54,7 @@ type webFetchTool struct {
 
 func newWebFetchTool() *webFetchTool {
 	return &webFetchTool{
-		client: NewRestrictedClient(),
+		client: &http.Client{Timeout: webFetchTimeout},
 	}
 }
 

@@ -40,6 +40,8 @@ import (
 	"github.com/pilat/coagent/internal/websearch"
 )
 
+type telegramHarnessEgress struct{}
+
 func newDelayedTelegramHarness(t *testing.T) *delayedTelegramHarness {
 	return newDelayedTelegramHarnessWithClient(t, func(*config.Config) (llm.Client, error) {
 		return delayedTelegramClient{}, nil
@@ -120,6 +122,7 @@ func newDelayedTelegramHarnessWithReads(
 		context.Background(),
 		sessions,
 		environments,
+		telegramHarnessEgress{},
 		subagent.NewStore(db, sessions),
 		budget.New(sessions),
 		backgroundprocess.NewStore(db, sessions),
@@ -133,7 +136,7 @@ func newDelayedTelegramHarnessWithReads(
 			cfg.SecretValues,
 			nil,
 		),
-		websearch.New(config.SearchToolConfig{}, builtin.NewRestrictedClient()),
+		websearch.New(config.SearchToolConfig{}, websearch.NewClient()),
 		memory.NewCuratedStore(db),
 		agentserver.NewSources(marketplaces, registry, config.Secrets{}),
 	)
@@ -157,3 +160,6 @@ func newDelayedTelegramHarnessWithReads(
 		service: service, workDir: workDir, recorder: &delayedTelegramRecorder{},
 	}
 }
+
+func (telegramHarnessEgress) Open(string) {}
+func (telegramHarnessEgress) End(string)  {}

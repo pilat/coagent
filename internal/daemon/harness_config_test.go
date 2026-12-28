@@ -137,7 +137,7 @@ func newHarnessSearch(cfg *config.Config) *websearch.Service {
 	if cfg.UnifiedConfig != nil {
 		section = cfg.UnifiedConfig.Tools.Search
 	}
-	return websearch.New(section, builtin.NewRestrictedClient())
+	return websearch.New(section, websearch.NewClient())
 }
 
 func newHarnessApplier(cfg *config.Config, factory func(*config.Config) *configapply.Service) *configapply.Service {

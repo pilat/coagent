@@ -176,6 +176,7 @@ What is enforced:
   when API clients are configured, `~/.coagent/api.sock` for the local API, where
   every call carries a bearer token whose SHA-256 is in `config.yaml`.
   `~/.coagent/runtime/agent.sock` serves the private agent protocol, authenticated by one tree token per agent.
+  `~/.coagent/runtime/egress.sock` admits each relay by that token before carrying its HTTP requests and tunnels.
   `api.listen` binds a loopback address for browsers with the same token on every
   call and an `Origin` allowlist; it also serves the web client's static files, which need no token.
   Every local user can connect, so the token is the boundary.
@@ -184,12 +185,14 @@ What is enforced:
   An agent gets none of the daemon's environment variables. Configured MCP
   environment variables are supplied separately.
 - **One box per project.** The box shows the project's own folder, its process
-  directory and a read-only runtime directory containing the agent socket,
+  directory and a read-only runtime directory containing the agent and egress sockets,
   server executable and time zone. Its home is a separate volume. Nothing above
   the project or in neighbouring projects is mounted.
-- **No network yet.** Commands have no route to the host, LAN or public internet.
-  Only `websearch` uses the server through the agent socket. `webfetch` and MCP
-  servers that need the network cannot work until the box has its way out.
+- **Public hosts only.** HTTP requests and tunnels pass through the egress proxy,
+  which refuses private, local, metadata and overlay addresses, the server's own
+  addresses and its attached networks. Package installs, public Git over HTTPS,
+  `curl`, `webfetch` and MCP servers that use proxy variables work in the box.
+  `websearch` uses the server through the agent socket and can reach a search server on the LAN.
   A host Unix socket inside the project's folder remains reachable.
 - **Unsafe project mounts are refused.** A missing folder, a path through a link,
   overlap with the coagent home or the box's own system paths prevents a start.
@@ -220,12 +223,12 @@ What a session cannot do:
 - Reach databases and services on localhost or the LAN.
 - Serve a page from the box to the host's browser.
 - Use the host's browser profile and logins.
-- Use the host's SSH credentials or sign commits with its keys; commands have no network yet.
+- Use the host's SSH credentials or sign commits with its keys; SSH has no route unless configured to use the proxy.
 - Run a global hook whose script exists only on the host. A blocking hook then
   lets the action through unless its settings say otherwise.
 - Open a host file outside the project by path. Upload it or put it into the project.
 - Use host folders, caches, shell aliases, exported variables or installed tools.
-  Install tools in the box; downloads currently need an operator-prepared image.
+  The agent installs tools in the box through the proxy.
 - Use Docker, or run a program that needs to create its own user namespaces.
 - Use Git or files above a project that is not its repository's root, including
   a worktree or submodule whose Git directory lies elsewhere. Open the repository root instead.
@@ -334,7 +337,7 @@ tools:
     enabled: false
 ```
 
-MCP search servers that need the network cannot work until the box has its way out.
+MCP search servers can reach public hosts if they use the box's proxy variables.
 At most one *integrated* mechanism is active per session — the builtin REST tool
 or the native injection — while configured MCP search tools coexist alongside it.
 
@@ -397,7 +400,7 @@ browser:
   coagent, but do not get automatic per-directory mise/asdf/nvm/direnv capture.
 - Language servers and other command-line tools must be installed in the box.
   Coagent discovers language servers through the project's activated shell PATH.
-  A box has no network yet; provide tools in its image or install from local files.
+  The agent installs them in the box through the proxy.
 - Config, storage schema, and internal manager contracts may still change before
   1.0. Database migrations are automatic and forward-only.
 

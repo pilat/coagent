@@ -4,8 +4,10 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,23 +49,58 @@ func processAssertAgentEnvironment(t *testing.T, f *processFixture, pid int) {
 	require.NoError(t, err)
 	var arguments []string
 	require.NoError(t, json.Unmarshal(data, &arguments))
-	expected := []string{"COAGENT_FAKE_BOX=" + box}
+	expectedValues := map[string]string{"COAGENT_FAKE_BOX": box}
 	for _, argument := range arguments {
 		if value, ok := strings.CutPrefix(argument, "--env="); ok {
-			expected = append(expected, value)
+			name, content, found := strings.Cut(value, "=")
+			require.True(t, found)
+			expectedValues[name] = content
 		}
 	}
-	for _, value := range values {
-		if strings.HasPrefix(value, "COAGENT_TREE=") {
-			expected = append(expected, value)
-		}
-	}
+	maps.Copy(expectedValues, processAgentExecEnvironment(t, f, values))
 	for _, entry := range f.daemon.command.Env {
-		if strings.HasPrefix(entry, "PATH=") {
-			expected = append(expected, entry)
+		if content, ok := strings.CutPrefix(entry, "PATH="); ok {
+			expectedValues["PATH"] = content
 		}
+	}
+	expected := make([]string, 0, len(expectedValues))
+	for name, content := range expectedValues {
+		expected = append(expected, name+"="+content)
 	}
 	sort.Strings(values)
 	sort.Strings(expected)
 	assert.Equal(t, expected, values, "agent environment differs from its box")
+}
+
+func processAgentExecEnvironment(t *testing.T, f *processFixture, values []string) map[string]string {
+	t.Helper()
+	mark := ""
+	for _, value := range values {
+		if strings.HasPrefix(value, "COAGENT_TREE=") {
+			mark = "--env=" + value
+		}
+	}
+	require.NotEmpty(t, mark)
+	data, err := os.ReadFile(filepath.Join(f.home, "fake-docker", "calls"))
+	require.NoError(t, err)
+	overrides := make(map[string]string)
+	matched := false
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		var call []string
+		require.NoError(t, json.Unmarshal([]byte(line), &call))
+		if len(call) == 0 || call[0] != "exec" || !slices.Contains(call, mark) {
+			continue
+		}
+		matched = true
+		for _, argument := range call {
+			if value, ok := strings.CutPrefix(argument, "--env="); ok {
+				name, content, found := strings.Cut(value, "=")
+				require.True(t, found)
+				overrides[name] = content
+			}
+		}
+	}
+	require.True(t, matched, "the agent's exec call was not recorded")
+
+	return overrides
 }

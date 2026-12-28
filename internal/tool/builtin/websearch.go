@@ -22,7 +22,7 @@ Use this for:
 - Current documentation, recent changes, latest versions
 - Finding URLs
 
-Note: Results are search snippets only. Fetching full pages needs network access in the box.`
+Note: Results are search snippets only. Use webfetch to read full pages from public hosts.`
 )
 
 var (

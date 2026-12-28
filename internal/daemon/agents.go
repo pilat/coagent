@@ -16,8 +16,15 @@ const agentLossLimit = 3
 
 var _ agentserver.Subagents = (*Service)(nil)
 
+// Egress opens the network to an agent's box for as long as its tree token is valid.
+type Egress interface {
+	Open(token string)
+	End(token string)
+}
+
 type treeAgents struct {
 	server       *agentserver.Server
+	egress       Egress
 	environments environment.Service
 	mu           sync.Mutex // Lock before agentserver mutexes; no database or filesystem calls while held.
 	byRoot       map[int64]*treeAgent
@@ -51,6 +58,7 @@ func newTreeAgents(
 	configuration agentserver.Configuration,
 	search agentserver.WebSearch,
 	environments environment.Service,
+	egress Egress,
 	sources *agentserver.Sources,
 	unrecovered *sync.Map,
 	lost func(rootID int64, gone <-chan struct{}),
@@ -71,6 +79,7 @@ func newTreeAgents(
 			sources,
 		),
 		environments: environments,
+		egress:       egress,
 		byRoot:       make(map[int64]*treeAgent),
 		leaving:      make(map[int64]*treeAgent),
 		losses:       make(map[int64]int),
@@ -100,6 +109,8 @@ func (a *treeAgents) start(rootID int64, tree sessionwire.Tree) (*treeAgent, err
 		gone:      make(chan struct{}),
 		lastUse:   time.Now(),
 	}
+
+	a.egress.Open(token)
 
 	a.byRoot[rootID] = entry
 	go a.run(rootID, entry, a.leaving[rootID], tree)
@@ -153,6 +164,7 @@ func (a *treeAgents) leave(rootID int64, entry *treeAgent, cause error) {
 		endErr = agentserver.NewStartError(cause)
 	}
 
+	a.egress.End(entry.token)
 	a.server.End(entry.token, endErr)
 	a.mu.Lock()
 	entry.vacate()

@@ -36,7 +36,7 @@ The image must provide `sh`, `bash`, `git`, `cut`, `grep`, `readlink`, `setpriv`
 `env` and `tzdata`, plus glibc for a self-built server that links to it. The
 first start reports a missing `cut`, `grep`, `readlink`, `setpriv` or `sleep` by name.
 Without `tzdata`, a server with a named `TZ` silently schedules in UTC inside
-the box. Include other tools in the image: the box has no network yet.
+the box. The agent can install other tools through the egress proxy.
 
 ## What a box shows
 
@@ -59,10 +59,39 @@ root as the project when those are needed.
 Agents and commands use the operator's user id, primary group and supplementary
 groups. `sudo` gives root inside the container for package installation; do not use it on project files.
 Installed packages remain in the container; home files remain in its volume.
-The box has 4 GB of memory without swap and a limit of 2,048 processes. It has
-no network yet: downloads, pushes, `webfetch` and MCP servers that need the network
-cannot work. `websearch` uses the server instead.
+The box has 4 GB of memory without swap and a limit of 2,048 processes.
 Trees in the same project are not isolated from each other.
+
+## The network
+
+The box has no network card. Each agent's loopback relay passes connections to
+`/run/coagent/egress.sock`, where the server admits its tree token and proxies
+HTTP requests and tunnels to public hosts. HTTPS passes through unopened.
+Package installs with `sudo apt-get`, `curl`, public Git repositories over HTTPS,
+`webfetch` and MCP servers that use proxy settings work through it.
+
+Each `docker exec` sets `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` in both upper
+and lower case, plus `NODE_USE_ENV_PROXY=1`. `NO_PROXY` is
+`localhost,127.0.0.1,::1`, so programs reach servers started inside the box
+directly. The container's creation arguments stay unchanged and existing boxes
+keep their installed tools.
+
+The proxy refuses loopback, private, link-local, metadata and overlay addresses,
+the server machine's own addresses and every network it is directly attached
+to. It checks the resolved address immediately before connecting and sends
+redirects back to the client. A box can send its work to any public host.
+Closing a client cancels its pending dials and requests. Both ends of active
+connections close when its agent ends, including half-closed tunnels and stalled
+uploads. Idle upstream connections are shared and may remain for up to two minutes
+after an agent ends; proxy shutdown closes them. Request and response headers are limited to 128 KiB;
+bodies keep streaming without a size limit. `websearch` runs on the server and
+can still reach a search server on the operator's LAN.
+
+Programs that ignore the variables have no network, including SSH by default,
+`ping`, UDP clients and the JVM. SSH needs a `ProxyCommand`; Maven and Gradle
+need their own proxy settings. Older Node versions may ignore
+`NODE_USE_ENV_PROXY`. A host Unix socket inside the project's folder remains
+reachable.
 
 ## When a folder is replaced
 

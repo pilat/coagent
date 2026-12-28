@@ -74,6 +74,8 @@ components:
   progress:      { in: internal/progress }
   projectpath:   { in: internal/projectpath }
   environment:  { in: internal/environment }
+  egress:       { in: internal/egress }
+  netguard:     { in: internal/netguard }
   progressruntime: { in: internal/progressruntime }
   budget:        { in: internal/budget }
 
@@ -107,7 +109,7 @@ deps:
   agentserver:
     mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionfile, sessionwire, tool, transcript, version]
   agentclient:
-    mayDependOn: [agentv1, builtin, llmwire, logger, orchestrator, processsupervisor, session, sessionevent, sessionwire, transcript, version]
+    mayDependOn: [agentv1, builtin, llmwire, logger, netguard, orchestrator, processsupervisor, session, sessionevent, sessionwire, transcript, version]
   agentv1:
     mayDependOn: [agentv1]
   sessionfile:
@@ -239,4 +241,10 @@ deps:
   configapply:
     mayDependOn: [config, configops, sessionwire]
   websearch:
-    mayDependOn: [config, logger, sessionwire]
+    mayDependOn: [config, logger, netguard, sessionwire]
+  # The server side of a box's network; it knows trees only by their token.
+  egress:
+    mayDependOn: [logger, netguard]
+  netguard:
+    anyProjectDeps: false
+    anyVendorDeps: true

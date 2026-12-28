@@ -22,8 +22,8 @@ func runAgent(args []string) (bool, error) {
 		return false, nil
 	}
 
-	if len(args) != 2 {
-		return true, errors.New("agent mode requires the server's address")
+	if len(args) != 4 {
+		return true, errors.New("agent mode requires the server's two sockets and the relay's address")
 	}
 
 	if _, err := os.Stdout.WriteString(environment.AgentReady); err != nil {
@@ -51,6 +51,15 @@ func runAgent(args []string) (bool, error) {
 	defer closeTransport()
 
 	ctx := context.Background()
+
+	relay, err := agentclient.NewRelay(ctx, args[3], args[2], string(token))
+	if err != nil {
+		return true, fmt.Errorf("start tree agent: %w", err)
+	}
+
+	defer func() { _ = relay.Close() }()
+
+	go relay.Serve()
 
 	err = agent.New(agentclient.New(transport, string(token)), sessionbuild.BuildInput{
 		GitClient:  git.New(),

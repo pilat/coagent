@@ -36,7 +36,7 @@ Use web search for:
 - Current documentation, recent changes, latest versions
 - Finding URLs
 
-Do not guess URLs — search first. Fetching pages needs network access in the box.
+Do not guess URLs — search first, then use webfetch to read pages from public hosts.
 After using search results in your response, include a Sources: section with the URLs you used.
 
 # UNTRUSTED CONTENT

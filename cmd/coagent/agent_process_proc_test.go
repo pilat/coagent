@@ -119,7 +119,7 @@ func (f *processFixture) agents() []int {
 	var agents []int
 	for _, pid := range f.remember() {
 		args := processArguments(pid)
-		if len(args) == 3 && args[1] == environment.AgentMode {
+		if len(args) == 5 && args[1] == environment.AgentMode {
 			agents = append(agents, pid)
 		}
 	}
@@ -238,7 +238,7 @@ func (f *processFixture) descriptors(t *testing.T, pid int) {
 		assert.False(t, serverSockets[target], "server socket descriptor reached agent")
 	}
 	args := processArguments(pid)
-	require.Len(t, args, 3)
+	require.Len(t, args, 5)
 	assert.Equal(t, environment.AgentMode, args[1])
 	processAssertAgentEnvironment(t, f, pid)
 	t.Logf("real agent=%d fd=%v cmdline=%q; environment matches its box", pid, fds, args)

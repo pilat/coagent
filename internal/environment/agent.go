@@ -1,7 +1,8 @@
 package environment
 
 const (
-	// AgentMode enters the private process mode before ordinary CLI dispatch.
+	// AgentMode enters the private process mode before ordinary CLI dispatch. Its arguments are the agent
+	// socket, the egress socket and the loopback address of the relay.
 	AgentMode = "__coagent_agent"
 	// AgentReady precedes token input so the server can check the entered container's generation.
 	AgentReady = "\x00"

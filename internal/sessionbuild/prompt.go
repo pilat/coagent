@@ -16,7 +16,9 @@ import (
 
 // boxPrompt tells the model what its tools cannot show it about the project's box.
 const boxPrompt = "\n- You work in the project's own Docker container, shared with the project's other sessions. " +
-	"It has the project's folder and none of the operator's other files or programs, and it has no network." +
+	"It has the project's folder and none of the operator's other files or programs." +
+	"\n- It reaches public hosts over HTTP and HTTPS through the proxy that the proxy variables name; private and local addresses of the operator are refused. " +
+	"Programs that ignore the variables, including SSH, need explicit proxy settings." +
 	"\n- Install packages with `sudo apt-get`; they stay in the container. " +
 	"Never use `sudo` on files in the project's folder: they belong to the operator, and root would take them over."
 

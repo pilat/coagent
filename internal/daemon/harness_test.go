@@ -493,6 +493,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		ctx,
 		store,
 		h.newEnvironments(cfg),
+		harnessEgress{},
 		links,
 		budgets,
 		backgroundprocess.NewStore(db, store),
