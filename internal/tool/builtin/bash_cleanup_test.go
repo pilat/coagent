@@ -37,7 +37,7 @@ func TestBashTool_RetainsForegroundOutputAfterLifecycleCancellation(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := tool.WithCallID(context.Background(), "call_test")
 			service, sessionID := newTestProcessService(t)
-			bash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, service.Processes, nil, nil)
+			bash := newBashTool(t.TempDir(), &shellProviderStub{}, service.Processes, nil)
 			result := make(chan *tool.Result, 1)
 			errs := make(chan error, 1)
 
@@ -89,7 +89,7 @@ func TestBashTool_ReportsRetainedCandidateWhenCleanupFails(t *testing.T) {
 	original, err := os.Stat(outputDir)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, os.Chmod(outputDir, original.Mode().Perm())) })
-	bash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, service.Processes, nil, nil)
+	bash := newBashTool(t.TempDir(), &shellProviderStub{}, service.Processes, nil)
 
 	params, _ := json.Marshal(bashParams{Command: "printf retained; chmod 500 " + quoteShell(outputDir)})
 	result, err := bash.Execute(ctx, params)

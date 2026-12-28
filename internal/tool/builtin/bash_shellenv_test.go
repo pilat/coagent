@@ -43,8 +43,8 @@ alias from_alias="printf alias"
 
 	service, _ := newTestProcessService(t)
 	for name, impl := range map[string]*bashTool{
-		"supervised": newBashToolWithAccess(wd, provider, service.Processes, nil, nil),
-		"direct":     newBashToolWithAccess(wd, provider, nil, nil, nil),
+		"supervised": newBashTool(wd, provider, service.Processes, nil),
+		"direct":     newBashTool(wd, provider, nil, nil),
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := impl.Execute(tool.WithCallID(t.Context(), "call_test"), params)

@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/humanize"
-	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -34,17 +33,12 @@ type LsParams struct {
 
 type LsTool struct {
 	workDir string
-	access  *safefile.Access
 }
 
 type entryInfo struct {
 	name  string
 	isDir bool
 	size  int64
-}
-
-func newLsTool(workDir string, access *safefile.Access) *LsTool {
-	return &LsTool{workDir: workDir, access: access}
 }
 
 func (t *LsTool) ID() string          { return "ls" }
@@ -68,7 +62,6 @@ func (t *LsTool) Parameters() json.RawMessage {
 	}`)
 }
 
-//nolint:wsl_v5 // Scope dispatch and rendering form one tool execution.
 func (t *LsTool) Execute(_ context.Context, params json.RawMessage) (*tool.Result, error) {
 	var p LsParams
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -81,13 +74,8 @@ func (t *LsTool) Execute(_ context.Context, params json.RawMessage) (*tool.Resul
 	}
 
 	path = resolvePath(t.workDir, path)
-	var infos []entryInfo
-	var err error
-	if t.access != nil {
-		infos, path, err = readAccessDirEntries(t.access, p.Path)
-	} else {
-		infos, err = readDirEntries(path)
-	}
+
+	infos, err := readDirEntries(path)
 	if err != nil {
 		return nil, err
 	}
@@ -112,30 +100,8 @@ func (t *LsTool) Execute(_ context.Context, params json.RawMessage) (*tool.Resul
 	}, nil
 }
 
-//nolint:wsl_v5 // Rooted listing and metadata collection share one directory snapshot.
-func readAccessDirEntries(access *safefile.Access, name string) ([]entryInfo, string, error) {
-	if name == "" {
-		name = "."
-	}
-	entries, path, err := access.ReadDir(name)
-	if err != nil {
-		return nil, "", fmt.Errorf("read authorized directory: %w", err)
-	}
-
-	infos := make([]entryInfo, 0, len(entries))
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		var size int64
-		if info, err := entry.Info(); err == nil {
-			size = info.Size()
-		}
-		infos = append(infos, entryInfo{name: entry.Name(), isDir: entry.IsDir(), size: size})
-	}
-	sortEntryInfos(infos)
-
-	return infos, path.Display, nil
+func newLsTool(workDir string) *LsTool {
+	return &LsTool{workDir: workDir}
 }
 
 func readDirEntries(path string) ([]entryInfo, error) {

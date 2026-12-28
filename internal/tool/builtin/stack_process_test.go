@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 )
 
@@ -49,7 +50,7 @@ func TestRunProcessCancellationKillsDescendants(t *testing.T) {
 
 	workDir := t.TempDir()
 	stack, err := BuildStack(t.Context(), StackConfig{
-		Tree:   disabledStackTree(workDir),
+		Tree:   sessionwire.Tree{WorkDir: workDir},
 		Loader: loader.New(),
 		Todo:   todo.New(),
 	})

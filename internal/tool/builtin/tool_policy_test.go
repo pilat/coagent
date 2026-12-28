@@ -12,7 +12,7 @@ import (
 // the model-facing core stack: an accidental opt-in or opt-out must fail here.
 func TestCoreRegistry_ParallelSafePolicies(t *testing.T) {
 	reg := tool.NewRegistry()
-	registerCoreTools(reg, t.TempDir(), nil, nil, nil, nil, nil, nil, directFileMutator{}, nil, nil, nil)
+	registerCoreTools(reg, t.TempDir(), nil, nil, nil, nil, nil, nil, nil, nil)
 	reg.Register(NewWebSearchTool(&stubSearchProvider{}, 1))
 
 	want := map[string]bool{

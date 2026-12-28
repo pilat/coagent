@@ -164,7 +164,7 @@ func TestPrepareWeb_MissingOrMismatchedTokenFileRotates(t *testing.T) {
 	assertMode(t, tokenFile, 0o600)
 }
 
-// A token an earlier build kept at ~/.coagent/web.token moves into the masked directory and stays valid.
+// A token an earlier build kept at ~/.coagent/web.token moves into the private directory (0700) and stays valid.
 func TestPrepareWeb_MovesATokenFromTheEarlierPath(t *testing.T) {
 	dir := webHome(t)
 	first, _, err := prepareWeb(context.Background(), freeLoopback(t), false)

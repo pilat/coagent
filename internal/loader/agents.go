@@ -35,16 +35,16 @@ func (s *Service) LoadAgentsMD(global sessionwire.SourceFile, workDir string) (s
 	}
 
 	// An escaping symlink in a project candidate must be denied, not followed.
-	access, err := safefile.New(safefile.ProjectPolicy(workDir), workDir)
+	files, err := safefile.OpenProject(workDir)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("contain project context candidates: %w", err))
 
 		return mergeContextArtifacts(artifacts), errors.Join(errs...)
 	}
 
-	defer func() { _ = access.Close() }()
+	defer func() { _ = files.Close() }()
 
-	project, err := s.findProjectArtifact(workDir, access)
+	project, err := s.findProjectArtifact(workDir, files)
 	if err != nil {
 		errs = append(errs, err)
 	}
@@ -53,7 +53,7 @@ func (s *Service) LoadAgentsMD(global sessionwire.SourceFile, workDir string) (s
 		artifacts = append(artifacts, *project)
 	}
 
-	local, err := s.findLocalArtifact(workDir, access)
+	local, err := s.findLocalArtifact(workDir, files)
 	if err != nil {
 		errs = append(errs, err)
 	}
@@ -65,21 +65,21 @@ func (s *Service) LoadAgentsMD(global sessionwire.SourceFile, workDir string) (s
 	return mergeContextArtifacts(artifacts), errors.Join(errs...)
 }
 
-func (s *Service) findProjectArtifact(workDir string, access *safefile.Access) (*contextArtifact, error) {
-	return s.searchArtifact("project", projectContextCandidates(workDir), access)
+func (s *Service) findProjectArtifact(workDir string, files *safefile.Project) (*contextArtifact, error) {
+	return s.searchArtifact("project", projectContextCandidates(workDir), files)
 }
 
-func (s *Service) findLocalArtifact(workDir string, access *safefile.Access) (*contextArtifact, error) {
-	return s.searchArtifact("local", localContextCandidates(workDir), access)
+func (s *Service) findLocalArtifact(workDir string, files *safefile.Project) (*contextArtifact, error) {
+	return s.searchArtifact("local", localContextCandidates(workDir), files)
 }
 
 // searchArtifact returns the first non-empty candidate; any other read error
 // is recorded and the search continues, so one failure never blanks the merge.
-func (s *Service) searchArtifact(role string, candidates []string, access *safefile.Access) (*contextArtifact, error) {
+func (s *Service) searchArtifact(role string, candidates []string, files *safefile.Project) (*contextArtifact, error) {
 	var errs []error
 
 	for _, path := range candidates {
-		content, err := readSourceFile(path, access)
+		content, err := files.ReadFile(path)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				continue

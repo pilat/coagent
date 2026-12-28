@@ -58,7 +58,7 @@ func UseCalculator(c Calculator) int {
 		t.Fatalf("Failed to write test.go: %v", err)
 	}
 
-	mgr := lsp.NewManagerWithAccess(nil, nil)
+	mgr := lsp.NewManager(nil)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

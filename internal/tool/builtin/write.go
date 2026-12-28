@@ -45,19 +45,7 @@ type writeParams struct {
 type writeTool struct {
 	workDir string
 	lspMgr  lsp.Manager
-	mutator fileMutator
-	access  *safefile.Access
 	tracker FileReadTracker
-}
-
-func newWriteToolWithAccess(
-	workDir string,
-	access *safefile.Access,
-	lspMgr lsp.Manager,
-	mutator fileMutator,
-	tracker FileReadTracker,
-) *writeTool {
-	return &writeTool{workDir: workDir, access: access, lspMgr: lspMgr, mutator: mutator, tracker: tracker}
 }
 
 func (t *writeTool) ID() string          { return "write" }
@@ -87,7 +75,6 @@ func (t *writeTool) Parameters() json.RawMessage {
 	}`)
 }
 
-//nolint:wsl_v5 // Target authorization precedes every mutation side effect.
 func (t *writeTool) Execute(ctx context.Context, params json.RawMessage) (*tool.Result, error) {
 	log := logger.Ctx(ctx).Named("tool.write")
 
@@ -97,10 +84,7 @@ func (t *writeTool) Execute(ctx context.Context, params json.RawMessage) (*tool.
 	}
 
 	log.Debug("executing", zap.String("filePath", p.FilePath), zap.Int("contentLength", len(p.Content)))
-	filePath, err := resolveAccessTarget(t.access, t.workDir, p.FilePath)
-	if err != nil {
-		return nil, err
-	}
+	filePath := resolveTarget(t.workDir, p.FilePath)
 
 	isNew, err := t.writeFile(ctx, filePath, p.Content, log)
 	if err != nil {
@@ -108,6 +92,10 @@ func (t *writeTool) Execute(ctx context.Context, params json.RawMessage) (*tool.
 	}
 
 	return t.writeResult(ctx, filePath, p.Content, isNew, log)
+}
+
+func newWriteTool(workDir string, lspMgr lsp.Manager, tracker FileReadTracker) *writeTool {
+	return &writeTool{workDir: workDir, lspMgr: lspMgr, tracker: tracker}
 }
 
 func (t *writeTool) writeResult(
@@ -176,7 +164,7 @@ func parseWriteParams(params json.RawMessage, log *zap.Logger) (writeParams, err
 	return parsed, nil
 }
 
-//nolint:wsl_v5 // Rooted metadata and file replacement stay under one file lock.
+//nolint:wsl_v5 // Metadata, authorization and replacement stay under one file lock.
 func (t *writeTool) writeFile(
 	ctx context.Context,
 	filePath, content string,
@@ -185,24 +173,21 @@ func (t *writeTool) writeFile(
 	unlock := lockFileWrite(filePath)
 	defer unlock()
 
-	var info os.FileInfo
-	var statErr error
-	if t.access != nil && t.access.Scope() == safefile.ProjectConfined {
-		info, _, statErr = t.access.Stat(filePath)
-	} else {
-		info, statErr = os.Stat(filePath)
-	}
+	info, statErr := os.Stat(filePath)
 	if statErr == nil && info.IsDir() {
 		return false, fmt.Errorf("path is a directory, not a file: %s", filePath)
 	}
 	isNew := errors.Is(statErr, os.ErrNotExist)
+	if statErr != nil && !isNew {
+		return false, fmt.Errorf("inspect file: %w", statErr)
+	}
 	if !isNew {
 		if err := t.authorizeOverwrite(ctx, filePath); err != nil {
 			return false, err
 		}
 	}
 
-	if err := t.mutator.WriteFile(ctx, filePath, []byte(content), true); err != nil {
+	if err := replaceFile(filePath, []byte(content), true); err != nil {
 		log.Warn("write_failed", zap.String("filePath", filePath), zap.Error(err))
 		return false, fmt.Errorf("write file: %w", err)
 	}
@@ -219,10 +204,7 @@ func (t *writeTool) authorizeOverwrite(ctx context.Context, filePath string) err
 		return nil
 	}
 
-	key, err := ledgerPath(t.access, t.workDir, filePath)
-	if err != nil {
-		return fmt.Errorf("authorize write path: %w", err)
-	}
+	key := canonicalExistingPath(filePath)
 	recorded, found, err := t.tracker.LookupRead(ctx, key)
 	if err != nil {
 		return fmt.Errorf("look up file read: %w", err)
@@ -233,12 +215,7 @@ func (t *writeTool) authorizeOverwrite(ctx context.Context, filePath string) err
 		)
 	}
 
-	var info os.FileInfo
-	if t.access != nil && t.access.Scope() == safefile.ProjectConfined {
-		info, _, err = t.access.Stat(filePath)
-	} else {
-		info, err = os.Stat(filePath)
-	}
+	info, err := os.Stat(filePath)
 	if err != nil {
 		return fmt.Errorf("inspect file before write: %w", err)
 	}
@@ -246,7 +223,7 @@ func (t *writeTool) authorizeOverwrite(ctx context.Context, filePath string) err
 		return nil
 	}
 
-	content, err := readAccessFile(t.access, filePath)
+	content, err := safefile.ReadRegular(filePath)
 	if err != nil {
 		return fmt.Errorf("re-read file before write: %w", err)
 	}
@@ -270,7 +247,7 @@ func (t *writeTool) refreshRead(ctx context.Context, filePath string) error {
 	if t.tracker == nil {
 		return nil
 	}
-	key, record, err := recordFingerprint(t.access, t.workDir, filePath)
+	key, record, err := recordFingerprint(t.workDir, filePath)
 	if err != nil {
 		return err
 	}

@@ -111,14 +111,6 @@ One task's isolated runtime — its own model settings, tool registry,
 and conversation history — that runs the agent loop. "Session" names both the live object and the persisted `SessionRecord` row; the append-only design keeps those two deliberately distinct.
 _Avoid_: conversation (that's the history), job.
 
-**project confinement**: Retired: the **box** is the confinement. The code still holds it, switched off.
-
-**sandbox rule**: Retired: the **box** is the confinement. The code still holds it, switched off.
-
-**implicit default**: Retired: the **box** is the confinement. The code still holds it, switched off.
-
-**effective policy**: Retired: the **box** is the confinement. The code still holds it, switched off.
-
 **task**:
 A unit of work a manager submits to the daemon. It has no Go type of its own — a task is realized as a **session** created from a prompt. Beware: the bare word `task` in code means only the **`task` tool** (which spawns subagents), never the work-unit — qualify accordingly.
 _Avoid_: job, request (for the work-unit); unqualified "task" in code.
@@ -870,10 +862,9 @@ _Avoid_: interim result, waiting marker.
 
 **attachment** (referenced image attachment):
 A disk reference stored on a tool-result row in `messages.attachments` — never
-the pixels themselves. Alongside path, MIME, and size, a `read` persists its
-canonical read root so later materialization cannot follow a replacement path
-outside the original authority. Produced by `read` on a supported image;
-the agent loop reads it again for every model request, gated
+the pixels themselves. It records the file's real path, MIME and size. Produced
+by `read` on a supported image; the agent loop reads a regular file at that path
+again for every model request, ignoring roots recorded by older rows and gated
 fail-closed on the catalog's input modalities, and the driver renders its
 pixels, or an inline placeholder when it could not be read. An **input file** reaches the model through a note;
 seeing its pixels takes a `read` roundtrip

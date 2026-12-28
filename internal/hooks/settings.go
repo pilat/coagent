@@ -55,11 +55,11 @@ func loadSettings(ctx context.Context, workDir string, source sessionwire.Source
 }
 
 func loadProjectSettings(ctx context.Context, workDir string) ([]settingsFile, error) {
-	access, err := safefile.New(safefile.ProjectPolicy(workDir), workDir)
+	project, err := safefile.OpenProject(workDir)
 	if err != nil {
 		return nil, fmt.Errorf("open hook settings project: %w", err)
 	}
-	defer func() { _ = access.Close() }()
+	defer func() { _ = project.Close() }()
 
 	paths := []string{
 		filepath.Join(workDir, config.ProjectConfigDir, "settings.json"),
@@ -68,7 +68,7 @@ func loadProjectSettings(ctx context.Context, workDir string) ([]settingsFile, e
 
 	files := make([]settingsFile, 0, len(paths))
 	for _, path := range paths {
-		files = append(files, readProjectSettings(ctx, path, access))
+		files = append(files, readProjectSettings(ctx, path, project))
 	}
 
 	return files, nil

@@ -21,7 +21,7 @@ const (
 	defaultReadLimit = 2000
 	maxLineLength    = 2000
 	maxBytes         = 50 * 1024
-	readDescription  = `Reads a file within the session's filesystem permissions.
+	readDescription  = `Reads a file from the filesystem.
 
 Usage:
 - The file_path parameter can be absolute or relative to the working directory
@@ -49,12 +49,7 @@ type readParams struct {
 
 type readTool struct {
 	workDir string
-	access  *safefile.Access
 	tracker FileReadTracker
-}
-
-func newReadToolWithAccess(workDir string, access *safefile.Access, tracker FileReadTracker) *readTool {
-	return &readTool{workDir: workDir, access: access, tracker: tracker}
 }
 
 func (t *readTool) ID() string          { return "read" }
@@ -97,178 +92,73 @@ func (t *readTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 	}
 
 	filePath := resolvePath(t.workDir, p.FilePath)
-	if t.access != nil {
-		return t.executeOpened(ctx, p, log)
-	}
+	canonicalPath := canonicalExistingPath(filePath)
 
-	// Supported images route to the pixel branch ahead of binary rejection;
-	// offset/limit do not apply there. Stat first without opening: a FIFO must
-	// never reach an open() call.
-	//nolint:nestif // Image classification must precede text/binary scanning.
-	if info, statErr := os.Stat(filePath); statErr == nil && info.Mode().IsRegular() {
-		if mime := sniffImageMIME(filePath); mime != "" {
-			unlock := lockFileRead(filePath)
-
-			result, err := t.readImage(ctx, filePath, mime)
-			if err == nil {
-				err = t.recordReadLocked(ctx, p.FilePath)
-			}
-
-			unlock()
-
-			if err != nil {
-				return nil, err
-			}
-
-			return result, nil
-		}
-	}
-
-	offset, limit := normalizeReadBounds(p.Offset, p.Limit)
-
-	lines, totalLines, truncatedByBytes, err := t.readLocked(ctx, filePath, offset, limit, log)
-	if err != nil {
-		return nil, err
-	}
-
-	output := formatReadOutput(lines, offset, totalLines, truncatedByBytes)
-	title := relativeTitle(t.workDir, filePath)
-
-	lastReadLine := offset + len(lines)
-	truncated := totalLines > lastReadLine || truncatedByBytes
-
-	log.Debug("complete",
-		zap.String("filePath", filePath),
-		zap.Int("linesRead", len(lines)),
-		zap.Int("totalLines", totalLines),
-		zap.Bool("truncated", truncated),
-		zap.Int("outputSize", len(output)))
-
-	return &tool.Result{
-		Title:  title,
-		Output: output,
-		Metadata: map[string]any{
-			"lines":          len(lines),
-			metaKeyTotal:     totalLines,
-			metaKeyTruncated: truncated,
-		},
-	}, nil
-}
-
-//nolint:wsl_v5 // The rooted handle remains stable across classification and scanning.
-func (t *readTool) executeOpened(
-	ctx context.Context,
-	p readParams,
-	log *zap.Logger,
-) (*tool.Result, error) {
-	resolved, err := t.access.Resolve(p.FilePath)
-	if err != nil {
-		return nil, fmt.Errorf("authorize read path: %w", err)
-	}
-	unlock := lockFileRead(resolved.Canonical)
+	unlock := lockFileRead(canonicalPath)
 	defer unlock()
 
-	opened, err := t.access.Open(resolved.Display)
+	file, info, err := safefile.OpenRegular(filePath)
 	if err != nil {
-		return nil, fmt.Errorf("open authorized read path: %w", err)
+		return nil, fmt.Errorf("open read path: %w", err)
 	}
-	defer func() { _ = opened.File.Close() }()
+	defer func() { _ = file.Close() }()
 
-	info, err := opened.File.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("stat file: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("not a regular file: %s", opened.Path.Display)
-	}
-	if mime := sniffImageMIMEFile(opened.File); mime != "" {
-		result, err := t.readOpenedImage(ctx, opened, info, mime)
+	if mime := sniffImageMIME(file); mime != "" {
+		result, err := t.readImage(ctx, filePath, file, info, mime)
 		if err != nil {
 			return nil, err
 		}
+
 		if err := t.recordRead(ctx, p.FilePath); err != nil {
 			return nil, err
 		}
+
 		return result, nil
 	}
-	if isBinaryReader(opened.File, opened.Path.Canonical) {
-		return nil, fmt.Errorf("cannot read binary file: %s", opened.Path.Display)
+
+	if isBinaryReader(file, canonicalPath) {
+		return nil, fmt.Errorf("cannot read binary file: %s", filePath)
 	}
-	if _, err := opened.File.Seek(0, 0); err != nil {
+
+	if _, err := file.Seek(0, 0); err != nil {
 		return nil, fmt.Errorf("rewind file: %w", err)
 	}
 
 	offset, limit := normalizeReadBounds(p.Offset, p.Limit)
-	lines, total, truncated, err := scanReader(opened.File, offset, limit)
+
+	lines, total, truncated, err := scanReader(file, offset, limit)
 	if err != nil {
 		return nil, err
 	}
-	output := formatReadOutput(lines, offset, total, truncated)
+
 	if err := t.recordRead(ctx, p.FilePath); err != nil {
 		return nil, err
 	}
-	title := relativeTitle(t.workDir, opened.Path.Display)
 
-	log.Debug("complete", zap.String("filePath", opened.Path.Display), zap.Int("linesRead", len(lines)))
+	log.Debug("complete", zap.String("filePath", filePath), zap.Int("linesRead", len(lines)))
+
 	return &tool.Result{
-		Title: title, Output: output,
+		Title:  relativeTitle(t.workDir, filePath),
+		Output: formatReadOutput(lines, offset, total, truncated),
 		Metadata: map[string]any{
-			"lines": len(lines), metaKeyTotal: total,
+			"lines":          len(lines),
+			metaKeyTotal:     total,
 			metaKeyTruncated: total > offset+len(lines) || truncated,
 		},
 	}, nil
 }
 
-// readLocked validates and scans the file under the path's read lock: a
-// mutation in the same batch rewrites the whole file, and an unsynchronized
-// scan can observe it half-written.
-func (t *readTool) readLocked(
-	ctx context.Context,
-	filePath string,
-	offset, limit int,
-	log *zap.Logger,
-) ([]string, int, bool, error) {
-	unlock := lockFileRead(filePath)
-	defer unlock()
-
-	if err := t.validateFile(filePath, log); err != nil {
-		return nil, 0, false, err
-	}
-
-	lines, total, truncated, err := t.scanFile(filePath, offset, limit)
-	if err != nil {
-		return nil, 0, false, err
-	}
-
-	if err := t.recordReadLocked(ctx, filePath); err != nil {
-		return nil, 0, false, err
-	}
-
-	return lines, total, truncated, nil
+func newReadTool(workDir string, tracker FileReadTracker) *readTool {
+	return &readTool{workDir: workDir, tracker: tracker}
 }
 
+// recordRead runs under the caller's read lock.
 func (t *readTool) recordRead(ctx context.Context, name string) error {
 	if t.tracker == nil {
 		return nil
 	}
 
-	path, err := ledgerPath(t.access, t.workDir, name)
-	if err != nil {
-		return err
-	}
-
-	unlock := lockFileRead(path)
-	defer unlock()
-
-	return t.recordReadLocked(ctx, name)
-}
-
-func (t *readTool) recordReadLocked(ctx context.Context, name string) error {
-	if t.tracker == nil {
-		return nil
-	}
-
-	path, record, err := recordFingerprint(t.access, t.workDir, name)
+	path, record, err := recordFingerprint(t.workDir, name)
 	if err != nil {
 		return err
 	}
@@ -319,54 +209,6 @@ func relativeTitle(workDir, filePath string) string {
 	}
 
 	return filePath
-}
-
-func (t *readTool) validateFile(filePath string, log *zap.Logger) error {
-	info, err := os.Stat(filePath)
-	if os.IsNotExist(err) {
-		log.Warn("file_not_found", zap.String("filePath", filePath))
-		return fmt.Errorf("file not found: %s", filePath)
-	}
-
-	if err != nil {
-		log.Warn("stat_failed", zap.String("filePath", filePath), zap.Error(err))
-		return fmt.Errorf("stat file: %w", err)
-	}
-
-	if info.IsDir() {
-		log.Warn("path_is_directory", zap.String("filePath", filePath))
-		return fmt.Errorf("path is a directory, not a file: %s", filePath)
-	}
-
-	// A FIFO/device/socket has no writer; os.Open blocks in the kernel,
-	// uncancelable by ctx. stat (already done) never blocks.
-	if !info.Mode().IsRegular() {
-		log.Warn("non_regular_rejected", zap.String("filePath", filePath))
-		return fmt.Errorf("not a regular file: %s", filePath)
-	}
-
-	if isBinaryFile(filePath) {
-		log.Warn("binary_rejected", zap.String("filePath", filePath))
-		return fmt.Errorf("cannot read binary file: %s", filePath)
-	}
-
-	log.Debug("file_opened", zap.String("filePath", filePath), zap.Int64("size", info.Size()))
-
-	return nil
-}
-
-func (t *readTool) scanFile(
-	filePath string,
-	offset, limit int,
-) ([]string, int, bool, error) {
-	file, err := os.Open(filePath)
-	if err != nil {
-		return nil, 0, false, fmt.Errorf("open file: %w", err)
-	}
-
-	defer func() { _ = file.Close() }()
-
-	return scanReader(file, offset, limit)
 }
 
 func scanReader(file *os.File, offset, limit int) ([]string, int, bool, error) {

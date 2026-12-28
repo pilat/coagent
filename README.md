@@ -150,7 +150,7 @@ framework with a public plugin API.
   must be available on the activated project `PATH`.
 - **MCP:** global and project-scoped servers stored in SQLite, changed only under
   your `/config` message. Each session keeps
-  its own connections across replies and sleep/resume; policy, configuration or
+  its own connections across replies and sleep/resume; configuration or
   shell activation changes replace them. Stop and shutdown close them.
 - **Skills and subagents:** project and user `SKILL.md` files, project-defined
   agent types, opt-in git marketplaces, and skills served by enabled MCP servers
@@ -209,7 +209,8 @@ What is not enforced:
   the daemon root-equivalent authority on the host.
 - Global and marketplace instruction sources remain trusted daemon inputs and
   are read outside the project boundary. Project-local instructions, skills,
-  and subagent definitions use the same rooted project access as file tools.
+  subagent definitions and hook settings may not lead out of the project through
+  a link.
 - This is a single-operator system. It provides no multi-tenant isolation and
   should not accept tasks from people you would not trust with the daemon user's
   files.

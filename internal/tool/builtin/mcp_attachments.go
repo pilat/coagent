@@ -15,13 +15,12 @@ import (
 	"github.com/pilat/coagent/internal/safefile"
 )
 
+var _ mcp.AttachmentSink = (*mcpAttachmentSink)(nil)
+
 type mcpAttachmentSink struct {
 	projectID int64
 	sessionID int64
-	access    *safefile.Access
 }
-
-var _ mcp.AttachmentSink = (*mcpAttachmentSink)(nil)
 
 func (s *mcpAttachmentSink) Store(part mcp.BinaryPart) (mcp.Attachment, error) {
 	if s.projectID <= 0 {
@@ -91,17 +90,17 @@ func (s *mcpAttachmentSink) imageAttachment(part mcp.BinaryPart, path, note, sni
 		return mcp.Attachment{Note: note + ": " + reason}, nil
 	}
 
-	opened, err := s.access.Open(path)
+	file, _, err := safefile.OpenRegular(path)
 	if err != nil {
-		return mcp.Attachment{Note: note + ": read authorization failed"}, nil
+		return mcp.Attachment{Note: note + ": read failed"}, nil
 	}
 
-	defer func() { _ = opened.File.Close() }()
+	defer func() { _ = file.Close() }()
 
-	width, height := imageDimensionsFile(opened.File)
+	width, height := imageDimensions(file)
 	digest := sha256.Sum256(part.Data)
 	ref := llmwire.ImageRef{
-		Path: opened.Path.Canonical, ReadRoot: opened.Path.ReadRoot, ReadRootID: opened.Path.ReadRootID,
+		Path: canonicalExistingPath(path),
 		Mime: sniffed, Size: int64(len(part.Data)), Width: width, Height: height,
 		Digest: hex.EncodeToString(digest[:]),
 	}

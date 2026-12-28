@@ -19,8 +19,6 @@ import (
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/safefile"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/shellenv"
@@ -48,46 +46,57 @@ func TestBashTextsNameTheInTurnWaitLimit(t *testing.T) {
 }
 
 func TestBashPolicy_DirectProjectCat(t *testing.T) {
-	root := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n"), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "a b.go"), []byte("package a\n"), 0o600))
-	access, err := safefile.New(sandboxpolicy.Policy{}, root)
+	base, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, access.Close()) })
+	root := filepath.Join(base, "project")
+	outside := filepath.Join(base, "project-other")
+	require.NoError(t, os.Mkdir(root, 0o700))
+	require.NoError(t, os.Mkdir(outside, 0o700))
+	file := filepath.Join(root, "a.go")
+	for _, path := range []string{file, filepath.Join(root, "a b.go"), filepath.Join(outside, "o.go")} {
+		require.NoError(t, os.WriteFile(path, []byte("package a\n"), 0o600))
+	}
+	require.NoError(t, os.Symlink("a.go", filepath.Join(root, "inside.go")))
+	require.NoError(t, os.Symlink("../project-other/o.go", filepath.Join(root, "leaves.go")))
+	require.NoError(t, os.Symlink(outside, filepath.Join(root, "leaves")))
 
-	for _, command := range []string{`cat a.go`, `cat 'a b.go'`, `"cat" a.go`, `ca't' a.go`, "cat a.go # note"} {
+	for command, want := range map[string]string{
+		`cat a.go`: file, `cat 'a b.go'`: filepath.Join(root, "a b.go"), `"cat" a.go`: file, `ca't' a.go`: file,
+		"cat a.go # note": file, `cat inside.go`: file, `cat ` + file: file,
+	} {
 		t.Run(command, func(t *testing.T) {
 			t.Parallel()
-			targets, rejected := directProjectCatTargets(command, access)
+			targets, rejected := directProjectCatTargets(command, root)
 			require.True(t, rejected)
-			require.NotEmpty(t, targets)
+			assert.Equal(t, []string{want}, targets)
 		})
 	}
 
-	for _, command := range []string{`cat`, `cat -`, `cat -- a.go`, `cat "$FILE"`, `cat a.go > out`, `cat a.go | wc -l`, `(cat a.go)`, `cat a.go &`, `cat a.go;`, "cat a.go\necho x", `cat missing`} {
+	for _, command := range []string{
+		`cat`, `cat -`, `cat -- a.go`, `cat "$FILE"`, `cat a.go > out`, `cat a.go | wc -l`, `(cat a.go)`, `cat a.go &`,
+		`cat a.go;`, "cat a.go\necho x", `cat missing`, `cat .`, `cat ../project-other/o.go`, `cat leaves.go`,
+		`cat leaves/o.go`, `cat a.go leaves.go`,
+	} {
 		t.Run("pass_"+command, func(t *testing.T) {
 			t.Parallel()
-			_, rejected := directProjectCatTargets(command, access)
+			_, rejected := directProjectCatTargets(command, root)
 			assert.False(t, rejected)
 		})
 	}
 }
 
 func TestBashTool_DirectCatPolicyRunsBeforeProcessAdmission(t *testing.T) {
-	root := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n"), 0o600))
-	access, err := safefile.New(sandboxpolicy.Policy{}, root)
+	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, access.Close()) })
+	canonicalPath := filepath.Join(root, "a.go")
+	require.NoError(t, os.WriteFile(canonicalPath, []byte("package a\n"), 0o600))
 	provider := &shellProviderStub{}
-	bash := newBashToolWithAccess(root, provider, nil, access, nil)
+	bash := newBashTool(root, provider, nil, nil)
 
 	params, _ := json.Marshal(bashParams{Command: "cat a.go"})
 	result, err := bash.Execute(context.Background(), params)
 	require.NoError(t, err)
 	assert.True(t, result.IsError)
-	canonicalPath, err := filepath.EvalSymlinks(filepath.Join(root, "a.go"))
-	require.NoError(t, err)
 	assert.Contains(t, result.Output, `read {"file_path":"`+canonicalPath+`"}`)
 	assert.Empty(t, provider.command, "policy rejection must happen before shell construction")
 
@@ -165,7 +174,7 @@ func newTestBashTool(t *testing.T) (*bashTool, *testProcessService) {
 
 	service, _ := newTestProcessService(t)
 
-	return newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, service.Processes, nil, nil), service
+	return newBashTool(t.TempDir(), &shellProviderStub{}, service.Processes, nil), service
 }
 
 func TestBashTool_Execute(t *testing.T) {
@@ -438,7 +447,7 @@ func TestBashTool_DelegatesCommandConstruction(t *testing.T) {
 	service, _ := newTestProcessService(t)
 	provider := &shellProviderStub{}
 	workDir := t.TempDir()
-	bash := newBashToolWithAccess(workDir, provider, service.Processes, nil, nil)
+	bash := newBashTool(workDir, provider, service.Processes, nil)
 
 	params, err := json.Marshal(bashParams{Command: "printf delegated"})
 	require.NoError(t, err)
@@ -453,7 +462,7 @@ func TestBashTool_DelegatesCommandConstruction(t *testing.T) {
 func TestBashTool_CommandThatCannotStartIsAnError(t *testing.T) {
 	service, _ := newTestProcessService(t)
 	startErr := errors.New("launcher unavailable")
-	bash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{err: startErr}, service.Processes, nil, nil)
+	bash := newBashTool(t.TempDir(), &shellProviderStub{err: startErr}, service.Processes, nil)
 
 	params, err := json.Marshal(bashParams{Command: "true"})
 	require.NoError(t, err)

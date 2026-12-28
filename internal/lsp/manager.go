@@ -11,7 +11,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/shellenv"
 )
 
@@ -42,9 +41,8 @@ var _ Manager = (*manager)(nil)
 type manager struct {
 	servers  []serverConfig
 	clients  map[clientKey]*client
-	keyLocks sync.Map          // map[key]*sync.Mutex — per-root spawn dedupe without holding mu
+	keyLocks sync.Map          // Serializes starts per server and project without holding mu.
 	provider shellenv.Provider // per-cwd shell activation; may be nil (fallback)
-	access   *safefile.Access
 	mu       sync.RWMutex
 	closed   bool
 }
@@ -56,15 +54,13 @@ type clientKey struct {
 
 func (k clientKey) String() string { return k.serverID + ":" + k.root }
 
-// NewManagerWithAccess creates an LSP manager; nil provider inherits the daemon's environment.
-// A nil access leaves filesystem operations unconfined.
-func NewManagerWithAccess(provider shellenv.Provider, access *safefile.Access) Manager {
-	result := &manager{
-		servers: defaultServers(), clients: make(map[clientKey]*client),
-		provider: provider, access: access,
+// NewManager creates an LSP manager; nil provider inherits the process's environment.
+func NewManager(provider shellenv.Provider) Manager {
+	return &manager{
+		servers:  defaultServers(),
+		clients:  make(map[clientKey]*client),
+		provider: provider,
 	}
-
-	return result
 }
 
 // Close stops all cached LSP clients. Clients are collected under mu and stopped
@@ -82,7 +78,7 @@ func (m *manager) Close() {
 }
 
 func (m *manager) getClient(ctx context.Context, workDir, file string) (*client, error) {
-	identity, err := m.resolveFile(workDir, file)
+	identity, err := resolveFile(workDir, file)
 	if err != nil {
 		return nil, err
 	}
@@ -92,25 +88,13 @@ func (m *manager) getClient(ctx context.Context, workDir, file string) (*client,
 		return nil, fmt.Errorf("resolve work directory: %w", err)
 	}
 
-	workDir = filepath.Clean(workDir)
-	if m.access != nil && m.access.Scope() == safefile.ProjectConfined {
-		workDir = m.access.CanonicalRoot()
-	}
-
 	server := m.serverFor(identity.path)
 	if server == nil {
 		return nil, fmt.Errorf("no LSP server for file %s", file)
 	}
 
-	root := workDir
-	if m.access == nil || m.access.Scope() != safefile.ProjectConfined {
-		root, err = server.RootFinder(workDir, identity.path)
-		if err != nil {
-			return nil, fmt.Errorf("find root: %w", err)
-		}
-	}
-
-	key := clientKey{serverID: server.ID, root: root}
+	// One server per language covers the whole project, nested modules included.
+	key := clientKey{serverID: server.ID, root: workDir}
 
 	m.mu.RLock()
 	cl, ok := m.clients[key]
@@ -124,7 +108,7 @@ func (m *manager) getClient(ctx context.Context, workDir, file string) (*client,
 		m.evictClient(ctx, key, cl)
 	}
 
-	return m.startClient(ctx, server, root, server.languageID(identity.path), key)
+	return m.startClient(ctx, server, workDir, server.languageID(identity.path), key)
 }
 
 func (m *manager) serverFor(file string) *serverConfig {
@@ -137,9 +121,8 @@ func (m *manager) serverFor(file string) *serverConfig {
 	return nil
 }
 
-// startClient spawns and initializes a server under a per-key lock so concurrent
-// callers for the same root dedupe the spawn while different roots proceed — and
-// mu is never held across the spawn/handshake, so Close can't be starved.
+// startClient deduplicates starts per server and project without holding mu
+// across the handshake, so Close and starts for other projects can proceed.
 func (m *manager) startClient(
 	ctx context.Context,
 	server *serverConfig,
@@ -200,7 +183,6 @@ func (m *manager) createClient(
 
 	cl := newClient()
 	cl.languageID = languageID
-	cl.access = m.access
 
 	cl.onExit = func() { m.evictClient(context.Background(), key, cl) } //nolint:contextcheck // process exit has no request owner.
 	if err := cl.startWithCommand(initCtx, cmd, root); err != nil {

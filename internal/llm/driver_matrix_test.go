@@ -135,27 +135,6 @@ func TestDriverMatrix_ImageInToolRoleContent(t *testing.T) {
 	}
 }
 
-func TestDriverMatrix_RootedAuthorityNeverReachesProviderWire(t *testing.T) {
-	project := t.TempDir()
-	pngPath := filepath.Join(project, "coagent-x.png")
-	png := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
-	require.NoError(t, os.WriteFile(pngPath, png, 0o600))
-	messages := imageConversation(pngPath)
-	messages[2].Images[0].ReadRoot = "/recorded/root"
-	messages[2].Images[0].ReadRootID = "recorded-root-identity"
-	vision := config.ModelEntry{
-		ID: "vision-model", MaxTokens: 1024, ContextWindow: 100000,
-		InputModalities: []string{"text", "image"},
-	}
-
-	for _, driver := range []string{driverAnthropic, driverOpenAI, driverGoogleSA, driverOpenRouter, matrixDirectOpenAI} {
-		raw := serializeChatBody(t, newMatrixClient(t, driver, vision), messages)
-		assert.NotContains(t, raw, "read_root")
-		assert.NotContains(t, raw, messages[2].Images[0].ReadRootID)
-		assert.Contains(t, raw, base64.StdEncoding.EncodeToString(png))
-	}
-}
-
 // The first image-bearing turn on any endpoint must degrade cleanly for a
 // text-only catalog instead of sending blocks it would reject every turn after.
 func TestDriverMatrix_TextOnlyModelNeverGetsPixels(t *testing.T) {

@@ -84,7 +84,7 @@ var ratchetInvalidArchitectureCases = []struct {
 	},
 	{
 		name: "dependency sequence mapping",
-		old:  "mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, mcp, builtin, loader, wrapper, logger]",
+		old:  "mayDependOn: [safefile, git, sessionfile, lsp, config, coagenthome, mcp, builtin, loader, wrapper, logger]",
 		line: "mayDependOn: [{bad: safefile}]",
 	},
 	{
@@ -209,7 +209,7 @@ func ratchetCheckUnknownSide(t *testing.T, awk string, slots chan struct{}) {
 			if replacement == "internal/agent" {
 				arch = strings.ReplaceAll(
 					arch,
-					"mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, mcp, builtin, loader, wrapper, logger]",
+					"mayDependOn: [safefile, git, sessionfile, lsp, config, coagenthome, mcp, builtin, loader, wrapper, logger]",
 					"anyProjectDeps: false",
 				)
 			} else {

@@ -24,7 +24,6 @@ func TestDiagnosticsScenario_ManagerAndFakeServerPublishEmpty(t *testing.T) {
 		servers: []serverConfig{{
 			ID:         "fake",
 			Extensions: []string{".go"},
-			RootFinder: func(_, _ string) (string, error) { return workDir, nil },
 			Spawn:      fakeDiagnosticsServer,
 		}},
 		clients: make(map[clientKey]*client),

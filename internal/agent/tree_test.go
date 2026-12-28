@@ -14,7 +14,7 @@ import (
 )
 
 func TestAgent_RefusesToRunWithoutItsTree(t *testing.T) {
-	for _, name := range []string{"missing", "malformed", "empty directory", "missing sandbox", "disabled"} {
+	for _, name := range []string{"missing", "malformed", "empty directory", "complete"} {
 		t.Run(name, func(t *testing.T) {
 			server, build := newScriptedServer(t)
 			first := <-server.controls
@@ -23,15 +23,11 @@ func TestAgent_RefusesToRunWithoutItsTree(t *testing.T) {
 			switch name {
 			case "malformed":
 				payload := struct {
-					WorkDir string              `json:"work_dir"`
-					Sandbox sessionwire.Sandbox `json:"sandbox"`
-					Models  string              `json:"models"`
+					WorkDir string `json:"work_dir"`
+					Models  string `json:"models"`
 				}{
 					WorkDir: tree.WorkDir,
-					Sandbox: sessionwire.Sandbox{
-						Enabled: false,
-					},
-					Models: "x",
+					Models:  "x",
 				}
 				data, err := json.Marshal(payload)
 				require.NoError(t, err)
@@ -41,10 +37,7 @@ func TestAgent_RefusesToRunWithoutItsTree(t *testing.T) {
 			case "empty directory":
 				tree.WorkDir = ""
 				server.controls <- treeMessage(t, tree)
-			case "missing sandbox":
-				tree.Sandbox = nil
-				server.controls <- treeMessage(t, tree)
-			case "disabled":
+			case "complete":
 				server.controls <- first
 			}
 			calls := make(chan struct{}, 1)
@@ -56,7 +49,7 @@ func TestAgent_RefusesToRunWithoutItsTree(t *testing.T) {
 			server.controls <- activateMessage(1)
 			end := receive(t, server.ends)
 			assert.False(t, end.report.Panicked)
-			if name == "disabled" {
+			if name == "complete" {
 				assert.Empty(t, end.report.OpenError)
 				assert.Len(t, calls, 1)
 			} else {

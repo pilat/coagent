@@ -12,7 +12,6 @@ import (
 
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/shellenv"
 	"github.com/pilat/coagent/internal/tool"
@@ -49,24 +48,7 @@ type bashTool struct {
 	workDir   string
 	provider  shellenv.Provider
 	process   *processsupervisor.Processes
-	access    *safefile.Access
 	waitGuard *WaitGuard
-}
-
-func newBashToolWithAccess(
-	workDir string,
-	provider shellenv.Provider,
-	process *processsupervisor.Processes,
-	access *safefile.Access,
-	waitGuard *WaitGuard,
-) *bashTool {
-	return &bashTool{
-		workDir:   workDir,
-		provider:  provider,
-		process:   process,
-		access:    access,
-		waitGuard: waitGuard,
-	}
 }
 
 func (t *bashTool) ID() string          { return "bash" }
@@ -126,7 +108,7 @@ func (t *bashTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 		return nil, errors.New("command is required")
 	}
 	if p.WorkDir == "" && !p.Background {
-		if targets, reject := directProjectCatTargets(p.Command, t.access); reject {
+		if targets, reject := directProjectCatTargets(p.Command, t.workDir); reject {
 			return &tool.Result{
 				Title:   "use read for project files",
 				Output:  catPolicyResult(targets),
@@ -153,6 +135,20 @@ func (t *bashTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 	)
 
 	return t.run(ctx, p, workDir, deadline)
+}
+
+func newBashTool(
+	workDir string,
+	provider shellenv.Provider,
+	process *processsupervisor.Processes,
+	waitGuard *WaitGuard,
+) *bashTool {
+	return &bashTool{
+		workDir:   workDir,
+		provider:  provider,
+		process:   process,
+		waitGuard: waitGuard,
+	}
 }
 
 // processDeadline resolves the model-provided timeout: omitted/nonpositive

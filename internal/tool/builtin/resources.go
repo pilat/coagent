@@ -10,7 +10,6 @@ import (
 	"sync"
 
 	"github.com/pilat/coagent/internal/mcp"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/shellenv"
 )
 
@@ -83,8 +82,8 @@ func (r *Resources) Close() error {
 	return err
 }
 
-func (r *Resources) acquire(cfg StackConfig, policy sandboxpolicy.Policy) (*resourceLease, error) {
-	key, err := resourceKey(cfg, policy)
+func (r *Resources) acquire(cfg StackConfig) (*resourceLease, error) {
+	key, err := resourceKey(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -137,16 +136,14 @@ func newResourceLease(cfg StackConfig) *resourceLease {
 	}
 }
 
-func resourceKey(cfg StackConfig, policy sandboxpolicy.Policy) (string, error) {
+func resourceKey(cfg StackConfig) (string, error) {
 	encoded, err := json.Marshal(struct {
 		WorkDir   string                      `json:"work_dir"`
 		ProjectID int64                       `json:"project_id"`
-		Policy    string                      `json:"policy"`
 		Servers   map[string]mcp.ServerConfig `json:"servers"`
 	}{
 		WorkDir:   cfg.Tree.WorkDir,
 		ProjectID: cfg.ProjectID,
-		Policy:    policy.Digest,
 		Servers:   cfg.Servers,
 	})
 	if err != nil {

@@ -252,7 +252,7 @@ func TestApplyPatchToolRejectsOversizedHunkHeader(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	result, err := newApplyPatchToolWithAccess(dir, nil, directFileMutator{}, nil).Execute(context.Background(), raw)
+	result, err := newApplyPatchTool(dir, nil).Execute(context.Background(), raw)
 	require.Error(t, err)
 	assert.Nil(t, result)
 

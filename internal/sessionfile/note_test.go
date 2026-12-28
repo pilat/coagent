@@ -19,7 +19,7 @@ func TestNote(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(pdf, []byte("%PDF-1.4 body"), 0o600))
 
-	files := []Inspected{Inspect(0, pdf, func(string) bool { return true })}
+	files := []Inspected{Inspect(0, pdf)}
 
 	require.Empty(t, files[0].Refusal)
 
@@ -35,7 +35,7 @@ func TestNote(t *testing.T) {
 		copy(content, []byte{0x89, 'P', 'N', 'G'})
 		require.NoError(t, os.WriteFile(path, content, 0o600))
 
-		image := []Inspected{Inspect(0, path, func(string) bool { return true })}
+		image := []Inspected{Inspect(0, path)}
 
 		require.Empty(t, image[0].Refusal)
 

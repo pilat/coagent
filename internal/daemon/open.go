@@ -68,7 +68,7 @@ func (s *Service) openSession(
 	}, nil
 }
 
-// Subagents do not copy root attributes, so confinement follows the durable root.
+// Agent startup, process recovery and kill state belong to the durable root.
 func (s *Service) sessionRoot(ctx context.Context, rec *sessionwire.SessionRecord) (*sessionwire.SessionRecord, error) {
 	if rec.RootID == 0 {
 		return rec, nil
@@ -76,7 +76,7 @@ func (s *Service) sessionRoot(ctx context.Context, rec *sessionwire.SessionRecor
 
 	root, err := s.store.GetSession(ctx, rec.RootID)
 	if err != nil {
-		return nil, fmt.Errorf("load root session %d for worktree policy: %w", rec.RootID, err)
+		return nil, fmt.Errorf("load root session %d: %w", rec.RootID, err)
 	}
 
 	if root == nil || root.ProjectID != rec.ProjectID {

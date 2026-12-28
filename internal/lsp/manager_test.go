@@ -14,17 +14,12 @@ import (
 
 func TestManager_GetClient_CachesPerKey(t *testing.T) {
 	workDir := t.TempDir()
-	root := filepath.Join(workDir, "root")
-	require.NoError(t, os.MkdirAll(root, 0o755))
 	spawnCount := 0
 	m := &manager{
 		servers: []serverConfig{
 			{
 				ID:         "test-server",
 				Extensions: []string{".go"},
-				RootFinder: func(workDir, file string) (string, error) {
-					return root, nil
-				},
 				Spawn: func(ctx context.Context, root string) (*exec.Cmd, error) {
 					spawnCount++
 					// Return an error to avoid actually starting a process.
@@ -39,7 +34,7 @@ func TestManager_GetClient_CachesPerKey(t *testing.T) {
 	ctx := context.Background()
 
 	// First call: spawn is called, returns error.
-	_, err1 := m.getClient(ctx, workDir, filepath.Join(root, "main.go"))
+	_, err1 := m.getClient(ctx, workDir, filepath.Join(workDir, "main.go"))
 	require.Error(t, err1)
 	assert.Equal(t, 1, spawnCount)
 
@@ -48,34 +43,24 @@ func TestManager_GetClient_CachesPerKey(t *testing.T) {
 		return nil, nil
 	})
 	m.mu.Lock()
-	m.clients[clientKey{serverID: "test-server", root: root}] = testClient
+	m.clients[clientKey{serverID: "test-server", root: workDir}] = testClient
 	m.mu.Unlock()
 
 	// Second call: should find the cached client, NOT call Spawn again.
-	cl, err2 := m.getClient(ctx, workDir, filepath.Join(root, "main.go"))
+	cl, err2 := m.getClient(ctx, workDir, filepath.Join(workDir, "main.go"))
 	require.NoError(t, err2)
 	assert.Equal(t, testClient, cl)
 	assert.Equal(t, 1, spawnCount, "Spawn should not be called again")
 }
 
-func TestManager_GetClient_DifferentRoots(t *testing.T) {
-	workDir := t.TempDir()
-	rootA := filepath.Join(workDir, "a")
-	rootB := filepath.Join(workDir, "b")
-	require.NoError(t, os.MkdirAll(rootA, 0o755))
-	require.NoError(t, os.MkdirAll(rootB, 0o755))
+func TestManager_GetClient_DifferentProjects(t *testing.T) {
+	rootA := t.TempDir()
+	rootB := t.TempDir()
 	m := &manager{
 		servers: []serverConfig{
 			{
 				ID:         "test-server",
 				Extensions: []string{".go"},
-				RootFinder: func(workDir, file string) (string, error) {
-					// Return different roots based on file path.
-					if file == filepath.Join(rootA, "main.go") {
-						return rootA, nil
-					}
-					return rootB, nil
-				},
 				Spawn: func(ctx context.Context, root string) (*exec.Cmd, error) {
 					return nil, fmt.Errorf("no real server")
 				},
@@ -84,7 +69,7 @@ func TestManager_GetClient_DifferentRoots(t *testing.T) {
 		clients: make(map[clientKey]*client),
 	}
 
-	// Inject two different clients for two different roots.
+	// Inject two different clients for two different projects.
 	clientA := newTestClient(t, func(req Request) (any, error) { return "A", nil })
 	clientB := newTestClient(t, func(req Request) (any, error) { return "B", nil })
 
@@ -95,15 +80,15 @@ func TestManager_GetClient_DifferentRoots(t *testing.T) {
 
 	ctx := context.Background()
 
-	gotA, err := m.getClient(ctx, workDir, filepath.Join(rootA, "main.go"))
+	gotA, err := m.getClient(ctx, rootA, filepath.Join(rootA, "main.go"))
 	require.NoError(t, err)
 	assert.Equal(t, clientA, gotA)
 
-	gotB, err := m.getClient(ctx, workDir, filepath.Join(rootB, "main.go"))
+	gotB, err := m.getClient(ctx, rootB, filepath.Join(rootB, "main.go"))
 	require.NoError(t, err)
 	assert.Equal(t, clientB, gotB)
 
-	assert.NotEqual(t, gotA, gotB, "different roots should yield different clients")
+	assert.NotEqual(t, gotA, gotB, "different projects should yield different clients")
 }
 
 func TestManager_GetClient_NoServerForExtension(t *testing.T) {
@@ -113,9 +98,6 @@ func TestManager_GetClient_NoServerForExtension(t *testing.T) {
 			{
 				ID:         "go-only",
 				Extensions: []string{".go"},
-				RootFinder: func(workDir, file string) (string, error) {
-					return workDir, nil
-				},
 			},
 		},
 		clients: make(map[clientKey]*client),
@@ -158,7 +140,6 @@ func TestManager_WorkspaceSymbol(t *testing.T) {
 			{
 				ID:         "gopls",
 				Extensions: []string{".go"},
-				RootFinder: func(_, _ string) (string, error) { return workDir, nil },
 			},
 		},
 		clients: map[clientKey]*client{{serverID: "gopls", root: workDir}: testClient},

@@ -12,31 +12,11 @@ import (
 	"github.com/pilat/coagent/internal/tool"
 )
 
-func TestApplyPatchHookCallsRejectsFIFO(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "target")
-	require.NoError(t, syscall.Mkfifo(path, 0o600))
-	candidate := newApplyPatchToolWithAccess(dir, nil, directFileMutator{}, nil)
-	params := marshalApplyPatchParams(t, "--- a/target\n+++ b/target\n@@ -1 +1 @@\n-before\n+after\n")
-	done := make(chan error, 1)
-	go func() {
-		_, err := candidate.HookCalls(t.Context(), params)
-		done <- err
-	}()
-
-	select {
-	case err := <-done:
-		require.EqualError(t, err, "not a regular file: "+path)
-	case <-time.After(2 * time.Second):
-		t.Fatal("FIFO projection did not return within two seconds")
-	}
-}
-
 func TestApplyPatchHookedDispatchRejectsFIFO(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "target")
 	require.NoError(t, syscall.Mkfifo(path, 0o600))
-	candidate := newApplyPatchToolWithAccess(dir, nil, directFileMutator{}, nil)
+	candidate := newApplyPatchTool(dir, nil)
 	params := marshalApplyPatchParams(t, "--- a/target\n+++ b/target\n@@ -1 +1 @@\n-before\n+after\n")
 	_, executeErr := candidate.Execute(t.Context(), params)
 	require.Error(t, executeErr)

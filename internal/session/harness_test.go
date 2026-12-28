@@ -57,10 +57,7 @@ const mapOrderTrials = 50
 const untrustedTestWindow = 200000
 
 var demoRefs = []llmwire.ImageRef{
-	{
-		Path: "/project/coagent-a.png", ReadRoot: "/project", ReadRootID: "1a:2b",
-		Mime: llmwire.MimeImagePng, Size: 4096,
-	},
+	{Path: "/project/coagent-a.png", Mime: llmwire.MimeImagePng, Size: 4096},
 	{Path: "/tmp/coagent-b.jpg", Mime: llmwire.MimeImageJpeg, Size: 8192},
 }
 

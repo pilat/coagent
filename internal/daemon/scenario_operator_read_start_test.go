@@ -40,11 +40,11 @@ func TestScenario_AReadWhoseAgentCannotStartIsRefused(t *testing.T) {
 		missing bool
 	}{
 		{
-			name:  "plain sandbox failure",
-			cause: errors.New("sandbox unavailable"),
+			name:  "plain box failure",
+			cause: errors.New("box unavailable"),
 		},
 		{
-			name: "missing path sandbox failure",
+			name: "missing path box failure",
 			cause: &os.PathError{
 				Op:   "stat",
 				Path: "missing-agent-folder",
@@ -52,7 +52,7 @@ func TestScenario_AReadWhoseAgentCannotStartIsRefused(t *testing.T) {
 			},
 		},
 		{
-			name:    "sandboxed project directory gone",
+			name:    "box project directory gone",
 			missing: true,
 		},
 	} {

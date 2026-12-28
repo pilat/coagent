@@ -19,7 +19,6 @@ func TestAgent_ListSkillsMergesItsSources(t *testing.T) {
 	<-script.controls
 	script.controls <- treeMessage(t, sessionwire.Tree{
 		WorkDir: project,
-		Sandbox: &sessionwire.Sandbox{},
 	})
 	script.onSources = func(_ context.Context, sessionID int64) (sessionwire.Sources, error) {
 		assert.Equal(t, int64(17), sessionID)

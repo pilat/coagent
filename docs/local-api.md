@@ -530,7 +530,7 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `ListSpawnFavorites` lists configured favorite project paths. `CreateProject` creates
   a folder project under the projects root, or opens an existing one, and returns its `path` and `name`.
   With `temporary` it creates or opens a temporary project instead: a direct child of `.temporary` under the
-  projects root, where sessions get the same project confinement as anywhere else. An empty `name` with
+  projects root, where sessions get a box of their own. An empty `name` with
   `temporary` generates a fresh `tmp-MMDD-HHMM-xxxx` name and never reopens an existing folder. A project is
   temporary exactly when its work directory sits there; no flag is stored. `ListProjects` marks such projects
   `temporary` and lists one only while it has a live root, as `ListSessions` counts them.

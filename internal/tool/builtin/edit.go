@@ -53,19 +53,7 @@ type editParams struct {
 type editTool struct {
 	workDir string
 	lspMgr  lsp.Manager
-	mutator fileMutator
-	access  *safefile.Access
 	tracker FileReadTracker
-}
-
-func newEditToolWithAccess(
-	workDir string,
-	access *safefile.Access,
-	lspMgr lsp.Manager,
-	mutator fileMutator,
-	tracker FileReadTracker,
-) *editTool {
-	return &editTool{workDir: workDir, access: access, lspMgr: lspMgr, mutator: mutator, tracker: tracker}
 }
 
 func (t *editTool) ID() string          { return "edit" }
@@ -111,10 +99,7 @@ func (t *editTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 		return nil, err
 	}
 
-	filePath, err := resolveAccessTarget(t.access, t.workDir, p.FilePath)
-	if err != nil {
-		return nil, err
-	}
+	filePath := resolveTarget(t.workDir, p.FilePath)
 
 	newContent, finalRanges, hasReplaceAll, err := t.applyEdit(ctx, filePath, p)
 	if err != nil {
@@ -149,6 +134,10 @@ func (t *editTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 	}, nil
 }
 
+func newEditTool(workDir string, lspMgr lsp.Manager, tracker FileReadTracker) *editTool {
+	return &editTool{workDir: workDir, lspMgr: lspMgr, tracker: tracker}
+}
+
 func (t *editTool) parseEditParams(params json.RawMessage, log *zap.Logger) (editParams, error) {
 	var p editParams
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -176,11 +165,7 @@ func (t *editTool) applyEdit(
 	unlock := lockFileWrite(filePath)
 	defer unlock()
 
-	if err := rejectNonRegularAccess(t.access, filePath); err != nil {
-		return "", nil, false, err
-	}
-
-	content, err := readAccessFile(t.access, filePath)
+	content, err := safefile.ReadRegular(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return "", nil, false, fmt.Errorf("file not found: %s", filePath)
@@ -202,7 +187,7 @@ func (t *editTool) applyEdit(
 		return "", nil, false, err
 	}
 
-	if err := t.mutator.WriteFile(ctx, filePath, []byte(newContent), false); err != nil {
+	if err := replaceFile(filePath, []byte(newContent), false); err != nil {
 		return "", nil, false, fmt.Errorf("write file: %w", err)
 	}
 	if err := t.recordMutation(ctx, filePath); err != nil {
@@ -218,7 +203,7 @@ func (t *editTool) recordMutation(ctx context.Context, filePath string) error {
 		return nil
 	}
 
-	path, record, err := recordFingerprint(t.access, t.workDir, filePath)
+	path, record, err := recordFingerprint(t.workDir, filePath)
 	if err != nil {
 		return err
 	}

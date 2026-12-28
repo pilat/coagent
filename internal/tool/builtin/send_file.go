@@ -27,7 +27,6 @@ var _ tool.Tool = (*sendFileTool)(nil)
 
 type sendFileTool struct {
 	workDir   string
-	access    *safefile.Access
 	projectID int64
 	sessionID int64
 	checker   SentFileChecker
@@ -35,22 +34,6 @@ type sendFileTool struct {
 
 type sendFileParams struct {
 	FilePath string `json:"file_path"`
-}
-
-func newSendFileTool(
-	workDir string,
-	access *safefile.Access,
-	projectID int64,
-	sessionID int64,
-	checker SentFileChecker,
-) *sendFileTool {
-	return &sendFileTool{
-		workDir:   workDir,
-		access:    access,
-		projectID: projectID,
-		sessionID: sessionID,
-		checker:   checker,
-	}
 }
 
 func (t *sendFileTool) ID() string          { return "send_file" }
@@ -86,17 +69,7 @@ func (t *sendFileTool) Execute(ctx context.Context, params json.RawMessage) (*to
 
 	path := resolvePath(t.workDir, p.FilePath)
 
-	lockPath := path
-	if t.access != nil {
-		resolved, err := t.access.Resolve(path)
-		if err != nil {
-			return nil, fmt.Errorf("authorize read path: %w", err)
-		}
-
-		lockPath = resolved.Canonical
-	}
-
-	content, err := t.lockedRead(path, lockPath)
+	content, err := lockedRead(path)
 	if err != nil {
 		return nil, err
 	}
@@ -124,10 +97,24 @@ func (t *sendFileTool) Execute(ctx context.Context, params json.RawMessage) (*to
 	}, nil
 }
 
-func (t *sendFileTool) read(path string) ([]byte, error) {
-	file, info, err := openRegularFile(path, t.access, t.ID())
+func newSendFileTool(
+	workDir string,
+	projectID int64,
+	sessionID int64,
+	checker SentFileChecker,
+) *sendFileTool {
+	return &sendFileTool{
+		workDir:   workDir,
+		projectID: projectID,
+		sessionID: sessionID,
+		checker:   checker,
+	}
+}
+
+func readSentFile(path string) ([]byte, error) {
+	file, info, err := safefile.OpenRegular(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open sent file: %w", err)
 	}
 
 	defer file.Close()
@@ -152,11 +139,11 @@ func (t *sendFileTool) read(path string) ([]byte, error) {
 	return content, nil
 }
 
-func (t *sendFileTool) lockedRead(path, lockPath string) ([]byte, error) {
-	unlock := lockFileRead(lockPath)
+func lockedRead(path string) ([]byte, error) {
+	unlock := lockFileRead(canonicalExistingPath(path))
 	defer unlock()
 
-	return t.read(path)
+	return readSentFile(path)
 }
 
 func (t *sendFileTool) checkContent(ctx context.Context, content []byte) error {
@@ -178,12 +165,12 @@ func (t *sendFileTool) checkContent(ctx context.Context, content []byte) error {
 	return nil
 }
 
-func registerSendFile(registry *tool.Registry, cfg StackConfig, access *safefile.Access) {
+func registerSendFile(registry *tool.Registry, cfg StackConfig) {
 	if rootSessionID(cfg) != cfg.SessionID {
 		return
 	}
 
-	registry.Register(newSendFileTool(cfg.Tree.WorkDir, access, cfg.ProjectID, cfg.SessionID, cfg.SentFiles))
+	registry.Register(newSendFileTool(cfg.Tree.WorkDir, cfg.ProjectID, cfg.SessionID, cfg.SentFiles))
 }
 
 func sentFileSizeError(path string, size int64) error {

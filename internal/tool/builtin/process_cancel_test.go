@@ -54,19 +54,6 @@ func TestCancelProcessTool_RejectsAnotherSessionProcess(t *testing.T) {
 func TestRegisterCoreTools_ExposesCancelOnlyWithProcessLifecycle(t *testing.T) {
 	service, _ := newTestProcessService(t)
 	registry := tool.NewRegistry()
-	registerCoreTools(
-		registry,
-		t.TempDir(),
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		directFileMutator{},
-		service.Processes,
-		nil,
-		nil,
-	)
+	registerCoreTools(registry, t.TempDir(), nil, nil, nil, nil, nil, service.Processes, nil, nil)
 	assert.NotNil(t, registry.Get(tool.IDCancelProcess))
 }

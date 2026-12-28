@@ -145,8 +145,8 @@ func readWebToken() (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-// writeWebToken replaces the token by rename inside the masked directory, where
-// the temp file is as hidden as the result; CreateTemp makes it 0600.
+// writeWebToken replaces the token by rename inside its private directory (0700).
+// CreateTemp keeps the temporary token private too (0600).
 func writeWebToken(token string) error {
 	dir, err := coagenthome.PrepareWebDir()
 	if err != nil {

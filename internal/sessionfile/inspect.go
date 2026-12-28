@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"unicode"
 
 	"github.com/pilat/coagent/internal/coagenthome"
@@ -26,8 +25,8 @@ type Inspected struct {
 	Refusal  string
 }
 
-// Inspect hides policy-denied files as missing and rejects pipes before image sniffing.
-func Inspect(projectID int64, path string, readable func(path string) bool) Inspected {
+// Inspect rejects pipes before image sniffing.
+func Inspect(projectID int64, path string) Inspected {
 	file := Inspected{Path: path}
 	if !filepath.IsAbs(path) {
 		file.Refusal = fmt.Sprintf("input file %q is not absolute", path)
@@ -37,18 +36,6 @@ func Inspect(projectID int64, path string, readable func(path string) bool) Insp
 
 	if strings.ContainsFunc(path, unicode.IsControl) {
 		file.Refusal = fmt.Sprintf("input file %q contains a control character", path)
-
-		return file
-	}
-
-	if !readable(path) {
-		err := &os.PathError{
-			Op:   "stat",
-			Path: path,
-			Err:  syscall.ENOENT,
-		}
-
-		file.Refusal = fmt.Sprintf("inspect input file %q: %s", path, err)
 
 		return file
 	}

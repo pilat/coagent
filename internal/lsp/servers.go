@@ -19,7 +19,6 @@ type serverConfig struct {
 	Extensions    []string
 	PathNames     []string
 	Args          []string
-	RootFinder    func(workDir, file string) (string, error)
 	Spawn         func(ctx context.Context, root string) (*exec.Cmd, error)
 }
 
@@ -74,14 +73,6 @@ func goPLS() serverConfig {
 		LanguageID: "go",
 		Extensions: []string{".go"},
 		PathNames:  []string{"gopls"},
-		RootFinder: func(workDir, file string) (string, error) {
-			// Look for go.work first
-			if root := findNearestRoot(workDir, file, []string{"go.work"}); root != "" {
-				return root, nil
-			}
-			// Fall back to go.mod
-			return findNearestRoot(workDir, file, []string{"go.mod", "go.sum"}), nil
-		},
 	}
 }
 
@@ -92,11 +83,6 @@ func typeScript() serverConfig {
 		Extensions:    []string{".ts", ".tsx", ".js", ".jsx", ".mjs"},
 		PathNames:     []string{"typescript-language-server"},
 		Args:          []string{stdioArg},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRoot(workDir, file, []string{
-				"package-lock.json", "bun.lockb", "bun.lock", "pnpm-lock.yaml", "yarn.lock",
-			}), nil
-		},
 	}
 }
 
@@ -107,11 +93,6 @@ func yamlLS() serverConfig {
 		Extensions: []string{".yaml", ".yml"},
 		PathNames:  []string{"yaml-language-server"},
 		Args:       []string{stdioArg},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRoot(workDir, file, []string{
-				"package-lock.json", "bun.lockb", "bun.lock", "pnpm-lock.yaml", "yarn.lock",
-			}), nil
-		},
 	}
 }
 
@@ -121,9 +102,6 @@ func rustAnalyzer() serverConfig {
 		LanguageID: "rust",
 		Extensions: []string{".rs"},
 		PathNames:  []string{"rust-analyzer"},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRoot(workDir, file, []string{"Cargo.toml"}), nil
-		},
 	}
 }
 
@@ -134,11 +112,6 @@ func pyright() serverConfig {
 		Extensions: []string{".py", ".pyi"},
 		PathNames:  []string{"pyright-langserver"},
 		Args:       []string{stdioArg},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRoot(workDir, file, []string{
-				"pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile",
-			}), nil
-		},
 	}
 }
 
@@ -148,9 +121,6 @@ func luaLS() serverConfig {
 		LanguageID: "lua",
 		Extensions: []string{".lua"},
 		PathNames:  []string{"lua-language-server"},
-		RootFinder: func(workDir, file string) (string, error) {
-			return workDir, nil
-		},
 	}
 }
 
@@ -161,9 +131,6 @@ func jsonLS() serverConfig {
 		Extensions: []string{".json"},
 		PathNames:  []string{"vscode-json-language-server"},
 		Args:       []string{stdioArg},
-		RootFinder: func(workDir, file string) (string, error) {
-			return workDir, nil
-		},
 	}
 }
 
@@ -174,9 +141,6 @@ func cSharp() serverConfig {
 		Extensions: []string{".cs"},
 		PathNames:  []string{"omnisharp"},
 		Args:       []string{"-lsp"},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRoot(workDir, file, []string{"*.csproj", "*.sln"}), nil
-		},
 	}
 }
 
@@ -186,9 +150,6 @@ func cClangd() serverConfig {
 		LanguageIDFor: languageIDC,
 		Extensions:    []string{".c", ".cpp", ".h", ".hpp", ".cc", ".cxx"},
 		PathNames:     []string{"clangd"},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRoot(workDir, file, []string{"compile_commands.json", ".clangd", "CMakeLists.txt"}), nil
-		},
 	}
 }
 
@@ -220,9 +181,6 @@ func rubyLSP() serverConfig {
 		LanguageID: "ruby",
 		Extensions: []string{".rb", ".rake", ".gemspec", ".ru"},
 		PathNames:  []string{"ruby-lsp"},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRoot(workDir, file, []string{"Gemfile"}), nil
-		},
 	}
 }
 
@@ -233,9 +191,6 @@ func bashLS() serverConfig {
 		Extensions: []string{".sh", ".bash"},
 		PathNames:  []string{"bash-language-server"},
 		Args:       []string{"start"},
-		RootFinder: func(workDir, file string) (string, error) {
-			return workDir, nil
-		},
 	}
 }
 
@@ -246,9 +201,6 @@ func dockerfileLS() serverConfig {
 		Extensions: []string{"Dockerfile", ".dockerfile"},
 		PathNames:  []string{"docker-langserver"},
 		Args:       []string{stdioArg},
-		RootFinder: func(workDir, file string) (string, error) {
-			return workDir, nil
-		},
 	}
 }
 
@@ -259,9 +211,6 @@ func terraformLS() serverConfig {
 		Extensions: []string{".tf", ".tfvars"},
 		PathNames:  []string{"terraform-ls"},
 		Args:       []string{"serve"},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRootMarkers(workDir, file, []rootMarker{exactDir(".terraform"), filePattern("*.tf")}), nil
-		},
 	}
 }
 
@@ -272,8 +221,5 @@ func phpIntelephense() serverConfig {
 		Extensions: []string{".php"},
 		PathNames:  []string{"intelephense"},
 		Args:       []string{stdioArg},
-		RootFinder: func(workDir, file string) (string, error) {
-			return findNearestRoot(workDir, file, []string{"composer.json", "composer.lock"}), nil
-		},
 	}
 }

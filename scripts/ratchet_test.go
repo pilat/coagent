@@ -25,7 +25,7 @@ paths cmd/pathcalls 1000
 holds internal/safefile 1
 holds internal/git 1
 holds internal/sessionfile 1
-holds internal/sandboxpolicy 1
+holds internal/lsp 1
 holds internal/mcp 1
 holds internal/tool/builtin 1
 holds internal/loader 1
@@ -37,7 +37,7 @@ var ratchetComponents = []string{
 	"safefile",
 	"git",
 	"sessionfile",
-	"sandboxpolicy",
+	"lsp",
 	"config",
 	"coagenthome",
 	"mcp",
@@ -223,7 +223,7 @@ var b = sessionfile.Note
 	f.write(
 		t,
 		"internal/loader/fixture.go",
-		"package loader\nimport \"github.com/pilat/coagent/internal/safefile\"\nvar f = safefile.New\n",
+		"package loader\nimport \"github.com/pilat/coagent/internal/safefile\"\nvar f = safefile.OpenProject\n",
 	)
 	f.write(
 		t,
@@ -233,7 +233,7 @@ var b = sessionfile.Note
 	f.write(t, "cmd/coagent/fixture.go", "package main\nimport \"os\"\nvar f = os.Open\n")
 	arch += `deps:
   agent:
-    mayDependOn: [safefile, git, sessionfile, sandboxpolicy, config, coagenthome, mcp, builtin, loader, wrapper, logger]
+    mayDependOn: [safefile, git, sessionfile, lsp, config, coagenthome, mcp, builtin, loader, wrapper, logger]
   main:
     anyProjectDeps: true
 `

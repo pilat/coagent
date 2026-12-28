@@ -17,8 +17,8 @@ import (
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/mcp"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
-	"github.com/pilat/coagent/internal/tool"
 )
 
 func TestStackClose_ClosesIdleWebConnections(t *testing.T) {
@@ -70,7 +70,7 @@ func TestBuildStack_Independence(t *testing.T) {
 	todoB := todo.New()
 
 	stackA, err := BuildStack(context.Background(), StackConfig{
-		Tree:   disabledStackTree(t.TempDir()),
+		Tree:   sessionwire.Tree{WorkDir: t.TempDir()},
 		Loader: loader.New(),
 		Todo:   todoA,
 	})
@@ -79,7 +79,7 @@ func TestBuildStack_Independence(t *testing.T) {
 	t.Cleanup(func() { _ = stackA.Close() })
 
 	stackB, err := BuildStack(context.Background(), StackConfig{
-		Tree:   disabledStackTree(t.TempDir()),
+		Tree:   sessionwire.Tree{WorkDir: t.TempDir()},
 		Loader: loader.New(),
 		Todo:   todoB,
 	})
@@ -102,7 +102,7 @@ func TestBuildStack_Independence(t *testing.T) {
 
 func TestBuildStack_ToolCount(t *testing.T) {
 	stack, err := BuildStack(context.Background(), StackConfig{
-		Tree:   disabledStackTree(t.TempDir()),
+		Tree:   sessionwire.Tree{WorkDir: t.TempDir()},
 		Loader: loader.New(),
 		Todo:   todo.New(),
 	})
@@ -119,30 +119,6 @@ func TestBuildStack_ToolCount(t *testing.T) {
 	assert.NotContains(t, tools, "task")
 	assert.NotContains(t, tools, "memory_save")
 	assert.NotContains(t, tools, "memory_delete")
-}
-
-func TestRegisterCoreTools_SharesFileMutator(t *testing.T) {
-	registry := tool.NewRegistry()
-	mutator := &recordingFileMutator{}
-
-	registerCoreTools(
-		registry,
-		t.TempDir(),
-		nil,
-		loader.New(),
-		todo.New(),
-		nil,
-		nil,
-		&shellProviderStub{},
-		mutator,
-		nil,
-		nil,
-		nil,
-	)
-
-	assert.Equal(t, mutator, registry.Get("write").(*writeTool).mutator)
-	assert.Equal(t, mutator, registry.Get("edit").(*editTool).mutator)
-	assert.Equal(t, mutator, registry.Get("apply_patch").(*applyPatchTool).mutator)
 }
 
 func TestStackCloseToleratesUnsetOwners(t *testing.T) {
@@ -168,7 +144,7 @@ func TestBuildStackKeepsBuiltinsWhenMCPStartFails(t *testing.T) {
 			ctx := logger.ToContext(context.Background(), zap.New(core))
 
 			stack, err := BuildStack(ctx, StackConfig{
-				Tree:    disabledStackTree(t.TempDir()),
+				Tree:    sessionwire.Tree{WorkDir: t.TempDir()},
 				Servers: tt.servers,
 				Loader:  loader.New(),
 				Todo:    todo.New(),

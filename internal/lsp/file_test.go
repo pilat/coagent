@@ -1,7 +1,6 @@
 package lsp
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -20,12 +19,4 @@ func TestResolveFileConfinesLexically(t *testing.T) {
 	require.Error(t, err)
 	_, err = resolveFile(workDir, workDir+"2/file.go")
 	require.Error(t, err)
-}
-
-func TestRootMarkersObserveFileAndDirectoryKinds(t *testing.T) {
-	workDir := t.TempDir()
-	terraform := filepath.Join(workDir, ".terraform")
-	require.NoError(t, os.Mkdir(terraform, 0o755))
-	assert.True(t, containsRootMarker(workDir, []rootMarker{exactDir(".terraform")}))
-	assert.False(t, containsRootMarker(workDir, []rootMarker{exactFile(".terraform")}))
 }

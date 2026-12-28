@@ -3,20 +3,16 @@ package builtin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestEditTool_StrReplace(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("line 1\nline 2\nline 3\n"), 0o644); err != nil {
@@ -42,7 +38,7 @@ func TestEditTool_StrReplace(t *testing.T) {
 
 func TestEditTool_StrReplaceMultiLine(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("aaa\nbbb\nccc\nddd\neee"), 0o644); err != nil {
@@ -68,7 +64,7 @@ func TestEditTool_StrReplaceMultiLine(t *testing.T) {
 
 func TestEditTool_StrReplaceInsert(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("line 1\nline 2\nline 3"), 0o644); err != nil {
@@ -95,7 +91,7 @@ func TestEditTool_StrReplaceInsert(t *testing.T) {
 
 func TestEditTool_StrReplaceDelete(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("line 1\nline 2\nline 3\nline 4"), 0o644); err != nil {
@@ -121,7 +117,7 @@ func TestEditTool_StrReplaceDelete(t *testing.T) {
 
 func TestEditTool_StrReplaceNotUnique(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("foo bar\nbaz foo\nfoo qux"), 0o644); err != nil {
@@ -145,7 +141,7 @@ func TestEditTool_StrReplaceNotUnique(t *testing.T) {
 
 func TestEditTool_StrReplaceNotFound(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("line 1\nline 2"), 0o644); err != nil {
@@ -169,7 +165,7 @@ func TestEditTool_StrReplaceNotFound(t *testing.T) {
 
 func TestEditTool_ReplaceAll(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("foo bar foo baz foo"), 0o644); err != nil {
@@ -196,7 +192,7 @@ func TestEditTool_ReplaceAll(t *testing.T) {
 
 func TestEditTool_FileNotFound(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	params, _ := json.Marshal(editParams{
 		FilePath:  filepath.Join(tmpDir, "nonexistent.txt"),
@@ -215,7 +211,7 @@ func TestEditTool_FileNotFound(t *testing.T) {
 
 func TestEditTool_EmptyParams(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("content"), 0o644); err != nil {
@@ -234,7 +230,7 @@ func TestEditTool_EmptyParams(t *testing.T) {
 
 func TestEditTool_ReplaceAllWithOldNew(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("a x a x a"), 0o644); err != nil {
@@ -262,7 +258,7 @@ func TestEditTool_ReplaceAllWithOldNew(t *testing.T) {
 
 func TestEditTool_RelativePath(t *testing.T) {
 	tmpDir := t.TempDir()
-	tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newEditTool(tmpDir, nil, nil)
 
 	testFile := filepath.Join(tmpDir, "rel.txt")
 	if err := os.WriteFile(testFile, []byte("hello world"), 0o644); err != nil {
@@ -302,7 +298,7 @@ func TestEditTool_ContextPreview(t *testing.T) {
 
 	t.Run("shows_context_around_edit", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+		tool := newEditTool(tmpDir, nil, nil)
 		makeFile(t, tmpDir, 20)
 
 		params, _ := json.Marshal(editParams{
@@ -338,7 +334,7 @@ func TestEditTool_ContextPreview(t *testing.T) {
 
 	t.Run("replaceAll_tiered", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		tool := newEditToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+		tool := newEditTool(tmpDir, nil, nil)
 		testFile := filepath.Join(tmpDir, "test.txt")
 		var lines []string
 		for i := range 30 {
@@ -371,7 +367,7 @@ func TestEditTool_ContextPreview(t *testing.T) {
 }
 
 func TestEditTool_Metadata(t *testing.T) {
-	tool := newEditToolWithAccess("/tmp", nil, nil, directFileMutator{}, nil)
+	tool := newEditTool("/tmp", nil, nil)
 
 	if tool.ID() != "edit" {
 		t.Errorf("ID should be 'edit', got %s", tool.ID())
@@ -387,34 +383,4 @@ func TestEditTool_Metadata(t *testing.T) {
 	if err := json.Unmarshal(params, &schema); err != nil {
 		t.Fatalf("Parameters should be valid JSON: %v", err)
 	}
-}
-
-func TestEditTool_DelegatesMutation(t *testing.T) {
-	want := errors.New("edit denied")
-	mutator := &recordingFileMutator{err: want}
-	workDir := t.TempDir()
-	tool := newEditToolWithAccess(workDir, nil, nil, mutator, nil)
-	path := filepath.Join(workDir, "file.txt")
-	require.NoError(t, os.WriteFile(path, []byte("before"), 0o644))
-	params, err := json.Marshal(editParams{
-		FilePath:  path,
-		OldString: "before",
-		NewString: "after",
-	})
-	require.NoError(t, err)
-
-	ctx := context.WithValue(context.Background(), mutationContextKey{}, "marker")
-	result, err := tool.Execute(ctx, params)
-
-	require.ErrorIs(t, err, want)
-	assert.Nil(t, result)
-	require.Len(t, mutator.calls, 1)
-	assert.Equal(t, path, mutator.calls[0].path)
-	assert.Equal(t, []byte("after"), mutator.calls[0].content)
-	assert.False(t, mutator.calls[0].createParents)
-	assert.Equal(t, "marker", mutator.calls[0].ctx.Value(mutationContextKey{}))
-
-	content, readErr := os.ReadFile(path)
-	require.NoError(t, readErr)
-	assert.Equal(t, "before", string(content))
 }

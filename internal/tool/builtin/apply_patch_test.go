@@ -3,7 +3,6 @@ package builtin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,42 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type silentFileMutator struct{}
-
-type redirectedFileMutator struct {
-	path string
-}
-
-type refusingFileMutator struct {
-	directFileMutator
-	path string
-}
-
-func (silentFileMutator) WriteFile(context.Context, string, []byte, bool) error {
-	return nil
-}
-
-func (m redirectedFileMutator) WriteFile(_ context.Context, _ string, content []byte, createParents bool) error {
-	if createParents {
-		if err := os.MkdirAll(filepath.Dir(m.path), 0o755); err != nil {
-			return err
-		}
-	}
-
-	return os.WriteFile(m.path, content, 0o644)
-}
-
-func (m refusingFileMutator) WriteFile(ctx context.Context, path string, content []byte, createParents bool) error {
-	if path == m.path {
-		return os.ErrPermission
-	}
-
-	return m.directFileMutator.WriteFile(ctx, path, content, createParents)
-}
-
 func TestApplyPatchTool_CreateRelativeFile(t *testing.T) {
 	workDir := t.TempDir()
-	tool := newApplyPatchToolWithAccess(workDir, nil, directFileMutator{}, nil)
+	tool := newApplyPatchTool(workDir, nil)
 	params := marshalApplyPatchParams(t, `--- /dev/null
 +++ b/nested/new.txt
 @@ -0,0 +1,1 @@
@@ -96,7 +62,7 @@ func TestApplyPatchTool_UpdatesExistingFile(t *testing.T) {
 			path := filepath.Join(workDir, test.file)
 			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 			require.NoError(t, os.WriteFile(path, []byte(test.before), 0o644))
-			tool := newApplyPatchToolWithAccess(workDir, nil, directFileMutator{}, nil)
+			tool := newApplyPatchTool(workDir, nil)
 			result, err := tool.Execute(t.Context(), marshalApplyPatchParams(t, test.patch))
 			require.NoError(t, err)
 			require.NotNil(t, result)
@@ -107,48 +73,9 @@ func TestApplyPatchTool_UpdatesExistingFile(t *testing.T) {
 	}
 }
 
-func TestApplyPatchTool_RejectsSilentMutation(t *testing.T) {
-	workDir := t.TempDir()
-	path := filepath.Join(workDir, "file.txt")
-	require.NoError(t, os.WriteFile(path, []byte("before"), 0o644))
-	tool := newApplyPatchToolWithAccess(workDir, nil, silentFileMutator{}, nil)
-	params := marshalApplyPatchParams(t, `--- a/file.txt
-+++ b/file.txt
-@@ -1,1 +1,1 @@
--before
-+after`)
-
-	result, err := tool.Execute(context.Background(), params)
-
-	require.Error(t, err)
-	assert.Nil(t, result)
-	assert.Contains(t, err.Error(), "verify")
-}
-
-func TestApplyPatchTool_RejectsRedirectedMutation(t *testing.T) {
-	workDir := t.TempDir()
-	path := filepath.Join(workDir, "file.txt")
-	redirect := filepath.Join(workDir, "redirected.txt")
-	require.NoError(t, os.WriteFile(path, []byte("before"), 0o644))
-	tool := newApplyPatchToolWithAccess(workDir, nil, redirectedFileMutator{path: redirect}, nil)
-	params := marshalApplyPatchParams(t, `--- a/file.txt
-+++ b/file.txt
-@@ -1,1 +1,1 @@
--before
-+after`)
-
-	result, err := tool.Execute(context.Background(), params)
-
-	require.Error(t, err)
-	assert.Nil(t, result)
-	content, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, "before", string(content))
-}
-
 func TestApplyPatchTool_MultipleFilesRemainSequential(t *testing.T) {
 	workDir := t.TempDir()
-	tool := newApplyPatchToolWithAccess(workDir, nil, directFileMutator{}, nil)
+	tool := newApplyPatchTool(workDir, nil)
 	params := marshalApplyPatchParams(t, `--- /dev/null
 +++ b/one.txt
 @@ -0,0 +1,1 @@
@@ -173,7 +100,7 @@ func TestApplyPatchTool_PlansAllFilesBeforeWriting(t *testing.T) {
 	workDir := t.TempDir()
 	first := filepath.Join(workDir, "first.txt")
 	require.NoError(t, os.WriteFile(first, []byte("before\n"), 0o644))
-	tool := newApplyPatchToolWithAccess(workDir, nil, directFileMutator{}, nil)
+	tool := newApplyPatchTool(workDir, nil)
 	patch := "--- a/first.txt\n+++ b/first.txt\n@@ -1,1 +1,1 @@\n-before\n+after\n" +
 		"--- a/second.txt\n+++ b/second.txt\n@@ -1,1 +1,1 @@\n-missing\n+new"
 
@@ -188,27 +115,29 @@ func TestApplyPatchTool_PlansAllFilesBeforeWriting(t *testing.T) {
 
 func TestApplyPatchTool_FailedWriteRestoresEarlierFiles(t *testing.T) {
 	workDir := t.TempDir()
-	first := filepath.Join(workDir, "first.txt")
-	second := filepath.Join(workDir, "second.txt")
-	require.NoError(t, os.WriteFile(first, []byte("before\n"), 0o644))
-	require.NoError(t, os.WriteFile(second, []byte("before\n"), 0o644))
-	tool := newApplyPatchToolWithAccess(workDir, nil, refusingFileMutator{path: second}, nil)
-	patch := "--- a/first.txt\n+++ b/first.txt\n@@ -1,1 +1,1 @@\n-before\n+after\n" +
-		"--- a/second.txt\n+++ b/second.txt\n@@ -1,1 +1,1 @@\n-before\n+after"
+	existing := filepath.Join(workDir, "existing.txt")
+	require.NoError(t, os.WriteFile(existing, []byte("before\n"), 0o644))
+	// The second file takes the name that the third needs for its folder.
+	patch := "--- a/existing.txt\n+++ b/existing.txt\n@@ -1,1 +1,1 @@\n-before\n+after\n" +
+		"--- /dev/null\n+++ b/created\n@@ -0,0 +1,1 @@\n+created\n" +
+		"--- /dev/null\n+++ b/created/nested.txt\n@@ -0,0 +1,1 @@\n+nested"
 
-	result, err := tool.Execute(context.Background(), marshalApplyPatchParams(t, patch))
+	result, err := newApplyPatchTool(workDir, nil).Execute(t.Context(), marshalApplyPatchParams(t, patch))
 
-	require.ErrorIs(t, err, os.ErrPermission)
+	require.ErrorContains(t, err, "apply patch to created/nested.txt: write file: create parent directories")
 	assert.Nil(t, result)
-	for _, path := range []string{first, second} {
+	for path, want := range map[string]string{
+		existing:                          "before\n",
+		filepath.Join(workDir, "created"): "created",
+	} {
 		content, readErr := os.ReadFile(path)
 		require.NoError(t, readErr)
-		assert.Equal(t, "before\n", string(content))
+		assert.Equal(t, want, string(content))
 	}
 }
 
 func TestApplyPatchTool_RejectsEmptyAndMalformedPatch(t *testing.T) {
-	tool := newApplyPatchToolWithAccess(t.TempDir(), nil, directFileMutator{}, nil)
+	tool := newApplyPatchTool(t.TempDir(), nil)
 
 	for name, patch := range map[string]string{
 		"empty":     "",
@@ -222,37 +151,6 @@ func TestApplyPatchTool_RejectsEmptyAndMalformedPatch(t *testing.T) {
 			assert.Nil(t, result)
 		})
 	}
-}
-
-func TestApplyPatchTool_DelegatesMutation(t *testing.T) {
-	want := errors.New("patch denied")
-	mutator := &recordingFileMutator{err: want}
-	workDir := t.TempDir()
-	path := filepath.Join(workDir, "file.txt")
-	require.NoError(t, os.WriteFile(path, []byte("before\n"), 0o644))
-	tool := newApplyPatchToolWithAccess(workDir, nil, mutator, nil)
-	params := marshalApplyPatchParams(t, `--- a/file.txt
-+++ b/file.txt
-@@ -1,1 +1,1 @@
--before
-+after`)
-
-	ctx := context.WithValue(context.Background(), mutationContextKey{}, "marker")
-	result, err := tool.Execute(ctx, params)
-
-	require.ErrorIs(t, err, want)
-	assert.Nil(t, result)
-	require.Len(t, mutator.calls, 2)
-	assert.Equal(t, path, mutator.calls[0].path)
-	assert.Equal(t, []byte("after\n"), mutator.calls[0].content)
-	assert.True(t, mutator.calls[0].createParents)
-	assert.Equal(t, "marker", mutator.calls[0].ctx.Value(mutationContextKey{}))
-	assert.Equal(t, path, mutator.calls[1].path)
-	assert.Equal(t, []byte("before\n"), mutator.calls[1].content)
-
-	content, readErr := os.ReadFile(path)
-	require.NoError(t, readErr)
-	assert.Equal(t, "before\n", string(content))
 }
 
 func marshalApplyPatchParams(t *testing.T, patch string) json.RawMessage {

@@ -40,7 +40,6 @@ func TestImageTurns_ReadThroughDriverProjection(t *testing.T) {
 	stack, err := builtin.BuildStack(ctx, builtin.StackConfig{
 		Tree: sessionwire.Tree{
 			WorkDir: workDir,
-			Sandbox: &sessionwire.Sandbox{},
 		},
 		Loader: loader.New(),
 		Todo:   todo.New(),
@@ -139,7 +138,6 @@ func TestImageTurns_ReadThroughDriverProjection(t *testing.T) {
 			require.NoError(t, err)
 
 			t.Cleanup(func() { require.NoError(t, clientV.Close()) })
-			s.imageAuthorizer = stack.Access()
 			resp, chatErr := clientV.Chat(ctx, "", s.withImages(ctx, msgs, tt.modalities), nil)
 			require.NoError(t, chatErr)
 			assert.Equal(t, "ok", resp.Text)

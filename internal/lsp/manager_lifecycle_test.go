@@ -26,7 +26,6 @@ func TestManager_CancellationDuringInitializeReapsProcess(t *testing.T) {
 		servers: []serverConfig{{
 			ID:         "fake",
 			Extensions: []string{".go"},
-			RootFinder: func(_, _ string) (string, error) { return workDir, nil },
 			Spawn:      blockingInitializeServer(marker),
 		}},
 		clients: make(map[clientKey]*client),
@@ -61,7 +60,6 @@ func TestManager_CachedClientOutlivesStartingRequestCancellation(t *testing.T) {
 		servers: []serverConfig{{
 			ID:         "fake",
 			Extensions: []string{".go"},
-			RootFinder: func(_, _ string) (string, error) { return workDir, nil },
 			Spawn: func(ctx context.Context, _ string) (*exec.Cmd, error) {
 				command = contextBoundFakeDiagnosticsServer(ctx)
 				return command, nil

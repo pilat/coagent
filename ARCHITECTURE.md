@@ -113,8 +113,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/backgroundprocess` — the ledger of background Bash processes, its completion input, and the settling of rows that no live process owns.
 - `internal/processsupervisor` — runs each session's background Bash processes on the agent's side: slots, launch, guardian, output capture and its readers, deadline, cancellation, waits, and the list of running processes the model sees.
 - `internal/procexec` — what every package that starts programs shares: the running image, inherited descriptors, and stripping capabilities.
-- `internal/safefile` — regular-file opens and project-confined instruction loading; its compiled-policy confinement is never switched on.
-- `internal/sandboxpolicy` — retained compilation and validation of ordered allow/deny rules; its effective-policy confinement is never switched on. Holds no process lifetime.
+- `internal/safefile` — opens regular files without touching a pipe, and reads a project's own sources without following a link out of it.
 - `internal/registry` — immutable per-session agent-type policy and prompt
   templates. The build-agent template owns the runtime identity contract: the
   agent presents as Coagent with the repo URL and does not volunteer the
@@ -498,13 +497,11 @@ subagent-result and orphan-call projections.
 Image-bearing tool results store disk references (`messages.attachments`), not
 pixels. MCP binary content is split before text budgeting: supported images
 become references to files beneath the project's process-output root, and other
-blobs become files named in untrusted tool text. A project-confined image attachment persists its canonical rooted-read
-authority and root identity; session request assembly reads through that root, so a renamed
-project path or later symlink substitution cannot redirect the reference
-outside its original authority. Unconfined historical references retain their
-accepted authority. Missing or invalid materialization degrades to an inline
+blobs become files named in untrusted tool text. A reference names the file's real path, and session
+request assembly reads a regular file there; the root that older rows recorded is ignored.
+Missing or invalid materialization degrades to an inline
 placeholder rather than an error, invalidating the prompt prefix only from the
-changed message onward; authority fields never enter provider or compaction wire text.
+changed message onward.
 
 Compaction is the sole automatic response to context pressure. At one safe loop
 point, when no tool call is pending, it summarizes a bounded older head through
@@ -964,8 +961,8 @@ needs three consecutive empty passes where both the operator's id and root searc
 the count; a search has at most 50 passes, and repeated failures stop the container. Processes with cleared marks
 or on third accounts live until it stops. The project's trees are not isolated from each other.
 
-Commands and file tools run plainly inside. Still checked: project instructions and hook settings may not lead
-out of the project through a link, only regular files are opened, and a file is not overwritten unread.
+Commands and file tools run plainly inside. Still checked: project instructions, skills, subagent definitions
+and hook settings may not lead out of the project through a link, only regular files are opened, and a file is not overwritten unread.
 Commands can change process output, uploads, kept copies and stored MCP skill files. `marketplace` reads its
 files through `os.OpenRoot`, and `coagenthome` opens the trusted global inputs whose bytes `agentserver`
 sends.
@@ -979,7 +976,7 @@ Before process admission, the Bash tool parses a direct simple `cat` command
 without an explicit working directory and pushes regular project-file operands
 to the native `read` tool. Dynamic or compound shell syntax and paths outside
 the project remain Bash operations. This is model-facing ergonomics only;
-rooted file access and the read-fingerprint ledger remain authoritative.
+the read-fingerprint ledger remains authoritative.
 
 Marketplace Git runs on the server as a plain child: hooks, fsmonitor, `ext::`, submodules and
 Git LFS are off for it ([ADR-0130](docs/adr/0130-marketplace-git-runs-outside-the-sandbox.md)).
@@ -1212,8 +1209,8 @@ Boot finishes interrupted lifecycle operations and armed-budget reconciliation,
 then settles orphaned external and interrupted in-loop calls before starting recovery agents.
 Process confirmation and each tree's call settlement precede its gate; inbox wake and the final resume follow.
 Session keeps row identities in a positional transcript sidecar. Attachment
-read authority is the narrow persistence metadata carried in `llmwire.Message`
-so session request assembly can materialize pixels safely; it is omitted from provider and
+paths are the persistence metadata carried in `llmwire.Message`
+so session request assembly can materialize pixels; they are omitted from provider and
 compaction projections. Database row identity never enters that message.
 Neither session nor manager may recreate a delivery by parsing message content.
 
@@ -1233,7 +1230,7 @@ the tree's token, but the supervisor refuses further Bash launches for sessions 
 The agent restores this admission ban from the opening's root-killed state, including after a restart.
 A surviving descendant releases the replacement root to run beside it; otherwise the tree has one agent at a time.
 An idle agent leaves after 30 minutes, or one minute if it has reported no run; reads and busy checks refresh its last use.
-Its ordered control stream starts with JSON tree facts, then carries activation, stop, shutdown, model switch, session retirement, process control and file, branch and skill reads. Control reads require a work directory and sandbox facts.
+Its ordered control stream starts with JSON tree facts, then carries activation, stop, shutdown, model switch, session retirement, process control and file, branch and skill reads. Control reads require a work directory.
 Retirement is queued under the tree fence and awaited outside it before child-outcome delivery and that session's next run; stop or park records finished background outcomes before marking parents stopping.
 Operator reads take neither the ending lock nor the tree fence and follow replacements without a depth bound; a failed walk is unavailable.
 Entry readiness has a 30-second deadline; expiry cancels and joins the `docker` client and fails launch. The attach deadline starts after bootstrap admission; attach, stop, shutdown, cancellation and retirement have 30 seconds, model switches and reads 10 seconds, upload parts 30 seconds, and skills five minutes.
@@ -1326,7 +1323,7 @@ and carries their copies on `tool.Result.SentFiles`; it never writes the output 
 `internal/hooks` owns settings, matching, payloads and decisions through the
 `tool.CallHooks` and `session.StopHook` seams, with no session implementation dependency.
 It owns per-handler timeouts, parallel event dispatch and ordered result combination.
-Project settings are read through project-confined access; global settings are
+Project settings are read through `safefile.Project`; global settings are
 trusted host input, fixed for the activation. Hook projections are captured before
 execution, keeping PreToolUse and PostToolUse identities consistent after mutation.
 The stack owns process launch in the box, process-group cancellation and bounded stream capture;
@@ -1340,10 +1337,10 @@ group, description and prompt capabilities; the tool stack marks MCP search tool
 are one table in `tool`, used for new steps and stored calls alike; the core keeps
 prompt group titles and order, while prompt prose and agent allowlists may name tools.
 
-Each tree's agent owns a tool-resource cache keyed by session ID, canonical workdir
+Each tree's agent owns a tool-resource cache keyed by session ID, project ID, canonical workdir
 and MCP configuration. It retains shell snapshots and MCP clients across
 replies and sleep/resume; distinct IDs never share them. Stacks lease those
-resources exclusively and own their LSP manager, file access and registry.
+resources exclusively and own their LSP manager and registry.
 Work-directory/configuration changes retire the previous generation; shell recapture
 restarts MCP. Stop/kill retire the whole tree, including idle descendants.
 A subagent's resources also retire when its link becomes terminal, so a later round starts fresh ([ADR-0096](docs/adr/0096-a-finished-subagent-retires-its-tool-resources.md)).
@@ -1388,10 +1385,10 @@ agent protocol; the daemon's adapter checks current pricing and mutates through 
 
 ### Language-server boundary
 
-The LSP package owns language selection, project-root discovery, subprocess
+The LSP package owns language selection, subprocess
 lifecycle and the JSON-RPC connection used by code-intelligence tools. File
-paths are canonicalized in the box before server
-selection, synchronization, requests or diagnostic aggregation. Workspace
+paths are resolved against the work directory and may not leave it. One server per language
+covers the whole project. Resolved paths are used for synchronization, requests and diagnostic aggregation. Workspace
 symbol requests use an explicit file anchor rather than an arbitrary cached
 client.
 
@@ -1429,7 +1426,7 @@ without choices. Runtime configuration and prompts share config's
 legacy `medium` fallback for an empty persisted effort before clamping. Model or
 effort changes replace that line; older conversation claims cannot override it.
 Session request assembly reads image references carried on user/tool messages, gated fail-closed on
-catalog-declared input modalities, then media type, current file access and the recorded root identity.
+catalog-declared input modalities, then media type and the file at the recorded path.
 Unknown or absent modality information degrades the slot to a shared placeholder. Each slot carries
 its bytes or omission reason to the driver, which opens no file and exposes only pixels or a placeholder
 on its provider wire. The message and image slices are cloned, leaving stored references untouched.
@@ -1447,7 +1444,7 @@ Catalog owns externally fetched model metadata and cache validity, not product r
 `coagenthome` opens the operator's global instructions, skills, subagent and hook
 files; `marketplace` owns clones, refresh, layout and their skill and subagent files.
 `agentserver` sends raw run sources; loader owns parsing and precedence over them
-and reads project sources through `safefile`'s project-confined root.
+and reads project sources through `safefile.Project`.
 Loaded content influences a session prompt and policy input; it never gains an
 implicit controller or daemon API. Shell environment capture is per project and
 replayed for Bash, LSP and MCP subprocesses, without merging the secrets map.

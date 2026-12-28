@@ -50,18 +50,7 @@ type applyPatchParams struct {
 
 type applyPatchTool struct {
 	workDir string
-	mutator fileMutator
-	access  *safefile.Access
 	tracker FileReadTracker
-}
-
-func newApplyPatchToolWithAccess(
-	workDir string,
-	access *safefile.Access,
-	mutator fileMutator,
-	tracker FileReadTracker,
-) *applyPatchTool {
-	return &applyPatchTool{workDir: workDir, access: access, mutator: mutator, tracker: tracker}
 }
 
 type patchFile struct {
@@ -80,6 +69,12 @@ type patchHunk struct {
 type patchLine struct {
 	Type    byte // ' ', '+', '-'
 	Content string
+}
+
+type filePatchPlan struct {
+	content  []byte
+	original []byte
+	exists   bool
 }
 
 func (t *applyPatchTool) ID() string          { return "apply_patch" }
@@ -126,11 +121,7 @@ func (t *applyPatchTool) Execute(ctx context.Context, params json.RawMessage) (*
 
 	seenPaths := make(map[string]struct{}, len(files))
 	for i, file := range files {
-		filePath, err := resolveAccessTarget(t.access, t.workDir, file.Path)
-		if err != nil {
-			return nil, err
-		}
-
+		filePath := resolveTarget(t.workDir, file.Path)
 		if _, duplicate := seenPaths[filePath]; duplicate {
 			return nil, fmt.Errorf("duplicate file in patch: %s", file.Path)
 		}
@@ -144,7 +135,7 @@ func (t *applyPatchTool) Execute(ctx context.Context, params json.RawMessage) (*
 
 	plans := make([]filePatchPlan, len(files))
 	for i, file := range files {
-		plan, err := planFilePatches(t.access, paths[i], file.Hunks)
+		plan, err := planFilePatches(paths[i], file.Hunks)
 		if err != nil {
 			return nil, fmt.Errorf("apply patch to %s: %w", file.Path, err)
 		}
@@ -154,13 +145,13 @@ func (t *applyPatchTool) Execute(ctx context.Context, params json.RawMessage) (*
 
 	modified := make([]string, 0, len(files))
 	for i, file := range files {
-		if err := writeFilePatch(ctx, t.access, t.mutator, paths[i], plans[i].content); err != nil {
-			t.rollback(ctx, paths, plans, i)
+		if err := writeFilePatch(paths[i], plans[i].content); err != nil {
+			rollbackPatches(paths, plans, i)
 			return nil, fmt.Errorf("apply patch to %s: %w", file.Path, err)
 		}
 
 		if err := t.refreshRead(ctx, paths[i]); err != nil {
-			t.rollback(ctx, paths, plans, i)
+			rollbackPatches(paths, plans, i)
 			return nil, fmt.Errorf("record patch to %s: %w", file.Path, err)
 		}
 
@@ -176,21 +167,15 @@ func (t *applyPatchTool) Execute(ctx context.Context, params json.RawMessage) (*
 	}, nil
 }
 
-func (t *applyPatchTool) rollback(
-	ctx context.Context,
-	paths []string,
-	plans []filePatchPlan,
-	last int,
-) {
-	for i := last; i >= 0; i-- {
-		plan := plans[i]
-		if plan.exists {
-			_ = t.mutator.WriteFile(ctx, paths[i], plan.original, true)
-			continue
-		}
+func newApplyPatchTool(workDir string, tracker FileReadTracker) *applyPatchTool {
+	return &applyPatchTool{workDir: workDir, tracker: tracker}
+}
 
-		if t.access == nil {
-			_ = os.Remove(paths[i])
+// rollbackPatches restores the files that existed; one the patch created stays.
+func rollbackPatches(paths []string, plans []filePatchPlan, last int) {
+	for i := last; i >= 0; i-- {
+		if plans[i].exists {
+			_ = replaceFile(paths[i], plans[i].original, true)
 		}
 	}
 }
@@ -200,7 +185,7 @@ func (t *applyPatchTool) refreshRead(ctx context.Context, filePath string) error
 	if t.tracker == nil {
 		return nil
 	}
-	key, record, err := recordFingerprint(t.access, t.workDir, filePath)
+	key, record, err := recordFingerprint(t.workDir, filePath)
 	if err != nil {
 		return err
 	}
@@ -330,12 +315,6 @@ func appendPatchLine(hunk *patchHunk, line string) {
 	hunk.Lines = append(hunk.Lines, patchLine{Type: lineType, Content: content})
 }
 
-type filePatchPlan struct {
-	content  []byte
-	original []byte
-	exists   bool
-}
-
 func lockFileWrites(paths []string) func() {
 	keys := append([]string(nil), paths...)
 	sort.Strings(keys)
@@ -368,12 +347,8 @@ func uniqueStrings(values []string) []string {
 	return out
 }
 
-func planFilePatches(access *safefile.Access, filePath string, hunks []patchHunk) (filePatchPlan, error) {
-	if err := rejectNonRegularAccess(access, filePath); err != nil {
-		return filePatchPlan{}, err
-	}
-
-	content, err := readAccessFile(access, filePath)
+func planFilePatches(filePath string, hunks []patchHunk) (filePatchPlan, error) {
+	content, err := safefile.ReadRegular(filePath)
 
 	exists := err == nil
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -403,18 +378,12 @@ func planFilePatches(access *safefile.Access, filePath string, hunks []patchHunk
 	}, nil
 }
 
-func writeFilePatch(
-	ctx context.Context,
-	access *safefile.Access,
-	mutator fileMutator,
-	filePath string,
-	content []byte,
-) error {
-	if err := mutator.WriteFile(ctx, filePath, content, true); err != nil {
+func writeFilePatch(filePath string, content []byte) error {
+	if err := replaceFile(filePath, content, true); err != nil {
 		return fmt.Errorf("write file: %w", err)
 	}
 
-	written, err := readAccessFile(access, filePath)
+	written, err := safefile.ReadRegular(filePath)
 	if err != nil {
 		return fmt.Errorf("verify file: read written file: %w", err)
 	}

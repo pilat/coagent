@@ -10,7 +10,6 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
@@ -91,7 +90,7 @@ func TestTreeFacts_CarryNoProviderFact(t *testing.T) {
 	assert.Equal(t, "marker-provider/Model Name", tree.Models[0].DisplayName)
 	assert.Equal(t, []string{"low", "high"}, tree.Models[0].AcceptedEfforts)
 	assert.Equal(t, []string{"text", "image"}, tree.Models[0].InputModalities)
-	assert.Equal(t, &sessionwire.Sandbox{}, tree.Sandbox)
+	assert.NotContains(t, string(data), `"sandbox"`)
 	tree.Models[0].DisplayName = ""
 	data, err = json.Marshal(tree)
 	require.NoError(t, err)

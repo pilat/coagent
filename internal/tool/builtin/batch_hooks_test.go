@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -32,7 +33,7 @@ func (h *refusingBatchHooks) AfterCall(context.Context, tool.Call, *tool.Result)
 func TestBatchNestedCallSeesCallHooks(t *testing.T) {
 	workDir := t.TempDir()
 	stack, err := BuildStack(context.Background(), StackConfig{
-		Tree:   disabledStackTree(workDir),
+		Tree:   sessionwire.Tree{WorkDir: workDir},
 		Loader: loader.New(),
 		Todo:   todo.New(),
 	})

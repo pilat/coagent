@@ -14,44 +14,19 @@ import (
 
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/tool"
 )
 
 // sniffImageMIME returns the canonical wire MIME for files whose magic bytes
 // match, or "" otherwise. Sniffs bytes, never extensions.
-func sniffImageMIME(path string) string {
-	file, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-
-	defer func() { _ = file.Close() }()
-
-	return sniffImageMIMEFile(file)
-}
-
-func sniffImageMIMEFile(file *os.File) string {
+func sniffImageMIME(file *os.File) string {
 	_, _ = file.Seek(0, 0)
 
 	return llmwire.ReadImageMIME(file)
 }
 
-// imageDimensions decodes the image header for pixel dimensions — config only,
-// never a full-pixel decode. WebP has no stdlib decoder and any failure leaves
-// both absent; token estimation falls back to size (T5).
-func imageDimensions(path string) (int, int) {
-	file, err := os.Open(path)
-	if err != nil {
-		return 0, 0
-	}
-
-	defer func() { _ = file.Close() }()
-
-	return imageDimensionsFile(file)
-}
-
-func imageDimensionsFile(file *os.File) (int, int) {
+// Header-only decoding leaves unsupported dimensions absent; token estimation uses size.
+func imageDimensions(file *os.File) (int, int) {
 	_, _ = file.Seek(0, 0)
 
 	cfg, _, err := image.DecodeConfig(file)
@@ -62,52 +37,18 @@ func imageDimensionsFile(file *os.File) (int, int) {
 	return cfg.Width, cfg.Height
 }
 
-//nolint:wsl_v5 // Size and dimension validation share the same rooted handle.
-func (t *readTool) readOpenedImage(
+// readImage renders a supported image as a Result carrying the image ref. The
+// branch ignores offset/limit entirely: pixels have no line pagination.
+func (t *readTool) readImage(
 	ctx context.Context,
-	opened *safefile.Opened,
+	filePath string,
+	file *os.File,
 	info os.FileInfo,
 	mime string,
 ) (*tool.Result, error) {
 	log := logger.Ctx(ctx).Named("tool.read")
-	if info.Size() > llmwire.MaxImageBytes {
-		return nil, fmt.Errorf(
-			"cannot read image %s: %d bytes exceeds the %d byte limit; resize or convert it first",
-			opened.Path.Display, info.Size(), llmwire.MaxImageBytes,
-		)
-	}
-
-	title := relativeTitle(t.workDir, opened.Path.Display)
-	width, height := imageDimensionsFile(opened.File)
-	log.Debug("image_read", zap.String("filePath", opened.Path.Display), zap.String("mime", mime))
-
-	return &tool.Result{
-		Title: title,
-		Output: fmt.Sprintf(
-			"<image>\npath: %s\ntype: %s\nsize: %d bytes\n</image>\n(Image attached to this result for viewing)",
-			title, mime, info.Size(),
-		),
-		Metadata: map[string]any{"mime": mime},
-		Images: []llmwire.ImageRef{{
-			Path: opened.Path.Canonical, ReadRoot: opened.Path.ReadRoot, ReadRootID: opened.Path.ReadRootID,
-			Mime: mime, Size: info.Size(), Width: width, Height: height,
-		}},
-	}, nil
-}
-
-// readImage renders a supported image as a Result carrying the image ref. The
-// branch ignores offset/limit entirely: pixels have no line pagination.
-func (t *readTool) readImage(ctx context.Context, filePath, mime string) (*tool.Result, error) {
-	log := logger.Ctx(ctx).Named("tool.read")
-
-	info, err := os.Stat(filePath)
-	if err != nil {
-		return nil, fmt.Errorf("stat image file: %w", err)
-	}
 
 	if info.Size() > llmwire.MaxImageBytes {
-		log.Warn("image_too_large", zap.String("filePath", filePath), zap.Int64("size", info.Size()))
-
 		return nil, fmt.Errorf(
 			"cannot read image %s: %d bytes exceeds the %d byte limit; resize or convert it first",
 			filePath, info.Size(), llmwire.MaxImageBytes,
@@ -115,8 +56,7 @@ func (t *readTool) readImage(ctx context.Context, filePath, mime string) (*tool.
 	}
 
 	title := relativeTitle(t.workDir, filePath)
-
-	width, height := imageDimensions(filePath)
+	width, height := imageDimensions(file)
 
 	log.Debug("image_read", zap.String("filePath", filePath), zap.String("mime", mime))
 
@@ -128,7 +68,7 @@ func (t *readTool) readImage(ctx context.Context, filePath, mime string) (*tool.
 		),
 		Metadata: map[string]any{"mime": mime},
 		Images: []llmwire.ImageRef{{
-			Path: filePath, Mime: mime, Size: info.Size(), Width: width, Height: height,
+			Path: canonicalExistingPath(filePath), Mime: mime, Size: info.Size(), Width: width, Height: height,
 		}},
 	}, nil
 }

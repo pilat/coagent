@@ -176,25 +176,6 @@ func TestLoadUnsupportedHandlersWarnOncePerEvent(t *testing.T) {
 	}
 }
 
-func TestLoadIgnoresProjectSymlinkOutsideProject(t *testing.T) {
-	f := newHookFixture(t)
-	f.settings(t, "global", hookSettings("PreToolUse", "*", commandHandler("exit 2")))
-	outside := filepath.Join(t.TempDir(), "settings.json")
-	writeHookFile(
-		t,
-		outside,
-		[]byte(`{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"printf outside >&2; exit 2"}]}]}}`),
-	)
-	project := filepath.Join(f.dir, ".claude", "settings.json")
-	require.NoError(t, os.MkdirAll(filepath.Dir(project), 0o700))
-	require.NoError(t, os.Symlink(outside, project))
-	hooks := f.load(t)
-	require.NotNil(t, hooks)
-	verdict := hooks.BeforeCall(f.ctx, bashCall())
-	assert.Equal(t, 1, strings.Count(verdict.Refusal, "hook error:"))
-	assert.NotContains(t, verdict.Refusal, "outside")
-}
-
 func TestLoadNoHandlersReturnsNil(t *testing.T) {
 	f := newHookFixture(t)
 	assert.Nil(t, f.load(t))

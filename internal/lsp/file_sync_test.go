@@ -54,7 +54,6 @@ func TestManager_QueriesSynchronizeOneOpenThenChanges(t *testing.T) {
 		servers: []serverConfig{{
 			ID:         "test",
 			Extensions: []string{".go"},
-			RootFinder: func(_, _ string) (string, error) { return dir, nil },
 		}},
 		clients: map[clientKey]*client{{serverID: "test", root: dir}: cl},
 	}

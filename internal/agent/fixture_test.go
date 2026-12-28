@@ -54,7 +54,6 @@ func newScriptedServer(t *testing.T) (*scriptedServer, sessionbuild.BuildInput) 
 	}
 	s.controls <- treeMessage(t, sessionwire.Tree{
 		WorkDir: t.TempDir(),
-		Sandbox: &sessionwire.Sandbox{},
 	})
 	return s, sessionbuild.BuildInput{
 		Supervisor: processsupervisor.New(t.TempDir()),

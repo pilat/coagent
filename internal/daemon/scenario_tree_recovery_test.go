@@ -20,7 +20,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func TestScenario_ATreeWithoutSandboxFactsStaysUnrecoveredAtBoot(t *testing.T) {
+func TestScenario_ARefusedBoxLeavesItsTreeUnrecoveredAtBoot(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("SHELL", "/bin/false")
 	blockedDir := filepath.Join(t.TempDir(), "blocked-project")
