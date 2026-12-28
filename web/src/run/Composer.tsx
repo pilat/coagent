@@ -1,5 +1,5 @@
 import { Box, Button, Group, Textarea } from "@mantine/core";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { FileField } from "../FileField";
 import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
 import { suggest, useCommands } from "../lib/commands";
@@ -12,6 +12,7 @@ type Draft = { text: string; files: File[] };
 type Props = { runId: string; newest: bigint; live: boolean; ended: boolean };
 
 const drafts = new Map<string, Draft>();
+let focusNext = "";
 
 /** Moves failed sends and an unoccupied draft to a replacement; false leaves everything untouched while a send is pending. */
 export function carryUnsent(from: string, to: string): boolean {
@@ -26,6 +27,7 @@ export function carryUnsent(from: string, to: string): boolean {
     drafts.set(to, draft);
     drafts.delete(from);
   }
+  focusNext = typeof document !== "undefined" && document.activeElement?.getAttribute("data-run-composer") === from ? to : "";
   emit();
   return true;
 }
@@ -38,9 +40,15 @@ export function Composer({ runId, newest, live, ended }: Props) {
   // The text the list was closed for; any other text opens it again.
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const disabled = !live || ended;
+  const disabled = ended;
   // Listing commands starts the project's box, so only a live run asks for them.
-  const commands = useCommands(disabled ? 0n : BigInt(runId));
+  const commands = useCommands(live && !ended ? BigInt(runId) : 0n);
+
+  useEffect(() => {
+    if (focusNext !== runId) return;
+    focusNext = "";
+    if (!ended) field.current?.focus();
+  }, [runId, ended]);
 
   const groups = disabled || closedFor === text ? null : suggest(commands, text);
   const options = groups ? [...groups.commands, ...groups.skills] : [];
@@ -105,7 +113,8 @@ export function Composer({ runId, newest, live, ended }: Props) {
               maxRows={10}
               value={text}
               disabled={disabled}
-              placeholder={ended ? "This run has ended" : live ? "Message…" : "Loading the run…"}
+              placeholder={ended ? "This run has ended" : "Message…"}
+              data-run-composer={runId}
               aria-label="Message"
               role="combobox"
               aria-autocomplete="list"

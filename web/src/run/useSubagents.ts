@@ -2,7 +2,7 @@ import { equals } from "@bufbuild/protobuf";
 import { useState } from "react";
 import { SubagentSchema, SubagentState, type Subagent } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
-import { useReread } from "../lib/useReread";
+import { useRunRead } from "./useRunRead";
 
 const NOT_READ: Subagent[] = [];
 
@@ -43,16 +43,17 @@ export function withUnchanged(held: Subagent[], read: Subagent[]): Subagent[] {
 }
 
 /** Every subagent of a run, read again every few seconds while the run or one of them works. */
-export function useSubagents(sessionId: bigint, busy: boolean): { subagents: Subagent[]; error: string } {
+export function useSubagents(sessionId: bigint, busy: boolean, live: boolean): { subagents: Subagent[]; error: string } {
   const [subagents, setSubagents] = useState(NOT_READ);
-  const error = useReread(
+  const error = useRunRead(
     async (signal) => {
       const got = await sessions.listSubagents({ sessionId }, { signal });
       if (signal.aborted) return false;
       setSubagents((held) => withUnchanged(held, got.subagents));
       return busy || got.subagents.some(isActive);
     },
-    [sessionId, busy],
+    [sessionId, live && busy],
+    live,
   );
   return { subagents, error };
 }

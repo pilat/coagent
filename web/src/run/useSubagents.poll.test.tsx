@@ -11,13 +11,13 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 const effects: (() => void | (() => void))[] = [];
 const cleanups: (() => void)[] = [];
 
-function Probe({ busy }: { busy: boolean }) {
-  const { subagents } = useSubagents(7n, busy);
+function Probe({ busy, live }: { busy: boolean; live: boolean }) {
+  const { subagents } = useSubagents(7n, busy, live);
   return <p>{subagents.length}</p>;
 }
 
-function open(busy: boolean) {
-  renderToStaticMarkup(<Probe busy={busy} />);
+function open(busy: boolean, live = true) {
+  renderToStaticMarkup(<Probe busy={busy} live={live} />);
   for (const effect of effects.splice(0)) {
     const cleanup = effect();
     if (typeof cleanup === "function") cleanups.push(cleanup);
@@ -57,4 +57,13 @@ it("stops reading when the last subagent ends", async () => {
   open(false);
   await vi.advanceTimersByTimeAsync(20000);
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+it.each(["running", "error"])("reads an ended run's subagents once, even on %s", async (result) => {
+  const read = vi.spyOn(sessions, "listSubagents");
+  if (result === "error") read.mockRejectedValue(new Error("offline"));
+  else read.mockResolvedValue(create(ListSubagentsResponseSchema, { subagents: [{ state: SubagentState.RUNNING }] }));
+  open(true, false);
+  await vi.advanceTimersByTimeAsync(20000);
+  expect(read).toHaveBeenCalledTimes(1);
 });

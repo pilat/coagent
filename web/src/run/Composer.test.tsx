@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Textarea } from "@mantine/core";
-import { Children, isValidElement, useRef, useState, type ElementType, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useRef, useState, type ElementType, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FileField } from "../FileField";
 import { SendInputResponseSchema, UploadFileResponseSchema } from "../gen/coagent/v1/coagent_pb";
@@ -13,7 +13,7 @@ import { carryUnsent, Composer } from "./Composer";
 
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
-  return { ...react, useState: vi.fn(react.useState), useRef: vi.fn(react.useRef) };
+  return { ...react, useEffect: vi.fn(), useState: vi.fn(react.useState), useRef: vi.fn(react.useRef) };
 });
 vi.mock("../lib/commands", async (original) => ({
   ...await original<typeof import("../lib/commands")>(), useCommands: vi.fn(() => ({ commands: [], skills: [] })),
@@ -27,6 +27,7 @@ type Field = {
 type Attachments = { files: File[]; disabled: boolean; onChange: (files: File[]) => void; children: (pick: ReactNode) => ReactNode };
 let lastId = 100;
 const nextId = () => String(++lastId);
+const effects: (() => void | (() => void))[] = [];
 
 function find<P>(node: ReactNode, type: ElementType): P | undefined {
   if (!isValidElement<{ children?: ReactNode }>(node)) return undefined;
@@ -49,30 +50,35 @@ function box(runId = nextId(), state = { live: true, ended: false }) {
       });
     }
     vi.mocked(useRef).mockReturnValueOnce({ current: { focus } });
-    return Composer({ runId, newest: 10n, ...state });
+    const node = Composer({ runId, newest: 10n, ...state });
+    effects.splice(0).forEach((effect) => effect());
+    return node;
   };
   const attachments = () => find<Attachments>(draw(), FileField)!;
   const field = () => find<Field>(attachments().children(null), Textarea)!;
   const type = (value: string) => field().onChange({ currentTarget: { value } });
   const attach = (files: File[]) => attachments().onChange(files);
   const submit = () => draw().props.onSubmit({ preventDefault: vi.fn() });
-  return { runId, field, attachments, type, attach, submit, state };
+  return { runId, field, attachments, type, attach, submit, state, focus };
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   vi.mocked(useCommands).mockClear();
+  vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect); });
 });
 afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  effects.length = 0;
   vi.restoreAllMocks();
 });
 
 it.each([
-  { live: false, ended: false }, { live: false, ended: true }, { live: true, ended: true },
-])("disables a box and asks for no commands unless its run is live: $live, $ended", (state) => {
+  { live: false, ended: true }, { live: true, ended: true },
+])("disables a box and asks for no commands when its run ended: $live, $ended", (state) => {
   const view = box(nextId(), state);
   view.type("unsent");
   const send = vi.spyOn(sending, "sendLocal").mockResolvedValue();
@@ -96,6 +102,31 @@ it("sends with its one run id and clears the text and files at once", () => {
   expect(useCommands).toHaveBeenLastCalledWith(BigInt(view.runId));
   expect(view.field().value).toBe("");
   expect(view.attachments().files).toEqual([]);
+});
+
+it("keeps an unlisted replacement's box enabled without asking for commands", () => {
+  const view = box(nextId(), { live: false, ended: false });
+  view.type("continue here");
+  const send = vi.spyOn(sending, "sendLocal").mockResolvedValue();
+  expect(view.field().disabled).toBe(false);
+  expect(view.attachments().disabled).toBe(false);
+  expect(view.field().placeholder).toBe("Message…");
+  expect(useCommands).toHaveBeenLastCalledWith(0n);
+  view.submit();
+  expect(send).toHaveBeenCalledWith(view.runId, BigInt(view.runId), "continue here", 10n, []);
+});
+
+it.each([true, false])("carries keyboard focus only when the old box had it: %s", (focused) => {
+  const source = box();
+  source.type("draft");
+  vi.stubGlobal("document", { activeElement: { getAttribute: () => focused ? source.runId : "elsewhere" } });
+  const targetId = nextId();
+  expect(carryUnsent(source.runId, targetId)).toBe(true);
+  const target = box(targetId, { live: false, ended: false });
+  target.field();
+  expect(target.focus).toHaveBeenCalledTimes(focused ? 1 : 0);
+  target.field();
+  expect(target.focus).toHaveBeenCalledTimes(focused ? 1 : 0);
 });
 
 it("leaves Enter that ends composition to the browser", () => {
