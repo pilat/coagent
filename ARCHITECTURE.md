@@ -104,7 +104,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/memory` — the curated per-project memory ledger.
 - `internal/managerdelivery` — transport-neutral chat entry, ordered cursor delivery and retry policy.
 - `internal/managercontrol` — operator and app controller capabilities, project creation, project-scoped delegation and manager chat adaptation.
-- `internal/managerdiscovery` — manager-facing project listing (temporary ones included), model and spawn-favorites discovery.
+- `internal/managerdiscovery` — manager-facing project listing (temporary ones included) with each project's pipeline, model and spawn-favorites discovery.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
 - `internal/netguard` — reads dialled addresses and metadata ranges and carries connections, shared by egress, the relay and web search; no project dependencies.
@@ -1549,7 +1549,7 @@ in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 `ChatService`, `OutputService` and `SessionService` calls to the small local ports
 owned by `managerdelivery`. `managercontrol` owns root validation,
 liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution and creation;
-`managerdiscovery` owns project listing, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
+`managerdiscovery` owns project listing (temporary ones included) with each project's pipeline, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
 composition root supplies the daemon backend, store, environments, discovery and session bus.
 Projects are identified by directory. `ListProjects` returns registered, non-hidden
 projects whose folders exist. An operator's `CreateSession`

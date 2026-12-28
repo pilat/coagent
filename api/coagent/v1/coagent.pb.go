@@ -533,6 +533,100 @@ func (SessionEventType) EnumDescriptor() ([]byte, []int) {
 	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{8}
 }
 
+type BlockKind int32
+
+const (
+	BlockKind_BLOCK_KIND_UNSPECIFIED BlockKind = 0
+	// One session carries the block out.
+	BlockKind_BLOCK_KIND_AI BlockKind = 1
+)
+
+// Enum value maps for BlockKind.
+var (
+	BlockKind_name = map[int32]string{
+		0: "BLOCK_KIND_UNSPECIFIED",
+		1: "BLOCK_KIND_AI",
+	}
+	BlockKind_value = map[string]int32{
+		"BLOCK_KIND_UNSPECIFIED": 0,
+		"BLOCK_KIND_AI":          1,
+	}
+)
+
+func (x BlockKind) Enum() *BlockKind {
+	p := new(BlockKind)
+	*p = x
+	return p
+}
+
+func (x BlockKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BlockKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_coagent_v1_coagent_proto_enumTypes[9].Descriptor()
+}
+
+func (BlockKind) Type() protoreflect.EnumType {
+	return &file_coagent_v1_coagent_proto_enumTypes[9]
+}
+
+func (x BlockKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use BlockKind.Descriptor instead.
+func (BlockKind) EnumDescriptor() ([]byte, []int) {
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{9}
+}
+
+type StartCondition int32
+
+const (
+	StartCondition_START_CONDITION_UNSPECIFIED StartCondition = 0
+	// The block starts when the run starts.
+	StartCondition_START_CONDITION_RUN_STARTED StartCondition = 1
+)
+
+// Enum value maps for StartCondition.
+var (
+	StartCondition_name = map[int32]string{
+		0: "START_CONDITION_UNSPECIFIED",
+		1: "START_CONDITION_RUN_STARTED",
+	}
+	StartCondition_value = map[string]int32{
+		"START_CONDITION_UNSPECIFIED": 0,
+		"START_CONDITION_RUN_STARTED": 1,
+	}
+)
+
+func (x StartCondition) Enum() *StartCondition {
+	p := new(StartCondition)
+	*p = x
+	return p
+}
+
+func (x StartCondition) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (StartCondition) Descriptor() protoreflect.EnumDescriptor {
+	return file_coagent_v1_coagent_proto_enumTypes[10].Descriptor()
+}
+
+func (StartCondition) Type() protoreflect.EnumType {
+	return &file_coagent_v1_coagent_proto_enumTypes[10]
+}
+
+func (x StartCondition) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use StartCondition.Descriptor instead.
+func (StartCondition) EnumDescriptor() ([]byte, []int) {
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{10}
+}
+
 type ContextPartSource int32
 
 const (
@@ -576,11 +670,11 @@ func (x ContextPartSource) String() string {
 }
 
 func (ContextPartSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_coagent_v1_coagent_proto_enumTypes[9].Descriptor()
+	return file_coagent_v1_coagent_proto_enumTypes[11].Descriptor()
 }
 
 func (ContextPartSource) Type() protoreflect.EnumType {
-	return &file_coagent_v1_coagent_proto_enumTypes[9]
+	return &file_coagent_v1_coagent_proto_enumTypes[11]
 }
 
 func (x ContextPartSource) Number() protoreflect.EnumNumber {
@@ -589,7 +683,7 @@ func (x ContextPartSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContextPartSource.Descriptor instead.
 func (ContextPartSource) EnumDescriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{9}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{11}
 }
 
 type ContextPartKind int32
@@ -650,11 +744,11 @@ func (x ContextPartKind) String() string {
 }
 
 func (ContextPartKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_coagent_v1_coagent_proto_enumTypes[10].Descriptor()
+	return file_coagent_v1_coagent_proto_enumTypes[12].Descriptor()
 }
 
 func (ContextPartKind) Type() protoreflect.EnumType {
-	return &file_coagent_v1_coagent_proto_enumTypes[10]
+	return &file_coagent_v1_coagent_proto_enumTypes[12]
 }
 
 func (x ContextPartKind) Number() protoreflect.EnumNumber {
@@ -663,7 +757,7 @@ func (x ContextPartKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContextPartKind.Descriptor instead.
 func (ContextPartKind) EnumDescriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{10}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{12}
 }
 
 type BudgetState int32
@@ -703,11 +797,11 @@ func (x BudgetState) String() string {
 }
 
 func (BudgetState) Descriptor() protoreflect.EnumDescriptor {
-	return file_coagent_v1_coagent_proto_enumTypes[11].Descriptor()
+	return file_coagent_v1_coagent_proto_enumTypes[13].Descriptor()
 }
 
 func (BudgetState) Type() protoreflect.EnumType {
-	return &file_coagent_v1_coagent_proto_enumTypes[11]
+	return &file_coagent_v1_coagent_proto_enumTypes[13]
 }
 
 func (x BudgetState) Number() protoreflect.EnumNumber {
@@ -716,7 +810,7 @@ func (x BudgetState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BudgetState.Descriptor instead.
 func (BudgetState) EnumDescriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{11}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{13}
 }
 
 type InputSender int32
@@ -762,11 +856,11 @@ func (x InputSender) String() string {
 }
 
 func (InputSender) Descriptor() protoreflect.EnumDescriptor {
-	return file_coagent_v1_coagent_proto_enumTypes[12].Descriptor()
+	return file_coagent_v1_coagent_proto_enumTypes[14].Descriptor()
 }
 
 func (InputSender) Type() protoreflect.EnumType {
-	return &file_coagent_v1_coagent_proto_enumTypes[12]
+	return &file_coagent_v1_coagent_proto_enumTypes[14]
 }
 
 func (x InputSender) Number() protoreflect.EnumNumber {
@@ -775,7 +869,7 @@ func (x InputSender) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InputSender.Descriptor instead.
 func (InputSender) EnumDescriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{12}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{14}
 }
 
 type InputState int32
@@ -824,11 +918,11 @@ func (x InputState) String() string {
 }
 
 func (InputState) Descriptor() protoreflect.EnumDescriptor {
-	return file_coagent_v1_coagent_proto_enumTypes[13].Descriptor()
+	return file_coagent_v1_coagent_proto_enumTypes[15].Descriptor()
 }
 
 func (InputState) Type() protoreflect.EnumType {
-	return &file_coagent_v1_coagent_proto_enumTypes[13]
+	return &file_coagent_v1_coagent_proto_enumTypes[15]
 }
 
 func (x InputState) Number() protoreflect.EnumNumber {
@@ -837,7 +931,7 @@ func (x InputState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InputState.Descriptor instead.
 func (InputState) EnumDescriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{13}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{15}
 }
 
 type CreateSessionRequest struct {
@@ -5792,8 +5886,10 @@ type Project struct {
 	WorkDir string `protobuf:"bytes,4,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
 	// Directly under the projects root, where CreateProject creates and opens projects by name.
 	UnderProjectsRoot bool `protobuf:"varint,5,opt,name=under_projects_root,json=underProjectsRoot,proto3" json:"under_projects_root,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// What a run of the project does.
+	Pipeline      *Pipeline `protobuf:"bytes,6,opt,name=pipeline,proto3" json:"pipeline,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -5861,6 +5957,119 @@ func (x *Project) GetUnderProjectsRoot() bool {
 	return false
 }
 
+func (x *Project) GetPipeline() *Pipeline {
+	if x != nil {
+		return x.Pipeline
+	}
+	return nil
+}
+
+// Pipeline is a project's blocks in the order they run.
+type Pipeline struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Blocks        []*Block               `protobuf:"bytes,1,rep,name=blocks,proto3" json:"blocks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Pipeline) Reset() {
+	*x = Pipeline{}
+	mi := &file_coagent_v1_coagent_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Pipeline) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Pipeline) ProtoMessage() {}
+
+func (x *Pipeline) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_v1_coagent_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Pipeline.ProtoReflect.Descriptor instead.
+func (*Pipeline) Descriptor() ([]byte, []int) {
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *Pipeline) GetBlocks() []*Block {
+	if x != nil {
+		return x.Blocks
+	}
+	return nil
+}
+
+type Block struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Kind           BlockKind              `protobuf:"varint,1,opt,name=kind,proto3,enum=coagent.v1.BlockKind" json:"kind,omitempty"`
+	StartCondition StartCondition         `protobuf:"varint,2,opt,name=start_condition,json=startCondition,proto3,enum=coagent.v1.StartCondition" json:"start_condition,omitempty"`
+	// AI: the model the block runs on when CreateSession names none; empty when no model is configured.
+	Model         string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Block) Reset() {
+	*x = Block{}
+	mi := &file_coagent_v1_coagent_proto_msgTypes[83]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Block) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Block) ProtoMessage() {}
+
+func (x *Block) ProtoReflect() protoreflect.Message {
+	mi := &file_coagent_v1_coagent_proto_msgTypes[83]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Block.ProtoReflect.Descriptor instead.
+func (*Block) Descriptor() ([]byte, []int) {
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{83}
+}
+
+func (x *Block) GetKind() BlockKind {
+	if x != nil {
+		return x.Kind
+	}
+	return BlockKind_BLOCK_KIND_UNSPECIFIED
+}
+
+func (x *Block) GetStartCondition() StartCondition {
+	if x != nil {
+		return x.StartCondition
+	}
+	return StartCondition_START_CONDITION_UNSPECIFIED
+}
+
+func (x *Block) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
 type ListSpawnFavoritesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -5869,7 +6078,7 @@ type ListSpawnFavoritesRequest struct {
 
 func (x *ListSpawnFavoritesRequest) Reset() {
 	*x = ListSpawnFavoritesRequest{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[82]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5881,7 +6090,7 @@ func (x *ListSpawnFavoritesRequest) String() string {
 func (*ListSpawnFavoritesRequest) ProtoMessage() {}
 
 func (x *ListSpawnFavoritesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[82]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5894,7 +6103,7 @@ func (x *ListSpawnFavoritesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSpawnFavoritesRequest.ProtoReflect.Descriptor instead.
 func (*ListSpawnFavoritesRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{82}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{84}
 }
 
 type ListSpawnFavoritesResponse struct {
@@ -5906,7 +6115,7 @@ type ListSpawnFavoritesResponse struct {
 
 func (x *ListSpawnFavoritesResponse) Reset() {
 	*x = ListSpawnFavoritesResponse{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[83]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5918,7 +6127,7 @@ func (x *ListSpawnFavoritesResponse) String() string {
 func (*ListSpawnFavoritesResponse) ProtoMessage() {}
 
 func (x *ListSpawnFavoritesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[83]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5931,7 +6140,7 @@ func (x *ListSpawnFavoritesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSpawnFavoritesResponse.ProtoReflect.Descriptor instead.
 func (*ListSpawnFavoritesResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{83}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ListSpawnFavoritesResponse) GetPaths() []string {
@@ -5953,7 +6162,7 @@ type CreateProjectRequest struct {
 
 func (x *CreateProjectRequest) Reset() {
 	*x = CreateProjectRequest{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[84]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5965,7 +6174,7 @@ func (x *CreateProjectRequest) String() string {
 func (*CreateProjectRequest) ProtoMessage() {}
 
 func (x *CreateProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[84]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5978,7 +6187,7 @@ func (x *CreateProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateProjectRequest.ProtoReflect.Descriptor instead.
 func (*CreateProjectRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{84}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *CreateProjectRequest) GetName() string {
@@ -6007,7 +6216,7 @@ type CreateProjectResponse struct {
 
 func (x *CreateProjectResponse) Reset() {
 	*x = CreateProjectResponse{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[85]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6019,7 +6228,7 @@ func (x *CreateProjectResponse) String() string {
 func (*CreateProjectResponse) ProtoMessage() {}
 
 func (x *CreateProjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[85]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6032,7 +6241,7 @@ func (x *CreateProjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateProjectResponse.ProtoReflect.Descriptor instead.
 func (*CreateProjectResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{85}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *CreateProjectResponse) GetPath() string {
@@ -6058,7 +6267,7 @@ type GetSessionStatusRequest struct {
 
 func (x *GetSessionStatusRequest) Reset() {
 	*x = GetSessionStatusRequest{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[86]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6070,7 +6279,7 @@ func (x *GetSessionStatusRequest) String() string {
 func (*GetSessionStatusRequest) ProtoMessage() {}
 
 func (x *GetSessionStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[86]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6083,7 +6292,7 @@ func (x *GetSessionStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionStatusRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{86}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *GetSessionStatusRequest) GetSessionId() int64 {
@@ -6130,7 +6339,7 @@ type GetSessionStatusResponse struct {
 
 func (x *GetSessionStatusResponse) Reset() {
 	*x = GetSessionStatusResponse{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[87]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6142,7 +6351,7 @@ func (x *GetSessionStatusResponse) String() string {
 func (*GetSessionStatusResponse) ProtoMessage() {}
 
 func (x *GetSessionStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[87]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6155,7 +6364,7 @@ func (x *GetSessionStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetSessionStatusResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{87}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *GetSessionStatusResponse) GetSessionId() int64 {
@@ -6313,7 +6522,7 @@ type ContextUsage struct {
 
 func (x *ContextUsage) Reset() {
 	*x = ContextUsage{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[88]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6325,7 +6534,7 @@ func (x *ContextUsage) String() string {
 func (*ContextUsage) ProtoMessage() {}
 
 func (x *ContextUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[88]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6338,7 +6547,7 @@ func (x *ContextUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextUsage.ProtoReflect.Descriptor instead.
 func (*ContextUsage) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{88}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ContextUsage) GetUsedTokens() int64 {
@@ -6403,7 +6612,7 @@ type ContextPart struct {
 
 func (x *ContextPart) Reset() {
 	*x = ContextPart{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[89]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6415,7 +6624,7 @@ func (x *ContextPart) String() string {
 func (*ContextPart) ProtoMessage() {}
 
 func (x *ContextPart) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[89]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6428,7 +6637,7 @@ func (x *ContextPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextPart.ProtoReflect.Descriptor instead.
 func (*ContextPart) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{89}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *ContextPart) GetKind() ContextPartKind {
@@ -6478,7 +6687,7 @@ type OneShotBudget struct {
 
 func (x *OneShotBudget) Reset() {
 	*x = OneShotBudget{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[90]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6490,7 +6699,7 @@ func (x *OneShotBudget) String() string {
 func (*OneShotBudget) ProtoMessage() {}
 
 func (x *OneShotBudget) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[90]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6503,7 +6712,7 @@ func (x *OneShotBudget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OneShotBudget.ProtoReflect.Descriptor instead.
 func (*OneShotBudget) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{90}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *OneShotBudget) GetState() BudgetState {
@@ -6592,7 +6801,7 @@ type BackgroundProcess struct {
 
 func (x *BackgroundProcess) Reset() {
 	*x = BackgroundProcess{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[91]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6604,7 +6813,7 @@ func (x *BackgroundProcess) String() string {
 func (*BackgroundProcess) ProtoMessage() {}
 
 func (x *BackgroundProcess) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[91]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6617,7 +6826,7 @@ func (x *BackgroundProcess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackgroundProcess.ProtoReflect.Descriptor instead.
 func (*BackgroundProcess) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{91}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *BackgroundProcess) GetId() string {
@@ -6697,7 +6906,7 @@ type ListBackgroundProcessesRequest struct {
 
 func (x *ListBackgroundProcessesRequest) Reset() {
 	*x = ListBackgroundProcessesRequest{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[92]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6709,7 +6918,7 @@ func (x *ListBackgroundProcessesRequest) String() string {
 func (*ListBackgroundProcessesRequest) ProtoMessage() {}
 
 func (x *ListBackgroundProcessesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[92]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6722,7 +6931,7 @@ func (x *ListBackgroundProcessesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBackgroundProcessesRequest.ProtoReflect.Descriptor instead.
 func (*ListBackgroundProcessesRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{92}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *ListBackgroundProcessesRequest) GetSessionId() int64 {
@@ -6758,7 +6967,7 @@ type ListBackgroundProcessesResponse struct {
 
 func (x *ListBackgroundProcessesResponse) Reset() {
 	*x = ListBackgroundProcessesResponse{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[93]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6770,7 +6979,7 @@ func (x *ListBackgroundProcessesResponse) String() string {
 func (*ListBackgroundProcessesResponse) ProtoMessage() {}
 
 func (x *ListBackgroundProcessesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[93]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6783,7 +6992,7 @@ func (x *ListBackgroundProcessesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBackgroundProcessesResponse.ProtoReflect.Descriptor instead.
 func (*ListBackgroundProcessesResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{93}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *ListBackgroundProcessesResponse) GetProcesses() []*BackgroundProcess {
@@ -6813,7 +7022,7 @@ type GetBackgroundProcessOutputRequest struct {
 
 func (x *GetBackgroundProcessOutputRequest) Reset() {
 	*x = GetBackgroundProcessOutputRequest{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[94]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6825,7 +7034,7 @@ func (x *GetBackgroundProcessOutputRequest) String() string {
 func (*GetBackgroundProcessOutputRequest) ProtoMessage() {}
 
 func (x *GetBackgroundProcessOutputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[94]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6838,7 +7047,7 @@ func (x *GetBackgroundProcessOutputRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetBackgroundProcessOutputRequest.ProtoReflect.Descriptor instead.
 func (*GetBackgroundProcessOutputRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{94}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *GetBackgroundProcessOutputRequest) GetSessionId() int64 {
@@ -6874,7 +7083,7 @@ type GetBackgroundProcessOutputResponse struct {
 
 func (x *GetBackgroundProcessOutputResponse) Reset() {
 	*x = GetBackgroundProcessOutputResponse{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[95]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6886,7 +7095,7 @@ func (x *GetBackgroundProcessOutputResponse) String() string {
 func (*GetBackgroundProcessOutputResponse) ProtoMessage() {}
 
 func (x *GetBackgroundProcessOutputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[95]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6899,7 +7108,7 @@ func (x *GetBackgroundProcessOutputResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetBackgroundProcessOutputResponse.ProtoReflect.Descriptor instead.
 func (*GetBackgroundProcessOutputResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{95}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *GetBackgroundProcessOutputResponse) GetProcess() *BackgroundProcess {
@@ -6935,7 +7144,7 @@ type TodoItem struct {
 
 func (x *TodoItem) Reset() {
 	*x = TodoItem{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[96]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6947,7 +7156,7 @@ func (x *TodoItem) String() string {
 func (*TodoItem) ProtoMessage() {}
 
 func (x *TodoItem) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[96]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6960,7 +7169,7 @@ func (x *TodoItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TodoItem.ProtoReflect.Descriptor instead.
 func (*TodoItem) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{96}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *TodoItem) GetContent() string {
@@ -7007,7 +7216,7 @@ type SessionEnvironment struct {
 
 func (x *SessionEnvironment) Reset() {
 	*x = SessionEnvironment{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[97]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7019,7 +7228,7 @@ func (x *SessionEnvironment) String() string {
 func (*SessionEnvironment) ProtoMessage() {}
 
 func (x *SessionEnvironment) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[97]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7032,7 +7241,7 @@ func (x *SessionEnvironment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionEnvironment.ProtoReflect.Descriptor instead.
 func (*SessionEnvironment) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{97}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *SessionEnvironment) GetWorkDir() string {
@@ -7111,7 +7320,7 @@ type ListInputsRequest struct {
 
 func (x *ListInputsRequest) Reset() {
 	*x = ListInputsRequest{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[98]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7123,7 +7332,7 @@ func (x *ListInputsRequest) String() string {
 func (*ListInputsRequest) ProtoMessage() {}
 
 func (x *ListInputsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[98]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7136,7 +7345,7 @@ func (x *ListInputsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInputsRequest.ProtoReflect.Descriptor instead.
 func (*ListInputsRequest) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{98}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ListInputsRequest) GetSessionId() int64 {
@@ -7172,7 +7381,7 @@ type ListInputsResponse struct {
 
 func (x *ListInputsResponse) Reset() {
 	*x = ListInputsResponse{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[99]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7184,7 +7393,7 @@ func (x *ListInputsResponse) String() string {
 func (*ListInputsResponse) ProtoMessage() {}
 
 func (x *ListInputsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[99]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7197,7 +7406,7 @@ func (x *ListInputsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInputsResponse.ProtoReflect.Descriptor instead.
 func (*ListInputsResponse) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{99}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ListInputsResponse) GetInputs() []*SessionInput {
@@ -7238,7 +7447,7 @@ type SessionInput struct {
 
 func (x *SessionInput) Reset() {
 	*x = SessionInput{}
-	mi := &file_coagent_v1_coagent_proto_msgTypes[100]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7250,7 +7459,7 @@ func (x *SessionInput) String() string {
 func (*SessionInput) ProtoMessage() {}
 
 func (x *SessionInput) ProtoReflect() protoreflect.Message {
-	mi := &file_coagent_v1_coagent_proto_msgTypes[100]
+	mi := &file_coagent_v1_coagent_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7263,7 +7472,7 @@ func (x *SessionInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionInput.ProtoReflect.Descriptor instead.
 func (*SessionInput) Descriptor() ([]byte, []int) {
-	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{100}
+	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *SessionInput) GetId() int64 {
@@ -7720,13 +7929,20 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\timmediate\x18\x06 \x01(\bR\timmediate\"\x15\n" +
 	"\x13ListProjectsRequest\"G\n" +
 	"\x14ListProjectsResponse\x12/\n" +
-	"\bprojects\x18\x01 \x03(\v2\x13.coagent.v1.ProjectR\bprojects\"\xc7\x01\n" +
+	"\bprojects\x18\x01 \x03(\v2\x13.coagent.v1.ProjectR\bprojects\"\xf9\x01\n" +
 	"\aProject\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12?\n" +
 	"\rlast_activity\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\flastActivity\x12\x1c\n" +
 	"\ttemporary\x18\x03 \x01(\bR\ttemporary\x12\x19\n" +
 	"\bwork_dir\x18\x04 \x01(\tR\aworkDir\x12.\n" +
-	"\x13under_projects_root\x18\x05 \x01(\bR\x11underProjectsRoot\"\x1b\n" +
+	"\x13under_projects_root\x18\x05 \x01(\bR\x11underProjectsRoot\x120\n" +
+	"\bpipeline\x18\x06 \x01(\v2\x14.coagent.v1.PipelineR\bpipeline\"5\n" +
+	"\bPipeline\x12)\n" +
+	"\x06blocks\x18\x01 \x03(\v2\x11.coagent.v1.BlockR\x06blocks\"\x8d\x01\n" +
+	"\x05Block\x12)\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x15.coagent.v1.BlockKindR\x04kind\x12C\n" +
+	"\x0fstart_condition\x18\x02 \x01(\x0e2\x1a.coagent.v1.StartConditionR\x0estartCondition\x12\x14\n" +
+	"\x05model\x18\x03 \x01(\tR\x05model\"\x1b\n" +
 	"\x19ListSpawnFavoritesRequest\"2\n" +
 	"\x1aListSpawnFavoritesResponse\x12\x14\n" +
 	"\x05paths\x18\x01 \x03(\tR\x05paths\"H\n" +
@@ -7918,7 +8134,13 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\x10SessionEventType\x12\"\n" +
 	"\x1eSESSION_EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bSESSION_EVENT_TYPE_ACTIVITY\x10\x01\x12 \n" +
-	"\x1cSESSION_EVENT_TYPE_HEARTBEAT\x10\x02*\xbd\x01\n" +
+	"\x1cSESSION_EVENT_TYPE_HEARTBEAT\x10\x02*:\n" +
+	"\tBlockKind\x12\x1a\n" +
+	"\x16BLOCK_KIND_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rBLOCK_KIND_AI\x10\x01*R\n" +
+	"\x0eStartCondition\x12\x1f\n" +
+	"\x1bSTART_CONDITION_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bSTART_CONDITION_RUN_STARTED\x10\x01*\xbd\x01\n" +
 	"\x11ContextPartSource\x12#\n" +
 	"\x1fCONTEXT_PART_SOURCE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CONTEXT_PART_SOURCE_LIVE\x10\x01\x12\x1e\n" +
@@ -8018,8 +8240,8 @@ func file_coagent_v1_coagent_proto_rawDescGZIP() []byte {
 	return file_coagent_v1_coagent_proto_rawDescData
 }
 
-var file_coagent_v1_coagent_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
-var file_coagent_v1_coagent_proto_msgTypes = make([]protoimpl.MessageInfo, 101)
+var file_coagent_v1_coagent_proto_enumTypes = make([]protoimpl.EnumInfo, 16)
+var file_coagent_v1_coagent_proto_msgTypes = make([]protoimpl.MessageInfo, 103)
 var file_coagent_v1_coagent_proto_goTypes = []any{
 	(OutputKind)(0),                            // 0: coagent.v1.OutputKind
 	(OutputType)(0),                            // 1: coagent.v1.OutputType
@@ -8030,268 +8252,276 @@ var file_coagent_v1_coagent_proto_goTypes = []any{
 	(SubagentRoundEnd)(0),                      // 6: coagent.v1.SubagentRoundEnd
 	(SubagentState)(0),                         // 7: coagent.v1.SubagentState
 	(SessionEventType)(0),                      // 8: coagent.v1.SessionEventType
-	(ContextPartSource)(0),                     // 9: coagent.v1.ContextPartSource
-	(ContextPartKind)(0),                       // 10: coagent.v1.ContextPartKind
-	(BudgetState)(0),                           // 11: coagent.v1.BudgetState
-	(InputSender)(0),                           // 12: coagent.v1.InputSender
-	(InputState)(0),                            // 13: coagent.v1.InputState
-	(*CreateSessionRequest)(nil),               // 14: coagent.v1.CreateSessionRequest
-	(*CreateSessionResponse)(nil),              // 15: coagent.v1.CreateSessionResponse
-	(*SendInputRequest)(nil),                   // 16: coagent.v1.SendInputRequest
-	(*SendInputResponse)(nil),                  // 17: coagent.v1.SendInputResponse
-	(*UploadFileRequest)(nil),                  // 18: coagent.v1.UploadFileRequest
-	(*UploadFileResponse)(nil),                 // 19: coagent.v1.UploadFileResponse
-	(*File)(nil),                               // 20: coagent.v1.File
-	(*StopSessionRequest)(nil),                 // 21: coagent.v1.StopSessionRequest
-	(*StopSessionResponse)(nil),                // 22: coagent.v1.StopSessionResponse
-	(*KillSessionRequest)(nil),                 // 23: coagent.v1.KillSessionRequest
-	(*KillSessionResponse)(nil),                // 24: coagent.v1.KillSessionResponse
-	(*GetTurnOutcomeRequest)(nil),              // 25: coagent.v1.GetTurnOutcomeRequest
-	(*GetTurnOutcomeResponse)(nil),             // 26: coagent.v1.GetTurnOutcomeResponse
-	(*TailOutputRequest)(nil),                  // 27: coagent.v1.TailOutputRequest
-	(*TailOutputResponse)(nil),                 // 28: coagent.v1.TailOutputResponse
-	(*OutputRow)(nil),                          // 29: coagent.v1.OutputRow
-	(*GetOutputFileRequest)(nil),               // 30: coagent.v1.GetOutputFileRequest
-	(*GetOutputFileResponse)(nil),              // 31: coagent.v1.GetOutputFileResponse
-	(*SessionState)(nil),                       // 32: coagent.v1.SessionState
-	(*GetStatusRequest)(nil),                   // 33: coagent.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),                  // 34: coagent.v1.GetStatusResponse
-	(*ProviderStatus)(nil),                     // 35: coagent.v1.ProviderStatus
-	(*ManagerStatus)(nil),                      // 36: coagent.v1.ManagerStatus
-	(*ListSessionsRequest)(nil),                // 37: coagent.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),               // 38: coagent.v1.ListSessionsResponse
-	(*SessionSummary)(nil),                     // 39: coagent.v1.SessionSummary
-	(*OutputPreview)(nil),                      // 40: coagent.v1.OutputPreview
-	(*ListSessionDetailsRequest)(nil),          // 41: coagent.v1.ListSessionDetailsRequest
-	(*ListSessionDetailsResponse)(nil),         // 42: coagent.v1.ListSessionDetailsResponse
-	(*SessionDetails)(nil),                     // 43: coagent.v1.SessionDetails
-	(*GetSessionKilledRequest)(nil),            // 44: coagent.v1.GetSessionKilledRequest
-	(*GetSessionKilledResponse)(nil),           // 45: coagent.v1.GetSessionKilledResponse
-	(*SetSessionModelRequest)(nil),             // 46: coagent.v1.SetSessionModelRequest
-	(*SetSessionModelResponse)(nil),            // 47: coagent.v1.SetSessionModelResponse
-	(*SetSessionTitleRequest)(nil),             // 48: coagent.v1.SetSessionTitleRequest
-	(*SetSessionTitleResponse)(nil),            // 49: coagent.v1.SetSessionTitleResponse
-	(*GetOrchestratorModeRequest)(nil),         // 50: coagent.v1.GetOrchestratorModeRequest
-	(*GetOrchestratorModeResponse)(nil),        // 51: coagent.v1.GetOrchestratorModeResponse
-	(*SetOrchestratorModeRequest)(nil),         // 52: coagent.v1.SetOrchestratorModeRequest
-	(*SetOrchestratorModeResponse)(nil),        // 53: coagent.v1.SetOrchestratorModeResponse
-	(*ListSubagentsRequest)(nil),               // 54: coagent.v1.ListSubagentsRequest
-	(*ListSubagentsResponse)(nil),              // 55: coagent.v1.ListSubagentsResponse
-	(*Subagent)(nil),                           // 56: coagent.v1.Subagent
-	(*ToolCall)(nil),                           // 57: coagent.v1.ToolCall
-	(*GetToolCallRequest)(nil),                 // 58: coagent.v1.GetToolCallRequest
-	(*GetToolCallResponse)(nil),                // 59: coagent.v1.GetToolCallResponse
-	(*ListSubagentMessagesRequest)(nil),        // 60: coagent.v1.ListSubagentMessagesRequest
-	(*ListSubagentMessagesResponse)(nil),       // 61: coagent.v1.ListSubagentMessagesResponse
-	(*SubagentMessage)(nil),                    // 62: coagent.v1.SubagentMessage
-	(*SubagentRound)(nil),                      // 63: coagent.v1.SubagentRound
-	(*ListOutputRequest)(nil),                  // 64: coagent.v1.ListOutputRequest
-	(*ListOutputResponse)(nil),                 // 65: coagent.v1.ListOutputResponse
-	(*ReadEntryRequest)(nil),                   // 66: coagent.v1.ReadEntryRequest
-	(*ReadEntryResponse)(nil),                  // 67: coagent.v1.ReadEntryResponse
-	(*StreamSessionEventsRequest)(nil),         // 68: coagent.v1.StreamSessionEventsRequest
-	(*StreamSessionEventsResponse)(nil),        // 69: coagent.v1.StreamSessionEventsResponse
-	(*BindChatRequest)(nil),                    // 70: coagent.v1.BindChatRequest
-	(*BindChatResponse)(nil),                   // 71: coagent.v1.BindChatResponse
-	(*GetChatFocusRequest)(nil),                // 72: coagent.v1.GetChatFocusRequest
-	(*GetChatFocusResponse)(nil),               // 73: coagent.v1.GetChatFocusResponse
-	(*GetChatCursorRequest)(nil),               // 74: coagent.v1.GetChatCursorRequest
-	(*GetChatCursorResponse)(nil),              // 75: coagent.v1.GetChatCursorResponse
-	(*EnterChatRequest)(nil),                   // 76: coagent.v1.EnterChatRequest
-	(*EnterChatResponse)(nil),                  // 77: coagent.v1.EnterChatResponse
-	(*AdvanceChatRequest)(nil),                 // 78: coagent.v1.AdvanceChatRequest
-	(*AdvanceChatResponse)(nil),                // 79: coagent.v1.AdvanceChatResponse
-	(*SetChatFocusRequest)(nil),                // 80: coagent.v1.SetChatFocusRequest
-	(*SetChatFocusResponse)(nil),               // 81: coagent.v1.SetChatFocusResponse
-	(*ResetChatFocusRequest)(nil),              // 82: coagent.v1.ResetChatFocusRequest
-	(*ResetChatFocusResponse)(nil),             // 83: coagent.v1.ResetChatFocusResponse
-	(*ListModelsRequest)(nil),                  // 84: coagent.v1.ListModelsRequest
-	(*ListModelsResponse)(nil),                 // 85: coagent.v1.ListModelsResponse
-	(*Model)(nil),                              // 86: coagent.v1.Model
-	(*ListSkillsRequest)(nil),                  // 87: coagent.v1.ListSkillsRequest
-	(*ListSkillsResponse)(nil),                 // 88: coagent.v1.ListSkillsResponse
-	(*Skill)(nil),                              // 89: coagent.v1.Skill
-	(*ListCommandsRequest)(nil),                // 90: coagent.v1.ListCommandsRequest
-	(*ListCommandsResponse)(nil),               // 91: coagent.v1.ListCommandsResponse
-	(*SlashCommand)(nil),                       // 92: coagent.v1.SlashCommand
-	(*ListProjectsRequest)(nil),                // 93: coagent.v1.ListProjectsRequest
-	(*ListProjectsResponse)(nil),               // 94: coagent.v1.ListProjectsResponse
-	(*Project)(nil),                            // 95: coagent.v1.Project
-	(*ListSpawnFavoritesRequest)(nil),          // 96: coagent.v1.ListSpawnFavoritesRequest
-	(*ListSpawnFavoritesResponse)(nil),         // 97: coagent.v1.ListSpawnFavoritesResponse
-	(*CreateProjectRequest)(nil),               // 98: coagent.v1.CreateProjectRequest
-	(*CreateProjectResponse)(nil),              // 99: coagent.v1.CreateProjectResponse
-	(*GetSessionStatusRequest)(nil),            // 100: coagent.v1.GetSessionStatusRequest
-	(*GetSessionStatusResponse)(nil),           // 101: coagent.v1.GetSessionStatusResponse
-	(*ContextUsage)(nil),                       // 102: coagent.v1.ContextUsage
-	(*ContextPart)(nil),                        // 103: coagent.v1.ContextPart
-	(*OneShotBudget)(nil),                      // 104: coagent.v1.OneShotBudget
-	(*BackgroundProcess)(nil),                  // 105: coagent.v1.BackgroundProcess
-	(*ListBackgroundProcessesRequest)(nil),     // 106: coagent.v1.ListBackgroundProcessesRequest
-	(*ListBackgroundProcessesResponse)(nil),    // 107: coagent.v1.ListBackgroundProcessesResponse
-	(*GetBackgroundProcessOutputRequest)(nil),  // 108: coagent.v1.GetBackgroundProcessOutputRequest
-	(*GetBackgroundProcessOutputResponse)(nil), // 109: coagent.v1.GetBackgroundProcessOutputResponse
-	(*TodoItem)(nil),                           // 110: coagent.v1.TodoItem
-	(*SessionEnvironment)(nil),                 // 111: coagent.v1.SessionEnvironment
-	(*ListInputsRequest)(nil),                  // 112: coagent.v1.ListInputsRequest
-	(*ListInputsResponse)(nil),                 // 113: coagent.v1.ListInputsResponse
-	(*SessionInput)(nil),                       // 114: coagent.v1.SessionInput
-	(*timestamppb.Timestamp)(nil),              // 115: google.protobuf.Timestamp
+	(BlockKind)(0),                             // 9: coagent.v1.BlockKind
+	(StartCondition)(0),                        // 10: coagent.v1.StartCondition
+	(ContextPartSource)(0),                     // 11: coagent.v1.ContextPartSource
+	(ContextPartKind)(0),                       // 12: coagent.v1.ContextPartKind
+	(BudgetState)(0),                           // 13: coagent.v1.BudgetState
+	(InputSender)(0),                           // 14: coagent.v1.InputSender
+	(InputState)(0),                            // 15: coagent.v1.InputState
+	(*CreateSessionRequest)(nil),               // 16: coagent.v1.CreateSessionRequest
+	(*CreateSessionResponse)(nil),              // 17: coagent.v1.CreateSessionResponse
+	(*SendInputRequest)(nil),                   // 18: coagent.v1.SendInputRequest
+	(*SendInputResponse)(nil),                  // 19: coagent.v1.SendInputResponse
+	(*UploadFileRequest)(nil),                  // 20: coagent.v1.UploadFileRequest
+	(*UploadFileResponse)(nil),                 // 21: coagent.v1.UploadFileResponse
+	(*File)(nil),                               // 22: coagent.v1.File
+	(*StopSessionRequest)(nil),                 // 23: coagent.v1.StopSessionRequest
+	(*StopSessionResponse)(nil),                // 24: coagent.v1.StopSessionResponse
+	(*KillSessionRequest)(nil),                 // 25: coagent.v1.KillSessionRequest
+	(*KillSessionResponse)(nil),                // 26: coagent.v1.KillSessionResponse
+	(*GetTurnOutcomeRequest)(nil),              // 27: coagent.v1.GetTurnOutcomeRequest
+	(*GetTurnOutcomeResponse)(nil),             // 28: coagent.v1.GetTurnOutcomeResponse
+	(*TailOutputRequest)(nil),                  // 29: coagent.v1.TailOutputRequest
+	(*TailOutputResponse)(nil),                 // 30: coagent.v1.TailOutputResponse
+	(*OutputRow)(nil),                          // 31: coagent.v1.OutputRow
+	(*GetOutputFileRequest)(nil),               // 32: coagent.v1.GetOutputFileRequest
+	(*GetOutputFileResponse)(nil),              // 33: coagent.v1.GetOutputFileResponse
+	(*SessionState)(nil),                       // 34: coagent.v1.SessionState
+	(*GetStatusRequest)(nil),                   // 35: coagent.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),                  // 36: coagent.v1.GetStatusResponse
+	(*ProviderStatus)(nil),                     // 37: coagent.v1.ProviderStatus
+	(*ManagerStatus)(nil),                      // 38: coagent.v1.ManagerStatus
+	(*ListSessionsRequest)(nil),                // 39: coagent.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),               // 40: coagent.v1.ListSessionsResponse
+	(*SessionSummary)(nil),                     // 41: coagent.v1.SessionSummary
+	(*OutputPreview)(nil),                      // 42: coagent.v1.OutputPreview
+	(*ListSessionDetailsRequest)(nil),          // 43: coagent.v1.ListSessionDetailsRequest
+	(*ListSessionDetailsResponse)(nil),         // 44: coagent.v1.ListSessionDetailsResponse
+	(*SessionDetails)(nil),                     // 45: coagent.v1.SessionDetails
+	(*GetSessionKilledRequest)(nil),            // 46: coagent.v1.GetSessionKilledRequest
+	(*GetSessionKilledResponse)(nil),           // 47: coagent.v1.GetSessionKilledResponse
+	(*SetSessionModelRequest)(nil),             // 48: coagent.v1.SetSessionModelRequest
+	(*SetSessionModelResponse)(nil),            // 49: coagent.v1.SetSessionModelResponse
+	(*SetSessionTitleRequest)(nil),             // 50: coagent.v1.SetSessionTitleRequest
+	(*SetSessionTitleResponse)(nil),            // 51: coagent.v1.SetSessionTitleResponse
+	(*GetOrchestratorModeRequest)(nil),         // 52: coagent.v1.GetOrchestratorModeRequest
+	(*GetOrchestratorModeResponse)(nil),        // 53: coagent.v1.GetOrchestratorModeResponse
+	(*SetOrchestratorModeRequest)(nil),         // 54: coagent.v1.SetOrchestratorModeRequest
+	(*SetOrchestratorModeResponse)(nil),        // 55: coagent.v1.SetOrchestratorModeResponse
+	(*ListSubagentsRequest)(nil),               // 56: coagent.v1.ListSubagentsRequest
+	(*ListSubagentsResponse)(nil),              // 57: coagent.v1.ListSubagentsResponse
+	(*Subagent)(nil),                           // 58: coagent.v1.Subagent
+	(*ToolCall)(nil),                           // 59: coagent.v1.ToolCall
+	(*GetToolCallRequest)(nil),                 // 60: coagent.v1.GetToolCallRequest
+	(*GetToolCallResponse)(nil),                // 61: coagent.v1.GetToolCallResponse
+	(*ListSubagentMessagesRequest)(nil),        // 62: coagent.v1.ListSubagentMessagesRequest
+	(*ListSubagentMessagesResponse)(nil),       // 63: coagent.v1.ListSubagentMessagesResponse
+	(*SubagentMessage)(nil),                    // 64: coagent.v1.SubagentMessage
+	(*SubagentRound)(nil),                      // 65: coagent.v1.SubagentRound
+	(*ListOutputRequest)(nil),                  // 66: coagent.v1.ListOutputRequest
+	(*ListOutputResponse)(nil),                 // 67: coagent.v1.ListOutputResponse
+	(*ReadEntryRequest)(nil),                   // 68: coagent.v1.ReadEntryRequest
+	(*ReadEntryResponse)(nil),                  // 69: coagent.v1.ReadEntryResponse
+	(*StreamSessionEventsRequest)(nil),         // 70: coagent.v1.StreamSessionEventsRequest
+	(*StreamSessionEventsResponse)(nil),        // 71: coagent.v1.StreamSessionEventsResponse
+	(*BindChatRequest)(nil),                    // 72: coagent.v1.BindChatRequest
+	(*BindChatResponse)(nil),                   // 73: coagent.v1.BindChatResponse
+	(*GetChatFocusRequest)(nil),                // 74: coagent.v1.GetChatFocusRequest
+	(*GetChatFocusResponse)(nil),               // 75: coagent.v1.GetChatFocusResponse
+	(*GetChatCursorRequest)(nil),               // 76: coagent.v1.GetChatCursorRequest
+	(*GetChatCursorResponse)(nil),              // 77: coagent.v1.GetChatCursorResponse
+	(*EnterChatRequest)(nil),                   // 78: coagent.v1.EnterChatRequest
+	(*EnterChatResponse)(nil),                  // 79: coagent.v1.EnterChatResponse
+	(*AdvanceChatRequest)(nil),                 // 80: coagent.v1.AdvanceChatRequest
+	(*AdvanceChatResponse)(nil),                // 81: coagent.v1.AdvanceChatResponse
+	(*SetChatFocusRequest)(nil),                // 82: coagent.v1.SetChatFocusRequest
+	(*SetChatFocusResponse)(nil),               // 83: coagent.v1.SetChatFocusResponse
+	(*ResetChatFocusRequest)(nil),              // 84: coagent.v1.ResetChatFocusRequest
+	(*ResetChatFocusResponse)(nil),             // 85: coagent.v1.ResetChatFocusResponse
+	(*ListModelsRequest)(nil),                  // 86: coagent.v1.ListModelsRequest
+	(*ListModelsResponse)(nil),                 // 87: coagent.v1.ListModelsResponse
+	(*Model)(nil),                              // 88: coagent.v1.Model
+	(*ListSkillsRequest)(nil),                  // 89: coagent.v1.ListSkillsRequest
+	(*ListSkillsResponse)(nil),                 // 90: coagent.v1.ListSkillsResponse
+	(*Skill)(nil),                              // 91: coagent.v1.Skill
+	(*ListCommandsRequest)(nil),                // 92: coagent.v1.ListCommandsRequest
+	(*ListCommandsResponse)(nil),               // 93: coagent.v1.ListCommandsResponse
+	(*SlashCommand)(nil),                       // 94: coagent.v1.SlashCommand
+	(*ListProjectsRequest)(nil),                // 95: coagent.v1.ListProjectsRequest
+	(*ListProjectsResponse)(nil),               // 96: coagent.v1.ListProjectsResponse
+	(*Project)(nil),                            // 97: coagent.v1.Project
+	(*Pipeline)(nil),                           // 98: coagent.v1.Pipeline
+	(*Block)(nil),                              // 99: coagent.v1.Block
+	(*ListSpawnFavoritesRequest)(nil),          // 100: coagent.v1.ListSpawnFavoritesRequest
+	(*ListSpawnFavoritesResponse)(nil),         // 101: coagent.v1.ListSpawnFavoritesResponse
+	(*CreateProjectRequest)(nil),               // 102: coagent.v1.CreateProjectRequest
+	(*CreateProjectResponse)(nil),              // 103: coagent.v1.CreateProjectResponse
+	(*GetSessionStatusRequest)(nil),            // 104: coagent.v1.GetSessionStatusRequest
+	(*GetSessionStatusResponse)(nil),           // 105: coagent.v1.GetSessionStatusResponse
+	(*ContextUsage)(nil),                       // 106: coagent.v1.ContextUsage
+	(*ContextPart)(nil),                        // 107: coagent.v1.ContextPart
+	(*OneShotBudget)(nil),                      // 108: coagent.v1.OneShotBudget
+	(*BackgroundProcess)(nil),                  // 109: coagent.v1.BackgroundProcess
+	(*ListBackgroundProcessesRequest)(nil),     // 110: coagent.v1.ListBackgroundProcessesRequest
+	(*ListBackgroundProcessesResponse)(nil),    // 111: coagent.v1.ListBackgroundProcessesResponse
+	(*GetBackgroundProcessOutputRequest)(nil),  // 112: coagent.v1.GetBackgroundProcessOutputRequest
+	(*GetBackgroundProcessOutputResponse)(nil), // 113: coagent.v1.GetBackgroundProcessOutputResponse
+	(*TodoItem)(nil),                           // 114: coagent.v1.TodoItem
+	(*SessionEnvironment)(nil),                 // 115: coagent.v1.SessionEnvironment
+	(*ListInputsRequest)(nil),                  // 116: coagent.v1.ListInputsRequest
+	(*ListInputsResponse)(nil),                 // 117: coagent.v1.ListInputsResponse
+	(*SessionInput)(nil),                       // 118: coagent.v1.SessionInput
+	(*timestamppb.Timestamp)(nil),              // 119: google.protobuf.Timestamp
 }
 var file_coagent_v1_coagent_proto_depIdxs = []int32{
-	29,  // 0: coagent.v1.TailOutputResponse.output:type_name -> coagent.v1.OutputRow
-	32,  // 1: coagent.v1.TailOutputResponse.state:type_name -> coagent.v1.SessionState
+	31,  // 0: coagent.v1.TailOutputResponse.output:type_name -> coagent.v1.OutputRow
+	34,  // 1: coagent.v1.TailOutputResponse.state:type_name -> coagent.v1.SessionState
 	1,   // 2: coagent.v1.OutputRow.type:type_name -> coagent.v1.OutputType
-	115, // 3: coagent.v1.OutputRow.created_at:type_name -> google.protobuf.Timestamp
+	119, // 3: coagent.v1.OutputRow.created_at:type_name -> google.protobuf.Timestamp
 	0,   // 4: coagent.v1.OutputRow.kind:type_name -> coagent.v1.OutputKind
-	57,  // 5: coagent.v1.OutputRow.tool_calls:type_name -> coagent.v1.ToolCall
-	20,  // 6: coagent.v1.OutputRow.file:type_name -> coagent.v1.File
+	59,  // 5: coagent.v1.OutputRow.tool_calls:type_name -> coagent.v1.ToolCall
+	22,  // 6: coagent.v1.OutputRow.file:type_name -> coagent.v1.File
 	2,   // 7: coagent.v1.SessionState.state:type_name -> coagent.v1.RuntimeState
-	35,  // 8: coagent.v1.GetStatusResponse.providers:type_name -> coagent.v1.ProviderStatus
-	36,  // 9: coagent.v1.GetStatusResponse.managers:type_name -> coagent.v1.ManagerStatus
-	115, // 10: coagent.v1.ListSessionsRequest.before_activity:type_name -> google.protobuf.Timestamp
-	39,  // 11: coagent.v1.ListSessionsResponse.sessions:type_name -> coagent.v1.SessionSummary
-	115, // 12: coagent.v1.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
-	40,  // 13: coagent.v1.SessionSummary.latest_output:type_name -> coagent.v1.OutputPreview
+	37,  // 8: coagent.v1.GetStatusResponse.providers:type_name -> coagent.v1.ProviderStatus
+	38,  // 9: coagent.v1.GetStatusResponse.managers:type_name -> coagent.v1.ManagerStatus
+	119, // 10: coagent.v1.ListSessionsRequest.before_activity:type_name -> google.protobuf.Timestamp
+	41,  // 11: coagent.v1.ListSessionsResponse.sessions:type_name -> coagent.v1.SessionSummary
+	119, // 12: coagent.v1.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
+	42,  // 13: coagent.v1.SessionSummary.latest_output:type_name -> coagent.v1.OutputPreview
 	2,   // 14: coagent.v1.SessionSummary.state:type_name -> coagent.v1.RuntimeState
-	12,  // 15: coagent.v1.SessionSummary.last_ask_sender:type_name -> coagent.v1.InputSender
+	14,  // 15: coagent.v1.SessionSummary.last_ask_sender:type_name -> coagent.v1.InputSender
 	1,   // 16: coagent.v1.OutputPreview.type:type_name -> coagent.v1.OutputType
 	0,   // 17: coagent.v1.OutputPreview.kind:type_name -> coagent.v1.OutputKind
-	115, // 18: coagent.v1.OutputPreview.created_at:type_name -> google.protobuf.Timestamp
-	43,  // 19: coagent.v1.ListSessionDetailsResponse.sessions:type_name -> coagent.v1.SessionDetails
-	115, // 20: coagent.v1.SessionDetails.created_at:type_name -> google.protobuf.Timestamp
-	115, // 21: coagent.v1.SessionDetails.killed_at:type_name -> google.protobuf.Timestamp
-	56,  // 22: coagent.v1.ListSubagentsResponse.subagents:type_name -> coagent.v1.Subagent
+	119, // 18: coagent.v1.OutputPreview.created_at:type_name -> google.protobuf.Timestamp
+	45,  // 19: coagent.v1.ListSessionDetailsResponse.sessions:type_name -> coagent.v1.SessionDetails
+	119, // 20: coagent.v1.SessionDetails.created_at:type_name -> google.protobuf.Timestamp
+	119, // 21: coagent.v1.SessionDetails.killed_at:type_name -> google.protobuf.Timestamp
+	58,  // 22: coagent.v1.ListSubagentsResponse.subagents:type_name -> coagent.v1.Subagent
 	7,   // 23: coagent.v1.Subagent.state:type_name -> coagent.v1.SubagentState
-	115, // 24: coagent.v1.Subagent.created_at:type_name -> google.protobuf.Timestamp
-	63,  // 25: coagent.v1.Subagent.rounds:type_name -> coagent.v1.SubagentRound
-	57,  // 26: coagent.v1.Subagent.latest_tool_call:type_name -> coagent.v1.ToolCall
+	119, // 24: coagent.v1.Subagent.created_at:type_name -> google.protobuf.Timestamp
+	65,  // 25: coagent.v1.Subagent.rounds:type_name -> coagent.v1.SubagentRound
+	59,  // 26: coagent.v1.Subagent.latest_tool_call:type_name -> coagent.v1.ToolCall
 	3,   // 27: coagent.v1.ToolCall.state:type_name -> coagent.v1.ToolCallState
-	57,  // 28: coagent.v1.GetToolCallResponse.tool_call:type_name -> coagent.v1.ToolCall
-	62,  // 29: coagent.v1.ListSubagentMessagesResponse.messages:type_name -> coagent.v1.SubagentMessage
-	115, // 30: coagent.v1.SubagentMessage.created_at:type_name -> google.protobuf.Timestamp
+	59,  // 28: coagent.v1.GetToolCallResponse.tool_call:type_name -> coagent.v1.ToolCall
+	64,  // 29: coagent.v1.ListSubagentMessagesResponse.messages:type_name -> coagent.v1.SubagentMessage
+	119, // 30: coagent.v1.SubagentMessage.created_at:type_name -> google.protobuf.Timestamp
 	4,   // 31: coagent.v1.SubagentMessage.role:type_name -> coagent.v1.SubagentMessageRole
-	57,  // 32: coagent.v1.SubagentMessage.tool_calls:type_name -> coagent.v1.ToolCall
+	59,  // 32: coagent.v1.SubagentMessage.tool_calls:type_name -> coagent.v1.ToolCall
 	5,   // 33: coagent.v1.SubagentRound.start:type_name -> coagent.v1.SubagentRoundStart
-	115, // 34: coagent.v1.SubagentRound.started_at:type_name -> google.protobuf.Timestamp
+	119, // 34: coagent.v1.SubagentRound.started_at:type_name -> google.protobuf.Timestamp
 	6,   // 35: coagent.v1.SubagentRound.end:type_name -> coagent.v1.SubagentRoundEnd
-	115, // 36: coagent.v1.SubagentRound.ended_at:type_name -> google.protobuf.Timestamp
-	115, // 37: coagent.v1.SubagentRound.delivered_at:type_name -> google.protobuf.Timestamp
-	29,  // 38: coagent.v1.ListOutputResponse.rows:type_name -> coagent.v1.OutputRow
-	29,  // 39: coagent.v1.ReadEntryResponse.rows:type_name -> coagent.v1.OutputRow
+	119, // 36: coagent.v1.SubagentRound.ended_at:type_name -> google.protobuf.Timestamp
+	119, // 37: coagent.v1.SubagentRound.delivered_at:type_name -> google.protobuf.Timestamp
+	31,  // 38: coagent.v1.ListOutputResponse.rows:type_name -> coagent.v1.OutputRow
+	31,  // 39: coagent.v1.ReadEntryResponse.rows:type_name -> coagent.v1.OutputRow
 	8,   // 40: coagent.v1.StreamSessionEventsResponse.type:type_name -> coagent.v1.SessionEventType
-	86,  // 41: coagent.v1.ListModelsResponse.models:type_name -> coagent.v1.Model
-	89,  // 42: coagent.v1.ListSkillsResponse.skills:type_name -> coagent.v1.Skill
-	92,  // 43: coagent.v1.ListCommandsResponse.commands:type_name -> coagent.v1.SlashCommand
-	92,  // 44: coagent.v1.ListCommandsResponse.skills:type_name -> coagent.v1.SlashCommand
-	95,  // 45: coagent.v1.ListProjectsResponse.projects:type_name -> coagent.v1.Project
-	115, // 46: coagent.v1.Project.last_activity:type_name -> google.protobuf.Timestamp
-	102, // 47: coagent.v1.GetSessionStatusResponse.context:type_name -> coagent.v1.ContextUsage
-	104, // 48: coagent.v1.GetSessionStatusResponse.budget:type_name -> coagent.v1.OneShotBudget
-	105, // 49: coagent.v1.GetSessionStatusResponse.background_processes:type_name -> coagent.v1.BackgroundProcess
-	110, // 50: coagent.v1.GetSessionStatusResponse.todos:type_name -> coagent.v1.TodoItem
-	115, // 51: coagent.v1.GetSessionStatusResponse.episode_started_at:type_name -> google.protobuf.Timestamp
-	111, // 52: coagent.v1.GetSessionStatusResponse.environment:type_name -> coagent.v1.SessionEnvironment
-	115, // 53: coagent.v1.GetSessionStatusResponse.observed_at:type_name -> google.protobuf.Timestamp
-	103, // 54: coagent.v1.ContextUsage.parts:type_name -> coagent.v1.ContextPart
-	10,  // 55: coagent.v1.ContextPart.kind:type_name -> coagent.v1.ContextPartKind
-	9,   // 56: coagent.v1.ContextPart.source:type_name -> coagent.v1.ContextPartSource
-	115, // 57: coagent.v1.ContextPart.remembered_at:type_name -> google.protobuf.Timestamp
-	11,  // 58: coagent.v1.OneShotBudget.state:type_name -> coagent.v1.BudgetState
-	115, // 59: coagent.v1.BackgroundProcess.started_at:type_name -> google.protobuf.Timestamp
-	115, // 60: coagent.v1.BackgroundProcess.deadline_at:type_name -> google.protobuf.Timestamp
-	115, // 61: coagent.v1.BackgroundProcess.ended_at:type_name -> google.protobuf.Timestamp
-	57,  // 62: coagent.v1.BackgroundProcess.tool_call:type_name -> coagent.v1.ToolCall
-	105, // 63: coagent.v1.ListBackgroundProcessesResponse.processes:type_name -> coagent.v1.BackgroundProcess
-	105, // 64: coagent.v1.GetBackgroundProcessOutputResponse.process:type_name -> coagent.v1.BackgroundProcess
-	114, // 65: coagent.v1.ListInputsResponse.inputs:type_name -> coagent.v1.SessionInput
-	115, // 66: coagent.v1.SessionInput.received_at:type_name -> google.protobuf.Timestamp
-	12,  // 67: coagent.v1.SessionInput.sender:type_name -> coagent.v1.InputSender
-	13,  // 68: coagent.v1.SessionInput.state:type_name -> coagent.v1.InputState
-	20,  // 69: coagent.v1.SessionInput.files:type_name -> coagent.v1.File
-	14,  // 70: coagent.v1.SessionService.CreateSession:input_type -> coagent.v1.CreateSessionRequest
-	16,  // 71: coagent.v1.SessionService.SendInput:input_type -> coagent.v1.SendInputRequest
-	18,  // 72: coagent.v1.SessionService.UploadFile:input_type -> coagent.v1.UploadFileRequest
-	21,  // 73: coagent.v1.SessionService.StopSession:input_type -> coagent.v1.StopSessionRequest
-	23,  // 74: coagent.v1.SessionService.KillSession:input_type -> coagent.v1.KillSessionRequest
-	25,  // 75: coagent.v1.SessionService.GetTurnOutcome:input_type -> coagent.v1.GetTurnOutcomeRequest
-	37,  // 76: coagent.v1.SessionService.ListSessions:input_type -> coagent.v1.ListSessionsRequest
-	41,  // 77: coagent.v1.SessionService.ListSessionDetails:input_type -> coagent.v1.ListSessionDetailsRequest
-	44,  // 78: coagent.v1.SessionService.GetSessionKilled:input_type -> coagent.v1.GetSessionKilledRequest
-	46,  // 79: coagent.v1.SessionService.SetSessionModel:input_type -> coagent.v1.SetSessionModelRequest
-	48,  // 80: coagent.v1.SessionService.SetSessionTitle:input_type -> coagent.v1.SetSessionTitleRequest
-	50,  // 81: coagent.v1.SessionService.GetOrchestratorMode:input_type -> coagent.v1.GetOrchestratorModeRequest
-	52,  // 82: coagent.v1.SessionService.SetOrchestratorMode:input_type -> coagent.v1.SetOrchestratorModeRequest
-	54,  // 83: coagent.v1.SessionService.ListSubagents:input_type -> coagent.v1.ListSubagentsRequest
-	100, // 84: coagent.v1.SessionService.GetSessionStatus:input_type -> coagent.v1.GetSessionStatusRequest
-	112, // 85: coagent.v1.SessionService.ListInputs:input_type -> coagent.v1.ListInputsRequest
-	60,  // 86: coagent.v1.SessionService.ListSubagentMessages:input_type -> coagent.v1.ListSubagentMessagesRequest
-	58,  // 87: coagent.v1.SessionService.GetToolCall:input_type -> coagent.v1.GetToolCallRequest
-	106, // 88: coagent.v1.SessionService.ListBackgroundProcesses:input_type -> coagent.v1.ListBackgroundProcessesRequest
-	108, // 89: coagent.v1.SessionService.GetBackgroundProcessOutput:input_type -> coagent.v1.GetBackgroundProcessOutputRequest
-	27,  // 90: coagent.v1.OutputService.TailOutput:input_type -> coagent.v1.TailOutputRequest
-	64,  // 91: coagent.v1.OutputService.ListOutput:input_type -> coagent.v1.ListOutputRequest
-	66,  // 92: coagent.v1.OutputService.ReadEntry:input_type -> coagent.v1.ReadEntryRequest
-	30,  // 93: coagent.v1.OutputService.GetOutputFile:input_type -> coagent.v1.GetOutputFileRequest
-	68,  // 94: coagent.v1.OutputService.StreamSessionEvents:input_type -> coagent.v1.StreamSessionEventsRequest
-	70,  // 95: coagent.v1.ChatService.BindChat:input_type -> coagent.v1.BindChatRequest
-	72,  // 96: coagent.v1.ChatService.GetChatFocus:input_type -> coagent.v1.GetChatFocusRequest
-	74,  // 97: coagent.v1.ChatService.GetChatCursor:input_type -> coagent.v1.GetChatCursorRequest
-	76,  // 98: coagent.v1.ChatService.EnterChat:input_type -> coagent.v1.EnterChatRequest
-	78,  // 99: coagent.v1.ChatService.AdvanceChat:input_type -> coagent.v1.AdvanceChatRequest
-	80,  // 100: coagent.v1.ChatService.SetChatFocus:input_type -> coagent.v1.SetChatFocusRequest
-	82,  // 101: coagent.v1.ChatService.ResetChatFocus:input_type -> coagent.v1.ResetChatFocusRequest
-	84,  // 102: coagent.v1.DiscoveryService.ListModels:input_type -> coagent.v1.ListModelsRequest
-	87,  // 103: coagent.v1.DiscoveryService.ListSkills:input_type -> coagent.v1.ListSkillsRequest
-	90,  // 104: coagent.v1.DiscoveryService.ListCommands:input_type -> coagent.v1.ListCommandsRequest
-	93,  // 105: coagent.v1.DiscoveryService.ListProjects:input_type -> coagent.v1.ListProjectsRequest
-	96,  // 106: coagent.v1.DiscoveryService.ListSpawnFavorites:input_type -> coagent.v1.ListSpawnFavoritesRequest
-	98,  // 107: coagent.v1.DiscoveryService.CreateProject:input_type -> coagent.v1.CreateProjectRequest
-	33,  // 108: coagent.v1.DaemonService.GetStatus:input_type -> coagent.v1.GetStatusRequest
-	15,  // 109: coagent.v1.SessionService.CreateSession:output_type -> coagent.v1.CreateSessionResponse
-	17,  // 110: coagent.v1.SessionService.SendInput:output_type -> coagent.v1.SendInputResponse
-	19,  // 111: coagent.v1.SessionService.UploadFile:output_type -> coagent.v1.UploadFileResponse
-	22,  // 112: coagent.v1.SessionService.StopSession:output_type -> coagent.v1.StopSessionResponse
-	24,  // 113: coagent.v1.SessionService.KillSession:output_type -> coagent.v1.KillSessionResponse
-	26,  // 114: coagent.v1.SessionService.GetTurnOutcome:output_type -> coagent.v1.GetTurnOutcomeResponse
-	38,  // 115: coagent.v1.SessionService.ListSessions:output_type -> coagent.v1.ListSessionsResponse
-	42,  // 116: coagent.v1.SessionService.ListSessionDetails:output_type -> coagent.v1.ListSessionDetailsResponse
-	45,  // 117: coagent.v1.SessionService.GetSessionKilled:output_type -> coagent.v1.GetSessionKilledResponse
-	47,  // 118: coagent.v1.SessionService.SetSessionModel:output_type -> coagent.v1.SetSessionModelResponse
-	49,  // 119: coagent.v1.SessionService.SetSessionTitle:output_type -> coagent.v1.SetSessionTitleResponse
-	51,  // 120: coagent.v1.SessionService.GetOrchestratorMode:output_type -> coagent.v1.GetOrchestratorModeResponse
-	53,  // 121: coagent.v1.SessionService.SetOrchestratorMode:output_type -> coagent.v1.SetOrchestratorModeResponse
-	55,  // 122: coagent.v1.SessionService.ListSubagents:output_type -> coagent.v1.ListSubagentsResponse
-	101, // 123: coagent.v1.SessionService.GetSessionStatus:output_type -> coagent.v1.GetSessionStatusResponse
-	113, // 124: coagent.v1.SessionService.ListInputs:output_type -> coagent.v1.ListInputsResponse
-	61,  // 125: coagent.v1.SessionService.ListSubagentMessages:output_type -> coagent.v1.ListSubagentMessagesResponse
-	59,  // 126: coagent.v1.SessionService.GetToolCall:output_type -> coagent.v1.GetToolCallResponse
-	107, // 127: coagent.v1.SessionService.ListBackgroundProcesses:output_type -> coagent.v1.ListBackgroundProcessesResponse
-	109, // 128: coagent.v1.SessionService.GetBackgroundProcessOutput:output_type -> coagent.v1.GetBackgroundProcessOutputResponse
-	28,  // 129: coagent.v1.OutputService.TailOutput:output_type -> coagent.v1.TailOutputResponse
-	65,  // 130: coagent.v1.OutputService.ListOutput:output_type -> coagent.v1.ListOutputResponse
-	67,  // 131: coagent.v1.OutputService.ReadEntry:output_type -> coagent.v1.ReadEntryResponse
-	31,  // 132: coagent.v1.OutputService.GetOutputFile:output_type -> coagent.v1.GetOutputFileResponse
-	69,  // 133: coagent.v1.OutputService.StreamSessionEvents:output_type -> coagent.v1.StreamSessionEventsResponse
-	71,  // 134: coagent.v1.ChatService.BindChat:output_type -> coagent.v1.BindChatResponse
-	73,  // 135: coagent.v1.ChatService.GetChatFocus:output_type -> coagent.v1.GetChatFocusResponse
-	75,  // 136: coagent.v1.ChatService.GetChatCursor:output_type -> coagent.v1.GetChatCursorResponse
-	77,  // 137: coagent.v1.ChatService.EnterChat:output_type -> coagent.v1.EnterChatResponse
-	79,  // 138: coagent.v1.ChatService.AdvanceChat:output_type -> coagent.v1.AdvanceChatResponse
-	81,  // 139: coagent.v1.ChatService.SetChatFocus:output_type -> coagent.v1.SetChatFocusResponse
-	83,  // 140: coagent.v1.ChatService.ResetChatFocus:output_type -> coagent.v1.ResetChatFocusResponse
-	85,  // 141: coagent.v1.DiscoveryService.ListModels:output_type -> coagent.v1.ListModelsResponse
-	88,  // 142: coagent.v1.DiscoveryService.ListSkills:output_type -> coagent.v1.ListSkillsResponse
-	91,  // 143: coagent.v1.DiscoveryService.ListCommands:output_type -> coagent.v1.ListCommandsResponse
-	94,  // 144: coagent.v1.DiscoveryService.ListProjects:output_type -> coagent.v1.ListProjectsResponse
-	97,  // 145: coagent.v1.DiscoveryService.ListSpawnFavorites:output_type -> coagent.v1.ListSpawnFavoritesResponse
-	99,  // 146: coagent.v1.DiscoveryService.CreateProject:output_type -> coagent.v1.CreateProjectResponse
-	34,  // 147: coagent.v1.DaemonService.GetStatus:output_type -> coagent.v1.GetStatusResponse
-	109, // [109:148] is the sub-list for method output_type
-	70,  // [70:109] is the sub-list for method input_type
-	70,  // [70:70] is the sub-list for extension type_name
-	70,  // [70:70] is the sub-list for extension extendee
-	0,   // [0:70] is the sub-list for field type_name
+	88,  // 41: coagent.v1.ListModelsResponse.models:type_name -> coagent.v1.Model
+	91,  // 42: coagent.v1.ListSkillsResponse.skills:type_name -> coagent.v1.Skill
+	94,  // 43: coagent.v1.ListCommandsResponse.commands:type_name -> coagent.v1.SlashCommand
+	94,  // 44: coagent.v1.ListCommandsResponse.skills:type_name -> coagent.v1.SlashCommand
+	97,  // 45: coagent.v1.ListProjectsResponse.projects:type_name -> coagent.v1.Project
+	119, // 46: coagent.v1.Project.last_activity:type_name -> google.protobuf.Timestamp
+	98,  // 47: coagent.v1.Project.pipeline:type_name -> coagent.v1.Pipeline
+	99,  // 48: coagent.v1.Pipeline.blocks:type_name -> coagent.v1.Block
+	9,   // 49: coagent.v1.Block.kind:type_name -> coagent.v1.BlockKind
+	10,  // 50: coagent.v1.Block.start_condition:type_name -> coagent.v1.StartCondition
+	106, // 51: coagent.v1.GetSessionStatusResponse.context:type_name -> coagent.v1.ContextUsage
+	108, // 52: coagent.v1.GetSessionStatusResponse.budget:type_name -> coagent.v1.OneShotBudget
+	109, // 53: coagent.v1.GetSessionStatusResponse.background_processes:type_name -> coagent.v1.BackgroundProcess
+	114, // 54: coagent.v1.GetSessionStatusResponse.todos:type_name -> coagent.v1.TodoItem
+	119, // 55: coagent.v1.GetSessionStatusResponse.episode_started_at:type_name -> google.protobuf.Timestamp
+	115, // 56: coagent.v1.GetSessionStatusResponse.environment:type_name -> coagent.v1.SessionEnvironment
+	119, // 57: coagent.v1.GetSessionStatusResponse.observed_at:type_name -> google.protobuf.Timestamp
+	107, // 58: coagent.v1.ContextUsage.parts:type_name -> coagent.v1.ContextPart
+	12,  // 59: coagent.v1.ContextPart.kind:type_name -> coagent.v1.ContextPartKind
+	11,  // 60: coagent.v1.ContextPart.source:type_name -> coagent.v1.ContextPartSource
+	119, // 61: coagent.v1.ContextPart.remembered_at:type_name -> google.protobuf.Timestamp
+	13,  // 62: coagent.v1.OneShotBudget.state:type_name -> coagent.v1.BudgetState
+	119, // 63: coagent.v1.BackgroundProcess.started_at:type_name -> google.protobuf.Timestamp
+	119, // 64: coagent.v1.BackgroundProcess.deadline_at:type_name -> google.protobuf.Timestamp
+	119, // 65: coagent.v1.BackgroundProcess.ended_at:type_name -> google.protobuf.Timestamp
+	59,  // 66: coagent.v1.BackgroundProcess.tool_call:type_name -> coagent.v1.ToolCall
+	109, // 67: coagent.v1.ListBackgroundProcessesResponse.processes:type_name -> coagent.v1.BackgroundProcess
+	109, // 68: coagent.v1.GetBackgroundProcessOutputResponse.process:type_name -> coagent.v1.BackgroundProcess
+	118, // 69: coagent.v1.ListInputsResponse.inputs:type_name -> coagent.v1.SessionInput
+	119, // 70: coagent.v1.SessionInput.received_at:type_name -> google.protobuf.Timestamp
+	14,  // 71: coagent.v1.SessionInput.sender:type_name -> coagent.v1.InputSender
+	15,  // 72: coagent.v1.SessionInput.state:type_name -> coagent.v1.InputState
+	22,  // 73: coagent.v1.SessionInput.files:type_name -> coagent.v1.File
+	16,  // 74: coagent.v1.SessionService.CreateSession:input_type -> coagent.v1.CreateSessionRequest
+	18,  // 75: coagent.v1.SessionService.SendInput:input_type -> coagent.v1.SendInputRequest
+	20,  // 76: coagent.v1.SessionService.UploadFile:input_type -> coagent.v1.UploadFileRequest
+	23,  // 77: coagent.v1.SessionService.StopSession:input_type -> coagent.v1.StopSessionRequest
+	25,  // 78: coagent.v1.SessionService.KillSession:input_type -> coagent.v1.KillSessionRequest
+	27,  // 79: coagent.v1.SessionService.GetTurnOutcome:input_type -> coagent.v1.GetTurnOutcomeRequest
+	39,  // 80: coagent.v1.SessionService.ListSessions:input_type -> coagent.v1.ListSessionsRequest
+	43,  // 81: coagent.v1.SessionService.ListSessionDetails:input_type -> coagent.v1.ListSessionDetailsRequest
+	46,  // 82: coagent.v1.SessionService.GetSessionKilled:input_type -> coagent.v1.GetSessionKilledRequest
+	48,  // 83: coagent.v1.SessionService.SetSessionModel:input_type -> coagent.v1.SetSessionModelRequest
+	50,  // 84: coagent.v1.SessionService.SetSessionTitle:input_type -> coagent.v1.SetSessionTitleRequest
+	52,  // 85: coagent.v1.SessionService.GetOrchestratorMode:input_type -> coagent.v1.GetOrchestratorModeRequest
+	54,  // 86: coagent.v1.SessionService.SetOrchestratorMode:input_type -> coagent.v1.SetOrchestratorModeRequest
+	56,  // 87: coagent.v1.SessionService.ListSubagents:input_type -> coagent.v1.ListSubagentsRequest
+	104, // 88: coagent.v1.SessionService.GetSessionStatus:input_type -> coagent.v1.GetSessionStatusRequest
+	116, // 89: coagent.v1.SessionService.ListInputs:input_type -> coagent.v1.ListInputsRequest
+	62,  // 90: coagent.v1.SessionService.ListSubagentMessages:input_type -> coagent.v1.ListSubagentMessagesRequest
+	60,  // 91: coagent.v1.SessionService.GetToolCall:input_type -> coagent.v1.GetToolCallRequest
+	110, // 92: coagent.v1.SessionService.ListBackgroundProcesses:input_type -> coagent.v1.ListBackgroundProcessesRequest
+	112, // 93: coagent.v1.SessionService.GetBackgroundProcessOutput:input_type -> coagent.v1.GetBackgroundProcessOutputRequest
+	29,  // 94: coagent.v1.OutputService.TailOutput:input_type -> coagent.v1.TailOutputRequest
+	66,  // 95: coagent.v1.OutputService.ListOutput:input_type -> coagent.v1.ListOutputRequest
+	68,  // 96: coagent.v1.OutputService.ReadEntry:input_type -> coagent.v1.ReadEntryRequest
+	32,  // 97: coagent.v1.OutputService.GetOutputFile:input_type -> coagent.v1.GetOutputFileRequest
+	70,  // 98: coagent.v1.OutputService.StreamSessionEvents:input_type -> coagent.v1.StreamSessionEventsRequest
+	72,  // 99: coagent.v1.ChatService.BindChat:input_type -> coagent.v1.BindChatRequest
+	74,  // 100: coagent.v1.ChatService.GetChatFocus:input_type -> coagent.v1.GetChatFocusRequest
+	76,  // 101: coagent.v1.ChatService.GetChatCursor:input_type -> coagent.v1.GetChatCursorRequest
+	78,  // 102: coagent.v1.ChatService.EnterChat:input_type -> coagent.v1.EnterChatRequest
+	80,  // 103: coagent.v1.ChatService.AdvanceChat:input_type -> coagent.v1.AdvanceChatRequest
+	82,  // 104: coagent.v1.ChatService.SetChatFocus:input_type -> coagent.v1.SetChatFocusRequest
+	84,  // 105: coagent.v1.ChatService.ResetChatFocus:input_type -> coagent.v1.ResetChatFocusRequest
+	86,  // 106: coagent.v1.DiscoveryService.ListModels:input_type -> coagent.v1.ListModelsRequest
+	89,  // 107: coagent.v1.DiscoveryService.ListSkills:input_type -> coagent.v1.ListSkillsRequest
+	92,  // 108: coagent.v1.DiscoveryService.ListCommands:input_type -> coagent.v1.ListCommandsRequest
+	95,  // 109: coagent.v1.DiscoveryService.ListProjects:input_type -> coagent.v1.ListProjectsRequest
+	100, // 110: coagent.v1.DiscoveryService.ListSpawnFavorites:input_type -> coagent.v1.ListSpawnFavoritesRequest
+	102, // 111: coagent.v1.DiscoveryService.CreateProject:input_type -> coagent.v1.CreateProjectRequest
+	35,  // 112: coagent.v1.DaemonService.GetStatus:input_type -> coagent.v1.GetStatusRequest
+	17,  // 113: coagent.v1.SessionService.CreateSession:output_type -> coagent.v1.CreateSessionResponse
+	19,  // 114: coagent.v1.SessionService.SendInput:output_type -> coagent.v1.SendInputResponse
+	21,  // 115: coagent.v1.SessionService.UploadFile:output_type -> coagent.v1.UploadFileResponse
+	24,  // 116: coagent.v1.SessionService.StopSession:output_type -> coagent.v1.StopSessionResponse
+	26,  // 117: coagent.v1.SessionService.KillSession:output_type -> coagent.v1.KillSessionResponse
+	28,  // 118: coagent.v1.SessionService.GetTurnOutcome:output_type -> coagent.v1.GetTurnOutcomeResponse
+	40,  // 119: coagent.v1.SessionService.ListSessions:output_type -> coagent.v1.ListSessionsResponse
+	44,  // 120: coagent.v1.SessionService.ListSessionDetails:output_type -> coagent.v1.ListSessionDetailsResponse
+	47,  // 121: coagent.v1.SessionService.GetSessionKilled:output_type -> coagent.v1.GetSessionKilledResponse
+	49,  // 122: coagent.v1.SessionService.SetSessionModel:output_type -> coagent.v1.SetSessionModelResponse
+	51,  // 123: coagent.v1.SessionService.SetSessionTitle:output_type -> coagent.v1.SetSessionTitleResponse
+	53,  // 124: coagent.v1.SessionService.GetOrchestratorMode:output_type -> coagent.v1.GetOrchestratorModeResponse
+	55,  // 125: coagent.v1.SessionService.SetOrchestratorMode:output_type -> coagent.v1.SetOrchestratorModeResponse
+	57,  // 126: coagent.v1.SessionService.ListSubagents:output_type -> coagent.v1.ListSubagentsResponse
+	105, // 127: coagent.v1.SessionService.GetSessionStatus:output_type -> coagent.v1.GetSessionStatusResponse
+	117, // 128: coagent.v1.SessionService.ListInputs:output_type -> coagent.v1.ListInputsResponse
+	63,  // 129: coagent.v1.SessionService.ListSubagentMessages:output_type -> coagent.v1.ListSubagentMessagesResponse
+	61,  // 130: coagent.v1.SessionService.GetToolCall:output_type -> coagent.v1.GetToolCallResponse
+	111, // 131: coagent.v1.SessionService.ListBackgroundProcesses:output_type -> coagent.v1.ListBackgroundProcessesResponse
+	113, // 132: coagent.v1.SessionService.GetBackgroundProcessOutput:output_type -> coagent.v1.GetBackgroundProcessOutputResponse
+	30,  // 133: coagent.v1.OutputService.TailOutput:output_type -> coagent.v1.TailOutputResponse
+	67,  // 134: coagent.v1.OutputService.ListOutput:output_type -> coagent.v1.ListOutputResponse
+	69,  // 135: coagent.v1.OutputService.ReadEntry:output_type -> coagent.v1.ReadEntryResponse
+	33,  // 136: coagent.v1.OutputService.GetOutputFile:output_type -> coagent.v1.GetOutputFileResponse
+	71,  // 137: coagent.v1.OutputService.StreamSessionEvents:output_type -> coagent.v1.StreamSessionEventsResponse
+	73,  // 138: coagent.v1.ChatService.BindChat:output_type -> coagent.v1.BindChatResponse
+	75,  // 139: coagent.v1.ChatService.GetChatFocus:output_type -> coagent.v1.GetChatFocusResponse
+	77,  // 140: coagent.v1.ChatService.GetChatCursor:output_type -> coagent.v1.GetChatCursorResponse
+	79,  // 141: coagent.v1.ChatService.EnterChat:output_type -> coagent.v1.EnterChatResponse
+	81,  // 142: coagent.v1.ChatService.AdvanceChat:output_type -> coagent.v1.AdvanceChatResponse
+	83,  // 143: coagent.v1.ChatService.SetChatFocus:output_type -> coagent.v1.SetChatFocusResponse
+	85,  // 144: coagent.v1.ChatService.ResetChatFocus:output_type -> coagent.v1.ResetChatFocusResponse
+	87,  // 145: coagent.v1.DiscoveryService.ListModels:output_type -> coagent.v1.ListModelsResponse
+	90,  // 146: coagent.v1.DiscoveryService.ListSkills:output_type -> coagent.v1.ListSkillsResponse
+	93,  // 147: coagent.v1.DiscoveryService.ListCommands:output_type -> coagent.v1.ListCommandsResponse
+	96,  // 148: coagent.v1.DiscoveryService.ListProjects:output_type -> coagent.v1.ListProjectsResponse
+	101, // 149: coagent.v1.DiscoveryService.ListSpawnFavorites:output_type -> coagent.v1.ListSpawnFavoritesResponse
+	103, // 150: coagent.v1.DiscoveryService.CreateProject:output_type -> coagent.v1.CreateProjectResponse
+	36,  // 151: coagent.v1.DaemonService.GetStatus:output_type -> coagent.v1.GetStatusResponse
+	113, // [113:152] is the sub-list for method output_type
+	74,  // [74:113] is the sub-list for method input_type
+	74,  // [74:74] is the sub-list for extension type_name
+	74,  // [74:74] is the sub-list for extension extendee
+	0,   // [0:74] is the sub-list for field type_name
 }
 
 func init() { file_coagent_v1_coagent_proto_init() }
@@ -8303,15 +8533,15 @@ func file_coagent_v1_coagent_proto_init() {
 		(*TailOutputResponse_Output)(nil),
 		(*TailOutputResponse_State)(nil),
 	}
-	file_coagent_v1_coagent_proto_msgTypes[90].OneofWrappers = []any{}
-	file_coagent_v1_coagent_proto_msgTypes[91].OneofWrappers = []any{}
+	file_coagent_v1_coagent_proto_msgTypes[92].OneofWrappers = []any{}
+	file_coagent_v1_coagent_proto_msgTypes[93].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_coagent_v1_coagent_proto_rawDesc), len(file_coagent_v1_coagent_proto_rawDesc)),
-			NumEnums:      14,
-			NumMessages:   101,
+			NumEnums:      16,
+			NumMessages:   103,
 			NumExtensions: 0,
 			NumServices:   5,
 		},

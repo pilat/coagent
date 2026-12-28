@@ -1,8 +1,9 @@
-import { SegmentedControl, Text } from "@mantine/core";
+import { SegmentedControl, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { projectList } from "../lib/projects";
 import { listRuns, useDetails, type RunFilter } from "../lib/runs";
 import { S } from "../lib/store";
+import { BlockList } from "./BlockList";
 import { NewRunButton } from "./NewRun";
 import { PageFrame } from "./PageFrame";
 import { RunsTable } from "./RunsTable";
@@ -21,6 +22,7 @@ export function ProjectPage({ workDir }: { workDir: string }) {
     : listRuns(details ?? [], filter, workDir);
   // A project whose folder is gone is not listed, but its runs still name it.
   const name = projectList().find((p) => p.workDir === workDir)?.name ?? workDir.split("/").pop() ?? workDir;
+  const project = S.projects.find((p) => p.workDir === workDir);
   return (
     <PageFrame
       title={name}
@@ -37,6 +39,17 @@ export function ProjectPage({ workDir }: { workDir: string }) {
       <Text ff="monospace" c="dimmed">
         {workDir}
       </Text>
+      {project?.pipeline ? (
+        <>
+          <Title order={2} size="h4">
+            Pipeline
+          </Title>
+          <BlockList pipeline={project.pipeline} />
+        </>
+      ) : null}
+      <Title order={2} size="h4">
+        Runs
+      </Title>
       {ready ? <RunsTable key={filter} runs={runs} /> : null}
     </PageFrame>
   );

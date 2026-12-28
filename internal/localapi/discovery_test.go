@@ -96,7 +96,14 @@ func TestDiscoveryService_MapsEveryRenderedField(t *testing.T) {
 			{Name: "build", Description: "Build a project"}, {Name: "inspect"},
 		},
 		projects: []controllerapi.RecentProjectInfo{
-			{Name: "active", Path: "/projects/active", UnderProjectsRoot: true, LastActivity: &activity},
+			{
+				Name: "active", Path: "/projects/active", UnderProjectsRoot: true, LastActivity: &activity,
+				Pipeline: []controllerapi.Block{{
+					Kind:           controllerapi.BlockKindAI,
+					StartCondition: controllerapi.StartConditionRunStarted,
+					Model:          "first",
+				}},
+			},
 			{Name: "empty", Path: "/elsewhere/empty"},
 		},
 		paths: []string{"/projects/first", "/projects/second"}, created: "/projects/new",
@@ -134,6 +141,11 @@ func TestDiscoveryService_MapsEveryRenderedField(t *testing.T) {
 	assert.True(t, projects.GetProjects()[0].GetUnderProjectsRoot())
 	require.NotNil(t, projects.GetProjects()[0].GetLastActivity())
 	assert.Equal(t, activity, projects.GetProjects()[0].GetLastActivity().AsTime())
+	require.Len(t, projects.GetProjects()[0].GetPipeline().GetBlocks(), 1)
+	block := projects.GetProjects()[0].GetPipeline().GetBlocks()[0]
+	assert.Equal(t, coagentv1.BlockKind_BLOCK_KIND_AI, block.GetKind())
+	assert.Equal(t, coagentv1.StartCondition_START_CONDITION_RUN_STARTED, block.GetStartCondition())
+	assert.Equal(t, "first", block.GetModel())
 	assert.Equal(t, "empty", projects.GetProjects()[1].GetName())
 	assert.Equal(t, "/elsewhere/empty", projects.GetProjects()[1].GetWorkDir())
 	assert.False(t, projects.GetProjects()[1].GetUnderProjectsRoot())
