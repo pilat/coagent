@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -104,6 +106,80 @@ func TestHandler_TheEmbeddedClientCarriesThePolicy(t *testing.T) {
 	assertSecurityHeaders(t, response.Header)
 }
 
+func TestHandler_ThePageCarriesAFreshStyleNonce(t *testing.T) {
+	t.Parallel()
+	index := `<meta content="COAGENT_STYLE_NONCE"><style nonce="COAGENT_STYLE_NONCE"></style>`
+	handler := newHandler(fstest.MapFS{"index.html": {Data: []byte(index)}})
+	nonces := make(map[string]bool)
+	for _, path := range []string{"/", "/index.html", "/some/route", "/"} {
+		response := serve(t, handler, http.MethodGet, path)
+		policy := response.Header.Get("Content-Security-Policy")
+		match := regexp.MustCompile(` 'nonce-([^']+)'`).FindStringSubmatch(policy)
+		require.Len(t, match, 2)
+		nonce := match[1]
+		assert.Len(t, nonce, 26)
+		assert.False(t, nonces[nonce])
+		nonces[nonce] = true
+		body, err := io.ReadAll(response.Body)
+		require.NoError(t, err)
+		assert.Equal(t, 2, strings.Count(string(body), nonce))
+		assert.NotContains(t, string(body), "COAGENT_STYLE_NONCE")
+		assert.Contains(t, policy, "; script-src 'self';")
+		assertSecurityHeaders(t, response.Header)
+	}
+}
+
+func TestHandler_ThePageIsAlwaysWhole(t *testing.T) {
+	t.Parallel()
+	index := `<!doctype html><meta nonce="COAGENT_STYLE_NONCE">`
+	handler := newHandler(fstest.MapFS{"index.html": {Data: []byte(index)}})
+	for _, tc := range []struct {
+		name, header, value string
+	}{
+		{name: "entity tag", header: "If-None-Match", value: "*"},
+		{name: "modified time", header: "If-Modified-Since", value: "Mon, 02 Jan 2006 15:04:05 GMT"},
+		{name: "range", header: "Range", value: "bytes=0-3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			request.Header.Set(tc.header, tc.value)
+			handler.ServeHTTP(recorder, request)
+			assert.Equal(t, http.StatusOK, recorder.Code)
+			assert.Equal(t, "text/html; charset=utf-8", recorder.Header().Get("Content-Type"))
+			match := regexp.MustCompile(` 'nonce-([^']+)'`).
+				FindStringSubmatch(recorder.Header().Get("Content-Security-Policy"))
+			require.Len(t, match, 2)
+			assert.Equal(t, strings.ReplaceAll(index, "COAGENT_STYLE_NONCE", match[1]), recorder.Body.String())
+			assertSecurityHeaders(t, recorder.Header())
+		})
+	}
+}
+
+func TestHandler_OnlyThePageCarriesANonce(t *testing.T) {
+	t.Parallel()
+	client := newHandler(fstest.MapFS{
+		"index.html":    {Data: []byte(testIndex)},
+		"assets/app.js": {Data: []byte(testScript)},
+	})
+	for _, tc := range []struct {
+		name    string
+		handler http.Handler
+		path    string
+	}{
+		{name: "asset", handler: client, path: "/assets/app.js"},
+		{name: "missing asset", handler: client, path: "/assets/missing.js"},
+		{name: "not built", handler: newHandler(fstest.MapFS{}), path: "/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			response := serve(t, tc.handler, http.MethodGet, tc.path)
+			assert.Equal(t, wantPolicy, response.Header.Get("Content-Security-Policy"))
+		})
+	}
+}
+
 func serve(t *testing.T, handler http.Handler, method, path string) *http.Response {
 	t.Helper()
 	recorder := httptest.NewRecorder()
@@ -116,7 +192,10 @@ func serve(t *testing.T, handler http.Handler, method, path string) *http.Respon
 
 func assertSecurityHeaders(t *testing.T, header http.Header) {
 	t.Helper()
-	assert.Equal(t, wantPolicy, header.Get("Content-Security-Policy"))
+	policy := header.Get("Content-Security-Policy")
+	nonce := regexp.MustCompile(` 'nonce-[^']+'`).FindString(policy)
+	policy = strings.Replace(policy, nonce, "", 1)
+	assert.Equal(t, wantPolicy, policy)
 	assert.Equal(t, "nosniff", header.Get("X-Content-Type-Options"))
 	assert.Equal(t, "no-referrer", header.Get("Referrer-Policy"))
 }

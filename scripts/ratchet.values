@@ -136,7 +136,7 @@ lines internal/tool/builtin 9360
 lines internal/transcript 309
 lines internal/version 8
 lines internal/websearch 386
-lines internal/webui 86
+lines internal/webui 108
 nolint total 80
 paths cmd/coagent 25
 paths cmd/pathcalls 2
