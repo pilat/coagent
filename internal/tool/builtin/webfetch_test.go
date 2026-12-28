@@ -12,32 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const blockedTestAddr = "169.254.169.254"
-
-func TestWebFetchRedirectToBlockedAddressIsRefused(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "http://"+blockedTestAddr+"/latest/meta-data/", http.StatusFound)
-	}))
-	defer srv.Close()
-
-	_, err := newWebFetchTool().Execute(context.Background(), webFetchParamsJSON(t, srv.URL))
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), blockedTestAddr)
-	assert.Contains(t, err.Error(), "is blocked")
-}
-
-func TestWebFetchDirectBlockedURLIsRefused(t *testing.T) {
-	_, err := newWebFetchTool().Execute(
-		context.Background(),
-		webFetchParamsJSON(t, "http://"+blockedTestAddr+"/"),
-	)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), blockedTestAddr)
-	assert.Contains(t, err.Error(), "is blocked")
-}
-
 func TestWebFetchLoopbackOverPlainHTTP(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprint(w, "hello from loopback")

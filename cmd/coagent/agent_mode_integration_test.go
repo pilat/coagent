@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +33,7 @@ func TestAgentMode_NeedsTheServersAddress(t *testing.T) {
 	command.Env = isolatedProcessEnv(os.Environ(), t.TempDir())
 	output, err := command.CombinedOutput()
 	require.Error(t, err)
-	require.Contains(t, string(output), "agent mode requires the server's address")
+	require.Contains(t, string(output), "agent mode requires the server's two sockets and the relay's address")
 }
 
 func TestAgentMode_RequiresAReachableSocket(t *testing.T) {
@@ -45,7 +46,24 @@ func TestAgentMode_RequiresAReachableSocket(t *testing.T) {
 	require.NotContains(t, output, token)
 }
 
+func TestAgentMode_RefusesAnOccupiedRelayPort(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer listener.Close()
+	token := strings.Repeat("x", 64)
+	output, err := agentModeFailureAt(t, token, listener.Addr().String())
+	require.Error(t, err)
+	require.Contains(t, output, "bind the box's way to the network")
+	require.NotContains(t, output, "follow agent control stream")
+	require.NotContains(t, output, token)
+}
+
 func agentModeFailure(t *testing.T, token string) (string, error) {
+	t.Helper()
+	return agentModeFailureAt(t, token, "127.0.0.1:0")
+}
+
+func agentModeFailureAt(t *testing.T, token, relay string) (string, error) {
 	t.Helper()
 	image, err := procexec.OpenImage()
 	require.NoError(t, err)
@@ -58,6 +76,8 @@ func agentModeFailure(t *testing.T, token string) (string, error) {
 		procexec.DescriptorPath(3),
 		environment.AgentMode,
 		filepath.Join(home, "agent.sock"),
+		filepath.Join(home, "egress.sock"),
+		relay,
 	)
 	cmd.ExtraFiles = []*os.File{image}
 	cmd.Stdin = strings.NewReader(token)

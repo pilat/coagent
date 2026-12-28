@@ -19,7 +19,9 @@ const (
 	SocketFileName    = "daemon.sock"
 	APISocketFileName = "api.sock"
 	// AgentSocketFileName keeps tree-token calls apart from public clients and daemon status.
-	AgentSocketFileName  = "agent.sock"
+	AgentSocketFileName = "agent.sock"
+	// EgressSocketFileName is where the relays of boxes reach the network.
+	EgressSocketFileName = "egress.sock"
 	LockFileName         = "daemon.lock"
 	DBFileName           = "daemon.db"
 	PendingApplyFileName = "pending-apply.json"
@@ -38,7 +40,7 @@ const (
 	SentFilesDirName      = "sent-files"
 	MCPSkillsDirName      = "mcp-skills"
 	WebDirName            = "web"
-	// RuntimeDirName holds what every box mounts: the agent socket and a copy of the running image.
+	// RuntimeDirName holds what every box mounts: the agent and egress sockets and a copy of the running image.
 	RuntimeDirName = "runtime"
 	// WorktreesDirName holds worktrees that earlier versions created.
 	WorktreesDirName = "worktrees"

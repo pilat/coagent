@@ -1,6 +1,7 @@
 package environment
 
 import (
+	"net"
 	"os"
 	"slices"
 	"strconv"
@@ -53,4 +54,34 @@ func TestParentsInside_StopsAtTheHomeRoot(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, []string{"/tmp"}, parentsInside("/", "/tmp/project"))
 	assert.Empty(t, parentsInside("/tmp/home", "/tmp/home/project"))
+}
+
+func TestBox_AgentCommandNamesTheRelay(t *testing.T) {
+	b := &box{name: "coagent-test-7"}
+	const relay = "127.0.0.1:23456"
+	expected := []string{
+		"exec", "--interactive",
+		"--user=" + strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()),
+		"--env=COAGENT_TREE=tree-mark",
+		"--env=HTTP_PROXY=http://" + relay,
+		"--env=http_proxy=http://" + relay,
+		"--env=HTTPS_PROXY=http://" + relay,
+		"--env=https_proxy=http://" + relay,
+		"--env=NO_PROXY=localhost,127.0.0.1,::1",
+		"--env=no_proxy=localhost,127.0.0.1,::1",
+		"--env=NODE_USE_ENV_PROXY=1",
+		b.name, "/run/coagent/coagent", AgentMode,
+		"/run/coagent/agent.sock", "/run/coagent/egress.sock", relay,
+	}
+	assert.Equal(t, expected, b.agentCommand("tree-mark", relay))
+	for range 100 {
+		address := relayAddress()
+		host, port, err := net.SplitHostPort(address)
+		require.NoError(t, err)
+		assert.Equal(t, "127.0.0.1", host)
+		number, err := strconv.Atoi(port)
+		require.NoError(t, err)
+		assert.GreaterOrEqual(t, number, 20000)
+		assert.Less(t, number, 30000)
+	}
 }

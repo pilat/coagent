@@ -44,8 +44,7 @@ func TestStackClose_ClosesIdleWebConnections(t *testing.T) {
 	}
 	server.Start()
 	defer server.Close()
-	transport := newRestrictedTransport()
-	client := &http.Client{Transport: transport}
+	client := newWebFetchTool().client
 	response, err := client.Get(server.URL)
 	require.NoError(t, err)
 	_, err = io.Copy(io.Discard, response.Body)

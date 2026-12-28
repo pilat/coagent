@@ -18,7 +18,7 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	if len(os.Args) == 3 && os.Args[1] == AgentMode {
+	if len(os.Args) == 5 && os.Args[1] == AgentMode {
 		os.Exit(runBoxProbe())
 	}
 	if err := os.Setenv("DOCKER_HOST", "unix:///coagent-test-no-engine.sock"); err != nil {

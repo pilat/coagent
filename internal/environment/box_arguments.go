@@ -1,7 +1,10 @@
 package environment
 
 import (
+	"crypto/rand"
+	"encoding/binary"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +13,12 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+)
+
+// Below the ports that Linux gives out by itself.
+const (
+	firstRelayPort = 20000
+	relayPorts     = 10000
 )
 
 func (b *box) createArgs(mounts []boxMount) ([]string, error) {
@@ -55,15 +64,50 @@ func (b *box) createArgs(mounts []boxMount) ([]string, error) {
 	return append(args, boxMountArgs(mounts)...), nil
 }
 
-func (b *box) agentCommand(mark string) []string {
-	return []string{
+func (b *box) agentCommand(mark, relay string) []string {
+	args := []string{
 		"exec", "--interactive",
 		"--user=" + strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()),
 		"--env=" + treeMark + "=" + mark,
+	}
+
+	args = append(args, egressArgs(relay)...)
+
+	return append(args,
 		b.name,
 		filepath.Join(boxRuntimeDir, runtimeImage), AgentMode,
 		filepath.Join(boxRuntimeDir, coagenthome.AgentSocketFileName),
+		filepath.Join(boxRuntimeDir, coagenthome.EgressSocketFileName),
+		relay,
+	)
+}
+
+// egressArgs name the relay to the agent's programs; what listens in the box itself is reached directly.
+func egressArgs(relay string) []string {
+	const direct = "localhost,127.0.0.1,::1"
+
+	proxy := "http://" + relay
+
+	return []string{
+		"--env=HTTP_PROXY=" + proxy,
+		"--env=http_proxy=" + proxy,
+		"--env=HTTPS_PROXY=" + proxy,
+		"--env=https_proxy=" + proxy,
+		"--env=NO_PROXY=" + direct,
+		"--env=no_proxy=" + direct,
+		"--env=NODE_USE_ENV_PROXY=1",
 	}
+}
+
+// relayAddress is random, so that a port a program already took is not picked again at the next try.
+func relayAddress() string {
+	var raw [2]byte
+
+	// Read terminates the process on entropy failure.
+	_, _ = rand.Read(raw[:])
+	port := firstRelayPort + int(binary.BigEndian.Uint16(raw[:]))%relayPorts
+
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 }
 
 func boxGroupArgs() ([]string, error) {

@@ -45,7 +45,7 @@ func (s *blindServer) requireAgentIsolation(t *testing.T) {
 	f := s.fixture
 	pid := f.agent(t)
 	arguments := processArguments(pid)
-	require.Len(t, arguments, 3)
+	require.Len(t, arguments, 5)
 	require.Equal(t, agentArgument, arguments[1])
 	processAssertAgentEnvironment(t, f, pid)
 }

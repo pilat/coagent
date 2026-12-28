@@ -9,10 +9,12 @@ import (
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/budget"
+	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/daemon"
+	"github.com/pilat/coagent/internal/egress"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/git"
 	"github.com/pilat/coagent/internal/managercontrol"
@@ -26,7 +28,6 @@ import (
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/subagent"
-	"github.com/pilat/coagent/internal/tool/builtin"
 	"github.com/pilat/coagent/internal/websearch"
 )
 
@@ -51,12 +52,20 @@ func startCore(
 
 	a.onStop("db", func(context.Context) error { return db.Close() })
 
-	components, daemonSvc := newCoreComponents(ctx, cfg, secrets, ops, db, marketplaces)
+	proxy := egress.New()
+
+	a.onStop("egress", func(context.Context) error { return proxy.Close() })
+
+	components, daemonSvc := newCoreComponents(ctx, cfg, secrets, ops, db, marketplaces, proxy)
 
 	noticeSearchUnconfigured(ctx, cfg)
 	a.onStop("daemon", func(ctx context.Context) error { daemonSvc.Shutdown(ctx, 30*time.Second); return nil })
 
-	if err := startAgentSocket(ctx, daemonSvc); err != nil {
+	if err := startBoxSocket(ctx, coagenthome.AgentSocketFileName, daemonSvc.ServeAgents); err != nil {
+		return nil, err
+	}
+
+	if err := startBoxSocket(ctx, coagenthome.EgressSocketFileName, proxy.Serve); err != nil {
 		return nil, err
 	}
 
@@ -74,6 +83,7 @@ func newCoreComponents(
 	ops configops.Service,
 	db *sql.DB,
 	marketplaces *marketplace.Service,
+	proxy *egress.Proxy,
 ) (*core, *daemon.Service) {
 	sessionStore := sessionstore.NewStore(db)
 	scheduleStore := schedule.NewStore(db, sessionStore)
@@ -94,6 +104,7 @@ func newCoreComponents(
 		ctx,
 		sessionStore,
 		environments,
+		proxy,
 		linkStore,
 		budgetSvc,
 		backgroundprocess.NewStore(db, sessionStore),
@@ -138,5 +149,5 @@ func newWebSearch(cfg *config.Config) agentserver.WebSearch {
 		section = cfg.UnifiedConfig.Tools.Search
 	}
 
-	return websearch.New(section, builtin.NewRestrictedClient())
+	return websearch.New(section, websearch.NewClient())
 }

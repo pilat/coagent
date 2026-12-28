@@ -26,10 +26,10 @@ implemented by `managercontrol` behind the local API server. Domain packages own
 their ledgers; the daemon owns runner capacity counters and quotas. It accepts no
 network listener until `api.listen` binds the loopback listener; the operator sets it, or `coagent web` and
 `coagent install` set it to a loopback address.
-It listens on three same-user Unix sockets: `internal/localapi` owns the control
+It listens on four same-user Unix sockets: `internal/localapi` owns the control
 socket, which serves only tokenless `coagent.v1` `DaemonService.GetStatus` behind
 `coagent status`; when API clients are configured, the API socket serves the
-authenticated session, output, chat and discovery services; `agentserver` serves agents on `~/.coagent/runtime/agent.sock`
+authenticated session, output, chat and discovery services; `agentserver` serves agents on `~/.coagent/runtime/agent.sock` and `egress` serves box relays on `~/.coagent/runtime/egress.sock`
 ([ADR-0109](docs/adr/0109-status-is-a-coagent-v1-call-on-the-control-socket.md)).
 
 ```
@@ -71,7 +71,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `api/coagent/agent/v1/agentv1connect` — generated ConnectRPC bindings of `coagent.agent.v1`.
 - `cmd/coagent` — server and hidden agent composition roots, CLI product policy and daemon lifecycle commands. Refuses non-Linux platforms before either hidden mode or command dispatch ([ADR-0062](docs/adr/0062-linux-only-supported-runtime.md)).
 - `internal/agent` — the separate process runtime of one tree; follows its control stream, runs sessions, answers operator reads, and owns the tree's process supervisor and tool resources.
-- `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token.
+- `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token; the loopback relay carries its programs' connections to the egress socket.
 - `internal/agentserver` — owns the agent socket's HTTP server, tree authentication, control stream, checked handlers and their joins, run sources and model grants, host-authored rows and output masking.
 - `internal/budget` — one-shot root-tree budget policy, ledger contract and receipt rendering.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
@@ -81,6 +81,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
+- `internal/egress` — the boxes' only way to the network: admits trees by token, forwards plain HTTP and tunnels to public hosts, and refuses private addresses, the server's own addresses and attached networks.
 - `internal/environment` — owns each project's box: the folder's admission, container, volume and mounts, entering it, ending one tree by its mark and stopping it behind the last agent; starts the server's `docker` client; relays masked agent logs; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, execution in the box, Claude Code payloads and decisions around tool calls and a root's stop.
@@ -106,6 +107,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/managerdiscovery` — manager-facing project listing (temporary ones included), model and spawn-favorites discovery.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
+- `internal/netguard` — reads dialled addresses and metadata ranges and carries connections, shared by egress, the relay and web search; no project dependencies.
 - `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
@@ -138,7 +140,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/tool/builtin` — built-in tools including subagents, orchestration, schedules, sleep, memory, MCP registry, budgets, configuration and web search; the wait guard, MCP-skill files, browser surface and common stack construction.
 - `internal/transcript` — durable append-only conversation row vocabulary and pure reads of stored rows: decoding, size estimates, unresolved calls and compaction-summary text.
 - `internal/version` — build-stamped version vocabulary.
-- `internal/websearch` — server-owned search provider clients, provider-key protection, availability checks and configured result limits; receives the restricted HTTP client from the composition root.
+- `internal/websearch` — server-owned search provider clients, provider-key protection, availability checks and configured result limits; constructs its restricted HTTP client, refusing link-local and metadata addresses while permitting search servers on the LAN.
 - `internal/webui` — the embedded web client build and its static handler: security headers, cache policy, and a notice when the binary was built without the client.
 - `migrations` — immutable SQLite schema migration assets.
 
@@ -929,15 +931,19 @@ invent inconsistent or test-leaking state locations.
 
 ### Filesystem boundary
 
-The container is the boundary ([ADR-0131](docs/adr/0131-agents-run-in-one-docker-box-per-project.md),
-[ADR-0133](docs/adr/0133-a-box-shows-only-the-projects-own-folder.md)). `environment` gives each project one
-container and one volume, named and labelled by the coagent home and the project's id. A box shows the
-project's folder read-write, the project's process directory read-write, the runtime directory read-only and
-the volume at the server's `HOME`. It has no network card, none of the server's environment variables, and
-memory and process limits of its own.
+The container is the boundary ([ADR-0131](docs/adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](docs/adr/0133-a-box-shows-only-the-projects-own-folder.md)).
+`environment` gives each project one container and volume, named and labelled by the coagent home and project id.
+A box shows the project's folder and process directory read-write, the runtime directory read-only and the volume at the server's `HOME`.
+It has no network card and reaches public hosts through the egress proxy; it inherits none of the server's environment variables and has its own memory and process limits.
 At a server start, a box whose project folder no longer exists loses its container and then its volume;
 any other inspection error keeps it.
 A volume labelled for this coagent home but another folder is replaced before a new container is created.
+
+Each agent's loopback relay carries its programs' bytes to `~/.coagent/runtime/egress.sock`, presenting the tree token before HTTP.
+The server admits only living trees and checks the resolved address at connect time, refusing private, local, metadata and overlay
+addresses, its own addresses and attached networks (global IPv6 host prefixes cover their /64); HTTPS tunnels stay unopened and redirects go back to the client. Refusal bodies name the requested host; resolved addresses remain in debug logs.
+Proxy variables are set at `docker exec`, leaving existing boxes intact; loopback servers inside the box are reached directly.
+Closing a client cancels its requests and pending dials; agent end revokes admission and closes active connections. Shared idle upstreams may remain for two minutes; proxy shutdown closes them. Request and response headers are capped at 128 KiB ([ADR-0132](docs/adr/0132-the-egress-proxy-is-a-boxs-only-way-out.md)).
 
 A project starts only if its path has no links and holds nothing that preparing a box writes or a box mounts for itself.
 Its folder must neither contain the coagent home nor lie in it, except below its project and worktree folders.
@@ -949,8 +955,8 @@ Before writing, preparation refuses paths through retained links in the containe
 The container runs only while an agent is inside; one start, entry or stop happens at a time. Agents and
 commands have the operator's user id, primary group and supplementary groups. A setuid helper behind `sudo`
 makes package installs work, with seven capabilities and without `no-new-privileges`. The idle main process
-stays root, so an agent cannot end the box without `sudo`. Its token arrives on stdin; the server's address
-is an argument.
+stays root, so an agent cannot end the box without `sudo`. Its token arrives on stdin; the socket addresses
+and relay port are arguments.
 Before any session's next activation in a project, the server checks whether any of the project's agents reports
 that its folder was replaced, including when that session has no running agent. It ends neighbours with no active run,
 process, open read or pending process recovery, including suspended sleepers, and waits for neighbours already leaving
@@ -991,7 +997,7 @@ procedures are `Unimplemented`, even while starting. The token middleware has no
 exemption ([ADR-0109](docs/adr/0109-status-is-a-coagent-v1-call-on-the-control-socket.md)).
 All listeners bound header reads with `ReadHeaderTimeout`; stopping closes status
 connections at once and drains the API socket and loopback listener within one `closeGrace` deadline.
-The third socket, `~/.coagent/runtime/agent.sock`, is bound before recovery starts; `agentserver` owns its authenticated HTTP/1.1 protocol and closes it after agents join.
+The runtime sockets, `agent.sock` and `egress.sock`, are bound before recovery starts; `agentserver` owns the authenticated HTTP/1.1 protocol and `egress` admits relays by tree token; both close after agents join.
 
 Service installation registers the Linux systemd unit while running
 the daemon as the login user from a user-owned binary. Lifecycle verbs are
@@ -1005,7 +1011,7 @@ Every call carries `Authorization: Bearer <token>`. The daemon keeps only each c
 SHA-256 token hash from `config.yaml`. The server checks the token in front of
 the RPC layer on every request to the socket, compares in constant time, and
 removes the bearer value from the request before any handler runs. A session reaches neither this socket nor the host's loopback listener;
-its box exposes only the private agent socket. Host clients still need the token regardless of socket mode. The token authenticates an author and grants
+its box exposes only the private agent and egress sockets. Host clients still need the token regardless of socket mode. The token authenticates an author and grants
 nothing itself: as everywhere in the core, authority follows the source the
 host stamps on the input. An `operator` sends human input, `/config` included;
 an `app` sends plain-text sent messages with host-stamped program provenance.

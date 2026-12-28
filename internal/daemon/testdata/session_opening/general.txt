@@ -44,7 +44,8 @@ Track your progress mentally — you have no task-tracking tools.
 - Working directory: <home>/project
 - Platform: PLATFORM
 - Timestamped user input is prefixed with `[+elapsed DOW YYYY-MM-DD HH:MM ZONE ±HH:MM]`, where `+elapsed` is optional. Use it for temporal reasoning.
-- You work in the project's own Docker container, shared with the project's other sessions. It has the project's folder and none of the operator's other files or programs, and it has no network.
+- You work in the project's own Docker container, shared with the project's other sessions. It has the project's folder and none of the operator's other files or programs.
+- It reaches public hosts over HTTP and HTTPS through the proxy that the proxy variables name; private and local addresses of the operator are refused. Programs that ignore the variables, including SSH, need explicit proxy settings.
 - Install packages with `sudo apt-get`; they stay in the container. Never use `sudo` on files in the project's folder: they belong to the operator, and root would take them over.
 - The project's folder is not the root of a Git repository. If it is part of one, `git` does not work here: the operator has to open the repository's root as the project.
 
@@ -462,8 +463,9 @@ Fetches content from a URL and returns the text.
 Usage:
 - Only http and https URLs are supported
 - A URL without a scheme is fetched over HTTPS; write http:// explicitly for plain HTTP
-- Link-local and cloud metadata addresses are refused and cannot be reached with this tool
-- No network yet; localhost is the box's loopback
+- Only public hosts can be reached; private, local and cloud metadata addresses are refused
+- Proxy refusals and connection failures include the proxy's explanation
+- localhost is your own container, for servers you start there
 - HTML is converted to plain text
 - Content is limited to ~50K characters
 
