@@ -151,7 +151,7 @@ A failed round, including one whose activation never started, ends together with
 _Avoid_: **run**, **activation** (each names something else), execution; treating the subagent session itself as one disposable invocation.
 
 **project**:
-The container of a **pipeline** and of what it works on: one `projects` row keyed by absolute `work_dir`,
+What holds a **pipeline** and what it works on: one `projects` row keyed by absolute `work_dir`,
 the folder's instructions, skills and curated memory, and a **box**. Any folder can be a
 project, with or without code or Git; many independent **run**s can share it.
 An operator's first run in a folder registers it. Ordinary projects are listed
@@ -165,7 +165,8 @@ Every project has the same one for now, a single AI block, and it is not stored
 _Avoid_: workflow, flow, graph.
 
 **block**:
-One step of a **pipeline**. An AI block is one **session**; it is the only kind the server has.
+One unit of work in a **pipeline**. An AI block is the only kind the server has. A **session** is one execution of it;
+the sessions of its **subagent**s are part of that execution, not executions of their own.
 _Avoid_: node, stage; task (that is the work or the tool); step (that is an iteration's output row).
 
 **start condition**:
@@ -174,8 +175,8 @@ _Avoid_: trigger, dependency.
 
 **run**:
 One launch of a **project**'s **pipeline**. The pipeline is one AI block for now, so a run *is* a **root** session and
-shares its id, whoever started it. It is live until `/kill` or `/clear` ends it, and no success or failure is recorded
-for it. Text for the operator says run; `coagent.v1` and the code say session
+shares its id, whoever started it. It is live until `/kill` or `/clear` ends it, and no outcome is recorded for an ended one.
+The admin client says run for it; Telegram, command texts, `coagent.v1` and the code say session
 ([ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)).
 _Avoid_: job, execution; run for an **activation** or a **subagent round**.
 
@@ -367,7 +368,7 @@ The host-authored wrapper around model-authored summary text inside a compaction
 _Avoid_: treating the wrapper as a security boundary — delimiter collisions in user content are accepted user-controlled content.
 
 **deferral episode**:
-The lifetime of the pending external call that made a `/compact` wait in the durable inbox. The "⏳ Compaction deferred" notice is deduplicated per episode — not per activation or per wake — via a verdict the daemon carries across session rebuilds (`RunResult` → `deferAnnouncements` → the session assembly input).
+The lifetime of the pending external call that made a `/compact` wait in the durable inbox. The "⏳ Compaction deferred" notice is deduplicated per episode — not per activation or per wake — via a verdict the daemon carries across session rebuilds (`RunResult` → `deferAnnounced` → the session assembly input).
 _Avoid_: per-activation notice (the retired behavior).
 
 **compaction projection**:
@@ -969,8 +970,8 @@ Naming conflicts this vocabulary resolves. "Resolved" means the winner above is 
 - **state / status (three vocabularies)** — *Resolved.* Runtime **state** = `controllerapi.State*` (running/idle/error, in-memory); persisted **status** = active/completed/suspended/error; subagent **link state** = `sessionwire.SubagentState*`. Don't treat "running" and "active" as one word.
 - **agent loop vs ReAct loop vs iteration** — *Resolved.* Canonical is **agent loop** (entered through `Run`); "ReAct loop" is an acceptable doc alias; **iteration** is one turn, not a synonym for the loop.
 - **run vs activation vs root session** — *Resolved.* A **run** is one launch of a project's pipeline; for now it is a **root** session with the same id.
-  An **activation** is one pass of a session's agent loop. `ARCHITECTURE.md`, `docs/local-api.md`, `README.md`, code names
-  such as `RunResult` and ADRs before
+  An **activation** is one pass of a session's agent loop. `ARCHITECTURE.md`, `docs/local-api.md`, `docs/box.md`, `README.md`,
+  comments in `coagent.proto`, command texts such as `/stop`'s, code names such as `RunResult` and ADRs before
   [ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md) still say run for an activation; ADRs keep it.
   Where `README.md` says that a fresh schedule resets the transcript on every run, it means every **schedule occurrence**.
   In **skill activation receipt** and **tool activation grant** the word means switching on a skill or a tool, so there it always stands with its noun.

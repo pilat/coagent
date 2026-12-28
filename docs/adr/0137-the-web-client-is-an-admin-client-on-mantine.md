@@ -34,8 +34,9 @@ it must not become weaker for scripts.
   of that contract among others.
 - **`coagent.v1` may list the names of secrets and their hosts, and no call reads or sets a secret's value,** not even
   a part of it. Only an operator gets the list; an app is refused. The operator writes values into the secrets file.
-  The text of a conversation is a different matter: what a human types and what a model answers cross unmasked, as
-  [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) says.
+  The text of a conversation and the bytes of files are a different matter: what a human types and what a root's model
+  answers cross unmasked, as [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) says, and a sent
+  file is checked only for literal registered secrets, when it is sent ([ADR-0126](0126-sent-files.md)).
 - **The build writes a file with the licences of what it bundles,** and the binary carries it.
 - **The client is replaced in steps, and the binary never holds two.** The old conversation stays inside the new shell until
   its own page replaces it. The code behind it that nobody sees is kept: the calls and the token, the live list, durable
