@@ -55,7 +55,7 @@ tree's files. It assembles each model request, image bytes included, and reaches
 database, the model and web search, over the **agent protocol** with its **tree token**. It is stateless: a new agent reloads
 everything from the server. It runs in its project's **box**, from a copy of the server's own running image, with the
 operator's user id ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md)).
-It leaves when asked or after 30 idle minutes, or one idle minute if it has reported no run, releasing its tool resources.
+It leaves when asked or after 30 idle minutes, or one idle minute if it has reported no activation, releasing its tool resources.
 _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the model) or for a session (say session or
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
 
@@ -146,17 +146,39 @@ A subagent runs in its root's **agent**; it is never a process or a box of its o
 _Avoid_: worker, child process (it is a session, not an OS process); using child or descendant when the entity rather than its graph direction is meant.
 
 **subagent round**:
-One bounded activation of an existing subagent session, ending in a completed, failed, or stopped outcome. Follow-ups accepted before terminalization join the active round in FIFO order; a follow-up accepted after terminalization starts the next serialized round, after the previous outcome is delivered. A subagent session may have many rounds while retaining the same conversation history and ID. A round is not a model-facing identity; persistence uses an internal monotonic `activation_seq` to reject delayed completion signals from older rounds and to key the round's durable history row (`subagent_rounds`): how it started, how it ended, when its result reached the parent, and the ids that anchor it to the caller's and parent's conversations.
-A failed round, including one whose run never started, ends together with its queued user/agent messages; completion facts and call results stay queued.
-_Avoid_: run, execution (both are overloaded by the runner and agent loop); treating the subagent session itself as one disposable invocation.
+One bounded stretch of work of an existing subagent session, ending in a completed, failed, or stopped outcome. Follow-ups accepted before terminalization join the active round in FIFO order; a follow-up accepted after terminalization starts the next serialized round, after the previous outcome is delivered. A subagent session may have many rounds while retaining the same conversation history and ID. A round is not a model-facing identity; persistence uses an internal monotonic `activation_seq` (an older name for the round) to reject delayed completion signals from older rounds and to key the round's durable history row (`subagent_rounds`): how it started, how it ended, when its result reached the parent, and the ids that anchor it to the caller's and parent's conversations.
+A failed round, including one whose activation never started, ends together with its queued user/agent messages; completion facts and call results stay queued.
+_Avoid_: **run**, **activation** (each names something else), execution; treating the subagent session itself as one disposable invocation.
 
 **project**:
-The identity a session runs in: one `projects` row keyed by absolute `work_dir`,
-plus the folder's instructions, skills and curated memory. Any folder can be a
-project, with or without code or Git; many independent sessions can share it.
-An operator's first session in a folder registers it. Ordinary projects are listed
+What holds a **pipeline** and what it works on: one `projects` row keyed by absolute `work_dir`,
+the folder's instructions, skills and curated memory, and a **box**. Any folder can be a
+project, with or without code or Git; many independent **run**s can share it.
+An operator's first run in a folder registers it. Ordinary projects are listed
 while their folders exist, unless hidden; names may repeat.
-_Avoid_: workspace, space; dialog (a dialog is a session in a project).
+_Avoid_: workspace, space, namespace; dialog (a dialog is a session in a project).
+
+**pipeline**:
+A **project**'s **block**s in the order they run. The **server** walks it; no model decides which block comes next.
+Every project has the same one for now, a single AI block, and it is not stored
+([ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)).
+_Avoid_: workflow, flow, graph.
+
+**block**:
+One unit of work in a **pipeline**. An AI block is the only kind the server has. A **session** is one execution of it;
+the sessions of its **subagent**s are part of that execution, not executions of their own.
+_Avoid_: node, stage; task (that is the work or the tool); step (that is an iteration's output row).
+
+**start condition**:
+What has to be true for a **block** to start. The only one the server has: the **run** has started.
+_Avoid_: trigger, dependency.
+
+**run**:
+One launch of a **project**'s **pipeline**. The pipeline is one AI block for now, so a run *is* a **root** session and
+shares its id, whoever started it. It is live until `/kill` or `/clear` ends it, and no outcome is recorded for an ended one.
+The admin client says run for it; Telegram, command texts, `coagent.v1` and the code say session
+([ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)).
+_Avoid_: job, execution; run for an **activation** or a **subagent round**.
 
 **projects root**:
 The configured directory (`projects_root`) whose direct children `CreateProject`
@@ -228,15 +250,15 @@ _Avoid_: agent API, internal API, RPC server.
 The one long-lived server stream an **agent** opens with `Attach`. The server sends activate, stop, model,
 shutdown, session retirement, process-cancel, process-recover and file, branch and skill-list requests on it; a request that
 needs a reply is answered by the agent's unary `Answer`.
-New input is not announced on it: a running loop reads its pending input at each step boundary, and between runs the server sends activate.
+New input is not announced on it: a running loop reads its pending input at each step boundary, and between activations the server sends activate.
 _Avoid_: channel, socket, event stream (that is `StreamSessionEvents` of the local API).
 
 **model choice**:
 A model, an effort and the provider client the **server** built for exactly those two, granted to one running
-**session**. It starts when the session opens for a run or the operator switches the model. It ends when the first
-call on a newer choice retires it or the run ends.
+**session**. It starts when the session opens for an **activation** or the operator switches the model. It ends when the first
+call on a newer choice retires it or the activation ends.
 _Avoid_: model facts (the agent's description of its choice, without the client), tree token (the tree's identity,
-not a run's model right).
+not an activation's model right).
 
 **tree token**:
 The bearer token the **server** mints for one **agent** of one session tree. Every agent call carries it; the server
@@ -257,10 +279,10 @@ _Avoid_: proxy port (a box's programs see only a loopback address that their age
 Everything a live session is assembled from that the **agent** cannot read itself. It arrives in three parts:
 - **The tree's part** comes with `Attach` and is fixed for the agent's life: the project's id, the work directory,
   whether the web search tool is on, browser settings, and model facts.
-- **The sources** come from `LoadSources` at each run and for a read that needs them: the winning global context file,
+- **The sources** come from `LoadSources` at each **activation** and for a read that needs them: the winning global context file,
   global and marketplace skills with their other files, global and marketplace subagent definitions, global hook settings, and the tree's MCP servers with
   their resolved environment variables.
-- **The session's part** comes from `OpenSession` at each run: the record, external calls, memories and the boundary
+- **The session's part** comes from `OpenSession` at each activation: the record, external calls, memories and the boundary
   facts (schedules, status, active subagents).
 
 After it the agent reads no server file.
@@ -320,13 +342,18 @@ execute returned tools, and commit each step until done or capped. The entry poi
 _Avoid_: ReAct loop (doc-only alias), main loop.
 
 **runner**:
-The **server**'s in-memory lifecycle record of one active session and its loop of runs: registry entry, admission
-metadata, the tree fence, the working flag and terminal coordination. For each run it sends
-the session's **agent** an `Activate`; the agent opens the live session, runs it once and reports the run's end and
-its outcome, and the runner decides whether another run follows. It is reconstructible and never a durable work
+The **server**'s in-memory lifecycle record of one active session and its loop of **activation**s: registry entry, admission
+metadata, the tree fence, the working flag and terminal coordination. For each activation it sends
+the session's **agent** an `Activate`; the agent opens the live session, runs it once and reports the activation's end and
+its outcome, and the runner decides whether another activation follows. It is reconstructible and never a durable work
 record.
 _Avoid_: session (the durable/live task identity), agent loop (the model/tool cycle), agent (the process that runs
 the live session).
+
+**activation**:
+One pass of a session's **agent loop**, from the `Activate` that the **runner** sends to the end that the **agent** reports.
+Roots and subagents have them alike.
+_Avoid_: run (one launch of a project's pipeline), wake-up, turn (its end is a **turn outcome**).
 
 **iteration**:
 One turn of the agent loop — a single LLM call plus the tool executions it triggers. An observed count, not a limit: normal agent work has no iteration budget. The only cap is the internal 1000-iteration defect circuit breaker (`hardIterationCeiling`), which is not a tuning surface. An iteration is a *sub-unit* of the loop, not another word for it.
@@ -341,7 +368,7 @@ The host-authored wrapper around model-authored summary text inside a compaction
 _Avoid_: treating the wrapper as a security boundary — delimiter collisions in user content are accepted user-controlled content.
 
 **deferral episode**:
-The lifetime of the pending external call that made a `/compact` wait in the durable inbox. The "⏳ Compaction deferred" notice is deduplicated per episode — not per run or per wake — via a verdict the daemon carries across session rebuilds (`RunResult` → `deferAnnouncements` → the session assembly input).
+The lifetime of the pending external call that made a `/compact` wait in the durable inbox. The "⏳ Compaction deferred" notice is deduplicated per episode — not per activation or per wake — via a verdict the daemon carries across session rebuilds (`RunResult` → `deferAnnounced` → the session assembly input).
 _Avoid_: per-activation notice (the retired behavior).
 
 **compaction projection**:
@@ -455,7 +482,7 @@ _Avoid_: worker pool (there is no shared queue), fan-out (the removed unconditio
 **skill**:
 A `SKILL.md` instruction bundle loaded from project, global, or marketplace dirs, or served by an enabled MCP server (an **MCP skill**). Two *independent* discovery axes: `disable-model-invocation: true` hides it from the model's available-skills inventory and skill-tool activation; `user-invocable: false` rejects `/skill <name>`. Opening a supporting file through the skill tool's `file` argument needs the exact canonical name and works for a model-hidden MCP skill. A leading `/skill <name> [args]` in **human input** expands before the LLM call.
 The `task` tool may also seed a new subagent from one model-invocable skill: the parent resolves the canonical name and renders the envelope before spawn, so the child receives content rather than rediscovering the skill.
-A global or marketplace folder skill brings its other nonhidden regular files; activation copies them with its document into a folder named by its content in the project's process directory and names it in the envelope.
+A global or marketplace folder skill brings its other nonhidden regular files; skill activation copies them with its document into a folder named by its content in the project's process directory and names it in the envelope.
 _Avoid_: plugin (a plugin is a marketplace bundle), command.
 
 **MCP skill**:
@@ -481,7 +508,7 @@ link, stop/kill and daemon shutdown close it. Distinct from the **MCP registry**
 _Avoid_: MCP pool, MCP catalog (neither has a separate lifetime).
 
 **MCP registry**:
-The DB-backed set of MCP server *definitions* (`mcp_servers` table, `internal/mcpstore`). `mcp_add` / `mcp_remove` / `mcp_enable` / `mcp_disable` change it only under the human's `/config` **tool activation grant**, the same one `config_edit` takes, and post a receipt; `mcp_list` reads it in any turn ([ADR-0114](adr/0114-mcp-registry-changes-take-the-config-grant.md)). Rows carry an `enabled` flag; env values hold `${VAR}` references literally and the **server** resolves them each time a run loads its sources. Changes reach a session at its next run, never mid-run.
+The DB-backed set of MCP server *definitions* (`mcp_servers` table, `internal/mcpstore`). `mcp_add` / `mcp_remove` / `mcp_enable` / `mcp_disable` change it only under the human's `/config` **tool activation grant**, the same one `config_edit` takes, and post a receipt; `mcp_list` reads it in any turn ([ADR-0114](adr/0114-mcp-registry-changes-take-the-config-grant.md)). Rows carry an `enabled` flag; env values hold `${VAR}` references literally and the **server** resolves them each time an **activation** loads its sources. Changes reach a session at its next activation, never mid-activation.
 _Avoid_: "MCP config" (there is no longer a `mcp:` YAML section).
 
 **reasoning effort**:
@@ -585,7 +612,7 @@ _Avoid_: notification (that is a manager event), reply, terminal signal.
 
 **turn outcome**:
 The end of a root's work for now: a final answer with no pending input and no background wake source, an error that
-ends the run, `/stop`, a budget park, `/kill` or `/clear`. Steps, idle flips and output rows are not outcomes.
+ends the activation, `/stop`, a budget park, `/kill` or `/clear`. Steps, idle flips and output rows are not outcomes.
 A local API client reads whether the current turn is over with `GetTurnOutcome`.
 _Avoid_: finish reason (that is the provider's), completion (a subagent's), iteration (one LLM call plus its tools;
 a turn outcome ends one or more iterations).
@@ -650,7 +677,7 @@ The interval of root work starting with initial or reactivating
 model-bound input, or an applied scheduled turn. Queued input keeps the current
 episode; empty roots and read-only commands create none. Its durable start
 anchors the wall time shown by `/status`.
-_Avoid_: accepted task, queued message, run (ambiguous with process activation).
+_Avoid_: accepted task, queued message, **run**, **activation** (each names something else).
 
 **one-shot budget**:
 A root-tree checkpoint over additional persisted USD cost, additional wall
@@ -672,10 +699,10 @@ with sender attributes naming it — authority the human delegated through orche
 _Avoid_: real user message (authority follows the source field).
 
 **tool activation grant**:
-One-turn authority held by the **server** for the session's run, opened from its own table when it accepts
+One-turn authority held by the **server** for the session's current **activation**, opened from its own table when it accepts
 **human input** beginning with `/config` or `/budget` at a root, whatever tools the session has.
 It records that input and command for the session; the loop treats it as a command turn only if one of
-the session's tools declares the command. The first successful change spends it; it ends with the run or a server restart.
+the session's tools declares the command. The first successful change spends it; it ends with that activation or a server restart. "Activation" in the name means switching a tool on.
 The server checks and spends it inside its own calls (`ReadConfig` checks; `EditConfig`, `ChangeMcpServer` and `ChangeBudget` spend).
 The change's receipt is keyed by the input that opened the grant; the agent neither chooses nor writes that key.
 Prompt text is never authority.
@@ -759,7 +786,7 @@ durable-aware FIFO overflow and runner registration.
 
 **subagent link ledger** (`subagent.Store`):
 The **server**'s durable record (`subagent_links` table) of parent↔child
-relationships, serialized activation state (`activation_seq`), and
+relationships, serialized round state (`activation_seq`), and
 parent-delivery state, plus the append-only round history (`subagent_rounds`) written in the same transactions. A stopped link preserves the child session for explicit
 follow-up without making startup resume it.
 `send_to_subagent`, `get_subagent_result` and `stop_subagent` reach only the caller's descendants (children,
@@ -942,6 +969,12 @@ Naming conflicts this vocabulary resolves. "Resolved" means the winner above is 
 - **task (work-unit) vs `task` tool** — *Resolved.* "task" is prose for a submitted unit of work, realized as a session with no `Task` type; the only code symbol named `task` is the subagent-spawning tool. Qualify in code contexts.
 - **state / status (three vocabularies)** — *Resolved.* Runtime **state** = `controllerapi.State*` (running/idle/error, in-memory); persisted **status** = active/completed/suspended/error; subagent **link state** = `sessionwire.SubagentState*`. Don't treat "running" and "active" as one word.
 - **agent loop vs ReAct loop vs iteration** — *Resolved.* Canonical is **agent loop** (entered through `Run`); "ReAct loop" is an acceptable doc alias; **iteration** is one turn, not a synonym for the loop.
+- **run vs activation vs root session** — *Resolved.* A **run** is one launch of a project's pipeline; for now it is a **root** session with the same id.
+  An **activation** is one pass of a session's agent loop. `ARCHITECTURE.md`, `docs/local-api.md`, `docs/box.md`, `README.md`,
+  comments in `coagent.proto`, command texts such as `/stop`'s, code names such as `RunResult` and ADRs before
+  [ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md) still say run for an activation; ADRs keep it.
+  Where `README.md` says that a fresh schedule resets the transcript on every run, it means every **schedule occurrence**.
+  In **skill activation receipt** and **tool activation grant** the word means switching on a skill or a tool, so there it always stands with its noun.
 - **clearing vs compaction** — *Resolved.* **Compaction** is the whole operation and the only automatic pressure response; clearing (dropping tool-result bodies) was removed with [ADR-0035](adr/0035-compaction-summarizes-a-bounded-head.md) — summarizer evidence is serialized, never erased. The old "context ladder" is retired.
 - **Notification (overloaded type)** — *Resolved.* Use **session event** / `sessionevent.Notification` for live session→controller events; it collides with `lsp.Notification` (JSON-RPC). Durable session input is a `sessionstore.Input` inbox row.
 - **memory vs conversation history** — *Resolved.* "memory" means the curated `CuratedStore` only; the transcript is **conversation history** / the message store.

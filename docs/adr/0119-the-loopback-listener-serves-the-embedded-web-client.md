@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-05
 - **Amends:** [ADR-0110](0110-an-opt-in-loopback-listener-carries-the-local-api-for-browsers.md)
+- **Amended by:** [ADR-0137](0137-the-web-client-is-an-admin-client-on-mantine.md) — `style-src` of the page carries a nonce per response; the build lists its licences; CI opens the page in a real browser
 
 ## Context
 
