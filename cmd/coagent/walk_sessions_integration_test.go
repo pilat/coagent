@@ -19,10 +19,10 @@ func (w *walkState) virtualKey(t *testing.T) {
 	f.await(t, b, "keys-confirmed")
 	f.idle(t, b)
 	result := walkToolResult(t, f, b, "walk-keys")
-	require.Contains(t, result, "WALK_TOKEN=coagent-virtual-")
+	require.Contains(t, walkProcessEnvironment(result), "WALK_TOKEN=coagent-virtual-")
 	require.Contains(t, result, "metadata-http=403")
 	require.Contains(t, result, "coagent: 169.254.169.254 does not lead to a public address")
-	require.Contains(t, string(w.provider.request("e2e:keys")), "WALK_TOKEN=coagent-virtual-")
+	require.Contains(t, walkProcessEnvironment(string(w.provider.request("e2e:keys"))), "WALK_TOKEN=coagent-virtual-")
 	filter := "label=coagent.home=" + filepath.Join(f.home, ".coagent")
 	containers := strings.Fields(realBoxDocker(t, "ps", "--all", "--quiet", "--filter", filter))
 	require.Len(t, containers, 1)
@@ -30,6 +30,14 @@ func (w *walkState) virtualKey(t *testing.T) {
 	require.Contains(t, inspection, "buildpack-deps:noble-scm")
 	require.NotContains(t, inspection, w.provider.value)
 	require.False(t, w.provider.leakedValue(), "the real value reached a provider request")
+}
+
+func walkProcessEnvironment(output string) string {
+	_, tail, found := strings.CutLast(output, walkProcessMarker)
+	if !found {
+		return ""
+	}
+	return tail
 }
 
 func (w *walkState) subagent(t *testing.T) {

@@ -76,16 +76,23 @@ to copy; project skills use the files already in the project.
 | --- | --- |
 | 2 MB per file | An oversized supporting file is skipped; an oversized skill document or subagent definition is left out. Reads stop at the limit even if the file grows. |
 | 8 MB and 500 entries per skill, including directories | Walking stops and the envelope says which files were omitted. The document counts toward the byte limit. |
-| 16 MB across all skills in one source bundle | Higher-precedence skills keep their files first. Texts, names, paths and omission messages count toward the limit; the skill keeps its instructions when its supporting files are dropped. Past the limit, incremental trimming can leave lower-precedence files omitted after space is freed; within-limit sets lose nothing. |
+| 16 MB across the instruction sources in one bundle | Context, settings, skill texts, supporting files and subagent definitions share one total, including names and JSON overhead. Files go before texts. If texts alone do not fit, whole sources are omitted: marketplace before global, skills before subagents within each scope, lowest precedence first. Context and settings stay. File omissions appear only in the envelope; whole-source omissions are logged. Trimming while reading can leave earlier files omitted after space is freed; within-limit sets lose nothing. |
+
+Within one folder, sources are read in name order; what follows the limit stays out.
+A project's own skills or agents folder is read up to the same 16 MB.
+
+A project's own skill or subagent definition over 2 MB is left out too.
+A copied folder skill whose name exceeds about 238 characters cannot be activated.
 
 Among a skill folder's supporting files, hidden files and folders such as `.env`,
 `.git` and `.venv`, links, pipes, sockets and devices are skipped by name with a
 reason in the envelope. A global skill may be reached through one operator-placed
 link: either `~/.coagent/skills`
 itself or one entry inside it. The target must name the folder's real path;
-another link anywhere along that path is refused. A `SKILL.md` link inside its
-own opened folder works; a link outside the folder is refused. A linked global
-skill folder cannot also have a linked `SKILL.md`.
+another link anywhere along that path is refused. Every global folder skill's
+`SKILL.md` must be a plain file, whether or not its folder is linked.
+Unreadable or vanished supporting entries are skipped as "cannot be read"; the skill stays.
+Supporting names with control characters are skipped and quoted in the omission reason.
 
 The digest covers the document and every copied path and byte. A changed
 document or script gets another folder, leaving earlier versions untouched.
@@ -109,7 +116,7 @@ each file it leaves out. Never link `config.yaml` or the secrets file into a
 project: its box could then choose who gets your secrets.
 
 - An input behind two links is omitted; link directly to its real path.
-- A linked skill folder with a linked `SKILL.md` is omitted; make the document a plain file.
+- A global folder skill with a linked `SKILL.md` is omitted; make the document a plain file.
 - A linked fallback context file is skipped; use `ln -s /absolute/path/to/real-file ~/.coagent/AGENTS.md`.
 - Refused `settings.json` leaves sessions without global hooks, including guards; fix its link.
 - Inputs over 2 MB or nonregular files are omitted; reduce the file or use a regular one.

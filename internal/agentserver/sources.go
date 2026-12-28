@@ -98,7 +98,7 @@ func (s *Sources) load(ctx context.Context, projectID int64, virtualKeys map[str
 	sources.Context = sourceFile(path, content)
 
 	sources.Skills = append(sources.Skills, globalSources(ctx, coagenthome.GlobalSkills, sessionwire.ReadSkillFiles)...)
-	sessionwire.LimitSkillFiles(sources.Skills)
+	trimSources(ctx, &sources)
 	sources.Subagents = append(
 		sources.Subagents,
 		globalSources(ctx, coagenthome.GlobalSubagents, sessionwire.ReadSubagentFiles)...)
@@ -109,6 +109,8 @@ func (s *Sources) load(ctx context.Context, projectID int64, virtualKeys map[str
 	if settingsErr == nil {
 		sources.HookSettings = sourceFile(settingsPath, settingsContent)
 	}
+
+	trimSources(ctx, &sources)
 
 	sources.MCPServers = s.launchable(ctx, projectID, virtualKeys)
 
@@ -230,5 +232,11 @@ func globalSources(
 func logSourceRead(ctx context.Context, event string, err error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		logger.Ctx(ctx).Named("agentserver.sources").Warn(event, zap.Error(err))
+	}
+}
+
+func trimSources(ctx context.Context, sources *sessionwire.Sources) {
+	for _, path := range sessionwire.LimitSources(sources) {
+		logSourceRead(ctx, "source_limit", fmt.Errorf("left out %s: sources exceed 16 MB", path))
 	}
 }

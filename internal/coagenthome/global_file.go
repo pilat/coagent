@@ -34,12 +34,36 @@ func ReadOwnFile(path string) ([]byte, error) {
 
 // OwnFileTarget names where path leads through at most one link, at path itself.
 func OwnFileTarget(path string) (string, error) {
+	path, err := namedPath(path)
+	if err != nil {
+		return "", err
+	}
+
+	return followOwnLink(filepath.Dir(path), filepath.Base(path)), nil
+}
+
+// HomePaths returns the home as named with its parent resolved, then with all links resolved.
+func HomePaths(home string) ([]string, error) {
+	named, err := namedPath(home)
+	if err != nil {
+		return nil, err
+	}
+
+	resolved, err := filepath.EvalSymlinks(named)
+	if err != nil {
+		return nil, fmt.Errorf("resolve coagent home: %w", err)
+	}
+
+	return []string{named, resolved}, nil
+}
+
+func namedPath(path string) (string, error) {
 	folder, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if err != nil {
 		return "", fmt.Errorf("resolve the folder of %s: %w", path, err)
 	}
 
-	return followOwnLink(folder, filepath.Base(path)), nil
+	return filepath.Join(folder, filepath.Base(path)), nil
 }
 
 func openGlobal(names ...string) (*os.File, error) {
@@ -90,11 +114,17 @@ func followOwnLink(folder string, names ...string) string {
 
 // openChecked looks at what it holds before it opens it for reading, so a pipe is never opened.
 func openChecked(path string) (*os.File, error) {
-	held, err := openWithoutLinks(path)
+	return reopenChecked(openWithoutLinks(path))
+}
+
+func reopenChecked(held *os.File, err error) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	defer func() { _ = held.Close() }()
+
+	path := held.Name()
 
 	info, err := held.Stat()
 	if err != nil {

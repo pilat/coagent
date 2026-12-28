@@ -31,9 +31,9 @@ global context file, hook settings and `config.yaml` when an agent reads or
 changes it. The path is checked and opened in one `openat2` operation with
 `RESOLVE_NO_SYMLINKS`; global file reads then use the held descriptor. Only
 regular global files of at most 2 MB are read, through a limit while reading.
-Global skill folders become an `os.Root` from the checked descriptor. Their
-documents are read through that root: a document link inside the folder works,
-and one outside it is refused. Configuration backups use the checked file
+Global skill folders retain a directory descriptor. Every entry opens relative
+to it with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS`; its descriptor's type is checked
+before it is reopened for reading. Configuration backups use the checked file
 reader. Configuration changes compare the permitted target with the fully
 resolved path and refuse when they differ. This applies
 [ADR-0133](0133-a-box-shows-only-the-projects-own-folder.md)'s path rule while
@@ -56,9 +56,9 @@ file.
 - Inputs behind two links, or behind a target path that passes through another
   link, are left out. The log names the path and says it leads through a link
   that is not followed. Link directly to the real path instead.
-- A linked global skill folder's `SKILL.md` must be a plain file. A refused skill
+- Every global folder skill's `SKILL.md` must be a plain file. A refused skill
   is absent from the listing, with its cause logged; make its document plain.
-  An unlinked folder can still use a document link inside that folder.
+  This also applies when the folder itself is not linked.
 - A linked fallback context file is skipped in favour of a later candidate, or
   no global context is loaded. Link its real file to `~/.coagent/AGENTS.md`.
 - Unreadable hook settings leave sessions without global hooks, including

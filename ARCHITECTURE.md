@@ -976,8 +976,8 @@ or on third accounts live until it stops. The project's trees are not isolated f
 Commands and file tools run plainly inside. Still checked: project instructions, skills, subagent definitions
 and hook settings may not lead out of the project through a link, only regular files are opened, and a file is not overwritten unread.
 Commands can change process output, uploads, kept copies and stored skill files. `marketplace` reads sources through a clone-confined root and opens skill folders as roots; aliases inside the clone remain supported.
-`coagenthome` follows at most one operator link to global inputs; fallbacks follow only a link at the user's home ([ADR-0135](docs/adr/0135-the-server-follows-one-link-of-the-operators-own.md)).
-Skill documents stay inside their opened folder; other files exclude hidden entries and links, and `agentserver` sends the bytes.
+`coagenthome` follows at most one operator link to global inputs; global skill entries open relative to a held directory without links, with descriptor type checks before reading; fallbacks follow only a link at the user's home ([ADR-0135](docs/adr/0135-the-server-follows-one-link-of-the-operators-own.md)).
+Global skill documents are plain files; marketplace documents stay inside their opened folder. Other files exclude hidden entries and links; `agentserver` sends one bounded instruction bundle.
 
 Sessions can
 write their repository's `.git` configuration and hooks; those settings can

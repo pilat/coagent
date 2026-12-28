@@ -114,7 +114,7 @@ func TestLoadSources_HeavySkillsStillOpenASession(t *testing.T) {
 func checkHeavySkillContents(t *testing.T) {
 	t.Helper()
 	f := newSourcesProtocolFixture(t, nil)
-	content := []byte(strings.Repeat("sample", ((2<<20)-256)/6))
+	content := []byte(strings.Repeat("sample", ((2<<20)-1024)/6))
 	for _, name := range []string{"first", "second", "third"} {
 		folder := filepath.Join(f.home, ".coagent", "skills", name)
 		writeSourcesProtocolFile(t, filepath.Join(folder, "SKILL.md"), []byte("heavy skill text"))

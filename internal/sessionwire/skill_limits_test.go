@@ -57,7 +57,9 @@ func TestLimitSkillFiles_CountsNames(t *testing.T) {
 			for index := range skills {
 				skills[index] = SourceFile{Name: fmt.Sprintf("skill-%d", index), Files: files, Skipped: skipped}
 			}
-			LimitSkillFiles(skills)
+			sources := Sources{Skills: skills}
+			LimitSources(&sources)
+			skills = sources.Skills
 			encoded, err := json.Marshal(skills)
 			require.NoError(t, err)
 			assert.Less(t, len(encoded), 17<<20, "names and omission messages must consume the bundle budget")
@@ -94,7 +96,9 @@ func TestLimitSkillFiles_CountsEmptyFileOverhead(t *testing.T) {
 			for index := range skills {
 				skills[index] = SourceFile{Name: fmt.Sprintf("skill-%d", index), Files: test.files}
 			}
-			LimitSkillFiles(skills)
+			sources := Sources{Skills: skills}
+			LimitSources(&sources)
+			skills = sources.Skills
 			encoded, err := json.Marshal(skills)
 			require.NoError(t, err)
 			assert.LessOrEqual(t, len(encoded), 32<<20, "empty-file JSON overhead must consume the bundle budget")
@@ -104,8 +108,13 @@ func TestLimitSkillFiles_CountsEmptyFileOverhead(t *testing.T) {
 
 func TestLimitSkillFiles_LeavesTextOnlySkillsUnchanged(t *testing.T) {
 	text := SourceFile{Name: "plain", Content: []byte("ordinary instructions")}
-	skills := []SourceFile{text, {Files: []SkillFile{{Content: make([]byte, maxSkillsBytes-skillFileOverhead)}}}}
-	LimitSkillFiles(skills)
+	skills := []SourceFile{
+		text,
+		{Files: []SkillFile{{Content: make([]byte, maxSkillsBytes-skillFileOverhead-3*sourceOverhead)}}},
+	}
+	sources := Sources{Skills: skills}
+	LimitSources(&sources)
+	skills = sources.Skills
 	assert.Equal(t, text, skills[0], "a text-only skill must not gain a folder envelope")
-	assert.Len(t, skills[1].Files, 1, "the later skill must still fill the budget")
+	assert.Empty(t, skills[1].Files, "instruction text takes priority over supporting files")
 }

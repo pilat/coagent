@@ -6,8 +6,8 @@ import (
 	"io"
 	"io/fs"
 	"path"
-	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -58,34 +58,20 @@ func ReadSkillFolders[F SkillFolder](skills []SourceFile, open func(dir string) 
 		}
 
 		kept = append(kept, skill)
-		LimitSkillFiles(kept)
+
+		bundle := Sources{Skills: kept}
+		if dropped := LimitSources(&bundle); len(dropped) != 0 {
+			failures = append(failures, fmt.Errorf("source limit left out %q", dropped))
+		}
+
+		kept = bundle.Skills
 	}
 
 	return kept, errors.Join(failures...)
 }
 
-// LimitSkillFiles keeps the bundle below the agent protocol's message limit; the highest precedence keeps its files.
-func LimitSkillFiles(skills []SourceFile) {
-	total := 0
-
-	for index := range slices.Backward(skills) {
-		size := skillSize(skills[index])
-
-		if total+size > maxSkillsBytes && (len(skills[index].Files) != 0 || len(skills[index].Skipped) != 0) {
-			skills[index].Files = nil
-			skills[index].Skipped = []string{
-				fmt.Sprintf("all of its other files (the skills together hold more than %d MB)", maxSkillsBytes>>20),
-			}
-
-			size = skillSize(skills[index])
-		}
-
-		total += size
-	}
-}
-
 func skillSize(skill SourceFile) int {
-	size := jsonNameExpansion*(len(skill.Name)+len(skill.Plugin)+len(skill.Path)) + len(skill.Content)
+	size := sourceOverhead + jsonNameExpansion*(len(skill.Name)+len(skill.Plugin)+len(skill.Path)) + len(skill.Content)
 	for _, file := range skill.Files {
 		size += skillFileOverhead + jsonNameExpansion*len(file.Path) + len(file.Content)
 	}
@@ -124,8 +110,17 @@ func readSkillFolder[F SkillFolder](skill *SourceFile, open func(dir string) (F,
 }
 
 func (r *skillFolderReader) visit(name string, entry fs.DirEntry, err error) error {
+	controlName := strings.ContainsFunc(name, unicode.IsControl)
+	if controlName {
+		name = fmt.Sprintf("%q", name)
+	}
+
 	if err != nil {
-		return err
+		if name == "." {
+			return err
+		}
+
+		return r.skipEntry(name, "cannot be read", entry)
 	}
 
 	if name == "." {
@@ -139,19 +134,21 @@ func (r *skillFolderReader) visit(name string, entry fs.DirEntry, err error) err
 		return fs.SkipAll
 	}
 
+	if controlName {
+		return r.skipEntry(name, "a control character", entry)
+	}
+
 	if name == SkillFileName {
 		return nil
 	}
 
+	return r.readEntry(name, entry)
+}
+
+func (r *skillFolderReader) readEntry(name string, entry fs.DirEntry) error {
 	// Hidden files may hold an operator's private data: .git, .env.
 	if strings.HasPrefix(entry.Name(), ".") {
-		r.skip(name, "hidden")
-
-		if entry.IsDir() {
-			return fs.SkipDir
-		}
-
-		return nil
+		return r.skipEntry(name, "hidden", entry)
 	}
 
 	if entry.IsDir() {
@@ -176,7 +173,7 @@ func (r *skillFolderReader) add(name string) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("read %s: %w", name, err)
+		return r.skipEntry(name, "cannot be read", nil)
 	}
 
 	if r.size+len(content) > maxSkillBytes {
@@ -190,6 +187,16 @@ func (r *skillFolderReader) add(name string) error {
 		Path:    name,
 		Content: content,
 	})
+
+	return nil
+}
+
+func (r *skillFolderReader) skipEntry(name, reason string, entry fs.DirEntry) error {
+	r.skip(name, reason)
+
+	if entry != nil && entry.IsDir() {
+		return fs.SkipDir
+	}
 
 	return nil
 }

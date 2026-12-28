@@ -87,8 +87,8 @@ func TestRenderSkill_RestoresAChangedCopy(t *testing.T) {
 	}
 	for _, file := range paths {
 		path := filepath.Join(skill.Folder.Dir, file.Path)
-		require.NoError(t, os.Chmod(path, 0o700))
-		require.NoError(t, os.WriteFile(path, []byte("changed by a command"), 0o700))
+		require.NoError(t, os.Chmod(path, 0o600))
+		require.NoError(t, os.WriteFile(path, []byte("changed by a command"), 0o600))
 	}
 	_, err = RenderSkill(t.Context(), skill, "again")
 	require.NoError(t, err)

@@ -21,6 +21,8 @@ dpkg-deb --build walk-package walk.deb
 sudo apt-get install -y ./walk.deb
 walk-installed`
 
+const walkProcessMarker = "walk-process-environments:"
+
 var (
 	walkFolderPattern = regexp.MustCompile(`The skill's files are in (.*?)\. Relative paths`)
 	walkUploadPattern = regexp.MustCompile(`(?m)^- path: (.+)$`)
@@ -161,10 +163,15 @@ func walkRuntimeReply(request processModelRequest, project string) processModelR
 	case "e2e:shared-package":
 		return walkBashReply(request, "walk-shared-package", "walk-installed", "shared-package-confirmed")
 	case "e2e:keys":
-		return walkBashReply(request, "walk-keys", "env; for process_env in /proc/[0-9]*/environ; do "+
-			"tr '\\000' '\\n' 2>/dev/null < \"$process_env\" || true; done; "+
-			"curl --max-time 10 --noproxy '' -sS "+
-			"-w '\\nmetadata-http=%{http_code}\\n' http://169.254.169.254/", "keys-confirmed")
+		return walkBashReply(
+			request,
+			"walk-keys",
+			"env; printf '"+walkProcessMarker+"\\n'; for process_env in /proc/[0-9]*/environ; do "+
+				"tr '\\000' '\\n' 2>/dev/null < \"$process_env\" || true; done; "+
+				"curl --max-time 10 --noproxy '' -sS "+
+				"-w '\\nmetadata-http=%{http_code}\\n' http://169.254.169.254/",
+			"keys-confirmed",
+		)
 	case "e2e:stop":
 		return walkBashReply(request, "walk-stop", "printf ready > "+processQuote(filepath.Join(project, "stop-ready"))+
 			"; exec sleep 4711", "stop-unexpectedly-finished")

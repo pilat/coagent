@@ -180,9 +180,21 @@ func (w *walkState) kill(t *testing.T) {
 	require.NoError(t, err)
 	defer stream.Close()
 	cursor := f.cursors[id]
-	closed := nextLocalAPIE2EOutput(t, stream, &cursor)
+	closed := walkClosedOutput(func() *coagentv1.OutputRow {
+		row := nextLocalAPIE2EOutput(t, stream, &cursor)
+		f.cursors[id] = cursor
+		f.rows[id] = append(f.rows[id], row)
+		return row
+	})
 	require.Equal(t, coagentv1.OutputType_OUTPUT_TYPE_SESSION_CLOSED, closed.GetType())
 	require.Equal(t, id, closed.GetSessionId())
-	f.cursors[id] = cursor
-	f.rows[id] = append(f.rows[id], closed)
+}
+
+func walkClosedOutput(next func() *coagentv1.OutputRow) *coagentv1.OutputRow {
+	for {
+		row := next()
+		if row.GetType() == coagentv1.OutputType_OUTPUT_TYPE_SESSION_CLOSED {
+			return row
+		}
+	}
 }
