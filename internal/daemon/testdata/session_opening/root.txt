@@ -434,7 +434,7 @@ Use when the user asks you to remember something. Saved memories are loaded into
 {"properties":{"text":{"description":"The memory text to save (max 200 characters).","maxLength":200,"type":"string"}},"required":["text"],"type":"object"}
 
 read
-Reads a file within the session's filesystem permissions.
+Reads a file from the filesystem.
 
 Usage:
 - The file_path parameter can be absolute or relative to the working directory

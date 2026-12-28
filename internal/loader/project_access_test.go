@@ -85,6 +85,27 @@ func TestLoaderFollowsProjectLinksOnlyInsideTheProject(t *testing.T) {
 	}
 }
 
+func TestLoaderLoadsSkillFolderLinkedInsideProject(t *testing.T) {
+	t.Parallel()
+
+	project := t.TempDir()
+	target := filepath.Join(project, "shared", "foo")
+	skills := filepath.Join(project, config.ProjectConfigDir, config.SkillsDirName)
+	require.NoError(t, os.MkdirAll(target, 0o700))
+	require.NoError(t, os.MkdirAll(skills, 0o700))
+	require.NoError(
+		t,
+		os.WriteFile(filepath.Join(target, sessionwire.SkillFileName), []byte("linked skill body"), 0o600),
+	)
+	require.NoError(t, os.Symlink("../../shared/foo", filepath.Join(skills, "foo")))
+
+	service := New()
+	require.NoError(t, service.LoadSkills(nil, project))
+	skill := service.GetSkill("foo")
+	require.NotNil(t, skill)
+	assert.Equal(t, "linked skill body", skill.Content)
+}
+
 func TestLoaderReportsLinksWithoutTargets(t *testing.T) {
 	for _, name := range []string{
 		config.ContextFileName,

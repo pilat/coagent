@@ -21,7 +21,7 @@ const (
 	defaultReadLimit = 2000
 	maxLineLength    = 2000
 	maxBytes         = 50 * 1024
-	readDescription  = `Reads a file within the session's filesystem permissions.
+	readDescription  = `Reads a file from the filesystem.
 
 Usage:
 - The file_path parameter can be absolute or relative to the working directory

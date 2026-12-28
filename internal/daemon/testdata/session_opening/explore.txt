@@ -91,7 +91,7 @@ Usage:
 {"properties":{"path":{"description":"The path to the directory to list","type":"string"}},"required":["path"],"type":"object"}
 
 read
-Reads a file within the session's filesystem permissions.
+Reads a file from the filesystem.
 
 Usage:
 - The file_path parameter can be absolute or relative to the working directory
