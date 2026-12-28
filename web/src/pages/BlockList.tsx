@@ -1,21 +1,28 @@
 import { Badge, Code, Group, List, Text } from "@mantine/core";
 import { BlockKind, StartCondition, type Block, type Pipeline } from "../gen/coagent/v1/coagent_pb";
 
-const KIND: Record<BlockKind, string> = {
-  [BlockKind.UNSPECIFIED]: "Unknown block",
-  [BlockKind.AI]: "AI",
-};
-const START: Record<StartCondition, string> = {
-  [StartCondition.UNSPECIFIED]: "unknown start",
-  [StartCondition.RUN_STARTED]: "starts with the run",
-};
-
 function BlockLine({ block }: { block: Block }) {
   return (
     <Group gap="xs">
-      <Badge variant="light">{KIND[block.kind]}</Badge>
-      <Text size="sm">{START[block.startCondition]}</Text>
-      {block.model ? <Code>{block.model}</Code> : <Text size="sm" c="dimmed">no model configured</Text>}
+      <Badge variant="light">
+        {block.kind === BlockKind.AI ? "AI" : `Unknown block ${block.kind}`}
+      </Badge>
+      <Text size="sm">
+        {block.startCondition === StartCondition.RUN_STARTED
+          ? "starts with the run"
+          : `unknown start ${block.startCondition}`}
+      </Text>
+      {block.kind === BlockKind.AI ? (
+        block.model ? (
+          <Text size="sm">
+            default model <Code>{block.model}</Code>
+          </Text>
+        ) : (
+          <Text size="sm" c="dimmed">
+            no model configured
+          </Text>
+        )
+      ) : null}
     </Group>
   );
 }

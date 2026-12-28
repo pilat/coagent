@@ -534,7 +534,8 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `ListProjects` lists registered, non-hidden projects whose directories exist, most recently active first,
   each project's own roots determining its activity.
   Each project carries `pipeline`, the blocks of a run in order, with each block's `kind`, `start_condition`
-  and, for an AI block, the `model` a run started without one gets; it is empty when no model is configured.
+  and, for an AI block, the `model` the block runs on when `CreateSession` names none; it is empty when no model
+  is configured.
   Every project has the same single AI block for now, starting with the run
   ([ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)).
   Each project's `work_dir` identifies its directory; two projects may share a name. `under_projects_root`

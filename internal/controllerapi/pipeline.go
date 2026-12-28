@@ -17,6 +17,6 @@ type StartCondition string
 type Block struct {
 	Kind           BlockKind      `json:"kind"`
 	StartCondition StartCondition `json:"start_condition"`
-	// Model is what an AI block runs on when its run names none; empty when none is configured.
+	// Model is the model an AI block runs on when CreateSession names none; empty when none is configured.
 	Model string `json:"model,omitempty"`
 }

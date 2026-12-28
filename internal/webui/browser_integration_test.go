@@ -79,9 +79,9 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 	t.Helper()
 	for address, texts := range map[string][]string{
 		"#/projects":                {"shop", "/work/shop"},
-		"#/projects/%2Fwork%2Fshop": {"starts with the run", "vendor/model", "Check"},
+		"#/projects/%2Fwork%2Fshop": {"starts with the run", "default model vendor/model", "Check"},
 		"#/runs":                    {"Check"},
-		"#/pipelines":               {"shop", "starts with the run", "vendor/model"},
+		"#/pipelines":               {"shop", "starts with the run", "default model vendor/model"},
 	} {
 		for _, text := range texts {
 			assert.Contains(t, pages[address], text, address)

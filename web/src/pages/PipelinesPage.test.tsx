@@ -24,7 +24,7 @@ it("draws the blocks that the server sent for each project", () => {
     create(ProjectSchema, { name: "bare", workDir: "/work/bare" }),
   ];
   const html = render(<PipelinesPage />);
-  expect(html).toContain("vendor/one");
+  expect(html).toMatch(/default model\s*<code[^>]*>vendor\/one<\/code>/);
   expect(html.match(/starts with the run/g)).toHaveLength(2);
   expect(html.match(/no model configured/g)).toHaveLength(1);
   expect(html).toContain("bare");

@@ -263,7 +263,7 @@ export function startLive() {
             S.conn = "live";
             // Hints raised while the stream was down were lost.
             if (retry) S.hint.forEach((set) => set.forEach((f) => f(SessionEventType.ACTIVITY)));
-            void (S.loaded ? run(false) : loadAll());
+            void (S.loaded && !retry ? run(false) : loadAll());
             continue;
           }
           hintRoot(String(ev.sessionId), ev.type);

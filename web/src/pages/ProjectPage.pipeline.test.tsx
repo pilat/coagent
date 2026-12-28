@@ -25,7 +25,7 @@ it("shows the listed pipeline even when the project has no runs", () => {
   S.projects = [listed()];
   const html = render(<ProjectPage workDir={workDir} />);
   expect(html).toContain(">Pipeline</h2>");
-  expect(html).toContain("vendor/one");
+  expect(html).toMatch(/default model\s*<code[^>]*>vendor\/one<\/code>/);
   expect(html).toContain("starts with the run");
   expect(html).toContain(">Runs</h2>");
   expect(html).toContain("No runs here.");
@@ -54,12 +54,12 @@ it.each([null, "Read refused"])("omits the pipeline before a successful project 
 it("keeps the last pipeline under an error after a successful project read", () => {
   S.loaded = true;
   S.projects = [listed()];
-  expect(render(<ProjectPage workDir={workDir} />)).toContain("vendor/one");
+  expect.soft(render(<ProjectPage workDir={workDir} />)).toMatch(/default model\s*<code[^>]*>vendor\/one<\/code>/);
   S.error = "Connection dropped";
   const html = render(<ProjectPage workDir={workDir} />);
   expect(html).toContain("Connection dropped");
   expect(html).toContain(">Pipeline</h2>");
-  expect(html).toContain("vendor/one");
+  expect.soft(html).toMatch(/default model\s*<code[^>]*>vendor\/one<\/code>/);
   expect(html).toContain("starts with the run");
 });
 
