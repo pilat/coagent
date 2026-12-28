@@ -191,20 +191,23 @@ describe("the live connection", () => {
         yield ready;
         await second;
       });
-    vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
+    const projects = vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
     vi.spyOn(api.discovery, "listModels").mockResolvedValue(create(ListModelsResponseSchema));
-    vi.spyOn(api.sessions, "listSessions").mockResolvedValue(create(ListSessionsResponseSchema, {
+    const sessions = vi.spyOn(api.sessions, "listSessions").mockResolvedValue(create(ListSessionsResponseSchema, {
       sessions: [{ id: 1n, title: "Open thread", turnOver: true }],
     }));
     const open = vi.fn();
     const other = vi.fn();
     store.S.hint.set("1", new Set([open]));
     store.S.hint.set("2", new Set([other]));
+    store.S.loaded = true;
     try {
       store.startLive();
       await vi.advanceTimersByTimeAsync(0);
       expect(streams).toHaveBeenCalledTimes(1);
       expect(store.S.conn).toBe("live");
+      expect(projects).not.toHaveBeenCalled();
+      expect(sessions).toHaveBeenCalledTimes(1);
       expect(open).not.toHaveBeenCalled();
       expect(other).not.toHaveBeenCalled();
 
@@ -216,6 +219,8 @@ describe("the live connection", () => {
       expect(store.S.conn).toBe("live");
       expect(open.mock.calls).toEqual([[SessionEventType.ACTIVITY]]);
       expect(other.mock.calls).toEqual([[SessionEventType.ACTIVITY]]);
+      expect(projects).toHaveBeenCalledTimes(1);
+      expect(sessions).toHaveBeenCalledTimes(2);
     } finally {
       failFirst(new Error("the test finished"));
       finishSecond();

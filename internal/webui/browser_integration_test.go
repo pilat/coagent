@@ -26,18 +26,19 @@ const inlineScript = `<script>window.inlineRan = true</script>`
 var probeScript []byte
 
 type pageReport struct {
-	Blocked          []string `json:"blocked"`
-	InlineRan        bool     `json:"inline_ran"`
-	NavbarWidth      float64  `json:"navbar_width"`
-	MainPadding      float64  `json:"main_padding"`
-	DialogShown      bool     `json:"dialog_shown"`
-	RefusalShown     bool     `json:"refusal_shown"`
-	KeptText         string   `json:"kept_text"`
-	LogScrolls       bool     `json:"log_scrolls"`
-	LogFits          bool     `json:"log_fits"`
-	PlaceMoved       float64  `json:"place_moved"`
-	Images           int      `json:"images"`
-	ConversationFits bool     `json:"conversation_fits"`
+	Blocked          []string          `json:"blocked"`
+	InlineRan        bool              `json:"inline_ran"`
+	NavbarWidth      float64           `json:"navbar_width"`
+	MainPadding      float64           `json:"main_padding"`
+	DialogShown      bool              `json:"dialog_shown"`
+	RefusalShown     bool              `json:"refusal_shown"`
+	KeptText         string            `json:"kept_text"`
+	LogScrolls       bool              `json:"log_scrolls"`
+	LogFits          bool              `json:"log_fits"`
+	PlaceMoved       float64           `json:"place_moved"`
+	Images           int               `json:"images"`
+	ConversationFits bool              `json:"conversation_fits"`
+	Pages            map[string]string `json:"pages"`
 }
 
 func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
@@ -71,15 +72,42 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 	assert.Less(t, report.PlaceMoved, 3.0, "opening a pane narrows the log and keeps the reader's place")
 	assert.Zero(t, report.Images)
 	assert.True(t, report.ConversationFits, "the message box is in view and the page does not scroll")
+	assertPagesShowTheAnswers(t, report.Pages)
+}
+
+func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
+	t.Helper()
+	for address, texts := range map[string][]string{
+		"#/projects":                {"shop", "/work/shop"},
+		"#/projects/%2Fwork%2Fshop": {"starts with the run", "default model vendor/model", "Check"},
+		"#/runs":                    {"Check"},
+		"#/pipelines":               {"shop", "starts with the run", "default model vendor/model"},
+	} {
+		for _, text := range texts {
+			assert.Contains(t, pages[address], text, address)
+		}
+	}
 }
 
 // Scrolling checks need repeatable long answers without a running daemon.
-func runAnswers() map[string]any {
+func pageAnswers() map[string]any {
 	row := strings.Repeat("| a-wide-column ", 30) + "|\n"
 	answer := row + strings.Repeat("| --- ", 30) + "|\n" + row +
 		"\n```go\n" + strings.Repeat("code ", 200) + "\n```\n\n" +
 		strings.Repeat("w", 300) + "\n\n![A picture](https://example.com/picture.png)\n\n"
-	run := map[string]any{"id": "7", "title": "Check", "state": "RUNTIME_STATE_IDLE", "turnOver": true}
+	block := map[string]any{
+		"kind": "BLOCK_KIND_AI", "startCondition": "START_CONDITION_RUN_STARTED", "model": "vendor/model",
+	}
+	project := map[string]any{
+		"name": "shop", "workDir": "/work/shop", "pipeline": map[string]any{"blocks": []any{block}},
+	}
+	run := map[string]any{
+		"id":             "7",
+		"projectWorkDir": "/work/shop",
+		"title":          "Check",
+		"state":          "RUNTIME_STATE_IDLE",
+		"turnOver":       true,
+	}
 
 	var rows []any
 	for id := 1; id <= 10; id++ {
@@ -90,7 +118,7 @@ func runAnswers() map[string]any {
 	}
 
 	return map[string]any{
-		"DiscoveryService/ListProjects": map[string]any{},
+		"DiscoveryService/ListProjects": map[string]any{"projects": []any{project}},
 		"SessionService/ListSessions":   map[string]any{"sessions": []any{run}},
 		"SessionService/ListInputs":     map[string]any{},
 		"OutputService/ListOutput":      map[string]any{"rows": rows},
@@ -108,7 +136,7 @@ func probedClient() http.Handler {
 	mux.HandleFunc("POST /", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
-	for call, answer := range runAnswers() {
+	for call, answer := range pageAnswers() {
 		mux.HandleFunc("POST /coagent.v1."+call, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(answer)

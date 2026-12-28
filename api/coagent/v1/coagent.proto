@@ -843,6 +843,32 @@ message Project {
   string work_dir = 4;
   // Directly under the projects root, where CreateProject creates and opens projects by name.
   bool under_projects_root = 5;
+  // What a run of the project does.
+  Pipeline pipeline = 6;
+}
+
+// Pipeline is a project's blocks in the order they run.
+message Pipeline {
+  repeated Block blocks = 1;
+}
+
+message Block {
+  BlockKind kind = 1;
+  StartCondition start_condition = 2;
+  // AI: the model the block runs on when CreateSession names none; empty when no model is configured.
+  string model = 3;
+}
+
+enum BlockKind {
+  BLOCK_KIND_UNSPECIFIED = 0;
+  // One session carries the block out.
+  BLOCK_KIND_AI = 1;
+}
+
+enum StartCondition {
+  START_CONDITION_UNSPECIFIED = 0;
+  // The block starts when the run starts.
+  START_CONDITION_RUN_STARTED = 1;
 }
 
 message ListSpawnFavoritesRequest {}

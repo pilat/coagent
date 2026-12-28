@@ -14,6 +14,13 @@ const until = async (find) => {
   return null;
 };
 
+const PAGES = {
+  "#/projects": "Projects",
+  "#/projects/%2Fwork%2Fshop": "shop",
+  "#/runs": "Runs",
+  "#/pipelines": "Pipelines",
+};
+
 window.addEventListener("load", async () => {
   const button = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "New run"));
   button?.click();
@@ -78,6 +85,13 @@ window.addEventListener("load", async () => {
     message.getBoundingClientRect().bottom <= innerHeight &&
     page.scrollHeight <= innerHeight &&
     page.scrollWidth <= innerWidth;
+  report.pages = {};
+  for (const [address, heading] of Object.entries(PAGES)) {
+    location.hash = address;
+    await until(() => document.querySelector("main h1")?.textContent === heading);
+    await pause(200);
+    report.pages[address] = document.querySelector("main").innerText;
+  }
   const out = document.createElement("pre");
   out.id = "probe";
   out.textContent = JSON.stringify(report);

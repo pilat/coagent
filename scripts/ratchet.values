@@ -83,7 +83,7 @@ lines internal/coagenthome 605
 lines internal/config 2054
 lines internal/configapply 445
 lines internal/configops 833
-lines internal/controllerapi 745
+lines internal/controllerapi 768
 lines internal/daemon 8831
 lines internal/egress 962
 lines internal/environment 1485
@@ -96,12 +96,12 @@ lines internal/llm 4452
 lines internal/llm/llmtest 56
 lines internal/llmwire 244
 lines internal/loader 1084
-lines internal/localapi 2480
+lines internal/localapi 2518
 lines internal/logger 499
 lines internal/lsp 2828
 lines internal/managercontrol 1898
 lines internal/managerdelivery 481
-lines internal/managerdiscovery 226
+lines internal/managerdiscovery 246
 lines internal/managers 210
 lines internal/managers/telegram 2989
 lines internal/marketplace 633

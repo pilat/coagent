@@ -106,6 +106,7 @@ type RecentProjectInfo struct {
 	LastActivity      *time.Time `json:"last_activity,omitempty"`
 	Temporary         bool       `json:"temporary,omitempty"`
 	UnderProjectsRoot bool       `json:"under_projects_root,omitempty"`
+	Pipeline          []Block    `json:"pipeline,omitempty"`
 }
 
 type SessionInfo struct {

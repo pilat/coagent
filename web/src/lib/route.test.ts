@@ -8,6 +8,7 @@ afterEach(() => {
 describe("page addresses", () => {
   it.each<Route>([
     { page: "projects" },
+    { page: "pipelines" },
     { page: "project", workDir: "/srv/a project/100%" },
     { page: "runs" },
     { page: "run", id: "12", pane: null },
@@ -25,7 +26,16 @@ describe("page addresses", () => {
       .toBe("#/runs/12/call/13/call%2F100%25");
   });
 
-  it.each(["#/projects/%", "#/runs/x", "#/s/12", "#/nothing", ""])("opens Runs for %s", (hash) => {
+  it.each([
+    "#/projects/%",
+    "#/pipelines/not-a-page",
+    "#/pipelines/%",
+    "#/pipelines//not-a-page",
+    "#/runs/x",
+    "#/s/12",
+    "#/nothing",
+    "",
+  ])("opens Runs for %s", (hash) => {
     expect(parseRoute(hash)).toEqual({ page: "runs" });
   });
 

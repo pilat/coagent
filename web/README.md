@@ -1,6 +1,6 @@
 # coagent web
 
-The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks. A menu opens Projects and Runs, a project's runs, or one run's conversation, message box, figures, subagents and processes. Projects includes the folders of live runs even when discovery leaves them out. New run starts work in a project, a folder, a new project or a temporary one, with optional orchestrator mode; ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
+The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks. A menu opens Projects, Runs and Pipelines, a project's pipeline and runs, or one run's conversation, message box, figures, subagents and processes. Projects includes the folders of live runs even when discovery leaves them out. New run starts work in a project, a folder, a new project or a temporary one, with optional orchestrator mode; ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
 
 ## Prerequisites
 
@@ -40,7 +40,7 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 
 The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The page's Content-Security-Policy keeps `script-src 'self'` and gives `style-src 'self'` a fresh nonce per response. Vite writes a placeholder into the page; the handler replaces it and `src/lib/nonce.ts` passes it to Mantine and the Modal's scroll styles. All other responses keep the policy without a nonce. No `data:` URL or other host is allowed. Markdown images in agent output render as links and never load. See [ADR-0137](../docs/adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>`, `#/runs` and `#/runs/<id>`. A run can also open `/subagent/<id>`, `/process/<id>` or `/call/<owner>/<id>` beside its conversation; address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Both run lists show 50 rows per page. Runs keeps its filter, search text and page while the client is open; changing a filter or search starts at page 1. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
+`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>`, `#/runs`, `#/runs/<id>` and `#/pipelines`. A run can also open `/subagent/<id>`, `/process/<id>` or `/call/<owner>/<id>` beside its conversation; address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Both run lists show 50 rows per page. Runs keeps its filter, search text and page while the client is open; changing a filter or search starts at page 1. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
 
 A `#token=` fragment signs in on load or when pasted into a signed-out tab, and is removed from the address and its history entry. On hash changes while signed in, a token fragment behaves like any other message anchor and cannot replace the stored token.
 
@@ -68,6 +68,7 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 - `src/App.tsx`, `src/theme.ts`: the Mantine shell, section menu and browser colour scheme.
 - `src/pages/{ProjectsPage,ProjectPage,RunsPage,RunsTable,PageFrame,Ago}.tsx`: project and run pages, filters, tables and shared page states.
+- `src/pages/{PipelinesPage,BlockList}.tsx`: server-supplied pipelines and their ordered blocks, also shown on a listed project's page.
 - `src/pages/NewRun.tsx`, `src/lib/startRun.ts`: the shared New run dialog and ordered project creation, session creation, optional orchestrator mode and durable sending before the list refresh. A refused mode change ends the run it made, keeps the draft and sends nothing; a failed cleanup does not replace the original refusal.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the dialog's preset folder, deduplicated by folder.
 - `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.

@@ -12,7 +12,8 @@ export type Route =
   | { page: "projects" }
   | { page: "project"; workDir: string }
   | { page: "runs" }
-  | { page: "run"; id: string; pane: RunPane | null };
+  | { page: "run"; id: string; pane: RunPane | null }
+  | { page: "pipelines" };
 
 const RUNS: Route = { page: "runs" };
 
@@ -40,6 +41,7 @@ export function parseRoute(hash: string): Route {
     const workDir = decoded(id);
     if (workDir) return { page: "project", workDir };
   }
+  if (section === "pipelines" && !id && !rest.length) return { page: section };
   return RUNS;
 }
 

@@ -130,6 +130,8 @@ func TestAppScope(t *testing.T) {
 			assert.ElementsMatch(t, test.favorites, paths)
 			paths = nil
 			for _, project := range projects.Projects {
+				require.Len(t, project.Pipeline, 1)
+				assert.Empty(t, project.Pipeline[0].Model, "no model is configured")
 				paths = append(paths, project.Path)
 			}
 			assert.ElementsMatch(t, test.projects, paths)
