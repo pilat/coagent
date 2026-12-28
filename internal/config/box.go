@@ -10,7 +10,10 @@ import (
 	"unicode"
 )
 
-const defaultBoxImage = "buildpack-deps:noble-scm"
+const (
+	defaultBoxImage = "buildpack-deps:noble-scm"
+	boxSecretsField = "box.secrets"
+)
 
 var (
 	boxSecretName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -46,31 +49,26 @@ func (c *UnifiedConfig) BoxSecrets(secrets Secrets) ([]BoxSecret, error) {
 	values := SecretValues(secrets, c)
 
 	for _, name := range names {
-		if containsBoxValue(name, values) {
-			return nil, errors.New("box.secrets: an entry name contains a registered value")
-		}
-
-		for _, host := range c.Box.Secrets[name] {
-			if containsBoxValue(host, values) || containsBoxValue(fmt.Sprintf("%q", host), values) {
-				return nil, fmt.Errorf("box.secrets.%s: a host contains a registered value", name)
-			}
-		}
-	}
-
-	for _, name := range names {
+		label := boxSecretLabel(name, values)
 		if err := c.checkBoxSecret(name, secrets[name]); err != nil {
-			return nil, fmt.Errorf("box.secrets.%s: %w", name, err)
+			return nil, fmt.Errorf("%s: %w", label, err)
 		}
 
 		hosts := c.Box.Secrets[name]
 		if len(hosts) == 0 {
-			return nil, fmt.Errorf("box.secrets.%s: at least one host is required", name)
+			return nil, fmt.Errorf("%s: at least one host is required", label)
 		}
 
 		for _, host := range hosts {
-			if len(host) > 253 || !boxSecretHost.MatchString(host) {
-				return nil, fmt.Errorf("box.secrets.%s: %q is not a plain lower-case DNS name", name, host)
+			if validBoxHost(host) {
+				continue
 			}
+
+			if containsBoxValue(host, values) || containsBoxValue(fmt.Sprintf("%q", host), values) {
+				return nil, fmt.Errorf("%s: a host is not a plain lower-case DNS name", label)
+			}
+
+			return nil, fmt.Errorf("%s: %q is not a plain lower-case DNS name", label, host)
 		}
 
 		resolved = append(resolved, BoxSecret{Name: name, Value: secrets[name], Hosts: hosts})
@@ -83,7 +81,7 @@ func (c *UnifiedConfig) checkBoxSecret(name, value string) error {
 	switch {
 	case !boxSecretName.MatchString(name):
 		return errors.New("name is not an environment variable name")
-	case name == "PATH" || name == "HOME" || strings.HasPrefix(name, "GIT_CONFIG"):
+	case slices.Contains(BoxEnvironment, name) || strings.HasPrefix(name, "GIT_CONFIG"):
 		return errors.New("name is reserved for the box")
 	case value == "":
 		return errors.New("name is not defined in the secrets file")
@@ -102,6 +100,18 @@ func containsBoxValue(text string, values []string) bool {
 	return slices.ContainsFunc(values, func(value string) bool {
 		return strings.Contains(text, value)
 	})
+}
+
+func boxSecretLabel(name string, values []string) string {
+	if containsBoxValue(name, values) {
+		return boxSecretsField
+	}
+
+	return boxSecretsField + "." + name
+}
+
+func validBoxHost(host string) bool {
+	return len(host) <= 253 && boxSecretHost.MatchString(host)
 }
 
 func (c *UnifiedConfig) validateBox() error {

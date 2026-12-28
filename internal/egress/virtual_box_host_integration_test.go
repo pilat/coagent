@@ -39,6 +39,10 @@ func newVirtualGitHost(t *testing.T, value string) *virtualGitHost {
 	virtualGit(t, "--git-dir", f.repo, "config", "http.receivepack", "true")
 	ctx := t.Context()
 	f.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		public := strings.HasPrefix(r.URL.Path, "/public/")
+		if public {
+			r.URL.Path = strings.TrimPrefix(r.URL.Path, "/public")
+		}
 		_, password, _ := r.BasicAuth()
 		if r.URL.Path == "/check" {
 			if r.Header.Get("Authorization") != "Bearer "+value && r.Header.Get("Authorization") != "token "+value &&
@@ -50,7 +54,7 @@ func newVirtualGitHost(t *testing.T, value string) *virtualGitHost {
 			_, _ = io.WriteString(w, "accepted")
 			return
 		}
-		if password != value {
+		if password != value && !public {
 			w.Header().Set("WWW-Authenticate", `Basic realm="example"`)
 			w.WriteHeader(http.StatusUnauthorized)
 			return

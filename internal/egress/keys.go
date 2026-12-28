@@ -71,6 +71,11 @@ func exchangeKeys(header http.Header, replacer *strings.Replacer) {
 	}
 
 	for name, values := range header {
+		switch name {
+		case "Connection", "Upgrade", "Te":
+			continue
+		}
+
 		for i, value := range values {
 			if name == "Authorization" {
 				value = exchangeBasic(value, replacer)

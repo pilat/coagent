@@ -6,9 +6,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestPrepareBoxes_WritesTheGivenFiles(t *testing.T) {
@@ -25,8 +30,45 @@ func TestPrepareBoxes_WritesTheGivenFiles(t *testing.T) {
 	assert.Len(t, files, 2)
 }
 
+func TestPrepareBoxes_RemovesAStaleAuthority(t *testing.T) {
+	f := newBoxFixture(t)
+	dir := filepath.Join(f.home, ".coagent", "runtime")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	path := filepath.Join(dir, coagenthome.EgressCertificateFileName)
+	require.NoError(t, os.WriteFile(path, []byte("old public authority"), 0o600))
+	service := New(nil, nil)
+	require.NoError(t, service.PrepareBoxes(t.Context()))
+	assert.NoFileExists(t, path)
+}
+
+func TestBox_ServerEnvironmentMatchesTheReservedNames(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	previous := time.Local
+	time.Local = time.FixedZone("Europe/Berlin", 3600)
+	t.Cleanup(func() { time.Local = previous })
+	service := New(nil, map[string][]byte{coagenthome.EgressCertificateFileName: nil}).(*svc)
+	b, err := service.projectBox(sessionwire.Tree{ProjectID: 1})
+	require.NoError(t, err)
+	args, err := b.createArgs(nil)
+	require.NoError(t, err)
+	args = append(args, b.agentCommand("tree-mark", "127.0.0.1:23456", nil)...)
+	seen := make(map[string]bool)
+	for _, arg := range args {
+		entry, found := strings.CutPrefix(arg, "--env=")
+		if !found {
+			continue
+		}
+		name, _, _ := strings.Cut(entry, "=")
+		assert.Contains(t, config.BoxEnvironment, name)
+		seen[name] = true
+	}
+	for _, name := range config.BoxEnvironment {
+		assert.True(t, seen[name] || name == "PATH" || name == "GIT_SSL_CAINFO", name)
+	}
+}
+
 func TestBox_AgentCommandCarriesTheKeys(t *testing.T) {
-	b := &box{name: "coagent-test"}
+	b := &box{name: "coagent-test", trust: true}
 	keys := map[string]string{
 		"COAGENT_TREE":  "coagent-virtual-mark",
 		"HTTP_PROXY":    "coagent-virtual-proxy",
@@ -49,7 +91,7 @@ func TestBox_AgentCommandCarriesTheKeys(t *testing.T) {
 	}
 	assert.Equal(t, "tree-mark", env["COAGENT_TREE"])
 	assert.Equal(t, "http://127.0.0.1:23456", env["HTTP_PROXY"])
-	assert.Equal(t, boxTrustBundle, env["SSL_CERT_FILE"])
+	assert.Equal(t, coagenthome.BoxTrustBundlePath, env["SSL_CERT_FILE"])
 	assert.Equal(t, keys["EXAMPLE_CRED"], env["EXAMPLE_CRED"])
 	protected := append([]string{"--env=COAGENT_TREE=tree-mark"}, trustArgs()...)
 	protected = append(protected, egressArgs("127.0.0.1:23456")...)

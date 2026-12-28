@@ -14,14 +14,13 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/coagenthome"
+	"github.com/pilat/coagent/internal/config"
 )
 
 // Below the ports that Linux gives out by itself.
 const (
 	firstRelayPort = 20000
 	relayPorts     = 10000
-
-	boxTrustBundle = "/usr/local/share/coagent-ca-bundle.crt"
 )
 
 func (b *box) createArgs(mounts []boxMount) ([]string, error) {
@@ -60,7 +59,7 @@ func (b *box) createArgs(mounts []boxMount) ([]string, error) {
 		args = append(args, "--env=TZ="+zone)
 	}
 
-	for _, name := range proxyVariables {
+	for _, name := range config.BoxProxyEnvironment {
 		args = append(args, "--env="+name+"=", "--env="+strings.ToLower(name)+"=")
 	}
 
@@ -78,8 +77,15 @@ func (b *box) agentCommand(mark, relay string, virtualKeys map[string]string) []
 		args = append(args, "--env="+name+"="+virtualKeys[name])
 	}
 
-	args = append(args, "--env="+treeMark+"="+mark)
-	args = append(args, trustArgs()...)
+	args = append(args,
+		"--env="+treeMark+"="+mark,
+		"--env=GIT_CONFIG_SYSTEM="+filepath.Join(boxRuntimeDir, coagenthome.BoxGitConfigFileName),
+	)
+
+	if b.trust {
+		args = append(args, trustArgs()...)
+	}
+
 	args = append(args, egressArgs(relay)...)
 
 	return append(args,
@@ -94,12 +100,10 @@ func (b *box) agentCommand(mark, relay string, virtualKeys map[string]string) []
 // trustArgs name what the start of the box prepared. Without the bundle no client accepts a listed host.
 func trustArgs() []string {
 	return []string{
-		"--env=SSL_CERT_FILE=" + boxTrustBundle,
-		"--env=CURL_CA_BUNDLE=" + boxTrustBundle,
-		"--env=GIT_SSL_CAINFO=" + boxTrustBundle,
-		"--env=REQUESTS_CA_BUNDLE=" + boxTrustBundle,
+		"--env=SSL_CERT_FILE=" + coagenthome.BoxTrustBundlePath,
+		"--env=CURL_CA_BUNDLE=" + coagenthome.BoxTrustBundlePath,
+		"--env=REQUESTS_CA_BUNDLE=" + coagenthome.BoxTrustBundlePath,
 		"--env=NODE_EXTRA_CA_CERTS=" + filepath.Join(boxRuntimeDir, coagenthome.EgressCertificateFileName),
-		"--env=GIT_CONFIG_SYSTEM=" + filepath.Join(boxRuntimeDir, coagenthome.BoxGitConfigFileName),
 	}
 }
 

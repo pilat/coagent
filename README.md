@@ -190,8 +190,9 @@ What is enforced:
   a literal registered secret is skipped with a warning.
 - **One box per project.** The box shows the project's own folder, its process
   directory and a read-only runtime directory containing the agent and egress sockets,
-  server executable, time zone, public egress certificate and Git settings. Its home is a separate volume. Nothing above
-  the project or in neighbouring projects is mounted.
+  server executable, time zone and Git settings, plus the public egress certificate
+  when hosts are listed in `box.secrets`. Its home is a separate volume. Nothing
+  above the project or in neighbouring projects is mounted.
 - **Public hosts only.** HTTP requests and tunnels pass through the egress proxy,
   which refuses private, local, metadata and overlay addresses, the server's own
   addresses and its attached networks. Package installs, public Git over HTTPS,
@@ -311,7 +312,11 @@ after it, leaving existing boxes as they are. See [project boxes](docs/box.md)
 for image requirements. An earlier `sandbox:` section is ignored with a warning.
 `box.secrets` names entries maintained in `~/.coagent/secrets` and the only hosts
 each real value may reach. Every box gets these names as virtual keys; a key has
-the real credential's permissions on its listed hosts. Restart after changing
+the real credential's permissions on its listed hosts. Names used for the box's
+home, command lookup, locale, time zone, tree mark, proxies and trust settings,
+and all `GIT_CONFIG*` names, are reserved. With no listed hosts, clients use the
+image's live authority store. Git always reads a runtime system file with the
+operator's public identity, which repository settings can override. Restart after changing
 secrets or the operator's global Git identity. See [Secrets](docs/box.md#secrets)
 for Git, `gh`, MCP servers and client limitations.
 

@@ -44,10 +44,14 @@ func requireBoxImage(t *testing.T) {
 	}
 }
 
-func newEngineFixture(t *testing.T) *engineFixture {
+func newEngineFixture(t *testing.T, files ...map[string][]byte) *engineFixture {
 	t.Helper()
 	requireBoxImage(t)
-	f := &engineFixture{base: t.TempDir(), service: New(nil, engineBoxFiles(t)).(*svc)}
+	boxFiles := engineBoxFiles(t)
+	if len(files) != 0 {
+		boxFiles = files[0]
+	}
+	f := &engineFixture{base: t.TempDir(), service: New(nil, boxFiles).(*svc)}
 	f.home = filepath.Join(f.base, "home")
 	f.folder = filepath.Join(f.base, "projects", "a, b")
 	require.NoError(t, os.MkdirAll(f.home, 0o700))

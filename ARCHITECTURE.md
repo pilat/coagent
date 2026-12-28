@@ -917,7 +917,7 @@ An undefined name or a definition containing a registered secret skips that serv
 Only header exchange sends a real value, over HTTPS to that secret's listed host on port 443, with system roots, matching server name and the address rules.
 Plain HTTP, other ports and unlisted hosts carry virtual keys unchanged; another Host, an absolute target or nested CONNECT gets 421, TRACE gets 405.
 The authority's private keys stay in `egress`; one public authority and listed-host certificate are made per server start.
-Registered bytes are refused in names and hosts and masked in the runtime Git identity; PATH, HOME and GIT_CONFIG* are reserved; no real value enters box variables, tree facts or runtime files.
+Valid names and hosts remain usable even when present in the secrets file; server-owned environment names and all GIT_CONFIG* names are reserved, with a bidirectional test pinning Docker environment names to that list; public Git identity is copied unchanged.
 `config_read` hides registered values, values found on credential key lines and URL passwords everywhere when at least eight characters long, except credential-key names.
 Short values are hidden at their own key lines and URL password positions. Every YAML document is checked for credential values the scan did not hide whole.
 Credential keys and values resolve aliases once; non-scalar credential values are refused.
@@ -938,8 +938,8 @@ invent inconsistent or test-leaking state locations.
 
 The container is the boundary ([ADR-0131](docs/adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](docs/adr/0133-a-box-shows-only-the-projects-own-folder.md)).
 `environment` gives each project one container and volume, named and labelled by the coagent home and project id.
-A box shows the project's folder and process directory read-write, the runtime directory read-only and the volume at the server's `HOME`; the composition root gives `environment` the public egress authority and Git settings at construction for the runtime.
-Each container start rebuilds the trust bundle from image authorities and coagent's; `GIT_CONFIG_SYSTEM` names the runtime file below repository settings ([ADR-0134](docs/adr/0134-the-box-start-makes-the-trust-bundle-and-git-reads-one-file.md)).
+A box shows the project's folder and process directory read-write, the runtime directory read-only and the volume at the server's `HOME`; the composition root gives `environment` Git settings and, only with listed hosts, the public egress certificate.
+With listed hosts, each start rebuilds the bundle with coagent's certificate before image authorities and sets trust variables; otherwise the live image store remains. `GIT_CONFIG_SYSTEM` always names the runtime file, whose identity and `http.sslCAInfo` rank below repository settings ([ADR-0134](docs/adr/0134-the-box-start-makes-the-trust-bundle-and-git-reads-one-file.md)).
 It has no network card and reaches public hosts through the egress proxy; it inherits none of the server's environment variables and has its own memory and process limits.
 At a server start, a box whose project folder no longer exists loses its container and then its volume;
 any other inspection error keeps it.
@@ -960,7 +960,7 @@ Before writing, preparation refuses paths through retained links in the containe
 
 The container runs only while an agent is inside; one start, entry or stop happens at a time. Agents and
 commands have the operator's user id, primary group and supplementary groups. A setuid helper behind `sudo`
-makes package installs work, with seven capabilities and without `no-new-privileges`. The idle main process
+makes package installs work, clearing `GIT_CONFIG_SYSTEM` so system writes reach the included `/etc/gitconfig`, without runtime helpers, rewrites or identity; for the generated bundle it passes `GIT_SSL_CAINFO`. It has seven capabilities and no `no-new-privileges`. The idle main process
 stays root, so an agent cannot end the box without `sudo`. Its token arrives on stdin; the socket addresses
 and relay port are arguments.
 Before any session's next activation in a project, the server checks whether any of the project's agents reports

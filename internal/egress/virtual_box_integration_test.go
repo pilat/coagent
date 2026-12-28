@@ -150,7 +150,7 @@ func searchVirtualBox(t *testing.T, home, value string) bool {
 	defer cancel()
 	command := exec.CommandContext(ctx, "docker", "exec", "--user=0:0", name, "sh", "-c",
 		`set -e
-find /run/coagent /tmp /usr/local/share/coagent-ca-bundle.crt -type f -exec cat {} +
+find /run/coagent /tmp `+coagenthome.BoxTrustBundlePath+` -type f -exec cat {} +
 for entry in /proc/[0-9]*/environ; do
     cat "$entry" 2>/dev/null || :
 done`)

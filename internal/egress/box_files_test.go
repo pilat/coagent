@@ -1,6 +1,7 @@
 package egress
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -32,14 +33,37 @@ func TestBoxFiles_HoldNoSecret(t *testing.T) {
 	}
 }
 
-func TestBoxFiles_MasksRegisteredValuesInTheIdentity(t *testing.T) {
-	value := strings.Repeat("sample", 4)
-	logger.SetRedactedValues([]string{value})
+func TestBoxFiles_PreservesThePublicIdentity(t *testing.T) {
+	identity := Identity{Name: "Example Operator", Email: "operator@example.test"}
+	logger.SetRedactedValues([]string{identity.Name, identity.Email})
 	t.Cleanup(func() { logger.SetRedactedValues(nil) })
-	proxy, err := New(nil, Identity{Name: value, Email: value + "@example.test"})
+	proxy, err := New(nil, identity)
 	require.NoError(t, err)
 	defer proxy.Close()
-	assert.NotContains(t, string(proxy.BoxFiles()[coagenthome.BoxGitConfigFileName]), value)
+	content := string(proxy.BoxFiles()[coagenthome.BoxGitConfigFileName])
+	assert.Contains(t, content, identity.Name)
+	assert.Contains(t, content, identity.Email)
+}
+
+func TestBoxFiles_TrustOnlyListedHosts(t *testing.T) {
+	for _, listed := range []bool{false, true} {
+		t.Run(fmt.Sprint(listed), func(t *testing.T) {
+			var secrets []Secret
+			if listed {
+				secrets = []Secret{
+					{Name: "BOX_VALUE", Value: strings.Repeat("sample", 3), Hosts: []string{listedTestHost}},
+				}
+			}
+			proxy, err := New(secrets, Identity{})
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, proxy.Close()) })
+			files := proxy.BoxFiles()
+			_, certificate := files[coagenthome.EgressCertificateFileName]
+			assert.Equal(t, listed, certificate)
+			assert.Equal(t, listed, strings.Contains(string(files[coagenthome.BoxGitConfigFileName]), "sslCAInfo"))
+			assert.NotEmpty(t, files[coagenthome.BoxGitConfigFileName])
+		})
+	}
 }
 
 func newBoxFilesProxy(t *testing.T) *Proxy {

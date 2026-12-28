@@ -113,15 +113,6 @@ func (s *Sources) launchable(
 	var servers []sessionwire.MCPServer
 
 	for _, def := range defs {
-		if holdsSecret(def) {
-			log.Warn("mcp_server_skipped",
-				zap.String("server", logger.Redact(def.Name)),
-				zap.String("reason", "its definition holds a registered secret; use a name from box.secrets"),
-			)
-
-			continue
-		}
-
 		env, err := s.expandEnv(def.Env, virtualKeys)
 		if err != nil {
 			log.Warn("mcp_server_skipped", zap.String("server", logger.Redact(def.Name)),
@@ -132,6 +123,16 @@ func (s *Sources) launchable(
 		}
 
 		def.Env = env
+
+		if holdsSecret(def) {
+			log.Warn("mcp_server_skipped",
+				zap.String("server", logger.Redact(def.Name)),
+				zap.String("reason", "its definition holds a registered secret; use a name from box.secrets"),
+			)
+
+			continue
+		}
+
 		servers = append(servers, def)
 	}
 
@@ -150,7 +151,7 @@ func sourceFile(path string, content []byte) sessionwire.SourceFile {
 	}
 }
 
-// holdsSecret looks at the stored definition, which must not carry a real value into a box.
+// Expansion must finish before this check, which guards only what the box would receive.
 func holdsSecret(server sessionwire.MCPServer) bool {
 	texts := append(slices.Collect(maps.Values(server.Env)), slices.Collect(maps.Keys(server.Env))...)
 	texts = append(texts, server.Args...)
@@ -169,7 +170,7 @@ func (s *Sources) expandEnv(raw, virtualKeys map[string]string) (map[string]stri
 	for key, value := range raw {
 		expanded, err := s.expand(virtualKeys, value)
 		if err != nil {
-			return nil, fmt.Errorf("env %q: %w", key, err)
+			return nil, fmt.Errorf("env %q: %w", logger.Redact(key), err)
 		}
 
 		env[key] = expanded

@@ -39,16 +39,21 @@ while :; do
     *) break ;;
     esac
 done
-exec /usr/local/libexec/coagent-root --reuid 0 --regid 0 --clear-groups -- env -- "$@"
+if [ "${SSL_CERT_FILE-}" = /usr/local/share/coagent-ca-bundle.crt ]; then
+    export GIT_SSL_CAINFO=$SSL_CERT_FILE
+fi
+exec /usr/local/libexec/coagent-root --reuid 0 --regid 0 --clear-groups -- env -u GIT_CONFIG_SYSTEM -- "$@"
 SUDO
 chmod 755 /usr/local/bin/sudo
 
 # The image's own authorities stay, because only the hosts of box.secrets answer with coagent's.
-store=/etc/ssl/certs/ca-certificates.crt
-[ -e "$store" ] || store=/dev/null
-mkdir -p "$(dirname "$bundle")"
-cat "$store" /run/coagent/egress-ca.pem >"$bundle"
-chmod 644 "$bundle"
+if [ -e /run/coagent/egress-ca.pem ]; then
+    store=/etc/ssl/certs/ca-certificates.crt
+    [ -e "$store" ] || store=/dev/null
+    mkdir -p "$(dirname "$bundle")"
+    cat /run/coagent/egress-ca.pem "$store" >"$bundle"
+    chmod 644 "$bundle"
+fi
 
 # The name of the zone stays Local, which schedules store.
 if [ -e /run/coagent/localtime ]; then

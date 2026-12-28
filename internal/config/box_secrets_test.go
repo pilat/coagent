@@ -102,19 +102,18 @@ func TestBoxSecrets(t *testing.T) {
 			host  string
 			value string
 			other string
+			want  string
 		}{
-			{name: "name equals own value", entry: strings.Repeat("SAMPLE", 2), host: "example.test", value: strings.Repeat("SAMPLE", 2)},
-			{name: "invalid name contains own value", entry: "bad-" + value, host: "example.test", value: value},
-			{name: "name contains another value", entry: "BOX_" + strings.Repeat("OTHER", 2), host: "example.test", value: value, other: strings.Repeat("OTHER", 2)},
-			{name: "host contains own value", entry: "BOX_VALUE", host: strings.Repeat("sample", 2) + ".example.test", value: strings.Repeat("sample", 2)},
-			{name: "invalid host contains own value", entry: "BOX_VALUE", host: "https://" + value + ".example.test", value: value},
-			{name: "host contains another value", entry: "BOX_VALUE", host: strings.Repeat("other", 2) + ".example.test", value: value, other: strings.Repeat("other", 2)},
-			{name: "quoted host contains another value", entry: "BOX_VALUE", host: "\n" + strings.Repeat("other", 2) + ".example.test", value: value, other: `\n` + strings.Repeat("other", 2)},
+			{name: "invalid name contains own value", entry: "bad-" + value, host: "example.test", value: value, want: "environment variable name"},
+			{name: "invalid host contains own value", entry: "BOX_VALUE", host: "https://" + value + ".example.test", value: value, want: "DNS name"},
+			{name: "invalid host contains another value", entry: "BOX_VALUE", host: "https://" + strings.Repeat("other", 2) + ".example.test", value: value, other: strings.Repeat("other", 2), want: "DNS name"},
+			{name: "quoted host contains another value", entry: "BOX_VALUE", host: "\n" + strings.Repeat("other", 2) + ".example.test", value: value, other: `\n` + strings.Repeat("other", 2), want: "DNS name"},
+			{name: "valid name containing value is absent from host error", entry: strings.Repeat("SAMPLE", 2), host: "https://example.test", value: strings.Repeat("SAMPLE", 2), want: "DNS name"},
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				cfg := &UnifiedConfig{Box: BoxConfig{Secrets: map[string][]string{test.entry: {test.host}}}}
 				got, err := cfg.BoxSecrets(Secrets{test.entry: test.value, "OTHER_VALUE": test.other})
-				require.ErrorContains(t, err, "registered value")
+				require.ErrorContains(t, err, test.want)
 				assert.Nil(t, got)
 				assert.NotContains(t, err.Error(), test.value)
 				if test.entry == "BOX_VALUE" {
@@ -126,27 +125,31 @@ func TestBoxSecrets(t *testing.T) {
 			})
 		}
 	})
-	t.Run("metadata precedes ordinary diagnostics", func(t *testing.T) {
+	t.Run("diagnostics follow name order", func(t *testing.T) {
 		for _, metadata := range []map[string][]string{
 			{"A_MISSING": {"example.test"}, "bad-" + value: {"example.test"}},
-			{"A_MISSING": {"example.test"}, "Z_VALUE": {value + ".example.test"}},
+			{"A_MISSING": {"example.test"}, "Z_VALUE": {"https://" + value + ".example.test"}},
 		} {
 			cfg := &UnifiedConfig{Box: BoxConfig{Secrets: metadata}}
 			_, err := cfg.BoxSecrets(Secrets{"OTHER_VALUE": value})
-			require.ErrorContains(t, err, "registered value")
+			require.ErrorContains(t, err, "not defined")
 			assert.NotContains(t, err.Error(), value)
-			assert.NotContains(t, err.Error(), "not defined")
+			assert.Contains(t, err.Error(), "box.secrets.A_MISSING:")
 		}
 	})
 	t.Run("reserved environment names", func(t *testing.T) {
-		for _, name := range []string{"PATH", "HOME", "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_EXAMPLE"} {
+		for _, name := range []string{
+			"PATH", "HOME", "LANG", "TZ", "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_EXAMPLE",
+			"COAGENT_TREE", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "NODE_USE_ENV_PROXY", "GIT_SSL_CAINFO",
+			"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "FTP_PROXY", "ftp_proxy", "NO_PROXY", "no_proxy",
+		} {
 			cfg := &UnifiedConfig{Box: BoxConfig{Secrets: map[string][]string{name: {"example.test"}}}}
 			_, err := cfg.BoxSecrets(Secrets{name: value})
 			require.ErrorContains(t, err, "reserved")
 			assert.Contains(t, err.Error(), "box.secrets."+name+":")
 			assert.NotContains(t, err.Error(), value)
 		}
-		for _, name := range []string{"HTTP_PROXY", "COAGENT_TREE", "SSL_CERT_FILE"} {
+		for _, name := range []string{"BOX_VALUE", "OTHER_VALUE", "CUSTOM_VALUE"} {
 			cfg := &UnifiedConfig{Box: BoxConfig{Secrets: map[string][]string{name: {"example.test"}}}}
 			_, err := cfg.BoxSecrets(Secrets{name: value})
 			require.NoError(t, err)
@@ -168,4 +171,56 @@ func TestBoxSecrets(t *testing.T) {
 		require.ErrorContains(t, err, "not defined")
 		assert.Contains(t, err.Error(), "box.secrets.BOX_VALUE:")
 	})
+}
+
+func TestBoxSecrets_AcceptsRegisteredMetadata(t *testing.T) {
+	t.Parallel()
+	value := strings.Repeat("sample", 3)
+	for _, test := range []struct {
+		name  string
+		entry string
+		host  string
+		value string
+		other string
+	}{
+		{name: "name equals own value", entry: strings.Repeat("SAMPLE", 2), host: "example.test", value: strings.Repeat("SAMPLE", 2)},
+		{name: "name contains another value", entry: "BOX_" + strings.Repeat("OTHER", 2), host: "example.test", value: value, other: strings.Repeat("OTHER", 2)},
+		{name: "host equals another value", entry: "BOX_VALUE", host: "git.example.test", value: value, other: "git.example.test"},
+		{name: "host contains own value", entry: "BOX_VALUE", host: strings.Repeat("sample", 2) + ".example.test", value: strings.Repeat("sample", 2)},
+		{name: "host contains another value", entry: "BOX_VALUE", host: strings.Repeat("other", 2) + ".example.test", value: value, other: strings.Repeat("other", 2)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := &UnifiedConfig{Box: BoxConfig{Secrets: map[string][]string{test.entry: {test.host}}}}
+			got, err := cfg.BoxSecrets(Secrets{test.entry: test.value, "OTHER_VALUE": test.other})
+			require.NoError(t, err)
+			assert.Equal(t, []BoxSecret{{Name: test.entry, Value: test.value, Hosts: []string{test.host}}}, got)
+		})
+	}
+}
+
+func TestBoxSecrets_RegisteredNamesStayOutOfErrors(t *testing.T) {
+	t.Parallel()
+	registered := strings.Repeat("SAMPLE", 2)
+	name := "BOX_" + registered
+	for _, test := range []struct {
+		name  string
+		value string
+		hosts []string
+		want  string
+	}{
+		{name: "undefined", hosts: []string{"example.test"}, want: "not defined"},
+		{name: "short", value: "small", hosts: []string{"example.test"}, want: "too short"},
+		{name: "control", value: registered + "\n", hosts: []string{"example.test"}, want: "character"},
+		{name: "no hosts", value: registered, want: "at least one host"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := &UnifiedConfig{Box: BoxConfig{Secrets: map[string][]string{name: test.hosts}}}
+			_, err := cfg.BoxSecrets(Secrets{name: test.value, "OTHER_VALUE": registered})
+			require.ErrorContains(t, err, test.want)
+			assert.NotContains(t, err.Error(), registered)
+			if test.value != "" {
+				assert.NotContains(t, err.Error(), test.value)
+			}
+		})
+	}
 }

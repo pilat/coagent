@@ -30,3 +30,15 @@ func TestNewKeys_BelongToOneAgent(t *testing.T) {
 	assert.Equal(t, "unchanged", header.Get("X-End"))
 	assert.Empty(t, proxy.replacers(nil))
 }
+
+func TestExchangeKeys_LeavesHopHeadersAlone(t *testing.T) {
+	header := http.Header{
+		"Connection": {"virtual"}, "Upgrade": {"virtual"}, "Te": {"virtual"},
+		"Authorization": {"Bearer virtual"},
+	}
+	exchangeKeys(header, strings.NewReplacer("virtual", "sample"))
+	for _, name := range []string{"Connection", "Upgrade", "Te"} {
+		assert.Equal(t, "virtual", header.Get(name), name)
+	}
+	assert.Equal(t, "Bearer sample", header.Get("Authorization"))
+}

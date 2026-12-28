@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/logger"
 )
 
 // The secret's variable is named, not its key, so the file suits every box.
@@ -28,10 +27,13 @@ type Identity struct {
 
 // BoxFiles returns, by name, what boxes read from their runtime directory. None of it is secret.
 func (p *Proxy) BoxFiles() map[string][]byte {
-	return map[string][]byte{
-		coagenthome.EgressCertificateFileName: p.authority.certificate,
-		coagenthome.BoxGitConfigFileName:      p.gitConfig(),
+	files := map[string][]byte{coagenthome.BoxGitConfigFileName: p.gitConfig()}
+
+	if len(p.listed) != 0 {
+		files[coagenthome.EgressCertificateFileName] = p.authority.certificate
 	}
+
+	return files
 }
 
 // gitConfig gives a host with several secrets the first one by name. A project's own settings override all of it.
@@ -41,11 +43,15 @@ func (p *Proxy) gitConfig() []byte {
 	text.WriteString("[include]\n\tpath = /etc/gitconfig\n[user]\n")
 
 	if p.identity.Name != "" {
-		fmt.Fprintf(&text, "\tname = \"%s\"\n", gitQuote.Replace(logger.Redact(p.identity.Name)))
+		fmt.Fprintf(&text, "\tname = \"%s\"\n", gitQuote.Replace(p.identity.Name))
 	}
 
 	if p.identity.Email != "" {
-		fmt.Fprintf(&text, "\temail = \"%s\"\n", gitQuote.Replace(logger.Redact(p.identity.Email)))
+		fmt.Fprintf(&text, "\temail = \"%s\"\n", gitQuote.Replace(p.identity.Email))
+	}
+
+	if len(p.listed) != 0 {
+		fmt.Fprintf(&text, "[http]\n\tsslCAInfo = %s\n", coagenthome.BoxTrustBundlePath)
 	}
 
 	written := make(map[string]bool)

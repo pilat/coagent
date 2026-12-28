@@ -21,6 +21,7 @@ func TestBoxFiles_GitConfigRoundTrips(t *testing.T) {
 	}
 
 	proxy := newBoxFilesProxy(t)
+	proxy.identity.Name += "\n[Example]"
 	path := filepath.Join(t.TempDir(), "gitconfig")
 	require.NoError(t, os.WriteFile(path, proxy.BoxFiles()[coagenthome.BoxGitConfigFileName], 0o600))
 	for setting, expected := range map[string]string{

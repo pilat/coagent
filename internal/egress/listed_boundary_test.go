@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -90,7 +91,7 @@ func TestProxy_RefusesEarlyDataForAListedTunnel(t *testing.T) {
 }
 
 func TestProxy_ErrorsHoldNoSecret(t *testing.T) {
-	for _, mode := range []string{"unknown_authority", "wrong_server_name", "private_address", "invalid_header"} {
+	for _, mode := range []string{"unknown_authority", "wrong_server_name", "private_address", "invalid_header", "upgrade"} {
 		t.Run(mode, func(t *testing.T) {
 			core, logs := observer.New(zap.DebugLevel)
 			previous := logger.L
@@ -101,8 +102,16 @@ func TestProxy_ErrorsHoldNoSecret(t *testing.T) {
 			if mode == "invalid_header" {
 				value += "\n"
 			}
+			if mode == "upgrade" {
+				value += `"\`
+			}
 			f := newListedFixture(t, []Secret{{Name: "BOX_VALUE", Value: value, Hosts: []string{listedTestHost}}},
-				func(http.ResponseWriter, *http.Request) { calls.Add(1) })
+				func(w http.ResponseWriter, _ *http.Request) {
+					calls.Add(1)
+					w.Header().Set("Connection", "Upgrade")
+					w.Header().Set("Upgrade", "another-protocol")
+					w.WriteHeader(http.StatusSwitchingProtocols)
+				})
 			transport := f.proxy.exchange.Transport.(*http.Transport)
 			status := http.StatusBadGateway
 			switch mode {
@@ -116,23 +125,36 @@ func TestProxy_ErrorsHoldNoSecret(t *testing.T) {
 					return nil, refusePrivate(netip.MustParseAddr("10.0.5.7"))
 				}
 			}
-			response := listedResponse(t, f.listed(t, testToken), listedGet(f.keys["BOX_VALUE"]))
+			request := listedGet(f.keys["BOX_VALUE"])
+			if mode == "upgrade" {
+				request = "GET / HTTP/1.1\r\nHost: " + listedTestHost + "\r\nConnection: Upgrade\r\nUpgrade: " + f.keys["BOX_VALUE"] + "\r\n\r\n"
+			}
+			response := listedResponse(t, f.listed(t, testToken), request)
 			assert.Equal(t, status, response.StatusCode)
 			body := readBody(t, response)
 			assert.Contains(t, body, listedTestHost)
 			assert.NotContains(t, body, "10.0.5.7")
 			assert.NotContains(t, body, value)
+			escaped := strconv.Quote(value)
+			escaped = escaped[1 : len(escaped)-1]
+			assert.NotContains(t, body, escaped)
 			if mode == "invalid_header" {
 				require.Len(t, logs.FilterMessage("request_failed").All(), 1)
 				assert.Contains(t, fmt.Sprint(logs.All()[0].ContextMap()["error"]), "invalid header field value")
 			}
 			for _, entry := range logs.All() {
 				assert.NotContains(t, entry.Message, value)
+				assert.NotContains(t, entry.Message, escaped)
 				for _, field := range entry.ContextMap() {
 					assert.NotContains(t, fmt.Sprint(field), value)
+					assert.NotContains(t, fmt.Sprint(field), escaped)
 				}
 			}
-			assert.Zero(t, calls.Load())
+			if mode == "upgrade" {
+				assert.EqualValues(t, 1, calls.Load())
+			} else {
+				assert.Zero(t, calls.Load())
+			}
 		})
 	}
 }

@@ -22,8 +22,9 @@ const configTurnNotice = "Runs only when the current user message begins with " 
 const scopeParamDoc = "Where the server lives: \"global\" (every project) or \"project\" (this project only). " +
 	"A project server of the same name overrides the global one."
 
-const envParamDoc = "Environment variables for the server. Secrets MUST be written as ${NAME} references " +
-	"resolved from " + secretsDisplayPath + " at launch — never paste a literal token, it would be stored in plaintext."
+const envParamDoc = "Environment variables for the server. Write credentials as ${NAME} references; " +
+	"NAME must be listed in box.secrets with its allowed HTTPS hosts. At launch each reference resolves to " +
+	"the calling tree's virtual key. Never paste a literal credential: definitions are stored in plaintext."
 
 // argsParamDoc closes the loophole envParamDoc alone leaves: many MCP servers also
 // accept a credential as a flag, and args are stored and listed in full.
@@ -175,7 +176,8 @@ func (t *mcpEnableTool) ID() string { return tool.IDMCPEnable }
 func (t *mcpEnableTool) ParallelSafe() bool { return false }
 
 func (t *mcpEnableTool) Description() string {
-	return "Switch a registered MCP server back on. " + sessionwire.MCPNextRunNotice + " " + configTurnNotice
+	return "Switch a registered MCP server back on. Referenced names must be listed in box.secrets with their hosts, " +
+		"or the server is skipped. " + sessionwire.MCPNextRunNotice + " " + configTurnNotice
 }
 
 func (t *mcpEnableTool) ActivationCommands() []string { return []string{tool.ConfigCommand} }
@@ -227,7 +229,8 @@ func (t *mcpListTool) ID() string { return tool.IDMCPList }
 func (t *mcpListTool) ParallelSafe() bool { return false }
 
 func (t *mcpListTool) Description() string {
-	return "List registered MCP servers, global and project, enabled and disabled."
+	return "List registered MCP servers, global and project, enabled and disabled; " +
+		"show environment names only and mask registered credentials."
 }
 
 func (t *mcpListTool) Parameters() json.RawMessage {

@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/coagenthome"
 )
 
 func TestBoxEngine_PreparationRefusesLinks(t *testing.T) {
@@ -17,11 +19,11 @@ func TestBoxEngine_PreparationRefusesLinks(t *testing.T) {
 		{path: "/usr/local/libexec", file: "coagent-root"},
 		{path: "/usr/local/bin", file: "sudo"},
 		{path: "/etc/passwd"},
-		{path: boxTrustBundle},
-		{path: "/usr/local/share", file: "coagent-ca-bundle.crt"},
+		{path: coagenthome.BoxTrustBundlePath},
+		{path: filepath.Dir(coagenthome.BoxTrustBundlePath), file: filepath.Base(coagenthome.BoxTrustBundlePath)},
 	} {
 		t.Run(filepath.Base(test.path), func(t *testing.T) {
-			f := newEngineFixture(t)
+			f := newEngineFixture(t, engineListedFiles(t))
 			a := f.start(t, "sleep 300")
 			target := engineLinkTarget(t, f, test.path, test.file)
 			f.shell(t, "sudo sh -c "+engineQuote("mv "+engineQuote(test.path)+" "+

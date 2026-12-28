@@ -24,6 +24,7 @@ type box struct {
 	home         string
 	name         string // Of the container and of its volume.
 	image        string
+	trust        bool
 	entryTimeout time.Duration
 
 	turn   chan struct{} // Held by the one start, entry or stop in progress.
@@ -58,6 +59,8 @@ func (s *svc) projectBox(tree sessionwire.Tree) (*box, error) {
 		turn:         make(chan struct{}, 1),
 		entryTimeout: dockerTimeout,
 	}
+	_, created.trust = s.boxFiles[coagenthome.EgressCertificateFileName]
+
 	if s.cfg != nil {
 		created.image = s.cfg.Box.ImageName()
 	}

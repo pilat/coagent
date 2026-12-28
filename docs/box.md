@@ -121,11 +121,12 @@ another host, over plain HTTP or on another port sends it unchanged. It grants
 nothing there. The proxy refuses private addresses even for listed hosts.
 
 Names must be environment-variable names already present in the secrets file.
-`PATH`, `HOME` and every name beginning with `GIT_CONFIG` are reserved for the box.
+Names used for the box's home, command lookup, locale, time zone, tree mark,
+proxies and trust settings, plus every name beginning with `GIT_CONFIG`, are
+reserved for the box and cannot be secret names.
 Values must have at least eight characters, contain no control characters, and
 differ from provider, manager and web-search credentials. Each entry needs at
 least one plain lower-case DNS name: no scheme, port, path, wildcard or address.
-Names and hosts must not contain registered credential values.
 Invalid entries fail startup and `config_edit` without displaying their values.
 
 Git uses a credential helper for each listed host and rewrites both
@@ -137,9 +138,18 @@ uses the first by name. Other programs choose the variable they use.
 
 The operator's global Git name and email are read at server startup, including
 ordinary includes. Conditional includes do not contribute identity. The runtime
-Git file includes the image's `/etc/gitconfig` and ranks below a repository's
-settings, so a local `user.email` wins. A project's own `insteadOf` rule may also
-win. Signing keys and the host's SSH credentials remain outside the box.
+Git file preserves this public identity unchanged, includes the image's
+`/etc/gitconfig` and ranks below a repository's settings, so a local `user.email`
+wins. It is always selected by `GIT_CONFIG_SYSTEM`, even with no listed hosts.
+A project's own `insteadOf` rule may also win. Signing keys and the host's SSH
+credentials remain outside the box.
+
+`sudo` clears `GIT_CONFIG_SYSTEM` for the command it runs. System Git writes,
+including `sudo git config --system` and package installation scripts, therefore
+update `/etc/gitconfig`; ordinary Git reads those settings through the include.
+Git run through `sudo` has no runtime credential helpers, SSH rewrites or
+operator identity. When `SSL_CERT_FILE` names coagent's bundle, the wrapper sets
+`GIT_SSL_CAINFO` for its command so Git still trusts listed hosts.
 
 MCP environment references such as `${GITHUB_TOKEN}` resolve against the calling
 tree's virtual keys. A definition with an unknown name, or a registered secret
@@ -150,16 +160,23 @@ arguments and environment names, including disabled servers. A credential used o
 headers, or by an MCP server that ignores proxy settings or validates the key's
 format itself, cannot use this exchange.
 
-At server startup, the server hands box preparation the public certificate and
-Git settings to write into the runtime directory. At every container start, preparation builds
-`/usr/local/share/coagent-ca-bundle.crt` from the image's
-`/etc/ssl/certs/ca-certificates.crt` and the server's public authority. It replaces
-the bundle rather than appending to it, and leaves the image's store unchanged.
-`SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` and `REQUESTS_CA_BUNDLE` name
-this bundle; `NODE_EXTRA_CA_CERTS` names just the public authority. A custom image
-without `/etc/ssl/certs/ca-certificates.crt` trusts only listed hosts through
-these variables. Authorities added to the image's store appear in the bundle
-after the next container start.
+At server startup, the server hands box preparation the Git settings and, only
+when at least one host is listed, the public certificate to write into the
+runtime directory. For listed hosts, every container start builds
+`/usr/local/share/coagent-ca-bundle.crt` with the server's public certificate
+first, followed by the image's `/etc/ssl/certs/ca-certificates.crt`. Preparation
+replaces the bundle rather than appending to it, and leaves the image's store
+unchanged. `SSL_CERT_FILE`, `CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE` name this
+bundle; `NODE_EXTRA_CA_CERTS` names just the public authority. Git reads the
+bundle through `http.sslCAInfo` in its runtime system file, so a repository's
+own value wins. Ordinary agent commands receive no `GIT_SSL_CAINFO` override.
+A custom image without `/etc/ssl/certs/ca-certificates.crt` trusts only listed
+hosts through these settings. Authorities added to the image's store appear in
+the bundle after the next container start. With no listed hosts, preparation
+writes no bundle and sets no trust variables; clients keep using the image's
+live authority store. Startup removes the previous runtime certificate before
+writing the new files, so removing all listed hosts and restarting restores
+these trust settings for retained boxes too.
 
 Listed hosts use HTTP/1.1. Clients that pin certificates, use their own trust
 store (such as the JVM), require HTTP/2, or put credentials in the URL or body do
