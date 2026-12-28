@@ -1,34 +1,37 @@
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "@mantine/core/styles.css";
+import "./styles/demo.css";
+import "./styles/app.css";
+import "./styles/thread.css";
+import "./styles/bridge.css";
+import { Button, MantineProvider, Stack, Text } from "@mantine/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { Boundary } from "./Boundary";
-import "@fontsource-variable/geist";
-import "@fontsource-variable/geist-mono";
-import "./styles/demo.css";
-import "./styles/proof.css";
-import "./styles/app.css";
-import "./styles/thread.css";
-import "./styles/nav.css";
+import { styleNonce } from "./lib/nonce";
+import { theme } from "./theme";
 
-// The hash brings a failing view back on reload, so the way out reloads on Home.
-function openHomeFresh() {
-  history.replaceState(null, "", "#/home");
+// The hash brings a failing page back on reload, so the way out reloads on the runs.
+function openRunsFresh() {
+  history.replaceState(null, "", "#/runs");
   location.reload();
 }
 
 const crashed = (
-  <div className="proof-card">
-    <p>The page failed to render.</p>
-    <button className="btn pri" type="button" onClick={openHomeFresh}>
-      Open Home
-    </button>
-  </div>
+  <Stack p="xl" align="flex-start">
+    <Text>The page failed to render.</Text>
+    <Button onClick={openRunsFresh}>Open the runs</Button>
+  </Stack>
 );
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Boundary fallback={crashed}>
-      <App />
-    </Boundary>
+    <MantineProvider theme={theme} forceColorScheme="dark" getStyleNonce={styleNonce}>
+      <Boundary fallback={crashed}>
+        <App />
+      </Boundary>
+    </MantineProvider>
   </StrictMode>,
 );

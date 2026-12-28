@@ -1,0 +1,76 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { currentRoute, go, hrefOf, onRoute, parseRoute, type Route } from "./route";
+
+afterEach(() => {
+  location.hash = "";
+});
+
+describe("page addresses", () => {
+  it.each<Route>([
+    { page: "projects" },
+    { page: "project", workDir: "/srv/a project/100%" },
+    { page: "runs" },
+    { page: "run", id: "12", pane: null },
+    { page: "run", id: "12", pane: { kind: "subagent", id: "13" } },
+    { page: "run", id: "12", pane: { kind: "process", id: "process/one%" } },
+    { page: "run", id: "12", pane: { kind: "call", owner: "12", id: "call/one%" } },
+    { page: "run", id: "12", pane: { kind: "call", owner: "13", id: "call/two%" } },
+  ])("round trips $page", (route) => {
+    expect(parseRoute(hrefOf(route))).toEqual(route);
+  });
+
+  it("percent-encodes folders and call ids as one address part", () => {
+    expect(hrefOf({ page: "project", workDir: "/srv/100%" })).toBe("#/projects/%2Fsrv%2F100%25");
+    expect(hrefOf({ page: "run", id: "12", pane: { kind: "call", owner: "13", id: "call/100%" } }))
+      .toBe("#/runs/12/call/13/call%2F100%25");
+  });
+
+  it.each(["#/projects/%", "#/runs/x", "#/s/12", "#/nothing", ""])("opens Runs for %s", (hash) => {
+    expect(parseRoute(hash)).toEqual({ page: "runs" });
+  });
+
+  it.each(["subagent", "process", "call", "call/13", "call/13/%"])
+    ("keeps the run open when %s names no pane", (pane) => {
+      expect(parseRoute(`#/runs/12/${pane}`)).toEqual({ page: "run", id: "12", pane: null });
+    });
+
+  it("moves the current route and tells listeners on go and hash changes", () => {
+    const changed = vi.fn();
+    const off = onRoute(changed);
+    try {
+      go({ page: "project", workDir: "/srv/tool" });
+      expect(location.hash).toBe("#/projects/%2Fsrv%2Ftool");
+      expect(currentRoute()).toEqual({ page: "project", workDir: "/srv/tool" });
+      expect(changed).toHaveBeenCalledTimes(1);
+      location.hash = "#/runs/12";
+      expect(currentRoute()).toEqual({ page: "run", id: "12", pane: null });
+      expect(changed).toHaveBeenCalledTimes(2);
+      location.hash = "#part";
+      expect(currentRoute()).toEqual({ page: "run", id: "12", pane: null });
+      expect(changed).toHaveBeenCalledTimes(2);
+      location.hash = "";
+      expect(currentRoute()).toEqual({ page: "runs" });
+      expect(changed).toHaveBeenCalledTimes(3);
+    } finally {
+      off();
+    }
+    go({ page: "projects" });
+    expect(changed).toHaveBeenCalledTimes(3);
+  });
+
+  it("replaces a message anchor with the current page without notifying listeners", () => {
+    location.hash = "#/runs/12";
+    const changed = vi.fn();
+    const off = onRoute(changed);
+    const replace = vi.spyOn(history, "replaceState");
+    try {
+      location.hash = "#part";
+      expect(replace).toHaveBeenCalledExactlyOnceWith(null, "", "#/runs/12");
+      expect(currentRoute()).toEqual({ page: "run", id: "12", pane: null });
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      off();
+      replace.mockRestore();
+    }
+  });
+});

@@ -5,14 +5,14 @@ import { suggest, useCommands } from "../lib/commands";
 import { sendLocal } from "../lib/send";
 import type { Root } from "../lib/store";
 
-export function Composer({ r, sid, newest, disabled }: { r: Root; sid: bigint; newest: bigint; disabled: boolean }) {
+export function Composer({ r, sid, newest, live, disabled }: { r: Root; sid: bigint; newest: bigint; live: boolean; disabled: boolean }) {
   const [v, setV] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const list = useCommands(sid);
+  const list = useCommands(live ? sid : 0n);
 
   const groups = disabled || dismissed === v ? null : suggest(list, v);
   const flat = groups ? [...groups.commands, ...groups.skills] : [];

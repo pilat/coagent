@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { InputSender, RuntimeState } from "../gen/coagent/v1/coagent_pb";
+import { InputSender, RuntimeState, type SessionDetails } from "../gen/coagent/v1/coagent_pb";
 import { matchLocal, settleLocal } from "../lib/send";
 import { S, displayTitle, emit, localMsgs, markSeen, seenOf, stateOf, type Root } from "../lib/store";
 import { useSubagents } from "../Subagents";
@@ -10,18 +10,18 @@ import { useLog } from "./useLog";
 import { Composer } from "./Composer";
 import { StatusColumn, useStatus, type StatusPlace } from "./Status";
 
-function fallbackRoot(key: string): Root {
+function fallbackRoot(key: string, stored?: SessionDetails): Root {
   return {
     id: BigInt(key),
     key,
     name: "",
-    project: "",
-    projectDir: "",
-    title: "",
+    project: stored?.projectName ?? "",
+    projectDir: stored?.workDir ?? "",
+    title: stored?.title ?? "",
     scheduled: false,
-    workDir: "",
-    model: "",
-    effort: "",
+    workDir: stored?.workDir ?? "",
+    model: stored?.model ?? "",
+    effort: stored?.effort ?? "",
     status: "",
     over: true,
     orch: false,
@@ -35,10 +35,12 @@ function fallbackRoot(key: string): Root {
   };
 }
 
-export function ThreadPane({ phone, place }: { phone: boolean; place: StatusPlace }) {
+export function ThreadPane({ phone, place, stored }: { phone: boolean; place: StatusPlace; stored?: SessionDetails }) {
   const key = S.open;
-  const r = S.roots.get(key) ?? fallbackRoot(key);
+  const r = S.roots.get(key) ?? fallbackRoot(key, stored);
   const log = useLog(r.id);
+  // Status and commands start the project's box, so an ended run asks for neither. After /clear the log follows the replacement.
+  const live = S.roots.has(String(log.sid));
   // Read mark as it was on opening, when the root had replies since; it stays put while the thread is open.
   const [unreadAfter] = useState(() => {
     const seen = seenOf(key);
@@ -56,7 +58,7 @@ export function ThreadPane({ phone, place }: { phone: boolean; place: StatusPlac
   }, [key, log.runtime]);
   const st = log.ended ? { k: "quiet" as const, word: "Ended" } : stateOf(r);
   useSubagents(key, r.id, st.k === "working");
-  useStatus(key, r.id, st.k === "working");
+  useStatus(key, log.sid, st.k === "working", live);
   const mine = localMsgs(key);
   const mineSig = mine.map((m) => m.ikey + m.status).join();
   const matched = useMemo(() => matchLocal(log.inputs, mine), [log.inputs, mineSig]);
@@ -99,7 +101,7 @@ export function ThreadPane({ phone, place }: { phone: boolean; place: StatusPlac
           phone={phone}
           onUp={setUp}
         />
-        <Composer r={r} sid={log.sid} newest={newest} disabled={log.ended} />
+        <Composer r={r} sid={log.sid} newest={newest} live={live} disabled={log.ended} />
       </main>
       {place === "column" ? <StatusColumn r={r} scrollTop={statusScroll} /> : null}
     </>

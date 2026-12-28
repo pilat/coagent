@@ -300,8 +300,9 @@ every call, and the embedded **web client**'s static files, which need no token.
 _Avoid_: TCP port, HTTP server, web server.
 
 **web client**:
-The browser client in `web/`, embedded in the binary by `internal/webui` and served by the **loopback listener**
-as a same-origin page. It holds an operator **API client** token in `localStorage`
+The admin client in `web/`, with a menu of sections and pages whose addresses are in the URL's hash
+([ADR-0137](adr/0137-the-web-client-is-an-admin-client-on-mantine.md)), embedded in the binary by `internal/webui`
+and served by the **loopback listener** as a same-origin page. It holds an operator **API client** token in `localStorage`
 ([ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)). `coagent web` prints a link that
 signs it in through a `#token=` fragment, which the client stores and removes from the URL
 ([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).

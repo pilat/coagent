@@ -1,6 +1,6 @@
 # coagent web
 
-The web client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES). Screens: the project tree, Home, a project view, a thread with its subagents. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
+The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine). A menu opens Projects and Runs, a project's runs, or one run's conversation. New run starts work in a project, a folder, a new project or a temporary one; ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
 
 ## Prerequisites
 
@@ -14,7 +14,7 @@ make web                         # from the repo root: frozen install, typecheck
 make web build                   # the same, then a coagent binary that embeds it
 
 cd web
-pnpm install --frozen-lockfile   # exact versions from pnpm-lock.yaml
+pnpm install --frozen-lockfile --ignore-scripts # exact versions from pnpm-lock.yaml
 pnpm gen                         # regenerate src/gen from ../api/coagent/v1/coagent.proto
 pnpm dev                         # http://127.0.0.1:8888 (strict port); COAGENT_WEB_HOST=0.0.0.0 for the LAN
 pnpm build                       # typecheck, then the production bundle in ../internal/webui/dist/client
@@ -28,6 +28,8 @@ pnpm test                        # unit tests (vitest)
 
 Every version is pinned exactly (`saveExact`), the lockfile is committed, and `pnpm-workspace.yaml` sets `minimumReleaseAge: 20160` (minutes, 14 days) with `minimumReleaseAgeStrict: true`: no version younger than 14 days can be resolved into the lockfile, and resolution fails instead of falling back. Do not add `minimumReleaseAgeExclude`. No dependency lifecycle script is allowed or needed. The Geist fonts are self-hosted from `@fontsource-variable/*`; the page loads nothing from another host.
 
+`@mantine/core` and `@mantine/hooks` are pinned to 9.9.1. Vite writes the bundled dependencies' licences to `licenses.md`, which is embedded with the client and includes both Geist fonts.
+
 ## Environment variables (dev server)
 
 - `COAGENT_WEB_HOST`: the address the dev server binds. Default `127.0.0.1`. `COAGENT_WEB_HOST=0.0.0.0` serves the page and the proxy on every interface.
@@ -36,10 +38,9 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 
 ## How it connects
 
-The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The daemon sends the page with a strict Content-Security-Policy: no inline script or style, no `data:` URLs, no other host. Markdown images in agent output render as links and never load.
+The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The page's Content-Security-Policy keeps `script-src 'self'` and gives `style-src 'self'` a fresh nonce per response. Vite writes a placeholder into the page; the handler replaces it and `src/lib/nonce.ts` passes it to Mantine and the Modal's scroll styles. All other responses keep the policy without a nonce. No `data:` URL or other host is allowed. Markdown images in agent output render as links and never load. See [ADR-0137](../docs/adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-A background process opens beside its root's thread at `#/s/<root>/process/<id>`; reloading that address opens the same captured output.
-A tool call opens at `#/s/<root>/call/<id>` or `#/s/<root>/sub/<subagent>/call/<id>`, with its id percent-encoded.
+`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>`, `#/runs` and `#/runs/<id>`. A run can also open `/subagent/<id>`, `/process/<id>` or `/call/<owner>/<id>` beside its conversation; address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Runs keeps its filter, search text and page while the client is open.
 
 On the dev server, Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
@@ -61,16 +62,18 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 ## Code map
 
-- `src/thread/Status.tsx`: the Status column and the header chip it collapses to; the browser choice uses `coagent.status.column`.
-- `src/thread/Processes.tsx`: background Bash processes in Status and their captured output in the split, at `#/s/<root>/process/<id>`.
-- `src/thread/CallPane.tsx`: a call's arguments, result and state in the split, over its conversation when opened from a subagent.
+- `src/App.tsx`, `src/theme.ts`: the Mantine shell, section menu and dark theme.
+- `src/pages/{ProjectsPage,ProjectPage,RunsPage,RunsTable,PageFrame,Ago}.tsx`: project and run pages, filters, tables and shared page states.
+- `src/pages/NewRun.tsx`, `src/lib/startRun.ts`: the shared New run dialog and ordered project creation, session creation and durable sending.
+- `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.
+- `src/pages/RunPage.tsx`, `src/styles/bridge.css` and the address listener and navigation functions in `src/lib/store.ts`: the named bridge to the old conversation. The bridge and the old `demo.css` and `app.css` styles go when the conversation gets its own page.
+- `src/thread/`, `src/Subagents.tsx`: the old conversation, Status, subagents, calls and process output inside the shell. Status and command reads run only while the session followed by the conversation log is live, so looking at an ended run does not start its box.
 - `src/lib/token.ts`: token store (localStorage `coagent.token`), adoption of a `#token=` fragment at load, `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
-- `src/lib/store.ts`: tree state, per-root reads, event stream, root state words, hash routing; `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them.
-- `src/Nav.tsx`, `src/Home.tsx`, `src/ProjectView.tsx`, `src/Thread.tsx`, `src/Subagents.tsx`, `src/Md.tsx` (markdown-to-jsx, raw HTML off, fence attributes dropped, links only to `http`, `https`, `mailto` and `#`, images as links): the screens.
-- `src/Boundary.tsx`: a render error shows a message's plain text, or a way back to Home for the whole page, instead of unmounting the client.
-- `src/Gate.tsx`, `src/styles/proof.css`: token gate; `src/styles/app.css`: additions to the demo stylesheet.
-- `src/styles/demo.css`: the approved design demo's stylesheet, copied verbatim apart from the self-hosted font names; reuse its class names.
+- `src/lib/store.ts`, `src/lib/send.ts`: live state, event stream and root state words; operator sends kept in localStorage until `ListInputs` returns them.
+- `src/Md.tsx`: Markdown with raw HTML off, fence attributes dropped, links only to `http`, `https`, `mailto` and `#`, images as links.
+- `src/Boundary.tsx`: a render error shows a message's plain text, or a way back to Runs for the whole page, instead of unmounting the client.
+- `src/Gate.tsx`, `src/lib/nonce.ts`: the token gate and the page's style nonce.
 - `buf.gen.yaml`: generation template (protoc-gen-es, `target=ts`); the repo's root `buf.gen.yaml` is untouched.
 - `src/**/*.test.ts`: unit tests for root state words, thread placement and send matching; `src/test/browser.ts` stands in for the URL and web storage the modules read at load.
 

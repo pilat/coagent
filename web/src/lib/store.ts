@@ -11,6 +11,7 @@ import {
   type SessionSummary,
 } from "../gen/coagent/v1/coagent_pb";
 import { discovery, handleApiError, isAbort, output, sessions } from "./client";
+import { currentRoute, go, onRoute } from "./route";
 
 /** One live root as the tree knows it: the ListSessions summary plus what the open thread adds. */
 export type Root = {
@@ -47,9 +48,6 @@ export type Root = {
 export type StateKind = "working" | "replied" | "blocked" | "later" | "quiet";
 export type RootState = { k: StateKind; word: string };
 
-type View = "home" | "project" | "thread";
-export type Back = "" | "home";
-
 export const S = {
   loaded: false,
   error: null as string | null,
@@ -57,17 +55,11 @@ export const S = {
   projects: [] as Project[],
   roots: new Map<string, Root>(),
   models: [] as Model[],
-  view: "home" as View,
-  proj: "",
+  /** What the old conversation shows of the address: the run and what is open beside it. */
   open: "",
   helper: "",
   process: "",
   call: "",
-  phone: "nav" as "nav" | "main" | "helper",
-  /** Where the phone thread's back button goes: set by a Home row, cleared by any other jump. */
-  back: "" as Back,
-  filter: null as null | "needs" | "working",
-  shut: {} as Record<string, boolean>,
   statusOpen: lsGet("coagent.status.column") !== "0",
   /** Thread subscriptions, so a hint for the open root reaches it. */
   hint: new Map<string, Set<(type: SessionEventType) => void>>(),
@@ -202,14 +194,6 @@ export function rootLabel(id: bigint, fallback = ""): string {
   const r = S.roots.get(String(id));
   return r ? displayTitle(r) : fallback || `#${id}`;
 }
-export const mono = (r: Root) =>
-  displayTitle(r)
-    .split(/\s+/)
-    .map((w) => w[0] ?? "")
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
 const LIFE_LINE: Partial<Record<OutputType, string>> = {
   [OutputType.SESSION_OPENED]: "Session opened",
   [OutputType.SESSION_CLOSED]: "Session closed",
@@ -390,131 +374,28 @@ function loadModels(delay = 2000) {
     });
 }
 
-/* ---------- navigation: kept in the hash, so a reload or a link lands on the same screen ---------- */
+/* ---------- the old conversation's jumps: all of them are addresses ---------- */
 
-function writeHash() {
-  const pane = S.helper ? "/sub/" + S.helper : S.process ? "/process/" + S.process : "";
-  const call = S.call ? "/call/" + encodeURIComponent(S.call) : "";
-  const h =
-    S.view === "home"
-      ? "#/home"
-      : S.view === "thread" && S.open
-        ? `#/s/${S.open}${pane}${call}`
-        : S.proj
-          ? `#/p/${encodeURIComponent(S.proj)}`
-          : "";
-  try {
-    history.replaceState(null, "", h || window.location.pathname + window.location.search);
-  } catch {
-    // sandboxed frames may refuse
-  }
+function followRoute() {
+  const route = currentRoute();
+  const run = route.page === "run" ? route : null;
+  const pane = run?.pane;
+  const owner = pane?.kind === "call" && pane.owner !== run?.id ? pane.owner : "";
+  S.open = run?.id ?? "";
+  S.helper = pane?.kind === "subagent" ? pane.id : owner;
+  S.process = pane?.kind === "process" ? pane.id : "";
+  S.call = pane?.kind === "call" ? pane.id : "";
 }
+followRoute();
+onRoute(() => {
+  followRoute();
+  emit();
+});
 
-// A bare URL stays on Home: the phone shows the tree over it until a tap.
-(function readHash() {
-  const h = window.location.hash;
-  if (h === "#/home") {
-    S.phone = "main";
-    return;
-  }
-  let m = h.match(/^#\/s\/(\d+)(?:\/sub\/(\d+)(?:\/call\/([^/]+))?|\/call\/([^/]+)|\/process\/([^/]+))?$/);
-  if (m) {
-    S.view = "thread";
-    S.open = m[1];
-    S.helper = m[2] ?? "";
-    S.process = m[5] ?? "";
-    try {
-      S.call = decodeURIComponent(m[3] ?? m[4] ?? "");
-    } catch {
-      S.call = "";
-    }
-    S.phone = S.helper || S.process ? "helper" : "main";
-    return;
-  }
-  m = h.match(/^#\/p\/(.+)$/);
-  if (!m) return;
-  try {
-    S.proj = decodeURIComponent(m[1]);
-  } catch {
-    return; // a malformed escape such as #/p/% stays on Home
-  }
-  S.view = "project";
-  S.phone = "main";
-})();
-
-export function openHome() {
-  S.view = "home";
-  S.helper = "";
-  S.process = "";
-  S.call = "";
-  S.back = "";
-  S.phone = "main";
-  writeHash();
-  emit();
-}
-export function openProject(dir: string) {
-  S.view = "project";
-  S.proj = dir;
-  S.helper = "";
-  S.process = "";
-  S.call = "";
-  S.back = "";
-  S.phone = "main";
-  writeHash();
-  emit();
-}
-export function openThread(key: string, back: Back = "") {
-  const r = S.roots.get(key);
-  S.view = "thread";
-  S.open = key;
-  if (r) S.proj = r.projectDir;
-  S.helper = "";
-  S.process = "";
-  S.call = "";
-  S.back = back;
-  S.phone = "main";
-  writeHash();
-  emit();
-}
-export function openHelper(key: string) {
-  S.helper = key;
-  S.process = "";
-  S.call = "";
-  S.phone = "helper";
-  writeHash();
-  emit();
-}
-export function openProcess(id: string) {
-  S.helper = "";
-  S.process = id;
-  S.call = "";
-  S.phone = "helper";
-  writeHash();
-  emit();
-}
-export function openCall(owner: string, id: string) {
-  S.helper = owner === S.open ? "" : owner;
-  S.process = "";
-  S.call = id;
-  writeHash();
-  emit();
-}
-export function closeCall() {
-  S.call = "";
-  writeHash();
-  emit();
-}
-export function closeHelper() {
-  S.helper = "";
-  S.process = "";
-  S.call = "";
-  S.phone = "main";
-  writeHash();
-  emit();
-}
-export function toNav() {
-  S.phone = "nav";
-  S.back = "";
-  writeHash();
-  emit();
-}
+export const openProject = (workDir: string) => go({ page: "project", workDir });
+export const openThread = (id: string) => go({ page: "run", id, pane: null });
+export const openHelper = (id: string) => go({ page: "run", id: S.open, pane: { kind: "subagent", id } });
+export const openProcess = (id: string) => go({ page: "run", id: S.open, pane: { kind: "process", id } });
+export const openCall = (owner: string, id: string) => go({ page: "run", id: S.open, pane: { kind: "call", owner, id } });
+export const closeHelper = () => openThread(S.open);
+export const closeCall = () => (S.helper ? openHelper(S.helper) : closeHelper());

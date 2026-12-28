@@ -49,6 +49,15 @@ it.each(["root", "subagent", "background"])("re-reads Status while %s work can c
   expect(read).toHaveBeenCalledTimes(2);
 });
 
+it("asks nothing about an ended run", async () => {
+  const read = vi.spyOn(sessions, "getSessionStatus");
+  useStatus("ended", 1n, false, false);
+  await vi.advanceTimersByTimeAsync(8000);
+  S.hint.get("ended")?.forEach((hint) => hint(SessionEventType.ACTIVITY));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(read).not.toHaveBeenCalled();
+});
+
 it("keeps background-list reads on Status replies without a separate interval", async () => {
   const read = vi.spyOn(sessions, "listBackgroundProcesses").mockResolvedValue(create(ListBackgroundProcessesResponseSchema, {
     processes: [{ id: "bgp_01", state: "running" }],

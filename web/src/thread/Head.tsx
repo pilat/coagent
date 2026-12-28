@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { handleApiError, sessions } from "../lib/client";
-import { S, displayTitle, emit, openHome, openProject, refreshList, toNav, type Root, type RootState } from "../lib/store";
+import { S, displayTitle, emit, openProject, refreshList, type Root, type RootState } from "../lib/store";
 import { Menu, Pick } from "../ui";
 import { StatusChip, useBranch, type StatusPlace } from "./Status";
 
@@ -64,15 +64,6 @@ export function Head({ r, st, phone, place, compact, onAsk }: { r: Root; st: Roo
   ];
   return (
     <header className={`hd${compact ? " compact" : ""}${r.orch ? " is-coord" : ""}`}>
-      {phone ? (
-        <button
-          className="back"
-          onClick={() => (S.back === "home" ? openHome() : r.orch ? toNav() : openProject(r.projectDir))}
-          aria-label={S.back === "home" ? "Back to Home" : r.orch ? "Back to the tree" : `Back to ${r.project}`}
-        >
-          ‹
-        </button>
-      ) : null}
       <div className="hd-a">
         <button className="proj" onClick={() => openProject(r.projectDir)}>
           {r.project}
