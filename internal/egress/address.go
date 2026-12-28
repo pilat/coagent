@@ -30,7 +30,7 @@ var (
 	}
 )
 
-// refusedError is the only dial failure whose text a box may read.
+// refusedError distinguishes address policy failures from unreachable hosts.
 type refusedError struct {
 	addr netip.Addr
 }
@@ -59,6 +59,11 @@ func refuseAttached(addr netip.Addr, networks []net.Addr) error {
 		prefix, err := netip.ParsePrefix(network.String())
 		if err != nil {
 			return fmt.Errorf("read the server's network %s: %w", network, err)
+		}
+
+		// DHCPv6 assigns /128 addresses; the on-link /64 exists only as a route.
+		if prefix.Addr().Is6() && prefix.Addr().IsGlobalUnicast() && prefix.Bits() > 64 {
+			prefix = netip.PrefixFrom(prefix.Addr(), 64)
 		}
 
 		if prefix.Contains(addr) {

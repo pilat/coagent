@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"sync/atomic"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 
 func TestProxy_ChecksTheAddressANameLeadsTo(t *testing.T) {
 	f := newProxyFixture(t)
+	assert.Nil(t, f.proxy.transport.Proxy)
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer server.Close()
@@ -64,13 +66,38 @@ func TestProxy_SendsTheQueryUnchanged(t *testing.T) {
 }
 
 func TestProxy_HidesTheServersNetworkInErrors(t *testing.T) {
-	f := newProxyFixture(t)
-	f.proxy.dial = func(context.Context, string, string) (net.Conn, error) {
-		return nil, errors.New("lookup unknown.invalid on 192.168.1.1:53: no such host")
+	for _, protocol := range []string{"plain", "CONNECT"} {
+		for _, refused := range []bool{false, true} {
+			name := map[bool]string{false: "unreachable", true: "refused"}[refused]
+			t.Run(protocol+"/"+name, func(t *testing.T) {
+				f := newProxyFixture(t)
+				host := "unknown.invalid"
+				status := http.StatusBadGateway
+				cause := errors.New("lookup unknown.invalid on 192.168.1.1:53: no such host")
+				if refused {
+					host = "nas.corp.example"
+					status = http.StatusForbidden
+					cause = &refusedError{addr: netip.MustParseAddr("10.0.5.7")}
+				}
+				f.proxy.dial = func(context.Context, string, string) (net.Conn, error) { return nil, cause }
+				request := getRequest("http://" + host + "/")
+				if protocol == "CONNECT" {
+					host += ":443"
+					request = "CONNECT " + host + " HTTP/1.1\r\nHost: " + host + "\r\n\r\n"
+				}
+				response := f.request(t, request)
+				assert.Equal(t, status, response.StatusCode)
+				body := readBody(t, response)
+				want := "coagent: cannot reach " + host + "\n"
+				if refused {
+					want = "coagent: " + host + " does not lead to a public address, and a box reaches only public hosts\n"
+				}
+				assert.Equal(t, want, body)
+				assert.NotContains(t, body, "10.0.5.7")
+				assert.NotContains(t, body, "192.168.1.1")
+			})
+		}
 	}
-	response := f.request(t, getRequest("http://unknown.invalid/"))
-	assert.Equal(t, http.StatusBadGateway, response.StatusCode)
-	assert.Equal(t, "coagent: cannot reach unknown.invalid\n", readBody(t, response))
 }
 
 func TestProxy_ForwardsOnlyTheTargetAndEndToEndHeaders(t *testing.T) {

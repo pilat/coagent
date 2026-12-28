@@ -67,3 +67,27 @@ func TestRefusePrivate_CoversEveryOwnAddress(t *testing.T) {
 		assert.Error(t, refusePrivate(netguard.Normalize(prefix.Addr())), network.String())
 	}
 }
+
+func TestRefuseAttached_CoversIPv6HostPrefixes(t *testing.T) {
+	for _, cidr := range []string{"2606:4700:4700::1111/128", "2606:4700:4700::1111/126"} {
+		t.Run(cidr, func(t *testing.T) {
+			t.Parallel()
+			ip, network, err := net.ParseCIDR(cidr)
+			require.NoError(t, err)
+			network.IP = ip
+			networks := []net.Addr{network}
+			require.Error(t, refuseAttached(netip.MustParseAddr("2606:4700:4700::2222"), networks))
+			require.NoError(t, refuseAttached(netip.MustParseAddr("2606:4700:4700:1::1"), networks))
+		})
+	}
+}
+
+func TestRefuseAttached_PreservesIPv4HostPrefix(t *testing.T) {
+	t.Parallel()
+	ip, network, err := net.ParseCIDR("93.184.216.34/32")
+	require.NoError(t, err)
+	network.IP = ip
+	networks := []net.Addr{network}
+	require.Error(t, refuseAttached(netip.MustParseAddr("93.184.216.34"), networks))
+	require.NoError(t, refuseAttached(netip.MustParseAddr("93.184.216.35"), networks))
+}

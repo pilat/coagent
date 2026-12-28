@@ -25,6 +25,7 @@ Usage:
 - Only http and https URLs are supported
 - A URL without a scheme is fetched over HTTPS; write http:// explicitly for plain HTTP
 - Only public hosts can be reached; private, local and cloud metadata addresses are refused
+- Proxy refusals and connection failures include the proxy's explanation
 - localhost is your own container, for servers you start there
 - HTML is converted to plain text
 - Content is limited to ~50K characters
@@ -53,8 +54,18 @@ type webFetchTool struct {
 }
 
 func newWebFetchTool() *webFetchTool {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		base = &http.Transport{Proxy: http.ProxyFromEnvironment}
+	}
+
+	transport := base.Clone()
+	transport.OnProxyConnectResponse = func(_ context.Context, _ *url.URL, _ *http.Request, response *http.Response) error {
+		return webFetchProxyError(response)
+	}
+
 	return &webFetchTool{
-		client: &http.Client{Timeout: webFetchTimeout},
+		client: &http.Client{Timeout: webFetchTimeout, Transport: transport},
 	}
 }
 
@@ -113,6 +124,10 @@ func (t *webFetchTool) Execute(ctx context.Context, params json.RawMessage) (*to
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
+		if err := webFetchProxyError(resp); err != nil {
+			return nil, err
+		}
+
 		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, resp.Status)
 	}
 

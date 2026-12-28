@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,6 +109,21 @@ func networkProbeWebFetch() error {
 	}
 	if result.Output != "public test host" {
 		return fmt.Errorf("webfetch returned %q", result.Output)
+	}
+	for _, scheme := range []string{"http", "https"} {
+		params := fmt.Sprintf(`{"url":%q}`, scheme+"://169.254.169.254/")
+		_, err := stack.Registry.Get("webfetch").Execute(context.Background(), []byte(params))
+		if err == nil {
+			return fmt.Errorf("webfetch reached a refused %s address", scheme)
+		}
+		host := "169.254.169.254"
+		if scheme == "https" {
+			host += ":443"
+		}
+		sentence := "coagent: " + host + " does not lead to a public address, and a box reaches only public hosts"
+		if !strings.Contains(err.Error(), sentence) {
+			return fmt.Errorf("webfetch lost the %s refusal: %w", scheme, err)
+		}
 	}
 	return nil
 }

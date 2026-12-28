@@ -941,7 +941,7 @@ A volume labelled for this coagent home but another folder is replaced before a 
 
 Each agent's loopback relay carries its programs' bytes to `~/.coagent/runtime/egress.sock`, presenting the tree token before HTTP.
 The server admits only living trees and checks the resolved address at connect time, refusing private, local, metadata and overlay
-addresses, its own addresses and attached networks; HTTPS tunnels stay unopened and redirects go back to the client.
+addresses, its own addresses and attached networks (global IPv6 host prefixes cover their /64); HTTPS tunnels stay unopened and redirects go back to the client. Refusal bodies name the requested host; resolved addresses remain in debug logs.
 Proxy variables are set at `docker exec`, leaving existing boxes intact; loopback servers inside the box are reached directly.
 Closing a client cancels its requests and pending dials; agent end revokes admission and closes active connections. Shared idle upstreams may remain for two minutes; proxy shutdown closes them. Request and response headers are capped at 128 KiB ([ADR-0132](docs/adr/0132-the-egress-proxy-is-a-boxs-only-way-out.md)).
 

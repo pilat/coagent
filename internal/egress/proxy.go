@@ -169,11 +169,14 @@ func validPort(r *http.Request) bool {
 
 // refuse tells a box why a private address failed; other causes may describe the server's network.
 func refuse(w http.ResponseWriter, r *http.Request, err error) {
-	if refused, ok := errors.AsType[*refusedError](err); ok {
-		http.Error(w, refused.Error(), http.StatusForbidden)
+	logger.Ctx(r.Context()).Named("egress.proxy").Debug("request_failed", zap.String("host", r.Host), zap.Error(err))
+
+	if _, ok := errors.AsType[*refusedError](err); ok {
+		reason := "coagent: " + r.Host + " does not lead to a public address, and a box reaches only public hosts"
+		http.Error(w, reason, http.StatusForbidden)
+
 		return
 	}
 
-	logger.Ctx(r.Context()).Named("egress.proxy").Debug("request_failed", zap.String("host", r.Host), zap.Error(err))
 	http.Error(w, "coagent: cannot reach "+r.Host, http.StatusBadGateway)
 }

@@ -464,6 +464,7 @@ Usage:
 - Only http and https URLs are supported
 - A URL without a scheme is fetched over HTTPS; write http:// explicitly for plain HTTP
 - Only public hosts can be reached; private, local and cloud metadata addresses are refused
+- Proxy refusals and connection failures include the proxy's explanation
 - localhost is your own container, for servers you start there
 - HTML is converted to plain text
 - Content is limited to ~50K characters

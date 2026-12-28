@@ -85,7 +85,7 @@ lines internal/configapply 446
 lines internal/configops 808
 lines internal/controllerapi 743
 lines internal/daemon 8828
-lines internal/egress 554
+lines internal/egress 562
 lines internal/environment 1422
 lines internal/git 537
 lines internal/hooks 977
@@ -132,7 +132,7 @@ lines internal/shellenv 855
 lines internal/subagent 1109
 lines internal/todo 226
 lines internal/tool 1046
-lines internal/tool/builtin 9354
+lines internal/tool/builtin 9395
 lines internal/transcript 309
 lines internal/version 8
 lines internal/websearch 386

@@ -76,9 +76,11 @@ and lower case, plus `NODE_USE_ENV_PROXY=1`. `NO_PROXY` is
 directly. The container's creation arguments stay unchanged and existing boxes
 keep their installed tools.
 
+The box has no DNS of its own; programs that resolve a name before using the proxy fail with a name error.
 The proxy refuses loopback, private, link-local, metadata and overlay addresses,
 the server machine's own addresses and every network it is directly attached
-to. It checks the resolved address immediately before connecting and sends
+to; global IPv6 interface prefixes narrower than /64 cover their containing /64.
+It checks the resolved address immediately before connecting and sends
 redirects back to the client. A box can send its work to any public host.
 Closing a client cancels its pending dials and requests. Both ends of active
 connections close when its agent ends, including half-closed tunnels and stalled
@@ -86,6 +88,8 @@ uploads. Idle upstream connections are shared and may remain for up to two minut
 after an agent ends; proxy shutdown closes them. Request and response headers are limited to 128 KiB;
 bodies keep streaming without a size limit. `websearch` runs on the server and
 can still reach a search server on the operator's LAN.
+Refusals name the requested host and explain the rule without exposing resolved
+addresses. `webfetch` preserves the first line of the proxy's 403 or 502 explanation.
 
 Programs that ignore the variables have no network, including SSH by default,
 `ping`, UDP clients and the JVM. SSH needs a `ProxyCommand`; Maven and Gradle
