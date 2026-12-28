@@ -1,5 +1,5 @@
 import { Alert, Box, Drawer, Stack, Tabs, Text } from "@mantine/core";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { go, type RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/runs";
 import { S, stateOf } from "../lib/store";
@@ -73,13 +73,16 @@ type Props = {
   pane?: RunPane | null;
 };
 
-/** Each address owns one run; an unlisted run's refused first read leaves no other readers mounted. */
+/** Keeping shown content mounted preserves its draft, focus and knowledge that the run was live. */
 export function RunPage({ id, pane = null }: Props) {
   const log = useLog(BigInt(id));
-  if (log.loading && !S.roots.has(id)) return <Text c="dimmed">Loading the conversation…</Text>;
-  if (log.error && !log.rows.length && !S.roots.has(id)) {
+  const shown = useRef(false);
+  const unknown = !shown.current && !S.roots.has(id);
+  if (log.loading && unknown) return <Text c="dimmed">Loading the conversation…</Text>;
+  if (log.error && !log.rows.length && unknown) {
     return <Alert color="red" className={css.plain}>{log.error}</Alert>;
   }
+  shown.current = true;
   return <RunContent id={id} pane={pane} log={log} />;
 }
 

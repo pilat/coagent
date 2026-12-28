@@ -32,6 +32,61 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it.each(["replacement", "error"])("keeps shown content after list loss during loading, then handles %s", (ending) => {
+  const refs: { current: unknown }[] = [];
+  const effects: (() => void | (() => void))[] = [];
+  let slot = 0;
+  vi.mocked(useRef).mockImplementation((initial) => {
+    const index = slot++;
+    refs[index] ??= { current: initial };
+    return refs[index];
+  });
+  vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect); });
+  vi.mocked(useMemo).mockImplementation((value) => value());
+  vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, vi.fn()]);
+  const log: Log & { loadEarlier: () => void } = {
+    rows: [], inputs: [], loading: true, earlier: false, loadingEarlier: false,
+    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(),
+  };
+  vi.mocked(useLog).mockReturnValue(log);
+  const draw = () => {
+    slot = 0;
+    return RunPage({ id: "1" });
+  };
+  S.roots.set("1", storedRoot(1n));
+  const first = draw();
+  first.type(first.props);
+  effects.splice(0).forEach((effect) => effect());
+  saveLocalMsgs("1", [{ ikey: "failed", text: "Keep the failed send", status: "failed", at: 0, after: "0", error: "Offline" }]);
+  S.roots.delete("1");
+  const waiting = draw();
+  expect(waiting.type).toBe(first.type);
+  waiting.type(waiting.props);
+  effects.splice(0).forEach((effect) => effect());
+  expect(go).not.toHaveBeenCalled();
+  log.loading = false;
+  if (ending === "error") {
+    log.error = "Sample first read failed";
+    const failed = draw();
+    expect(failed.type).toBe(first.type);
+    failed.type(failed.props);
+    effects.splice(0).forEach((effect) => effect());
+    expect(go).not.toHaveBeenCalled();
+    expect(localMsgs("1")).toHaveLength(1);
+    return;
+  }
+  log.next = 2n;
+  log.ended = true;
+  for (let redraw = 0; redraw < 2; redraw++) {
+    const page = draw();
+    page.type(page.props);
+    effects.splice(0).forEach((effect) => effect());
+  }
+  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "2", pane: null });
+  expect(localMsgs("1")).toEqual([]);
+  expect(localMsgs("2")).toMatchObject([{ ikey: "failed", text: "Keep the failed send" }]);
+});
+
 it.each([false, true])("settles final inputs before carrying, even when stored killed arrives first: %s", (killedFirst) => {
   const effects: (() => void | (() => void))[] = [];
   const refs: { current: unknown }[] = [];

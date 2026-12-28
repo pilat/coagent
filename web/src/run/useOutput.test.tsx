@@ -77,7 +77,7 @@ it("asks nothing for an ended run until told to", async () => {
   expect(read).not.toHaveBeenCalled();
 });
 
-it("clears the pending indicator when the run ends during a live read", async () => {
+it("clears a pending indicator on a non-live run without requesting output", async () => {
   const pending = vi.fn();
   vi.mocked(useState).mockReturnValueOnce([null, vi.fn()]).mockReturnValueOnce([true, pending]);
   const read = vi.spyOn(sessions, "getBackgroundProcessOutput");
