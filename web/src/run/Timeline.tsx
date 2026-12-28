@@ -6,7 +6,7 @@ import { Fold } from "./Fold";
 import type { Item } from "./items";
 import { DayRow, InRow, NewRow, OutRow, YouRow } from "./Rows";
 import css from "./run.module.css";
-import { useFollowEnd } from "./useFollowEnd";
+import { atEndOf, useFollowEnd } from "./useFollowEnd";
 import type { Log } from "./useLog";
 
 // Ask for an earlier page this many pixels before the reader reaches the top.
@@ -81,10 +81,11 @@ const LogView = memo(function LogView({ items, working, onAtEnd, loadEarlier, ..
   }, [items, log.loading]);
 
   useEffect(() => {
-    if (atEnd) lastRead.current = items.findLast(isOutput)?.key ?? "";
-  }, [items, atEnd]);
-
-  useEffect(() => onAtEnd(atEnd), [atEnd, onAtEnd]);
+    const el = box.current;
+    const read = !log.loading && !!el && atEndOf(el);
+    if (read) lastRead.current = items.findLast(isOutput)?.key ?? "";
+    onAtEnd(read);
+  }, [items, atEnd, onAtEnd, log.loading]);
 
   // A log about as short as the view cannot be scrolled up, so it fills itself.
   useEffect(() => {
@@ -128,7 +129,8 @@ const LogView = memo(function LogView({ items, working, onAtEnd, loadEarlier, ..
               This run was cleared. It continues in{" "}
               <Anchor inherit href={hrefOf({ page: "run", id: String(log.next), pane: null })}>run #{String(log.next)}</Anchor>.
             </Text>
-          ) : log.ended ? (
+          ) : null}
+          {log.ended && !log.next ? (
             <Text size="sm" c="dimmed">
               This run has ended.
             </Text>

@@ -30,7 +30,7 @@ afterEach(() => {
 });
 function open(live: boolean) {
   const status = create(GetSessionStatusResponseSchema, { backgroundProcesses: [{ id: "process", state: "running" }] });
-  render(<RunContext value={{ id: "1", subagents: [], live }}><ProcessList sessionId={1n} status={status} /></RunContext>);
+  render(<RunContext value={{ id: "1", subagents: [], live }}><ProcessList sessionId={1n} status={status} ended={!live} /></RunContext>);
   if (effect) {
     cleanup?.();
     cleanup = effect();

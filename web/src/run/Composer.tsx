@@ -64,7 +64,10 @@ export function Composer({ runId, newest, live, ended }: Props) {
   }, [runId]);
 
   useEffect(() => {
-    if (focusedRun === runId && !disabled) field.current?.focus();
+    const el = field.current;
+    if (focusedRun !== runId || disabled || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
   }, [runId, ended]);
 
   const groups = disabled || closedFor === text ? null : suggest(commands, text);

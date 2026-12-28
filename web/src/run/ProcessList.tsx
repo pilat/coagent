@@ -124,10 +124,14 @@ export function ProcessRows({ processes, hasMore }: ProcessPage) {
   );
 }
 
-type ListProps = { sessionId: bigint; status: GetSessionStatusResponse | null };
+type ListProps = {
+  sessionId: bigint;
+  status: GetSessionStatusResponse | null;
+  ended: boolean;
+};
 
 /** The background processes of a run, read when the list opens and with every reply of Status. */
-export function ProcessList({ sessionId, status }: ListProps) {
+export function ProcessList({ sessionId, status, ended }: ListProps) {
   const { live } = useContext(RunContext);
   const [page, setPage] = useState<ProcessPage | null>(null);
   const error = useRunRead(
@@ -136,7 +140,7 @@ export function ProcessList({ sessionId, status }: ListProps) {
       if (!signal.aborted) setPage(got);
       return false;
     },
-    [sessionId, live ? status : null],
+    [sessionId, live ? status : null, ended],
     live,
   );
   return (

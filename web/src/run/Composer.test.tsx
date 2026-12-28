@@ -46,6 +46,7 @@ function box(runId = nextId(), state = { live: true, ended: false }) {
   const cleanups: (() => void)[] = [];
   const dependencies: (readonly unknown[] | undefined)[] = [];
   const focus = vi.fn();
+  const setSelectionRange = vi.fn();
   const draw = () => {
     for (let index = 0; index < 3; index++) {
       vi.mocked(useState).mockImplementationOnce((initial?: unknown) => {
@@ -53,7 +54,11 @@ function box(runId = nextId(), state = { live: true, ended: false }) {
         return [slots[index], (next: unknown) => { slots[index] = next; }];
       });
     }
-    vi.mocked(useRef).mockReturnValueOnce({ current: { focus } });
+    vi.mocked(useRef).mockReturnValueOnce({ current: {
+      focus,
+      get value() { return (slots[0] as { text: string })?.text ?? ""; },
+      setSelectionRange,
+    } });
     const node = Composer({ runId, newest: 10n, ...state });
     effects.splice(0).forEach(({ effect, deps }, index) => {
       if (deps && dependencies[index] && deps.every((value, i) => Object.is(value, dependencies[index]?.[i]))) return;
@@ -70,7 +75,7 @@ function box(runId = nextId(), state = { live: true, ended: false }) {
   const attach = (files: File[]) => attachments().onChange(files);
   const submit = () => draw().props.onSubmit({ preventDefault: vi.fn() });
   const dispose = () => cleanups.splice(0).forEach((cleanup) => cleanup());
-  return { runId, field, attachments, type, attach, submit, state, focus, dispose };
+  return { runId, field, attachments, type, attach, submit, state, focus, setSelectionRange, dispose };
 }
 
 beforeEach(() => {
@@ -137,6 +142,10 @@ it.each([true, false])("carries keyboard focus only when the old box had it: %s"
   const target = box(targetId, { live: false, ended: false });
   target.field();
   expect(target.focus).toHaveBeenCalledTimes(focused ? 1 : 0);
+  if (focused) {
+    expect(target.setSelectionRange).toHaveBeenCalledExactlyOnceWith(5, 5);
+    expect(target.focus.mock.invocationCallOrder[0]).toBeLessThan(target.setSelectionRange.mock.invocationCallOrder[0]);
+  } else expect(target.setSelectionRange).not.toHaveBeenCalled();
   target.field();
   expect(target.focus).toHaveBeenCalledTimes(focused ? 1 : 0);
 });

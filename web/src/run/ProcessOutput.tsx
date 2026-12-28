@@ -1,5 +1,5 @@
 import { Alert, Badge, Button, Code, Group, Text } from "@mantine/core";
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import type { BackgroundProcess, GetBackgroundProcessOutputResponse } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { byteSize } from "../lib/format";
@@ -67,21 +67,32 @@ function Output({ got }: { got: GetBackgroundProcessOutputResponse }) {
 /** Live output follows the process; a non-live run reads once for each explicit request. */
 export function useOutput(sessionId: bigint, id: string, live: boolean, request = 0) {
   const [got, setGot] = useState<GetBackgroundProcessOutputResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const attempted = useRef(false);
   const error = useRunRead(
     async (signal) => {
-      if (!live && !request) return false;
-      const next = await sessions.getBackgroundProcessOutput(
-        { sessionId, processId: id, maxBytes: MAX_BYTES },
-        { signal },
-      );
-      if (signal.aborted) return false;
-      setGot(next);
-      return !!next.process && isRunning(next.process);
+      if (!live && !request) {
+        setLoading(false);
+        return false;
+      }
+      setLoading(!live || !attempted.current);
+      attempted.current = true;
+      try {
+        const next = await sessions.getBackgroundProcessOutput(
+          { sessionId, processId: id, maxBytes: MAX_BYTES },
+          { signal },
+        );
+        if (signal.aborted) return false;
+        setGot(next);
+        return !!next.process && isRunning(next.process);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
     },
     [sessionId, id, request],
     live,
   );
-  return { got, error };
+  return { got, error, loading };
 }
 
 type Props = {
@@ -94,16 +105,20 @@ type Props = {
 export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, ended }: Props) {
   const [request, setRequest] = useState(0);
   // The run's agent holds the output, and asking it starts the box: for an ended run only on request.
-  const { got, error } = useOutput(sessionId, id, live, request);
+  const { got, error, loading } = useOutput(sessionId, id, live, request);
   const { box, onScroll } = useFollowEnd("output", [got]);
   return (
     <>
-      {got?.process ? <Facts process={got.process} live={live} /> : null}
-      {error ? <Alert color="red" className={css.plain}>{error}</Alert> : null}
+      {got?.process ? (
+        <Facts process={got.process} live={live} />
+      ) : (
+        <Text ff="monospace" className={css.plain}>{id}</Text>
+      )}
+      {error && !loading ? <Alert color="red" className={css.plain}>{error}</Alert> : null}
       {ended ? (
         <>
           <Text size="sm">Reading the output starts its project&apos;s box.</Text>
-          <Button variant="default" onClick={() => setRequest((now) => now + 1)}>
+          <Button variant="default" loading={loading} onClick={() => setRequest((now) => now + 1)}>
             Read the output
           </Button>
         </>
@@ -111,7 +126,7 @@ export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, 
       <div ref={box} onScroll={onScroll} className={css.log} tabIndex={0} role="region" aria-label="Output">
         <div>
           {got ? <Output got={got} /> : null}
-          {!got && !error && (!ended || request > 0) ? <Text c="dimmed">Loading output…</Text> : null}
+          {loading || (!got && !error && !ended) ? <Text c="dimmed">Loading output…</Text> : null}
         </div>
       </div>
     </>

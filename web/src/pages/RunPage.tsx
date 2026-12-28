@@ -76,7 +76,7 @@ type Props = {
 /** Each address owns one run; an unlisted run's refused first read leaves no other readers mounted. */
 export function RunPage({ id, pane = null }: Props) {
   const log = useLog(BigInt(id));
-  if (log.loading) return <Text c="dimmed">Loading the conversation…</Text>;
+  if (log.loading && !S.roots.has(id)) return <Text c="dimmed">Loading the conversation…</Text>;
   if (log.error && !log.rows.length && !S.roots.has(id)) {
     return <Alert color="red" className={css.plain}>{log.error}</Alert>;
   }
@@ -84,11 +84,11 @@ export function RunPage({ id, pane = null }: Props) {
 }
 
 function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof useLog> }) {
-  const { details, error: detailsError } = useDetails();
   const sessionId = BigInt(id);
+  const { details, error: detailsError } = useDetails(log.ended || !!log.next);
   const stored = details?.find((d) => d.id === sessionId);
   const root = S.roots.get(id) ?? storedRoot(sessionId, stored);
-  const ended = log.ended || !!log.next;
+  const ended = log.ended || !!log.next || !!stored?.killed;
   const live = S.roots.has(id) && !ended;
   useRuntime(id, log.runtime);
   const state = live ? stateOf(root) : null;
@@ -96,12 +96,12 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
   const [atEnd, setAtEnd] = useState(false);
   const [tab, setTab] = useState<string | null>("facts");
   const newest = log.rows.at(-1)?.id ?? 0n;
-  const unreadAfter = useReadMark(id, newest, atEnd);
+  const unreadAfter = useReadMark(id, newest, atEnd, log.loading);
   const items = useItems(id, log, unreadAfter);
   // Final inputs must settle accepted sends before unsent work moves to the replacement.
   useReplacement(id, log.next, live);
   const { status, error, busy } = useRunStatus(sessionId, working, live);
-  const { subagents, error: subagentsError } = useSubagents(sessionId, busy, live);
+  const { subagents, error: subagentsError } = useSubagents(sessionId, busy, live, ended);
   const run = useMemo(() => ({ id, subagents, live }), [id, subagents, live]);
 
   const closePane = () => {
@@ -115,7 +115,7 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
   return (
     <RunContext value={run}>
       <div className={css.page} data-beside={pane ? true : undefined}>
-        <Stack flex={1} miw={0} gap="xs">
+        <Stack flex={1} miw={0} gap="xs" className={css.conversation}>
           <RunHead root={root} state={state} ended={ended} />
           <Timeline
             items={items}
@@ -150,7 +150,7 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
               <SubagentList error={subagentsError} />
             </Tabs.Panel>
             <Tabs.Panel pt="sm" value="processes">
-              <ProcessList sessionId={sessionId} status={status} />
+              <ProcessList sessionId={sessionId} status={status} ended={ended} />
             </Tabs.Panel>
           </Tabs>
         </Box>

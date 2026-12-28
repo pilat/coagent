@@ -9,6 +9,19 @@
   overflow-y: auto;
 }
 
+.conversation {
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
+}
+
+.rounds {
+  flex: none;
+  max-height: 3lh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
 /* The drawer is fixed to the window, so the page leaves room for its 30rem. */
 @media (min-width: 75em) {
   .page[data-beside] {

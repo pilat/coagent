@@ -41,7 +41,7 @@ describe("matchLocal", () => {
     expect(ids(matchLocal([input(7n, "ok", T0)], mine))).toEqual({ early: 7n });
   });
 
-  it("ignores input from a coordinator, an app or a schedule", () => {
+  it("ignores input from an orchestrator, an app or a schedule", () => {
     const inputs = [InputSender.SESSION, InputSender.APP, InputSender.SCHEDULE].map((s, i) => input(BigInt(i), "hi", T0, s));
     expect(ids(matchLocal(inputs, [sent("a", "hi", T0)]))).toEqual({});
   });

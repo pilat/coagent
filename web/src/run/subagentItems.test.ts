@@ -84,8 +84,8 @@ describe("a subagent's conversation", () => {
     ];
     const items = build({ messages, hasMore: false });
     expect(items.flatMap((item) => (item.k === "round" ? [item.text] : []))).toEqual([
-      "round 1 · spawned · 10:00 → 10:05 · 5 m · completed",
-      "round 2 · follow-up · 10:06 → 10:08 · 2 m · failed",
+      "round 1 · foreground · spawned · 10:00 → 10:05 · 5 m · completed",
+      "round 2 · foreground · follow-up · 10:06 → 10:08 · 2 m · failed",
     ]);
     expect(items.flatMap((item) => (item.k === "input" ? [item.from] : []))).toEqual([
       "Task from the run",

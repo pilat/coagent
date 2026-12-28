@@ -48,6 +48,18 @@ it("shows no figures for an ended run", () => {
   expect(html).not.toContain("/work/shop");
 });
 
+it("does not claim an end time was absent while final details are still arriving", () => {
+  const pending = create(SessionDetailsSchema, { ...details, killedAt: undefined });
+  const html = render(<RunFacts status={null} error="" live={false} ended details={pending} />);
+  expect(html).not.toContain(">Ended<");
+  expect(html).not.toContain("Not recorded");
+});
+
+it("gives a reached budget the warning colour", () => {
+  const html = facts(create(GetSessionStatusResponseSchema, { budget: { state: BudgetState.FIRED, costLimitUsd: 2, costSpentUsd: 2 } }));
+  expect(html).toContain("--mantine-color-red-text");
+});
+
 it("shows Loading while neither live nor ended is known", () => {
   const html = render(<RunFacts status={status} error="" live={false} ended={false} details={details} />);
   expect(html).toContain("Loading…");

@@ -127,7 +127,7 @@ describe("the background processes of a run", () => {
     const effects: (() => unknown)[] = [];
     vi.mocked(useEffect).mockImplementation((effect) => void effects.push(effect));
     const read = vi.spyOn(sessions, "listBackgroundProcesses").mockResolvedValue(page([process("bgp_01", "running")]));
-    render(<ProcessList sessionId={1n} status={null} />);
+    render(<ProcessList sessionId={1n} status={null} ended />);
     effects.forEach((effect) => effect());
     await vi.advanceTimersByTimeAsync(20000);
     expect(read).toHaveBeenCalledTimes(1);

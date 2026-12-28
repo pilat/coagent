@@ -12,7 +12,7 @@ const effects: (() => void | (() => void))[] = [];
 const cleanups: (() => void)[] = [];
 
 function Probe({ busy, live }: { busy: boolean; live: boolean }) {
-  const { subagents } = useSubagents(7n, busy, live);
+  const { subagents } = useSubagents(7n, busy, live, !live);
   return <p>{subagents.length}</p>;
 }
 

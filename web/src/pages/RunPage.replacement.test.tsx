@@ -2,9 +2,9 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { InputSender, SessionInputSchema } from "../gen/coagent/v1/coagent_pb";
+import { InputSender, SessionDetailsSchema, SessionInputSchema } from "../gen/coagent/v1/coagent_pb";
 import { go } from "../lib/route";
-import { storedRoot } from "../lib/runs";
+import { storedRoot, useDetails } from "../lib/runs";
 import { localMsgs, S, saveLocalMsgs } from "../lib/store";
 import { useLog, type Log } from "../run/useLog";
 import { useItems } from "../run/useRunPage";
@@ -18,7 +18,7 @@ vi.mock("../lib/route", async (original) => ({
   ...await original<typeof import("../lib/route")>(), go: vi.fn(),
 }));
 vi.mock("../lib/runs", async (original) => ({
-  ...await original<typeof import("../lib/runs")>(), useDetails: () => ({ details: [], error: null }),
+  ...await original<typeof import("../lib/runs")>(), useDetails: vi.fn(() => ({ details: [], ended: [], error: null })),
 }));
 vi.mock("../run/RunFacts", () => ({ RunFacts: () => null, useRunStatus: () => ({ status: null, error: "", busy: false }) }));
 vi.mock("../run/useSubagents", async (original) => ({
@@ -32,9 +32,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("settles the final accepted input before carrying in the same render", () => {
+it.each([false, true])("settles final inputs before carrying, even when stored killed arrives first: %s", (killedFirst) => {
   const effects: (() => void | (() => void))[] = [];
-  const refs = [{ current: false }, { current: false }];
+  const refs: { current: unknown }[] = [];
+  let slot = 0;
+  vi.mocked(useRef).mockImplementation((initial) => {
+    const index = slot++;
+    refs[index] ??= { current: initial };
+    return refs[index];
+  });
   vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect); });
   vi.mocked(useMemo).mockImplementation((value) => value());
   vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, vi.fn()]);
@@ -44,7 +50,7 @@ it("settles the final accepted input before carrying in the same render", () => 
   };
   vi.mocked(useLog).mockImplementation(() => log);
   const draw = () => {
-    refs.forEach((ref) => vi.mocked(useRef).mockReturnValueOnce(ref));
+    slot = 0;
     const page = RunPage({ id: "1" });
     page.type(page.props);
     effects.splice(0).forEach((effect) => effect());
@@ -56,6 +62,13 @@ it("settles the final accepted input before carrying in the same render", () => 
   }]);
   S.roots.set("1", storedRoot(1n));
   draw();
+  if (killedFirst) {
+    vi.mocked(useDetails).mockReturnValueOnce({ details: [create(SessionDetailsSchema, { id: 1n, killed: true })], ended: [], error: null });
+    draw();
+    expect(go).not.toHaveBeenCalled();
+    expect(localMsgs("1")).toHaveLength(1);
+    expect(localMsgs("2")).toEqual([]);
+  }
   log.inputs = [create(SessionInputSchema, {
     id: 1n, sender: InputSender.HUMAN, senderId: "browser", text: "Taken but the response was lost",
     receivedAt: timestampFromDate(new Date(at)), files: [{ path: "/input/notes.txt" }],

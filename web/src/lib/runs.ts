@@ -89,7 +89,11 @@ export function listRuns(details: SessionDetails[], filter: RunFilter, workDir =
 }
 
 /** What the daemon stored about every run; read again when a run starts or ends and with every read of the projects. */
-export function useDetails(): { details: SessionDetails[] | null; ended: Run[]; error: string | null } {
+export function useDetails(finished = false): {
+  details: SessionDetails[] | null;
+  ended: Run[];
+  error: string | null;
+} {
   const [state, setState] = useState({ details: null as SessionDetails[] | null, error: null as string | null });
   const live = [...S.roots.keys()].sort().join();
   useEffect(() => {
@@ -101,7 +105,7 @@ export function useDetails(): { details: SessionDetails[] | null; ended: Run[]; 
     return () => {
       dead = true;
     };
-  }, [live, S.projects]);
+  }, [live, S.projects, finished]);
   const ended = useMemo(() => listRuns(state.details ?? [], "ended"), [state.details]);
   return { ...state, ended };
 }

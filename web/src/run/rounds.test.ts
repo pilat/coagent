@@ -22,9 +22,9 @@ const round = (init: MessageInitShape<typeof SubagentRoundSchema>) =>
   });
 
 it("a round's line says how it started, how long it took and how it ended", () => {
-  expect(roundLine([round({})], 2n)).toBe("round 2 · follow-up · 21:23 → 21:33 · 10 m · completed");
+  expect(roundLine([round({})], 2n)).toBe("round 2 · foreground · follow-up · 21:23 → 21:33 · 10 m · completed");
   expect(roundLine([round({ end: End.FAILED, incomplete: true })], 2n)).toBe(
-    "round 2 · follow-up · 21:23 → 21:33 · 10 m · failed, incomplete",
+    "round 2 · foreground · follow-up · 21:23 → 21:33 · 10 m · failed, incomplete",
   );
   expect(roundLine([], 2n)).toBe("round 2");
 });
@@ -32,8 +32,12 @@ it("a round's line says how it started, how long it took and how it ended", () =
 it("a round names what was never recorded", () => {
   const lost = round({ start: Start.UNRECORDED, startedAt: undefined, end: End.UNRECORDED, endedAt: undefined });
   expect(roundLine([lost], 2n)).toBe(
-    "round 2 · start not recorded · start time not recorded → end time not recorded · end not recorded",
+    "round 2 · foreground · start not recorded · start time not recorded → end time not recorded · end not recorded",
   );
+});
+
+it("names a round's recorded background mode", () => {
+  expect(roundLine([round({ background: true })], 2n)).toContain("round 2 · background ·");
 });
 
 it("a round in progress has no length in its line", () => {

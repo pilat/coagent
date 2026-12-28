@@ -1,7 +1,7 @@
 import { Group, Stack, Text, Title } from "@mantine/core";
 import { useContext } from "react";
 import type { Subagent } from "../gen/coagent/v1/coagent_pb";
-import { elapsed, subagentName } from "./rounds";
+import { elapsed, endWord, subagentName } from "./rounds";
 import css from "./run.module.css";
 import { RunContext } from "./RunContext";
 import { SubagentConversation } from "./SubagentConversation";
@@ -53,6 +53,7 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
   const parent = ancestors.at(-1);
   const mode = subagent.background ? "background" : "foreground";
   const facts = [subagent.agentType, subagent.model, mode, live ? elapsed(subagent) : ""];
+  const rounds = subagent.rounds.map((round) => `round ${round.seq}: ${endWord(round)}`).join(" · ");
   return (
     <>
       <Stack gap="xs" pb="sm" mah="40%" flex="0 1 auto" className={css.scrolled}>
@@ -64,6 +65,7 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
         <Text size="sm" c="dimmed" className={css.plain}>
           {facts.filter(Boolean).join(" · ")}
         </Text>
+        {rounds ? <Text size="xs" c="dimmed" className={css.rounds} aria-label="Rounds">{rounds}</Text> : null}
         <Children subagents={subagents.filter((s) => s.parentId === subagent.sessionId)} />
       </Stack>
       <SubagentConversation subagent={subagent} parent={parent ? subagentName(parent) : "the run"} />

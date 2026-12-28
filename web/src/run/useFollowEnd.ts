@@ -2,6 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const NEAR_END = 64;
 
+/** Read after layout: state from before an opening scroll can still say the reader is at the end. */
+export function atEndOf(box: HTMLElement): boolean {
+  return box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_END;
+}
+
 function firstInView(box: HTMLElement) {
   const top = box.getBoundingClientRect().top;
   const inView = (parent: Element) => [...parent.children].find((c) => c.getBoundingClientRect().bottom > top);
@@ -34,7 +39,7 @@ export function useFollowEnd(first: string, drawn: readonly unknown[]) {
     const el = box.current;
     if (!el) return;
     remember(el);
-    held.current.atEnd = held.current.below - el.clientHeight < NEAR_END;
+    held.current.atEnd = atEndOf(el);
     setAtEnd(held.current.atEnd);
   };
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { go } from "../lib/route";
 import { matchLocal, settleLocal } from "../lib/send";
 import { S, emit, localMsgs, markSeen, seenOf } from "../lib/store";
@@ -13,22 +13,29 @@ export function useItems(id: string, log: Log, unreadAfter: bigint | null) {
   const matched = useMemo(() => matchLocal(log.inputs, sent), [log.inputs, sentKey]);
   useEffect(() => settleLocal(id, matched), [id, matched]);
   return useMemo(() => {
+    // Failed and pending sends stay visible; confirmed local copies below the paging floor would fill a history gap.
     const waiting = sent.filter((m) => !matched.has(m.ikey) && (m.status !== "sent" || m.at >= log.floor));
     return buildItems(log.rows, log.inputs, waiting, log.breaks, log.floor, unreadAfter);
   }, [log.rows, log.inputs, matched, log.breaks, log.floor, unreadAfter]);
 }
 
 /** The opening read mark stays fixed while reaching the end advances the stored one. */
-export function useReadMark(id: string, newest: bigint, atEnd: boolean) {
+export function useReadMark(id: string, newest: bigint, atEnd: boolean, loading: boolean) {
   const listed = S.roots.get(id)?.latest?.id ?? 0n;
-  const [unreadAfter] = useState(() => {
-    const seen = seenOf(id);
-    return seen != null && (listed > seen || newest > seen) ? seen : null;
-  });
+  const opening = useRef({
+    seen: seenOf(id),
+    newest: S.roots.get(id)?.latest?.id,
+    unreadAfter: undefined as bigint | null | undefined,
+  }).current;
+  if (opening.unreadAfter === undefined && (opening.newest !== undefined || !loading)) {
+    const first = opening.newest ?? newest;
+    opening.unreadAfter = opening.seen !== null && first > opening.seen ? opening.seen : null;
+  }
   useEffect(() => {
-    if (newest && atEnd) markSeen(id, listed > newest ? listed : newest);
-  }, [id, newest, atEnd, listed]);
-  return unreadAfter;
+    if (!loading && newest && atEnd) markSeen(id, listed > newest ? listed : newest);
+  }, [id, newest, atEnd, listed, loading]);
+  if (opening.unreadAfter === undefined) return opening.seen;
+  return opening.unreadAfter;
 }
 
 /** The list uses the addressed run's stream while that page is open. */

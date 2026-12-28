@@ -45,7 +45,8 @@ export function span(round: SubagentRound): string {
 export function roundLine(rounds: SubagentRound[], seq: bigint): string {
   const round = rounds.find((r) => r.seq === seq);
   if (!round) return `round ${seq}`;
-  return [`round ${seq}`, startWord(round), span(round), endWord(round)].join(" · ");
+  const mode = round.background ? "background" : "foreground";
+  return [`round ${seq}`, mode, startWord(round), span(round), endWord(round)].join(" · ");
 }
 
 /** How long the round in progress has lasted; "" when none is or its start is unknown. */

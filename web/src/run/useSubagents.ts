@@ -41,8 +41,16 @@ export function withUnchanged(held: Subagent[], read: Subagent[]): Subagent[] {
   });
 }
 
-/** Every subagent of a run, read again every few seconds while the run or one of them works. */
-export function useSubagents(sessionId: bigint, busy: boolean, live: boolean): { subagents: Subagent[]; error: string } {
+/** Every subagent, refreshed while work continues and once more when the run ends. */
+export function useSubagents(
+  sessionId: bigint,
+  busy: boolean,
+  live: boolean,
+  ended: boolean,
+): {
+  subagents: Subagent[];
+  error: string;
+} {
   const [subagents, setSubagents] = useState(NOT_READ);
   const error = useRunRead(
     async (signal) => {
@@ -51,7 +59,7 @@ export function useSubagents(sessionId: bigint, busy: boolean, live: boolean): {
       setSubagents((held) => withUnchanged(held, got.subagents));
       return busy || got.subagents.some(isActive);
     },
-    [sessionId, live && busy],
+    [sessionId, live && busy, ended],
     live,
   );
   return { subagents, error };

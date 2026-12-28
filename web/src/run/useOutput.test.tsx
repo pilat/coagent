@@ -1,12 +1,15 @@
 import { create } from "@bufbuild/protobuf";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GetBackgroundProcessOutputResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { useOutput } from "./ProcessOutput";
 
-vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), useEffect: vi.fn() }));
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  return { ...react, useEffect: vi.fn(), useState: vi.fn(react.useState) };
+});
 
 const effects: (() => void | (() => void))[] = [];
 const cleanups: (() => void)[] = [];
@@ -49,10 +52,38 @@ it("reads the output again until the process has ended", async () => {
   expect(read).toHaveBeenCalledTimes(2);
 });
 
+it("shows loading on the first live read, but not on three later polls or an error retry", async () => {
+  const pending = vi.fn();
+  vi.mocked(useState).mockReturnValueOnce([null, vi.fn()]).mockReturnValueOnce([false, pending]);
+  const read = vi.spyOn(sessions, "getBackgroundProcessOutput")
+    .mockResolvedValueOnce(outputOf("running"))
+    .mockRejectedValueOnce(new Error("Sample read failed"))
+    .mockResolvedValue(outputOf("running"));
+  open(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(pending).toHaveBeenCalledWith(true);
+  pending.mockClear();
+  for (let poll = 0; poll < 3; poll++) {
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(pending).not.toHaveBeenCalledWith(true);
+  }
+  expect(read).toHaveBeenCalledTimes(4);
+});
+
 it("asks nothing for an ended run until told to", async () => {
   const read = vi.spyOn(sessions, "getBackgroundProcessOutput").mockResolvedValue(outputOf("completed"));
   open(false);
   await vi.advanceTimersByTimeAsync(20000);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("clears the pending indicator when the run ends during a live read", async () => {
+  const pending = vi.fn();
+  vi.mocked(useState).mockReturnValueOnce([null, vi.fn()]).mockReturnValueOnce([true, pending]);
+  const read = vi.spyOn(sessions, "getBackgroundProcessOutput");
+  open(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(pending).toHaveBeenCalledWith(false);
   expect(read).not.toHaveBeenCalled();
 });
 

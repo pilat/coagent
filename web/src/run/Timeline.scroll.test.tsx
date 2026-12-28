@@ -8,7 +8,9 @@ import { Timeline } from "./Timeline";
 import { useFollowEnd } from "./useFollowEnd";
 import type { Log } from "./useLog";
 
-vi.mock("./useFollowEnd", () => ({ useFollowEnd: vi.fn() }));
+vi.mock("./useFollowEnd", async (original) => ({
+  ...await original<typeof import("./useFollowEnd")>(), useFollowEnd: vi.fn(),
+}));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(), useEffect: vi.fn(), useLayoutEffect: vi.fn(), useRef: vi.fn(),
 }));
@@ -16,6 +18,7 @@ vi.mock("react", async (original) => ({
 const refs: { current: unknown }[] = [];
 let cursor = 0;
 let items: Item[];
+let reportAtEnd = vi.fn();
 const layouts: (() => void)[] = [];
 const effects: (() => void)[] = [];
 const row = (key: string): Item => ({ k: "row", row: create(OutputRowSchema), at: "", key });
@@ -35,7 +38,7 @@ beforeEach(() => {
     if (deps?.[0] === items) layouts.push(effect);
   });
   vi.mocked(useEffect).mockImplementation((effect, deps) => {
-    if (deps?.[0] === items) effects.push(effect);
+    if (deps?.[0] === items || deps?.includes(reportAtEnd)) effects.push(effect);
   });
 });
 
@@ -60,6 +63,7 @@ function timeline() {
     box: { current: box as unknown as HTMLDivElement }, atEnd: false, onScroll: vi.fn(), toEnd: vi.fn(),
   };
   const loadEarlier = vi.fn();
+  reportAtEnd = vi.fn();
   const log: Log & { loadEarlier: () => void } = {
     rows: [], inputs: [], loading: false, earlier: false, loadingEarlier: false,
     breaks: new Set(), floor: -Infinity, ended: false, next: 0n, error: null, loadEarlier,
@@ -68,12 +72,12 @@ function timeline() {
   const draw = (next: Item[]) => {
     cursor = 0;
     items = next;
-    const html = render(<Timeline items={items} log={log} working={false} onAtEnd={() => {}} />);
+    const html = render(<Timeline items={items} log={log} working={false} onAtEnd={reportAtEnd} />);
     layouts.splice(0).forEach((effect) => effect());
     effects.splice(0).forEach((effect) => effect());
     return html;
   };
-  return { box, follow, log, draw, divider: (at: number) => { dividerAt = at; } };
+  return { box, follow, log, draw, reportAtEnd, divider: (at: number) => { dividerAt = at; } };
 }
 
 it("opens a tall unread stretch at New after the first read, even if a local send was drawn first", () => {
@@ -93,6 +97,17 @@ it("leaves a short unread stretch at the end", () => {
   view.draw([row("old"), { k: "new", key: "new" }, row("unread")]);
   expect(view.box.scrollTop).toBe(1600);
   expect(view.follow.onScroll).not.toHaveBeenCalled();
+});
+
+it("does not report the loading scroller's old end after opening at New", () => {
+  const view = timeline();
+  view.follow.atEnd = true;
+  view.log.loading = true;
+  view.draw([own]);
+  view.log.loading = false;
+  view.divider(500);
+  view.draw([row("old"), { k: "new", key: "new" }, row("unread"), own]);
+  expect(view.reportAtEnd).toHaveBeenLastCalledWith(false);
 });
 
 it("goes to the end for a new own send, once", () => {
@@ -122,6 +137,7 @@ it("counts output after leaving the end, without counting local messages or New"
   view.follow.atEnd = true;
   view.draw([row("old")]);
   view.follow.atEnd = false;
+  view.box.scrollTop = 1400;
   const html = view.draw([row("old"), { k: "new", key: "new" }, own, row("answer")]);
   expect(html).toContain("Latest · 1 new");
 });

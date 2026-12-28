@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Drawer } from "@mantine/core";
-import { RuntimeState } from "../gen/coagent/v1/coagent_pb";
+import { create } from "@bufbuild/protobuf";
+import { OutputRowSchema, RuntimeState, SessionDetailsSchema, type OutputRow } from "../gen/coagent/v1/coagent_pb";
 import { go, type RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/runs";
 import { S, saveLocalMsgs } from "../lib/store";
@@ -37,9 +38,9 @@ vi.mock("../run/RunFacts", async (original) => ({
   ...await original<typeof import("../run/RunFacts")>(), useRunStatus: vi.fn(() => ({ status: null, error: "", busy: false })),
 }));
 
-function open(ended: boolean, next = 0n, error: string | null = null, pane: RunPane | null = null) {
+function open(ended: boolean, next = 0n, error: string | null = null, pane: RunPane | null = null, rows: OutputRow[] = []) {
   vi.mocked(useLog).mockReturnValue({
-    rows: [], inputs: [], loading: false, earlier: false, loadingEarlier: false,
+    rows, inputs: [], loading: false, earlier: false, loadingEarlier: false,
     breaks: new Set(), floor: -Infinity, ended, error, next, loadEarlier: vi.fn(),
   });
   return render(<RunPage id="1" pane={pane} />);
@@ -61,7 +62,7 @@ it.each([
   });
   open(ended, next);
   expect(useRunStatus).toHaveBeenCalledWith(1n, false, live);
-  expect(useSubagents).toHaveBeenCalledWith(1n, false, live);
+  expect(useSubagents).toHaveBeenCalledWith(1n, false, live, ended || !!next);
   expect(vi.mocked(Composer).mock.calls[0][0]).toMatchObject({ runId: "1", live, ended: ended || !!next });
 });
 it("does not label an unlisted run ended or wait on stored details for good", () => {
@@ -91,7 +92,7 @@ it("keeps a listed run's head, figures, message box and local messages after a f
   expect(html).toContain("Daemon is restarting");
   expect(html).toContain("Unsent local text");
   expect(useRunStatus).toHaveBeenCalledWith(1n, false, true);
-  expect(useSubagents).toHaveBeenCalledWith(1n, false, true);
+  expect(useSubagents).toHaveBeenCalledWith(1n, false, true, false);
   expect(useDetails).toHaveBeenCalled();
   expect(vi.mocked(Composer).mock.calls[0][0]).toMatchObject({ runId: "1", live: true, ended: false });
 });
@@ -105,6 +106,33 @@ it("waits for the first log read before mounting the other readers", () => {
   expect(useDetails).not.toHaveBeenCalled();
   expect(useSubagents).not.toHaveBeenCalled();
   expect(useRunStatus).not.toHaveBeenCalled();
+});
+
+it("draws a listed run's head and usable box while the log is loading", () => {
+  S.roots.set("1", { ...storedRoot(1n), title: "Listed while loading" });
+  saveLocalMsgs("1", [{ ikey: "draft", text: "Own unsent message", status: "failed", error: "Offline", at: 0, after: "0" }]);
+  vi.mocked(useLog).mockReturnValue({
+    rows: [], inputs: [], loading: true, earlier: false, loadingEarlier: false,
+    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(),
+  });
+  const html = render(<RunPage id="1" />);
+  expect(html).toContain("Listed while loading");
+  expect(html).toContain("Loading the conversation…");
+  expect(html).toContain("Own unsent message");
+  expect(vi.mocked(Composer).mock.calls.at(-1)![0]).toMatchObject({ live: true, ended: false });
+});
+
+it("ends a stored killed run even when the tail refuses its replacement chain", () => {
+  vi.mocked(useDetails).mockReturnValueOnce({
+    details: [create(SessionDetailsSchema, { id: 1n, title: "Old run", killed: true })], ended: [], error: null,
+  });
+  const html = open(false, 0n, "session replacement chain too deep", { kind: "process", id: "sample-process" }, [create(OutputRowSchema, { id: 1n, sessionId: 1n })]);
+  expect(html).toContain("Old run");
+  expect(html).toContain("Ended");
+  expect(html).toContain("Read the output");
+  expect(html).not.toContain("Loading…");
+  expect(useRunStatus).toHaveBeenCalledWith(1n, false, false);
+  expect(vi.mocked(Composer).mock.calls.at(-1)![0]).toMatchObject({ ended: true, live: false });
 });
 
 it("keeps an ended address read-only even when its replacement is listed live", () => {

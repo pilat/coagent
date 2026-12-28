@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
-import { SubagentSchema, SubagentState } from "../gen/coagent/v1/coagent_pb";
+import { SubagentRoundEnd, SubagentSchema, SubagentState } from "../gen/coagent/v1/coagent_pb";
 import { render } from "../test/render";
 import { RunContext } from "./RunContext";
 import { SubagentList } from "./SubagentList";
@@ -25,6 +25,16 @@ it("links ancestors and children inside the addressed run and names its metadata
 it("names an unknown subagent and an empty list", () => {
   expect(render(<SubagentView id="unknown" error="" />)).toContain("This run has no such subagent.");
   expect(render(<SubagentList error="" />)).toContain("This run has started no subagents.");
+});
+
+it("lists rounds even when their messages are not loaded, including reconstructed round zero", () => {
+  const subagent = create(SubagentSchema, {
+    sessionId: 2n, parentId: 1n,
+    rounds: [{ seq: 0n, end: SubagentRoundEnd.UNRECORDED }, { seq: 1n, end: SubagentRoundEnd.COMPLETED }],
+  });
+  const html = render(<RunContext value={{ id: "1", live: false, subagents: [subagent] }}><SubagentView id="2" error="" /></RunContext>);
+  expect(html).toContain("round 0: end not recorded · round 1: completed");
+  expect(html).toContain('aria-label="Rounds"');
 });
 
 it("shows a long subagent name as text and leaves its latest call quiet when the run ended", () => {

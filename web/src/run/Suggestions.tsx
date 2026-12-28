@@ -41,13 +41,21 @@ export function Suggestions({ groups, active, onHighlight, onAccept }: Props) {
       onMouseMove={() => index !== active && onHighlight(index)}
       onClick={() => onAccept(command)}
     >
-      <Text size="sm" ff="monospace" className={css.plain} flex="none" maw="70%">
+      <Text
+        size="sm"
+        ff="monospace"
+        truncate
+        miw={0}
+        flex="0 1 auto"
+        maw="70%"
+        title={[command.text, command.argumentHint].filter(Boolean).join(" ")}
+      >
         {command.text}{" "}
         <Text span inherit c="dimmed">
           {command.argumentHint}
         </Text>
       </Text>
-      <Text size="sm" c="dimmed" className={css.plain} flex={1}>
+      <Text size="sm" c="dimmed" truncate miw={0} flex={1} title={command.description}>
         {command.description}
       </Text>
     </Group>

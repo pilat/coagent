@@ -81,7 +81,7 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
       ["Folder", details.workDir],
       ["Model", [details.model, details.effort].filter(Boolean).join(", ")],
       ["Started", tsDate(details.createdAt)?.toLocaleString() ?? "Not recorded"],
-      ["Ended", tsDate(details.killedAt)?.toLocaleString() ?? "Not recorded"],
+      ["Ended", tsDate(details.killedAt)?.toLocaleString()],
     ];
     return (
       <Stack gap="sm">
@@ -114,19 +114,24 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
     <Stack gap="sm">
       {error ? <Alert color="red" className={css.plain}>{error}</Alert> : null}
       <Context usage={status.context} />
-      <Fields rows={facts} />
+      <Fields rows={facts} warning={status.budget?.state === BudgetState.FIRED ? "Budget" : undefined} />
     </Stack>
   );
 }
 
-function Fields({ rows }: { rows: (string | undefined)[][] }) {
+function Fields({ rows, warning }: {
+  rows: (string | undefined)[][];
+  warning?: string;
+}) {
   return (
     <DataList labelWidth="90px">
       {rows.map(([name, value]) =>
         value ? (
           <DataList.Item key={name}>
             <DataList.ItemLabel>{name}</DataList.ItemLabel>
-            <DataList.ItemValue className={css.plain}>{value}</DataList.ItemValue>
+            <DataList.ItemValue className={css.plain} c={name === warning ? "red" : undefined}>
+              {value}
+            </DataList.ItemValue>
           </DataList.Item>
         ) : null,
       )}
