@@ -82,6 +82,34 @@ func TestUploadFile_OverTheRequestBoundIsRefused(t *testing.T) {
 	assert.Empty(t, f.backend.uploads)
 }
 
+func TestUploadFile_TheWebClientsLargestFileIsAccepted(t *testing.T) {
+	t.Parallel()
+
+	f := newAPIFixture(t)
+	listener, _ := loopbackListener(t)
+	h := f.serveLoopback(t, listener, nil)
+	id := f.root(t, h, "alpha")
+	client := coagentv1connect.NewSessionServiceClient(h.tcpClient(t, "Bearer "+f.tokens["alpha"], "http://"+h.addr))
+	name := string(bytes.Repeat([]byte("n"), 255))
+	// MAX_FILE in web/src/lib/files.ts; the rest of the request must fit in the 4 KiB left.
+	content := bytes.Repeat([]byte{0xa5}, 8<<20-4096)
+
+	response, err := client.UploadFile(t.Context(), &coagentv1.UploadFileRequest{
+		SessionId: id, Name: name, Content: content,
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "/uploaded/"+name, response.GetPath())
+
+	f.backend.mu.Lock()
+	defer f.backend.mu.Unlock()
+
+	require.Len(t, f.backend.uploads, 1)
+	assert.Equal(t, id, f.backend.uploads[0].sessionID)
+	assert.Equal(t, name, f.backend.uploads[0].name)
+	assert.True(t, bytes.Equal(content, f.backend.uploads[0].content), "the backend must get every byte")
+}
+
 func TestInProcess_UploadTakesMoreThanTheHTTPBound(t *testing.T) {
 	t.Parallel()
 

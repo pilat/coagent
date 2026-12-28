@@ -38,7 +38,7 @@ export function parseStep(row: OutputRow): Step {
   return { text: (i < 0 ? row.content : lines.slice(0, i).join("\n")).trim(), tools: row.toolCalls.map(toolOf) };
 }
 
-function dayLabel(d: Date): string {
+export function dayLabel(d: Date): string {
   const t = new Date();
   if (d.toDateString() === t.toDateString()) return "Today";
   const y = new Date(t.getTime() - 86400_000);

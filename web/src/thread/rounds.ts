@@ -1,6 +1,6 @@
 import { SubagentRoundEnd as End, SubagentRoundStart as Start, type Subagent, type SubagentRound } from "../gen/coagent/v1/coagent_pb";
 import { hhmm, tsDate } from "../lib/store";
-import { rowDate, type Item } from "./items";
+import { rowDate, type Item } from "../run/items";
 
 /** What a round came to, as the gutter colours it. */
 export type Out = "running" | "completed" | "failed" | "stopped" | "killed" | "unknown";

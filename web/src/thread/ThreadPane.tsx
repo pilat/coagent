@@ -4,9 +4,9 @@ import { matchLocal, settleLocal } from "../lib/send";
 import { S, displayTitle, emit, localMsgs, markSeen, seenOf, stateOf, type Root } from "../lib/store";
 import { useSubagents } from "../Subagents";
 import { AskBar, Head, type Ask } from "./Head";
-import { buildItems, isStep } from "./items";
+import { buildItems, isStep } from "../run/items";
 import { Timeline } from "./Timeline";
-import { useLog } from "./useLog";
+import { useLog } from "../run/useLog";
 import { Composer } from "./Composer";
 import { StatusColumn, useStatus, type StatusPlace } from "./Status";
 
@@ -39,8 +39,8 @@ export function ThreadPane({ phone, place, stored }: { phone: boolean; place: St
   const key = S.open;
   const r = S.roots.get(key) ?? fallbackRoot(key, stored);
   const log = useLog(r.id);
-  // Status and commands start the project's box, so an ended run asks for neither. After /clear the log follows the replacement.
-  const live = S.roots.has(String(log.sid));
+  // Status and commands start the project's box, so an ended run asks for neither.
+  const live = S.roots.has(key) && !log.ended && !log.next;
   // Read mark as it was on opening, when the root had replies since; it stays put while the thread is open.
   const [unreadAfter] = useState(() => {
     const seen = seenOf(key);
@@ -58,7 +58,7 @@ export function ThreadPane({ phone, place, stored }: { phone: boolean; place: St
   }, [key, log.runtime]);
   const st = log.ended ? { k: "quiet" as const, word: "Ended" } : stateOf(r);
   useSubagents(key, r.id, st.k === "working");
-  useStatus(key, log.sid, st.k === "working", live);
+  useStatus(key, r.id, st.k === "working", live);
   const mine = localMsgs(key);
   const mineSig = mine.map((m) => m.ikey + m.status).join();
   const matched = useMemo(() => matchLocal(log.inputs, mine), [log.inputs, mineSig]);
@@ -89,7 +89,7 @@ export function ThreadPane({ phone, place, stored }: { phone: boolean; place: St
         <Timeline
           list={list}
           rootKey={key}
-          sid={log.sid}
+          sid={r.id}
           st={st}
           ended={log.ended}
           loading={log.loading}
@@ -101,7 +101,7 @@ export function ThreadPane({ phone, place, stored }: { phone: boolean; place: St
           phone={phone}
           onUp={setUp}
         />
-        <Composer r={r} sid={log.sid} newest={newest} live={live} disabled={log.ended} />
+        <Composer r={r} sid={r.id} newest={newest} live={live} disabled={log.ended} />
       </main>
       {place === "column" ? <StatusColumn r={r} scrollTop={statusScroll} /> : null}
     </>

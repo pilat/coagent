@@ -4,7 +4,7 @@ import { useSlice, type RootState } from "../lib/store";
 import { active, subagentsOf } from "../Subagents";
 import { Fold } from "./Fold";
 import { Dock, Gutter } from "./Gutter";
-import type { Item } from "./items";
+import type { Item } from "../run/items";
 import { DayRow, EndRow, InRow, NewRow, OutRow, YouRow } from "./Rows";
 
 type Props = {

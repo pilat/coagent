@@ -18,7 +18,7 @@ export type Log = {
   floor: number;
   ended: boolean;
   error: string | null;
-  sid: bigint;
+  next: bigint;
 };
 
 const PAGE = 100;
@@ -47,7 +47,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     floor: -Infinity,
     ended: false,
     error: null,
-    sid: rootId,
+    next: 0n,
   });
   const [runtime, setRuntime] = useState<RuntimeState>();
   const first = useRef(0n);
@@ -89,7 +89,6 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     busy.current = false;
     cur.current = { outMore: false, outAt: -Infinity, inFirst: 0n, inMore: false, inAt: -Infinity };
     let after = 0n;
-    let sid = rootId;
     pending.current.clear();
     // The model goes on only after every call has a result; later work settles the read obligation.
     const rereadStep = async (row: OutputRow, newest: OutputRow) => {
@@ -105,14 +104,13 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
       }
     };
     const add = (rs: OutputRow[]) => {
-      const fresh = rs.filter((r) => r.id > after);
+      const fresh = rs.filter((r) => r.sessionId === rootId && r.id > after);
       if (!fresh.length) return;
       if (!first.current) first.current = fresh[0].id;
       const newest = fresh[fresh.length - 1];
       after = newest.id;
       holdPending(fresh);
-      sid = newest.sessionId || sid;
-      setLog((l) => ({ ...l, rows: [...l.rows, ...fresh], sid }));
+      setLog((l) => ({ ...l, rows: [...l.rows, ...fresh] }));
       pending.current.forEach((row) => {
         if (row.id < newest.id) void rereadStep(row, newest);
       });
@@ -178,16 +176,25 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
         setLog((l) => ({ ...l, loading: false, error: handleApiError(e) }));
         return;
       }
-      // Resume from the last row received, under that row's session id (it follows /clear).
+      // The tail follows /clear, but a page holds only the run in its address.
       let delay = 1000;
       let firstTry = true;
       while (!abort.signal.aborted) {
         try {
-          for await (const ev of output.tailOutput({ sessionId: sid, afterId: after }, { signal: abort.signal })) {
+          for await (const ev of output.tailOutput({ sessionId: rootId, afterId: after }, { signal: abort.signal })) {
             firstTry = false;
             delay = 1000;
-            if (ev.event.case === "output") add([ev.event.value]);
-            else if (ev.event.case === "state") setRuntime(ev.event.value.state);
+            if (ev.event.case === "output") {
+              if (ev.event.value.sessionId !== rootId) {
+                const replacement = ev.event.value;
+                const next = replacement.sessionId;
+                pending.current.forEach((row) => void rereadStep(row, replacement));
+                setLog((l) => ({ ...l, next, ended: true }));
+                setRuntime(undefined);
+                return;
+              }
+              add([ev.event.value]);
+            } else if (ev.event.case === "state") setRuntime(ev.event.value.state);
           }
           setLog((l) => ({ ...l, ended: true }));
           setRuntime(undefined);
@@ -215,7 +222,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     const signal = ac.current?.signal;
     if (busy.current || !signal) return;
     busy.current = true;
-    setLog((l) => ({ ...l, loadingEarlier: true }));
+    setLog((l) => ({ ...l, loadingEarlier: true, error: null }));
     void (async () => {
       try {
         const c = cur.current;

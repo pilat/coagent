@@ -3,7 +3,7 @@ import { SubagentRoundEnd, SubagentState, type Subagent } from "../gen/coagent/v
 import { S, closeCall, closeHelper, openHelper, useSlice } from "../lib/store";
 import { subagentsOf } from "../Subagents";
 import { ToolLine } from "./Fold";
-import { toolOf, type Item } from "./items";
+import { toolOf, type Item } from "../run/items";
 import { END, OUT_WORD, START_WORD, assignLanes, atId, clockOf, dur, nameOf, placeRounds, span, type Clock, type Rd } from "./rounds";
 
 type Geo = {
