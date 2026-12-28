@@ -3,8 +3,8 @@ import type { Subagent } from "../gen/coagent/v1/coagent_pb";
 import { hrefOf } from "../lib/route";
 import { spawnedBy } from "./useSubagents";
 
-/** The run whose page is open: the id in its address, and every subagent of its tree. */
-export const RunContext = createContext<{ id: string; subagents: Subagent[] }>({ id: "", subagents: [] });
+/** The addressed run, whether it can accept input, and every subagent of its tree. */
+export const RunContext = createContext<{ id: string; live: boolean; subagents: Subagent[] }>({ id: "", live: false, subagents: [] });
 
 /** The address of what a tool call opens: the subagent it started, otherwise the call itself. */
 export function useCallHref() {

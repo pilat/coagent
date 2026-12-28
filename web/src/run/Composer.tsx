@@ -1,0 +1,129 @@
+import { Box, Button, Group, Textarea } from "@mantine/core";
+import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { FileField } from "../FileField";
+import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
+import { suggest, useCommands } from "../lib/commands";
+import { sendLocal } from "../lib/send";
+import { emit, localMsgs, saveLocalMsgs } from "../lib/store";
+import { keyAction } from "./composerKeys";
+import { SUGGESTIONS_ID, Suggestions, suggestionId } from "./Suggestions";
+
+type Draft = { text: string; files: File[] };
+type Props = { runId: string; newest: bigint; live: boolean; ended: boolean };
+
+const drafts = new Map<string, Draft>();
+
+/** Moves failed sends and an unoccupied draft to a replacement; false leaves everything untouched while a send is pending. */
+export function carryUnsent(from: string, to: string): boolean {
+  const messages = localMsgs(from);
+  if (messages.some((message) => message.status === "sending")) return false;
+  // Upload bytes belong to message keys in send.ts; keeping those keys keeps Retry's bytes available.
+  saveLocalMsgs(to, [...localMsgs(to), ...messages.filter((message) => message.status === "failed")]);
+  saveLocalMsgs(from, []);
+  const draft = drafts.get(from);
+  const target = drafts.get(to);
+  if (draft && !target?.text && !target?.files.length) {
+    drafts.set(to, draft);
+    drafts.delete(from);
+  }
+  emit();
+  return true;
+}
+
+/** The message box of a run. What it sends appears in the log at once, and a failed send is retried there. */
+export function Composer({ runId, newest, live, ended }: Props) {
+  const [draft, setDraft] = useState<Draft>(() => drafts.get(runId) ?? { text: "", files: [] });
+  const { text, files } = draft;
+  const [highlighted, setHighlighted] = useState(0);
+  // The text the list was closed for; any other text opens it again.
+  const [closedFor, setClosedFor] = useState<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const disabled = !live || ended;
+  // Listing commands starts the project's box, so only a live run asks for them.
+  const commands = useCommands(disabled ? 0n : BigInt(runId));
+
+  const groups = disabled || closedFor === text ? null : suggest(commands, text);
+  const options = groups ? [...groups.commands, ...groups.skills] : [];
+  const active = Math.min(highlighted, options.length - 1);
+  const ready = !disabled && (!!text.trim() || files.length > 0);
+
+  const remember = (next: Draft) => {
+    drafts.set(runId, next);
+    setDraft(next);
+  };
+  const change = (next: string, added = files) => {
+    remember({ text: next, files: added });
+    setHighlighted(0);
+    setClosedFor(null);
+  };
+  const accept = (command: SlashCommand) => {
+    const next = command.text + (command.takesArguments ? " " : "");
+    const after = suggest(commands, next);
+    change(next);
+    // "/skill " goes on to the list of skills; after any other command there is nothing left to choose.
+    if (!after || after.commands.length + after.skills.length <= 1) setClosedFor(next);
+    field.current?.focus();
+  };
+  const send = () => {
+    if (!ready) return;
+    change("", []);
+    void sendLocal(runId, BigInt(runId), text.trim(), newest, files);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const action = keyAction(e.nativeEvent, text, options, active);
+    if (!action) return;
+    e.preventDefault();
+    switch (action.kind) {
+      case "send":
+        return send();
+      case "accept":
+        return accept(action.command);
+      case "highlight":
+        return setHighlighted(action.index);
+      case "close":
+        return setClosedFor(text);
+    }
+  };
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    send();
+  };
+
+  return (
+    <Box component="form" pos="relative" onSubmit={onSubmit}>
+      {groups ? <Suggestions groups={groups} active={active} onHighlight={setHighlighted} onAccept={accept} /> : null}
+      <FileField files={files} onChange={(added) => remember({ text, files: added })} disabled={disabled}>
+        {(pick) => (
+          <Group align="flex-end" wrap="nowrap" gap="xs">
+            <Textarea
+              ref={field}
+              flex={1}
+              miw={0}
+              autosize
+              minRows={1}
+              maxRows={10}
+              value={text}
+              disabled={disabled}
+              placeholder={ended ? "This run has ended" : live ? "Message…" : "Loading the run…"}
+              aria-label="Message"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={!!groups}
+              aria-controls={groups ? SUGGESTIONS_ID : undefined}
+              aria-activedescendant={groups ? suggestionId(active) : undefined}
+              // Escape closes the list and not the drawer beside the conversation.
+              data-mantine-stop-propagation={groups ? true : undefined}
+              onChange={(e) => change(e.currentTarget.value)}
+              onKeyDown={onKeyDown}
+            />
+            {pick}
+            <Button type="submit" disabled={!ready}>
+              Send
+            </Button>
+          </Group>
+        )}
+      </FileField>
+    </Box>
+  );
+}

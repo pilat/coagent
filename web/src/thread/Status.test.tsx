@@ -1,9 +1,9 @@
 import { create } from "@bufbuild/protobuf";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GetSessionStatusResponseSchema, InputSender, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { S, type Root } from "../lib/store";
+import { render } from "../test/render";
 import { loadStatus, statusPlace } from "./Status";
 import { ThreadPane } from "./ThreadPane";
 
@@ -51,7 +51,7 @@ describe("the open thread", () => {
     askFrom: 0n,
   };
   const html = (place: "column" | "collapsed" | "chip", phone = false) =>
-    renderToStaticMarkup(<ThreadPane phone={phone} place={place} />);
+    render(<ThreadPane phone={phone} place={place} />);
 
   beforeEach(async () => {
     S.roots.set(r.key, r);

@@ -14,7 +14,7 @@ it("links each opened call to its subagent or call and marks the selected call",
   location.hash = "#/runs/7/call/7/read";
   const subagent = create(SubagentSchema, { sessionId: 8n, parentId: 7n, taskCallId: "task" });
   const html = render(
-    <RunContext value={{ id: "7", subagents: [subagent] }}>
+    <RunContext value={{ id: "7", live: true, subagents: [subagent] }}>
       <FoldView owner={7n} live={false} steps={[{
         key: "step", at: "12:34", text: "**Think**",
         tools: [{ id: "read", name: "Read", arg: "file" }, { id: "task", name: "Task", arg: "inspect" }],

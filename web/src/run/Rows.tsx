@@ -91,14 +91,16 @@ function Message({ mine, from, at, word, text, files, faded, children }: Message
 }
 
 function NotSent({ m }: { m: LocalMsg }) {
-  const { id } = useContext(RunContext);
+  const { id, live } = useContext(RunContext);
   return (
     <Alert color="red" mt="xs" className={css.plain}>
       {m.error}
       <Group gap="xs" mt="xs">
-        <Button size="compact-sm" variant="light" onClick={() => void retryLocal(id, BigInt(id), m.ikey)}>
-          Retry
-        </Button>
+        {live ? (
+          <Button size="compact-sm" variant="light" onClick={() => void retryLocal(id, BigInt(id), m.ikey)}>
+            Retry
+          </Button>
+        ) : null}
         <Button size="compact-sm" variant="subtle" color="gray" onClick={() => dropLocal(id, m.ikey)}>
           Discard
         </Button>

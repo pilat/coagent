@@ -11,6 +11,7 @@ import {
 import type { LocalMsg } from "../lib/store";
 import { render } from "../test/render";
 import { InRow, OutRow, YouRow } from "./Rows";
+import { RunContext } from "./RunContext";
 
 const send = (extra: Partial<LocalMsg>): LocalMsg => ({
   ikey: "upload",
@@ -32,12 +33,26 @@ describe("this browser's own send", () => {
   });
 
   it("can be retried or discarded only after it failed", () => {
-    const failed = render(<YouRow m={send({ status: "failed", error: "no route" })} at="" />);
+    const failed = render(
+      <RunContext value={{ id: "7", subagents: [], live: true }}>
+        <YouRow m={send({ status: "failed", error: "no route" })} at="" />
+      </RunContext>,
+    );
     for (const word of ["not sent", "no route", "Retry", "Discard"]) expect(failed).toContain(word);
     const sending = render(<YouRow m={send({})} at="" />);
     expect(sending).toContain("sending…");
     expect(sending).not.toContain("Retry");
   });
+});
+
+it("offers only Discard on an ended run, with the text and error left to copy", () => {
+  const html = render(
+    <RunContext value={{ id: "7", subagents: [], live: false }}>
+      <YouRow m={send({ status: "failed", text: "keep these words", error: "no route" })} at="" />
+    </RunContext>,
+  );
+  for (const word of ["keep these words", "no route", "Discard"]) expect(html).toContain(word);
+  expect(html).not.toContain("Retry");
 });
 
 describe("another run in the log", () => {
