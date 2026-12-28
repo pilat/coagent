@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/mcp"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
+	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 type countedResourceMCP struct {
@@ -57,9 +57,9 @@ func TestResourcesModelLifetime(t *testing.T) {
 		switch step.op {
 		case "acquire":
 			lease, err := owner.acquire(StackConfig{
-				Tree:      disabledStackTree("/project"),
+				Tree:      sessionwire.Tree{WorkDir: "/project"},
 				SessionID: step.id,
-			}, sandboxpolicy.Policy{})
+			})
 			if closed || previous != nil && previous.active {
 				require.Error(t, err)
 				continue
@@ -107,7 +107,7 @@ func TestBuildStackResourcesReuseShellSnapshot(t *testing.T) {
 	owner := NewResources()
 	t.Cleanup(func() { require.NoError(t, owner.Close()) })
 	cfg := StackConfig{
-		Tree:      disabledStackTree(home),
+		Tree:      sessionwire.Tree{WorkDir: home},
 		SessionID: 1,
 		Resources: owner,
 	}
@@ -133,23 +133,40 @@ func TestBuildStackResourcesReuseShellSnapshot(t *testing.T) {
 	assert.NotSame(t, second.resources.provider, child.resources.provider)
 }
 
-func TestResourcePolicyChangeRetiresPriorStack(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	owner := NewResources()
-	defer func() { require.NoError(t, owner.Close()) }()
-	cfg := StackConfig{
-		Tree:      disabledStackTree("/project"),
+func TestResourceConfigurationChangeRetiresPriorStack(t *testing.T) {
+	base := StackConfig{
+		Tree:      sessionwire.Tree{WorkDir: "/project"},
 		SessionID: 1,
 		ProjectID: 7,
+		Servers:   map[string]mcp.ServerConfig{"docs": {Command: "docs-server"}},
 	}
-	first, err := owner.acquire(cfg, sandboxpolicy.Policy{})
-	require.NoError(t, err)
-	client := &countedResourceMCP{}
-	first.mcp = client
-	require.NoError(t, first.release())
-	second, err := owner.acquire(cfg, sandboxpolicy.Policy{Digest: "changed"})
-	require.NoError(t, err)
-	assert.NotSame(t, first.provider, second.provider)
-	assert.Equal(t, 1, client.stops)
-	require.NoError(t, second.release())
+	for name, change := range map[string]func(*StackConfig){
+		"work directory": func(cfg *StackConfig) { cfg.Tree.WorkDir = "/other" },
+		"MCP command": func(cfg *StackConfig) {
+			cfg.Servers = map[string]mcp.ServerConfig{"docs": {Command: "docs-server", Args: []string{"--new"}}}
+		},
+		"MCP servers": func(cfg *StackConfig) { cfg.Servers = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			owner := NewResources()
+			defer func() { require.NoError(t, owner.Close()) }()
+			first, err := owner.acquire(base)
+			require.NoError(t, err)
+			client := &countedResourceMCP{}
+			first.mcp = client
+			require.NoError(t, first.release())
+			same, err := owner.acquire(base)
+			require.NoError(t, err)
+			require.Same(t, first, same)
+			require.NoError(t, same.release())
+
+			changed := base
+			change(&changed)
+			second, err := owner.acquire(changed)
+			require.NoError(t, err)
+			assert.NotSame(t, first.provider, second.provider)
+			assert.Equal(t, 1, client.stops)
+			require.NoError(t, second.release())
+		})
+	}
 }

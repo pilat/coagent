@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +27,6 @@ func TestManager_StartClient_HandshakeTimesOut(t *testing.T) {
 		servers: []serverConfig{{
 			ID:         "srv",
 			Extensions: []string{".go"},
-			RootFinder: func(_, _ string) (string, error) { return "/root", nil },
 			Spawn: func(_ context.Context, _ string) (*exec.Cmd, error) {
 				return exec.Command("sleep", "60"), nil // spawns but never speaks LSP
 			},
@@ -36,29 +34,35 @@ func TestManager_StartClient_HandshakeTimesOut(t *testing.T) {
 		clients: make(map[clientKey]*client),
 	}
 
+	workDir := t.TempDir()
 	done := make(chan error, 1)
 	start := time.Now()
 
 	go func() {
-		_, err := m.getClient(context.Background(), "/proj", "/proj/main.go")
+		_, err := m.getClient(context.Background(), workDir, filepath.Join(workDir, "main.go"))
 		done <- err
 	}()
 
 	select {
 	case err := <-done:
-		require.Error(t, err, "a server that never answers initialize must fail on the deadline")
+		require.ErrorIs(
+			t,
+			err,
+			context.DeadlineExceeded,
+			"a server that never answers initialize must fail on the deadline",
+		)
 		require.Less(t, time.Since(start), 10*time.Second, "must fail on lspInitTimeout, not hang")
 	case <-time.After(10 * time.Second):
 		t.Fatal("getClient hung on a server that never answers initialize")
 	}
 }
 
-// A start stuck in Spawn (slow spawn / handshake) holds only its per-key lock,
-// not mu — so Close and a start for a different root must proceed. Pre-fix, mu was
-// held across Spawn and both would wedge.
-func TestManager_StartClient_SlowSpawnDoesNotBlockCloseOrOtherRoots(t *testing.T) {
+// A blocked Spawn holds only its per-key lock so Close and other projects can proceed.
+func TestManager_StartClient_SlowSpawnDoesNotBlockCloseOrOtherProjects(t *testing.T) {
 	blockA := make(chan struct{})
 	enteredA := make(chan struct{})
+	projectA := t.TempDir()
+	projectB := t.TempDir()
 
 	t.Cleanup(func() { close(blockA) })
 
@@ -66,15 +70,8 @@ func TestManager_StartClient_SlowSpawnDoesNotBlockCloseOrOtherRoots(t *testing.T
 		servers: []serverConfig{{
 			ID:         "srv",
 			Extensions: []string{".go"},
-			RootFinder: func(_, file string) (string, error) {
-				if strings.Contains(file, "/a/") {
-					return "/root/a", nil
-				}
-
-				return "/root/b", nil
-			},
 			Spawn: func(_ context.Context, root string) (*exec.Cmd, error) {
-				if root == "/root/a" {
+				if root == projectA {
 					close(enteredA)
 					<-blockA
 
@@ -86,9 +83,8 @@ func TestManager_StartClient_SlowSpawnDoesNotBlockCloseOrOtherRoots(t *testing.T
 		}},
 		clients: make(map[clientKey]*client),
 	}
-	workDir := t.TempDir()
 
-	go func() { _, _ = m.getClient(context.Background(), workDir, filepath.Join(workDir, "a", "main.go")) }()
+	go func() { _, _ = m.getClient(context.Background(), projectA, filepath.Join(projectA, "main.go")) }()
 	<-enteredA // A is stuck in Spawn, holding only keyLock[A]
 
 	doneClose := make(chan struct{})
@@ -102,14 +98,14 @@ func TestManager_StartClient_SlowSpawnDoesNotBlockCloseOrOtherRoots(t *testing.T
 
 	doneB := make(chan struct{})
 	go func() {
-		_, _ = m.getClient(context.Background(), workDir, filepath.Join(workDir, "b", "main.go"))
+		_, _ = m.getClient(context.Background(), projectB, filepath.Join(projectB, "main.go"))
 		close(doneB)
 	}()
 
 	select {
 	case <-doneB:
 	case <-time.After(5 * time.Second):
-		t.Fatal("getClient for root B blocked behind a slow spawn of root A")
+		t.Fatal("getClient for project B blocked behind a slow spawn of project A")
 	}
 }
 
@@ -124,7 +120,6 @@ func TestManager_StartClient_CancellationStopsSpawn(t *testing.T) {
 		servers: []serverConfig{{
 			ID:         "srv",
 			Extensions: []string{".go"},
-			RootFinder: func(_, _ string) (string, error) { return workDir, nil },
 			Spawn: func(ctx context.Context, _ string) (*exec.Cmd, error) {
 				close(spawned)
 				<-ctx.Done()

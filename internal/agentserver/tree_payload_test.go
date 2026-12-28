@@ -16,11 +16,8 @@ import (
 func TestAttach_SendsTheTreeFirst(t *testing.T) {
 	server := New(&protocolStore{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	tree := sessionwire.Tree{
-		WorkDir: "/project",
-		Sandbox: &sessionwire.Sandbox{
-			Enabled: true,
-			Masked:  []string{"/private"},
-		},
+		WorkDir:   "/project",
+		WebSearch: true,
 	}
 	token, err := server.Open(1, tree)
 	require.NoError(t, err)

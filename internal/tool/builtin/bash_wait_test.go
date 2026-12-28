@@ -155,7 +155,7 @@ func TestBashTool_LongLeadingWaitAsksTheWaitGuard(t *testing.T) {
 			if tt.guard != nil {
 				waitGuard = NewWaitGuard(tt.guard, 1)
 			}
-			bash := newBashToolWithAccess(t.TempDir(), provider, service.Processes, nil, waitGuard)
+			bash := newBashTool(t.TempDir(), provider, service.Processes, waitGuard)
 			params, err := json.Marshal(tt.params)
 			require.NoError(t, err)
 			result, err := bash.Execute(tool.WithCallID(t.Context(), "wait-probe"), params)

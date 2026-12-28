@@ -78,7 +78,6 @@ components:
   budget:        { in: internal/budget }
 
   tool:       { in: internal/tool }
-  sandboxpolicy: { in: internal/sandboxpolicy }
   procexec:   { in: internal/procexec }
   backgroundprocess: { in: internal/backgroundprocess }
   processsupervisor: { in: internal/processsupervisor }
@@ -104,7 +103,7 @@ components:
 # Server packages never depend on the agent side.
 deps:
   agent:
-    mayDependOn: [agentclient, agentv1, builtin, git, loader, logger, processsupervisor, safefile, session, sessionbuild, sessionfile, sessionwire]
+    mayDependOn: [agentclient, agentv1, builtin, git, loader, logger, processsupervisor, session, sessionbuild, sessionfile, sessionwire]
   agentserver:
     mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionfile, sessionwire, tool, transcript, version]
   agentclient:
@@ -138,7 +137,7 @@ deps:
   sessionstore:
     mayDependOn: [budget, controllerapi, progress, sessionwire, todo, transcript]
   sessionwire:
-    mayDependOn: [sandboxpolicy, transcript]
+    mayDependOn: [transcript]
   subagent:
     mayDependOn: [logger, sessionstore, sessionwire, tool, transcript]
   memory:
@@ -153,22 +152,16 @@ deps:
     mayDependOn: [coagenthome, config, controllerapi]
   environment:
     mayDependOn: [coagenthome, config, logger, procexec, projectpath, sessionwire]
-  safefile:
-    mayDependOn: [coagenthome, sandboxpolicy]
   managercontrol:
     # Deep scan also checks the injected command backend; source imports use Backend.
     mayDependOn: [config, controllerapi, daemon, environment, git, managerdiscovery, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
   managerdiscovery:
     mayDependOn: [coagenthome, config, controllerapi, environment, projectpath, sessionstore]
 
-  # Pure permission compilation: grants, the protected list, the digest. No
-  # process lifetime, no runner.
-  sandboxpolicy:
-    mayDependOn: [coagenthome]
   git:
     mayDependOn: [procexec]
   lsp:
-    mayDependOn: [coagenthome, logger, procexec, safefile, shellenv]
+    mayDependOn: [coagenthome, logger, procexec, shellenv]
   loader:
     mayDependOn: [coagenthome, config, safefile, sessionwire]
   marketplace:
@@ -212,7 +205,7 @@ deps:
 
   # Capability hub: tool implementations reach into a few leaf services.
   builtin:
-    mayDependOn: [processsupervisor, coagenthome, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, projectpath, registry, safefile, sandboxpolicy, sessionfile, sessionwire, shellenv, todo, tool]
+    mayDependOn: [processsupervisor, coagenthome, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, projectpath, registry, safefile, sessionfile, sessionwire, shellenv, todo, tool]
 
   # The loop receives assembled dependencies and only emits live events.
   session:

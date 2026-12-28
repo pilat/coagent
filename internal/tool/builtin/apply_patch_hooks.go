@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -61,18 +62,11 @@ func (t *applyPatchTool) HookCalls(_ context.Context, params json.RawMessage) ([
 }
 
 func (t *applyPatchTool) fileHookCalls(file patchFile) ([]tool.HookCall, error) {
-	path, err := resolveAccessTarget(t.access, t.workDir, file.Path)
-	if err != nil {
-		return nil, err
-	}
+	path := resolveTarget(t.workDir, file.Path)
 
-	if err := rejectNonRegularAccess(t.access, path); err != nil {
-		return nil, err
-	}
-
-	_, err = readAccessFile(t.access, path)
+	_, err := safefile.ReadRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return t.newFileHookCall(path, file.Hunks)
+		return newFileHookCall(path, file.Hunks)
 	}
 
 	if err != nil {
@@ -93,8 +87,8 @@ func (t *applyPatchTool) fileHookCalls(file patchFile) ([]tool.HookCall, error) 
 	return calls, nil
 }
 
-func (t *applyPatchTool) newFileHookCall(path string, hunks []patchHunk) ([]tool.HookCall, error) {
-	plan, err := planFilePatches(t.access, path, hunks)
+func newFileHookCall(path string, hunks []patchHunk) ([]tool.HookCall, error) {
+	plan, err := planFilePatches(path, hunks)
 	if err != nil {
 		return nil, fmt.Errorf("plan patch file: %w", err)
 	}

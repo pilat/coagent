@@ -45,16 +45,7 @@ type tailParams struct {
 
 type tailTool struct {
 	workDir string
-	access  *safefile.Access
 	process *processsupervisor.Processes
-}
-
-func newTailTool(
-	workDir string,
-	access *safefile.Access,
-	process *processsupervisor.Processes,
-) *tailTool {
-	return &tailTool{workDir: workDir, access: access, process: process}
 }
 
 func (t *tailTool) ID() string          { return "tail" }
@@ -99,20 +90,10 @@ func (t *tailTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 
 	filePath := resolvePath(t.workDir, p.FilePath)
 
-	lockPath := filePath
-	if t.access != nil {
-		resolved, err := t.access.Resolve(filePath)
-		if err != nil {
-			return nil, t.openError(ctx, filePath, fmt.Errorf("authorize read path: %w", err))
-		}
-
-		lockPath = resolved.Canonical
-	}
-
-	unlock := lockFileRead(lockPath)
+	unlock := lockFileRead(canonicalExistingPath(filePath))
 	defer unlock()
 
-	file, info, err := openRegularFile(filePath, t.access, t.ID())
+	file, info, err := safefile.OpenRegular(filePath)
 	if err != nil {
 		return nil, t.openError(ctx, filePath, err)
 	}
@@ -136,6 +117,10 @@ func (t *tailTool) Execute(ctx context.Context, params json.RawMessage) (*tool.R
 			metaKeyTruncated: truncated,
 		},
 	}, nil
+}
+
+func newTailTool(workDir string, process *processsupervisor.Processes) *tailTool {
+	return &tailTool{workDir: workDir, process: process}
 }
 
 func (t *tailTool) openError(ctx context.Context, path string, err error) error {

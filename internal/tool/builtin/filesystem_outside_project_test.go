@@ -6,27 +6,26 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
 
-func TestFilesystemTools_DisabledSandboxPreservesOutsideWrites(t *testing.T) {
+func TestFilesystemTools_WriteOutsideTheProject(t *testing.T) {
 	root := t.TempDir()
 	workDir := filepath.Join(root, "workspace")
 	outside := filepath.Join(root, "outside")
 	require.NoError(t, os.Mkdir(workDir, 0o755))
 	require.NoError(t, os.Mkdir(outside, 0o755))
-	require.False(t, disabledTestPathWithin(outside, workDir))
 
 	stack, err := BuildStack(context.Background(), StackConfig{
-		Tree:   disabledStackTree(workDir),
+		Tree:   sessionwire.Tree{WorkDir: workDir},
 		Loader: loader.New(),
 		Todo:   todo.New(),
 	})
@@ -35,10 +34,10 @@ func TestFilesystemTools_DisabledSandboxPreservesOutsideWrites(t *testing.T) {
 
 	for _, toolID := range []string{"write", "edit", "apply_patch"} {
 		t.Run(toolID, func(t *testing.T) {
-			path := filepath.Join(outside, toolID+"-disabled.txt")
+			path := filepath.Join(outside, toolID+".txt")
 			require.NoError(t, os.WriteFile(path, []byte("before"), 0o644))
 
-			require.NoError(t, executeDisabledToolMutation(t, stack.Registry.Get(toolID), path))
+			require.NoError(t, executeToolMutation(t, stack.Registry.Get(toolID), path))
 			content, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.Equal(t, "after", string(content))
@@ -46,7 +45,7 @@ func TestFilesystemTools_DisabledSandboxPreservesOutsideWrites(t *testing.T) {
 	}
 }
 
-func executeDisabledToolMutation(t *testing.T, impl tool.Tool, path string) error {
+func executeToolMutation(t *testing.T, impl tool.Tool, path string) error {
 	t.Helper()
 
 	var params any
@@ -70,13 +69,4 @@ func executeDisabledToolMutation(t *testing.T, impl tool.Tool, path string) erro
 	_, err = impl.Execute(context.Background(), data)
 
 	return err
-}
-
-func disabledTestPathWithin(path, root string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return false
-	}
-
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
 }

@@ -90,7 +90,7 @@ func (in BuildInput) WithAgent(agent Agent, sessionID int64) BuildInput {
 // Build assembles a run around its server-provided model capability.
 func Build(ctx context.Context, in BuildInput) (*session.Session, func(), error) {
 	if in.Record == nil || in.Record.ID == 0 || in.Store == nil ||
-		in.Tree.WorkDir == "" || in.Tree.Sandbox == nil {
+		in.Tree.WorkDir == "" {
 		return nil, nil, errors.New("session record, workdir and store are required")
 	}
 
@@ -160,7 +160,6 @@ func build(
 		BackgroundSnapshot:       in.backgroundSnapshot(ctx),
 		RunningProcesses:         in.runningProcesses,
 		CompactionDeferAnnounced: in.CompactionDeferAnnounced,
-		ImageAuthorizer:          imageAuthorizer(stack),
 	}
 	if loaded := loadHooks(ctx, in, stack); loaded != nil {
 		input.CallHooks = loaded
@@ -247,13 +246,4 @@ func filterRegistryForAgent(
 	isFrame func(string) bool,
 ) *tool.Registry {
 	return reg.Filter(set.FilterTools(reg.IDs(), cfg.Name, isFrame))
-}
-
-func imageAuthorizer(stack *builtin.Stack) session.ImageAuthorizer {
-	var authorizer session.ImageAuthorizer
-	if access := stack.Access(); access != nil {
-		authorizer = access
-	}
-
-	return authorizer
 }

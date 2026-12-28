@@ -26,7 +26,6 @@ type RunningProcesses func(context.Context) (string, error)
 
 // Input carries the assembled dependencies and durable activation snapshot.
 type Input struct {
-	ImageAuthorizer          ImageAuthorizer
 	Record                   *sessionwire.SessionRecord
 	Model                    Model
 	ModelFacts               ModelFacts
@@ -51,7 +50,6 @@ type Input struct {
 
 // Session executes one activation over an assembled tool and model stack.
 type Session struct {
-	imageAuthorizer ImageAuthorizer
 	workDir         string
 	projectID       int64
 	model           Model
@@ -127,7 +125,6 @@ func New(ctx context.Context, in Input) (*Session, error) {
 	r := in.Record
 
 	s := &Session{
-		imageAuthorizer:          in.ImageAuthorizer,
 		workDir:                  in.Prompt.WorkDir,
 		projectID:                r.ProjectID,
 		id:                       r.ID,

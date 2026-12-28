@@ -2,7 +2,6 @@ package builtin
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -13,14 +12,11 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/lsp"
 	"github.com/pilat/coagent/internal/mcp"
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/safefile"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/shellenv"
 	"github.com/pilat/coagent/internal/todo"
@@ -57,7 +53,6 @@ type Stack struct {
 	closeErr  error
 	provider  shellenv.Provider
 	workDir   string
-	access    *safefile.Access
 	sessionID int64
 	web       *http.Client
 }
@@ -75,16 +70,7 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 
 	cfg.Tree.WorkDir = canonicalRoot
 
-	policy, err := sandboxPolicy(cfg)
-	if err != nil {
-		if cfg.Resources != nil {
-			_ = cfg.Resources.Retire(cfg.SessionID)
-		}
-
-		return nil, fmt.Errorf("compile sandbox policy: %w", err)
-	}
-
-	resources, access, err := acquireToolAccess(cfg, policy)
+	resources, err := acquireToolResources(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -92,26 +78,24 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 	provider := resources.provider
 
 	registry := tool.NewRegistry()
-	lspMgr := lsp.NewManagerWithAccess(provider, access)
+	lspMgr := lsp.NewManager(provider)
 
 	webClient := registerCoreTools(
 		registry,
 		cfg.Tree.WorkDir,
-		access,
 		cfg.Loader,
 		cfg.Todo,
 		cfg.TodoReplacement,
 		lspMgr,
 		provider,
-		directFileMutator{},
 		cfg.Processes,
 		cfg.FileReadTracker,
 		cfg.WaitGuard,
 	)
 
-	registerSendFile(registry, cfg, access)
+	registerSendFile(registry, cfg)
 
-	mcpSvc, mcpSkills, frames := registerMCPTools(ctx, cfg, resources, registry, access)
+	mcpSvc, mcpSkills, frames := registerMCPTools(ctx, cfg, resources, registry)
 
 	logger.Ctx(ctx).Named("tool.stack").Info("stack_started",
 		zap.Int64("session_id", cfg.SessionID), zap.Int64("root_id", rootSessionID(cfg)))
@@ -120,7 +104,6 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 		Registry:  registry,
 		lspMgr:    lspMgr,
 		mcpSvc:    mcpSvc,
-		access:    access,
 		mcpSkills: mcpSkills,
 		resources: resources,
 		web:       webClient,
@@ -131,6 +114,12 @@ func BuildStack(ctx context.Context, cfg StackConfig) (*Stack, error) {
 	}, nil
 }
 
+// Close releases activation-local tools and the session resource lease.
+func (s *Stack) Close() error {
+	s.closeOnce.Do(func() { s.closeErr = s.close() })
+	return s.closeErr
+}
+
 func stackProvider(cfg StackConfig) (shellenv.Provider, bool) {
 	if cfg.Provider != nil {
 		return cfg.Provider, false
@@ -139,31 +128,17 @@ func stackProvider(cfg StackConfig) (shellenv.Provider, bool) {
 	return shellenv.New(), true
 }
 
-func acquireToolAccess(cfg StackConfig, policy sandboxpolicy.Policy) (*resourceLease, *safefile.Access, error) {
-	var resources *resourceLease
-
-	var err error
-	if cfg.Resources != nil {
-		resources, err = cfg.Resources.acquire(cfg, policy)
-		if err != nil {
-			return nil, nil, fmt.Errorf("acquire session tool resources: %w", err)
-		}
-	} else {
-		resources = newResourceLease(cfg)
+func acquireToolResources(cfg StackConfig) (*resourceLease, error) {
+	if cfg.Resources == nil {
+		return newResourceLease(cfg), nil
 	}
 
-	access, err := safefile.New(policy, cfg.Tree.WorkDir)
+	resources, err := cfg.Resources.acquire(cfg)
 	if err != nil {
-		if cfg.Resources != nil {
-			_ = cfg.Resources.Retire(cfg.SessionID)
-		}
-
-		_ = resources.release()
-
-		return nil, nil, fmt.Errorf("create filesystem access: %w", err)
+		return nil, fmt.Errorf("acquire session tool resources: %w", err)
 	}
 
-	return resources, access, nil
+	return resources, nil
 }
 
 func registerMCPTools(
@@ -171,7 +146,6 @@ func registerMCPTools(
 	cfg StackConfig,
 	resources *resourceLease,
 	registry *tool.Registry,
-	access *safefile.Access,
 ) (mcp.Service, []MCPSkill, browserFrameRule) {
 	// A broken MCP server must not block sessions using the builtin tools.
 	mcpSvc, err := resources.acquireMCP(ctx, cfg)
@@ -191,7 +165,7 @@ func registerMCPTools(
 	if mcpSvc != nil {
 		mcpSvc.RegisterTools(
 			registry,
-			mcp.AttachmentSink(&mcpAttachmentSink{projectID: cfg.ProjectID, sessionID: cfg.SessionID, access: access}),
+			mcp.AttachmentSink(&mcpAttachmentSink{projectID: cfg.ProjectID, sessionID: cfg.SessionID}),
 			profiles,
 			mcpSearchOrder,
 		)
@@ -199,22 +173,6 @@ func registerMCPTools(
 	}
 
 	return mcpSvc, mcpSkills, frames
-}
-
-// Access returns the stack's rooted filesystem authority, or nil when the stack
-// has none.
-func (s *Stack) Access() *safefile.Access {
-	if s == nil {
-		return nil
-	}
-
-	return s.access
-}
-
-// Close releases activation-local tools and the session resource lease.
-func (s *Stack) Close() error {
-	s.closeOnce.Do(func() { s.closeErr = s.close() })
-	return s.closeErr
 }
 
 func (s *Stack) close() error {
@@ -229,49 +187,39 @@ func (s *Stack) close() error {
 		s.lspMgr.Close()
 	}
 
-	var err error
-	if s.access != nil {
-		err = errors.Join(err, s.access.Close())
-	}
-
 	if s.resources != nil {
-		err = errors.Join(err, s.resources.release())
+		return s.resources.release()
 	}
 
-	return err
+	return nil
 }
 
-// registerCoreTools registers the filesystem/shell/skill builtins. Registration
-// order never reaches the wire — List() sorts by ID and that sorted membership
-// is what feeds the LLM prompt-cache key.
+// Registration order never reaches the wire: List sorts by ID for the prompt-cache key.
 func registerCoreTools(
 	registry *tool.Registry,
 	workDir string,
-	access *safefile.Access,
 	ldr *loader.Service,
 	todoSvc *todo.Service,
 	todoReplacement TodoReplacement,
 	lspMgr lsp.Manager,
 	provider shellenv.Provider,
-	fileMutator fileMutator,
 	processes *processsupervisor.Processes,
 	tracker FileReadTracker,
 	waitGuard *WaitGuard,
 ) *http.Client {
-	registry.Register(newReadToolWithAccess(workDir, access, tracker))
-	registry.Register(newWriteToolWithAccess(workDir, access, lspMgr, fileMutator, tracker))
-	registry.Register(newEditToolWithAccess(workDir, access, lspMgr, fileMutator, tracker))
-	registry.Register(newApplyPatchToolWithAccess(workDir, access, fileMutator, tracker))
+	registry.Register(newReadTool(workDir, tracker))
+	registry.Register(newWriteTool(workDir, lspMgr, tracker))
+	registry.Register(newEditTool(workDir, lspMgr, tracker))
+	registry.Register(newApplyPatchTool(workDir, tracker))
 
-	registry.Register(newLsTool(workDir, access))
-	registry.Register(newGlobToolWithAccess(workDir, access))
-	registry.Register(newGrepToolWithAccess(workDir, access))
+	registry.Register(newLsTool(workDir))
+	registry.Register(newGlobTool(workDir))
+	registry.Register(newGrepTool(workDir))
 
-	registry.Register(newBashToolWithAccess(
+	registry.Register(newBashTool(
 		workDir,
 		provider,
 		processes,
-		access,
 		waitGuard,
 	))
 
@@ -279,7 +227,7 @@ func registerCoreTools(
 		registry.Register(newCancelProcessTool(processes))
 	}
 
-	registry.Register(newTailTool(workDir, access, processes))
+	registry.Register(newTailTool(workDir, processes))
 
 	fetch := newWebFetchTool()
 	registry.Register(fetch)
@@ -303,8 +251,7 @@ func rootSessionID(cfg StackConfig) int64 {
 	return cfg.SessionID
 }
 
-// canonicalProjectRoot resolves the session's canonical project root: the
-// policy's project identity and the file tools' read root.
+// canonicalProjectRoot resolves the folder every tool of the session works in.
 func canonicalProjectRoot(workDir string) (string, error) {
 	abs, err := filepath.Abs(workDir)
 	if err != nil {
@@ -326,47 +273,4 @@ func canonicalProjectRoot(workDir string) (string, error) {
 	}
 
 	return resolved, nil
-}
-
-func sandboxPolicy(cfg StackConfig) (sandboxpolicy.Policy, error) {
-	if cfg.Tree.Sandbox == nil {
-		return sandboxpolicy.Policy{}, errors.New(sessionwire.TreeSandboxRequired)
-	}
-
-	if !cfg.Tree.Sandbox.Enabled {
-		return sandboxpolicy.Policy{}, nil
-	}
-
-	outputRoot, err := prepareProcessOutputRoot(cfg.ProjectID)
-	if err != nil {
-		return sandboxpolicy.Policy{}, err
-	}
-
-	tree := cfg.Tree
-	tree.ProjectID = cfg.ProjectID
-
-	compiled, err := sandboxpolicy.Compile(tree.PolicyRequest(outputRoot))
-	if err != nil {
-		return sandboxpolicy.Policy{}, fmt.Errorf("compile sandbox policy: %w", err)
-	}
-
-	return compiled, nil
-}
-
-func prepareProcessOutputRoot(projectID int64) (string, error) {
-	if projectID <= 0 {
-		return "", nil
-	}
-
-	root, err := coagenthome.ProcessProjectDir(projectID)
-	if err != nil {
-		return "", fmt.Errorf("resolve process output root: %w", err)
-	}
-
-	// Policy compilation requires the process-output directory to exist.
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return "", fmt.Errorf("create process output root: %w", err)
-	}
-
-	return root, nil
 }

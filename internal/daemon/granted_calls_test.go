@@ -23,7 +23,6 @@ func TestGrantedCalls_AgreeWithTheToolsThatDeclareACommand(t *testing.T) {
 		SessionID: root,
 		Tree: sessionwire.Tree{
 			WorkDir: h.workDir(),
-			Sandbox: &sessionwire.Sandbox{},
 		},
 		Loader:    loader.New(),
 		Todo:      todo.New(),

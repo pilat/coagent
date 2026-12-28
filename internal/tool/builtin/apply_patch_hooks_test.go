@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -40,7 +41,7 @@ func TestApplyPatchHookCallsOneEditPerHunk(t *testing.T) {
 	workDir := t.TempDir()
 	path := filepath.Join(workDir, "file.txt")
 	require.NoError(t, os.WriteFile(path, []byte("one\nbefore\nmiddle\nthree\nlast\n"), 0o644))
-	candidate := newApplyPatchToolWithAccess(workDir, nil, directFileMutator{}, nil)
+	candidate := newApplyPatchTool(workDir, nil)
 	assert.Equal(t, tool.HookName{Aliases: []string{"patch"}}, candidate.HookName())
 	params := marshalApplyPatchParams(t, `--- a/file.txt
 +++ b/file.txt
@@ -73,7 +74,7 @@ func TestApplyPatchHookCallsOneEditPerHunk(t *testing.T) {
 func TestApplyPatchHookCallsWriteForNewFile(t *testing.T) {
 	workDir := t.TempDir()
 	path := filepath.Join(workDir, "nested", "new.txt")
-	candidate := newApplyPatchToolWithAccess(workDir, nil, directFileMutator{}, nil)
+	candidate := newApplyPatchTool(workDir, nil)
 	params := marshalApplyPatchParams(t, `--- /dev/null
 +++ b/nested/new.txt
 @@ -0,0 +1,2 @@
@@ -97,7 +98,7 @@ func TestApplyPatchHookCallsWriteForNewFile(t *testing.T) {
 }
 
 func TestApplyPatchHookCallsParseErrorReturnsError(t *testing.T) {
-	candidate := newApplyPatchToolWithAccess(t.TempDir(), nil, directFileMutator{}, nil)
+	candidate := newApplyPatchTool(t.TempDir(), nil)
 	tests := []struct {
 		name   string
 		params json.RawMessage
@@ -123,7 +124,7 @@ func TestApplyPatchRefusedByEditGuardLeavesFilesUntouched(t *testing.T) {
 	require.NoError(t, os.WriteFile(first, []byte("first before"), 0o644))
 	require.NoError(t, os.WriteFile(second, []byte("second before"), 0o644))
 	stack, err := BuildStack(context.Background(), StackConfig{
-		Tree:   disabledStackTree(workDir),
+		Tree:   sessionwire.Tree{WorkDir: workDir},
 		Loader: loader.New(),
 		Todo:   todo.New(),
 	})

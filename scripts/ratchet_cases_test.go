@@ -115,12 +115,12 @@ var ratchetCountedCases = []ratchetCase{
 	},
 	{
 		name:  "sessionfile",
-		code:  ratchetUses("sessionfile", "sessionfile.Inspect(1, p, nil)"),
+		code:  ratchetUses("sessionfile", "sessionfile.Inspect(1, p)"),
 		count: 1,
 	},
 	{
-		name:  "sandboxpolicy",
-		code:  ratchetUses("sandboxpolicy", "sandboxpolicy.Compile(r)"),
+		name:  "lsp",
+		code:  ratchetUses("lsp", "lsp.NewManager(p)"),
 		count: 1,
 	},
 	{
@@ -130,7 +130,7 @@ var ratchetCountedCases = []ratchetCase{
 	},
 	{
 		name:  "safefile",
-		code:  ratchetUses("safefile", "safefile.New(p, d)"),
+		code:  ratchetUses("safefile", "safefile.OpenProject(p)"),
 		count: 1,
 	},
 	{
@@ -231,10 +231,6 @@ var ratchetFreeCases = []ratchetCase{
 	{
 		name: "note",
 		code: ratchetUses("sessionfile", "sessionfile.Note(\"\", nil)"),
-	},
-	{
-		name: "rule",
-		code: ratchetUses("sandboxpolicy", "var r sandboxpolicy.Rule"),
 	},
 	{
 		name: "errno",

@@ -2,20 +2,15 @@ package builtin
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
-
-	"github.com/pilat/coagent/internal/safefile"
 )
 
 //nolint:wsl_v5 // Fail-open classification keeps each rejection guard next to its evidence.
-func directProjectCatTargets(command string, access *safefile.Access) ([]string, bool) {
-	if access == nil {
-		return nil, false
-	}
-
+func directProjectCatTargets(command, workDir string) ([]string, bool) {
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(command), "")
 	if err != nil || len(file.Stmts) != 1 {
 		return nil, false
@@ -44,11 +39,12 @@ func directProjectCatTargets(command string, access *safefile.Access) ([]string,
 		if strings.HasPrefix(operand, "-") {
 			return nil, false
 		}
-		info, path, err := access.Stat(operand)
-		if err != nil || !info.Mode().IsRegular() || !withinRoot(access.CanonicalRoot(), path.Canonical) {
+		path := resolveTarget(workDir, operand)
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || !withinRoot(workDir, path) {
 			return nil, false
 		}
-		targets = append(targets, path.Canonical)
+		targets = append(targets, path)
 	}
 
 	return targets, true

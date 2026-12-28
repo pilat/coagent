@@ -7,9 +7,7 @@ import (
 
 	"github.com/pilat/coagent/api/coagent/agent/v1"
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/safefile"
 	"github.com/pilat/coagent/internal/sessionfile"
-	"github.com/pilat/coagent/internal/tool/builtin"
 )
 
 func (a *Agent) readFile(request *agentv1.ReadFile) (*agentv1.AnswerRequest, error) {
@@ -76,18 +74,11 @@ func (a *Agent) putFile(request *agentv1.PutFile) (*agentv1.AnswerRequest, error
 	return &agentv1.AnswerRequest{Path: path}, nil
 }
 
-func (a *Agent) inspectFiles(request *agentv1.InspectFiles) (*agentv1.AnswerRequest, error) {
-	policy, err := builtin.EffectivePolicy(a.tree)
-	if err != nil {
-		return nil, fmt.Errorf("prepare input-file policy: %w", err)
-	}
-
+func (a *Agent) inspectFiles(request *agentv1.InspectFiles) *agentv1.AnswerRequest {
 	answer := &agentv1.AnswerRequest{}
 
 	for _, path := range request.GetPaths() {
-		file := sessionfile.Inspect(a.tree.ProjectID, path, func(path string) bool {
-			return safefile.Readable(policy, path)
-		})
+		file := sessionfile.Inspect(a.tree.ProjectID, path)
 		answer.Files = append(answer.Files, &agentv1.InspectedFile{
 			SizeBytes: file.Size,
 			Image:     file.Image,
@@ -96,7 +87,7 @@ func (a *Agent) inspectFiles(request *agentv1.InspectFiles) (*agentv1.AnswerRequ
 		})
 	}
 
-	return answer, nil
+	return answer
 }
 
 func fileCause(err error) error {

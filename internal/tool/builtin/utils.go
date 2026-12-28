@@ -1,21 +1,15 @@
 package builtin
 
 import (
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/pilat/coagent/internal/coagenthome"
-	"github.com/pilat/coagent/internal/safefile"
 )
 
-// rejectNonRegular errors if path exists and is not a regular file. os.Open /
-// os.ReadFile / os.WriteFile on a FIFO/device/socket blocks in the kernel,
-// uncancelable by ctx; the stat gate catches it (stat never blocks). A missing
-// path is allowed — a writer creates a fresh regular file.
+// A pipe must be rejected before opening; a missing target may become a regular file.
 func rejectNonRegular(path string) error {
 	info, err := os.Stat(path)
 	if err == nil && !info.Mode().IsRegular() {
@@ -25,73 +19,30 @@ func rejectNonRegular(path string) error {
 	return nil
 }
 
-//nolint:wsl_v5 // Missing and non-regular targets are the two rooted metadata outcomes.
-func rejectNonRegularAccess(access *safefile.Access, path string) error {
-	if access == nil || access.Scope() != safefile.ProjectConfined {
-		return rejectNonRegular(path)
+func replaceFile(path string, content []byte, createParents bool) error {
+	if createParents {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return fmt.Errorf("create parent directories: %w", err)
+		}
 	}
 
-	info, _, err := access.Stat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err := rejectNonRegular(path); err != nil {
+		return err
 	}
-	if err != nil {
-		return fmt.Errorf("inspect rooted mutation target: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("refusing to mutate non-regular file: %s", path)
+
+	if err := os.WriteFile(path, content, 0o644); err != nil {
+		return fmt.Errorf("write file: %w", err)
 	}
 
 	return nil
 }
 
-//nolint:wsl_v5 // Rooted and host-readable target resolution converge here.
-func resolveAccessTarget(access *safefile.Access, workDir, name string) (string, error) {
-	if access == nil {
-		return resolvePath(workDir, name), nil
-	}
-	path, err := access.ResolveTarget(name)
-	if err != nil {
-		return "", fmt.Errorf("authorize filesystem target: %w", err)
-	}
-
-	return canonicalExistingPath(path.Canonical), nil
+// resolveTarget gives every spelling of an existing file one path, for its lock and its read record.
+func resolveTarget(workDir, name string) string {
+	return canonicalExistingPath(resolvePath(workDir, name))
 }
 
-//nolint:wsl_v5 // The rooted handle remains open through validation and read.
-func readAccessFile(access *safefile.Access, name string) ([]byte, error) {
-	if access == nil {
-		content, err := os.ReadFile(name)
-		if err != nil {
-			return nil, fmt.Errorf("read file: %w", err)
-		}
-
-		return content, nil
-	}
-	opened, err := access.Open(name)
-	if err != nil {
-		return nil, fmt.Errorf("open authorized file: %w", err)
-	}
-	defer func() { _ = opened.File.Close() }()
-	info, err := opened.File.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("stat file: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("not a regular file: %s", name)
-	}
-
-	content, err := io.ReadAll(opened.File)
-	if err != nil {
-		return nil, fmt.Errorf("read file: %w", err)
-	}
-
-	return content, nil
-}
-
-// resolvePath resolves a user-provided path against the working directory.
-// Expands ~ to $HOME, resolves relative paths against workDir,
-// and returns absolute paths as-is (after cleanup).
+// resolvePath expands a leading ~ and makes relative paths start at workDir.
 func resolvePath(workDir, path string) string {
 	if strings.HasPrefix(path, "~/") || path == "~" {
 		home, _ := coagenthome.UserHome()

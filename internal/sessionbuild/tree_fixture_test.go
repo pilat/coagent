@@ -6,10 +6,7 @@ import (
 )
 
 func testTree(workDir string) sessionwire.Tree {
-	return sessionwire.Tree{
-		WorkDir: workDir,
-		Sandbox: &sessionwire.Sandbox{},
-	}
+	return sessionwire.Tree{WorkDir: workDir}
 }
 
 func testCatalog(unified *config.UnifiedConfig) []sessionwire.CatalogModel {

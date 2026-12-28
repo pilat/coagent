@@ -3,6 +3,7 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +23,7 @@ func TestReadTool_Execute(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := newReadToolWithAccess(tmpDir, nil, nil)
+	tool := newReadTool(tmpDir, nil)
 
 	t.Run("basic read", func(t *testing.T) {
 		params, _ := json.Marshal(readParams{FilePath: testFile})
@@ -93,8 +94,8 @@ func TestReadTool_Execute(t *testing.T) {
 		if err == nil {
 			t.Fatal("Expected error for nonexistent file")
 		}
-		if !strings.Contains(err.Error(), "not found") {
-			t.Errorf("Error should mention file not found: %v", err)
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("Error should say that the file does not exist: %v", err)
 		}
 	})
 
@@ -104,8 +105,8 @@ func TestReadTool_Execute(t *testing.T) {
 		if err == nil {
 			t.Fatal("Expected error for directory")
 		}
-		if !strings.Contains(err.Error(), "directory") {
-			t.Errorf("Error should mention directory: %v", err)
+		if !strings.Contains(err.Error(), "not a regular file") {
+			t.Errorf("Error should refuse the directory: %v", err)
 		}
 	})
 
@@ -131,7 +132,7 @@ func TestReadTool_LongLines(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := newReadToolWithAccess(tmpDir, nil, nil)
+	tool := newReadTool(tmpDir, nil)
 	params, _ := json.Marshal(readParams{FilePath: testFile})
 	result, err := tool.Execute(context.Background(), params)
 	if err != nil {
@@ -161,7 +162,7 @@ func TestReadTool_BinaryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := newReadToolWithAccess(tmpDir, nil, nil)
+	tool := newReadTool(tmpDir, nil)
 	params, _ := json.Marshal(readParams{FilePath: testFile})
 	_, err = tool.Execute(context.Background(), params)
 	if err == nil {
@@ -184,7 +185,7 @@ func TestReadTool_Metadata(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := newReadToolWithAccess(tmpDir, nil, nil)
+	tool := newReadTool(tmpDir, nil)
 
 	t.Run("ID", func(t *testing.T) {
 		if tool.ID() != "read" {

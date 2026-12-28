@@ -15,65 +15,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// delayedMutator widens the window between a tool's read and its write.
-type delayedMutator struct {
-	delay time.Duration
+// discardedReads records nothing, so concurrent reads may share it.
+type discardedReads struct{}
+
+func (discardedReads) LookupRead(context.Context, string) (ReadRecord, bool, error) {
+	return ReadRecord{}, false, nil
 }
 
-// streamingMutator reproduces the sandbox mutator's `cat > file`: truncate at
-// open, then stream the content in chunks at the writer's own offset. Two
-// concurrent streams leave the longer content's tail past the shorter one.
-type streamingMutator struct {
-	chunks int
-}
+func (discardedReads) RecordRead(context.Context, string, ReadRecord) error { return nil }
 
-func (m delayedMutator) WriteFile(ctx context.Context, path string, content []byte, createParents bool) error {
-	time.Sleep(m.delay)
-
-	return directFileMutator{}.WriteFile(ctx, path, content, createParents)
-}
-
-func (m streamingMutator) WriteFile(_ context.Context, path string, content []byte, _ bool) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return fmt.Errorf("open: %w", err)
-	}
-
-	defer func() { _ = file.Close() }()
-
-	size := max(1, (len(content)+m.chunks-1)/m.chunks)
-
-	for start := 0; start < len(content); start += size {
-		if _, err := file.Write(content[start:min(start+size, len(content))]); err != nil {
-			return fmt.Errorf("write: %w", err)
-		}
-
-		time.Sleep(time.Millisecond)
-	}
-
-	return nil
-}
-
-// TestConcurrentEditsKeepEveryEdit covers the lost update: tool calls of one
-// assistant response run concurrently, and every edit rewrites the whole file
-// from its own read.
+// Concurrent whole-file rewrites must preserve every edit without leaving a torn tail.
 func TestConcurrentEditsKeepEveryEdit(t *testing.T) {
 	t.Parallel()
 
-	const lines = 8
+	const lines = 32
 
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "target.txt")
+	padding := strings.Repeat("filler line to make the file worth writing\n", 1000)
 
 	var before, after strings.Builder
 	for i := range lines {
-		fmt.Fprintf(&before, "line %d\n", i)
-		fmt.Fprintf(&after, "edited %d\n", i)
+		// Every edit changes the length, so a longer version leaves a tail past a shorter one.
+		fmt.Fprintf(&before, "line %d\n%s", i, padding)
+		fmt.Fprintf(&after, "edited %d%s\n%s", i, strings.Repeat("!", i*100), padding)
 	}
 
 	require.NoError(t, os.WriteFile(testFile, []byte(before.String()), 0o644))
 
-	editTool := newEditToolWithAccess(tmpDir, nil, nil, delayedMutator{delay: 2 * time.Millisecond}, nil)
+	editTool := newEditTool(tmpDir, nil, nil)
 
 	var wg sync.WaitGroup
 
@@ -84,7 +54,7 @@ func TestConcurrentEditsKeepEveryEdit(t *testing.T) {
 			params, _ := json.Marshal(editParams{
 				FilePath:  testFile,
 				OldString: fmt.Sprintf("line %d\n", i),
-				NewString: fmt.Sprintf("edited %d\n", i),
+				NewString: fmt.Sprintf("edited %d%s\n", i, strings.Repeat("!", i*100)),
 			})
 
 			_, errs[i] = editTool.Execute(context.Background(), params)
@@ -99,106 +69,64 @@ func TestConcurrentEditsKeepEveryEdit(t *testing.T) {
 
 	content, err := os.ReadFile(testFile)
 	require.NoError(t, err)
-	assert.Equal(t, after.String(), string(content))
+
+	if after.String() != string(content) {
+		t.Error("an edit was lost or left a tail behind")
+	}
 }
 
-// TestConcurrentEditsLeaveNoTornTail is the session-114 regression: two
-// concurrent edits of unequal length left the longer content's last bytes
-// dangling past the end of the shorter one — a stray `)` and `}` after the
-// final function, which broke the build.
-func TestConcurrentEditsLeaveNoTornTail(t *testing.T) {
+// TestReadsBesideEditsSeeWholeFilesAndFinish covers reads issued beside mutations: a
+// write truncates first, and a waiting writer must not block a read against itself.
+func TestReadsBesideEditsSeeWholeFilesAndFinish(t *testing.T) {
 	t.Parallel()
 
-	tmpDir := t.TempDir()
-	testFile := filepath.Join(tmpDir, "target.go")
-
-	base := strings.Repeat("// filler line to make the file worth streaming\n", 200) +
-		"// alpha\n" +
-		strings.Repeat("// more filler\n", 200) +
-		"// beta\n" +
-		"func tail() {\n\treturn\n}\n"
-
-	longEdit := "// alpha rewritten with a comment long enough to change the file length\n"
-	shortEdit := "// beta rewritten\n"
-
-	require.NoError(t, os.WriteFile(testFile, []byte(base), 0o644))
-
-	editTool := newEditToolWithAccess(tmpDir, nil, nil, streamingMutator{chunks: 4}, nil)
-
-	var wg sync.WaitGroup
-
-	edits := [][2]string{{"// alpha\n", longEdit}, {"// beta\n", shortEdit}}
-	errs := make([]error, len(edits))
-
-	for i, edit := range edits {
-		wg.Go(func() {
-			params, _ := json.Marshal(editParams{FilePath: testFile, OldString: edit[0], NewString: edit[1]})
-			_, errs[i] = editTool.Execute(context.Background(), params)
-		})
-	}
-
-	wg.Wait()
-
-	for i, err := range errs {
-		require.NoErrorf(t, err, "edit %d", i)
-	}
-
-	content, err := os.ReadFile(testFile)
-	require.NoError(t, err)
-
-	want := strings.Replace(base, "// alpha\n", longEdit, 1)
-	want = strings.Replace(want, "// beta\n", shortEdit, 1)
-
-	assert.Equal(t, want, string(content))
-	assert.True(t, strings.HasSuffix(string(content), "func tail() {\n\treturn\n}\n"),
-		"file tail carries residue from the other writer")
-}
-
-// TestReadNeverObservesPartialWrite covers a read issued in the same batch as a
-// mutation: the streaming write truncates first, so an unsynchronized scan can
-// return a file missing everything after the current chunk.
-func TestReadNeverObservesPartialWrite(t *testing.T) {
-	t.Parallel()
+	const rounds = 300
 
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "target.txt")
+	require.NoError(t, os.WriteFile(testFile, []byte(strings.Repeat("payload line\n", 1000)+"0\nEND\n"), 0o644))
 
-	base := strings.Repeat("payload line\n", 100) + "MARKER\nEND\n"
-	require.NoError(t, os.WriteFile(testFile, []byte(base), 0o644))
-
-	editTool := newEditToolWithAccess(tmpDir, nil, nil, streamingMutator{chunks: 8}, nil)
-	readTool := newReadToolWithAccess(tmpDir, nil, nil)
+	editTool := newEditTool(tmpDir, nil, discardedReads{})
+	readTool := newReadTool(tmpDir, discardedReads{})
 
 	var wg sync.WaitGroup
 
 	wg.Go(func() {
-		params, _ := json.Marshal(editParams{
-			FilePath:  testFile,
-			OldString: "MARKER\n",
-			NewString: "MARKER rewritten to a longer line\n",
-		})
+		for i := range rounds {
+			params, _ := json.Marshal(editParams{
+				FilePath:  testFile,
+				OldString: fmt.Sprintf("line\n%d\nEND", i),
+				NewString: fmt.Sprintf("line\n%d\nEND", i+1),
+			})
 
-		_, err := editTool.Execute(context.Background(), params)
-		assert.NoError(t, err)
+			_, err := editTool.Execute(context.Background(), params)
+			assert.NoError(t, err)
+		}
 	})
 
-	outputs := make([]string, 20)
-
-	for i := range outputs {
+	for range 4 {
 		wg.Go(func() {
-			params, _ := json.Marshal(readParams{FilePath: testFile})
+			for range rounds {
+				params, _ := json.Marshal(readParams{FilePath: testFile})
 
-			result, err := readTool.Execute(context.Background(), params)
-			if assert.NoError(t, err) {
-				outputs[i] = result.Output
+				result, err := readTool.Execute(context.Background(), params)
+				if assert.NoError(t, err) {
+					assert.Contains(t, result.Output, "END", "a read saw a truncated file")
+				}
 			}
 		})
 	}
 
-	wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
 
-	for i, out := range outputs {
-		assert.Containsf(t, out, "END", "read %d saw a truncated file", i)
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("reads and edits of one file blocked each other")
 	}
 }
 

@@ -8,12 +8,10 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// The container is the confinement, so the tree's sandbox is always an explicit opt-out.
 func (s *Service) treeFacts(projectID int64, workDir string) sessionwire.Tree {
 	tree := sessionwire.Tree{
 		ProjectID: projectID,
 		WorkDir:   workDir,
-		Sandbox:   &sessionwire.Sandbox{},
 	}
 	if s.config.UnifiedConfig == nil {
 		return tree

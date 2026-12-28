@@ -90,7 +90,7 @@ func TestInspect_RefusesWhatIsNotARegularFile(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 
-			file := Inspect(0, path, func(string) bool { return true })
+			file := Inspect(0, path)
 
 			require.NotEmpty(t, file.Refusal)
 			assert.Contains(t, file.Refusal, strconv.Quote(path))
@@ -101,7 +101,7 @@ func TestInspect_RefusesWhatIsNotARegularFile(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(path, []byte("abc"), 0o600))
 
-	file := Inspect(0, path, func(string) bool { return true })
+	file := Inspect(0, path)
 
 	require.Empty(t, file.Refusal)
 	assert.Equal(t, File{

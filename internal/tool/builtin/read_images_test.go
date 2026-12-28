@@ -27,7 +27,7 @@ func TestReadImage_ReturnsRefInsteadOfRejecting(t *testing.T) {
 	dir := t.TempDir()
 	path := pngFile(t, dir, "shot.png", nil)
 
-	read := newReadToolWithAccess(dir, nil, nil)
+	read := newReadTool(dir, nil)
 	result, err := read.Execute(context.Background(), json.RawMessage(`{"file_path":"shot.png"}`))
 	require.NoError(t, err)
 
@@ -44,13 +44,27 @@ func TestReadImage_ReturnsRefInsteadOfRejecting(t *testing.T) {
 	assert.Contains(t, result.Title, "shot.png")
 }
 
+func TestReadImage_ThroughALinkNamesTheRealFile(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	path := pngFile(t, dir, "shot.png", nil)
+	require.NoError(t, os.Symlink("shot.png", filepath.Join(dir, "latest")))
+
+	result, err := newReadTool(dir, nil).Execute(t.Context(), json.RawMessage(`{"file_path":"latest"}`))
+	require.NoError(t, err)
+
+	require.Len(t, result.Images, 1)
+	assert.Equal(t, path, result.Images[0].Path)
+	assert.Equal(t, "latest", result.Title)
+}
+
 func TestReadImage_OversizedFailsNamed(t *testing.T) {
 	dir := t.TempDir()
 	big := make([]byte, llmwire.MaxImageBytes+1)
 	path := pngFile(t, dir, "big.png", big[8:])
 	_ = path
 
-	read := newReadToolWithAccess(dir, nil, nil)
+	read := newReadTool(dir, nil)
 	_, err := read.Execute(context.Background(), json.RawMessage(`{"file_path":"big.png"}`))
 
 	require.Error(t, err)
@@ -62,7 +76,7 @@ func TestReadImage_IgnoresOffsetLimit(t *testing.T) {
 	dir := t.TempDir()
 	pngFile(t, dir, "shot.png", nil)
 
-	read := newReadToolWithAccess(dir, nil, nil)
+	read := newReadTool(dir, nil)
 	result, err := read.Execute(context.Background(),
 		json.RawMessage(`{"file_path":"shot.png","offset":100,"limit":10}`))
 	require.NoError(t, err)
@@ -76,7 +90,7 @@ func TestReadBlob_WithoutImageMagicStillRejected(t *testing.T) {
 	datPath := filepath.Join(dir, "blob.dat")
 	require.NoError(t, os.WriteFile(datPath, []byte{0x00, 0x01, 0x02, 0xFF, 0xFE}, 0o600))
 
-	read := newReadToolWithAccess(dir, nil, nil)
+	read := newReadTool(dir, nil)
 	_, err := read.Execute(context.Background(), json.RawMessage(`{"file_path":"blob.dat"}`))
 
 	require.Error(t, err)
@@ -91,7 +105,7 @@ func TestReadPdf_StaysRejected(t *testing.T) {
 	body := []byte("%PDF-1.4 ... \x00\x01\x02")
 	require.NoError(t, os.WriteFile(pdf, body, 0o600))
 
-	read := newReadToolWithAccess(dir, nil, nil)
+	read := newReadTool(dir, nil)
 	_, err := read.Execute(context.Background(), json.RawMessage(`{"file_path":"doc.pdf"}`))
 
 	require.Error(t, err, "PDFs are deliberately out of scope")

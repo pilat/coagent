@@ -105,7 +105,7 @@ func TestAgent_APanickingReadAnswersAndTheAgentGoesOn(t *testing.T) {
 }
 
 func TestAgent_InspectsNothingWithoutItsTree(t *testing.T) {
-	for _, name := range []string{"missing", "malformed", "empty directory", "missing sandbox"} {
+	for _, name := range []string{"missing", "malformed", "empty directory"} {
 		t.Run(name, func(t *testing.T) {
 			script, build := newScriptedServer(t)
 			first := <-script.controls
@@ -115,9 +115,7 @@ func TestAgent_InspectsNothingWithoutItsTree(t *testing.T) {
 					Tree: []byte(`{"work_dir":17}`),
 				}}
 			case "empty directory":
-				script.controls <- treeMessage(t, sessionwire.Tree{Sandbox: &sessionwire.Sandbox{}})
-			case "missing sandbox":
-				script.controls <- treeMessage(t, sessionwire.Tree{WorkDir: t.TempDir()})
+				script.controls <- treeMessage(t, sessionwire.Tree{})
 			default:
 				assert.NotEmpty(t, first.GetTree())
 			}

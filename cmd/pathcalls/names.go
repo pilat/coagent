@@ -32,9 +32,6 @@ var (
 			"Statx_t|StatxTimestamp|OpenHow)$"),
 		"os/exec":              regexp.MustCompile("^(Err[A-Z][A-Za-z]*|Error|ExitError)$"),
 		"internal/sessionfile": regexp.MustCompile("^(Err[A-Z][A-Za-z]*|File|Inspected|NamesInput|Note)$"),
-		"internal/sandboxpolicy": regexp.MustCompile(
-			"^(Action|Entry|Kind|Mode|ObjectKind|Policy|ProjectRules|Request|Rule|Section)[A-Za-z]*$",
-		),
 	}
 	counted = map[string]*regexp.Regexp{
 		"net/http":        regexp.MustCompile("^(Dir|FileServer|ServeFile)$"),

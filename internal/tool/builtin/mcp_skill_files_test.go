@@ -79,9 +79,9 @@ func TestMCPSkillFiles_StoredScriptRunsFromBash(t *testing.T) {
 	source := &mcpSkillFiles{reader: &skillReaderFake{data: data}, dir: t.TempDir()}
 	path, _, err := source.store(t.Context(), listedSkillFile("skill://guide/scripts/hello.sh", data))
 	require.NoError(t, err)
-	bash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, nil, nil, nil)
+	bash := newBashTool(t.TempDir(), &shellProviderStub{}, nil, nil)
 	for _, command := range []string{quoteShell(path), "sh " + quoteShell(path)} {
-		result, err := bash.Execute(t.Context(), marshalToolParams(t, bashParams{Command: command}))
+		result, err := bash.Execute(t.Context(), mustJSON(t, bashParams{Command: command}))
 		require.NoError(t, err)
 		assert.Equal(t, "HELLO_FROM_MCP_SKILL", result.Output)
 	}

@@ -12,7 +12,7 @@ import (
 func TestApplyPatchHunklessProjectionIsEmpty(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "file"), []byte("untouched"), 0o600))
-	candidate := newApplyPatchToolWithAccess(dir, nil, directFileMutator{}, nil)
+	candidate := newApplyPatchTool(dir, nil)
 	calls, err := candidate.HookCalls(t.Context(), marshalApplyPatchParams(t, "--- a/file\n+++ b/file\n"))
 	require.NoError(t, err)
 	assert.Empty(t, calls)

@@ -36,7 +36,7 @@ func (a *Agent) read(ctx context.Context, message *agentv1.AttachResponse) {
 			}
 		}()
 
-		if a.tree.WorkDir == "" || a.tree.Sandbox == nil {
+		if a.tree.WorkDir == "" {
 			err = errors.New("agent tree is required for reads")
 
 			return
@@ -48,7 +48,7 @@ func (a *Agent) read(ctx context.Context, message *agentv1.AttachResponse) {
 		case *agentv1.AttachResponse_PutFile:
 			answer, err = a.putFile(payload.PutFile)
 		case *agentv1.AttachResponse_InspectFiles:
-			answer, err = a.inspectFiles(payload.InspectFiles)
+			answer = a.inspectFiles(payload.InspectFiles)
 		case *agentv1.AttachResponse_GetBranch:
 			answer, err = a.branch(ctx)
 		case *agentv1.AttachResponse_ListSkills:

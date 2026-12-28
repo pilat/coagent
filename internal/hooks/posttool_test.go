@@ -61,7 +61,6 @@ func TestPostToolUseBashResponseShape(t *testing.T) {
 	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{
 		Tree: sessionwire.Tree{
 			WorkDir: f.dir,
-			Sandbox: &sessionwire.Sandbox{},
 		},
 	})
 	require.NoError(t, err)
@@ -136,7 +135,6 @@ func TestPostToolUseNewFileKeepsWriteProjection(t *testing.T) {
 	stack, err := builtin.BuildStack(f.ctx, builtin.StackConfig{
 		Tree: sessionwire.Tree{
 			WorkDir: f.dir,
-			Sandbox: &sessionwire.Sandbox{},
 		},
 	})
 	require.NoError(t, err)

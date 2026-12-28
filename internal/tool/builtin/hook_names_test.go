@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/loader"
+	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/todo"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -37,7 +38,7 @@ func TestHookNamesDeclared(t *testing.T) {
 
 func TestHookNamesNeverShadowAnotherToolID(t *testing.T) {
 	stack, err := BuildStack(context.Background(), StackConfig{
-		Tree:   disabledStackTree(t.TempDir()),
+		Tree:   sessionwire.Tree{WorkDir: t.TempDir()},
 		Loader: loader.New(),
 		Todo:   todo.New(),
 	})

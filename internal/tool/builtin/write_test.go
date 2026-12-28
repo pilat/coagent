@@ -3,14 +3,10 @@ package builtin
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestWriteTool_Execute(t *testing.T) {
@@ -20,7 +16,7 @@ func TestWriteTool_Execute(t *testing.T) {
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	tool := newWriteToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newWriteTool(tmpDir, nil, nil)
 
 	t.Run("create new file", func(t *testing.T) {
 		testFile := filepath.Join(tmpDir, "new.txt")
@@ -140,7 +136,7 @@ func TestWriteTool_Execute(t *testing.T) {
 }
 
 func TestWriteTool_Metadata(t *testing.T) {
-	tool := newWriteToolWithAccess("/tmp", nil, nil, directFileMutator{}, nil)
+	tool := newWriteTool("/tmp", nil, nil)
 
 	t.Run("ID", func(t *testing.T) {
 		if tool.ID() != "write" {
@@ -174,7 +170,7 @@ func TestWriteTool_EmptyContent(t *testing.T) {
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	tool := newWriteToolWithAccess(tmpDir, nil, nil, directFileMutator{}, nil)
+	tool := newWriteTool(tmpDir, nil, nil)
 	testFile := filepath.Join(tmpDir, "empty.txt")
 
 	params, _ := json.Marshal(writeParams{FilePath: testFile, Content: ""})
@@ -195,27 +191,4 @@ func TestWriteTool_EmptyContent(t *testing.T) {
 	if result.Metadata["bytes"] != 0 {
 		t.Errorf("Bytes should be 0, got %v", result.Metadata["bytes"])
 	}
-}
-
-func TestWriteTool_DelegatesMutation(t *testing.T) {
-	want := errors.New("write denied")
-	mutator := &recordingFileMutator{err: want}
-	workDir := t.TempDir()
-	tool := newWriteToolWithAccess(workDir, nil, nil, mutator, nil)
-	path := filepath.Join(workDir, "nested", "file.txt")
-	params, err := json.Marshal(writeParams{FilePath: path, Content: "content"})
-	require.NoError(t, err)
-
-	ctx := context.WithValue(context.Background(), mutationContextKey{}, "marker")
-	result, err := tool.Execute(ctx, params)
-
-	require.ErrorIs(t, err, want)
-	assert.Nil(t, result)
-	require.Len(t, mutator.calls, 1)
-	assert.Equal(t, path, mutator.calls[0].path)
-	assert.Equal(t, []byte("content"), mutator.calls[0].content)
-	assert.True(t, mutator.calls[0].createParents)
-	assert.Equal(t, "marker", mutator.calls[0].ctx.Value(mutationContextKey{}))
-	assert.NoFileExists(t, path)
-	assert.NoDirExists(t, filepath.Dir(path))
 }

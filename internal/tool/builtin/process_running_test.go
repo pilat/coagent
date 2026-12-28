@@ -12,8 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/processsupervisor"
-	"github.com/pilat/coagent/internal/safefile"
-	"github.com/pilat/coagent/internal/sandboxpolicy"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
 )
@@ -21,7 +19,7 @@ import (
 func TestTailTool_RepeatedMistypedProcessIDKeepsTheErrorIdentical(t *testing.T) {
 	bash, service := newTestBashTool(t)
 	process := startProcessFactsCommand(t, bash, service, "sleep 30")
-	tail := newTailTool(bash.workDir, nil, service.Processes)
+	tail := newTailTool(bash.workDir, service.Processes)
 	params := json.RawMessage(`{"file_path":"bgp_mistyped.output"}`)
 	_, first := tail.Execute(t.Context(), params)
 	require.Error(t, first)
@@ -35,39 +33,17 @@ func TestTailTool_RepeatedMistypedProcessIDKeepsTheErrorIdentical(t *testing.T) 
 func TestTailTool_UnopenableProcessOutputListsRunningProcesses(t *testing.T) {
 	bash, service := newTestBashTool(t)
 	process := startProcessFactsCommand(t, bash, service, "sleep 30")
-	project := bash.workDir
-	policy := sandboxpolicy.Policy{ProjectRoot: project, WorkDir: project, Entries: []sandboxpolicy.Entry{
-		{
-			Path:    "/",
-			Action:  sandboxpolicy.ActionAllow,
-			Mode:    sandboxpolicy.ModeReadOnly,
-			Kind:    sandboxpolicy.KindDir,
-			Present: true,
-		},
-		{
-			Path:    project,
-			Action:  sandboxpolicy.ActionAllow,
-			Mode:    sandboxpolicy.ModeReadWrite,
-			Kind:    sandboxpolicy.KindDir,
-			Present: true,
-		},
-	}}
-	access, err := safefile.New(policy, project)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, access.Close()) })
-	tail := newTailTool(project, access, service.Processes)
-	for _, path := range []string{"bgp_1.output", filepath.Join(t.TempDir(), "bgp_1.output")} {
-		t.Run(path, func(t *testing.T) {
-			params, err := json.Marshal(tailParams{FilePath: path})
-			require.NoError(t, err)
-			_, err = tail.Execute(t.Context(), params)
-			require.Error(t, err)
+	unopenable := filepath.Join(t.TempDir(), "bgp_1.output")
+	require.NoError(t, os.Mkdir(unopenable, 0o700))
+	tail := newTailTool(bash.workDir, service.Processes)
+	for path, want := range map[string]string{
+		"bgp_1.output": "no such file or directory",
+		unopenable:     "not a regular file",
+	} {
+		t.Run(want, func(t *testing.T) {
+			_, err := tail.Execute(t.Context(), mustJSON(t, tailParams{FilePath: path}))
+			require.ErrorContains(t, err, want)
 			assert.Contains(t, err.Error(), "; this agent's running background processes:\n- process "+process.ID)
-			if filepath.IsAbs(path) {
-				assert.ErrorIs(t, err, os.ErrNotExist)
-			} else {
-				assert.ErrorIs(t, err, safefile.ErrOutsideProject)
-			}
 		})
 	}
 }
@@ -78,11 +54,11 @@ func TestTailTool_OtherMissingFilesKeepTheirError(t *testing.T) {
 	for _, path := range []string{"notes.txt", "bgp_unknown.output"} {
 		params, err := json.Marshal(tailParams{FilePath: path})
 		require.NoError(t, err)
-		_, original := newTailTool(bash.workDir, nil, nil).Execute(t.Context(), params)
+		_, original := newTailTool(bash.workDir, nil).Execute(t.Context(), params)
 		require.Error(t, original)
 		assert.NotContains(t, original.Error(), "running background processes")
 		if path == "notes.txt" {
-			_, current := newTailTool(bash.workDir, nil, service.Processes).Execute(t.Context(), params)
+			_, current := newTailTool(bash.workDir, service.Processes).Execute(t.Context(), params)
 			require.Error(t, current)
 			assert.Equal(t, original.Error(), current.Error())
 		}
@@ -96,8 +72,8 @@ func TestCancelProcessTool_UnknownIDListsRunningProcesses(t *testing.T) {
 		`INSERT INTO sessions (id, project_id, model, agent_type) VALUES (2, 1, 'm', 'build')`,
 	)
 	require.NoError(t, err)
-	bash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, service.Processes, nil, nil)
-	otherBash := newBashToolWithAccess(t.TempDir(), &shellProviderStub{}, service.forSession(2), nil, nil)
+	bash := newBashTool(t.TempDir(), &shellProviderStub{}, service.Processes, nil)
+	otherBash := newBashTool(t.TempDir(), &shellProviderStub{}, service.forSession(2), nil)
 	own := startProcessFactsCommand(t, bash, service, "sleep 30")
 	foreign := startProcessFactsCommand(t, otherBash, service, "sleep 30")
 	var first string

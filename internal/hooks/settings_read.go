@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 
 	"go.uber.org/zap"
@@ -13,15 +12,8 @@ import (
 	"github.com/pilat/coagent/internal/safefile"
 )
 
-func readProjectSettings(ctx context.Context, path string, access *safefile.Access) settingsFile {
-	opened, err := access.Open(path)
-	if err != nil {
-		logSettingsReadError(ctx, path, err)
-		return settingsFile{Path: path}
-	}
-	defer func() { _ = opened.File.Close() }()
-
-	data, err := io.ReadAll(opened.File)
+func readProjectSettings(ctx context.Context, path string, project *safefile.Project) settingsFile {
+	data, err := project.ReadFile(path)
 	if err != nil {
 		logSettingsReadError(ctx, path, err)
 		return settingsFile{Path: path}
