@@ -20,7 +20,11 @@ type Props = {
   onAtEnd: (atEnd: boolean) => void;
 };
 
-type BlockProps = { item: Item; self: string; live: boolean };
+type BlockProps = {
+  item: Item;
+  self: string;
+  live: boolean;
+};
 
 function Block({ item, self, live }: BlockProps) {
   switch (item.k) {

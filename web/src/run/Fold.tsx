@@ -10,11 +10,15 @@ import css from "./run.module.css";
 import { useCallHref } from "./RunContext";
 import { Time } from "./Time";
 
-export type FoldStep = { key: string; at?: string; text: string; tools: Tool[] };
+export type FoldStep = {
+  key: string;
+  at?: string;
+  text: string;
+  tools: Tool[];
+};
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-/** A closed fold's words; `errors` is "" when no call failed. */
 export function foldWords(steps: FoldStep[], live: boolean) {
   const tools = steps.flatMap((s) => s.tools);
   const failed = tools.filter((t) => t.err).length;

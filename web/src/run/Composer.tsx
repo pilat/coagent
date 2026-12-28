@@ -8,8 +8,17 @@ import { emit, localMsgs, saveLocalMsgs } from "../lib/store";
 import { keyAction } from "./composerKeys";
 import { SUGGESTIONS_ID, Suggestions, suggestionId } from "./Suggestions";
 
-type Draft = { text: string; files: File[] };
-type Props = { runId: string; newest: bigint; live: boolean; ended: boolean };
+type Draft = {
+  text: string;
+  files: File[];
+};
+
+type Props = {
+  runId: string;
+  newest: bigint;
+  live: boolean;
+  ended: boolean;
+};
 
 const drafts = new Map<string, Draft>();
 let focusedRun = "";
@@ -127,6 +136,7 @@ export function Composer({ runId, newest, live, ended }: Props) {
                 focusedRun = runId;
               }}
               onBlur={(e) => {
+                // Disabling the box can blur it before its /clear response finishes.
                 if (!e.currentTarget.disabled) focusedRun = "";
               }}
               aria-label="Message"

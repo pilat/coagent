@@ -1,12 +1,15 @@
 import { clone, create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  ListInputsResponseSchema, ListOutputResponseSchema, OutputKind, OutputRowSchema,
+  InputSender, InputState, ListInputsResponseSchema, ListOutputResponseSchema, OutputKind, OutputRowSchema,
   RuntimeState, SessionEventType, TailOutputResponseSchema, ToolCallState, type ListInputsResponse, type OutputRow,
 } from "../gen/coagent/v1/coagent_pb";
 import { output, sessions } from "../lib/client";
-import { S } from "../lib/store";
+import { matchLocal, settleLocal } from "../lib/send";
+import { localMsgs, S, saveLocalMsgs } from "../lib/store";
+import { carryUnsent } from "./Composer";
 import { useLog, type Log } from "./useLog";
 
 vi.mock("react", async (original) => ({
@@ -45,6 +48,7 @@ afterEach(() => {
   cleanup = undefined;
   runtime = undefined;
   S.hint.clear();
+  localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -98,17 +102,64 @@ it("reads the cleared run's final inputs before reporting its replacement", asyn
   expect(log).toMatchObject({ next: 2n, ended: true });
 });
 
-it("still reports a replacement when its final input read fails", async () => {
+it("retries the final inputs through the tail's backoff and settles an accepted send before carrying", async () => {
+  const at = Date.now();
+  const text = "Taken before clear";
+  saveLocalMsgs("1", [{ ikey: "accepted", text, status: "failed", error: "Response lost", at, after: "10" }]);
   vi.mocked(sessions.listInputs).mockResolvedValueOnce(create(ListInputsResponseSchema))
-    .mockRejectedValueOnce(new Error("Final inputs unavailable"));
+    .mockRejectedValueOnce(new Error("Final inputs unavailable"))
+    .mockResolvedValueOnce(create(ListInputsResponseSchema, {
+      inputs: [{ id: 2n, text, sender: InputSender.HUMAN, receivedAt: timestampFromDate(new Date(at)) }],
+    }));
   vi.spyOn(output, "listOutput").mockResolvedValue(page([row(10n)]));
-  vi.spyOn(output, "tailOutput").mockImplementation(async function* () {
+  const tail = vi.spyOn(output, "tailOutput").mockImplementation(async function* () {
     yield create(TailOutputResponseSchema, { event: { case: "output", value: row(11n, 2n) } });
   });
   open();
   await vi.advanceTimersByTimeAsync(0);
   expect(sessions.listInputs).toHaveBeenCalledTimes(2);
+  expect(log).toMatchObject({ next: 0n, ended: false });
+  await vi.advanceTimersByTimeAsync(999);
+  expect(log.next).toBe(0n);
+  expect(tail).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(tail).toHaveBeenNthCalledWith(2, { sessionId: 1n, afterId: 10n }, expect.anything());
+  expect(sessions.listInputs).toHaveBeenCalledTimes(3);
   expect(log).toMatchObject({ next: 2n, ended: true });
+  settleLocal("1", matchLocal(log.inputs, localMsgs("1")));
+  expect(carryUnsent("1", "2")).toBe(true);
+  expect(localMsgs("1")).toEqual([]);
+  expect(localMsgs("2")).toEqual([]);
+});
+
+it("drops a hint read that answers after the final inputs", async () => {
+  let replace!: () => void;
+  let finishHint!: (value: ListInputsResponse) => void;
+  const pending = create(ListInputsResponseSchema, { inputs: [{ id: 1n, state: InputState.PENDING }] });
+  const handled = create(ListInputsResponseSchema, { inputs: [{ id: 1n, state: InputState.HANDLED }] });
+  vi.mocked(sessions.listInputs).mockResolvedValueOnce(pending)
+    .mockImplementationOnce(() => new Promise((resolve) => { finishHint = resolve; }))
+    .mockResolvedValueOnce(handled);
+  vi.spyOn(output, "listOutput").mockResolvedValue(page([row(10n)]));
+  vi.spyOn(output, "tailOutput").mockImplementation(async function* () {
+    await new Promise<void>((resolve) => { replace = resolve; });
+    yield create(TailOutputResponseSchema, { event: { case: "output", value: row(11n, 2n) } });
+  });
+  open();
+  await vi.advanceTimersByTimeAsync(0);
+  S.hint.get("1")?.forEach((hint) => hint(SessionEventType.ACTIVITY));
+  await vi.advanceTimersByTimeAsync(250);
+  expect(sessions.listInputs).toHaveBeenCalledTimes(2);
+  replace();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(log.next).toBe(2n);
+  expect(log.inputs[0].state).toBe(InputState.HANDLED);
+  finishHint(pending);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(log.inputs[0].state).toBe(InputState.HANDLED);
+  S.hint.get("1")?.forEach((hint) => hint(SessionEventType.ACTIVITY));
+  await vi.advanceTimersByTimeAsync(250);
+  expect(sessions.listInputs).toHaveBeenCalledTimes(3);
 });
 
 it("stops reading an address whose first read was refused, including later hints", async () => {

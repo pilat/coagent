@@ -18,7 +18,11 @@ import { useLog } from "../run/useLog";
 import { useItems, useReadMark, useReplacement, useRuntime } from "../run/useRunPage";
 import { isActive, useSubagents } from "../run/useSubagents";
 
-const PANE_TITLE = { subagent: "Subagent", process: "Background process", call: "Tool call" };
+const PANE_TITLE = {
+  subagent: "Subagent",
+  process: "Background process",
+  call: "Tool call",
+};
 
 type PaneProps = {
   sessionId: bigint;
@@ -41,12 +45,23 @@ function Pane({ sessionId, pane, live, ended, subagentsError }: PaneProps) {
       ) : null}
       {pane.kind === "process" ? (
         <div className={css.paneLayer}>
-          <ProcessOutput key={pane.id} sessionId={sessionId} id={pane.id} live={live} ended={ended} />
+          <ProcessOutput
+            key={pane.id}
+            sessionId={sessionId}
+            id={pane.id}
+            live={live}
+            ended={ended}
+          />
         </div>
       ) : null}
       {pane.kind === "call" ? (
         <div className={css.paneLayer}>
-          <CallView key={`${pane.owner}/${pane.id}`} owner={BigInt(pane.owner)} id={pane.id} live={live} />
+          <CallView
+            key={`${pane.owner}/${pane.id}`}
+            owner={BigInt(pane.owner)}
+            id={pane.id}
+            live={live}
+          />
         </div>
       ) : null}
     </div>
@@ -62,7 +77,9 @@ type Props = {
 export function RunPage({ id, pane = null }: Props) {
   const log = useLog(BigInt(id));
   if (log.loading) return <Text c="dimmed">Loading the conversation…</Text>;
-  if (log.error && !log.rows.length && !S.roots.has(id)) return <Alert color="red" className={css.plain}>{log.error}</Alert>;
+  if (log.error && !log.rows.length && !S.roots.has(id)) {
+    return <Alert color="red" className={css.plain}>{log.error}</Alert>;
+  }
   return <RunContent id={id} pane={pane} log={log} />;
 }
 
@@ -100,8 +117,18 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
       <div className={css.page} data-beside={pane ? true : undefined}>
         <Stack flex={1} miw={0} gap="xs">
           <RunHead root={root} state={state} ended={ended} />
-          <Timeline items={items} log={log} working={working} onAtEnd={setAtEnd} />
-          <Composer runId={id} newest={newest} live={live} ended={ended} />
+          <Timeline
+            items={items}
+            log={log}
+            working={working}
+            onAtEnd={setAtEnd}
+          />
+          <Composer
+            runId={id}
+            newest={newest}
+            live={live}
+            ended={ended}
+          />
         </Stack>
         <Box w={320} visibleFrom="md" className={css.facts}>
           <Tabs value={tab} onChange={setTab} keepMounted={false}>
@@ -139,7 +166,15 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
         trapFocus={false}
         classNames={{ content: css.pane, body: css.paneBody }}
       >
-        {pane ? <Pane sessionId={sessionId} pane={pane} live={live} ended={ended} subagentsError={subagentsError} /> : null}
+        {pane ? (
+          <Pane
+            sessionId={sessionId}
+            pane={pane}
+            live={live}
+            ended={ended}
+            subagentsError={subagentsError}
+          />
+        ) : null}
       </Drawer>
     </RunContext>
   );

@@ -8,7 +8,10 @@ import css from "./run.module.css";
 import { Time } from "./Time";
 
 /** `done` counts the bytes read so far and is null while nothing is being read. */
-export type DownloadState = { done: bigint | null; error: string };
+export type DownloadState = {
+  done: bigint | null;
+  error: string;
+};
 
 export const IDLE: DownloadState = { done: null, error: "" };
 
@@ -33,7 +36,13 @@ export function oneAtATime(
   };
 }
 
-type LineProps = { name: string; size: bigint; at: string; state: DownloadState; onDownload: () => void };
+type LineProps = {
+  name: string;
+  size: bigint;
+  at: string;
+  state: DownloadState;
+  onDownload: () => void;
+};
 
 export function FileLine({ name, size, at, state, onDownload }: LineProps) {
   const { done, error } = state;
@@ -67,6 +76,12 @@ export function FileRow({ row, at, name }: { row: OutputRow; at: string; name: s
     oneAtATime((progress) => downloadFile(row.sessionId, row.id, name, progress), setState),
   );
   return (
-    <FileLine name={name} size={row.file?.sizeBytes ?? 0n} at={at} state={state} onDownload={() => void start()} />
+    <FileLine
+      name={name}
+      size={row.file?.sizeBytes ?? 0n}
+      at={at}
+      state={state}
+      onDownload={() => void start()}
+    />
   );
 }

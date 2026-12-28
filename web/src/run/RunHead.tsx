@@ -26,7 +26,8 @@ function ModelSelect({ root, act }: ActionProps) {
   // A new model keeps the current effort when it accepts it, otherwise it starts on its own default.
   const pickModel = (id: string) => {
     const model = S.models.find((m) => m.id === id);
-    const effort = model?.effortLevels.includes(root.effort) ? root.effort : (model?.defaultEffort ?? "");
+    let effort = model?.defaultEffort ?? "";
+    if (model?.effortLevels.includes(root.effort)) effort = root.effort;
     void change(id, effort);
   };
   return (

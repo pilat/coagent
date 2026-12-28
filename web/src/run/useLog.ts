@@ -121,7 +121,9 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     // The newest input page again, on the root's hints: new inputs and changed states.
     let reading = false;
     let again = false;
+    let inputsFinal = false;
     const rereadInputs = async () => {
+      if (inputsFinal) return;
       if (reading) {
         again = true;
         return;
@@ -131,6 +133,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
         do {
           again = false;
           const res = await readNewestInputs();
+          if (inputsFinal || abort.signal.aborted) return;
           setLog((l) => ({ ...l, inputs: mergeInputs(l.inputs, res.inputs) }));
         } while (again && !abort.signal.aborted);
       } catch (e) {
@@ -142,16 +145,10 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     const replaceRun = async (replacement: OutputRow) => {
       const next = replacement.sessionId;
       pending.current.forEach((row) => void rereadStep(row, replacement));
-      let inputs: SessionInput[] = [];
-      try {
-        const final = await readNewestInputs();
-        inputs = final.inputs;
-      } catch (e) {
-        if (isAbort(e)) return;
-        handleApiError(e);
-      }
+      const final = await readNewestInputs();
       if (abort.signal.aborted) return;
-      setLog((l) => ({ ...l, inputs: mergeInputs(l.inputs, inputs), next, ended: true }));
+      inputsFinal = true;
+      setLog((l) => ({ ...l, inputs: mergeInputs(l.inputs, final.inputs), next, ended: true }));
       setRuntime(undefined);
     };
     let timer = 0;

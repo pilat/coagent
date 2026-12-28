@@ -90,8 +90,12 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
       </Stack>
     );
   }
-  if (!status && error) return <Alert color="red" className={css.plain}>{error}</Alert>;
-  if (!status) return <Text size="sm" c="dimmed">Loading…</Text>;
+  if (!status && error) {
+    return <Alert color="red" className={css.plain}>{error}</Alert>;
+  }
+  if (!status) {
+    return <Text size="sm" c="dimmed">Loading…</Text>;
+  }
   const { environment } = status;
   const facts = [
     ["Cost", usd(status.costUsd)],
