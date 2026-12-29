@@ -1,13 +1,14 @@
-import { Alert, Box, Button, Group, Paper, Spoiler, Stack, Text } from "@mantine/core";
+import { Box, Button, Spoiler, Stack, Text } from "@mantine/core";
 import { memo, useContext, useMemo, useState } from "react";
 import type { Subagent } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "../lib/client";
+import { ErrorNote, Waiting } from "../ui/States";
 import { useRunRead } from "./useRunRead";
 import { RunContext } from "./RunContext";
 import { Disclosure } from "./Disclosure";
 import { FoldView } from "./Fold";
 import { Prose } from "./Prose";
-import { DayRow } from "./Rows";
+import { DayRow, Said } from "./Rows";
 import css from "./run.module.css";
 import { buildSubagentItems, withEarlier, withNewest, type Page, type SubagentItem } from "./subagentItems";
 import { Time } from "./Time";
@@ -49,13 +50,7 @@ function useConversation(subagentId: bigint, active: boolean, live: boolean) {
 
 function Input({ item }: { item: Extract<SubagentItem, { k: "input" }> }) {
   return (
-    <Paper withBorder p="sm">
-      <Group gap="xs">
-        <Text size="sm" fw={600} className={css.plain}>
-          {item.from}
-        </Text>
-        <Time at={item.at} />
-      </Group>
+    <Said from={item.from} at={item.at}>
       <Spoiler
         maxHeight={COLLAPSED_INPUT}
         showLabel={item.clipped ? "Show more (clipped by the daemon)" : "Show more"}
@@ -65,7 +60,7 @@ function Input({ item }: { item: Extract<SubagentItem, { k: "input" }> }) {
           {item.text}
         </Text>
       </Spoiler>
-    </Paper>
+    </Said>
   );
 }
 
@@ -92,7 +87,9 @@ const Item = memo(function Item({ item, owner, live }: { item: SubagentItem; own
       return (
         <div>
           <Time at={item.at} />
-          <Prose text={item.text} />
+          <div className={css.answer}>
+            <Prose text={item.text} />
+          </div>
         </div>
       );
     case "fold":
@@ -111,15 +108,15 @@ export const SubagentConversation = memo(function SubagentConversation({ subagen
   const { box, onScroll } = useFollowEnd(items[0]?.key ?? "", [items]);
   return (
     <div ref={box} onScroll={onScroll} className={css.log} tabIndex={0}>
-      <Stack gap="sm">
+      <Stack gap={16}>
         {held?.hasMore ? (
-          <Button variant="default" size="xs" loading={loadingEarlier} onClick={() => void loadEarlier()}>
+          <Button variant="default" loading={loadingEarlier} onClick={() => void loadEarlier()}>
             Earlier
           </Button>
         ) : null}
-        {error ? <Alert color="red" className={css.plain}>{error}</Alert> : null}
-        {!held && !error ? <Text c="dimmed">Loading the conversation…</Text> : null}
-        {held && !items.length ? <Text c="dimmed">Nothing in its conversation yet.</Text> : null}
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+        {!held && !error ? <Waiting text="Loading the conversation…" /> : null}
+        {held && !items.length ? <Text size="sm" c="dimmed">Nothing in its conversation yet.</Text> : null}
         {items.map((item, i) => (
           <Box key={item.key} opacity={"compacted" in item && item.compacted ? 0.55 : undefined}>
             <Item item={item} owner={subagent.sessionId} live={active && i === items.length - 1} />

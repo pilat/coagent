@@ -1,9 +1,14 @@
-import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Modal, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { ActionIcon, Button, Group, Menu, Select, TextInput, Title } from "@mantine/core";
+import { IconDots, IconHierarchy2, IconPencil, IconPlayerStopFilled, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { handleApiError, sessions } from "../lib/client";
-import { hrefOf } from "../lib/route";
 import { runName } from "../lib/runs";
 import { S, emit, refreshList, type Root, type RootState } from "../lib/store";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { BackLink } from "../ui/Page";
+import { ProjectLink } from "../ui/ProjectLink";
+import { ErrorNote } from "../ui/States";
+import { Tag } from "../ui/Values";
 import css from "./run.module.css";
 import { StateBadge } from "./StateBadge";
 
@@ -33,7 +38,7 @@ function ModelSelect({ root, act }: ActionProps) {
   return (
     <>
       <Select
-        size="xs"
+        w={200}
         aria-label="Model"
         placeholder={root.model || "Default model"}
         data={S.models.map((m) => ({ value: m.id, label: m.displayName || m.name || m.id }))}
@@ -42,7 +47,6 @@ function ModelSelect({ root, act }: ActionProps) {
       />
       {levels.length > 0 ? (
         <Select
-          size="xs"
           w={110}
           aria-label="Effort"
           data={levels}
@@ -68,10 +72,9 @@ function RenameForm({ root, act, onDone }: ActionProps & { onDone: () => void })
         void save();
       }}
     >
-      <Group gap="xs">
+      <Group gap="sm">
         <TextInput
           autoFocus
-          size="xs"
           maxLength={80}
           aria-label="Name of the run"
           value={title}
@@ -80,10 +83,10 @@ function RenameForm({ root, act, onDone }: ActionProps & { onDone: () => void })
           data-mantine-stop-propagation
           onKeyDown={(e) => e.key === "Escape" && onDone()}
         />
-        <Button type="submit" size="xs">
+        <Button type="submit">
           Save
         </Button>
-        <Button size="xs" variant="subtle" onClick={onDone}>
+        <Button variant="default" onClick={onDone}>
           Cancel
         </Button>
       </Group>
@@ -94,6 +97,7 @@ function RenameForm({ root, act, onDone }: ActionProps & { onDone: () => void })
 type Question = {
   title: string;
   text: string;
+  destructive?: boolean;
   call: () => Promise<unknown>;
 };
 
@@ -102,6 +106,7 @@ function questionOf(root: Root, about: "kill" | "orchestrator"): Question {
     return {
       title: "Kill this run",
       text: "It ends for good. Its output stays readable.",
+      destructive: true,
       call: () => sessions.killSession({ sessionId: root.id }),
     };
   }
@@ -124,33 +129,37 @@ function RunMenu({ root, act, onRename }: ActionProps & { onRename: () => void }
     <>
       <Menu position="bottom-end">
         <Menu.Target>
-          <ActionIcon variant="subtle" color="gray" aria-label="Actions on the run">
-            ⋯
+          <ActionIcon variant="default" size={30} aria-label="Actions on the run">
+            <IconDots size={16} stroke={1.5} />
           </ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item onClick={onRename}>Rename</Menu.Item>
-          <Menu.Item onClick={() => setQuestion(questionOf(root, "orchestrator"))}>
+          <Menu.Item leftSection={<IconPencil size={14} stroke={1.5} />} onClick={onRename}>
+            Rename
+          </Menu.Item>
+          <Menu.Item
+            leftSection={<IconHierarchy2 size={14} stroke={1.5} />}
+            onClick={() => setQuestion(questionOf(root, "orchestrator"))}
+          >
             {root.orch ? "Turn orchestrator mode off…" : "Turn orchestrator mode on…"}
           </Menu.Item>
-          <Menu.Item color="red" onClick={() => setQuestion(questionOf(root, "kill"))}>
+          <Menu.Item
+            color="red"
+            leftSection={<IconTrash size={14} stroke={1.5} />}
+            onClick={() => setQuestion(questionOf(root, "kill"))}
+          >
             Kill…
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      <Modal opened={!!question} onClose={() => setQuestion(null)} title={question?.title}>
-        <Stack>
-          <Text size="sm">{question?.text}</Text>
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setQuestion(null)}>
-              Not now
-            </Button>
-            <Button color="red" onClick={confirm}>
-              {question?.title}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+      <ConfirmDialog
+        opened={!!question}
+        title={question?.title ?? ""}
+        text={question?.text ?? ""}
+        destructive={question?.destructive}
+        onConfirm={confirm}
+        onClose={() => setQuestion(null)}
+      />
     </>
   );
 }
@@ -176,25 +185,32 @@ export function RunHead({ root, state, ended }: HeadProps) {
     }
   };
   return (
-    <Stack gap={4} className={css.plain}>
-      <Group justify="space-between">
-        <Group gap="xs" miw={0}>
+    <div>
+      <BackLink label="Runs" route={{ page: "runs" }} />
+      <Group justify="space-between" gap="sm">
+        <Group gap="sm" miw={0}>
           {renaming && state ? (
             <RenameForm root={root} act={act} onDone={() => setRenaming(false)} />
           ) : (
-            <Title order={1} size="h3">
+            <Title order={1} className={css.plain}>
               {runName(root.key, root.title)}
             </Title>
           )}
           {state || ended ? <StateBadge state={state} /> : null}
-          {root.orch ? <Badge variant="outline" color="violet">orchestrator</Badge> : null}
-          {root.scheduled ? <Badge variant="outline" color="gray">scheduled</Badge> : null}
+          {root.orch ? <Tag>orchestrator</Tag> : null}
+          {root.scheduled ? <Tag>scheduled</Tag> : null}
+          {root.projectDir ? <ProjectLink workDir={root.projectDir} name={root.project} /> : null}
         </Group>
         {state ? (
-          <Group gap="xs">
+          <Group gap="sm">
             <ModelSelect root={root} act={act} />
             {state.k === "working" ? (
-              <Button size="xs" color="red" variant="light" onClick={() => void act(() => sessions.stopSession({ sessionId: root.id }))}>
+              <Button
+                color="red"
+                variant="light"
+                leftSection={<IconPlayerStopFilled size={13} />}
+                onClick={() => void act(() => sessions.stopSession({ sessionId: root.id }))}
+              >
                 Stop
               </Button>
             ) : null}
@@ -202,12 +218,7 @@ export function RunHead({ root, state, ended }: HeadProps) {
           </Group>
         ) : null}
       </Group>
-      {root.projectDir ? (
-        <Anchor size="sm" w="fit-content" title={root.projectDir} href={hrefOf({ page: "project", workDir: root.projectDir })}>
-          {root.project}
-        </Anchor>
-      ) : null}
-      {error ? <Alert color="red">{error}</Alert> : null}
-    </Stack>
+      {error ? <ErrorNote mt="sm">{error}</ErrorNote> : null}
+    </div>
   );
 }

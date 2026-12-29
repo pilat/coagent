@@ -1,6 +1,6 @@
 import { Typography } from "@mantine/core";
 import { Md } from "../Md";
-import css from "./run.module.css";
+import css from "./prose.module.css";
 
 export function Prose({ text }: { text: string }) {
   return (

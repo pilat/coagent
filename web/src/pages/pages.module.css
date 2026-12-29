@@ -1,0 +1,35 @@
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: block;
+}
+
+.blocks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.blocks li::before {
+  color: var(--ui-text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  content: counter(block);
+  counter-increment: block;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 16px;
+}
+
+.preview {
+  max-width: 560px;
+  color: var(--ui-text-tertiary);
+  font-size: 12px;
+}

@@ -29,6 +29,9 @@ importers:
       '@mantine/hooks':
         specifier: 9.9.1
         version: 9.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tabler/icons-react':
+        specifier: 3.58.0
+        version: 3.58.0(react@19.3.1)
       markdown-to-jsx:
         specifier: 9.10.6
         version: 9.10.6(react@19.3.1)
@@ -265,6 +268,14 @@ packages:
 
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
+
+  '@tabler/icons-react@3.58.0':
+    resolution: {integrity: sha512-D54BfBKZyOUNEdnJCohjpP9uxjsNiowTqNDc1u67rIzsYITVzjkU/hfW292TAPd3PFpdDq8QurhnWELAvI82KA==}
+    peerDependencies:
+      react: '>= 16'
+
+  '@tabler/icons@3.58.0':
+    resolution: {integrity: sha512-EWiT6i4Z5sowYbH843Utt7y3iu0MAwS/KCc0oD5GDh9febJ70BEIEd6SmVrW0GivTT/Zqwa7W2feXy9JDM5FLQ==}
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -992,6 +1003,13 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.1.1': {}
+
+  '@tabler/icons-react@3.58.0(react@19.3.1)':
+    dependencies:
+      '@tabler/icons': 3.58.0
+      react: 19.3.1
+
+  '@tabler/icons@3.58.0': {}
 
   '@tybys/wasm-util@0.10.5':
     dependencies:

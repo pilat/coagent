@@ -55,6 +55,7 @@ window.addEventListener("load", async () => {
     place_moved: 10000,
     images: 0,
     conversation_fits: false,
+    fonts: [],
   };
   location.hash = "#/runs/7";
   const table = await until(() => document.querySelector(".mantine-AppShell-main .tw"));
@@ -91,6 +92,12 @@ window.addEventListener("load", async () => {
     await pause(400);
     if (resized && log.clientWidth < width) report.place_moved = Math.abs(block.getBoundingClientRect().top - before);
   }
+  await document.fonts.ready;
+  report.fonts = [...new Set(
+    [...document.fonts]
+      .filter((font) => font.status === "loaded")
+      .map((font) => font.family.replace(/["']/g, "")),
+  )];
   report.images = document.images.length;
   report.conversation_fits =
     visible(message) &&

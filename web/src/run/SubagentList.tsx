@@ -4,6 +4,7 @@ import type { Subagent } from "../gen/coagent/v1/coagent_pb";
 import { ToolLine } from "./Fold";
 import { toolOf } from "./items";
 import { elapsed } from "./rounds";
+import css from "./run.module.css";
 import { RunContext } from "./RunContext";
 import { SubagentBadge, SubagentLink } from "./SubagentLink";
 import { inTreeOrder, isActive, wasRead } from "./useSubagents";
@@ -13,7 +14,7 @@ const INDENT = 16;
 function Progress({ subagent }: { subagent: Subagent }) {
   const call = subagent.latestToolCall;
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Group gap="sm" mt="xs" wrap="nowrap" justify="space-between">
       {call ? (
         <Box miw={0}>
           <ToolLine tool={toolOf(call)} />
@@ -38,8 +39,8 @@ export function SubagentList({ error }: { error: string }) {
   return (
     <Stack gap="sm">
       {inTreeOrder(subagents).map((s) => (
-        <Box key={String(s.sessionId)} pl={(s.depth - 1) * INDENT}>
-          <Group gap="xs">
+        <Box key={String(s.sessionId)} ml={(s.depth - 1) * INDENT} className={css.sideRow}>
+          <Group gap="sm" justify="space-between" wrap="nowrap">
             <SubagentLink subagent={s} />
             <SubagentBadge subagent={s} />
           </Group>

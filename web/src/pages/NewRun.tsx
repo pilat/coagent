@@ -1,6 +1,7 @@
-import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, Switch, TextInput, Textarea } from "@mantine/core";
+import { Button, SegmentedControl, Select, Switch, TextInput, Textarea } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useState, type FormEvent } from "react";
+import { IconPlus } from "@tabler/icons-react";
+import { useState } from "react";
 import { FileField } from "../FileField";
 import type { Model } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError } from "../lib/client";
@@ -8,6 +9,7 @@ import { projectList } from "../lib/projects";
 import { go } from "../lib/route";
 import { startRun, type RunPlace } from "../lib/startRun";
 import { S } from "../lib/store";
+import { SidePanelForm } from "../ui/SidePanel";
 
 const KINDS: { value: RunPlace["kind"]; label: string }[] = [
   { value: "project", label: "Project" },
@@ -55,7 +57,9 @@ function PlaceFields({ place, onChange }: { place: RunPlace; onChange: (place: R
   );
 }
 
-function NewRunForm({ initial, onStarted }: { initial: RunPlace; onStarted: () => void }) {
+type FormProps = { initial: RunPlace; opened: boolean; onClose: () => void };
+
+function NewRunForm({ initial, opened, onClose }: FormProps) {
   const [place, setPlace] = useState(initial);
   const [model, setModel] = useState("");
   const [orchestrator, setOrchestrator] = useState(false);
@@ -64,14 +68,12 @@ function NewRunForm({ initial, onStarted }: { initial: RunPlace; onStarted: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const ready = (place.kind === "temporary" || !!place.value.trim()) && (!!text.trim() || files.length > 0);
-  const start = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!ready || busy) return;
+  const start = async () => {
     setBusy(true);
     setError("");
     try {
       const id = await startRun({ ...place, value: place.value.trim() }, model, text.trim(), files, orchestrator);
-      onStarted();
+      onClose();
       go({ page: "run", id, pane: null });
     } catch (err) {
       setError(handleApiError(err));
@@ -79,64 +81,60 @@ function NewRunForm({ initial, onStarted }: { initial: RunPlace; onStarted: () =
     }
   };
   return (
-    <form onSubmit={(e) => void start(e)}>
-      <Stack>
-        <PlaceFields place={place} onChange={setPlace} />
-        <Switch
-          label="Orchestrator"
-          checked={orchestrator}
-          onChange={(e) => setOrchestrator(e.currentTarget.checked)}
-        />
-        <Select
-          label="Model"
-          placeholder="Default model"
-          clearable
-          data={S.models.map((m) => ({ value: m.id, label: modelLabel(m) }))}
-          value={model || null}
-          onChange={(v) => setModel(v ?? "")}
-        />
-        <FileField files={files} onChange={setFiles} disabled={busy}>
-          {(pick) => (
-            <Group align="flex-end" wrap="nowrap">
-              <Textarea
-                label="Task"
-                autosize
-                minRows={3}
-                maxRows={12}
-                flex={1}
-                value={text}
-                onChange={(e) => setText(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.key !== "Enter" || e.shiftKey) return;
-                  e.preventDefault();
-                  e.currentTarget.form?.requestSubmit();
-                }}
-                data-autofocus
-              />
-              {pick}
-            </Group>
-          )}
-        </FileField>
-        {error ? <Alert color="red">{error}</Alert> : null}
-        <Group justify="flex-end">
-          <Button type="submit" disabled={!ready} loading={busy}>
-            Start
-          </Button>
-        </Group>
-      </Stack>
-    </form>
+    <SidePanelForm
+      opened={opened}
+      onClose={onClose}
+      title="New run"
+      submitLabel="Start"
+      ready={ready}
+      busy={busy}
+      error={error}
+      onSubmit={() => void start()}
+    >
+      <PlaceFields place={place} onChange={setPlace} />
+      <Select
+        label="Model"
+        placeholder="Default model"
+        clearable
+        data={S.models.map((m) => ({ value: m.id, label: modelLabel(m) }))}
+        value={model || null}
+        onChange={(v) => setModel(v ?? "")}
+      />
+      <Switch label="Orchestrator" checked={orchestrator} onChange={(e) => setOrchestrator(e.currentTarget.checked)} />
+      <FileField files={files} onChange={setFiles} disabled={busy}>
+        {(pick) => (
+          <>
+            <Textarea
+              label="Task"
+              autosize
+              minRows={6}
+              maxRows={16}
+              value={text}
+              onChange={(e) => setText(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.key !== "Enter" || e.shiftKey) return;
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }}
+              data-autofocus
+            />
+            <div>{pick}</div>
+          </>
+        )}
+      </FileField>
+    </SidePanelForm>
   );
 }
 
-/** A button with its dialog; closing the dialog keeps what was typed until the page is left. */
+/** A button with its form; closing the form keeps what was typed until the page is left. */
 export function NewRunButton({ label, place }: { label: string; place: RunPlace }) {
-  const [opened, dialog] = useDisclosure();
+  const [opened, panel] = useDisclosure();
   return (
     <>
-      <Button onClick={dialog.open}>{label}</Button>
-      <Modal opened={opened} onClose={dialog.close} title="New run" size="lg" keepMounted>
-        <NewRunForm initial={place} onStarted={dialog.close} />
-      </Modal>
+      <Button leftSection={<IconPlus size={14} stroke={2} />} onClick={panel.open}>
+        {label}
+      </Button>
+      <NewRunForm initial={place} opened={opened} onClose={panel.close} />
     </>
   );
 }

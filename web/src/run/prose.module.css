@@ -1,0 +1,100 @@
+.prose {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.prose :global(.md-raw) {
+  white-space: pre-wrap;
+}
+
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  margin: 16px 0 6px;
+  font-size: 14px;
+}
+
+.prose :is(h1, h2) {
+  font-size: 16px;
+}
+
+.prose > :first-child > :first-child {
+  margin-top: 0;
+}
+
+.prose :is(p, ul, ol) {
+  margin-bottom: 10px;
+}
+
+.prose > :last-child > :last-child {
+  margin-bottom: 0;
+}
+
+.prose code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ui-hover);
+  font-size: 12.5px;
+}
+
+.prose pre {
+  padding: 12px;
+  overflow-x: auto;
+  background: var(--ui-bg-control);
+}
+
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+
+.prose :global(.cb) {
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+}
+
+.prose :global(.cb) pre {
+  margin: 0;
+  border-radius: 0;
+}
+
+.prose :global(.cb-h) {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-text-tertiary);
+  font-size: 11px;
+}
+
+.prose li:has(> input[type="checkbox"]) {
+  margin-inline-start: -1.25rem;
+  list-style: none;
+}
+
+/* Words stay whole in a table, so a wide one scrolls instead of shrinking to letters. */
+.prose :global(.tw) {
+  overflow-x: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  overflow-wrap: normal;
+}
+
+.prose :global(.tw) table {
+  margin: 0;
+  font-size: 13px;
+}
+
+.prose :global(.tw) :is(th, td) {
+  padding: 6px 12px;
+  border-color: var(--ui-border-subtle);
+}
+
+.prose :global(.tw) th {
+  color: var(--ui-text-secondary);
+  font-weight: 500;
+}
+
+.prose :global(.tw):not(:last-child),
+.prose :global(.cb):not(:last-child) {
+  margin-bottom: 12px;
+}

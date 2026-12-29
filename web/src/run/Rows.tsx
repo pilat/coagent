@@ -1,4 +1,5 @@
-import { Alert, Anchor, Button, Code, Divider, Group, Paper, Text } from "@mantine/core";
+import { Anchor, Button, Code, Divider, Group, Text } from "@mantine/core";
+import { IconPaperclip } from "@tabler/icons-react";
 import { memo, useContext, type ReactNode } from "react";
 import {
   InputSender,
@@ -13,6 +14,7 @@ import { hrefOf } from "../lib/route";
 import { dropLocal, retryLocal } from "../lib/send";
 import { STATUS_HEAD } from "../lib/preview";
 import { rootLabel, useStore, type LocalMsg } from "../lib/store";
+import { ErrorNote } from "../ui/States";
 import { Disclosure } from "./Disclosure";
 import { FileRow } from "./FileRow";
 import { Prose } from "./Prose";
@@ -23,12 +25,12 @@ import { Time } from "./Time";
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 export function DayRow({ label }: { label: string }) {
-  return <Divider label={label} className={css.plain} />;
+  return <Divider label={label} className={css.day} />;
 }
 
 /** Where the output this reader has not seen begins; the log finds it by its attribute. */
 export function NewRow() {
-  return <Divider label="New" color="teal" data-new />;
+  return <Divider label="New" classNames={{ root: css.new, label: css.newLabel }} data-new />;
 }
 
 /** A link to another run under its present name, which may load or change after the row was drawn. */
@@ -41,12 +43,32 @@ function RunLink({ id, fallback, title }: { id: bigint; fallback?: string; title
   );
 }
 
-type MessageProps = {
+type SaidProps = {
   /** The operator's own words stand on the right. */
-  mine: boolean;
+  mine?: boolean;
   from: ReactNode;
   at: string;
   word?: string;
+  children: ReactNode;
+};
+
+/** Something said to an agent: who and when above, the words in a bubble. */
+export function Said({ mine, from, at, word, children }: SaidProps) {
+  return (
+    <div className={css.said} data-mine={mine || undefined}>
+      <Group gap={6} className={css.from}>
+        <Text span inherit fw={500} c="dimmed" className={css.plain}>
+          {from}
+        </Text>
+        <Time at={at} />
+        {word ? <span>{word}</span> : null}
+      </Group>
+      <div className={css.bubble}>{children}</div>
+    </div>
+  );
+}
+
+type MessageProps = Omit<SaidProps, "children"> & {
   text: string;
   files: { name: string; size: bigint }[];
   faded?: boolean;
@@ -55,47 +77,32 @@ type MessageProps = {
 
 const isCommand = (text: string) => /^\/[A-Za-z][\w-]*(\s|$)/.test(text) && !text.includes("\n");
 
-/** Something said to the run. Its text is shown as typed, never as Markdown. */
-function Message({ mine, from, at, word, text, files, faded, children }: MessageProps) {
+/** A message's text is shown as typed, never as Markdown. */
+function Message({ text, files, faded, children, ...said }: MessageProps) {
   return (
-    <Paper
-      withBorder
-      className={css.plain}
-      p="sm"
-      w="fit-content"
-      maw="85%"
-      ml={mine ? "auto" : undefined}
-      bg={mine ? "var(--mantine-color-default-hover)" : undefined}
-      opacity={faded ? 0.6 : undefined}
-    >
-      <Group gap="xs">
-        <Text size="sm" fw={600} className={css.plain}>
-          {from}
-        </Text>
-        <Time at={at} />
-        {word ? (
-          <Text size="xs" c="dimmed">
-            {word}
-          </Text>
-        ) : null}
-      </Group>
-      {isCommand(text) ? <Code className={css.plain}>{text}</Code> : <Text className={css.plain}>{text}</Text>}
-      {files.map((file, i) => (
-        <Text key={i} size="sm" c="dimmed" className={css.plain}>
-          {file.name} · {byteSize(file.size)}
-        </Text>
-      ))}
+    <Said {...said}>
+      <div className={faded ? css.faded : undefined}>
+        {isCommand(text) ? <Code className={css.plain}>{text}</Code> : <div className={css.plain}>{text}</div>}
+        {files.map((file, i) => (
+          <Group key={i} gap={6} mt="xs" wrap="nowrap" className={css.attached}>
+            <IconPaperclip size={13} stroke={1.5} aria-hidden />
+            <span className={css.plain}>
+              {file.name} · {byteSize(file.size)}
+            </span>
+          </Group>
+        ))}
+      </div>
       {children}
-    </Paper>
+    </Said>
   );
 }
 
 function NotSent({ m }: { m: LocalMsg }) {
   const { id, live } = useContext(RunContext);
   return (
-    <Alert color="red" mt="xs" className={css.plain}>
+    <ErrorNote mt="sm">
       {m.error}
-      <Group gap="xs" mt="xs">
+      <Group gap="sm" mt="sm">
         {live ? (
           <Button size="compact-sm" variant="light" onClick={() => void retryLocal(id, BigInt(id), m.ikey)}>
             Retry
@@ -105,7 +112,7 @@ function NotSent({ m }: { m: LocalMsg }) {
           Discard
         </Button>
       </Group>
-    </Alert>
+    </ErrorNote>
   );
 }
 
@@ -171,8 +178,8 @@ export const InRow = memo(
 
 function Note({ at, children }: { at: string; children: ReactNode }) {
   return (
-    <Group gap="xs">
-      <Text size="sm" c="dimmed" className={css.plain}>
+    <Group gap="sm">
+      <Text size="xs" c="dimmed" className={css.plain}>
         {children}
       </Text>
       <Time at={at} />
@@ -210,7 +217,9 @@ export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: st
   return (
     <div>
       <Time at={at} />
-      <Prose text={row.content} />
+      <div className={css.answer}>
+        <Prose text={row.content} />
+      </div>
     </div>
   );
 });

@@ -1,43 +1,36 @@
-import { Anchor, Table, Text } from "@mantine/core";
-import { hrefOf } from "../lib/route";
+import { IconRoute } from "@tabler/icons-react";
+import type { Project } from "../gen/coagent/v1/coagent_pb";
 import { S } from "../lib/store";
+import { Card } from "../ui/Card";
+import { DataTable } from "../ui/DataTable";
+import { Page } from "../ui/Page";
+import { ProjectLink } from "../ui/ProjectLink";
+import { Empty, Loading } from "../ui/States";
 import { BlockList } from "./BlockList";
-import { PageFrame } from "./PageFrame";
+
+function PipelineTable() {
+  if (!S.projects.length) return <Empty icon={IconRoute}>No pipelines to show.</Empty>;
+  return (
+    <DataTable<Project>
+      rows={S.projects}
+      rowKey={(project) => project.workDir}
+      columns={[
+        { title: "Project", width: "35%", cell: ({ workDir, name }) => <ProjectLink workDir={workDir} name={name} /> },
+        { title: "Blocks", cell: ({ pipeline }) => <BlockList pipeline={pipeline} /> },
+      ]}
+    />
+  );
+}
 
 export function PipelinesPage() {
+  const known = S.projects.length > 0 || (S.loaded && !S.error);
   return (
-    <PageFrame
+    <Page
       title="Pipelines"
       error={S.error}
-      loading={!S.loaded && !S.error}
-      empty={S.projects.length ? null : "No pipelines to show."}
-      actions={null}
+      description="What a run of each project does. For now every project has the same pipeline, and it cannot be changed."
     >
-      <Text>What a run of each project does. For now every project has the same pipeline, and it cannot be changed.</Text>
-      <Table.ScrollContainer minWidth={600}>
-        <Table>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Project</Table.Th>
-              <Table.Th>Blocks</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {S.projects.map((project) => (
-              <Table.Tr key={project.workDir}>
-                <Table.Td>
-                  <Anchor href={hrefOf({ page: "project", workDir: project.workDir })} title={project.workDir}>
-                    {project.name}
-                  </Anchor>
-                </Table.Td>
-                <Table.Td>
-                  <BlockList pipeline={project.pipeline} />
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
-    </PageFrame>
+      {known || !S.error ? <Card flush>{known ? <PipelineTable /> : <Loading />}</Card> : null}
+    </Page>
   );
 }

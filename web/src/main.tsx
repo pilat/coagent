@@ -1,13 +1,16 @@
+import "./ui/tokens.css";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
-import "@mantine/core/styles.css";
-import { Button, MantineProvider, Stack, Text } from "@mantine/core";
+import "@mantine/core/styles.layer.css";
+import { Button, MantineProvider } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { Boundary } from "./Boundary";
 import { styleNonce } from "./lib/nonce";
-import { theme } from "./theme";
+import { theme, themeVariables } from "./theme";
+import { Empty } from "./ui/States";
 
 // The hash brings a failing page back on reload, so the way out reloads on the runs.
 function openRunsFresh() {
@@ -16,15 +19,22 @@ function openRunsFresh() {
 }
 
 const crashed = (
-  <Stack p="xl" align="flex-start">
-    <Text>The page failed to render.</Text>
-    <Button onClick={openRunsFresh}>Open the runs</Button>
-  </Stack>
+  <Empty icon={IconAlertTriangle}>
+    The page failed to render.
+    <Button mt="md" onClick={openRunsFresh}>
+      Open the runs
+    </Button>
+  </Empty>
 );
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <MantineProvider theme={theme} defaultColorScheme="auto" getStyleNonce={styleNonce}>
+    <MantineProvider
+      theme={theme}
+      cssVariablesResolver={themeVariables}
+      defaultColorScheme="auto"
+      getStyleNonce={styleNonce}
+    >
       <Boundary fallback={crashed}>
         <App />
       </Boundary>

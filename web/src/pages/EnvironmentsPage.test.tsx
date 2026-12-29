@@ -18,6 +18,8 @@ const boxes = create(ListBoxesResponseSchema, {
 });
 
 afterEach(() => {
+  S.loaded = false;
+  S.error = null;
   S.projects = [];
   S.roots = new Map();
 });
@@ -73,4 +75,17 @@ it("keeps live-root projects and lists their boxes once", () => {
     ["/work/unlisted", "image:old"],
   ]);
   expect(render(<BoxTable boxes={boxes} />).match(/image:shop/g)).toHaveLength(1);
+});
+
+it("says there is nothing only when the projects were read", () => {
+  const none = create(ListBoxesResponseSchema, { newBoxImage: "image:new" });
+  const draw = (loaded: boolean, error: string | null) => {
+    Object.assign(S, { loaded, error, projects: [] });
+    S.roots.clear();
+    return render(<BoxTable boxes={none} />);
+  };
+  expect(draw(false, null)).toContain("Loading…");
+  expect(draw(false, "Read refused")).toBe(draw(true, "Read refused"));
+  expect(draw(true, "Read refused")).not.toContain("No projects and no boxes yet.");
+  expect(draw(true, null)).toContain("No projects and no boxes yet.");
 });

@@ -1,14 +1,10 @@
-import { ActionIcon, Alert, Pill, Stack } from "@mantine/core";
+import { ActionIcon, Pill, Stack } from "@mantine/core";
+import { IconPaperclip } from "@tabler/icons-react";
 import { useRef, useState, type ReactNode } from "react";
 import { addFiles, pastedFiles } from "./lib/files";
 import { byteSize } from "./lib/format";
 import css from "./run/run.module.css";
-
-const PICK_ICON = (
-  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-    <path transform="rotate(45 10 10)" d="M15.25 6.25v7a4.5 4.5 0 0 1-9 0V4a2.25 2.25 0 0 1 4.5 0v8.75" />
-  </svg>
-);
+import { ErrorNote } from "./ui/States";
 
 type Props = {
   files: File[];
@@ -32,20 +28,18 @@ export function FileField({ files, onChange, disabled, children }: Props) {
   };
   const pick = (
     <ActionIcon
-      variant="subtle"
-      color="gray"
-      size="input-sm"
+      size={30}
       disabled={disabled}
       aria-label="Add files"
       title="Add files"
       onClick={() => input.current?.click()}
     >
-      {PICK_ICON}
+      <IconPaperclip size={16} stroke={1.5} aria-hidden />
     </ActionIcon>
   );
   return (
     <Stack
-      gap="xs"
+      gap="sm"
       onPaste={(e) => {
         if (!disabled && take(pastedFiles(e.clipboardData))) e.preventDefault();
       }}
@@ -56,7 +50,7 @@ export function FileField({ files, onChange, disabled, children }: Props) {
             <Pill
               key={i}
               title={file.name}
-              classNames={{ root: css.file, label: css.plain }}
+              classNames={{ root: css.picked, label: css.plain }}
               withRemoveButton
               onRemove={() => onChange(files.filter((_, n) => n !== i))}
               // Mantine hides this button from the keyboard and from screen readers.
@@ -68,9 +62,7 @@ export function FileField({ files, onChange, disabled, children }: Props) {
         </Pill.Group>
       ) : null}
       {error.files === files && error.text ? (
-        <Alert color="red" className={css.plain}>
-          {error.text}
-        </Alert>
+        <ErrorNote>{error.text}</ErrorNote>
       ) : null}
       {children(pick)}
       <input

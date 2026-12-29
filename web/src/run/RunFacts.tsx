@@ -1,4 +1,4 @@
-import { Alert, DataList, Progress, Stack, Text } from "@mantine/core";
+import { Progress, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import {
   BudgetState,
@@ -11,7 +11,8 @@ import { sessions } from "../lib/client";
 import { duration, percent, tokens, usd } from "../lib/format";
 import { tsDate } from "../lib/store";
 import { useReread } from "../lib/useReread";
-import css from "./run.module.css";
+import { ErrorNote, Waiting } from "../ui/States";
+import { Details, StatTile } from "../ui/Values";
 
 /** The run's figures while it is live; querying a non-live run would start its box. */
 export function useRunStatus(sessionId: bigint, working: boolean, live: boolean) {
@@ -41,12 +42,13 @@ function Context({ usage }: { usage?: ContextUsage }) {
   const taken = percent(Number(usage.usedTokens) + Number(usage.outputReserveTokens), window);
   return (
     <div>
-      <Text size="sm">
+      <Text size="sm" mb={6}>
         Context: {used} of {tokens(window)} tokens, {percent(Number(usage.usedTokens), window)}%
       </Text>
       <Progress
         value={percent(Number(usage.usedTokens), window)}
-        color={taken >= 85 ? "red" : "blue"}
+        size="sm"
+        color={taken >= 85 ? "red" : "violet"}
         aria-label="Context used"
       />
     </div>
@@ -75,66 +77,48 @@ type FactsProps = {
 /** Live figures or the daemon's stored facts for an ended run; an unclassified run shows neither. */
 export function RunFacts({ status, error, live, ended, details }: FactsProps) {
   if (!live) {
-    if (ended && error && !details) return <Alert color="red" className={css.plain}>{error}</Alert>;
-    if (!ended || !details) return <Text size="sm" c="dimmed">Loading…</Text>;
+    if (ended && error && !details) return <ErrorNote>{error}</ErrorNote>;
+    if (!ended || !details) return <Waiting />;
     const stored = [
-      ["Folder", details.workDir],
-      ["Model", [details.model, details.effort].filter(Boolean).join(", ")],
-      ["Started", tsDate(details.createdAt)?.toLocaleString() ?? "Not recorded"],
-      ["Ended", tsDate(details.killedAt)?.toLocaleString()],
+      { name: "Folder", value: details.workDir },
+      { name: "Model", value: [details.model, details.effort].filter(Boolean).join(", ") },
+      { name: "Started", value: tsDate(details.createdAt)?.toLocaleString() ?? "Not recorded" },
+      { name: "Ended", value: tsDate(details.killedAt)?.toLocaleString() },
     ];
     return (
-      <Stack gap="sm">
-        <Fields rows={stored} />
-        <Text size="sm" c="dimmed">Context and cost are not read for an ended run.</Text>
+      <Stack gap={16}>
+        <Details rows={stored} />
+        <Text size="xs" c="dimmed">Context and cost are not read for an ended run.</Text>
       </Stack>
     );
   }
   if (!status && error) {
-    return <Alert color="red" className={css.plain}>{error}</Alert>;
+    return <ErrorNote>{error}</ErrorNote>;
   }
   if (!status) {
-    return <Text size="sm" c="dimmed">Loading…</Text>;
+    return <Waiting />;
   }
   const { environment } = status;
   const facts = [
-    ["Cost", usd(status.costUsd)],
-    ["Tokens in", tokens(Number(status.promptTokens))],
-    ["Tokens out", tokens(Number(status.completionTokens))],
-    ["Cached", status.cacheReadTokens ? tokens(Number(status.cacheReadTokens)) : ""],
-    ["Budget", budgetText(status.budget)],
-    ["Folder", environment?.workDir],
-    ["Model", [environment?.model, environment?.effort].filter(Boolean).join(", ")],
-    ["Orchestrator", environment?.orchestrator ? "yes" : ""],
-    ["Branch", environment?.branch],
-    ["Agent", environment?.agentType],
-    ["MCP servers", environment?.mcpServers.join(", ")],
+    { name: "Budget", value: budgetText(status.budget), warning: status.budget?.state === BudgetState.FIRED },
+    { name: "Folder", value: environment?.workDir },
+    { name: "Model", value: [environment?.model, environment?.effort].filter(Boolean).join(", ") },
+    { name: "Orchestrator", value: environment?.orchestrator ? "yes" : "" },
+    { name: "Branch", value: environment?.branch },
+    { name: "Agent", value: environment?.agentType },
+    { name: "MCP servers", value: environment?.mcpServers.join(", ") },
   ];
   return (
-    <Stack gap="sm">
-      {error ? <Alert color="red" className={css.plain}>{error}</Alert> : null}
+    <Stack gap={16}>
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
       <Context usage={status.context} />
-      <Fields rows={facts} warning={status.budget?.state === BudgetState.FIRED ? "Budget" : undefined} />
+      <SimpleGrid cols={2} spacing="sm">
+        <StatTile label="Cost" value={usd(status.costUsd)} />
+        {status.cacheReadTokens ? <StatTile label="Cached" value={tokens(Number(status.cacheReadTokens))} /> : null}
+        <StatTile label="Tokens in" value={tokens(Number(status.promptTokens))} />
+        <StatTile label="Tokens out" value={tokens(Number(status.completionTokens))} />
+      </SimpleGrid>
+      <Details rows={facts} />
     </Stack>
-  );
-}
-
-function Fields({ rows, warning }: {
-  rows: (string | undefined)[][];
-  warning?: string;
-}) {
-  return (
-    <DataList labelWidth="90px">
-      {rows.map(([name, value]) =>
-        value ? (
-          <DataList.Item key={name}>
-            <DataList.ItemLabel>{name}</DataList.ItemLabel>
-            <DataList.ItemValue className={css.plain} c={name === warning ? "red" : undefined}>
-              {value}
-            </DataList.ItemValue>
-          </DataList.Item>
-        ) : null,
-      )}
-    </DataList>
   );
 }

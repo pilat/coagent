@@ -1,4 +1,5 @@
-import { Box, Button, Group, Textarea } from "@mantine/core";
+import { Box, Button, Group, Text, Textarea } from "@mantine/core";
+import { IconArrowUp } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { FileField } from "../FileField";
 import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
@@ -6,6 +7,7 @@ import { suggest, useCommands } from "../lib/commands";
 import { sendLocal } from "../lib/send";
 import { emit, localMsgs, saveLocalMsgs } from "../lib/store";
 import { keyAction } from "./composerKeys";
+import css from "./run.module.css";
 import { SUGGESTIONS_ID, Suggestions, suggestionId } from "./Suggestions";
 
 type Draft = {
@@ -119,18 +121,18 @@ export function Composer({ runId, newest, live, ended }: Props) {
   };
 
   return (
-    <Box component="form" pos="relative" onSubmit={onSubmit}>
+    <Box component="form" className={css.composer} onSubmit={onSubmit}>
       {groups ? <Suggestions groups={groups} active={active} onHighlight={setHighlighted} onAccept={accept} /> : null}
       <FileField files={files} onChange={(added) => remember({ text, files: added })} disabled={disabled}>
         {(pick) => (
-          <Group align="flex-end" wrap="nowrap" gap="xs">
+          <div className={css.box} data-disabled={disabled || undefined}>
             <Textarea
               ref={field}
-              flex={1}
-              miw={0}
+              variant="unstyled"
               autosize
-              minRows={1}
+              minRows={2}
               maxRows={10}
+              classNames={{ input: css.field }}
               value={text}
               disabled={disabled}
               placeholder={ended ? "This run has ended" : "Message…"}
@@ -153,11 +155,20 @@ export function Composer({ runId, newest, live, ended }: Props) {
               onChange={(e) => change(e.currentTarget.value)}
               onKeyDown={onKeyDown}
             />
-            {pick}
-            <Button type="submit" disabled={!ready}>
-              Send
-            </Button>
-          </Group>
+            <Group gap="sm" justify="space-between">
+              {pick}
+              <Group gap="md">
+                {disabled ? null : (
+                  <Text size="xs" c="var(--ui-text-tertiary)">
+                    / for commands · Shift+Enter for a new line
+                  </Text>
+                )}
+                <Button type="submit" disabled={!ready} rightSection={<IconArrowUp size={14} stroke={2} />}>
+                  Send
+                </Button>
+              </Group>
+            </Group>
+          </div>
         )}
       </FileField>
     </Box>

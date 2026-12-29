@@ -1,5 +1,7 @@
+import { create } from "@bufbuild/protobuf";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { GetBackgroundProcessOutputResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { useRunRead } from "./useRunRead";
 import { render } from "../test/render";
 import { ProcessOutput } from "./ProcessOutput";
@@ -33,4 +35,12 @@ it("waits for the run's state without offering an output read", () => {
   const html = render(<ProcessOutput sessionId={1n} id="process" live={false} ended={false} />);
   expect(html).toContain("Loading output…");
   expect(html).not.toContain("Read the output");
+});
+
+it("draws a running process pane of an ended run as idle", () => {
+  const got = create(GetBackgroundProcessOutputResponseSchema, { process: { id: "process", state: "running" } });
+  vi.mocked(useState).mockReturnValueOnce([0, vi.fn()]).mockReturnValueOnce([got, vi.fn()]);
+  const html = render(<ProcessOutput sessionId={1n} id="process" live={false} ended />);
+  expect(html.match(/data-tone="([^"]+)"/)?.[1]).toBe("idle");
+  expect(html).toContain(">Running</span>");
 });

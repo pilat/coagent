@@ -1,28 +1,39 @@
 .page {
   display: flex;
-  gap: var(--mantine-spacing-md);
+  flex-direction: column;
+  gap: 16px;
   height: calc(100dvh - var(--app-shell-header-offset, 0rem) - 2 * var(--app-shell-padding));
+}
+
+.columns {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+}
+
+/* Lines stay readable on a wide window: the words take at most 880px, in the middle of the card. */
+.conversation {
+  --side: max(16px, calc(50% - 440px));
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .facts {
   flex: none;
+  width: 320px;
   overflow-y: auto;
 }
 
-.conversation {
-  width: 100%;
-  max-width: 880px;
-  margin-inline: auto;
+@media (max-width: 61.99em) {
+  .facts {
+    display: none;
+  }
 }
 
-.rounds {
-  flex: none;
-  max-height: 3lh;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-}
-
-/* The drawer is fixed to the window, so the page leaves room for its 30rem. */
+/* The panel is fixed to the window, so the page leaves room for its 30rem. */
 @media (min-width: 75em) {
   .page[data-beside] {
     padding-inline-end: 30rem;
@@ -34,23 +45,15 @@
 }
 
 .pane {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-width: 0;
-}
-
-.paneBody {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-direction: column;
-  gap: var(--mantine-spacing-sm);
+  min-width: 0;
   min-height: 0;
+  padding: 16px 20px;
 }
 
 .paneLayers {
   display: grid;
-  flex: 1;
   min-width: 0;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -61,11 +64,11 @@
 .paneLayer {
   display: flex;
   flex-direction: column;
-  gap: var(--mantine-spacing-sm);
+  gap: 12px;
   grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
-  background: var(--mantine-color-body);
+  background: var(--ui-bg-elevated);
 }
 
 .log,
@@ -77,78 +80,226 @@
   overflow-wrap: anywhere;
 }
 
+.entries {
+  padding: 16px var(--side);
+}
+
 .log {
   overflow-x: hidden;
   overscroll-behavior: contain;
   overflow-anchor: none;
 }
 
+.rounds {
+  flex: none;
+  max-height: 3lh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.sideRow {
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-bg-page);
+}
+
 .plain,
-.output,
-.prose :global(.md-raw) {
+.output {
   min-width: 0;
   max-width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.prose {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.output {
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-bg-page);
+  font-size: 12px;
 }
 
-.prose :is(h1, h2, h3, h4, h5, h6) {
-  margin-top: var(--mantine-spacing-md);
-  font-size: var(--mantine-font-size-md);
+.said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
-.prose :is(h1, h2) {
-  font-size: var(--mantine-font-size-lg);
+.said[data-mine] {
+  align-items: flex-end;
 }
 
-.prose :global(.cb-h) {
-  color: var(--mantine-color-dimmed);
-  font-size: var(--mantine-font-size-xs);
+.from {
+  color: var(--ui-text-tertiary);
+  font-size: 11px;
 }
 
-.prose li:has(> input[type="checkbox"]) {
-  margin-inline-start: -1.25rem;
-  list-style: none;
+.bubble {
+  max-width: 85%;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-surface);
+  background: var(--ui-bg-page);
+  font-size: 14px;
 }
 
-/* Words stay whole in a table, so a wide one scrolls instead of shrinking to letters. */
-.prose :global(.tw) {
-  overflow-x: auto;
-  overflow-wrap: normal;
+.said[data-mine] .bubble {
+  border-color: transparent;
+  background: var(--ui-accent-muted);
 }
 
-.prose :global(.tw):not(:last-child),
-.prose :global(.cb):not(:last-child) {
-  margin-bottom: var(--mantine-spacing-md);
+.faded {
+  opacity: 0.6;
 }
 
-.suggestions {
-  position: absolute;
-  z-index: var(--mantine-z-index-app);
-  bottom: calc(100% + 4px);
-  inset-inline: 0;
-  max-height: min(360px, 52vh);
-  overflow-y: auto;
+.attached {
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+}
+
+.answer {
+  margin-top: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-surface);
+  background: var(--ui-bg-page);
+}
+
+.day {
+  --divider-color: var(--ui-border);
+}
+
+.new {
+  --divider-color: var(--ui-accent);
+}
+
+.newLabel {
+  color: var(--ui-accent);
 }
 
 .file {
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-surface);
+  background: var(--ui-bg-page);
+}
+
+.disclosure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+}
+
+.disclosure:hover {
+  color: var(--ui-text);
+}
+
+.disclosure svg {
+  flex: none;
+}
+
+.disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.disclosed {
+  margin: 8px 0 0 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--ui-border);
+}
+
+.tool {
+  padding: 3px 8px;
+  color: var(--ui-accent);
+}
+
+.tool svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.tool[data-failed] svg {
+  color: var(--ui-tone-error);
+}
+
+.call {
+  border-radius: var(--ui-radius-control);
+}
+
+.call:hover,
+.call[aria-current] {
+  background: var(--ui-hover);
+}
+
+.latest {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  border-radius: 15px;
+  box-shadow: var(--ui-shadow-float);
+  transform: translateX(-50%);
+}
+
+.composer {
+  position: relative;
+  padding: 12px var(--side) 16px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.box {
+  padding: 6px 8px 8px 12px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-surface);
+  background: var(--ui-bg-control);
+}
+
+.box:focus-within {
+  border-color: var(--ui-accent);
+}
+
+.box[data-disabled] {
+  border-color: var(--ui-border);
+}
+
+.field {
+  padding-block: 4px;
+}
+
+.field:disabled {
+  background: transparent;
+  opacity: 1;
+}
+
+.picked {
   flex: 0 1 auto;
   height: auto;
   min-height: var(--pill-height);
   max-width: 100%;
 }
 
+.suggestions {
+  position: absolute;
+  z-index: var(--mantine-z-index-app);
+  bottom: calc(100% - 4px);
+  inset-inline: var(--side);
+  max-height: min(360px, 52vh);
+  overflow-y: auto;
+  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-bg-elevated);
+  box-shadow: var(--ui-shadow-float);
+}
+
 .suggestion {
   padding: 6px 10px;
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--ui-radius-control);
   cursor: pointer;
 }
 
 .suggestion[aria-selected="true"] {
-  background: var(--mantine-color-default-hover);
+  background: var(--ui-accent-muted);
 }

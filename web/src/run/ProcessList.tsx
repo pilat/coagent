@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { useContext, useState } from "react";
 import type {
   BackgroundProcess,
@@ -9,6 +9,8 @@ import { sessions } from "../lib/client";
 import { duration } from "../lib/format";
 import { hrefOf } from "../lib/route";
 import { tsDate } from "../lib/store";
+import { ErrorNote, Waiting } from "../ui/States";
+import { StatusBadge, type Status } from "../ui/StatusBadge";
 import { useRunRead } from "./useRunRead";
 import css from "./run.module.css";
 import { RunContext } from "./RunContext";
@@ -18,20 +20,21 @@ const ENDED_SHOWN = 4;
 
 type ProcessPage = Pick<ListBackgroundProcessesResponse, "processes" | "hasMore">;
 
-const STATE: Record<string, { word: string; color: string }> = {
-  running: { word: "Running", color: "yellow" },
-  completed: { word: "Done", color: "gray" },
-  failed: { word: "Failed", color: "red" },
-  timed_out: { word: "Timed out", color: "red" },
-  output_limit_exceeded: { word: "Output limit exceeded", color: "red" },
-  output_drain_timeout: { word: "Output drain timeout", color: "red" },
-  cancelled: { word: "Cancelled", color: "gray" },
-  interrupted: { word: "Interrupted", color: "red" },
+const STATE: Record<string, Status> = {
+  running: { word: "Running", tone: "busy" },
+  completed: { word: "Done", tone: "ok" },
+  failed: { word: "Failed", tone: "error" },
+  timed_out: { word: "Timed out", tone: "error" },
+  output_limit_exceeded: { word: "Output limit exceeded", tone: "error" },
+  output_drain_timeout: { word: "Output drain timeout", tone: "error" },
+  cancelled: { word: "Cancelled", tone: "idle" },
+  interrupted: { word: "Interrupted", tone: "error" },
 };
 
-export function processState({ state, exitCode }: BackgroundProcess): { word: string; color: string } {
-  if (state === "failed" && exitCode !== undefined) return { word: `Exit ${exitCode}`, color: "red" };
-  return STATE[state] ?? { word: state, color: "gray" };
+export function processState({ state, exitCode }: BackgroundProcess, live: boolean): Status {
+  if (state === "running" && !live) return { word: "Running", tone: "idle" };
+  if (state === "failed" && exitCode !== undefined) return { word: `Exit ${exitCode}`, tone: "error" };
+  return STATE[state] ?? { word: state, tone: "idle" };
 }
 
 export const isRunning = (process: BackgroundProcess) => process.state === "running";
@@ -75,12 +78,12 @@ export function shownProcesses(processes: BackgroundProcess[], all: boolean): Ba
 
 function ProcessRow({ process }: { process: BackgroundProcess }) {
   const { id, live } = useContext(RunContext);
-  const { word, color } = processState(process);
+  const { word, tone } = processState(process, live);
   const name = processName(process);
   return (
-    <Group gap="xs" wrap="nowrap" justify="space-between">
+    <Group gap="md" wrap="nowrap" justify="space-between" className={css.sideRow}>
       <Anchor
-        size="sm"
+        size="xs"
         ff="monospace"
         className={css.plain}
         title={name}
@@ -88,9 +91,7 @@ function ProcessRow({ process }: { process: BackgroundProcess }) {
       >
         {name}
       </Anchor>
-      <Badge variant="light" color={color} tt="none" flex="none">
-        {live && isRunning(process) ? processDuration(process) : word}
-      </Badge>
+      <StatusBadge word={live && isRunning(process) ? processDuration(process) : word} tone={tone} />
     </Group>
   );
 }
@@ -106,12 +107,12 @@ export function ProcessRows({ processes, hasMore }: ProcessPage) {
   }
   const folds = shownProcesses(processes, false).length < processes.length;
   return (
-    <Stack gap="xs">
+    <Stack gap="sm">
       {shownProcesses(processes, all).map((p) => (
         <ProcessRow key={p.id} process={p} />
       ))}
       {folds ? (
-        <Button size="xs" variant="default" onClick={() => setAll(!all)}>
+        <Button variant="default" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${processes.length}`}
         </Button>
       ) : null}
@@ -144,14 +145,10 @@ export function ProcessList({ sessionId, status, ended }: ListProps) {
     live,
   );
   return (
-    <Stack gap="xs">
-      {error ? <Alert color="red" className={css.plain}>{error}</Alert> : null}
+    <Stack gap="sm">
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
       {page ? <ProcessRows processes={page.processes} hasMore={page.hasMore} /> : null}
-      {!page && !error ? (
-        <Text size="sm" c="dimmed">
-          Loading…
-        </Text>
-      ) : null}
+      {!page && !error ? <Waiting /> : null}
     </Stack>
   );
 }

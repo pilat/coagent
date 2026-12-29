@@ -1,0 +1,80 @@
+@layer scrollbars, mantine;
+
+:root {
+  --ui-bg-page: #0c0f18;
+  --ui-bg-raised: #121521;
+  --ui-bg-elevated: #181c2a;
+  --ui-bg-control: #0e111b;
+  --ui-hover: rgba(255, 255, 255, 0.06);
+
+  --ui-border-subtle: rgba(255, 255, 255, 0.06);
+  --ui-border: rgba(255, 255, 255, 0.1);
+  --ui-border-strong: rgba(255, 255, 255, 0.16);
+  --ui-edge-light: rgba(255, 255, 255, 0.14);
+  --ui-grid-line: rgba(255, 255, 255, 0.03);
+
+  --ui-text: rgba(255, 255, 255, 0.9);
+  --ui-text-secondary: rgba(255, 255, 255, 0.64);
+  --ui-text-tertiary: rgba(255, 255, 255, 0.48);
+
+  --ui-accent: #a78bfa;
+  --ui-accent-muted: rgba(139, 92, 246, 0.16);
+
+  --ui-tone-ok: #34d399;
+  --ui-tone-busy: #fbbf24;
+  --ui-tone-attention: #a78bfa;
+  --ui-tone-error: #f87171;
+  --ui-tone-idle: rgba(255, 255, 255, 0.5);
+
+  --ui-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --ui-shadow-float: 0 12px 40px rgba(0, 0, 0, 0.6);
+
+  --ui-radius-surface: 8px;
+  --ui-radius-control: 6px;
+}
+
+:root[data-mantine-color-scheme="light"] {
+  --ui-bg-page: #f4f5f8;
+  --ui-bg-raised: #ffffff;
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-control: #ffffff;
+  --ui-hover: rgba(0, 0, 0, 0.04);
+
+  --ui-border-subtle: rgba(0, 0, 0, 0.06);
+  --ui-border: rgba(0, 0, 0, 0.09);
+  --ui-border-strong: rgba(0, 0, 0, 0.16);
+  --ui-edge-light: rgba(0, 0, 0, 0.09);
+  --ui-grid-line: rgba(0, 0, 0, 0.03);
+
+  --ui-text: rgba(0, 0, 0, 0.88);
+  --ui-text-secondary: rgba(0, 0, 0, 0.64);
+  --ui-text-tertiary: rgba(0, 0, 0, 0.55);
+
+  --ui-accent: #6d28d9;
+  --ui-accent-muted: rgba(124, 58, 237, 0.09);
+
+  --ui-tone-ok: #047857;
+  --ui-tone-busy: #a84b08;
+  --ui-tone-attention: #6d28d9;
+  --ui-tone-error: #c81e1e;
+  --ui-tone-idle: rgba(0, 0, 0, 0.5);
+
+  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --ui-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+body {
+  background: var(--ui-bg-page);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(139, 92, 246, 0.3);
+}
+
+@layer scrollbars {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(128, 128, 128, 0.35) transparent;
+  }
+}

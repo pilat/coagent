@@ -1,60 +1,53 @@
-import { Anchor, Code, Table, Text } from "@mantine/core";
+import { IconBox } from "@tabler/icons-react";
 import type { ListBoxesResponse } from "../gen/coagent/v1/coagent_pb";
-import { projectBoxes, useBoxes } from "../lib/boxes";
+import { projectBoxes, useBoxes, type ProjectBox } from "../lib/boxes";
 import { projectList } from "../lib/projects";
-import { hrefOf } from "../lib/route";
 import { S } from "../lib/store";
+import { Card } from "../ui/Card";
+import { DataTable } from "../ui/DataTable";
+import { Page } from "../ui/Page";
+import { ProjectLink } from "../ui/ProjectLink";
+import { Empty, Loading } from "../ui/States";
+import { MonoValue } from "../ui/Values";
 import { BoxFacts } from "./BoxFacts";
-import { PageFrame } from "./PageFrame";
 
 export function BoxTable({ boxes }: { boxes: ListBoxesResponse }) {
+  const rows = projectBoxes(projectList(), boxes.boxes);
+  if (!rows.length) {
+    if (S.error) return null;
+    return S.loaded ? <Empty icon={IconBox}>No projects and no boxes yet.</Empty> : <Loading />;
+  }
   return (
-    <Table.ScrollContainer minWidth={600}>
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Project</Table.Th>
-            <Table.Th>Box</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {projectBoxes(projectList(), boxes.boxes).map(({ workDir, name, box }) => (
-            <Table.Tr key={workDir}>
-              <Table.Td>
-                <Anchor href={hrefOf({ page: "project", workDir })} title={workDir}>
-                  {name}
-                </Anchor>
-              </Table.Td>
-              <Table.Td>
-                <BoxFacts box={box} newBoxImage={boxes.newBoxImage} />
-              </Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+    <DataTable<ProjectBox>
+      rows={rows}
+      rowKey={(row) => row.workDir}
+      columns={[
+        { title: "Project", width: "35%", cell: ({ workDir, name }) => <ProjectLink workDir={workDir} name={name} /> },
+        { title: "Box", cell: ({ box }) => <BoxFacts box={box} newBoxImage={boxes.newBoxImage} /> },
+      ]}
+    />
   );
 }
 
 export function EnvironmentsPage() {
   const { boxes, error } = useBoxes();
   return (
-    <PageFrame
+    <Page
       title="Environments"
       error={error || S.error}
-      loading={!boxes && !error}
-      empty={null}
-      actions={null}
-    >
-      {boxes ? (
+      description={
         <>
-          <Text>
-            A project's runs work in its box, a Docker container. New boxes are created from{" "}
-            <Code>{boxes.newBoxImage}</Code>; an existing box keeps its image.
-          </Text>
-          <BoxTable boxes={boxes} />
+          A project's runs work in its box, a Docker container.
+          {boxes ? (
+            <>
+              {" "}
+              New boxes are created from <MonoValue>{boxes.newBoxImage}</MonoValue>; an existing box keeps its image.
+            </>
+          ) : null}
         </>
-      ) : null}
-    </PageFrame>
+      }
+    >
+      {boxes || !error ? <Card flush>{boxes ? <BoxTable boxes={boxes} /> : <Loading />}</Card> : null}
+    </Page>
   );
 }

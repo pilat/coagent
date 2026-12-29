@@ -1,4 +1,4 @@
-import { Alert, Box, Drawer, Stack, Tabs, Text } from "@mantine/core";
+import { Tabs } from "@mantine/core";
 import { useMemo, useRef, useState } from "react";
 import { go, type RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/runs";
@@ -17,6 +17,9 @@ import { Timeline } from "../run/Timeline";
 import { useLog } from "../run/useLog";
 import { useItems, useReadMark, useReplacement, useRuntime } from "../run/useRunPage";
 import { isActive, useSubagents } from "../run/useSubagents";
+import { Card } from "../ui/Card";
+import { SidePanel } from "../ui/SidePanel";
+import { ErrorNote, Loading } from "../ui/States";
 
 const PANE_TITLE = {
   subagent: "Subagent",
@@ -78,9 +81,9 @@ export function RunPage({ id, pane = null }: Props) {
   const log = useLog(BigInt(id));
   const shown = useRef(false);
   const unknown = !shown.current && !S.roots.has(id);
-  if (log.loading && unknown) return <Text c="dimmed">Loading the conversation…</Text>;
+  if (log.loading && unknown) return <Loading text="Loading the conversation…" />;
   if (log.error && !log.rows.length && unknown) {
-    return <Alert color="red" className={css.plain}>{log.error}</Alert>;
+    return <ErrorNote>{log.error}</ErrorNote>;
   }
   shown.current = true;
   return <RunContent id={id} pane={pane} log={log} />;
@@ -118,67 +121,45 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
   return (
     <RunContext value={run}>
       <div className={css.page} data-beside={pane ? true : undefined}>
-        <Stack flex={1} miw={0} gap="xs" className={css.conversation}>
-          <RunHead root={root} state={state} ended={ended} />
-          <Timeline
-            items={items}
-            log={log}
-            working={working}
-            onAtEnd={setAtEnd}
-          />
-          <Composer
-            runId={id}
-            newest={newest}
-            live={live}
-            ended={ended}
-          />
-        </Stack>
-        <Box w={320} visibleFrom="md" className={css.facts}>
-          <Tabs value={tab} onChange={setTab} keepMounted={false}>
-            <Tabs.List>
-              <Tabs.Tab value="facts">Status</Tabs.Tab>
-              <Tabs.Tab value="subagents">Subagents{active ? ` ${active}` : ""}</Tabs.Tab>
-              <Tabs.Tab value="processes">Processes{processes ? ` ${processes}` : ""}</Tabs.Tab>
-            </Tabs.List>
-            <Tabs.Panel pt="sm" value="facts">
-              <RunFacts
-                status={status}
-                error={live ? error : detailsError ?? ""}
-                live={live}
-                ended={ended}
-                details={stored}
-              />
-            </Tabs.Panel>
-            <Tabs.Panel pt="sm" value="subagents">
-              <SubagentList error={subagentsError} />
-            </Tabs.Panel>
-            <Tabs.Panel pt="sm" value="processes">
-              <ProcessList sessionId={sessionId} status={status} ended={ended} />
-            </Tabs.Panel>
-          </Tabs>
-        </Box>
+        <RunHead root={root} state={state} ended={ended} />
+        <div className={css.columns}>
+          <Card flush className={css.conversation}>
+            <Timeline items={items} log={log} working={working} onAtEnd={setAtEnd} />
+            <Composer runId={id} newest={newest} live={live} ended={ended} />
+          </Card>
+          <Card flush className={css.facts}>
+            <Tabs value={tab} onChange={setTab} keepMounted={false}>
+              <Tabs.List>
+                <Tabs.Tab value="facts">Status</Tabs.Tab>
+                <Tabs.Tab value="subagents">Subagents{active ? ` ${active}` : ""}</Tabs.Tab>
+                <Tabs.Tab value="processes">Processes{processes ? ` ${processes}` : ""}</Tabs.Tab>
+              </Tabs.List>
+              <Tabs.Panel p={16} value="facts">
+                <RunFacts
+                  status={status}
+                  error={live ? error : detailsError ?? ""}
+                  live={live}
+                  ended={ended}
+                  details={stored}
+                />
+              </Tabs.Panel>
+              <Tabs.Panel p={16} value="subagents">
+                <SubagentList error={subagentsError} />
+              </Tabs.Panel>
+              <Tabs.Panel p={16} value="processes">
+                <ProcessList sessionId={sessionId} status={status} ended={ended} />
+              </Tabs.Panel>
+            </Tabs>
+          </Card>
+        </div>
       </div>
-      <Drawer
-        opened={!!pane}
-        onClose={closePane}
-        title={pane ? PANE_TITLE[pane.kind] : ""}
-        position="right"
-        size="30rem"
-        withOverlay={false}
-        lockScroll={false}
-        trapFocus={false}
-        classNames={{ content: css.pane, body: css.paneBody }}
-      >
-        {pane ? (
-          <Pane
-            sessionId={sessionId}
-            pane={pane}
-            live={live}
-            ended={ended}
-            subagentsError={subagentsError}
-          />
-        ) : null}
-      </Drawer>
+      <SidePanel beside opened={!!pane} onClose={closePane} title={pane ? PANE_TITLE[pane.kind] : ""}>
+        <div className={css.pane}>
+          {pane ? (
+            <Pane sessionId={sessionId} pane={pane} live={live} ended={ended} subagentsError={subagentsError} />
+          ) : null}
+        </div>
+      </SidePanel>
     </RunContext>
   );
 }

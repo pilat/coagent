@@ -1,21 +1,21 @@
-import { Badge, Code, Group, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 import type { Box } from "../gen/coagent/v1/coagent_pb";
+import { StatusBadge } from "../ui/StatusBadge";
+import { MonoValue } from "../ui/Values";
 
 /** A project's box, or the image used to create a new one. */
 export function BoxFacts({ box, newBoxImage }: { box?: Box; newBoxImage: string }) {
   if (!box) {
     return (
       <Text size="sm" c="dimmed">
-        No box. New boxes are created from <Code>{newBoxImage}</Code>.
+        No box. New boxes are created from <MonoValue>{newBoxImage}</MonoValue>.
       </Text>
     );
   }
   return (
-    <Group gap="xs">
-      <Badge variant="light" color={box.running ? "green" : "gray"}>
-        {box.running ? "Running" : "Stopped"}
-      </Badge>
-      <Code>{box.image}</Code>
+    <Group gap="md">
+      {box.running ? <StatusBadge word="Running" tone="ok" /> : <StatusBadge word="Stopped" tone="idle" />}
+      <MonoValue copy>{box.image}</MonoValue>
     </Group>
   );
 }
