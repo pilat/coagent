@@ -104,9 +104,11 @@ async function checkInteractions() {
   const closingRename = modal();
   const renameHeight = closingRename?.getBoundingClientRect().height;
   buttonNamed(closingRename, "Cancel")?.click();
-  await until(() => !modal());
+  // Measured before the fade's own timer can end; a later look can find the dialog gone.
+  await pause(0);
   checked.rename_keeps_fade = closingRename?.querySelector("input")?.value === "Unsent name" &&
     Math.abs(closingRename.getBoundingClientRect().height - renameHeight) < 1;
+  await until(() => !modal());
   const secondButton = rowButton(8);
   await menu(secondButton, "Rename…");
   checked.rename_is_fresh = modal()?.querySelector("input")?.value === "Other run";
