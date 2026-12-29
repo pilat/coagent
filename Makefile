@@ -201,13 +201,7 @@ arch:
 	go-arch-lint check
 	./scripts/check-architecture.sh
 	./scripts/ratchet.sh
-	@echo "deadcode ./cmd/coagent ./cmd/releasebuilder ./cmd/pathcalls"
-	@output="$$(GOOS=linux deadcode ./cmd/coagent ./cmd/releasebuilder ./cmd/pathcalls)" || exit $$?; \
-		if [ -n "$$output" ]; then \
-			printf '%s\n' "$$output"; \
-			echo "Delete unreachable code or move test-only helpers into _test.go (see docs/testing.md)."; \
-			exit 1; \
-		fi
+	./scripts/check-reachability.sh
 
 # Only for the PR that deliberately moves a value; the gate itself never writes the file.
 ratchet.record:

@@ -54,6 +54,41 @@ managers:
 	}
 }
 
+func TestConfigStatus_WarnsOnceThatManagersAreParked(t *testing.T) {
+	parsed, err := config.ParseUnifiedConfig([]byte(
+		"managers: [{id: first, driver: telegram}, {id: second, driver: telegram}]\n",
+	))
+	require.NoError(t, err)
+	var output bytes.Buffer
+
+	logger.Init(logger.WithConsoleOutput(&output))
+	defer logger.Init(logger.WithConsoleOutput(os.Stderr))
+	logConfigStatus(&config.Config{UnifiedConfig: parsed})
+	assert.Equal(t, 1, strings.Count(output.String(), managersParked))
+	assert.Contains(t, output.String(), "first")
+	assert.Contains(t, output.String(), "second")
+}
+
+func TestConfigStatus_ParkedWarningRedactsRegisteredSecrets(t *testing.T) {
+	value := strings.Repeat("orchard", 2)
+	parsed, err := config.ParseAndResolve([]byte(fmt.Sprintf(
+		"managers: [{id: %s, driver: telegram, enabled: true, bot_token: %s, allowed_user_ids: [7]}]\n",
+		value, value,
+	)), nil)
+	require.NoError(t, err)
+	cfg := &config.Config{UnifiedConfig: parsed, SecretValues: config.SecretValues(nil, parsed)}
+	require.Contains(t, cfg.SecretValues, value)
+	logger.SetRedactedValues(cfg.SecretValues)
+	t.Cleanup(func() { logger.SetRedactedValues(nil) })
+	var output bytes.Buffer
+
+	logger.Init(logger.WithConsoleOutput(&output))
+	defer logger.Init(logger.WithConsoleOutput(os.Stderr))
+	logConfigStatus(cfg)
+	assert.Equal(t, 1, strings.Count(output.String(), managersParked))
+	assert.NotContains(t, output.String(), value)
+}
+
 func TestConfigStatus_RollbackReportsOnlyTheRunningConfig(t *testing.T) {
 	ops, pending := stagedStatusRollback(t)
 	var output bytes.Buffer

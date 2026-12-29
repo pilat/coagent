@@ -10,10 +10,7 @@ It uses HTTP/1.1 and accepts Connect JSON or binary messages and gRPC-Web. There
 `api.listen` enables the loopback listener: the operator sets it, or `coagent web` and `coagent install` set it.
 Unary JSON calls work with `curl`; streams use envelopes and need a Connect, gRPC-Web or `buf curl` client.
 The separate `daemon.sock` serves only the tokenless [daemon status](#daemon-status) read.
-Built-in managers use the same services over an in-process connection, with the configured manager id as
-author and no socket or token.
-HTTP requests are bounded to 8 MiB (8,388,608 bytes), including the protocol envelope. The in-process
-connection has no such bound.
+HTTP requests are bounded to 8 MiB (8,388,608 bytes), including the protocol envelope.
 
 ## Loopback listener
 
@@ -159,7 +156,7 @@ as files with their exact bytes; the run's page does not show them inline.
 `~/.coagent/daemon.sock` is always bound, including before configuration exists, as a same-user Unix socket
 with mode `0600`, unlinked on shutdown. It serves only `coagent.v1.DaemonService.GetStatus` and requires no
 token. Every other procedure returns HTTP 404 / `Unimplemented`, even during startup. `GetStatus` is served
-only here, outside the four services on `api.sock` and the in-process connection. Connecting successfully
+only here, outside the four services on `api.sock`. Connecting successfully
 is the liveness check; there is no separate ping.
 
 ```sh
@@ -182,7 +179,8 @@ Connect JSON uses lowerCamelCase names, encodes int64 values as strings, and omi
   "modelCount": "3",
   "search": "tavily",
   "managers": [
-    {"id": "telegram-main", "driver": "telegram", "enabled": true, "running": true}
+    {"id": "telegram-main", "driver": "telegram", "enabled": true,
+     "error": "the Telegram manager is parked in this version and is not started"}
   ]
 }
 ```
@@ -198,14 +196,13 @@ omitted as `defaultModel` in the example. `stale_models` lists models their cata
 `search` renders the integrated-search state: `tavily`, `searxng (<base_url>)`, `native (openrouter)`,
 `disabled`, or absent when unconfigured.
 
-An enabled manager that is not running carries its startup `error`, credential-redacted when one exists.
-A manager failing to start does not take the daemon down; the operator can repair configuration by hand
-while the daemon stays alive. `running` means the manager's own loops are up. Output is an append-only log
-with a per-chat cursor, so status reports configured managers without delivery backlog or per-row delivery
-health. Chat-level delivery pauses are logged.
+`managers` lists the entries of the configuration's `managers:` section. This version starts none of them: the Telegram
+manager is parked, `running` is always false and an enabled entry's `error` says so
+([ADR-0139](adr/0139-the-telegram-manager-is-parked.md)). An undefined token or an invalid entry does not refuse
+the start; an unknown field, a wrong type or an id shared with an API client still does.
 
-The socket answers from the bind. Until the managers have started, `GetStatus` returns `Unavailable` with
-`daemon is starting`, rather than reporting managers that have not started as down.
+The socket answers from the bind. Until startup finishes, `GetStatus` returns `Unavailable` with
+`daemon is starting`.
 `coagent status` prints the response and keeps three exit codes: **0** running, **2** not running or starting,
 **1** could not ask. A booting daemon prints `daemon starting — not answering yet` and exits **2**.
 The CLI bounds the whole call, including its dial, to three seconds; a connected but silent daemon also
@@ -239,7 +236,7 @@ from manager ids because operator clients key chat rows; hashes must be unique. 
 Every request on `api.sock`,
 RPC or not, is refused without a valid token in `Authorization: Bearer <token>`.
 Config keeps only the token's SHA-256.
-Removing the entry and restarting revokes it. Every operator client reaches every root, as every manager does;
+Removing the entry and restarting revokes it. Every operator client reaches every root;
 each keeps its own chat focus and cursor. An app holds delegated authority and keeps no chat.
 
 `coagent web [--new-token]`, run as the login user, provisions the web client without hand edits. It adds
@@ -310,8 +307,7 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `-` and ASCII space, with every other character replaced by `_`.
   An upload is one unary call. The HTTP bound covers the whole request: use binary for nearly 8 MiB of file;
   JSON's base64 encoding leaves about 6 MiB. An oversized request is `ResourceExhausted` with `8388608` in the
-  message; a client sending much more may see a closed connection. The in-process connection has no bound,
-  so Telegram's downloads up to 20 MB use this same call.
+  message; a client sending much more may see a closed connection.
 - `SessionService.SendInput` takes `session_id`, `text`, optional `file_paths` and a client-chosen `idempotency_key` of
   1–128 bytes. Reuse a key only to retry the same input. Keys are per root and author: two clients may use the same
   key without colliding. Text may be blank only when files are named. Each path is absolute, has no control
@@ -338,8 +334,6 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   the root no longer accepts input. If the first send persisted but could not start the runner, a repeated
   key succeeds without starting it; fresh input or restart resumes it. A retry whose named file has disappeared
   is refused even when the first send landed.
-  Built-in managers use the same author prefix with fresh random keys. Their configured ids are not format-validated;
-  a colon in a manager id can make its author/key prefix ambiguous with another manager's. Use short word ids.
 - `SessionService.StopSession` and `KillSession` take a positive `session_id` and return the root the command
   reached, following `/clear` replacements. For an operator they enqueue the human `/stop` or `/kill`. An app
   may end only roots it started; another root returns `session #N was not started by this app; you can stop or

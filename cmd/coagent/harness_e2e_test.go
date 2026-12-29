@@ -167,6 +167,27 @@ func TestHarnessE2E_DaemonAnswersReadinessAndStatus(t *testing.T) {
 	}
 }
 
+func TestHarnessE2E_AConfiguredManagerIsParked(t *testing.T) {
+	home, err := os.MkdirTemp("/tmp", "coa-harness")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	dir := filepath.Join(home, coagenthome.DirName)
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, coagenthome.ConfigFileName), []byte(
+		"managers: [{id: main, driver: telegram, enabled: true, bot_token: \"${UNDEFINED}\", allowed_user_ids: [7]}]\n",
+	), 0o600))
+
+	process, stderr := startCapturedDaemon(t, buildBinary(t), home)
+	st := waitForStatus(t, filepath.Join(dir, coagenthome.SocketFileName),
+		func(*coagentv1.GetStatusResponse) bool { return true })
+	require.Len(t, st.Managers, 1)
+	assert.True(t, st.Managers[0].Enabled)
+	assert.False(t, st.Managers[0].Running)
+	assert.Equal(t, managersParked, st.Managers[0].Error)
+	stopDaemon(t, process)
+	assert.Equal(t, 1, strings.Count(stderr.String(), managersParked))
+}
+
 func assertCatalogDropBoot(t *testing.T, binary, home, socket string, stale bool) string {
 	t.Helper()
 

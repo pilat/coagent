@@ -31,7 +31,14 @@ type Runtime struct {
 	startErrs map[string]error
 }
 
-func NewRuntime(cfg *config.Config, connector Connector) *Runtime {
+// NewRuntime refuses an invalid managers section.
+func NewRuntime(cfg *config.Config, connector Connector) (*Runtime, error) {
+	if cfg.UnifiedConfig != nil {
+		if err := checkEntries(cfg.UnifiedConfig); err != nil {
+			return nil, err
+		}
+	}
+
 	r := &Runtime{
 		cfg:       cfg,
 		connector: connector,
@@ -39,7 +46,7 @@ func NewRuntime(cfg *config.Config, connector Connector) *Runtime {
 	}
 	r.builder = r.buildManager
 
-	return r
+	return r, nil
 }
 
 // Start brings up every enabled manager. A failure is recorded and skipped
@@ -88,7 +95,7 @@ func telegramTokenConflicts(entries []config.ManagerEntry) map[string]error {
 	byToken := make(map[string][]string)
 
 	for _, entry := range entries {
-		if entry.Driver == "telegram" && entry.BotToken != "" && entry.Enabled != nil && *entry.Enabled {
+		if entry.Driver == driverTelegram && entry.BotToken != "" && entry.Enabled != nil && *entry.Enabled {
 			byToken[entry.BotToken] = append(byToken[entry.BotToken], entry.ID)
 		}
 	}
@@ -180,7 +187,7 @@ func (r *Runtime) stopManagers(ctx context.Context, list []Manager) error {
 
 func (r *Runtime) buildManager(entry config.ManagerEntry) (Manager, error) {
 	switch entry.Driver {
-	case "telegram":
+	case driverTelegram:
 		transport, err := r.connector.Transport(entry.ID)
 		if err != nil {
 			return nil, fmt.Errorf("connect manager %q: %w", entry.ID, err)

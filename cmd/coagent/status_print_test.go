@@ -43,6 +43,7 @@ func TestPrintStatus_MatchesTodaysOutput(t *testing.T) {
 				Managers: []*coagentv1.ManagerStatus{
 					{Id: "main", Driver: "telegram", Enabled: true, Running: true},
 					{Id: "retry", Driver: "telegram", Enabled: true, Error: "unauthorized"},
+					{Id: "parked", Driver: "telegram", Enabled: true, Error: managersParked},
 					{Id: "off", Driver: "telegram"},
 				},
 			},

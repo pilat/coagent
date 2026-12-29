@@ -13,7 +13,7 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
   of every surface, plus `stop_session` and `kill_session` only over sessions it spawned; its subagents never get them. It is not a session kind, agent type or role
   ([ADR-0097](adr/0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md)).
   _Avoid_: assistant, desk, coordinator, supervisor; "orchestrator" for the daemon.
-- **orchestrator**: A root session with orchestrator mode on. _Avoid_: manager (that is the Telegram front end),
+- **orchestrator**: A root session with orchestrator mode on. _Avoid_: manager (that is a built-in front end),
   parent (that is the subagent relation).
 - **sent message**: Text an orchestrator writes into another root with `send_to_session` or as a `spawn_session`
   prompt, or an app sends with `SendInput`: `source=agent` input with sender provenance and no human authority.
@@ -33,7 +33,7 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
 
 **server**:
 The long-lived coagent process that keeps what must survive or stay secret: conversation history and every ledger,
-provider keys, the web search key, rights, settings, the **local API** and the built-in managers. It owns runner
+provider keys, the web search key, rights, settings and the **local API**. It owns runner
 lifecycle, admission and
 capacity counters, creates each tree's **environment** and starts and stops its **agent**. It has no model and no
 model-facing tools: the model is reached through it, and tools run in the agent. It binds no *network* socket until
@@ -112,26 +112,32 @@ and conversation history — that runs the agent loop. "Session" names both the 
 _Avoid_: conversation (that's the history), job.
 
 **task**:
-A unit of work a manager submits to the daemon. It has no Go type of its own — a task is realized as a **session** created from a prompt. Beware: the bare word `task` in code means only the **`task` tool** (which spawns subagents), never the work-unit — qualify accordingly.
+A unit of work a client submits to the daemon. It has no Go type of its own — a task is realized as a **session** created from a prompt. Beware: the bare word `task` in code means only the **`task` tool** (which spawns subagents), never the work-unit — qualify accordingly.
 _Avoid_: job, request (for the work-unit); unqualified "task" in code.
 
 **Controller** (`controllerapi.Controller`):
 The private author-bound in-process capability `managercontrol` implements over
 the daemon backend for the local API server — create sessions, durably send
 messages, stop/kill them, and subscribe to root session events. The
-composition root binds one capability to each manager and **API client** ID;
+composition root binds one capability to each **API client** ID;
 an operator reaches every root, while an **app** holds delegated authority within its **project scope**. It is
-an internal package boundary; built-in managers reach it only through the
+an internal package boundary; a front end reaches it only through the
 **local API**.
 _Avoid_: using "controller" for a front-end integration — that is a manager.
 
 **manager**:
 A built-in front end that drives the daemon through `coagent.v1` over an
-**in-process connection**. A Telegram manager owns one durable manager ID, one bot
+**in-process connection**. The only one, the Telegram manager, is **parked code**, so the server starts none; the
+clients in use are the web client and other **API clients**. A Telegram manager owns one durable manager ID, one bot
 account, one private chat with its sole allowed user and one polling instance. Enabled managers cannot
 reuse a bot token. Adding a manager is a source-level contribution, not a
 third-party plugin.
 _Avoid_: controller, bot, adapter, integration; manager for an **API client**.
+
+**parked code**:
+Code kept in the repository, compiled, linted and tested, but linked into no binary. `scripts/parked` names all of it,
+and `make arch` checks the list ([ADR-0139](adr/0139-the-telegram-manager-is-parked.md)).
+_Avoid_: disabled or deprecated code (it is meant to be attached again). A budget park is unrelated: it stops a session tree.
 
 **root**:
 A session with no parent (`parent_id = 0`). Every manager and operator API client lists, reads and writes
@@ -176,13 +182,13 @@ _Avoid_: trigger, dependency.
 **run**:
 One launch of a **project**'s **pipeline**. The pipeline is one AI block for now, so a run *is* a **root** session and
 shares its id, whoever started it. It is live until `/kill` or `/clear` ends it, and no outcome is recorded for an ended one.
-The admin client says run for it; Telegram, command texts, `coagent.v1` and the code say session
+The admin client says run for it; the parked Telegram manager, command texts, `coagent.v1` and the code say session
 ([ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)).
 _Avoid_: job, execution; run for an **activation** or a **subagent round**.
 
 **projects root**:
 The configured directory (`projects_root`) whose direct children `CreateProject`
-and Telegram's `/new` create and open by name.
+and the parked Telegram manager's `/new` create and open by name.
 _Avoid_: workspace root, managed directory.
 
 **temporary project**:
@@ -212,8 +218,7 @@ _Avoid_: RPC server, API server, IPC channel; local API (that is `coagent.v1` on
 
 **local API**:
 `coagent.v1`, the daemon's public contract: the Protocol Buffers schema
-`api/coagent/v1/coagent.proto`, served with ConnectRPC on the **API socket**, the **loopback listener** and
-over **in-process connections** by `internal/localapi`, with its one tokenless
+`api/coagent/v1/coagent.proto`, served with ConnectRPC on the **API socket** and the **loopback listener** by `internal/localapi`, with its one tokenless
 read, `DaemonService.GetStatus`, alone on the **control socket**. It exposes the two durable
 ledgers (keyed input into `session_inbox`, a tail of `session_outbox`), chat focus
 and cursor, session settings, discovery and read projections of a root tree: inputs, **session status**,
@@ -228,7 +233,7 @@ Bash processes with bounded captured output. Tool output read by clients has reg
 _Avoid_: control API, controller API, RPC server.
 
 **in-process connection**:
-A manager's `coagent.v1` connection inside the daemon, through Connect's in-process
+A **manager**'s `coagent.v1` connection inside the daemon, **parked code** like the manager, through Connect's in-process
 transport to a server that stamps the configured manager id as author. It uses no
 socket or token.
 _Avoid_: API client (a token holder).
@@ -636,7 +641,7 @@ _Avoid_: entry context.
 A live root's one-line name, `sessions.attributes.title`, 1–80 characters.
 An inserted non-command user input or sent message from the creating app names an untitled root when its text
 yields a title. Text beginning with `/` leaves it untitled; a later message can name it. The user renames it with
-`/title`. A `/clear` replacement starts untitled and is eligible again. A chat shows
+the run's menu. A `/clear` replacement starts untitled and is eligible again. A chat shows
 `<project> · <title>`. It is not `agent_type` and does not follow the work as it changes.
 _Avoid_: label, session name.
 
@@ -924,13 +929,13 @@ The external source of model metadata — display name, context window, max outp
 _Avoid_: "model config" for this data.
 
 **last resolution**:
-What a model's catalog last answered for it, kept per (model, origin) pair in `~/.coagent/cache/catalog/resolved-models.json`. It is the catalog's own past answer, not an override or a second source, and losing the file reinstates the startup error. A model its catalog no longer lists runs on its last resolution and shows as `(stale catalog)` in `/model` and `coagent status` ([ADR-0086](adr/0086-resolved-model-survives-catalog-drop.md)).
+What a model's catalog last answered for it, kept per (model, origin) pair in `~/.coagent/cache/catalog/resolved-models.json`. It is the catalog's own past answer, not an override or a second source, and losing the file reinstates the startup error. A model its catalog no longer lists runs on its last resolution and is marked in New run's model list and `coagent status` ([ADR-0086](adr/0086-resolved-model-survives-catalog-drop.md)).
 _Avoid_: "previous catalog", "cached body" (those are the whole catalog snapshots the fetcher keeps).
 
 **model tag**:
 A user-defined lowercase ASCII token on a configured model. Tags are hints with
 no built-in routing meaning: they bound which configured models `task` and `spawn_session` may offer
-for autonomous explicit selection, while `/model` remains available for every
+for autonomous explicit selection, while the web client's model picker offers every
 configured model.
 _Avoid_: capability, model role.
 

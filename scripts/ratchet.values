@@ -70,7 +70,7 @@ holds internal/sessionfile 1
 holds internal/sessionprompt 1
 holds internal/shellenv 1
 holds internal/tool/builtin 1
-lines cmd/coagent 1900
+lines cmd/coagent 1915
 lines cmd/pathcalls 357
 lines cmd/releasebuilder 251
 lines internal/agent 596
@@ -80,7 +80,7 @@ lines internal/backgroundprocess 593
 lines internal/budget 209
 lines internal/catalog 455
 lines internal/coagenthome 605
-lines internal/config 2054
+lines internal/config 1936
 lines internal/configapply 445
 lines internal/configops 833
 lines internal/controllerapi 794
@@ -96,13 +96,13 @@ lines internal/llm 4452
 lines internal/llm/llmtest 56
 lines internal/llmwire 244
 lines internal/loader 1084
-lines internal/localapi 2567
+lines internal/localapi 2563
 lines internal/logger 499
 lines internal/lsp 2828
 lines internal/managercontrol 1924
 lines internal/managerdelivery 481
 lines internal/managerdiscovery 314
-lines internal/managers 210
+lines internal/managers 338
 lines internal/managers/telegram 2989
 lines internal/marketplace 633
 lines internal/mcp 1423

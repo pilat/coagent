@@ -33,25 +33,23 @@ authenticated session, output, chat and discovery services; `agentserver` serves
 ([ADR-0109](docs/adr/0109-status-is-a-coagent-v1-call-on-the-control-socket.md)).
 
 ```
-Telegram manager ── coagent.v1 in process ── localapi ── controller ──> daemon
-API client ── coagent.v1 on api.sock ── localapi ── controller ───────┤
+API client ── coagent.v1 on api.sock ── localapi ── controller ──> daemon
 browser ── web client and coagent.v1 on the loopback listener (api.listen) ── localapi ── controller
 coagent status ── coagent.v1 GetStatus on daemon.sock ── localapi
    llm, SQLite, config, ledgers <── daemon <── agent.sock HTTP/1.1 ──> agent process
                                                      one per tree ──> sessions and tools
 ```
 
-A manager submits work as a session. Each tree's separate agent process owns its
+A client submits work as a session. Each tree's separate agent process owns its
 sessions' agent-loop activations, model facts, tool registries and prompt projections.
-Each manager chat selects one root through `/switch`, or has no session
-in focus. Selected roots' messages and tool trails reach the chat through
-output-log reads.
+Roots' messages and tool trails reach clients through output-log reads.
 The daemon coordinates work that crosses sessions, survives a process restart,
 or needs global admission decisions; the owning domain package retains each
-ledger. Built-in managers call `coagent.v1` over an in-process connection; only the
+ledger. The Telegram manager is parked code, linked into no binary
+([ADR-0139](docs/adr/0139-the-telegram-manager-is-parked.md)). Only the
 local API server programs against the private controller contract. The `coagent.v1`
-local API is the daemon's one public contract; managers and the status CLI are
-product surfaces, and none of them is a plugin API.
+local API is the daemon's one public contract; the web client and the status CLI are
+product surfaces, and neither is a plugin API.
 
 The composition root is `cmd/coagent`. It constructs dependencies explicitly,
 registers operations before declaring the daemon ready, and stops components in
@@ -92,17 +90,17 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/llm/llmtest` — test-support oracle for provider transcript validity; imported only by tests, never by a binary.
 - `internal/llmwire` — provider-neutral model request, message, response and tool vocabulary, canonical image sniffing and byte limit.
 - `internal/loader` — project context, skills and their stored folder copies, MCP-skill activation and subagent definitions; parsing and precedence over the server's sources.
-- `internal/localapi` — authenticated session, output, chat and discovery services on the API socket and in process, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
+- `internal/localapi` — authenticated session, output, chat and discovery services on the API socket, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
 - `internal/logger` — structured logging, agent-log relay, registered-secret redaction and streaming secret scans.
 - `internal/lsp` — language-server process client for code-intelligence tools.
-- `internal/managers` — manager lifecycle coordinator, opening each manager's in-process connection.
-- `internal/managers/telegram` — `coagent.v1` client adapting chat calls to send-only
+- `internal/managers` — parked: manager lifecycle coordinator, checking the `managers:` section and opening each in-process connection.
+- `internal/managers/telegram` — parked: `coagent.v1` client adapting chat calls to send-only
   delivery. Each manager owns one bot account, one chat and polling loop;
   failures remain isolated at startup.
 - `internal/mcp` — session-owned external MCP process lifecycle, tool discovery, Skills-extension listing and verified skill-file reads, and structured content conversion.
 - `internal/mcpstore` — the durable MCP registry ledger and scope precedence.
 - `internal/memory` — the curated per-project memory ledger.
-- `internal/managerdelivery` — transport-neutral chat entry, ordered cursor delivery and retry policy.
+- `internal/managerdelivery` — parked with its one caller, the Telegram manager: transport-neutral chat entry, ordered cursor delivery and retry policy.
 - `internal/managercontrol` — operator and app controller capabilities, project creation, project-scoped delegation and manager chat adaptation.
 - `internal/managerdiscovery` — manager-facing project listing (temporary ones included) with each project's pipeline, boxes by project, names and hosts of box secrets, model and spawn-favorites discovery.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
@@ -225,7 +223,7 @@ The daemon's `signalOutcome` fires at five turn-outcome points as `source=subage
 Armed one-shot waits count as wake sources and budget obligations, except active mutual waits; standing arms do not.
 Target `/clear` moves the rows to its replacement ([ADR-0099](docs/adr/0099-turn-outcomes-signal-watchers-through-armed-watch-rows.md)).
 
-Entry sends a header and the last three renderable rows, oldest first. Those
+In the parked chat delivery, entry sends a header and the last three renderable rows, oldest first. Those
 rows and the newest outbox ID of any type come from one read. Entry then
 compare-and-sets the cursor from NULL to that newest ID under the same focus.
 Live delivery reads rows above the cursor in ascending ID order. Every sent,
@@ -303,20 +301,19 @@ session's policy. Model metadata belongs to catalogs and drivers.
 
 The executable resolves configuration and coagent-home paths, opens and
 migrates SQLite, builds durable stores and daemon services, starts pooled
-resources and managers, then marks the daemon ready. Before recovery, the server renews the runtime directory
+resources and the schedule executor, then marks the daemon ready. Before recovery, the server renews the runtime directory
 and stops containers an earlier server left running. The local API server binds
-and serves the control socket before managers start; `GetStatus` answers
-`Unavailable` until manager startup finishes. A manager startup
-failure is isolated to that manager: the daemon remains up while the operator
-repairs configuration by hand.
+and serves the control socket; `GetStatus` answers `Unavailable` until startup
+finishes. Configured managers are not started: one warning names their ids. Status
+carries the parked reason for enabled entries; disabled entries stay disabled.
+An unknown field, a wrong type or an id shared with an API client still refuses the section.
 When API clients are configured, the API socket is bound after the daemon has
-started and before the managers start; a bind failure is logged and isolated
-like a manager failure.
+started; a bind failure is logged and leaves the daemon up.
 
 Catalog enrichment occurs at startup. A configured model takes its metadata from
 its provider's catalog. A model the catalog no longer lists keeps its last
 resolution, a best-effort cache beside the catalog bodies: the daemon starts, warns
-at every boot and marks the model `(stale catalog)` in `/model` and `coagent status`,
+at every boot and marks the model in New run's model list and `coagent status`,
 with no automatic removal or fallback. A model that never resolved fails startup
 rather than creating a partially specified session, and losing the cache reinstates
 that failure. Catalogs are cached for availability but do not turn configuration
@@ -437,7 +434,7 @@ its supervisor's join grace, then closes tool resources. Unowned rows wait for
 boot recovery. The daemon uses the composition root's independent shutdown
 deadline; process finalization also outlives agent cancellation.
 The agent socket stays open through final reports and process records, then closes after agents join.
-The composition root stops managers and pooled resources before closing stores. Killing the `docker` client does not end an agent;
+The composition root stops pooled resources before closing stores. Killing the `docker` client does not end an agent;
 the server ends its tree by the mark, and the next server stops what a killed one left.
 The API server closes before the daemon: it ends its tails, waits briefly for
 their handlers, then drops any connection still open. Startup recovery
@@ -867,7 +864,7 @@ Root session events reach every root subscription. Subagents reach none;
 parent completion is the explicit cross-boundary signal.
 The daemon resolves and caches that route; `sessionbus` owns subscriber state
 and bounded non-blocking fan-out after the route is known.
-Managers receive wake hints through `StreamSessionEvents`, fed by the local API server's
+Clients receive wake hints through `StreamSessionEvents`, fed by the local API server's
 `sessionbus` subscription. Hints carry no content: output reaches a chat only by
 reading the output log. The control socket carries no event traffic or server pushes
 ([ADR-0060](docs/adr/0060-telegram-service-topics-own-daemon-management.md)).
@@ -1029,8 +1026,8 @@ streams model tokens. The operator client's plaintext token file stays outside e
 places it in the project's folder; an API client holding it has that operator's authority
 ([ADR-0104](docs/adr/0104-the-local-api-is-the-two-durable-ledgers.md),
 [ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
-Built-in managers use the same services over an in-process connection with no
-socket or token; configuration binds the author, never request fields
+The parked in-process connection serves a manager the same services with no
+socket or token; its caller binds the author, never request fields
 ([ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
 An operator may name any regular file the agent can read in the box.
 An app's outside names are refused first; target, caller and park checks precede one rooted inspection of its uploads.
@@ -1101,7 +1098,7 @@ provider endpoints serving that same configured model ID. Omitted preferences
 produce no provider object on the wire, so the external router's defaults
 remain authoritative rather than becoming implicit coagent policy.
 Model IDs are globally unique. Optional user-defined tags are preserved as YAML
-policy: `/model` exposes every configured model to people, while `task` (besides inheritance) and
+policy: the web client's model picker exposes every configured model to people, while `task` (besides inheritance) and
 `spawn_session` expose only tagged models for autonomous explicit selection.
 Optional `task.effort`, set only on explicit user request, overrides the type's
 effort and is validated against the child model before spawn (rejected outright
@@ -1199,7 +1196,7 @@ notifications through its sole outward events port. Final output rows retain the
 model's raw answer; live messages pass through server masking, and manager messages have no added footer.
 The server renders a root's tool trail from the assistant message of that commit,
 then joins it to the model's text; live notifications carry that message through server masking.
-Scheduled announcements, sent messages, sent files and tool direct outputs reach managers only through
+Scheduled announcements, sent messages, sent files and tool direct outputs reach clients only through
 the outbox; their commit metadata excludes them from live message events.
 Initial and replacement model facts use the server's granted model and effort and share agent-policy preparation in
 session assembly. The daemon builds a replacement provider client before writing its durable record,
@@ -1544,7 +1541,8 @@ helpers with no durable protocol ownership.
 
 ### Managers, control and releases
 
-The manager coordinator isolates manager failures and opens each manager's
+The managers are parked: what this profile says of Telegram, its chat and `managerdelivery` describes kept code that
+no binary runs ([ADR-0139](docs/adr/0139-the-telegram-manager-is-parked.md)). The manager coordinator isolates manager failures and opens each manager's
 in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 `ChatService`, `OutputService` and `SessionService` calls to the small local ports
 owned by `managerdelivery`. `managercontrol` owns root validation,
@@ -1623,7 +1621,7 @@ and sends nothing.
 
 The local API server binds each authenticated author to the controller capability selected by the composition
 root and adds no session creation, inbox enqueue or output read of its
-own. The composition root binds a configured manager id to an in-process server;
+own. The parked in-process server is bound to a manager id;
 it registers the same handlers as the API socket without a socket or token.
 `StreamSessionEvents` carries only wake hints; its first event, with session id 0,
 marks the subscription live before the client reads state. Telegram waits for
@@ -1634,7 +1632,7 @@ root to its successor. Accepted sends outlive client disconnects and deadlines,
 ending only with completion or server shutdown; in-process sends end with the daemon.
 `SendInput.file_paths` names input files; the daemon places their note after the sender's text.
 `UploadFile` sends bytes through the server to the agent and returns a path, with the same authority as a send. Its unary HTTP request
-shares the 8 MiB bound; the managers' in-process transport has no such bound. Telegram downloads into memory
+shares the 8 MiB bound; the parked in-process transport has no such bound. The parked Telegram manager downloads into memory
 and uses these same calls. `ListInputs` returns typed text and files separately, with legacy notes left in text.
 `TailOutput` reads the output log above the client's id in pages and continues
 through `/clear` replacements, sending a replaced root's rows only up to its
