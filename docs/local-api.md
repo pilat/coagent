@@ -129,6 +129,11 @@ exactly `'self'`; every other response, including assets, missing files and the 
 `style-src 'self'` without a nonce. The build's `licenses.md` is embedded and served beside the page. See
 [ADR-0137](adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
+A menu opens Projects, Runs, Pipelines, Environments and Secrets. Projects includes the folders of live runs
+even when discovery leaves them out; a project's page shows its pipeline, box and runs. Environments shows
+running and stopped boxes, their images and the image for new boxes. Secrets shows configured names and
+allowed hosts. Both pages are read-only; no call reads or sets a secret's value.
+
 A run's page shows only the run in its address. If it sees a live run replaced by `/clear`, it carries unsent work
 and opens the replacement's address after pending sends settle. A run already cleared opens read-only with a
 continuation link. Ended runs read stored facts without asking their agent; process output needs an explicit
@@ -553,11 +558,22 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   A temporary project has a box of its own.
   `ListSessions` rows carry the same `temporary` flag. Nothing deletes a temporary
   project's folder or registration when its sessions end.
+  `ListBoxes` lists existing boxes by their registered project's name and `work_dir`, including stopped
+  boxes and projects omitted by `ListProjects` (hidden, temporary without a live run or missing a folder).
+  A box whose project is no longer registered is omitted. `image` is Docker's full image reference,
+  or its id after that reference moved or was removed; `running` is false for every state except running.
+  `new_box_image` is the configured image for a new box; an existing box keeps its image. The call starts,
+  stops and creates nothing. If Docker does not answer, it returns `Unavailable` with Docker's error text;
+  `ListProjects` keeps working independently.
+  `ListSecrets` lists only the names and allowed hosts in `box.secrets`, ordered by name. An empty section
+  gives an empty list. No call reads or sets a secret's value; the operator writes values into the secrets
+  file on the server. Apps are refused both `ListBoxes` and `ListSecrets`.
 
 ## App refusals
 
-An app can use session creation, uploads, sends, lists, reads and tails, turn outcomes, discovery reads and its own roots'
-stop/kill calls. `ListModels` lists every configured model; an explicit create choice must still be tagged,
+An app can use session creation, uploads, sends, lists, reads and tails, turn outcomes, discovery reads other
+than boxes and secrets, and its own roots' stop/kill calls. `ListModels` lists every configured model;
+an explicit create choice must still be tagged,
 and a model refusal lists the tagged candidates. Shared daemon refusals keep their orchestrator wording, such as
 `only the human can resume it` for a budget park and `kill_session` for the corresponding `KillSession` call.
 A sleep interrupted by an app message retains the existing notice, "another session sent a message".
@@ -570,6 +586,8 @@ The remaining calls are refused before any side effect:
 | `SetSessionTitle` | `an app cannot rename a session` |
 | `SetOrchestratorMode` | `an app cannot change orchestrator mode` |
 | `CreateProject` | `an app cannot create projects` |
+| `ListBoxes` | `an app cannot list boxes` |
+| `ListSecrets` | `an app cannot list secrets` |
 | Every `ChatService` call | `an app keeps no chat; follow a root with TailOutput` |
 
 An app has no `/config`, `/skill`, `/orchestrate` or other human-input authority in its text. The fixed host-written
@@ -591,8 +609,9 @@ prove the turn is over.
 
 On a stream, `Unavailable` and transport errors mean reconnect with the last received session id and row id.
 On a unary call they mean that no answer came: the daemon is stopping or restarting, or the tree's agent did not
-answer a file or output read, an upload, a send with files, or a skill or command list. Repeat a read or
-an upload as it was (a repeated upload may leave an unused copy) and a send under the same key; before repeating
+answer a file or output read, an upload, a send with files, or a skill or command list, or Docker did not answer
+a box listing. Repeat a read or an upload as it was (a repeated upload may leave an unused copy) and a send
+under the same key; before repeating
 another change, read the state it would have changed.
 `InvalidArgument` (malformed request) and `Unauthenticated` (missing or wrong token) never succeed unchanged.
 `FailedPrecondition` carries the controller's refusal text and may succeed after the session's state changes;

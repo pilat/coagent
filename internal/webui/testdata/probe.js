@@ -18,7 +18,10 @@ const PAGES = {
   "#/projects": "Projects",
   "#/projects/%2Fwork%2Fshop": "shop",
   "#/runs": "Runs",
+  "#/runs/7": "Check",
   "#/pipelines": "Pipelines",
+  "#/environments": "Environments",
+  "#/secrets": "Secrets",
 };
 
 window.addEventListener("load", async () => {

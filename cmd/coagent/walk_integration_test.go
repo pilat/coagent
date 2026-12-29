@@ -33,6 +33,7 @@ func TestHarnessE2E_OrdinaryUseInARealBox(t *testing.T) {
 		{name: "package", run: walk.installPackage},
 		{name: "second session shares the package", run: walk.sharedPackage},
 		{name: "virtual key and refused address", run: walk.virtualKey},
+		{name: "boxes and secrets", run: walk.boxesAndSecrets},
 		{name: "subagent", run: walk.subagent},
 		{name: "MCP server", run: walk.mcp},
 		{name: "stop", run: walk.stop},

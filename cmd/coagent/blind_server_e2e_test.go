@@ -106,6 +106,11 @@ func (s *blindServer) serveProject(t *testing.T) {
 	}
 	require.Equal(t, "Check the project marker.", listed["project-check"])
 	s.check(t, "status and skills")
+	boxes, err := discovery.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
+	require.NoError(t, err)
+	require.Len(t, boxes.GetBoxes(), 1)
+	require.Equal(t, f.project, boxes.GetBoxes()[0].GetWorkDir())
+	s.check(t, "box listing")
 	f.send(t, id, "/clear")
 	replaced := f.await(t, id, "Session cleared.")
 	newID := replaced.GetSessionId()

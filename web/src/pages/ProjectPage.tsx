@@ -1,9 +1,11 @@
 import { SegmentedControl, Text, Title } from "@mantine/core";
 import { useState } from "react";
+import { useBoxes } from "../lib/boxes";
 import { projectList } from "../lib/projects";
 import { listRuns, useDetails, type RunFilter } from "../lib/runs";
 import { S } from "../lib/store";
 import { BlockList } from "./BlockList";
+import { BoxFacts } from "./BoxFacts";
 import { NewRunButton } from "./NewRun";
 import { PageFrame } from "./PageFrame";
 import { RunsTable } from "./RunsTable";
@@ -16,6 +18,7 @@ const FILTERS: { value: RunFilter; label: string }[] = [
 export function ProjectPage({ workDir }: { workDir: string }) {
   const [filter, setFilter] = useState<RunFilter>("live");
   const { details, ended, error } = useDetails();
+  const { boxes, error: boxError } = useBoxes();
   const ready = filter !== "ended" || details !== null;
   const runs = filter === "ended"
     ? ended.filter((run) => run.workDir === workDir)
@@ -46,6 +49,13 @@ export function ProjectPage({ workDir }: { workDir: string }) {
           </Title>
           <BlockList pipeline={project.pipeline} />
         </>
+      ) : null}
+      <Title order={2} size="h4">
+        Box
+      </Title>
+      {boxError ? <Text c="red">{boxError}</Text> : null}
+      {boxes ? (
+        <BoxFacts box={boxes.boxes.find((box) => box.workDir === workDir)} newBoxImage={boxes.newBoxImage} />
       ) : null}
       <Title order={2} size="h4">
         Runs

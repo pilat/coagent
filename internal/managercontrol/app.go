@@ -127,6 +127,14 @@ func (*appController) CreateProject(
 	return nil, errors.New("an app cannot create projects")
 }
 
+func (*appController) ListBoxes(context.Context) (*controllerapi.BoxListData, error) {
+	return nil, errors.New("an app cannot list boxes")
+}
+
+func (*appController) ListSecrets(context.Context) ([]controllerapi.SecretInfo, error) {
+	return nil, errors.New("an app cannot list secrets")
+}
+
 func (*appController) BindChat(context.Context, string) error {
 	return errors.New("an app keeps no chat; follow a root with TailOutput")
 }

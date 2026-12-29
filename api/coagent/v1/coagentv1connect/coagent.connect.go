@@ -130,6 +130,11 @@ const (
 	// DiscoveryServiceCreateProjectProcedure is the procedure name of the DiscoveryService's
 	// CreateProject RPC.
 	DiscoveryServiceCreateProjectProcedure = "/coagent.v1.DiscoveryService/CreateProject"
+	// DiscoveryServiceListBoxesProcedure is the procedure name of the DiscoveryService's ListBoxes RPC.
+	DiscoveryServiceListBoxesProcedure = "/coagent.v1.DiscoveryService/ListBoxes"
+	// DiscoveryServiceListSecretsProcedure is the procedure name of the DiscoveryService's ListSecrets
+	// RPC.
+	DiscoveryServiceListSecretsProcedure = "/coagent.v1.DiscoveryService/ListSecrets"
 	// DaemonServiceGetStatusProcedure is the procedure name of the DaemonService's GetStatus RPC.
 	DaemonServiceGetStatusProcedure = "/coagent.v1.DaemonService/GetStatus"
 )
@@ -1546,6 +1551,20 @@ var (
 			Procedure:  DiscoveryServiceCreateProjectProcedure,
 		}
 	})
+	discoveryServiceListBoxesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("DiscoveryService").Methods().ByName("ListBoxes"),
+			Procedure:  DiscoveryServiceListBoxesProcedure,
+		}
+	})
+	discoveryServiceListSecretsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("DiscoveryService").Methods().ByName("ListSecrets"),
+			Procedure:  DiscoveryServiceListSecretsProcedure,
+		}
+	})
 )
 
 // DiscoveryServiceClient is a client for the coagent.v1.DiscoveryService service.
@@ -1567,6 +1586,12 @@ type DiscoveryServiceClient interface {
 	ListSpawnFavorites(context.Context, *v1.ListSpawnFavoritesRequest) (*v1.ListSpawnFavoritesResponse, error)
 	// CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
 	CreateProject(context.Context, *v1.CreateProjectRequest) (*v1.CreateProjectResponse, error)
+	// ListBoxes lists the projects' boxes that exist, as Docker reports them, and changes nothing. Apps are refused.
+	// Unavailable means that Docker did not answer and the same read may succeed later.
+	ListBoxes(context.Context, *v1.ListBoxesRequest) (*v1.ListBoxesResponse, error)
+	// ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
+	// No call reads or sets a secret's value.
+	ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error)
 }
 
 // NewDiscoveryServiceClient constructs a client for the coagent.v1.DiscoveryService service.
@@ -1594,6 +1619,12 @@ type DiscoveryServiceHandler interface {
 	ListSpawnFavorites(context.Context, *v1.ListSpawnFavoritesRequest) (*v1.ListSpawnFavoritesResponse, error)
 	// CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
 	CreateProject(context.Context, *v1.CreateProjectRequest) (*v1.CreateProjectResponse, error)
+	// ListBoxes lists the projects' boxes that exist, as Docker reports them, and changes nothing. Apps are refused.
+	// Unavailable means that Docker did not answer and the same read may succeed later.
+	ListBoxes(context.Context, *v1.ListBoxesRequest) (*v1.ListBoxesResponse, error)
+	// ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
+	// No call reads or sets a secret's value.
+	ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error)
 }
 
 // RegisterDiscoveryServiceHandler registers svc as the coagent.v1.DiscoveryService implementation
@@ -1607,6 +1638,8 @@ func RegisterDiscoveryServiceHandler(server *connect.Server, svc DiscoveryServic
 		connect.Method{Spec: discoveryServiceListProjectsSpec(), Handler: adapter.listProjects},
 		connect.Method{Spec: discoveryServiceListSpawnFavoritesSpec(), Handler: adapter.listSpawnFavorites},
 		connect.Method{Spec: discoveryServiceCreateProjectSpec(), Handler: adapter.createProject},
+		connect.Method{Spec: discoveryServiceListBoxesSpec(), Handler: adapter.listBoxes},
+		connect.Method{Spec: discoveryServiceListSecretsSpec(), Handler: adapter.listSecrets},
 	)
 }
 
@@ -1635,6 +1668,14 @@ func (UnimplementedDiscoveryServiceHandler) ListSpawnFavorites(context.Context, 
 
 func (UnimplementedDiscoveryServiceHandler) CreateProject(context.Context, *v1.CreateProjectRequest) (*v1.CreateProjectResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.CreateProject is not implemented")
+}
+
+func (UnimplementedDiscoveryServiceHandler) ListBoxes(context.Context, *v1.ListBoxesRequest) (*v1.ListBoxesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.ListBoxes is not implemented")
+}
+
+func (UnimplementedDiscoveryServiceHandler) ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.ListSecrets is not implemented")
 }
 
 type discoveryServiceClient struct {
@@ -1684,6 +1725,22 @@ func (c *discoveryServiceClient) ListSpawnFavorites(ctx context.Context, req *v1
 func (c *discoveryServiceClient) CreateProject(ctx context.Context, req *v1.CreateProjectRequest) (*v1.CreateProjectResponse, error) {
 	var res v1.CreateProjectResponse
 	if err := c.client.CallUnary(ctx, discoveryServiceCreateProjectSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *discoveryServiceClient) ListBoxes(ctx context.Context, req *v1.ListBoxesRequest) (*v1.ListBoxesResponse, error) {
+	var res v1.ListBoxesResponse
+	if err := c.client.CallUnary(ctx, discoveryServiceListBoxesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *discoveryServiceClient) ListSecrets(ctx context.Context, req *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error) {
+	var res v1.ListSecretsResponse
+	if err := c.client.CallUnary(ctx, discoveryServiceListSecretsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1757,6 +1814,30 @@ func (h discoveryServiceHandler) createProject(ctx context.Context, _ connect.Sp
 		return err
 	}
 	res, err := h.svc.CreateProject(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h discoveryServiceHandler) listBoxes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListBoxesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListBoxes(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h discoveryServiceHandler) listSecrets(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListSecretsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListSecrets(ctx, &req)
 	if err != nil {
 		return err
 	}

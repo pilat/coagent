@@ -22,6 +22,8 @@ type Service interface {
 	CreateTemporaryProject(ctx context.Context, name string) (Environment, error)
 	// PrepareBoxes must run before any agent starts; it ends the agents an earlier server left.
 	PrepareBoxes(ctx context.Context) error
+	// ListBoxes asks Docker for the boxes that exist; it starts, stops and creates nothing.
+	ListBoxes(ctx context.Context) ([]BoxState, error)
 	StartAgent(tree sessionwire.Tree, token string) Agent
 }
 

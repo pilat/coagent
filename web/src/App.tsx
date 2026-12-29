@@ -6,16 +6,20 @@ import { hrefOf, useRoute, type Route } from "./lib/route";
 import { recoverInterruptedUploads } from "./lib/send";
 import { S, needs, startLive, useStore } from "./lib/store";
 import { forgetToken, useAuth } from "./lib/token";
+import { EnvironmentsPage } from "./pages/EnvironmentsPage";
 import { PipelinesPage } from "./pages/PipelinesPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RunPage } from "./pages/RunPage";
 import { RunsPage } from "./pages/RunsPage";
+import { SecretsPage } from "./pages/SecretsPage";
 
 const SECTIONS: { label: string; route: Route; pages: Route["page"][] }[] = [
   { label: "Projects", route: { page: "projects" }, pages: ["projects", "project"] },
   { label: "Runs", route: { page: "runs" }, pages: ["runs", "run"] },
   { label: "Pipelines", route: { page: "pipelines" }, pages: ["pipelines"] },
+  { label: "Environments", route: { page: "environments" }, pages: ["environments"] },
+  { label: "Secrets", route: { page: "secrets" }, pages: ["secrets"] },
 ];
 
 export function App() {
@@ -35,6 +39,10 @@ function Page({ route }: { route: Route }) {
       return <RunPage key={route.id} id={route.id} pane={route.pane} />;
     case "pipelines":
       return <PipelinesPage />;
+    case "environments":
+      return <EnvironmentsPage />;
+    case "secrets":
+      return <SecretsPage />;
   }
 }
 

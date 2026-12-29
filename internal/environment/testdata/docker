@@ -236,6 +236,8 @@ elif command == "ps":
             print(box.name)
         elif option(rest, "--format") == '{{.State}} {{.Label "coagent.shape"}}':
             print((box / "state").read_text(), (box / "shape").read_text())
+        elif option(rest, "--format") == "{{.Names}} {{.State}} {{.Image}}":
+            print(box.name, (box / "state").read_text(), configuration(box)[-2])
         else:
             fail("unsupported fixture ps format", 64)
 elif command == "start":

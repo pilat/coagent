@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -110,6 +111,14 @@ func (f *fakeController) ListRecentProjects(context.Context) (*controllerapi.Pro
 	}
 
 	return &controllerapi.ProjectListResultData{Projects: f.recentProjects}, nil
+}
+
+func (*fakeController) ListBoxes(context.Context) (*controllerapi.BoxListData, error) {
+	return nil, errors.New("not used by the manager")
+}
+
+func (*fakeController) ListSecrets(context.Context) ([]controllerapi.SecretInfo, error) {
+	return nil, errors.New("not used by the manager")
 }
 
 func (f *fakeController) ListSessions(context.Context) ([]controllerapi.SessionInfo, error) {
