@@ -1,9 +1,11 @@
-import { Alert, Button, Group, Text } from "@mantine/core";
+import { Button, Group, Text } from "@mantine/core";
+import { IconDownload, IconFile } from "@tabler/icons-react";
 import { useState } from "react";
 import type { OutputRow } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError } from "../lib/client";
 import { downloadFile } from "../lib/download";
 import { byteSize } from "../lib/format";
+import { ErrorNote } from "../ui/States";
 import css from "./run.module.css";
 import { Time } from "./Time";
 
@@ -48,22 +50,27 @@ export function FileLine({ name, size, at, state, onDownload }: LineProps) {
   const { done, error } = state;
   return (
     <div>
-      <Group gap="xs">
+      <Group gap="sm" className={css.file}>
+        <IconFile size={16} stroke={1.5} aria-hidden />
         <Text size="sm" fw={500} className={css.plain}>
           File: {name}
         </Text>
         <Text size="sm" c="dimmed">
           {byteSize(size)}
         </Text>
-        <Button size="compact-xs" variant="light" disabled={done !== null} onClick={onDownload}>
+        <Button
+          size="compact-xs"
+          variant="default"
+          leftSection={<IconDownload size={13} stroke={1.5} />}
+          disabled={done !== null}
+          onClick={onDownload}
+        >
           {done === null ? "Download" : `${byteSize(done)} / ${byteSize(size)}`}
         </Button>
         <Time at={at} />
       </Group>
       {error ? (
-        <Alert color="red" mt="xs" className={css.plain}>
-          {error}
-        </Alert>
+        <ErrorNote mt="sm">{error}</ErrorNote>
       ) : null}
     </div>
   );

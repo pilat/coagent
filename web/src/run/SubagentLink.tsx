@@ -1,35 +1,31 @@
-import { Anchor, Badge } from "@mantine/core";
+import { Anchor } from "@mantine/core";
 import { useContext } from "react";
 import { SubagentState, type Subagent } from "../gen/coagent/v1/coagent_pb";
 import { hrefOf } from "../lib/route";
+import { StatusBadge, type Status } from "../ui/StatusBadge";
 import { subagentName } from "./rounds";
 import css from "./run.module.css";
 import { RunContext } from "./RunContext";
 
-const STATE: Partial<Record<SubagentState, { word: string; color: string }>> = {
-  [SubagentState.QUEUED]: { word: "Queued", color: "gray" },
-  [SubagentState.RUNNING]: { word: "Working", color: "yellow" },
-  [SubagentState.COMPLETED]: { word: "Returned", color: "teal" },
-  [SubagentState.FAILED]: { word: "Failed", color: "red" },
-  [SubagentState.STOPPED]: { word: "Stopped", color: "gray" },
-  [SubagentState.KILLED]: { word: "Killed", color: "red" },
+const STATE: Partial<Record<SubagentState, Status>> = {
+  [SubagentState.QUEUED]: { word: "Queued", tone: "idle" },
+  [SubagentState.RUNNING]: { word: "Working", tone: "busy" },
+  [SubagentState.COMPLETED]: { word: "Returned", tone: "ok" },
+  [SubagentState.FAILED]: { word: "Failed", tone: "error" },
+  [SubagentState.STOPPED]: { word: "Stopped", tone: "idle" },
+  [SubagentState.KILLED]: { word: "Killed", tone: "error" },
 };
-const UNKNOWN = { word: "Unknown", color: "gray" };
+const UNKNOWN: Status = { word: "Unknown", tone: "idle" };
 
 export function SubagentBadge({ subagent }: { subagent: Subagent }) {
-  const { word, color } = STATE[subagent.state] ?? UNKNOWN;
-  return (
-    <Badge variant="light" color={color}>
-      {word}
-    </Badge>
-  );
+  return <StatusBadge {...(STATE[subagent.state] ?? UNKNOWN)} />;
 }
 
 export function SubagentLink({ subagent }: { subagent: Subagent }) {
   const { id } = useContext(RunContext);
   const pane = { kind: "subagent" as const, id: String(subagent.sessionId) };
   return (
-    <Anchor size="sm" href={hrefOf({ page: "run", id, pane })} className={css.plain}>
+    <Anchor size="sm" fw={500} href={hrefOf({ page: "run", id, pane })} className={css.plain}>
       {subagentName(subagent)}
     </Anchor>
   );

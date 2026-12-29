@@ -9,7 +9,7 @@ export const suggestionId = (index: number) => `${SUGGESTIONS_ID}-${index}`;
 
 function Heading({ text }: { text: string }) {
   return (
-    <Text size="xs" c="dimmed" px="xs" pt={4}>
+    <Text size="xs" fw={500} c="var(--ui-text-tertiary)" px={10} py={4}>
       {text}
     </Text>
   );
@@ -61,7 +61,7 @@ export function Suggestions({ groups, active, onHighlight, onAccept }: Props) {
     </Group>
   );
   return (
-    <Paper withBorder shadow="md" p={4} className={css.suggestions} id={SUGGESTIONS_ID} role="listbox" aria-label="Commands">
+    <Paper p={4} className={css.suggestions} id={SUGGESTIONS_ID} role="listbox" aria-label="Commands">
       {groups.commands.length > 0 ? <Heading text="Commands" /> : null}
       {groups.commands.map((command, i) => option(command, i))}
       {groups.skills.length > 0 ? <Heading text="Skills" /> : null}

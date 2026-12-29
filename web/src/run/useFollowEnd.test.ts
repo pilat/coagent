@@ -50,6 +50,7 @@ function viewport() {
   };
   const content = {
     children: [paragraph],
+    childNodes: [],
     getBoundingClientRect: () => ({ top: -position, bottom: box.scrollHeight - position }),
   };
   const box = {
@@ -123,4 +124,32 @@ it("keeps the viewed paragraph in place across rewrapping and earlier pages", ()
   view.draw("earlier");
   expect(view.box.scrollTop).toBe(380);
   expect(atEnd).toBe(false);
+});
+
+// Text above the view grows by 45 as it rewraps; `texts` are the block's own words, which no child element holds.
+function growBlockAbove(texts: string[]) {
+  const view = viewport();
+  const child = { children: [], getBoundingClientRect: () => ({ top: -500, bottom: -10 }) };
+  const block = {
+    children: [child],
+    childNodes: texts.map((nodeValue) => ({ nodeName: "#text", nodeValue })),
+    isConnected: true,
+    end: 210,
+    getBoundingClientRect: () => ({ top: -view.box.scrollTop, bottom: block.end - view.box.scrollTop }),
+  };
+  view.content.children = [block] as never;
+  const follow = view.draw();
+  view.box.scrollTop = 200;
+  follow.onScroll();
+  block.end += 45;
+  resized([{ target: view.box }]);
+  return view.box.scrollTop;
+}
+
+it("keeps the end of a padded block in place when only the space below its text is in view", () => {
+  expect(growBlockAbove([])).toBe(245);
+});
+
+it("keeps the start of a paragraph in place while its own words are in view below a bold one", () => {
+  expect(growBlockAbove([" and the rest of the paragraph"])).toBe(200);
 });

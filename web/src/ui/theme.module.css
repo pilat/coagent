@@ -1,0 +1,126 @@
+.button {
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.button:disabled:not([data-loading]) {
+  border-color: var(--ui-border);
+  background: var(--ui-hover);
+  color: var(--ui-text-tertiary);
+}
+
+.actionIcon:disabled {
+  background: transparent;
+  color: var(--ui-text-tertiary);
+}
+
+.label {
+  margin-bottom: 4px;
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.input {
+  font-size: 13px;
+}
+
+.input[data-variant="default"] {
+  background: var(--ui-bg-control);
+}
+
+input:not(:checked) + .track {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-border);
+}
+
+.floating {
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border-strong);
+  box-shadow: var(--ui-shadow-float);
+}
+
+.floatingHeader {
+  min-height: 48px;
+  padding: 0 20px;
+  background: transparent;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.floatingTitle {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.modalBody {
+  padding: 20px;
+}
+
+.dropdown {
+  padding: 4px;
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-surface);
+  box-shadow: var(--ui-shadow-float);
+}
+
+.option {
+  font-size: 13px;
+}
+
+.tooltip {
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border-strong);
+  color: var(--ui-text);
+  font-size: 12px;
+}
+
+.segmented {
+  padding: 2px;
+  background: var(--ui-bg-page);
+  border: 1px solid var(--ui-border);
+}
+
+.segmentedIndicator {
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border-strong);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.segmentedLabel {
+  padding: 3px 10px;
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+}
+
+.segmentedLabel[data-active],
+.segmentedLabel:hover {
+  color: var(--ui-text);
+}
+
+.tabs {
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+.tabs::before {
+  border-color: var(--ui-border);
+}
+
+.tab {
+  padding: 12px 8px;
+  border-bottom-width: 2px;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.tab:hover {
+  background: transparent;
+  border-color: var(--ui-border-strong);
+}
+
+.tab[data-active] {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+}

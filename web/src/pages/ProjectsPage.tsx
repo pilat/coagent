@@ -1,36 +1,63 @@
-import { Anchor, Badge, Group, Table, Text, TextInput } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
+import { IconFolders } from "@tabler/icons-react";
 import { useState } from "react";
 import type { Project } from "../gen/coagent/v1/coagent_pb";
 import { projectList } from "../lib/projects";
-import { hrefOf } from "../lib/route";
 import { listRuns } from "../lib/runs";
 import { S, stateOf, tsDate } from "../lib/store";
+import { Card } from "../ui/Card";
+import { DataTable } from "../ui/DataTable";
+import { Page } from "../ui/Page";
+import { ProjectLink } from "../ui/ProjectLink";
+import { SearchInput } from "../ui/SearchInput";
+import { Empty, Loading } from "../ui/States";
+import { Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import { NewRunButton } from "./NewRun";
-import { PageFrame } from "./PageFrame";
 
-function ProjectRow({ project }: { project: Project }) {
+type Row = { project: Project; live: number; working: number };
+
+function rowOf(project: Project): Row {
   const live = listRuns([], "live", project.workDir);
   const working = live.filter((run) => run.root && stateOf(run.root).k === "working").length;
+  return { project, live: live.length, working };
+}
+
+function ProjectTable({ projects }: { projects: Project[] }) {
+  if (!projects.length) return <Empty icon={IconFolders}>No projects here. A run in a folder makes it one.</Empty>;
   return (
-    <Table.Tr>
-      <Table.Td>
-        <Group gap="xs">
-          <Anchor href={hrefOf({ page: "project", workDir: project.workDir })}>{project.name}</Anchor>
-          {project.temporary ? <Badge variant="light" color="gray">temporary</Badge> : null}
-        </Group>
-      </Table.Td>
-      <Table.Td>
-        <Text size="sm" ff="monospace" c="dimmed">
-          {project.workDir}
-        </Text>
-      </Table.Td>
-      <Table.Td>{live.length}</Table.Td>
-      <Table.Td>{working}</Table.Td>
-      <Table.Td>
-        <Ago at={tsDate(project.lastActivity)} />
-      </Table.Td>
-    </Table.Tr>
+    <DataTable<Row>
+      rows={projects.map(rowOf)}
+      rowKey={({ project }) => project.workDir}
+      minWidth={760}
+      columns={[
+        {
+          title: "Project",
+          cell: ({ project }) => (
+            <Group gap="sm" wrap="nowrap">
+              <ProjectLink workDir={project.workDir} name={project.name} />
+              {project.temporary ? <Tag>temporary</Tag> : null}
+            </Group>
+          ),
+        },
+        {
+          title: "Folder",
+          cell: ({ project }) => (
+            <Text span size="xs" ff="monospace" c="dimmed">
+              {project.workDir}
+            </Text>
+          ),
+        },
+        { title: "Live runs", right: true, width: 110, cell: ({ live }) => live },
+        { title: "Working", right: true, width: 110, cell: ({ working }) => working },
+        {
+          title: "Last activity",
+          right: true,
+          width: 130,
+          cell: ({ project }) => <Ago at={tsDate(project.lastActivity)} />,
+        },
+      ]}
+    />
   );
 }
 
@@ -38,42 +65,28 @@ export function ProjectsPage() {
   const [text, setText] = useState("");
   const wanted = text.trim().toLowerCase();
   const shown = projectList().filter((p) => `${p.name} ${p.workDir}`.toLowerCase().includes(wanted));
+  const known = shown.length > 0 || (S.loaded && !S.error);
   return (
-    <PageFrame
+    <Page
       title="Projects"
+      description="Each folder a run has worked in, with its pipeline and its box."
       error={S.error}
-      loading={!S.loaded && !S.error}
-      empty={shown.length ? null : "No projects here. A run in a folder makes it one."}
-      actions={
-        <>
-          <TextInput
-            aria-label="Filter by name or folder"
-            placeholder="Filter"
-            value={text}
-            onChange={(e) => setText(e.currentTarget.value)}
-          />
-          <NewRunButton label="New project" place={{ kind: "new", value: "" }} />
-        </>
-      }
+      actions={<NewRunButton label="New project" place={{ kind: "new", value: "" }} />}
     >
-      <Table.ScrollContainer minWidth={600}>
-        <Table highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Project</Table.Th>
-              <Table.Th>Folder</Table.Th>
-              <Table.Th>Live runs</Table.Th>
-              <Table.Th>Working</Table.Th>
-              <Table.Th>Last activity</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {shown.map((p) => (
-              <ProjectRow key={p.workDir} project={p} />
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
-    </PageFrame>
+      <Card
+        flush
+        toolbar={
+          <SearchInput
+            label="Filter by name or folder"
+            placeholder="Filter by name or folder"
+            value={text}
+            onChange={setText}
+          />
+        }
+      >
+        {known ? <ProjectTable projects={shown} /> : null}
+        {!known && !S.error ? <Loading /> : null}
+      </Card>
+    </Page>
   );
 }

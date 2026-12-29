@@ -38,6 +38,7 @@ type pageReport struct {
 	PlaceMoved       float64           `json:"place_moved"`
 	Images           int               `json:"images"`
 	ConversationFits bool              `json:"conversation_fits"`
+	Fonts            []string          `json:"fonts"`
 	Pages            map[string]string `json:"pages"`
 }
 
@@ -59,7 +60,7 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 
 	var report pageReport
 	require.NoError(t, json.Unmarshal([]byte(html.UnescapeString(string(found[1]))), &report))
-	t.Logf("log_fits=%t place_moved=%.3f", report.LogFits, report.PlaceMoved)
+	t.Logf("log_fits=%t place_moved=%.3f fonts=%q", report.LogFits, report.PlaceMoved, report.Fonts)
 	assert.Equal(t, []string{"script-src-elem inline"}, report.Blocked, "only the inline script added here is blocked")
 	assert.False(t, report.InlineRan)
 	assert.InDelta(t, 220, report.NavbarWidth, 1)
@@ -71,6 +72,8 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 	assert.True(t, report.LogFits, "a wide table scrolls by itself and nothing is wider than the log")
 	assert.Less(t, report.PlaceMoved, 3.0, "opening a pane narrows the log and keeps the reader's place")
 	assert.Zero(t, report.Images)
+	assert.Contains(t, report.Fonts, "Geist Variable", "the self-hosted text font loads under the policy")
+	assert.Contains(t, report.Fonts, "Geist Mono Variable", "the self-hosted mono font loads under the policy")
 	assert.True(t, report.ConversationFits, "the message box is in view and the page does not scroll")
 	assertPagesShowTheAnswers(t, report.Pages)
 }
@@ -79,11 +82,11 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 	t.Helper()
 	for address, texts := range map[string][]string{
 		"#/projects":                {"shop", "/work/shop"},
-		"#/projects/%2Fwork%2Fshop": {"starts with the run", "default model vendor/model", "Check", "RUNNING", "image:old"},
+		"#/projects/%2Fwork%2Fshop": {"starts with the run", "default model vendor/model", "Check", "Running", "image:old"},
 		"#/runs":                    {"Check"},
 		"#/runs/7":                  {"Check", "a-wide-column", "Status"},
 		"#/pipelines":               {"shop", "starts with the run", "default model vendor/model"},
-		"#/environments":            {"image:new", "shop", "RUNNING", "image:old", "gone", "STOPPED"},
+		"#/environments":            {"image:new", "shop", "Running", "image:old", "gone", "Stopped"},
 		"#/secrets":                 {"FORGE", "example.com"},
 	} {
 		for _, text := range texts {

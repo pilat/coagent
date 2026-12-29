@@ -11,9 +11,9 @@ import { ancestorsOf, wasRead } from "./useSubagents";
 function Ancestors({ subagents }: { subagents: Subagent[] }) {
   if (!subagents.length) return null;
   return (
-    <Group component="nav" gap="xs" aria-label="Subagents above">
+    <Group component="nav" gap="sm" aria-label="Subagents above">
       {subagents.map((s) => (
-        <Group key={String(s.sessionId)} gap="xs">
+        <Group key={String(s.sessionId)} gap="sm">
           <SubagentLink subagent={s} />
           <Text size="sm" c="dimmed">
             ›
@@ -33,7 +33,7 @@ function Children({ subagents }: { subagents: Subagent[] }) {
       </Text>
       <Group gap="md">
         {subagents.map((s) => (
-          <Group key={String(s.sessionId)} gap="xs">
+          <Group key={String(s.sessionId)} gap="sm">
             <SubagentLink subagent={s} />
             <SubagentBadge subagent={s} />
           </Group>
@@ -47,7 +47,7 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
   const { subagents, live } = useContext(RunContext);
   const subagent = subagents.find((s) => String(s.sessionId) === id);
   if (!subagent) {
-    return <Text c="dimmed">{wasRead(subagents) ? "This run has no such subagent." : error || "Loading…"}</Text>;
+    return <Text size="sm" c="dimmed">{wasRead(subagents) ? "This run has no such subagent." : error || "Loading…"}</Text>;
   }
   const ancestors = ancestorsOf(subagents, subagent);
   const parent = ancestors.at(-1);
@@ -56,10 +56,10 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
   const rounds = subagent.rounds.map((round) => `round ${round.seq}: ${endWord(round)}`).join(" · ");
   return (
     <>
-      <Stack gap="xs" pb="sm" mah="40%" flex="0 1 auto" className={css.scrolled}>
+      <Stack gap="sm" pb="sm" mah="40%" flex="0 1 auto" className={css.scrolled}>
         <Ancestors subagents={ancestors} />
-        <Group gap="xs">
-          <Title order={4} className={css.plain}>{subagentName(subagent)}</Title>
+        <Group gap="sm">
+          <Title order={2} className={css.plain}>{subagentName(subagent)}</Title>
           <SubagentBadge subagent={subagent} />
         </Group>
         <Text size="sm" c="dimmed" className={css.plain}>
@@ -69,7 +69,7 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
         <Children subagents={subagents.filter((s) => s.parentId === subagent.sessionId)} />
       </Stack>
       <SubagentConversation subagent={subagent} parent={parent ? subagentName(parent) : "the run"} />
-      <Text size="sm" c="dimmed" pt="sm">
+      <Text size="xs" c="dimmed">
         Only its parent can message a subagent.
       </Text>
     </>

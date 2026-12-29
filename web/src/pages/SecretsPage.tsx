@@ -1,40 +1,35 @@
-import { Badge, Code, Group, Table, Text } from "@mantine/core";
+import { Group } from "@mantine/core";
+import { IconKey } from "@tabler/icons-react";
 import { useState } from "react";
 import type { Secret } from "../gen/coagent/v1/coagent_pb";
 import { discovery } from "../lib/client";
 import { useReread } from "../lib/useReread";
-import { PageFrame } from "./PageFrame";
+import { Card } from "../ui/Card";
+import { DataTable } from "../ui/DataTable";
+import { Page } from "../ui/Page";
+import { Empty, Loading } from "../ui/States";
+import { MonoValue, Tag } from "../ui/Values";
 
 export function SecretTable({ secrets }: { secrets: Secret[] }) {
+  if (!secrets.length) return <Empty icon={IconKey}>No secrets are listed in box.secrets.</Empty>;
   return (
-    <Table.ScrollContainer minWidth={600}>
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Name</Table.Th>
-            <Table.Th>Sent only to</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {secrets.map((secret) => (
-            <Table.Tr key={secret.name}>
-              <Table.Td>
-                <Code>{secret.name}</Code>
-              </Table.Td>
-              <Table.Td>
-                <Group gap="xs">
-                  {secret.hosts.map((host) => (
-                    <Badge key={host} variant="light" tt="none">
-                      {host}
-                    </Badge>
-                  ))}
-                </Group>
-              </Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+    <DataTable<Secret>
+      rows={secrets}
+      rowKey={(secret) => secret.name}
+      columns={[
+        { title: "Name", width: "35%", cell: ({ name }) => <MonoValue copy>{name}</MonoValue> },
+        {
+          title: "Sent only to",
+          cell: ({ hosts }) => (
+            <Group gap={6}>
+              {hosts.map((host) => (
+                <Tag key={host}>{host}</Tag>
+              ))}
+            </Group>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -45,18 +40,18 @@ export function SecretsPage() {
     return true;
   }, []);
   return (
-    <PageFrame
+    <Page
       title="Secrets"
       error={error}
-      loading={!secrets && !error}
-      empty={secrets && !secrets.length ? "No secrets are listed in box.secrets." : null}
-      actions={null}
+      description={
+        <>
+          A box gets a virtual key for each secret, never its value. The server puts the value into requests to the
+          hosts listed here. Names and hosts are set in <MonoValue>box.secrets</MonoValue>, values in the secrets file on
+          the server.
+        </>
+      }
     >
-      <Text>
-        A box gets a virtual key for each secret, never its value. The server puts the value into requests to the hosts
-        listed here. Names and hosts are set in <Code>box.secrets</Code>, values in the secrets file on the server.
-      </Text>
-      {secrets?.length ? <SecretTable secrets={secrets} /> : null}
-    </PageFrame>
+      {secrets?.length || !error ? <Card flush>{secrets ? <SecretTable secrets={secrets} /> : <Loading />}</Card> : null}
+    </Page>
   );
 }

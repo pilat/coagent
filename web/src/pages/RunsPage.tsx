@@ -1,9 +1,12 @@
-import { SegmentedControl, TextInput } from "@mantine/core";
+import { SegmentedControl } from "@mantine/core";
 import { useState } from "react";
 import { listRuns, useDetails, type Run, type RunFilter } from "../lib/runs";
 import { S } from "../lib/store";
+import { Card } from "../ui/Card";
+import { Page } from "../ui/Page";
+import { SearchInput } from "../ui/SearchInput";
+import { Loading } from "../ui/States";
 import { NewRunButton } from "./NewRun";
-import { PageFrame } from "./PageFrame";
 import { RunsTable } from "./RunsTable";
 
 const FILTERS: { value: RunFilter; label: string }[] = [
@@ -26,30 +29,44 @@ export function RunsPage() {
     left = { ...left, page: 1, ...change };
     setView(left);
   };
-  const { details, ended, error } = useDetails();
+  const { details, ended, error: detailsError } = useDetails();
+  const error = S.error ?? detailsError;
   const ready = filter !== "ended" || details !== null;
+  const loading = !error && (filter === "ended" ? !ready : !S.loaded);
   const runs = (filter === "ended" ? ended : listRuns(details ?? [], filter))
     .filter((run) => matches(run, text.trim().toLowerCase()));
   return (
-    <PageFrame
+    <Page
       title="Runs"
-      error={S.error ?? error}
-      loading={filter === "ended" ? !ready && !error : !S.loaded && !S.error}
-      empty={!ready || runs.length ? null : "No runs here."}
-      actions={
-        <>
-          <SegmentedControl data={FILTERS} value={filter} onChange={(v) => show({ filter: v as RunFilter })} />
-          <TextInput
-            aria-label="Filter by name or project"
-            placeholder="Filter"
-            value={text}
-            onChange={(e) => show({ text: e.currentTarget.value })}
-          />
-          <NewRunButton label="New run" place={{ kind: "temporary", value: "" }} />
-        </>
-      }
+      description="Every launch of a project's pipeline."
+      error={error}
+      actions={<NewRunButton label="New run" place={{ kind: "temporary", value: "" }} />}
     >
-      {ready ? <RunsTable runs={runs} withProject page={page} onPageChange={(next) => show({ page: next })} /> : null}
-    </PageFrame>
+      <Card
+        flush
+        toolbar={
+          <>
+            <SearchInput
+              label="Filter by name or project"
+              placeholder="Filter by name or project"
+              value={text}
+              onChange={(next) => show({ text: next })}
+            />
+            <SegmentedControl data={FILTERS} value={filter} onChange={(v) => show({ filter: v as RunFilter })} />
+          </>
+        }
+      >
+        {ready ? (
+          <RunsTable
+            runs={runs}
+            known={!loading && !error}
+            withProject
+            page={page}
+            onPageChange={(next) => show({ page: next })}
+          />
+        ) : null}
+        {loading ? <Loading /> : null}
+      </Card>
+    </Page>
   );
 }

@@ -1,0 +1,93 @@
+.header,
+.navbar {
+  background: var(--ui-bg-raised);
+  border-color: var(--ui-border);
+}
+
+.main {
+  background:
+    linear-gradient(90deg, transparent 31px, var(--ui-grid-line) 32px) 0 0 / 32px 32px,
+    linear-gradient(180deg, transparent 31px, var(--ui-grid-line) 32px) 0 0 / 32px 32px,
+    var(--ui-bg-page);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ui-accent);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-accent-muted);
+}
+
+.heading {
+  padding: 12px 8px 6px;
+  color: var(--ui-text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.link {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border-left: 2px solid transparent;
+  border-radius: var(--ui-radius-surface);
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  font-weight: 450;
+}
+
+.link:hover {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+}
+
+.link[data-active] {
+  border-left-color: var(--ui-accent);
+  background: var(--ui-accent-muted);
+  color: var(--ui-text);
+}
+
+.count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--mantine-primary-color-filled);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: 100dvh;
+  padding: 20px;
+}
+
+.gateCard {
+  width: min(440px, 100%);
+}

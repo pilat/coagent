@@ -1,7 +1,9 @@
-import { Alert, Anchor, Button, Stack, Text } from "@mantine/core";
+import { Anchor, Button, Stack, Text } from "@mantine/core";
+import { IconArrowDown } from "@tabler/icons-react";
 import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { hrefOf } from "../lib/route";
 import { selfId } from "../lib/send";
+import { ErrorNote, Waiting } from "../ui/States";
 import { Fold } from "./Fold";
 import type { Item } from "./items";
 import { DayRow, InRow, NewRow, OutRow, YouRow } from "./Rows";
@@ -101,13 +103,13 @@ const LogView = memo(function LogView({ items, working, onAtEnd, loadEarlier, ..
   const self = selfId();
   const unread = atEnd ? 0 : outputsBelow(items, lastRead.current);
   return (
-    <Stack flex={1} mih={0} gap="xs" pos="relative">
-      {log.error ? <Alert color="red" className={css.plain}>{log.error}</Alert> : null}
+    <Stack flex={1} mih={0} gap={0} pos="relative">
+      {log.error ? <ErrorNote m={16} mb={0}>{log.error}</ErrorNote> : null}
       <div ref={box} className={css.log} onScroll={scrolled} tabIndex={0} role="region" aria-label="Conversation">
-        <Stack gap="md" pb="md">
-          {log.loading ? <Text c="dimmed">Loading the conversation…</Text> : null}
+        <Stack gap={16} className={css.entries}>
+          {log.loading ? <Waiting text="Loading the conversation…" /> : null}
           {log.earlier ? (
-            <Button variant="subtle" size="xs" mx="auto" disabled={log.loadingEarlier} onClick={loadEarlier}>
+            <Button variant="default" size="compact-sm" mx="auto" disabled={log.loadingEarlier} onClick={loadEarlier}>
               {log.loadingEarlier ? "Loading earlier…" : "Earlier"}
             </Button>
           ) : null}
@@ -120,9 +122,7 @@ const LogView = memo(function LogView({ items, working, onAtEnd, loadEarlier, ..
             />
           ))}
           {working && !log.ended && !log.next ? (
-            <Text size="sm" c="dimmed">
-              Working…
-            </Text>
+            <Waiting text="Working…" />
           ) : null}
           {log.next ? (
             <Text size="sm" c="dimmed">
@@ -138,7 +138,7 @@ const LogView = memo(function LogView({ items, working, onAtEnd, loadEarlier, ..
         </Stack>
       </div>
       {atEnd ? null : (
-        <Button size="xs" pos="absolute" bottom={8} right={16} onClick={toEnd}>
+        <Button className={css.latest} leftSection={<IconArrowDown size={14} stroke={1.5} />} onClick={toEnd}>
           {unread ? `Latest · ${unread} new` : "Latest"}
         </Button>
       )}

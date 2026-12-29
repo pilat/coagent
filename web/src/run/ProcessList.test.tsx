@@ -108,7 +108,7 @@ describe("the background processes of a run", () => {
   ])("draws no ended state as running: %s", (state, word) => {
     const drawn = processState(process("bgp_01", state));
     expect(drawn.word).toBe(word);
-    expect(drawn.color).not.toBe(processState(process("bgp_02", "running")).color);
+    expect(drawn.tone).not.toBe(processState(process("bgp_02", "running")).tone);
   });
 
   it("shows the exit code of a failed process", () => {

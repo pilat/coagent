@@ -7,12 +7,20 @@ export function atEndOf(box: HTMLElement): boolean {
   return box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_END;
 }
 
+// Anchoring the far-off top shifts the reader when only trailing padding is visible.
+function onlyItsEnd(element: Element): boolean {
+  const words = (node: Node) => node.nodeName === "#text" && !!node.nodeValue?.trim();
+  return element.children.length > 0 && ![...element.childNodes].some(words);
+}
+
 function firstInView(box: HTMLElement) {
   const top = box.getBoundingClientRect().top;
   const inView = (parent: Element) => [...parent.children].find((c) => c.getBoundingClientRect().bottom > top);
   let element = inView(box);
   for (let inner = element; inner; inner = inView(inner)) element = inner;
-  return element && { element, offset: element.getBoundingClientRect().top - top };
+  if (!element) return undefined;
+  const edge = onlyItsEnd(element) ? "bottom" : "top";
+  return { element, edge, offset: element.getBoundingClientRect()[edge] - top } as const;
 }
 
 /** Keeps a log at its end or its innermost visible element in place on prepends and rewrapping.
@@ -61,7 +69,7 @@ export function useFollowEnd(first: string, drawn: readonly unknown[]) {
       if (atEnd && changed.some((entry) => entry.target === el)) {
         el.scrollTop = el.scrollHeight;
       } else if (!atEnd && view?.element.isConnected) {
-        const offset = view.element.getBoundingClientRect().top - el.getBoundingClientRect().top;
+        const offset = view.element.getBoundingClientRect()[view.edge] - el.getBoundingClientRect().top;
         el.scrollTop += offset - view.offset;
       }
       onScroll();

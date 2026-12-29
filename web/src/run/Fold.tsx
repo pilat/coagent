@@ -1,4 +1,5 @@
 import { Anchor, Group, Stack, Text } from "@mantine/core";
+import { IconTool } from "@tabler/icons-react";
 import { memo } from "react";
 import type { OutputRow } from "../gen/coagent/v1/coagent_pb";
 import { hrefOf, useRoute } from "../lib/route";
@@ -30,8 +31,16 @@ export function foldWords(steps: FoldStep[], live: boolean) {
 
 export function ToolLine({ tool }: { tool: Tool }) {
   return (
-    <Group gap="xs" wrap="nowrap" title={tool.arg ? `${tool.name}: ${tool.arg}` : tool.name}>
-      <Text span size="xs" ff="monospace" maw="50%" className={css.plain}>
+    <Group
+      gap="sm"
+      wrap="nowrap"
+      align="flex-start"
+      className={css.tool}
+      data-failed={tool.err || undefined}
+      title={tool.arg ? `${tool.name}: ${tool.arg}` : tool.name}
+    >
+      <IconTool size={14} stroke={1.5} aria-hidden />
+      <Text span size="xs" ff="monospace" fw={500} maw="50%" className={css.plain}>
         {tool.name}
       </Text>
       <Text span size="xs" ff="monospace" c="dimmed" flex={1} className={css.plain}>
@@ -51,14 +60,15 @@ function Call({ tool, href, open }: { tool: Tool; href: string; open: boolean })
     <div>
       <Anchor
         display="block"
+        underline="never"
+        className={css.call}
         href={href}
-        bg={open ? "var(--mantine-color-default-hover)" : undefined}
         aria-current={open || undefined}
       >
         <ToolLine tool={tool} />
       </Anchor>
       {tool.res ? (
-        <Text size="xs" ff="monospace" c={tool.err ? "red" : "dimmed"} pl="md" lineClamp={4} className={css.plain}>
+        <Text size="xs" ff="monospace" c={tool.err ? "red" : "dimmed"} pl={30} lineClamp={4} className={css.plain}>
           {tool.res}
         </Text>
       ) : null}
@@ -70,7 +80,7 @@ function Steps({ steps, owner }: { steps: FoldStep[]; owner: bigint }) {
   const callHref = useCallHref();
   const here = hrefOf(useRoute());
   return (
-    <Stack gap="sm" pl="md" py="xs">
+    <Stack gap="md">
       {steps.map((step, i) => (
         <div key={step.key}>
           <Time at={step.at === steps[i - 1]?.at ? "" : step.at} />

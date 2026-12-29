@@ -1,30 +1,32 @@
-import { Alert, Badge, Code, Group, Stack, Text, Title } from "@mantine/core";
+import { Code, Group, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { ToolCallState, type GetToolCallResponse } from "../gen/coagent/v1/coagent_pb";
 import { argumentsOf } from "../lib/callArguments";
 import { sessions } from "../lib/client";
 import { byteSize } from "../lib/format";
+import { ErrorNote, Waiting } from "../ui/States";
+import { StatusBadge, type Status } from "../ui/StatusBadge";
 import { useRunRead } from "./useRunRead";
 import css from "./run.module.css";
 
 const MAX_BYTES = 256 * 1024;
 
-const STATE: Partial<Record<ToolCallState, { word: string; color: string }>> = {
-  [ToolCallState.PENDING]: { word: "No result", color: "yellow" },
-  [ToolCallState.FAILED]: { word: "Failed", color: "red" },
+const STATE: Partial<Record<ToolCallState, Status>> = {
+  [ToolCallState.PENDING]: { word: "No result", tone: "busy" },
+  [ToolCallState.FAILED]: { word: "Failed", tone: "error" },
 };
-const DONE = { word: "Done", color: "gray" };
+const DONE: Status = { word: "Done", tone: "ok" };
 
 function Part({ name, text, omitted }: { name: string; text: string; omitted?: bigint }) {
   return (
     <div>
-      <Text size="sm" fw={600}>
+      <Text size="xs" fw={500} c="var(--ui-text-tertiary)" mb="xs">
         {name}
       </Text>
       <Code block className={css.output}>
         {text}
       </Code>
-      {omitted ? <Text size="sm">The last {byteSize(omitted)} are not shown.</Text> : null}
+      {omitted ? <Text size="xs" c="dimmed" mt="xs">The last {byteSize(omitted)} are not shown.</Text> : null}
     </div>
   );
 }
@@ -49,18 +51,15 @@ export function CallView({ owner, id, live }: { owner: bigint; id: string; live:
     live,
   );
   const toolState = call?.toolCall?.state ?? ToolCallState.UNSPECIFIED;
-  const { word, color } = STATE[toolState] ?? DONE;
   return (
-    <Stack className={css.scrolled}>
-      {error ? <Alert color="red">{error}</Alert> : null}
-      {!call && !error ? <Text c="dimmed">Loading the call…</Text> : null}
+    <Stack gap={16} className={css.scrolled}>
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {!call && !error ? <Waiting text="Loading the call…" /> : null}
       {call ? (
         <>
-          <Group>
-            <Title order={4}>{call.toolCall?.name || "Tool call"}</Title>
-            <Badge variant="light" color={color}>
-              {word}
-            </Badge>
+          <Group gap="sm">
+            <Title order={2} ff="monospace">{call.toolCall?.name || "Tool call"}</Title>
+            <StatusBadge {...(STATE[toolState] ?? DONE)} />
           </Group>
           <Arguments call={call} />
           {toolState === ToolCallState.PENDING ? null : (

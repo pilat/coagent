@@ -1,8 +1,10 @@
-import { Alert, Badge, Button, Code, Group, Text } from "@mantine/core";
+import { Button, Code, Group, Text } from "@mantine/core";
 import { memo, useRef, useState } from "react";
 import type { BackgroundProcess, GetBackgroundProcessOutputResponse } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { byteSize } from "../lib/format";
+import { ErrorNote, Waiting } from "../ui/States";
+import { StatusBadge } from "../ui/StatusBadge";
 import { useRunRead } from "./useRunRead";
 import { isRunning, processDuration, processName, processState } from "./ProcessList";
 import css from "./run.module.css";
@@ -25,16 +27,13 @@ export function plainText(output: Uint8Array, omitted: bigint): string {
 }
 
 function Facts({ process, live }: { process: BackgroundProcess; live: boolean }) {
-  const { word, color } = processState(process);
   return (
     <div>
-      <Text ff="monospace" className={css.plain}>
+      <Text size="sm" ff="monospace" className={css.plain}>
         {processName(process)}
       </Text>
-      <Group gap="xs">
-        <Badge variant="light" color={color}>
-          {word}
-        </Badge>
+      <Group gap="sm" mt="sm">
+        <StatusBadge {...processState(process)} />
         <Text size="sm" c="dimmed">
           {live || !isRunning(process) ? processDuration(process) : ""}
         </Text>
@@ -49,7 +48,7 @@ function Output({ got }: { got: GetBackgroundProcessOutputResponse }) {
   return (
     <>
       {got.omittedBytes ? (
-        <Text size="sm" c="dimmed">
+        <Text size="xs" c="dimmed" mb="xs">
           The first {byteSize(got.omittedBytes)} are not shown.
         </Text>
       ) : null}
@@ -58,7 +57,7 @@ function Output({ got }: { got: GetBackgroundProcessOutputResponse }) {
           {text}
         </Code>
       ) : (
-        <Text c="dimmed">{empty}</Text>
+        <Text size="sm" c="dimmed">{empty}</Text>
       )}
     </>
   );
@@ -112,12 +111,12 @@ export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, 
       {got?.process ? (
         <Facts process={got.process} live={live} />
       ) : (
-        <Text ff="monospace" className={css.plain}>{id}</Text>
+        <Text size="sm" ff="monospace" className={css.plain}>{id}</Text>
       )}
-      {error && !loading ? <Alert color="red" className={css.plain}>{error}</Alert> : null}
+      {error && !loading ? <ErrorNote>{error}</ErrorNote> : null}
       {ended ? (
         <>
-          <Text size="sm">Reading the output starts its project&apos;s box.</Text>
+          <Text size="sm" c="dimmed">Reading the output starts its project&apos;s box.</Text>
           <Button variant="default" loading={loading} onClick={() => setRequest((now) => now + 1)}>
             Read the output
           </Button>
@@ -126,7 +125,7 @@ export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, 
       <div ref={box} onScroll={onScroll} className={css.log} tabIndex={0} role="region" aria-label="Output">
         <div>
           {got ? <Output got={got} /> : null}
-          {loading || (!got && !error && !ended) ? <Text c="dimmed">Loading output…</Text> : null}
+          {loading || (!got && !error && !ended) ? <Waiting text="Loading output…" /> : null}
         </div>
       </div>
     </>
