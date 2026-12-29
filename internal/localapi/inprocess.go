@@ -22,7 +22,7 @@ func NewInProcess(ctx context.Context, controllers controllerapi.ManagerControll
 
 // Transport authenticates calls as the manager id supplied by configuration.
 func (p *InProcess) Transport(managerID string) (connect.Transport, error) {
-	author, err := bindAuthor(managerID, p.controllers)
+	author, err := bindControl(managerID, p.controllers.ForManager(managerID))
 	if err != nil {
 		return nil, err
 	}

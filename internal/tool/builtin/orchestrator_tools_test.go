@@ -203,6 +203,11 @@ func TestSpawnSessionOffersOptionalEffort(t *testing.T) {
 func TestToolsDeclarations(t *testing.T) {
 	tools := NewOrchestratorTools(nil, 12)
 	require.Len(t, tools, 8)
+	for _, id := range []string{orchestrator.IDSpawnSession, orchestrator.IDKillSession} {
+		description := findTool(t, &fakeHost{}, id).Description()
+		assert.Contains(t, description, "the list of runs")
+		assert.NotContains(t, description, "/sessions")
+	}
 	for i, tc := range []struct{ id, trail, prompt string }{
 		{orchestrator.IDListSessions, "filter", "list your root sessions"},
 		{orchestrator.IDSendToSession, "message", "write to a session"},

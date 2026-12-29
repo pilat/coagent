@@ -18,9 +18,7 @@ import (
 	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llm"
-	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/managers"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -323,6 +321,15 @@ func logConfigStatus(cfg *config.Config) {
 	if keys := cfg.UnifiedConfig.RemovedKeys; len(keys) > 0 {
 		log.Warn("removed configuration keys ignored", zap.Strings("keys", keys))
 	}
+
+	if entries := cfg.UnifiedConfig.Managers; len(entries) > 0 {
+		ids := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			ids = append(ids, logger.Redact(entry.ID))
+		}
+
+		log.Warn(managersParked, zap.Strings("managers", ids))
+	}
 }
 
 func runDaemon(
@@ -361,21 +368,13 @@ func runDaemon(
 
 	a.onStop("schedule.executor", func(context.Context) error { executor.Stop(); return nil })
 
-	var connector managers.Connector = localapi.NewInProcess(ctx, core.controller)
-	mgrRuntime := managers.NewRuntime(cfg, connector)
-
 	// Answering starts with the bind, not with readiness: connect success is the
 	// liveness test, so a bound socket nobody answers reads as a broken daemon.
-	api, err := startLocalAPI(ctx, a, cfg, core.controller, mgrRuntime)
+	api, err := startLocalAPI(ctx, a, cfg, core.controller, parkedManagers{})
 	if err != nil {
 		return err
 	}
 
-	if err := mgrRuntime.Start(ctx); err != nil {
-		return fmt.Errorf("start managers: %w", err)
-	}
-
-	a.onStop("managers", mgrRuntime.Stop)
 	api.MarkReady()
 
 	noticeConfigRollback(ctx, core.sessionStore, ops, outcome)

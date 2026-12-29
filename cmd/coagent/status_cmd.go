@@ -141,16 +141,13 @@ func managerLine(m *coagentv1.ManagerStatus) string {
 	switch {
 	case m.Running:
 		state = "running"
+	case m.Error != "":
+		state = m.Error
 	case m.Enabled:
 		state = "not running"
 	}
 
-	line := fmt.Sprintf("manager %s (%s) · %s", m.GetId(), m.GetDriver(), state)
-	if m.Error != "" {
-		line += " · " + m.Error
-	}
-
-	return line
+	return fmt.Sprintf("manager %s (%s) · %s", m.GetId(), m.GetDriver(), state)
 }
 
 func printSkew(daemonVersion string) {

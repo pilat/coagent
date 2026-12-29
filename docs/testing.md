@@ -222,6 +222,12 @@ canonical CI run. The final gate uses the Makefile defaults.
 Production code must be reachable from a binary (`make arch` runs deadcode over
 `cmd/coagent`, `cmd/releasebuilder` and `cmd/pathcalls`); test-only constructors
 and helpers live in `_test.go` files of their package.
+Parked code is the one exception: `scripts/parked` names it, and
+`scripts/check-reachability.sh` fails when a package no binary links is missing
+from that list, a listed package is linked or gone, a listed file has no unreachable
+function, or an unreachable function is outside the listed file. An entry needs the owner's word
+([ADR-0139](adr/0139-the-telegram-manager-is-parked.md)). Parked packages keep
+their tests, which run where they ran before.
 A test-only helper shared across packages lives in a `<pkg>test` package that no
 binary imports (for example `internal/llm/llmtest`); a single-package one stays in
 `_test.go`.
@@ -310,7 +316,7 @@ testing convention:
   all-wait scatter/gather, sleep interruption, and restart after normal input was
   promoted either before an assistant response or after durable tool progress;
   daemon integration tests separately cover schedule ack-redelivery;
-- `internal/managers/telegram/harness_scenario_test.go` — production Telegram
+- `internal/managers/telegram/harness_scenario_test.go` — the parked Telegram manager's
   rendering and exact Bot API request trace;
 - `cmd/coagent/harness_e2e_test.go` — compiled daemon, Unix control socket, fake
   model catalog/LLM server, real SQLite and CLI manager (`integration` tag);

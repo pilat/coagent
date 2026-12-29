@@ -11,12 +11,9 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/localapi"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/managers"
 	"github.com/pilat/coagent/internal/version"
 	"github.com/pilat/coagent/internal/webui"
 )
-
-var _ localapi.ManagerRuntime = (*managers.Runtime)(nil)
 
 func startLocalAPI(
 	ctx context.Context,
@@ -36,7 +33,10 @@ func startLocalAPI(
 	}
 
 	srv := localapi.New(ctx, listener, localapi.StatusSource{
-		Config: cfg, ConfigPath: config.DefaultUnifiedConfigFile, Version: version.Version, Managers: managerRuntime,
+		Config:     statusConfig(cfg),
+		ConfigPath: config.DefaultUnifiedConfigFile,
+		Version:    version.Version,
+		Managers:   managerRuntime,
 	})
 	attachConfiguredAPI(ctx, srv, cfg, controllers)
 	log := logger.Ctx(ctx).Named("main.localapi")

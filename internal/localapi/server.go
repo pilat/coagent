@@ -115,7 +115,7 @@ func (s *Server) ServeLoopback() error {
 	return serve(s.loopback, s.loopbackListener)
 }
 
-// MarkReady makes status available after the managers have started.
+// MarkReady makes status available once the daemon has started.
 func (s *Server) MarkReady() {
 	s.ready.Store(true)
 }

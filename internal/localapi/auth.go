@@ -44,10 +44,6 @@ func bindClient(entry Client) (*client, error) {
 	return author, nil
 }
 
-func bindAuthor(managerID string, controllers controllerapi.ManagerControllerFactory) (*client, error) {
-	return bindControl(managerID, controllers.ForManager(managerID))
-}
-
 func bindControl(managerID string, control controllerapi.Controller) (*client, error) {
 	chat, ok := control.(controllerapi.ChatFocusController)
 	if !ok {

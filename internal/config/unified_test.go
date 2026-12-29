@@ -538,34 +538,6 @@ providers:
 	assert.Contains(t, err.Error(), `requires "base_url"`)
 }
 
-func TestUnifiedConfig_Managers_ValidTelegramWithDefaults(t *testing.T) {
-	path := writeConfig(t, `
-providers:
-  openai:
-    driver: openai
-    api_key: sk-test
-managers:
-  - id: telegram-main
-    driver: telegram
-    enabled: true
-    bot_token: tg-token
-    allowed_user_ids: [123]
-    whisper:
-      provider: openai
-      model: whisper-1
-`)
-
-	cfg, err := LoadUnifiedConfig(path, nil)
-	require.NoError(t, err)
-	require.Len(t, cfg.Managers, 1)
-
-	m := cfg.Managers[0]
-	require.NotNil(t, m.Enabled)
-	assert.True(t, *m.Enabled)
-	assert.Equal(t, defaultTelegramSendChunkDelayMS, m.SendChunkDelayMS)
-	assert.Equal(t, defaultTelegramPollTimeoutSec, m.PollTimeoutSec)
-}
-
 func TestUnifiedConfig_Managers_RemovedChatTargetIsRecorded(t *testing.T) {
 	path := writeConfig(t, `managers:
   - id: telegram-main
@@ -585,134 +557,6 @@ func TestUnifiedConfig_Managers_RemovedChatTargetIsRecorded(t *testing.T) {
 	assert.NotContains(t, string(encoded), "target_chat_id")
 }
 
-func TestUnifiedConfig_Managers_RequiresOnePositiveAllowedUser(t *testing.T) {
-	for _, tt := range []struct {
-		name  string
-		users string
-	}{
-		{name: "missing"},
-		{name: "empty", users: "allowed_user_ids: []"},
-		{name: "multiple", users: "allowed_user_ids: [7, 8]"},
-		{name: "duplicate", users: "allowed_user_ids: [7, 7]"},
-		{name: "zero", users: "allowed_user_ids: [0]"},
-		{name: "negative", users: "allowed_user_ids: [-7]"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			path := writeConfig(t, `managers:
-  - id: telegram-main
-    driver: telegram
-    enabled: true
-    bot_token: tg-token
-    `+tt.users+"\n")
-			_, err := LoadUnifiedConfig(path, nil)
-			require.EqualError(t, err,
-				`manager "telegram-main" (driver: telegram) requires exactly one positive "allowed_user_ids" entry`)
-		})
-	}
-}
-
-func TestUnifiedConfig_PollTimeoutRejectsDurationOverflow(t *testing.T) {
-	path := writeConfig(t, `providers:
-  ant:
-    driver: anthropic
-    api_key: key
-managers:
-  - id: tg
-    driver: telegram
-    enabled: true
-    bot_token: token
-    allowed_user_ids: [7]
-    poll_timeout_sec: 9223372022
-`)
-	_, err := LoadUnifiedConfig(path, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "overflows time.Duration")
-}
-
-func TestUnifiedConfig_Managers_MissingEnabled(t *testing.T) {
-	path := writeConfig(t, `
-managers:
-  - id: telegram-main
-    driver: telegram
-    bot_token: tg-token
-    allowed_user_ids: [123]
-`)
-
-	_, err := LoadUnifiedConfig(path, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `requires "enabled"`)
-}
-
-func TestUnifiedConfig_Managers_MissingTelegramFields(t *testing.T) {
-	path := writeConfig(t, `
-managers:
-  - id: telegram-main
-    driver: telegram
-    enabled: true
-    allowed_user_ids: [123]
-`)
-
-	_, err := LoadUnifiedConfig(path, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `requires "bot_token"`)
-}
-
-func TestUnifiedConfig_Managers_UnknownDriver(t *testing.T) {
-	path := writeConfig(t, `
-managers:
-  - id: manager-x
-    driver: slack
-    enabled: true
-`)
-
-	_, err := LoadUnifiedConfig(path, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `unknown driver "slack"`)
-}
-
-func TestUnifiedConfig_Managers_DuplicateIDs(t *testing.T) {
-	path := writeConfig(t, `
-managers:
-  - id: telegram-main
-    driver: telegram
-    enabled: true
-    bot_token: tg-token
-    allowed_user_ids: [123]
-  - id: telegram-main
-    driver: telegram
-    enabled: true
-    bot_token: tg-token-2
-    allowed_user_ids: [456]
-`)
-
-	_, err := LoadUnifiedConfig(path, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `duplicate manager id "telegram-main"`)
-}
-
-func TestUnifiedConfig_Managers_WhisperUnknownProvider(t *testing.T) {
-	path := writeConfig(t, `
-providers:
-  openai:
-    driver: openai
-    api_key: sk-test
-managers:
-  - id: telegram-main
-    driver: telegram
-    enabled: true
-    bot_token: tg-token
-    allowed_user_ids: [123]
-    whisper:
-      provider: does-not-exist
-      model: whisper-1
-`)
-
-	_, err := LoadUnifiedConfig(path, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `whisper references unknown provider "does-not-exist"`)
-}
-
 func TestUnifiedConfig_Managers_SecretExpansion(t *testing.T) {
 	path := writeConfig(t, `
 managers:
@@ -728,20 +572,67 @@ managers:
 	assert.Equal(t, "telegram-secret", cfg.Managers[0].BotToken)
 }
 
-func TestUnifiedConfig_Managers_SecretMissingFailsWithVariableName(t *testing.T) {
-	path := writeConfig(t, `
-managers:
-  - id: telegram-main
-    driver: telegram
-    enabled: true
-    bot_token: ${TG_MAIN_BOT_TOKEN}
-    allowed_user_ids: [123]
-`)
+func TestUnifiedConfig_Managers_AParkedSectionNeverRefusesTheConfig(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		section string
+		value   string
+	}{
+		{
+			name:    "undefined token",
+			section: "id: main\n    driver: telegram\n    enabled: true\n    bot_token: ${TG_MAIN_BOT_TOKEN}\n",
+		},
+		{
+			name:    "no token",
+			section: "id: main\n    driver: telegram\n    enabled: true\n",
+		},
+		{
+			name: "unknown whisper provider",
+			section: "id: main\n    driver: telegram\n    enabled: true\n    bot_token: sample\n" +
+				"    allowed_user_ids: [7]\n    whisper: {provider: gone, model: whisper-1}\n",
+			value: "sample",
+		},
+		{
+			name:    "unknown driver",
+			section: "id: main\n    driver: other\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := LoadUnifiedConfig(writeConfig(t, "managers:\n  - "+tt.section), nil)
+			require.NoError(t, err)
+			require.Len(t, cfg.Managers, 1)
+			assert.Equal(t, tt.value, cfg.Managers[0].BotToken)
+		})
+	}
+}
 
-	_, err := LoadUnifiedConfig(path, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `manager "telegram-main" bot_token`)
-	assert.Contains(t, err.Error(), "undefined TG_MAIN_BOT_TOKEN")
+func TestUnifiedConfig_Managers_StillRejectsInvalidShapeAndClientCollision(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		document string
+		want     string
+	}{
+		{
+			name:     "unknown field",
+			document: "managers: [{id: main, unknown: true}]\n",
+			want:     "field unknown not found",
+		},
+		{
+			name:     "wrong type",
+			document: "managers: [{id: main, allowed_user_ids: wrong}]\n",
+			want:     "cannot unmarshal",
+		},
+		{
+			name:     "client collision",
+			document: "managers: [{id: main}]\napi: {clients: [{id: main}]}\n",
+			want:     `api client id "main" is also a manager id`,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := ParseAndResolve([]byte(tt.document), nil)
+			require.ErrorContains(t, err, tt.want)
+		})
+	}
 }
 
 // MarshalUnifiedConfig renders a config back to YAML. The input must be the raw

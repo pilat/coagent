@@ -5,6 +5,7 @@
 - **Amends:** [ADR-0104](0104-the-local-api-is-the-two-durable-ledgers.md)
 - **Amends:** [ADR-0097](0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md)
 - **Amended by:** [ADR-0106](0106-one-operator-every-surface-reaches-every-root.md) — owned-root reads cover every root
+- **Amended by:** [ADR-0139](0139-the-telegram-manager-is-parked.md) — no binary links a manager or its in-process connection
 
 ## Context
 

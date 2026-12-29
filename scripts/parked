@@ -1,0 +1,5 @@
+# Parked code, linked into no binary: docs/adr/0139-the-telegram-manager-is-parked.md
+internal/localapi/inprocess.go
+internal/managerdelivery
+internal/managers
+internal/managers/telegram

@@ -6,5 +6,6 @@ provider work (anthropic)
 models  3 · default none
 model lost (stale catalog)
 manager main (telegram) · running
-manager retry (telegram) · not running · unauthorized
+manager retry (telegram) · unauthorized
+manager parked (telegram) · managers are parked in this version and are not started
 manager off (telegram) · disabled

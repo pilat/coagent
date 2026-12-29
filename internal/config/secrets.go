@@ -100,10 +100,11 @@ func (c *UnifiedConfig) resolveSecrets(secrets Secrets) error {
 		c.Providers[name] = provider
 	}
 
+	// Managers are parked, so a token that is no longer defined must not refuse the start.
 	for i := range c.Managers {
 		botToken, err := secrets.Expand(c.Managers[i].BotToken)
 		if err != nil {
-			return fmt.Errorf("manager %q bot_token: %w", c.Managers[i].ID, err)
+			botToken = ""
 		}
 
 		c.Managers[i].BotToken = botToken

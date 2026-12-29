@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,9 +25,6 @@ const (
 	// DefaultUnifiedConfigFile is the default path for unified config.
 	DefaultUnifiedConfigFile = "~/" + coagenthome.DirName + "/" + coagenthome.ConfigFileName
 
-	defaultTelegramSendChunkDelayMS = 100
-	defaultTelegramPollTimeoutSec   = 30
-
 	driverAnthropic  = "anthropic"
 	driverOpenAI     = "openai"
 	driverOpenRouter = "openrouter"
@@ -42,20 +38,13 @@ const (
 	maxSearchMaxResults     = 10
 )
 
-var (
-	// validDrivers is the set of supported provider drivers.
-	validDrivers = map[string]bool{
-		driverAnthropic:  true,
-		driverOpenAI:     true,
-		driverOpenRouter: true,
-		driverGoogleSA:   true,
-	}
-
-	// validManagerDrivers is the set of supported embedded manager drivers.
-	validManagerDrivers = map[string]bool{
-		"telegram": true,
-	}
-)
+// validDrivers is the set of supported provider drivers.
+var validDrivers = map[string]bool{
+	driverAnthropic:  true,
+	driverOpenAI:     true,
+	driverOpenRouter: true,
+	driverGoogleSA:   true,
+}
 
 // ExpandPath resolves a leading ~/ against the user's home directory. Config
 // paths are written the way a human types them; everything downstream needs the
@@ -161,10 +150,6 @@ func (c *UnifiedConfig) validate() error {
 		return err
 	}
 
-	if err := c.validateManagers(); err != nil {
-		return err
-	}
-
 	if err := c.validateAPI(); err != nil {
 		return err
 	}
@@ -200,110 +185,6 @@ func (c *UnifiedConfig) validateBrowser() error {
 
 	if b.Model != "" && !slices.ContainsFunc(c.Models, func(m ModelEntry) bool { return m.ID == b.Model }) {
 		return fmt.Errorf("browser.model %q is not an id in models", b.Model)
-	}
-
-	return nil
-}
-
-func (c *UnifiedConfig) validateManagers() error {
-	seen := make(map[string]struct{}, len(c.Managers))
-	for i := range c.Managers {
-		if err := c.validateManager(i, seen); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (c *UnifiedConfig) validateManager(i int, seen map[string]struct{}) error {
-	m := &c.Managers[i]
-
-	if strings.TrimSpace(m.ID) == "" {
-		return fmt.Errorf("manager at index %d has no id specified", i)
-	}
-
-	if _, exists := seen[m.ID]; exists {
-		return fmt.Errorf("duplicate manager id %q", m.ID)
-	}
-
-	seen[m.ID] = struct{}{}
-
-	if m.Driver == "" {
-		return fmt.Errorf("manager %q has no driver specified", m.ID)
-	}
-
-	if !validManagerDrivers[m.Driver] {
-		return fmt.Errorf("manager %q has unknown driver %q, must be one of: telegram", m.ID, m.Driver)
-	}
-
-	if m.Enabled == nil {
-		return fmt.Errorf("manager %q requires \"enabled\" to be set", m.ID)
-	}
-
-	if m.Driver != "telegram" {
-		return nil
-	}
-
-	return c.validateTelegramManager(m)
-}
-
-func (c *UnifiedConfig) validateTelegramManager(m *ManagerEntry) error {
-	if m.BotToken == "" {
-		return fmt.Errorf("manager %q (driver: telegram) requires \"bot_token\" to be set", m.ID)
-	}
-
-	if len(m.AllowedUserIDs) != 1 || m.AllowedUserIDs[0] <= 0 {
-		return fmt.Errorf(
-			"manager %q (driver: telegram) requires exactly one positive \"allowed_user_ids\" entry",
-			m.ID,
-		)
-	}
-
-	applyTelegramDefaults(m)
-
-	if m.SendChunkDelayMS < 0 {
-		return fmt.Errorf("manager %q (driver: telegram) requires \"send_chunk_delay_ms\" to be >= 0", m.ID)
-	}
-
-	if m.PollTimeoutSec < 0 {
-		return fmt.Errorf("manager %q (driver: telegram) requires \"poll_timeout_sec\" to be >= 0", m.ID)
-	}
-
-	const maxPollTimeoutSec = math.MaxInt64 / 1_000_000_000
-	if int64(m.PollTimeoutSec) > maxPollTimeoutSec-15 {
-		return fmt.Errorf("manager %q (driver: telegram) poll_timeout_sec overflows time.Duration", m.ID)
-	}
-
-	return c.validateTelegramWhisper(m)
-}
-
-func applyTelegramDefaults(m *ManagerEntry) {
-	if m.SendChunkDelayMS == 0 {
-		m.SendChunkDelayMS = defaultTelegramSendChunkDelayMS
-	}
-
-	if m.PollTimeoutSec == 0 {
-		m.PollTimeoutSec = defaultTelegramPollTimeoutSec
-	}
-}
-
-func (c *UnifiedConfig) validateTelegramWhisper(m *ManagerEntry) error {
-	if m.Whisper == nil {
-		return nil
-	}
-
-	if m.Whisper.Provider == "" || m.Whisper.Model == "" {
-		return fmt.Errorf("manager %q (driver: telegram) requires both whisper.provider and whisper.model", m.ID)
-	}
-
-	p, ok := c.Providers[m.Whisper.Provider]
-	if !ok {
-		return fmt.Errorf("manager %q whisper references unknown provider %q", m.ID, m.Whisper.Provider)
-	}
-
-	if p.Driver != driverOpenAI {
-		return fmt.Errorf("manager %q whisper provider %q must use driver \"openai\"", m.ID, m.Whisper.Provider)
 	}
 
 	return nil

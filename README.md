@@ -4,16 +4,15 @@
 precise blocker.**
 
 coagent is a self-hosted, headless coding agent that runs as a long-lived
-daemon. Give it work from Telegram, or let a schedule wake it later. It can
+daemon. Give it work from its web client, or let a schedule wake it later. It can
 inspect and edit code, run commands
 and tests, delegate parts of the work to subagents, and report back when it
 finishes or needs a decision.
 Sessions run in one Docker box per project, with the project's folder, its process directory and a read-only runtime directory.
 
 Accepted input, conversations, schedules, and subagent links are persisted in
-SQLite and recovered from durable boundaries after a restart. Telegram uses
-outbound polling; local control and the `coagent.v1` local API use same-user
-Unix sockets by default. There is no IDE extension, and no TCP listener
+SQLite and recovered from durable boundaries after a restart. Local control and
+the `coagent.v1` local API use same-user Unix sockets by default. There is no IDE extension, and no TCP listener
 until `api.listen` is set (loopback only; it also serves the embedded web client). You set it, or
 `coagent web` and `coagent install` set it to `127.0.0.1:7878`.
 
@@ -37,8 +36,7 @@ mise exec -- make web build
 `make build` alone skips the web client: such a binary answers its page with a notice instead.
 
 There is no first-run wizard. Author `~/.coagent/config.yaml` by hand — at minimum
-one provider with a model and either a Telegram manager or an
-[API client](docs/local-api.md) — and keep credential values in
+one provider with a model — and keep credential values in
 `~/.coagent/secrets`, referenced from the config as `${VAR}`. Then install and
 start the daemon as a system service:
 
@@ -65,37 +63,28 @@ need Docker Engine; see [box requirements](docs/box.md#requirements).
 
 Updating is a manual binary replace plus `coagent restart`.
 
-For Telegram, create a bot with BotFather, send it `/start`, and configure your
-numeric user ID as the sole entry in the manager's `allowed_user_ids` list. The
-manager uses the private chat with that user. Each enabled manager needs its
-own bot token.
-Documents, photos, videos and audio can accompany a caption. Telegram and the web client use the same local API
-to keep input files in the project's process directory; the daemon adds their names, sizes and paths
+Input files are kept in the project's process directory; the daemon adds their names, sizes and paths
 after the message, and the model opens them with its own tools.
 
 Ask the session to send a report, picture or archive with `send_file`. It keeps a copy taken during the call,
-up to 50 MB. Telegram receives small JPEG, PNG and WebP images as photos and other files as documents;
-the run's page shows the name, size and a Download button for the exact bytes. API clients read the same
+up to 50 MB. The run's page shows the name, size and a Download button for the exact bytes. API clients read the same
 copy with [`GetOutputFile`](docs/local-api.md#calls), addressed by its output row.
 
-One chat holds the sessions you select with `/switch N`. With no session
-in focus, text and media receive `No session in focus. /new, /spawn or /switch N.`
-`/config` in a selected session authorizes reading the current document
+`/config` in a run's message box authorizes reading the current document
 and applying the complete candidate `config.yaml`; an
 accepted edit restarts the daemon and rolls back if the configuration cannot
 boot. Secrets stay in `~/.coagent/secrets`, maintained by hand outside the
 conversation — never paste a credential into a chat.
 
-Send `/spawn /absolute/path/to/checkout` to select a new session, or
-`/new project-name` for a managed project, then give it the task:
+Choose New run, pick the folder of your checkout, and give it the task:
 
 ```text
 Find why TestSettlement occasionally hangs. Reproduce it, fix the root cause,
 run the relevant integration tests, and tell me what changed.
 ```
 
-You can leave after sending it. The daemon owns the run, not your terminal or
-Telegram connection.
+You can close the page after sending it. The daemon owns the run, not your terminal or
+browser.
 
 ## Built for handoff
 
@@ -124,9 +113,9 @@ live in [the ADRs](docs/adr/).
 ## How it works
 
 ```text
-Telegram (outbound polling)          local CLI (`coagent status`)
+web client · other API clients       local CLI (`coagent status`)
             │                              │
-            │ built-in manager             │ same-user Unix socket
+            │ coagent.v1, token            │ same-user Unix socket
             └──────────────┬───────────────┘
                            ▼
 daemon · sessions · schedules · SQLite · subagent ledger
@@ -137,9 +126,8 @@ built-in tools · MCP servers · skills · subagents
 ```
 
 The daemon is the only process-wide owner. It creates isolated sessions, retains
-their tool resources, persists lifecycle state, and routes results to the built-in
-managers. The built-in managers reach the daemon through the `coagent.v1` local
-API over an in-process connection. Coagent is an opinionated product, not an agent
+their tool resources, persists lifecycle state, and keeps each run's results in
+its output log, which clients read over `coagent.v1`. Coagent is an opinionated product, not an agent
 framework with a public plugin API.
 
 ## What it can use
@@ -164,10 +152,10 @@ framework with a public plugin API.
   the registered tool set, but Bash can run arbitrary commands in the box.
 - **Schedules:** cron expressions with `CRON_TZ` and one-shot wakes. Fresh
   schedules reset the transcript on every run while curated memory persists.
-- **Telegram:** one chat with session switching. Entry shows a header and the
-  last three messages, followed by the selected session's live output in order.
-  Numbered project/model lists, status, schedules
-  and a hard user allow-list are built in.
+- **Telegram:** not in this version. The Telegram manager is parked: its code is kept and tested, but nothing starts it
+  ([ADR-0139](docs/adr/0139-the-telegram-manager-is-parked.md)). A `managers:` section in `config.yaml` is
+  accepted; unknown fields, wrong types and an id shared with an API client still fail. The server logs one warning
+  when the section has entries.
 
 ## Security model
 
@@ -177,7 +165,7 @@ deliberately narrow and explicit.
 What is enforced:
 
 - **No TCP listener until `api.listen` is set.** You set it, or `coagent web` and `coagent install` set it to a
-  loopback address. Telegram is outbound-only. Local operations use same-user
+  loopback address. Local operations use same-user
   Unix sockets created with mode `0600`: `~/.coagent/daemon.sock` for the tokenless `coagent status` read and,
   when API clients are configured, `~/.coagent/api.sock` for the local API, where
   every call carries a bearer token whose SHA-256 is in `config.yaml`.
@@ -208,7 +196,7 @@ What is enforced:
 - **Unsafe project mounts are refused.** A missing folder, a path through a link,
   overlap with the coagent home or the box's own system paths prevents a start.
   Mounts are compared after every container start before an agent runs.
-- **Configuration fails closed.** Unknown YAML keys, missing secret references,
+- **Configuration fails closed.** Unknown YAML keys, missing secret references outside the parked manager section,
   catalog-unknown models and malformed paths are errors rather than silent fallbacks.
 
 What is not enforced:
@@ -258,7 +246,7 @@ Configuration is a hand-edited `~/.coagent/config.yaml`, or a whole-document
 `/config` apply from a selected root. The
 underlying state is intentionally inspectable:
 
-- `~/.coagent/config.yaml` — providers, models, managers, marketplaces, and tool
+- `~/.coagent/config.yaml` — providers, models, marketplaces, and tool
   policy; YAML parsing is strict.
 - `~/.coagent/secrets` — credential values referenced as `${VAR}` from the
   allowed secret-bearing fields, maintained by hand.
@@ -420,14 +408,13 @@ browser:
   network again but can fall back to the last valid disk snapshot. Arbitrary
   local model IDs need a matching catalog entry. A model that
   resolved before and later leaves its catalog keeps its last resolution: the daemon starts, warns, and
-  marks it `(stale catalog)` in `/model` and `coagent status`.
-- `/spawn <path>` selects an existing checkout in Telegram.
+  marks it in New run's model list and in `coagent status`.
 - Shell environment activation is Bash-based. zsh and fish users can still run
   coagent, but do not get automatic per-directory mise/asdf/nvm/direnv capture.
 - Language servers and other command-line tools must be installed in the box.
   Coagent discovers language servers through the project's activated shell PATH.
   The agent installs them in the box through the proxy.
-- Config, storage schema, and internal manager contracts may still change before
+- Config, storage schema, and internal contracts may still change before
   1.0. Database migrations are automatic and forward-only.
 
 ## Command surface
@@ -442,34 +429,17 @@ coagent uninstall|start|stop|restart   manage the service
 coagent daemon          run in the foreground
 ```
 
-Telegram commands operate on the selected session unless they name an ID:
+Commands typed into a run's message box:
 
 | Command | Effect |
 | --- | --- |
-| `/new [name]` | List recent managed projects, or create/open one and select a new session |
-| `/spawn <path>` | Start and select a session in an existing directory |
-| `/sessions` | Show up to 30 live sessions, newest activity first; mark the focus and report any overflow |
-| `/switch N` | Select a live session; repeat to see its last three messages again |
-| `/kill [N]`, `/stop [N]` | Kill a session or stop its loop; an ID leaves focus unchanged |
-| `/model [N [effort]]` | List configured models or select one by its number |
-| `/status`, `/budget <request>`, `/schedules` | Inspect status, authorize a budget change, or list schedules |
+| `/stop`, `/kill` | Stop the run's work, or end the run |
 | `/clear`, `/compact [focus]` | Replace a root or compact its context |
-| `/config <request>` | Authorize one configuration or MCP server change in the selected session |
-| `/skill <name> [args]` | Activate a skill in the selected session |
-| `/help`, `/start` | Show command help |
-
-Text and input files go to the selected session. Without focus, the manager
-replies `No session in focus. /new, /spawn or /switch N.`; voice is not
-transcribed and media is not downloaded. Project/session creation, session
-listing and switching, numbered kill/stop and help remain available.
-
-Switching sends `→ #N name`, then the last three renderable rows, oldest first,
-even when re-selecting the current session. Each row carries its `#N name`
-header. Later rows arrive live in order. Tool-calling steps are new messages
-with a compact tool trail, including steps with no text. Final answers are new
-messages too. Restart preserves the chat cursor; a crash between sending and
-saving it can repeat a message. Killing the focus leaves no session selected;
-`/clear` selects and enters its successor.
+| `/status`, `/schedules` | Inspect status or list schedules |
+| `/budget <request>` | Authorize a budget change |
+| `/config <request>` | Authorize one configuration or MCP server change |
+| `/skill <name> [args]` | Activate a skill |
+| `/help` | Show command help |
 
 ## Development
 
