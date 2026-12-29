@@ -11,7 +11,9 @@ describe("page addresses", () => {
     { page: "pipelines" },
     { page: "environments" },
     { page: "secrets" },
-    { page: "project", workDir: "/srv/a project/100%" },
+    { page: "project", workDir: "/srv/a project/100%#проект", tab: "runs" },
+    { page: "project", workDir: "/srv/a project/100%#проект", tab: "pipeline" },
+    { page: "project", workDir: "/srv/a project/100%#проект", tab: "environment" },
     { page: "runs" },
     { page: "run", id: "12", pane: null },
     { page: "run", id: "12", pane: { kind: "subagent", id: "13" } },
@@ -23,7 +25,7 @@ describe("page addresses", () => {
   });
 
   it("percent-encodes folders and call ids as one address part", () => {
-    expect(hrefOf({ page: "project", workDir: "/srv/100%" })).toBe("#/projects/%2Fsrv%2F100%25");
+    expect(hrefOf({ page: "project", workDir: "/srv/100%", tab: "runs" })).toBe("#/projects/%2Fsrv%2F100%25");
     expect(hrefOf({ page: "run", id: "12", pane: { kind: "call", owner: "13", id: "call/100%" } }))
       .toBe("#/runs/12/call/13/call%2F100%25");
   });
@@ -52,6 +54,10 @@ describe("page addresses", () => {
       expect(parseRoute(`#/runs/12/${pane}`)).toEqual({ page: "run", id: "12", pane: null });
     });
 
+  it("keeps the project open when its tab is unknown", () => {
+    expect(parseRoute("#/projects/%2Fsrv/billing")).toEqual({ page: "project", workDir: "/srv", tab: "runs" });
+  });
+
   it("a call whose owner is no session leaves the run open", () => {
     expect(parseRoute("#/runs/7/call/abc/x")).toEqual({ page: "run", id: "7", pane: null });
   });
@@ -60,9 +66,9 @@ describe("page addresses", () => {
     const changed = vi.fn();
     const off = onRoute(changed);
     try {
-      go({ page: "project", workDir: "/srv/tool" });
+      go({ page: "project", workDir: "/srv/tool", tab: "runs" });
       expect(location.hash).toBe("#/projects/%2Fsrv%2Ftool");
-      expect(currentRoute()).toEqual({ page: "project", workDir: "/srv/tool" });
+      expect(currentRoute()).toEqual({ page: "project", workDir: "/srv/tool", tab: "runs" });
       expect(changed).toHaveBeenCalledTimes(1);
       location.hash = "#/runs/12";
       expect(currentRoute()).toEqual({ page: "run", id: "12", pane: null });

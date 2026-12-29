@@ -40,7 +40,7 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 
 The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The page's Content-Security-Policy keeps `script-src 'self'` and gives `style-src 'self'` a fresh nonce per response. Vite writes a placeholder into the page; the handler replaces it and `src/lib/nonce.ts` passes it to Mantine and the Modal's scroll styles. All other responses keep the policy without a nonce. No `data:` URL or other host is allowed. Markdown images in agent output render as links and never load. See [ADR-0137](../docs/adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>`, `#/runs`, `#/runs/<id>`, `#/pipelines`, `#/environments` and `#/secrets`. A run can also open `/subagent/<id>`, `/process/<id>` or `/call/<owner>/<id>` beside its conversation; address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Both run lists show 50 rows per page. Runs keeps its filter, search text and page while the client is open; changing a filter or search starts at page 1. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
+`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>` with its tabs `/pipeline` and `/environment`, `#/runs`, `#/runs/<id>`, `#/pipelines`, `#/environments` and `#/secrets`. A run can also open `/subagent/<id>`, `/process/<id>` or `/call/<owner>/<id>` beside its conversation; address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Run lists show 50 rows per page. Runs, Projects and each project's list of runs keep their filter, search, order and page while the client is open; any change but the page starts at page 1. The number beside a filter counts the rows that also match the search. "Needs you" is the rule behind the menu's count: an unread reply or error, or a message that was not sent. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
 
 A `#token=` fragment signs in on load or when pasted into a signed-out tab, and is removed from the address and its history entry. On hash changes while signed in, a token fragment behaves like any other message anchor and cannot replace the stored token.
 
@@ -70,6 +70,10 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 Pages and `src/run` use the pieces in `src/ui` and never Table, Badge, Alert, Drawer, Modal, Loader, Pagination or DataList directly. The themed controls use Mantine directly. See [ADR-0138](../docs/adr/0138-the-admin-client-is-drawn-with-its-own-pieces.md).
 
+Clickable elements use the theme's pointer cursor through the shared UI styles; disabled controls keep the default cursor.
+
+The client is checked in Chrome in CI; row links use positioned cells and do not rely on positioned table rows, which Safari before 27 ignores.
+
 From the repository root, this search must print nothing:
 
 ```sh
@@ -93,17 +97,18 @@ The smallest supported width is 1024 px. Down to 768 px the menu folds below 992
 - `src/App.tsx`: authentication and the addressed page, with live state and interrupted-upload recovery.
 - `src/Shell.tsx`, `src/shell.module.css`: grouped section menu, brand, connection state and browser colour scheme button.
 - `src/theme.ts`: dark and violet palettes, spacing, font sizes, radii, Mantine defaults, component classes and variables that follow the tokens.
-- `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel and confirmation dialog pieces.
-- `src/pages/{ProjectsPage,ProjectPage,RunsPage,RunsTable,Ago}.tsx`: project and run pages, filters and tables.
+- `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel, confirmation dialog and form dialog pieces.
+- `src/pages/{ProjectsPage,ProjectPage,ProjectState,RunsPage,RunsCard,RunsTable,Ago}.tsx`: project and run pages, filters, state counts and tables.
 - `src/pages/{PipelinesPage,BlockList}.tsx`: server-supplied pipelines and their ordered blocks, also shown on a listed project's page.
 - `src/pages/{EnvironmentsPage,BoxFacts}.tsx`, `src/lib/boxes.ts`: boxes by project and their images, read again while open; a project's page shares its box facts.
 - `src/pages/SecretsPage.tsx`: configured secret names and allowed hosts, without values, read again every four seconds while open.
 - `src/pages/NewRun.tsx`, `src/lib/startRun.ts`: the shared New run side panel and ordered project creation, session creation, optional orchestrator mode and durable sending before the list refresh. A refused mode change ends the run it made, keeps the draft and sends nothing; a failed cleanup does not replace the original refusal.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the form's preset folder, deduplicated by folder.
 - `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.
+- `src/lib/listView.ts`, `src/lib/models.ts`: remembered list views and shared model labels and short names.
 - `src/lib/preview.ts`: plain previews and recognition of the daemon's status reports.
 - `src/pages/RunPage.tsx`, `src/run/useRunPage.ts`: the addressed run, panes, read mark, local sends and replacement navigation.
-- `src/run/{RunHead,StateBadge}.tsx`: identity, live actions and shared state words.
+- `src/run/{RunHead,RunActions,StateBadge}.tsx`: identity, actions shared by the page and rows, and shared state words.
 - `src/run/{Timeline,Rows,Fold,FileRow,Prose,Time,Disclosure}.tsx`, `useFollowEnd.ts`, `items.ts`: the conversation, bounded text and scrolling.
 - `src/run/{Composer,Suggestions}.tsx`, `composerKeys.ts`, `src/FileField.tsx`: input, commands, files and drafts.
 - `src/run/{SubagentList,SubagentLink,SubagentView,SubagentConversation}.tsx`, `useSubagents.ts`, `rounds.ts`, `subagentItems.ts`: subagents and stored conversations.

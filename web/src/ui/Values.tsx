@@ -14,15 +14,16 @@ export function Tag({ icon: TagIcon, children }: { icon?: Icon; children: ReactN
 }
 
 /** A path, an image, a model or a name from the configuration; `copy` adds a button to it. */
-export function MonoValue({ copy, children }: { copy?: boolean; children: string }) {
+export function MonoValue({ copy, children }: { copy?: boolean | string; children: string }) {
   const value = <code className={css.mono}>{children}</code>;
   if (!copy) return value;
+  const label = typeof copy === "string" ? copy : "Copy";
   return (
     <span className={css.copyable}>
       {value}
       <CopyButton value={children}>
         {({ copied, copy: write }) => (
-          <ActionIcon size={20} className={css.copy} aria-label={copied ? "Copied" : "Copy"} onClick={write}>
+          <ActionIcon size={20} className={css.copy} aria-label={copied ? "Copied" : label} onClick={write}>
             {copied ? <IconCheck size={13} stroke={1.5} /> : <IconCopy size={13} stroke={1.5} />}
           </ActionIcon>
         )}
@@ -37,6 +38,15 @@ export function StatTile({ label, value }: { label: string; value: string }) {
       <div className={css.tileLabel}>{label}</div>
       <div className={css.tileValue}>{value}</div>
     </div>
+  );
+}
+
+export function Figure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className={css.figure}>
+      {label}
+      <span className={css.figureValue}>{children}</span>
+    </span>
   );
 }
 

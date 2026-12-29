@@ -7,10 +7,12 @@ export type RunPane =
   | { kind: "process"; id: string }
   | { kind: "call"; owner: string; id: string };
 
+export type ProjectTab = "runs" | "pipeline" | "environment";
+
 /** Every page of the client. The address keeps it in the hash, so a reload, a link and Back all land on it. */
 export type Route =
   | { page: "projects" }
-  | { page: "project"; workDir: string }
+  | { page: "project"; workDir: string; tab: ProjectTab }
   | { page: "runs" }
   | { page: "run"; id: string; pane: RunPane | null }
   | { page: "pipelines" }
@@ -34,6 +36,8 @@ function parsePane([kind, first, second]: string[]): RunPane | null {
   return null;
 }
 
+const parseTab = (part = ""): ProjectTab => (part === "pipeline" || part === "environment" ? part : "runs");
+
 /** An address that names no page is the list of runs. */
 export function parseRoute(hash: string): Route {
   const [section, id, ...rest] = hash.replace(/^#\//, "").split("/");
@@ -41,7 +45,7 @@ export function parseRoute(hash: string): Route {
   if (section === "projects") {
     if (!id) return { page: "projects" };
     const workDir = decoded(id);
-    if (workDir) return { page: "project", workDir };
+    if (workDir) return { page: "project", workDir, tab: parseTab(rest[0]) };
   }
   if ((section === "pipelines" || section === "environments" || section === "secrets") && !id && !rest.length) {
     return { page: section };
@@ -50,7 +54,10 @@ export function parseRoute(hash: string): Route {
 }
 
 export function hrefOf(route: Route): string {
-  if (route.page === "project") return `#/projects/${encodeURIComponent(route.workDir)}`;
+  if (route.page === "project") {
+    const address = `#/projects/${encodeURIComponent(route.workDir)}`;
+    return route.tab === "runs" ? address : `${address}/${route.tab}`;
+  }
   if (route.page !== "run") return `#/${route.page}`;
   const { id, pane } = route;
   if (!pane) return `#/runs/${id}`;

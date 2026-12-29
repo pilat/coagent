@@ -22,14 +22,14 @@
   counter-increment: block;
 }
 
-.pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  gap: 16px;
+.preview {
+  color: var(--ui-text-tertiary);
+  font-size: 12px;
 }
 
-.preview {
-  max-width: 560px;
+.folder {
+  padding-left: 23px;
   color: var(--ui-text-tertiary);
+  font-family: var(--mantine-font-family-monospace);
   font-size: 12px;
 }

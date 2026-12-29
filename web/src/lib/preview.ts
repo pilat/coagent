@@ -20,6 +20,9 @@ export function firstLine(x?: { type: OutputType; content: string }): string {
       .split("\n")
       .map((l) => l.trim())
       .find((l) => l && !l.startsWith("```") && !/^\|?[-:| ]+\|?$/.test(l)) ?? "";
-  return line.replace(/^#+\s*|^[-*>]\s+|^\[.\]\s*/g, "").replace(/[`*_]/g, "");
+  return line
+    .replace(/^#+\s*|^[-*>]\s+|^\[.\]\s*/g, "")
+    .replace(/[`*]/g, "")
+    .replace(/(?<![\p{L}\p{N}_])(_+)([^\s_](?:.*?[^\s_])?)\1(?![\p{L}\p{N}_])/gu, "$2");
 }
 export const previewLine = (p?: OutputPreview) => (p ? firstLine({ type: p.type, content: p.preview }) : "");

@@ -129,7 +129,7 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
           </Card>
           <Card flush className={css.facts}>
             <Tabs value={tab} onChange={setTab} keepMounted={false}>
-              <Tabs.List>
+              <Tabs.List px={8}>
                 <Tabs.Tab value="facts">Status</Tabs.Tab>
                 <Tabs.Tab value="subagents">Subagents{active ? ` ${active}` : ""}</Tabs.Tab>
                 <Tabs.Tab value="processes">Processes{processes ? ` ${processes}` : ""}</Tabs.Tab>

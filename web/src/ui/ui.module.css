@@ -92,7 +92,9 @@
   white-space: nowrap;
 }
 
+/* Cells contain their covers even in browsers that ignore positioning on table rows. */
 .table td {
+  position: relative;
   height: 48px;
   padding-block: 8px;
   border-bottom: 1px solid var(--ui-border-subtle);
@@ -108,6 +110,48 @@
 
 .right {
   text-align: right;
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+}
+
+.sort svg {
+  opacity: 0.45;
+}
+
+.sort:hover,
+.sort[data-chosen] {
+  color: var(--ui-text);
+}
+
+.sort[data-chosen] svg {
+  opacity: 1;
+}
+
+.rowCover {
+  position: absolute;
+  inset: 0;
+}
+
+.table td :is(a, button, [title]):not(.rowCover) {
+  position: relative;
+  z-index: 1;
+}
+
+.icon {
+  flex: none;
+}
+
+.filterCount {
+  margin-left: 3px;
+  color: var(--ui-text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .pager {

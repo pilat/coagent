@@ -3,6 +3,7 @@ import css from "./ui/theme.module.css";
 
 export const theme = createTheme({
   respectReducedMotion: true,
+  cursorType: "pointer",
   fontFamily: '"Geist Variable", system-ui, sans-serif',
   fontFamilyMonospace: '"Geist Mono Variable", ui-monospace, monospace',
   fontSizes: { xs: rem(11), sm: rem(13), md: rem(14), lg: rem(16), xl: rem(18) },

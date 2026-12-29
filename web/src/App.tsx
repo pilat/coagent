@@ -23,7 +23,7 @@ function Page({ route }: { route: Route }) {
     case "projects":
       return <ProjectsPage />;
     case "project":
-      return <ProjectPage key={route.workDir} workDir={route.workDir} />;
+      return <ProjectPage key={route.workDir} workDir={route.workDir} tab={route.tab} />;
     case "runs":
       return <RunsPage />;
     case "run":

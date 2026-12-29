@@ -100,11 +100,11 @@ input:not(:checked) + .track {
 
 .tabs {
   gap: 4px;
-  padding-inline: 8px;
 }
 
 .tabs::before {
   border-color: var(--ui-border);
+  border-bottom-width: 1px;
 }
 
 .tab {

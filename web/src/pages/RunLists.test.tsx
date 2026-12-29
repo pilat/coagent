@@ -10,8 +10,7 @@ const view = vi.hoisted(() => ({ filter: "ended" as "live" | "ended" }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
   return { ...react, useState: (initial: unknown) => react.useState(
-    initial === "live" ? view.filter : initial && typeof initial === "object" && "filter" in initial
-      ? { ...initial, filter: view.filter } : initial,
+    initial && typeof initial === "object" && "filter" in initial ? { ...initial, filter: view.filter } : initial,
   ) };
 });
 vi.mock("../lib/runs", async (original) => ({
@@ -28,17 +27,17 @@ beforeEach(() => {
 
 it.each(["runs", "project"])("keeps unread, failed and empty details apart on %s", (page) => {
   const html = () => renderToStaticMarkup(<MantineProvider env="test">
-    {page === "runs" ? <RunsPage /> : <ProjectPage workDir="/src/tool" />}
+    {page === "runs" ? <RunsPage /> : <ProjectPage workDir="/src/tool" tab="runs" />}
   </MantineProvider>);
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
   expect(html()).toContain("mantine-Loader-root");
-  expect(html()).not.toContain("No runs here.");
+  expect(html()).not.toContain("No ended runs.");
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: "Read refused" });
   expect(html()).toContain("Read refused");
   expect(html()).not.toContain("mantine-Loader-root");
-  expect(html()).not.toContain("No runs here.");
+  expect(html()).not.toContain("No ended runs.");
   vi.mocked(useDetails).mockReturnValue({ details: [], ended: [], error: null });
-  expect(html()).toContain("No runs here.");
+  expect(html()).toContain("No ended runs.");
   view.filter = "live";
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
   expect(html()).not.toContain("mantine-Loader-root");

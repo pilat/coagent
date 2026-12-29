@@ -297,7 +297,6 @@
 .suggestion {
   padding: 6px 10px;
   border-radius: var(--ui-radius-control);
-  cursor: pointer;
 }
 
 .suggestion[aria-selected="true"] {

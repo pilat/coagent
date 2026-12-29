@@ -2,8 +2,8 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InputSender, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
-import { projectList } from "./projects";
-import { S, type Root } from "./store";
+import { projectList, runsOfProject } from "./projects";
+import { S, saveLocalMsgs, type Root } from "./store";
 
 function root(id: bigint, workDir: string, project = "tool"): Root {
   return {
@@ -69,4 +69,17 @@ describe("the projects offered by the client", () => {
     S.roots.set("1", root(1n, ""));
     expect(projectList("  ")).toEqual([]);
   });
+});
+
+it("counts a project's live runs and those that work or need the operator", () => {
+  S.roots = new Map([
+    ["1", root(1n, "/src/tool")],
+    ["2", { ...root(2n, "/src/tool"), over: false }],
+    ["3", root(3n, "/src/tool")],
+    ["4", { ...root(4n, "/src/other"), over: false }],
+  ]);
+  saveLocalMsgs("3", [{ ikey: "k", text: "x", at: 0, after: "0", status: "failed" }]);
+  expect(runsOfProject("/src/tool")).toEqual({ live: 3, working: 1, needs: 1 });
+  expect(runsOfProject("/src/none")).toEqual({ live: 0, working: 0, needs: 0 });
+  localStorage.clear();
 });
