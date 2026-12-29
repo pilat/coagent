@@ -1,76 +1,64 @@
-import { Group, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Stack, Text, Title } from "@mantine/core";
 import { useContext } from "react";
-import type { Subagent } from "../gen/coagent/v1/coagent_pb";
+import type { SubagentRound } from "../gen/coagent/v1/coagent_pb";
+import { modelName } from "../lib/models";
+import { hrefOf } from "../lib/route";
 import { elapsed, endWord, subagentName } from "./rounds";
 import css from "./run.module.css";
 import { RunContext } from "./RunContext";
+import { RunPath } from "./RunPath";
 import { SubagentConversation } from "./SubagentConversation";
-import { SubagentBadge, SubagentLink } from "./SubagentLink";
+import { SubagentBadge } from "./SubagentLink";
 import { ancestorsOf, wasRead } from "./useSubagents";
 
-function Ancestors({ subagents }: { subagents: Subagent[] }) {
-  if (!subagents.length) return null;
+/** The last round, named only once there is a second one; its title has them all. */
+function Rounds({ rounds }: { rounds: SubagentRound[] }) {
+  const last = rounds.at(-1);
+  if (!last || rounds.length < 2) return null;
+  const all = rounds.map((round) => `round ${round.seq}: ${endWord(round)}`).join(" · ");
   return (
-    <Group component="nav" gap="sm" aria-label="Subagents above">
-      {subagents.map((s) => (
-        <Group key={String(s.sessionId)} gap="sm">
-          <SubagentLink subagent={s} />
-          <Text size="sm" c="dimmed">
-            ›
-          </Text>
-        </Group>
-      ))}
-    </Group>
-  );
-}
-
-function Children({ subagents }: { subagents: Subagent[] }) {
-  if (!subagents.length) return null;
-  return (
-    <div>
-      <Text size="sm" c="dimmed">
-        Its subagents
-      </Text>
-      <Group gap="md">
-        {subagents.map((s) => (
-          <Group key={String(s.sessionId)} gap="sm">
-            <SubagentLink subagent={s} />
-            <SubagentBadge subagent={s} />
-          </Group>
-        ))}
-      </Group>
-    </div>
+    <span title={all}>
+      {" · "}Round {rounds.length} of {rounds.length}, {endWord(last)}
+    </span>
   );
 }
 
 export function SubagentView({ id, error }: { id: string; error: string }) {
-  const { subagents, live } = useContext(RunContext);
+  const { id: runId, subagents, live } = useContext(RunContext);
   const subagent = subagents.find((s) => String(s.sessionId) === id);
   if (!subagent) {
-    return <Text size="sm" c="dimmed">{wasRead(subagents) ? "This run has no such subagent." : error || "Loading…"}</Text>;
+    return (
+      <div className={css.viewHead}>
+        <RunPath>
+          <Text size="sm" c="dimmed">
+            {wasRead(subagents) ? "This run has no such subagent." : error || "Loading…"}
+          </Text>
+        </RunPath>
+      </div>
+    );
   }
   const ancestors = ancestorsOf(subagents, subagent);
   const parent = ancestors.at(-1);
-  const mode = subagent.background ? "background" : "foreground";
-  const facts = [subagent.agentType, subagent.model, mode, live ? elapsed(subagent) : ""];
-  const rounds = subagent.rounds.map((round) => `round ${round.seq}: ${endWord(round)}`).join(" · ");
+  const facts = [subagent.agentType, modelName(subagent.model), live ? elapsed(subagent) : ""];
   return (
     <>
-      <Stack gap="sm" pb="sm" mah="40%" flex="0 1 auto" className={css.scrolled}>
-        <Ancestors subagents={ancestors} />
-        <Group gap="sm">
+      <Stack gap={4} mah="40%" className={css.viewHead}>
+        <RunPath above={ancestors}>
           <Title order={2} className={css.plain}>{subagentName(subagent)}</Title>
           <SubagentBadge subagent={subagent} />
-        </Group>
-        <Text size="sm" c="dimmed" className={css.plain}>
+        </RunPath>
+        <Text size="sm" c="dimmed" className={css.plain} title={subagent.model}>
           {facts.filter(Boolean).join(" · ")}
+          <Rounds rounds={subagent.rounds} />
         </Text>
-        {rounds ? <Text size="xs" c="dimmed" className={css.rounds} aria-label="Rounds">{rounds}</Text> : null}
-        <Children subagents={subagents.filter((s) => s.parentId === subagent.sessionId)} />
       </Stack>
       <SubagentConversation subagent={subagent} parent={parent ? subagentName(parent) : "the run"} />
-      <Text size="xs" c="dimmed">
-        Only its parent can message a subagent.
+      <Text size="xs" c="dimmed" className={css.viewFoot}>
+        You cannot message a subagent.{" "}
+        <Anchor inherit href={hrefOf({ page: "run", id: runId, pane: null })}>
+          Write to the run
+        </Anchor>{" "}
+        instead.
       </Text>
     </>
   );

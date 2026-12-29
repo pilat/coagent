@@ -10,7 +10,7 @@ vi.mock("react", async (original) => ({
 let layout: () => void;
 let effect: () => void | (() => void);
 let cleanup: (() => void) | void;
-let resized: (entries: { target: unknown }[]) => void;
+let resized: (entries: { target: unknown; box?: ResizeObserverBoxOptions }[]) => void;
 let atEnd: boolean;
 let refIndex: number;
 const refs: { current: unknown }[] = [];
@@ -27,9 +27,18 @@ beforeEach(() => {
   vi.mocked(useLayoutEffect).mockImplementation((run) => { layout = run; });
   vi.mocked(useEffect).mockImplementation((run) => { effect = run; });
   vi.stubGlobal("ResizeObserver", class {
-    constructor(callback: typeof resized) { resized = callback; }
-    observe() {}
-    disconnect() {}
+    observed = new Map<unknown, ResizeObserverBoxOptions>();
+    constructor(callback: typeof resized) {
+      resized = (entries) => {
+        const changed = entries.filter(({ target, box }) => this.observed.has(target) &&
+          (!box || this.observed.get(target) === box));
+        if (changed.length) callback(changed);
+      };
+    }
+    observe(target: unknown, options?: ResizeObserverOptions) {
+      this.observed.set(target, options?.box ?? "content-box");
+    }
+    disconnect() { this.observed.clear(); }
   });
 });
 
@@ -56,6 +65,7 @@ function viewport() {
   const box = {
     scrollHeight: 1000,
     clientHeight: 400,
+    clientWidth: 600,
     children: [content],
     firstElementChild: content,
     getBoundingClientRect: () => ({ top: 0 }),
@@ -101,12 +111,28 @@ it("keeps following a small expansion that is still near the end", () => {
   expect(view.box.scrollTop).toBe(720);
 });
 
+it("keeps the place when opening a call makes a fitting log overflow and its scrollbar rewraps the content", () => {
+  const view = viewport();
+  view.box.scrollHeight = view.box.clientHeight;
+  view.draw();
+  const place = view.paragraph.getBoundingClientRect().top;
+  expect(view.box.scrollTop).toBe(0);
+  expect(atEnd).toBe(true);
+  view.box.clientWidth -= 15;
+  view.box.scrollHeight += 240;
+  resized([{ target: view.box, box: "content-box" }, { target: view.content }]);
+  expect(view.box.scrollTop).toBe(0);
+  expect(view.paragraph.getBoundingClientRect().top).toBe(place);
+  expect(atEnd).toBe(false);
+});
+
 it("follows a scroller resize and growing drawn content at the end", () => {
   const view = viewport();
   view.draw();
   view.box.clientHeight = 300;
   resized([{ target: view.box }, { target: view.content }]);
   expect(view.box.scrollTop).toBe(700);
+  expect(atEnd).toBe(true);
   view.box.scrollHeight += 100;
   view.draw();
   expect(view.box.scrollTop).toBe(800);
@@ -152,4 +178,32 @@ it("keeps the end of a padded block in place when only the space below its text 
 
 it("keeps the start of a paragraph in place while its own words are in view below a bold one", () => {
   expect(growBlockAbove([" and the rest of the paragraph"])).toBe(200);
+});
+
+it("stays at the end while something above the view opens or closes", () => {
+  const view = viewport();
+  view.paragraph.offset = 600;
+  view.draw();
+  for (const grown of [240, -240]) {
+    view.box.scrollHeight += grown;
+    view.paragraph.offset += grown;
+    resized([{ target: view.content }]);
+    expect(view.box.scrollTop).toBe(view.box.scrollHeight - view.box.clientHeight);
+    expect(atEnd).toBe(true);
+  }
+});
+
+it("keeps the place when the browser scrolls a log that got shorter before its size is reported", () => {
+  const view = viewport();
+  view.box.scrollHeight = 1600;
+  const follow = view.draw();
+  view.paragraph.offset = 950;
+  view.box.scrollTop = 900;
+  follow.onScroll();
+  view.box.scrollHeight = 1200;
+  view.paragraph.offset = 550;
+  view.box.scrollTop = 800;
+  follow.onScroll();
+  resized([{ target: view.content }]);
+  expect(view.box.scrollTop).toBe(500);
 });

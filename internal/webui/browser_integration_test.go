@@ -5,6 +5,7 @@ package webui
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,24 +22,27 @@ import (
 const inlineScript = `<script>window.inlineRan = true</script>`
 
 type pageReport struct {
-	Error            string            `json:"error"`
-	Step             string            `json:"step"`
-	Blocked          []string          `json:"blocked"`
-	InlineRan        bool              `json:"inline_ran"`
-	NavbarWidth      float64           `json:"navbar_width"`
-	MainPadding      float64           `json:"main_padding"`
-	DialogShown      bool              `json:"dialog_shown"`
-	RefusalShown     bool              `json:"refusal_shown"`
-	KeptText         string            `json:"kept_text"`
-	LogScrolls       bool              `json:"log_scrolls"`
-	LogFits          bool              `json:"log_fits"`
-	PlaceMoved       float64           `json:"place_moved"`
-	Images           int               `json:"images"`
-	ConversationFits bool              `json:"conversation_fits"`
-	Fonts            []string          `json:"fonts"`
-	Pages            map[string]string `json:"pages"`
-	Interactions     map[string]bool   `json:"interactions"`
-	Cursors          map[string]string `json:"cursors"`
+	Error            string             `json:"error"`
+	Step             string             `json:"step"`
+	Blocked          []string           `json:"blocked"`
+	InlineRan        bool               `json:"inline_ran"`
+	NavbarWidth      float64            `json:"navbar_width"`
+	MainPadding      float64            `json:"main_padding"`
+	DialogShown      bool               `json:"dialog_shown"`
+	RefusalShown     bool               `json:"refusal_shown"`
+	KeptText         string             `json:"kept_text"`
+	LogScrolls       bool               `json:"log_scrolls"`
+	LogFits          bool               `json:"log_fits"`
+	SidesMoved       map[string]float64 `json:"sides_moved"`
+	PlaceMoved       map[string]float64 `json:"place_moved"`
+	EscapeShowsRow   bool               `json:"escape_shows_row"`
+	AddressOpensFold bool               `json:"address_opens_fold"`
+	Images           int                `json:"images"`
+	ConversationFits bool               `json:"conversation_fits"`
+	Fonts            []string           `json:"fonts"`
+	Pages            map[string]string  `json:"pages"`
+	Interactions     map[string]bool    `json:"interactions"`
+	Cursors          map[string]string  `json:"cursors"`
 }
 
 func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
@@ -46,9 +50,19 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 		t.Skip("needs the built client and a browser; the Web client job sets COAGENT_WEB_BROWSER_CHECK")
 	}
 
-	report := readBrowserReport(t)
+	for _, width := range []int{1440, 1024} {
+		t.Run(strconv.Itoa(width), func(t *testing.T) {
+			assertRunsUnderItsPolicy(t, readBrowserReport(t, width))
+		})
+	}
+}
+
+func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
+	t.Helper()
+
 	require.Empty(t, report.Error, "probe failed at %s; partial report: %+v", report.Step, report)
-	t.Logf("log_fits=%t place_moved=%.3f fonts=%q", report.LogFits, report.PlaceMoved, report.Fonts)
+	t.Logf("sides_moved=%v place_moved=%v escape_shows_row=%t address_opens_fold=%t",
+		report.SidesMoved, report.PlaceMoved, report.EscapeShowsRow, report.AddressOpensFold)
 	t.Logf("cursors=%v", report.Cursors)
 	assert.Equal(t, map[string]string{
 		"shell_menu": "pointer", "row_link": "pointer", "row_overlay": "pointer",
@@ -63,7 +77,9 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 	assert.Equal(t, "keep me", report.KeptText)
 	assert.True(t, report.LogScrolls, "the log scrolls inside the window")
 	assert.True(t, report.LogFits, "a wide table scrolls by itself and nothing is wider than the log")
-	assert.Less(t, report.PlaceMoved, 3.0, "opening a pane narrows the log and keeps the reader's place")
+	assertNothingMoves(t, report)
+	assert.True(t, report.EscapeShowsRow, "Escape closes a call out of view and returns to its row")
+	assert.True(t, report.AddressOpensFold, "a call's address opens the fold that was closed over it")
 	assert.Zero(t, report.Images)
 	assert.Contains(t, report.Fonts, "Geist Variable", "the self-hosted text font loads under the policy")
 	assert.Contains(t, report.Fonts, "Geist Mono Variable", "the self-hosted mono font loads under the policy")
@@ -84,7 +100,20 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 	}
 }
 
-func readBrowserReport(t *testing.T) pageReport {
+func assertNothingMoves(t *testing.T, report pageReport) {
+	t.Helper()
+
+	for _, opened := range []string{"call", "subagent", "nested", "process", "conversation"} {
+		require.Contains(t, report.SidesMoved, opened)
+		assert.Zero(t, report.SidesMoved[opened], "opening a %s moves the tree or the right side", opened)
+	}
+	for _, call := range []string{"closed", "opened"} {
+		require.Contains(t, report.PlaceMoved, call)
+		assert.Less(t, report.PlaceMoved[call], 3.0, "a call %s above the view moves what is read", call)
+	}
+}
+
+func readBrowserReport(t *testing.T, width int) pageReport {
 	t.Helper()
 	script, err := os.ReadFile("testdata/probe.js")
 	require.NoError(t, err)
@@ -94,7 +123,7 @@ func readBrowserReport(t *testing.T) pageReport {
 
 	var stderr bytes.Buffer
 	browser := exec.CommandContext(t.Context(), "google-chrome", "--headless", "--no-sandbox", "--disable-gpu",
-		"--user-data-dir="+t.TempDir(), "--window-size=1280,800", server.URL)
+		"--user-data-dir="+t.TempDir(), fmt.Sprintf("--window-size=%d,800", width), server.URL)
 	browser.Stderr = &stderr
 	browser.WaitDelay = 5 * time.Second
 	require.NoError(t, browser.Start())
@@ -141,7 +170,8 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 		"#/projects/%2Fwork%2Fshop/pipeline":    {"starts with the run", "default model vendor/model"},
 		"#/projects/%2Fwork%2Fshop/environment": {"Running", "image:old"},
 		"#/runs":                                {"Check"},
-		"#/runs/7":                              {"Check", "a-wide-column", "Status"},
+		"#/runs/7":                              {"Check", "a-wide-column", "Conversation"},
+		"#/runs/7/process/server-1":             {"Check", "Conversation", "server-1"},
 		"#/pipelines":                           {"shop", "starts with the run", "default model vendor/model"},
 		"#/environments":                        {"image:new", "shop", "Running", "image:old", "gone", "Stopped"},
 		"#/secrets":                             {"FORGE", "example.com"},
@@ -189,8 +219,12 @@ func pageAnswers() map[string]any {
 	notes := map[string]any{"name": "notes", "workDir": "/work/notes"}
 	encoded := map[string]any{"name": "Encoded folder", "workDir": "/work/100% #проект"}
 
-	var rows []any
-	for id := 1; id <= 10; id++ {
+	call := map[string]any{"id": "x", "name": "Read", "argument": "main.go", "state": "TOOL_CALL_STATE_COMPLETED"}
+	rows := []any{map[string]any{
+		"id": "1", "sessionId": "7", "type": "OUTPUT_TYPE_MESSAGE", "kind": "OUTPUT_KIND_STEP",
+		"createdAt": "2026-12-28T10:00:00Z", "toolCalls": []any{call},
+	}}
+	for id := 2; id <= 11; id++ {
 		rows = append(rows, map[string]any{
 			"id": strconv.Itoa(id), "sessionId": "7", "type": "OUTPUT_TYPE_MESSAGE", "kind": "OUTPUT_KIND_ANSWER",
 			"createdAt": "2026-12-28T10:00:00Z", "content": answer,
@@ -206,7 +240,19 @@ func pageAnswers() map[string]any {
 		"SessionService/SetSessionTitle":    map[string]any{},
 		"SessionService/KillSession":        map[string]any{},
 		"SessionService/ListInputs":         map[string]any{},
-		"OutputService/ListOutput":          map[string]any{"rows": rows},
+		"SessionService/GetToolCall": map[string]any{
+			"toolCall": call, "arguments": `{"path":"main.go"}`, "result": strings.Repeat("line\n", 100),
+		},
+		"SessionService/ListSubagents": map[string]any{"subagents": []any{
+			map[string]any{"sessionId": "8", "parentId": "7", "depth": 1, "description": "inspect"},
+			map[string]any{"sessionId": "9", "parentId": "8", "depth": 2, "description": "nested"},
+		}},
+		"SessionService/ListSubagentMessages": map[string]any{},
+		"SessionService/ListBackgroundProcesses": map[string]any{"processes": []any{
+			map[string]any{"id": "server-1", "state": "running"},
+		}},
+		"SessionService/GetBackgroundProcessOutput": map[string]any{"output": "cmVhZHkK"},
+		"OutputService/ListOutput":                  map[string]any{"rows": rows},
 	}
 }
 

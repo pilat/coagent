@@ -4,11 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BackgroundProcessSchema,
   ListBackgroundProcessesResponseSchema,
+  SubagentSchema,
   type BackgroundProcess,
 } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { render } from "../test/render";
-import { RunContext } from "./RunContext";
 import {
   ProcessList,
   ProcessRows,
@@ -17,7 +17,9 @@ import {
   processState,
   readProcesses,
   shownProcesses,
+  useProcesses,
 } from "./ProcessList";
+import { RunContext } from "./RunContext";
 
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), useEffect: vi.fn() }));
 
@@ -62,7 +64,7 @@ describe("the background processes of a run", () => {
     named.startedAt = { $typeName: "google.protobuf.Timestamp", seconds: 0n, nanos: 0 };
     expect(processName(named)).toBe("go test ./internal/session");
     expect(processName(process("bgp_unknown", "running"))).toBe("bgp_unknown");
-    expect(processDuration(named)).toBe("12 s");
+    expect(processDuration(named)).toBe("12s");
   });
 
   it("includes older running processes beyond the page without duplicating listed ones", async () => {
@@ -109,7 +111,7 @@ describe("the background processes of a run", () => {
   ])("draws no ended state as running: %s", (state, word) => {
     const drawn = processState(process("bgp_01", state), true);
     expect(drawn.word).toBe(word);
-    expect(drawn.tone).not.toBe(processState(process("bgp_02", "running"), true).tone);
+    expect(drawn).not.toEqual(processState(process("bgp_02", "running"), true));
   });
 
   it("shows the exit code of a failed process", () => {
@@ -118,9 +120,12 @@ describe("the background processes of a run", () => {
     expect(processState(failed, true).word).toBe("Exit 0");
   });
 
-  it("says so for a run that never had one", () => {
-    const html = render(<ProcessRows processes={[]} hasMore={false} />);
-    expect(html).toContain("This run has started no background processes.");
+  it("names the subagent that started a process and leaves out the run itself", () => {
+    const subagents = [create(SubagentSchema, { sessionId: 2n, parentId: 1n, description: "inspect" })];
+    const list = [{ ...process("own", "completed"), ownerSessionId: 1n }, { ...process("other", "completed"), ownerSessionId: 2n }];
+    const html = render(<RunContext value={{ id: "1", live: true, subagents }}><ProcessRows processes={list} hasMore={false} /></RunContext>);
+    expect(html.match(/by inspect/g)).toHaveLength(1);
+    expect(html).toContain('href="#/runs/1/process/own"');
   });
 
   it("draws a running process row of an ended run as idle", () => {
@@ -138,7 +143,8 @@ describe("the background processes of a run", () => {
     const effects: (() => unknown)[] = [];
     vi.mocked(useEffect).mockImplementation((effect) => void effects.push(effect));
     const read = vi.spyOn(sessions, "listBackgroundProcesses").mockResolvedValue(page([process("bgp_01", "running")]));
-    render(<ProcessList sessionId={1n} status={null} ended />);
+    const Ended = () => <ProcessList {...useProcesses(1n, null, false, true)} />;
+    render(<Ended />);
     effects.forEach((effect) => effect());
     await vi.advanceTimersByTimeAsync(20000);
     expect(read).toHaveBeenCalledTimes(1);

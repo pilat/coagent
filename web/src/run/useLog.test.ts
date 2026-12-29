@@ -1,5 +1,6 @@
 import { clone, create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -163,7 +164,7 @@ it("drops a hint read that answers after the final inputs", async () => {
 });
 
 it("stops reading an address whose first read was refused, including later hints", async () => {
-  const read = vi.spyOn(output, "listOutput").mockRejectedValue(new Error("No such run"));
+  const read = vi.spyOn(output, "listOutput").mockRejectedValue(new ConnectError("No such run", Code.FailedPrecondition));
   const tail = vi.spyOn(output, "tailOutput");
   open();
   await vi.advanceTimersByTimeAsync(0);
@@ -173,6 +174,27 @@ it("stops reading an address whose first read was refused, including later hints
   expect(read).toHaveBeenCalledOnce();
   expect(sessions.listInputs).toHaveBeenCalledOnce();
   expect(tail).not.toHaveBeenCalled();
+});
+
+it("tries a failed first read again, by itself or at once, and then follows the run", async () => {
+  const read = vi.spyOn(output, "listOutput").mockRejectedValueOnce(new ConnectError("restarting", Code.Unavailable))
+    .mockRejectedValueOnce(new ConnectError("restarting", Code.Unavailable)).mockResolvedValue(page([row(10n)]));
+  const tail = vi.spyOn(output, "tailOutput").mockImplementation(async function* () {
+    yield create(TailOutputResponseSchema, { event: { case: "output", value: row(11n) } });
+  });
+  const hook = open();
+  await vi.advanceTimersByTimeAsync(999);
+  expect(read).toHaveBeenCalledOnce();
+  // Still loading: a page that took this for the read log would miss where the unread output begins.
+  expect(log).toMatchObject({ loading: true, error: "Cannot load the conversation: restarting. Trying again…" });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(tail).not.toHaveBeenCalled();
+  hook.retry();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(log).toMatchObject({ loading: false, error: null });
+  expect(log.rows.map((r) => r.id)).toEqual([10n, 11n]);
 });
 
 it("clears an Earlier error on retry and still pages the addressed run after replacement", async () => {

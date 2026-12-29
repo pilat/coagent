@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { adoptTokenFragment } from "./token";
 
-/** What is open beside a run's conversation; a call names the session that made it. */
+/** What is chosen in a run's tree, or a tool call to open in the conversation of the session that made it. */
 export type RunPane =
   | { kind: "subagent"; id: string }
   | { kind: "process"; id: string }
@@ -65,7 +65,10 @@ export function hrefOf(route: Route): string {
   return `#/runs/${id}/${pane.kind}/${encodeURIComponent(pane.id)}`;
 }
 
+const isList = ({ page }: Route) => page === "runs" || page === "projects" || page === "project";
+
 let current = parseRoute(window.location.hash);
+let listed: Route = RUNS;
 const listeners = new Set<() => void>();
 
 window.addEventListener("hashchange", () => {
@@ -76,11 +79,16 @@ window.addEventListener("hashchange", () => {
     history.replaceState(null, "", hrefOf(current));
     return;
   }
-  current = adopted ? RUNS : parseRoute(hash);
+  const next = adopted ? RUNS : parseRoute(hash);
+  if (next.page === "run" && current.page !== "run") listed = isList(current) ? current : RUNS;
+  current = next;
   listeners.forEach((f) => f());
 });
 
 export const currentRoute = () => current;
+
+/** The list from which the addressed run was opened; the runs when it was opened by its address. */
+export const lastList = () => listed;
 
 export function onRoute(changed: () => void) {
   listeners.add(changed);

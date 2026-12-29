@@ -11,30 +11,31 @@ const subagents = [
   create(SubagentSchema, { sessionId: 3n, parentId: 2n, depth: 2, description: "nested", state: SubagentState.COMPLETED }),
 ];
 
-it("links ancestors and children inside the addressed run and names its metadata", () => {
+it("links what is above a subagent inside the addressed run and names its metadata", () => {
   const html = render(
     <RunContext value={{ id: "1", subagents, live: false }}><SubagentView id="2" error="" /></RunContext>,
   );
-  for (const word of ["inspect", "explore", "local", "foreground", "Only its parent can message a subagent."]) expect(html).toContain(word);
-  expect(html).toContain('href="#/runs/1/subagent/3"');
+  for (const word of ["inspect", "explore", "local", "You cannot message a subagent."]) expect(html).toContain(word);
+  expect(html).toMatch(/<a[^>]*href="#\/runs\/1"[^>]*>Write to the run</);
   const child = render(<RunContext value={{ id: "1", subagents, live: false }}><SubagentView id="3" error="" /></RunContext>);
-  expect(child).toContain('aria-label="Subagents above"');
+  expect(child).toContain('aria-label="Above in the run"');
   expect(child).toContain('href="#/runs/1/subagent/2"');
+  expect(child).toContain('href="#/runs/1"');
 });
 
 it("names an unknown subagent and an empty list", () => {
   expect(render(<SubagentView id="unknown" error="" />)).toContain("This run has no such subagent.");
-  expect(render(<SubagentList error="" />)).toContain("This run has started no subagents.");
+  expect(render(<SubagentList error="" />)).toMatch(/Subagents<\/span><span[^>]*>none</);
 });
 
-it("lists rounds even when their messages are not loaded, including reconstructed round zero", () => {
+it("names the last of several rounds, and all of them in the title, even when their messages are not loaded, including reconstructed round zero", () => {
   const subagent = create(SubagentSchema, {
     sessionId: 2n, parentId: 1n,
     rounds: [{ seq: 0n, end: SubagentRoundEnd.UNRECORDED }, { seq: 1n, end: SubagentRoundEnd.COMPLETED }],
   });
   const html = render(<RunContext value={{ id: "1", live: false, subagents: [subagent] }}><SubagentView id="2" error="" /></RunContext>);
-  expect(html).toContain("round 0: end not recorded · round 1: completed");
-  expect(html).toContain('aria-label="Rounds"');
+  expect(html).toContain("Round 2 of 2, completed");
+  expect(html).toContain('title="round 0: end not recorded · round 1: completed"');
 });
 
 it("shows a long subagent name as text and leaves its latest call quiet when the run ended", () => {

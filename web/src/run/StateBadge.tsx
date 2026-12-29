@@ -10,6 +10,7 @@ const TONE: Record<StateKind, Tone> = {
 };
 
 /** What a run is doing; "Ended" when no live session is behind it. */
-export function StateBadge({ state }: { state: RootState | null }) {
-  return state ? <StatusBadge word={state.word} tone={TONE[state.k]} /> : <StatusBadge word="Ended" tone="idle" />;
+export function StateBadge({ state, plain }: { state: RootState | null; plain?: boolean }) {
+  if (!state) return <StatusBadge word="Ended" tone="idle" plain={plain} />;
+  return <StatusBadge word={state.word} tone={TONE[state.k]} plain={plain} />;
 }

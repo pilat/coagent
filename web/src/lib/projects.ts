@@ -25,6 +25,9 @@ export function projectList(preset = ""): Project[] {
   return [...projects.values()];
 }
 
+/** A project's name, also when its folder is no longer listed. */
+export const projectName = (workDir: string) => projectList(workDir).find((p) => p.workDir === workDir)?.name ?? workDir;
+
 export type ProjectRuns = { live: number; working: number; needs: number };
 
 export function runsOfProject(workDir: string): ProjectRuns {

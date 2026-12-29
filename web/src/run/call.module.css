@@ -1,0 +1,180 @@
+/* The frame is always there, so that opening a call moves nothing in its row. */
+.call {
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+}
+
+.call[data-opened] {
+  border-color: var(--ui-border);
+}
+
+.call:focus {
+  outline: none;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  border-radius: var(--ui-radius-control);
+}
+
+.row:hover {
+  background: var(--ui-hover);
+}
+
+.toggle,
+.latest {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.latest {
+  padding-inline: 20px 28px;
+}
+
+.chevron,
+.done,
+.line svg,
+.link svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.toggle[aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.chevron {
+  color: var(--ui-text-tertiary);
+}
+
+.done {
+  color: var(--ui-tone-ok);
+}
+
+.lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ui-accent);
+  font-family: var(--mantine-font-family-monospace);
+}
+
+.name,
+.argument {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  flex: none;
+  max-width: 50%;
+  font-weight: 500;
+}
+
+.argument {
+  flex: 1;
+  color: var(--ui-text-secondary);
+}
+
+/* Its place is kept while it is hidden, so that the state never moves. */
+.link {
+  flex: none;
+  padding: 4px 6px;
+  color: var(--ui-text-tertiary);
+  line-height: 18px;
+  opacity: 0;
+}
+
+.row:hover .link,
+.link:focus-visible,
+.call[data-opened] .link {
+  opacity: 1;
+}
+
+.link:hover {
+  color: var(--ui-text);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 12px 12px 26px;
+}
+
+.fact {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.fact > .label {
+  flex: none;
+  min-width: 72px;
+}
+
+.fact code {
+  font-family: var(--mantine-font-family-monospace);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--ui-text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.whole {
+  color: var(--ui-accent);
+  font-size: 12px;
+}
+
+.text {
+  max-height: 320px;
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-bg-page);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.text[data-whole] {
+  max-height: none;
+}
+
+.calls {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-inline-start: -6px;
+}
+
+.copy {
+  margin-inline-start: auto;
+}

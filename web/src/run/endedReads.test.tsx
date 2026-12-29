@@ -5,7 +5,7 @@ import { ListBackgroundProcessesResponseSchema, ListSessionDetailsResponseSchema
 import { sessions } from "../lib/client";
 import { useDetails } from "../lib/runs";
 import { render } from "../test/render";
-import { ProcessList } from "./ProcessList";
+import { ProcessList, useProcesses } from "./ProcessList";
 import { RunContext } from "./RunContext";
 import { useSubagents } from "./useSubagents";
 
@@ -41,6 +41,10 @@ function page() {
   };
 }
 
+function Processes({ ended }: { ended: boolean }) {
+  return <ProcessList {...useProcesses(1n, null, false, ended)} />;
+}
+
 function Subagents({ ended }: { ended: boolean }) {
   useSubagents(1n, false, false, ended);
   return null;
@@ -62,7 +66,7 @@ it.each(["subagents", "processes", "details"])("reads %s once more when the stre
   const view = (ended: boolean) => {
     if (kind === "subagents") return <Subagents ended={ended} />;
     if (kind === "details") return <Details ended={ended} />;
-    return <RunContext value={{ id: "1", live: false, subagents: [] }}><ProcessList sessionId={1n} status={null} ended={ended} /></RunContext>;
+    return <RunContext value={{ id: "1", live: false, subagents: [] }}><Processes ended={ended} /></RunContext>;
   };
   draw(view(false));
   await vi.advanceTimersByTimeAsync(0);

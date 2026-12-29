@@ -10,9 +10,13 @@ export function ago(ms: number): string {
 export function duration(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   const m = Math.floor(s / 60);
-  if (m >= 60) return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} m`;
-  return m ? `${m} m` : `${s} s`;
+  if (m >= 60) return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+  return m ? `${m}m` : `${s}s`;
 }
+
+/** 25 Dec 2026, 22:35: the same words in every browser. */
+export const fullDate = (at: Date) =>
+  at.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export function byteSize(bytes: bigint): string {
   const n = Number(bytes);

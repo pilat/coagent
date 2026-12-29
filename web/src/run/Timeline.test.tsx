@@ -6,30 +6,33 @@ import type { Item } from "./items";
 import { outputsBelow, Timeline } from "./Timeline";
 import type { Log } from "./useLog";
 
-const log = (extra: Partial<Log> = {}): Log & { loadEarlier: () => void } => ({
+const log = (extra: Partial<Log> = {}): Log & { loadEarlier: () => void; retry: () => void } => ({
   rows: [], inputs: [], loading: false, earlier: false, loadingEarlier: false,
   breaks: new Set(), floor: -Infinity, ended: false, next: 0n, error: null,
-  loadEarlier: () => {}, ...extra,
+  loadEarlier: () => {}, retry: () => {}, ...extra,
 });
 
 it.each([
-  { working: true, ended: false, next: 0n, text: "Working…" },
-  { working: true, ended: true, next: 0n, text: "This run has ended." },
-  { working: true, ended: true, next: 8n, text: "This run was cleared. It continues in" },
-])("ends the conversation with $text", ({ working, ended, next, text }) => {
-  const html = render(<Timeline items={[]} log={log({ ended, next })} working={working} onAtEnd={() => {}} />);
-  expect(html).toContain(text);
-  if (next) {
-    expect(html).toContain('href="#/runs/8"');
-    expect(html).not.toContain("This run has ended.");
-  }
-  if (ended || next) expect(html).not.toContain("Working…");
+  { ended: false, next: 0n, working: true },
+  { ended: true, next: 0n, working: false },
+  { ended: true, next: 8n, working: false },
+])("says that the run works only until it has ended: $ended, $next", ({ ended, next, working }) => {
+  const html = render(<Timeline items={[]} log={log({ ended, next })} working onAtEnd={() => {}} />);
+  expect(html.includes("Working…")).toBe(working);
+});
+
+it("offers to try a failed first read again instead of waiting without a word", () => {
+  const html = render(<Timeline items={[]} log={log({ loading: true, error: "Cannot load it" })} working={false} onAtEnd={() => {}} />);
+  expect(html).toContain("Cannot load it");
+  expect(html).toContain("Try again");
+  expect(html).not.toContain("Loading the conversation…");
 });
 
 it("offers Earlier after a failed page and shows the error", () => {
   const html = render(<Timeline items={[]} log={log({ earlier: true, error: "try again" })} working={false} onAtEnd={() => {}} />);
   expect(html).toContain("try again");
   expect(html).toContain(">Earlier<");
+  expect(html).not.toContain("Try again");
 });
 
 it("counts only output blocks below the last read block", () => {

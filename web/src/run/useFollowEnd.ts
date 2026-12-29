@@ -23,16 +23,29 @@ function firstInView(box: HTMLElement) {
   return { element, edge, offset: element.getBoundingClientRect()[edge] - top } as const;
 }
 
-/** Keeps a log at its end or its innermost visible element in place on prepends and rewrapping.
+/** Keeps a log at its end, or its first visible element in place while anything above or under it opens or closes.
  * The scroller disables overflow anchoring and has one child; drawn lists every content change that should follow. */
 export function useFollowEnd(first: string, drawn: readonly unknown[]) {
   const box = useRef<HTMLDivElement>(null);
-  const held = useRef({ first, atEnd: true, below: 0, view: undefined as ReturnType<typeof firstInView> });
+  const held = useRef({ first, atEnd: true, height: 0, below: 0, view: undefined as ReturnType<typeof firstInView> });
   const [atEnd, setAtEnd] = useState(false);
 
-  const remember = (el: HTMLElement) => {
+  /** Takes the present place as the reader's. */
+  const hold = () => {
+    const el = box.current;
+    if (!el) return;
+    held.current.height = el.scrollHeight;
     held.current.below = el.scrollHeight - el.scrollTop;
     held.current.view = firstInView(el);
+    held.current.atEnd = atEndOf(el);
+    setAtEnd(held.current.atEnd);
+  };
+
+  const restore = (el: HTMLElement) => {
+    const { view } = held.current;
+    if (!view?.element.isConnected) return;
+    const offset = view.element.getBoundingClientRect()[view.edge] - el.getBoundingClientRect().top;
+    el.scrollTop += offset - view.offset;
   };
 
   const toEnd = () => {
@@ -46,9 +59,9 @@ export function useFollowEnd(first: string, drawn: readonly unknown[]) {
   const onScroll = () => {
     const el = box.current;
     if (!el) return;
-    remember(el);
-    held.current.atEnd = atEndOf(el);
-    setAtEnd(held.current.atEnd);
+    // A log that got shorter is scrolled by the browser, before the observer below hears of it.
+    if (el.scrollHeight !== held.current.height) restore(el);
+    hold();
   };
 
   useLayoutEffect(() => {
@@ -57,27 +70,23 @@ export function useFollowEnd(first: string, drawn: readonly unknown[]) {
     if (held.current.atEnd) el.scrollTop = el.scrollHeight;
     else if (held.current.first !== first) el.scrollTop = el.scrollHeight - held.current.below;
     held.current.first = first;
-    onScroll();
+    hold();
   }, [first, ...drawn]);
 
-  // The input box grows, a pane narrows the log and a fold opens without a new block.
+  // The message box grows, and a fold or a call opens or gets its result, without a new block.
   useEffect(() => {
     const el = box.current;
     if (!el?.firstElementChild) return;
     const resized = new ResizeObserver((changed) => {
-      const { atEnd, view } = held.current;
-      if (atEnd && changed.some((entry) => entry.target === el)) {
-        el.scrollTop = el.scrollHeight;
-      } else if (!atEnd && view?.element.isConnected) {
-        const offset = view.element.getBoundingClientRect()[view.edge] - el.getBoundingClientRect().top;
-        el.scrollTop += offset - view.offset;
-      }
-      onScroll();
+      if (held.current.atEnd && changed.some((entry) => entry.target === el)) el.scrollTop = el.scrollHeight;
+      else restore(el);
+      hold();
     });
-    resized.observe(el);
+    // A scrollbar narrowing the content box must not make an opened call follow the end.
+    resized.observe(el, { box: "border-box" });
     resized.observe(el.firstElementChild);
     return () => resized.disconnect();
   }, []);
 
-  return { box, atEnd, onScroll, toEnd };
+  return { box, atEnd, onScroll, hold, toEnd };
 }

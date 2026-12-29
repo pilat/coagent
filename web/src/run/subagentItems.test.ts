@@ -6,7 +6,7 @@ import {
   SubagentMessageSchema,
   SubagentRoundEnd as End,
   SubagentRoundStart as Start,
-  SubagentSchema,
+  SubagentSchema, ToolCallState
 } from "../gen/coagent/v1/coagent_pb";
 import { buildSubagentItems, withEarlier, withNewest, type Page, type SubagentItem } from "./subagentItems";
 
@@ -54,7 +54,7 @@ describe("a page of messages", () => {
 });
 
 describe("a subagent's conversation", () => {
-  it("puts a result under its call, and a batch's under its last line", () => {
+  it("leaves the results of its calls to the calls themselves", () => {
     const calls = [
       { id: "a", name: "Read", argument: "a.go" },
       { id: "b", name: "Grep", argument: "x" },
@@ -67,13 +67,27 @@ describe("a subagent's conversation", () => {
     ];
     const [fold] = folds(build({ messages, hasMore: false }));
     expect(fold.steps).toHaveLength(1);
-    expect(fold.steps[0].tools.map((tool) => tool.res)).toEqual(["read", undefined, "batch"]);
+    expect(fold.steps[0].tools.map((tool) => tool.name)).toEqual(["Read", "Grep", "Glob"]);
   });
 
   it("shows a result whose call is not loaded", () => {
     const result = message(2n, { role: Role.TOOL, toolCallId: "a", toolName: "Bash", toolError: true, text: "exit 1" });
     const [fold] = folds(build({ messages: [result], hasMore: true }));
-    expect(fold.steps[0].tools).toEqual([{ id: "a", name: "Bash", arg: "", err: true, res: "exit 1" }]);
+    expect(fold.steps[0].tools).toEqual([{ id: "a", name: "Bash", arg: "", state: ToolCallState.FAILED }]);
+  });
+
+  it.each([
+    { first: "a call", messages: [message(5n, { toolCalls: [{ id: "c", name: "Bash" }] })] },
+    { first: "a result", messages: [message(5n, { role: Role.TOOL, toolCallId: "b", text: "done" }), message(6n, { toolCalls: [{ id: "c", name: "Bash" }] })] },
+  ])("keeps a fold apart from an earlier page, so that what is open in it stays: $first first", ({ messages }) => {
+    const held = { messages, hasMore: true };
+    const earlier = { messages: [message(3n, { toolCalls: [{ id: "a", name: "Read" }] }), message(4n, { toolCalls: [{ id: "b", name: "Grep" }] })], hasMore: false };
+    const [before] = folds(build(held));
+    const after = folds(build(withEarlier(held, earlier, 5n)!));
+    expect(after.map((fold) => fold.key)).toEqual(["f3", before.key]);
+    const newest = message(7n, { toolCalls: [{ id: "d", name: "Edit" }] });
+    const grown = withNewest(withEarlier(held, earlier, 5n), { messages: [...messages, newest], hasMore: true });
+    expect(folds(build(grown)).map((fold) => fold.key)).toEqual(["f3", before.key]);
   });
 
   it("begins each round with its line and names who asked", () => {
@@ -84,8 +98,8 @@ describe("a subagent's conversation", () => {
     ];
     const items = build({ messages, hasMore: false });
     expect(items.flatMap((item) => (item.k === "round" ? [item.text] : []))).toEqual([
-      "round 1 · foreground · spawned · 10:00 → 10:05 · 5 m · completed",
-      "round 2 · foreground · follow-up · 10:06 → 10:08 · 2 m · failed",
+      "round 1 · foreground · spawned · 10:00 → 10:05 · 5m · completed",
+      "round 2 · foreground · follow-up · 10:06 → 10:08 · 2m · failed",
     ]);
     expect(items.flatMap((item) => (item.k === "input" ? [item.from] : []))).toEqual([
       "Task from the run",

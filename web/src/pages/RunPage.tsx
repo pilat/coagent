@@ -1,74 +1,33 @@
-import { Tabs } from "@mantine/core";
-import { useMemo, useRef, useState } from "react";
-import { go, type RunPane } from "../lib/route";
+import { Button } from "@mantine/core";
+import { IconMessageOff } from "@tabler/icons-react";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { go, hrefOf, type RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/runs";
 import { S, stateOf } from "../lib/store";
-import { CallView } from "../run/CallView";
 import { Composer } from "../run/Composer";
-import { ProcessList } from "../run/ProcessList";
+import { LogError } from "../run/LogError";
+import { ModelSelect } from "../run/ModelSelect";
 import { ProcessOutput } from "../run/ProcessOutput";
+import { useAct } from "../run/RunActions";
+import { callKey, OpenCalls, useOpenCalls } from "../run/openCalls";
 import css from "../run/run.module.css";
 import { RunContext } from "../run/RunContext";
 import { RunFacts, useRunStatus } from "../run/RunFacts";
-import { RunHead } from "../run/RunHead";
-import { SubagentList } from "../run/SubagentList";
+import { RunBack, RunHead } from "../run/RunHead";
+import { RunTree } from "../run/RunTree";
 import { SubagentView } from "../run/SubagentView";
 import { Timeline } from "../run/Timeline";
 import { useLog } from "../run/useLog";
 import { useItems, useReadMark, useReplacement, useRuntime } from "../run/useRunPage";
-import { isActive, useSubagents } from "../run/useSubagents";
+import { useSubagents } from "../run/useSubagents";
 import { Card } from "../ui/Card";
-import { SidePanel } from "../ui/SidePanel";
-import { ErrorNote, Loading } from "../ui/States";
+import { Empty, Loading } from "../ui/States";
+import { RunEnd } from "./RunEnd";
 
-const PANE_TITLE = {
-  subagent: "Subagent",
-  process: "Background process",
-  call: "Tool call",
-};
-
-type PaneProps = {
-  sessionId: bigint;
-  pane: RunPane;
-  live: boolean;
-  ended: boolean;
-  subagentsError: string;
-};
-
-function Pane({ sessionId, pane, live, ended, subagentsError }: PaneProps) {
-  let subagentId = "";
-  if (pane.kind === "subagent") subagentId = pane.id;
-  if (pane.kind === "call" && BigInt(pane.owner) !== sessionId) subagentId = pane.owner;
-  return (
-    <div className={css.paneLayers}>
-      {subagentId ? (
-        <div key={subagentId} className={css.paneLayer} inert={pane.kind === "call"}>
-          <SubagentView id={subagentId} error={subagentsError} />
-        </div>
-      ) : null}
-      {pane.kind === "process" ? (
-        <div className={css.paneLayer}>
-          <ProcessOutput
-            key={pane.id}
-            sessionId={sessionId}
-            id={pane.id}
-            live={live}
-            ended={ended}
-          />
-        </div>
-      ) : null}
-      {pane.kind === "call" ? (
-        <div className={css.paneLayer}>
-          <CallView
-            key={`${pane.owner}/${pane.id}`}
-            owner={BigInt(pane.owner)}
-            id={pane.id}
-            live={live}
-          />
-        </div>
-      ) : null}
-    </div>
-  );
+/** What the tree has chosen; a tool call is a detail of the conversation that made it. */
+function selectionOf(pane: RunPane | null, sessionId: bigint): Exclude<RunPane, { kind: "call" }> | null {
+  if (pane?.kind !== "call") return pane;
+  return BigInt(pane.owner) === sessionId ? null : { kind: "subagent", id: pane.owner };
 }
 
 type Props = {
@@ -76,15 +35,34 @@ type Props = {
   pane?: RunPane | null;
 };
 
+/** An address whose conversation cannot be read: the daemon does not answer yet, or it has no such run. */
+function NoRun({ id, log }: { id: string; log: ReturnType<typeof useLog> }) {
+  return (
+    <div className={css.page}>
+      <RunBack />
+      {log.loading ? (
+        <LogError log={log} />
+      ) : (
+        <Card flush>
+          <Empty icon={IconMessageOff}>
+            <span title={log.error ?? undefined}>There is no run #{id}.</span>
+            <Button component="a" variant="default" mt="md" href={hrefOf({ page: "runs" })}>
+              All runs
+            </Button>
+          </Empty>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 /** Keeping shown content mounted preserves its draft, focus and knowledge that the run was live. */
 export function RunPage({ id, pane = null }: Props) {
   const log = useLog(BigInt(id));
   const shown = useRef(false);
   const unknown = !shown.current && !S.roots.has(id);
-  if (log.loading && unknown) return <Loading text="Loading the conversation…" />;
-  if (log.error && !log.rows.length && unknown) {
-    return <ErrorNote>{log.error}</ErrorNote>;
-  }
+  if (unknown && log.error && !log.rows.length) return <NoRun id={id} log={log} />;
+  if (unknown && log.loading) return <Loading text="Loading the conversation…" />;
   shown.current = true;
   return <RunContent id={id} pane={pane} log={log} />;
 }
@@ -100,7 +78,6 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
   const state = live ? stateOf(root) : null;
   const working = state?.k === "working";
   const [atEnd, setAtEnd] = useState(false);
-  const [tab, setTab] = useState<string | null>("facts");
   const newest = log.rows.at(-1)?.id ?? 0n;
   const unreadAfter = useReadMark(id, newest, atEnd, log.loading);
   const items = useItems(id, log, unreadAfter);
@@ -108,33 +85,40 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
   useReplacement(id, log.next, live);
   const { status, error, busy } = useRunStatus(sessionId, working, live);
   const { subagents, error: subagentsError } = useSubagents(sessionId, busy, live, ended);
-  const run = useMemo(() => ({ id, subagents, live }), [id, subagents, live]);
-
-  const closePane = () => {
-    const owner = pane?.kind === "call" ? pane.owner : "";
-    const bySubagent = !!owner && BigInt(owner) !== sessionId;
-    go({ page: "run", id, pane: bySubagent ? { kind: "subagent", id: owner } : null });
+  const selected = selectionOf(pane, sessionId);
+  const selectedHref = hrefOf({ page: "run", id, pane: selected });
+  // A new object only for another choice: whoever reads the context is drawn again with it.
+  const run = useMemo(() => ({ id, subagents, live, selected }), [id, subagents, live, selectedHref]);
+  const addressed = pane?.kind === "call" ? callKey(pane.owner, pane.id) : "";
+  const calls = useOpenCalls(addressed, () => go({ page: "run", id, pane: selected }));
+  const { act, error: refusal } = useAct();
+  const { act: actOnModel, error: modelRefusal } = useAct();
+  const [treeOpened, setTreeOpened] = useState(false);
+  // A choice in the tree closes it again, also when it was chosen already.
+  const closeTree = (e: MouseEvent) => {
+    if ((e.target as Element).closest("a")) setTreeOpened(false);
   };
 
-  const active = subagents.filter(isActive).length;
-  const processes = status?.backgroundProcesses.length ?? 0;
   return (
     <RunContext value={run}>
-      <div className={css.page} data-beside={pane ? true : undefined}>
-        <RunHead root={root} state={state} ended={ended} />
+      <div className={css.page}>
+        <RunHead
+          root={root}
+          state={state}
+          ended={ended}
+          status={status}
+          act={act}
+          error={refusal}
+          treeOpened={treeOpened}
+          onTree={() => setTreeOpened(!treeOpened)}
+        />
         <div className={css.columns}>
-          <Card flush className={css.conversation}>
-            <Timeline items={items} log={log} working={working} onAtEnd={setAtEnd} />
-            <Composer runId={id} newest={newest} live={live} ended={ended} />
-          </Card>
-          <Card flush className={css.facts}>
-            <Tabs value={tab} onChange={setTab} keepMounted={false}>
-              <Tabs.List px={8}>
-                <Tabs.Tab value="facts">Status</Tabs.Tab>
-                <Tabs.Tab value="subagents">Subagents{active ? ` ${active}` : ""}</Tabs.Tab>
-                <Tabs.Tab value="processes">Processes{processes ? ` ${processes}` : ""}</Tabs.Tab>
-              </Tabs.List>
-              <Tabs.Panel p={16} value="facts">
+          <div className={css.side} data-opened={treeOpened || undefined} onClick={closeTree}>
+            <Card flush>
+              <div className={css.treeOfRun}>
+                <RunTree root={root} state={state} ended={ended} status={status} subagentsError={subagentsError} />
+              </div>
+              <div className={css.facts}>
                 <RunFacts
                   status={status}
                   error={live ? error : detailsError ?? ""}
@@ -142,24 +126,38 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
                   ended={ended}
                   details={stored}
                 />
-              </Tabs.Panel>
-              <Tabs.Panel p={16} value="subagents">
-                <SubagentList error={subagentsError} />
-              </Tabs.Panel>
-              <Tabs.Panel p={16} value="processes">
-                <ProcessList sessionId={sessionId} status={status} ended={ended} />
-              </Tabs.Panel>
-            </Tabs>
+              </div>
+            </Card>
+          </div>
+          <Card flush className={css.views}>
+            <OpenCalls value={calls}>
+              <div className={css.view} inert={!!selected}>
+                <Timeline items={items} log={log} working={working} covered={!!selected} onAtEnd={setAtEnd} />
+                <Composer
+                  runId={id}
+                  newest={newest}
+                  live={live}
+                  ended={ended}
+                  working={working}
+                  refusal={modelRefusal && `The model was not changed: ${modelRefusal}`}
+                  settings={state ? <ModelSelect root={root} act={actOnModel} /> : null}
+                />
+                {ended ? <RunEnd root={root} next={log.next} /> : null}
+              </div>
+              {selected?.kind === "subagent" ? (
+                <div key={selected.id} className={css.view}>
+                  <SubagentView id={selected.id} error={subagentsError} />
+                </div>
+              ) : null}
+              {selected?.kind === "process" ? (
+                <div key={selected.id} className={css.view}>
+                  <ProcessOutput sessionId={sessionId} id={selected.id} live={live} ended={ended} />
+                </div>
+              ) : null}
+            </OpenCalls>
           </Card>
         </div>
       </div>
-      <SidePanel beside opened={!!pane} onClose={closePane} title={pane ? PANE_TITLE[pane.kind] : ""}>
-        <div className={css.pane}>
-          {pane ? (
-            <Pane sessionId={sessionId} pane={pane} live={live} ended={ended} subagentsError={subagentsError} />
-          ) : null}
-        </div>
-      </SidePanel>
     </RunContext>
   );
 }

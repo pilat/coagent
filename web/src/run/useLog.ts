@@ -24,6 +24,10 @@ export type Log = {
 const PAGE = 100;
 // Input pages read per "Earlier" to reach back as far as the output page; the rest waits for the next press.
 const INPUT_PAGES = 4;
+const FIRST_DELAY = 1000;
+const LONGEST_DELAY = 15000;
+
+const isPassing = (e: unknown) => [Code.Unavailable, Code.Unknown, Code.Internal].includes(ConnectError.from(e).code);
 
 const inAt = (x: SessionInput) => tsDate(x.receivedAt)?.getTime() ?? 0;
 const rowAt = (x: OutputRow) => tsDate(x.createdAt)?.getTime() ?? 0;
@@ -36,7 +40,7 @@ function mergeInputs(held: SessionInput[], page: SessionInput[]): SessionInput[]
 }
 
 /** The output log and the root's inputs from their end: newest pages, the live tail, earlier pages on demand. */
-export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarlier: () => void } {
+export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarlier: () => void; retry: () => void } {
   const [log, setLog] = useState<Log>({
     rows: [],
     inputs: [],
@@ -53,6 +57,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
   const first = useRef(0n);
   const busy = useRef(false);
   const ac = useRef<AbortController | null>(null);
+  const wake = useRef(() => {});
   // Storing a result raises no hint, so later output rows trigger reads of these steps.
   const pending = useRef(new Map<bigint, OutputRow>());
   // Paging cursors of both lists; `*At` is the oldest time held, -Infinity once the list is held from its start.
@@ -164,43 +169,65 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     set.add(onHint);
     S.hint.set(key, set);
 
-    void (async () => {
-      try {
-        const [out, ins] = await Promise.all([
-          output.listOutput({ sessionId: rootId, newest: true, limit: PAGE }, { signal: abort.signal }),
-          readNewestInputs(),
-        ]);
-        const c = cur.current;
-        c.outMore = out.hasMore;
-        c.outAt = out.hasMore && out.rows.length ? rowAt(out.rows[0]) : -Infinity;
-        c.inMore = ins.hasMore && ins.inputs.length > 0;
-        c.inFirst = ins.inputs[0]?.id ?? 0n;
-        c.inAt = c.inMore ? inAt(ins.inputs[0]) : -Infinity;
-        const older = await readInputsBack(c.outAt, INPUT_PAGES - 1, abort.signal);
-        add(out.rows);
-        setLog((l) => ({
-          ...l,
-          inputs: mergeInputs(l.inputs, [...older, ...ins.inputs]),
-          loading: false,
-          earlier: c.outMore || c.inMore,
-          floor: floorNow(),
-        }));
-      } catch (e) {
-        if (isAbort(e)) return;
-        setLog((l) => ({ ...l, loading: false, error: handleApiError(e) }));
-        set.delete(onHint);
-        window.clearTimeout(timer);
-        abort.abort();
-        return;
+    const readNewest = async () => {
+      const [out, ins] = await Promise.all([
+        output.listOutput({ sessionId: rootId, newest: true, limit: PAGE }, { signal: abort.signal }),
+        readNewestInputs(),
+      ]);
+      const c = cur.current;
+      c.outMore = out.hasMore;
+      c.outAt = out.hasMore && out.rows.length ? rowAt(out.rows[0]) : -Infinity;
+      c.inMore = ins.hasMore && ins.inputs.length > 0;
+      c.inFirst = ins.inputs[0]?.id ?? 0n;
+      c.inAt = c.inMore ? inAt(ins.inputs[0]) : -Infinity;
+      const older = await readInputsBack(c.outAt, INPUT_PAGES - 1, abort.signal);
+      add(out.rows);
+      setLog((l) => ({
+        ...l,
+        inputs: mergeInputs(l.inputs, [...older, ...ins.inputs]),
+        loading: false,
+        earlier: c.outMore || c.inMore,
+        floor: floorNow(),
+        error: null,
+      }));
+    };
+    const pause = (ms: number) =>
+      new Promise<void>((resolve) => {
+        wake.current = resolve;
+        setTimeout(resolve, ms);
+      });
+    /** Tries until the first pages are read; false when the daemon refused, and then nothing reads this address. */
+    const open = async (): Promise<boolean> => {
+      for (let delay = FIRST_DELAY; ; delay = Math.min(delay * 2, LONGEST_DELAY)) {
+        try {
+          await readNewest();
+          return true;
+        } catch (e) {
+          if (isAbort(e) || abort.signal.aborted) return false;
+          const reason = handleApiError(e);
+          if (!isPassing(e)) {
+            setLog((l) => ({ ...l, loading: false, error: reason }));
+            set.delete(onHint);
+            window.clearTimeout(timer);
+            abort.abort();
+            return false;
+          }
+          setLog((l) => ({ ...l, error: `Cannot load the conversation: ${reason}. Trying again…` }));
+        }
+        await pause(delay);
       }
+    };
+
+    void (async () => {
+      if (!(await open())) return;
       // The tail follows /clear, but a page holds only the run in its address.
-      let delay = 1000;
+      let delay = FIRST_DELAY;
       let firstTry = true;
       while (!abort.signal.aborted) {
         try {
           for await (const ev of output.tailOutput({ sessionId: rootId, afterId: after }, { signal: abort.signal })) {
             firstTry = false;
-            delay = 1000;
+            delay = FIRST_DELAY;
             if (ev.event.case === "output") {
               if (ev.event.value.sessionId !== rootId) {
                 await replaceRun(ev.event.value);
@@ -214,14 +241,13 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
           return;
         } catch (e) {
           if (isAbort(e) || abort.signal.aborted) return;
-          const c = ConnectError.from(e).code;
-          if (c === Code.Unauthenticated || (firstTry && c !== Code.Unavailable && c !== Code.Unknown && c !== Code.Internal)) {
+          if (ConnectError.from(e).code === Code.Unauthenticated || (firstTry && !isPassing(e))) {
             setLog((l) => ({ ...l, error: handleApiError(e) }));
             return;
           }
         }
         await new Promise((r) => setTimeout(r, delay));
-        delay = Math.min(delay * 2, 15000);
+        delay = Math.min(delay * 2, LONGEST_DELAY);
       }
     })();
     return () => {
@@ -269,5 +295,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     })();
   }, [rootId]);
 
-  return { ...log, runtime, loadEarlier };
+  const retry = useCallback(() => wake.current(), []);
+
+  return { ...log, runtime, loadEarlier, retry };
 }

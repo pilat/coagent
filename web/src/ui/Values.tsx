@@ -13,6 +13,20 @@ export function Tag({ icon: TagIcon, children }: { icon?: Icon; children: ReactN
   );
 }
 
+/** Copies a text and says so for two seconds; `label` names what it copies. */
+export function Copy({ value, label, className }: { value: string; label: string; className?: string }) {
+  const look = className ? `${css.copyButton} ${className}` : css.copyButton;
+  return (
+    <CopyButton value={value} timeout={2000}>
+      {({ copied, copy }) => (
+        <ActionIcon size={20} className={look} title={label} aria-label={copied ? "Copied" : label} onClick={copy}>
+          {copied ? <IconCheck size={13} stroke={1.5} /> : <IconCopy size={13} stroke={1.5} />}
+        </ActionIcon>
+      )}
+    </CopyButton>
+  );
+}
+
 /** A path, an image, a model or a name from the configuration; `copy` adds a button to it. */
 export function MonoValue({ copy, children }: { copy?: boolean | string; children: string }) {
   const value = <code className={css.mono}>{children}</code>;
@@ -21,23 +35,8 @@ export function MonoValue({ copy, children }: { copy?: boolean | string; childre
   return (
     <span className={css.copyable}>
       {value}
-      <CopyButton value={children}>
-        {({ copied, copy: write }) => (
-          <ActionIcon size={20} className={css.copy} aria-label={copied ? "Copied" : label} onClick={write}>
-            {copied ? <IconCheck size={13} stroke={1.5} /> : <IconCopy size={13} stroke={1.5} />}
-          </ActionIcon>
-        )}
-      </CopyButton>
+      <Copy value={children} label={label} className={css.copy} />
     </span>
-  );
-}
-
-export function StatTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className={css.tile}>
-      <div className={css.tileLabel}>{label}</div>
-      <div className={css.tileValue}>{value}</div>
-    </div>
   );
 }
 

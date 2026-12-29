@@ -24,6 +24,15 @@
   content: "";
 }
 
+.status[data-plain] {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  line-height: inherit;
+}
+
 .status[data-tone="ok"] {
   --tone: var(--ui-tone-ok);
 }
@@ -87,6 +96,10 @@
   overflow-wrap: anywhere;
 }
 
+.copyButton {
+  color: var(--ui-text-tertiary);
+}
+
 .copyable {
   display: inline-flex;
   align-items: center;
@@ -101,27 +114,6 @@
 .copyable:hover .copy,
 .copy:focus-visible {
   opacity: 1;
-}
-
-.tile {
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-bg-page);
-}
-
-.tileLabel {
-  color: var(--ui-text-tertiary);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.tileValue {
-  font-size: 18px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.4;
 }
 
 .figure {

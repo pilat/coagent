@@ -10,15 +10,15 @@ import { RunContext } from "./RunContext";
 const STATE: Partial<Record<SubagentState, Status>> = {
   [SubagentState.QUEUED]: { word: "Queued", tone: "idle" },
   [SubagentState.RUNNING]: { word: "Working", tone: "busy" },
-  [SubagentState.COMPLETED]: { word: "Returned", tone: "ok" },
+  [SubagentState.COMPLETED]: { word: "Done", tone: "ok" },
   [SubagentState.FAILED]: { word: "Failed", tone: "error" },
   [SubagentState.STOPPED]: { word: "Stopped", tone: "idle" },
   [SubagentState.KILLED]: { word: "Killed", tone: "error" },
 };
 const UNKNOWN: Status = { word: "Unknown", tone: "idle" };
 
-export function SubagentBadge({ subagent }: { subagent: Subagent }) {
-  return <StatusBadge {...(STATE[subagent.state] ?? UNKNOWN)} />;
+export function SubagentBadge({ subagent, plain }: { subagent: Subagent; plain?: boolean }) {
+  return <StatusBadge {...(STATE[subagent.state] ?? UNKNOWN)} plain={plain} />;
 }
 
 export function SubagentLink({ subagent }: { subagent: Subagent }) {

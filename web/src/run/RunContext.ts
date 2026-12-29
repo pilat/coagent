@@ -1,30 +1,16 @@
-import { createContext, useContext } from "react";
+import { createContext } from "react";
 import type { Subagent } from "../gen/coagent/v1/coagent_pb";
-import { hrefOf } from "../lib/route";
-import { spawnedBy } from "./useSubagents";
+import type { RunPane } from "../lib/route";
 
-/** The addressed run, its live state, and every subagent of its tree. */
+/** The addressed run, its live state, every subagent of its tree, and what is chosen in the tree. */
 export const RunContext = createContext<{
   id: string;
   live: boolean;
   subagents: Subagent[];
+  /** Null or absent is the run's own conversation. */
+  selected?: RunPane | null;
 }>({
   id: "",
   live: false,
   subagents: [],
 });
-
-/** The address of what a tool call opens: the subagent it started, otherwise the call itself. */
-export function useCallHref() {
-  const { id, subagents } = useContext(RunContext);
-  return (owner: bigint, callId: string) => {
-    const started = spawnedBy(subagents, owner, callId);
-    return hrefOf({
-      page: "run",
-      id,
-      pane: started
-        ? { kind: "subagent", id: String(started.sessionId) }
-        : { kind: "call", owner: String(owner), id: callId },
-    });
-  };
-}

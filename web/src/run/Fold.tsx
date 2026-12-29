@@ -1,14 +1,13 @@
-import { Anchor, Group, Stack, Text } from "@mantine/core";
-import { IconTool } from "@tabler/icons-react";
-import { memo } from "react";
-import type { OutputRow } from "../gen/coagent/v1/coagent_pb";
-import { hrefOf, useRoute } from "../lib/route";
+import { Stack, Text } from "@mantine/core";
+import { memo, useContext } from "react";
+import { ToolCallState, type OutputRow } from "../gen/coagent/v1/coagent_pb";
 import { hhmm } from "../lib/store";
+import { Call, LatestCall } from "./Call";
+import css from "./call.module.css";
 import { Disclosure } from "./Disclosure";
-import { parseStep, rowDate, type Tool } from "./items";
+import { callsOf, parseStep, rowDate, type Tool } from "./items";
+import { callKey, OpenCalls } from "./openCalls";
 import { Prose } from "./Prose";
-import css from "./run.module.css";
-import { useCallHref } from "./RunContext";
 import { Time } from "./Time";
 
 export type FoldStep = {
@@ -21,74 +20,26 @@ export type FoldStep = {
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 export function foldWords(steps: FoldStep[], live: boolean) {
-  const tools = steps.flatMap((s) => s.tools);
-  const failed = tools.filter((t) => t.err).length;
+  const calls = steps.flatMap((step) => callsOf(step.tools));
+  const failed = calls.filter(([{ state }]) => state === ToolCallState.FAILED).length;
   return {
-    work: `${live ? "Working" : "Worked"} through ${count(steps.length, "step")} · ${count(tools.length, "tool")}`,
-    errors: failed ? count(failed, "error") : "",
+    work: `${live ? "Working: " : ""}${count(steps.length, "step")} · ${count(calls.length, "tool call")}`,
+    errors: failed ? `${failed} failed` : "",
   };
 }
 
-export function ToolLine({ tool }: { tool: Tool }) {
-  return (
-    <Group
-      gap="sm"
-      wrap="nowrap"
-      align="flex-start"
-      className={css.tool}
-      data-failed={tool.err || undefined}
-      title={tool.arg ? `${tool.name}: ${tool.arg}` : tool.name}
-    >
-      <IconTool size={14} stroke={1.5} aria-hidden />
-      <Text span size="xs" ff="monospace" fw={500} maw="50%" className={css.plain}>
-        {tool.name}
-      </Text>
-      <Text span size="xs" ff="monospace" c="dimmed" flex={1} className={css.plain}>
-        {tool.arg}
-      </Text>
-      {tool.err ? (
-        <Text span size="xs" c="red">
-          error
-        </Text>
-      ) : null}
-    </Group>
-  );
-}
-
-function Call({ tool, href, open }: { tool: Tool; href: string; open: boolean }) {
-  return (
-    <div>
-      <Anchor
-        display="block"
-        underline="never"
-        className={css.call}
-        href={href}
-        aria-current={open || undefined}
-      >
-        <ToolLine tool={tool} />
-      </Anchor>
-      {tool.res ? (
-        <Text size="xs" ff="monospace" c={tool.err ? "red" : "dimmed"} pl={30} lineClamp={4} className={css.plain}>
-          {tool.res}
-        </Text>
-      ) : null}
-    </div>
-  );
-}
-
 function Steps({ steps, owner }: { steps: FoldStep[]; owner: bigint }) {
-  const callHref = useCallHref();
-  const here = hrefOf(useRoute());
   return (
     <Stack gap="md">
       {steps.map((step, i) => (
         <div key={step.key}>
           <Time at={step.at === steps[i - 1]?.at ? "" : step.at} />
           {step.text ? <Prose text={step.text} /> : null}
-          {step.tools.map((tool, j) => {
-            const href = callHref(owner, tool.id);
-            return <Call key={j} tool={tool} href={href} open={href === here} />;
-          })}
+          <div className={css.calls}>
+            {callsOf(step.tools).map((lines, j) => (
+              <Call key={j} lines={lines} owner={owner} />
+            ))}
+          </div>
         </div>
       ))}
     </Stack>
@@ -97,6 +48,8 @@ function Steps({ steps, owner }: { steps: FoldStep[]; owner: bigint }) {
 
 /** The steps' session is `owner`; while live, the closed fold shows its latest call. */
 export function FoldView({ steps, owner, live }: { steps: FoldStep[]; owner: bigint; live: boolean }) {
+  const { open, addressed } = useContext(OpenCalls);
+  const keys = steps.flatMap((step) => step.tools.map((tool) => callKey(owner, tool.id)));
   const { work, errors } = foldWords(steps, live);
   const latest = live ? steps.at(-1)?.tools.at(-1) : undefined;
   const label = (
@@ -110,7 +63,12 @@ export function FoldView({ steps, owner, live }: { steps: FoldStep[]; owner: big
     </>
   );
   return (
-    <Disclosure label={label} closed={latest ? <ToolLine tool={latest} /> : null}>
+    <Disclosure
+      label={label}
+      closed={latest ? <LatestCall tool={latest} owner={owner} /> : null}
+      startsOpened={keys.some((key) => open.has(key))}
+      addressed={keys.includes(addressed) ? addressed : ""}
+    >
       <Steps steps={steps} owner={owner} />
     </Disclosure>
   );

@@ -73,9 +73,9 @@ function box(runId = nextId(), state = { live: true, ended: false }) {
   const field = () => find<Field>(attachments().children(null), Textarea)!;
   const type = (value: string) => field().onChange({ currentTarget: { value } });
   const attach = (files: File[]) => attachments().onChange(files);
-  const submit = () => draw().props.onSubmit({ preventDefault: vi.fn() });
+  const submit = () => draw()!.props.onSubmit({ preventDefault: vi.fn() });
   const dispose = () => cleanups.splice(0).forEach((cleanup) => cleanup());
-  return { runId, field, attachments, type, attach, submit, state, focus, setSelectionRange, dispose };
+  return { runId, draw, field, attachments, type, attach, submit, state, focus, setSelectionRange, dispose };
 }
 
 beforeEach(() => {
@@ -95,16 +95,23 @@ afterEach(() => {
 it.each([
   { live: false, ended: true }, { live: true, ended: true },
 ])("disables a box and asks for no commands when its run ended: $live, $ended", (state) => {
-  const view = box(nextId(), state);
+  const view = box();
   view.type("unsent");
+  Object.assign(view.state, state);
   const send = vi.spyOn(sending, "sendLocal").mockResolvedValue();
   expect(view.field().disabled).toBe(true);
   expect(view.attachments().disabled).toBe(true);
   expect(useCommands).toHaveBeenLastCalledWith(0n);
-  if (state.ended) expect(view.field().placeholder).toBe("This run has ended");
   view.submit();
   expect(send).not.toHaveBeenCalled();
   expect(view.field().value).toBe("unsent");
+});
+
+it("leaves the place of an ended run's box when nothing unsent is in it", () => {
+  const view = box();
+  expect(view.draw()).not.toBeNull();
+  view.state.ended = true;
+  expect(view.draw()).toBeNull();
 });
 
 it("sends with its one run id and clears the text and files at once", () => {
@@ -152,6 +159,7 @@ it.each([true, false])("carries keyboard focus only when the old box had it: %s"
 
 it("keeps focus through disabling the old box while the clear send settles", () => {
   const source = box();
+  source.type("draft");
   source.field().onFocus();
   source.state.ended = true;
   source.field().onBlur({ currentTarget: { disabled: true } });
@@ -176,6 +184,7 @@ it.each(["blur", "unmount"])("clears focus when the old box leaves by %s", (leav
 
 it("waits until a focused replacement's box is enabled", () => {
   const source = box();
+  source.type("draft");
   source.field().onFocus();
   const targetId = nextId();
   expect(carryUnsent(source.runId, targetId)).toBe(true);

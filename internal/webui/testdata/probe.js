@@ -71,7 +71,10 @@ async function checkRowCovers(page) {
     const href = row.querySelector("a:not([aria-hidden=true])")?.getAttribute("href");
     return [...row.cells].every((cell) => {
       const covers = cell.querySelectorAll(":scope > a[aria-hidden=true]");
-      return covers.length === 1 && covers[0].offsetParent === cell && covers[0].getAttribute("href") === href;
+      const hidden = getComputedStyle(cell).display === "none";
+      const contained = covers[0]?.offsetParent === cell || (hidden && covers[0]?.offsetParent === null);
+      return covers.length === 1 && contained && getComputedStyle(cell).position === "relative" &&
+        covers[0].getAttribute("href") === href;
     });
   });
   const head = document.querySelector("main th").getBoundingClientRect();
@@ -116,7 +119,7 @@ async function checkInteractions() {
   name?.focus();
   name?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await until(() => !modal() && document.activeElement === headButton);
-  checked.escape_keeps_pane = location.hash === "#/runs/7/call/7/x" && visible(document.querySelector(".mantine-Drawer-content"));
+  checked.escape_keeps_call = location.hash === "#/runs/7/call/7/x" && visible(document.querySelector("[data-call='7/x'][data-opened] pre"));
   checked.head_focus_returns = document.activeElement === headButton;
   await menu(headButton, "Rename…");
   buttonNamed(modal(), "Save")?.click();
@@ -151,7 +154,9 @@ async function checkInteractions() {
   checked.row_button_above_link = !!rect && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest("button") === firstButton;
   const model = rowOf(7)?.querySelector('[title="vendor/model"]');
   const modelRect = model?.getBoundingClientRect();
-  checked.model_title_above_link = !!modelRect && document.elementFromPoint(modelRect.x + modelRect.width / 2, modelRect.y + modelRect.height / 2)?.closest("[title]") === model;
+  const modelHit = !!modelRect && document.elementFromPoint(modelRect.x + modelRect.width / 2, modelRect.y + modelRect.height / 2)?.closest("[title]") === model;
+  const modelHidden = !!modelRect && modelRect.width === 0 && getComputedStyle(model.closest("td")).display === "none";
+  checked.model_title_above_link = modelHit || modelHidden;
   await menu(firstButton, "Rename…");
   enter(modal()?.querySelector("input"), "Unsent name");
   // The DOM value changes before React commits it to the retained form.
@@ -242,10 +247,107 @@ const PAGES = {
   "#/projects/%2Fwork%2Fshop/environment": "shop",
   "#/runs": "Runs",
   "#/runs/7": "Check",
+  "#/runs/7/process/server-1": "Check",
   "#/pipelines": "Pipelines",
   "#/environments": "Environments",
   "#/secrets": "Secrets",
 };
+
+const MISSING = 10000;
+const VIEWS = {
+  subagent: ["/subagent/8", "[aria-current][href$='/subagent/8']", "inspect"],
+  nested: ["/subagent/9", "[aria-current][href$='/subagent/9']", "nested"],
+  process: ["/process/server-1", "[aria-label=Output] pre"],
+  conversation: ["", "[aria-current][href$='/runs/7']"],
+};
+
+const sides = (log) =>
+  [document.querySelector("nav[aria-label='The run']"), log].flatMap((element) => {
+    const box = element?.closest("section")?.getBoundingClientRect();
+    return box?.width ? [box.left, box.top, box.width] : [MISSING, MISSING, MISSING];
+  });
+const farthest = (before, after) => Math.max(...before.map((value, i) => Math.abs(value - after[i])));
+
+// Measure after the client's older observer has restored the reader's place.
+const measured = (element) => new Promise((done, reject) => {
+  const timer = setTimeout(() => {
+    observer.disconnect();
+    reject(new Error("No resize measurement within 10s"));
+  }, 10_000);
+  const observer = new ResizeObserver(() => {
+    clearTimeout(timer);
+    observer.disconnect();
+    requestAnimationFrame(done);
+  });
+  observer.observe(element);
+});
+
+async function measureOpening(log) {
+  report.step = "opening a call";
+  const before = sides(log);
+  const fold = log.querySelector("button[aria-expanded=false]");
+  if (!fold || before.includes(MISSING)) throw new Error("does not contain call: the run has no tree or fold");
+  fold.scrollIntoView({ block: "center" });
+  fold.click();
+  const row = await until(() => log.querySelector("[data-call='7/x'] button"));
+  row.click();
+  const shown = () => log.querySelector("[data-call='7/x'][data-opened] pre");
+  await until(shown);
+  await measured(log.firstElementChild);
+  report.sides_moved.call = farthest(before, sides(log));
+
+  for (const [name, [address, selector, title]] of Object.entries(VIEWS)) {
+    report.step = `opening ${name}`;
+    const link = await until(() => document.querySelector(`nav[aria-label='The run'] a[href='#/runs/7${address}']`));
+    link.click();
+    await until(() => document.querySelector(selector) &&
+      (!title || document.querySelector("nav[aria-label='Above in the run'] h2")?.textContent === title));
+    await pause(200);
+    report.sides_moved[name] = farthest(before, sides(log));
+  }
+
+  let scrolled = false;
+  log.addEventListener("scroll", () => { scrolled = true; }, { once: true });
+  log.scrollTop = log.scrollHeight / 2;
+  await until(() => scrolled);
+  await pause(200);
+  for (const name of ["closed", "opened"]) {
+    report.step = `call ${name} above the view`;
+    const top = log.getBoundingClientRect().top;
+    const block = [...log.querySelectorAll("p, pre, table")].find((element) => element.getBoundingClientRect().bottom > top);
+    const place = block.getBoundingClientRect().top;
+    const height = log.scrollHeight;
+    row.click();
+    await until(() => Math.abs(log.scrollHeight - height) > 200);
+    await measured(log.firstElementChild);
+    report.place_moved[name] = Math.abs(block.getBoundingClientRect().top - place);
+  }
+
+  report.step = "Escape in a call outside the view";
+  const inView = (element) => {
+    const rect = element.getBoundingClientRect();
+    const view = log.getBoundingClientRect();
+    return rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1;
+  };
+  const call = row.closest("[data-call]");
+  call.focus({ preventScroll: true });
+  const outOfView = !inView(row);
+  call.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await until(() => row.getAttribute("aria-expanded") === "false");
+  await measured(log.firstElementChild);
+  report.escape_shows_row = outOfView && inView(row) && document.activeElement === row;
+
+  report.step = "address opens a closed fold";
+  location.hash = "#/runs/7/call/7/x";
+  await until(shown);
+  fold.click();
+  await until(() => !shown());
+  const closed = !shown();
+  document.querySelector("nav[aria-label='The run'] a[href='#/runs/7/subagent/8']").click();
+  await until(() => document.querySelector(VIEWS.subagent[1]));
+  location.hash = "#/runs/7/call/7/x";
+  report.address_opens_fold = closed && !!await until(shown);
+}
 
 async function checkPage() {
   report.step = "initial New run";
@@ -277,7 +379,10 @@ async function checkPage() {
     kept_text: kept,
     log_scrolls: false,
     log_fits: false,
-    place_moved: 10000,
+    sides_moved: {},
+    place_moved: {},
+    escape_shows_row: false,
+    address_opens_fold: false,
     images: 0,
     conversation_fits: false,
     fonts: [],
@@ -289,34 +394,9 @@ async function checkPage() {
   const log = document.querySelector("[role=region][aria-label=Conversation]");
   const message = document.querySelector("textarea[aria-label=Message]");
   const page = document.documentElement;
-  if (table) {
-    report.log_scrolls = log.scrollHeight > log.clientHeight && log.getBoundingClientRect().bottom <= innerHeight;
-    report.log_fits = log.scrollWidth <= log.clientWidth && table.scrollWidth > table.clientWidth;
-  }
-  if (table) {
-    let scrolled = false;
-    log.addEventListener("scroll", () => { scrolled = true; }, { once: true });
-    log.scrollTop = log.scrollHeight / 2;
-    await until(() => scrolled);
-    const top = log.getBoundingClientRect().top;
-    const block = [...log.querySelectorAll("p, pre, table")].find((b) => b.getBoundingClientRect().bottom > top);
-    const before = block.getBoundingClientRect().top;
-    const width = log.clientWidth;
-    let resized = false;
-    const observer = new ResizeObserver((entries) => {
-      if (entries.some((entry) => entry.contentRect.width < width)) {
-        requestAnimationFrame(() => { resized = true; });
-      }
-    });
-    observer.observe(log);
-    location.hash = "#/runs/7/call/7/x";
-    // Reading the width can precede resize callbacks. Measure in the frame after their delivery.
-    await until(() => resized && visible(document.querySelector(".mantine-Drawer-content")));
-    observer.disconnect();
-    // A late jump has no event to wait for.
-    await pause(400);
-    if (resized && log.clientWidth < width) report.place_moved = Math.abs(block.getBoundingClientRect().top - before);
-  }
+  report.log_scrolls = log.scrollHeight > log.clientHeight && log.getBoundingClientRect().bottom <= innerHeight;
+  report.log_fits = log.scrollWidth <= log.clientWidth && table.scrollWidth > table.clientWidth;
+  await measureOpening(log);
   await document.fonts.ready;
   report.fonts = [...new Set(
     [...document.fonts]

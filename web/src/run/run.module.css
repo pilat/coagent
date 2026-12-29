@@ -12,67 +12,101 @@
   min-height: 0;
 }
 
-/* Lines stay readable on a wide window: the words take at most 880px, in the middle of the card. */
-.conversation {
-  --side: max(16px, calc(50% - 440px));
+.side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 280px;
+}
+
+.side > * {
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-width: 0;
+  min-height: 0;
 }
 
-.facts {
-  flex: none;
-  width: 320px;
+.treeOfRun {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
-@media (max-width: 61.99em) {
-  .facts {
-    display: none;
-  }
+.facts {
+  flex: 0 1 auto;
+  max-height: 50%;
+  padding: 16px;
+  overflow-y: auto;
+  border-top: 1px solid var(--ui-border);
 }
 
-/* The panel is fixed to the window, so the page leaves room for its 30rem. */
-@media (min-width: 75em) {
-  .page[data-beside] {
-    padding-inline-end: 30rem;
-  }
-
-  .page[data-beside] .facts {
-    display: none;
-  }
-}
-
-.pane {
+/* Every view of the run lies in the same cell: a covered conversation keeps its scroller's geometry and its state. */
+.views {
   display: grid;
   flex: 1;
-  min-width: 0;
-  min-height: 0;
-  padding: 16px 20px;
-}
-
-.paneLayers {
-  display: grid;
-  min-width: 0;
-  min-height: 0;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
 }
 
-/* A covered conversation keeps its scroller's geometry and its open state. */
-.paneLayer {
+/* Lines stay readable on a wide window: the words take at most 880px, in the middle of the card. */
+.view {
+  --side: max(16px, calc(50% - 440px));
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
   grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
-  background: var(--ui-bg-elevated);
 }
 
-.log,
-.scrolled {
+.view[inert] {
+  visibility: hidden;
+}
+
+.viewHead {
+  flex: 0 1 auto;
+  padding: 12px var(--side);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.viewFoot {
+  padding: 12px var(--side);
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 74.99em) {
+  .side {
+    width: 232px;
+  }
+}
+
+/* A narrow window has room for one column: the tree opens above the conversation. */
+@media (max-width: 61.99em) {
+  .columns {
+    flex-direction: column;
+  }
+
+  .side {
+    display: none;
+    width: auto;
+    max-height: 50%;
+  }
+
+  .side[data-opened] {
+    display: flex;
+  }
+
+  .side .facts {
+    display: none;
+  }
+}
+
+.log {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -88,20 +122,6 @@
   overflow-x: hidden;
   overscroll-behavior: contain;
   overflow-anchor: none;
-}
-
-.rounds {
-  flex: none;
-  max-height: 3lh;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-}
-
-.sideRow {
-  padding: 8px 10px;
-  border: 1px solid var(--ui-border-subtle);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-bg-page);
 }
 
 .plain,
@@ -132,7 +152,7 @@
 
 .from {
   color: var(--ui-text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .bubble {
@@ -213,36 +233,15 @@
   border-left: 1px solid var(--ui-border);
 }
 
-.tool {
-  padding: 3px 8px;
-  color: var(--ui-accent);
-}
-
-.tool svg {
-  flex: none;
-  margin-top: 2px;
-}
-
-.tool[data-failed] svg {
-  color: var(--ui-tone-error);
-}
-
-.call {
-  border-radius: var(--ui-radius-control);
-}
-
-.call:hover,
-.call[aria-current] {
-  background: var(--ui-hover);
-}
-
+/* On the line above the message box, in its padding, so that it covers next to nothing of the log. */
 .latest {
   position: absolute;
-  bottom: 12px;
-  left: 50%;
-  border-radius: 15px;
+  z-index: 1;
+  right: var(--side);
+  bottom: -12px;
+  height: 24px;
+  border-radius: 12px;
   box-shadow: var(--ui-shadow-float);
-  transform: translateX(-50%);
 }
 
 .composer {
@@ -252,6 +251,7 @@
 }
 
 .box {
+  container-type: inline-size;
   padding: 6px 8px 8px 12px;
   border: 1px solid var(--ui-border-strong);
   border-radius: var(--ui-radius-surface);
@@ -273,6 +273,43 @@
 .field:disabled {
   background: transparent;
   opacity: 1;
+}
+
+/* Parts that have no room wrap out of the one line that is shown, the last one first. */
+.hint {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  height: 1lh;
+  overflow: hidden;
+  color: var(--ui-text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.setting {
+  max-width: 220px;
+  height: 28px;
+  min-height: 28px;
+  padding-inline: 8px 26px;
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  field-sizing: content;
+}
+
+.setting:hover {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+}
+
+@container (max-width: 620px) {
+  .setting {
+    max-width: 150px;
+    text-overflow: ellipsis;
+  }
 }
 
 .picked {

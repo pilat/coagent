@@ -1,52 +1,41 @@
-import { Button, Group, Select, Title } from "@mantine/core";
-import { IconPlayerStopFilled } from "@tabler/icons-react";
-import { sessions } from "../lib/client";
-import { modelLabel } from "../lib/models";
+import { ActionIcon, Button, Group, Title } from "@mantine/core";
+import { IconListTree, IconPlayerStopFilled } from "@tabler/icons-react";
+import { BudgetState, type GetSessionStatusResponse, type OneShotBudget } from "../gen/coagent/v1/coagent_pb";
+import { tokens, usd } from "../lib/format";
+import { projectName } from "../lib/projects";
+import { lastList } from "../lib/route";
 import { runName } from "../lib/runs";
-import { S, emit, type Root, type RootState } from "../lib/store";
+import type { Root, RootState } from "../lib/store";
 import { BackLink } from "../ui/Page";
 import { ProjectLink } from "../ui/ProjectLink";
 import { ErrorNote } from "../ui/States";
-import { Tag } from "../ui/Values";
-import { RunDialogs, RunMenu, stopRun, useAct, useRunQuestion, type Act } from "./RunActions";
+import { Figure, Tag } from "../ui/Values";
+import { RunDialogs, RunMenu, stopRun, useRunQuestion, type Act } from "./RunActions";
 import css from "./run.module.css";
 import { StateBadge } from "./StateBadge";
 
-function ModelSelect({ root, act }: { root: Root; act: Act }) {
-  const levels = S.models.find((m) => m.id === root.model)?.effortLevels ?? [];
-  const change = (model: string, effort: string) =>
-    act(async () => {
-      await sessions.setSessionModel({ sessionId: root.id, model, effort });
-      root.model = model;
-      root.effort = effort;
-      emit();
-    });
-  // A new model keeps the current effort when it accepts it, otherwise it starts on its own default.
-  const pickModel = (id: string) => {
-    const model = S.models.find((m) => m.id === id);
-    let effort = model?.defaultEffort ?? "";
-    if (model?.effortLevels.includes(root.effort)) effort = root.effort;
-    void change(id, effort);
-  };
+/** Leads to the list this run was opened from. */
+export function RunBack() {
+  const route = lastList();
+  if (route.page === "project") return <BackLink label={projectName(route.workDir)} route={route} />;
+  return <BackLink label={route.page === "projects" ? "Projects" : "Runs"} route={route} />;
+}
+
+const spentOf = (budget: OneShotBudget) => `${usd(budget.costSpentUsd)} of ${usd(budget.costLimitUsd ?? 0)}`;
+
+/** What the run and all its subagents have used so far. */
+export function RunFigures({ status }: { status: GetSessionStatusResponse }) {
+  const { budget } = status;
+  const limited = budget?.costLimitUsd && (budget.state === BudgetState.ARMED || budget.state === BudgetState.FIRED);
+  // A budget counts from the moment it was set, so it is the run's cost only when it was there from the start.
+  const whole = limited && usd(budget.costSpentUsd) === usd(status.costUsd);
   return (
     <>
-      <Select
-        w={200}
-        aria-label="Model"
-        placeholder={root.model || "Default model"}
-        data={S.models.map((m) => ({ value: m.id, label: modelLabel(m) }))}
-        value={root.model || null}
-        onChange={(id) => id && pickModel(id)}
-      />
-      {levels.length > 0 ? (
-        <Select
-          w={110}
-          aria-label="Effort"
-          data={levels}
-          value={root.effort || null}
-          onChange={(level) => level && void change(root.model, level)}
-        />
-      ) : null}
+      <Figure label="Cost">{whole ? spentOf(budget) : usd(status.costUsd)}</Figure>
+      {limited && !whole ? <Figure label="Budget">{spentOf(budget)}</Figure> : null}
+      <Figure label="Tokens in">{tokens(Number(status.promptTokens))}</Figure>
+      {status.cacheReadTokens ? <Figure label="Cached">{tokens(Number(status.cacheReadTokens))}</Figure> : null}
+      <Figure label="Tokens out">{tokens(Number(status.completionTokens))}</Figure>
     </>
   );
 }
@@ -55,41 +44,61 @@ type HeadProps = {
   root: Root;
   state: RootState | null;
   ended: boolean;
+  status: GetSessionStatusResponse | null;
+  act: Act;
+  /** The last refused action on the run. */
+  error: string;
+  /** In a narrow window the tree is folded away behind a button. */
+  treeOpened: boolean;
+  onTree: () => void;
 };
 
-export function RunHead({ root, state, ended }: HeadProps) {
-  const { act, error } = useAct();
+export function RunHead({ root, state, ended, status, act, error, treeOpened, onTree }: HeadProps) {
   const question = useRunQuestion();
   return (
     <div>
-      <BackLink label="Runs" route={{ page: "runs" }} />
-      <Group justify="space-between" gap="sm">
+      <RunBack />
+      <Group justify="space-between" gap="sm" wrap="nowrap" align="flex-start">
         <Group gap="sm" miw={0}>
           <Title order={1} className={css.plain}>
             {runName(root.key, root.title)}
           </Title>
           {state || ended ? <StateBadge state={state} /> : null}
           {root.orch ? <Tag>orchestrator</Tag> : null}
-          {root.scheduled ? <Tag>scheduled</Tag> : null}
-          {root.projectDir ? <ProjectLink workDir={root.projectDir} name={root.project} /> : null}
+          {root.scheduled && state?.k !== "later" ? <Tag>scheduled</Tag> : null}
         </Group>
-        {state ? (
-          <Group gap="sm">
-            <ModelSelect root={root} act={act} />
-            {state.k === "working" ? (
-              <Button
-                color="red"
-                variant="light"
-                leftSection={<IconPlayerStopFilled size={13} />}
-                onClick={() => void act(stopRun(root))}
-              >
-                Stop
-              </Button>
-            ) : null}
-            <RunMenu root={root} onAsk={question.ask} />
-            <RunDialogs question={question} act={act} />
-          </Group>
-        ) : null}
+        <Group gap="sm" wrap="nowrap">
+          <ActionIcon
+            variant="default"
+            size={30}
+            hiddenFrom="md"
+            aria-label="Tree of the run"
+            aria-expanded={treeOpened}
+            onClick={onTree}
+          >
+            <IconListTree size={16} stroke={1.5} />
+          </ActionIcon>
+          {state?.k === "working" ? (
+            <Button
+              color="red"
+              variant="light"
+              leftSection={<IconPlayerStopFilled size={13} />}
+              onClick={() => void act(stopRun(root))}
+            >
+              Stop
+            </Button>
+          ) : null}
+          {state ? (
+            <>
+              <RunMenu root={root} onAsk={question.ask} />
+              <RunDialogs question={question} act={act} />
+            </>
+          ) : null}
+        </Group>
+      </Group>
+      <Group gap="4px 20px" mt={4} mih={26}>
+        {root.projectDir ? <ProjectLink workDir={root.projectDir} name={root.project} /> : null}
+        {status ? <RunFigures status={status} /> : null}
       </Group>
       {error ? <ErrorNote mt="sm">{error}</ErrorNote> : null}
     </div>

@@ -1,6 +1,6 @@
 # coagent web
 
-The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks until the button in the top bar picks one. A menu opens Projects, Runs, Pipelines, Environments and Secrets, a project's pipeline, box and runs, or one run's conversation, message box, figures, subagents and processes. Projects includes the folders of live runs even when discovery leaves them out. Environments shows running and stopped boxes with their images and the image for new boxes; Secrets shows names and allowed hosts. Both are read-only, and no call reads or sets a secret's value. New run opens in a side panel and starts work in a project, a folder, a new project or a temporary one, with optional orchestrator mode; ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
+The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks until the button in the top bar picks one. A menu opens Projects, Runs, Pipelines, Environments and Secrets, a project's pipeline, box and runs, or one run: the tree of its conversation, subagents and processes, and the chosen one beside it. Projects includes the folders of live runs even when discovery leaves them out. Environments shows running and stopped boxes with their images and the image for new boxes; Secrets shows names and allowed hosts. Both are read-only, and no call reads or sets a secret's value. New run opens in a side panel and starts work in a project, a folder, a new project or a temporary one, with optional orchestrator mode; ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
 
 ## Prerequisites
 
@@ -40,11 +40,11 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 
 The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The page's Content-Security-Policy keeps `script-src 'self'` and gives `style-src 'self'` a fresh nonce per response. Vite writes a placeholder into the page; the handler replaces it and `src/lib/nonce.ts` passes it to Mantine and the Modal's scroll styles. All other responses keep the policy without a nonce. No `data:` URL or other host is allowed. Markdown images in agent output render as links and never load. See [ADR-0137](../docs/adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>` with its tabs `/pipeline` and `/environment`, `#/runs`, `#/runs/<id>`, `#/pipelines`, `#/environments` and `#/secrets`. A run can also open `/subagent/<id>`, `/process/<id>` or `/call/<owner>/<id>` beside its conversation; address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Run lists show 50 rows per page. Runs, Projects and each project's list of runs keep their filter, search, order and page while the client is open; any change but the page starts at page 1. The number beside a filter counts the rows that also match the search. "Needs you" is the rule behind the menu's count: an unread reply or error, or a message that was not sent. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
+`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>` with its tabs `/pipeline` and `/environment`, `#/runs`, `#/runs/<id>`, `#/pipelines`, `#/environments` and `#/secrets`. A run's address also names what is chosen in its tree, `/subagent/<id>` or `/process/<id>`, or a tool call, `/call/<owner>/<id>`, which opens in the conversation of its owner and is brought into view once. A click on a call does not change the address; each call has a link to itself. The back link leads to the list from which the run was opened. Address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Run lists show 50 rows per page. Runs, Projects and each project's list of runs keep their filter, search, order and page while the client is open; any change but the page starts at page 1. The number beside a filter counts the rows that also match the search. "Needs you" is the rule behind the menu's count: an unread reply or error, or a message that was not sent. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
 
 A `#token=` fragment signs in on load or when pasted into a signed-out tab, and is removed from the address and its history entry. On hash changes while signed in, a token fragment behaves like any other message anchor and cannot replace the stored token.
 
-A page belongs to the one run in its address. After `/clear`, a page that saw its run live waits for pending sends, carries failed messages and the unsent draft, and opens the replacement's address. An already cleared run stays read-only with a link to its replacement; Back stays there too. Text and attached files are remembered per run in memory. An ended run automatically reads only stored data, never its agent's status or commands. Reading process output requires the explicit “Read the output” button; that and downloading a sent file start the project's box.
+A page belongs to the one run in its address. After `/clear`, a page that saw its run live waits for pending sends, carries failed messages and the unsent draft, and opens the replacement's address. An already cleared run stays read-only with a link to its replacement; Back stays there too. Text and attached files are remembered per run in memory. An ended run automatically reads only stored data, never its agent's status or commands. Reading process output requires the explicit “Read the output” button; that and downloading a sent file start the project's box. The first read of a conversation is tried again until the daemon answers or refuses. The run's own conversation stays mounted, hidden and inert, while a subagent or a process is shown, and output that arrives there meanwhile stays unread. What is read stays in place whatever opens or closes around it.
 
 On the dev server, Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
@@ -84,13 +84,13 @@ A state picks one tone; its owner keeps the words and state map.
 
 | Tone | Means | States |
 | --- | --- | --- |
-| `ok`, green | up, or finished well | box Running; Connected; subagent Returned; process and call Done |
-| `busy`, amber, its dot pulses | works now | run and subagent Working; process Running while its run is live; call No result while its run is live and its owner is the run itself or a listed active subagent; Connecting…, Reconnecting… |
+| `ok`, green | up, or finished well | box Running; Connected; subagent Done; process Running while its run is live; process and call Done |
+| `busy`, amber, its dot pulses | works now | run and subagent Working; call No result while its run is live and its owner is the run itself or a listed active subagent; Connecting…, Reconnecting… |
 | `attention`, violet | waits for you | run Replied |
 | `error`, red | failed | run Not sent and unread Error; Failed, Exit n, Timed out, Interrupted, output limits; subagent Killed |
 | `idle`, grey | at rest | run Idle, Ending, Ended, Scheduled, read Error; box Stopped; process Running when its run is not live; call No result when its run is not live or its subagent is inactive or unlisted; Queued, Stopped, Cancelled, unknown |
 
-The smallest supported width is 1024 px. Down to 768 px the menu folds below 992 px, tables scroll inside their cards and the run's side card is hidden. There is no phone layout.
+The smallest supported width is 1024 px. Down to 768 px the menu folds below 992 px, tables scroll inside their cards and the run's tree folds behind a button. There is no phone layout.
 
 ## Code map
 
@@ -107,12 +107,14 @@ The smallest supported width is 1024 px. Down to 768 px the menu folds below 992
 - `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.
 - `src/lib/listView.ts`, `src/lib/models.ts`: remembered list views and shared model labels and short names.
 - `src/lib/preview.ts`: plain previews and recognition of the daemon's status reports.
-- `src/pages/RunPage.tsx`, `src/run/useRunPage.ts`: the addressed run, panes, read mark, local sends and replacement navigation.
-- `src/run/{RunHead,RunActions,StateBadge}.tsx`: identity, actions shared by the page and rows, and shared state words.
-- `src/run/{Timeline,Rows,Fold,FileRow,Prose,Time,Disclosure}.tsx`, `useFollowEnd.ts`, `items.ts`: the conversation, bounded text and scrolling.
-- `src/run/{Composer,Suggestions}.tsx`, `composerKeys.ts`, `src/FileField.tsx`: input, commands, files and drafts.
+- `src/pages/{RunPage,RunEnd}.tsx`, `src/run/useRunPage.ts`: the addressed run, its chosen view, read mark, local sends, replacement navigation and the next step for an ended run.
+- `src/run/{RunHead,RunActions,StateBadge}.tsx`: identity, cost and tokens, actions shared by the page and rows, and shared state words.
+- `src/run/{RunTree,TreeNode,RunPath}.tsx`, `tree.module.css`: the tree of conversations and processes, and a view's path above it.
+- `src/run/{Timeline,Rows,Fold,FileRow,Prose,Time,Disclosure,LogError}.tsx`, `useFollowEnd.ts`, `items.ts`: the conversation, failed reads and scrolling.
+- `src/run/{Call,CallView,LongText}.tsx`, `call.module.css`, `openCalls.ts`, `useAddressedCall.ts`: calls that open in place, bounded text and addressed calls.
+- `src/run/{Composer,ModelSelect,Suggestions}.tsx`, `composerKeys.ts`, `src/FileField.tsx`: input, model and effort, commands, files and drafts.
 - `src/run/{SubagentList,SubagentLink,SubagentView,SubagentConversation}.tsx`, `useSubagents.ts`, `rounds.ts`, `subagentItems.ts`: subagents and stored conversations.
-- `src/run/{RunFacts,CallView,ProcessList,ProcessOutput}.tsx`, `useRunRead.ts`: figures, tool calls and background processes; idle readers stop polling.
+- `src/run/{RunFacts,ProcessList,ProcessOutput}.tsx`, `useRunRead.ts`: context and environment facts, background processes and their output; idle readers stop polling.
 - `src/run/RunContext.ts`, `run.module.css`, `prose.module.css`: the run identity, conversation and composer layout, and Markdown styles.
 - `src/lib/token.ts`: token store (localStorage `coagent.token`), shared adoption and removal of a `#token=` fragment on load and while signed out, `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).

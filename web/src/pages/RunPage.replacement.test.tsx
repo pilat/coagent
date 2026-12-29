@@ -44,9 +44,9 @@ it.each(["replacement", "error"])("keeps shown content after list loss during lo
   vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect); });
   vi.mocked(useMemo).mockImplementation((value) => value());
   vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, vi.fn()]);
-  const log: Log & { loadEarlier: () => void } = {
+  const log: Log & { loadEarlier: () => void; retry: () => void } = {
     rows: [], inputs: [], loading: true, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(),
+    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(), retry: vi.fn(),
   };
   vi.mocked(useLog).mockReturnValue(log);
   const draw = () => {
@@ -99,9 +99,9 @@ it.each([false, true])("settles final inputs before carrying, even when stored k
   vi.mocked(useEffect).mockImplementation((effect) => { effects.push(effect); });
   vi.mocked(useMemo).mockImplementation((value) => value());
   vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, vi.fn()]);
-  const log: Log & { loadEarlier: () => void } = {
+  const log: Log & { loadEarlier: () => void; retry: () => void } = {
     rows: [], inputs: [], loading: false, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(),
+    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(), retry: vi.fn(),
   };
   vi.mocked(useLog).mockImplementation(() => log);
   const draw = () => {
