@@ -1,9 +1,9 @@
 import { OutputType, type OutputPreview } from "../gen/coagent/v1/coagent_pb";
 
-const LIFE_LINE: Partial<Record<OutputType, string>> = {
-  [OutputType.SESSION_OPENED]: "Session opened",
-  [OutputType.SESSION_CLOSED]: "Session closed",
-  [OutputType.SESSION_REPLACED]: "Replaced by a new session",
+export const LIFE_LINE: Partial<Record<OutputType, string>> = {
+  [OutputType.SESSION_OPENED]: "Run started",
+  [OutputType.SESSION_CLOSED]: "Run ended",
+  [OutputType.SESSION_REPLACED]: "Started by /clear of the run before.",
 };
 
 /** How the daemon's /status reply starts. */

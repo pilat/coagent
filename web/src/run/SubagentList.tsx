@@ -1,52 +1,43 @@
-import { Box, Group, Stack, Text } from "@mantine/core";
+import { IconRobot } from "@tabler/icons-react";
 import { useContext } from "react";
 import type { Subagent } from "../gen/coagent/v1/coagent_pb";
-import { ToolLine } from "./Fold";
-import { toolOf } from "./items";
-import { elapsed } from "./rounds";
-import css from "./run.module.css";
+import { ErrorNote, Waiting } from "../ui/States";
+import { elapsed, subagentName } from "./rounds";
 import { RunContext } from "./RunContext";
-import { SubagentBadge, SubagentLink } from "./SubagentLink";
+import { SubagentBadge } from "./SubagentLink";
+import { countOf, TreeNode, TreeSection } from "./TreeNode";
 import { inTreeOrder, isActive, wasRead } from "./useSubagents";
 
-const INDENT = 16;
-
-function Progress({ subagent }: { subagent: Subagent }) {
-  const call = subagent.latestToolCall;
+function SubagentNode({ subagent }: { subagent: Subagent }) {
+  const { live } = useContext(RunContext);
+  const active = live && isActive(subagent);
+  const call = active ? subagent.latestToolCall : undefined;
   return (
-    <Group gap="sm" mt="xs" wrap="nowrap" justify="space-between">
-      {call ? (
-        <Box miw={0}>
-          <ToolLine tool={toolOf(call)} />
-        </Box>
-      ) : null}
-      <Text size="xs" c="dimmed" flex="none">
-        {elapsed(subagent)}
-      </Text>
-    </Group>
+    <TreeNode
+      icon={IconRobot}
+      name={subagentName(subagent)}
+      pane={{ kind: "subagent", id: String(subagent.sessionId) }}
+      depth={subagent.depth - 1}
+      now={call ? `${call.name} ${call.argument}` : ""}
+    >
+      <SubagentBadge subagent={subagent} plain />
+      <span>{[active ? elapsed(subagent) : "", subagent.agentType].filter(Boolean).join(" · ")}</span>
+    </TreeNode>
   );
 }
 
+/** Every subagent of the run under the one that started it. */
 export function SubagentList({ error }: { error: string }) {
   const { subagents, live } = useContext(RunContext);
-  if (!subagents.length) {
-    return (
-      <Text size="sm" c="dimmed">
-        {wasRead(subagents) ? "This run has started no subagents." : error || "Loading…"}
-      </Text>
-    );
-  }
+  const read = wasRead(subagents);
+  const active = live ? subagents.filter(isActive).length : 0;
   return (
-    <Stack gap="sm">
+    <TreeSection title="Subagents" count={read ? countOf(subagents.length, active, "working") : ""}>
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {!read && !error ? <Waiting /> : null}
       {inTreeOrder(subagents).map((s) => (
-        <Box key={String(s.sessionId)} ml={(s.depth - 1) * INDENT} className={css.sideRow}>
-          <Group gap="sm" justify="space-between" wrap="nowrap">
-            <SubagentLink subagent={s} />
-            <SubagentBadge subagent={s} />
-          </Group>
-          {live && isActive(s) ? <Progress subagent={s} /> : null}
-        </Box>
+        <SubagentNode key={String(s.sessionId)} subagent={s} />
       ))}
-    </Stack>
+    </TreeSection>
   );
 }

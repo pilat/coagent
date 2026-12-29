@@ -41,7 +41,7 @@ function RunName({ run }: { run: Run }) {
         >
           {runName(run.id, run.title)}
         </Anchor>
-        {run.root?.scheduled ? <Tag>scheduled</Tag> : null}
+        {run.root?.scheduled && stateOf(run.root).k !== "later" ? <Tag>scheduled</Tag> : null}
         {run.root?.orch ? <Tag>orchestrator</Tag> : null}
       </Group>
       {preview ? (

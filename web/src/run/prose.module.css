@@ -60,10 +60,13 @@
 }
 
 .prose :global(.cb-h) {
-  padding: 4px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 6px 3px 12px;
   border-bottom: 1px solid var(--ui-border);
   color: var(--ui-text-tertiary);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .prose li:has(> input[type="checkbox"]) {

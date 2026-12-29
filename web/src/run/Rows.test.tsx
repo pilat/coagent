@@ -10,7 +10,7 @@ import {
 } from "../gen/coagent/v1/coagent_pb";
 import type { LocalMsg } from "../lib/store";
 import { render } from "../test/render";
-import { InRow, OutRow, YouRow } from "./Rows";
+import { DayRow, InRow, NewRow, OutRow, YouRow } from "./Rows";
 import { RunContext } from "./RunContext";
 
 const send = (extra: Partial<LocalMsg>): LocalMsg => ({
@@ -20,6 +20,14 @@ const send = (extra: Partial<LocalMsg>): LocalMsg => ({
   after: "0",
   status: "sending",
   ...extra,
+});
+
+it.each([
+  { name: "New", row: <NewRow /> },
+  { name: "day", row: <DayRow label="Today" /> },
+])("keeps the $name line from becoming a scroll anchor", ({ row }) => {
+  const html = render(row);
+  expect(html.includes('data-no-anchor="true"')).toBe(true);
 });
 
 describe("this browser's own send", () => {
@@ -82,6 +90,26 @@ describe("another run in the log", () => {
   });
 });
 
+describe("a notice of the daemon", () => {
+  const notice = (content: string) =>
+    render(<OutRow row={create(OutputRowSchema, { type: OutputType.MESSAGE, kind: OutputKind.NOTICE, content })} at="12:34" />);
+
+  it.each(["❌ LLM error: overloaded", "⚠️ Session error: overloaded"])("is drawn as an error when the run stopped on it: %s", (content) => {
+    const html = notice(content);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("error: overloaded");
+    expect(html).toContain("12:34");
+    expect(html).not.toMatch(/❌|⚠|Daemon/);
+  });
+
+  it("stands in the text's own size when it only warns", () => {
+    const html = notice("⚠️ Context window too small");
+    expect(html).not.toContain('role="alert"');
+    expect(html).toContain("--mantine-font-size-sm");
+    expect(html).not.toMatch(/⚠|Daemon/);
+  });
+});
+
 describe("the daemon's inputs and outputs", () => {
   it.each([
     { sender: InputSender.HUMAN, senderId: "web", senderName: "", word: "You" },
@@ -98,7 +126,7 @@ describe("the daemon's inputs and outputs", () => {
   });
 
   it.each([
-    { state: InputState.PENDING, word: "queued" },
+    { state: InputState.PENDING, word: "queued for the next step" },
     { state: InputState.REJECTED, word: "rejected" },
     { state: InputState.CANCELLED, word: "cancelled" },
   ])("keeps $word inputs with their command and files", ({ state, word }) => {
@@ -112,9 +140,9 @@ describe("the daemon's inputs and outputs", () => {
   });
 
   it.each([
-    { type: OutputType.SESSION_OPENED, word: "Session opened" },
-    { type: OutputType.SESSION_REPLACED, word: "Replaced by a new session" },
-    { type: OutputType.SESSION_CLOSED, word: "Session closed" },
+    { type: OutputType.SESSION_OPENED, word: "Run started" },
+    { type: OutputType.SESSION_REPLACED, word: "Started by /clear of the run before." },
+    { type: OutputType.SESSION_CLOSED, word: "Run ended" },
   ])("keeps the lifecycle mark $word", ({ type, word }) => {
     const row = create(OutputRowSchema, { type, content: "details" });
     const html = render(<OutRow row={row} at="12:34" />);
@@ -125,7 +153,8 @@ describe("the daemon's inputs and outputs", () => {
   it("keeps notices plain, status reports folded and answers as safe Markdown", () => {
     const row = create(OutputRowSchema, { type: OutputType.MESSAGE, kind: OutputKind.NOTICE, content: "**notice**" });
     const notice = render(<OutRow row={row} at="" />);
-    expect(notice).toContain("Daemon: **notice**");
+    expect(notice).toContain("**notice**");
+    expect(notice).not.toContain("Daemon:");
     expect(notice).not.toContain("<strong>");
     const report = render(<OutRow row={{ ...row, content: "## Session progress\nprivate figures" }} at="" />);
     expect(report).toContain("Status report");
@@ -133,6 +162,7 @@ describe("the daemon's inputs and outputs", () => {
     expect(report).not.toContain("private figures");
     const answer = render(<OutRow row={{ ...row, kind: OutputKind.ANSWER, content: "**Answer** ![picture](https://example.test/image.png) <script>bad()</script>" }} at="" />);
     expect(answer).toContain("<strong>Answer</strong>");
+    expect(answer).toContain('aria-label="Copy the answer"');
     expect(answer).not.toContain("<img");
     expect(answer).not.toContain("<script>");
   });

@@ -7,12 +7,10 @@ type PanelProps = {
   opened: boolean;
   onClose: () => void;
   title: string;
-  /** Leaves the page beside it usable: no overlay, no focus trap. */
-  beside?: boolean;
   children: ReactNode;
 };
 
-export function SidePanel({ opened, onClose, title, beside = false, children }: PanelProps) {
+export function SidePanel({ opened, onClose, title, children }: PanelProps) {
   return (
     <Drawer
       opened={opened}
@@ -20,9 +18,6 @@ export function SidePanel({ opened, onClose, title, beside = false, children }: 
       title={title}
       position="right"
       size="30rem"
-      withOverlay={!beside}
-      lockScroll={!beside}
-      trapFocus={!beside}
       closeButtonProps={{ "aria-label": "Close" }}
       classNames={{ content: css.panelContent, body: css.panelBody }}
     >
@@ -31,7 +26,7 @@ export function SidePanel({ opened, onClose, title, beside = false, children }: 
   );
 }
 
-type FormProps = Omit<PanelProps, "beside"> & {
+type FormProps = PanelProps & {
   submitLabel: string;
   ready: boolean;
   busy: boolean;

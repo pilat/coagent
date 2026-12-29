@@ -60,19 +60,19 @@ function timeline() {
     },
   };
   const follow = {
-    box: { current: box as unknown as HTMLDivElement }, atEnd: false, onScroll: vi.fn(), toEnd: vi.fn(),
+    box: { current: box as unknown as HTMLDivElement }, atEnd: false, onScroll: vi.fn(), hold: vi.fn(), toEnd: vi.fn(),
   };
   const loadEarlier = vi.fn();
   reportAtEnd = vi.fn();
-  const log: Log & { loadEarlier: () => void } = {
+  const log: Log & { loadEarlier: () => void; retry: () => void } = {
     rows: [], inputs: [], loading: false, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended: false, next: 0n, error: null, loadEarlier,
+    breaks: new Set(), floor: -Infinity, ended: false, next: 0n, error: null, loadEarlier, retry: vi.fn(),
   };
   vi.mocked(useFollowEnd).mockImplementation(() => follow);
-  const draw = (next: Item[]) => {
+  const draw = (next: Item[], covered = false) => {
     cursor = 0;
     items = next;
-    const html = render(<Timeline items={items} log={log} working={false} onAtEnd={reportAtEnd} />);
+    const html = render(<Timeline items={items} log={log} working={false} covered={covered} onAtEnd={reportAtEnd} />);
     layouts.splice(0).forEach((effect) => effect());
     effects.splice(0).forEach((effect) => effect());
     return html;
@@ -88,7 +88,7 @@ it("opens a tall unread stretch at New after the first read, even if a local sen
   view.divider(500);
   view.draw([row("old"), { k: "new", key: "new" }, row("unread"), own]);
   expect(view.box.scrollTop).toBe(476);
-  expect(view.follow.onScroll).toHaveBeenCalledOnce();
+  expect(view.follow.hold).toHaveBeenCalledOnce();
 });
 
 it("leaves a short unread stretch at the end", () => {
@@ -96,7 +96,7 @@ it("leaves a short unread stretch at the end", () => {
   view.divider(1700);
   view.draw([row("old"), { k: "new", key: "new" }, row("unread")]);
   expect(view.box.scrollTop).toBe(1600);
-  expect(view.follow.onScroll).not.toHaveBeenCalled();
+  expect(view.follow.hold).not.toHaveBeenCalled();
 });
 
 it("does not report the loading scroller's old end after opening at New", () => {
@@ -139,5 +139,17 @@ it("counts output after leaving the end, without counting local messages or New"
   view.follow.atEnd = false;
   view.box.scrollTop = 1400;
   const html = view.draw([row("old"), { k: "new", key: "new" }, own, row("answer")]);
-  expect(html).toContain("Latest · 1 new");
+  expect(html).toContain("1 new");
+  expect(html).not.toContain("Latest");
+});
+
+it("reads nothing while something else covers the conversation, and reads the rest when it is back", () => {
+  const view = timeline();
+  view.follow.atEnd = true;
+  view.draw([row("old")]);
+  expect(view.reportAtEnd).toHaveBeenLastCalledWith(true);
+  view.draw([row("old"), row("answer")], true);
+  expect(view.reportAtEnd).toHaveBeenLastCalledWith(false);
+  view.draw([row("old"), row("answer")]);
+  expect(view.reportAtEnd).toHaveBeenLastCalledWith(true);
 });

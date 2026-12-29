@@ -1,11 +1,12 @@
-import { Box, Button, Group, Text, Textarea } from "@mantine/core";
+import { Box, Button, Group, Textarea } from "@mantine/core";
 import { IconArrowUp } from "@tabler/icons-react";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { FileField } from "../FileField";
 import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
 import { suggest, useCommands } from "../lib/commands";
 import { sendLocal } from "../lib/send";
 import { emit, localMsgs, saveLocalMsgs } from "../lib/store";
+import { ErrorNote } from "../ui/States";
 import { keyAction } from "./composerKeys";
 import css from "./run.module.css";
 import { SUGGESTIONS_ID, Suggestions, suggestionId } from "./Suggestions";
@@ -20,6 +21,11 @@ type Props = {
   newest: bigint;
   live: boolean;
   ended: boolean;
+  working?: boolean;
+  /** A refused change of the settings. */
+  refusal?: string;
+  /** What the next answer is made with: the model and its effort. */
+  settings?: ReactNode;
 };
 
 const drafts = new Map<string, Draft>();
@@ -50,7 +56,7 @@ export function carryUnsent(from: string, to: string): boolean {
   return true;
 }
 
-export function Composer({ runId, newest, live, ended }: Props) {
+export function Composer({ runId, newest, live, ended, working, refusal, settings }: Props) {
   const [draft, setDraft] = useState<Draft>(() => drafts.get(runId) ?? { text: "", files: [] });
   const { text, files } = draft;
   const [highlighted, setHighlighted] = useState(0);
@@ -120,9 +126,12 @@ export function Composer({ runId, newest, live, ended }: Props) {
     send();
   };
 
+  // An ended run takes no message; only a draft that was not sent in time stays, to be copied.
+  if (ended && !text && !files.length) return null;
   return (
     <Box component="form" className={css.composer} onSubmit={onSubmit}>
       {groups ? <Suggestions groups={groups} active={active} onHighlight={setHighlighted} onAccept={accept} /> : null}
+      {refusal ? <ErrorNote mb="sm">{refusal}</ErrorNote> : null}
       <FileField files={files} onChange={(added) => remember({ text, files: added })} disabled={disabled}>
         {(pick) => (
           <div className={css.box} data-disabled={disabled || undefined}>
@@ -135,7 +144,7 @@ export function Composer({ runId, newest, live, ended }: Props) {
               classNames={{ input: css.field }}
               value={text}
               disabled={disabled}
-              placeholder={ended ? "This run has ended" : "Message…"}
+              placeholder={working ? "Message… The agent reads it at its next step." : "Message…"}
               data-run-composer={runId}
               onFocus={() => {
                 focusedRun = runId;
@@ -150,20 +159,23 @@ export function Composer({ runId, newest, live, ended }: Props) {
               aria-expanded={!!groups}
               aria-controls={groups ? SUGGESTIONS_ID : undefined}
               aria-activedescendant={groups ? suggestionId(active) : undefined}
-              // Escape closes the list and not the drawer beside the conversation.
-              data-mantine-stop-propagation={groups ? true : undefined}
               onChange={(e) => change(e.currentTarget.value)}
               onKeyDown={onKeyDown}
             />
-            <Group gap="sm" justify="space-between">
-              {pick}
-              <Group gap="md">
+            <Group gap="sm" justify="space-between" wrap="nowrap">
+              <Group gap={4} wrap="nowrap" flex="none">
+                {pick}
+                {settings}
+              </Group>
+              <Group gap="md" wrap="nowrap" justify="flex-end" flex={1} miw={0}>
                 {disabled ? null : (
-                  <Text size="xs" c="var(--ui-text-tertiary)">
-                    / for commands · Shift+Enter for a new line
-                  </Text>
+                  <div className={css.hint}>
+                    <span>Enter to send</span>
+                    <span>&nbsp;· Shift+Enter for a new line</span>
+                    <span>&nbsp;· / for commands</span>
+                  </div>
                 )}
-                <Button type="submit" disabled={!ready} rightSection={<IconArrowUp size={14} stroke={2} />}>
+                <Button type="submit" flex="none" disabled={!ready} rightSection={<IconArrowUp size={14} stroke={2} />}>
                   Send
                 </Button>
               </Group>

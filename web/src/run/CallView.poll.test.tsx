@@ -26,7 +26,7 @@ it.each(["pending", "failure"])("reads an ended run's call once on %s", async (r
   const read = vi.spyOn(sessions, "getToolCall");
   if (result === "failure") read.mockRejectedValue(new Error("offline"));
   else read.mockResolvedValue(create(GetToolCallResponseSchema, { toolCall: { state: ToolCallState.PENDING } }));
-  render(<CallView owner={1n} id="call" live={false} />);
+  render(<CallView owner={1n} id="call" live={false} onState={() => {}} />);
   for (const effect of effects.splice(0)) {
     const cleanup = effect();
     if (typeof cleanup === "function") cleanups.push(cleanup);

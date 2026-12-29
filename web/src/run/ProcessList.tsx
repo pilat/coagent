@@ -1,4 +1,5 @@
-import { Anchor, Button, Group, Stack, Text } from "@mantine/core";
+import { Button, Text } from "@mantine/core";
+import { IconTerminal2 } from "@tabler/icons-react";
 import { useContext, useState } from "react";
 import type {
   BackgroundProcess,
@@ -7,13 +8,14 @@ import type {
 } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { duration } from "../lib/format";
-import { hrefOf } from "../lib/route";
 import { tsDate } from "../lib/store";
 import { ErrorNote, Waiting } from "../ui/States";
 import { StatusBadge, type Status } from "../ui/StatusBadge";
-import { useRunRead } from "./useRunRead";
-import css from "./run.module.css";
+import { subagentName } from "./rounds";
 import { RunContext } from "./RunContext";
+import css from "./tree.module.css";
+import { countOf, TreeNode, TreeSection } from "./TreeNode";
+import { useRunRead } from "./useRunRead";
 
 const PAGE = 100;
 const ENDED_SHOWN = 4;
@@ -21,7 +23,7 @@ const ENDED_SHOWN = 4;
 type ProcessPage = Pick<ListBackgroundProcessesResponse, "processes" | "hasMore">;
 
 const STATE: Record<string, Status> = {
-  running: { word: "Running", tone: "busy" },
+  running: { word: "Running", tone: "ok" },
   completed: { word: "Done", tone: "ok" },
   failed: { word: "Failed", tone: "error" },
   timed_out: { word: "Timed out", tone: "error" },
@@ -69,71 +71,57 @@ export async function readProcesses(
   return { processes, hasMore };
 }
 
-/** Running processes before ended ones, newest first in both; without `all`, only the last few ended. */
-export function shownProcesses(processes: BackgroundProcess[], all: boolean): BackgroundProcess[] {
+/** Running processes before ended ones, newest first; the shortened list keeps the selected process too. */
+export function shownProcesses(processes: BackgroundProcess[], all: boolean, selected = ""): BackgroundProcess[] {
   const newestFirst = [...processes].reverse();
   const ended = newestFirst.filter((p) => !isRunning(p));
-  return [...newestFirst.filter(isRunning), ...(all ? ended : ended.slice(0, ENDED_SHOWN))];
+  const visible = all ? ended : ended.filter((process, i) => i < ENDED_SHOWN || process.id === selected);
+  return [...newestFirst.filter(isRunning), ...visible];
 }
 
-function ProcessRow({ process }: { process: BackgroundProcess }) {
-  const { id, live } = useContext(RunContext);
-  const { word, tone } = processState(process, live);
-  const name = processName(process);
+function ProcessNode({ process }: { process: BackgroundProcess }) {
+  const { live, subagents } = useContext(RunContext);
+  const starter = subagents.find((s) => s.sessionId === process.ownerSessionId);
   return (
-    <Group gap="md" wrap="nowrap" justify="space-between" className={css.sideRow}>
-      <Anchor
-        size="xs"
-        ff="monospace"
-        className={css.plain}
-        title={name}
-        href={hrefOf({ page: "run", id, pane: { kind: "process", id: process.id } })}
-      >
-        {name}
-      </Anchor>
-      <StatusBadge word={live && isRunning(process) ? processDuration(process) : word} tone={tone} />
-    </Group>
+    <TreeNode icon={IconTerminal2} mono name={processName(process)} pane={{ kind: "process", id: process.id }}>
+      <StatusBadge {...processState(process, live)} plain />
+      <span>{live || !isRunning(process) ? processDuration(process) : ""}</span>
+      {starter ? <span>by {subagentName(starter)}</span> : null}
+    </TreeNode>
   );
 }
 
 export function ProcessRows({ processes, hasMore }: ProcessPage) {
+  const { selected } = useContext(RunContext);
+  const selectedId = selected?.kind === "process" ? selected.id : "";
   const [all, setAll] = useState(false);
-  if (!processes.length) {
-    return (
-      <Text size="sm" c="dimmed">
-        This run has started no background processes.
-      </Text>
-    );
-  }
-  const folds = shownProcesses(processes, false).length < processes.length;
+  const folds = shownProcesses(processes, false, selectedId).length < processes.length;
   return (
-    <Stack gap="sm">
-      {shownProcesses(processes, all).map((p) => (
-        <ProcessRow key={p.id} process={p} />
+    <>
+      {shownProcesses(processes, all, selectedId).map((p) => (
+        <ProcessNode key={p.id} process={p} />
       ))}
       {folds ? (
-        <Button variant="default" onClick={() => setAll(!all)}>
+        <Button variant="subtle" color="gray" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${processes.length}`}
         </Button>
       ) : null}
       {hasMore ? (
-        <Text size="xs" c="dimmed">
+        <Text size="xs" c="dimmed" className={css.note}>
           Only the 100 newest are listed.
         </Text>
       ) : null}
-    </Stack>
+    </>
   );
 }
 
-type ListProps = {
-  sessionId: bigint;
-  status: GetSessionStatusResponse | null;
-  ended: boolean;
-};
-
-/** The background processes of a run, read when the list opens and with every reply of Status. */
-export function ProcessList({ sessionId, status, ended }: ListProps) {
-  const { live } = useContext(RunContext);
+/** The background processes of a run and its subagents, read when the page opens and with every reply of Status. */
+export function useProcesses(
+  sessionId: bigint,
+  status: GetSessionStatusResponse | null,
+  live: boolean,
+  ended: boolean,
+): { page: ProcessPage | null; error: string } {
   const [page, setPage] = useState<ProcessPage | null>(null);
   const error = useRunRead(
     async (signal) => {
@@ -144,11 +132,17 @@ export function ProcessList({ sessionId, status, ended }: ListProps) {
     [sessionId, live ? status : null, ended],
     live,
   );
+  return { page, error };
+}
+
+export function ProcessList({ page, error }: ReturnType<typeof useProcesses>) {
+  const { live } = useContext(RunContext);
+  const running = live ? page?.processes.filter(isRunning).length ?? 0 : 0;
   return (
-    <Stack gap="sm">
+    <TreeSection title="Processes" count={page ? countOf(page.processes.length, running, "running") : ""}>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       {page ? <ProcessRows processes={page.processes} hasMore={page.hasMore} /> : null}
       {!page && !error ? <Waiting /> : null}
-    </Stack>
+    </TreeSection>
   );
 }

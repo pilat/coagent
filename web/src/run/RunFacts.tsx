@@ -1,4 +1,4 @@
-import { Progress, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Progress, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import {
   BudgetState,
@@ -8,11 +8,12 @@ import {
   type SessionDetails,
 } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
-import { duration, percent, tokens, usd } from "../lib/format";
+import { duration, fullDate, percent, tokens, usd } from "../lib/format";
+import { modelName } from "../lib/models";
 import { tsDate } from "../lib/store";
 import { useReread } from "../lib/useReread";
 import { ErrorNote, Waiting } from "../ui/States";
-import { Details, StatTile } from "../ui/Values";
+import { Details } from "../ui/Values";
 
 /** The run's figures while it is live; querying a non-live run would start its box. */
 export function useRunStatus(sessionId: bigint, working: boolean, live: boolean) {
@@ -55,9 +56,28 @@ function Context({ usage }: { usage?: ContextUsage }) {
   );
 }
 
+/** Text on one line, with what it stands for or its whole length in the title. */
+const OneLine = ({ title, children }: { title: string; children: string }) => (
+  <Text inherit truncate title={title}>
+    {children}
+  </Text>
+);
+
+const folderLine = (folder = "") => folder && <OneLine title={folder}>{folder}</OneLine>;
+
+const modelLine = (model = "", effort = "") =>
+  model && <OneLine title={model}>{[modelName(model), effort].filter(Boolean).join(", ")}</OneLine>;
+
+function dateLine(at: SessionDetails["createdAt"]) {
+  const date = tsDate(at);
+  return date ? fullDate(date) : undefined;
+}
+
+/** A budget with a limit in money alone stands in the head until it is reached. */
 function budgetText(budget?: OneShotBudget): string {
-  if (budget?.state !== BudgetState.ARMED && budget?.state !== BudgetState.FIRED) return "";
-  const parts = budget.state === BudgetState.FIRED ? ["reached"] : [];
+  const reached = budget?.state === BudgetState.FIRED;
+  if (!budget || (!reached && (budget.state !== BudgetState.ARMED || !budget.durationLimitSeconds))) return "";
+  const parts = reached ? ["reached"] : [];
   if (budget.costLimitUsd) parts.push(`${usd(budget.costSpentUsd)} of ${usd(budget.costLimitUsd)}`);
   if (budget.durationLimitSeconds) {
     const elapsed = Number(budget.elapsedSeconds ?? 0n) * 1000;
@@ -80,10 +100,10 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
     if (ended && error && !details) return <ErrorNote>{error}</ErrorNote>;
     if (!ended || !details) return <Waiting />;
     const stored = [
-      { name: "Folder", value: details.workDir },
-      { name: "Model", value: [details.model, details.effort].filter(Boolean).join(", ") },
-      { name: "Started", value: tsDate(details.createdAt)?.toLocaleString() ?? "Not recorded" },
-      { name: "Ended", value: tsDate(details.killedAt)?.toLocaleString() },
+      { name: "Folder", value: folderLine(details.workDir) },
+      { name: "Model", value: modelLine(details.model, details.effort) },
+      { name: "Started", value: dateLine(details.createdAt) ?? "Not recorded" },
+      { name: "Ended", value: dateLine(details.killedAt) },
     ];
     return (
       <Stack gap={16}>
@@ -101,10 +121,10 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
   const { environment } = status;
   const facts = [
     { name: "Budget", value: budgetText(status.budget), warning: status.budget?.state === BudgetState.FIRED },
-    { name: "Folder", value: environment?.workDir },
-    { name: "Model", value: [environment?.model, environment?.effort].filter(Boolean).join(", ") },
+    { name: "Folder", value: folderLine(environment?.workDir) },
     { name: "Orchestrator", value: environment?.orchestrator ? "yes" : "" },
     { name: "Branch", value: environment?.branch },
+    { name: "Model", value: modelLine(environment?.model, environment?.effort) },
     { name: "Agent", value: environment?.agentType },
     { name: "MCP servers", value: environment?.mcpServers.join(", ") },
   ];
@@ -112,12 +132,6 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
     <Stack gap={16}>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       <Context usage={status.context} />
-      <SimpleGrid cols={2} spacing="sm">
-        <StatTile label="Cost" value={usd(status.costUsd)} />
-        {status.cacheReadTokens ? <StatTile label="Cached" value={tokens(Number(status.cacheReadTokens))} /> : null}
-        <StatTile label="Tokens in" value={tokens(Number(status.promptTokens))} />
-        <StatTile label="Tokens out" value={tokens(Number(status.completionTokens))} />
-      </SimpleGrid>
       <Details rows={facts} />
     </Stack>
   );

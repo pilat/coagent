@@ -1,10 +1,10 @@
 import { create } from "@bufbuild/protobuf";
 import { useEffect, type DependencyList } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { GetSessionStatusResponseSchema, ListBackgroundProcessesResponseSchema } from "../gen/coagent/v1/coagent_pb";
+import { GetSessionStatusResponseSchema, type GetSessionStatusResponse, ListBackgroundProcessesResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { render } from "../test/render";
-import { ProcessList } from "./ProcessList";
+import { ProcessList, useProcesses } from "./ProcessList";
 import { RunContext } from "./RunContext";
 
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useEffect: vi.fn() }));
@@ -28,9 +28,13 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+function Processes({ live, status }: { live: boolean; status: GetSessionStatusResponse }) {
+  return <ProcessList {...useProcesses(1n, status, live, !live)} />;
+}
+
 function open(live: boolean) {
   const status = create(GetSessionStatusResponseSchema, { backgroundProcesses: [{ id: "process", state: "running" }] });
-  render(<RunContext value={{ id: "1", subagents: [], live }}><ProcessList sessionId={1n} status={status} ended={!live} /></RunContext>);
+  render(<RunContext value={{ id: "1", subagents: [], live }}><Processes live={live} status={status} /></RunContext>);
   if (effect) {
     cleanup?.();
     cleanup = effect();

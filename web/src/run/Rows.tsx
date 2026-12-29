@@ -5,16 +5,16 @@ import {
   InputSender,
   InputState,
   OutputKind,
-  OutputType,
   type OutputRow,
   type SessionInput,
 } from "../gen/coagent/v1/coagent_pb";
 import { byteSize } from "../lib/format";
 import { hrefOf } from "../lib/route";
 import { dropLocal, retryLocal } from "../lib/send";
-import { STATUS_HEAD } from "../lib/preview";
+import { LIFE_LINE, STATUS_HEAD } from "../lib/preview";
 import { rootLabel, useStore, type LocalMsg } from "../lib/store";
 import { ErrorNote } from "../ui/States";
+import { Copy } from "../ui/Values";
 import { Disclosure } from "./Disclosure";
 import { FileRow } from "./FileRow";
 import { Prose } from "./Prose";
@@ -25,12 +25,12 @@ import { Time } from "./Time";
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 export function DayRow({ label }: { label: string }) {
-  return <Divider label={label} className={css.day} />;
+  return <Divider label={label} className={css.day} data-no-anchor />;
 }
 
 /** Where the output this reader has not seen begins; the log finds it by its attribute. */
 export function NewRow() {
-  return <Divider label="New" classNames={{ root: css.new, label: css.newLabel }} data-new />;
+  return <Divider label="New" classNames={{ root: css.new, label: css.newLabel }} data-new data-no-anchor />;
 }
 
 /** A link to another run under its present name, which may load or change after the row was drawn. */
@@ -151,7 +151,7 @@ function senderOf(x: SessionInput, self: string): ReactNode {
 }
 
 const INPUT_WORD: Partial<Record<InputState, string>> = {
-  [InputState.PENDING]: "queued",
+  [InputState.PENDING]: "queued for the next step",
   [InputState.REJECTED]: "rejected",
   [InputState.CANCELLED]: "cancelled",
 };
@@ -176,10 +176,10 @@ export const InRow = memo(
   (a, b) => a.at === b.at && a.self === b.self && a.x.id === b.x.id && a.x.state === b.x.state && a.x.text === b.x.text,
 );
 
-function Note({ at, children }: { at: string; children: ReactNode }) {
+function Note({ at, loud, children }: { at: string; loud?: boolean; children: ReactNode }) {
   return (
     <Group gap="sm">
-      <Text size="xs" c="dimmed" className={css.plain}>
+      <Text size={loud ? "sm" : "xs"} c={loud ? undefined : "dimmed"} className={css.plain}>
         {children}
       </Text>
       <Time at={at} />
@@ -187,11 +187,36 @@ function Note({ at, children }: { at: string; children: ReactNode }) {
   );
 }
 
-const LIFECYCLE: Partial<Record<OutputType, string>> = {
-  [OutputType.SESSION_OPENED]: "Session opened",
-  [OutputType.SESSION_REPLACED]: "Replaced by a new session",
-  [OutputType.SESSION_CLOSED]: "Session closed",
-};
+/** What the agent answered, with its Markdown to copy. */
+export function Answer({ at, text }: { at: string; text: string }) {
+  return (
+    <div>
+      <Group gap={4}>
+        <Time at={at} />
+        <Copy value={text} label="Copy the answer" />
+      </Group>
+      <div className={css.answer}>
+        <Prose text={text} />
+      </div>
+    </div>
+  );
+}
+
+/** How the daemon marks why a run stopped, and what else it warns about. */
+const FAILURE = /^(❌|⚠️ Session error)/;
+const WARNING = /^(❌|⚠️)\s*/;
+
+function Notice({ at, text }: { at: string; text: string }) {
+  if (!WARNING.test(text)) return <Note at={at}>{text}</Note>;
+  const words = text.replace(WARNING, "");
+  if (!FAILURE.test(text)) return <Note at={at} loud>{words}</Note>;
+  return (
+    <div>
+      <Time at={at} />
+      <ErrorNote mt={4} className={css.plain}>{words}</ErrorNote>
+    </div>
+  );
+}
 
 export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: string }) {
   if (row.file) return <FileRow row={row} at={at} name={fileName(row.file.path)} />;
@@ -202,10 +227,10 @@ export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: st
       </Note>
     );
   }
-  const lifecycle = LIFECYCLE[row.type];
+  const lifecycle = LIFE_LINE[row.type];
   if (lifecycle) return <Note at={at}>{row.content ? `${lifecycle}: ${row.content}` : lifecycle}</Note>;
   if (row.kind === OutputKind.NOTICE) {
-    if (!STATUS_HEAD.test(row.content.trimStart())) return <Note at={at}>Daemon: {row.content}</Note>;
+    if (!STATUS_HEAD.test(row.content.trimStart())) return <Notice at={at} text={row.content} />;
     return (
       <Disclosure label={at ? `Status report ${at}` : "Status report"}>
         <Text size="sm" className={css.plain}>
@@ -214,12 +239,5 @@ export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: st
       </Disclosure>
     );
   }
-  return (
-    <div>
-      <Time at={at} />
-      <div className={css.answer}>
-        <Prose text={row.content} />
-      </div>
-    </div>
-  );
+  return <Answer at={at} text={row.content} />;
 });

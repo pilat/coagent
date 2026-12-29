@@ -25,8 +25,14 @@ it("shows a time only when supplied and keeps a disclosure closed", () => {
 });
 
 it("uses safe Markdown and shows a call loading before its read", () => {
-  const html = render(<><Prose text="**Answer** ![remote](https://example.test/image.png)" /><CallView owner={7n} id="call" live={false} /></>);
+  const html = render(<><Prose text="**Answer** ![remote](https://example.test/image.png)" /><CallView owner={7n} id="call" live={false} onState={() => {}} /></>);
   expect(html).toContain("<strong>Answer</strong>");
   expect(html).not.toContain("<img");
   expect(html).toContain("Loading the call…");
+});
+
+it("names the language of a code block, or none, and offers to copy it", () => {
+  const html = render(<Prose text={"```go\nrun()\n```\n\n```\nplain\n```"} />);
+  expect(html).toContain("<span>go</span>");
+  expect(html.match(/aria-label="Copy the code"/g)).toHaveLength(2);
 });

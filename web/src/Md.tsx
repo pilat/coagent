@@ -1,17 +1,18 @@
 import Markdown, { type MarkdownToJSX } from "markdown-to-jsx/react";
 import { memo, type ReactNode } from "react";
 import { Boundary } from "./Boundary";
+import { Copy } from "./ui/Values";
 
 function Pre({ children }: { children?: ReactNode }) {
-  // markdown-to-jsx renders a fence as <pre><code class="lang-x">; the demo's block wants a header line.
-  let lang = "";
-  const kid = children as { props?: { className?: string } } | undefined;
-  const cls = kid?.props?.className ?? "";
-  const m = cls.match(/lang(?:uage)?-(\S+)/);
-  if (m) lang = m[1];
+  // markdown-to-jsx renders a fence as <pre><code class="lang-x">text</code></pre>.
+  const code = children as { props?: { className?: string; children?: ReactNode } } | undefined;
+  const [, lang = ""] = code?.props?.className?.match(/lang(?:uage)?-(\S+)/) ?? [];
   return (
     <div className="cb">
-      {lang ? <div className="cb-h">{lang}</div> : null}
+      <div className="cb-h">
+        <span>{lang}</span>
+        <Copy value={String(code?.props?.children ?? "")} label="Copy the code" />
+      </div>
       <pre>{children}</pre>
     </div>
   );

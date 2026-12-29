@@ -1,8 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { Drawer } from "@mantine/core";
 import { create } from "@bufbuild/protobuf";
-import { OutputRowSchema, RuntimeState, SessionDetailsSchema, type OutputRow } from "../gen/coagent/v1/coagent_pb";
-import { go, type RunPane } from "../lib/route";
+import { GetSessionStatusResponseSchema, OutputKind, OutputRowSchema, OutputType, RuntimeState, SessionDetailsSchema, SubagentSchema, type OutputRow } from "../gen/coagent/v1/coagent_pb";
+import type { RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/runs";
 import { S, saveLocalMsgs } from "../lib/store";
 import { Composer } from "../run/Composer";
@@ -13,17 +12,9 @@ import { SubagentView } from "../run/SubagentView";
 import { render } from "../test/render";
 import { RunPage } from "./RunPage";
 
-vi.mock("@mantine/core", async (original) => ({
-  ...await original<typeof import("@mantine/core")>(),
-  Drawer: vi.fn(({ children }) => <div>{children}</div>),
-}));
-vi.mock("../lib/route", async (original) => ({
-  ...await original<typeof import("../lib/route")>(), go: vi.fn(),
-}));
 vi.mock("../run/SubagentView", () => ({
   SubagentView: vi.fn(({ id }) => <div>Conversation {id}</div>),
 }));
-vi.mock("../run/CallView", () => ({ CallView: () => <div>Opened call</div> }));
 vi.mock("../lib/runs", async (original) => ({
   ...await original<typeof import("../lib/runs")>(), useDetails: vi.fn(() => ({ details: [], ended: [], error: null })),
 }));
@@ -41,7 +32,7 @@ vi.mock("../run/RunFacts", async (original) => ({
 function open(ended: boolean, next = 0n, error: string | null = null, pane: RunPane | null = null, rows: OutputRow[] = []) {
   vi.mocked(useLog).mockReturnValue({
     rows, inputs: [], loading: false, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended, error, next, loadEarlier: vi.fn(),
+    breaks: new Set(), floor: -Infinity, ended, error, next, loadEarlier: vi.fn(), retry: vi.fn(),
   });
   return render(<RunPage id="1" pane={pane} />);
 }
@@ -70,9 +61,27 @@ it("does not label an unlisted run ended or wait on stored details for good", ()
   expect(open(false)).not.toContain("Ended");
   expect(open(true, 2n)).toContain('href="#/runs/2"');
 });
+
+it("shows the model in use in live facts when the recorded model differs", () => {
+  S.roots.set("1", { ...storedRoot(1n), model: "retired/recorded", effort: "high" });
+  vi.mocked(useRunStatus).mockReturnValueOnce({
+    status: create(GetSessionStatusResponseSchema, {
+      environment: { model: "configured/effective", effort: "low", branch: "feature", agentType: "build" },
+    }),
+    error: "", busy: false,
+  });
+  const html = open(false);
+  expect(html.includes('title="configured/effective"')).toBe(true);
+  expect(html).toContain(">effective, low</");
+  expect(html.indexOf(">Model<")).toBeGreaterThan(html.indexOf(">Branch<"));
+  expect(html.indexOf(">Model<")).toBeLessThan(html.indexOf(">Agent<"));
+});
+
 it("shows a refused first read with no actions or further run readers", () => {
   const html = open(false, 0n, "No such run");
-  expect(html).toContain("No such run");
+  expect(html).toContain("There is no run #1.");
+  expect(html).toContain('title="No such run"');
+  expect(html).toMatch(/href="#\/runs"[^>]*>.*All runs/);
   expect(html).not.toContain("Loading…");
   expect(html).not.toContain("Actions on the run");
   expect(Composer).not.toHaveBeenCalled();
@@ -88,7 +97,7 @@ it("keeps a listed run's head, figures, message box and local messages after a f
   }]);
   const html = open(false, 0n, "Daemon is restarting");
   expect(html).toContain("Listed sample");
-  expect(html).toContain("Status");
+  expect(html).toContain('aria-label="The run"');
   expect(html).toContain("Daemon is restarting");
   expect(html).toContain("Unsent local text");
   expect(useRunStatus).toHaveBeenCalledWith(1n, false, true);
@@ -100,7 +109,7 @@ it("keeps a listed run's head, figures, message box and local messages after a f
 it("waits for the first log read before mounting the other readers", () => {
   vi.mocked(useLog).mockReturnValue({
     rows: [], inputs: [], loading: true, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(),
+    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(), retry: vi.fn(),
   });
   expect(render(<RunPage id="1" />)).toContain("Loading the conversation…");
   expect(useDetails).not.toHaveBeenCalled();
@@ -113,7 +122,7 @@ it("draws a listed run's head and usable box while the log is loading", () => {
   saveLocalMsgs("1", [{ ikey: "draft", text: "Own unsent message", status: "failed", error: "Offline", at: 0, after: "0" }]);
   vi.mocked(useLog).mockReturnValue({
     rows: [], inputs: [], loading: true, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(),
+    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(), retry: vi.fn(),
   });
   const html = render(<RunPage id="1" />);
   expect(html).toContain("Listed while loading");
@@ -130,7 +139,9 @@ it("ends a stored killed run even when the tail refuses its replacement chain", 
   expect(html).toContain("Old run");
   expect(html).toContain("Ended");
   expect(html).toContain("Read the output");
-  expect(html).not.toContain("Loading…");
+  // Only the list of processes, asked for a moment ago.
+  expect(html.split("Loading…")).toHaveLength(2);
+  expect(html).toMatch(/Processes<.*Loading…/);
   expect(useRunStatus).toHaveBeenCalledWith(1n, false, false);
   expect(vi.mocked(Composer).mock.calls.at(-1)![0]).toMatchObject({ ended: true, live: false });
 });
@@ -142,18 +153,60 @@ it("keeps an ended address read-only even when its replacement is listed live", 
   expect(vi.mocked(Composer).mock.calls[0][0]).toMatchObject({ runId: "1", live: false, ended: true });
 });
 
-it("keeps a subagent's conversation mounted and inert under its opened call", () => {
-  const html = open(false, 0n, null, { kind: "call", owner: "12", id: "read" });
-  expect(SubagentView).toHaveBeenCalledWith(expect.objectContaining({ id: "12" }), undefined);
-  expect(html).toContain('inert=""');
-  expect(html).toContain("Opened call");
+it.each<RunPane>([
+  { kind: "subagent", id: "12" },
+  { kind: "process", id: "server" },
+  { kind: "call", owner: "12", id: "read" },
+])("keeps the run's conversation and message box mounted and inert under what covers them: $kind", (pane) => {
+  const html = open(false, 0n, null, pane);
+  expect(html).toMatch(/inert=""[^>]*>.*aria-label="Conversation"/);
+  expect(html.match(/inert=""/g)).toHaveLength(1);
+  expect(Composer).toHaveBeenCalled();
 });
 
-it.each([
-  { owner: "1", pane: null },
-  { owner: "12", pane: { kind: "subagent", id: "12" } },
-])("closes a call by its address even without a subagent list: $owner", ({ owner, pane }) => {
-  open(false, 0n, null, { kind: "call", owner, id: "read" });
-  vi.mocked(Drawer).mock.calls.at(-1)![0].onClose();
-  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "1", pane });
+const step = create(OutputRowSchema, {
+  id: 5n, sessionId: 1n, type: OutputType.MESSAGE, kind: OutputKind.STEP, toolCalls: [{ id: "read", name: "Read" }],
+});
+
+it("opens the call in the address inside the run's own conversation, with nothing beside it", () => {
+  expect(open(false, 0n, null, null, [step])).not.toContain("data-call");
+  const html = open(false, 0n, null, { kind: "call", owner: "1", id: "read" }, [step]);
+  expect(html).not.toContain('inert=""');
+  expect(html).not.toContain('role="dialog"');
+  expect(SubagentView).not.toHaveBeenCalled();
+  const log = html.slice(html.indexOf('aria-label="Conversation"'));
+  expect(log).toMatch(/data-call="1\/read"[^>]*data-opened="true"/);
+});
+
+it("chooses the subagent whose call is in the address, even without a subagent list", () => {
+  const html = open(false, 0n, null, { kind: "call", owner: "12", id: "read" }, [step]);
+  expect(SubagentView).toHaveBeenCalledWith(expect.objectContaining({ id: "12" }), undefined);
+  expect(html.match(/inert=""/g)).toHaveLength(1);
+});
+
+it("offers the next step in the place of an ended run's message box", () => {
+  vi.mocked(useDetails).mockReturnValueOnce({
+    details: [create(SessionDetailsSchema, { id: 1n, killed: true, workDir: "/work/shop", projectName: "shop" })], ended: [], error: null,
+  });
+  const ended = open(true);
+  expect(ended.match(/This run has ended\./g)).toHaveLength(1);
+  expect(ended).toContain("New run in shop");
+  const cleared = open(true, 8n);
+  expect(cleared).toContain("This run was cleared.");
+  expect(cleared).toContain('href="#/runs/8"');
+  expect(cleared).not.toContain("New run in");
+});
+
+it.each<{ pane: RunPane | null; name: string }>([
+  { pane: null, name: "Conversation" },
+  { pane: { kind: "call", owner: "1", id: "read" }, name: "Conversation" },
+  { pane: { kind: "subagent", id: "12" }, name: "inspect" },
+  { pane: { kind: "call", owner: "12", id: "read" }, name: "inspect" },
+])("marks in the tree what the address shows: $pane", ({ pane, name }) => {
+  const subagents = [create(SubagentSchema, { sessionId: 12n, parentId: 1n, depth: 1, description: "inspect" })];
+  vi.mocked(useSubagents).mockReturnValueOnce({ subagents, error: "" });
+  const html = open(false, 0n, null, pane);
+  const marked = html.match(/<a[^>]*aria-current="true"[^>]*>.*?<\/a>/g) ?? [];
+  expect(marked).toHaveLength(1);
+  expect(marked[0]).toContain(`>${name}<`);
 });

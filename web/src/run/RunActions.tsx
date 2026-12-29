@@ -59,7 +59,7 @@ export function RenameForm({ root, opened, onClose }: { root: Root; opened: bool
         aria-label="Name of the run"
         value={title}
         onChange={(e) => setTitle(e.currentTarget.value)}
-        // Escape ends the rename and not the panel beside the conversation.
+        // Let the field handle Escape without the modal's window listener also closing it.
         data-mantine-stop-propagation
         onKeyDown={(e) => e.key === "Escape" && onClose()}
       />

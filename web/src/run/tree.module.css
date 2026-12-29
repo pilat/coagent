@@ -1,0 +1,99 @@
+.tree {
+  padding: 0 8px 8px;
+}
+
+/* The headings stay in view at either edge of a long tree, with their counts. */
+.section {
+  display: contents;
+}
+
+.heading {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 8px 6px;
+  background: var(--ui-bg-raised);
+  color: var(--ui-text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.count {
+  font-weight: 500;
+  text-transform: none;
+}
+
+.node {
+  display: flex;
+  gap: 8px;
+  padding: 5px 8px;
+  border-left: 2px solid transparent;
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-text-secondary);
+  text-decoration: none;
+}
+
+.node:hover {
+  background: var(--ui-hover);
+}
+
+.node[aria-current] {
+  border-left-color: var(--ui-accent);
+  background: var(--ui-accent-muted);
+}
+
+.node > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name[data-mono] {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.about {
+  display: flex;
+  gap: 8px;
+  color: var(--ui-text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.about > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now {
+  overflow: hidden;
+  color: var(--ui-text-secondary);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  padding: 12px 8px;
+}

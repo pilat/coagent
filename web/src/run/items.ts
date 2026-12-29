@@ -12,12 +12,23 @@ export type Item =
   | { k: "day"; label: string; key: string }
   | { k: "new"; key: string };
 
-/** A tool call as its trail line shows it; `err` and `res` come only where the tool's result is known. */
-export type Tool = { id: string; name: string; arg: string; err?: boolean; res?: string };
+/** A tool call as its trail line shows it. */
+export type Tool = { id: string; name: string; arg: string; state: ToolCallState };
 export type Step = { text: string; tools: Tool[] };
 
 export function toolOf(call: ToolCall): Tool {
-  return { id: call.id, name: call.name, arg: call.argument, err: call.state === ToolCallState.FAILED };
+  return { id: call.id, name: call.name, arg: call.argument, state: call.state };
+}
+
+/** The calls of a step with their lines: the lines of a batch share one id. */
+export function callsOf(tools: Tool[]): Tool[][] {
+  const calls: Tool[][] = [];
+  for (const tool of tools) {
+    const last = calls.at(-1);
+    if (last?.[0].id === tool.id) last.push(tool);
+    else calls.push([tool]);
+  }
+  return calls;
 }
 
 const TRAIL = /^→ /;

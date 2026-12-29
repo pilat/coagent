@@ -1,6 +1,6 @@
-import { Button, Code, Group, Text } from "@mantine/core";
+import { Button, Code, Stack, Text } from "@mantine/core";
 import { memo, useRef, useState } from "react";
-import type { BackgroundProcess, GetBackgroundProcessOutputResponse } from "../gen/coagent/v1/coagent_pb";
+import type { GetBackgroundProcessOutputResponse } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { byteSize } from "../lib/format";
 import { ErrorNote, Waiting } from "../ui/States";
@@ -8,6 +8,7 @@ import { StatusBadge } from "../ui/StatusBadge";
 import { useRunRead } from "./useRunRead";
 import { isRunning, processDuration, processName, processState } from "./ProcessList";
 import css from "./run.module.css";
+import { RunPath } from "./RunPath";
 import { useFollowEnd } from "./useFollowEnd";
 
 const MAX_BYTES = 128 * 1024;
@@ -24,22 +25,6 @@ export function plainText(output: Uint8Array, omitted: bigint): string {
   const firstIsCut = omitted > 0n && !lines[0].includes("\r");
   const hasMore = shown.slice(1).some((line) => line.length > 0);
   return (firstIsCut && hasMore ? shown.slice(1) : shown).join("\n");
-}
-
-function Facts({ process, live }: { process: BackgroundProcess; live: boolean }) {
-  return (
-    <div>
-      <Text size="sm" ff="monospace" className={css.plain}>
-        {processName(process)}
-      </Text>
-      <Group gap="sm" mt="sm">
-        <StatusBadge {...processState(process, live)} />
-        <Text size="sm" c="dimmed">
-          {live || !isRunning(process) ? processDuration(process) : ""}
-        </Text>
-      </Group>
-    </div>
-  );
 }
 
 function Output({ got }: { got: GetBackgroundProcessOutputResponse }) {
@@ -106,24 +91,31 @@ export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, 
   // The run's agent holds the output, and asking it starts the box: for an ended run only on request.
   const { got, error, loading } = useOutput(sessionId, id, live, request);
   const { box, onScroll } = useFollowEnd("output", [got]);
+  const process = got?.process;
   return (
     <>
-      {got?.process ? (
-        <Facts process={got.process} live={live} />
-      ) : (
-        <Text size="sm" ff="monospace" className={css.plain}>{id}</Text>
-      )}
-      {error && !loading ? <ErrorNote>{error}</ErrorNote> : null}
-      {ended ? (
-        <>
-          <Text size="sm" c="dimmed">Reading the output starts its project&apos;s box.</Text>
-          <Button variant="default" loading={loading} onClick={() => setRequest((now) => now + 1)}>
-            Read the output
-          </Button>
-        </>
-      ) : null}
+      <Stack gap="sm" align="flex-start" className={css.viewHead}>
+        <RunPath>
+          <Text size="sm" ff="monospace" className={css.plain}>
+            {process ? processName(process) : id}
+          </Text>
+          {process ? <StatusBadge {...processState(process, live)} /> : null}
+          <Text size="sm" c="dimmed">
+            {process && (live || !isRunning(process)) ? processDuration(process) : ""}
+          </Text>
+        </RunPath>
+        {error && !loading ? <ErrorNote>{error}</ErrorNote> : null}
+        {ended ? (
+          <>
+            <Text size="sm" c="dimmed">Reading the output starts its project&apos;s box.</Text>
+            <Button variant="default" loading={loading} onClick={() => setRequest((now) => now + 1)}>
+              Read the output
+            </Button>
+          </>
+        ) : null}
+      </Stack>
       <div ref={box} onScroll={onScroll} className={css.log} tabIndex={0} role="region" aria-label="Output">
-        <div>
+        <div className={css.entries}>
           {got ? <Output got={got} /> : null}
           {loading || (!got && !error && !ended) ? <Waiting text="Loading output…" /> : null}
         </div>

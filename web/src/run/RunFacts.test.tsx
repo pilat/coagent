@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 import { BudgetState, GetSessionStatusResponseSchema, SessionDetailsSchema } from "../gen/coagent/v1/coagent_pb";
+import { fullDate } from "../lib/format";
 import { tsDate } from "../lib/store";
 import { render } from "../test/render";
 import { RunFacts } from "./RunFacts";
@@ -21,9 +22,9 @@ const details = create(SessionDetailsSchema, {
 
 const facts = (over: typeof status, ended = false) => render(<RunFacts status={over} error="" live={!ended} ended={ended} details={details} />);
 
-it("shows context, cost and environment", () => {
+it("shows context and environment", () => {
   const html = facts(status);
-  for (const text of ["84k of 200k tokens, 42%", "$0.84", "1.5M", "950", "800", "/work/shop", "main", "local, high", "build", "docs", "Orchestrator"]) expect(html).toContain(text);
+  for (const text of ["84k of 200k tokens, 42%", "/work/shop", "main", "build", "docs", "Orchestrator"]) expect(html).toContain(text);
 });
 
 it("marks a projected total and an unknown window", () => {
@@ -32,19 +33,21 @@ it("marks a projected total and an unknown window", () => {
   expect(facts(create(GetSessionStatusResponseSchema))).toContain("nothing measured yet");
 });
 
-it("names a budget only while it is armed or reached", () => {
-  const withBudget = (state: BudgetState) =>
-    facts(create(GetSessionStatusResponseSchema, { budget: { state, costLimitUsd: 2, costSpentUsd: 2 } }));
-  expect(withBudget(BudgetState.ARMED)).toContain("$2.00 of $2.00");
+it("names a budget while it is reached, and an armed one only for its time", () => {
+  const withBudget = (state: BudgetState, durationLimitSeconds?: bigint) => facts(create(GetSessionStatusResponseSchema, {
+    budget: { state, costLimitUsd: 2, costSpentUsd: 2, durationLimitSeconds, elapsedSeconds: 60n },
+  }));
+  expect(withBudget(BudgetState.ARMED)).not.toContain("Budget");
+  expect(withBudget(BudgetState.ARMED, 600n)).toContain("$2.00 of $2.00, 1m of 10m");
   expect(withBudget(BudgetState.FIRED)).toContain("reached, $2.00 of $2.00");
   expect(withBudget(BudgetState.RELEASED)).not.toContain("Budget");
 });
 
 it("shows no figures for an ended run", () => {
   const html = facts(status, true);
-  expect(html).not.toContain("$0.84");
+  expect(html).not.toContain("84k of 200k");
   expect(html).not.toContain("nothing measured yet");
-  for (const text of ["/stored/shop", "stored-model, high", "Started", "Ended", tsDate(details.createdAt)!.toLocaleString(), tsDate(details.killedAt)!.toLocaleString(), "Context and cost are not read for an ended run."]) expect(html).toContain(text);
+  for (const text of ["/stored/shop", "stored-model, high", "Started", "Ended", fullDate(tsDate(details.createdAt)!), fullDate(tsDate(details.killedAt)!), "Context and cost are not read for an ended run."]) expect(html).toContain(text);
   expect(html).not.toContain("/work/shop");
 });
 
@@ -63,7 +66,7 @@ it("gives a reached budget the warning colour", () => {
 it("shows Loading while neither live nor ended is known", () => {
   const html = render(<RunFacts status={status} error="" live={false} ended={false} details={details} />);
   expect(html).toContain("Loading…");
-  expect(html).not.toContain("$0.84");
+  expect(html).not.toContain("84k of 200k");
   expect(html).not.toContain("/stored/shop");
   expect(html).not.toContain("Context and cost are not read");
 });

@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { byteSize, duration, percent, tokens, usd } from "./format";
+import { byteSize, duration, fullDate, percent, tokens, usd } from "./format";
 
 it("formats elapsed time without negative durations", () => {
-  expect([-1000, 12000, 180000, 3900000].map(duration)).toEqual(["0 s", "12 s", "3 m", "1 h 05 m"]);
+  expect([-1000, 12000, 180000, 3900000].map(duration)).toEqual(["0s", "12s", "3m", "1h 05m"]);
 });
 
 it("formats bytes with the existing file size units", () => {
@@ -15,4 +15,8 @@ it("formats tokens, cost and percentages", () => {
   expect(usd(1.235)).toBe("$1.24");
   expect(percent(85, 100)).toBe(85);
   expect(percent(1, 0)).toBe(0);
+});
+
+it("writes a full date the same way in every browser", () => {
+  expect(fullDate(new Date(2026, 11, 5, 22, 5))).toBe("5 Dec 2026, 22:05");
 });

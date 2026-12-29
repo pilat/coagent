@@ -3,7 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 import { InputSender, OutputKind, OutputRowSchema, OutputType, SessionInputSchema, ToolCallSchema, ToolCallState } from "../gen/coagent/v1/coagent_pb";
 import type { LocalMsg } from "../lib/store";
-import { buildItems, parseStep, toolOf, type Item } from "./items";
+import { buildItems, parseStep, toolOf, type Item, callsOf } from "./items";
 
 // Local time, so every block falls on one day and no day divider is drawn.
 const T0 = new Date(2026, 0, 5, 10, 0).getTime();
@@ -40,15 +40,15 @@ describe("a step's calls", () => {
       toolCalls: [{ id: "call:/1", name: "Read", argument: "src/main.go", state: ToolCallState.COMPLETED }],
     });
     expect(parseStep(step)).toEqual({
-      text: "Checking the files.", tools: [{ id: "call:/1", name: "Read", arg: "src/main.go", err: false }],
+      text: "Checking the files.", tools: [{ id: "call:/1", name: "Read", arg: "src/main.go", state: ToolCallState.COMPLETED }],
     });
     expect(parseStep(create(OutputRowSchema, { content: "→ Read: `legacy`" })).tools).toEqual([]);
   });
 
-  it("are failed only when the daemon says so", () => {
+  it("have the state that the daemon says", () => {
     for (const state of [ToolCallState.UNSPECIFIED, ToolCallState.PENDING, ToolCallState.COMPLETED, ToolCallState.FAILED]) {
       const call = create(ToolCallSchema, { id: "c", name: "Bash", argument: "error failed exit 1", state });
-      expect(toolOf(call).err).toBe(state === ToolCallState.FAILED);
+      expect(toolOf(call).state).toBe(state);
     }
   });
 });
@@ -121,4 +121,11 @@ describe("buildItems", () => {
     const rows = [row(1n, 0), row(2n, 1, { type: OutputType.SESSION_CLOSED, kind: OutputKind.NOTICE }), row(3n, 2)];
     expect(keys(buildItems(rows, [], [sent("a", 1n, 0)], none, 0, null))).toEqual(["r1", "r2", "ya", "r3"]);
   });
+});
+
+it("takes the lines of a batch, which share one id, for one call", () => {
+  const line = (id: string, name: string) => ({ id, name, arg: "", state: ToolCallState.COMPLETED });
+  const [read, grep, glob] = [line("a", "Read"), line("b", "Grep"), line("b", "Glob")];
+  expect(callsOf([read, grep, glob])).toEqual([[read], [grep, glob]]);
+  expect(callsOf([])).toEqual([]);
 });
