@@ -3,7 +3,8 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InputSender, OutputKind, OutputPreviewSchema, OutputType, RuntimeState, SessionDetailsSchema } from "../gen/coagent/v1/coagent_pb";
 import { listRuns } from "./runs";
-import { markSeen, S, type Root } from "./store";
+import { markSeen } from "./readMarks";
+import { S, type Root } from "./store";
 
 function root(key: string, change: Partial<Root> = {}): Root {
   return {

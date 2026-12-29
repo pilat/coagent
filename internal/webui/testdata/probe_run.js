@@ -1,0 +1,204 @@
+const PAGES = {
+  "#/projects": "Projects",
+  "#/projects/%2Fwork%2Fshop": "shop",
+  "#/projects/%2Fwork%2Fshop/pipeline": "shop",
+  "#/projects/%2Fwork%2Fshop/environment": "shop",
+  "#/runs": "Runs",
+  "#/runs/7": "Check",
+  "#/runs/7/process/server-1": "Check",
+  "#/pipelines": "Pipelines",
+  "#/environments": "Environments",
+  "#/secrets": "Secrets",
+};
+
+const MISSING = 10000;
+const VIEWS = {
+  subagent: ["/subagent/8", "[aria-current][href$='/subagent/8']", "inspect"],
+  nested: ["/subagent/9", "[aria-current][href$='/subagent/9']", "nested"],
+  process: ["/process/server-1", "[aria-label=Output] pre"],
+  conversation: ["", "[aria-current][href$='/runs/7']"],
+};
+
+const sides = (log) =>
+  [document.querySelector("nav[aria-label='The run']"), log].flatMap((element) => {
+    const box = element?.closest("section")?.getBoundingClientRect();
+    return box?.width ? [box.left, box.top, box.width] : [MISSING, MISSING, MISSING];
+  });
+const farthest = (before, after) => Math.max(...before.map((value, i) => Math.abs(value - after[i])));
+
+// Measure after the client's older observer has restored the reader's place.
+const measured = (element) => new Promise((done, reject) => {
+  const timer = setTimeout(() => {
+    observer.disconnect();
+    reject(new Error("No resize measurement within 10s"));
+  }, 10_000);
+  const observer = new ResizeObserver(() => {
+    clearTimeout(timer);
+    observer.disconnect();
+    requestAnimationFrame(done);
+  });
+  observer.observe(element);
+});
+
+async function measureOpening(log) {
+  report.step = "opening a call";
+  const before = sides(log);
+  const fold = log.querySelector("button[aria-expanded=false]");
+  if (!fold || before.includes(MISSING)) throw new Error("does not contain call: the run has no tree or fold");
+  fold.scrollIntoView({ block: "center" });
+  await pointAt(fold, true);
+  const row = await until(() => log.querySelector("[data-call='7/x'] button"));
+  await pointAt(row, true);
+  const shown = () => log.querySelector("[data-call='7/x'][data-opened] pre");
+  await until(shown);
+  await measured(log.firstElementChild);
+  report.sides_moved.call = farthest(before, sides(log));
+
+  report.step = "call row cut by the log's top edge";
+  log.scrollTop += row.getBoundingClientRect().top - log.getBoundingClientRect().top + 4;
+  await pause(200);
+  const cut = row.getBoundingClientRect().top - log.getBoundingClientRect().top;
+  if (cut >= 0 || cut < -16) throw new Error(`Call row is not cut by the top edge: ${cut}`);
+  for (const name of ["closed", "opened"]) {
+    report.step = `call ${name} at the top edge`;
+    const place = row.getBoundingClientRect().top;
+    await pointAt(row, true);
+    await until(() => row.getAttribute("aria-expanded") === String(name === "opened"));
+    await until(() => !!shown() === (name === "opened"));
+    await measured(log.firstElementChild);
+    await pause(200);
+    report.row_moved[name] = Math.abs(row.getBoundingClientRect().top - place);
+  }
+
+  for (const [name, [address, selector, title]] of Object.entries(VIEWS)) {
+    report.step = `opening ${name}`;
+    const link = await until(() => document.querySelector(`nav[aria-label='The run'] a[href='#/runs/7${address}']`));
+    await pointAt(link, true);
+    await until(() => document.querySelector(selector) &&
+      (!title || document.querySelector("nav[aria-label='Above in the run'] h2")?.textContent === title));
+    await pause(200);
+    report.sides_moved[name] = farthest(before, sides(log));
+  }
+
+  let scrolled = false;
+  log.addEventListener("scroll", () => { scrolled = true; }, { once: true });
+  log.scrollTop = log.scrollHeight / 2;
+  await until(() => scrolled);
+  await pause(200);
+  for (const name of ["closed", "opened"]) {
+    report.step = `call ${name} above the view`;
+    const top = log.getBoundingClientRect().top;
+    const block = [...log.querySelectorAll("p, pre, table")].find((element) => element.getBoundingClientRect().bottom > top);
+    const place = block.getBoundingClientRect().top;
+    const height = log.scrollHeight;
+    row.click();
+    await until(() => Math.abs(log.scrollHeight - height) > 200);
+    await measured(log.firstElementChild);
+    report.place_moved[name] = Math.abs(block.getBoundingClientRect().top - place);
+  }
+
+  report.step = "Escape in a call outside the view";
+  const inView = (element) => {
+    const rect = element.getBoundingClientRect();
+    const view = log.getBoundingClientRect();
+    return rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1;
+  };
+  const call = row.closest("[data-call]");
+  call.focus({ preventScroll: true });
+  const outOfView = !inView(row);
+  call.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await until(() => row.getAttribute("aria-expanded") === "false");
+  await measured(log.firstElementChild);
+  report.escape_shows_row = outOfView && inView(row) && document.activeElement === row;
+
+  report.step = "address opens a closed fold";
+  location.hash = "#/runs/7/call/7/x";
+  await until(shown);
+  fold.click();
+  await until(() => !shown());
+  const closed = !shown();
+  document.querySelector("nav[aria-label='The run'] a[href='#/runs/7/subagent/8']").click();
+  await until(() => document.querySelector(VIEWS.subagent[1]));
+  location.hash = "#/runs/7/call/7/x";
+  report.address_opens_fold = closed && !!await until(shown);
+}
+
+async function checkPage() {
+  report.step = "initial New run";
+  const button = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "New run"));
+  button?.click();
+  const dialog = await until(() => [...document.querySelectorAll("[role=dialog]")].find(visible));
+  const task = dialog?.querySelector("textarea");
+  recordCursor("shell_menu", document.querySelector(".mantine-AppShell-navbar a[href='#/projects']"));
+  await until(() => document.activeElement?.matches("input.mantine-Select-input"));
+  enter(task, "keep me");
+  await new Promise(requestAnimationFrame);
+  report.interactions.new_run_asks_for_project = document.activeElement.value === "" &&
+    dialog.querySelector("button[type=submit]").disabled;
+  recordCursor("disabled_control", dialog?.querySelector("button[type=submit]:disabled"));
+  const temporary = await until(() => [...document.querySelectorAll("[role=option]")]
+    .find((option) => visible(option) && option.textContent === "A temporary project"));
+  temporary.click();
+  await until(() => !dialog.querySelector("button[type=submit]").disabled);
+  dialog.querySelector("button[type=submit]").click();
+  const refusal = await until(() => dialog?.querySelector("[role=alert]"));
+  const shown = visible(dialog);
+  const refused = visible(refusal);
+  const kept = task?.value ?? "";
+  const navbar = document.querySelector(".mantine-AppShell-navbar");
+  const main = document.querySelector(".mantine-AppShell-main");
+  Object.assign(report, {
+    inline_ran: window.inlineRan === true,
+    navbar_width: navbar?.getBoundingClientRect().width ?? 0,
+    main_padding: main ? parseFloat(getComputedStyle(main).paddingLeft) : 0,
+    dialog_shown: shown,
+    refusal_shown: refused,
+    kept_text: kept,
+    log_scrolls: false,
+    log_fits: false,
+    sides_moved: {},
+    place_moved: {},
+    row_moved: {},
+    escape_shows_row: false,
+    address_opens_fold: false,
+    images: 0,
+    conversation_fits: false,
+    fonts: [],
+  });
+  report.step = "conversation layout";
+  location.hash = "#/runs/7";
+  const table = await until(() => document.querySelector(".mantine-AppShell-main .tw"));
+  await document.fonts.ready;
+  const log = document.querySelector("[role=region][aria-label=Conversation]");
+  const message = document.querySelector("textarea[aria-label=Message]");
+  const page = document.documentElement;
+  report.log_scrolls = log.scrollHeight > log.clientHeight && log.getBoundingClientRect().bottom <= innerHeight;
+  report.log_fits = log.scrollWidth <= log.clientWidth && table.scrollWidth > table.clientWidth;
+  await measureOpening(log);
+  await document.fonts.ready;
+  report.fonts = [...new Set(
+    [...document.fonts]
+      .filter((font) => font.status === "loaded")
+      .map((font) => font.family.replace(/["']/g, "")),
+  )];
+  report.images = document.images.length;
+  report.conversation_fits =
+    visible(message) &&
+    message.getBoundingClientRect().bottom <= innerHeight &&
+    page.scrollHeight <= innerHeight &&
+    page.scrollWidth <= innerWidth;
+  report.interactions = await checkInteractions();
+  for (const [address, heading] of Object.entries(PAGES)) {
+    report.step = `page ${address}`;
+    location.hash = address;
+    const tab = address.startsWith("#/projects/") ? address.split("/")[3] ?? "runs" : null;
+    await until(() => document.querySelector("main h1")?.textContent === heading &&
+      (!tab || document.querySelector("main [role=tab][aria-selected=true]")?.textContent.toLowerCase() === tab));
+    await until(() => !document.querySelector("main .mantine-Loader-root") &&
+      !document.querySelector("main").textContent.includes("Loading…"));
+    if (tab) await until(() => [...document.querySelectorAll("main span")].some((el) => el.firstChild?.textContent === "Box"));
+    report.pages[address] = document.querySelector("main").innerText;
+    report.titles[address] = document.title;
+  }
+  report.step = "complete";
+}

@@ -1,17 +1,17 @@
-import { ActionIcon, Anchor, Group, Text, Tooltip } from "@mantine/core";
-import { IconActivity, IconPlayerStopFilled } from "@tabler/icons-react";
+import { Anchor, Group, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { Sort } from "../lib/listView";
 import { modelName } from "../lib/models";
 import { previewLine } from "../lib/preview";
 import { hrefOf } from "../lib/route";
 import { runName, type Run } from "../lib/runs";
-import { needs, stateOf, type StateKind } from "../lib/store";
-import { RunDialogs, RunMenu, stopRun, useAct, useRunQuestion, type Act } from "../run/RunActions";
+import { S, needs, stateOf, type StateKind } from "../lib/store";
+import { RunDialogs, RunMenu, useRunQuestion } from "../run/RunActions";
 import { StateBadge } from "../run/StateBadge";
+import { StopButton } from "../run/StopButton";
 import { DataTable, Pager, sortRows, type Column } from "../ui/DataTable";
 import { ProjectLink } from "../ui/ProjectLink";
-import { Empty, ErrorNote } from "../ui/States";
+import ui from "../ui/ui.module.css";
 import { Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import css from "./pages.module.css";
@@ -27,11 +27,12 @@ function urgency({ root }: Run): number {
 }
 
 function RunName({ run }: { run: Run }) {
-  const preview = previewLine(run.root?.latest);
+  const facts = [`#${run.id}`, previewLine(run.root?.latest)].filter(Boolean).join(" · ");
   return (
     <>
       <Group gap="sm" wrap="nowrap">
         <Anchor
+          className={ui.opensRow}
           href={hrefOf({ page: "run", id: run.id, pane: null })}
           title={runName(run.id, run.title)}
           c="var(--ui-text)"
@@ -39,40 +40,26 @@ function RunName({ run }: { run: Run }) {
           size="sm"
           truncate
         >
-          {runName(run.id, run.title)}
+          {run.title || "Untitled"}
         </Anchor>
         {run.root?.scheduled && stateOf(run.root).k !== "later" ? <Tag>scheduled</Tag> : null}
         {run.root?.orch ? <Tag>orchestrator</Tag> : null}
       </Group>
-      {preview ? (
-        <Text className={css.preview} truncate>
-          {preview}
-        </Text>
-      ) : null}
+      <Text className={css.preview} truncate>
+        {facts}
+      </Text>
     </>
   );
 }
 
-type RowProps = { run: Run; act: Act; onAsk: ReturnType<typeof useRunQuestion>["ask"] };
+type RowProps = { run: Run; onAsk: ReturnType<typeof useRunQuestion>["ask"] };
 
-function RowActions({ run, act, onAsk }: RowProps) {
+function RowActions({ run, onAsk }: RowProps) {
   const { root } = run;
   if (!root) return null;
   return (
     <Group gap={2} wrap="nowrap" justify="flex-end">
-      {stateOf(root).k === "working" ? (
-        <Tooltip label="Stop">
-          <ActionIcon
-            c="red"
-            size={26}
-            aria-label="Stop"
-            // The second click can hit the next run after the first leaves Working.
-            onClick={(event) => event.detail <= 1 && void act(stopRun(root))}
-          >
-            <IconPlayerStopFilled size={14} />
-          </ActionIcon>
-        </Tooltip>
-      ) : null}
+      {stateOf(root).k === "working" ? <StopButton root={root} inRow /> : null}
       <RunMenu root={root} onAsk={onAsk} inRow />
     </Group>
   );
@@ -82,19 +69,20 @@ const PROJECT: Column<Run> = {
   title: "Project",
   width: "16%",
   sort: (run) => run.project.toLowerCase(),
-  cell: (run) => <ProjectLink workDir={run.workDir} name={run.project} />,
+  cell: (run) => <ProjectLink workDir={run.workDir} name={run.project} quiet />,
 };
 
 // Without a date a run has just started or is still ending: it counts as newest.
 const time = (at: Date | null) => at?.getTime() ?? Infinity;
 
-const COLUMNS: Column<Run>[] = [
-  {
-    title: "State",
-    width: 120,
-    sort: urgency,
-    cell: (run) => <StateBadge state={run.root ? stateOf(run.root) : null} />,
-  },
+const STATE: Column<Run> = {
+  title: "State",
+  width: 120,
+  sort: urgency,
+  cell: (run) => <StateBadge state={run.root ? stateOf(run.root) : null} />,
+};
+
+const MODEL_AND_START: Column<Run>[] = [
   {
     title: "Model",
     width: "15%",
@@ -114,17 +102,36 @@ const COLUMNS: Column<Run>[] = [
     sort: (run) => time(run.started),
     cell: (run) => <Ago at={run.started} />,
   },
-  {
-    title: "Last activity",
-    right: true,
-    width: 124,
-    sort: (run) => time(run.last),
-    cell: (run) => <Ago at={run.last} />,
-  },
 ];
+
+const lastDate = (title: string): Column<Run> => ({
+  title,
+  right: true,
+  width: 124,
+  sort: (run) => time(run.last),
+  cell: (run) => <Ago at={run.last} />,
+});
+
+// An order by a column absent from this list falls back to its default.
+const orderOf = (columns: Column<Run>[], sort: Sort, ended: boolean): Sort =>
+  columns.some(({ title }) => title === sort.by) ? sort : { by: ended ? "Ended" : "State", desc: true };
+
+const current = (run: Run): Run => {
+  const root = S.roots.get(run.id);
+  if (!root) return { ...run, root };
+  return {
+    ...run,
+    root,
+    title: root.title,
+    model: root.model,
+    last: root.at ? new Date(root.at) : run.last,
+  };
+};
 
 type Props = {
   runs: Run[];
+  ended?: boolean;
+  view?: unknown;
   empty?: ReactNode;
   withProject?: boolean;
   sort: Sort;
@@ -133,40 +140,42 @@ type Props = {
   onPageChange: (page: number) => void;
 };
 
-export function RunsTable({ runs, empty, withProject = false, sort, onSort, page, onPageChange }: Props) {
-  const { act, error } = useAct();
+export function RunsTable(props: Props) {
+  const { runs, ended = false, view, empty, withProject = false, sort, onSort, page, onPageChange } = props;
   const question = useRunQuestion();
   const columns: Column<Run>[] = [
     { title: "Run", sort: (run) => runName(run.id, run.title).toLowerCase(), cell: (run) => <RunName run={run} /> },
     ...(withProject ? [PROJECT] : []),
-    ...COLUMNS,
+    ...(ended ? [] : [STATE]),
+    ...MODEL_AND_START,
+    lastDate(ended ? "Ended" : "Last activity"),
   ];
-  if (runs.some((run) => run.root)) {
+  if (!ended) {
     columns.push({
       title: "Actions",
+      hideTitle: true,
       right: true,
       width: 88,
-      cell: (run) => <RowActions run={run} act={act} onAsk={question.ask} />,
+      cell: (run) => <RowActions run={run} onAsk={question.ask} />,
     });
   }
   const pages = Math.max(1, Math.ceil(runs.length / PAGE));
   const shown = Math.min(page, pages);
+  const order = orderOf(columns, sort, ended);
   return (
     <>
-      {error ? <ErrorNote m={16}>{error}</ErrorNote> : null}
-      {runs.length ? (
-        <DataTable
-          rows={sortRows(runs, columns, sort).slice((shown - 1) * PAGE, shown * PAGE)}
-          rowKey={(run) => run.id}
-          rowHref={(run) => hrefOf({ page: "run", id: run.id, pane: null })}
-          sort={sort}
-          onSort={onSort}
-          minWidth={700}
-          columns={columns}
-        />
-      ) : null}
-      {!runs.length && empty ? <Empty icon={IconActivity}>{empty}</Empty> : null}
-      <RunDialogs question={question} act={act} />
+      <DataTable
+        rows={sortRows(runs, columns, order).slice((shown - 1) * PAGE, shown * PAGE)}
+        rowKey={(run) => run.id}
+        rowHref={(run) => hrefOf({ page: "run", id: run.id, pane: null })}
+        sort={order}
+        onSort={onSort}
+        hold={{ view, current }}
+        empty={empty}
+        minWidth={700}
+        columns={columns}
+      />
+      <RunDialogs question={question} />
       <Pager page={shown} size={PAGE} total={runs.length} onChange={onPageChange} />
     </>
   );

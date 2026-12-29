@@ -1,74 +1,38 @@
-import { Button, SegmentedControl, Select, Switch, TextInput, Textarea } from "@mantine/core";
+import { Button, Select, TextInput, Textarea } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconPlus } from "@tabler/icons-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { FileField } from "../FileField";
 import type { Model } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError } from "../lib/client";
 import { modelLabel } from "../lib/models";
-import { projectList } from "../lib/projects";
+import { projectName } from "../lib/projects";
 import { go } from "../lib/route";
 import { startRun, type RunPlace } from "../lib/startRun";
 import { S } from "../lib/store";
 import { SidePanelForm } from "../ui/SidePanel";
 
-const KINDS: { value: RunPlace["kind"]; label: string }[] = [
-  { value: "project", label: "Project" },
-  { value: "folder", label: "Folder" },
-  { value: "new", label: "New project" },
-  { value: "temporary", label: "Temporary" },
-];
-
 const optionLabel = (model: Model) => modelLabel(model) + (model.catalogStale ? " (stale)" : "");
-
-function PlaceFields({ place, onChange }: { place: RunPlace; onChange: (place: RunPlace) => void }) {
-  const pick = (value: string | null) => onChange({ ...place, value: value ?? "" });
-  return (
-    <>
-      <SegmentedControl
-        data={KINDS}
-        value={place.kind}
-        onChange={(kind) => onChange({ kind: kind as RunPlace["kind"], value: "" })}
-      />
-      {place.kind === "project" ? (
-        <Select
-          label="Project"
-          searchable
-          data={projectList(place.value).map((p) => ({ value: p.workDir, label: `${p.name} · ${p.workDir}` }))}
-          value={place.value || null}
-          onChange={pick}
-          onSearchChange={(search) => {
-            if (place.value && !search.trim()) pick(null);
-          }}
-        />
-      ) : null}
-      {place.kind === "folder" || place.kind === "new" ? (
-        <TextInput
-          label={place.kind === "folder" ? "Folder" : "Name"}
-          description={
-            place.kind === "folder"
-              ? "The absolute path of an existing folder on the daemon's host. It becomes a project."
-              : "Created under the projects root, or opened if it is there."
-          }
-          value={place.value}
-          onChange={(e) => pick(e.currentTarget.value)}
-        />
-      ) : null}
-    </>
-  );
-}
 
 type FormProps = {
   place: RunPlace;
-  onPlace: (place: RunPlace) => void;
   opened: boolean;
   onClose: () => void;
+  title: string;
+  children?: ReactNode;
+  taskLabel?: string;
+  taskDescription?: string;
+  focusTask?: boolean;
+  submitLabel?: string;
 };
 
 /** Stays mounted while it is closed: what was typed is kept until the page is left. */
-export function NewRunForm({ place, onPlace, opened, onClose }: FormProps) {
+export function NewRunForm(props: FormProps) {
+  const {
+    place, opened, onClose, title, children, taskLabel = "Task",
+    taskDescription, focusTask = true, submitLabel = "Start",
+  } = props;
   const [model, setModel] = useState("");
-  const [orchestrator, setOrchestrator] = useState(false);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -76,10 +40,11 @@ export function NewRunForm({ place, onPlace, opened, onClose }: FormProps) {
   const [refusal, setRefusal] = useState({ place, text: "" });
   const ready = (place.kind === "temporary" || !!place.value.trim()) && (!!text.trim() || files.length > 0);
   const start = async () => {
+    if (!opened) return;
     setBusy(true);
     setRefusal({ place, text: "" });
     try {
-      const id = await startRun({ ...place, value: place.value.trim() }, model, text.trim(), files, orchestrator);
+      const id = await startRun({ ...place, value: place.value.trim() }, model, text.trim(), files);
       onClose();
       go({ page: "run", id, pane: null });
     } catch (err) {
@@ -91,14 +56,14 @@ export function NewRunForm({ place, onPlace, opened, onClose }: FormProps) {
     <SidePanelForm
       opened={opened}
       onClose={onClose}
-      title="New run"
-      submitLabel="Start"
+      title={title}
+      submitLabel={submitLabel}
       ready={ready}
       busy={busy}
       error={refusal.place === place ? refusal.text : ""}
       onSubmit={() => void start()}
     >
-      <PlaceFields place={place} onChange={onPlace} />
+      {children}
       <Select
         label="Model"
         placeholder="Default model"
@@ -107,12 +72,12 @@ export function NewRunForm({ place, onPlace, opened, onClose }: FormProps) {
         value={model || null}
         onChange={(v) => setModel(v ?? "")}
       />
-      <Switch label="Orchestrator" checked={orchestrator} onChange={(e) => setOrchestrator(e.currentTarget.checked)} />
       <FileField files={files} onChange={setFiles} disabled={busy}>
         {(pick) => (
           <>
             <Textarea
-              label="Task"
+              label={taskLabel}
+              description={taskDescription}
               autosize
               minRows={6}
               maxRows={16}
@@ -123,7 +88,7 @@ export function NewRunForm({ place, onPlace, opened, onClose }: FormProps) {
                 e.preventDefault();
                 e.currentTarget.form?.requestSubmit();
               }}
-              data-autofocus
+              data-autofocus={focusTask || undefined}
             />
             <div>{pick}</div>
           </>
@@ -133,15 +98,52 @@ export function NewRunForm({ place, onPlace, opened, onClose }: FormProps) {
   );
 }
 
-export function NewRunButton({ label, place: initial }: { label: string; place: RunPlace }) {
-  const [place, setPlace] = useState(initial);
+/** The page holds the form because a row or an empty list can leave while it is open. */
+export function useRunPlace(initial: RunPlace) {
+  const [chosen, onPlace] = useState<RunPlace | null>(null);
   const [opened, panel] = useDisclosure();
+  const place = chosen ?? initial;
+  const open = (at: RunPlace = place) => {
+    onPlace(at);
+    panel.open();
+  };
+  return { place, onPlace, opened, open, onClose: panel.close };
+}
+
+export function useNewRun(initial: RunPlace, name?: string) {
+  const { open, onPlace, ...form } = useRunPlace(initial);
+  return {
+    open,
+    form: (
+      <NewRunForm {...form} title={`New run in ${name ?? projectName(form.place.value)}`}>
+        {form.place.kind === "folder" ? (
+          <TextInput
+            label="Folder"
+            description="The absolute path of an existing folder on the server. It becomes a project."
+            value={form.place.value}
+            onChange={(e) => onPlace({ kind: "folder", value: e.currentTarget.value })}
+          />
+        ) : null}
+      </NewRunForm>
+    ),
+  };
+}
+
+/** For a button that stays as long as the page: it has a form of its own. */
+export function NewRunButton({ label, place, name }: { label: string; place: RunPlace; name?: string }) {
+  const { open, form } = useNewRun(place, name);
   return (
     <>
-      <Button leftSection={<IconPlus size={14} stroke={2} />} onClick={panel.open}>
-        {label}
-      </Button>
-      <NewRunForm place={place} onPlace={setPlace} opened={opened} onClose={panel.close} />
+      <PlusButton label={label} onClick={() => open()} />
+      {form}
     </>
+  );
+}
+
+export function PlusButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button leftSection={<IconPlus size={14} stroke={2} />} onClick={onClick}>
+      {label}
+    </Button>
   );
 }

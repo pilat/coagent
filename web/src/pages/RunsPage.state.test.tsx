@@ -51,12 +51,12 @@ it("keeps the order of a list after reopening, and each project's list by itself
   S.loaded = true;
   const render = (workDir?: string) => {
     renderToStaticMarkup(
-      <MantineProvider env="test"><RunsCard stored={{ details: [], ended: [], error: null }} workDir={workDir} /></MantineProvider>,
+      <MantineProvider env="test"><RunsCard stored={{ details: [], ended: [], error: null }} workDir={workDir} onNewRun={() => {}} /></MantineProvider>,
     );
     return vi.mocked(RunsTable).mock.calls.at(-1)![0];
   };
   const byName = { by: "Run", desc: false };
   render("/src/tool").onSort(byName);
   expect(render("/src/tool")).toMatchObject({ sort: byName, page: 1 });
-  expect(render("/src/other").sort).toEqual({ by: "Last activity", desc: true });
+  expect(render("/src/other").sort).toEqual({ by: "State", desc: true });
 });

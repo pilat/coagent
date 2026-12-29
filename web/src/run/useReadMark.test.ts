@@ -1,7 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { useEffect, useRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { markSeen, seenOf, S } from "../lib/store";
+import { markSeen, seenOf } from "../lib/readMarks";
+import { S } from "../lib/store";
 import { useReadMark } from "./useRunPage";
 import { OutputPreviewSchema, OutputRowSchema } from "../gen/coagent/v1/coagent_pb";
 import { storedRoot } from "../lib/runs";

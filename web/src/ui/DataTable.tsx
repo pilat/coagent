@@ -1,11 +1,14 @@
-import { Pagination, Table, UnstyledButton } from "@mantine/core";
-import { IconArrowDown, IconArrowUp, IconArrowsSort } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { Pagination, Table, UnstyledButton, VisuallyHidden } from "@mantine/core";
+import { IconArrowDown, IconArrowUp, IconArrowsSort, IconPlayerPause } from "@tabler/icons-react";
+import { useRef, type ReactNode } from "react";
 import type { Sort } from "../lib/listView";
 import css from "./ui.module.css";
+import { useHeldRows, type Hold } from "./useHeldRows";
 
 export type Column<Row> = {
   title: string;
+  /** Read out but not drawn, over a column of buttons. */
+  hideTitle?: boolean;
   /** Figures and row actions stand on the right. */
   right?: boolean;
   width?: number | string;
@@ -22,6 +25,10 @@ type Props<Row> = {
   rowHref?: (row: Row) => string;
   sort?: Sort;
   onSort?: (sort: Sort) => void;
+  /** For rows that move by themselves: none moves while it is pointed at. */
+  hold?: Hold<Row>;
+  /** Stands in for a table without rows. */
+  empty?: ReactNode;
   /** A narrower window scrolls the table inside its card. */
   minWidth?: number;
 };
@@ -37,9 +44,18 @@ export function sortRows<Row>(rows: Row[], columns: Column<Row>[], { by, desc }:
   return [...rows].sort((a, b) => (desc ? compare(key(b), key(a)) : compare(key(a), key(b))));
 }
 
-type HeadProps<Row> = { column: Column<Row>; rows: Row[]; sort: Sort; onSort: (sort: Sort) => void };
+type HeadProps<Row> = {
+  column: Column<Row>;
+  rows: Row[];
+  sort: Sort;
+  onSort: (sort: Sort) => void;
+  /** The rows would stand in another order if they were not held. */
+  waits: boolean;
+};
 
-function SortHead<Row>({ column, rows, sort, onSort }: HeadProps<Row>) {
+const WAITS = "The rows keep their place while you are in the list";
+
+function SortHead<Row>({ column, rows, sort, onSort, waits }: HeadProps<Row>) {
   const chosen = sort.by === column.title;
   const order = () => {
     if (chosen) return onSort({ by: column.title, desc: !sort.desc });
@@ -48,12 +64,22 @@ function SortHead<Row>({ column, rows, sort, onSort }: HeadProps<Row>) {
   };
   let SortIcon = IconArrowsSort;
   if (chosen) SortIcon = sort.desc ? IconArrowDown : IconArrowUp;
+  if (chosen && waits) SortIcon = IconPlayerPause;
   return (
-    <UnstyledButton className={css.sort} data-chosen={chosen || undefined} onClick={order}>
+    <UnstyledButton
+      className={css.sort}
+      data-chosen={chosen || undefined}
+      title={chosen && waits ? WAITS : undefined}
+      onClick={order}
+    >
       {column.title}
       <SortIcon size={12} stroke={1.8} aria-hidden />
     </UnstyledButton>
   );
+}
+
+function HeadTitle({ title, hideTitle }: { title: string; hideTitle?: boolean }) {
+  return hideTitle ? <VisuallyHidden>{title}</VisuallyHidden> : title;
 }
 
 const ariaSort = (title: string, sort?: Sort) => {
@@ -62,7 +88,10 @@ const ariaSort = (title: string, sort?: Sort) => {
 };
 
 /** Draws the rows in the order given: the caller sorts them before it takes a page. */
-export function DataTable<Row>({ columns, rows, rowKey, rowHref, sort, onSort, minWidth = 600 }: Props<Row>) {
+export function DataTable<Row>(props: Props<Row>) {
+  const { columns, rows, rowKey, rowHref, sort, onSort, hold, empty = null, minWidth = 600 } = props;
+  const { body, shown, waits } = useHeldRows(rows, rowKey, hold);
+  if (!shown.length) return empty;
   return (
     <Table.ScrollContainer minWidth={minWidth} type="native">
       <Table className={css.table} layout="fixed">
@@ -77,16 +106,16 @@ export function DataTable<Row>({ columns, rows, rowKey, rowHref, sort, onSort, m
                 aria-sort={ariaSort(column.title, sort)}
               >
                 {column.sort && sort && onSort ? (
-                  <SortHead column={column} rows={rows} sort={sort} onSort={onSort} />
+                  <SortHead column={column} rows={shown} sort={sort} onSort={onSort} waits={waits} />
                 ) : (
-                  column.title
+                  <HeadTitle {...column} />
                 )}
               </Table.Th>
             ))}
           </Table.Tr>
         </Table.Thead>
-        <Table.Tbody>
-          {rows.map((row) => (
+        <Table.Tbody ref={body}>
+          {shown.map((row) => (
             <Table.Tr key={rowKey(row)}>
               {columns.map(({ title, right, wide, cell }) => (
                 <Table.Td key={title} className={right ? css.right : undefined} visibleFrom={wide ? "lg" : undefined}>
@@ -111,13 +140,18 @@ type PagerProps = {
 
 /** The foot of a table's card; a list that fits one page has none. */
 export function Pager({ page, size, total, onChange }: PagerProps) {
+  const foot = useRef<HTMLDivElement>(null);
   if (total <= size) return null;
+  const turn = (next: number) => {
+    onChange(next);
+    foot.current?.closest("section")?.scrollIntoView();
+  };
   return (
-    <div className={css.pager}>
+    <div className={css.pager} ref={foot}>
       <span>
         {(page - 1) * size + 1}–{Math.min(page * size, total)} of {total}
       </span>
-      <Pagination size="xs" total={Math.ceil(total / size)} value={page} onChange={onChange} />
+      <Pagination size="xs" total={Math.ceil(total / size)} value={page} onChange={turn} />
     </div>
   );
 }

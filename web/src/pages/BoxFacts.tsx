@@ -15,7 +15,7 @@ export function BoxFacts({ box, newBoxImage }: { box?: Box; newBoxImage: string 
   return (
     <Group gap="md">
       {box.running ? <StatusBadge word="Running" tone="ok" /> : <StatusBadge word="Stopped" tone="idle" />}
-      <MonoValue copy>{box.image}</MonoValue>
+      <MonoValue copy="Copy the image's name">{box.image}</MonoValue>
     </Group>
   );
 }

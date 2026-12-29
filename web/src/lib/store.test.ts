@@ -12,7 +12,8 @@ import {
   SessionEventType,
   StreamSessionEventsResponseSchema,
 } from "../gen/coagent/v1/coagent_pb";
-import { markSeen, needs, saveLocalMsgs, stateOf, type Root } from "./store";
+import { markSeen } from "./readMarks";
+import { needs, saveLocalMsgs, stateOf, type Root } from "./store";
 
 const KEY = "1";
 
@@ -76,11 +77,47 @@ describe("stateOf", () => {
     expect(stateOf(root())).toEqual({ k: "quiet", word: "Idle" });
   });
 
-  it("blocks on an error only while its output is unread", () => {
+  it("blocks on an error, read or not, until the root works again", () => {
+    for (const read of [9n, 10n]) {
+      markSeen(KEY, read);
+      expect(stateOf(root({ state: RuntimeState.ERROR }))).toEqual({ k: "blocked", word: "Error" });
+    }
+    expect(stateOf(root({ state: RuntimeState.ERROR, runtime: RuntimeState.RUNNING })).k).toBe("working");
+  });
+
+  it("says Stopping while the root's work is being stopped", () => {
+    expect(stateOf(root({ status: "stopping", over: false }))).toEqual({ k: "working", word: "Stopping" });
+  });
+
+  it("does not call the notice of a stop unread", () => {
     markSeen(KEY, 9n);
-    expect(stateOf(root({ state: RuntimeState.ERROR }))).toEqual({ k: "blocked", word: "Error" });
-    markSeen(KEY, 10n);
-    expect(stateOf(root({ state: RuntimeState.ERROR }))).toEqual({ k: "quiet", word: "Error" });
+    const stopped = (preview: string) => root({
+      status: "stopped", latest: create(OutputPreviewSchema, { id: 10n, type: OutputType.MESSAGE, kind: OutputKind.NOTICE, preview }),
+    });
+    expect(stateOf(stopped("⏸️ Session stopped Cancelled background processes: 0"))).toEqual({ k: "quiet", word: "Idle" });
+    // A budget parks a run in the same status, and that run waits for the operator.
+    expect(stateOf(stopped("⏸ Budget checkpoint reached"))).toEqual({ k: "replied", word: "Replied" });
+  });
+
+  it.each([
+    [OutputKind.ANSWER, true, "Replied"],
+    [OutputKind.NOTICE, false, "Idle"],
+  ] as const)("distinguishes an answer from a stop notice by kind %s", (kind, needed, word) => {
+    markSeen(KEY, 9n);
+    const latest = create(OutputPreviewSchema, {
+      id: 10n,
+      type: OutputType.MESSAGE,
+      kind,
+      preview: "⏸️ Session stopped — here is what happened.",
+    });
+    expect(needs(root({ latest }))).toBe(needed);
+    expect(stateOf(root({ latest })).word).toBe(word);
+  });
+
+  it.each([OutputType.SESSION_OPENED, OutputType.SESSION_CLOSED])("does not count the life mark %s as unread", (type) => {
+    markSeen(KEY, 9n);
+    const latest = create(OutputPreviewSchema, { id: 10n, type, kind: OutputKind.NOTICE });
+    expect(stateOf(root({ latest }))).toEqual({ k: "quiet", word: "Idle" });
   });
 
   it("never reads an answer to a orchestrator or an app as unread", () => {
@@ -105,13 +142,13 @@ describe("stateOf", () => {
 });
 
 describe("needs", () => {
-  it("holds an unread reply or error from the operator's own ask", () => {
+  it("holds an unread reply and any error from the operator's own ask", () => {
     markSeen(KEY, 9n);
     expect(needs(root())).toBe(true);
     expect(needs(root({ state: RuntimeState.ERROR }))).toBe(true);
     markSeen(KEY, 10n);
     expect(needs(root())).toBe(false);
-    expect(needs(root({ state: RuntimeState.ERROR }))).toBe(false);
+    expect(needs(root({ state: RuntimeState.ERROR }))).toBe(true);
   });
 
   it("leaves out answers to a orchestrator or an app", () => {

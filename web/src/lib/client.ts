@@ -35,8 +35,9 @@ export const discovery = createClient(DiscoveryService, transport);
 /** Call from every catch block: returns to the token gate on Unauthenticated. */
 export function handleApiError(err: unknown): string {
   const e = ConnectError.from(err);
-  if (e.code === Code.Unauthenticated) {
-    forgetToken("The daemon rejected the token. Paste a valid one.");
+  // A call that is still on its way when the operator signs out is no refusal of the token.
+  if (e.code === Code.Unauthenticated && getToken()) {
+    forgetToken("The server did not accept this token. Run coagent web on the host for a new link.");
   }
   return e.rawMessage || e.message;
 }

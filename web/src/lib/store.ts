@@ -2,6 +2,8 @@ import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { useEffect, useState } from "react";
 import {
   InputSender,
+  OutputKind,
+  OutputType,
   RuntimeState,
   SessionEventType,
   type Model,
@@ -10,6 +12,8 @@ import {
   type SessionSummary,
 } from "../gen/coagent/v1/coagent_pb";
 import { discovery, handleApiError, isAbort, output, sessions } from "./client";
+import { STOP_HEAD } from "./preview";
+import { admitRun, lsGet, lsSet, rememberList, seenOf } from "./readMarks";
 
 /** One live root as the tree knows it: the ListSessions summary plus what the open run adds. */
 export type Root = {
@@ -65,31 +69,7 @@ export function useStore() {
   }, []);
 }
 
-/* ---------- local storage: what this browser has seen and sent ---------- */
-
-function lsGet(k: string): string | null {
-  try {
-    return localStorage.getItem(k);
-  } catch {
-    return null;
-  }
-}
-function lsSet(k: string, v: string) {
-  try {
-    localStorage.setItem(k, v);
-  } catch {
-    // per-browser convenience only
-  }
-}
-
-export function seenOf(key: string): bigint | null {
-  const v = lsGet("coagent.seen." + key);
-  return v ? BigInt(v) : null;
-}
-export function markSeen(key: string, id: bigint) {
-  const cur = seenOf(key);
-  if (cur == null || id > cur) lsSet("coagent.seen." + key, String(id));
-}
+/* ---------- local storage: what this browser has sent ---------- */
 
 export type LocalMsg = {
   ikey: string;
@@ -124,23 +104,32 @@ const HEARTBEAT_MS = 3500;
 const delegated = (r: Root) => r.ask === InputSender.SESSION || r.ask === InputSender.APP;
 const sendFailed = (r: Root) => localMsgs(r.key).some((m) => m.status === "failed");
 
+/** Only messages count: that a run started, ended or was stopped by somebody is no news to read. */
+function unread({ key, latest }: Root): boolean {
+  if (latest?.type !== OutputType.MESSAGE) return false;
+  if (latest.kind === OutputKind.NOTICE && latest.preview.startsWith(STOP_HEAD)) return false;
+  const seen = seenOf(key);
+  return seen != null && latest.id > seen;
+}
+
 export function stateOf(r: Root): RootState {
   const rt = r.runtime ?? r.state;
+  if (r.status === "stopping") return { k: "working", word: "Stopping" };
   if ((r.heartbeatAt && Date.now() - r.heartbeatAt < HEARTBEAT_MS) || rt === RuntimeState.RUNNING || !r.over)
     return { k: "working", word: "Working" };
   if (sendFailed(r)) return { k: "blocked", word: "Not sent" };
-  const seen = seenOf(r.key);
-  const unread = !!r.latest && seen != null && r.latest.id > seen && !delegated(r);
-  if (rt === RuntimeState.ERROR) return { k: unread ? "blocked" : "quiet", word: "Error" };
+  if (rt === RuntimeState.ERROR) return { k: delegated(r) ? "quiet" : "blocked", word: "Error" };
   if (r.status === "terminating") return { k: "quiet", word: "Ending" };
-  if (unread) return { k: "replied", word: "Replied" };
+  if (unread(r) && !delegated(r)) return { k: "replied", word: "Replied" };
   if (r.scheduled) return { k: "later", word: "Scheduled" };
   return { k: "quiet", word: "Idle" };
 }
+/** Unread replies, errors and unsent messages need the operator; delegated answers belong to their sender. */
 export const needs = (r: Root) => {
   const k = stateOf(r).k;
   return k === "replied" || k === "blocked" || sendFailed(r);
 };
+export const runsThatNeed = () => [...S.roots.values()].filter(needs).length;
 
 /** A root's title as the tree holds it; `fallback`, then its id, when the tree does not hold it. */
 export function rootLabel(id: bigint, fallback = ""): string {
@@ -151,8 +140,7 @@ export function rootLabel(id: bigint, fallback = ""): string {
 
 function toRoot(x: SessionSummary, old?: Root): Root {
   const key = String(x.id);
-  // A root this browser has never seen counts as read up to now.
-  if (seenOf(key) == null) markSeen(key, x.latestOutput?.id ?? 0n);
+  admitRun(key, x.latestOutput?.id ?? 0n);
   return {
     id: x.id,
     key,
@@ -178,16 +166,22 @@ function toRoot(x: SessionSummary, old?: Root): Root {
 let inflight: Promise<void> | null = null;
 let queued: Promise<void> | null = null;
 let queuedProjects = false;
+export const RETRY_MS = 5000;
+let retry = 0;
 
 async function readList(withProjects: boolean) {
+  window.clearTimeout(retry);
   try {
     const [p, s] = await Promise.all([withProjects ? discovery.listProjects({}) : null, sessions.listSessions({})]);
     if (p) S.projects = p.projects;
     S.roots = new Map(s.sessions.map((x) => [String(x.id), toRoot(x, S.roots.get(String(x.id)))]));
+    rememberList();
     S.loaded = true;
     S.error = null;
   } catch (err) {
     S.error = handleApiError(err);
+    window.clearTimeout(retry);
+    retry = window.setTimeout(() => void loadAll(), RETRY_MS);
   }
   emit();
 }

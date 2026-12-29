@@ -49,7 +49,7 @@ export const theme = createTheme({
   },
   components: {
     ActionIcon: { defaultProps: { variant: "subtle", color: "gray" }, classNames: { root: css.actionIcon } },
-    Button: { defaultProps: { size: "xs" }, classNames: { root: css.button } },
+    Button: { defaultProps: { size: "xs" }, classNames: { root: css.button, loader: css.buttonLoader } },
     Drawer: {
       defaultProps: { overlayProps: { backgroundOpacity: 0.45 } },
       classNames: { content: css.floating, header: css.floatingHeader, title: css.floatingTitle },

@@ -1,13 +1,11 @@
-import { ActionIcon, Group, Text, Tooltip } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
-import { IconFolders, IconPlus } from "@tabler/icons-react";
-import { useState } from "react";
+import { Button, Group, Text } from "@mantine/core";
+import { IconFolders } from "@tabler/icons-react";
+import type { ReactNode } from "react";
 import type { Project } from "../gen/coagent/v1/coagent_pb";
 import { useListView } from "../lib/listView";
 import { projectList, runsOfProject, type ProjectRuns } from "../lib/projects";
 import { hrefOf } from "../lib/route";
-import type { RunPlace } from "../lib/startRun";
-import { S, tsDate } from "../lib/store";
+import { S, loadAll, tsDate } from "../lib/store";
 import { Card } from "../ui/Card";
 import { DataTable, sortRows, type Column } from "../ui/DataTable";
 import { Page } from "../ui/Page";
@@ -15,20 +13,21 @@ import { ProjectLink } from "../ui/ProjectLink";
 import { SearchInput } from "../ui/SearchInput";
 import { StateFilter } from "../ui/StateFilter";
 import { Empty, Loading } from "../ui/States";
-import { Tag } from "../ui/Values";
+import { FolderPath, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
-import { NewRunButton, NewRunForm } from "./NewRun";
+import { useNewProject } from "./NewProject";
+import { PlusButton, useNewRun } from "./NewRun";
 import css from "./pages.module.css";
 import { ProjectState } from "./ProjectState";
 
 type Filter = "all" | keyof ProjectRuns;
 type Row = { project: Project; runs: ProjectRuns };
 
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "live", label: "Live" },
-  { value: "working", label: "Working" },
-  { value: "needs", label: "Needs you" },
+const FILTERS: { value: Filter; label: string; none: string }[] = [
+  { value: "all", label: "All", none: "No projects yet. Start a run in a folder and it becomes a project." },
+  { value: "live", label: "Live", none: "No project has live runs." },
+  { value: "working", label: "Working", none: "No project has a working run." },
+  { value: "needs", label: "Needs you", none: "No project needs you." },
 ];
 
 const COLUMNS: Column<Row>[] = [
@@ -38,18 +37,18 @@ const COLUMNS: Column<Row>[] = [
     cell: ({ project }) => (
       <>
         <Group gap="sm" wrap="nowrap" miw={0}>
-          <ProjectLink workDir={project.workDir} name={project.name} />
+          <ProjectLink workDir={project.workDir} name={project.name} opensRow />
           {project.temporary ? <Tag>temporary</Tag> : null}
         </Group>
-        <Text className={css.folder} truncate>
-          {project.workDir}
+        <Text component="div" className={css.folder}>
+          <FolderPath>{project.workDir}</FolderPath>
         </Text>
       </>
     ),
   },
   {
     title: "State",
-    width: 230,
+    width: 200,
     // What waits for the operator stands above what works.
     sort: ({ runs }) => Number(runs.needs > 0) * 2 + Number(runs.working > 0),
     cell: ({ runs }) => (
@@ -71,79 +70,124 @@ const COLUMNS: Column<Row>[] = [
 
 const actions = (onNewRun: (workDir: string) => void): Column<Row> => ({
   title: "Actions",
+  hideTitle: true,
   right: true,
-  width: 88,
+  width: 104,
   cell: ({ project }) => (
-    <Tooltip label={`New run in ${project.name}`}>
-      <ActionIcon size={26} aria-label={`New run in ${project.name}`} onClick={() => onNewRun(project.workDir)}>
-        <IconPlus size={16} stroke={1.5} />
-      </ActionIcon>
-    </Tooltip>
+    <Button
+      variant="subtle"
+      size="compact-xs"
+      aria-label={`New run in ${project.name}`}
+      onClick={() => onNewRun(project.workDir)}
+    >
+      New run
+    </Button>
   ),
 });
 
+const current = ({ project }: Row): Row => ({ project, runs: runsOfProject(project.workDir) });
+
+type NoProjectsProps = {
+  filter: Filter;
+  text: string;
+  count: number;
+  onNewProject: () => void;
+  onShow: (change: { filter: Filter } | { text: string }) => void;
+};
+
+function NoProjects({ filter, text, count, onNewProject, onShow }: NoProjectsProps) {
+  const elsewhere = filter !== "all" && count > 0;
+  const noMatch = elsewhere ? "No projects under this filter match" : "No projects match";
+  const none = FILTERS.find(({ value }) => value === filter)?.none ?? "";
+  const words = text ? `${noMatch} “${text}”.` : none;
+  let action: ReactNode = <PlusButton label="New project" onClick={onNewProject} />;
+  if (elsewhere) {
+    action = (
+      <Button variant="default" onClick={() => onShow({ filter: "all" })}>
+        {count === 1 ? "Show 1 project" : `Show ${count} projects`}
+      </Button>
+    );
+  } else if (text) {
+    action = (
+      <Button variant="default" onClick={() => onShow({ text: "" })}>
+        Clear the search
+      </Button>
+    );
+  }
+  return (
+    <Empty icon={IconFolders} action={action}>
+      {words}
+    </Empty>
+  );
+}
+
 export function ProjectsPage() {
-  const [{ filter, text, sort }, show] = useListView<Filter>("projects", {
+  const [view, show] = useListView<Filter>("projects", {
     filter: "all",
     text: "",
     sort: { by: "Last activity", desc: true },
     page: 1,
   });
-  // The form belongs to the page and not to a row, which can leave the list while it is open.
-  const [place, setPlace] = useState<RunPlace>({ kind: "project", value: "" });
-  const [opened, panel] = useDisclosure();
-  const newRunIn = (workDir: string) => {
-    setPlace({ kind: "project", value: workDir });
-    panel.open();
-  };
+  const { filter, text, sort } = view;
+  const newRun = useNewRun({ kind: "project", value: "" });
+  const newProject = useNewProject();
   const wanted = text.trim().toLowerCase();
   const found: Row[] = projectList()
     .filter((project) => `${project.name} ${project.workDir}`.toLowerCase().includes(wanted))
     .map((project) => ({ project, runs: runsOfProject(project.workDir) }));
   const rowsOf = (value: Filter) => (value === "all" ? found : found.filter(({ runs }) => runs[value] > 0));
   const rows = rowsOf(filter);
-  const known = found.length > 0 || (S.loaded && !S.error);
-  const none = wanted || filter !== "all" ? "No projects match." : "No projects here. A run in a folder makes it one.";
+  const known = S.loaded || found.length > 0;
+  const newProjectButton = <PlusButton label="New project" onClick={() => newProject.open()} />;
   return (
     <Page
       title="Projects"
-      description="Each project's folder, state and live runs."
-      error={S.error}
-      actions={<NewRunButton label="New project" place={{ kind: "new", value: "" }} />}
+      description="Folders the agent has worked in. Open one for its runs, pipeline and environment."
+      failed={S.error ? { what: "the projects", reason: S.error, onRetry: () => void loadAll() } : null}
+      actions={newProjectButton}
     >
-      <Card
-        flush
-        toolbar={
-          <>
-            <SearchInput
-              label="Search by name or folder"
-              placeholder="Search name or folder"
-              value={text}
-              onChange={(next) => show({ text: next })}
-            />
-            <StateFilter
-              options={FILTERS.map((option) => ({ ...option, count: S.loaded ? rowsOf(option.value).length : undefined }))}
-              value={filter}
-              onChange={(next) => show({ filter: next })}
-            />
-          </>
-        }
-      >
-        {rows.length ? (
+      {S.loaded || !S.error ? (
+        <Card
+          flush
+          toolbar={
+            <>
+              <SearchInput
+                label="Search by name or folder"
+                placeholder="Search name or folder"
+                value={text}
+                onChange={(next) => show({ text: next })}
+              />
+              <StateFilter
+                options={FILTERS.map((option) => ({ ...option, count: S.loaded ? rowsOf(option.value).length : undefined }))}
+                value={filter}
+                onChange={(next) => show({ filter: next })}
+              />
+            </>
+          }
+        >
           <DataTable
             rows={sortRows(rows, COLUMNS, sort)}
             rowKey={({ project }) => project.workDir}
             rowHref={({ project }) => hrefOf({ page: "project", workDir: project.workDir, tab: "runs" })}
             sort={sort}
-            onSort={(next) => show({ sort: next })}
+            onSort={(order) => show({ sort: order })}
+            hold={{ view, current }}
+            empty={known ? (
+              <NoProjects
+                filter={filter}
+                text={text.trim()}
+                count={found.length}
+                onNewProject={() => newProject.open()}
+                onShow={show}
+              />
+            ) : <Loading />}
             minWidth={700}
-            columns={[...COLUMNS, actions(newRunIn)]}
+            columns={[...COLUMNS, actions((workDir) => newRun.open({ kind: "project", value: workDir }))]}
           />
-        ) : null}
-        {known && !rows.length ? <Empty icon={IconFolders}>{none}</Empty> : null}
-        {!known && !S.error ? <Loading /> : null}
-      </Card>
-      <NewRunForm place={place} onPlace={setPlace} opened={opened} onClose={panel.close} />
+        </Card>
+      ) : null}
+      {newRun.form}
+      {newProject.form}
     </Page>
   );
 }

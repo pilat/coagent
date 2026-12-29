@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { go } from "../lib/route";
 import { matchLocal, settleLocal } from "../lib/send";
-import { S, emit, localMsgs, markSeen, seenOf } from "../lib/store";
+import { markSeen, seenOf } from "../lib/readMarks";
+import { S, emit, localMsgs } from "../lib/store";
 import { carryUnsent } from "./Composer";
 import { buildItems } from "./items";
 import type { Log, useLog } from "./useLog";

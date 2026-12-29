@@ -29,10 +29,10 @@ it("shows each project's state, folder and its own New run", () => {
 
 it.each([null, "Read refused"])("does not call an unread project list empty: %s", (error) => {
   S.error = error;
-  expect(render(<ProjectsPage />)).not.toContain("No projects here.");
+  expect(render(<ProjectsPage />)).not.toContain("No projects yet.");
   S.loaded = true;
   S.error = null;
-  expect(render(<ProjectsPage />)).toContain("No projects here.");
+  expect(render(<ProjectsPage />)).toContain("No projects yet.");
 });
 
 it("waits for the project list before showing filter counts, even with live folders", () => {

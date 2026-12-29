@@ -35,6 +35,8 @@
 }
 
 .card {
+  /* Clear of the fixed top bar when the pager brings the card into view. */
+  scroll-margin-top: 64px;
   min-width: 0;
   overflow: hidden;
   background: var(--ui-bg-raised);
@@ -53,6 +55,10 @@
   min-height: 48px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--ui-border);
+}
+
+.card :focus-visible {
+  outline-offset: -2px;
 }
 
 .cardHead:last-child {
@@ -104,8 +110,18 @@
   border-bottom: 0;
 }
 
-.table tbody tr:hover {
+.table tbody tr:has(.opensRow):hover {
   background: var(--ui-hover);
+}
+
+/* The keyboard's ring shows what opens: the row, not its name. */
+.table tbody tr:has(.opensRow:focus-visible) {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -2px;
+}
+
+.table .opensRow:focus-visible {
+  outline: none;
 }
 
 .right {
@@ -122,7 +138,11 @@
 }
 
 .sort svg {
-  opacity: 0.45;
+  opacity: 0;
+}
+
+.sort:is(:hover, :focus-visible) svg {
+  opacity: 0.6;
 }
 
 .sort:hover,
@@ -154,6 +174,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.filterPill {
+  margin-left: 5px;
+}
+
 .pager {
   display: flex;
   align-items: center;
@@ -175,6 +199,10 @@
   color: var(--ui-text-secondary);
   font-size: 13px;
   text-align: center;
+}
+
+.stateAction {
+  margin-top: 12px;
 }
 
 .stateIcon {
@@ -216,41 +244,35 @@
   overflow-wrap: anywhere;
 }
 
-.panelContent {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+/* Over a list that is already drawn: above it, the note would push the rows away from the pointer. */
+.floats {
+  position: fixed;
+  z-index: 50;
+  bottom: 20px;
+  left: 50%;
+  width: max-content;
+  max-width: min(720px, calc(100vw - 40px));
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--ui-tone-error) 10%, var(--ui-bg-elevated));
+  box-shadow: var(--ui-shadow-float);
 }
 
-.panelBody {
+.readError {
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  padding: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.form {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
+.readError button {
+  flex: none;
 }
 
-.fields {
+.dialogBody {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 16px;
-  min-height: 0;
-  padding: 20px;
-  overflow-y: auto;
-}
-
-.formFoot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
 }

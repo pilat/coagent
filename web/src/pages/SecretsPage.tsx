@@ -17,7 +17,7 @@ export function SecretTable({ secrets }: { secrets: Secret[] }) {
       rows={secrets}
       rowKey={(secret) => secret.name}
       columns={[
-        { title: "Name", width: "35%", cell: ({ name }) => <MonoValue copy>{name}</MonoValue> },
+        { title: "Name", width: "35%", cell: ({ name }) => <MonoValue copy="Copy the name">{name}</MonoValue> },
         {
           title: "Sent only to",
           cell: ({ hosts }) => (

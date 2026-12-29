@@ -1,4 +1,4 @@
-import { Alert, Loader, type AlertProps } from "@mantine/core";
+import { Alert, Button, Loader, type AlertProps } from "@mantine/core";
 import { IconAlertTriangle, type Icon } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import css from "./ui.module.css";
@@ -23,14 +23,22 @@ export function Waiting({ text = "Loading…" }: { text?: string }) {
   );
 }
 
-/** Fills a card that has nothing to show and says why. */
-export function Empty({ icon: EmptyIcon, children }: { icon: Icon; children: ReactNode }) {
+type EmptyProps = {
+  icon: Icon;
+  /** A button that leads on from here. */
+  action?: ReactNode;
+  children: ReactNode;
+};
+
+/** Fills a card that has nothing to show, says why and offers the next step. */
+export function Empty({ icon: EmptyIcon, action, children }: EmptyProps) {
   return (
     <div className={css.state}>
       <div className={css.stateIcon}>
         <EmptyIcon size={20} stroke={1.5} aria-hidden />
       </div>
       {children}
+      {action ? <div className={css.stateAction}>{action}</div> : null}
     </div>
   );
 }
@@ -43,5 +51,26 @@ export function ErrorNote(props: AlertProps) {
       classNames={{ root: css.error, icon: css.errorIcon, message: css.errorText }}
       {...props}
     />
+  );
+}
+
+type ReadErrorProps = AlertProps & {
+  /** Asks at once instead of waiting for the next try; left out when a refusal is final. */
+  onRetry?: () => void;
+};
+
+/** Says what could not be read and why. */
+export function ReadError({ onRetry, children, ...note }: ReadErrorProps) {
+  return (
+    <ErrorNote {...note}>
+      <span className={css.readError}>
+        <span>{children}</span>
+        {onRetry ? (
+          <Button variant="default" size="compact-xs" onClick={onRetry}>
+            Try again
+          </Button>
+        ) : null}
+      </span>
+    </ErrorNote>
   );
 }

@@ -3,6 +3,11 @@
   font-size: 13px;
 }
 
+/* With reduced motion the library leaves out the transform that centres it. */
+.buttonLoader {
+  transform: translate(-50%, -50%);
+}
+
 .button:disabled:not([data-loading]) {
   border-color: var(--ui-border);
   background: var(--ui-hover);

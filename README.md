@@ -52,8 +52,8 @@ the token.
 The web client is an admin client with Projects (folders and their runs), Runs (live and ended work with names
 and dates), Pipelines (each project's ordered blocks), Environments (running or stopped boxes, their images
 and the image for new boxes) and Secrets (names and allowed hosts). Environments and Secrets are read-only;
-no call reads or sets a secret's value. New run starts work in a listed project, an existing folder,
-a new project by name or a temporary project.
+no call reads or sets a secret's value. New run starts work in a listed project or a temporary one;
+New project, on Projects, takes a name or an existing folder and the task of its first run.
 Paste a screenshot or copied file into its message box, or use the file picker, to send files with a message.
 The browser uses an 8 MiB request limit. Put a bigger file into the project's folder and write its path.
 
@@ -76,7 +76,7 @@ accepted edit restarts the daemon and rolls back if the configuration cannot
 boot. Secrets stay in `~/.coagent/secrets`, maintained by hand outside the
 conversation — never paste a credential into a chat.
 
-Choose New run, pick the folder of your checkout, and give it the task:
+On Projects, choose New project, give the existing folder of your checkout and the task of its first run:
 
 ```text
 Find why TestSettlement occasionally hangs. Reproduce it, fix the root cause,

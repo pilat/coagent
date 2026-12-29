@@ -7,6 +7,7 @@ import { render } from "./test/render";
 afterEach(() => {
   S.roots.clear();
   S.conn = "connecting";
+  S.error = null;
   localStorage.clear();
 });
 
@@ -35,6 +36,10 @@ it("counts the runs that wait for the operator and names the connection", () => 
   localStorage.setItem("coagent.seen.1", "1");
   S.conn = "retry";
   const html = shell();
-  expect(html).toMatch(/>1<\/span>/);
+  expect(html).toMatch(/title="1 run needs you"[^>]*>1<\/span>/);
   expect(html).toContain("Reconnecting…");
+  S.conn = "live";
+  expect(shell()).toContain("Connected");
+  S.error = "Read refused";
+  expect(shell()).toContain("Reconnecting…");
 });

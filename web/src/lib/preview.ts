@@ -9,6 +9,9 @@ export const LIFE_LINE: Partial<Record<OutputType, string>> = {
 /** How the daemon's /status reply starts. */
 export const STATUS_HEAD = /^(## Session progress|📊 \*\*Session Status\*\*)/;
 
+/** An explicit stop, unlike a budget park, is no unread answer. */
+export const STOP_HEAD = "⏸️ Session stopped";
+
 /** First readable line of a message, markdown marks stripped. */
 export function firstLine(x?: { type: OutputType; content: string }): string {
   if (!x) return "";
