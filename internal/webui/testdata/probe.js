@@ -1,4 +1,4 @@
-// Runs before the client: signs it in, opens the New run dialog and writes what the browser did into the page.
+// Runs before the client so its policy violations and API calls are observed.
 const blocked = [];
 document.addEventListener("securitypolicyviolation", (e) => blocked.push(`${e.effectiveDirective} ${e.blockedURI}`));
 localStorage.setItem("coagent.token", "probe");
@@ -6,16 +6,18 @@ localStorage.setItem("coagent.token", "probe");
 const visible = (el) => !!el && el.getBoundingClientRect().height > 0;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const until = async (find) => {
-  for (let i = 0; i < 60; i++) {
+  const deadline = performance.now() + 10_000;
+  while (performance.now() < deadline) {
     const found = find();
     if (found) return found;
     await pause(50);
   }
-  return null;
+  throw new Error(`Timed out after 10s waiting for ${find}`);
 };
 
 const calls = [];
 const cursors = {};
+const report = { blocked, cursors, interactions: {}, pages: {}, step: "loading" };
 const recordCursor = (name, element, pseudo = null) => {
   cursors[name] = element ? getComputedStyle(element, pseudo).cursor : "missing";
 };
@@ -53,7 +55,8 @@ const menu = async (button, name) => {
 };
 
 async function checkInteractions() {
-  const checked = {};
+  report.step = "run actions";
+  const checked = report.interactions;
   const headButton = document.querySelector("main button[aria-label='Actions on the run']");
   await menu(headButton, "Rename…");
   const name = await until(() => modal()?.querySelector("input"));
@@ -96,14 +99,14 @@ async function checkInteractions() {
   checked.model_title_above_link = !!modelRect && document.elementFromPoint(modelRect.x + modelRect.width / 2, modelRect.y + modelRect.height / 2)?.closest("[title]") === model;
   await menu(firstButton, "Rename…");
   enter(modal()?.querySelector("input"), "Unsent name");
-  await pause(50);
+  // The DOM value changes before React commits it to the retained form.
+  await new Promise(requestAnimationFrame);
   const closingRename = modal();
   const renameHeight = closingRename?.getBoundingClientRect().height;
   buttonNamed(closingRename, "Cancel")?.click();
-  await pause(0);
+  await until(() => !modal());
   checked.rename_keeps_fade = closingRename?.querySelector("input")?.value === "Unsent name" &&
     Math.abs(closingRename.getBoundingClientRect().height - renameHeight) < 1;
-  await until(() => !modal());
   const secondButton = rowButton(8);
   await menu(secondButton, "Rename…");
   checked.rename_is_fresh = modal()?.querySelector("input")?.value === "Other run";
@@ -122,18 +125,20 @@ async function checkInteractions() {
   checked.question_keeps_name = modal()?.textContent.includes("“Check”") === true;
   buttonNamed(modal(), "Kill this run")?.click();
   await until(() => !modal());
+  await until(() => calls.length > beforeKill);
   checked.kill_targets_hidden_row = calls.slice(beforeKill).some(({ path, body }) => path.endsWith("/KillSession") && body.sessionId === "7");
   enter(document.querySelector("input[aria-label='Search by name, number or project']"), "");
   await until(() => rowOf(7));
 
   location.hash = "#/projects";
+  report.step = "project actions";
   const newRun = await until(() => document.querySelector("button[aria-label='New run in shop']"));
   newRun?.click();
   const form = await until(() => [...document.querySelectorAll(".mantine-Drawer-content")].find(visible));
   checked.row_presets_project = form?.querySelector("input.mantine-Select-input")?.value.includes("/work/shop") === true;
   const task = form?.querySelector("textarea");
   enter(task, "keep this row draft");
-  await pause(50);
+  await until(() => buttonNamed(form, "Start")?.disabled === false);
   buttonNamed(form, "Start")?.click();
   await until(() => buttonNamed(form, "Cancel")?.disabled);
   form?.querySelector("button[aria-label=Close]")?.click();
@@ -151,6 +156,7 @@ async function checkInteractions() {
   await until(() => !visible(next));
   const projectAddress = `#/projects/${encodeURIComponent("/work/100% #проект")}`;
   for (const tab of ["runs", "pipeline", "environment"]) {
+    report.step = `back to project ${tab}`;
     const address = projectAddress + (tab === "runs" ? "" : `/${tab}`);
     const label = tab[0].toUpperCase() + tab.slice(1);
     location.hash = address;
@@ -183,7 +189,8 @@ const PAGES = {
   "#/secrets": "Secrets",
 };
 
-window.addEventListener("load", async () => {
+async function checkPage() {
+  report.step = "initial New run";
   const button = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "New run"));
   button?.click();
   const dialog = await until(() => [...document.querySelectorAll("[role=dialog]")].find(visible));
@@ -194,7 +201,7 @@ window.addEventListener("load", async () => {
     // React reads a change only when the value is set past its own setter.
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(task, "keep me");
     task.dispatchEvent(new Event("input", { bubbles: true }));
-    await pause(100);
+    await until(() => !dialog.querySelector("button[type=submit]").disabled);
     dialog.querySelector("button[type=submit]").click();
   }
   const refusal = await until(() => dialog?.querySelector("[role=alert]"));
@@ -203,8 +210,7 @@ window.addEventListener("load", async () => {
   const kept = task?.value ?? "";
   const navbar = document.querySelector(".mantine-AppShell-navbar");
   const main = document.querySelector(".mantine-AppShell-main");
-  const report = {
-    blocked,
+  Object.assign(report, {
     inline_ran: window.inlineRan === true,
     navbar_width: navbar?.getBoundingClientRect().width ?? 0,
     main_padding: main ? parseFloat(getComputedStyle(main).paddingLeft) : 0,
@@ -217,11 +223,11 @@ window.addEventListener("load", async () => {
     images: 0,
     conversation_fits: false,
     fonts: [],
-    cursors,
-  };
+  });
+  report.step = "conversation layout";
   location.hash = "#/runs/7";
   const table = await until(() => document.querySelector(".mantine-AppShell-main .tw"));
-  await pause(200);
+  await document.fonts.ready;
   const log = document.querySelector("[role=region][aria-label=Conversation]");
   const message = document.querySelector("textarea[aria-label=Message]");
   const page = document.documentElement;
@@ -230,12 +236,10 @@ window.addEventListener("load", async () => {
     report.log_fits = log.scrollWidth <= log.clientWidth && table.scrollWidth > table.clientWidth;
   }
   if (table) {
-    // Virtual time can reach the pane before Chromium delivers its scroll event.
-    await new Promise((done) => {
-      log.addEventListener("scroll", done, { once: true });
-      log.scrollTop = log.scrollHeight / 2;
-    });
-    await pause(200);
+    let scrolled = false;
+    log.addEventListener("scroll", () => { scrolled = true; }, { once: true });
+    log.scrollTop = log.scrollHeight / 2;
+    await until(() => scrolled);
     const top = log.getBoundingClientRect().top;
     const block = [...log.querySelectorAll("p, pre, table")].find((b) => b.getBoundingClientRect().bottom > top);
     const before = block.getBoundingClientRect().top;
@@ -249,8 +253,9 @@ window.addEventListener("load", async () => {
     observer.observe(log);
     location.hash = "#/runs/7/call/7/x";
     // Reading the width can precede resize callbacks. Measure in the frame after their delivery.
-    await until(() => resized);
+    await until(() => resized && visible(document.querySelector(".mantine-Drawer-content")));
     observer.disconnect();
+    // A late jump has no event to wait for.
     await pause(400);
     if (resized && log.clientWidth < width) report.place_moved = Math.abs(block.getBoundingClientRect().top - before);
   }
@@ -267,15 +272,29 @@ window.addEventListener("load", async () => {
     page.scrollHeight <= innerHeight &&
     page.scrollWidth <= innerWidth;
   report.interactions = await checkInteractions();
-  report.pages = {};
   for (const [address, heading] of Object.entries(PAGES)) {
+    report.step = `page ${address}`;
     location.hash = address;
-    await until(() => document.querySelector("main h1")?.textContent === heading);
-    await pause(200);
+    const tab = address.startsWith("#/projects/") ? address.split("/")[3] ?? "runs" : null;
+    await until(() => document.querySelector("main h1")?.textContent === heading &&
+      (!tab || document.querySelector("main [role=tab][aria-selected=true]")?.textContent.toLowerCase() === tab));
+    await until(() => !document.querySelector("main .mantine-Loader-root") &&
+      !document.querySelector("main").textContent.includes("Loading…"));
+    if (tab) await until(() => [...document.querySelectorAll("main span")].some((el) => el.firstChild?.textContent === "Box"));
     report.pages[address] = document.querySelector("main").innerText;
   }
-  const out = document.createElement("pre");
-  out.id = "probe";
-  out.textContent = JSON.stringify(report);
-  document.body.append(out);
+  report.step = "complete";
+}
+
+window.addEventListener("load", async () => {
+  try {
+    await checkPage();
+  } catch (error) {
+    report.error = error.stack ?? String(error);
+  }
+  await send("/probe-report", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(report),
+  });
 });

@@ -4,17 +4,15 @@ package webui
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/json"
-	"html"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,10 +20,9 @@ import (
 
 const inlineScript = `<script>window.inlineRan = true</script>`
 
-//go:embed testdata/probe.js
-var probeScript []byte
-
 type pageReport struct {
+	Error            string            `json:"error"`
+	Step             string            `json:"step"`
 	Blocked          []string          `json:"blocked"`
 	InlineRan        bool              `json:"inline_ran"`
 	NavbarWidth      float64           `json:"navbar_width"`
@@ -49,19 +46,8 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 		t.Skip("needs the built client and a browser; the Web client job sets COAGENT_WEB_BROWSER_CHECK")
 	}
 
-	server := httptest.NewServer(probedClient())
-	t.Cleanup(server.Close)
-
-	page, err := exec.CommandContext(t.Context(), "google-chrome", "--headless", "--no-sandbox", "--disable-gpu",
-		"--user-data-dir="+t.TempDir(), "--window-size=1280,800", "--virtual-time-budget=25000",
-		"--dump-dom", server.URL).Output()
-	require.NoError(t, err)
-
-	found := regexp.MustCompile(`<pre id="probe">(.*?)</pre>`).FindSubmatch(page)
-	require.NotNil(t, found, "the page wrote no report: is the client built? %s", page)
-
-	var report pageReport
-	require.NoError(t, json.Unmarshal([]byte(html.UnescapeString(string(found[1]))), &report))
+	report := readBrowserReport(t)
+	require.Empty(t, report.Error, "probe failed at %s; partial report: %+v", report.Step, report)
 	t.Logf("log_fits=%t place_moved=%.3f fonts=%q", report.LogFits, report.PlaceMoved, report.Fonts)
 	t.Logf("cursors=%v", report.Cursors)
 	assert.Equal(t, map[string]string{
@@ -92,6 +78,55 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 	for name, passed := range report.Interactions {
 		assert.True(t, passed, name)
 	}
+}
+
+func readBrowserReport(t *testing.T) pageReport {
+	t.Helper()
+	script, err := os.ReadFile("testdata/probe.js")
+	require.NoError(t, err)
+	reports := make(chan pageReport, 1)
+	server := httptest.NewServer(probedClient(script, reports))
+	t.Cleanup(server.Close)
+
+	var stderr bytes.Buffer
+	browser := exec.CommandContext(t.Context(), "google-chrome", "--headless", "--no-sandbox", "--disable-gpu",
+		"--user-data-dir="+t.TempDir(), "--window-size=1280,800", server.URL)
+	browser.Stderr = &stderr
+	browser.WaitDelay = 5 * time.Second
+	require.NoError(t, browser.Start())
+	done := make(chan struct{})
+	var waitErr error
+	go func() {
+		waitErr = browser.Wait()
+		close(done)
+	}()
+
+	var report pageReport
+	var failure string
+	select {
+	case report = <-reports:
+	case <-done:
+		failure = "browser exited before sending its report"
+	case <-time.After(60 * time.Second):
+		failure = "browser sent no probe report within 60s"
+	}
+
+	_ = browser.Process.Signal(os.Interrupt)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		_ = browser.Process.Kill()
+		<-done
+	}
+
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("browser stderr:\n%s", stderr.String())
+		}
+	})
+	require.Empty(t, failure, "%s (browser exit: %v)", failure, waitErr)
+
+	return report
 }
 
 func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
@@ -168,12 +203,20 @@ func pageAnswers() map[string]any {
 }
 
 // Creation stays refused, so the New run form must keep its draft.
-func probedClient() http.Handler {
+func probedClient(script []byte, reports chan<- pageReport) http.Handler {
 	client := Handler()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /probe.js", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
-		_, _ = w.Write(probeScript)
+		_, _ = w.Write(script)
+	})
+	mux.HandleFunc("POST /probe-report", func(w http.ResponseWriter, r *http.Request) {
+		var report pageReport
+		if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
+			report.Error = "decode probe report: " + err.Error()
+		}
+		reports <- report
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
