@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -32,6 +33,9 @@ type discoveryStub struct {
 	skills    []controllerapi.ConfigSkillInfo
 	projects  []controllerapi.RecentProjectInfo
 	paths     []string
+	boxes     *controllerapi.BoxListData
+	boxesErr  error
+	secrets   []controllerapi.SecretInfo
 	created   string
 	skillID   int64
 	name      string
@@ -64,6 +68,14 @@ func (s *discoveryStub) ListSkills(
 
 func (s *discoveryStub) ListRecentProjects(context.Context) (*controllerapi.ProjectListResultData, error) {
 	return &controllerapi.ProjectListResultData{Projects: s.projects}, nil
+}
+
+func (s *discoveryStub) ListBoxes(context.Context) (*controllerapi.BoxListData, error) {
+	return s.boxes, s.boxesErr
+}
+
+func (s *discoveryStub) ListSecrets(context.Context) ([]controllerapi.SecretInfo, error) {
+	return s.secrets, nil
 }
 
 func (s *discoveryStub) SpawnFavorites(context.Context) ([]string, error) {
@@ -157,4 +169,58 @@ func TestDiscoveryService_MapsEveryRenderedField(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "new", stub.name)
 	assert.Equal(t, stub.created, created.GetPath())
+}
+
+func TestDiscoveryService_ListsBoxesAndSecrets(t *testing.T) {
+	t.Parallel()
+	stub := &discoveryStub{
+		boxes: &controllerapi.BoxListData{
+			Boxes: []controllerapi.BoxInfo{
+				{WorkDir: "/projects/shop", ProjectName: "shop", Image: "image:1", Running: true},
+				{WorkDir: "/projects/notes", ProjectName: "notes", Image: "image:2"},
+			},
+			NewBoxImage: "image:3",
+		},
+		secrets: []controllerapi.SecretInfo{{Name: "FORGE", Hosts: []string{"example.com", "api.example.com"}}},
+	}
+	transport, err := NewInProcess(t.Context(), apiStubFactory{control: stub}).Transport("alpha")
+	require.NoError(t, err)
+	client := coagentv1connect.NewDiscoveryServiceClient(connect.NewClient(transport))
+
+	boxes, err := client.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, "image:3", boxes.GetNewBoxImage())
+	require.Len(t, boxes.GetBoxes(), len(stub.boxes.Boxes))
+	for i, expected := range stub.boxes.Boxes {
+		actual := boxes.GetBoxes()[i]
+		assert.Equal(t, expected.WorkDir, actual.GetWorkDir())
+		assert.Equal(t, expected.ProjectName, actual.GetProjectName())
+		assert.Equal(t, expected.Image, actual.GetImage())
+		assert.Equal(t, expected.Running, actual.GetRunning())
+	}
+	secrets, err := client.ListSecrets(t.Context(), &coagentv1.ListSecretsRequest{})
+	require.NoError(t, err)
+	require.Len(t, secrets.GetSecrets(), 1)
+	assert.Equal(t, "FORGE", secrets.GetSecrets()[0].GetName())
+	assert.Equal(t, []string{"example.com", "api.example.com"}, secrets.GetSecrets()[0].GetHosts())
+
+	stub.boxesErr = fmt.Errorf("list boxes: %w: no daemon", controllerapi.ErrDockerUnavailable)
+	_, err = client.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	assert.ErrorContains(t, err, "docker cannot be used right now: no daemon")
+}
+
+func TestDiscoveryService_AppsCannotListBoxesOrSecrets(t *testing.T) {
+	f := newAPIFixture(t)
+	for _, projects := range [][]string{nil, {t.TempDir()}} {
+		client := coagentv1connect.NewDiscoveryServiceClient(f.appClient(t, "beta", projects...))
+		boxes, err := client.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
+		assert.Nil(t, boxes)
+		assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+		assert.Equal(t, "an app cannot list boxes", refusalMessage(t, err))
+		secrets, err := client.ListSecrets(t.Context(), &coagentv1.ListSecretsRequest{})
+		assert.Nil(t, secrets)
+		assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+		assert.Equal(t, "an app cannot list secrets", refusalMessage(t, err))
+	}
 }

@@ -285,6 +285,12 @@ service DiscoveryService {
   rpc ListSpawnFavorites(ListSpawnFavoritesRequest) returns (ListSpawnFavoritesResponse);
   // CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
+  // ListBoxes lists the projects' boxes that exist, as Docker reports them, and changes nothing. Apps are refused.
+  // Unavailable means that Docker did not answer and the same read may succeed later.
+  rpc ListBoxes(ListBoxesRequest) returns (ListBoxesResponse);
+  // ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
+  // No call reads or sets a secret's value.
+  rpc ListSecrets(ListSecretsRequest) returns (ListSecretsResponse);
 }
 
 // DaemonService reports the daemon itself. GetStatus is the only call daemon.sock serves, without a token.
@@ -889,6 +895,38 @@ message CreateProjectResponse {
   string path = 1;
   // The project's name, generated when the request left it empty.
   string name = 2;
+}
+
+message ListBoxesRequest {}
+
+message ListBoxesResponse {
+  repeated Box boxes = 1;
+  // The image a new box is created from; an existing box keeps its own.
+  string new_box_image = 2;
+}
+
+message Box {
+  // Absolute path of the project's directory, as Project.work_dir. ListProjects may leave the project out.
+  string work_dir = 1;
+  string project_name = 2;
+  // The image the box was created from, or its id once that name means another image or none.
+  string image = 3;
+  // A stopped box starts with the project's next agent.
+  bool running = 4;
+}
+
+message ListSecretsRequest {}
+
+message ListSecretsResponse {
+  // Ordered by name.
+  repeated Secret secrets = 1;
+}
+
+message Secret {
+  // The environment variable that holds the virtual key in a box.
+  string name = 1;
+  // The only hosts the real value is sent to.
+  repeated string hosts = 2;
 }
 
 message GetSessionStatusRequest {

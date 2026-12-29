@@ -152,6 +152,55 @@ func (discoveryService) CreateProject(
 	return &coagentv1.CreateProjectResponse{Path: result.Path, Name: result.Name}, nil
 }
 
+func (discoveryService) ListBoxes(
+	ctx context.Context,
+	_ *coagentv1.ListBoxesRequest,
+) (*coagentv1.ListBoxesResponse, error) {
+	author, err := clientFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	result, err := author.control.ListBoxes(ctx)
+	if err != nil {
+		return nil, refusal(ctx, err)
+	}
+
+	response := &coagentv1.ListBoxesResponse{NewBoxImage: result.NewBoxImage}
+	for _, entry := range result.Boxes {
+		response.Boxes = append(response.Boxes, &coagentv1.Box{
+			WorkDir:     entry.WorkDir,
+			ProjectName: entry.ProjectName,
+			Image:       entry.Image,
+			Running:     entry.Running,
+		})
+	}
+
+	return response, nil
+}
+
+func (discoveryService) ListSecrets(
+	ctx context.Context,
+	_ *coagentv1.ListSecretsRequest,
+) (*coagentv1.ListSecretsResponse, error) {
+	author, err := clientFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	secrets, err := author.control.ListSecrets(ctx)
+	if err != nil {
+		return nil, refusal(ctx, err)
+	}
+
+	response := &coagentv1.ListSecretsResponse{}
+	for _, entry := range secrets {
+		response.Secrets = append(response.Secrets, &coagentv1.Secret{Name: entry.Name, Hosts: entry.Hosts})
+	}
+
+	return response, nil
+}
+
 func model(entry controllerapi.ConfigModelInfo) *coagentv1.Model {
 	return &coagentv1.Model{
 		Id: entry.ID, Name: entry.Name, DisplayName: entry.DisplayName,

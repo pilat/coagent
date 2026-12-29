@@ -280,6 +280,8 @@ a neighbour that misses the deadline also keeps the old folder mounted.
 
 ## Looking inside and removing a box
 
+The admin client's Environments page and `ListBoxes` show the same boxes by their registered project.
+
 Use Docker's own commands; select the container and volume belonging to the
 intended coagent home and project:
 

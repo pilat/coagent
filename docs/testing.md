@@ -322,8 +322,8 @@ testing convention:
   directories. Never add a name to make a refused call pass;
 - `TestHarnessE2E_OrdinaryUseInARealBox` in `cmd/coagent` — one compiled server
   and `coagent.v1` walk skill scripts, uploaded and sent files, package installation
-  shared across sessions, virtual keys and a refused metadata address, subagents,
-  MCP, stop, clear, background-process recovery across restart, schedule ticks
+  shared across sessions, virtual keys and a refused metadata address, boxes and secret names with allowed hosts,
+  subagents, MCP, stop, clear, background-process recovery across restart, schedule ticks
   and kill. It needs real Docker Engine and the prefetched `buildpack-deps:noble-scm`
   image (`integration && linux`), needs no internet and cleans up only its own
   labelled containers and volumes.

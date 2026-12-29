@@ -82,7 +82,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
 - `internal/egress` — the boxes' only way to the network: tree-token admission, virtual keys and authority, header exchange on listed HTTPS hosts, public HTTP and tunnels; refuses private addresses, the server's own addresses and attached networks.
-- `internal/environment` — owns each project's box: the folder's admission, container, volume and mounts, entering it, ending one tree by its mark and stopping it behind the last agent; starts the server's `docker` client; relays masked agent logs; creates and checks work directories.
+- `internal/environment` — owns each project's box: the folder's admission, container, volume and mounts, entering it, ending one tree by its mark and stopping it behind the last agent; lists the boxes that exist; starts the server's `docker` client; relays masked agent logs; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, execution in the box, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
@@ -104,7 +104,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/memory` — the curated per-project memory ledger.
 - `internal/managerdelivery` — transport-neutral chat entry, ordered cursor delivery and retry policy.
 - `internal/managercontrol` — operator and app controller capabilities, project creation, project-scoped delegation and manager chat adaptation.
-- `internal/managerdiscovery` — manager-facing project listing (temporary ones included) with each project's pipeline, model and spawn-favorites discovery.
+- `internal/managerdiscovery` — manager-facing project listing (temporary ones included) with each project's pipeline, boxes by project, names and hosts of box secrets, model and spawn-favorites discovery.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
 - `internal/netguard` — reads dialled addresses and metadata ranges and carries connections, shared by egress, the relay and web search; no project dependencies.
@@ -1024,7 +1024,7 @@ an `app` sends plain-text sent messages with host-stamped program provenance.
 The composition root binds the appropriate controller capability; the API server reads no role and interprets
 no session commands.
 A configuration or MCP registry change therefore still runs only through a
-session's `/config` flow, except the operator's own `coagent web`; no RPC mutates configuration, carries secrets or
+session's `/config` flow, except the operator's own `coagent web`; no RPC mutates configuration, reads or sets a secret's value, or
 streams model tokens. The operator client's plaintext token file stays outside every box unless the operator
 places it in the project's folder; an API client holding it has that operator's authority
 ([ADR-0104](docs/adr/0104-the-local-api-is-the-two-durable-ledgers.md),
@@ -1034,7 +1034,7 @@ socket or token; configuration binds the author, never request fields
 ([ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
 An operator may name any regular file the agent can read in the box.
 An app's outside names are refused first; target, caller and park checks precede one rooted inspection of its uploads.
-`Unavailable` means a file read may succeed later; other refusals, including an agent that cannot start, are final.
+`Unavailable` means a file read or a box listing Docker did not answer may succeed later; other refusals, including an agent that cannot start, are final.
 
 The loopback listener (`api.listen`, off until the operator, `coagent web` or `coagent install` sets it) carries the
 API socket's same handler and token check. Configuration requires a canonical loopback IP literal and port;
@@ -1549,7 +1549,7 @@ in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 `ChatService`, `OutputService` and `SessionService` calls to the small local ports
 owned by `managerdelivery`. `managercontrol` owns root validation,
 liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution and creation;
-`managerdiscovery` owns project listing (temporary ones included) with each project's pipeline, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
+`managerdiscovery` owns project listing (temporary ones included) with each project's pipeline, boxes by project, names and hosts of box secrets, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
 composition root supplies the daemon backend, store, environments, discovery and session bus.
 Projects are identified by directory. `ListProjects` returns registered, non-hidden
 projects whose folders exist. An operator's `CreateSession`

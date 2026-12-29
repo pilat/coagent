@@ -150,6 +150,24 @@ func (c *controller) ListRecentProjects(ctx context.Context) (*controllerapi.Pro
 	return result, nil
 }
 
+func (c *controller) ListBoxes(ctx context.Context) (*controllerapi.BoxListData, error) {
+	result, err := c.app.discovery.ListBoxes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list boxes: %w", err)
+	}
+
+	return result, nil
+}
+
+func (c *controller) ListSecrets(ctx context.Context) ([]controllerapi.SecretInfo, error) {
+	result, err := c.app.discovery.ListSecrets(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list secrets: %w", err)
+	}
+
+	return result, nil
+}
+
 func (c *controller) Subscribe() <-chan controllerapi.SessionNotification {
 	return c.app.subscribe(c.managerID)
 }

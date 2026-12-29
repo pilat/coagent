@@ -79,9 +79,12 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 	t.Helper()
 	for address, texts := range map[string][]string{
 		"#/projects":                {"shop", "/work/shop"},
-		"#/projects/%2Fwork%2Fshop": {"starts with the run", "default model vendor/model", "Check"},
+		"#/projects/%2Fwork%2Fshop": {"starts with the run", "default model vendor/model", "Check", "RUNNING", "image:old"},
 		"#/runs":                    {"Check"},
+		"#/runs/7":                  {"Check", "a-wide-column", "Status"},
 		"#/pipelines":               {"shop", "starts with the run", "default model vendor/model"},
+		"#/environments":            {"image:new", "shop", "RUNNING", "image:old", "gone", "STOPPED"},
+		"#/secrets":                 {"FORGE", "example.com"},
 	} {
 		for _, text := range texts {
 			assert.Contains(t, pages[address], text, address)
@@ -101,6 +104,11 @@ func pageAnswers() map[string]any {
 	project := map[string]any{
 		"name": "shop", "workDir": "/work/shop", "pipeline": map[string]any{"blocks": []any{block}},
 	}
+	boxes := []any{
+		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "image:old", "running": true},
+		map[string]any{"workDir": "/work/gone", "projectName": "gone", "image": "image:old"},
+	}
+	secret := map[string]any{"name": "FORGE", "hosts": []any{"example.com"}}
 	run := map[string]any{
 		"id":             "7",
 		"projectWorkDir": "/work/shop",
@@ -119,6 +127,8 @@ func pageAnswers() map[string]any {
 
 	return map[string]any{
 		"DiscoveryService/ListProjects": map[string]any{"projects": []any{project}},
+		"DiscoveryService/ListBoxes":    map[string]any{"boxes": boxes, "newBoxImage": "image:new"},
+		"DiscoveryService/ListSecrets":  map[string]any{"secrets": []any{secret}},
 		"SessionService/ListSessions":   map[string]any{"sessions": []any{run}},
 		"SessionService/ListInputs":     map[string]any{},
 		"OutputService/ListOutput":      map[string]any{"rows": rows},

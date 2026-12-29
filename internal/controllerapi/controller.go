@@ -37,4 +37,6 @@ type Controller interface {
 	SpawnFavorites(ctx context.Context) ([]string, error)
 	ListSkills(ctx context.Context, data ConfigSkillsData) (*ConfigSkillsResultData, error)
 	ListRecentProjects(ctx context.Context) (*ProjectListResultData, error)
+	ListBoxes(ctx context.Context) (*BoxListData, error)
+	ListSecrets(ctx context.Context) ([]SecretInfo, error)
 }

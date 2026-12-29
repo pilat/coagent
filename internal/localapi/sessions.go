@@ -166,7 +166,7 @@ func refusal(ctx context.Context, err error) error {
 		return connect.Errorf(connect.CodeUnavailable, "the local API is closing")
 	}
 
-	if errors.Is(err, controllerapi.ErrUnavailable) {
+	if errors.Is(err, controllerapi.ErrUnavailable) || errors.Is(err, controllerapi.ErrDockerUnavailable) {
 		return connect.Errorf(connect.CodeUnavailable, "%s", err.Error())
 	}
 
