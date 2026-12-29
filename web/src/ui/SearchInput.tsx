@@ -1,4 +1,4 @@
-import { TextInput } from "@mantine/core";
+import { CloseButton, TextInput } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
 
 type Props = {
@@ -16,6 +16,8 @@ export function SearchInput({ label, placeholder, value, onChange }: Props) {
       aria-label={label}
       placeholder={placeholder}
       leftSection={<IconSearch size={14} stroke={1.5} />}
+      rightSection={value ? <CloseButton size="xs" aria-label="Clear the search" onClick={() => onChange("")} /> : null}
+      rightSectionPointerEvents="all"
       value={value}
       onChange={(e) => onChange(e.currentTarget.value)}
     />

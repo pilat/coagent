@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FileField } from "../FileField";
 import type { Model } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError } from "../lib/client";
+import { modelLabel } from "../lib/models";
 import { projectList } from "../lib/projects";
 import { go } from "../lib/route";
 import { startRun, type RunPlace } from "../lib/startRun";
@@ -18,7 +19,7 @@ const KINDS: { value: RunPlace["kind"]; label: string }[] = [
   { value: "temporary", label: "Temporary" },
 ];
 
-const modelLabel = (m: Model) => (m.displayName || m.name || m.id) + (m.catalogStale ? " (stale)" : "");
+const optionLabel = (model: Model) => modelLabel(model) + (model.catalogStale ? " (stale)" : "");
 
 function PlaceFields({ place, onChange }: { place: RunPlace; onChange: (place: RunPlace) => void }) {
   const pick = (value: string | null) => onChange({ ...place, value: value ?? "" });
@@ -57,26 +58,32 @@ function PlaceFields({ place, onChange }: { place: RunPlace; onChange: (place: R
   );
 }
 
-type FormProps = { initial: RunPlace; opened: boolean; onClose: () => void };
+type FormProps = {
+  place: RunPlace;
+  onPlace: (place: RunPlace) => void;
+  opened: boolean;
+  onClose: () => void;
+};
 
-function NewRunForm({ initial, opened, onClose }: FormProps) {
-  const [place, setPlace] = useState(initial);
+/** Stays mounted while it is closed: what was typed is kept until the page is left. */
+export function NewRunForm({ place, onPlace, opened, onClose }: FormProps) {
   const [model, setModel] = useState("");
   const [orchestrator, setOrchestrator] = useState(false);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  // A refusal belongs to the place it was given for, so any change of the place hides it.
+  const [refusal, setRefusal] = useState({ place, text: "" });
   const ready = (place.kind === "temporary" || !!place.value.trim()) && (!!text.trim() || files.length > 0);
   const start = async () => {
     setBusy(true);
-    setError("");
+    setRefusal({ place, text: "" });
     try {
       const id = await startRun({ ...place, value: place.value.trim() }, model, text.trim(), files, orchestrator);
       onClose();
       go({ page: "run", id, pane: null });
     } catch (err) {
-      setError(handleApiError(err));
+      setRefusal({ place, text: handleApiError(err) });
       setBusy(false);
     }
   };
@@ -88,15 +95,15 @@ function NewRunForm({ initial, opened, onClose }: FormProps) {
       submitLabel="Start"
       ready={ready}
       busy={busy}
-      error={error}
+      error={refusal.place === place ? refusal.text : ""}
       onSubmit={() => void start()}
     >
-      <PlaceFields place={place} onChange={setPlace} />
+      <PlaceFields place={place} onChange={onPlace} />
       <Select
         label="Model"
         placeholder="Default model"
         clearable
-        data={S.models.map((m) => ({ value: m.id, label: modelLabel(m) }))}
+        data={S.models.map((m) => ({ value: m.id, label: optionLabel(m) }))}
         value={model || null}
         onChange={(v) => setModel(v ?? "")}
       />
@@ -126,15 +133,15 @@ function NewRunForm({ initial, opened, onClose }: FormProps) {
   );
 }
 
-/** A button with its form; closing the form keeps what was typed until the page is left. */
-export function NewRunButton({ label, place }: { label: string; place: RunPlace }) {
+export function NewRunButton({ label, place: initial }: { label: string; place: RunPlace }) {
+  const [place, setPlace] = useState(initial);
   const [opened, panel] = useDisclosure();
   return (
     <>
       <Button leftSection={<IconPlus size={14} stroke={2} />} onClick={panel.open}>
         {label}
       </Button>
-      <NewRunForm initial={place} opened={opened} onClose={panel.close} />
+      <NewRunForm place={place} onPlace={setPlace} opened={opened} onClose={panel.close} />
     </>
   );
 }

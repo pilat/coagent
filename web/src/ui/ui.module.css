@@ -110,6 +110,54 @@
   text-align: right;
 }
 
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+}
+
+.sort svg {
+  opacity: 0.45;
+}
+
+.sort:hover,
+.sort[data-chosen] {
+  color: var(--ui-text);
+}
+
+.sort[data-chosen] svg {
+  opacity: 1;
+}
+
+/* The link of a row reaches over all of it; what else can be used or read by pointing stays above. */
+.table tbody tr {
+  position: relative;
+}
+
+.opensRow::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.table td :is(a, button, [title]):not(.opensRow) {
+  position: relative;
+  z-index: 1;
+}
+
+.icon {
+  flex: none;
+}
+
+.filterCount {
+  margin-left: 3px;
+  color: var(--ui-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
 .pager {
   display: flex;
   align-items: center;

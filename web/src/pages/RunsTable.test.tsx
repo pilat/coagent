@@ -1,26 +1,75 @@
-import { MantineProvider } from "@mantine/core";
-import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
-import type { Run } from "../lib/runs";
+import { afterEach, expect, it } from "vitest";
+import { create } from "@bufbuild/protobuf";
+import { ModelSchema } from "../gen/coagent/v1/coagent_pb";
+import type { Sort } from "../lib/listView";
+import { storedRoot, type Run } from "../lib/runs";
+import { S, saveLocalMsgs } from "../lib/store";
+import { render } from "../test/render";
 import { RunsTable } from "./RunsTable";
 
-const runs: Run[] = Array.from({ length: 60 }, (_, i) => ({
-  id: String(i + 1), title: `Task ${i + 1}`, project: "tool", workDir: "/src/tool", model: "model",
-  started: null, last: null,
-}));
+const NEWEST: Sort = { by: "Last activity", desc: true };
+const run = (id: number, change: Partial<Run> = {}): Run => ({
+  id: String(id), title: `Task ${id}`, project: "tool", workDir: "/src/tool", model: "vendor/model",
+  started: null, last: null, ...change,
+});
+const runs = Array.from({ length: 60 }, (_, i) => run(i + 1));
+const dated = runs.map((r, i) => ({ ...r, last: i === 7 ? null : new Date(1000 + i) }));
+const html = (rows: Run[], page = 1, sort = NEWEST) =>
+  render(<RunsTable runs={rows} sort={sort} onSort={() => {}} page={page} onPageChange={() => {}} />);
+const shownIds = (text: string) => [...text.matchAll(/href="#\/runs\/(\d+)"/g)].map((match) => match[1]);
+
+afterEach(() => {
+  S.models = [];
+});
 
 it("limits a project's table to 50 runs and shows the remaining page", () => {
-  const html = renderToStaticMarkup(<MantineProvider env="test"><RunsTable runs={runs} /></MantineProvider>);
-  expect(html.match(/href="#\/runs\//g)).toHaveLength(50);
-  expect(html.includes("mantine-Pagination-root")).toBe(true);
-  expect(html).not.toContain('href="#/runs/51"');
+  const first = html(runs);
+  expect(shownIds(first)).toHaveLength(50);
+  expect(first).toContain("mantine-Pagination-root");
+  expect(shownIds(first)).not.toContain("51");
 });
 
 it("shows the requested remembered page and clamps it after rows disappear", () => {
-  const html = (rows: Run[]) => renderToStaticMarkup(
-    <MantineProvider env="test"><RunsTable runs={rows} page={2} onPageChange={() => {}} /></MantineProvider>,
-  );
-  expect(html(runs).match(/href="#\/runs\//g)).toHaveLength(10);
-  expect(html(runs)).toContain('href="#/runs/51"');
-  expect(html(runs.slice(0, 3)).match(/href="#\/runs\//g)).toHaveLength(3);
+  const second = shownIds(html(runs, 2));
+  expect(second).toHaveLength(10);
+  expect(second).toContain("51");
+  expect(shownIds(html(runs.slice(0, 3), 2))).toHaveLength(3);
+});
+
+it("orders all runs before it takes a page, with undated ones as the newest", () => {
+  expect(shownIds(html(dated)).slice(0, 3)).toEqual(["8", "60", "59"]);
+});
+
+it("orders names before it takes a page", () => {
+  expect(shownIds(html(dated, 1, { by: "Run", desc: false })).slice(0, 2)).toEqual(["1", "10"]);
+});
+
+it("puts what waits for the operator above what works and what rests", () => {
+  const live = (id: number, change: object) => run(id, { root: { ...storedRoot(BigInt(id)), ...change } });
+  const list = [live(1, {}), live(2, { over: false }), live(3, { scheduled: true }), run(4)];
+  expect(shownIds(html(list, 1, { by: "State", desc: true }))).toEqual(["2", "3", "1", "4"]);
+});
+
+it("counts a working run with an unsent message among those that need the operator", () => {
+  saveLocalMsgs("1", [{ ikey: "k", text: "x", at: 0, after: "0", status: "failed" }]);
+  const list = [2, 1].map((id) => run(id, { root: { ...storedRoot(BigInt(id)), over: false } }));
+  expect(shownIds(html(list, 1, { by: "State", desc: true }))).toEqual(["1", "2"]);
+  localStorage.clear();
+});
+
+it("offers Stop only while a run works, the menu while it is live, and nothing once it ended", () => {
+  const root = storedRoot(1n);
+  const working = html([run(1, { root: { ...root, over: false } })]);
+  expect(working).toContain('aria-label="Stop"');
+  expect(working).toContain("Actions on the run");
+  const idle = html([run(1, { root })]);
+  expect(idle).not.toContain('aria-label="Stop"');
+  expect(idle).toContain("Actions on the run");
+  expect(html([run(1)])).not.toContain("Actions");
+});
+
+it("shows a model's short name and keeps its id in reach", () => {
+  S.models = [create(ModelSchema, { id: "vendor/model", displayName: "Model One" })];
+  expect(html([run(1)])).toMatch(/title="vendor\/model"[^>]*>Model One</);
+  expect(html([run(1, { model: "host/vendor/other-2" })])).toMatch(/title="host\/vendor\/other-2"[^>]*>other-2</);
 });

@@ -7,6 +7,7 @@ import css from "./ui.module.css";
 
 type Props = {
   title: string;
+  tags?: ReactNode;
   /** The list this page was opened from. */
   back?: { label: string; route: Route };
   description?: ReactNode;
@@ -25,13 +26,16 @@ export function BackLink({ label, route }: { label: string; route: Route }) {
 }
 
 /** A page's header with its actions, then its cards; an error stands above them. */
-export function Page({ title, back, description, actions, error, children }: Props) {
+export function Page({ title, tags, back, description, actions, error, children }: Props) {
   return (
     <div className={css.page}>
       <div className={css.head}>
         <div>
           {back ? <BackLink {...back} /> : null}
-          <Title order={1}>{title}</Title>
+          <Group gap="sm">
+            <Title order={1}>{title}</Title>
+            {tags}
+          </Group>
           {description ? <div className={css.description}>{description}</div> : null}
         </div>
         <Group gap="sm" wrap="nowrap">

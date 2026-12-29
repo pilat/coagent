@@ -68,6 +68,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+:where(a, button, summary, label[for], [role="button"], [role="link"], [role="option"]) {
+  cursor: var(--mantine-cursor-type);
+}
+
+:is(:disabled, [data-disabled], [aria-disabled="true"], [data-loading], label:has(:disabled)),
+:is(:disabled, [data-disabled], [aria-disabled="true"], [data-loading], label:has(:disabled)) * {
+  cursor: default;
+}
+
 ::selection {
   background: rgba(139, 92, 246, 0.3);
 }

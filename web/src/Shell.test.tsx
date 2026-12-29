@@ -20,6 +20,12 @@ it("lists every section, marks the open one and shows the page", () => {
   expect(html).toContain("Sign out");
 });
 
+it("links the whole brand to the client's home", () => {
+  const brand = shell().match(/<a\b(?=[^>]*href="#\/runs")(?=[^>]*aria-label="coagent, home")[^>]*>([\s\S]*?)<\/a>/);
+  expect(brand?.[1].replace(/<[^>]*>/g, "")).toBe("coagent");
+  expect(brand?.[1]).toContain("tabler-icon-terminal-2");
+});
+
 it("counts the runs that wait for the operator and names the connection", () => {
   S.roots.set("1", {
     id: 1n, key: "1", title: "Sample", project: "sample", projectDir: "/work/sample", model: "", effort: "", scheduled: false,

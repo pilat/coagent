@@ -2,6 +2,7 @@ import { MantineProvider } from "@mantine/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { S } from "../lib/store";
+import { RunsCard } from "./RunsCard";
 import { RunsPage } from "./RunsPage";
 import { RunsTable } from "./RunsTable";
 
@@ -16,7 +17,7 @@ vi.mock("@mantine/core", async (original) => ({
     return null;
   },
   TextInput: (props: { "aria-label"?: string; onChange: typeof controls.text }) => {
-    if (props["aria-label"] === "Filter by name or project") controls.text = props.onChange;
+    if (props["aria-label"] === "Search by name, number or project") controls.text = props.onChange;
     return null;
   },
 }));
@@ -33,15 +34,29 @@ it("remembers the Runs page after reopening and resets it when text or filter ch
   const render = () => renderToStaticMarkup(<MantineProvider env="test"><RunsPage /></MantineProvider>);
   const table = () => vi.mocked(RunsTable).mock.calls.at(-1)![0];
   render();
-  table().onPageChange!(2);
+  table().onPageChange(2);
   render();
   expect(table().page).toBe(2);
   controls.text!({ currentTarget: { value: "task" } });
   render();
   expect(table().page).toBe(1);
-  table().onPageChange!(3);
+  table().onPageChange(3);
   render();
   controls.filter!("ended");
   render();
   expect(table().page).toBe(1);
+});
+
+it("keeps the order of a list after reopening, and each project's list by itself", () => {
+  S.loaded = true;
+  const render = (workDir?: string) => {
+    renderToStaticMarkup(
+      <MantineProvider env="test"><RunsCard stored={{ details: [], ended: [], error: null }} workDir={workDir} /></MantineProvider>,
+    );
+    return vi.mocked(RunsTable).mock.calls.at(-1)![0];
+  };
+  const byName = { by: "Run", desc: false };
+  render("/src/tool").onSort(byName);
+  expect(render("/src/tool")).toMatchObject({ sort: byName, page: 1 });
+  expect(render("/src/other").sort).toEqual({ by: "Last activity", desc: true });
 });

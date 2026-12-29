@@ -1,34 +1,48 @@
-import { SegmentedControl, Text } from "@mantine/core";
+import { Group, Tabs, Text } from "@mantine/core";
 import { IconActivity, IconBox, IconRoute } from "@tabler/icons-react";
-import { useState } from "react";
+import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { useBoxes } from "../lib/boxes";
-import { projectList } from "../lib/projects";
-import { listRuns, useDetails, type RunFilter } from "../lib/runs";
-import { S } from "../lib/store";
+import { projectList, runsOfProject } from "../lib/projects";
+import { go, type ProjectTab } from "../lib/route";
+import { useDetails } from "../lib/runs";
+import { S, tsDate } from "../lib/store";
 import { Card } from "../ui/Card";
 import { Page } from "../ui/Page";
-import { ErrorNote, Loading } from "../ui/States";
-import { MonoValue } from "../ui/Values";
+import { Empty, ErrorNote, Loading } from "../ui/States";
+import { Figure, MonoValue, Tag } from "../ui/Values";
+import { Ago } from "./Ago";
 import { BlockList } from "./BlockList";
 import { BoxFacts } from "./BoxFacts";
 import { NewRunButton } from "./NewRun";
-import css from "./pages.module.css";
-import { RunsTable } from "./RunsTable";
+import { ProjectState } from "./ProjectState";
+import { RunsCard } from "./RunsCard";
 
-const FILTERS: { value: RunFilter; label: string }[] = [
-  { value: "live", label: "Live" },
-  { value: "ended", label: "Ended" },
+const TABS = [
+  { value: "runs", label: "Runs", icon: IconActivity },
+  { value: "pipeline", label: "Pipeline", icon: IconRoute },
+  { value: "environment", label: "Environment", icon: IconBox },
 ];
 
-function BoxCard({ workDir }: { workDir: string }) {
-  const { boxes, error } = useBoxes();
+function PipelineCard({ pipeline }: { pipeline?: Pipeline }) {
+  if (pipeline) {
+    return (
+      <Card title="Pipeline" icon={IconRoute}>
+        <BlockList pipeline={pipeline} />
+      </Card>
+    );
+  }
+  if (S.error) return null;
+  return <Card flush>{S.loaded ? <Empty icon={IconRoute}>No pipeline to show for this project.</Empty> : <Loading />}</Card>;
+}
+
+function BoxCard({ workDir, boxes, error }: { workDir: string } & ReturnType<typeof useBoxes>) {
   return (
     <Card title="Box" icon={IconBox}>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       {boxes ? (
         <BoxFacts box={boxes.boxes.find((box) => box.workDir === workDir)} newBoxImage={boxes.newBoxImage} />
       ) : null}
-      {!boxes && !error ? (
+      {!boxes && !error && !S.error ? (
         <Text size="sm" c="dimmed">
           Loading…
         </Text>
@@ -37,43 +51,60 @@ function BoxCard({ workDir }: { workDir: string }) {
   );
 }
 
-export function ProjectPage({ workDir }: { workDir: string }) {
-  const [filter, setFilter] = useState<RunFilter>("live");
-  const { details, ended, error: detailsError } = useDetails();
-  const error = S.error ?? detailsError;
-  const ready = filter !== "ended" || details !== null;
-  const loading = !error && (filter === "ended" ? !ready : !S.loaded);
-  const runs = filter === "ended"
-    ? ended.filter((run) => run.workDir === workDir)
-    : listRuns(details ?? [], filter, workDir);
+export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab }) {
+  const stored = useDetails();
+  const { boxes, error: boxError } = useBoxes();
+  const project = projectList().find((p) => p.workDir === workDir);
+  const box = boxes?.boxes.find((b) => b.workDir === workDir);
+  const runs = runsOfProject(workDir);
   // A project whose folder is gone is not listed, but its runs still name it.
-  const name = projectList().find((p) => p.workDir === workDir)?.name ?? workDir.split("/").pop() ?? workDir;
-  const pipeline = S.projects.find((p) => p.workDir === workDir)?.pipeline;
+  const name = project?.name ?? workDir.split("/").pop() ?? workDir;
   return (
     <Page
       title={name}
+      tags={
+        <>
+          {project?.temporary ? <Tag>temporary</Tag> : null}
+          {S.loaded && !project ? <Tag>not listed</Tag> : null}
+          <ProjectState runs={runs} />
+        </>
+      }
       back={{ label: "Projects", route: { page: "projects" } }}
-      description={<MonoValue copy>{workDir}</MonoValue>}
-      error={error}
+      description={
+        <Group gap="lg">
+          <MonoValue copy="Copy folder">{workDir}</MonoValue>
+          <Figure label="Live runs">{S.loaded ? runs.live : "–"}</Figure>
+          <Figure label="Last activity">
+            <Ago at={S.loaded ? tsDate(project?.lastActivity) : null} />
+          </Figure>
+          {box ? <Figure label="Box">{box.running ? "Running" : "Stopped"}</Figure> : null}
+        </Group>
+      }
+      error={S.error ?? (tab === "runs" ? stored.error : null)}
       actions={<NewRunButton label="New run" place={{ kind: "project", value: workDir }} />}
     >
-      <div className={css.pair}>
-        {pipeline ? (
-          <Card title="Pipeline" icon={IconRoute}>
-            <BlockList pipeline={pipeline} />
-          </Card>
-        ) : null}
-        <BoxCard workDir={workDir} />
-      </div>
-      <Card
-        flush
-        title="Runs"
-        icon={IconActivity}
-        actions={<SegmentedControl data={FILTERS} value={filter} onChange={(v) => setFilter(v as RunFilter)} />}
+      <Tabs
+        value={tab}
+        onChange={(next) => go({ page: "project", workDir, tab: next as ProjectTab })}
+        keepMounted={false}
       >
-        {ready ? <RunsTable key={filter} runs={runs} known={!loading && !error} /> : null}
-        {loading ? <Loading /> : null}
-      </Card>
+        <Tabs.List>
+          {TABS.map(({ value, label, icon: TabIcon }) => (
+            <Tabs.Tab key={value} value={value} leftSection={<TabIcon size={15} stroke={1.5} />}>
+              {label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        <Tabs.Panel value="runs" pt="lg">
+          <RunsCard stored={stored} workDir={workDir} />
+        </Tabs.Panel>
+        <Tabs.Panel value="pipeline" pt="lg">
+          <PipelineCard pipeline={project?.pipeline} />
+        </Tabs.Panel>
+        <Tabs.Panel value="environment" pt="lg">
+          <BoxCard workDir={workDir} boxes={boxes} error={boxError} />
+        </Tabs.Panel>
+      </Tabs>
     </Page>
   );
 }

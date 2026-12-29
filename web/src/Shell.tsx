@@ -1,4 +1,4 @@
-import { ActionIcon, AppShell, Burger, Group, NavLink, Tooltip, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
+import { ActionIcon, AppShell, Burger, Group, NavLink, Tooltip, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
   IconActivity,
@@ -13,7 +13,7 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 import type { ReactNode } from "react";
-import { hrefOf, type Route } from "./lib/route";
+import { hrefOf, parseRoute, type Route } from "./lib/route";
 import { S, needs } from "./lib/store";
 import { forgetToken } from "./lib/token";
 import css from "./shell.module.css";
@@ -84,7 +84,9 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         <Group h="100%" px={16} justify="space-between">
           <Group gap="sm">
             <Burger opened={opened} onClick={menu.toggle} hiddenFrom="md" size="sm" aria-label="Sections" />
-            <Brand />
+            <UnstyledButton component="a" href={hrefOf(parseRoute(""))} aria-label="coagent, home">
+              <Brand />
+            </UnstyledButton>
           </Group>
           <Group gap="md">
             <StatusBadge {...CONNECTION[S.conn]} />

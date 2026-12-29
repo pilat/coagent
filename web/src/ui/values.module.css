@@ -124,6 +124,22 @@
   line-height: 1.4;
 }
 
+.figure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.figureValue {
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .details {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

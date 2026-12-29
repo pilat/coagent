@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ProjectSchema, type Project } from "../gen/coagent/v1/coagent_pb";
-import { S } from "./store";
+import { S, needs, stateOf } from "./store";
 
 export function projectList(preset = ""): Project[] {
   const projects = new Map(S.projects.map((project) => [project.workDir, project]));
@@ -23,4 +23,15 @@ export function projectList(preset = ""): Project[] {
     }));
   }
   return [...projects.values()];
+}
+
+export type ProjectRuns = { live: number; working: number; needs: number };
+
+export function runsOfProject(workDir: string): ProjectRuns {
+  const live = [...S.roots.values()].filter((root) => root.projectDir === workDir);
+  return {
+    live: live.length,
+    working: live.filter((root) => stateOf(root).k === "working").length,
+    needs: live.filter(needs).length,
+  };
 }
