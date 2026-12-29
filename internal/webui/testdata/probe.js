@@ -77,10 +77,19 @@ window.addEventListener("load", async () => {
     const block = [...log.querySelectorAll("p, pre, table")].find((b) => b.getBoundingClientRect().bottom > top);
     const before = block.getBoundingClientRect().top;
     const width = log.clientWidth;
+    let resized = false;
+    const observer = new ResizeObserver((entries) => {
+      if (entries.some((entry) => entry.contentRect.width < width)) {
+        requestAnimationFrame(() => { resized = true; });
+      }
+    });
+    observer.observe(log);
     location.hash = "#/runs/7/call/7/x";
-    await until(() => log.clientWidth < width);
+    // Reading the width can precede resize callbacks. Measure in the frame after their delivery.
+    await until(() => resized);
+    observer.disconnect();
     await pause(400);
-    if (log.clientWidth < width) report.place_moved = Math.abs(block.getBoundingClientRect().top - before);
+    if (resized && log.clientWidth < width) report.place_moved = Math.abs(block.getBoundingClientRect().top - before);
   }
   report.images = document.images.length;
   report.conversation_fits =
