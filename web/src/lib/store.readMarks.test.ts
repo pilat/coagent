@@ -17,6 +17,7 @@ describe("what this browser has not read", () => {
     vi.resetModules();
     const api = await import("./client");
     const store = await import("./store");
+    (await import("./token")).saveToken("present");
     vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
     vi.spyOn(api.sessions, "listSessions").mockResolvedValue(listed(...ids));
     await store.loadAll();
@@ -44,6 +45,7 @@ describe("what this browser has not read", () => {
       vi.resetModules();
       const api = await import("./client");
       const store = await import("./store");
+      (await import("./token")).saveToken("present");
       vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
       const read = vi.spyOn(api.sessions, "listSessions").mockRejectedValueOnce(new Error("restarting")).mockResolvedValue(listed(1n));
       await store.loadAll();
@@ -63,6 +65,7 @@ describe("what this browser has not read", () => {
     vi.resetModules();
     const api = await import("./client");
     const store = await import("./store");
+    (await import("./token")).saveToken("present");
     vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
     const read = vi.spyOn(api.sessions, "listSessions")
       .mockRejectedValueOnce(new Error("restarting"))

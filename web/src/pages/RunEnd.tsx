@@ -7,7 +7,7 @@ import { NewRunButton } from "./NewRun";
 
 /** Stands in the place of the message box of a run that takes no more messages, and offers the next step. */
 export function RunEnd({ root, next }: { root: Root; next: bigint }) {
-  const unavailable = S.loaded && !projectList().some((project) => project.workDir === root.projectDir);
+  const unlisted = S.loaded && !projectList().some((project) => project.workDir === root.projectDir);
   if (next) {
     return (
       <div className={css.viewFoot}>
@@ -23,7 +23,7 @@ export function RunEnd({ root, next }: { root: Root; next: bigint }) {
         <NewRunButton
           label={`New run in ${root.project}`}
           name={root.project}
-          place={{ kind: unavailable ? "folder" : "project", value: root.projectDir }}
+          place={{ kind: unlisted ? "folder" : "project", value: root.projectDir }}
         />
       ) : null}
     </Group>

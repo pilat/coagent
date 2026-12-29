@@ -155,6 +155,47 @@ it("the temporary choice is distinct from a listed namesake, last, and never pre
   expect(formOf(draw()).props.place).toEqual({ kind: "temporary", value: "" });
 });
 
+it.each(["notes", "no such project"])("forgets a chosen project as soon as the field shows %s", (search) => {
+  const draw = hooks(RunsPage);
+  draw().props.actions.props.onClick();
+  const field = () => nodes(formOf(draw()).props.children).find((node) => node.type === Select)!;
+  field().props.onChange("/work/shop");
+  field().props.onSearchChange(search);
+  expect(formOf(draw()).props.place).toEqual({ kind: "project", value: "" });
+});
+
+it("keeps a freshly picked option through its search callback and later redraws", () => {
+  const draw = hooks(RunsPage);
+  draw().props.actions.props.onClick();
+  const field = () => nodes(formOf(draw()).props.children).find((node) => node.type === Select)!;
+  const previous = field().props;
+  previous.onChange("/work/shop", { value: "/work/shop", label: "shop · /work/shop" });
+  previous.onSearchChange("shop · /work/shop");
+  expect(formOf(draw()).props.place).toEqual({ kind: "project", value: "/work/shop" });
+  expect(field().props.value).toBe("/work/shop");
+});
+
+it("never submits Enter from the Project field, leaving option navigation to Select", () => {
+  const draw = hooks(RunsPage);
+  draw().props.actions.props.onClick();
+  const field = nodes(formOf(draw()).props.children).find((node) => node.type === Select)!;
+  const preventDefault = vi.fn();
+  field.props.onKeyDown?.({ key: "Enter", preventDefault });
+  expect(preventDefault).toHaveBeenCalledOnce();
+});
+
+it("clears an unmatched field on blur, also after a temporary choice", () => {
+  const draw = hooks(RunsPage);
+  draw().props.actions.props.onClick();
+  const field = () => nodes(formOf(draw()).props.children).find((node) => node.type === Select)!;
+  field().props.onChange(field().props.data.at(-1).value);
+  field().props.onSearchChange("unmatched");
+  expect(formOf(draw()).props.place).toEqual({ kind: "project", value: "" });
+  field().props.onBlur();
+  expect(field().props.value).toBeNull();
+  expect(field().props.searchValue).toBe("");
+});
+
 function newProject(fromEmpty: boolean) {
   if (fromEmpty) S.projects = [];
   const draw = hooks(ProjectsPage);
@@ -201,7 +242,7 @@ it("New project keeps its first task for an existing folder too", () => {
   expect(current.props.submitLabel).toBe("Start first run");
 });
 
-it("an unavailable project asks only for its corrected folder before the run", () => {
+it("an unlisted project asks only for its corrected folder before the run", () => {
   const draw = hooks(() => ProjectPage({ workDir: "/work/gone", tab: "runs" }));
   draw().props.actions.props.onClick();
   const form = formOf(draw());

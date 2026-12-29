@@ -73,6 +73,41 @@ const enter = (field, value) => {
   Object.getOwnPropertyDescriptor(prototype, "value").set.call(field, value);
   field.dispatchEvent(new Event("input", { bubbles: true }));
 };
+
+async function checkProjectPicker(dialog, task) {
+  const project = dialog.querySelector("input.mantine-Select-input");
+  const start = dialog.querySelector("button[type=submit]");
+  const creates = () => calls.filter(({ path }) => path.endsWith("/CreateSession")).length;
+  const before = creates();
+  for (const [name, text] of [["notes", "notes"], ["missing", "no such project"]]) {
+    report.step = `editing Project to ${text}`;
+    project.focus();
+    project.select();
+    await input({ text: "shop" });
+    await until(() => [...document.querySelectorAll("[role=option]")].some((option) =>
+      visible(option) && option.textContent === "shop · /work/shop"));
+    await input({ key: "ArrowDown" });
+    await input({ enter: true });
+    await until(() => project.value === "shop · /work/shop");
+    await pause(1100);
+    report.interactions.project_pick_survives_redraw = project.value === "shop · /work/shop";
+    task.focus();
+    task.select();
+    await input({ text: "keep me" });
+    await until(() => !start.disabled);
+    project.focus();
+    await input({ key: "Escape" });
+    await input({ enter: true });
+    report.interactions.project_enter_closed = creates() === before;
+    project.select();
+    await input({ text });
+    await input({ enter: true });
+    report.interactions[`project_edit_${name}`] = start.disabled && creates() === before && project.value === text;
+    project.blur();
+    await until(() => project.value === "");
+  }
+  project.focus();
+}
 const buttonNamed = (parent, name) => [...(parent?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name);
 const modal = () => [...document.querySelectorAll(".mantine-Modal-content")].find((element) => {
   const overlay = element.closest(".mantine-Modal-root")?.querySelector(".mantine-Modal-overlay");

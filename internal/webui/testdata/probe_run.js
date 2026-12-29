@@ -136,6 +136,7 @@ async function checkPage() {
   report.interactions.new_run_asks_for_project = document.activeElement.value === "" &&
     dialog.querySelector("button[type=submit]").disabled;
   recordCursor("disabled_control", dialog?.querySelector("button[type=submit]:disabled"));
+  await checkProjectPicker(dialog, task);
   const temporary = await until(() => [...document.querySelectorAll("[role=option]")]
     .find((option) => visible(option) && option.textContent === "A temporary project"));
   temporary.click();
@@ -145,6 +146,7 @@ async function checkPage() {
   const shown = visible(dialog);
   const refused = visible(refusal);
   const kept = task?.value ?? "";
+  report.interactions.refusal_keeps_place = dialog.querySelector("input.mantine-Select-input").value === "A temporary project";
   const navbar = document.querySelector(".mantine-AppShell-navbar");
   const main = document.querySelector(".mantine-AppShell-main");
   Object.assign(report, {

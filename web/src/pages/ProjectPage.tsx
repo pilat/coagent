@@ -23,12 +23,13 @@ const TABS: { value: ProjectTab; label: string; icon: Icon }[] = [
   { value: "environment", label: "Environment", icon: IconBox },
 ];
 
-const UNAVAILABLE = "The server does not list this folder. It may have been moved, deleted or hidden.";
+const UNLISTED = "The server does not list this folder. It lists a temporary project only while it has a live run; " +
+  "another folder may have been moved, deleted or hidden.";
 
 // The library's tab passes these on, although its types know only a button. A link opens in a new browser tab too.
 const linkTo = (route: Route) => ({ component: "a", href: hrefOf(route) });
 
-function PipelineCard({ pipeline, unavailable }: { pipeline?: Pipeline; unavailable: boolean }) {
+function PipelineCard({ pipeline, unlisted }: { pipeline?: Pipeline; unlisted: boolean }) {
   if (pipeline) {
     return (
       <Card title="Pipeline" icon={IconRoute}>
@@ -37,7 +38,7 @@ function PipelineCard({ pipeline, unavailable }: { pipeline?: Pipeline; unavaila
     );
   }
   if (S.error) return null;
-  const none = unavailable ? UNAVAILABLE : "No pipeline to show for this project.";
+  const none = unlisted ? UNLISTED : "No pipeline to show for this project.";
   return <Card flush>{S.loaded ? <Empty icon={IconRoute}>{none}</Empty> : <Loading />}</Card>;
 }
 
@@ -63,11 +64,11 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
   const project = projectList().find((p) => p.workDir === workDir);
   const box = boxes?.boxes.find((b) => b.workDir === workDir);
   const runs = runsOfProject(workDir);
-  // A project whose folder is gone is not listed, but its runs still name it.
+  // Stored runs still name a project that discovery no longer lists.
   const name = project?.name ?? workDir.split("/").pop() ?? workDir;
-  const unavailable = S.loaded && !project;
+  const unlisted = S.loaded && !project;
   // The path stands in the form, where it can be corrected.
-  const newRun = useNewRun({ kind: unavailable ? "folder" : "project", value: workDir }, name);
+  const newRun = useNewRun({ kind: unlisted ? "folder" : "project", value: workDir }, name);
   const reason = S.error ?? (tab === "runs" ? stored.error : null);
   return (
     <Page
@@ -75,7 +76,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
       tags={
         <>
           {project?.temporary ? <Tag>temporary</Tag> : null}
-          {unavailable ? <Tag title={UNAVAILABLE}>folder not available</Tag> : null}
+          {unlisted ? <Tag title={UNLISTED}>unlisted</Tag> : null}
           <ProjectState runs={runs} />
         </>
       }
@@ -117,7 +118,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           {S.loaded || !S.error ? <RunsCard stored={stored} workDir={workDir} onNewRun={() => newRun.open()} /> : null}
         </Tabs.Panel>
         <Tabs.Panel value="pipeline" pt="lg">
-          <PipelineCard pipeline={project?.pipeline} unavailable={unavailable} />
+          <PipelineCard pipeline={project?.pipeline} unlisted={unlisted} />
         </Tabs.Panel>
         <Tabs.Panel value="environment" pt="lg">
           <BoxCard workDir={workDir} boxes={boxes} error={boxError} />

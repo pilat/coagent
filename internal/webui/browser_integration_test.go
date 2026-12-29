@@ -95,6 +95,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"projects_covers_cell_bound", "projects_header_no_navigation", "projects_filter_no_navigation", "projects_empty_no_navigation",
 		"projects_first_cell_targets_row", "projects_last_cell_targets_row",
 		"new_run_asks_for_project", "kill_waits_for_answer", "order_held", "held_row_updates", "order_released",
+		"project_pick_survives_redraw", "project_enter_closed", "project_edit_notes", "project_edit_missing", "refusal_keeps_place",
 		"keyboard_holds_order", "order_released_after_dialog", "menu_count_matches_filter",
 		"page_opens_at_top", "back_keeps_place", "tab_is_link",
 	} {

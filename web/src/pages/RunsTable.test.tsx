@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ModelSchema, OutputPreviewSchema, OutputType } from "../gen/coagent/v1/coagent_pb";
 import type { Sort } from "../lib/listView";
@@ -6,6 +6,12 @@ import { storedRoot, type Run } from "../lib/runs";
 import { S, saveLocalMsgs } from "../lib/store";
 import { render } from "../test/render";
 import { RunsTable } from "./RunsTable";
+import { StopButton } from "../run/StopButton";
+
+vi.mock("../run/StopButton", async (original) => {
+  const module = await original<typeof import("../run/StopButton")>();
+  return { ...module, StopButton: vi.fn(module.StopButton) };
+});
 
 const NEWEST: Sort = { by: "Last activity", desc: true };
 const run = (id: number, change: Partial<Run> = {}): Run => ({
@@ -20,6 +26,7 @@ const shownIds = (text: string) => [...text.matchAll(/<a\b(?![^>]*aria-hidden="t
 
 afterEach(() => {
   S.models = [];
+  vi.clearAllMocks();
 });
 
 it("limits a project's table to 50 runs and shows the remaining page", () => {
@@ -61,6 +68,7 @@ it("offers Stop only while a run works, the menu while it is live, and nothing o
   const root = storedRoot(1n);
   const working = html([run(1, { root: { ...root, over: false } })]);
   expect(working).toContain('aria-label="Stop"');
+  expect(vi.mocked(StopButton).mock.calls.at(-1)?.[0].inRow).toBe(true);
   expect(working).toContain("Actions on the run");
   const idle = html([run(1, { root })]);
   expect(idle).not.toContain('aria-label="Stop"');

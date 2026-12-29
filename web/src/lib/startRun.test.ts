@@ -3,13 +3,16 @@ import { discovery, sessions } from "./client";
 import * as send from "./send";
 import { startRun, type RunPlace } from "./startRun";
 import { localMsgs, S } from "./store";
+import { saveToken } from "./token";
 
 let calls: string[];
+const storageKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
 
 beforeEach(() => {
   vi.useFakeTimers();
   calls = [];
   localStorage.clear();
+  saveToken("present");
   S.projects = [];
   S.roots = new Map();
   vi.spyOn(discovery, "createProject").mockImplementation(async () => {
@@ -101,7 +104,7 @@ describe("starting a run", () => {
     expect(discovery.listProjects).not.toHaveBeenCalled();
     expect(sessions.listSessions).not.toHaveBeenCalled();
     expect(send.sendLocal).not.toHaveBeenCalled();
-    expect(localStorage.length).toBe(0);
+    expect(storageKeys()).toEqual(["coagent.token"]);
   });
 
   it("rejects a refused session without listing, sending or storing a message", async () => {
@@ -112,6 +115,6 @@ describe("starting a run", () => {
     expect(discovery.listProjects).not.toHaveBeenCalled();
     expect(sessions.listSessions).not.toHaveBeenCalled();
     expect(send.sendLocal).not.toHaveBeenCalled();
-    expect(localStorage.length).toBe(0);
+    expect(storageKeys()).toEqual(["coagent.token"]);
   });
 });

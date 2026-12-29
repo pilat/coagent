@@ -57,8 +57,9 @@ const figure = (html: string, label: string) =>
 it("says what a folder the server does not list means", () => {
   S.loaded = true;
   const html = render(<ProjectPage workDir="/work/shop" tab="pipeline" />);
-  expect(html).toContain("folder not available");
+  expect(html).toContain(">unlisted</span>");
   expect(html.match(/The server does not list this folder\./g)).toHaveLength(2);
+  expect(html).toContain("It lists a temporary project only while it has a live run; another folder may have been moved, deleted or hidden.");
 });
 
 it("makes every tab a link to its address", () => {

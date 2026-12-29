@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// browserPointer moves the browser's own pointer and presses Enter over its debugging pipe: a scripted event
+// browserPointer moves the browser's own pointer and types over its debugging pipe: a scripted event
 // changes neither :hover nor :focus-visible.
 type browserPointer struct {
 	commands *os.File
@@ -128,28 +128,48 @@ func (p *browserPointer) attachPage() error {
 	return errors.New("the browser has no page to point at")
 }
 
-// ServeHTTP moves the pointer to the point the page asks for, or presses Enter.
+func (p *browserPointer) pressKey(key string) error {
+	codes := map[string]int{"Enter": 13, "ArrowDown": 40, "Escape": 27}
+	code, known := codes[key]
+	if !known {
+		return fmt.Errorf("unsupported probe key %q", key)
+	}
+	params := map[string]any{"type": "keyDown", "key": key, "code": key, "windowsVirtualKeyCode": code}
+	if key == "Enter" {
+		params["text"] = "\r"
+	}
+	if err := p.call("Input.dispatchKeyEvent", params, &struct{}{}); err != nil {
+		return err
+	}
+	params["type"] = "keyUp"
+	delete(params, "text")
+
+	return p.call("Input.dispatchKeyEvent", params, &struct{}{})
+}
+
+// ServeHTTP moves the pointer or sends the keyboard input requested by the page.
 func (p *browserPointer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var point struct {
 		X, Y  float64
 		Enter bool
 		Click bool
+		Key   string
+		Text  string
 	}
 	err := json.NewDecoder(r.Body).Decode(&point)
 	if err == nil && p.page == "" {
 		err = p.attachPage()
 	}
-	if err == nil && point.Enter {
-		err = p.call("Input.dispatchKeyEvent", map[string]any{
-			"type": "keyDown", "key": "Enter", "code": "Enter", "text": "\r", "windowsVirtualKeyCode": 13,
-		}, &struct{}{})
+	if point.Enter {
+		point.Key = "Enter"
 	}
-	if err == nil && point.Enter {
-		err = p.call("Input.dispatchKeyEvent", map[string]any{
-			"type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13,
-		}, &struct{}{})
+	if err == nil && point.Key != "" {
+		err = p.pressKey(point.Key)
 	}
-	if err == nil && !point.Enter {
+	if err == nil && point.Text != "" {
+		err = p.call("Input.insertText", map[string]any{"text": point.Text}, &struct{}{})
+	}
+	if err == nil && point.Key == "" && point.Text == "" {
 		err = p.call(
 			"Input.dispatchMouseEvent",
 			map[string]any{"type": "mouseMoved", "x": point.X, "y": point.Y},

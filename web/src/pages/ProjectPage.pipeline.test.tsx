@@ -36,7 +36,7 @@ it("shows a live root's project without inventing a pipeline", () => {
   const html = render(<ProjectPage workDir={workDir} tab="pipeline" />);
   expect(html).toContain("Live project");
   expect(html).toContain("No pipeline to show for this project.");
-  expect(html).not.toContain("folder not available");
+  expect(html).not.toContain("unlisted");
   expect(html).not.toContain(">Pipeline</h2>");
   expect(html).not.toContain("no model configured");
 });
@@ -78,8 +78,8 @@ it("names a temporary project and one that the server does not list", () => {
   S.projects = [create(ProjectSchema, { name: "shop", workDir, temporary: true })];
   const listedHtml = render(<ProjectPage workDir={workDir} tab="runs" />);
   expect(listedHtml).toContain("temporary");
-  expect(listedHtml).not.toContain("folder not available");
-  expect(render(<ProjectPage workDir="/work/gone" tab="runs" />)).toContain("folder not available");
+  expect(listedHtml).not.toContain("unlisted");
+  expect(render(<ProjectPage workDir="/work/gone" tab="runs" />)).toContain("unlisted");
   S.loaded = false;
-  expect(render(<ProjectPage workDir="/work/gone" tab="runs" />)).not.toContain("folder not available");
+  expect(render(<ProjectPage workDir="/work/gone" tab="runs" />)).not.toContain("unlisted");
 });
