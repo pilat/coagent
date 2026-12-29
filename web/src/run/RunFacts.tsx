@@ -124,6 +124,7 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
     { name: "Folder", value: folderLine(environment?.workDir) },
     { name: "Orchestrator", value: environment?.orchestrator ? "yes" : "" },
     { name: "Branch", value: environment?.branch },
+    { name: "Model", value: modelLine(environment?.model, environment?.effort) },
     { name: "Agent", value: environment?.agentType },
     { name: "MCP servers", value: environment?.mcpServers.join(", ") },
   ];

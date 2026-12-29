@@ -35,6 +35,7 @@ type pageReport struct {
 	LogFits          bool               `json:"log_fits"`
 	SidesMoved       map[string]float64 `json:"sides_moved"`
 	PlaceMoved       map[string]float64 `json:"place_moved"`
+	RowMoved         map[string]float64 `json:"row_moved"`
 	EscapeShowsRow   bool               `json:"escape_shows_row"`
 	AddressOpensFold bool               `json:"address_opens_fold"`
 	Images           int                `json:"images"`
@@ -61,8 +62,8 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 	t.Helper()
 
 	require.Empty(t, report.Error, "probe failed at %s; partial report: %+v", report.Step, report)
-	t.Logf("sides_moved=%v place_moved=%v escape_shows_row=%t address_opens_fold=%t",
-		report.SidesMoved, report.PlaceMoved, report.EscapeShowsRow, report.AddressOpensFold)
+	t.Logf("sides_moved=%v place_moved=%v row_moved=%v escape_shows_row=%t address_opens_fold=%t",
+		report.SidesMoved, report.PlaceMoved, report.RowMoved, report.EscapeShowsRow, report.AddressOpensFold)
 	t.Logf("cursors=%v", report.Cursors)
 	assert.Equal(t, map[string]string{
 		"shell_menu": "pointer", "row_link": "pointer", "row_overlay": "pointer",
@@ -110,6 +111,8 @@ func assertNothingMoves(t *testing.T, report pageReport) {
 	for _, call := range []string{"closed", "opened"} {
 		require.Contains(t, report.PlaceMoved, call)
 		assert.Less(t, report.PlaceMoved[call], 3.0, "a call %s above the view moves what is read", call)
+		require.Contains(t, report.RowMoved, call)
+		assert.Less(t, report.RowMoved[call], 0.5, "a call %s at the top edge moves its row", call)
 	}
 }
 

@@ -71,11 +71,12 @@ export async function readProcesses(
   return { processes, hasMore };
 }
 
-/** Running processes before ended ones, newest first in both; without `all`, only the last few ended. */
-export function shownProcesses(processes: BackgroundProcess[], all: boolean): BackgroundProcess[] {
+/** Running processes before ended ones, newest first; the shortened list keeps the selected process too. */
+export function shownProcesses(processes: BackgroundProcess[], all: boolean, selected = ""): BackgroundProcess[] {
   const newestFirst = [...processes].reverse();
   const ended = newestFirst.filter((p) => !isRunning(p));
-  return [...newestFirst.filter(isRunning), ...(all ? ended : ended.slice(0, ENDED_SHOWN))];
+  const visible = all ? ended : ended.filter((process, i) => i < ENDED_SHOWN || process.id === selected);
+  return [...newestFirst.filter(isRunning), ...visible];
 }
 
 function ProcessNode({ process }: { process: BackgroundProcess }) {
@@ -91,11 +92,13 @@ function ProcessNode({ process }: { process: BackgroundProcess }) {
 }
 
 export function ProcessRows({ processes, hasMore }: ProcessPage) {
+  const { selected } = useContext(RunContext);
+  const selectedId = selected?.kind === "process" ? selected.id : "";
   const [all, setAll] = useState(false);
-  const folds = shownProcesses(processes, false).length < processes.length;
+  const folds = shownProcesses(processes, false, selectedId).length < processes.length;
   return (
     <>
-      {shownProcesses(processes, all).map((p) => (
+      {shownProcesses(processes, all, selectedId).map((p) => (
         <ProcessNode key={p.id} process={p} />
       ))}
       {folds ? (

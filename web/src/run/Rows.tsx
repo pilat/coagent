@@ -25,12 +25,12 @@ import { Time } from "./Time";
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 export function DayRow({ label }: { label: string }) {
-  return <Divider label={label} className={css.day} />;
+  return <Divider label={label} className={css.day} data-no-anchor />;
 }
 
 /** Where the output this reader has not seen begins; the log finds it by its attribute. */
 export function NewRow() {
-  return <Divider label="New" classNames={{ root: css.new, label: css.newLabel }} data-new />;
+  return <Divider label="New" classNames={{ root: css.new, label: css.newLabel }} data-new data-no-anchor />;
 }
 
 /** A link to another run under its present name, which may load or change after the row was drawn. */

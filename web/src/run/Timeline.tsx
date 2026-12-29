@@ -114,9 +114,20 @@ const LogView = memo(function LogView({ items, working, covered = false, onAtEnd
       <LogError log={log} />
       <div ref={box} className={css.log} onScroll={scrolled} tabIndex={0} role="region" aria-label="Conversation">
         <Stack gap={16} className={css.entries}>
-          {log.loading && !log.error ? <Waiting text="Loading the conversation…" /> : null}
+          {log.loading && !log.error ? (
+            <div data-no-anchor>
+              <Waiting text="Loading the conversation…" />
+            </div>
+          ) : null}
           {log.earlier ? (
-            <Button variant="default" size="compact-sm" mx="auto" disabled={log.loadingEarlier} onClick={loadEarlier}>
+            <Button
+              data-no-anchor
+              variant="default"
+              size="compact-sm"
+              mx="auto"
+              disabled={log.loadingEarlier}
+              onClick={loadEarlier}
+            >
               {log.loadingEarlier ? "Loading earlier…" : "Earlier"}
             </Button>
           ) : null}

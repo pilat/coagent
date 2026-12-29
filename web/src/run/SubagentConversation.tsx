@@ -105,15 +105,19 @@ export const SubagentConversation = memo(function SubagentConversation({ subagen
     <div ref={box} onScroll={onScroll} className={css.log} tabIndex={0}>
       <Stack gap={16} className={css.entries}>
         {held?.hasMore ? (
-          <Button variant="default" loading={loadingEarlier} onClick={() => void loadEarlier()}>
+          <Button data-no-anchor variant="default" loading={loadingEarlier} onClick={() => void loadEarlier()}>
             Earlier
           </Button>
         ) : null}
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
+        {error ? <ErrorNote data-no-anchor>{error}</ErrorNote> : null}
         {!held && !error ? <Waiting text="Loading the conversation…" /> : null}
         {held && !items.length ? <Text size="sm" c="dimmed">Nothing in its conversation yet.</Text> : null}
         {items.map((item, i) => (
-          <Box key={item.key} opacity={"compacted" in item && item.compacted ? 0.55 : undefined}>
+          <Box
+            key={item.key}
+            data-no-anchor={item.k === "day" || undefined}
+            opacity={"compacted" in item && item.compacted ? 0.55 : undefined}
+          >
             <Item item={item} owner={subagent.sessionId} live={active && i === items.length - 1} />
           </Box>
         ))}

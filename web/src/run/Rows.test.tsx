@@ -10,7 +10,7 @@ import {
 } from "../gen/coagent/v1/coagent_pb";
 import type { LocalMsg } from "../lib/store";
 import { render } from "../test/render";
-import { InRow, OutRow, YouRow } from "./Rows";
+import { DayRow, InRow, NewRow, OutRow, YouRow } from "./Rows";
 import { RunContext } from "./RunContext";
 
 const send = (extra: Partial<LocalMsg>): LocalMsg => ({
@@ -20,6 +20,14 @@ const send = (extra: Partial<LocalMsg>): LocalMsg => ({
   after: "0",
   status: "sending",
   ...extra,
+});
+
+it.each([
+  { name: "New", row: <NewRow /> },
+  { name: "day", row: <DayRow label="Today" /> },
+])("keeps the $name line from becoming a scroll anchor", ({ row }) => {
+  const html = render(row);
+  expect(html.includes('data-no-anchor="true"')).toBe(true);
 });
 
 describe("this browser's own send", () => {
@@ -133,7 +141,7 @@ describe("the daemon's inputs and outputs", () => {
 
   it.each([
     { type: OutputType.SESSION_OPENED, word: "Run started" },
-    { type: OutputType.SESSION_REPLACED, word: "Cleared. The run continues in a new conversation." },
+    { type: OutputType.SESSION_REPLACED, word: "Started by /clear of the run before." },
     { type: OutputType.SESSION_CLOSED, word: "Run ended" },
   ])("keeps the lifecycle mark $word", ({ type, word }) => {
     const row = create(OutputRowSchema, { type, content: "details" });

@@ -78,7 +78,16 @@ export function CallView({ owner, id, live, onState }: Props) {
       {!call && !error ? <Waiting text="Loading the call…" /> : null}
       {call ? <Arguments call={call} /> : null}
       {call && !pending ? (
-        <Part name="Result" text={call.result || "It returned nothing."} omitted={call.omittedResultBytes} />
+        call.result ? (
+          <Part name="Result" text={call.result} omitted={call.omittedResultBytes} />
+        ) : (
+          <div>
+            <Text size="xs" c="dimmed">It returned nothing.</Text>
+            {call.omittedResultBytes ? (
+              <Text size="xs" c="dimmed" mt="xs">The last {byteSize(call.omittedResultBytes)} are not shown.</Text>
+            ) : null}
+          </div>
+        )
       ) : null}
       {pending ? <Text size="xs" c="dimmed">{live ? "No result yet." : "No result was stored."}</Text> : null}
     </div>

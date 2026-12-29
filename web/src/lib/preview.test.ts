@@ -2,6 +2,10 @@ import { expect, it } from "vitest";
 import { OutputType } from "../gen/coagent/v1/coagent_pb";
 import { firstLine } from "./preview";
 
+it("names a replacement as the new run started by clearing its predecessor", () => {
+  expect(firstLine({ type: OutputType.SESSION_REPLACED, content: "" })).toBe("Started by /clear of the run before.");
+});
+
 it.each([
   ["created_at", "created_at"],
   ["_done_ now", "done now"],

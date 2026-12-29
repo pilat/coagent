@@ -32,7 +32,13 @@ it("offers Earlier after a failed page and shows the error", () => {
   const html = render(<Timeline items={[]} log={log({ earlier: true, error: "try again" })} working={false} onAtEnd={() => {}} />);
   expect(html).toContain("try again");
   expect(html).toContain(">Earlier<");
+  expect(/<button[^>]*data-no-anchor="true"[^>]*>.*?Earlier/.test(html)).toBe(true);
   expect(html).not.toContain("Try again");
+});
+
+it("keeps the initial loading line out of the conversation's scroll anchor", () => {
+  const html = render(<Timeline items={[]} log={log({ loading: true })} working={false} onAtEnd={() => {}} />);
+  expect(/<div data-no-anchor="true">[\s\S]*?Loading the conversation…/.test(html)).toBe(true);
 });
 
 it("counts only output blocks below the last read block", () => {

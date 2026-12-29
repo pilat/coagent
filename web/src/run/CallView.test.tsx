@@ -44,3 +44,10 @@ it("offers to copy an argument and the result", () => {
   const html = view({ toolCall: { state: ToolCallState.FAILED }, arguments: '{"command":"make"}', result: "exit 1\nfailed" });
   for (const label of ["Copy command", "Copy Result"]) expect(html).toContain(`aria-label="${label}"`);
 });
+
+it("shows an empty result's sentence without offering to copy the placeholder", () => {
+  const html = view({ toolCall: { state: ToolCallState.COMPLETED }, arguments: '{"command":"make"}', result: "" });
+  expect(html).toContain("It returned nothing.");
+  expect(html).toContain('aria-label="Copy command"');
+  expect(html.includes('aria-label="Copy Result"')).toBe(false);
+});

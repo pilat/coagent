@@ -296,6 +296,22 @@ async function measureOpening(log) {
   await measured(log.firstElementChild);
   report.sides_moved.call = farthest(before, sides(log));
 
+  report.step = "call row cut by the log's top edge";
+  log.scrollTop += row.getBoundingClientRect().top - log.getBoundingClientRect().top + 4;
+  await pause(200);
+  const cut = row.getBoundingClientRect().top - log.getBoundingClientRect().top;
+  if (cut >= 0 || cut < -16) throw new Error(`Call row is not cut by the top edge: ${cut}`);
+  for (const name of ["closed", "opened"]) {
+    report.step = `call ${name} at the top edge`;
+    const place = row.getBoundingClientRect().top;
+    row.click();
+    await until(() => row.getAttribute("aria-expanded") === String(name === "opened"));
+    await until(() => !!shown() === (name === "opened"));
+    await measured(log.firstElementChild);
+    await pause(200);
+    report.row_moved[name] = Math.abs(row.getBoundingClientRect().top - place);
+  }
+
   for (const [name, [address, selector, title]] of Object.entries(VIEWS)) {
     report.step = `opening ${name}`;
     const link = await until(() => document.querySelector(`nav[aria-label='The run'] a[href='#/runs/7${address}']`));
@@ -381,6 +397,7 @@ async function checkPage() {
     log_fits: false,
     sides_moved: {},
     place_moved: {},
+    row_moved: {},
     escape_shows_row: false,
     address_opens_fold: false,
     images: 0,

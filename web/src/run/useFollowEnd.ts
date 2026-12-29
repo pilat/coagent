@@ -15,7 +15,10 @@ function onlyItsEnd(element: Element): boolean {
 
 function firstInView(box: HTMLElement) {
   const top = box.getBoundingClientRect().top;
-  const inView = (parent: Element) => [...parent.children].find((c) => c.getBoundingClientRect().bottom > top);
+  // Marked elements can stay connected while the conversation around them moves.
+  const inView = (parent: Element) => [...parent.children].find(
+    (c) => c.tagName !== "svg" && !c.hasAttribute("data-no-anchor") && c.getBoundingClientRect().bottom > top,
+  );
   let element = inView(box);
   for (let inner = element; inner; inner = inView(inner)) element = inner;
   if (!element) return undefined;
@@ -68,6 +71,7 @@ export function useFollowEnd(first: string, drawn: readonly unknown[]) {
     const el = box.current;
     if (!el) return;
     if (held.current.atEnd) el.scrollTop = el.scrollHeight;
+    else if (held.current.view?.element.isConnected) restore(el);
     else if (held.current.first !== first) el.scrollTop = el.scrollHeight - held.current.below;
     held.current.first = first;
     hold();

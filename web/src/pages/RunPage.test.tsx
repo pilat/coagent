@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { OutputKind, OutputRowSchema, OutputType, RuntimeState, SessionDetailsSchema, SubagentSchema, type OutputRow } from "../gen/coagent/v1/coagent_pb";
+import { GetSessionStatusResponseSchema, OutputKind, OutputRowSchema, OutputType, RuntimeState, SessionDetailsSchema, SubagentSchema, type OutputRow } from "../gen/coagent/v1/coagent_pb";
 import type { RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/runs";
 import { S, saveLocalMsgs } from "../lib/store";
@@ -61,6 +61,22 @@ it("does not label an unlisted run ended or wait on stored details for good", ()
   expect(open(false)).not.toContain("Ended");
   expect(open(true, 2n)).toContain('href="#/runs/2"');
 });
+
+it("shows the model in use in live facts when the recorded model differs", () => {
+  S.roots.set("1", { ...storedRoot(1n), model: "retired/recorded", effort: "high" });
+  vi.mocked(useRunStatus).mockReturnValueOnce({
+    status: create(GetSessionStatusResponseSchema, {
+      environment: { model: "configured/effective", effort: "low", branch: "feature", agentType: "build" },
+    }),
+    error: "", busy: false,
+  });
+  const html = open(false);
+  expect(html.includes('title="configured/effective"')).toBe(true);
+  expect(html).toContain(">effective, low</");
+  expect(html.indexOf(">Model<")).toBeGreaterThan(html.indexOf(">Branch<"));
+  expect(html.indexOf(">Model<")).toBeLessThan(html.indexOf(">Agent<"));
+});
+
 it("shows a refused first read with no actions or further run readers", () => {
   const html = open(false, 0n, "No such run");
   expect(html).toContain("There is no run #1.");
