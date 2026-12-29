@@ -33,7 +33,10 @@ func startLocalAPI(
 	}
 
 	srv := localapi.New(ctx, listener, localapi.StatusSource{
-		Config: cfg, ConfigPath: config.DefaultUnifiedConfigFile, Version: version.Version, Managers: managerRuntime,
+		Config:     statusConfig(cfg),
+		ConfigPath: config.DefaultUnifiedConfigFile,
+		Version:    version.Version,
+		Managers:   managerRuntime,
 	})
 	attachConfiguredAPI(ctx, srv, cfg, controllers)
 	log := logger.Ctx(ctx).Named("main.localapi")

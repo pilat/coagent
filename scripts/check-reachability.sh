@@ -12,7 +12,8 @@ parked=scripts/parked
 
 command -v deadcode >/dev/null 2>&1 || { echo "deadcode missing; run make tools"; exit 1; }
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT HUP INT TERM
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
 
 # deadcode never sees a package that no binary imports, so those are compared by name.
 GOOS=linux go list -f '{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}' ./... > "$work/list"

@@ -180,7 +180,7 @@ Connect JSON uses lowerCamelCase names, encodes int64 values as strings, and omi
   "search": "tavily",
   "managers": [
     {"id": "telegram-main", "driver": "telegram", "enabled": true,
-     "error": "the Telegram manager is parked in this version and is not started"}
+     "error": "managers are parked in this version and are not started"}
   ]
 }
 ```
@@ -196,10 +196,12 @@ omitted as `defaultModel` in the example. `stale_models` lists models their cata
 `search` renders the integrated-search state: `tavily`, `searxng (<base_url>)`, `native (openrouter)`,
 `disabled`, or absent when unconfigured.
 
-`managers` lists the entries of the configuration's `managers:` section. This version starts none of them: the Telegram
-manager is parked, `running` is always false and an enabled entry's `error` says so
+`managers` lists the entries of the configuration's `managers:` section. This version starts none of them:
+`running` is always false and an enabled entry's `error` is `managers are parked in this version and are not started`
 ([ADR-0139](adr/0139-the-telegram-manager-is-parked.md)). An undefined token or an invalid entry does not refuse
 the start; an unknown field, a wrong type or an id shared with an API client still does.
+Status masks registered secrets in manager ids. The driver is `telegram` only for that known name; every other
+configured value, including an empty one, is shown as `unknown driver`. Disabled entries remain disabled.
 
 The socket answers from the bind. Until startup finishes, `GetStatus` returns `Unavailable` with
 `daemon is starting`.
@@ -471,8 +473,8 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   registered secrets are masked. In arguments, complete JSON strings are decoded before masking, so JSON
   escapes do not hide a secret; complete strings are handled even in an incomplete document. Other text is
   matched literally. Masking cannot recover a secret cut in storage or decode JSON escapes embedded inside
-  result text or an argument string. Stored messages, the model's own view, root output-log text and
-  Telegram delivery stay unchanged.
+  result text or an argument string. Stored messages, the model's own view and root output-log text
+  stay unchanged.
 - `SessionService.ListBackgroundProcesses` pages backwards through background Bash processes of
   `session_id`, a root or subagent, and its subagents at every depth. Foreground calls are excluded.
   `limit` is 1–100; `before_id` is empty for the newest page, then the first process id received.

@@ -70,7 +70,7 @@ holds internal/sessionfile 1
 holds internal/sessionprompt 1
 holds internal/shellenv 1
 holds internal/tool/builtin 1
-lines cmd/coagent 1915
+lines cmd/coagent 1960
 lines cmd/pathcalls 357
 lines cmd/releasebuilder 251
 lines internal/agent 596

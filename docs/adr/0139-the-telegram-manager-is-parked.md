@@ -31,8 +31,10 @@ package left the reachability check without anyone deciding it.
 - The `managers:` section stays legal in `config.yaml` and keeps its shape. An unknown field, a wrong type and an id
   shared with an API client still refuse the file. Nothing else in the section does: an undefined token resolves to
   empty, and the checks of ids, drivers and Telegram fields move to `internal/managers`, where `NewRuntime` runs them.
-- The server logs one warning that names the configured managers. `coagent status` and `GetStatus` list enabled entries
-  with the same sentence as the reason they are not running. Disabled entries stay disabled.
+- The server logs one warning that names the configured managers: `managers are parked in this version and are not started`.
+  `coagent status` and `GetStatus` use that same sentence for enabled entries. Disabled entries stay disabled.
+  Since nothing validates the section at start, status masks registered secrets in ids and shows a driver only by its
+  known name `telegram`; every other value, including an empty one, becomes `unknown driver`.
 - `coagent.v1` is unchanged. `ChatService`, `ReadEntry`, `GetSessionKilled`, `GetOrchestratorMode`, `ListSkills` and
   `ListSpawnFavorites` stay served for any client, and rows in `chat_focus` stay as they are.
 

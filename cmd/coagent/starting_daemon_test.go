@@ -97,7 +97,7 @@ func TestReportStatusFailure(t *testing.T) {
 }
 
 // newBootingDaemon is a control socket that is bound and accepting but has not
-// declared itself ready — what the daemon looks like while its managers start.
+// declared itself ready — what the daemon looks like while startup finishes.
 func newBootingDaemon(t *testing.T) (*localapi.Server, string) {
 	t.Helper()
 

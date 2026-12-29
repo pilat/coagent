@@ -10,7 +10,7 @@ import (
 
 const (
 	stopDescription = "Stop a root session you started with spawn_session, as the human's /stop does: its running turn, sleep, background processes and subagents end; it keeps its conversation, and a later send_to_session wakes it. Refused for sessions you did not spawn (list_sessions marks yours), for this session itself, and for a session running under a budget the human set."
-	killDescription = "Kill a root session you started with spawn_session, as the human's /kill does: everything it runs ends and it leaves /sessions for good; its directory stays on disk. Refused for sessions you did not spawn (list_sessions marks yours) and for this session itself."
+	killDescription = "Kill a root session you started with spawn_session, as the human's /kill does: everything it runs ends and it leaves the list of runs for good; its directory stays on disk. Refused for sessions you did not spawn (list_sessions marks yours) and for this session itself."
 	stopRunning     = "Stopped session #%d; its running turn was cancelled."
 	stopQueued      = "Stopped session #%d; it had no running turn, and its queued and background work was cancelled."
 	stopNothing     = "Session #%d is %s; nothing to stop."

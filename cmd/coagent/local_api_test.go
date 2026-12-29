@@ -104,6 +104,50 @@ func TestStartLocalAPI_WithoutClientsBindsOnlyTheStatusSocket(t *testing.T) {
 	}
 }
 
+func TestStartLocalAPI_ParkedManagersRedactRegisteredSecrets(t *testing.T) {
+	cfg := parkedManagersConfig(t)
+	unified := cfg.UnifiedConfig
+	originalEntries := append([]config.ManagerEntry(nil), unified.Managers...)
+	home := localAPIHome(t)
+	a := &app{}
+	_ = localAPIStops(t, a)
+
+	srv, err := startLocalAPI(t.Context(), a, cfg, nil, parkedManagers{})
+	require.NoError(t, err)
+
+	srv.MarkReady()
+	status, connected, err := fetchStatus(
+		t.Context(),
+		filepath.Join(home, coagenthome.DirName, coagenthome.SocketFileName),
+	)
+	require.NoError(t, err)
+	require.True(t, connected)
+
+	printed := captureStatusStdout(t, func() { printStatus(status) })
+	for _, registered := range cfg.SecretValues {
+		assert.NotContains(t, status.String(), registered)
+		assert.NotContains(t, printed, registered)
+	}
+
+	require.Len(t, status.Managers, 5)
+	assert.Equal(t, "[REDACTED]", status.Managers[0].Id)
+	assert.Equal(t, "normal", status.Managers[2].Id)
+	assert.Equal(t, "telegram", status.Managers[2].Driver)
+	assert.True(t, status.Managers[2].Enabled)
+	assert.Contains(t, printed, "manager normal (telegram) · "+managersParked)
+
+	for _, i := range []int{1, 3, 4} {
+		assert.Equal(t, "unknown driver", status.Managers[i].Driver)
+	}
+
+	for _, manager := range status.Managers {
+		assert.Equal(t, managersParked, manager.Error)
+	}
+
+	assert.Same(t, unified, cfg.UnifiedConfig)
+	assert.Equal(t, originalEntries, cfg.UnifiedConfig.Managers)
+}
+
 func TestStartLocalAPI_BindFailureLeavesTheDaemonRunning(t *testing.T) {
 	home, err := os.MkdirTemp("/tmp", "api-bind")
 	require.NoError(t, err)

@@ -874,8 +874,8 @@ reading the output log. The control socket carries no event traffic or server pu
 ### Orchestrator boundary
 
 Orchestrator mode is a durable attribute on an ordinary root,
-granted and revoked only by a human through `/orchestrate on|off` in a chat or
-`SetOrchestratorMode` from an operator client; it survives restart and `/clear`.
+granted and revoked only by a human through the switch in the web client or another
+`SetOrchestratorMode` call by an operator client; it survives restart and `/clear`.
 From its next run, that root alone gets list, send, spawn, read, subscribe, unsubscribe, stop and kill tools,
 reaching every root, with mode checked on every call; its subagents and targets receive no new tool.
 The tools belong to the agent. The daemon decides at session opening whether to offer them,
@@ -1159,7 +1159,7 @@ per-task execution and SQLite transaction ownership. The tree's agent assembles 
 the daemon activates runs and routes session events. `managercontrol` implements
 operator and app controller capabilities over the daemon's command backend and reads persistence
 and subscriptions directly from their owners. Every new root is written by one session-store transaction,
-whoever asks: the human's `/new` and `/spawn` through the controller,
+whoever asks: an operator client's `CreateSession` through the controller,
 an orchestrator's `spawn_session`, or an app's `CreateSession`. A
 `/clear` replacement root is written by its own replacement transaction instead.
 The creation transaction writes the root, its `session_opened` row,

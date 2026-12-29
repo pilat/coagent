@@ -9,7 +9,7 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
 ## Actors & entities
 
 - **orchestrator mode**: A durable capability on one root, granted and revoked only by the human with
-  `/orchestrate on|off` in a chat or `SetOrchestratorMode` from an operator client. It gives that root `list_sessions`, `send_to_session`, `spawn_session`, `read_session`, `subscribe` and `unsubscribe` over roots
+  the switch in the web client or another `SetOrchestratorMode` call by an operator client. It gives that root `list_sessions`, `send_to_session`, `spawn_session`, `read_session`, `subscribe` and `unsubscribe` over roots
   of every surface, plus `stop_session` and `kill_session` only over sessions it spawned; its subagents never get them. It is not a session kind, agent type or role
   ([ADR-0097](adr/0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md)).
   _Avoid_: assistant, desk, coordinator, supervisor; "orchestrator" for the daemon.
@@ -646,8 +646,8 @@ the run's menu. A `/clear` replacement starts untitled and is eligible again. A 
 _Avoid_: label, session name.
 
 **session header**:
-The bold `#<id> <Name>` line, then a blank line, prefixed at delivery to every
-renderable root row, including entry rows. It uses the `/sessions` display name
+The bold `#<id> <Name>` line, then a blank line, which the parked chat delivery prefixes to every
+renderable root row, including entry rows. It uses the display name `<project> · <title>`
 with asterisks removed and is never stored in the output log.
 _Avoid_: entry header (the `→ #N <Name>` line that precedes entry rows).
 
@@ -772,7 +772,7 @@ minute for admission and payload.
 _Avoid_: scheduled delivery identity (the retired delivery-key contract).
 
 **scheduled root**:
-A root with at least one schedule that is not a pending sleep. The `⏰` marker
+A root with at least one schedule that is not a pending sleep. In the parked Telegram manager the `⏰` marker
 appears in `/sessions` and in its entry header; individual delivered rows do not
 repeat it.
 

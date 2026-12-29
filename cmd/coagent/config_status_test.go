@@ -70,23 +70,19 @@ func TestConfigStatus_WarnsOnceThatManagersAreParked(t *testing.T) {
 }
 
 func TestConfigStatus_ParkedWarningRedactsRegisteredSecrets(t *testing.T) {
-	value := strings.Repeat("orchard", 2)
-	parsed, err := config.ParseAndResolve([]byte(fmt.Sprintf(
-		"managers: [{id: %s, driver: telegram, enabled: true, bot_token: %s, allowed_user_ids: [7]}]\n",
-		value, value,
-	)), nil)
-	require.NoError(t, err)
-	cfg := &config.Config{UnifiedConfig: parsed, SecretValues: config.SecretValues(nil, parsed)}
-	require.Contains(t, cfg.SecretValues, value)
-	logger.SetRedactedValues(cfg.SecretValues)
-	t.Cleanup(func() { logger.SetRedactedValues(nil) })
+	cfg := parkedManagersConfig(t)
 	var output bytes.Buffer
 
 	logger.Init(logger.WithConsoleOutput(&output))
 	defer logger.Init(logger.WithConsoleOutput(os.Stderr))
 	logConfigStatus(cfg)
+
 	assert.Equal(t, 1, strings.Count(output.String(), managersParked))
-	assert.NotContains(t, output.String(), value)
+	assert.Contains(t, output.String(), "normal")
+
+	for _, registered := range cfg.SecretValues {
+		assert.NotContains(t, output.String(), registered)
+	}
 }
 
 func TestConfigStatus_RollbackReportsOnlyTheRunningConfig(t *testing.T) {
@@ -170,4 +166,31 @@ func stagedStatusRollback(t *testing.T) (configops.Service, configops.Pending) {
 	require.NoError(t, err)
 	require.NotNil(t, pending)
 	return ops, *pending
+}
+
+func parkedManagersConfig(t *testing.T) *config.Config {
+	t.Helper()
+
+	value := strings.Repeat("orchard", 2)
+	driverValue := strings.Repeat("meadow", 2)
+	parsed, err := config.ParseAndResolve([]byte(fmt.Sprintf(
+		`managers:
+  - {id: %s, driver: telegram, enabled: true, bot_token: %s}
+  - {id: other, driver: %s, enabled: true, bot_token: %s}
+  - {id: normal, driver: telegram, enabled: true}
+  - {id: retired, driver: other, enabled: true}
+  - {id: empty, enabled: true}
+`, value, value, driverValue, driverValue,
+	)), nil)
+	require.NoError(t, err)
+
+	cfg := &config.Config{
+		UnifiedConfig: parsed,
+		SecretValues:  config.SecretValues(nil, parsed),
+	}
+	require.ElementsMatch(t, []string{value, driverValue}, cfg.SecretValues)
+	logger.SetRedactedValues(cfg.SecretValues)
+	t.Cleanup(func() { logger.SetRedactedValues(nil) })
+
+	return cfg
 }
