@@ -72,6 +72,8 @@ Pages and `src/run` use the pieces in `src/ui` and never Table, Badge, Alert, Dr
 
 Clickable elements use the theme's pointer cursor through the shared UI styles; disabled controls keep the default cursor.
 
+The client is checked in Chrome in CI; row links use positioned cells and do not rely on positioned table rows, which Safari before 27 ignores.
+
 From the repository root, this search must print nothing:
 
 ```sh
@@ -95,7 +97,7 @@ The smallest supported width is 1024 px. Down to 768 px the menu folds below 992
 - `src/App.tsx`: authentication and the addressed page, with live state and interrupted-upload recovery.
 - `src/Shell.tsx`, `src/shell.module.css`: grouped section menu, brand, connection state and browser colour scheme button.
 - `src/theme.ts`: dark and violet palettes, spacing, font sizes, radii, Mantine defaults, component classes and variables that follow the tokens.
-- `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel and confirmation dialog pieces.
+- `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel, confirmation dialog and form dialog pieces.
 - `src/pages/{ProjectsPage,ProjectPage,ProjectState,RunsPage,RunsCard,RunsTable,Ago}.tsx`: project and run pages, filters, state counts and tables.
 - `src/pages/{PipelinesPage,BlockList}.tsx`: server-supplied pipelines and their ordered blocks, also shown on a listed project's page.
 - `src/pages/{EnvironmentsPage,BoxFacts}.tsx`, `src/lib/boxes.ts`: boxes by project and their images, read again while open; a project's page shares its box facts.

@@ -13,7 +13,6 @@ import { DataTable, Pager, sortRows, type Column } from "../ui/DataTable";
 import { ProjectLink } from "../ui/ProjectLink";
 import { Empty, ErrorNote } from "../ui/States";
 import { Tag } from "../ui/Values";
-import ui from "../ui/ui.module.css";
 import { Ago } from "./Ago";
 import css from "./pages.module.css";
 
@@ -34,7 +33,6 @@ function RunName({ run }: { run: Run }) {
       <Group gap="sm" wrap="nowrap">
         <Anchor
           href={hrefOf({ page: "run", id: run.id, pane: null })}
-          className={ui.opensRow}
           title={runName(run.id, run.title)}
           c="var(--ui-text)"
           fw={500}
@@ -160,6 +158,7 @@ export function RunsTable({ runs, empty, withProject = false, sort, onSort, page
         <DataTable
           rows={sortRows(runs, columns, sort).slice((shown - 1) * PAGE, shown * PAGE)}
           rowKey={(run) => run.id}
+          rowHref={(run) => hrefOf({ page: "run", id: run.id, pane: null })}
           sort={sort}
           onSort={onSort}
           minWidth={700}

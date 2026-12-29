@@ -18,8 +18,8 @@ const until = async (find) => {
 const calls = [];
 const cursors = {};
 const report = { blocked, cursors, interactions: {}, pages: {}, step: "loading" };
-const recordCursor = (name, element, pseudo = null) => {
-  cursors[name] = element ? getComputedStyle(element, pseudo).cursor : "missing";
+const recordCursor = (name, element) => {
+  cursors[name] = element ? getComputedStyle(element).cursor : "missing";
 };
 const send = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -54,6 +54,59 @@ const menu = async (button, name) => {
   return until(modal);
 };
 
+const clickAt = (x, y) => {
+  const hit = document.elementFromPoint(x, y);
+  hit?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  return hit;
+};
+
+async function checkRowCovers(page) {
+  report.step = `${page} row covers`;
+  const checked = report.interactions;
+  const address = location.hash;
+  const rows = () => [...document.querySelectorAll("main tbody tr")];
+  const ready = () => document.querySelector("main h1")?.textContent.toLowerCase() === page && rows().length > 0;
+  await until(() => ready() && ![...document.querySelectorAll(".mantine-Drawer-content")].some(visible));
+  checked[`${page}_covers_cell_bound`] = rows().every((row) => {
+    const href = row.querySelector("a:not([aria-hidden=true])")?.getAttribute("href");
+    return [...row.cells].every((cell) => {
+      const covers = cell.querySelectorAll(":scope > a[aria-hidden=true]");
+      return covers.length === 1 && covers[0].offsetParent === cell && covers[0].getAttribute("href") === href;
+    });
+  });
+  const head = document.querySelector("main th").getBoundingClientRect();
+  const filter = document.querySelector("main .mantine-SegmentedControl-root").getBoundingClientRect();
+  const main = document.querySelector("main").getBoundingClientRect();
+  for (const [part, x, y] of [
+    ["header", head.right - 2, head.y + head.height / 2],
+    ["filter", filter.x + filter.width / 2, filter.top - 3],
+    ["empty", main.right - 10, innerHeight - 12],
+  ]) {
+    const hit = clickAt(x, y);
+    await new Promise(requestAnimationFrame);
+    checked[`${page}_${part}_no_navigation`] = !!hit && !hit.closest("a, button, input, label") && location.hash === address;
+    if (location.hash !== address) {
+      location.hash = address;
+      await until(ready);
+    }
+  }
+  for (const part of ["first", "last"]) {
+    const row = rows()[Math.floor(rows().length / 2)];
+    const name = row.querySelector("a:not([aria-hidden=true])");
+    const href = name.getAttribute("href");
+    const title = name.textContent;
+    const cell = part === "first" ? row.cells[0] : row.cells[row.cells.length - 1];
+    const rect = cell.getBoundingClientRect();
+    const hit = clickAt(rect.left + 2, rect.y + rect.height / 2);
+    await new Promise(requestAnimationFrame);
+    checked[`${page}_${part}_cell_targets_row`] = hit?.matches("a[aria-hidden=true]") === true &&
+      hit.parentElement === cell && hit.getAttribute("href") === href && location.hash === href;
+    if (location.hash === href) await until(() => document.querySelector("main h1")?.textContent === title);
+    location.hash = address;
+    await until(ready);
+  }
+}
+
 async function checkInteractions() {
   report.step = "run actions";
   const checked = report.interactions;
@@ -75,9 +128,11 @@ async function checkInteractions() {
   location.hash = "#/runs";
   const rowOf = (id) => document.querySelector(`main tbody a[href='#/runs/${id}']`)?.closest("tr");
   await until(() => rowOf(8));
+  await checkRowCovers("runs");
+  report.step = "run actions";
   const rowLink = rowOf(7)?.querySelector("a");
   recordCursor("row_link", rowLink);
-  recordCursor("row_overlay", rowLink, "::after");
+  recordCursor("row_overlay", rowOf(7)?.querySelector("a[aria-hidden=true]"));
   recordCursor("sort_title", document.querySelector("main th button"));
   const search = document.querySelector("input[aria-label='Search by name, number or project']");
   enter(search, "Other run");
@@ -133,9 +188,10 @@ async function checkInteractions() {
   await until(() => rowOf(7));
 
   location.hash = "#/projects";
+  await until(() => document.querySelector("button[aria-label='New run in shop']"));
+  await checkRowCovers("projects");
   report.step = "project actions";
-  const newRun = await until(() => document.querySelector("button[aria-label='New run in shop']"));
-  newRun?.click();
+  document.querySelector("button[aria-label='New run in shop']")?.click();
   const form = await until(() => [...document.querySelectorAll(".mantine-Drawer-content")].find(visible));
   checked.row_presets_project = form?.querySelector("input.mantine-Select-input")?.value.includes("/work/shop") === true;
   const task = form?.querySelector("textarea");

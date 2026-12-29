@@ -92,7 +92,9 @@
   white-space: nowrap;
 }
 
+/* Cells contain their covers even in browsers that ignore positioning on table rows. */
 .table td {
+  position: relative;
   height: 48px;
   padding-block: 8px;
   border-bottom: 1px solid var(--ui-border-subtle);
@@ -132,18 +134,12 @@
   opacity: 1;
 }
 
-/* The link of a row reaches over all of it; what else can be used or read by pointing stays above. */
-.table tbody tr {
-  position: relative;
-}
-
-.opensRow::after {
+.rowCover {
   position: absolute;
   inset: 0;
-  content: "";
 }
 
-.table td :is(a, button, [title]):not(.opensRow) {
+.table td :is(a, button, [title]):not(.rowCover) {
   position: relative;
   z-index: 1;
 }

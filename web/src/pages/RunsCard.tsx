@@ -29,7 +29,8 @@ export function RunsCard({ stored: { details, ended, error: detailsError }, work
   });
   const wanted = text.trim().toLowerCase();
   const matches = (run: Run) =>
-    (!workDir || run.workDir === workDir) && `${run.title} #${run.id} ${run.project}`.toLowerCase().includes(wanted);
+    (!workDir || run.workDir === workDir) &&
+    `${run.title} #${run.id} ${workDir ? "" : run.project}`.toLowerCase().includes(wanted);
   const runsOf = (value: RunFilter) => (value === "ended" ? ended : listRuns(details ?? [], value)).filter(matches);
   const readyOf = (value: RunFilter) => (value === "ended" ? details !== null : S.loaded);
   const failed = !!(S.error ?? detailsError);
@@ -40,7 +41,7 @@ export function RunsCard({ stored: { details, ended, error: detailsError }, work
       toolbar={
         <>
           <SearchInput
-            label="Search by name, number or project"
+            label={workDir ? "Search by name or number" : "Search by name, number or project"}
             placeholder={workDir ? "Search name or #number" : "Search name, #number or project"}
             value={text}
             onChange={(next) => show({ text: next })}

@@ -15,6 +15,29 @@ it("draws every column of every row under its title", () => {
   );
   for (const text of [">Project</th>", ">Runs</th>", ">shop</td>", ">tool</td>"]) expect(html).toContain(text);
   expect(html.match(/<td/g)).toHaveLength(4);
+  expect(html).not.toMatch(/<a\b[^>]*aria-hidden="true"/);
+});
+
+it("gives every cell its own hidden, untabbable link to its row", () => {
+  const html = render(
+    <DataTable
+      rows={["shop", "tool"]}
+      rowKey={(row) => row}
+      rowHref={(row) => `#/${row}`}
+      columns={[
+        { title: "Name", cell: (row) => <a href={`#/${row}`}>{row}</a> },
+        { title: "Note", cell: () => "plain text" },
+      ]}
+    />,
+  );
+  const cells = [...html.matchAll(/<td\b[^>]*>(.*?)<\/td>/g)];
+  expect(cells).toHaveLength(4);
+  for (const [index, cell] of cells.entries()) {
+    const covers = cell[1].match(/<a\b[^>]*aria-hidden="true"[^>]*>/g);
+    expect(covers).toHaveLength(1);
+    expect(covers![0]).toContain(`href="#/${index < 2 ? "shop" : "tool"}"`);
+    expect(covers![0]).toContain('tabindex="-1"');
+  }
 });
 
 it("says which rows a page shows and stays away when one page holds them all", () => {

@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Project } from "../gen/coagent/v1/coagent_pb";
 import { useListView } from "../lib/listView";
 import { projectList, runsOfProject, type ProjectRuns } from "../lib/projects";
+import { hrefOf } from "../lib/route";
 import type { RunPlace } from "../lib/startRun";
 import { S, tsDate } from "../lib/store";
 import { Card } from "../ui/Card";
@@ -37,7 +38,7 @@ const COLUMNS: Column<Row>[] = [
     cell: ({ project }) => (
       <>
         <Group gap="sm" wrap="nowrap" miw={0}>
-          <ProjectLink workDir={project.workDir} name={project.name} opensRow />
+          <ProjectLink workDir={project.workDir} name={project.name} />
           {project.temporary ? <Tag>temporary</Tag> : null}
         </Group>
         <Text className={css.folder} truncate>
@@ -132,6 +133,7 @@ export function ProjectsPage() {
           <DataTable
             rows={sortRows(rows, COLUMNS, sort)}
             rowKey={({ project }) => project.workDir}
+            rowHref={({ project }) => hrefOf({ page: "project", workDir: project.workDir, tab: "runs" })}
             sort={sort}
             onSort={(next) => show({ sort: next })}
             minWidth={700}

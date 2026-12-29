@@ -72,6 +72,10 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 	require.NotEmpty(t, report.Interactions)
 	for _, name := range []string{
 		"search_clear_hit", "search_clear_pointer", "search_cleared", "rename_keeps_fade", "rename_exit_unmounted",
+		"runs_covers_cell_bound", "runs_header_no_navigation", "runs_filter_no_navigation", "runs_empty_no_navigation",
+		"runs_first_cell_targets_row", "runs_last_cell_targets_row",
+		"projects_covers_cell_bound", "projects_header_no_navigation", "projects_filter_no_navigation", "projects_empty_no_navigation",
+		"projects_first_cell_targets_row", "projects_last_cell_targets_row",
 	} {
 		assert.Contains(t, report.Interactions, name)
 	}
@@ -178,6 +182,10 @@ func pageAnswers() map[string]any {
 		"id": "8", "projectWorkDir": "/work/shop", "projectName": "shop", "title": "Other run",
 		"state": "RUNTIME_STATE_IDLE", "turnOver": true,
 	}
+	third := map[string]any{
+		"id": "9", "projectWorkDir": "/work/notes", "projectName": "notes", "title": "Third run",
+		"state": "RUNTIME_STATE_IDLE", "turnOver": true,
+	}
 	notes := map[string]any{"name": "notes", "workDir": "/work/notes"}
 	encoded := map[string]any{"name": "Encoded folder", "workDir": "/work/100% #проект"}
 
@@ -193,7 +201,7 @@ func pageAnswers() map[string]any {
 		"DiscoveryService/ListProjects":     map[string]any{"projects": []any{project, notes, encoded}},
 		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "newBoxImage": "image:new"},
 		"DiscoveryService/ListSecrets":      map[string]any{"secrets": []any{secret}},
-		"SessionService/ListSessions":       map[string]any{"sessions": []any{run, other}},
+		"SessionService/ListSessions":       map[string]any{"sessions": []any{run, other, third}},
 		"SessionService/ListSessionDetails": map[string]any{},
 		"SessionService/SetSessionTitle":    map[string]any{},
 		"SessionService/KillSession":        map[string]any{},

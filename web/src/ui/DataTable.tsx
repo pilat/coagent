@@ -19,6 +19,7 @@ type Props<Row> = {
   columns: Column<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;
+  rowHref?: (row: Row) => string;
   sort?: Sort;
   onSort?: (sort: Sort) => void;
   /** A narrower window scrolls the table inside its card. */
@@ -61,7 +62,7 @@ const ariaSort = (title: string, sort?: Sort) => {
 };
 
 /** Draws the rows in the order given: the caller sorts them before it takes a page. */
-export function DataTable<Row>({ columns, rows, rowKey, sort, onSort, minWidth = 600 }: Props<Row>) {
+export function DataTable<Row>({ columns, rows, rowKey, rowHref, sort, onSort, minWidth = 600 }: Props<Row>) {
   return (
     <Table.ScrollContainer minWidth={minWidth} type="native">
       <Table className={css.table} layout="fixed">
@@ -90,6 +91,7 @@ export function DataTable<Row>({ columns, rows, rowKey, sort, onSort, minWidth =
               {columns.map(({ title, right, wide, cell }) => (
                 <Table.Td key={title} className={right ? css.right : undefined} visibleFrom={wide ? "lg" : undefined}>
                   {cell(row)}
+                  {rowHref ? <a className={css.rowCover} href={rowHref(row)} aria-hidden tabIndex={-1} /> : null}
                 </Table.Td>
               ))}
             </Table.Tr>

@@ -16,7 +16,7 @@ const runs = Array.from({ length: 60 }, (_, i) => run(i + 1));
 const dated = runs.map((r, i) => ({ ...r, last: i === 7 ? null : new Date(1000 + i) }));
 const html = (rows: Run[], page = 1, sort = NEWEST) =>
   render(<RunsTable runs={rows} sort={sort} onSort={() => {}} page={page} onPageChange={() => {}} />);
-const shownIds = (text: string) => [...text.matchAll(/href="#\/runs\/(\d+)"/g)].map((match) => match[1]);
+const shownIds = (text: string) => [...text.matchAll(/<a\b(?![^>]*aria-hidden="true")[^>]*href="#\/runs\/(\d+)"/g)].map((match) => match[1]);
 
 afterEach(() => {
   S.models = [];
