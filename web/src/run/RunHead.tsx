@@ -1,18 +1,18 @@
-import { ActionIcon, Button, Group, Title } from "@mantine/core";
-import { IconListTree, IconPlayerStopFilled } from "@tabler/icons-react";
+import { ActionIcon, Group, Text, Title } from "@mantine/core";
+import { IconListTree } from "@tabler/icons-react";
 import { BudgetState, type GetSessionStatusResponse, type OneShotBudget } from "../gen/coagent/v1/coagent_pb";
 import { tokens, usd } from "../lib/format";
 import { projectName } from "../lib/projects";
 import { lastList } from "../lib/route";
-import { runName } from "../lib/runs";
 import type { Root, RootState } from "../lib/store";
+import { useTabTitle } from "../lib/tabTitle";
 import { BackLink } from "../ui/Page";
 import { ProjectLink } from "../ui/ProjectLink";
-import { ErrorNote } from "../ui/States";
 import { Figure, Tag } from "../ui/Values";
-import { RunDialogs, RunMenu, stopRun, useRunQuestion, type Act } from "./RunActions";
+import { RunDialogs, RunMenu, useRunQuestion } from "./RunActions";
 import css from "./run.module.css";
 import { StateBadge } from "./StateBadge";
+import { StopButton } from "./StopButton";
 
 /** Leads to the list this run was opened from. */
 export function RunBack() {
@@ -45,24 +45,25 @@ type HeadProps = {
   state: RootState | null;
   ended: boolean;
   status: GetSessionStatusResponse | null;
-  act: Act;
-  /** The last refused action on the run. */
-  error: string;
   /** In a narrow window the tree is folded away behind a button. */
   treeOpened: boolean;
   onTree: () => void;
 };
 
-export function RunHead({ root, state, ended, status, act, error, treeOpened, onTree }: HeadProps) {
+export function RunHead({ root, state, ended, status, treeOpened, onTree }: HeadProps) {
   const question = useRunQuestion();
+  useTabTitle([root.title || `#${root.key}`, root.project || "coagent"].join(" · "));
   return (
     <div>
       <RunBack />
       <Group justify="space-between" gap="sm" wrap="nowrap" align="flex-start">
         <Group gap="sm" miw={0}>
           <Title order={1} className={css.plain}>
-            {runName(root.key, root.title)}
+            {root.title || "Untitled"}
           </Title>
+          <Text span c="dimmed">
+            #{root.key}
+          </Text>
           {state || ended ? <StateBadge state={state} /> : null}
           {root.orch ? <Tag>orchestrator</Tag> : null}
           {root.scheduled && state?.k !== "later" ? <Tag>scheduled</Tag> : null}
@@ -78,20 +79,11 @@ export function RunHead({ root, state, ended, status, act, error, treeOpened, on
           >
             <IconListTree size={16} stroke={1.5} />
           </ActionIcon>
-          {state?.k === "working" ? (
-            <Button
-              color="red"
-              variant="light"
-              leftSection={<IconPlayerStopFilled size={13} />}
-              onClick={() => void act(stopRun(root))}
-            >
-              Stop
-            </Button>
-          ) : null}
+          {state?.k === "working" ? <StopButton root={root} /> : null}
           {state ? (
             <>
               <RunMenu root={root} onAsk={question.ask} />
-              <RunDialogs question={question} act={act} />
+              <RunDialogs question={question} />
             </>
           ) : null}
         </Group>
@@ -100,7 +92,6 @@ export function RunHead({ root, state, ended, status, act, error, treeOpened, on
         {root.projectDir ? <ProjectLink workDir={root.projectDir} name={root.project} /> : null}
         {status ? <RunFigures status={status} /> : null}
       </Group>
-      {error ? <ErrorNote mt="sm">{error}</ErrorNote> : null}
     </div>
   );
 }

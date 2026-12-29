@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { Gate } from "./Gate";
+import { startLive } from "./lib/live";
 import { useRoute, type Route } from "./lib/route";
 import { recoverInterruptedUploads } from "./lib/send";
-import { startLive, useStore } from "./lib/store";
+import { useStore } from "./lib/store";
 import { useAuth } from "./lib/token";
 import { EnvironmentsPage } from "./pages/EnvironmentsPage";
 import { PipelinesPage } from "./pages/PipelinesPage";
@@ -41,7 +42,7 @@ function Client() {
   useStore();
   useEffect(() => {
     recoverInterruptedUploads();
-    startLive();
+    return startLive();
   }, []);
   const route = useRoute();
   return (

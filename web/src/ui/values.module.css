@@ -100,6 +100,28 @@
   color: var(--ui-text-tertiary);
 }
 
+.path {
+  display: block;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-color-white);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
 .copyable {
   display: inline-flex;
   align-items: center;
@@ -107,13 +129,13 @@
   min-width: 0;
 }
 
-.copy {
-  opacity: 0;
+.copyable .mono {
+  min-width: 0;
 }
 
-.copyable:hover .copy,
-.copy:focus-visible {
-  opacity: 1;
+.copy {
+  flex: none;
+  color: var(--ui-text-tertiary);
 }
 
 .figure {

@@ -1,11 +1,17 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { ModelSchema } from "../gen/coagent/v1/coagent_pb";
+import { ModelSchema, OutputPreviewSchema, OutputType } from "../gen/coagent/v1/coagent_pb";
 import type { Sort } from "../lib/listView";
 import { storedRoot, type Run } from "../lib/runs";
 import { S, saveLocalMsgs } from "../lib/store";
 import { render } from "../test/render";
 import { RunsTable } from "./RunsTable";
+import { StopButton } from "../run/StopButton";
+
+vi.mock("../run/StopButton", async (original) => {
+  const module = await original<typeof import("../run/StopButton")>();
+  return { ...module, StopButton: vi.fn(module.StopButton) };
+});
 
 const NEWEST: Sort = { by: "Last activity", desc: true };
 const run = (id: number, change: Partial<Run> = {}): Run => ({
@@ -20,6 +26,7 @@ const shownIds = (text: string) => [...text.matchAll(/<a\b(?![^>]*aria-hidden="t
 
 afterEach(() => {
   S.models = [];
+  vi.clearAllMocks();
 });
 
 it("limits a project's table to 50 runs and shows the remaining page", () => {
@@ -61,11 +68,29 @@ it("offers Stop only while a run works, the menu while it is live, and nothing o
   const root = storedRoot(1n);
   const working = html([run(1, { root: { ...root, over: false } })]);
   expect(working).toContain('aria-label="Stop"');
+  expect(vi.mocked(StopButton).mock.calls.at(-1)?.[0].inRow).toBe(true);
   expect(working).toContain("Actions on the run");
   const idle = html([run(1, { root })]);
   expect(idle).not.toContain('aria-label="Stop"');
   expect(idle).toContain("Actions on the run");
-  expect(html([run(1)])).not.toContain("Actions");
+  expect(render(<RunsTable ended runs={[run(1)]} sort={NEWEST} onSort={() => {}} page={1} onPageChange={() => {}} />))
+    .not.toContain("Actions");
+});
+
+it("gives ended runs the date they ended and no state, and orders them by it", () => {
+  const list = [run(1, { last: new Date(1000) }), run(2, { last: new Date(2000) })];
+  const ended = render(
+    <RunsTable ended runs={list} sort={{ by: "State", desc: true }} onSort={() => {}} page={1} onPageChange={() => {}} />,
+  );
+  expect(ended).not.toMatch(/State|Last activity/);
+  expect(ended).toMatch(/aria-sort="descending"[^>]*>.*?Ended/);
+  expect(shownIds(ended)).toEqual(["2", "1"]);
+});
+
+it("starts each second line with the run's number", () => {
+  const latest = create(OutputPreviewSchema, { id: 1n, type: OutputType.MESSAGE, preview: "Two pull requests are open." });
+  expect(html([run(7, { root: { ...storedRoot(7n), latest } })])).toContain("#7 · Two pull requests are open.");
+  expect(html([run(8, { title: "" })])).toMatch(/>Untitled<.*>#8</);
 });
 
 it("shows a model's short name and keeps its id in reach", () => {

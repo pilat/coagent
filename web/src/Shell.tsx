@@ -12,12 +12,14 @@ import {
   IconTerminal2,
   type Icon,
 } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { hrefOf, parseRoute, type Route } from "./lib/route";
-import { S, needs } from "./lib/store";
+import { S, runsThatNeed } from "./lib/store";
 import { forgetToken } from "./lib/token";
 import css from "./shell.module.css";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { StatusBadge, type Status } from "./ui/StatusBadge";
+import { Count } from "./ui/Values";
 
 type Section = { label: string; icon: Icon; route: Route; pages: Route["page"][] };
 
@@ -70,9 +72,37 @@ export function SchemeButton() {
   );
 }
 
+/** Signing in again needs a command on the host, so leaving is asked first. */
+function SignOut() {
+  const [asked, question] = useDisclosure();
+  return (
+    <>
+      <NavLink
+        component="button"
+        className={css.link}
+        label="Sign out"
+        leftSection={<IconLogout size={16} stroke={1.5} aria-hidden />}
+        onClick={question.open}
+      />
+      <ConfirmDialog
+        opened={asked}
+        title="Sign out of this browser?"
+        confirm="Sign out"
+        onConfirm={() => forgetToken()}
+        onClose={question.close}
+      >
+        This browser forgets the token. To sign in again, run coagent web on the host and open its link.
+      </ConfirmDialog>
+    </>
+  );
+}
+
+const waitingText = (runs: number) => (runs === 1 ? "1 run needs you" : `${runs} runs need you`);
+
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const [opened, menu] = useDisclosure();
-  const waiting = [...S.roots.values()].filter(needs).length;
+  const main = useRef<HTMLElement>(null);
+  const waiting = runsThatNeed();
   return (
     <AppShell
       header={{ height: 44 }}
@@ -80,6 +110,9 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       padding={20}
       classNames={{ header: css.header, navbar: css.navbar, main: css.main }}
     >
+      <UnstyledButton className={css.skip} onClick={() => main.current?.focus()}>
+        Skip to the page
+      </UnstyledButton>
       <AppShell.Header>
         <Group h="100%" px={16} justify="space-between">
           <Group gap="sm">
@@ -89,7 +122,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
             </UnstyledButton>
           </Group>
           <Group gap="md">
-            <StatusBadge {...CONNECTION[S.conn]} />
+            <StatusBadge {...CONNECTION[S.error ? "retry" : S.conn]} />
             <SchemeButton />
           </Group>
         </Group>
@@ -108,23 +141,19 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
                   leftSection={<SectionIcon size={16} stroke={1.5} aria-hidden />}
                   active={pages.includes(route.page)}
                   onClick={menu.close}
-                  rightSection={label === "Runs" && waiting ? <span className={css.count}>{waiting}</span> : null}
+                  rightSection={label === "Runs" && waiting ? <Count title={waitingText(waiting)}>{waiting}</Count> : null}
                 />
               ))}
             </div>
           ))}
         </AppShell.Section>
         <AppShell.Section className={css.foot}>
-          <NavLink
-            component="button"
-            className={css.link}
-            label="Sign out"
-            leftSection={<IconLogout size={16} stroke={1.5} aria-hidden />}
-            onClick={() => forgetToken()}
-          />
+          <SignOut />
         </AppShell.Section>
       </AppShell.Navbar>
-      <AppShell.Main>{children}</AppShell.Main>
+      <AppShell.Main ref={main} tabIndex={-1}>
+        {children}
+      </AppShell.Main>
     </AppShell>
   );
 }

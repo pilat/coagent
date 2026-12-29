@@ -9,7 +9,7 @@ import { RunHead } from "./RunHead";
 
 vi.mock("./RunActions", async (original) => ({
   ...await original<typeof import("./RunActions")>(),
-  useRunQuestion: vi.fn(() => ({ asked: null, opened: false, ask: vi.fn(), close: vi.fn() })),
+  useRunQuestion: vi.fn(() => ({ asked: null, opened: false, ask: vi.fn(), close: vi.fn(), send: vi.fn() })),
   RunDialogs: ({ question }: { question: ReturnType<typeof useRunQuestion> }) => question.opened ? (
     question.asked?.topic === "rename" ? <input aria-label="Name of the run" /> : <button>Kill this run</button>
   ) : null,
@@ -17,7 +17,7 @@ vi.mock("./RunActions", async (original) => ({
 
 type HeadProps = Parameters<typeof RunHead>[0];
 const head = (over: Partial<HeadProps>) => render(
-  <RunHead root={root} state={null} ended={false} status={null} act={async () => true} error="" treeOpened={false} onTree={() => {}} {...over} />,
+  <RunHead root={root} state={null} ended={false} status={null} treeOpened={false} onTree={() => {}} {...over} />,
 );
 const root = { ...storedRoot(7n), title: "Fix the login", project: "shop", projectDir: "/work/shop" };
 
@@ -30,7 +30,8 @@ it("offers its actions on a live run, and Stop only while it works", () => {
 
 it("only names an ended run", () => {
   const html = head({ ended: true });
-  expect(html).toContain("Fix the login");
+  expect(html).toMatch(/<h1[^>]*>Fix the login<\/h1>/);
+  expect(html).toContain("#7<");
   expect(html).toContain("Ended");
   expect(html).not.toContain("Actions on the run");
   expect(html).not.toContain('aria-label="Model"');
@@ -40,7 +41,7 @@ it("only names an ended run", () => {
 it("closes an open rename or question when the run ends", () => {
   const html = (state: RootState | null) => head({ state, ended: !state });
   for (const topic of ["rename", "kill"] as const) {
-    vi.mocked(useRunQuestion).mockReturnValue({ asked: { root, topic, opened: true, revision: 1 }, opened: true, ask: vi.fn(), close: vi.fn() });
+    vi.mocked(useRunQuestion).mockReturnValue({ asked: { root, topic, opened: true, revision: 1, busy: false, error: "" }, opened: true, ask: vi.fn(), close: vi.fn(), send: vi.fn() });
     const text = topic === "rename" ? 'aria-label="Name of the run"' : "Kill this run";
     expect(html({ k: "quiet", word: "Idle" })).toContain(text);
     const ended = html(null);
@@ -50,12 +51,12 @@ it("closes an open rename or question when the run ends", () => {
   }
 });
 
-it("shows what the run has used, and a refused action", () => {
+it("shows what the run has used", () => {
   const status = create(GetSessionStatusResponseSchema, {
     costUsd: 0.84, promptTokens: 1_500_000n, completionTokens: 950n, cacheReadTokens: 800n,
   });
-  const html = head({ state: { k: "quiet", word: "Idle" }, status, error: "The run is stopping" });
-  for (const text of ["$0.84", "1.5M", "950", "800", "The run is stopping"]) expect(html).toContain(text);
+  const html = head({ state: { k: "quiet", word: "Idle" }, status });
+  for (const text of ["$0.84", "1.5M", "950", "800"]) expect(html).toContain(text);
   expect(head({ status: create(GetSessionStatusResponseSchema) })).not.toContain("Cached");
 });
 

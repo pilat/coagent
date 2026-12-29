@@ -8,7 +8,7 @@ import { sendLocal } from "../lib/send";
 import { emit, localMsgs, saveLocalMsgs } from "../lib/store";
 import { ErrorNote } from "../ui/States";
 import { keyAction } from "./composerKeys";
-import css from "./run.module.css";
+import css from "./composer.module.css";
 import { SUGGESTIONS_ID, Suggestions, suggestionId } from "./Suggestions";
 
 type Draft = {

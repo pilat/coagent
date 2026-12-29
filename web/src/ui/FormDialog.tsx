@@ -20,26 +20,29 @@ export function FormDialog({ opened, title, onClose, children }: DialogProps) {
 
 type FormProps = {
   submitLabel: string;
+  busy: boolean;
   error: string;
   onSubmit: () => void;
   onCancel: () => void;
   children: ReactNode;
 };
 
-export function DialogForm({ submitLabel, error, onSubmit, onCancel, children }: FormProps) {
+export function DialogForm({ submitLabel, busy, error, onSubmit, onCancel, children }: FormProps) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit();
+    if (!busy) onSubmit();
   };
   return (
     <form onSubmit={submit}>
       {children}
       {error ? <ErrorNote mt="sm">{error}</ErrorNote> : null}
       <Group justify="flex-end" gap="sm" mt="lg">
-        <Button variant="default" onClick={onCancel}>
+        <Button variant="default" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit">{submitLabel}</Button>
+        <Button type="submit" loading={busy}>
+          {submitLabel}
+        </Button>
       </Group>
     </form>
   );

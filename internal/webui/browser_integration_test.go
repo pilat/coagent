@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +41,7 @@ type pageReport struct {
 	ConversationFits bool               `json:"conversation_fits"`
 	Fonts            []string           `json:"fonts"`
 	Pages            map[string]string  `json:"pages"`
+	Titles           map[string]string  `json:"titles"`
 	Interactions     map[string]bool    `json:"interactions"`
 	Cursors          map[string]string  `json:"cursors"`
 }
@@ -86,6 +86,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 	assert.Contains(t, report.Fonts, "Geist Mono Variable", "the self-hosted mono font loads under the policy")
 	assert.True(t, report.ConversationFits, "the message box is in view and the page does not scroll")
 	assertPagesShowTheAnswers(t, report.Pages)
+	assertTabsNameTheirPages(t, report.Titles)
 	require.NotEmpty(t, report.Interactions)
 	for _, name := range []string{
 		"search_clear_hit", "search_clear_pointer", "search_cleared", "rename_keeps_fade", "rename_exit_unmounted",
@@ -93,6 +94,10 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"runs_first_cell_targets_row", "runs_last_cell_targets_row",
 		"projects_covers_cell_bound", "projects_header_no_navigation", "projects_filter_no_navigation", "projects_empty_no_navigation",
 		"projects_first_cell_targets_row", "projects_last_cell_targets_row",
+		"new_run_asks_for_project", "kill_waits_for_answer", "order_held", "held_row_updates", "order_released",
+		"project_pick_survives_redraw", "project_enter_closed", "project_edit_notes", "project_edit_missing", "refusal_keeps_place",
+		"keyboard_holds_order", "order_released_after_dialog", "menu_count_matches_filter",
+		"page_opens_at_top", "back_keeps_place", "tab_is_link",
 	} {
 		assert.Contains(t, report.Interactions, name)
 	}
@@ -118,15 +123,20 @@ func assertNothingMoves(t *testing.T, report pageReport) {
 
 func readBrowserReport(t *testing.T, width int) pageReport {
 	t.Helper()
-	script, err := os.ReadFile("testdata/probe.js")
-	require.NoError(t, err)
+	scripts := make(map[string][]byte)
+	for _, name := range []string{"probe.js", "probe_lists.js", "probe_run.js"} {
+		script, err := os.ReadFile("testdata/" + name)
+		require.NoError(t, err)
+		scripts[name] = script
+	}
 	reports := make(chan pageReport, 1)
-	server := httptest.NewServer(probedClient(script, reports))
+	browser := exec.CommandContext(t.Context(), "google-chrome", "--headless", "--no-sandbox", "--disable-gpu",
+		"--user-data-dir="+t.TempDir(), fmt.Sprintf("--window-size=%d,800", width))
+	server := httptest.NewServer(probedClient(scripts, reports, attachPointer(t, browser)))
 	t.Cleanup(server.Close)
+	browser.Args = append(browser.Args, server.URL)
 
 	var stderr bytes.Buffer
-	browser := exec.CommandContext(t.Context(), "google-chrome", "--headless", "--no-sandbox", "--disable-gpu",
-		"--user-data-dir="+t.TempDir(), fmt.Sprintf("--window-size=%d,800", width), server.URL)
 	browser.Stderr = &stderr
 	browser.WaitDelay = 5 * time.Second
 	require.NoError(t, browser.Start())
@@ -185,88 +195,38 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 	}
 }
 
-// Scrolling checks need repeatable long answers without a running daemon.
-func pageAnswers() map[string]any {
-	row := strings.Repeat("| a-wide-column ", 30) + "|\n"
-	answer := row + strings.Repeat("| --- ", 30) + "|\n" + row +
-		"\n```go\n" + strings.Repeat("code ", 200) + "\n```\n\n" +
-		strings.Repeat("w", 300) + "\n\n![A picture](https://example.com/picture.png)\n\n"
-	block := map[string]any{
-		"kind": "BLOCK_KIND_AI", "startCondition": "START_CONDITION_RUN_STARTED", "model": "vendor/model",
+func assertTabsNameTheirPages(t *testing.T, titles map[string]string) {
+	t.Helper()
+	pages := []struct{ address, title string }{
+		{"#/projects", "Projects · coagent"},
+		{"#/projects/%2Fwork%2Fshop", "shop · coagent"},
+		{"#/projects/%2Fwork%2Fshop/pipeline", "shop · coagent"},
+		{"#/projects/%2Fwork%2Fshop/environment", "shop · coagent"},
+		{"#/runs", "Runs · coagent"},
+		{"#/runs/7", "Check · shop"},
+		{"#/runs/7/process/server-1", "Check · shop"},
+		{"#/pipelines", "Pipelines · coagent"},
+		{"#/environments", "Environments · coagent"},
+		{"#/secrets", "Secrets · coagent"},
 	}
-	project := map[string]any{
-		"name": "shop", "workDir": "/work/shop", "pipeline": map[string]any{"blocks": []any{block}},
+	want := make(map[string]string, len(pages))
+	for _, page := range pages {
+		want[page.address] = page.title
 	}
-	boxes := []any{
-		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "image:old", "running": true},
-		map[string]any{"workDir": "/work/gone", "projectName": "gone", "image": "image:old"},
-	}
-	secret := map[string]any{"name": "FORGE", "hosts": []any{"example.com"}}
-	run := map[string]any{
-		"id":             "7",
-		"projectWorkDir": "/work/shop",
-		"projectName":    "shop",
-		"model":          "vendor/model",
-		"title":          "Check",
-		"state":          "RUNTIME_STATE_IDLE",
-		"turnOver":       true,
-	}
-	other := map[string]any{
-		"id": "8", "projectWorkDir": "/work/shop", "projectName": "shop", "title": "Other run",
-		"state": "RUNTIME_STATE_IDLE", "turnOver": true,
-	}
-	third := map[string]any{
-		"id": "9", "projectWorkDir": "/work/notes", "projectName": "notes", "title": "Third run",
-		"state": "RUNTIME_STATE_IDLE", "turnOver": true,
-	}
-	notes := map[string]any{"name": "notes", "workDir": "/work/notes"}
-	encoded := map[string]any{"name": "Encoded folder", "workDir": "/work/100% #проект"}
-
-	call := map[string]any{"id": "x", "name": "Read", "argument": "main.go", "state": "TOOL_CALL_STATE_COMPLETED"}
-	rows := []any{map[string]any{
-		"id": "1", "sessionId": "7", "type": "OUTPUT_TYPE_MESSAGE", "kind": "OUTPUT_KIND_STEP",
-		"createdAt": "2026-12-28T10:00:00Z", "toolCalls": []any{call},
-	}}
-	for id := 2; id <= 11; id++ {
-		rows = append(rows, map[string]any{
-			"id": strconv.Itoa(id), "sessionId": "7", "type": "OUTPUT_TYPE_MESSAGE", "kind": "OUTPUT_KIND_ANSWER",
-			"createdAt": "2026-12-28T10:00:00Z", "content": answer,
-		})
-	}
-
-	return map[string]any{
-		"DiscoveryService/ListProjects":     map[string]any{"projects": []any{project, notes, encoded}},
-		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "newBoxImage": "image:new"},
-		"DiscoveryService/ListSecrets":      map[string]any{"secrets": []any{secret}},
-		"SessionService/ListSessions":       map[string]any{"sessions": []any{run, other, third}},
-		"SessionService/ListSessionDetails": map[string]any{},
-		"SessionService/SetSessionTitle":    map[string]any{},
-		"SessionService/KillSession":        map[string]any{},
-		"SessionService/ListInputs":         map[string]any{},
-		"SessionService/GetToolCall": map[string]any{
-			"toolCall": call, "arguments": `{"path":"main.go"}`, "result": strings.Repeat("line\n", 100),
-		},
-		"SessionService/ListSubagents": map[string]any{"subagents": []any{
-			map[string]any{"sessionId": "8", "parentId": "7", "depth": 1, "description": "inspect"},
-			map[string]any{"sessionId": "9", "parentId": "8", "depth": 2, "description": "nested"},
-		}},
-		"SessionService/ListSubagentMessages": map[string]any{},
-		"SessionService/ListBackgroundProcesses": map[string]any{"processes": []any{
-			map[string]any{"id": "server-1", "state": "running"},
-		}},
-		"SessionService/GetBackgroundProcessOutput": map[string]any{"output": "cmVhZHkK"},
-		"OutputService/ListOutput":                  map[string]any{"rows": rows},
-	}
+	assert.Equal(t, want, titles)
 }
 
 // Creation stays refused, so the New run form must keep its draft.
-func probedClient(script []byte, reports chan<- pageReport) http.Handler {
+func probedClient(scripts map[string][]byte, reports chan<- pageReport, pointer http.Handler) http.Handler {
 	client := Handler()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /probe.js", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/javascript")
-		_, _ = w.Write(script)
-	})
+	for name, script := range scripts {
+		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/javascript")
+			_, _ = w.Write(script)
+		})
+	}
+	mux.Handle("POST /probe-pointer", pointer)
 	mux.HandleFunc("POST /probe-report", func(w http.ResponseWriter, r *http.Request) {
 		var report pageReport
 		if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
@@ -290,7 +250,8 @@ func probedClient(script []byte, reports chan<- pageReport) http.Handler {
 		client.ServeHTTP(recorder, r)
 		w.Header().Set("Content-Type", recorder.Header().Get("Content-Type"))
 		w.Header().Set("Content-Security-Policy", recorder.Header().Get("Content-Security-Policy"))
-		added := []byte(`<head><script src="/probe.js"></script>` + inlineScript)
+		added := []byte(`<head><script src="/probe.js"></script><script src="/probe_lists.js"></script>` +
+			`<script src="/probe_run.js"></script>` + inlineScript)
 		_, _ = w.Write(bytes.Replace(recorder.Body.Bytes(), []byte("<head>"), added, 1))
 	})
 

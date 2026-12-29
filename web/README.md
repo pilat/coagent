@@ -1,6 +1,6 @@
 # coagent web
 
-The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks until the button in the top bar picks one. A menu opens Projects, Runs, Pipelines, Environments and Secrets, a project's pipeline, box and runs, or one run: the tree of its conversation, subagents and processes, and the chosen one beside it. Projects includes the folders of live runs even when discovery leaves them out. Environments shows running and stopped boxes with their images and the image for new boxes; Secrets shows names and allowed hosts. Both are read-only, and no call reads or sets a secret's value. New run opens in a side panel and starts work in a project, a folder, a new project or a temporary one, with optional orchestrator mode; ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
+The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks until the button in the top bar picks one. A menu opens Projects, Runs, Pipelines, Environments and Secrets, a project's pipeline, box and runs, or one run: the tree of its conversation, subagents and processes, and the chosen one beside it. Projects includes the folders of live runs even when discovery leaves them out. Environments shows running and stopped boxes with their images and the image for new boxes; Secrets shows names and allowed hosts. Both are read-only, and no call reads or sets a secret's value. From a project, New run opens a side panel for that project, with a Folder field only when the server does not list its folder. From Runs, New run asks for a listed project or, as the last choice, a temporary project. New project on Projects asks for a name or an existing folder and its first run; both choices keep a task because an existing folder is registered with its first session. Ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
 
 ## Prerequisites
 
@@ -40,7 +40,11 @@ Every version is pinned exactly (`saveExact`), the lockfile is committed, and `p
 
 The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The page's Content-Security-Policy keeps `script-src 'self'` and gives `style-src 'self'` a fresh nonce per response. Vite writes a placeholder into the page; the handler replaces it and `src/lib/nonce.ts` passes it to Mantine and the Modal's scroll styles. All other responses keep the policy without a nonce. No `data:` URL or other host is allowed. Markdown images in agent output render as links and never load. See [ADR-0137](../docs/adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>` with its tabs `/pipeline` and `/environment`, `#/runs`, `#/runs/<id>`, `#/pipelines`, `#/environments` and `#/secrets`. A run's address also names what is chosen in its tree, `/subagent/<id>` or `/process/<id>`, or a tool call, `/call/<owner>/<id>`, which opens in the conversation of its owner and is brought into view once. A click on a call does not change the address; each call has a link to itself. The back link leads to the list from which the run was opened. Address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Run lists show 50 rows per page. Runs, Projects and each project's list of runs keep their filter, search, order and page while the client is open; any change but the page starts at page 1. The number beside a filter counts the rows that also match the search. "Needs you" is the rule behind the menu's count: an unread reply or error, or a message that was not sent. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
+`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>` with its tabs `/pipeline` and `/environment`, `#/runs`, `#/runs/<id>`, `#/pipelines`, `#/environments` and `#/secrets`. A run's address also names what is chosen in its tree, `/subagent/<id>` or `/process/<id>`, or a tool call, `/call/<owner>/<id>`, which opens in the conversation of its owner and is brought into view once. A click on a call does not change the address; each call has a link to itself. The back link leads to the list from which the run was opened. Address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unknown addresses, old bookmarks and an empty hash open Runs; message anchors without `#/` leave the current page alone. Run lists show 50 rows per page, first what needs you, then what works, the newest first within each. Runs, Projects and each project's list of runs keep their filter, search, order and page while the client is open; any change but the page starts at page 1. Back and Forward return to the place in each history entry; any other way to a page starts at its top (`src/lib/place.ts`). The number beside a filter counts the rows that also match the search.
+
+A run **needs you** while it rests with a message you have not read or with an error, or while a message of yours was not sent; an answer or an error that belongs to an app or an orchestrator never counts, nor does the notice that a run was stopped. A stop notice keeps an unread answer this browser already saw in the list. That answer is remembered only in memory: after a reload, or when the answer and Stop came between two reads of the list, the client cannot know about it. `needs` in `src/lib/store.ts` is the one place for this rule. The menu's count, the browser tab's title, the filter, a project's badge and its tab all ask it. An error counts until the run works again or ends, also when it was read. The newest output id read is kept per run and browser as `coagent.seen.<run id>` in local storage (`src/lib/readMarks.ts`). At page load, no key starting with `coagent.seen` means the first list, also an empty one, counts as read. A run first seen afterwards starts at 0; `coagent.seen` records that a list was shown.
+
+While the pointer is over a list's rows, the keyboard is used in them, or a row's menu is open, the rows keep their places (`src/ui/useHeldRows.ts`): facts change in place, a run that left the list stays, new ones wait, and the sorted column shows a pause mark if the order would differ. A new search, filter, order or page is drawn at once. Touch hover, leaving the window and hiding the tab release the pointer's hold. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
 
 A `#token=` fragment signs in on load or when pasted into a signed-out tab, and is removed from the address and its history entry. On hash changes while signed in, a token fragment behaves like any other message anchor and cannot replace the stored token.
 
@@ -66,7 +70,7 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 ## Design language
 
-`src/ui/tokens.css` defines scheme-dependent surface, text, accent and state colours, shadows, and shared surface and control radii. `src/theme.ts` defines the two ten-step dark and violet palettes, spacing, font sizes and radius scale, and maps Mantine's surface and text variables to the tokens. Default primary buttons and the menu's count use the theme's violet palette, separately from the scheme's accent tokens. Some fixed radii remain in component styles, including tags in `src/ui/values.module.css` and the count in `src/shell.module.css`.
+`src/ui/tokens.css` defines scheme-dependent surface, text, accent and state colours, shadows, and shared surface and control radii. `src/theme.ts` defines the two ten-step dark and violet palettes, spacing, font sizes and radius scale, and maps Mantine's surface and text variables to the tokens. Default primary buttons and the menu's count use the theme's violet palette, separately from the scheme's accent tokens. Some fixed radii remain in component styles, including tags in `src/ui/values.module.css` and the count in the same file.
 
 Pages and `src/run` use the pieces in `src/ui` and never Table, Badge, Alert, Drawer, Modal, Loader, Pagination or DataList directly. The themed controls use Mantine directly. See [ADR-0138](../docs/adr/0138-the-admin-client-is-drawn-with-its-own-pieces.md).
 
@@ -85,40 +89,57 @@ A state picks one tone; its owner keeps the words and state map.
 | Tone | Means | States |
 | --- | --- | --- |
 | `ok`, green | up, or finished well | box Running; Connected; subagent Done; process Running while its run is live; process and call Done |
-| `busy`, amber, its dot pulses | works now | run and subagent Working; call No result while its run is live and its owner is the run itself or a listed active subagent; Connecting…, Reconnecting… |
+| `busy`, amber, its dot pulses | works now | run Stopping; run and subagent Working; call No result while its run is live and its owner is the run itself or a listed active subagent; Connecting…, Reconnecting… |
 | `attention`, violet | waits for you | run Replied |
-| `error`, red | failed | run Not sent and unread Error; Failed, Exit n, Timed out, Interrupted, output limits; subagent Killed |
-| `idle`, grey | at rest | run Idle, Ending, Ended, Scheduled, read Error; box Stopped; process Running when its run is not live; call No result when its run is not live or its subagent is inactive or unlisted; Queued, Stopped, Cancelled, unknown |
+| `error`, red | failed | run Not sent and Error; Failed, Exit n, Timed out, Interrupted, output limits; subagent Killed |
+| `idle`, grey | at rest | run Idle, Ending, Ended, Scheduled, Error of an answer that belongs to an app or an orchestrator; box Stopped; process Running when its run is not live; call No result when its run is not live or its subagent is inactive or unlisted; Queued, Stopped, Cancelled, unknown |
+
+Rules every page keeps:
+
+1. The brand leads home, the browser tab's title names the page, and the back link names the page you came from.
+2. Everything clickable has a pointer, a hover state and the same violet focus ring; everything that leads somewhere is a real link.
+3. An action that ends or replaces something asks first, names its target, and keeps its dialog open until the server has answered (`ConfirmDialog`).
+4. A button shows that it was pressed until its result is visible; a refusal appears beside the control that caused it.
+5. Nothing moves under the pointer: not rows, not panels, not the place in a conversation.
+6. A failed read says what could not be read and why and tries again by itself. Runs, Projects, project pages and conversations offer "Try again" (`ReadError`); Environments, Pipelines and Secrets keep a plain error strip.
+7. An empty place says what would be here and offers the next step (`Empty` with `action`).
+8. Red means failed or destructive, violet means it needs you; neither is decoration.
+9. Text that is cut keeps the part that tells things apart (`FolderPath` loses its start), and its full value is in the title.
+10. The page says run, project, box, pipeline and server, never session, container or daemon internals; one fact stands in one place.
 
 The smallest supported width is 1024 px. Down to 768 px the menu folds below 992 px, tables scroll inside their cards and the run's tree folds behind a button. There is no phone layout.
 
 ## Code map
 
-- `src/App.tsx`: authentication and the addressed page, with live state and interrupted-upload recovery.
+- `src/App.tsx`: authentication and the addressed page, with interrupted-upload recovery. Signing out ends the event stream, the models' read and periodic reads. No list read or retry starts without a token; a list read already on its way finishes, and its late error is dropped.
 - `src/Shell.tsx`, `src/shell.module.css`: grouped section menu, brand, connection state and browser colour scheme button.
 - `src/theme.ts`: dark and violet palettes, spacing, font sizes, radii, Mantine defaults, component classes and variables that follow the tokens.
-- `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel, confirmation dialog and form dialog pieces.
+- `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel (`panel.module.css`), confirmation dialog and form dialog pieces.
 - `src/pages/{ProjectsPage,ProjectPage,ProjectState,RunsPage,RunsCard,RunsTable,Ago}.tsx`: project and run pages, filters, state counts and tables.
 - `src/pages/{PipelinesPage,BlockList}.tsx`: server-supplied pipelines and their ordered blocks, also shown on a listed project's page.
 - `src/pages/{EnvironmentsPage,BoxFacts}.tsx`, `src/lib/boxes.ts`: boxes by project and their images, read again while open; a project's page shares its box facts.
 - `src/pages/SecretsPage.tsx`: configured secret names and allowed hosts, without values, read again every four seconds while open.
-- `src/pages/NewRun.tsx`, `src/lib/startRun.ts`: the shared New run side panel and ordered project creation, session creation, optional orchestrator mode and durable sending before the list refresh. A refused mode change ends the run it made, keeps the draft and sends nothing; a failed cleanup does not replace the original refusal.
+- `src/pages/{NewRun,NewProject,RunsPage}.tsx`, `src/lib/startRun.ts`: one shared run form body, place fields owned by each entry, and ordered project creation, session creation and durable sending before the list refresh. A refused creation keeps the task unsent. Orchestrator mode is granted only through an existing run's menu.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the form's preset folder, deduplicated by folder.
 - `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.
+- `src/lib/tabTitle.ts`, `src/lib/place.ts`: the browser tab's title and the place in a page.
 - `src/lib/listView.ts`, `src/lib/models.ts`: remembered list views and shared model labels and short names.
 - `src/lib/preview.ts`: plain previews and recognition of the daemon's status reports.
 - `src/pages/{RunPage,RunEnd}.tsx`, `src/run/useRunPage.ts`: the addressed run, its chosen view, read mark, local sends, replacement navigation and the next step for an ended run.
-- `src/run/{RunHead,RunActions,StateBadge}.tsx`: identity, cost and tokens, actions shared by the page and rows, and shared state words.
+- `src/run/{RunHead,RunActions,StopButton,StateBadge}.tsx`: identity, cost and tokens, actions shared by the page and rows, and shared state words.
 - `src/run/{RunTree,TreeNode,RunPath}.tsx`, `tree.module.css`: the tree of conversations and processes, and a view's path above it.
 - `src/run/{Timeline,Rows,Fold,FileRow,Prose,Time,Disclosure,LogError}.tsx`, `useFollowEnd.ts`, `items.ts`: the conversation, failed reads and scrolling.
 - `src/run/{Call,CallView,LongText}.tsx`, `call.module.css`, `openCalls.ts`, `useAddressedCall.ts`: calls that open in place, bounded text and addressed calls.
-- `src/run/{Composer,ModelSelect,Suggestions}.tsx`, `composerKeys.ts`, `src/FileField.tsx`: input, model and effort, commands, files and drafts.
+- `src/run/{Composer,ModelSelect,Suggestions}.tsx`, `composer.module.css`, `composerKeys.ts`, `src/FileField.tsx`: input, model and effort, commands, files and drafts.
 - `src/run/{SubagentList,SubagentLink,SubagentView,SubagentConversation}.tsx`, `useSubagents.ts`, `rounds.ts`, `subagentItems.ts`: subagents and stored conversations.
 - `src/run/{RunFacts,ProcessList,ProcessOutput}.tsx`, `useRunRead.ts`: context and environment facts, background processes and their output; idle readers stop polling.
-- `src/run/RunContext.ts`, `run.module.css`, `prose.module.css`: the run identity, conversation and composer layout, and Markdown styles.
+- `src/run/RunContext.ts`, `run.module.css`, `prose.module.css`: the run identity, run and conversation layout, and Markdown styles.
 - `src/lib/token.ts`: token store (localStorage `coagent.token`), shared adoption and removal of a `#token=` fragment on load and while signed out, `forgetToken`, `useAuth`.
 - `src/lib/client.ts`: transport (bearer interceptor), service clients, `handleApiError` (Unauthenticated returns to the gate).
-- `src/lib/store.ts`, `src/lib/send.ts`: live state, event stream and root state words; operator sends kept in localStorage until `ListInputs` returns them.
+- `src/lib/readMarks.ts`: what this browser has read of each run.
+- `src/lib/store.ts`: live state, root state words and serialized list reads; missing tokens and responses from an old token cannot create errors or retries.
+- `src/lib/live.ts`: one mounted client's stream/model loops, interruptible backoffs and intervals, ended by its cleanup; list reads at mount and each subscription handshake.
+- `src/lib/send.ts`: operator sends kept in localStorage until `ListInputs` returns them.
 - `src/Md.tsx`: Markdown with raw HTML off, fence attributes dropped, links only to `http`, `https`, `mailto` and `#`, images as links.
 - `src/Boundary.tsx`: a render error shows a message's plain text, or a way back to Runs for the whole page, instead of unmounting the client.
 - `src/Gate.tsx`, `src/lib/nonce.ts`: the token gate and the page's style nonce.

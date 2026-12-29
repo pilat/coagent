@@ -1,5 +1,5 @@
 import { ActionIcon, Menu, TextInput } from "@mantine/core";
-import { IconDots, IconHierarchy2, IconPencil, IconTrash } from "@tabler/icons-react";
+import { IconCircleX, IconDots, IconHierarchy2, IconPencil } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { handleApiError, sessions } from "../lib/client";
 import { runName } from "../lib/runs";
@@ -9,50 +9,80 @@ import { DialogForm, FormDialog } from "../ui/FormDialog";
 
 export type Act = (call: () => Promise<unknown>) => Promise<boolean>;
 
+/** Makes a call and reads the runs again; gives the refusal, empty when the server took it. */
+async function attempt(call: () => Promise<unknown>): Promise<string> {
+  try {
+    await call();
+    refreshList(0);
+    return "";
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
 export function useAct(): { act: Act; error: string } {
   const [error, setError] = useState("");
   const act: Act = async (call) => {
-    try {
-      await call();
-      setError("");
-      refreshList(0);
-      return true;
-    } catch (err) {
-      setError(handleApiError(err));
-      return false;
-    }
+    setError("");
+    const refusal = await attempt(call);
+    setError(refusal);
+    return !refusal;
   };
   return { act, error };
 }
 
-export const stopRun = (root: Root) => () => sessions.stopSession({ sessionId: root.id });
-
 type Topic = "rename" | "orchestrator" | "kill";
+
+type Asked = { root: Root; topic: Topic; opened: boolean; revision: number; busy: boolean; error: string };
 
 /** What is asked about which run. A list holds it, not the row: a row can leave the list while the dialog is open. */
 export function useRunQuestion() {
-  const [asked, setAsked] = useState<{ root: Root; topic: Topic; opened: boolean; revision: number } | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const ask = (root: Root, topic: Topic) => {
-    setAsked((current) => ({ root, topic, opened: true, revision: (current?.revision ?? 0) + 1 }));
+    setAsked((current) => ({
+      root,
+      topic,
+      opened: true,
+      revision: (current?.revision ?? 0) + 1,
+      busy: false,
+      error: "",
+    }));
   };
-  const close = () => setAsked((current) => current && current === asked ? { ...current, opened: false } : current);
+  // An answer can arrive after another question was asked.
+  const change = (facts: Partial<Asked>) => {
+    setAsked((current) => (current && current.revision === asked?.revision ? { ...current, ...facts } : current));
+  };
+  const close = () => {
+    if (!asked?.busy) change({ opened: false });
+  };
+  const send = async (call: () => Promise<unknown>) => {
+    if (!asked?.opened || asked.busy || !S.roots.has(asked.root.key)) return;
+    change({ busy: true, error: "" });
+    const error = await attempt(call);
+    change({ busy: false, error, opened: !!error });
+  };
   const opened = asked ? asked.opened && S.roots.has(asked.root.key) : false;
-  return { asked, opened, ask, close };
+  return { asked, opened, ask, close, send };
 }
 
 type Question = ReturnType<typeof useRunQuestion>;
 
-export function RenameForm({ root, opened, onClose }: { root: Root; opened: boolean; onClose: () => void }) {
+export function RenameForm({ root, question }: { root: Root; question: Question }) {
   const [title, setTitle] = useState(root.title);
-  const { act, error } = useAct();
-  const save = async () => {
-    if (!opened) return;
+  const { asked, opened, close, send } = question;
+  const busy = asked?.busy ?? false;
+  const error = asked?.error ?? "";
+  const save = () => {
+    if (!opened || busy || !S.roots.has(root.key)) return;
     const name = title.trim();
-    const saved = !name || (await act(() => sessions.setSessionTitle({ sessionId: root.id, title: name })));
-    if (saved) onClose();
+    if (!name) {
+      close();
+      return;
+    }
+    void send(() => sessions.setSessionTitle({ sessionId: root.id, title: name }));
   };
   return (
-    <DialogForm submitLabel="Save" error={error} onSubmit={() => void save()} onCancel={onClose}>
+    <DialogForm submitLabel="Save" busy={busy} error={error} onSubmit={save} onCancel={close}>
       <TextInput
         data-autofocus
         maxLength={80}
@@ -61,18 +91,19 @@ export function RenameForm({ root, opened, onClose }: { root: Root; opened: bool
         onChange={(e) => setTitle(e.currentTarget.value)}
         // Let the field handle Escape without the modal's window listener also closing it.
         data-mantine-stop-propagation
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={(e) => e.key === "Escape" && close()}
       />
     </DialogForm>
   );
 }
 
-type Action = { title: string; text: string; call: () => Promise<unknown> };
+type Action = { title: string; text: string; confirm: string; call: () => Promise<unknown> };
 
 export function killOf(root: Root): Action {
   return {
-    title: "Kill this run",
-    text: `“${runName(root.key, root.title)}” ends for good. Its output stays readable.`,
+    title: `Kill “${runName(root.key, root.title)}”?`,
+    text: "The run ends for good. Its work, subagents and processes stop, and it takes no more messages. You can still read its output.",
+    confirm: "Kill this run",
     call: () => sessions.killSession({ sessionId: root.id }),
   };
 }
@@ -80,38 +111,45 @@ export function killOf(root: Root): Action {
 export function orchestratorOf(root: Root): Action {
   const name = runName(root.key, root.title);
   return {
-    title: root.orch ? "Turn orchestrator mode off" : "Turn orchestrator mode on",
+    title: `Turn orchestrator mode ${root.orch ? "off" : "on"} for “${name}”?`,
     text: root.orch
-      ? `“${name}” goes back to an ordinary session in its project.`
-      : `The agent of “${name}” will be able to read, message and start sessions in other projects.`,
+      ? "The run will work only in its own project again."
+      : "The run will be able to read, message and start runs in other projects.",
+    confirm: root.orch ? "Turn off" : "Turn on",
     call: () => sessions.setOrchestratorMode({ sessionId: root.id, on: !root.orch }),
   };
 }
 
 /** The dialogs behind a run's menu. Both stay mounted: only a dialog that sees itself open gives the focus back. */
-export function RunDialogs({ question: { asked, opened, close }, act }: { question: Question; act: Act }) {
+export function RunDialogs({ question }: { question: Question }) {
+  const { asked, opened, close, send } = question;
   const { root, topic } = asked ?? {};
   let action: Action | undefined;
   if (root && topic === "kill") action = killOf(root);
   if (root && topic === "orchestrator") action = orchestratorOf(root);
   const confirm = () => {
     // The button can still be clicked while the dialog fades out.
-    if (opened && action) void act(action.call);
-    close();
+    if (opened && action) void send(action.call);
   };
   return (
     <>
       <FormDialog opened={opened && topic === "rename"} title="Rename the run" onClose={close}>
-        {topic === "rename" && root ? <RenameForm key={asked?.revision} root={root} opened={opened} onClose={close} /> : null}
+        {topic === "rename" && root ? (
+          <RenameForm key={asked?.revision} root={root} question={question} />
+        ) : null}
       </FormDialog>
       <ConfirmDialog
         opened={opened && !!action}
         title={action?.title ?? ""}
-        text={action?.text ?? ""}
+        confirm={action?.confirm ?? ""}
         destructive={topic === "kill"}
+        busy={asked?.busy}
+        error={asked?.error}
         onConfirm={confirm}
         onClose={close}
-      />
+      >
+        {action?.text}
+      </ConfirmDialog>
     </>
   );
 }
@@ -148,9 +186,10 @@ export function RunMenu({ root, onAsk, inRow }: MenuProps) {
         <Menu.Item leftSection={<IconHierarchy2 size={14} stroke={1.5} />} onClick={() => ask("orchestrator")}>
           {root.orch ? "Turn orchestrator mode off…" : "Turn orchestrator mode on…"}
         </Menu.Item>
+        <Menu.Divider />
         <Menu.Item
-          color="red"
-          leftSection={<IconTrash size={14} stroke={1.5} />}
+          color="var(--ui-tone-error)"
+          leftSection={<IconCircleX size={14} stroke={1.5} />}
           onClick={() => ask("kill")}
         >
           Kill…

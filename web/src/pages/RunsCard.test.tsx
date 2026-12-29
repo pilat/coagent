@@ -36,7 +36,7 @@ it.each(["/work/coagent", undefined])("searches the fields named by its label: %
     id: String(index + 6), title, project: index === 2 ? "other" : "coagent",
     workDir: index === 2 ? "/work/other" : "/work/coagent", model: "", started: null, last: null,
   }));
-  const draw = () => render(<RunsCard stored={{ details: [], ended, error: null }} workDir={workDir} />);
+  const draw = () => render(<RunsCard stored={{ details: [], ended, error: null }} workDir={workDir} onNewRun={() => {}} />);
   draw();
   vi.mocked(SearchInput).mock.calls.at(-1)![0].onChange("agent");
   draw();

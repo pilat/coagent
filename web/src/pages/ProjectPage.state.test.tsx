@@ -32,6 +32,7 @@ it.each<ProjectTab>(["runs", "pipeline", "environment"])("keeps loading, errors 
   S.error = "Read refused";
   expect(html()).toContain("Read refused");
   expect(html()).not.toMatch(/Loading|mantine-Loader-root|No live runs|No pipeline|No box/);
+  expect(html()).toContain("Try again");
 });
 
 it.each<ProjectTab>(["pipeline", "environment"])("keeps stored-run errors out of the %s tab", (tab) => {
@@ -47,17 +48,25 @@ it("shows the box refusal without inventing a box", () => {
 });
 
 it("names the folder copied from the head", () => {
-  expect(render(<ProjectPage workDir="/work/shop" tab="runs" />)).toContain('aria-label="Copy folder"');
+  expect(render(<ProjectPage workDir="/work/shop" tab="runs" />)).toContain('aria-label="Copy the folder&#x27;s path"');
 });
 
 const figure = (html: string, label: string) =>
   html.match(new RegExp(`${label}<span[^>]*>(.*?)</span>`))?.[1].replace(/<[^>]*>/g, "");
 
-it.each([null, "Read refused"])("keeps the unread live count unknown: %s", (error) => {
-  S.error = error;
-  expect(figure(render(<ProjectPage workDir="/work/shop" tab="runs" />), "Live runs")).toBe("–");
+it("says what a folder the server does not list means", () => {
   S.loaded = true;
-  expect(figure(render(<ProjectPage workDir="/work/shop" tab="runs" />), "Live runs")).toBe("0");
+  const html = render(<ProjectPage workDir="/work/shop" tab="pipeline" />);
+  expect(html).toContain(">unlisted</span>");
+  expect(html.match(/The server does not list this folder\./g)).toHaveLength(2);
+  expect(html).toContain("It lists a temporary project only while it has a live run; another folder may have been moved, deleted or hidden.");
+});
+
+it("makes every tab a link to its address", () => {
+  const html = render(<ProjectPage workDir="/work/shop" tab="runs" />);
+  for (const tab of ["", "/pipeline", "/environment"]) {
+    expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*role="tab")(?=[^>]*href="#/projects/%2Fwork%2Fshop${tab}")`));
+  }
 });
 
 it.each([null, "Read refused"])("keeps unread last activity unknown: %s", (error) => {

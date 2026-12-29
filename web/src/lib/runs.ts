@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { InputSender, RuntimeState, type SessionDetails } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError, sessions } from "./client";
-import { S, needs, stateOf, tsDate, type Root } from "./store";
+import { RETRY_MS, S, needs, stateOf, tsDate, type Root } from "./store";
 
 export type RunFilter = "live" | "working" | "needs" | "ended";
 
@@ -88,24 +88,38 @@ export function listRuns(details: SessionDetails[], filter: RunFilter, workDir =
   return runs.filter((r) => !workDir || r.workDir === workDir).sort(newestFirst);
 }
 
+// A page that is opened again shows these at once, so Back finds the list as long as it was.
+let lastDetails: SessionDetails[] | null = null;
+
 /** What the daemon stored about every run; read again when a run starts or ends and with every read of the projects. */
 export function useDetails(finished = false): {
   details: SessionDetails[] | null;
   ended: Run[];
   error: string | null;
 } {
-  const [state, setState] = useState({ details: null as SessionDetails[] | null, error: null as string | null });
+  const [state, setState] = useState({ details: lastDetails, error: null as string | null });
+  const [failures, countFailure] = useReducer((n: number) => n + 1, 0);
   const live = [...S.roots.keys()].sort().join();
   useEffect(() => {
     let dead = false;
+    let retry = 0;
     sessions.listSessionDetails({}).then(
-      (got) => !dead && setState({ details: got.sessions, error: null }),
-      (err) => !dead && setState((old) => ({ ...old, error: handleApiError(err) })),
+      (got) => {
+        if (dead) return;
+        lastDetails = got.sessions;
+        setState({ details: got.sessions, error: null });
+      },
+      (err) => {
+        if (dead) return;
+        setState((old) => ({ ...old, error: handleApiError(err) }));
+        retry = window.setTimeout(countFailure, RETRY_MS);
+      },
     );
     return () => {
       dead = true;
+      window.clearTimeout(retry);
     };
-  }, [live, S.projects, finished]);
+  }, [live, S.projects, finished, failures]);
   const ended = useMemo(() => listRuns(state.details ?? [], "ended"), [state.details]);
   return { ...state, ended };
 }

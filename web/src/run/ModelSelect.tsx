@@ -3,7 +3,7 @@ import { sessions } from "../lib/client";
 import { modelLabel, modelName } from "../lib/models";
 import { S, emit, type Root } from "../lib/store";
 import type { Act } from "./RunActions";
-import css from "./run.module.css";
+import css from "./composer.module.css";
 
 const LATER = "Applies from the next answer.";
 

@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { go, hrefOf, type RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/runs";
 import { S, stateOf } from "../lib/store";
+import { useTabTitle } from "../lib/tabTitle";
 import { Composer } from "../run/Composer";
 import { LogError } from "../run/LogError";
 import { ModelSelect } from "../run/ModelSelect";
@@ -61,6 +62,7 @@ export function RunPage({ id, pane = null }: Props) {
   const log = useLog(BigInt(id));
   const shown = useRef(false);
   const unknown = !shown.current && !S.roots.has(id);
+  useTabTitle(unknown ? `#${id} · coagent` : null);
   if (unknown && log.error && !log.rows.length) return <NoRun id={id} log={log} />;
   if (unknown && log.loading) return <Loading text="Loading the conversation…" />;
   shown.current = true;
@@ -91,7 +93,6 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
   const run = useMemo(() => ({ id, subagents, live, selected }), [id, subagents, live, selectedHref]);
   const addressed = pane?.kind === "call" ? callKey(pane.owner, pane.id) : "";
   const calls = useOpenCalls(addressed, () => go({ page: "run", id, pane: selected }));
-  const { act, error: refusal } = useAct();
   const { act: actOnModel, error: modelRefusal } = useAct();
   const [treeOpened, setTreeOpened] = useState(false);
   // A choice in the tree closes it again, also when it was chosen already.
@@ -107,8 +108,6 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
           state={state}
           ended={ended}
           status={status}
-          act={act}
-          error={refusal}
           treeOpened={treeOpened}
           onTree={() => setTreeOpened(!treeOpened)}
         />

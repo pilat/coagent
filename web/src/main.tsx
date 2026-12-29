@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { Boundary } from "./Boundary";
 import { styleNonce } from "./lib/nonce";
+import { keepPlaces } from "./lib/place";
 import { theme, themeVariables } from "./theme";
 import { Empty } from "./ui/States";
 
@@ -26,6 +27,8 @@ const crashed = (
     </Button>
   </Empty>
 );
+
+keepPlaces();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

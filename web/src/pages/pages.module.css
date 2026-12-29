@@ -28,7 +28,7 @@
 }
 
 .folder {
-  padding-left: 23px;
+  padding-inline: 23px 8px;
   color: var(--ui-text-tertiary);
   font-family: var(--mantine-font-family-monospace);
   font-size: 12px;

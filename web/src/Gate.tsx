@@ -1,6 +1,7 @@
 import { Box, Button, PasswordInput, Stack, Text } from "@mantine/core";
 import { IconArrowRight } from "@tabler/icons-react";
 import { useState, type FormEvent } from "react";
+import { useTabTitle } from "./lib/tabTitle";
 import { saveToken } from "./lib/token";
 import { Brand, SchemeButton } from "./Shell";
 import css from "./shell.module.css";
@@ -9,6 +10,7 @@ import { ErrorNote } from "./ui/States";
 import { MonoValue } from "./ui/Values";
 
 export function Gate({ notice }: { notice: string | null }) {
+  useTabTitle("Sign in · coagent");
   const [value, setValue] = useState("");
   const token = value.trim();
   const isHash = /^[0-9a-f]{64}$/i.test(token);
@@ -24,14 +26,19 @@ export function Gate({ notice }: { notice: string | null }) {
       <form className={css.gateCard} onSubmit={submit}>
         <Card title="Sign in" actions={<SchemeButton />}>
           <Stack gap={16}>
-            <Text size="sm" lh={1.8} c="dimmed">
-              Run <MonoValue>coagent web</MonoValue> and open the link it prints, or paste the token from{" "}
-              <MonoValue>~/.coagent/web/token</MonoValue> (or one from <MonoValue>{"coagent token <id>"}</MonoValue>).
-              It stays in this browser&apos;s localStorage.
+            <Text size="sm" lh={1.8}>
+              On the host, run <MonoValue>coagent web</MonoValue> and open the link it prints.
             </Text>
             {notice ? <ErrorNote>{notice}</ErrorNote> : null}
             <PasswordInput
-              label="Token"
+              label="Or paste a token here"
+              descriptionProps={{ lh: 1.9, mb: 8 }}
+              description={
+                <>
+                  It is in <MonoValue>~/.coagent/web/token</MonoValue> on the host;{" "}
+                  <MonoValue>{"coagent token <id>"}</MonoValue> makes another one. This browser keeps it until you sign out.
+                </>
+              }
               autoComplete="off"
               value={value}
               error={isHash && "That is the token_sha256 from the config. Paste the token itself: it starts with coagent_."}

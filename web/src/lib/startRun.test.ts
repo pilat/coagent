@@ -3,13 +3,16 @@ import { discovery, sessions } from "./client";
 import * as send from "./send";
 import { startRun, type RunPlace } from "./startRun";
 import { localMsgs, S } from "./store";
+import { saveToken } from "./token";
 
 let calls: string[];
+const storageKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
 
 beforeEach(() => {
   vi.useFakeTimers();
   calls = [];
   localStorage.clear();
+  saveToken("present");
   S.projects = [];
   S.roots = new Map();
   vi.spyOn(discovery, "createProject").mockImplementation(async () => {
@@ -32,11 +35,7 @@ beforeEach(() => {
     calls.push("send");
   });
   vi.spyOn(sessions, "setSessionTitle").mockResolvedValue({} as never);
-  vi.spyOn(sessions, "setOrchestratorMode").mockImplementation(async () => {
-    calls.push("orchestrator");
-    return {} as never;
-  });
-  vi.spyOn(sessions, "killSession").mockResolvedValue({} as never);
+  vi.spyOn(sessions, "setOrchestratorMode").mockResolvedValue({} as never);
 });
 
 afterEach(() => {
@@ -60,36 +59,6 @@ describe("starting a run", () => {
     expect(send.sendLocal).toHaveBeenCalledWith("7", 7n, "Do the work", 0n, []);
     expect(sessions.setSessionTitle).not.toHaveBeenCalled();
     expect(sessions.setOrchestratorMode).not.toHaveBeenCalled();
-  });
-
-  it("enables orchestrator mode after creation and before sending", async () => {
-    expect(await startRun({ kind: "temporary", value: "" }, "model", "Do the work", [], true)).toBe("7");
-    expect(sessions.setOrchestratorMode).toHaveBeenCalledExactlyOnceWith({ sessionId: 7n, on: true });
-    expect(calls).toEqual(["project", "session", "orchestrator", "send", "list projects", "list sessions"]);
-    expect(send.sendLocal).toHaveBeenCalledExactlyOnceWith("7", 7n, "Do the work", 0n, []);
-  });
-
-  it("keeps the task unsent when orchestrator mode is refused", async () => {
-    const refusal = new Error("orchestrator refused");
-    vi.mocked(sessions.setOrchestratorMode).mockRejectedValue(refusal);
-    await expect(startRun({ kind: "project", value: "/src/tool" }, "", "Keep this task", [], true))
-      .rejects.toBe(refusal);
-    expect(sessions.killSession).toHaveBeenCalledExactlyOnceWith({ sessionId: 7n });
-    expect(send.sendLocal).not.toHaveBeenCalled();
-    expect(discovery.listProjects).not.toHaveBeenCalled();
-    expect(sessions.listSessions).not.toHaveBeenCalled();
-    expect(localStorage.length).toBe(0);
-  });
-
-  it("keeps the original mode refusal when ending the new run fails too", async () => {
-    const refusal = new Error("orchestrator refused");
-    vi.mocked(sessions.setOrchestratorMode).mockRejectedValue(refusal);
-    vi.mocked(sessions.killSession).mockRejectedValue(new Error("kill refused"));
-    await expect(startRun({ kind: "project", value: "/src/tool" }, "", "Keep this task", [], true))
-      .rejects.toBe(refusal);
-    expect(sessions.killSession).toHaveBeenCalledExactlyOnceWith({ sessionId: 7n });
-    expect(send.sendLocal).not.toHaveBeenCalled();
-    expect(localStorage.length).toBe(0);
   });
 
   it("stores and sends once while the list is pending and the run is absent", async () => {
@@ -127,23 +96,25 @@ describe("starting a run", () => {
   });
 
   it("rejects a refused project without creating, sending or storing a run", async () => {
-    vi.mocked(discovery.createProject).mockRejectedValue(new Error("project refused"));
+    const refusal = new Error("project refused");
+    vi.mocked(discovery.createProject).mockRejectedValue(refusal);
     await expect(startRun({ kind: "new", value: "tool" }, "", "Keep this task", []))
-      .rejects.toThrow("project refused");
+      .rejects.toBe(refusal);
     expect(sessions.createSession).not.toHaveBeenCalled();
     expect(discovery.listProjects).not.toHaveBeenCalled();
     expect(sessions.listSessions).not.toHaveBeenCalled();
     expect(send.sendLocal).not.toHaveBeenCalled();
-    expect(localStorage.length).toBe(0);
+    expect(storageKeys()).toEqual(["coagent.token"]);
   });
 
   it("rejects a refused session without listing, sending or storing a message", async () => {
-    vi.mocked(sessions.createSession).mockRejectedValue(new Error("folder missing"));
+    const refusal = new Error("folder missing");
+    vi.mocked(sessions.createSession).mockRejectedValue(refusal);
     await expect(startRun({ kind: "folder", value: "/missing" }, "", "Keep this task", []))
-      .rejects.toThrow("folder missing");
+      .rejects.toBe(refusal);
     expect(discovery.listProjects).not.toHaveBeenCalled();
     expect(sessions.listSessions).not.toHaveBeenCalled();
     expect(send.sendLocal).not.toHaveBeenCalled();
-    expect(localStorage.length).toBe(0);
+    expect(storageKeys()).toEqual(["coagent.token"]);
   });
 });

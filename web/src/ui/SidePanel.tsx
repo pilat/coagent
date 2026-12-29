@@ -1,7 +1,7 @@
 import { Button, Drawer } from "@mantine/core";
 import type { FormEvent, ReactNode } from "react";
 import { ErrorNote } from "./States";
-import css from "./ui.module.css";
+import css from "./panel.module.css";
 
 type PanelProps = {
   opened: boolean;
@@ -46,10 +46,10 @@ export function SidePanelForm({ submitLabel, ready, busy, error, onSubmit, child
   return (
     <SidePanel {...panel} onClose={close}>
       <form className={css.form} onSubmit={submit}>
-        <div className={css.fields}>
+        <fieldset className={css.fields} disabled={busy}>
           {children}
           {error ? <ErrorNote>{error}</ErrorNote> : null}
-        </div>
+        </fieldset>
         <div className={css.formFoot}>
           <Button variant="default" disabled={busy} onClick={close}>
             Cancel

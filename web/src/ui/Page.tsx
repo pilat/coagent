@@ -2,8 +2,17 @@ import { Group, Title } from "@mantine/core";
 import { IconArrowLeft } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { hrefOf, type Route } from "../lib/route";
-import { ErrorNote } from "./States";
+import { S } from "../lib/store";
+import { useTabTitle } from "../lib/tabTitle";
+import { ErrorNote, ReadError } from "./States";
 import css from "./ui.module.css";
+
+type FailedRead = {
+  /** What could not be read, as in "the runs". */
+  what: string;
+  reason: string;
+  onRetry: () => void;
+};
 
 type Props = {
   title: string;
@@ -13,6 +22,8 @@ type Props = {
   description?: ReactNode;
   actions?: ReactNode;
   error?: string | null;
+  /** The page's own read, when it failed. */
+  failed?: FailedRead | null;
   children?: ReactNode;
 };
 
@@ -25,8 +36,9 @@ export function BackLink({ label, route }: { label: string; route: Route }) {
   );
 }
 
-/** A page's header with its actions, then its cards; an error stands above them. */
-export function Page({ title, tags, back, description, actions, error, children }: Props) {
+/** A page's header with its actions, then its cards; an error stands above them. The browser's tab has its title. */
+export function Page({ title, tags, back, description, actions, error, failed, children }: Props) {
+  useTabTitle(`${title} · coagent`);
   return (
     <div className={css.page}>
       <div className={css.head}>
@@ -42,6 +54,11 @@ export function Page({ title, tags, back, description, actions, error, children 
           {actions}
         </Group>
       </div>
+      {failed ? (
+        <ReadError className={S.loaded ? css.floats : undefined} onRetry={failed.onRetry}>
+          Cannot read {failed.what}: {failed.reason.replace(/\.$/, "")}. Trying again…
+        </ReadError>
+      ) : null}
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       {children}
     </div>

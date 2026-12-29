@@ -2,7 +2,7 @@ import { Group, Paper, Text } from "@mantine/core";
 import { useEffect } from "react";
 import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
 import type { CommandList } from "../lib/commands";
-import css from "./run.module.css";
+import css from "./composer.module.css";
 
 export const SUGGESTIONS_ID = "run-suggestions";
 export const suggestionId = (index: number) => `${SUGGESTIONS_ID}-${index}`;

@@ -4,9 +4,9 @@ import { Fragment, type ReactNode } from "react";
 import css from "./values.module.css";
 
 /** A word about a thing that is not its state: temporary, orchestrator, a host. */
-export function Tag({ icon: TagIcon, children }: { icon?: Icon; children: ReactNode }) {
+export function Tag({ icon: TagIcon, title, children }: { icon?: Icon; title?: string; children: ReactNode }) {
   return (
-    <span className={css.tag}>
+    <span className={css.tag} title={title}>
       {TagIcon ? <TagIcon size={12} stroke={1.5} aria-hidden /> : null}
       {children}
     </span>
@@ -27,15 +27,33 @@ export function Copy({ value, label, className }: { value: string; label: string
   );
 }
 
-/** A path, an image, a model or a name from the configuration; `copy` adds a button to it. */
-export function MonoValue({ copy, children }: { copy?: boolean | string; children: string }) {
-  const value = <code className={css.mono}>{children}</code>;
+export function Count({ title, children }: { title?: string; children: number }) {
+  const named = title ? { title, role: "img", "aria-label": title } : {};
+  return (
+    <span className={css.count} {...named}>
+      {children}
+    </span>
+  );
+}
+
+/** A folder loses its start because its end tells it from its neighbours. */
+export function FolderPath({ children }: { children: string }) {
+  return (
+    <span className={css.path} title={children}>
+      <bdi dir="ltr">{children}</bdi>
+    </span>
+  );
+}
+
+type MonoProps = { copy?: string; path?: boolean; children: string };
+
+export function MonoValue({ copy, path, children }: MonoProps) {
+  const value = <code className={css.mono}>{path ? <FolderPath>{children}</FolderPath> : children}</code>;
   if (!copy) return value;
-  const label = typeof copy === "string" ? copy : "Copy";
   return (
     <span className={css.copyable}>
       {value}
-      <Copy value={children} label={label} className={css.copy} />
+      <Copy value={children} label={copy} className={css.copy} />
     </span>
   );
 }
