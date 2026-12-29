@@ -13,8 +13,13 @@ and named his own console, aikano, as the donor of its style.
 
 ## Decision
 
-- **The look is data in one place.** `web/src/ui/tokens.css` holds every colour, radius and shadow for both schemes.
-  The theme points Mantine's own variables at them.
+- **The look is shared between tokens, theme and pieces.** `web/src/ui/tokens.css` defines scheme-dependent surface,
+  text, accent and state colours, shadows, and shared surface and control radii. `web/src/theme.ts` defines the two
+  ten-step dark and violet palettes, spacing, font sizes and radius scale, and maps Mantine's surface and text variables
+  to the tokens. Default primary buttons and the menu's count use the theme's violet palette, separately from the
+  scheme's accent tokens.
+  Some fixed radii remain in component styles, including tags in `web/src/ui/values.module.css` and the count in
+  `web/src/shell.module.css`.
 - **Pages are drawn with the pieces in `web/src/ui`:** page, card, table, badge, values, states, side panel, dialog. A
   page does not use the library's table, badge, alert, drawer, modal, loader or pagination directly.
 - **States have five tones:** ok, busy, attention, error and idle. A new state picks one of them; it brings no colour.
@@ -23,7 +28,7 @@ and named his own console, aikano, as the donor of its style.
 
 ## Consequences
 
-- A change of the look is a change of the tokens or of one piece, and every page follows.
+- Shared tokens and theme settings change the components that use them; local component styles own their remaining details.
 - A page that needs something new extends a piece first, which is slower than styling it in place.
 - The rule about direct use is kept by review and by a search named in `web/README.md`; no linter checks it.
 - The built client grows by about 50 kB.

@@ -1,5 +1,5 @@
 import { Code, Group, Stack, Text, Title } from "@mantine/core";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { ToolCallState, type GetToolCallResponse } from "../gen/coagent/v1/coagent_pb";
 import { argumentsOf } from "../lib/callArguments";
 import { sessions } from "../lib/client";
@@ -7,15 +7,17 @@ import { byteSize } from "../lib/format";
 import { ErrorNote, Waiting } from "../ui/States";
 import { StatusBadge, type Status } from "../ui/StatusBadge";
 import { useRunRead } from "./useRunRead";
+import { RunContext } from "./RunContext";
+import { isActive } from "./useSubagents";
 import css from "./run.module.css";
 
 const MAX_BYTES = 256 * 1024;
 
 const STATE: Partial<Record<ToolCallState, Status>> = {
-  [ToolCallState.PENDING]: { word: "No result", tone: "busy" },
+  [ToolCallState.COMPLETED]: { word: "Done", tone: "ok" },
   [ToolCallState.FAILED]: { word: "Failed", tone: "error" },
 };
-const DONE: Status = { word: "Done", tone: "ok" };
+const UNKNOWN: Status = { word: "Unknown", tone: "idle" };
 
 function Part({ name, text, omitted }: { name: string; text: string; omitted?: bigint }) {
   return (
@@ -39,6 +41,7 @@ function Arguments({ call }: { call: GetToolCallResponse }) {
 
 /** One call's arguments and result; only a live run can still store a result, so only then is it read again. */
 export function CallView({ owner, id, live }: { owner: bigint; id: string; live: boolean }) {
+  const { id: runId, subagents } = useContext(RunContext);
   const [call, setCall] = useState<GetToolCallResponse | null>(null);
   const error = useRunRead(
     async (signal) => {
@@ -51,6 +54,11 @@ export function CallView({ owner, id, live }: { owner: bigint; id: string; live:
     live,
   );
   const toolState = call?.toolCall?.state ?? ToolCallState.UNSPECIFIED;
+  const subagent = subagents.find((agent) => agent.sessionId === owner);
+  const ownerLive = live && (String(owner) === runId || (subagent !== undefined && isActive(subagent)));
+  const state: Status = toolState === ToolCallState.PENDING
+    ? { word: "No result", tone: ownerLive ? "busy" : "idle" }
+    : STATE[toolState] ?? UNKNOWN;
   return (
     <Stack gap={16} className={css.scrolled}>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
@@ -59,7 +67,7 @@ export function CallView({ owner, id, live }: { owner: bigint; id: string; live:
         <>
           <Group gap="sm">
             <Title order={2} ff="monospace">{call.toolCall?.name || "Tool call"}</Title>
-            <StatusBadge {...(STATE[toolState] ?? DONE)} />
+            <StatusBadge {...state} />
           </Group>
           <Arguments call={call} />
           {toolState === ToolCallState.PENDING ? null : (

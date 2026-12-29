@@ -8,6 +8,7 @@ import {
 } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { render } from "../test/render";
+import { RunContext } from "./RunContext";
 import {
   ProcessList,
   ProcessRows,
@@ -106,20 +107,30 @@ describe("the background processes of a run", () => {
     ["interrupted", "Interrupted"],
     ["future_state", "future_state"],
   ])("draws no ended state as running: %s", (state, word) => {
-    const drawn = processState(process("bgp_01", state));
+    const drawn = processState(process("bgp_01", state), true);
     expect(drawn.word).toBe(word);
-    expect(drawn.tone).not.toBe(processState(process("bgp_02", "running")).tone);
+    expect(drawn.tone).not.toBe(processState(process("bgp_02", "running"), true).tone);
   });
 
   it("shows the exit code of a failed process", () => {
     const failed = process("bgp_01", "failed");
     failed.exitCode = 0;
-    expect(processState(failed).word).toBe("Exit 0");
+    expect(processState(failed, true).word).toBe("Exit 0");
   });
 
   it("says so for a run that never had one", () => {
     const html = render(<ProcessRows processes={[]} hasMore={false} />);
     expect(html).toContain("This run has started no background processes.");
+  });
+
+  it("draws a running process row of an ended run as idle", () => {
+    const html = render(
+      <RunContext value={{ id: "1", live: false, subagents: [] }}>
+        <ProcessRows processes={[process("process", "running")]} hasMore={false} />
+      </RunContext>,
+    );
+    expect(html.match(/data-tone="([^"]+)"/)?.[1]).toBe("idle");
+    expect(html).toContain(">Running</span>");
   });
 
   it("reads once for each Status reply, without a timer of its own", async () => {

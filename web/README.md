@@ -66,7 +66,9 @@ Restart the daemon after editing the config. Open `http://<api.listen>/` and pas
 
 ## Design language
 
-`src/ui/tokens.css` holds the colours, radii and shadows for both schemes; `src/theme.ts` points Mantine's variables at them. Pages and `src/run` use the pieces in `src/ui` and never Table, Badge, Alert, Drawer, Modal, Loader, Pagination or DataList directly. The themed controls use Mantine directly. See [ADR-0138](../docs/adr/0138-the-admin-client-is-drawn-with-its-own-pieces.md).
+`src/ui/tokens.css` defines scheme-dependent surface, text, accent and state colours, shadows, and shared surface and control radii. `src/theme.ts` defines the two ten-step dark and violet palettes, spacing, font sizes and radius scale, and maps Mantine's surface and text variables to the tokens. Default primary buttons and the menu's count use the theme's violet palette, separately from the scheme's accent tokens. Some fixed radii remain in component styles, including tags in `src/ui/values.module.css` and the count in `src/shell.module.css`.
+
+Pages and `src/run` use the pieces in `src/ui` and never Table, Badge, Alert, Drawer, Modal, Loader, Pagination or DataList directly. The themed controls use Mantine directly. See [ADR-0138](../docs/adr/0138-the-admin-client-is-drawn-with-its-own-pieces.md).
 
 From the repository root, this search must print nothing:
 
@@ -79,10 +81,10 @@ A state picks one tone; its owner keeps the words and state map.
 | Tone | Means | States |
 | --- | --- | --- |
 | `ok`, green | up, or finished well | box Running; Connected; subagent Returned; process and call Done |
-| `busy`, amber, its dot pulses | works now | run and subagent Working; process Running; call No result; Connecting…, Reconnecting… |
+| `busy`, amber, its dot pulses | works now | run and subagent Working; process Running while its run is live; call No result while its run is live and its owner is the run itself or a listed active subagent; Connecting…, Reconnecting… |
 | `attention`, violet | waits for you | run Replied |
 | `error`, red | failed | run Not sent and unread Error; Failed, Exit n, Timed out, Interrupted, output limits; subagent Killed |
-| `idle`, grey | at rest | run Idle, Ending, Ended, Scheduled, read Error; box Stopped; Queued, Stopped, Cancelled, unknown |
+| `idle`, grey | at rest | run Idle, Ending, Ended, Scheduled, read Error; box Stopped; process Running when its run is not live; call No result when its run is not live or its subagent is inactive or unlisted; Queued, Stopped, Cancelled, unknown |
 
 The smallest supported width is 1024 px. Down to 768 px the menu folds below 992 px, tables scroll inside their cards and the run's side card is hidden. There is no phone layout.
 
@@ -90,7 +92,7 @@ The smallest supported width is 1024 px. Down to 768 px the menu folds below 992
 
 - `src/App.tsx`: authentication and the addressed page, with live state and interrupted-upload recovery.
 - `src/Shell.tsx`, `src/shell.module.css`: grouped section menu, brand, connection state and browser colour scheme button.
-- `src/theme.ts`: Mantine defaults, component classes and variables that follow the tokens.
+- `src/theme.ts`: dark and violet palettes, spacing, font sizes, radii, Mantine defaults, component classes and variables that follow the tokens.
 - `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel and confirmation dialog pieces.
 - `src/pages/{ProjectsPage,ProjectPage,RunsPage,RunsTable,Ago}.tsx`: project and run pages, filters and tables.
 - `src/pages/{PipelinesPage,BlockList}.tsx`: server-supplied pipelines and their ordered blocks, also shown on a listed project's page.

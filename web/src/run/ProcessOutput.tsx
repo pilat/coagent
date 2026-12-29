@@ -33,7 +33,7 @@ function Facts({ process, live }: { process: BackgroundProcess; live: boolean })
         {processName(process)}
       </Text>
       <Group gap="sm" mt="sm">
-        <StatusBadge {...processState(process)} />
+        <StatusBadge {...processState(process, live)} />
         <Text size="sm" c="dimmed">
           {live || !isRunning(process) ? processDuration(process) : ""}
         </Text>

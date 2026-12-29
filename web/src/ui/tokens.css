@@ -1,3 +1,5 @@
+@layer scrollbars, mantine;
+
 :root {
   --ui-bg-page: #0c0f18;
   --ui-bg-raised: #121521;
@@ -70,7 +72,9 @@ body {
   background: rgba(139, 92, 246, 0.3);
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(128, 128, 128, 0.35) transparent;
+@layer scrollbars {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(128, 128, 128, 0.35) transparent;
+  }
 }

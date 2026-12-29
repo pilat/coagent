@@ -31,7 +31,8 @@ const STATE: Record<string, Status> = {
   interrupted: { word: "Interrupted", tone: "error" },
 };
 
-export function processState({ state, exitCode }: BackgroundProcess): Status {
+export function processState({ state, exitCode }: BackgroundProcess, live: boolean): Status {
+  if (state === "running" && !live) return { word: "Running", tone: "idle" };
   if (state === "failed" && exitCode !== undefined) return { word: `Exit ${exitCode}`, tone: "error" };
   return STATE[state] ?? { word: state, tone: "idle" };
 }
@@ -77,7 +78,7 @@ export function shownProcesses(processes: BackgroundProcess[], all: boolean): Ba
 
 function ProcessRow({ process }: { process: BackgroundProcess }) {
   const { id, live } = useContext(RunContext);
-  const { word, tone } = processState(process);
+  const { word, tone } = processState(process, live);
   const name = processName(process);
   return (
     <Group gap="md" wrap="nowrap" justify="space-between" className={css.sideRow}>

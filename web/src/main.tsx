@@ -1,7 +1,7 @@
+import "./ui/tokens.css";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "@mantine/core/styles.layer.css";
-import "./ui/tokens.css";
 import { Button, MantineProvider } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { StrictMode } from "react";

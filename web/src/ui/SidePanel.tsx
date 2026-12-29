@@ -41,19 +41,22 @@ type FormProps = Omit<PanelProps, "beside"> & {
 
 /** A form in a side panel. The fields scroll, the buttons stay; the caller keeps what was typed. */
 export function SidePanelForm({ submitLabel, ready, busy, error, onSubmit, children, ...panel }: FormProps) {
+  const close = () => {
+    if (!busy) panel.onClose();
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (ready && !busy) onSubmit();
   };
   return (
-    <SidePanel {...panel}>
+    <SidePanel {...panel} onClose={close}>
       <form className={css.form} onSubmit={submit}>
         <div className={css.fields}>
           {children}
           {error ? <ErrorNote>{error}</ErrorNote> : null}
         </div>
         <div className={css.formFoot}>
-          <Button variant="default" onClick={panel.onClose}>
+          <Button variant="default" disabled={busy} onClick={close}>
             Cancel
           </Button>
           <Button type="submit" disabled={!ready} loading={busy}>
