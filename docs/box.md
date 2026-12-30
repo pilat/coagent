@@ -32,6 +32,13 @@ An empty or omitted image uses `buildpack-deps:noble-scm`. Changing it does not
 replace an existing container. Names starting with `-` or containing whitespace
 or control characters, including NUL, are refused.
 
+On Environments, Change saves the image for new boxes to `config.yaml`. Restart
+from the bar under the header to use it, then Recreate the boxes that should
+use the new image. A box keeps its image until recreated. Recreating before
+the restart still uses the old image; the dialog names both and says so.
+Recreate first loads the image, so a failed download leaves the existing box.
+It loses installed packages and keeps home files and the project's folder.
+
 The image must provide `sh`, `bash`, `git`, `cut`, `grep`, `readlink`, `setpriv`, `sleep`,
 `env` and `tzdata`, plus glibc for a self-built server that links to it. The
 first start reports a missing `cut`, `grep`, `readlink`, `setpriv` or `sleep` by name.
@@ -172,6 +179,16 @@ box:
     GITHUB_TOKEN: [github.com, api.github.com, uploads.github.com]
 ```
 
+On Secrets, Add secret offers usable names from the server's secrets file and
+asks only for allowed hosts. Edit changes the hosts; Remove takes the name out
+of the saved configuration. Changes wait for a restart, marked on their rows
+and named in the bar under the header. A removed entry stays visible while in
+use; Keep it restores its hosts in use. Discard changes in the bar takes back
+all settings saved since the last start, including hand edits.
+To replace a value, change its line in `~/.coagent/secrets` on the server and
+run `coagent restart` there. A value change alone creates no pending setting.
+The client never asks for or shows a value.
+
 Every box gets every listed name as an environment variable whose value starts
 with `coagent-virtual-`. A new agent gets new virtual keys. The real value stays
 on the server; only the egress proxy puts it into an outgoing HTTPS request
@@ -187,7 +204,9 @@ reserved for the box and cannot be secret names.
 Values must have at least eight characters, contain no control characters, and
 differ from provider, manager and web-search credentials. Each entry needs at
 least one plain lower-case DNS name: no scheme, port, path, wildcard or address.
-Invalid entries fail startup and `config_edit` without displaying their values.
+Invalid entries fail startup, `config_edit` and client saves without displaying
+their values. A value refusal deliberately gives the same text for these rules;
+it does not disclose which condition the value failed.
 
 Git uses a credential helper for each listed host and rewrites both
 `git@host:repository` and `ssh://git@host/repository` to HTTPS. For GitHub, list
@@ -280,9 +299,23 @@ a neighbour that misses the deadline also keeps the old folder mounted.
 
 ## Looking inside and removing a box
 
-The admin client's Environments page and `ListBoxes` show the same boxes by their registered project.
+Use the admin client's Environments page or a project's Environment tab to
+create, recreate and remove its box. Environments and `ListBoxes` show the same
+boxes by registered project; search by name or folder and filter by Running,
+Old image or No box. Create box starts it once to check the image, then stops
+it. A refused first start removes the container and keeps its home volume.
 
-Use Docker's own commands; select the container and volume belonging to the
+Recreate and Remove first send idle agents away. Working runs, running
+background processes, open reads or an unrecovered agent refuse the act;
+stop that work and try again. A sleeping run may wake in a new box. Each dialog
+lists what is lost and what stays. Remove the box loses installed packages;
+Remove with home files also loses caches, tools, shell history and logins in
+its home, and asks for a tick. The project's folder is always kept. Only the
+box's own container and volume with this coagent home's label are changed.
+Home files retained after removing a box are not listed while it has no box;
+create one again to remove both together.
+
+For inspection or manual recovery, use Docker's own commands; select the container and volume belonging to the
 intended coagent home and project:
 
 ```sh

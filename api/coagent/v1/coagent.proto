@@ -291,6 +291,29 @@ service DiscoveryService {
   // ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
   // No call reads or sets a secret's value.
   rpc ListSecrets(ListSecretsRequest) returns (ListSecretsResponse);
+  // CreateBox makes a stopped box for a project from new_box_image. Docker may download the image first, so the call
+  // can take minutes; leaving it ends the download. Only an operator may call it.
+  rpc CreateBox(CreateBoxRequest) returns (CreateBoxResponse);
+  // RemoveBox removes a project's box and what was installed in it. It is refused while a run or a background
+  // process is at work there. The project's folder is never touched. Only an operator may call it.
+  rpc RemoveBox(RemoveBoxRequest) returns (RemoveBoxResponse);
+}
+
+// ConfigurationService reads and changes config.yaml, the daemon's configuration. The daemon reads the file when it
+// starts, so a change is used after a restart. Only an operator may call it. No message holds a secret's value.
+service ConfigurationService {
+  // GetConfiguration returns what the file says now, what the daemon uses, and what differs. Unavailable means that
+  // the file or the secrets file cannot be read at the moment.
+  rpc GetConfiguration(GetConfigurationRequest) returns (GetConfigurationResponse);
+  // ChangeConfiguration validates one change as a start would and writes it. A refused change writes nothing.
+  rpc ChangeConfiguration(ChangeConfigurationRequest) returns (ChangeConfigurationResponse);
+  // ApplyConfiguration restarts the daemon, which then uses the file. The restart cuts the step every working run is
+  // in and ends commands and background processes; the runs go on by themselves afterwards. If the daemon cannot
+  // start with the file, it goes back to the one it last started with and says so in rolled_back.
+  rpc ApplyConfiguration(ApplyConfigurationRequest) returns (ApplyConfigurationResponse);
+  // DiscardConfiguration returns the file to the exact text the daemon started with. It also takes back edits made by
+  // hand on the server since then; the file stays in a timestamped backup. Validation still needs valid secrets syntax.
+  rpc DiscardConfiguration(DiscardConfigurationRequest) returns (DiscardConfigurationResponse);
 }
 
 // DaemonService reports the daemon itself. GetStatus is the only call daemon.sock serves, without a token.
@@ -927,6 +950,116 @@ message Secret {
   string name = 1;
   // The only hosts the real value is sent to.
   repeated string hosts = 2;
+}
+
+message CreateBoxRequest {
+  // Project.work_dir of a registered project.
+  string work_dir = 1;
+  // Make the box of a project that has one anew. The image is loaded before the old box is removed; the files of its
+  // home directory stay. Refused while a run or a background process is at work there. Without it a project that has a
+  // box is refused.
+  bool replace = 2;
+}
+
+message CreateBoxResponse {}
+
+message RemoveBoxRequest {
+  // Box.work_dir.
+  string work_dir = 1;
+  // Also delete the files of the box's home directory. Without it the project's next box finds them again.
+  bool home_files = 2;
+}
+
+message RemoveBoxResponse {}
+
+message GetConfigurationRequest {}
+
+message GetConfigurationResponse {
+  // Names the exact file that saved was read from.
+  string revision = 1;
+  // What the file says; the daemon uses it after a restart. Absent when the file is not valid.
+  Configuration saved = 2;
+  // What the daemon uses now. Absent when it has no copy of the file it started with.
+  Configuration in_use = 3;
+  // The file says something else than the daemon uses.
+  bool restart_pending = 4;
+  // What a restart would change; empty when in_use is absent or the secrets file has invalid dotenv syntax.
+  repeated ConfigurationDifference pending = 5;
+  // This start refused the changed file and went back to the one the daemon had started with before. The refused file
+  // is kept as config.yaml.refused until another one is refused. False again after the next change.
+  bool rolled_back = 6;
+  // What the refused file would have changed.
+  repeated ConfigurationDifference refused = 7;
+  // Names of the entries of the secrets file that a secret or a key can refer to, in order. An entry whose value
+  // cannot be used is left out. Empty when the secrets file has invalid dotenv syntax.
+  repeated string secret_names = 8;
+  // Why the file cannot be used. Invalid dotenv syntax gives a fixed instruction to correct secrets on the server,
+  // keeps revision, in_use and the rollback report, and omits saved and pending; restart_pending compares file bytes.
+  string problem = 9;
+}
+
+// Configuration holds the settings that ChangeConfiguration can change.
+message Configuration {
+  // The image that new boxes are created from.
+  string new_box_image = 1;
+  // The secrets that boxes can use, ordered by name.
+  repeated Secret box_secrets = 2;
+}
+
+// ConfigurationDifference names one setting that differs, not its values.
+message ConfigurationDifference {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_NEW_BOX_IMAGE = 1;
+    KIND_BOX_SECRET = 2;
+    // Everything that Configuration does not hold, however much of it differs.
+    KIND_OTHER = 3;
+  }
+  enum Change {
+    CHANGE_UNSPECIFIED = 0;
+    CHANGE_ADDED = 1;
+    CHANGE_CHANGED = 2;
+    CHANGE_REMOVED = 3;
+  }
+  Kind kind = 1;
+  // The name of the secret; empty for a setting there is only one of.
+  string name = 2;
+  Change change = 3;
+}
+
+message ChangeConfigurationRequest {
+  // The revision the change was made for; Aborted means that the file has changed since.
+  string revision = 1;
+  oneof change {
+    // Empty returns to the default image.
+    string new_box_image = 2;
+    // Adds a secret of the boxes, or replaces the hosts of the one with this name.
+    Secret put_box_secret = 3;
+    // The name of the secret that boxes lose. Its value stays in the secrets file.
+    string remove_box_secret = 4;
+  }
+}
+
+message ChangeConfigurationResponse {
+  // The revision of the file as it was written.
+  string revision = 1;
+}
+
+message ApplyConfigurationRequest {
+  // The revision to start with; Aborted means that the file has changed since.
+  string revision = 1;
+}
+
+message ApplyConfigurationResponse {}
+
+message DiscardConfigurationRequest {
+  // The revision to take back; Aborted means that the file has changed since.
+  string revision = 1;
+}
+
+message DiscardConfigurationResponse {
+  // The revision of the file as it was written.
+  string revision = 1;
 }
 
 message GetSessionStatusRequest {

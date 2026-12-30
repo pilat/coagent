@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/configapply"
+	"github.com/pilat/coagent/internal/configops"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managerdiscovery"
@@ -127,6 +129,11 @@ func newAppFixture(t *testing.T) *appFixture {
 		environments,
 		managerdiscovery.New(store, environments, cfg),
 		sessionbus.New(),
+		configapply.New(
+			configops.New(filepath.Join(projects, "config.yaml"), filepath.Join(projects, "secrets")),
+			nil,
+			nil,
+		),
 	)
 	return &appFixture{factory: factory, store: store, db: db, backend: backend, p: p, q: q}
 }

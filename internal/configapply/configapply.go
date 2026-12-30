@@ -3,7 +3,6 @@ package configapply
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"slices"
 	"sync"
 
@@ -22,6 +21,8 @@ type Service struct {
 	claimed     bool
 	appliedBy   int64
 	restartSent bool
+	rolledBack  bool
+	booted      string // The revision the server started with.
 }
 
 // New gives placeholders a process-local identity without retaining document state.
@@ -62,24 +63,14 @@ func (a *Service) apply(
 	sessionID int64,
 	staged *configops.Staged,
 ) (sessionwire.ConfigEdit, error) {
-	a.mu.Lock()
-	if a.claimed {
-		a.mu.Unlock()
-
-		return sessionwire.ConfigEdit{}, errors.New(
-			"another config change is already being applied — make one change at a time",
-		)
+	if err := a.claim(); err != nil {
+		return sessionwire.ConfigEdit{}, err
 	}
-
-	a.claimed = true
-	a.mu.Unlock()
 
 	applied := false
 	defer func() {
 		if !applied {
-			a.mu.Lock()
-			a.claimed = false
-			a.mu.Unlock()
+			a.release()
 		}
 	}()
 

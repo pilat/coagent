@@ -44,8 +44,8 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 	id := f.root(t, f.p, nil)
 	app := f.control(t, nil)
 	calls := []struct {
-		name, want string
-		call       func() error
+		name, want, operation string
+		call                  func() error
 	}{
 		{name: "SetSessionModel", want: "an app cannot change a session's model", call: func() error {
 			return app.SetSessionModel(t.Context(), controllerapi.SessionSetModelData{SessionID: id, Model: "other"})
@@ -69,6 +69,47 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 			_, err := app.ListSecrets(t.Context())
 			return err
 		}},
+		{name: "CreateBox", want: "an app cannot create boxes", operation: "create box", call: func() error {
+			return app.CreateBox(t.Context(), f.p, false)
+		}},
+		{name: "RemoveBox", want: "an app cannot remove boxes", operation: "remove box", call: func() error {
+			return app.RemoveBox(t.Context(), f.p, true)
+		}},
+		{
+			name:      "Configuration",
+			want:      "an app cannot read the configuration",
+			operation: "read configuration",
+			call: func() error {
+				_, err := app.Configuration(t.Context())
+				return err
+			},
+		},
+		{
+			name:      "ChangeConfiguration",
+			want:      "an app cannot change the configuration",
+			operation: "change configuration",
+			call: func() error {
+				_, err := app.ChangeConfiguration(t.Context(), "revision", controllerapi.ConfigurationChange{})
+				return err
+			},
+		},
+		{
+			name:      "ApplyConfiguration",
+			want:      "an app cannot restart the daemon",
+			operation: "apply configuration",
+			call: func() error {
+				return app.ApplyConfiguration(t.Context(), "revision")
+			},
+		},
+		{
+			name:      "DiscardConfiguration",
+			want:      "an app cannot change the configuration",
+			operation: "discard configuration",
+			call: func() error {
+				_, err := app.DiscardConfiguration(t.Context(), "revision")
+				return err
+			},
+		},
 		{name: "BindChat", call: func() error { return app.BindChat(t.Context(), "chat") }},
 		{name: "ChatFocus", call: func() error {
 			_, err := app.ChatFocus(t.Context(), "chat")
@@ -98,7 +139,16 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 			if want == "" {
 				want = "an app keeps no chat; follow a root with TailOutput"
 			}
-			require.EqualError(t, test.call(), want)
+
+			err := test.call()
+			if test.operation != "" {
+				var denied controllerapi.OperatorRefusalError
+				require.ErrorAs(t, err, &denied)
+				assert.Equal(t, want, denied.Error())
+				want = test.operation + ": " + want
+			}
+
+			require.EqualError(t, err, want)
 		})
 	}
 	assert.Empty(t, f.backend.calls)
@@ -138,7 +188,8 @@ func TestAppControllerHandlesEveryCapabilityMethod(t *testing.T) {
 		"SetSessionTitle", "Orchestrator", "SetOrchestrator", "ResetChatFocus", "ChatOutputs", "ChatSessions",
 		"SessionKilled", "Successor", "ChatOutputsBefore", "Subagents", "SubagentMessages", "SessionStatus",
 		"SessionInputs", "BackgroundProcesses", "BackgroundProcessOutput", "ToolCall", "UploadFile", "OutputFile",
-		"ListBoxes", "ListSecrets",
+		"ListBoxes", "ListSecrets", "CreateBox", "RemoveBox", "Configuration", "ChangeConfiguration",
+		"ApplyConfiguration", "DiscardConfiguration",
 	}
 	appPassThrough := []string{"Subscribe", "Unsubscribe", "ListModels"}
 	var actual []string

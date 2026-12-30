@@ -162,12 +162,21 @@ func (sessionService) GetTurnOutcome(
 }
 
 func refusal(ctx context.Context, err error) error {
+	if denied, ok := errors.AsType[controllerapi.OperatorRefusalError](err); ok {
+		return connect.Errorf(connect.CodePermissionDenied, "%s", denied)
+	}
+
 	if ctx.Err() != nil {
 		return connect.Errorf(connect.CodeUnavailable, "the local API is closing")
 	}
 
-	if errors.Is(err, controllerapi.ErrUnavailable) || errors.Is(err, controllerapi.ErrDockerUnavailable) {
+	if errors.Is(err, controllerapi.ErrUnavailable) || errors.Is(err, controllerapi.ErrDockerUnavailable) ||
+		errors.Is(err, controllerapi.ErrConfigurationUnreadable) {
 		return connect.Errorf(connect.CodeUnavailable, "%s", err.Error())
+	}
+
+	if errors.Is(err, controllerapi.ErrConfigurationChanged) {
+		return connect.Errorf(connect.CodeAborted, "%s", err.Error())
 	}
 
 	return connect.Errorf(connect.CodeFailedPrecondition, "%s", err.Error())

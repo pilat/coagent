@@ -38,6 +38,13 @@ type Service interface {
 	// ClearPending removes the marker p came from — the caller's acknowledgement
 	// that boot resolved it. A marker superseded by a newer apply is left alone.
 	ClearPending(p Pending) error
+	// KeepBooted keeps the file of this revision as the one a failed boot returns to;
+	// a file that has changed since it was loaded is not kept.
+	KeepBooted(revision string) error
+	// ReadCopy reads a config that this service kept beside config.yaml.
+	ReadCopy(kept Copy) ([]byte, error)
+	// Secrets reads the secrets file as the next boot would.
+	Secrets() (config.Secrets, error)
 	// ConfigHash is the current file's sha256, "" when there is no file.
 	ConfigHash() (string, error)
 	// ConfigPath is where the config this service mutates lives.
@@ -80,6 +87,15 @@ func (s *svc) ReadDocument() ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+func (s *svc) Secrets() (config.Secrets, error) {
+	secrets, err := config.LoadSecretsFrom(s.secretsPath)
+	if err != nil {
+		return nil, fmt.Errorf("load secrets: %w", err)
+	}
+
+	return secrets, nil
 }
 
 // StageDocument validates the complete candidate as given. Credentials may be

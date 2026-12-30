@@ -76,20 +76,24 @@ func (s *svc) ClearPending(p Pending) error {
 	return nil
 }
 
-// Rollback restores the backup the marker names. A marker with no backup means
-// the apply created the very first config file: removing it is the way back.
+// Rollback restores the config the daemon last started with, or the marker's backup when none was kept.
+// A marker with no backup means the apply created the very first config file: removing it is the way back.
 func (s *svc) Rollback(p Pending) error {
-	if p.BakPath == "" {
+	if err := s.keepRefused(); err != nil {
+		logger.Named("configops.rollback").Warn("refused_config_not_kept", zap.Error(err))
+	}
+
+	data, err := s.rollbackTarget(p)
+	if err != nil {
+		return err
+	}
+
+	if data == nil {
 		if err := os.Remove(s.configPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("remove config: %w", err)
 		}
 
 		return nil
-	}
-
-	data, err := os.ReadFile(p.BakPath)
-	if err != nil {
-		return fmt.Errorf("read backup %s: %w", p.BakPath, err)
 	}
 
 	target, err := configTarget(s.configPath)

@@ -51,8 +51,11 @@ into the web client; new tabs and bookmarks stay signed in. `coagent web` prints
 the token.
 The web client is an admin client with Projects (folders and their runs), Runs (live and ended work with names
 and dates), Pipelines (each project's ordered blocks), Environments (running or stopped boxes, their images
-and the image for new boxes) and Secrets (names and allowed hosts). Environments and Secrets are read-only;
-no call reads or sets a secret's value. New run starts work in a listed project or a temporary one;
+and the image for new boxes) and Secrets (names and allowed hosts). Environments and a project's Environment
+tab create, recreate and remove boxes; Environments also filters them by project, state and image. Secrets
+adds names, changes allowed hosts, removes entries and keeps removals that still wait. No call reads or sets
+a secret's value. Saved settings wait for a restart; the bar below every page's header names them and offers
+Restart or Discard changes. New run starts work in a listed project or a temporary one;
 New project, on Projects, takes a name or an existing folder and the task of its first run.
 Paste a screenshot or copied file into its message box, or use the file picker, to send files with a message.
 The browser uses an 8 MiB request limit. Put a bigger file into the project's folder and write its path.
@@ -73,8 +76,12 @@ copy with [`GetOutputFile`](docs/local-api.md#calls), addressed by its output ro
 `/config` in a run's message box authorizes reading the current document
 and applying the complete candidate `config.yaml`; an
 accepted edit restarts the daemon and rolls back if the configuration cannot
-boot. Secrets stay in `~/.coagent/secrets`, maintained by hand outside the
-conversation — never paste a credential into a chat.
+boot. The last configuration that started is kept as `config.yaml.booted`; a failed start restores it and
+keeps the refused changes as `config.yaml.refused`, both beside `config.yaml` with mode 0600. A missing
+booted copy falls back to the write's backup. The client reports which changes were refused.
+Secrets stay in `~/.coagent/secrets`, maintained by hand outside the conversation — never paste a
+credential into a chat. To replace a value, change its line there and restart the server; changing only
+the secrets file does not create a pending configuration change in the client.
 
 On Projects, choose New project, give the existing folder of your checkout and the task of its first run:
 

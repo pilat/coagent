@@ -119,7 +119,7 @@ func TestNeighbour_JoiningHasADeadline(t *testing.T) {
 	require.NotNil(t, h.treeAgent(other))
 	ctx, cancel := context.WithTimeout(h.ctx, 100*time.Millisecond)
 	defer cancel()
-	ended, err := h.mgr.endIdleNeighbours(ctx, record)
+	ended, err := h.mgr.endIdleAgents(ctx, h.mgr.agents.neighbours(record))
 	require.NoError(t, err)
 	assert.False(t, ended)
 	entry, err := h.mgr.startTreeAgent(h.ctx, record)

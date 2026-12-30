@@ -159,7 +159,7 @@
   inset: 0;
 }
 
-.table td :is(a, button, [title]):not(.rowCover) {
+:where(.table td :is(a, button, [title]):not(.rowCover)) {
   position: relative;
   z-index: 1;
 }
@@ -188,91 +188,15 @@
   font-size: 12px;
 }
 
-.state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 220px;
-  padding: 32px 24px;
-  color: var(--ui-text-secondary);
-  font-size: 13px;
-  text-align: center;
+.table tr:has(+ .rowNote) td {
+  border-bottom: 0;
 }
 
-.stateAction {
-  margin-top: 12px;
+.table .rowNote td {
+  height: auto;
+  padding-block: 0 12px;
 }
 
-.stateIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 8px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-surface);
-  background: var(--ui-accent-muted);
-  color: var(--ui-accent);
-}
-
-.waiting {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ui-text-secondary);
-  font-size: 13px;
-}
-
-.error {
-  padding: 10px 12px;
-  background: color-mix(in srgb, var(--ui-tone-error) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ui-tone-error) 28%, transparent);
-}
-
-.errorIcon {
-  margin-inline-end: 8px;
-  color: var(--ui-tone-error);
-}
-
-.errorText {
-  color: var(--ui-text);
-  font-size: 13px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* Over a list that is already drawn: above it, the note would push the rows away from the pointer. */
-.floats {
-  position: fixed;
-  z-index: 50;
-  bottom: 20px;
-  left: 50%;
-  width: max-content;
-  max-width: min(720px, calc(100vw - 40px));
-  transform: translateX(-50%);
-  background: color-mix(in srgb, var(--ui-tone-error) 10%, var(--ui-bg-elevated));
-  box-shadow: var(--ui-shadow-float);
-}
-
-.readError {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.readError button {
-  flex: none;
-}
-
-.dialogBody {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  color: var(--ui-text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
+.stale {
+  opacity: 0.6;
 }

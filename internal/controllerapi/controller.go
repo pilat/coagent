@@ -34,9 +34,12 @@ type ChatController interface {
 // built-in managers reach it only through coagent.v1.
 type Controller interface {
 	ChatController
+	ConfigurationController
 	SpawnFavorites(ctx context.Context) ([]string, error)
 	ListSkills(ctx context.Context, data ConfigSkillsData) (*ConfigSkillsResultData, error)
 	ListRecentProjects(ctx context.Context) (*ProjectListResultData, error)
 	ListBoxes(ctx context.Context) (*BoxListData, error)
 	ListSecrets(ctx context.Context) ([]SecretInfo, error)
+	CreateBox(ctx context.Context, workDir string, replace bool) error
+	RemoveBox(ctx context.Context, workDir string, withHome bool) error
 }

@@ -26,6 +26,19 @@
   font-weight: 500;
 }
 
+.hint {
+  margin-bottom: 4px;
+  color: var(--ui-text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.fieldError {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .input {
   font-size: 13px;
 }
@@ -71,6 +84,20 @@ input:not(:checked) + .track {
 
 .option {
   font-size: 13px;
+}
+
+.pill {
+  height: 20px;
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.pill button {
+  min-width: 20px;
 }
 
 .tooltip {

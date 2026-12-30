@@ -33,7 +33,7 @@ func (s *Service) startRunAgent(
 		return s.startTreeAgent(ctx, root)
 	}
 
-	ended, err := s.endIdleNeighbours(ctx, root)
+	ended, err := s.endIdleAgents(ctx, s.agents.neighbours(root))
 	if err != nil {
 		return nil, err
 	}
@@ -86,12 +86,12 @@ func (s *Service) treeOccupied(ctx context.Context, tree *tree, current *runner)
 	return len(processes) != 0 || entry != nil && entry.reads != 0, nil
 }
 
-// A box mounts the replacement only after its last agent has left.
-func (s *Service) endIdleNeighbours(ctx context.Context, root *sessionwire.SessionRecord) (bool, error) {
+// endIdleAgents reports whether every given agent has left its box; it stops at the first one at work.
+func (s *Service) endIdleAgents(ctx context.Context, agents []projectAgent) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, neighbourEndTimeout)
 	defer cancel()
 
-	for _, neighbour := range s.agents.neighbours(root) {
+	for _, neighbour := range agents {
 		entry, err := s.endIdleNeighbour(ctx, neighbour)
 		if errors.Is(err, errNeighbourBusy) {
 			return false, nil

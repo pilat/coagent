@@ -27,6 +27,10 @@ func (s *svc) ResolvePending(p Pending, bootErr error) (Outcome, error) {
 	}
 
 	switch {
+	case hash != p.NewHash && s.refusedBefore(p, hash):
+		// An earlier boot went back and then failed as well, so nobody has been told yet.
+		out.RolledBack = true
+		out.Verdict = Reject("", errors.New("an earlier start could not use the new config, so it was rolled back"))
 	case hash != p.NewHash:
 		// The write never landed. Nothing to roll back — the file on disk is
 		// still the one that was working.

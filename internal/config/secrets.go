@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/caarlos0/env/v11"
@@ -25,6 +26,8 @@ var secretRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 type Credential struct {
 	Field string
 	Value string
+	// Decoded holds a scalar's distinct loader value, such as a !!binary value.
+	Decoded string
 }
 
 // Secrets holds credentials parsed from ~/.coagent/secrets. They are never
@@ -70,7 +73,7 @@ func LoadSecretsFrom(path string) (Secrets, error) {
 	// Never wrap the parser's error: godotenv quotes the file around the fault.
 	values, err := godotenv.UnmarshalBytes(data)
 	if err != nil {
-		return nil, fmt.Errorf("parse secrets file %q: not valid dotenv syntax", path)
+		return nil, fmt.Errorf("parse secrets file %q: %w", path, ErrInvalidSecrets)
 	}
 
 	return values, nil
@@ -84,6 +87,24 @@ func (s Secrets) Environment() map[string]string {
 	maps.Copy(merged, env.ToMap(os.Environ()))
 
 	return merged
+}
+
+// ReferableNames lists, in name order, the entries that a ${VAR} reference can use. A value written where a name
+// belongs must not be listed as one: an entry without a usable value is left out, and so is a name that holds a value.
+func (s Secrets) ReferableNames() []string {
+	values := SecretValues(s, nil)
+
+	var names []string
+
+	for _, name := range slices.Sorted(maps.Keys(s)) {
+		if len(s[name]) < MinSecretValueLen || !boxSecretName.MatchString(name) || containsBoxValue(name, values) {
+			continue
+		}
+
+		names = append(names, name)
+	}
+
+	return names
 }
 
 // resolveSecrets substitutes ${VAR} references in the fields allowed to carry a

@@ -9,7 +9,7 @@ import { S } from "../lib/store";
 import { render } from "../test/render";
 import { ProjectPage } from "./ProjectPage";
 
-vi.mock("../lib/boxes", () => ({ useBoxes: vi.fn(() => ({ boxes: null, error: "" })) }));
+vi.mock("../lib/boxes", () => ({ useBoxes: vi.fn(() => ({ boxes: null, readAt: null, error: "" })) }));
 vi.mock("../lib/runs", async (original) => ({
   ...await original<typeof import("../lib/runs")>(),
   useDetails: vi.fn(() => ({ details: null, ended: [], error: null })),
@@ -21,7 +21,7 @@ afterEach(() => {
   S.error = null;
   S.projects = [];
   S.roots.clear();
-  vi.mocked(useBoxes).mockReturnValue({ boxes: null, error: "" });
+  vi.mocked(useBoxes).mockReturnValue({ boxes: null, readAt: null, error: "" });
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
 });
 
@@ -41,7 +41,7 @@ it.each<ProjectTab>(["pipeline", "environment"])("keeps stored-run errors out of
 });
 
 it("shows the box refusal without inventing a box", () => {
-  vi.mocked(useBoxes).mockReturnValue({ boxes: null, error: "Boxes refused" });
+  vi.mocked(useBoxes).mockReturnValue({ boxes: null, readAt: null, error: "Boxes refused" });
   const html = render(<ProjectPage workDir="/work/shop" tab="environment" />);
   expect(html).toContain("Boxes refused");
   expect(html).not.toMatch(/Loading|No box/);

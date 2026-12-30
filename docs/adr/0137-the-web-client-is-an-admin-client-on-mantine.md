@@ -4,6 +4,7 @@
 - **Date:** 2026-12-28
 - **Amends:** [ADR-0119](0119-the-loopback-listener-serves-the-embedded-web-client.md) — `style-src` of the page carries a nonce per response; the build lists its licences; CI opens the page in a real browser
 - **Amended by:** [ADR-0138](0138-the-admin-client-is-drawn-with-its-own-pieces.md) — one icon set is bundled, and pages are drawn with the client's own pieces
+- **Amended by:** [ADR-0140](0140-the-operators-client-changes-the-configuration.md) — the client changes configuration by typed acts and lists usable names from the secrets file
 
 ## Context
 

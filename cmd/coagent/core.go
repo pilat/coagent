@@ -144,7 +144,7 @@ func newCoreControl(
 	applier *configapply.Service,
 ) *core {
 	discovery := managerdiscovery.New(sessions, environments, cfg)
-	controller := managercontrol.New(service, sessions, environments, discovery, bus)
+	controller := managercontrol.New(service, sessions, environments, discovery, bus, applier)
 
 	return &core{
 		controller:     controller,

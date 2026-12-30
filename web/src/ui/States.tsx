@@ -1,7 +1,8 @@
-import { Alert, Button, Loader, type AlertProps } from "@mantine/core";
-import { IconAlertTriangle, type Icon } from "@tabler/icons-react";
+import { ActionIcon, Alert, Button, Loader, type AlertProps } from "@mantine/core";
+import { IconAlertTriangle, IconX, type Icon } from "@tabler/icons-react";
 import type { ReactNode } from "react";
-import css from "./ui.module.css";
+import type { Tone } from "./StatusBadge";
+import css from "./states.module.css";
 
 /** Fills a card while its first answer is on the way. */
 export function Loading({ text = "Loading…" }: { text?: string }) {
@@ -72,5 +73,22 @@ export function ReadError({ onRetry, children, ...note }: ReadErrorProps) {
         ) : null}
       </span>
     </ErrorNote>
+  );
+}
+
+/** Why an act on a row was refused, beside the row. */
+export function RowRefusal({ text, onClose, children }: { text: string; onClose: () => void; children?: ReactNode }) {
+  return <ErrorNote withCloseButton closeButtonLabel="Close" onClose={onClose}>{text}{children}</ErrorNote>;
+}
+
+type NoteProps = { tone: Tone; title?: string; onClose?: () => void; children: ReactNode };
+
+/** A consequence to know before acting, or a fact about the whole server. */
+export function Note({ tone, title, onClose, children }: NoteProps) {
+  return (
+    <div className={css.note} data-tone={tone} role="status">
+      <div className={css.noteText}>{title ? <div className={css.noteTitle}>{title}</div> : null}{children}</div>
+      {onClose ? <ActionIcon aria-label="Close" onClick={onClose}><IconX size={14} stroke={1.5} /></ActionIcon> : null}
+    </div>
   );
 }

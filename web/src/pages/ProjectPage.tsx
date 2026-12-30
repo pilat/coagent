@@ -1,4 +1,4 @@
-import { Anchor, Group, Tabs, Text } from "@mantine/core";
+import { Anchor, Group, Tabs } from "@mantine/core";
 import { IconActivity, IconBox, IconRoute, type Icon } from "@tabler/icons-react";
 import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { useBoxes } from "../lib/boxes";
@@ -8,11 +8,12 @@ import { useDetails } from "../lib/runs";
 import { S, loadAll, tsDate } from "../lib/store";
 import { Card } from "../ui/Card";
 import { Page } from "../ui/Page";
-import { Empty, ErrorNote, Loading } from "../ui/States";
+import { Empty, Loading } from "../ui/States";
 import { Figure, MonoValue, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import { BlockList } from "./BlockList";
-import { BoxFacts } from "./BoxFacts";
+import { BoxState } from "./BoxFacts";
+import { BoxCard } from "./BoxCard";
 import { PlusButton, useNewRun } from "./NewRun";
 import { ProjectState } from "./ProjectState";
 import { RunsCard } from "./RunsCard";
@@ -42,25 +43,10 @@ function PipelineCard({ pipeline, unlisted }: { pipeline?: Pipeline; unlisted: b
   return <Card flush>{S.loaded ? <Empty icon={IconRoute}>{none}</Empty> : <Loading />}</Card>;
 }
 
-function BoxCard({ workDir, boxes, error }: { workDir: string } & ReturnType<typeof useBoxes>) {
-  return (
-    <Card title="Box" icon={IconBox}>
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {boxes ? (
-        <BoxFacts box={boxes.boxes.find((box) => box.workDir === workDir)} newBoxImage={boxes.newBoxImage} />
-      ) : null}
-      {!boxes && !error && !S.error ? (
-        <Text size="sm" c="dimmed">
-          Loading…
-        </Text>
-      ) : null}
-    </Card>
-  );
-}
-
 export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab }) {
   const stored = useDetails();
-  const { boxes, error: boxError } = useBoxes();
+  const read = useBoxes();
+  const { boxes } = read;
   const project = projectList().find((p) => p.workDir === workDir);
   const box = boxes?.boxes.find((b) => b.workDir === workDir);
   const runs = runsOfProject(workDir);
@@ -92,7 +78,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           {box ? (
             <Figure label="Box">
               <Anchor inherit c="inherit" href={hrefOf({ page: "project", workDir, tab: "environment" })}>
-                {box.running ? "Running" : "Stopped"}
+                <BoxState row={{ workDir, name, box }} known={!!boxes} />
               </Anchor>
             </Figure>
           ) : null}
@@ -121,7 +107,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           <PipelineCard pipeline={project?.pipeline} unlisted={unlisted} />
         </Tabs.Panel>
         <Tabs.Panel value="environment" pt="lg">
-          <BoxCard workDir={workDir} boxes={boxes} error={boxError} />
+          <BoxCard workDir={workDir} name={name} read={read} />
         </Tabs.Panel>
       </Tabs>
       {newRun.form}

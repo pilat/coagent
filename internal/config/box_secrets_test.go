@@ -36,7 +36,7 @@ func TestBoxSecrets(t *testing.T) {
 		{name: "empty name", value: value, hosts: []string{"example.test"}, want: "environment variable name"},
 		{name: "digit first", entry: "1VALUE", value: value, hosts: []string{"example.test"}, want: "environment variable name"},
 		{name: "punctuation", entry: "BOX-VALUE", value: value, hosts: []string{"example.test"}, want: "environment variable name"},
-		{name: "short value", entry: "BOX_VALUE", value: "small", hosts: []string{"example.test"}, want: "too short"},
+		{name: "short value", entry: "BOX_VALUE", value: strings.Repeat("x", 3), hosts: []string{"example.test"}, want: "value cannot be used in boxes"},
 		{name: "no hosts", entry: "BOX_VALUE", value: value, want: "at least one host"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -55,7 +55,7 @@ func TestBoxSecrets(t *testing.T) {
 			secret := value + string(control)
 			cfg := &UnifiedConfig{Box: BoxConfig{Secrets: map[string][]string{"BOX_VALUE": {"example.test"}}}}
 			_, err := cfg.BoxSecrets(Secrets{"BOX_VALUE": secret})
-			require.ErrorContains(t, err, "character")
+			require.ErrorContains(t, err, "value cannot be used in boxes")
 			assert.Contains(t, err.Error(), "box.secrets.BOX_VALUE:")
 			assert.NotContains(t, err.Error(), secret)
 		}
@@ -90,7 +90,7 @@ func TestBoxSecrets(t *testing.T) {
 			secrets := Secrets{"BOX_VALUE": value, "SERVER_VALUE": value}
 			require.NoError(t, cfg.resolveSecrets(secrets))
 			_, err := cfg.BoxSecrets(secrets)
-			require.ErrorContains(t, err, "own key", sink)
+			require.ErrorContains(t, err, "value cannot be used in boxes", sink)
 			assert.Contains(t, err.Error(), "box.secrets.BOX_VALUE:")
 			assert.NotContains(t, err.Error(), value)
 		}
@@ -209,8 +209,8 @@ func TestBoxSecrets_RegisteredNamesStayOutOfErrors(t *testing.T) {
 		want  string
 	}{
 		{name: "undefined", hosts: []string{"example.test"}, want: "not defined"},
-		{name: "short", value: "small", hosts: []string{"example.test"}, want: "too short"},
-		{name: "control", value: registered + "\n", hosts: []string{"example.test"}, want: "character"},
+		{name: "short", value: strings.Repeat("x", 3), hosts: []string{"example.test"}, want: "value cannot be used in boxes"},
+		{name: "control", value: registered + "\n", hosts: []string{"example.test"}, want: "value cannot be used in boxes"},
 		{name: "no hosts", value: registered, want: "at least one host"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

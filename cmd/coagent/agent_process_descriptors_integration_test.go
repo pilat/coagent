@@ -85,7 +85,11 @@ func processAgentExecEnvironment(t *testing.T, f *processFixture, values []strin
 	require.NoError(t, err)
 	overrides := make(map[string]string)
 	matched := false
-	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+	for line := range strings.Lines(string(data)) {
+		if !strings.HasSuffix(line, "\n") {
+			break
+		}
+
 		var call []string
 		require.NoError(t, json.Unmarshal([]byte(line), &call))
 		if len(call) == 0 || call[0] != "exec" || !slices.Contains(call, mark) {

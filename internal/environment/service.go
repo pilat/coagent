@@ -24,6 +24,12 @@ type Service interface {
 	PrepareBoxes(ctx context.Context) error
 	// ListBoxes asks Docker for the boxes that exist; it starts, stops and creates nothing.
 	ListBoxes(ctx context.Context) ([]BoxState, error)
+	// CreateBox makes and checks a stopped box for a project that has none; it downloads a missing image.
+	CreateBox(ctx context.Context, projectID int64, workDir string) error
+	// ReplaceBox makes a project's box anew from the image for new boxes; the home volume stays.
+	ReplaceBox(ctx context.Context, projectID int64, workDir string) error
+	// RemoveBox removes a box with no agent inside; its volume goes too when withHome is set.
+	RemoveBox(ctx context.Context, projectID int64, workDir string, withHome bool) error
 	StartAgent(tree sessionwire.Tree, token string) Agent
 }
 

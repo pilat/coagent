@@ -310,7 +310,9 @@ The admin client in `web/`, with a menu of sections and pages whose addresses ar
 and served by the **loopback listener** as a same-origin page. It holds an operator **API client** token in `localStorage`
 ([ADR-0119](adr/0119-the-loopback-listener-serves-the-embedded-web-client.md)). `coagent web` prints a link that
 signs it in through a `#token=` fragment, which the client stores and removes from the URL
-([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)).
+([ADR-0120](adr/0120-coagent-web-provisions-the-browser-client.md)). It manages project boxes and changes configuration
+by typed acts; saved changes wait until an operator restarts or discards them. Secret values stay on the server
+([ADR-0140](adr/0140-the-operators-client-changes-the-configuration.md)).
 _Avoid_: Web UI as a component name, frontend, dashboard, SPA.
 
 **API client**:
@@ -822,7 +824,10 @@ A kill and a clear end every descendant still working, also below an ended subag
 _Avoid_: teardown, shutdown (that is the daemon's).
 
 **pending apply**:
-A config change that has been written and is waiting for the restart to confirm it. Its marker (`~/.coagent/pending-apply.json`) carries the session to notify on rollback, the backup to restore, and the hash of the config that was about to land — which is what lets the next boot tell "the write never happened" from "the write landed and something else broke".
+A config change that has been written and is waiting for the restart to confirm it. Its marker (`~/.coagent/pending-apply.json`)
+carries the session to notify on rollback, the fallback backup and the intended file hash. A failed start restores the last
+booted file when available; the hash tells boot whether the write landed. The web client saves without restarting and names
+semantic differences from the file in use; the operator may apply or discard all of them.
 _Avoid_: transaction, staged config (that is the pre-write `Staged`).
 
 ## Memory & persistence

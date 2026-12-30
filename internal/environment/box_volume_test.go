@@ -22,7 +22,7 @@ func TestBox_ReplacesAVolumeFromAnotherFolder(t *testing.T) {
 	assert.FileExists(t, filepath.Join(f.state, "volumes", f.box.name))
 }
 
-func TestBox_KeepsAVolumeForItsFolderOrWithoutALabel(t *testing.T) {
+func TestBox_KeepsAVolumeOnlyForItsFolder(t *testing.T) {
 	for _, folderLabel := range []string{"same", "absent", "unlabelled"} {
 		t.Run(folderLabel, func(t *testing.T) {
 			f := newBoxFixture(t)
@@ -37,11 +37,28 @@ func TestBox_KeepsAVolumeForItsFolderOrWithoutALabel(t *testing.T) {
 			path := filepath.Join(f.state, "volumes", f.box.name)
 			before, err := os.ReadFile(path)
 			require.NoError(t, err)
-			f.enter(t)
+			release, err := f.box.enter(t.Context())
+			if release != nil {
+				release()
+			}
+
+			if folderLabel == "same" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "not labelled")
+				assert.Zero(t, f.box.inside)
+			}
+
 			after, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.Equal(t, before, after)
-			assert.Equal(t, [][]string{{"rm", f.box.name}}, boxRemovalCalls(t, f, f.box.name))
+			removed := [][]string{{"rm", f.box.name}}
+			if folderLabel != "same" {
+				removed = append(removed, []string{"rm", f.box.name})
+				assert.NoDirExists(t, filepath.Join(f.state, f.box.name))
+				assert.Zero(t, f.count(t, "start"))
+			}
+			assert.Equal(t, removed, boxRemovalCalls(t, f, f.box.name))
 		})
 	}
 }
@@ -62,10 +79,19 @@ func TestBox_KeepsAVolumeFromAnotherHome(t *testing.T) {
 	path := filepath.Join(f.state, "volumes", f.box.name)
 	before, err := os.ReadFile(path)
 	require.NoError(t, err)
-	f.enter(t)
+	release, err := f.box.enter(t.Context())
+	if release != nil {
+		release()
+	}
+
+	require.ErrorContains(t, err, "not labelled")
+	assert.Zero(t, f.box.inside)
+	assert.Equal(t, 1, f.count(t, "create"))
+	assert.NoDirExists(t, filepath.Join(f.state, f.box.name))
+	assert.Zero(t, f.count(t, "start"))
 	require.NoError(t, f.service.PrepareBoxes(t.Context()))
 	after, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after))
-	assert.Empty(t, boxRemovalCalls(t, f, f.box.name))
+	assert.Equal(t, [][]string{{"rm", f.box.name}}, boxRemovalCalls(t, f, f.box.name))
 }

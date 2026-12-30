@@ -7,7 +7,18 @@ import (
 	"strings"
 )
 
-var decoderExcerpt = regexp.MustCompile("(?s)^(.*? )`.*`( into)")
+const maskedText = "[REDACTED]"
+
+var (
+	decoderExcerpt = regexp.MustCompile("(?s)^(.*? )`.*`( into)")
+	quotedRefusal  = regexp.MustCompile("(?s)'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\"|`[^`]*`")
+)
+
+func maskQuotedRefusal(text string) string {
+	return quotedRefusal.ReplaceAllStringFunc(text, func(quoted string) string {
+		return quoted[:1] + maskedText + quoted[len(quoted)-1:]
+	})
+}
 
 func (a *Service) maskRefusal(text string, values map[string]string, usedPlaceholder bool) string {
 	if usedPlaceholder {
@@ -43,7 +54,7 @@ func (a *Service) maskRefusal(text string, values map[string]string, usedPlaceho
 	slices.SortFunc(forms, func(left, right string) int { return len(right) - len(left) })
 
 	for _, form := range forms {
-		text = strings.ReplaceAll(text, form, "[REDACTED]")
+		text = strings.ReplaceAll(text, form, maskedText)
 	}
 
 	return text

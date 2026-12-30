@@ -156,7 +156,7 @@ deps:
     mayDependOn: [coagenthome, config, logger, procexec, projectpath, sessionwire]
   managercontrol:
     # Deep scan also checks the injected command backend; source imports use Backend.
-    mayDependOn: [config, controllerapi, daemon, environment, git, managerdiscovery, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
+    mayDependOn: [config, configapply, controllerapi, daemon, environment, git, managerdiscovery, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
   managerdiscovery:
     mayDependOn: [coagenthome, config, controllerapi, environment, projectpath, sessionstore]
 

@@ -39,3 +39,26 @@
   padding: 12px 20px;
   border-top: 1px solid var(--ui-border);
 }
+
+.formNote {
+  padding: 10px 20px;
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+}
+
+.formNote + .formFoot {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.formQuestion {
+  flex: 1;
+  align-self: center;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.footStart {
+  margin-right: auto;
+}

@@ -1,0 +1,76 @@
+import { TagsInput } from "@mantine/core";
+import { useState } from "react";
+import { savedHosts } from "../lib/boxSecrets";
+import { C, changeConfiguration, useConfigurationAct } from "../lib/configuration";
+import { cleanHost, isHost } from "../lib/hosts";
+import { SAVED_NOTE, SidePanelForm } from "../ui/SidePanel";
+import { SecretNameSelect } from "../ui/SecretNameSelect";
+import { showRow } from "../ui/DataTable";
+
+/** Adds a secret, or changes the hosts of the named one. There is no field for a value: it stays on the server. */
+export function SecretForm({ name: edited, onClose }: { name?: string; onClose: () => void }) {
+  const [before] = useState(() => (edited ? savedHosts(edited) : []));
+  const [name, setName] = useState(edited ?? "");
+  const [hosts, setHosts] = useState(before);
+  const [refusedHost, setRefusedHost] = useState("");
+  const [hostText, setHostText] = useState("");
+  const [nameSearch, setNameSearch] = useState("");
+  const { busy, refusal, run } = useConfigurationAct(
+    (revision) => changeConfiguration({ case: "putBoxSecret", value: { name, hosts } }, revision),
+    () => {
+      onClose();
+      showRow(name);
+    },
+  );
+  const listed = new Set(C.value?.saved?.boxSecrets.map((secret) => secret.name));
+  const changed = [...hosts].sort().join() !== [...before].sort().join();
+  const typing = !!hostText.trim() || !!refusedHost || (!!nameSearch.trim() && nameSearch.trim() !== name);
+  const enter = (entered: string[]) => {
+    const cleaned = entered.map(cleanHost).filter(Boolean);
+    setHosts([...new Set(cleaned.filter(isHost))]);
+    setRefusedHost(cleaned.find((host) => !isHost(host)) ?? "");
+  };
+  // The hosts are checked here, so what the server still refuses is about the name.
+  const aboutName = !edited && refusal && !refusal.stale ? refusal.text : undefined;
+  return (
+    <SidePanelForm
+      opened
+      onClose={onClose}
+      title={edited ? `Hosts of ${edited}` : "Add a secret"}
+      submitLabel="Save"
+      ready={!!name && hosts.length > 0 && changed}
+      dirty={changed || name !== (edited ?? "") || typing}
+      busy={busy}
+      error={aboutName ? "" : (refusal?.text ?? "")}
+      note={SAVED_NOTE}
+      onSubmit={() => void run()}
+    >
+      {edited ? null : (
+        <SecretNameSelect
+          label="Name"
+          value={name}
+          onChange={setName}
+          onSearchChange={setNameSearch}
+          taken={(entry) => (listed.has(entry) ? "already added" : "")}
+          error={aboutName}
+          autoFocus
+        />
+      )}
+      <TagsInput
+        label="Sent only to"
+        description="Host names, for example api.github.com. Press Enter after each. The value is sent to no other host."
+        placeholder={hosts.length ? "" : "api.github.com"}
+        error={
+          refusedHost ? `${refusedHost} cannot be used. Name each host in full, for example events.pagerduty.com.` : undefined
+        }
+        value={hosts}
+        onChange={enter}
+        searchValue={hostText}
+        onSearchChange={setHostText}
+        splitChars={[",", " "]}
+        acceptValueOnBlur
+        data-autofocus={edited ? true : undefined}
+      />
+    </SidePanelForm>
+  );
+}

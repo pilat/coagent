@@ -1,6 +1,6 @@
 # coagent web
 
-The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks until the button in the top bar picks one. A menu opens Projects, Runs, Pipelines, Environments and Secrets, a project's pipeline, box and runs, or one run: the tree of its conversation, subagents and processes, and the chosen one beside it. Projects includes the folders of live runs even when discovery leaves them out. Environments shows running and stopped boxes with their images and the image for new boxes; Secrets shows names and allowed hosts. Both are read-only, and no call reads or sets a secret's value. From a project, New run opens a side panel for that project, with a Folder field only when the server does not list its folder. From Runs, New run asks for a listed project or, as the last choice, a temporary project. New project on Projects asks for a name or an existing folder and its first run; both choices keep a task because an existing folder is registered with its first session. Ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
+The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks until the button in the top bar picks one. A menu opens Projects, Runs, Pipelines, Environments and Secrets, a project's pipeline, box and runs, or one run: the tree of its conversation, subagents and processes, and the chosen one beside it. Projects includes the folders of live runs even when discovery leaves them out. Environments filters running, stopped, old-image and missing boxes, creates, recreates and removes them, and changes the image for new boxes. A project's Environment tab shares its box card and actions. Secrets adds names from the server's secrets file, edits hosts and removes entries; a removed entry stays visible while in use, with Keep it. No call reads or sets a secret's value. Saved settings wait for a restart; the bar below every page's header names them and offers Restart or Discard changes. From a project, New run opens a side panel for that project, with a Folder field only when the server does not list its folder. From Runs, New run asks for a listed project or, as the last choice, a temporary project. New project on Projects asks for a name or an existing folder and its first run; both choices keep a task because an existing folder is registered with its first session. Ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
 
 ## Prerequisites
 
@@ -47,6 +47,17 @@ A run **needs you** while it rests with a message you have not read or with an e
 While the pointer is over a list's rows, the keyboard is used in them, or a row's menu is open, the rows keep their places (`src/ui/useHeldRows.ts`): facts change in place, a run that left the list stays, new ones wait, and the sorted column shows a pause mark if the order would differ. A new search, filter, order or page is drawn at once. Touch hover, leaving the window and hiding the tab release the pointer's hold. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
 
 A `#token=` fragment signs in on load or when pasted into a signed-out tab, and is removed from the address and its history entry. On hash changes while signed in, a token fragment behaves like any other message anchor and cannot replace the stored token.
+
+`ConfigurationService` reads saved settings, settings in use and their semantic differences. The client never
+holds the whole configuration document. Each change sends one typed act and the revision captured when its
+form or dialog opened; only `Aborted` refreshes that revision while keeping the typed fields. Saving waits,
+applying restarts, and discarding restores the exact booted file, including taking back hand edits.
+`useConfigurationReads` runs only for a mounted, signed-in client and ends its reads and retries on sign-out.
+Restart state and change names live in `sessionStorage` through reloads. A refused restart names the lost
+changes and `config.yaml.refused`; its reason stays in the server's log. Invalid saved files with usable secrets
+show the in-use settings, a masked problem and Discard changes when a booted copy is available, with no Restart action.
+Invalid dotenv syntax keeps the masked in-use settings and rollback report with a fixed problem directing repair
+on the server. Discard is offered only for changed config.yaml bytes and refuses until secrets syntax is corrected.
 
 A page belongs to the one run in its address. After `/clear`, a page that saw its run live waits for pending sends, carries failed messages and the unsent draft, and opens the replacement's address. An already cleared run stays read-only with a link to its replacement; Back stays there too. Text and attached files are remembered per run in memory. An ended run automatically reads only stored data, never its agent's status or commands. Reading process output requires the explicit “Read the output” button; that and downloading a sent file start the project's box. The first read of a conversation is tried again until the daemon answers or refuses. The run's own conversation stays mounted, hidden and inert, while a subagent or a process is shown, and output that arrives there meanwhile stays unread. What is read stays in place whatever opens or closes around it.
 
@@ -101,24 +112,53 @@ Rules every page keeps:
 3. An action that ends or replaces something asks first, names its target, and keeps its dialog open until the server has answered (`ConfirmDialog`).
 4. A button shows that it was pressed until its result is visible; a refusal appears beside the control that caused it.
 5. Nothing moves under the pointer: not rows, not panels, not the place in a conversation.
-6. A failed read says what could not be read and why and tries again by itself. Runs, Projects, project pages and conversations offer "Try again" (`ReadError`); Environments, Pipelines and Secrets keep a plain error strip.
+6. A failed read says what could not be read and why and tries again by itself. Runs, Projects, project pages, Environments, Secrets and conversations offer "Try again" (`ReadError`); Pipelines keeps its plain error strip.
 7. An empty place says what would be here and offers the next step (`Empty` with `action`).
 8. Red means failed or destructive, violet means it needs you; neither is decoration.
 9. Text that is cut keeps the part that tells things apart (`FolderPath` loses its start), and its full value is in the title.
 10. The page says run, project, box, pipeline and server, never session, container or daemon internals; one fact stands in one place.
+
+Configuration and box forms keep these rules too:
+
+1. What is saved but not in use carries the same violet `PendingTag` on the object itself.
+2. Something removed but still in use stays visible until the restart, with Keep it.
+3. Solid red is for what loses data; permanent home-file removal also needs a tick.
+4. A dialog's title is a question naming its object, and Cancel has the focus.
+5. Nothing typed is lost without a question, and no poll closes a panel or dialog.
+6. A refusal stands on its field or row, says what happened and what to do, and drops internal prefixes.
+7. What the client can check or clean itself is not sent to be refused; pasted hosts are cleaned before becoming chips.
+8. The last good data stays after a read failure, dimmed and dated, with actions disabled.
+9. What can be clicked has a pointer, focus ring and place in the tab order; only rows that open something light up.
+10. The same object has the same name, badge, menu and dialog on every page.
+
+| Shared piece | Contract |
+| --- | --- |
+| `ConfirmDialog` | `title`, `children`, `confirm`, `destructive`, `tick`, `busy`, `blocked`, `error`; Cancel starts focused, and busy blocks every close gesture. |
+| `DialogList` | A label and short list for Lost, Stays, Will take effect or Interrupted. |
+| `SidePanelForm` | `dirty`, `note` and `footStart` extend the shared form. Dirty close asks in its foot; an outside click does nothing. Busy disables fields and closing; restart blocks saving while fields stay editable. `FormPanel` renders it without owning state. |
+| `Empty` | `action` places the primary next step under its text; an empty page draws no duplicate header button. |
+| `DataTable` | `rowHref` links within positioned cells, `rowNote` draws a line under a row and `showRow(key)` brings one into view. Sorting, `wide` and held rows remain shared. |
+| `Note`, `ErrorNote` | `Note.title` puts the dot on the first line; error grounds are opaque. |
+| `PendingTag` | "After the restart", "Changed, after the restart", or "In use until the restart". |
+| `Elapsed`, `RunLink`, `RowRefusal`, `SecretNameSelect` | Shared elapsed time, linked working runs, dismissible row refusals and usable secret-name selection with reasons for disabled names. |
+
+Red menu items use `--ui-tone-error`, field errors use 12 px text and pills follow `Tag`. These rules and
+the configuration bar are shared by every configuration page.
 
 The smallest supported width is 1024 px. Down to 768 px the menu folds below 992 px, tables scroll inside their cards and the run's tree folds behind a button. There is no phone layout.
 
 ## Code map
 
 - `src/App.tsx`: authentication and the addressed page, with interrupted-upload recovery. Signing out ends the event stream, the models' read and periodic reads. No list read or retry starts without a token; a list read already on its way finishes, and its late error is dropped.
-- `src/Shell.tsx`, `src/shell.module.css`: grouped section menu, brand, connection state and browser colour scheme button.
+- `src/Shell.tsx`, `src/shell.module.css`: grouped section menu, brand, connection state, fixed configuration bar below the header and browser colour scheme button.
+- `src/ConfigurationBar.tsx`, `src/ConfigurationDialogs.tsx`: pending, invalid-file, restarting and restarted states; restart, discard and rollback explanations with named changes and working runs.
 - `src/theme.ts`: dark and violet palettes, spacing, font sizes, radii, Mantine defaults, component classes and variables that follow the tokens.
 - `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel (`panel.module.css`), confirmation dialog and form dialog pieces.
 - `src/pages/{ProjectsPage,ProjectPage,ProjectState,RunsPage,RunsCard,RunsTable,Ago}.tsx`: project and run pages, filters, state counts and tables.
 - `src/pages/{PipelinesPage,BlockList}.tsx`: server-supplied pipelines and their ordered blocks, also shown on a listed project's page.
-- `src/pages/{EnvironmentsPage,BoxFacts}.tsx`, `src/lib/boxes.ts`: boxes by project and their images, read again while open; a project's page shares its box facts.
-- `src/pages/SecretsPage.tsx`: configured secret names and allowed hosts, without values, read again every four seconds while open.
+- `src/pages/{EnvironmentsPage,BoxCard,BoxFacts,BoxActions,BoxDialog,BoxImageCard,BoxReadNote}.tsx`: filtered boxes, project Environment cards, shared actions and losses, image edits and dated failed reads. `src/lib/boxes.ts` keeps the last answer; `src/lib/boxWork.ts` keeps each tab's box acts and refusals outside page lifetimes.
+- `src/pages/{SecretsPage,SecretForm}.tsx`, `src/lib/{boxSecrets,hosts}.ts`: saved and in-use secret names and hosts, pending additions/changes/removals, Keep it, name selection and pasted-host cleaning. Values are never fields.
+- `src/lib/{configuration,differences}.ts`: signed-in configuration reads, captured revisions, typed changes, shared restart state, refusals and names of pending settings. `useConfigurationAct` owns a configuration form's revision; the existing `useAct` owns ordinary asynchronous actions.
 - `src/pages/{NewRun,NewProject,RunsPage}.tsx`, `src/lib/startRun.ts`: one shared run form body, place fields owned by each entry, and ordered project creation, session creation and durable sending before the list refresh. A refused creation keeps the task unsent. Orchestrator mode is granted only through an existing run's menu.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the form's preset folder, deduplicated by folder.
 - `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.

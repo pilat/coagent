@@ -109,8 +109,10 @@ func checkHiddenCredentials(hidden, original string) error {
 	for _, credential := range credentials {
 		if !onlyHidden(credential.Value) {
 			field := credential.Field
-			if len(credential.Value) >= config.MinSecretValueLen {
-				field = strings.ReplaceAll(field, credential.Value, "[REDACTED]")
+			for _, value := range []string{credential.Value, credential.Decoded} {
+				if value != "" {
+					field = strings.ReplaceAll(field, value, "[REDACTED]")
+				}
 			}
 
 			return fmt.Errorf(

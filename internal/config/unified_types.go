@@ -154,7 +154,9 @@ type (
 
 	// UnifiedConfig represents the unified configuration file (~/.coagent/config.yaml)
 	UnifiedConfig struct {
-		RemovedKeys    []string                 `yaml:"-"`
+		RemovedKeys []string `yaml:"-"`
+		// Revision names the exact file LoadUnifiedConfig read.
+		Revision       string                   `yaml:"-"`
 		Providers      map[string]ProviderEntry `yaml:"providers,omitempty"`
 		Marketplaces   []MarketplaceEntry       `yaml:"marketplaces,omitempty"`
 		Models         []ModelEntry             `yaml:"models,omitempty"`

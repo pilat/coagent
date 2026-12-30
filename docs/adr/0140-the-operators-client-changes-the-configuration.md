@@ -1,0 +1,53 @@
+# ADR-0140: The operator's client changes the configuration by typed acts, and a restart applies them
+
+- **Status:** Accepted
+- **Date:** 2026-12-29
+- **Amends:** [ADR-0137](0137-the-web-client-is-an-admin-client-on-mantine.md) — the client writes, and may list the names of the secrets file's entries; [ADR-0093](0093-one-turn-grants-and-config-apply-live-in-the-process.md) — a failed start returns to the configuration that last started
+
+## Context
+
+`config.yaml` was changed by hand or by a model's `config_edit`, which replaces the whole document and restarts the
+server when its run ends. The owner wants to change images, secrets, providers and models in the admin client. The
+browser must not hold the document: it can contain literal credentials. A restart cuts off the step of every working
+run, and an operator usually changes several things at once, sometimes by mistake.
+
+## Decision
+
+- **A client sends one typed act** and the revision of the file it was made for. The server edits the file's text in
+  that one section, validates the result as a start would and commits it through the existing backup and marker.
+- **Saving and restarting are two acts.** A saved change waits until the operator applies it, or until any other
+  restart. The server says what waits, by comparing the file with the configuration it uses.
+- **What waits can be discarded.** The file returns to the exact text the server started with; hand edits go too.
+- **Nothing is reloaded live.**
+- **A failed start returns to the configuration the server last started with,** kept as `config.yaml.booted`, not to
+  the file before the last write. The refused file is kept as `config.yaml.refused`, and the client names what it lost.
+- **No value of a secret, and nothing that is true of a value, crosses `coagent.v1`.** The names of usable entries of
+  the secrets file do, so that a form can offer them.
+- **Invalid dotenv syntax preserves the in-use view and rollback report.** A fixed problem directs the operator to
+  correct the secrets file on the server; saved settings, differences and secret names are withheld. Only changed
+  config.yaml bytes offer Discard, which still refuses until the secrets file passes the existing validation.
+- **Only an operator may call this.** An operator could already let a run change hosts with `/config`; whoever holds an
+  operator's token decides where a secret is sent. An app token gets `PermissionDenied`; missing or unrecognized
+  bearer tokens, including a box's tree token, get `Unauthenticated` as on every other local API call.
+
+## Consequences
+
+- Comments and layout outside the changed section survive; inside it comments survive and blank lines do not.
+- Between a save and the restart the file and the running server differ, and every page that shows such a setting has
+  to say which of the two it shows.
+- A failed start and a discard take back everything since the last start, hand edits included. The text stays beside
+  the file: refused, or in a timestamped backup.
+- A new kind of change needs an edit function, a field of the act, a kind of difference and a form.
+- The model's whole-document configuration tools retain their existing read, validation and refusal behavior.
+
+## Alternatives Considered
+
+- **The whole document in the browser.** One call and no edit functions, but credentials would have to be hidden and
+  restored through a browser, and a stale tab would undo other changes.
+- **Restart at every save.** No waiting state, but each small edit would cut off all working runs.
+- **Reloading each part live.** The image, the proxy's secrets and the models have different owners that read them once;
+  each would need its own protocol for work in progress.
+- **Letting the client compare the two configurations.** Less code on the server, but a difference in a field that is
+  not shown would stay unseen.
+- **Re-encoding the whole file.** Less code, and the operator's layout would be lost at the first click.
+- **A separate store for what the client sets.** Two sources of truth for one setting.

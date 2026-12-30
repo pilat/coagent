@@ -1,14 +1,17 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, expect, it } from "vitest";
 import { InputSender, ListBoxesResponseSchema, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
-import { projectBoxes } from "../lib/boxes";
+import { boxMatches, projectBoxes, type BoxesRead } from "../lib/boxes";
 import { projectList } from "../lib/projects";
 import { S } from "../lib/store";
 import { render } from "../test/render";
-import { BoxFacts } from "./BoxFacts";
-import { BoxTable } from "./EnvironmentsPage";
+import { BoxImage, BoxState } from "./BoxFacts";
+import { BoxCard } from "./BoxCard";
+import { BoxesCard } from "./EnvironmentsPage";
 
 const project = (name: string) => create(ProjectSchema, { name, workDir: `/work/${name}` });
+const card = (read: Partial<BoxesRead>) =>
+  render(<BoxesCard read={{ boxes: null, readAt: null, error: "", ...read }} onAsk={() => {}} />);
 const boxes = create(ListBoxesResponseSchema, {
   newBoxImage: "image:new",
   boxes: [
@@ -35,17 +38,52 @@ it("joins boxes to projects by folder and keeps the box of a project that is not
 
 it("shows a running, a stopped and a missing box", () => {
   S.projects = [project("notes"), project("shop")];
-  const html = render(<BoxTable boxes={boxes} />);
-  expect(html.match(/Running/g)).toHaveLength(1);
-  expect(html.match(/Stopped/g)).toHaveLength(1);
-  expect(html.match(/No box\. New boxes are created from/g)).toHaveLength(1);
-  expect(html.match(/image:new/g)).toHaveLength(1);
+  const html = card({ boxes });
+  expect(html.match(/>Running</g)).toHaveLength(1);
+  expect(html.match(/>Stopped</g)).toHaveLength(1);
+  expect(html.match(/>No box</g)).toHaveLength(1);
+  expect(html.match(/Create box/g)).toHaveLength(1);
 });
 
 it("describes a missing box without promising that its next run can start", () => {
-  const html = render(<BoxFacts newBoxImage="image:new" />);
-  expect.soft(html.match(/No box[^<]+/g)).toEqual(["No box. New boxes are created from "]);
-  expect.soft(html.includes("next run")).toBe(false);
+  const row = { workDir: "/work/notes", name: "notes" };
+  expect(render(<BoxState row={row} known />)).toContain("No box");
+  expect(render(<BoxImage row={row} newBoxImage="image:new" />)).not.toContain("image:new");
+  const html = render(<BoxCard workDir={row.workDir} name={row.name} read={{
+    boxes: create(ListBoxesResponseSchema, { newBoxImage: "image:new" }), readAt: null, error: "",
+  }} />);
+  expect(html).toContain("No box");
+  expect(html).not.toContain("next run");
+});
+
+it("marks only a box made from another image than new boxes get", () => {
+  const [old, current] = ["image:old", "image:new"].map((image) => {
+    const { boxes: [box] } = create(ListBoxesResponseSchema, { boxes: [{ workDir: "/work/shop", image }] });
+    return render(<BoxImage row={{ workDir: "/work/shop", name: "shop", box }} newBoxImage="image:new" />);
+  });
+  expect(old).toContain("Old image");
+  expect(current).not.toContain("Old image");
+});
+
+it("keeps the last answer when Docker stops answering, and offers no act on it", () => {
+  S.projects = [project("shop")];
+  const html = card({ boxes, readAt: new Date(), error: "no answer" });
+  expect(html).toContain("image:shop");
+  expect(html).toMatch(/<button[^>]*(disabled|data-disabled)[^>]*aria-label="Actions on the box of shop"|aria-label="Actions on the box of shop"[^>]*disabled/);
+});
+
+it("lists the projects with an unknown state when Docker never answered", () => {
+  S.projects = [project("notes")];
+  const html = card({ error: "no answer" });
+  expect(html).toContain("notes");
+  expect(html).toContain("Unknown");
+  expect(html).not.toContain("Create box");
+});
+
+it("tells running, old and missing boxes apart", () => {
+  const rows = projectBoxes([project("notes"), project("shop")], boxes.boxes);
+  const names = (filter: "running" | "old" | "none") => rows.filter((row) => boxMatches(row, filter, "image:shop")).map((row) => row.name);
+  expect([names("running"), names("old"), names("none")]).toEqual([["shop"], ["unlisted"], ["notes"]]);
 });
 
 it("keeps live-root projects and lists their boxes once", () => {
@@ -74,7 +112,7 @@ it("keeps live-root projects and lists their boxes once", () => {
     ["/work/shop", "image:shop"],
     ["/work/unlisted", "image:old"],
   ]);
-  expect(render(<BoxTable boxes={boxes} />).match(/image:shop/g)).toHaveLength(1);
+  expect(card({ boxes }).match(/image:shop/g)).toHaveLength(1);
 });
 
 it("says there is nothing only when the projects were read", () => {
@@ -82,7 +120,7 @@ it("says there is nothing only when the projects were read", () => {
   const draw = (loaded: boolean, error: string | null) => {
     Object.assign(S, { loaded, error, projects: [] });
     S.roots.clear();
-    return render(<BoxTable boxes={none} />);
+    return card({ boxes: none });
   };
   expect(draw(false, null)).toContain("Loading…");
   expect(draw(false, "Read refused")).toBe(draw(true, "Read refused"));
