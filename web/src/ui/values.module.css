@@ -194,3 +194,27 @@
 
 .copyable:hover .copy,
 .copy:focus-visible { opacity: 1; }
+
+.tag[data-warning] {
+  border-color: color-mix(in srgb, var(--ui-tone-busy) 30%, transparent);
+  color: var(--ui-tone-busy);
+}
+
+.long {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.long > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quiet {
+  padding-right: 22px;
+  color: var(--ui-text-tertiary);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}

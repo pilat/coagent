@@ -2,8 +2,9 @@ import { create } from "@bufbuild/protobuf";
 import { useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
-import { configuration } from "./client";
+import { GetConfigurationResponseSchema, ListModelsResponseSchema } from "../gen/coagent/v1/coagent_pb";
+import { configuration, discovery } from "./client";
+import { S } from "./store";
 import { C, retryConfiguration, useConfigurationReads } from "./configuration";
 
 const auth = vi.hoisted(() => ({ signedIn: true }));
@@ -32,6 +33,8 @@ afterEach(() => {
   auth.signedIn = true;
   C.value = null;
   C.error = "";
+  C.restart = { state: "no", since: 0, changes: [] };
+  S.models = [];
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -99,4 +102,51 @@ it("ends a manual retry with the mount and ignores its late refusal", async () =
   refuse(new Error("Old refusal"));
   await vi.advanceTimersByTimeAsync(0);
   expect(C.error).toBe("");
+});
+
+it("reads catalog facts again when a mounted client sees the restart finish", async () => {
+  vi.useFakeTimers();
+  const read = vi.spyOn(configuration, "getConfiguration").mockResolvedValue(create(GetConfigurationResponseSchema, {
+    revision: "applied", restartPending: true,
+  }));
+  const models = vi.spyOn(discovery, "listModels").mockResolvedValue(create(ListModelsResponseSchema, { models: [{ id: "new-model" }] }));
+  C.restart = { state: "running", since: Date.now(), changes: ["model new-model"], revision: "applied" };
+  mount();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(models).not.toHaveBeenCalled();
+  read.mockResolvedValue(create(GetConfigurationResponseSchema, { revision: "applied" }));
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(models).toHaveBeenCalledOnce();
+  expect(S.models.map((model) => model.id)).toEqual(["new-model"]);
+  expect(C.restart.state).toBe("done");
+});
+
+it.each(["ids", "tags", "default", "provider address", "provider catalog"])("refreshes models when another restart changes in-use %s, without refreshing for saved edits or unchanged reads", async (field) => {
+  vi.useFakeTimers();
+  const used = {
+    providers: [{ name: "main", driver: "openai", baseUrl: "https://models.example.com", catalog: "old" }],
+    models: [{ id: "one", provider: "main", tags: ["old"] }, { id: "two", provider: "main" }], defaultModel: "one",
+  };
+  const read = vi.spyOn(configuration, "getConfiguration").mockResolvedValue(create(GetConfigurationResponseSchema, {
+    revision: "first", saved: used, inUse: used,
+  }));
+  const models = vi.spyOn(discovery, "listModels").mockResolvedValue(create(ListModelsResponseSchema, { models: [{ id: "fresh" }] }));
+  mount();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(models).not.toHaveBeenCalled();
+  read.mockResolvedValue(create(GetConfigurationResponseSchema, { revision: "saved", saved: { models: [{ id: "new" }] }, inUse: used }));
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(models).not.toHaveBeenCalled();
+  const changed = { ...used, providers: used.providers.map((provider) => ({ ...provider })), models: used.models.map((model) => ({ ...model })) };
+  if (field === "ids") changed.models[0].id = "different";
+  if (field === "tags") changed.models[0].tags = ["new"];
+  if (field === "default") changed.defaultModel = "two";
+  if (field === "provider address") changed.providers[0].baseUrl = "https://other.example.com";
+  if (field === "provider catalog") changed.providers[0].catalog = "new";
+  read.mockResolvedValue(create(GetConfigurationResponseSchema, { revision: "booted", saved: changed, inUse: changed }));
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(models).toHaveBeenCalledOnce();
+  expect(S.models.map((model) => model.id)).toEqual(["fresh"]);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(models).toHaveBeenCalledOnce();
 });

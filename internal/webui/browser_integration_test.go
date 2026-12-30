@@ -101,6 +101,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"project_pick_survives_redraw", "project_enter_closed", "project_edit_notes", "project_edit_missing", "refusal_keeps_place",
 		"keyboard_holds_order", "order_released_after_dialog", "menu_count_matches_filter",
 		"page_opens_at_top", "back_keeps_place", "tab_is_link",
+		"provider_connection", "provider_used", "models_provider_filter", "model_edit",
 	} {
 		assert.Contains(t, report.Interactions, name)
 	}
@@ -191,6 +192,8 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 		"#/pipelines":                           {"shop", "starts with the run", "default model vendor/model"},
 		"#/environments":                        {"image:new", "shop", "Running", "image:old", "gone", "Stopped"},
 		"#/secrets":                             {"FORGE", "example.com"},
+		"#/providers":                           {"main", "MODEL_KEY", "1 model"},
+		"#/models":                              {"main/Test model", "vendor/model", "Default"},
 	} {
 		for _, text := range texts {
 			assert.Contains(t, pages[address], text, address)
@@ -211,6 +214,8 @@ func assertTabsNameTheirPages(t *testing.T, titles map[string]string) {
 		{"#/pipelines", "Pipelines · coagent"},
 		{"#/environments", "Environments · coagent"},
 		{"#/secrets", "Secrets · coagent"},
+		{"#/providers", "Providers · coagent"},
+		{"#/models", "Models · coagent"},
 	}
 	want := make(map[string]string, len(pages))
 	for _, page := range pages {

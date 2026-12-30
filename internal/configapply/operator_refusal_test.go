@@ -40,7 +40,7 @@ func TestConfigurationRefusals_UseTheDocumentToolsMask(t *testing.T) {
 				text = current.Problem
 			case "save":
 				image := "team/box:3"
-				_, err = f.service.Save(t.Context(), revision, Change{BoxImage: &image})
+				_, err = f.service.Save(t.Context(), revision, Change{BoxImage: &image}, noCheck)
 			case "apply":
 				err = f.service.Apply(t.Context(), revision)
 			case "discard":
@@ -77,7 +77,7 @@ func TestSave_UsesTheExistingSecretValidationReason(t *testing.T) {
 				secret = BoxSecret{Name: "INVALID-NAME", Hosts: []string{"api.example.com"}}
 				want = "box.secrets.INVALID-NAME: name is not an environment variable name"
 			}
-			_, err := f.service.Save(t.Context(), f.revision(t), Change{PutBoxSecret: &secret})
+			_, err := f.service.Save(t.Context(), f.revision(t), Change{PutBoxSecret: &secret}, noCheck)
 			require.ErrorContains(t, err, want)
 			assert.Equal(t, before, f.document(t))
 		})
@@ -90,7 +90,9 @@ func TestReferableNames_StillListsEligibleNamesForAnInvalidImage(t *testing.T) {
 	document := []byte(strings.Replace(f.document(t), "team/box:1", "-invalid", 1))
 	_, err := config.ParseAndResolve(document, f.secrets)
 	require.Error(t, err)
-	assert.Equal(t, []string{"FIRST_VALUE", "SECOND_VALUE"}, referableNames(document, f.secrets))
+	boxes, providers := referableNames(document, f.secrets)
+	assert.Equal(t, []string{"FIRST_VALUE", "SECOND_VALUE"}, boxes)
+	assert.Equal(t, []string{"SECOND_VALUE"}, providers)
 }
 
 func (o *refusalOps) StageEdit(candidate []byte) (*configops.Staged, configops.Verdict) {

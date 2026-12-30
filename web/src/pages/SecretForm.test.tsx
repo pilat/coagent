@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { configuration } from "../lib/client";
 import { C, changeConfiguration } from "../lib/configuration";
+import { boxSecretReason } from "../lib/providers";
 import { render } from "../test/render";
 import { SecretNameSelect } from "../ui/SecretNameSelect";
 import { SecretForm } from "./SecretForm";
@@ -54,6 +55,22 @@ it("lists already added secret names as disabled and provides no password field"
   const valueLabel = /<label\b[^>]*>Value<\/label>/;
   expect(render(<TextInput label="Value" />)).toMatch(valueLabel);
   expect(render(form)).not.toMatch(valueLabel);
+});
+
+it("keeps provider and box names visible but disabled for the other use", () => {
+  vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, () => {}] as never);
+  C.value = create(GetConfigurationResponseSchema, {
+    saved: { providers: [{ name: "main", keySecret: "MODEL_NAME" }], boxSecrets: [{ name: "BOX_NAME", hosts: ["api.example.com"] }] },
+    secretNames: ["BOX_NAME", "AVAILABLE"], providerKeyNames: ["MODEL_NAME", "AVAILABLE"],
+  });
+  const form = SecretForm({ onClose: vi.fn() });
+  const picker = nodes(form).find((node) => node.type === SecretNameSelect)!;
+  const field = SecretNameSelect(picker.props as Parameters<typeof SecretNameSelect>[0]);
+  expect(nodes(field).find((node) => node.type === Select)!.props.data).toContainEqual({ value: "MODEL_NAME", label: "MODEL_NAME", disabled: true });
+  expect(picker.props.taken("MODEL_NAME")).toBe("used by provider main");
+  const provider = SecretNameSelect({ label: "Key", value: "", onChange: vi.fn(), taken: boxSecretReason, forProvider: true });
+  expect(nodes(provider).find((node) => node.type === Select)!.props.data).toContainEqual({ value: "BOX_NAME", label: "BOX_NAME", disabled: true });
+  expect(boxSecretReason("BOX_NAME")).toBe("used in the boxes");
 });
 
 function form(name?: string) {

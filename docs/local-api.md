@@ -599,21 +599,26 @@ A box's tree token is unrecognized here: it grants access only to the private ag
   working runs, background processes, open reads and unrecovered agents refuse the act. Sleeping runs
   may wake in a newly created box. Recreating uses the running server's image, even while another waits.
 - `ConfigurationService.GetConfiguration` returns `revision`, `saved`, `in_use`, `restart_pending`,
-  `pending`, `rolled_back`, `refused`, `secret_names` and `problem`. `saved` and `in_use` contain only
-  `new_box_image` and `box_secrets` (names and allowed hosts). `in_use` is absent without a booted copy
-  matching the running server. Each difference names its kind (`KIND_NEW_BOX_IMAGE`, `KIND_BOX_SECRET` or
-  `KIND_OTHER`), name and change (`CHANGE_ADDED`, `CHANGE_CHANGED` or `CHANGE_REMOVED`).
+  `pending`, `rolled_back`, `refused`, `secret_names`, `provider_key_names` and `problem`. `saved` and `in_use` contain
+  `new_box_image`, `box_secrets` (names and allowed hosts), `providers`, `models` and `default_model`. `in_use` is absent without a booted copy
+  matching the running server. Each difference names its kind (`KIND_NEW_BOX_IMAGE`, `KIND_BOX_SECRET`, `KIND_PROVIDER`,
+  `KIND_MODEL`, `KIND_DEFAULT_MODEL` or `KIND_OTHER`), name and change (`CHANGE_ADDED`, `CHANGE_CHANGED` or `CHANGE_REMOVED`).
   `KIND_OTHER` stands once for all settings outside this view. The comparison is semantic: comments,
-  layout, host order and tag order do not wait. `secret_names` lists names the server accepts as box secrets,
-  using the same check as a save. It excludes invalid or reserved names, missing values, values below the
-  minimum length, control characters and values shared with configured credential sinks.
+  layout, host order, tag order and model order after the default do not wait. `secret_names` lists box-eligible
+  names; `provider_key_names` lists provider-eligible names. Each uses the same check as its save. Values must
+  have at least eight characters and no control characters. The forms combine the lists and disable names
+  unavailable for that use with the reason. A box value cannot become a provider key, including under an alias.
 - `ConfigurationService.ChangeConfiguration` takes `revision` and exactly one typed act in `change`:
-  `new_box_image`, `put_box_secret` (name and hosts), or `remove_box_secret` (name). It validates as a
+  `new_box_image`, `put_box_secret` (name and hosts), `remove_box_secret` (name), `put_provider`,
+  `remove_provider`, `put_model`, `remove_model`, `default_model`, `restore_provider` or `restore_model`. It validates as a
   start would and saves without restarting. A refused save leaves `config.yaml` byte for byte unchanged.
   Every line outside the changed top-level section stays intact. Within retained sections, comments and
   quoting stay, indentation becomes two spaces and blank lines disappear; changed lists lose entry comments.
   Removing the last key of `box:` drops the whole section and its attached comments.
-  Flow mappings, aliases or other shapes that cannot be edited safely are refused; edit those on the server.
+  Flow mappings, aliases or other shapes that cannot be edited safely are refused. Provider and model
+  edits compare other entries as the configuration decodes them, including unquoted numeric names and ids.
+  If another entry would change through a YAML anchor, the refusal says so and asks to edit config.yaml
+  on the server; the client does not resolve the anchor.
 - `ConfigurationService.ApplyConfiguration` takes `revision`, validates and commits the same bytes with
   a rollback marker, then requests one restart. Saving never calls it automatically. Applying the
   configuration already in use is refused. The current steps and background processes stop; runs resume
@@ -621,6 +626,40 @@ A box's tree token is unrecognized here: it grants access only to the private ag
 - `ConfigurationService.DiscardConfiguration` takes `revision`, restores the exact booted bytes and
   returns their revision without restarting. It discards all changes since the last start, including
   hand edits. The replaced file stays in a timestamped backup. Without a matching booted copy it is refused.
+
+Provider and model saves also check the candidate against the catalogs, with a fresh fetcher, a
+five-second limit per catalog and the existing disk-cache fallback. A hand edit during that check wins.
+Restores copy every field and comment from the booted document; a restored provider or model returns among its
+surviving neighbours, with models keeping the chosen default first. A provider still used by a model cannot be
+removed. The last model cannot be removed.
+
+A `Provider` has `name`, `driver`, optional `key_secret`, `base_url`, `sa_file`, `catalog`, and the read-only
+`key_in_file` boolean. Absent optional fields keep their saved values in a change; empty fields remove
+them. `key_secret` is a variable name, never a value; the server writes `${NAME}` and refuses an invalid
+name without quoting it. Only one whole `${NAME}` is returned as a name. A literal or mixed `api_key`
+sets `key_in_file`, with no text carrying its value. Editing other fields preserves that key until a name
+is selected. `key_in_file` is ignored in changes. Removing the provider removes its inline key too.
+Addresses, account-file paths and catalog names are returned as written, including userinfo and queries.
+
+A `ConfiguredModel` has `id`, `provider`, `tags` and `timeout_seconds` (zero uses the default limit).
+An edit preserves `openrouter_config`. Catalog facts still come from `ListModels` and describe the models
+in use; the client reads them again after its own restart or a change to the in-use providers, models, tags or default.
+The first model in the file is the default, exposed as
+`default_model`; changing it moves that model to the head. Removing the default in the client first saves
+the replacement default, then removes the old model with the fresh revision. A refused removal leaves
+the new default saved. After restart, runs that used a removed model fall back to the saved default.
+
+`ConfigurationService.ListProviderModels` takes an unsaved `provider`, resolves its key on the server and
+returns `model_ids`. It writes nothing, sends no completion and has a 15-second limit. Name and driver
+alone use the saved provider's fields. Errors describe the failure and, after a semicolon, the next step;
+they never quote the provider's response or a library's error text.
+
+| Driver | Check | What success proves |
+| --- | --- | --- |
+| `anthropic` | SDK model list, one page of 1,000, no retries | Key |
+| `openai` | `GET {base_url}/models` | Key and address |
+| `openrouter` | `GET {base_url}/models/user`; the public `/models` accepts any key | Key and address |
+| `google-sa` | Obtain a token from the service account file; no model list | Account only |
 
 `revision` is the SHA-256 of the exact file bytes read. Change, apply and discard require it; a different
 file is `Aborted`: read again before you repeat, keeping any form text. Only a stale revision uses that code.
@@ -643,11 +682,11 @@ a failed fallback start left the marker for another boot. Invalid refused YAML y
 A successful save, discard or apply clears this running server's rollback report; the next ordinary start clears it too.
 The restart failure reason stays in the server's log; the rollback note names the changes that were lost.
 
-Images, secret names and hosts are served as written in saved, in-use, pending and refused views and in
+Images, secret names, hosts, provider settings, model ids and tags are served as written in saved, in-use, pending and refused views and in
 `ListBoxes` and `ListSecrets`. If the operator writes a credential into one of those settings, an operator
 token reads it back. The same token can already send a secret to a host of its choice. These calls provide
 no field to read or write a secrets-file entry's value, and no form asks for one.
-Free text in refusals, `problem` and Docker diagnostics passes the unchanged `maskRefusal` used by
+Free text in refusals, `problem`, catalog checks, unsaved-provider resolution and Docker diagnostics passes the unchanged `maskRefusal` used by
 `config_edit`. The model's configuration documents, placeholders
 and refusals keep their existing behavior. To change a secrets-file value, edit that file on the server
 and restart there. See [ADR-0140](adr/0140-the-operators-client-changes-the-configuration.md).
@@ -678,6 +717,7 @@ first: for example, an empty `ChangeConfiguration` change is `InvalidArgument` e
 | `ChangeConfiguration` | `an app cannot change the configuration` |
 | `ApplyConfiguration` | `an app cannot restart the daemon` |
 | `DiscardConfiguration` | `an app cannot change the configuration` |
+| `ListProviderModels` | `an app cannot ask a provider` |
 | Every `ChatService` call | `an app keeps no chat; follow a root with TailOutput` |
 
 An app has no `/config`, `/skill`, `/orchestrate` or other human-input authority in its text. The fixed host-written

@@ -4,9 +4,9 @@ import { Fragment, type ReactNode } from "react";
 import css from "./values.module.css";
 
 /** A word about a thing that is not its state: temporary, orchestrator, a host. */
-export function Tag({ icon: TagIcon, title, children }: { icon?: Icon; title?: string; children: ReactNode }) {
+export function Tag({ icon: TagIcon, title, warning, children }: { icon?: Icon; title?: string; warning?: boolean; children: ReactNode }) {
   return (
-    <span className={css.tag} title={title}>
+    <span className={css.tag} title={title} data-warning={warning || undefined}>
       {TagIcon ? <TagIcon size={12} stroke={1.5} aria-hidden /> : null}
       {children}
     </span>
@@ -45,10 +45,10 @@ export function FolderPath({ children }: { children: string }) {
   );
 }
 
-type MonoProps = { copy?: string; path?: boolean; children: string };
+type MonoProps = { copy?: string; path?: boolean; quiet?: boolean; children: string };
 
-export function MonoValue({ copy, path, children }: MonoProps) {
-  const value = <code className={css.mono}>{path ? <FolderPath>{children}</FolderPath> : children}</code>;
+export function MonoValue({ copy, path, quiet, children }: MonoProps) {
+  const value = <code className={quiet ? css.quiet : css.mono}>{path ? <FolderPath>{children}</FolderPath> : children}</code>;
   if (!copy) return value;
   return (
     <span className={css.copyable}>
@@ -68,6 +68,11 @@ export function Figure({ label, children }: { label: string; children: ReactNode
 }
 
 export type Detail = { name: string; value?: ReactNode; warning?: boolean };
+
+/** Keeps both ends of a long address visible. */
+export function LongValue({ children }: { children: string }) {
+  return <span className={css.long} title={children}><span>{children.slice(0, -16)}</span><span>{children.slice(-16)}</span></span>;
+}
 
 /** Names and values of one thing; a detail without a value is left out. */
 export function Details({ rows }: { rows: Detail[] }) {

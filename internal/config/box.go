@@ -96,6 +96,26 @@ func (c *UnifiedConfig) CheckBoxSecret(name, value string) error {
 	return nil
 }
 
+// CheckProviderSecret applies the eligibility used for a chosen provider key without repeating a pasted value.
+func (c *UnifiedConfig) CheckProviderSecret(name string, secrets Secrets) error {
+	if _, ok := ReferenceName("${" + name + "}"); !ok {
+		return errors.New("the key of a provider is the name of an entry of the secrets file")
+	}
+
+	value := secrets[name]
+	if len(value) < MinSecretValueLen || strings.ContainsFunc(value, unicode.IsControl) {
+		return errors.New("this name has no value that can be used by a provider in the secrets file")
+	}
+
+	for boxName := range c.Box.Secrets {
+		if secrets[boxName] == value {
+			return errors.New("this key is used in the boxes; choose another name")
+		}
+	}
+
+	return nil
+}
+
 func containsBoxValue(text string, values []string) bool {
 	return slices.ContainsFunc(values, func(value string) bool {
 		return strings.Contains(text, value)

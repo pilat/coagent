@@ -11,6 +11,12 @@ export function named({ kind, name }: Pick<ConfigurationDifference, "kind" | "na
       return "image for new boxes";
     case Kind.BOX_SECRET:
       return `secret ${name}`;
+    case Kind.PROVIDER:
+      return `provider ${name}`;
+    case Kind.MODEL:
+      return `model ${name}`;
+    case Kind.DEFAULT_MODEL:
+      return "default model";
     default:
       return "other settings in config.yaml";
   }

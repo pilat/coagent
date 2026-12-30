@@ -11,6 +11,9 @@ describe("page addresses", () => {
     { page: "pipelines" },
     { page: "environments" },
     { page: "secrets" },
+    { page: "providers" },
+    { page: "models" },
+    { page: "models", provider: "router/eu" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "runs" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "pipeline" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "environment" },
@@ -25,6 +28,7 @@ describe("page addresses", () => {
   });
 
   it("percent-encodes folders and call ids as one address part", () => {
+    expect(hrefOf({ page: "models", provider: "router/eu" })).toBe("#/models/router%2Feu");
     expect(hrefOf({ page: "project", workDir: "/srv/100%", tab: "runs" })).toBe("#/projects/%2Fsrv%2F100%25");
     expect(hrefOf({ page: "run", id: "12", pane: { kind: "call", owner: "13", id: "call/100%" } }))
       .toBe("#/runs/12/call/13/call%2F100%25");

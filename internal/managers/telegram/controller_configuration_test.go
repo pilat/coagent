@@ -30,3 +30,7 @@ func (*fakeController) ApplyConfiguration(context.Context, string) error {
 func (*fakeController) DiscardConfiguration(context.Context, string) (string, error) {
 	return "", errors.New("not used by the manager")
 }
+
+func (*fakeController) ListProviderModels(context.Context, controllerapi.ProviderInfo) ([]string, error) {
+	return nil, errors.New("not used by the manager")
+}

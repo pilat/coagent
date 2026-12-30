@@ -165,6 +165,13 @@ func (*appController) ApplyConfiguration(context.Context, string) error {
 	return fmt.Errorf("apply configuration: %w", controllerapi.OperatorRefusalError("an app cannot restart the daemon"))
 }
 
+func (*appController) ListProviderModels(context.Context, controllerapi.ProviderInfo) ([]string, error) {
+	return nil, fmt.Errorf(
+		"list provider models: %w",
+		controllerapi.OperatorRefusalError("an app cannot ask a provider"),
+	)
+}
+
 func (*appController) DiscardConfiguration(context.Context, string) (string, error) {
 	return "", fmt.Errorf(
 		"discard configuration: %w",

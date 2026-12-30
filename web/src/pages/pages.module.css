@@ -73,3 +73,42 @@
   color: var(--ui-text-tertiary);
   text-decoration: line-through;
 }
+
+.testResult {
+  display: flex;
+  gap: 8px;
+  color: var(--ui-tone-error);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.testResult[data-ok] {
+  color: var(--ui-tone-ok);
+}
+
+.testResult svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.advanced summary {
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.advanced > :not(summary) {
+  margin-top: 12px;
+}
+
+.fieldLabel {
+  margin-bottom: 4px;
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cardState {
+  margin-bottom: 12px;
+}

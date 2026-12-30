@@ -9,6 +9,8 @@ const PAGES = {
   "#/pipelines": "Pipelines",
   "#/environments": "Environments",
   "#/secrets": "Secrets",
+  "#/providers": "Providers",
+  "#/models": "Models",
 };
 
 const MISSING = 10000;

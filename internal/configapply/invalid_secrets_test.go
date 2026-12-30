@@ -72,7 +72,7 @@ func TestConfigurationActs_InvalidSecretsRefuseEveryWriteWithTheSyntaxDirective(
 			switch action {
 			case "save":
 				image := "team/box:new"
-				_, err = f.service.Save(t.Context(), revision, Change{BoxImage: &image})
+				_, err = f.service.Save(t.Context(), revision, Change{BoxImage: &image}, noCheck)
 			case "apply":
 				err = f.service.Apply(t.Context(), revision)
 			case "discard":

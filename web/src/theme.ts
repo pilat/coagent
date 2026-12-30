@@ -48,6 +48,8 @@ export const theme = createTheme({
     ],
   },
   components: {
+    Autocomplete: { defaultProps: { size: "xs" }, classNames: { dropdown: css.dropdown, option: css.option } },
+    NumberInput: { defaultProps: { size: "xs" } },
     ActionIcon: { defaultProps: { variant: "subtle", color: "gray" }, classNames: { root: css.actionIcon } },
     Button: { defaultProps: { size: "xs" }, classNames: { root: css.button, loader: css.buttonLoader } },
     Drawer: {

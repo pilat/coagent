@@ -1,18 +1,22 @@
 import { Button, Select, TextInput, Textarea } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconPlus } from "@tabler/icons-react";
+import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
 import { useState, type ReactNode } from "react";
 import { FileField } from "../FileField";
 import type { Model } from "../gen/coagent/v1/coagent_pb";
 import { handleApiError } from "../lib/client";
+import { C } from "../lib/configuration";
 import { modelLabel } from "../lib/models";
 import { projectName } from "../lib/projects";
 import { go } from "../lib/route";
 import { startRun, type RunPlace } from "../lib/startRun";
 import { S } from "../lib/store";
 import { SidePanelForm } from "../ui/SidePanel";
+import { Note } from "../ui/States";
+import { Tag } from "../ui/Values";
+import { staleText } from "./ModelForm";
 
-const optionLabel = (model: Model) => modelLabel(model) + (model.catalogStale ? " (stale)" : "");
+const optionLabel = (model: Model) => modelLabel(model) + (model.catalogStale ? " (not in the catalog)" : "");
 
 type FormProps = {
   place: RunPlace;
@@ -33,6 +37,7 @@ export function NewRunForm(props: FormProps) {
     taskDescription, focusTask = true, submitLabel = "Start",
   } = props;
   const [model, setModel] = useState("");
+  const chosen = S.models.find((m) => m.id === (model || C.value?.inUse?.defaultModel));
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -69,9 +74,11 @@ export function NewRunForm(props: FormProps) {
         placeholder="Default model"
         clearable
         data={S.models.map((m) => ({ value: m.id, label: optionLabel(m) }))}
+        renderOption={({ option }) => <>{modelLabel(S.models.find((m) => m.id === option.value)!)}{S.models.find((m) => m.id === option.value)?.catalogStale ? <Tag warning icon={IconAlertTriangle}>Not in the catalog</Tag> : null}</>}
         value={model || null}
         onChange={(v) => setModel(v ?? "")}
       />
+      {chosen?.catalogStale ? <Note tone="busy">{staleText(C.value?.inUse?.models.find((m) => m.id === chosen.id)?.provider ?? "The provider")}</Note> : null}
       <FileField files={files} onChange={setFiles} disabled={busy}>
         {(pick) => (
           <>

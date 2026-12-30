@@ -9,19 +9,25 @@ import (
 )
 
 // Save writes one change to the file it was made for and leaves the running server as it is.
-func (a *Service) Save(ctx context.Context, revision string, change Change) (string, error) {
+func (a *Service) Save(ctx context.Context, revision string, change Change, check CatalogCheck) (string, error) {
 	if err := a.claim(); err != nil {
 		return "", err
 	}
 	defer a.release()
 
-	return a.save(ctx, revision, func(document []byte) ([]byte, error) {
+	if !change.touchesModels() {
+		check = nil
+	}
+
+	booted := a.bootedDocument()
+
+	return a.save(ctx, revision, func(document []byte, secrets config.Secrets) ([]byte, error) {
 		if _, err := a.valid(document); err != nil {
 			return nil, err
 		}
 
-		return change.edit(document)
-	})
+		return change.edit(document, booted, secrets)
+	}, check)
 }
 
 // Discard returns the file to the exact text the server started with, so hand edits since then go as well.
@@ -33,13 +39,13 @@ func (a *Service) Discard(ctx context.Context, revision string) (string, error) 
 
 	booted := a.bootedDocument()
 
-	return a.save(ctx, revision, func([]byte) ([]byte, error) {
+	return a.save(ctx, revision, func([]byte, config.Secrets) ([]byte, error) {
 		if booted == nil {
 			return nil, errNoCopy
 		}
 
 		return booted, nil
-	})
+	}, nil)
 }
 
 // Apply restarts the server with the file as it was read. The file is committed again, so a failed
@@ -49,7 +55,7 @@ func (a *Service) Apply(ctx context.Context, revision string) error {
 		return err
 	}
 
-	unchanged := func(document []byte) ([]byte, error) {
+	unchanged := func(document []byte, _ config.Secrets) ([]byte, error) {
 		used := parsedOrNil(a.bootedDocument())
 		saved := parsedOrNil(document)
 
@@ -61,7 +67,7 @@ func (a *Service) Apply(ctx context.Context, revision string) error {
 
 		return document, nil
 	}
-	if _, err := a.commit(ctx, revision, unchanged); err != nil {
+	if _, err := a.commit(ctx, revision, unchanged, nil); err != nil {
 		a.release()
 
 		return err
@@ -81,9 +87,10 @@ func (a *Service) Apply(ctx context.Context, revision string) error {
 func (a *Service) save(
 	ctx context.Context,
 	revision string,
-	edit func([]byte) ([]byte, error),
+	edit func([]byte, config.Secrets) ([]byte, error),
+	check CatalogCheck,
 ) (string, error) {
-	saved, err := a.commit(ctx, revision, edit)
+	saved, err := a.commit(ctx, revision, edit, check)
 	if err != nil {
 		return "", err
 	}
@@ -98,9 +105,10 @@ func (a *Service) save(
 func (a *Service) commit(
 	ctx context.Context,
 	revision string,
-	edit func([]byte) ([]byte, error),
+	edit func([]byte, config.Secrets) ([]byte, error),
+	check CatalogCheck,
 ) (string, error) {
-	document, _, err := a.read()
+	document, secrets, err := a.read()
 	if document != nil && config.RevisionOf(document) != revision {
 		return "", ErrStale
 	}
@@ -113,7 +121,7 @@ func (a *Service) commit(
 		return "", UnreadableError(a.Mask(err.Error()))
 	}
 
-	candidate, err := edit(document)
+	candidate, err := edit(document, secrets)
 	if err != nil {
 		if !errors.Is(err, errApplied) && !errors.Is(err, errNoCopy) && !errors.Is(err, ctx.Err()) {
 			err = errors.New(a.Mask(err.Error()))
@@ -127,6 +135,10 @@ func (a *Service) commit(
 		return "", errors.New(a.Mask(verdict.Reason()))
 	}
 
+	if err := a.checkCatalogAndRevision(ctx, revision, candidate, secrets, check); err != nil {
+		return "", err
+	}
+
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
@@ -136,6 +148,33 @@ func (a *Service) commit(
 	}
 
 	return staged.Hash, nil
+}
+
+func (a *Service) checkCatalogAndRevision(
+	ctx context.Context,
+	revision string,
+	candidate []byte,
+	secrets config.Secrets,
+	check CatalogCheck,
+) error {
+	if check == nil {
+		return nil
+	}
+
+	if err := checkCatalog(ctx, candidate, secrets, check); err != nil {
+		return errors.New(a.Mask(err.Error()))
+	}
+
+	current, err := a.ops.ReadDocument()
+	if err != nil {
+		return UnreadableError(a.Mask(err.Error()))
+	}
+
+	if config.RevisionOf(current) != revision {
+		return ErrStale
+	}
+
+	return nil
 }
 
 func (a *Service) claim() error {

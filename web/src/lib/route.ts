@@ -17,7 +17,9 @@ export type Route =
   | { page: "run"; id: string; pane: RunPane | null }
   | { page: "pipelines" }
   | { page: "environments" }
-  | { page: "secrets" };
+  | { page: "secrets" }
+  | { page: "providers" }
+  | { page: "models"; provider?: string };
 
 const RUNS: Route = { page: "runs" };
 
@@ -47,13 +49,15 @@ export function parseRoute(hash: string): Route {
     const workDir = decoded(id);
     if (workDir) return { page: "project", workDir, tab: parseTab(rest[0]) };
   }
-  if ((section === "pipelines" || section === "environments" || section === "secrets") && !id && !rest.length) {
+  if (section === "models" && !rest.length) return id ? { page: "models", provider: decoded(id) } : { page: "models" };
+  if ((section === "pipelines" || section === "environments" || section === "secrets" || section === "providers") && !id && !rest.length) {
     return { page: section };
   }
   return RUNS;
 }
 
 export function hrefOf(route: Route): string {
+  if (route.page === "models" && route.provider) return `#/models/${encodeURIComponent(route.provider)}`;
   if (route.page === "project") {
     const address = `#/projects/${encodeURIComponent(route.workDir)}`;
     return route.tab === "runs" ? address : `${address}/${route.tab}`;

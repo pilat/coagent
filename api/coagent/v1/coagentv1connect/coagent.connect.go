@@ -153,6 +153,9 @@ const (
 	// ConfigurationServiceDiscardConfigurationProcedure is the procedure name of the
 	// ConfigurationService's DiscardConfiguration RPC.
 	ConfigurationServiceDiscardConfigurationProcedure = "/coagent.v1.ConfigurationService/DiscardConfiguration"
+	// ConfigurationServiceListProviderModelsProcedure is the procedure name of the
+	// ConfigurationService's ListProviderModels RPC.
+	ConfigurationServiceListProviderModelsProcedure = "/coagent.v1.ConfigurationService/ListProviderModels"
 	// DaemonServiceGetStatusProcedure is the procedure name of the DaemonService's GetStatus RPC.
 	DaemonServiceGetStatusProcedure = "/coagent.v1.DaemonService/GetStatus"
 )
@@ -1967,6 +1970,13 @@ var (
 			Procedure:  ConfigurationServiceDiscardConfigurationProcedure,
 		}
 	})
+	configurationServiceListProviderModelsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("ConfigurationService").Methods().ByName("ListProviderModels"),
+			Procedure:  ConfigurationServiceListProviderModelsProcedure,
+		}
+	})
 )
 
 // ConfigurationServiceClient is a client for the coagent.v1.ConfigurationService service.
@@ -1983,6 +1993,9 @@ type ConfigurationServiceClient interface {
 	// DiscardConfiguration returns the file to the exact text the daemon started with. It also takes back edits made by
 	// hand on the server since then; the file stays in a timestamped backup. Validation still needs valid secrets syntax.
 	DiscardConfiguration(context.Context, *v1.DiscardConfigurationRequest) (*v1.DiscardConfigurationResponse, error)
+	// ListProviderModels checks an unsaved provider without a completion or a write.
+	// Errors use only server-authored words and never quote the provider's answer.
+	ListProviderModels(context.Context, *v1.ListProviderModelsRequest) (*v1.ListProviderModelsResponse, error)
 }
 
 // NewConfigurationServiceClient constructs a client for the coagent.v1.ConfigurationService
@@ -2005,6 +2018,9 @@ type ConfigurationServiceHandler interface {
 	// DiscardConfiguration returns the file to the exact text the daemon started with. It also takes back edits made by
 	// hand on the server since then; the file stays in a timestamped backup. Validation still needs valid secrets syntax.
 	DiscardConfiguration(context.Context, *v1.DiscardConfigurationRequest) (*v1.DiscardConfigurationResponse, error)
+	// ListProviderModels checks an unsaved provider without a completion or a write.
+	// Errors use only server-authored words and never quote the provider's answer.
+	ListProviderModels(context.Context, *v1.ListProviderModelsRequest) (*v1.ListProviderModelsResponse, error)
 }
 
 // RegisterConfigurationServiceHandler registers svc as the coagent.v1.ConfigurationService
@@ -2016,6 +2032,7 @@ func RegisterConfigurationServiceHandler(server *connect.Server, svc Configurati
 		connect.Method{Spec: configurationServiceChangeConfigurationSpec(), Handler: adapter.changeConfiguration},
 		connect.Method{Spec: configurationServiceApplyConfigurationSpec(), Handler: adapter.applyConfiguration},
 		connect.Method{Spec: configurationServiceDiscardConfigurationSpec(), Handler: adapter.discardConfiguration},
+		connect.Method{Spec: configurationServiceListProviderModelsSpec(), Handler: adapter.listProviderModels},
 	)
 }
 
@@ -2036,6 +2053,10 @@ func (UnimplementedConfigurationServiceHandler) ApplyConfiguration(context.Conte
 
 func (UnimplementedConfigurationServiceHandler) DiscardConfiguration(context.Context, *v1.DiscardConfigurationRequest) (*v1.DiscardConfigurationResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.ConfigurationService.DiscardConfiguration is not implemented")
+}
+
+func (UnimplementedConfigurationServiceHandler) ListProviderModels(context.Context, *v1.ListProviderModelsRequest) (*v1.ListProviderModelsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.ConfigurationService.ListProviderModels is not implemented")
 }
 
 type configurationServiceClient struct {
@@ -2069,6 +2090,14 @@ func (c *configurationServiceClient) ApplyConfiguration(ctx context.Context, req
 func (c *configurationServiceClient) DiscardConfiguration(ctx context.Context, req *v1.DiscardConfigurationRequest) (*v1.DiscardConfigurationResponse, error) {
 	var res v1.DiscardConfigurationResponse
 	if err := c.client.CallUnary(ctx, configurationServiceDiscardConfigurationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *configurationServiceClient) ListProviderModels(ctx context.Context, req *v1.ListProviderModelsRequest) (*v1.ListProviderModelsResponse, error) {
+	var res v1.ListProviderModelsResponse
+	if err := c.client.CallUnary(ctx, configurationServiceListProviderModelsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -2118,6 +2147,18 @@ func (h configurationServiceHandler) discardConfiguration(ctx context.Context, _
 		return err
 	}
 	res, err := h.svc.DiscardConfiguration(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h configurationServiceHandler) listProviderModels(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListProviderModelsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListProviderModels(ctx, &req)
 	if err != nil {
 		return err
 	}

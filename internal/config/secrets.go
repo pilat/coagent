@@ -166,6 +166,16 @@ func OnlyReferences(value string) bool {
 	return secretRef.ReplaceAllString(value, "") == ""
 }
 
+// ReferenceName accepts exactly one whole ${NAME} reference.
+func ReferenceName(value string) (string, bool) {
+	match := secretRef.FindStringSubmatch(value)
+	if len(match) != 2 || match[0] != value {
+		return "", false
+	}
+
+	return match[1], true
+}
+
 // Expand substitutes ${VAR} references from the secrets map. An undefined name is
 // an error naming the variable — never its value.
 func (s Secrets) Expand(value string) (string, error) {

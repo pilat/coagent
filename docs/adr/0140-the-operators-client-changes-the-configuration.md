@@ -21,9 +21,11 @@ run, and an operator usually changes several things at once, sometimes by mistak
 - **Nothing is reloaded live.**
 - **A failed start returns to the configuration the server last started with,** kept as `config.yaml.booted`, not to
   the file before the last write. The refused file is kept as `config.yaml.refused`, and the client names what it lost.
-- **Settings are served as written.** Images, secret names and hosts are returned unchanged in saved, in-use,
-  pending and refused views and in box and secret listings. If an operator writes a credential into one of those
-  settings, the operator's token reads it back; this is accepted.
+- **Settings are served as written.** Images, names, hosts, addresses, account paths, catalog names, model ids and
+  tags are returned unchanged in saved, in-use, pending and refused views and in box and secret listings. If an
+  operator writes a credential into one of those settings, the operator's token reads it back; this is accepted.
+- **A provider's key is a name.** Only a whole `${NAME}` reference is returned, as the name. A key written into
+  `config.yaml` itself is reported as a fact without its text, and every edit keeps it until a name replaces it.
 - **No field or form reads or writes a secrets-file entry's value.** The client stores none.
 - **Free text uses the existing masking.** Refusals, `problem` and Docker diagnostics pass the unchanged
   `config_edit` `maskRefusal`; their validation reasons remain available to the operator.
@@ -43,7 +45,11 @@ run, and an operator usually changes several things at once, sometimes by mistak
   the file: refused, or in a timestamped backup.
 - A new kind of change needs an edit function, a field of the act, a kind of difference and a form.
 - The model's whole-document configuration tools retain their existing read, validation and refusal behavior.
-- Candidate names pass the same eligibility check as box secrets, without another setting-specific rule.
+- The names a box or a provider can pick are filtered with the check their save uses.
+- A save of providers or models asks the catalogs first, as a start would, so a mistyped model id is refused before
+  the restart that would fail on it.
+- An edit that would also change another provider or model through a YAML anchor is refused, not resolved.
+- A connection test sends no completion, and its answer never repeats the provider's text.
 - The wire revision is plain SHA-256 of the file bytes.
 
 ## Alternatives Considered

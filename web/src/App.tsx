@@ -7,6 +7,8 @@ import { useConfigurationReads } from "./lib/configuration";
 import { useStore } from "./lib/store";
 import { useAuth } from "./lib/token";
 import { EnvironmentsPage } from "./pages/EnvironmentsPage";
+import { ModelsPage } from "./pages/ModelsPage";
+import { ProvidersPage } from "./pages/ProvidersPage";
 import { PipelinesPage } from "./pages/PipelinesPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -36,6 +38,10 @@ function Page({ route }: { route: Route }) {
       return <EnvironmentsPage />;
     case "secrets":
       return <SecretsPage />;
+    case "providers":
+      return <ProvidersPage />;
+    case "models":
+      return <ModelsPage key={route.provider} provider={route.provider} />;
   }
 }
 

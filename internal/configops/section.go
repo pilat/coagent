@@ -9,13 +9,15 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/pilat/coagent/internal/config"
 )
 
 const sectionIndent = 2
 
 // editSection changes one top-level section of config.yaml. Every line outside the section stays as the operator
 // wrote it; inside it comments stay, while blank lines and indentation become the encoder's.
-func editSection(doc []byte, name string, edit func(section *yaml.Node) error) ([]byte, error) {
+func editSection(doc []byte, name, entry string, edit func(section *yaml.Node) error) ([]byte, error) {
 	e := &lineEdit{lines: bytes.SplitAfter(doc, []byte("\n")), nl: lineEnding(doc)}
 
 	start, end, err := e.section(doc, name)
@@ -34,7 +36,7 @@ func editSection(doc []byte, name string, edit func(section *yaml.Node) error) (
 	}
 
 	out := slices.Concat(before, section, bytes.Join(e.lines[end:], nil))
-	if err := sameOutside(doc, out, name); err != nil {
+	if err := sameOutside(doc, out, name, entry); err != nil {
 		return nil, err
 	}
 
@@ -117,11 +119,17 @@ func outsideSection(line []byte) bool {
 	return len(bytes.TrimSpace(line)) == 0 || bytes.HasPrefix(line, []byte("#"))
 }
 
-// sameOutside refuses an edit that changed what another section means.
-func sameOutside(before, after []byte, name string) error {
+// sameOutside protects other sections and entries from changes through YAML anchors.
+func sameOutside(before, after []byte, name, entry string) error {
 	var was, is map[string]any
 	if err := errors.Join(yaml.Unmarshal(before, &was), yaml.Unmarshal(after, &is)); err != nil {
 		return sectionShapeError(name)
+	}
+
+	if name == providersSection || name == modelsSection {
+		if err := sameEntries(before, after, name, entry); err != nil {
+			return err
+		}
 	}
 
 	delete(was, name)
@@ -129,6 +137,43 @@ func sameOutside(before, after []byte, name string) error {
 
 	if len(was)+len(is) > 0 && !reflect.DeepEqual(was, is) {
 		return sectionShapeError(name)
+	}
+
+	return nil
+}
+
+func sameEntries(before, after []byte, name, entry string) error {
+	var kept [2]map[string]any
+
+	for i, document := range [][]byte{before, after} {
+		var settings struct {
+			Providers map[string]config.ProviderEntry `yaml:"providers"`
+			Models    []config.ModelEntry             `yaml:"models"`
+		}
+		if err := yaml.Unmarshal(document, &settings); err != nil {
+			return sectionShapeError(name)
+		}
+
+		kept[i] = make(map[string]any)
+
+		if name == providersSection {
+			for name, provider := range settings.Providers {
+				kept[i][name] = provider
+			}
+		} else {
+			for _, model := range settings.Models {
+				kept[i][model.ID] = model
+			}
+		}
+
+		delete(kept[i], entry)
+	}
+
+	if !reflect.DeepEqual(kept[0], kept[1]) {
+		return fmt.Errorf(
+			"the edit would also change another %s through a YAML anchor; edit config.yaml on the server",
+			strings.TrimSuffix(name, "s"),
+		)
 	}
 
 	return nil

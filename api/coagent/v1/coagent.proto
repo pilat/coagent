@@ -314,6 +314,9 @@ service ConfigurationService {
   // DiscardConfiguration returns the file to the exact text the daemon started with. It also takes back edits made by
   // hand on the server since then; the file stays in a timestamped backup. Validation still needs valid secrets syntax.
   rpc DiscardConfiguration(DiscardConfigurationRequest) returns (DiscardConfigurationResponse);
+  // ListProviderModels checks an unsaved provider without a completion or a write.
+  // Errors use only server-authored words and never quote the provider's answer.
+  rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
 }
 
 // DaemonService reports the daemon itself. GetStatus is the only call daemon.sock serves, without a token.
@@ -994,6 +997,8 @@ message GetConfigurationResponse {
   repeated string secret_names = 8;
   // Why the file cannot be used.
   string problem = 9;
+  // Names the server accepts as provider keys, using the save's eligibility check.
+  repeated string provider_key_names = 10;
 }
 
 // Configuration holds the settings that ChangeConfiguration can change, as written in the file.
@@ -1002,6 +1007,37 @@ message Configuration {
   string new_box_image = 1;
   // The secrets that boxes can use, ordered by name.
   repeated Secret box_secrets = 2;
+  // Ordered by name.
+  repeated Provider providers = 3;
+  // In the order of the file.
+  repeated ConfiguredModel models = 4;
+  // The model a run gets when nobody chooses one.
+  string default_model = 5;
+}
+
+// In a change, an absent field keeps what the file has; an empty one is removed.
+message Provider {
+  string name = 1;
+  // "anthropic", "openai", "openrouter" or "google-sa".
+  string driver = 2;
+  // The name in the secrets file, never the key's value.
+  optional string key_secret = 3;
+  optional string base_url = 4;
+  // The path of a Google service account file on the server.
+  optional string sa_file = 5;
+  // A models.dev section; absent means the driver's own.
+  optional string catalog = 6;
+  // The key stands in config.yaml itself and is not shown. Ignored in a change.
+  bool key_in_file = 7;
+}
+
+// Configuration settings; ListModels supplies the catalog facts.
+message ConfiguredModel {
+  string id = 1;
+  string provider = 2;
+  repeated string tags = 3;
+  // The longest one answer may take; 0 means the default.
+  int32 timeout_seconds = 4;
 }
 
 // ConfigurationDifference names one setting that differs, not its values.
@@ -1012,6 +1048,9 @@ message ConfigurationDifference {
     KIND_BOX_SECRET = 2;
     // Everything that Configuration does not hold, however much of it differs.
     KIND_OTHER = 3;
+    KIND_PROVIDER = 4;
+    KIND_MODEL = 5;
+    KIND_DEFAULT_MODEL = 6;
   }
   enum Change {
     CHANGE_UNSPECIFIED = 0;
@@ -1020,7 +1059,7 @@ message ConfigurationDifference {
     CHANGE_REMOVED = 3;
   }
   Kind kind = 1;
-  // The name of the secret; empty for a setting there is only one of.
+  // The secret or provider name or model id; empty for a setting there is only one of.
   string name = 2;
   Change change = 3;
 }
@@ -1035,6 +1074,17 @@ message ChangeConfigurationRequest {
     Secret put_box_secret = 3;
     // The name of the secret that boxes lose. Its value stays in the secrets file.
     string remove_box_secret = 4;
+    Provider put_provider = 5;
+    // Refused while a model uses the provider.
+    string remove_provider = 6;
+    // Other settings of the model stay.
+    ConfiguredModel put_model = 7;
+    // Runs using it fall back to the default model after the restart.
+    string remove_model = 8;
+    string default_model = 9;
+    // Restore every field and comment from in_use.
+    string restore_provider = 10;
+    string restore_model = 11;
   }
 }
 
@@ -1058,6 +1108,16 @@ message DiscardConfigurationRequest {
 message DiscardConfigurationResponse {
   // The revision of the file as it was written.
   string revision = 1;
+}
+
+message ListProviderModelsRequest {
+  // Name and driver alone ask with what the file has.
+  Provider provider = 1;
+}
+
+message ListProviderModelsResponse {
+  // Empty for a provider with no model list; its account was accepted all the same.
+  repeated string model_ids = 1;
 }
 
 message GetSessionStatusRequest {

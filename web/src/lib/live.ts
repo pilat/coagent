@@ -86,7 +86,7 @@ async function followLive(signal: AbortSignal) {
 }
 
 // The model picker exists only once this succeeds; a daemon restart at page load must not lose it for good.
-async function loadModels(signal: AbortSignal) {
+export async function loadModels(signal: AbortSignal) {
   let delay = 2000;
   while (!signal.aborted) {
     try {

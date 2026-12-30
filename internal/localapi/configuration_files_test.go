@@ -30,7 +30,7 @@ func TestConfigurationService_UnreadableFilesAreUnavailableForEveryAct(t *testin
 			require.NoError(t, os.WriteFile(path, document, 0o600))
 			applier := configapply.New(configops.New(path, secrets), nil, nil)
 			require.NoError(t, applier.Booted(revision, false))
-			factory := managercontrol.New(nil, nil, nil, nil, nil, applier)
+			factory := managercontrol.New(&apiBackend{}, nil, nil, nil, nil, applier)
 			transport, err := NewInProcess(t.Context(), factory).Transport("operator")
 			require.NoError(t, err)
 			client := coagentv1connect.NewConfigurationServiceClient(connect.NewClient(transport))
@@ -61,6 +61,12 @@ func TestConfigurationService_UnreadableFilesAreUnavailableForEveryAct(t *testin
 				require.NoError(t, os.Mkdir(unreadable, 0o700))
 			}
 			calls := map[string]func() error{
+				"provider models": func() error {
+					_, err := client.ListProviderModels(t.Context(), &coagentv1.ListProviderModelsRequest{
+						Provider: &coagentv1.Provider{Name: "main", Driver: "openai"},
+					})
+					return err
+				},
 				"read": func() error {
 					_, err := client.GetConfiguration(t.Context(), &coagentv1.GetConfigurationRequest{})
 					return err

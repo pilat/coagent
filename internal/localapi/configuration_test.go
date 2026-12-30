@@ -26,6 +26,7 @@ type configurationStub struct {
 	boxWorkDir string
 	replace    bool
 	homeFiles  bool
+	provider   controllerapi.ProviderInfo
 }
 
 func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
@@ -78,6 +79,9 @@ func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
 		{source: configapply.KindBoxImage, wire: coagentv1.ConfigurationDifference_KIND_NEW_BOX_IMAGE},
 		{source: configapply.KindBoxSecret, wire: coagentv1.ConfigurationDifference_KIND_BOX_SECRET},
 		{source: configapply.KindOther, wire: coagentv1.ConfigurationDifference_KIND_OTHER},
+		{source: configapply.KindProvider, wire: coagentv1.ConfigurationDifference_KIND_PROVIDER},
+		{source: configapply.KindModel, wire: coagentv1.ConfigurationDifference_KIND_MODEL},
+		{source: configapply.KindDefaultModel, wire: coagentv1.ConfigurationDifference_KIND_DEFAULT_MODEL},
 	}
 	changes := []struct {
 		source string
@@ -215,6 +219,14 @@ func TestConfigurationService_ForwardsBoxFields(t *testing.T) {
 
 func (s *configurationStub) Configuration(context.Context) (*controllerapi.ConfigurationInfo, error) {
 	return s.current, s.failure
+}
+
+func (s *configurationStub) ListProviderModels(
+	_ context.Context,
+	provider controllerapi.ProviderInfo,
+) ([]string, error) {
+	s.provider = provider
+	return []string{"one", "two"}, s.failure
 }
 
 func (s *configurationStub) ChangeConfiguration(

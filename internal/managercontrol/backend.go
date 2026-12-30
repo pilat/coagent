@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionevent"
 )
@@ -16,11 +17,11 @@ type Backend interface {
 	SetModel(context.Context, int64, string, string) error
 	HasActiveLoop(int64) bool
 	NotifySession(int64, sessionevent.Notification)
-	RemoveBox(ctx context.Context, projectID int64, withHome bool) error
-	ReplaceBox(ctx context.Context, projectID int64) error
+	boxChanger
 	treeReader
 	transcriptRenderer
 	appBackend
+	modelProviders
 }
 
 type appBackend interface {
@@ -45,4 +46,14 @@ type transcriptRenderer interface {
 	CompactionSummary(text string) (string, bool)
 	ClientText(text string, width int) (string, bool)
 	MaskClientText(text string) string
+}
+
+type boxChanger interface {
+	RemoveBox(ctx context.Context, projectID int64, withHome bool) error
+	ReplaceBox(ctx context.Context, projectID int64) error
+}
+
+type modelProviders interface {
+	CheckModels(ctx context.Context, candidate *config.Config) error
+	ProviderModels(ctx context.Context, provider config.ProviderEntry) ([]string, error)
 }

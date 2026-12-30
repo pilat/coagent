@@ -21,7 +21,7 @@ type Props = {
   title: string;
   children: ReactNode;
   /** The act in words, on its button. */
-  confirm: string;
+  confirm?: string;
   destructive?: boolean;
   /** Required acknowledgement for an act that cannot be undone. */
   tick?: string;
@@ -33,7 +33,7 @@ type Props = {
   error?: string;
   /** Only forgetting this browser's token is available while the server restarts. */
   allowDuringRestart?: boolean;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   onClose: () => void;
 };
 
@@ -56,7 +56,7 @@ function dialog(props: Props, ticked: boolean, onTick?: (ticked: boolean) => voi
     if (!busy) onClose();
   };
   const send = () => {
-    if (!busy && !off) onConfirm();
+    if (!busy && !off) onConfirm?.();
   };
   return (
     <Modal opened={opened} onClose={close} title={title} closeButtonProps={{ "aria-label": "Close" }} returnFocus={false}>
@@ -69,11 +69,11 @@ function dialog(props: Props, ticked: boolean, onTick?: (ticked: boolean) => voi
       </div>
       <Group justify="flex-end" gap="sm" mt="lg">
         <Button variant="default" data-autofocus disabled={busy} onClick={close}>
-          Cancel
+          {confirm ? "Cancel" : "Close"}
         </Button>
-        <Button color={destructive ? "red.8" : undefined} loading={busy} disabled={off} onClick={send}>
+        {confirm ? <Button color={destructive ? "red.8" : undefined} loading={busy} disabled={off} onClick={send}>
           {confirm}
-        </Button>
+        </Button> : null}
       </Group>
     </Modal>
   );

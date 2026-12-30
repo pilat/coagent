@@ -10,8 +10,11 @@ import (
 
 // Difference kinds and changes compare saved settings with those in use; they never carry values.
 const (
-	KindBoxImage  = "box_image"
-	KindBoxSecret = "box_secret"
+	KindBoxImage     = "box_image"
+	KindBoxSecret    = "box_secret"
+	KindProvider     = "provider"
+	KindModel        = "model"
+	KindDefaultModel = "default_model"
 	// KindOther stands once for every difference in settings that a client does not edit.
 	KindOther = "other"
 
@@ -30,7 +33,12 @@ type Difference struct {
 }
 
 func settingsOf(cfg *config.UnifiedConfig) Settings {
-	settings := Settings{BoxImage: cfg.Box.ImageName()}
+	settings := Settings{
+		BoxImage:     cfg.Box.ImageName(),
+		Providers:    providers(cfg),
+		Models:       models(cfg),
+		DefaultModel: defaultModel(cfg),
+	}
 
 	for _, name := range slices.Sorted(maps.Keys(cfg.Box.Secrets)) {
 		settings.BoxSecrets = append(
@@ -53,6 +61,13 @@ func differences(before, after *config.UnifiedConfig) []Difference {
 	found = append(
 		found,
 		entryDifferences(KindBoxSecret, unordered(before.Box.Secrets), unordered(after.Box.Secrets))...)
+
+	found = append(found, entryDifferences(KindProvider, before.Providers, after.Providers)...)
+	found = append(found, entryDifferences(KindModel, modelsByID(before), modelsByID(after))...)
+
+	if defaultModel(before) != defaultModel(after) {
+		found = append(found, Difference{Kind: KindDefaultModel, Change: Changed})
+	}
 
 	if !reflect.DeepEqual(otherSettings(before), otherSettings(after)) {
 		found = append(found, Difference{Kind: KindOther, Change: Changed})
@@ -102,13 +117,24 @@ func unordered(lists map[string][]string) map[string][]string {
 func otherSettings(cfg *config.UnifiedConfig) config.UnifiedConfig {
 	other := *cfg
 	other.Box = config.BoxConfig{}
+	other.Providers = nil
+	other.Models = nil
 	other.RemovedKeys = nil
 	other.Revision = ""
 
-	other.Models = slices.Clone(cfg.Models)
-	for i := range other.Models {
-		other.Models[i].Tags = slices.Sorted(slices.Values(other.Models[i].Tags))
+	return other
+}
+
+func modelsByID(cfg *config.UnifiedConfig) map[string]config.ModelEntry {
+	byID := make(map[string]config.ModelEntry, len(cfg.Models))
+	for _, model := range cfg.Models {
+		model.Tags = slices.Sorted(slices.Values(model.Tags))
+		byID[model.ID] = model
 	}
 
-	return other
+	return byID
+}
+
+func defaultModel(cfg *config.UnifiedConfig) string {
+	return (&config.Config{UnifiedConfig: cfg}).DefaultModel()
 }

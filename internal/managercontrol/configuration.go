@@ -16,15 +16,16 @@ func (c *controller) Configuration(context.Context) (*controllerapi.Configuratio
 	}
 
 	info := &controllerapi.ConfigurationInfo{
-		Revision:       current.Revision,
-		Saved:          settingsInfo(current.Saved),
-		Problem:        current.Problem,
-		InUse:          settingsInfo(current.InUse),
-		RestartPending: current.RestartPending,
-		Pending:        differenceInfo(current.Pending),
-		RolledBack:     current.RolledBack,
-		Refused:        differenceInfo(current.Refused),
-		SecretNames:    current.SecretNames,
+		Revision:         current.Revision,
+		Saved:            settingsInfo(current.Saved),
+		Problem:          current.Problem,
+		InUse:            settingsInfo(current.InUse),
+		RestartPending:   current.RestartPending,
+		Pending:          differenceInfo(current.Pending),
+		RolledBack:       current.RolledBack,
+		Refused:          differenceInfo(current.Refused),
+		SecretNames:      current.SecretNames,
+		ProviderKeyNames: current.ProviderKeyNames,
 	}
 
 	return info, nil
@@ -39,9 +40,16 @@ func (c *controller) ChangeConfiguration(
 		BoxImage:        change.NewBoxImage,
 		PutBoxSecret:    (*configapply.BoxSecret)(change.PutBoxSecret),
 		RemoveBoxSecret: change.RemoveBoxSecret,
+		PutProvider:     (*configapply.Provider)(change.PutProvider),
+		RemoveProvider:  change.RemoveProvider,
+		RestoreProvider: change.RestoreProvider,
+		PutModel:        (*configapply.Model)(change.PutModel),
+		RemoveModel:     change.RemoveModel,
+		RestoreModel:    change.RestoreModel,
+		DefaultModel:    change.DefaultModel,
 	}
 
-	saved, err := c.app.configuration.Save(ctx, revision, edit)
+	saved, err := c.app.configuration.Save(ctx, revision, edit, c.app.backend.CheckModels)
 	if err != nil {
 		return "", configurationRefusal(err)
 	}
@@ -66,6 +74,20 @@ func (c *controller) DiscardConfiguration(ctx context.Context, revision string) 
 	return restored, nil
 }
 
+func (c *controller) ListProviderModels(ctx context.Context, change controllerapi.ProviderInfo) ([]string, error) {
+	provider, err := c.app.configuration.ProviderEntry(configapply.Provider(change))
+	if err != nil {
+		return nil, configurationRefusal(err)
+	}
+
+	models, err := c.app.backend.ProviderModels(ctx, provider)
+	if err != nil {
+		return nil, configurationRefusal(err)
+	}
+
+	return models, nil
+}
+
 // Validation refusals stay beside their field; only retryable states need a distinct wire code.
 func configurationRefusal(err error) error {
 	if errors.Is(err, configapply.ErrStale) {
@@ -85,10 +107,19 @@ func settingsInfo(settings *configapply.Settings) *controllerapi.ConfigurationSe
 	}
 
 	info := &controllerapi.ConfigurationSettings{
-		NewBoxImage: settings.BoxImage,
+		NewBoxImage:  settings.BoxImage,
+		DefaultModel: settings.DefaultModel,
 	}
 	for _, secret := range settings.BoxSecrets {
 		info.BoxSecrets = append(info.BoxSecrets, controllerapi.SecretInfo(secret))
+	}
+
+	for _, provider := range settings.Providers {
+		info.Providers = append(info.Providers, controllerapi.ProviderInfo(provider))
+	}
+
+	for _, model := range settings.Models {
+		info.Models = append(info.Models, controllerapi.ConfiguredModelInfo(model))
 	}
 
 	return info

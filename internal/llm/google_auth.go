@@ -9,17 +9,15 @@ import (
 	"golang.org/x/oauth2/google"
 )
 
-// newGoogleTokenSource creates an auto-refreshing OAuth2 token source
-// from a Google Cloud service account JSON key file.
-// The returned TokenSource automatically refreshes expired tokens.
-func newGoogleTokenSource(jsonKeyPath string) (oauth2.TokenSource, error) {
+// newGoogleTokenSource refreshes service-account access tokens for as long as ctx lives.
+func newGoogleTokenSource(ctx context.Context, jsonKeyPath string) (oauth2.TokenSource, error) {
 	data, err := os.ReadFile(jsonKeyPath)
 	if err != nil {
 		return nil, fmt.Errorf("read google api file %q: %w", jsonKeyPath, err)
 	}
 
 	creds, err := google.CredentialsFromJSONWithParams(
-		context.Background(),
+		ctx,
 		data,
 		google.CredentialsParams{
 			Scopes: []string{"https://www.googleapis.com/auth/cloud-platform"},

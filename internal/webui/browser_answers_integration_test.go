@@ -25,6 +25,13 @@ func pageAnswers() map[string]any {
 		map[string]any{"workDir": "/work/gone", "projectName": "gone", "image": "image:old"},
 	}
 	secret := map[string]any{"name": "FORGE", "hosts": []any{"example.com"}}
+	provider := map[string]any{
+		"name":      "main",
+		"driver":    "openai",
+		"keySecret": "MODEL_KEY",
+		"baseUrl":   "https://models.example.com/v1",
+	}
+	model := map[string]any{"id": "vendor/model", "provider": "main", "tags": []any{"fast"}}
 	run := map[string]any{
 		"id":             "7",
 		"projectWorkDir": "/work/shop",
@@ -59,11 +66,37 @@ func pageAnswers() map[string]any {
 
 	return map[string]any{
 		"ConfigurationService/GetConfiguration": map[string]any{
-			"revision": "browser-fixture", "secretNames": []any{"FORGE"},
-			"restartPending": true,
-			"pending":        []any{map[string]any{"kind": "KIND_OTHER", "change": "CHANGE_CHANGED"}},
-			"saved":          map[string]any{"newBoxImage": "image:new", "boxSecrets": []any{secret}},
-			"inUse":          map[string]any{"newBoxImage": "image:new", "boxSecrets": []any{secret}},
+			"revision":         "browser-fixture",
+			"secretNames":      []any{"FORGE"},
+			"providerKeyNames": []any{"MODEL_KEY"},
+			"restartPending":   true,
+			"pending":          []any{map[string]any{"kind": "KIND_OTHER", "change": "CHANGE_CHANGED"}},
+			"saved": map[string]any{
+				"newBoxImage":  "image:new",
+				"boxSecrets":   []any{secret},
+				"providers":    []any{provider},
+				"models":       []any{model},
+				"defaultModel": "vendor/model",
+			},
+			"inUse": map[string]any{
+				"newBoxImage":  "image:new",
+				"boxSecrets":   []any{secret},
+				"providers":    []any{provider},
+				"models":       []any{model},
+				"defaultModel": "vendor/model",
+			},
+		},
+		"ConfigurationService/ListProviderModels":  map[string]any{"modelIds": []any{"vendor/model"}},
+		"ConfigurationService/ChangeConfiguration": map[string]any{"revision": "browser-fixture"},
+		"DiscoveryService/ListModels": map[string]any{
+			"models": []any{
+				map[string]any{
+					"id":            "vendor/model",
+					"name":          "Test model",
+					"displayName":   "main/Test model",
+					"contextWindow": "100000",
+				},
+			},
 		},
 		"DiscoveryService/ListProjects":     map[string]any{"projects": []any{project, notes, encoded}},
 		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "newBoxImage": "image:new"},

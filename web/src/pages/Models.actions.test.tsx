@@ -1,0 +1,243 @@
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { Autocomplete, Button, Menu, Select, TagsInput } from "@mantine/core";
+import { Children, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { ChangeConfigurationResponseSchema, ConfiguredModelSchema, GetConfigurationResponseSchema, ProviderSchema } from "../gen/coagent/v1/coagent_pb";
+import { configuration } from "../lib/client";
+import { C } from "../lib/configuration";
+import { modelRows } from "../lib/configuredModels";
+import { Change } from "../lib/differences";
+import { render } from "../test/render";
+import { useConnectionTest } from "./ConnectionTest";
+import { ModelForm } from "./ModelForm";
+import { ModelTable } from "./ModelTable";
+import { ProviderCard, ProvidersPage } from "./ProvidersPage";
+import { ProviderForm } from "./ProviderForm";
+import { KindFields } from "./ProviderFields";
+import { RemoveModel } from "./RemoveModel";
+
+vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useState: vi.fn(), useRef: vi.fn(), useEffect: vi.fn() }));
+vi.mock("../lib/token", () => ({ getToken: () => "test" }));
+vi.mock("../ui/DataTable", async (original) => ({ ...await original<typeof import("../ui/DataTable")>(), showRow: vi.fn() }));
+
+type Node = ReactElement<Record<string, any>>;
+const nodes = (node: ReactNode): Node[] => Children.toArray(node).flatMap((child) => isValidElement(child)
+  ? [child as Node, ...nodes((child.props as { children?: ReactNode }).children)] : []);
+
+function hooks<T>(draw: () => T) {
+  const state: unknown[] = [];
+  const refs: unknown[] = [];
+  return () => {
+    let index = 0, ref = 0;
+    vi.mocked(useState).mockImplementation((initial?: unknown) => {
+      const field = index++;
+      if (!(field in state)) state[field] = typeof initial === "function" ? initial() : initial;
+      return [state[field], (next: unknown) => { state[field] = typeof next === "function" ? next(state[field]) : next; }] as never;
+    });
+    vi.mocked(useRef).mockImplementation((initial?: unknown) => {
+      const field = ref++;
+      refs[field] ??= { current: initial };
+      return refs[field] as never;
+    });
+    return draw();
+  };
+}
+
+function settings() {
+  C.value = create(GetConfigurationResponseSchema, { revision: "opened", saved: {
+    defaultModel: "one", models: [{ id: "one", provider: "main" }, { id: "two", provider: "main" }], providers: [{ name: "main", driver: "openai" }],
+  } });
+  vi.spyOn(configuration, "getConfiguration").mockImplementation(async () => C.value!);
+  return vi.spyOn(configuration, "changeConfiguration").mockResolvedValue(create(ChangeConfigurationResponseSchema));
+}
+
+afterEach(() => {
+  C.value = null;
+  C.restart = { state: "no", since: 0, changes: [] };
+  vi.restoreAllMocks();
+});
+
+it("a default removal sends the chosen default first and stops when it is refused", async () => {
+  const send = settings().mockRejectedValue(new ConnectError("catalog refused", Code.FailedPrecondition));
+  const closed = vi.fn();
+  const draw = hooks(() => RemoveModel({ id: "one", onClose: closed }));
+  const picker = nodes(draw()).find((node) => node.type === Select)!;
+  picker.props.onChange("two");
+  draw().props.onConfirm();
+  await vi.waitFor(() => expect(draw().props.busy).toBe(false));
+  expect(send).toHaveBeenCalledExactlyOnceWith({ revision: "opened", change: { case: "defaultModel", value: "two" } });
+  expect(draw().props.error).toBe("Catalog refused");
+  expect(closed).not.toHaveBeenCalled();
+});
+
+it("a default removal uses the fresh revision for removal and retries only removal after a refusal", async () => {
+  const send = settings();
+  send.mockImplementationOnce(async () => {
+    C.value!.revision = "new-default";
+    C.value!.saved!.defaultModel = "two";
+    return create(ChangeConfigurationResponseSchema, { revision: "new-default" });
+  }).mockRejectedValueOnce(new ConnectError("remove refused", Code.FailedPrecondition));
+  const closed = vi.fn();
+  const draw = hooks(() => RemoveModel({ id: "one", onClose: closed }));
+  draw().props.onConfirm();
+  await vi.waitFor(() => expect(draw().props.error).toBe("Remove refused"));
+  expect(send.mock.calls.map(([request]) => request)).toEqual([
+    { revision: "opened", change: { case: "defaultModel", value: "two" } },
+    { revision: "new-default", change: { case: "removeModel", value: "one" } },
+  ]);
+  expect(C.value!.saved!.defaultModel).toBe("two");
+  draw().props.onConfirm();
+  await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
+  expect(send.mock.calls[2][0]).toEqual({ revision: "new-default", change: { case: "removeModel", value: "one" } });
+});
+
+it("a nondefault removal sends only its id and keeps the dialog busy through the fresh read", async () => {
+  const send = settings();
+  let answer!: (value: typeof C.value) => void;
+  vi.mocked(configuration.getConfiguration).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve as typeof answer; }));
+  const closed = vi.fn();
+  const draw = hooks(() => RemoveModel({ id: "two", onClose: closed }));
+  draw().props.onConfirm();
+  await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+  expect(draw().props.busy).toBe(true);
+  expect(closed).not.toHaveBeenCalled();
+  answer(C.value);
+  await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledExactlyOnceWith({ revision: "opened", change: { case: "removeModel", value: "two" } });
+});
+
+it("a removed provider offers only Keep it and restores it on the server", async () => {
+  const send = settings();
+  const draw = hooks(() => ProviderCard({ row: { provider: create(ProviderSchema, { name: "gone", driver: "openai", keyInFile: true }), change: Change.REMOVED }, onEdit: vi.fn(), onRemove: vi.fn() }));
+  expect(draw().props.actions).toBeNull();
+  const buttons = nodes(draw().props.foot).filter((node) => node.type === Button);
+  expect(buttons.map((node) => node.props.children)).toEqual(["Keep it"]);
+  buttons[0].props.onClick();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith({ revision: "opened", change: { case: "restoreProvider", value: "gone" } }));
+});
+
+it("a provider removal pins its name and revision and requires acknowledgement for an inline key", async () => {
+  const send = settings();
+  C.value!.saved!.models = [];
+  const page = hooks(ProvidersPage);
+  const provider = create(ProviderSchema, { name: "local", driver: "openai", keyInFile: true });
+  const cards = nodes(page()).find((node) => node.type === ProviderCard)!;
+  cards.props.onRemove();
+  const removal = nodes(page()).find((node) => typeof node.type === "function" && node.type.name === "RemoveProvider")!;
+  const question = hooks(() => (removal.type as (props: any) => Node)({ ...removal.props, provider }));
+  expect(question().props.tick).toBe("Remove the key of local for good");
+  expect(render(question().props.children)).toContain("Its key, which is written in config.yaml itself");
+  question().props.onConfirm();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith({ revision: "opened", change: { case: "removeProvider", value: "local" } }));
+});
+
+it("a removed model's only menu act restores its id, and the saved default cannot be made default again", async () => {
+  const send = settings();
+  const onChange = vi.fn();
+  const table = ModelTable({ rows: modelRows(), refused: { key: "", text: "" }, onClear: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onChange, busy: "" });
+  const cell = table.props.columns.at(-1).cell;
+  const menu = (row: unknown) => { const element = cell(row); return element.type(element.props); };
+  expect(nodes(menu(modelRows()[0])).filter((node) => node.type === Menu.Item).map((node) => node.props.children).flat()).not.toContain("Make default");
+  const removed = { ...modelRows()[1], change: Change.REMOVED };
+  const keep = nodes(menu(removed)).filter((node) => node.type === Menu.Item);
+  expect(keep).toHaveLength(1);
+  keep[0].props.onClick();
+  expect(onChange).toHaveBeenCalledExactlyOnceWith("two", { case: "restoreModel", value: "two" });
+  const pageChange = (await import("../lib/configuration")).changeConfiguration;
+  await pageChange(onChange.mock.calls[0][1]);
+  expect(send).toHaveBeenCalledExactlyOnceWith({ revision: "opened", change: { case: "restoreModel", value: "two" } });
+});
+
+it("an already configured model id cannot be saved", () => {
+  settings();
+  const draw = hooks(() => ModelForm({ onClose: vi.fn() }));
+  const id = nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ModelIdField")!;
+  id.props.onId("one");
+  expect(draw().props.ready).toBe(false);
+  const field = nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ModelIdField")!;
+  const drawField = hooks(() => (field.type as (props: any) => Node)(field.props));
+  expect(nodes(drawField()).find((node) => node.type === Autocomplete)!.props.error).toBe("This model is added already");
+});
+
+it("a card shows the key's name or the inline-key fact and has no field for its value", () => {
+  settings();
+  const props = { onEdit: vi.fn(), onRemove: vi.fn() };
+  for (const key of [{ keySecret: "CHOSEN_NAME" }, { keyInFile: true }]) {
+    const draw = hooks(() => ProviderCard({ ...props, row: { provider: create(ProviderSchema, { name: "local", driver: "openai", baseUrl: "https://user:pass@example.com/v1?query=visible", ...key }) } }));
+    const view = draw();
+    const detail = nodes(view).find((node) => typeof node.type === "function" && node.type.name === "ProviderDetails")!;
+    const html = render(detail);
+    expect(html).toContain("keySecret" in key ? "CHOSEN_NAME" : "In config.yaml, not shown");
+    expect(html).toContain("https://user:pass@example.com/v1?query=visible");
+    expect(html).not.toContain("<input");
+    expect(JSON.stringify(view.props)).not.toContain("apiKey");
+  }
+});
+
+it("a connection result is discarded when the shown provider changes, even when it changes back", async () => {
+  settings();
+  vi.spyOn(configuration, "listProviderModels").mockResolvedValue({ modelIds: ["one"], $typeName: "coagent.v1.ListProviderModelsResponse" });
+  let shown = { name: "main", driver: "openai", keySecret: "FIRST" };
+  const draw = hooks(() => useConnectionTest(shown));
+  await draw().test();
+  expect(draw().result?.headline).toContain("1 model");
+  shown = { ...shown, keySecret: "SECOND" };
+  expect(draw().result).toBeNull();
+  const effect = vi.mocked(useEffect).mock.calls.at(-1)![0];
+  effect();
+  shown = { ...shown, keySecret: "FIRST" };
+  expect(draw().result).toBeNull();
+});
+
+it("an inline key edit sends no key text or key name until one is selected", async () => {
+  const send = settings();
+  const provider = create(ProviderSchema, { name: "local", driver: "openai", baseUrl: "https://models.example.com/v1", keyInFile: true });
+  const draw = hooks(() => ProviderForm({ provider, onClose: vi.fn() }));
+  expect(draw().props.dirty).toBe(false);
+  nodes(draw()).find((node) => node.type === KindFields)!.props.onSearch("UNPICKED");
+  expect(draw().props.dirty).toBe(true);
+  nodes(draw()).find((node) => node.type === KindFields)!.props.onSearch("");
+  expect(draw().props.dirty).toBe(false);
+  nodes(draw()).find((node) => node.type === KindFields)!.props.edit({ catalog: "chosen" });
+  expect(draw().props.ready).toBe(true);
+  nodes(draw()).find((node) => node.type === KindFields)!.props.onReplacing(true);
+  expect(draw().props.ready).toBe(false);
+  nodes(draw()).find((node) => node.type === KindFields)!.props.onReplacing(false);
+  expect(draw().props.ready).toBe(true);
+  draw().props.onSubmit();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0][0]).toEqual({ revision: "opened", change: { case: "putProvider", value: {
+    name: "local", driver: "openai", baseUrl: provider.baseUrl, catalog: "chosen", saFile: undefined, keySecret: undefined,
+  } } });
+  expect(JSON.stringify(send.mock.calls[0][0])).not.toContain("keySecret");
+});
+
+it("editing a provider sends its original name including surrounding spaces", async () => {
+  const send = settings();
+  const provider = create(ProviderSchema, { name: " main ", driver: "anthropic", keySecret: "CHOSEN" });
+  const draw = hooks(() => ProviderForm({ provider, onClose: vi.fn() }));
+  nodes(draw()).find((node) => node.type === KindFields)!.props.edit({ catalog: "changed" });
+  draw().props.onSubmit();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0][0].change).toMatchObject({ case: "putProvider", value: { name: " main " } });
+});
+
+it("editing a model sends its original id including surrounding spaces", async () => {
+  const send = settings();
+  const model = create(ConfiguredModelSchema, { id: " spaced ", provider: "main" });
+  const draw = hooks(() => ModelForm({ model, onClose: vi.fn() }));
+  nodes(draw()).find((node) => node.type === TagsInput)!.props.onChange(["changed"]);
+  draw().props.onSubmit();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0][0].change).toMatchObject({ case: "putModel", value: { id: " spaced " } });
+});
+
+it("a new model id is still trimmed", async () => {
+  const send = settings();
+  const draw = hooks(() => ModelForm({ onClose: vi.fn() }));
+  nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ModelIdField")!.props.onId(" new ");
+  draw().props.onSubmit();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0][0].change).toMatchObject({ case: "putModel", value: { id: "new" } });
+});
