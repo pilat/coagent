@@ -277,7 +277,26 @@ async function checkInteractions() {
   checked.brand_focus_ring = document.activeElement === brand && brandStyle?.outlineStyle === "solid" &&
     parseFloat(brandStyle.outlineWidth) > 0 && brandStyle.cursor === "pointer" && brandStyle.textDecorationLine === "none";
   await checkProviderModels();
+  await checkNamedBox();
   return checked;
+}
+
+async function checkNamedBox() {
+  report.step = "named box actions";
+  location.hash = "#/environments";
+  const trigger = await until(() => document.querySelector("main button[aria-label='Actions on the box of shop for node:22']"));
+  await pointAt(trigger, true);
+  const dropdown = await until(() => document.getElementById(trigger.getAttribute("aria-controls")));
+  const items = [...dropdown.querySelectorAll("[role=menuitem]")];
+  const home = items.find((item) => item.textContent.startsWith("Remove with home files"));
+  report.interactions.named_box_shared_home = home?.getAttribute("data-disabled") === "true" || home?.hasAttribute("disabled");
+  const recreate = items.find((item) => item.textContent.startsWith("Recreate the box"));
+  await pointAt(recreate, true);
+  const question = await until(modal);
+  report.interactions.named_box_question = question.textContent.includes("Recreate the box of shop for node:22?") &&
+    question.textContent.includes("node:22") && !question.textContent.includes("image:new");
+  await pointAt(buttonNamed(question, "Cancel"), true);
+  await until(() => !modal());
 }
 
 async function checkProviderModels() {

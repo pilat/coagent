@@ -23,8 +23,8 @@ afterEach(() => {
 
 it("sends a change with the revision it was made for", async () => {
   const send = vi.spyOn(configuration, "changeConfiguration").mockResolvedValue(create(ChangeConfigurationResponseSchema));
-  expect(await changeConfiguration({ case: "newBoxImage", value: "image:new" })).toBeNull();
-  expect(send).toHaveBeenCalledWith({ revision: "one", change: { case: "newBoxImage", value: "image:new" } });
+  expect(await changeConfiguration({ case: "defaultBoxImage", value: "image:new" })).toBeNull();
+  expect(send).toHaveBeenCalledWith({ revision: "one", change: { case: "defaultBoxImage", value: "image:new" } });
 });
 
 it("keeps the saved settings when an earlier poll answers after the save's read", async () => {
@@ -33,12 +33,12 @@ it("keeps the saved settings when an earlier poll answers after the save's read"
   read.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
   const poll = readConfiguration();
   vi.spyOn(configuration, "changeConfiguration").mockResolvedValue(create(ChangeConfigurationResponseSchema));
-  read.mockResolvedValue(answer("saved", { saved: { newBoxImage: "image:new" } }));
-  await changeConfiguration({ case: "newBoxImage", value: "image:new" });
-  finish(answer("one", { saved: { newBoxImage: "image:old" } }));
+  read.mockResolvedValue(answer("saved", { saved: { defaultBoxImage: "image:new" } }));
+  await changeConfiguration({ case: "defaultBoxImage", value: "image:new" });
+  finish(answer("one", { saved: { defaultBoxImage: "image:old" } }));
   await poll;
   expect(C.value?.revision).toBe("saved");
-  expect(C.value?.saved?.newBoxImage).toBe("image:new");
+  expect(C.value?.saved?.defaultBoxImage).toBe("image:new");
 });
 
 it("accepts an earlier read while the later read is still pending", async () => {
@@ -83,13 +83,13 @@ it("makes a form's change for the file the form was opened with, not for the one
 it("reads the file again after a refusal, so the next try is made for it", async () => {
   vi.spyOn(configuration, "changeConfiguration").mockRejectedValue(new ConnectError("the file has changed", Code.Aborted));
   read.mockResolvedValue(answer("two"));
-  expect(await changeConfiguration({ case: "newBoxImage", value: "image:new" })).toEqual({ text: expect.stringContaining("changed by somebody else"), stale: true });
+  expect(await changeConfiguration({ case: "defaultBoxImage", value: "image:new" })).toEqual({ text: expect.stringContaining("changed by somebody else"), stale: true });
   expect(C.value?.revision).toBe("two");
 });
 
 it("does not call another refusal stale, so a form stays with the file it was opened with", async () => {
   vi.spyOn(configuration, "changeConfiguration").mockRejectedValue(new ConnectError("one change at a time", Code.FailedPrecondition));
-  expect(await changeConfiguration({ case: "newBoxImage", value: "image:new" })).toEqual({ text: "One change at a time", stale: false });
+  expect(await changeConfiguration({ case: "defaultBoxImage", value: "image:new" })).toEqual({ text: "One change at a time", stale: false });
 });
 
 it.each([
@@ -127,14 +127,14 @@ it("gives the client back when the server answers long after a restart but the f
 });
 
 it("shows what the server uses while the file is not valid", async () => {
-  read.mockResolvedValue(answer("broken", { restartPending: true, problem: "no such field", inUse: { newBoxImage: "image:used" } }));
+  read.mockResolvedValue(answer("broken", { restartPending: true, problem: "no such field", inUse: { defaultBoxImage: "image:used" } }));
   await readConfiguration();
-  expect(C.value?.saved?.newBoxImage).toBe("image:used");
+  expect(C.value?.saved?.defaultBoxImage).toBe("image:used");
   expect(C.error).toBe("");
 });
 
 it("shows new pending hand edits after the restart completion note", async () => {
-  C.restart = { state: "done", since: Date.now(), changes: ["image for new boxes"] };
+  C.restart = { state: "done", since: Date.now(), changes: ["default image"] };
   read.mockResolvedValue(answer("later", { restartPending: true }));
   await readConfiguration();
   expect(C.restart.state).toBe("no");

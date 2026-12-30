@@ -1,6 +1,10 @@
 package daemon
 
-import "github.com/pilat/coagent/internal/sessionwire"
+import (
+	"slices"
+
+	"github.com/pilat/coagent/internal/sessionwire"
+)
 
 type projectAgent struct {
 	rootID int64
@@ -41,11 +45,13 @@ func (a *treeAgents) neighbours(root *sessionwire.SessionRecord) []projectAgent 
 	return neighbours
 }
 
-func (a *treeAgents) inProject(projectID int64) []projectAgent {
+func (a *treeAgents) inBox(projectID int64, image string) []projectAgent {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	return a.projectAgentsLocked(projectID)
+	return slices.DeleteFunc(a.projectAgentsLocked(projectID), func(agent projectAgent) bool {
+		return agent.entry.image != image
+	})
 }
 
 func (a *treeAgents) projectAgentsLocked(projectID int64) []projectAgent {

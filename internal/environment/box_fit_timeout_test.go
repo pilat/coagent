@@ -14,7 +14,7 @@ func TestBoxFit_BoundsTheFirstLookupForEveryCaller(t *testing.T) {
 		t.Run(caller, func(t *testing.T) {
 			f := newBoxFixture(t)
 			if caller == "replace" {
-				require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+				require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 			}
 
 			f.box.docker.checkTimeout = time.Second
@@ -26,9 +26,9 @@ func TestBoxFit_BoundsTheFirstLookupForEveryCaller(t *testing.T) {
 			go func() {
 				switch caller {
 				case "create":
-					finished <- f.service.CreateBox(ctx, 7, f.folder)
+					finished <- f.service.CreateBox(ctx, f.ref())
 				case "replace":
-					finished <- f.service.ReplaceBox(ctx, 7, f.folder)
+					finished <- f.service.ReplaceBox(ctx, f.ref())
 				case "run":
 					leave, err := f.box.enter(ctx)
 					if leave != nil {
@@ -66,7 +66,7 @@ func TestCreateBox_CreationCanOutliveTheCheckTimeout(t *testing.T) {
 	release := holdBoxCall(t, f, "hold-create")
 	defer release()
 	finished := make(chan error, 1)
-	go func() { finished <- f.service.CreateBox(t.Context(), 7, f.folder) }()
+	go func() { finished <- f.service.CreateBox(t.Context(), f.ref()) }()
 	f.waitCall(t, "create", "")
 	select {
 	case err := <-finished:

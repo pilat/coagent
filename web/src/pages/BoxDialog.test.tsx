@@ -9,7 +9,7 @@ import { BoxDialog, questionOf } from "./BoxDialog";
 afterEach(() => { C.value = null; });
 
 it("names what each act on a box destroys and what it leaves", () => {
-  const [recreate, remove, all] = (["recreate", "remove", "removeAll"] as const).map((act) => questionOf(act, "shop", false));
+  const [recreate, remove, all] = (["recreate", "remove", "removeAll"] as const).map((act) => questionOf(act, { name: "shop", image: "" }, false));
   for (const question of [recreate, remove, all]) {
     expect(question.title).toContain("shop");
     expect(question.stays).toContain("The project's folder");
@@ -23,15 +23,15 @@ it("names what each act on a box destroys and what it leaves", () => {
 });
 
 it("does not promise the new image while it waits for the restart", () => {
-  expect(questionOf("recreate", "shop", true).confirm).toBe("Recreate from the old image");
+  expect(questionOf("recreate", { name: "shop", image: "" }, true).confirm).toBe("Recreate from the old image");
 });
 
 it.each(["create", "recreate"] as const)("names the saved and in-use images while %s waits for the restart", (act) => {
   C.value = create(GetConfigurationResponseSchema, {
-    saved: { newBoxImage: "image:saved" }, inUse: { newBoxImage: "image:used" },
+    saved: { defaultBoxImage: "image:saved" }, inUse: { defaultBoxImage: "image:used" },
     pending: [{ kind: 1, change: 2 }],
   });
-  const dialog = BoxDialog({ asked: { act, row: { name: "shop", workDir: "/shop" } }, newBoxImage: "image:used", onClose: vi.fn() });
+  const dialog = BoxDialog({ asked: { act, row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", onClose: vi.fn() });
   const html = render(dialog.props.children);
   expect(html).toContain("waits for the restart");
   expect(html).toContain("image:saved");
@@ -40,8 +40,8 @@ it.each(["create", "recreate"] as const)("names the saved and in-use images whil
 
 it("blocks an open box dialog while Docker data is stale and releases it after a good read", () => {
   const props = {
-    asked: { act: "recreate" as const, row: { name: "shop", workDir: "/shop" } },
-    newBoxImage: "image:used",
+    asked: { act: "recreate" as const, row: { name: "shop", workDir: "/shop", image: "", shared: false } },
+    defaultBoxImage: "image:used",
     readError: "Docker is unavailable",
     onClose: vi.fn(),
   };
@@ -57,13 +57,13 @@ it("blocks an open box dialog while Docker data is stale and releases it after a
 });
 
 it.each(["recreate", "remove", "removeAll"] as const)("names all files lost by %s outside the preserved folders", (act) => {
-  expect(questionOf(act, "shop", false).lost).toContain("Everything installed or written in the box outside its home directory and the project's folder");
+  expect(questionOf(act, { name: "shop", image: "" }, false).lost).toContain("Everything installed or written in the box outside its home directory and the project's folder");
 });
 
 it("calls a failed read a server outage when the server's other reads also failed", () => {
   S.error = "server unavailable";
   try {
-    const dialog = BoxDialog({ asked: { act: "remove", row: { name: "shop", workDir: "/shop" } }, newBoxImage: "image:used", readError: "server unavailable", onClose: vi.fn() });
+    const dialog = BoxDialog({ asked: { act: "remove", row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", readError: "server unavailable", onClose: vi.fn() });
     const html = render(dialog.props.children);
     expect(html).toContain("server does not answer");
     expect(html).not.toContain("Docker does not answer");
@@ -76,7 +76,7 @@ it("calls a failed read a server outage when the server's other reads also faile
 it("does not blame Docker or server availability when only a configuration read failed", () => {
   C.error = "the configuration cannot be shown right now";
   try {
-    const dialog = BoxDialog({ asked: { act: "remove", row: { name: "shop", workDir: "/shop" } }, newBoxImage: "image:used", readError: "boxes could not be read", onClose: vi.fn() });
+    const dialog = BoxDialog({ asked: { act: "remove", row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", readError: "boxes could not be read", onClose: vi.fn() });
     const html = render(dialog.props.children);
     expect(html).toContain("Boxes could not be read");
     expect(html).not.toContain("Docker does not answer");

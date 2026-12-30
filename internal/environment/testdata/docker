@@ -205,6 +205,9 @@ elif command == "volume" and rest and rest[0] == "rm":
             continue
         if (state / ("fail-volume-rm-" + name)).exists():
             fail("fixture volume removal failed")
+        for box in state.iterdir():
+            if (box / "args.json").is_file() and any(mount["src"] == name for mount in mounts(box)):
+                fail("volume is in use - [" + (box / "id").read_text() + "]")
         (state / "volumes" / owned(name).name).unlink(missing_ok=True)
         wait_hold("hold-after-volume-rm")
 elif command == "volume" and rest and rest[0] == "ls":
@@ -248,7 +251,7 @@ elif command == "create":
     print((box / "id").read_text())
 elif command == "ps":
     wait_hold("hold-ps")
-    if option(rest, "--format") == '{{.ID}} {{.State}} {{.Label "coagent.shape"}}':
+    if option(rest, "--format") == '{{.ID}} {{.State}} {{.Label "coagent.shape"}} {{.Label "coagent.image"}}':
         wait_hold("hold-fit")
     if (state / "fail-ps").exists():
         fail((state / "fail-ps").read_text())
@@ -265,12 +268,21 @@ elif command == "ps":
             continue
         if any(value.startswith("label=") and not labelled(box, value[6:]) for value in filters):
             continue
+        volumes = [mount["src"] for mount in mounts(box) if mount["type"] == "volume"]
+        if any(value.startswith("volume=") and value[7:] not in volumes for value in filters):
+            continue
         if "--quiet" in rest or "-q" in rest or "-aq" in rest:
             print((box / "id").read_text())
-        elif option(rest, "--format") == '{{.ID}} {{.State}} {{.Label "coagent.shape"}}':
-            print((box / "id").read_text(), (box / "state").read_text(), (box / "shape").read_text())
-        elif option(rest, "--format") == "{{.Names}} {{.State}} {{.Image}}":
-            print(box.name, (box / "state").read_text(), configuration(box)[-2])
+        elif option(rest, "--format") == '{{.ID}} {{.State}} {{.Label "coagent.shape"}} {{.Label "coagent.image"}}':
+            image = next((value.split("=", 1)[1] for value in options(configuration(box), "--label")
+                          if value.startswith("coagent.image=")), "")
+            print((box / "id").read_text(), (box / "state").read_text(), (box / "shape").read_text(), image)
+        elif option(rest, "--format") == '{{.Names}} {{.State}} {{.Label "coagent.image"}} {{.Image}}':
+            image = next((value.split("=", 1)[1] for value in options(configuration(box), "--label")
+                          if value.startswith("coagent.image=")), "")
+            print(box.name, (box / "state").read_text(), image, configuration(box)[-2])
+        elif option(rest, "--format") == "{{.Names}}":
+            print(box.name)
         else:
             fail("unsupported fixture ps format", 64)
 elif command == "start":

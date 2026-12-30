@@ -52,7 +52,7 @@ func TestConfigurationService_UnreadableFilesAreUnavailableForEveryAct(t *testin
 					current.GetProblem(),
 				)
 				require.NotNil(t, current.GetInUse())
-				assert.Equal(t, "team/box", current.GetInUse().GetNewBoxImage())
+				assert.Equal(t, "team/box", current.GetInUse().GetDefaultBoxImage())
 				assert.Empty(t, current.GetPending())
 				assert.Empty(t, current.GetSecretNames())
 				assert.False(t, current.GetRestartPending())
@@ -74,8 +74,8 @@ func TestConfigurationService_UnreadableFilesAreUnavailableForEveryAct(t *testin
 				"change": func() error {
 					_, err := client.ChangeConfiguration(t.Context(), &coagentv1.ChangeConfigurationRequest{
 						Revision: revision,
-						Change: &coagentv1.ChangeConfigurationRequest_NewBoxImage{
-							NewBoxImage: "team/box:next",
+						Change: &coagentv1.ChangeConfigurationRequest_DefaultBoxImage{
+							DefaultBoxImage: "team/box:next",
 						},
 					})
 					return err

@@ -8,28 +8,32 @@ import (
 	"github.com/pilat/coagent/internal/environment"
 )
 
-// RemoveBox removes the box of a project where nothing works.
-func (s *Service) RemoveBox(ctx context.Context, projectID int64, withHome bool) error {
-	workDir, err := s.emptyBox(ctx, projectID)
+// RemoveBox removes the project's box for image when nothing works in it.
+func (s *Service) RemoveBox(ctx context.Context, projectID int64, image string, withHome bool) error {
+	workDir, err := s.emptyBox(ctx, projectID, image)
 	if err != nil {
 		return err
 	}
 
-	return boxChange(s.environments.RemoveBox(ctx, projectID, workDir, withHome))
+	ref := environment.BoxRef{ProjectID: projectID, WorkDir: workDir, Image: image}
+
+	return boxChange(s.environments.RemoveBox(ctx, ref, withHome))
 }
 
-// ReplaceBox makes the box of a project anew where nothing works.
-func (s *Service) ReplaceBox(ctx context.Context, projectID int64) error {
-	workDir, err := s.emptyBox(ctx, projectID)
+// ReplaceBox makes the project's box for image anew when nothing works in it.
+func (s *Service) ReplaceBox(ctx context.Context, projectID int64, image string) error {
+	workDir, err := s.emptyBox(ctx, projectID, image)
 	if err != nil {
 		return err
 	}
 
-	return boxChange(s.environments.ReplaceBox(ctx, projectID, workDir))
+	ref := environment.BoxRef{ProjectID: projectID, WorkDir: workDir, Image: image}
+
+	return boxChange(s.environments.ReplaceBox(ctx, ref))
 }
 
-// emptyBox sends the project's idle agents away: an agent stays in the box for a while after its run.
-func (s *Service) emptyBox(ctx context.Context, projectID int64) (string, error) {
+// emptyBox sends the box's idle agents away: an agent stays in the box for a while after its run.
+func (s *Service) emptyBox(ctx context.Context, projectID int64, image string) (string, error) {
 	workDir, err := s.store.GetProjectWorkDir(ctx, projectID)
 	if err != nil {
 		return "", fmt.Errorf("load work directory of project %d: %w", projectID, err)
@@ -44,7 +48,7 @@ func (s *Service) emptyBox(ctx context.Context, projectID int64) (string, error)
 		return "", errBoxAtWork
 	}
 
-	free, err := s.endIdleAgents(ctx, s.agents.inProject(projectID))
+	free, err := s.endIdleAgents(ctx, s.agents.inBox(projectID, image))
 	if err != nil {
 		return "", fmt.Errorf("end the idle agents of project %d: %w", projectID, err)
 	}

@@ -13,7 +13,6 @@ import (
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestPrepareBoxes_WritesTheGivenFiles(t *testing.T) {
@@ -47,7 +46,7 @@ func TestBox_ServerEnvironmentMatchesTheReservedNames(t *testing.T) {
 	time.Local = time.FixedZone("Europe/Berlin", 3600)
 	t.Cleanup(func() { time.Local = previous })
 	service := New(nil, map[string][]byte{coagenthome.EgressCertificateFileName: nil}).(*svc)
-	b, err := service.projectBox(sessionwire.Tree{ProjectID: 1})
+	b, err := service.projectBox(BoxRef{ProjectID: 1})
 	require.NoError(t, err)
 	args, err := b.createArgs(nil)
 	require.NoError(t, err)

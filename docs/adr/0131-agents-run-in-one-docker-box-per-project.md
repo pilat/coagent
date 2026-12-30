@@ -1,6 +1,7 @@
 # ADR-0131: Agents run in one Docker box per project, and the host box goes
 
 - **Status:** Accepted
+- **Amended by:** [ADR-0142](0142-a-project-has-a-box-for-each-image-that-its-pipelines-name.md) — a container per project and image, with one shared home volume; `box.image` is the default
 - **Date:** 2026-12-27
 - **Amended by:** [ADR-0134](0134-the-box-start-makes-the-trust-bundle-and-git-reads-one-file.md) — the runtime directory also holds the public egress certificate and Git settings; box startup builds the trust bundle and Git reads one system file
 - **Amended by:** [ADR-0133](0133-a-box-shows-only-the-projects-own-folder.md) — only the project's own folder is mounted; a path through a link is refused; mounts are compared after every start; a tree that cannot be searched for ends its whole box

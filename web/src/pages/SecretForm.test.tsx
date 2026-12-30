@@ -188,8 +188,8 @@ it.each(["secret", "image"])("puts a network Save failure on the %s form, not it
   vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, () => {}] as never);
   vi.spyOn(configuration, "changeConfiguration").mockRejectedValue(new ConnectError("network unavailable", Code.Unavailable));
   vi.spyOn(configuration, "getConfiguration").mockResolvedValue(create(GetConfigurationResponseSchema));
-  acted.refusal = await changeConfiguration({ case: "newBoxImage", value: "image:safe" });
-  C.value = create(GetConfigurationResponseSchema, { saved: { newBoxImage: "image:safe" } });
+  acted.refusal = await changeConfiguration({ case: "defaultBoxImage", value: "image:safe" });
+  C.value = create(GetConfigurationResponseSchema, { saved: { defaultBoxImage: "image:safe" } });
   const view = kind === "secret" ? SecretForm({ onClose: vi.fn() }) : ImageForm({ onClose: vi.fn() });
   expect(view.props.error).toBe("Network unavailable");
   const field = nodes(view).find((node) => node.type === (kind === "secret" ? SecretNameSelect : TextInput))!;

@@ -41,7 +41,7 @@ func TestBox_StopsWhatAnEarlierServerLeft(t *testing.T) {
 	f := newBoxFixture(t)
 	f.enter(t)
 	next := New(nil, nil).(*svc)
-	b, err := next.projectBox(f.tree())
+	b, err := next.projectBox(f.ref())
 	require.NoError(t, err)
 	release, err := b.enter(t.Context())
 	require.NoError(t, err)

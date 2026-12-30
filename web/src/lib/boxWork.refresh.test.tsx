@@ -17,6 +17,8 @@ beforeEach(() => {
   vi.mocked(useRef).mockImplementation((initial?: unknown) => ({ current: initial }) as never);
 });
 
+const at = (workDir: string) => ({ workDir, image: "" });
+
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
   for (const name of ["create", "recreate", "remove", "read-failed", "visible-error", "left-page"]) closeBoxError(`/work/${name}`);
@@ -33,7 +35,7 @@ it.each(["create", "recreate", "remove"])("keeps %s work visible until the boxes
   mount();
   await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
   const path = `/work/${name}`;
-  const pending = name === "create" ? createBox(path) : name === "recreate" ? recreateBox(path) : removeBox(path, false);
+  const pending = name === "create" ? createBox(at(path)) : name === "recreate" ? recreateBox(at(path)) : removeBox(at(path), false);
   await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   expect(boxWork(path)?.word).toMatch(/Creating|Recreating|Removing/);
   answer(create(ListBoxesResponseSchema));
@@ -47,7 +49,7 @@ it("releases box work with a refusal when its refresh fails", async () => {
   vi.spyOn(discovery, "removeBox").mockResolvedValue({} as never);
   mount();
   await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
-  await removeBox("/work/read-failed", false);
+  await removeBox(at("/work/read-failed"), false);
   expect(list).toHaveBeenCalledTimes(2);
   expect(boxWork("/work/read-failed")).toMatchObject({ word: "", error: expect.stringContaining("the read failed") });
 });
@@ -59,7 +61,7 @@ it.each(["create", "recreate", "remove"])("reads the boxes after %s is refused a
   mount();
   await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
   const path = `/work/${name}`;
-  await (name === "create" ? createBox(path) : name === "recreate" ? recreateBox(path) : removeBox(path, false));
+  await (name === "create" ? createBox(at(path)) : name === "recreate" ? recreateBox(at(path)) : removeBox(at(path), false));
   expect(list).toHaveBeenCalledTimes(2);
   expect(boxWork(path)).toMatchObject({ word: "", error: expect.stringContaining("the old box is gone") });
 });
@@ -73,12 +75,12 @@ it("keeps the later boxes answer when an earlier read finishes last", async () =
   draw();
   const fresh = refreshBoxes();
   await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-  later(create(ListBoxesResponseSchema, { newBoxImage: "image:later" }));
+  later(create(ListBoxesResponseSchema, { defaultBoxImage: "image:later" }));
   await fresh;
-  earlier(create(ListBoxesResponseSchema, { newBoxImage: "image:earlier" }));
-  await vi.waitFor(() => expect(draw().boxes?.newBoxImage).toBe("image:later"));
+  earlier(create(ListBoxesResponseSchema, { defaultBoxImage: "image:earlier" }));
+  await vi.waitFor(() => expect(draw().boxes?.defaultBoxImage).toBe("image:later"));
   await Promise.resolve();
-  expect(draw().boxes?.newBoxImage).toBe("image:later");
+  expect(draw().boxes?.defaultBoxImage).toBe("image:later");
 });
 
 it("applies an act's fresh read before releasing its buttons while a later poll is pending", async () => {
@@ -101,7 +103,7 @@ it("applies an act's fresh read before releasing its buttons while a later poll 
   const draw = reader();
   draw();
   await vi.waitFor(() => expect(draw().boxes?.boxes).toHaveLength(1));
-  const pending = removeBox("/work/remove", false);
+  const pending = removeBox(at("/work/remove"), false);
   await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   poll();
   expect(list).toHaveBeenCalledTimes(3);
@@ -119,17 +121,17 @@ it("keeps a later good answer when an older forced read fails last", async () =>
   let refuse!: (error: Error) => void;
   const list = vi.spyOn(discovery, "listBoxes").mockResolvedValueOnce(create(ListBoxesResponseSchema))
     .mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = reject; }))
-    .mockResolvedValueOnce(create(ListBoxesResponseSchema, { newBoxImage: "image:fresh" }));
+    .mockResolvedValueOnce(create(ListBoxesResponseSchema, { defaultBoxImage: "image:fresh" }));
   vi.spyOn(discovery, "removeBox").mockResolvedValue({} as never);
   const draw = reader();
   draw();
   await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
-  const pending = removeBox("/work/read-failed", false);
+  const pending = removeBox(at("/work/read-failed"), false);
   await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   await refreshBoxes();
   refuse(new Error("the older read failed"));
   await pending;
-  expect(draw().boxes?.newBoxImage).toBe("image:fresh");
+  expect(draw().boxes?.defaultBoxImage).toBe("image:fresh");
   expect(draw().error).toBe("");
   expect(boxWork("/work/read-failed")).toBeUndefined();
 });
@@ -142,7 +144,7 @@ it("does not report leaving the page as a failed boxes refresh", async () => {
   vi.spyOn(discovery, "removeBox").mockResolvedValue({} as never);
   mount();
   await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
-  const pending = removeBox("/work/left-page", false);
+  const pending = removeBox(at("/work/left-page"), false);
   await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   cleanups.splice(0).forEach((cleanup) => cleanup());
   await pending;
@@ -156,13 +158,13 @@ it("marks failed forced-refresh data stale and clears the error after a good rea
   draw();
   await vi.waitFor(() => expect(draw().boxes).not.toBeNull());
   list.mockRejectedValueOnce(new Error("the forced read failed"));
-  await removeBox("/work/visible-error", false);
+  await removeBox(at("/work/visible-error"), false);
   expect(boxWork("/work/visible-error")?.word).toBe("");
   expect(draw().error).toBe("the forced read failed");
-  list.mockResolvedValueOnce(create(ListBoxesResponseSchema, { newBoxImage: "image:fresh" }));
+  list.mockResolvedValueOnce(create(ListBoxesResponseSchema, { defaultBoxImage: "image:fresh" }));
   await refreshBoxes();
   expect(draw().error).toBe("");
-  expect(draw().boxes?.newBoxImage).toBe("image:fresh");
+  expect(draw().boxes?.defaultBoxImage).toBe("image:fresh");
   expect(boxWork("/work/visible-error")).toBeUndefined();
 });
 
@@ -174,7 +176,7 @@ it("clears a refresh note after a good boxes read while the page is closed", asy
   vi.spyOn(discovery, "removeBox").mockResolvedValue({} as never);
   mount();
   await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
-  await removeBox("/work/visible-error", false);
+  await removeBox(at("/work/visible-error"), false);
   expect(boxWork("/work/visible-error")?.error).toContain("cannot read the boxes");
   cleanups.splice(0).forEach((cleanup) => cleanup());
   await refreshBoxes();

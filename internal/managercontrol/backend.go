@@ -58,8 +58,8 @@ type transcriptRenderer interface {
 
 type projectChanger interface {
 	pipelineBackend
-	RemoveBox(ctx context.Context, projectID int64, withHome bool) error
-	ReplaceBox(ctx context.Context, projectID int64) error
+	RemoveBox(ctx context.Context, projectID int64, image string, withHome bool) error
+	ReplaceBox(ctx context.Context, projectID int64, image string) error
 }
 
 type modelProviders interface {

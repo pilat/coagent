@@ -7,8 +7,8 @@ import {
 /** How an operator calls the setting that differs. */
 export function named({ kind, name }: Pick<ConfigurationDifference, "kind" | "name">): string {
   switch (kind) {
-    case Kind.NEW_BOX_IMAGE:
-      return "image for new boxes";
+    case Kind.DEFAULT_BOX_IMAGE:
+      return "default image";
     case Kind.BOX_SECRET:
       return `secret ${name}`;
     case Kind.PROVIDER:

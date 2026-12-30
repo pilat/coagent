@@ -292,10 +292,10 @@ service DiscoveryService {
   // ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
   // No call reads or sets a secret's value.
   rpc ListSecrets(ListSecretsRequest) returns (ListSecretsResponse);
-  // CreateBox makes a stopped box for a project from new_box_image. Docker may download the image first, so the call
-  // can take minutes; leaving it ends the download. Only an operator may call it.
+  // CreateBox makes a stopped box for a project. Docker may download the image first, so the call can take minutes;
+  // leaving it ends the download. Only an operator may call it.
   rpc CreateBox(CreateBoxRequest) returns (CreateBoxResponse);
-  // RemoveBox removes a project's box and what was installed in it. It is refused while a run or a background
+  // RemoveBox removes a box and what was installed in it. It is refused while a run or a background
   // process is at work there. The project's folder is never touched. Only an operator may call it.
   rpc RemoveBox(RemoveBoxRequest) returns (RemoveBoxResponse);
 }
@@ -1057,18 +1057,22 @@ message ListBoxesRequest {}
 
 message ListBoxesResponse {
   repeated Box boxes = 1;
-  // The image a new box is created from; an existing box keeps its own.
-  string new_box_image = 2;
+  // The image for sessions and pipelines naming no image. Existing default boxes keep their image until recreated.
+  string default_box_image = 2;
 }
 
+// Box is where a project's agents and commands work. A project has one box for the default image and one for each
+// other image that its pipelines name; they share the project's folder and its home files.
 message Box {
   // Absolute path of the project's directory, as Project.work_dir. ListProjects may leave the project out.
   string work_dir = 1;
   string project_name = 2;
   // The image the box was created from, or its id once that name means another image or none.
   string image = 3;
-  // A stopped box starts with the project's next agent.
+  // A stopped box starts with the next agent that works in it.
   bool running = 4;
+  // The image as the project's pipelines name it; empty for the box for the default image.
+  string for_image = 5;
 }
 
 message ListSecretsRequest {}
@@ -1088,10 +1092,11 @@ message Secret {
 message CreateBoxRequest {
   // Project.work_dir of a registered project.
   string work_dir = 1;
-  // Make the box of a project that has one anew. The image is loaded before the old box is removed; the files of its
-  // home directory stay. Refused while a run or a background process is at work there. Without it a project that has a
-  // box is refused.
+  // Make a box that exists anew. The image is loaded before the old box is removed; the files of its home directory
+  // stay. Refused while a run or a background process is at work there. Without it an existing box is refused.
   bool replace = 2;
+  // As Box.for_image: the image a pipeline names, or empty for the default image.
+  string for_image = 3;
 }
 
 message CreateBoxResponse {}
@@ -1099,8 +1104,11 @@ message CreateBoxResponse {}
 message RemoveBoxRequest {
   // Box.work_dir.
   string work_dir = 1;
-  // Also delete the files of the box's home directory. Without it the project's next box finds them again.
+  // Also delete the files of the project's home directory in its boxes. Refused while the project has another box.
+  // Without it the project's next box finds them again.
   bool home_files = 2;
+  // Box.for_image.
+  string for_image = 3;
 }
 
 message RemoveBoxResponse {}
@@ -1133,8 +1141,8 @@ message GetConfigurationResponse {
 
 // Configuration holds the settings that ChangeConfiguration can change, as written in the file.
 message Configuration {
-  // The image that new boxes are created from.
-  string new_box_image = 1;
+  // What a box is created from when no pipeline names an image for it.
+  string default_box_image = 1;
   // The secrets that boxes can use, ordered by name.
   repeated Secret box_secrets = 2;
   // Ordered by name.
@@ -1174,7 +1182,7 @@ message ConfiguredModel {
 message ConfigurationDifference {
   enum Kind {
     KIND_UNSPECIFIED = 0;
-    KIND_NEW_BOX_IMAGE = 1;
+    KIND_DEFAULT_BOX_IMAGE = 1;
     KIND_BOX_SECRET = 2;
     // Everything that Configuration does not hold, however much of it differs.
     KIND_OTHER = 3;
@@ -1198,8 +1206,8 @@ message ChangeConfigurationRequest {
   // The revision the change was made for; Aborted means that the file has changed since.
   string revision = 1;
   oneof change {
-    // Empty returns to the default image.
-    string new_box_image = 2;
+    // Empty uses the image coagent brings.
+    string default_box_image = 2;
     // Adds a secret of the boxes, or replaces the hosts of the one with this name.
     Secret put_box_secret = 3;
     // The name of the secret that boxes lose. Its value stays in the secrets file.

@@ -1006,9 +1006,9 @@ func (InputState) EnumDescriptor() ([]byte, []int) {
 type ConfigurationDifference_Kind int32
 
 const (
-	ConfigurationDifference_KIND_UNSPECIFIED   ConfigurationDifference_Kind = 0
-	ConfigurationDifference_KIND_NEW_BOX_IMAGE ConfigurationDifference_Kind = 1
-	ConfigurationDifference_KIND_BOX_SECRET    ConfigurationDifference_Kind = 2
+	ConfigurationDifference_KIND_UNSPECIFIED       ConfigurationDifference_Kind = 0
+	ConfigurationDifference_KIND_DEFAULT_BOX_IMAGE ConfigurationDifference_Kind = 1
+	ConfigurationDifference_KIND_BOX_SECRET        ConfigurationDifference_Kind = 2
 	// Everything that Configuration does not hold, however much of it differs.
 	ConfigurationDifference_KIND_OTHER         ConfigurationDifference_Kind = 3
 	ConfigurationDifference_KIND_PROVIDER      ConfigurationDifference_Kind = 4
@@ -1020,7 +1020,7 @@ const (
 var (
 	ConfigurationDifference_Kind_name = map[int32]string{
 		0: "KIND_UNSPECIFIED",
-		1: "KIND_NEW_BOX_IMAGE",
+		1: "KIND_DEFAULT_BOX_IMAGE",
 		2: "KIND_BOX_SECRET",
 		3: "KIND_OTHER",
 		4: "KIND_PROVIDER",
@@ -1028,13 +1028,13 @@ var (
 		6: "KIND_DEFAULT_MODEL",
 	}
 	ConfigurationDifference_Kind_value = map[string]int32{
-		"KIND_UNSPECIFIED":   0,
-		"KIND_NEW_BOX_IMAGE": 1,
-		"KIND_BOX_SECRET":    2,
-		"KIND_OTHER":         3,
-		"KIND_PROVIDER":      4,
-		"KIND_MODEL":         5,
-		"KIND_DEFAULT_MODEL": 6,
+		"KIND_UNSPECIFIED":       0,
+		"KIND_DEFAULT_BOX_IMAGE": 1,
+		"KIND_BOX_SECRET":        2,
+		"KIND_OTHER":             3,
+		"KIND_PROVIDER":          4,
+		"KIND_MODEL":             5,
+		"KIND_DEFAULT_MODEL":     6,
 	}
 )
 
@@ -7251,10 +7251,10 @@ func (*ListBoxesRequest) Descriptor() ([]byte, []int) {
 type ListBoxesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Boxes []*Box                 `protobuf:"bytes,1,rep,name=boxes,proto3" json:"boxes,omitempty"`
-	// The image a new box is created from; an existing box keeps its own.
-	NewBoxImage   string `protobuf:"bytes,2,opt,name=new_box_image,json=newBoxImage,proto3" json:"new_box_image,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The image for sessions and pipelines naming no image. Existing default boxes keep their image until recreated.
+	DefaultBoxImage string `protobuf:"bytes,2,opt,name=default_box_image,json=defaultBoxImage,proto3" json:"default_box_image,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ListBoxesResponse) Reset() {
@@ -7294,13 +7294,15 @@ func (x *ListBoxesResponse) GetBoxes() []*Box {
 	return nil
 }
 
-func (x *ListBoxesResponse) GetNewBoxImage() string {
+func (x *ListBoxesResponse) GetDefaultBoxImage() string {
 	if x != nil {
-		return x.NewBoxImage
+		return x.DefaultBoxImage
 	}
 	return ""
 }
 
+// Box is where a project's agents and commands work. A project has one box for the default image and one for each
+// other image that its pipelines name; they share the project's folder and its home files.
 type Box struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Absolute path of the project's directory, as Project.work_dir. ListProjects may leave the project out.
@@ -7308,8 +7310,10 @@ type Box struct {
 	ProjectName string `protobuf:"bytes,2,opt,name=project_name,json=projectName,proto3" json:"project_name,omitempty"`
 	// The image the box was created from, or its id once that name means another image or none.
 	Image string `protobuf:"bytes,3,opt,name=image,proto3" json:"image,omitempty"`
-	// A stopped box starts with the project's next agent.
-	Running       bool `protobuf:"varint,4,opt,name=running,proto3" json:"running,omitempty"`
+	// A stopped box starts with the next agent that works in it.
+	Running bool `protobuf:"varint,4,opt,name=running,proto3" json:"running,omitempty"`
+	// The image as the project's pipelines name it; empty for the box for the default image.
+	ForImage      string `protobuf:"bytes,5,opt,name=for_image,json=forImage,proto3" json:"for_image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7370,6 +7374,13 @@ func (x *Box) GetRunning() bool {
 		return x.Running
 	}
 	return false
+}
+
+func (x *Box) GetForImage() string {
+	if x != nil {
+		return x.ForImage
+	}
+	return ""
 }
 
 type ListSecretsRequest struct {
@@ -7511,10 +7522,11 @@ type CreateBoxRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Project.work_dir of a registered project.
 	WorkDir string `protobuf:"bytes,1,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
-	// Make the box of a project that has one anew. The image is loaded before the old box is removed; the files of its
-	// home directory stay. Refused while a run or a background process is at work there. Without it a project that has a
-	// box is refused.
-	Replace       bool `protobuf:"varint,2,opt,name=replace,proto3" json:"replace,omitempty"`
+	// Make a box that exists anew. The image is loaded before the old box is removed; the files of its home directory
+	// stay. Refused while a run or a background process is at work there. Without it an existing box is refused.
+	Replace bool `protobuf:"varint,2,opt,name=replace,proto3" json:"replace,omitempty"`
+	// As Box.for_image: the image a pipeline names, or empty for the default image.
+	ForImage      string `protobuf:"bytes,3,opt,name=for_image,json=forImage,proto3" json:"for_image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7563,6 +7575,13 @@ func (x *CreateBoxRequest) GetReplace() bool {
 	return false
 }
 
+func (x *CreateBoxRequest) GetForImage() string {
+	if x != nil {
+		return x.ForImage
+	}
+	return ""
+}
+
 type CreateBoxResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -7603,8 +7622,11 @@ type RemoveBoxRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Box.work_dir.
 	WorkDir string `protobuf:"bytes,1,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
-	// Also delete the files of the box's home directory. Without it the project's next box finds them again.
-	HomeFiles     bool `protobuf:"varint,2,opt,name=home_files,json=homeFiles,proto3" json:"home_files,omitempty"`
+	// Also delete the files of the project's home directory in its boxes. Refused while the project has another box.
+	// Without it the project's next box finds them again.
+	HomeFiles bool `protobuf:"varint,2,opt,name=home_files,json=homeFiles,proto3" json:"home_files,omitempty"`
+	// Box.for_image.
+	ForImage      string `protobuf:"bytes,3,opt,name=for_image,json=forImage,proto3" json:"for_image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7651,6 +7673,13 @@ func (x *RemoveBoxRequest) GetHomeFiles() bool {
 		return x.HomeFiles
 	}
 	return false
+}
+
+func (x *RemoveBoxRequest) GetForImage() string {
+	if x != nil {
+		return x.ForImage
+	}
+	return ""
 }
 
 type RemoveBoxResponse struct {
@@ -7855,8 +7884,8 @@ func (x *GetConfigurationResponse) GetProviderKeyNames() []string {
 // Configuration holds the settings that ChangeConfiguration can change, as written in the file.
 type Configuration struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The image that new boxes are created from.
-	NewBoxImage string `protobuf:"bytes,1,opt,name=new_box_image,json=newBoxImage,proto3" json:"new_box_image,omitempty"`
+	// What a box is created from when no pipeline names an image for it.
+	DefaultBoxImage string `protobuf:"bytes,1,opt,name=default_box_image,json=defaultBoxImage,proto3" json:"default_box_image,omitempty"`
 	// The secrets that boxes can use, ordered by name.
 	BoxSecrets []*Secret `protobuf:"bytes,2,rep,name=box_secrets,json=boxSecrets,proto3" json:"box_secrets,omitempty"`
 	// Ordered by name.
@@ -7899,9 +7928,9 @@ func (*Configuration) Descriptor() ([]byte, []int) {
 	return file_coagent_v1_coagent_proto_rawDescGZIP(), []int{112}
 }
 
-func (x *Configuration) GetNewBoxImage() string {
+func (x *Configuration) GetDefaultBoxImage() string {
 	if x != nil {
-		return x.NewBoxImage
+		return x.DefaultBoxImage
 	}
 	return ""
 }
@@ -8170,7 +8199,7 @@ type ChangeConfigurationRequest struct {
 	Revision string `protobuf:"bytes,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	// Types that are valid to be assigned to Change:
 	//
-	//	*ChangeConfigurationRequest_NewBoxImage
+	//	*ChangeConfigurationRequest_DefaultBoxImage
 	//	*ChangeConfigurationRequest_PutBoxSecret
 	//	*ChangeConfigurationRequest_RemoveBoxSecret
 	//	*ChangeConfigurationRequest_PutProvider
@@ -8229,10 +8258,10 @@ func (x *ChangeConfigurationRequest) GetChange() isChangeConfigurationRequest_Ch
 	return nil
 }
 
-func (x *ChangeConfigurationRequest) GetNewBoxImage() string {
+func (x *ChangeConfigurationRequest) GetDefaultBoxImage() string {
 	if x != nil {
-		if x, ok := x.Change.(*ChangeConfigurationRequest_NewBoxImage); ok {
-			return x.NewBoxImage
+		if x, ok := x.Change.(*ChangeConfigurationRequest_DefaultBoxImage); ok {
+			return x.DefaultBoxImage
 		}
 	}
 	return ""
@@ -8323,9 +8352,9 @@ type isChangeConfigurationRequest_Change interface {
 	isChangeConfigurationRequest_Change()
 }
 
-type ChangeConfigurationRequest_NewBoxImage struct {
-	// Empty returns to the default image.
-	NewBoxImage string `protobuf:"bytes,2,opt,name=new_box_image,json=newBoxImage,proto3,oneof"`
+type ChangeConfigurationRequest_DefaultBoxImage struct {
+	// Empty uses the image coagent brings.
+	DefaultBoxImage string `protobuf:"bytes,2,opt,name=default_box_image,json=defaultBoxImage,proto3,oneof"`
 }
 
 type ChangeConfigurationRequest_PutBoxSecret struct {
@@ -8370,7 +8399,7 @@ type ChangeConfigurationRequest_RestoreModel struct {
 	RestoreModel string `protobuf:"bytes,11,opt,name=restore_model,json=restoreModel,proto3,oneof"`
 }
 
-func (*ChangeConfigurationRequest_NewBoxImage) isChangeConfigurationRequest_Change() {}
+func (*ChangeConfigurationRequest_DefaultBoxImage) isChangeConfigurationRequest_Change() {}
 
 func (*ChangeConfigurationRequest_PutBoxSecret) isChangeConfigurationRequest_Change() {}
 
@@ -10445,29 +10474,32 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\x15CreateProjectResponse\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\x12\n" +
-	"\x10ListBoxesRequest\"^\n" +
+	"\x10ListBoxesRequest\"f\n" +
 	"\x11ListBoxesResponse\x12%\n" +
-	"\x05boxes\x18\x01 \x03(\v2\x0f.coagent.v1.BoxR\x05boxes\x12\"\n" +
-	"\rnew_box_image\x18\x02 \x01(\tR\vnewBoxImage\"s\n" +
+	"\x05boxes\x18\x01 \x03(\v2\x0f.coagent.v1.BoxR\x05boxes\x12*\n" +
+	"\x11default_box_image\x18\x02 \x01(\tR\x0fdefaultBoxImage\"\x90\x01\n" +
 	"\x03Box\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12!\n" +
 	"\fproject_name\x18\x02 \x01(\tR\vprojectName\x12\x14\n" +
 	"\x05image\x18\x03 \x01(\tR\x05image\x12\x18\n" +
-	"\arunning\x18\x04 \x01(\bR\arunning\"\x14\n" +
+	"\arunning\x18\x04 \x01(\bR\arunning\x12\x1b\n" +
+	"\tfor_image\x18\x05 \x01(\tR\bforImage\"\x14\n" +
 	"\x12ListSecretsRequest\"C\n" +
 	"\x13ListSecretsResponse\x12,\n" +
 	"\asecrets\x18\x01 \x03(\v2\x12.coagent.v1.SecretR\asecrets\"2\n" +
 	"\x06Secret\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05hosts\x18\x02 \x03(\tR\x05hosts\"G\n" +
+	"\x05hosts\x18\x02 \x03(\tR\x05hosts\"d\n" +
 	"\x10CreateBoxRequest\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12\x18\n" +
-	"\areplace\x18\x02 \x01(\bR\areplace\"\x13\n" +
-	"\x11CreateBoxResponse\"L\n" +
+	"\areplace\x18\x02 \x01(\bR\areplace\x12\x1b\n" +
+	"\tfor_image\x18\x03 \x01(\tR\bforImage\"\x13\n" +
+	"\x11CreateBoxResponse\"i\n" +
 	"\x10RemoveBoxRequest\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12\x1d\n" +
 	"\n" +
-	"home_files\x18\x02 \x01(\bR\thomeFiles\"\x13\n" +
+	"home_files\x18\x02 \x01(\bR\thomeFiles\x12\x1b\n" +
+	"\tfor_image\x18\x03 \x01(\tR\bforImage\"\x13\n" +
 	"\x11RemoveBoxResponse\"\x19\n" +
 	"\x17GetConfigurationRequest\"\xcc\x03\n" +
 	"\x18GetConfigurationResponse\x12\x1a\n" +
@@ -10482,9 +10514,9 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\fsecret_names\x18\b \x03(\tR\vsecretNames\x12\x18\n" +
 	"\aproblem\x18\t \x01(\tR\aproblem\x12,\n" +
 	"\x12provider_key_names\x18\n" +
-	" \x03(\tR\x10providerKeyNames\"\xf6\x01\n" +
-	"\rConfiguration\x12\"\n" +
-	"\rnew_box_image\x18\x01 \x01(\tR\vnewBoxImage\x123\n" +
+	" \x03(\tR\x10providerKeyNames\"\xfe\x01\n" +
+	"\rConfiguration\x12*\n" +
+	"\x11default_box_image\x18\x01 \x01(\tR\x0fdefaultBoxImage\x123\n" +
 	"\vbox_secrets\x18\x02 \x03(\v2\x12.coagent.v1.SecretR\n" +
 	"boxSecrets\x122\n" +
 	"\tproviders\x18\x03 \x03(\v2\x14.coagent.v1.ProviderR\tproviders\x123\n" +
@@ -10509,14 +10541,14 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x12\n" +
 	"\x04tags\x18\x03 \x03(\tR\x04tags\x12'\n" +
-	"\x0ftimeout_seconds\x18\x04 \x01(\x05R\x0etimeoutSeconds\"\xa2\x03\n" +
+	"\x0ftimeout_seconds\x18\x04 \x01(\x05R\x0etimeoutSeconds\"\xa6\x03\n" +
 	"\x17ConfigurationDifference\x12<\n" +
 	"\x04kind\x18\x01 \x01(\x0e2(.coagent.v1.ConfigurationDifference.KindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12B\n" +
-	"\x06change\x18\x03 \x01(\x0e2*.coagent.v1.ConfigurationDifference.ChangeR\x06change\"\x94\x01\n" +
+	"\x06change\x18\x03 \x01(\x0e2*.coagent.v1.ConfigurationDifference.ChangeR\x06change\"\x98\x01\n" +
 	"\x04Kind\x12\x14\n" +
-	"\x10KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
-	"\x12KIND_NEW_BOX_IMAGE\x10\x01\x12\x13\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16KIND_DEFAULT_BOX_IMAGE\x10\x01\x12\x13\n" +
 	"\x0fKIND_BOX_SECRET\x10\x02\x12\x0e\n" +
 	"\n" +
 	"KIND_OTHER\x10\x03\x12\x11\n" +
@@ -10528,10 +10560,10 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\x12CHANGE_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fCHANGE_ADDED\x10\x01\x12\x12\n" +
 	"\x0eCHANGE_CHANGED\x10\x02\x12\x12\n" +
-	"\x0eCHANGE_REMOVED\x10\x03\"\x94\x04\n" +
+	"\x0eCHANGE_REMOVED\x10\x03\"\x9c\x04\n" +
 	"\x1aChangeConfigurationRequest\x12\x1a\n" +
-	"\brevision\x18\x01 \x01(\tR\brevision\x12$\n" +
-	"\rnew_box_image\x18\x02 \x01(\tH\x00R\vnewBoxImage\x12:\n" +
+	"\brevision\x18\x01 \x01(\tR\brevision\x12,\n" +
+	"\x11default_box_image\x18\x02 \x01(\tH\x00R\x0fdefaultBoxImage\x12:\n" +
 	"\x0eput_box_secret\x18\x03 \x01(\v2\x12.coagent.v1.SecretH\x00R\fputBoxSecret\x12,\n" +
 	"\x11remove_box_secret\x18\x04 \x01(\tH\x00R\x0fremoveBoxSecret\x129\n" +
 	"\fput_provider\x18\x05 \x01(\v2\x14.coagent.v1.ProviderH\x00R\vputProvider\x12)\n" +
@@ -11251,7 +11283,7 @@ func file_coagent_v1_coagent_proto_init() {
 	}
 	file_coagent_v1_coagent_proto_msgTypes[113].OneofWrappers = []any{}
 	file_coagent_v1_coagent_proto_msgTypes[116].OneofWrappers = []any{
-		(*ChangeConfigurationRequest_NewBoxImage)(nil),
+		(*ChangeConfigurationRequest_DefaultBoxImage)(nil),
 		(*ChangeConfigurationRequest_PutBoxSecret)(nil),
 		(*ChangeConfigurationRequest_RemoveBoxSecret)(nil),
 		(*ChangeConfigurationRequest_PutProvider)(nil),

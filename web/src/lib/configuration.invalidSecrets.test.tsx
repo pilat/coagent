@@ -31,7 +31,7 @@ it.each([false, true])("keeps in-use settings and the correction notice after an
     revision,
     problem,
     inUse: {
-      newBoxImage: "image:in-use",
+      defaultBoxImage: "image:in-use",
       boxSecrets: [{ name: "FORGE", hosts: ["api.example.com", "events.example.com"] }],
     },
     restartPending: changed,
@@ -69,7 +69,7 @@ it.each([false, true])("keeps in-use settings and the correction notice after an
   expect(secrets).toContain("events.example.com");
   expect(secrets).not.toContain("Earlier refusal");
   const environments = render(<EnvironmentsPage />);
-  expect(environments).toContain("Image for new boxes");
+  expect(environments).toContain("Default image");
   expect(environments).toContain("image:in-use");
   const bar = render(<ConfigurationBar />);
   expect(bar).toContain(problem);

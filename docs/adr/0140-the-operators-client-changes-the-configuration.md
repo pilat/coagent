@@ -1,6 +1,7 @@
 # ADR-0140: The operator's client changes the configuration by typed acts, and a restart applies them
 
 - **Status:** Accepted
+- **Amended by:** [ADR-0142](0142-a-project-has-a-box-for-each-image-that-its-pipelines-name.md) — the image setting is called Default image and boxes are selected by project and image
 - **Date:** 2026-12-29
 - **Amends:** [ADR-0137](0137-the-web-client-is-an-admin-client-on-mantine.md) — the client writes, and may list the names of the secrets file's entries; [ADR-0093](0093-one-turn-grants-and-config-apply-live-in-the-process.md) — a failed start returns to the configuration that last started
 

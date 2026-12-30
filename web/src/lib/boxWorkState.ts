@@ -1,20 +1,26 @@
 import { emit } from "./store";
 
-export type Work = { word: string; since: number; error: string; refreshFailed?: boolean };
+export type Work = {
+  target: { workDir: string; image: string; name?: string };
+  word: string;
+  since: number;
+  error: string;
+  refreshFailed?: boolean;
+};
 
-/** Work outlives the page: a download can take minutes. */
+/** By boxKey. Work outlives the page: a download can take minutes. */
 export const works = new Map<string, Work>();
 
-export const boxWork = (workDir: string): Work | undefined => works.get(workDir);
+export const boxWork = (key: string): Work | undefined => works.get(key);
 
-export function closeBoxError(workDir: string) {
-  works.delete(workDir);
+export function closeBoxError(key: string) {
+  works.delete(key);
   emit();
 }
 
 /** A successful read ends refresh notes, while act refusals stay. */
 export function clearBoxReadErrors() {
-  for (const [workDir, work] of works) {
-    if (work.refreshFailed) closeBoxError(workDir);
+  for (const [key, work] of works) {
+    if (work.refreshFailed) closeBoxError(key);
   }
 }

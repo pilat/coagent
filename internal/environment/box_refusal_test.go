@@ -18,9 +18,9 @@ func TestBoxChanges_LeaveRefusalMaskingToTheController(t *testing.T) {
 	t.Cleanup(func() { logger.SetRedactedValues(nil) })
 	f.marker(t, "fail-ps", "engine refused "+current)
 	for name, call := range map[string]func() error{
-		"create":  func() error { return f.service.CreateBox(t.Context(), 7, f.folder) },
-		"replace": func() error { return f.service.ReplaceBox(t.Context(), 7, f.folder) },
-		"remove":  func() error { return f.service.RemoveBox(t.Context(), 7, f.folder, true) },
+		"create":  func() error { return f.service.CreateBox(t.Context(), f.ref()) },
+		"replace": func() error { return f.service.ReplaceBox(t.Context(), f.ref()) },
+		"remove":  func() error { return f.service.RemoveBox(t.Context(), f.ref(), true) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := call()

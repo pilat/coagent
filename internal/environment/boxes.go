@@ -83,7 +83,7 @@ func (s *svc) removeOrphan(ctx context.Context, name, folder, ours string) error
 		return nil
 	}
 
-	if err := s.docker.removeContainer(ctx, name, ours); err != nil {
+	if err := s.docker.removeContainers(ctx, ours, volumeFilter(name)); err != nil {
 		return err
 	}
 

@@ -169,7 +169,7 @@ func TestDiscoveryService_ListsBoxesAndSecrets(t *testing.T) {
 				{WorkDir: "/projects/shop", ProjectName: "shop", Image: "image:1", Running: true},
 				{WorkDir: "/projects/notes", ProjectName: "notes", Image: "image:2"},
 			},
-			NewBoxImage: "image:3",
+			DefaultBoxImage: "image:3",
 		},
 		secrets: []controllerapi.SecretInfo{{Name: "FORGE", Hosts: []string{"example.com", "api.example.com"}}},
 	}
@@ -179,7 +179,7 @@ func TestDiscoveryService_ListsBoxesAndSecrets(t *testing.T) {
 
 	boxes, err := client.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
 	require.NoError(t, err)
-	assert.Equal(t, "image:3", boxes.GetNewBoxImage())
+	assert.Equal(t, "image:3", boxes.GetDefaultBoxImage())
 	require.Len(t, boxes.GetBoxes(), len(stub.boxes.Boxes))
 	for i, expected := range stub.boxes.Boxes {
 		actual := boxes.GetBoxes()[i]

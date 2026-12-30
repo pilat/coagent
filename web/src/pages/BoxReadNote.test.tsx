@@ -16,7 +16,7 @@ afterEach(() => {
 it("does not blame Docker when configuration credentials prevent reading boxes", () => {
   C.value = create(GetConfigurationResponseSchema, {
     problem: "the secrets file is not valid (dotenv syntax); correct it on the server",
-    inUse: { newBoxImage: "image:in-use" },
+    inUse: { defaultBoxImage: "image:in-use" },
   });
   C.error = "";
   S.error = null;

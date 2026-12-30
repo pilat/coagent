@@ -41,6 +41,6 @@ type Controller interface {
 	ListRecentProjects(ctx context.Context) (*ProjectListResultData, error)
 	ListBoxes(ctx context.Context) (*BoxListData, error)
 	ListSecrets(ctx context.Context) ([]SecretInfo, error)
-	CreateBox(ctx context.Context, workDir string, replace bool) error
-	RemoveBox(ctx context.Context, workDir string, withHome bool) error
+	CreateBox(ctx context.Context, workDir, image string, replace bool) error
+	RemoveBox(ctx context.Context, workDir, image string, withHome bool) error
 }

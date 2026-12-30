@@ -36,7 +36,7 @@ func TestConfigurationService_UsesDistinctRefusalCodesAndOnlyTheReason(t *testin
 					return err
 				},
 				func() error {
-					_, err := client.ChangeConfiguration(t.Context(), &coagentv1.ChangeConfigurationRequest{Change: &coagentv1.ChangeConfigurationRequest_NewBoxImage{}})
+					_, err := client.ChangeConfiguration(t.Context(), &coagentv1.ChangeConfigurationRequest{Change: &coagentv1.ChangeConfigurationRequest_DefaultBoxImage{}})
 					return err
 				},
 				func() error {

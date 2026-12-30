@@ -11,7 +11,7 @@ import (
 
 func TestDockerFixture_RefusesTheUnusedBoxListingFormat(t *testing.T) {
 	f := newBoxFixture(t)
-	require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+	require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 	out, err := exec.CommandContext(t.Context(), "docker", "ps", "--all",
 		"--format", `{{.State}} {{.Label "coagent.shape"}}`).CombinedOutput()
 	require.Error(t, err)

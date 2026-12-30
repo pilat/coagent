@@ -107,7 +107,7 @@ func operatorSettingCalls(conn *connect.Client) []configurationCall {
 			appReason: "an app cannot change the configuration",
 			call: func(ctx context.Context) error {
 				_, err := configuration.ChangeConfiguration(ctx, &coagentv1.ChangeConfigurationRequest{
-					Change: &coagentv1.ChangeConfigurationRequest_NewBoxImage{},
+					Change: &coagentv1.ChangeConfigurationRequest_DefaultBoxImage{},
 				})
 				return err
 			},

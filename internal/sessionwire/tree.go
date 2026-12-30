@@ -2,8 +2,10 @@ package sessionwire
 
 // Tree carries only the facts an agent needs for its own environment.
 type Tree struct {
-	ProjectID int64          `json:"project_id"`
-	WorkDir   string         `json:"work_dir"`
+	ProjectID int64  `json:"project_id"`
+	WorkDir   string `json:"work_dir"`
+	// Image is the one that the run's pipeline names for its box; empty means the default image.
+	Image     string         `json:"image,omitempty"`
 	WebSearch bool           `json:"web_search"`
 	Browser   Browser        `json:"browser"`
 	Models    []CatalogModel `json:"models"`

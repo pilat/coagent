@@ -1,7 +1,8 @@
 import { create } from "@bufbuild/protobuf";
+import { MantineProvider, Tooltip } from "@mantine/core";
 import { afterEach, expect, it } from "vitest";
 import { GetConfigurationResponseSchema, InputSender, ListBoxesResponseSchema, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
-import { boxMatches, projectBoxes, type BoxesRead } from "../lib/boxes";
+import { boxKey, boxMatches, projectBoxes, type BoxesRead } from "../lib/boxes";
 import { C } from "../lib/configuration";
 import { projectList } from "../lib/projects";
 import { S } from "../lib/store";
@@ -14,7 +15,7 @@ const project = (name: string) => create(ProjectSchema, { name, workDir: `/work/
 const card = (read: Partial<BoxesRead>) =>
   render(<BoxesCard read={{ boxes: null, readAt: null, error: "", ...read }} onAsk={() => {}} />);
 const boxes = create(ListBoxesResponseSchema, {
-  newBoxImage: "image:new",
+  defaultBoxImage: "image:new",
   boxes: [
     { workDir: "/work/unlisted", projectName: "unlisted", image: "image:old" },
     { workDir: "/work/shop", projectName: "shop", image: "image:shop", running: true },
@@ -48,32 +49,32 @@ it("shows a running, a stopped and a missing box", () => {
 });
 
 it("describes a missing box without promising that its next run can start", () => {
-  const row = { workDir: "/work/notes", name: "notes" };
+  const row = { workDir: "/work/notes", name: "notes", image: "", shared: false };
   expect(render(<BoxState row={row} known />)).toContain("No box");
-  expect(render(<BoxImage row={row} newBoxImage="image:new" />)).toBe(render(null));
-  const html = render(<BoxCard workDir={row.workDir} name={row.name} read={{
-    boxes: create(ListBoxesResponseSchema, { newBoxImage: "image:new" }), readAt: null, error: "",
+  expect(render(<BoxImage row={row} defaultBoxImage="image:new" />)).toBe(render(null));
+  const html = render(<BoxCard row={row} read={{
+    boxes: create(ListBoxesResponseSchema, { defaultBoxImage: "image:new" }), readAt: null, error: "",
   }} />);
   expect(html).toContain("No box");
-  expect(html).toContain("New boxes use");
+  expect(html).toContain("Default image");
   expect(html).toContain("image:new");
   expect(html).not.toContain("next run");
 });
 
-it("names the image for new boxes in the environments card before a project has a box", () => {
+it("names the default image in the environments card before a project has a box", () => {
   S.projects = [project("notes")];
   C.value = create(GetConfigurationResponseSchema, {
-    saved: { newBoxImage: "image:new" }, inUse: { newBoxImage: "image:new" },
+    saved: { defaultBoxImage: "image:new" }, inUse: { defaultBoxImage: "image:new" },
   });
   const html = render(<EnvironmentsPage />);
-  expect(html).toContain("Image for new boxes");
+  expect(html).toContain("Default image");
   expect(html).toContain("image:new");
 });
 
 it("marks only a box made from another image than new boxes get", () => {
   const [old, current] = ["image:old", "image:new"].map((image) => {
     const { boxes: [box] } = create(ListBoxesResponseSchema, { boxes: [{ workDir: "/work/shop", image }] });
-    return render(<BoxImage row={{ workDir: "/work/shop", name: "shop", box }} newBoxImage="image:new" />);
+    return render(<BoxImage row={{ workDir: "/work/shop", name: "shop", image: "", shared: false, box }} defaultBoxImage="image:new" />);
   });
   expect(old).toContain("Old image");
   expect(current).not.toContain("Old image");
@@ -137,7 +138,7 @@ it("keeps live-root projects and lists their boxes once", () => {
 });
 
 it("says there is nothing only when the projects were read", () => {
-  const none = create(ListBoxesResponseSchema, { newBoxImage: "image:new" });
+  const none = create(ListBoxesResponseSchema, { defaultBoxImage: "image:new" });
   const draw = (loaded: boolean, error: string | null) => {
     Object.assign(S, { loaded, error, projects: [] });
     S.roots.clear();
@@ -147,4 +148,65 @@ it("says there is nothing only when the projects were read", () => {
   expect(draw(false, "Read refused")).toBe(draw(true, "Read refused"));
   expect(draw(true, "Read refused")).not.toContain("No projects and no boxes yet.");
   expect(draw(true, null)).toContain("No projects and no boxes yet.");
+});
+
+const several = create(ListBoxesResponseSchema, {
+  defaultBoxImage: "image:new",
+  boxes: [
+    { workDir: "/work/shop", projectName: "shop", image: "node:22", forImage: "node:22", running: true },
+    { workDir: "/work/shop", projectName: "shop", image: "image:new" },
+    { workDir: "/work/shop", projectName: "shop", image: "sha256:" + "a".repeat(16), forImage: "golang:1.25" },
+  ],
+});
+
+it("lists a project's box for the default image first and one for each image that pipelines name", () => {
+  const rows = projectBoxes([project("shop"), project("notes")], several.boxes);
+  expect(rows.map((row) => [row.name, row.image, !!row.box, row.shared])).toEqual([
+    ["shop", "", true, true],
+    ["shop", "golang:1.25", true, true],
+    ["shop", "node:22", true, true],
+    ["notes", "", false, false],
+  ]);
+  expect(new Set(rows.map(boxKey)).size).toBe(4);
+});
+
+it("calls a named image old only when its name means another image by now", () => {
+  const rows = projectBoxes([project("shop")], several.boxes);
+  expect(rows.filter((row) => boxMatches(row, "old", "image:new")).map((row) => row.image)).toEqual(["golang:1.25"]);
+  expect(render(<BoxImage row={rows[1]} defaultBoxImage="image:new" />)).toContain("golang:1.25");
+});
+
+it("keeps a named box distinct from a folder containing a newline", () => {
+  expect(boxKey({ workDir: "/work/shop", image: "node:22" })).not.toBe(boxKey({ workDir: "/work/shop\nnode:22", image: "" }));
+});
+
+it.each(["", "sha256:"])("shortens a Docker-reported %s image id in the table and card with its full tooltip", (prefix) => {
+  const image = prefix + "a".repeat(64);
+  const listed = create(ListBoxesResponseSchema, { defaultBoxImage: "image:new", boxes: [{ workDir: "/work/shop", image }] });
+  const [row] = projectBoxes([project("shop")], listed.boxes);
+  S.projects = [project("shop")];
+  const theme = { components: { Tooltip: Tooltip.extend({ defaultProps: { opened: true, withinPortal: false } }) } };
+  for (const view of [
+    <BoxesCard read={{ boxes: listed, readAt: null, error: "" }} onAsk={() => {}} />,
+    <BoxCard row={row} read={{ boxes: listed, readAt: null, error: "" }} />,
+  ]) {
+    const html = render(<MantineProvider theme={theme}>{view}</MantineProvider>);
+    expect(html).toContain(`>${"a".repeat(12)}</code>`);
+    expect(html).not.toContain(`>${image}</code>`);
+    expect(html).toContain(`role="tooltip">${image}</div>`);
+    expect(html).not.toContain('aria-label="Copy image"');
+  }
+});
+
+it.each(["", "sha256:"])("shows a pipeline's %s image name as written with a copy button in the table and card", (prefix) => {
+  const image = prefix + "a".repeat(64);
+  const listed = create(ListBoxesResponseSchema, { boxes: [{ workDir: "/work/shop", forImage: image, image: "image:used" }] });
+  const [row] = projectBoxes([project("shop")], listed.boxes).filter((row) => row.image);
+  S.projects = [project("shop")];
+  const table = card({ boxes: listed });
+  const detail = render(<BoxCard row={row} read={{ boxes: listed, readAt: null, error: "" }} />);
+  for (const html of [table, detail]) {
+    expect(html).toContain(`>${image}</code>`);
+    expect(html).toContain('aria-label="Copy image"');
+  }
 });

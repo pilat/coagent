@@ -18,7 +18,7 @@ func TestBox_RefusesAVolumeAdoptedAfterTheOwnershipCheck(t *testing.T) {
 			t.Run(act+"/"+owner, func(t *testing.T) {
 				f := newBoxFixture(t)
 				if act == "replace" {
-					require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+					require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 				}
 
 				created := f.count(t, "create")
@@ -59,7 +59,7 @@ func TestBox_RefusesAVolumeSwappedBeforeTheContainerIsCreated(t *testing.T) {
 		t.Run(act, func(t *testing.T) {
 			f := newBoxFixture(t)
 			if act == "replace" {
-				require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+				require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 			}
 
 			created := f.count(t, "create")
@@ -102,11 +102,11 @@ func TestReplaceBox_RefusesAWrongVolumeBeforeRemovingTheOldBox(t *testing.T) {
 	for _, owner := range []string{"foreign", "wrong folder", "unlabelled", "missing folder"} {
 		t.Run(owner, func(t *testing.T) {
 			f := newBoxFixture(t)
-			require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+			require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 			path, before := replaceBoxVolumeLabels(t, f, owner)
 			container := f.box.containerID
 			stops := f.count(t, "stop")
-			require.ErrorContains(t, f.service.ReplaceBox(t.Context(), 7, f.folder), "not labelled")
+			require.ErrorContains(t, f.service.ReplaceBox(t.Context(), f.ref()), "not labelled")
 			after, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.Equal(t, before, after)
@@ -146,9 +146,9 @@ func boxVolumeAct(t *testing.T, f *boxFixture, act string) error {
 	t.Helper()
 	switch act {
 	case "create":
-		return f.service.CreateBox(t.Context(), 7, f.folder)
+		return f.service.CreateBox(t.Context(), f.ref())
 	case "replace":
-		return f.service.ReplaceBox(t.Context(), 7, f.folder)
+		return f.service.ReplaceBox(t.Context(), f.ref())
 	default:
 		release, err := f.box.enter(t.Context())
 		if release != nil {

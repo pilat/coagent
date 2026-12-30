@@ -21,7 +21,7 @@ their recovery keeps its existing 30-second deadline.
 
 ## Image
 
-`box.image` selects the image for boxes created after the change:
+`box.image` selects the default image for boxes created after the change:
 
 ```yaml
 box:
@@ -32,7 +32,15 @@ An empty or omitted image uses `buildpack-deps:noble-scm`. Changing it does not
 replace an existing container. Names starting with `-` or containing whitespace
 or control characters, including NUL, are refused.
 
-On Environments, Change saves the image for new boxes to `config.yaml`. Restart
+A pipeline may name its own image. It gets a separate box even when it writes
+the default image's name exactly. Image names are identities as written:
+`node:22` and `docker.io/library/node:22` name different boxes. Pipelines are
+stored but do not run yet; an operator can prepare a named box with
+`CreateBox.for_image`. Docker fetches images on the server, outside the egress
+proxy, using the service user's registry logins. Only the operator brings a
+new image into a project.
+
+On Environments, Change saves the default image to `config.yaml`. Restart
 from the bar under the header to use it, then Recreate the boxes that should
 use the new image. A box keeps its image until recreated. Recreating before
 the restart still uses the old image; the dialog names both and says so.
@@ -45,13 +53,21 @@ folder and captured process output stay.
 
 The image must provide `sh`, `bash`, `git`, `cut`, `grep`, `readlink`, `setpriv`, `sleep`,
 `env` and `tzdata`, plus glibc for a self-built server that links to it. The
-first start reports a missing `cut`, `grep`, `readlink`, `setpriv` or `sleep` by name.
+first start reports a missing `bash`, `cut`, `grep`, `readlink`, `setpriv` or `sleep` by name.
+`setpriv` must support util-linux's `--reuid`, `--regid` and `--clear-groups`;
+Alpine's BusyBox implementation is refused. Git is checked only when used.
+Preparation preserves the image's PATH in `/etc/profile.d/00-coagent-path.sh`,
+before later profile files and the home's own profile, so login shells still
+find the image's tools. A missing `/etc/profile.d` is created.
 Without `tzdata`, a server with a named `TZ` silently schedules in UTC inside
 the box. The agent can install other tools through the egress proxy.
 
 ## What a box shows
 
-Every project has one container and one volume, shared by its session trees.
+Every project has a box for the default image and one for each named image.
+Its boxes share one home volume and the project's folder. Tools installed in
+the home can depend on one image's libraries; home profiles can override an
+image's tools, and process-id locks in one box do not identify another's processes.
 The container runs while at least one agent is inside and stops after the last
 one leaves. A temporary project has a box of its own.
 
@@ -310,13 +326,14 @@ a neighbour that misses the deadline also keeps the old folder mounted.
 ## Looking inside and removing a box
 
 Use the admin client's Environments page or a project's Environment tab to
-create, recreate and remove its box. Environments and `ListBoxes` show the same
-boxes by registered project; search by name or folder and filter by Running,
+create, recreate and remove its boxes. Environments and `ListBoxes` show the same
+boxes by registered project; each row is one box. Search by name, folder or image and filter by Running,
 Old image or No box. Create box starts it once to check the image, then stops
 it. A refused first start removes the container and keeps its home volume.
 
-Recreate and Remove first send idle agents away. Working runs, running
-background processes, open reads or an unrecovered agent refuse the act;
+Recreate and Remove first send that box's idle agents away. Working runs, running
+background processes or open reads in it refuse the act; an unrecovered agent
+blocks every box of its project until recovery finishes;
 stop that work and try again. A sleeping run may wake in a new box. Each dialog
 lists what is lost and what stays. Recreate and Remove discard the container's
 filesystem, including installed packages and files written under `/etc`,
@@ -328,6 +345,9 @@ Only the box's own container with this coagent home's label is removed.
 Before removing anything with home files, the server also checks that the
 volume has both this home's `coagent.home` and this project's `coagent.folder`
 labels. A wrong or missing label refuses the act and keeps even the container.
+Home removal is also refused before anything is removed while any other
+container mounts the volume, including a container made outside coagent.
+Remove the other boxes first; home files go with the last box only.
 Success means no container with that name remains, and, for Remove with home
 files, no volume with that name remains either. A foreign or unlabelled object
 is kept and the refusal names what remains.
@@ -354,7 +374,15 @@ Ownership checks, container lookup and local image inspection have a
 caller cancels; removal has its existing 30-second bound.
 
 For inspection or manual recovery, use Docker's own commands; select the container and volume belonging to the
-intended coagent home and project:
+intended coagent home and project.
+
+The default container and the home volume keep the name
+`coagent-<home>-<project id>`. A named image's container adds `-` and the first
+eight hex digits of the SHA-256 of its written name. Its `coagent.image` label
+holds the full name; the default box's label is empty, or absent on an older box.
+A box remains after no pipeline names its image. Remove it when it is no longer needed.
+For a named box, Old image means its name now identifies another local image;
+Recreate uses that local image without refreshing the tag.
 
 ```sh
 docker ps -a --filter label=coagent.home
@@ -378,7 +406,7 @@ their tree until the container stops.
 
 During startup cleanup, a box is removed only when the host reports that its labelled
 project folder does not exist. Other inspection errors and a file in place of
-the folder keep the box. The container is removed first, then its volume; a
+the folder keep the box. Every container of this home mounting the volume goes first, then the volume; a
 failure is logged and a later start can finish the removal. A folder on an
 unmounted disk counts as gone. Removal loses installed tools and the box's home,
 never project files or the project's process directory.

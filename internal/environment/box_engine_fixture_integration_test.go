@@ -32,6 +32,10 @@ func fTree(f *engineFixture) sessionwire.Tree {
 	return sessionwire.Tree{ProjectID: 7, WorkDir: f.folder}
 }
 
+func (f *engineFixture) ref() BoxRef {
+	return BoxRef{ProjectID: 7, WorkDir: f.folder}
+}
+
 func requireBoxImage(t *testing.T) {
 	t.Helper()
 	t.Setenv("DOCKER_HOST", "unix:///var/run/docker.sock")
@@ -59,7 +63,7 @@ func newEngineFixture(t *testing.T, files ...map[string][]byte) *engineFixture {
 	t.Setenv("HOME", f.home)
 	require.NoError(t, f.service.PrepareBoxes(t.Context()))
 	var err error
-	f.box, err = f.service.projectBox(sessionwire.Tree{ProjectID: 7, WorkDir: f.folder})
+	f.box, err = f.service.projectBox(f.ref())
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		filter := "label=" + boxHomeLabel + "=" + filepath.Join(f.home, coagenthome.DirName)

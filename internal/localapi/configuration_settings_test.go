@@ -44,7 +44,7 @@ func TestConfigurationReads_ReturnSettingsAsWritten(t *testing.T) {
 				require.NotNil(t, settings)
 				switch kind {
 				case "image":
-					assert.Equal(t, "team/box:"+value, settings.GetNewBoxImage())
+					assert.Equal(t, "team/box:"+value, settings.GetDefaultBoxImage())
 				case "host":
 					require.Len(t, settings.GetBoxSecrets(), 1)
 					assert.Equal(t, []string{value + ".example.com"}, settings.GetBoxSecrets()[0].GetHosts())
@@ -56,7 +56,7 @@ func TestConfigurationReads_ReturnSettingsAsWritten(t *testing.T) {
 			if kind == "image" {
 				listed, err := discovery.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
 				require.NoError(t, err)
-				assert.Equal(t, "team/box:"+value, listed.GetNewBoxImage())
+				assert.Equal(t, "team/box:"+value, listed.GetDefaultBoxImage())
 				require.Len(t, listed.GetBoxes(), 1)
 				assert.Equal(t, "team/box:"+value, listed.GetBoxes()[0].GetImage())
 			} else {
@@ -92,7 +92,7 @@ func TestConfigurationCalls_PassRefusalTextThroughTheExistingMask(t *testing.T) 
 	assert.NotContains(t, current.GetProblem(), value)
 	_, err = client.ChangeConfiguration(t.Context(), &coagentv1.ChangeConfigurationRequest{
 		Revision: current.GetRevision(),
-		Change:   &coagentv1.ChangeConfigurationRequest_NewBoxImage{NewBoxImage: "team/box:next"},
+		Change:   &coagentv1.ChangeConfigurationRequest_DefaultBoxImage{DefaultBoxImage: "team/box:next"},
 	})
 	require.Error(t, err)
 	assert.Contains(t, refusalMessage(t, err), "[REDACTED]")

@@ -16,7 +16,7 @@ func TestBox_CreateArguments(t *testing.T) {
 	previous := time.Local
 	time.Local = time.FixedZone("Europe/Berlin", 3600)
 	t.Cleanup(func() { time.Local = previous })
-	b := &box{home: "/tmp/home/.coagent", folder: "/tmp/project", name: "coagent-test-7"}
+	b := &box{home: "/tmp/home/.coagent", folder: "/tmp/project", name: "coagent-test-7", volume: "coagent-test-7"}
 	mounts := []boxMount{
 		{source: "/tmp/project", target: "/tmp/project"},
 		{source: "/tmp/home/.coagent/processes/project-7", target: "/tmp/home/.coagent/processes/project-7"},

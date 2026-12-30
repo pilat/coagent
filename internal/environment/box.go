@@ -2,8 +2,6 @@ package environment
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -13,17 +11,18 @@ import (
 
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
-	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// box is one project's container and volume. The container runs only while an agent is inside.
+// box is one container on its project's volume. The container runs only while an agent is inside.
 type box struct {
 	docker       docker
 	projectID    int64
 	folder       string
 	home         string
-	name         string // Of the container and of its volume.
+	name         string
+	volume       string // Holds the home files of all the project's boxes.
 	image        string
+	named        string // The image as pipelines name it; empty for the default image.
 	trust        bool
 	entryTimeout time.Duration
 
@@ -36,7 +35,11 @@ type box struct {
 	mounts []boxMount
 }
 
-func (s *svc) projectBox(tree sessionwire.Tree) (*box, error) {
+func (s *svc) projectBox(ref BoxRef) (*box, error) {
+	if err := config.CheckBoxImage(s.imageOf(ref)); err != nil {
+		return nil, fmt.Errorf("the box's image %w", err)
+	}
+
 	home, err := coagenthome.Dir()
 	if err != nil {
 		return nil, fmt.Errorf("resolve coagent home of a box: %w", err)
@@ -45,30 +48,39 @@ func (s *svc) projectBox(tree sessionwire.Tree) (*box, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	existing := s.boxes[tree.ProjectID]
-	if existing != nil {
+	key := boxKey{projectID: ref.ProjectID, image: ref.Image}
+	if existing := s.boxes[key]; existing != nil {
 		return existing, nil
 	}
 
 	created := &box{
 		docker:       s.docker,
-		projectID:    tree.ProjectID,
-		folder:       tree.WorkDir,
+		projectID:    ref.ProjectID,
+		folder:       ref.WorkDir,
 		home:         home,
-		name:         boxName(home, tree.ProjectID),
-		image:        config.BoxConfig{}.ImageName(),
+		name:         boxName(home, ref.ProjectID, ref.Image),
+		volume:       volumeName(home, ref.ProjectID),
+		image:        s.imageOf(ref),
+		named:        ref.Image,
 		turn:         make(chan struct{}, 1),
 		entryTimeout: dockerTimeout,
 	}
 	_, created.trust = s.boxFiles[coagenthome.EgressCertificateFileName]
 
-	if s.cfg != nil {
-		created.image = s.cfg.Box.ImageName()
-	}
-
-	s.boxes[tree.ProjectID] = created
+	s.boxes[key] = created
 
 	return created, nil
+}
+
+func (s *svc) imageOf(ref BoxRef) string {
+	switch {
+	case ref.Image != "":
+		return ref.Image
+	case s.cfg != nil:
+		return s.cfg.Box.ImageName()
+	default:
+		return config.BoxConfig{}.ImageName()
+	}
 }
 
 // enter keeps the turn until bootstrap admission, so exec cannot overlap an unchecked start.
@@ -171,11 +183,4 @@ func (b *box) running(ctx context.Context) (bool, error) {
 	id, err := b.docker.finish(ctx, "ps", "--quiet", "--filter", boxHomeFilter(b.home), "--filter", "id="+b.containerID)
 
 	return id != "", err
-}
-
-// boxName keeps the boxes of two coagent homes on one engine apart.
-func boxName(home string, projectID int64) string {
-	sum := sha256.Sum256([]byte(home))
-
-	return "coagent-" + hex.EncodeToString(sum[:4]) + "-" + strconv.FormatInt(projectID, 10)
 }

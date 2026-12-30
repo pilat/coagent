@@ -7,11 +7,11 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 )
 
-func (*fakeController) CreateBox(context.Context, string, bool) error {
+func (*fakeController) CreateBox(context.Context, string, string, bool) error {
 	return errors.New("not used by the manager")
 }
 
-func (*fakeController) RemoveBox(context.Context, string, bool) error {
+func (*fakeController) RemoveBox(context.Context, string, string, bool) error {
 	return errors.New("not used by the manager")
 }
 

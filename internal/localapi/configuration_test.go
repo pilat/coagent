@@ -32,12 +32,12 @@ type configurationStub struct {
 func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
 	t.Parallel()
 	saved := &controllerapi.ConfigurationSettings{
-		NewBoxImage: "team/box:new",
-		BoxSecrets:  []controllerapi.SecretInfo{{Name: "FORGE", Hosts: []string{"new.example.com"}}},
+		DefaultBoxImage: "team/box:new",
+		BoxSecrets:      []controllerapi.SecretInfo{{Name: "FORGE", Hosts: []string{"new.example.com"}}},
 	}
 	inUse := &controllerapi.ConfigurationSettings{
-		NewBoxImage: "team/box:old",
-		BoxSecrets:  []controllerapi.SecretInfo{{Name: "FORGE", Hosts: []string{"old.example.com"}}},
+		DefaultBoxImage: "team/box:old",
+		BoxSecrets:      []controllerapi.SecretInfo{{Name: "FORGE", Hosts: []string{"old.example.com"}}},
 	}
 	stub := &configurationStub{current: &controllerapi.ConfigurationInfo{
 		Revision:       "read-revision",
@@ -57,12 +57,12 @@ func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
 		RestartPending: true,
 		RolledBack:     true,
 		Saved: &coagentv1.Configuration{
-			NewBoxImage: "team/box:new",
-			BoxSecrets:  []*coagentv1.Secret{{Name: "FORGE", Hosts: []string{"new.example.com"}}},
+			DefaultBoxImage: "team/box:new",
+			BoxSecrets:      []*coagentv1.Secret{{Name: "FORGE", Hosts: []string{"new.example.com"}}},
 		},
 		InUse: &coagentv1.Configuration{
-			NewBoxImage: "team/box:old",
-			BoxSecrets:  []*coagentv1.Secret{{Name: "FORGE", Hosts: []string{"old.example.com"}}},
+			DefaultBoxImage: "team/box:old",
+			BoxSecrets:      []*coagentv1.Secret{{Name: "FORGE", Hosts: []string{"old.example.com"}}},
 		},
 		SecretNames: []string{"FORGE", "MONITOR"},
 		Refused: []*coagentv1.ConfigurationDifference{
@@ -76,7 +76,7 @@ func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
 		source string
 		wire   coagentv1.ConfigurationDifference_Kind
 	}{
-		{source: configapply.KindBoxImage, wire: coagentv1.ConfigurationDifference_KIND_NEW_BOX_IMAGE},
+		{source: configapply.KindBoxImage, wire: coagentv1.ConfigurationDifference_KIND_DEFAULT_BOX_IMAGE},
 		{source: configapply.KindBoxSecret, wire: coagentv1.ConfigurationDifference_KIND_BOX_SECRET},
 		{source: configapply.KindOther, wire: coagentv1.ConfigurationDifference_KIND_OTHER},
 		{source: configapply.KindProvider, wire: coagentv1.ConfigurationDifference_KIND_PROVIDER},
@@ -118,8 +118,8 @@ func TestConfigurationService_KeepsAbsentViewsAbsent(t *testing.T) {
 		saved, inUse *controllerapi.ConfigurationSettings
 	}{
 		{name: "both absent"},
-		{name: "saved absent", inUse: &controllerapi.ConfigurationSettings{NewBoxImage: "in-use"}},
-		{name: "in use absent", saved: &controllerapi.ConfigurationSettings{NewBoxImage: "saved"}},
+		{name: "saved absent", inUse: &controllerapi.ConfigurationSettings{DefaultBoxImage: "in-use"}},
+		{name: "in use absent", saved: &controllerapi.ConfigurationSettings{DefaultBoxImage: "saved"}},
 		{name: "empty views present", saved: &controllerapi.ConfigurationSettings{}, inUse: &controllerapi.ConfigurationSettings{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -147,16 +147,16 @@ func TestConfigurationService_ForwardsTypedChangesAndRevisions(t *testing.T) {
 		{
 			name: "image",
 			req: &coagentv1.ChangeConfigurationRequest{
-				Change: &coagentv1.ChangeConfigurationRequest_NewBoxImage{NewBoxImage: image},
+				Change: &coagentv1.ChangeConfigurationRequest_DefaultBoxImage{DefaultBoxImage: image},
 			},
-			want: controllerapi.ConfigurationChange{NewBoxImage: &image},
+			want: controllerapi.ConfigurationChange{DefaultBoxImage: &image},
 		},
 		{
 			name: "default image",
 			req: &coagentv1.ChangeConfigurationRequest{
-				Change: &coagentv1.ChangeConfigurationRequest_NewBoxImage{},
+				Change: &coagentv1.ChangeConfigurationRequest_DefaultBoxImage{},
 			},
-			want: controllerapi.ConfigurationChange{NewBoxImage: &empty},
+			want: controllerapi.ConfigurationChange{DefaultBoxImage: &empty},
 		},
 		{
 			name: "put secret",
@@ -249,13 +249,13 @@ func (s *configurationStub) DiscardConfiguration(_ context.Context, revision str
 	return "restored-revision", s.failure
 }
 
-func (s *configurationStub) CreateBox(_ context.Context, workDir string, replace bool) error {
+func (s *configurationStub) CreateBox(_ context.Context, workDir, _ string, replace bool) error {
 	s.boxWorkDir = workDir
 	s.replace = replace
 	return s.failure
 }
 
-func (s *configurationStub) RemoveBox(_ context.Context, workDir string, homeFiles bool) error {
+func (s *configurationStub) RemoveBox(_ context.Context, workDir, _ string, homeFiles bool) error {
 	s.boxWorkDir = workDir
 	s.homeFiles = homeFiles
 	return s.failure

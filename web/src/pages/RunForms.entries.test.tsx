@@ -30,7 +30,10 @@ vi.mock("@mantine/hooks", async (original) => {
     }];
   } };
 });
-vi.mock("../lib/boxes", () => ({ useBoxes: () => ({ boxes: null, error: "" }) }));
+vi.mock("../lib/boxes", async (original) => ({
+  ...await original<typeof import("../lib/boxes")>(),
+  useBoxes: () => ({ boxes: null, error: "" }),
+}));
 vi.mock("../lib/runs", async (original) => ({
   ...await original<typeof import("../lib/runs")>(),
   useDetails: () => ({ details: [], ended: [], error: null }),

@@ -32,7 +32,7 @@ func (w *walkState) boxesAndSecrets(t *testing.T) {
 
 	boxes, err := discovery.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
 	require.NoError(t, err)
-	require.Equal(t, "buildpack-deps:noble-scm", boxes.GetNewBoxImage())
+	require.Equal(t, "buildpack-deps:noble-scm", boxes.GetDefaultBoxImage())
 	require.Len(t, boxes.GetBoxes(), 1)
 	require.Equal(t, f.project, boxes.GetBoxes()[0].GetWorkDir())
 	require.Equal(t, "buildpack-deps:noble-scm", boxes.GetBoxes()[0].GetImage())

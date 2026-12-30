@@ -18,6 +18,7 @@ const (
 	boxHomeLabel   = "coagent.home"
 	boxFolderLabel = "coagent.folder"
 	boxShapeLabel  = "coagent.shape"
+	boxImageLabel  = "coagent.image"
 
 	boxMemory      = "4g"
 	boxProcesses   = "2048"
@@ -26,7 +27,7 @@ const (
 	runtimeZone    = "localtime"
 	treeMark       = "COAGENT_TREE"
 	boxPID         = "{{.State.Pid}}"
-	containerState = `{{.ID}} {{.State}} {{.Label "` + boxShapeLabel + `"}}`
+	containerState = `{{.ID}} {{.State}} {{.Label "` + boxShapeLabel + `"}} {{.Label "` + boxImageLabel + `"}}`
 )
 
 var (
@@ -76,17 +77,10 @@ func (b *box) start(ctx context.Context) error {
 func (b *box) fit(ctx context.Context, args []string) error {
 	shape := shapeOf(args)
 
-	inspection, cancel := context.WithTimeout(ctx, b.docker.inspectionTimeout())
-	defer cancel()
-
-	state, err := b.docker.call(inspection, "ps", "--all", "--no-trunc",
-		"--filter", boxHomeFilter(b.home), "--filter", "name=^"+b.name+"$", "--format", containerState)
+	id, current, err := b.container(ctx)
 	if err != nil {
 		return fmt.Errorf("sessions run in Docker, and it cannot be used: %w", err)
 	}
-
-	id, details, _ := strings.Cut(state, " ")
-	_, current, _ := strings.Cut(details, " ")
 
 	// A server killed earlier may have left the container running on other folders.
 	if id != "" {
@@ -111,24 +105,30 @@ func (b *box) fit(ctx context.Context, args []string) error {
 }
 
 func (b *box) create(ctx context.Context, args []string, shape string) error {
-	folders, err := b.docker.folderLabels(ctx, boxHomeFilter(b.home), "name=^"+b.name+"$")
+	volume := b.nameFilter(volumeCommand)
+
+	folders, err := b.docker.folderLabels(ctx, boxHomeFilter(b.home), volume)
 	if err != nil {
 		return err
 	}
 
-	if folder, labelled := folders[b.name]; labelled && folder != b.folder {
-		if _, err := b.docker.call(ctx, "volume", "rm", b.name); err != nil {
+	if folder, labelled := folders[b.volume]; labelled && folder != b.folder {
+		if err := b.removeEarlierProject(ctx); err != nil {
 			return err
 		}
 	}
 
 	if _, err := b.docker.call(ctx, "volume", "create",
-		"--label", boxHomeLabel+"="+b.home, "--label", boxFolderLabel+"="+b.folder, b.name); err != nil {
+		"--label", boxHomeLabel+"="+b.home, "--label", boxFolderLabel+"="+b.folder, b.volume); err != nil {
 		return err
 	}
 
 	create := slices.Concat(
-		[]string{"create", quietFlag, "--name", b.name, "--label", boxShapeLabel + "=" + shape},
+		[]string{
+			"create", quietFlag, "--name", b.name, "--label", boxShapeLabel + "=" + shape,
+			// Written even when empty: a container takes over its image's labels.
+			"--label", boxImageLabel + "=" + b.named,
+		},
 		args,
 		[]string{b.image, "infinity"},
 	)
@@ -138,8 +138,8 @@ func (b *box) create(ctx context.Context, args []string, shape string) error {
 		return err
 	}
 
-	folders, err = b.docker.folderLabels(ctx, boxHomeFilter(b.home), "name=^"+b.name+"$")
-	if err == nil && folders[b.name] != b.folder {
+	folders, err = b.docker.folderLabels(ctx, boxHomeFilter(b.home), volume)
+	if err == nil && folders[b.volume] != b.folder {
 		err = b.volumeRefusal("is not labelled for this project")
 	}
 
@@ -152,6 +152,17 @@ func (b *box) create(ctx context.Context, args []string, shape string) error {
 	b.containerID = id
 
 	return nil
+}
+
+// removeEarlierProject clears a volume whose project had this id before, with all boxes on it.
+func (b *box) removeEarlierProject(ctx context.Context) error {
+	if err := b.docker.removeContainers(ctx, boxHomeFilter(b.home), volumeFilter(b.volume)); err != nil {
+		return err
+	}
+
+	_, err := b.docker.call(ctx, "volume", "rm", b.volume)
+
+	return err
 }
 
 // open admits agents only after the host has seen what the container really mounted.

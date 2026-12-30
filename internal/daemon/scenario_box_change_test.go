@@ -32,8 +32,8 @@ func TestScenario_BoxRefusalsHaveOnlyTheirReason(t *testing.T) {
 	e := &changedBoxEnvironment{Service: h.mgr.environments, changed: func(int64, string) {}, failure: failure}
 	h.setEnvironments(e)
 	for name, call := range map[string]func() error{
-		"remove":  func() error { return h.mgr.RemoveBox(h.ctx, h.projectID, false) },
-		"replace": func() error { return h.mgr.ReplaceBox(h.ctx, h.projectID) },
+		"remove":  func() error { return h.mgr.RemoveBox(h.ctx, h.projectID, "", false) },
+		"replace": func() error { return h.mgr.ReplaceBox(h.ctx, h.projectID, "") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := call()
@@ -41,6 +41,19 @@ func TestScenario_BoxRefusalsHaveOnlyTheirReason(t *testing.T) {
 			require.ErrorIs(t, err, failure)
 		})
 	}
+}
+
+func TestScenario_ABoxChangeLeavesTheAgentsOfAnotherBoxAlone(t *testing.T) {
+	h := newHarness(t, harnessOptions{respond: trivialRespond})
+	root := h.ask("stay in the default box", "done")
+	waitBoxTreeIdle(h, root)
+	entry := h.treeAgent(root)
+	require.NotNil(t, entry)
+	e := &changedBoxEnvironment{Service: h.mgr.environments, changed: func(int64, string) {}}
+	h.setEnvironments(e)
+	require.NoError(t, h.mgr.ReplaceBox(h.ctx, h.projectID, "node:22-bookworm"))
+	require.NoError(t, h.mgr.RemoveBox(h.ctx, h.projectID, "node:22-bookworm", false))
+	assert.Same(t, entry, h.treeAgent(root), "the agent works in the box for the default image")
 }
 
 func TestScenario_ABoxIsRemovedOnceItsIdleAgentsHaveLeft(t *testing.T) {
@@ -65,7 +78,7 @@ func TestScenario_ABoxIsRemovedOnceItsIdleAgentsHaveLeft(t *testing.T) {
 		}
 	}}
 	h.setEnvironments(e)
-	require.NoError(t, h.mgr.RemoveBox(h.ctx, h.projectID, true))
+	require.NoError(t, h.mgr.RemoveBox(h.ctx, h.projectID, "", true))
 	assert.Equal(t, 1, e.removed)
 	assert.True(t, e.withHome)
 	for _, root := range roots {
@@ -115,10 +128,14 @@ func TestScenario_ABoxAtWorkIsNotChanged(t *testing.T) {
 				h.mgr.unrecovered.Store(root, true)
 				t.Cleanup(func() { h.mgr.unrecovered.Delete(root) })
 			}
-			require.ErrorIs(t, h.mgr.RemoveBox(h.ctx, h.projectID, true), errBoxAtWork)
-			require.ErrorIs(t, h.mgr.ReplaceBox(h.ctx, h.projectID), errBoxAtWork)
+			require.ErrorIs(t, h.mgr.RemoveBox(h.ctx, h.projectID, "", true), errBoxAtWork)
+			require.ErrorIs(t, h.mgr.ReplaceBox(h.ctx, h.projectID, ""), errBoxAtWork)
 			assert.Zero(t, e.removed)
 			assert.Zero(t, e.replaced)
+			if activity == "unrecovered agent" {
+				require.ErrorIs(t, h.mgr.RemoveBox(h.ctx, h.projectID, "node:22", false), errBoxAtWork)
+				require.ErrorIs(t, h.mgr.ReplaceBox(h.ctx, h.projectID, "node:22"), errBoxAtWork)
+			}
 			if activity != "unrecovered agent" {
 				assert.Same(t, entry, h.treeAgent(root))
 			}
@@ -151,7 +168,7 @@ func TestScenario_ASleepingRunWakesInANewBox(t *testing.T) {
 		}
 	}}
 	h.setEnvironments(e)
-	require.NoError(t, h.mgr.ReplaceBox(h.ctx, h.projectID))
+	require.NoError(t, h.mgr.ReplaceBox(h.ctx, h.projectID, ""))
 	assert.Equal(t, 1, e.replaced)
 	wakeNeighbour(t, h, root)
 	h.waitAnswer(root, "woke safely")
@@ -166,15 +183,15 @@ func TestScenario_ASleepingRunWakesInANewBox(t *testing.T) {
 	assert.Empty(t, lossErrorRows(h, root))
 }
 
-func (e *changedBoxEnvironment) RemoveBox(_ context.Context, projectID int64, workDir string, withHome bool) error {
-	e.changed(projectID, workDir)
+func (e *changedBoxEnvironment) RemoveBox(_ context.Context, ref environment.BoxRef, withHome bool) error {
+	e.changed(ref.ProjectID, ref.WorkDir)
 	e.removed++
 	e.withHome = withHome
 	return e.failure
 }
 
-func (e *changedBoxEnvironment) ReplaceBox(_ context.Context, projectID int64, workDir string) error {
-	e.changed(projectID, workDir)
+func (e *changedBoxEnvironment) ReplaceBox(_ context.Context, ref environment.BoxRef) error {
+	e.changed(ref.ProjectID, ref.WorkDir)
 	e.replaced++
 	return e.failure
 }
