@@ -8,7 +8,7 @@ daemon. Give it work from its web client, or let a schedule wake it later. It ca
 inspect and edit code, run commands
 and tests, delegate parts of the work to subagents, and report back when it
 finishes or needs a decision.
-Sessions run in the project's default Docker box; named pipeline images have separate boxes sharing its home volume, folder, process directory and read-only runtime directory.
+Sessions run in the project's default Docker box; named pipeline images use separate boxes, made when first needed or by Create box, sharing its home volume, folder, process directory and read-only runtime directory.
 
 Accepted input, conversations, schedules, and subagent links are persisted in
 SQLite and recovered from durable boundaries after a restart. Local control and

@@ -60,8 +60,9 @@ _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the mo
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
 
 **box**:
-Where the **agent**s of one **project** run: a Docker container with the project's **box volume**. A project has one for the **default image**,
-for its sessions, and one for each other image that its pipelines name. The project's folder is mounted into it at its own
+Where the **agent**s of one **project** run: a Docker container with the project's **box volume**. A project has at most one for the **default image**,
+for its sessions, and at most one for each other image that its pipelines name. A box is made when first needed or by Create box.
+The project's folder is mounted into it at its own
 path; nothing else of the host is there except the project's process directory and the way to the server. Several session trees work in it
 at once and are not isolated from each other. The container is their confinement. It stops when its last agent has left;
 its container and volume remain until removed, including at a server start when the project's folder is missing

@@ -1061,8 +1061,8 @@ message ListBoxesResponse {
   string default_box_image = 2;
 }
 
-// Box is where a project's agents and commands work. A project has one box for the default image and one for each
-// other image that its pipelines name; they share the project's folder and its home files.
+// Box is where a project's agents and commands work. A project has at most one box for the default image and at most one
+// for each image that its pipelines name; they share the project's folder and its home files.
 message Box {
   // Absolute path of the project's directory, as Project.work_dir. ListProjects may leave the project out.
   string work_dir = 1;

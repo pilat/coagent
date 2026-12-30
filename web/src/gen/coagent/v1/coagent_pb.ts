@@ -3041,8 +3041,8 @@ export const ListBoxesResponseSchema: GenMessage<ListBoxesResponse> = /*@__PURE_
   messageDesc(file_coagent_v1_coagent, 101);
 
 /**
- * Box is where a project's agents and commands work. A project has one box for the default image and one for each
- * other image that its pipelines name; they share the project's folder and its home files.
+ * Box is where a project's agents and commands work. A project has at most one box for the default image and at most one
+ * for each image that its pipelines name; they share the project's folder and its home files.
  *
  * @generated from message coagent.v1.Box
  */

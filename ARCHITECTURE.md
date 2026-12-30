@@ -945,7 +945,7 @@ invent inconsistent or test-leaking state locations.
 ### Filesystem boundary
 
 The container is the boundary ([ADR-0131](docs/adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](docs/adr/0133-a-box-shows-only-the-projects-own-folder.md)).
-`environment` gives each project a default container and one per named image, sharing one home volume; names and labels bind the home, project and written image ([ADR-0142](docs/adr/0142-a-project-has-a-box-for-each-image-that-its-pipelines-name.md)).
+`environment` makes boxes when first needed or by Create box: at most one for the default image and at most one per named image, sharing one home volume; names and labels bind the home, project and written image ([ADR-0142](docs/adr/0142-a-project-has-a-box-for-each-image-that-its-pipelines-name.md)).
 A box shows the project's folder and process directory read-write, the runtime directory read-only and the volume at the server's `HOME`; the composition root gives `environment` Git settings and, only with listed hosts, the public egress certificate.
 With listed hosts, each start rebuilds the bundle with coagent's certificate before image authorities and sets trust variables; otherwise the live image store remains. `GIT_CONFIG_SYSTEM` always names the runtime file, whose identity and `http.sslCAInfo` rank below repository settings ([ADR-0134](docs/adr/0134-the-box-start-makes-the-trust-bundle-and-git-reads-one-file.md)).
 It has no network card and reaches public hosts through the egress proxy; it inherits none of the server's environment variables and has its own memory and process limits.

@@ -14,8 +14,9 @@ Pipelines are stored as documents; this decision prepares boxes without launchin
 
 ## Decision
 
-A project has one default box for sessions and pipelines naming no image, and one
-box per image name written by its pipelines. Names are exact identities: `node:22`
+A project has at most one default box for sessions and pipelines naming no image,
+and at most one box per image name written by its pipelines. A box is made when
+first needed or by Create box. Names are exact identities: `node:22`
 and `docker.io/library/node:22` select different boxes. Explicitly naming the
 default image selects a separate box: the default may change while an existing
 default container keeps its earlier image until Recreate.
@@ -51,7 +52,7 @@ it is no longer needed; removing a pipeline never removes its box automatically.
 
 - Docker fetches images on the server outside the egress proxy and uses the
   service user's registry logins. Only the operator introduces a new image.
-- Every additional image costs another container, with no limit on concurrent
+- Every additional box costs another container, with no limit on concurrent
   boxes. The shared project folder and home remain one trust domain.
 - Programs in the shared home may need libraries absent from another image;
   home profiles can override image tools, and process-id locks do not identify

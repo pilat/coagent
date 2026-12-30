@@ -21,7 +21,7 @@ their recovery keeps its existing 30-second deadline.
 
 ## Image
 
-`box.image` selects the default image for boxes created after the change:
+`box.image` selects the default image used when no image is named:
 
 ```yaml
 box:
@@ -41,9 +41,10 @@ proxy, using the service user's registry logins. Only the operator brings a
 new image into a project.
 
 On Environments, Change saves the default image to `config.yaml`. Restart
-from the bar under the header to use it, then Recreate the boxes that should
-use the new image. A box keeps its image until recreated. Recreating before
-the restart still uses the old image; the dialog names both and says so.
+from the bar under the header to use it, then Recreate each project's box for
+the default image that should use the change. A box keeps its image until
+recreated. Recreating such a box before the restart still uses the old image;
+the dialog names both and says so.
 Recreate first checks the locally cached image and downloads it only when it is
 absent, so a failed download leaves the existing box. It does not refresh a
 moved tag such as `:latest`; fetch the intended image on the server first.
@@ -64,12 +65,13 @@ the box. The agent can install other tools through the egress proxy.
 
 ## What a box shows
 
-Every project has a box for the default image and one for each named image.
+A project has at most one box for the default image and at most one for each
+named image. A box is made when first needed or by Create box.
 Its boxes share one home volume and the project's folder. Tools installed in
 the home can depend on one image's libraries; home profiles can override an
 image's tools, and process-id locks in one box do not identify another's processes.
 The container runs while at least one agent is inside and stops after the last
-one leaves. A temporary project has a box of its own.
+one leaves. A temporary project's boxes follow the same rules.
 
 | Mount | Access |
 | --- | --- |

@@ -554,15 +554,15 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `temporary` generates a fresh `tmp-MMDD-HHMM-xxxx` name and never reopens an existing folder. A project is
   temporary exactly when its work directory sits there; no flag is stored. `ListProjects` marks such projects
   `temporary` and lists one only while it has a live root, as `ListSessions` counts them.
-  A temporary project has a box of its own.
+  A temporary project's box is made when first needed or by Create box.
   `ListSessions` rows carry the same `temporary` flag. Nothing deletes a temporary
   project's folder or registration when its sessions end.
   `ListBoxes` lists existing boxes by their registered project's name and `work_dir`, including stopped
   boxes and projects omitted by `ListProjects` (hidden, temporary without a live run or missing a folder).
   A box whose project is no longer registered is omitted. `image` is Docker's full image reference,
   or its id after that reference moved or was removed; `running` is false for every state except running.
-  `default_box_image` is the configured image for a new box; an existing box keeps its image. Images are served
-  as written. The call starts, stops and creates nothing. If Docker does not answer, it returns `Unavailable`
+  `default_box_image` is the configured image for the box for the default image; an existing box keeps its image.
+  Images are served as written. The call starts, stops and creates nothing. If Docker does not answer, it returns `Unavailable`
   with Docker's reason passed through the existing `config_edit` masking;
   `ListProjects` keeps working independently.
   `ListSecrets` lists only the names and allowed hosts in `box.secrets`, ordered by name. An empty section
