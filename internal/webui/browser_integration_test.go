@@ -102,6 +102,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"keyboard_holds_order", "order_released_after_dialog", "menu_count_matches_filter",
 		"page_opens_at_top", "back_keeps_place", "tab_is_link",
 		"provider_connection", "provider_used", "models_provider_filter", "model_edit",
+		"named_box_shared_home", "named_box_question",
 	} {
 		assert.Contains(t, report.Interactions, name)
 	}

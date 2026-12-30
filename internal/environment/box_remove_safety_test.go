@@ -12,12 +12,12 @@ import (
 
 func TestRemoveBox_ChecksTheVolumeFolderBeforeRemovingAnyObject(t *testing.T) {
 	f := newBoxFixture(t)
-	require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+	require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 	volume, before := replaceBoxVolumeLabels(t, f, "wrong folder")
 	container := filepath.Join(f.state, f.box.name, "args.json")
 	args, err := os.ReadFile(container)
 	require.NoError(t, err)
-	err = f.service.RemoveBox(t.Context(), 7, f.folder, true)
+	err = f.service.RemoveBox(t.Context(), f.ref(), true)
 	require.Error(t, err)
 	after, readErr := os.ReadFile(volume)
 	require.NoError(t, readErr)
@@ -61,7 +61,7 @@ func TestRemoveBox_RefusesWhatItLeavesWithTheBoxName(t *testing.T) {
 
 						before, err := os.ReadFile(path)
 						require.NoError(t, err)
-						err = f.service.RemoveBox(t.Context(), 7, f.folder, withHome)
+						err = f.service.RemoveBox(t.Context(), f.ref(), withHome)
 						require.Error(t, err)
 						if err != nil {
 							assert.Contains(t, err.Error(), object)
@@ -80,11 +80,11 @@ func TestRemoveBox_RefusesWhatItLeavesWithTheBoxName(t *testing.T) {
 
 func TestRemoveBox_RefusesAContainerThatAppearsAfterRemoval(t *testing.T) {
 	f := newBoxFixture(t)
-	require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+	require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 	release := holdBoxCall(t, f, "hold-after-rm")
 	defer release()
 	finished := make(chan error, 1)
-	go func() { finished <- f.service.RemoveBox(t.Context(), 7, f.folder, false) }()
+	go func() { finished <- f.service.RemoveBox(t.Context(), f.ref(), false) }()
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(filepath.Join(f.state, f.box.name))
 		return os.IsNotExist(err)
@@ -108,11 +108,11 @@ func TestRemoveBox_RefusesAContainerThatAppearsAfterRemoval(t *testing.T) {
 
 func TestRemoveBox_RefusesAVolumeThatAppearsAfterRemoval(t *testing.T) {
 	f := newBoxFixture(t)
-	require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+	require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 	release := holdBoxCall(t, f, "hold-after-volume-rm")
 	defer release()
 	finished := make(chan error, 1)
-	go func() { finished <- f.service.RemoveBox(t.Context(), 7, f.folder, true) }()
+	go func() { finished <- f.service.RemoveBox(t.Context(), f.ref(), true) }()
 	path := filepath.Join(f.state, "volumes", f.box.name)
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(path)
@@ -144,7 +144,7 @@ func TestBoxVolumeRefusal_NamesTheVolumeAndBothExpectedLabels(t *testing.T) {
 			var err error
 
 			if act == "remove" {
-				err = f.service.RemoveBox(t.Context(), 7, f.folder, true)
+				err = f.service.RemoveBox(t.Context(), f.ref(), true)
 			} else {
 				err = boxVolumeAct(t, f, act)
 			}

@@ -32,7 +32,7 @@ it("names five working runs and counts the remaining ones in the restart dialog"
   const html = render(<RestartDialog onClose={() => {}} />);
   expect(html.match(/href="#\/runs\/\d+"/g)).toHaveLength(5);
   expect(html).toContain("and 2 more");
-  expect(html).toContain("image for new boxes");
+  expect(html).toContain("default image");
   expect(html).toContain("in shop");
 });
 
@@ -42,7 +42,7 @@ it("lists the refused changes in the rollback note", () => {
     refused: [{ kind: 1, change: 2 }, { kind: 2, change: 3, name: "FORGE" }],
   });
   const html = render(<RollbackNote />);
-  expect(html).toContain("Not applied: image for new boxes, secret FORGE");
+  expect(html).toContain("Not applied: default image, secret FORGE");
   expect(html).toContain("config.yaml.refused");
   expect(html).toContain("no longer in config.yaml");
 });

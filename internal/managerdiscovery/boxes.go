@@ -28,7 +28,7 @@ func (s *Service) ListBoxes(ctx context.Context) (*controllerapi.BoxListData, er
 		projects[row.ID] = row
 	}
 
-	result := &controllerapi.BoxListData{NewBoxImage: s.boxConfig().ImageName()}
+	result := &controllerapi.BoxListData{DefaultBoxImage: s.boxConfig().ImageName()}
 
 	for _, box := range boxes {
 		project, registered := projects[box.ProjectID]
@@ -39,6 +39,7 @@ func (s *Service) ListBoxes(ctx context.Context) (*controllerapi.BoxListData, er
 		result.Boxes = append(result.Boxes, controllerapi.BoxInfo{
 			WorkDir:     project.WorkDir,
 			ProjectName: project.Name,
+			ForImage:    box.ForImage,
 			Image:       box.Image,
 			Running:     box.Running,
 		})

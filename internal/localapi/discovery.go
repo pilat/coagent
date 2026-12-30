@@ -172,11 +172,12 @@ func (discoveryService) ListBoxes(
 		return nil, refusal(ctx, err)
 	}
 
-	response := &coagentv1.ListBoxesResponse{NewBoxImage: result.NewBoxImage}
+	response := &coagentv1.ListBoxesResponse{DefaultBoxImage: result.DefaultBoxImage}
 	for _, entry := range result.Boxes {
 		response.Boxes = append(response.Boxes, &coagentv1.Box{
 			WorkDir:     entry.WorkDir,
 			ProjectName: entry.ProjectName,
+			ForImage:    entry.ForImage,
 			Image:       entry.Image,
 			Running:     entry.Running,
 		})
@@ -216,7 +217,7 @@ func (discoveryService) CreateBox(
 		return nil, err
 	}
 
-	if err := author.control.CreateBox(ctx, req.GetWorkDir(), req.GetReplace()); err != nil {
+	if err := author.control.CreateBox(ctx, req.GetWorkDir(), req.GetForImage(), req.GetReplace()); err != nil {
 		return nil, refusal(ctx, err)
 	}
 
@@ -232,7 +233,7 @@ func (discoveryService) RemoveBox(
 		return nil, err
 	}
 
-	if err := author.control.RemoveBox(ctx, req.GetWorkDir(), req.GetHomeFiles()); err != nil {
+	if err := author.control.RemoveBox(ctx, req.GetWorkDir(), req.GetForImage(), req.GetHomeFiles()); err != nil {
 		return nil, refusal(ctx, err)
 	}
 

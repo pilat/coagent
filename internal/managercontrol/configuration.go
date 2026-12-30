@@ -37,7 +37,7 @@ func (c *controller) ChangeConfiguration(
 	change controllerapi.ConfigurationChange,
 ) (string, error) {
 	edit := configapply.Change{
-		BoxImage:        change.NewBoxImage,
+		BoxImage:        change.DefaultBoxImage,
 		PutBoxSecret:    (*configapply.BoxSecret)(change.PutBoxSecret),
 		RemoveBoxSecret: change.RemoveBoxSecret,
 		PutProvider:     (*configapply.Provider)(change.PutProvider),
@@ -107,8 +107,8 @@ func settingsInfo(settings *configapply.Settings) *controllerapi.ConfigurationSe
 	}
 
 	info := &controllerapi.ConfigurationSettings{
-		NewBoxImage:  settings.BoxImage,
-		DefaultModel: settings.DefaultModel,
+		DefaultBoxImage: settings.BoxImage,
+		DefaultModel:    settings.DefaultModel,
 	}
 	for _, secret := range settings.BoxSecrets {
 		info.BoxSecrets = append(info.BoxSecrets, controllerapi.SecretInfo(secret))

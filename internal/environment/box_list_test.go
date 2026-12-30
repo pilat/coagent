@@ -25,7 +25,7 @@ func TestListBoxes_ReportsTheBoxesOfThisHomeAndTouchesNothing(t *testing.T) {
 
 	f.enter(t)
 	other := f.box.home + "-other"
-	seedBoxForCleanup(t, f, boxName(other, 8), f.folder, other)
+	seedBoxForCleanup(t, f, volumeName(other, 8), f.folder, other)
 	seedBoxForCleanup(t, f, "made-by-hand-7", f.folder, f.box.home)
 	running := BoxState{ProjectID: 7, Image: config.BoxConfig{}.ImageName(), Running: true}
 	boxes, err = f.service.ListBoxes(t.Context())

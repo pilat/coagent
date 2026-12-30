@@ -30,7 +30,7 @@ func TestListBoxes_NamesTheProjectOfEveryBox(t *testing.T) {
 	store, db := newProjectTestManager(t)
 	root := t.TempDir()
 	listed := listedBoxes{Service: environment.New(nil, nil)}
-	want := &controllerapi.BoxListData{NewBoxImage: "new/image:2"}
+	want := &controllerapi.BoxListData{DefaultBoxImage: "new/image:2"}
 	for _, name := range []string{"ordinary", "hidden", "missing", "temporary"} {
 		dir := filepath.Join(root, name)
 		if name == "ordinary" {

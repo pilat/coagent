@@ -31,13 +31,13 @@ func TestHarnessE2E_AppliesASavedConfiguration(t *testing.T) {
 	image := "fixture/box:next"
 	saved, err := configuration.ChangeConfiguration(t.Context(), &coagentv1.ChangeConfigurationRequest{
 		Revision: before.GetRevision(),
-		Change:   &coagentv1.ChangeConfigurationRequest_NewBoxImage{NewBoxImage: image},
+		Change:   &coagentv1.ChangeConfigurationRequest_DefaultBoxImage{DefaultBoxImage: image},
 	})
 	require.NoError(t, err)
 	pending, err := configuration.GetConfiguration(t.Context(), &coagentv1.GetConfigurationRequest{})
 	require.NoError(t, err)
-	require.Equal(t, image, pending.GetSaved().GetNewBoxImage())
-	require.Equal(t, before.GetInUse().GetNewBoxImage(), pending.GetInUse().GetNewBoxImage())
+	require.Equal(t, image, pending.GetSaved().GetDefaultBoxImage())
+	require.Equal(t, before.GetInUse().GetDefaultBoxImage(), pending.GetInUse().GetDefaultBoxImage())
 	require.True(t, pending.GetRestartPending())
 	unchanged, ok := tryStatus(control)
 	require.True(t, ok)
@@ -77,12 +77,12 @@ func assertAppliedImage(t *testing.T, f *processFixture, image string) {
 	discovery := coagentv1connect.NewDiscoveryServiceClient(f.client)
 	boxes, err := discovery.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
 	require.NoError(t, err)
-	require.Equal(t, image, boxes.GetNewBoxImage())
+	require.Equal(t, image, boxes.GetDefaultBoxImage())
 	configuration := coagentv1connect.NewConfigurationServiceClient(f.client)
 	after, err := configuration.GetConfiguration(t.Context(), &coagentv1.GetConfigurationRequest{})
 	require.NoError(t, err)
-	require.Equal(t, image, after.GetSaved().GetNewBoxImage())
-	require.Equal(t, image, after.GetInUse().GetNewBoxImage())
+	require.Equal(t, image, after.GetSaved().GetDefaultBoxImage())
+	require.Equal(t, image, after.GetInUse().GetDefaultBoxImage())
 	require.False(t, after.GetRestartPending())
 	require.Empty(t, after.GetPending())
 	require.False(t, after.GetRolledBack())

@@ -9,7 +9,10 @@ import { S } from "../lib/store";
 import { render } from "../test/render";
 import { ProjectPage } from "./ProjectPage";
 
-vi.mock("../lib/boxes", () => ({ useBoxes: vi.fn(() => ({ boxes: null, readAt: null, error: "" })) }));
+vi.mock("../lib/boxes", async (original) => ({
+  ...await original<typeof import("../lib/boxes")>(),
+  useBoxes: vi.fn(() => ({ boxes: null, readAt: null, error: "" })),
+}));
 vi.mock("../lib/runs", async (original) => ({
   ...await original<typeof import("../lib/runs")>(),
   useDetails: vi.fn(() => ({ details: null, ended: [], error: null })),

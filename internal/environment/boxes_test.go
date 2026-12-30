@@ -112,9 +112,9 @@ func TestPrepareBoxes_FinishesRemovalAfterAnEngineFailure(t *testing.T) {
 func TestBox_UsesTheConfiguredImageForNewContainers(t *testing.T) {
 	f := newBoxFixture(t)
 	f.service.cfg = &config.UnifiedConfig{Box: config.BoxConfig{Image: "example/image:first"}}
-	f.service.boxes = make(map[int64]*box)
+	f.service.boxes = make(map[boxKey]*box)
 	var err error
-	f.box, err = f.service.projectBox(f.tree())
+	f.box, err = f.service.projectBox(f.ref())
 	require.NoError(t, err)
 	f.enter(t)
 	created := f.calls(t, "create")
@@ -124,16 +124,16 @@ func TestBox_UsesTheConfiguredImageForNewContainers(t *testing.T) {
 	require.NoError(t, os.WriteFile(tool, []byte("kept"), 0o600))
 	require.NoError(t, f.box.leave(t.Context(), "", false))
 	f.service.cfg.Box.Image = "example/image:second"
-	f.service.boxes = make(map[int64]*box)
-	f.box, err = f.service.projectBox(f.tree())
+	f.service.boxes = make(map[boxKey]*box)
+	f.box, err = f.service.projectBox(f.ref())
 	require.NoError(t, err)
 	f.enter(t)
 	assert.Equal(t, 1, f.count(t, "create"))
 	assert.FileExists(t, tool)
 	assert.Equal(t, "example/image:second", f.box.image)
-	tree := f.tree()
-	tree.ProjectID++
-	next, err := f.service.projectBox(tree)
+	ref := f.ref()
+	ref.ProjectID++
+	next, err := f.service.projectBox(ref)
 	require.NoError(t, err)
 	release, err := next.enter(t.Context())
 	require.NoError(t, err)
@@ -151,7 +151,8 @@ func seedBoxForCleanup(t *testing.T, f *boxFixture, name, folder, home string) {
 	}
 	f.docker(t, append(args, name)...)
 	f.docker(t, "create", "--name", name, "--label", boxHomeLabel+"="+home,
-		"--label", boxShapeLabel+"=fixture", "fixture/image", "infinity")
+		"--label", boxShapeLabel+"=fixture", dockerMount("type=volume", "src="+name, "dst="+f.home),
+		"fixture/image", "infinity")
 }
 
 func retainedBoxFolders(t *testing.T, base string) map[string]string {

@@ -38,10 +38,10 @@ func TestBoxCalls_RejectAnUnregisteredFolderWithoutRegisteringIt(t *testing.T) {
 	before, err := f.store.ListProjects(t.Context())
 	require.NoError(t, err)
 	for _, replace := range []bool{false, true} {
-		require.ErrorContains(t, control.CreateBox(t.Context(), f.p, replace), "no project at")
+		require.ErrorContains(t, control.CreateBox(t.Context(), f.p, "", replace), "no project at")
 	}
 	for _, withHome := range []bool{false, true} {
-		require.ErrorContains(t, control.RemoveBox(t.Context(), f.p, withHome), "no project at")
+		require.ErrorContains(t, control.RemoveBox(t.Context(), f.p, "", withHome), "no project at")
 	}
 	after, err := f.store.ListProjects(t.Context())
 	require.NoError(t, err)
@@ -60,10 +60,10 @@ func TestBoxCalls_UseTheRegisteredProjectAndForwardTheirFlags(t *testing.T) {
 	b := &boxControlBackend{Backend: control.app.backend}
 	control.app.environments = e
 	control.app.backend = b
-	require.NoError(t, control.CreateBox(t.Context(), f.p, false))
-	require.NoError(t, control.CreateBox(t.Context(), f.p, true))
-	require.NoError(t, control.RemoveBox(t.Context(), f.p, false))
-	require.NoError(t, control.RemoveBox(t.Context(), f.p, true))
+	require.NoError(t, control.CreateBox(t.Context(), f.p, "", false))
+	require.NoError(t, control.CreateBox(t.Context(), f.p, "", true))
+	require.NoError(t, control.RemoveBox(t.Context(), f.p, "", false))
+	require.NoError(t, control.RemoveBox(t.Context(), f.p, "", true))
 	assert.Equal(t, []boxControlCall{{verb: "create", projectID: projectID, workDir: f.p}}, e.calls)
 	assert.Equal(t, []boxControlCall{
 		{verb: "replace", projectID: projectID},
@@ -72,17 +72,17 @@ func TestBoxCalls_UseTheRegisteredProjectAndForwardTheirFlags(t *testing.T) {
 	}, b.calls)
 }
 
-func (e *boxControlEnvironment) CreateBox(_ context.Context, projectID int64, workDir string) error {
-	e.calls = append(e.calls, boxControlCall{verb: "create", projectID: projectID, workDir: workDir})
+func (e *boxControlEnvironment) CreateBox(_ context.Context, ref environment.BoxRef) error {
+	e.calls = append(e.calls, boxControlCall{verb: "create", projectID: ref.ProjectID, workDir: ref.WorkDir})
 	return nil
 }
 
-func (b *boxControlBackend) ReplaceBox(_ context.Context, projectID int64) error {
+func (b *boxControlBackend) ReplaceBox(_ context.Context, projectID int64, _ string) error {
 	b.calls = append(b.calls, boxControlCall{verb: "replace", projectID: projectID})
 	return nil
 }
 
-func (b *boxControlBackend) RemoveBox(_ context.Context, projectID int64, withHome bool) error {
+func (b *boxControlBackend) RemoveBox(_ context.Context, projectID int64, _ string, withHome bool) error {
 	b.calls = append(b.calls, boxControlCall{verb: "remove", projectID: projectID, withHome: withHome})
 	return nil
 }

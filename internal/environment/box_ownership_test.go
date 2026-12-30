@@ -12,11 +12,11 @@ import (
 
 func TestReplaceBox_LeavesAForeignContainerThatAppearsAfterTheCheck(t *testing.T) {
 	f := newBoxFixture(t)
-	require.NoError(t, f.service.CreateBox(t.Context(), 7, f.folder))
+	require.NoError(t, f.service.CreateBox(t.Context(), f.ref()))
 	release := holdBoxCall(t, f, "hold-image")
 	defer release()
 	finished := make(chan error, 1)
-	go func() { finished <- f.service.ReplaceBox(t.Context(), 7, f.folder) }()
+	go func() { finished <- f.service.ReplaceBox(t.Context(), f.ref()) }()
 	f.waitCall(t, "image", "")
 	f.docker(t, "rm", "--force", f.box.name)
 	foreign := f.docker(t, "create", "--name", f.box.name,

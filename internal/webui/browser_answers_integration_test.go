@@ -19,6 +19,7 @@ func pageAnswers() map[string]any {
 	}
 	boxes := []any{
 		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "image:old", "running": true},
+		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "node:22", "forImage": "node:22"},
 		map[string]any{"workDir": "/work/gone", "projectName": "gone", "image": "image:old"},
 	}
 	secret := map[string]any{"name": "FORGE", "hosts": []any{"example.com"}}
@@ -69,18 +70,18 @@ func pageAnswers() map[string]any {
 			"restartPending":   true,
 			"pending":          []any{map[string]any{"kind": "KIND_OTHER", "change": "CHANGE_CHANGED"}},
 			"saved": map[string]any{
-				"newBoxImage":  "image:new",
-				"boxSecrets":   []any{secret},
-				"providers":    []any{provider},
-				"models":       []any{model},
-				"defaultModel": "vendor/model",
+				"defaultBoxImage": "image:new",
+				"boxSecrets":      []any{secret},
+				"providers":       []any{provider},
+				"models":          []any{model},
+				"defaultModel":    "vendor/model",
 			},
 			"inUse": map[string]any{
-				"newBoxImage":  "image:new",
-				"boxSecrets":   []any{secret},
-				"providers":    []any{provider},
-				"models":       []any{model},
-				"defaultModel": "vendor/model",
+				"defaultBoxImage": "image:new",
+				"boxSecrets":      []any{secret},
+				"providers":       []any{provider},
+				"models":          []any{model},
+				"defaultModel":    "vendor/model",
 			},
 		},
 		"ConfigurationService/ListProviderModels":  map[string]any{"modelIds": []any{"vendor/model"}},
@@ -96,7 +97,7 @@ func pageAnswers() map[string]any {
 			},
 		},
 		"DiscoveryService/ListProjects":     map[string]any{"projects": []any{project, notes, encoded}},
-		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "newBoxImage": "image:new"},
+		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "defaultBoxImage": "image:new"},
 		"DiscoveryService/ListSecrets":      map[string]any{"secrets": []any{secret}},
 		"SessionService/ListSessions":       map[string]any{"sessions": []any{run, other, third}},
 		"SessionService/ListSessionDetails": map[string]any{"sessions": pastRuns()},

@@ -128,7 +128,7 @@ exactly `'self'`; every other response, including assets, missing files and the 
 
 A menu opens Projects, Runs, Environments, Secrets, Providers and Models. Projects includes the folders of live runs
 even when discovery leaves them out; a project's page shows its box and runs. Environments shows
-running and stopped boxes, their images and the image for new boxes, with filtering and actions to create,
+running and stopped boxes, their images and the default image, with filtering and actions to create,
 recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes
 allowed hosts and removes entries, with a way to keep an entry until its removal takes effect. These calls have
 no field for a secrets-file entry's value; images, secret names and hosts are shown as written.
@@ -554,15 +554,15 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `temporary` generates a fresh `tmp-MMDD-HHMM-xxxx` name and never reopens an existing folder. A project is
   temporary exactly when its work directory sits there; no flag is stored. `ListProjects` marks such projects
   `temporary` and lists one only while it has a live root, as `ListSessions` counts them.
-  A temporary project has a box of its own.
+  A temporary project's box is made when first needed or by Create box.
   `ListSessions` rows carry the same `temporary` flag. Nothing deletes a temporary
   project's folder or registration when its sessions end.
   `ListBoxes` lists existing boxes by their registered project's name and `work_dir`, including stopped
   boxes and projects omitted by `ListProjects` (hidden, temporary without a live run or missing a folder).
   A box whose project is no longer registered is omitted. `image` is Docker's full image reference,
   or its id after that reference moved or was removed; `running` is false for every state except running.
-  `new_box_image` is the configured image for a new box; an existing box keeps its image. Images are served
-  as written. The call starts, stops and creates nothing. If Docker does not answer, it returns `Unavailable`
+  `default_box_image` is the configured image for the box for the default image; an existing box keeps its image.
+  Images are served as written. The call starts, stops and creates nothing. If Docker does not answer, it returns `Unavailable`
   with Docker's reason passed through the existing `config_edit` masking;
   `ListProjects` keeps working independently.
   `ListSecrets` lists only the names and allowed hosts in `box.secrets`, ordered by name. An empty section
@@ -699,7 +699,7 @@ an empty `ChangeConfiguration` change gets `InvalidArgument` even for an app.
 A missing or unrecognized bearer token gets `Unauthenticated`, exactly as on every other call.
 A box's tree token is unrecognized here: it grants access only to the private agent protocol.
 
-- `DiscoveryService.CreateBox` takes a registered project's `work_dir` and optional `replace`. It never
+- `DiscoveryService.CreateBox` takes a registered project's `work_dir`, optional `for_image` and `replace`. It never
   registers an unknown folder. Without `replace`, an existing box is refused. It starts the new box once
   to check the image and stops it; if startup fails, its container is removed and home files stay. Docker
   may download an image, so the call has no client timeout and cancellation ends preparation.
@@ -708,21 +708,26 @@ A box's tree token is unrecognized here: it grants access only to the private ag
   a failed download leaves it. A cached tag is not refreshed when the remote tag moves.
   Once removal starts, replacement finishes even if the caller disconnects. A startup failure after
   removal says that the old box is gone; home files stay and another create can retry.
-- `DiscoveryService.RemoveBox` takes `work_dir` and optional `home_files`. It removes only that project's
+- `for_image` selects the image as written; empty selects the default box. Even naming the default image
+  explicitly selects a separate box. `ListBoxes` returns each box's `for_image` and `default_box_image`.
+  The boxes of one project share its home volume and folder.
+- `DiscoveryService.RemoveBox` takes `work_dir`, optional `for_image` and `home_files`. It removes only that box's
   container with this coagent home's label. With `home_files`, before any removal it also requires the
   volume's `coagent.home` and `coagent.folder` to match the server's coagent home and registered project folder;
   otherwise even the container stays. A volume refusal names the volume and both expected label values.
+  Home files are also refused before any removal while another container mounts the volume, whoever made it.
   Success requires no container with that name to remain, and, with `home_files`, no volume either;
   a refusal names any remaining foreign or unlabelled object. Removal has a 30-second bound.
   Removing a container discards its filesystem, including installed packages and files under `/etc`,
   `/opt` or `/var/lib`; removing the volume also loses home files and caches.
   The project's folder and captured process output stay. Replacement and removal end idle agents first;
-  working runs, background processes, open reads and unrecovered agents refuse the act. Sleeping runs
-  may wake in a newly created box. Recreating uses the running server's image, even while another waits.
+  working runs, background processes and open reads in that box refuse the act. An unrecovered agent blocks
+  every box of its project. Sleeping runs may wake in a newly created box. Recreating a default box uses
+  the running server's default image, even while another waits; a named box uses its named image.
 - `ConfigurationService.GetConfiguration` returns `revision`, `saved`, `in_use`, `restart_pending`,
   `pending`, `rolled_back`, `refused`, `secret_names`, `provider_key_names` and `problem`. `saved` and `in_use` contain
-  `new_box_image`, `box_secrets` (names and allowed hosts), `providers`, `models` and `default_model`. `in_use` is absent without a booted copy
-  matching the running server. Each difference names its kind (`KIND_NEW_BOX_IMAGE`, `KIND_BOX_SECRET`, `KIND_PROVIDER`,
+  `default_box_image`, `box_secrets` (names and allowed hosts), `providers`, `models` and `default_model`. `in_use` is absent without a booted copy
+  matching the running server. Each difference names its kind (`KIND_DEFAULT_BOX_IMAGE`, `KIND_BOX_SECRET`, `KIND_PROVIDER`,
   `KIND_MODEL`, `KIND_DEFAULT_MODEL` or `KIND_OTHER`), name and change (`CHANGE_ADDED`, `CHANGE_CHANGED` or `CHANGE_REMOVED`).
   `KIND_OTHER` stands once for all settings outside this view. The comparison is semantic: comments,
   layout, host order, tag order and model order after the default do not wait. `secret_names` lists box-eligible
@@ -730,7 +735,7 @@ A box's tree token is unrecognized here: it grants access only to the private ag
   have at least eight characters and no control characters. The forms combine the lists and disable names
   unavailable for that use with the reason. A box value cannot become a provider key, including under an alias.
 - `ConfigurationService.ChangeConfiguration` takes `revision` and exactly one typed act in `change`:
-  `new_box_image`, `put_box_secret` (name and hosts), `remove_box_secret` (name), `put_provider`,
+  `default_box_image`, `put_box_secret` (name and hosts), `remove_box_secret` (name), `put_provider`,
   `remove_provider`, `put_model`, `remove_model`, `default_model`, `restore_provider` or `restore_model`. It validates as a
   start would and saves without restarting. A refused save leaves `config.yaml` byte for byte unchanged.
   Every line outside the changed top-level section stays intact. Within retained sections, comments and

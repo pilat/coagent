@@ -19,6 +19,8 @@ func TestBoxEngine_PreparationRefusesLinks(t *testing.T) {
 		{path: "/usr/local/libexec", file: "coagent-root"},
 		{path: "/usr/local/bin", file: "sudo"},
 		{path: "/etc/passwd"},
+		{path: "/etc/profile.d", file: "00-coagent-path.sh"},
+		{path: "/etc/profile.d/00-coagent-path.sh"},
 		{path: coagenthome.BoxTrustBundlePath},
 		{path: filepath.Dir(coagenthome.BoxTrustBundlePath), file: filepath.Base(coagenthome.BoxTrustBundlePath)},
 	} {

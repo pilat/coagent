@@ -1,6 +1,6 @@
-import { Anchor, Group, Tabs } from "@mantine/core";
+import { Anchor, Group, Stack, Tabs } from "@mantine/core";
 import { IconActivity, IconBox, type Icon } from "@tabler/icons-react";
-import { useBoxes } from "../lib/boxes";
+import { boxesOf, boxKey, useBoxes } from "../lib/boxes";
 import { projectList, runsOfProject } from "../lib/projects";
 import { hrefOf, type ProjectTab, type Route } from "../lib/route";
 import { useDetails } from "../lib/runs";
@@ -30,11 +30,12 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
   const read = useBoxes();
   const { boxes } = read;
   const project = projectList().find((p) => p.workDir === workDir);
-  const box = boxes?.boxes.find((b) => b.workDir === workDir);
   const runs = runsOfProject(workDir);
   // Stored runs still name a project that discovery no longer lists.
   const name = project?.name ?? workDir.split("/").pop() ?? workDir;
   const unlisted = S.loaded && !project;
+  const rows = boxesOf(workDir, name, boxes?.boxes ?? []);
+  const shown = rows.find((row) => row.box?.running) ?? rows.find((row) => row.box);
   // The path stands in the form, where it can be corrected.
   const newRun = useNewRun({ kind: unlisted ? "folder" : "project", value: workDir }, name);
   const reason = S.error ?? (tab === "runs" ? stored.error : null);
@@ -57,10 +58,10 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           <Figure label="Last activity">
             <Ago at={S.loaded ? tsDate(project?.lastActivity) : null} />
           </Figure>
-          {box ? (
+          {shown ? (
             <Figure label="Box">
               <Anchor inherit c="inherit" href={hrefOf({ page: "project", workDir, tab: "environment" })}>
-                <BoxState row={{ workDir, name, box }} known={!!boxes} />
+                <BoxState row={shown} known={!!boxes} />
               </Anchor>
             </Figure>
           ) : null}
@@ -86,7 +87,9 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           {S.loaded || !S.error ? <RunsCard stored={stored} workDir={workDir} onNewRun={() => newRun.open()} /> : null}
         </Tabs.Panel>
         <Tabs.Panel value="environment" pt="lg">
-          <BoxCard workDir={workDir} name={name} read={read} />
+          <Stack gap="lg">
+            {rows.map((row) => <BoxCard key={boxKey(row)} row={row} read={read} />)}
+          </Stack>
         </Tabs.Panel>
       </Tabs>
       {newRun.form}

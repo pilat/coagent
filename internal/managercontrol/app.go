@@ -135,11 +135,11 @@ func (*appController) ListSecrets(context.Context) ([]controllerapi.SecretInfo, 
 	return nil, errors.New("an app cannot list secrets")
 }
 
-func (*appController) CreateBox(context.Context, string, bool) error {
+func (*appController) CreateBox(context.Context, string, string, bool) error {
 	return fmt.Errorf("create box: %w", controllerapi.OperatorRefusalError("an app cannot create boxes"))
 }
 
-func (*appController) RemoveBox(context.Context, string, bool) error {
+func (*appController) RemoveBox(context.Context, string, string, bool) error {
 	return fmt.Errorf("remove box: %w", controllerapi.OperatorRefusalError("an app cannot remove boxes"))
 }
 

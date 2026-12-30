@@ -2,7 +2,7 @@ import { ActionIcon, Button, Menu } from "@mantine/core";
 import { IconDots, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
 import { useRef } from "react";
 import { boxWork, createBox } from "../lib/boxWork";
-import type { ProjectBox } from "../lib/boxes";
+import { boxKey, wantedImage, type ProjectBox } from "../lib/boxes";
 import { C, restarting } from "../lib/configuration";
 import { Kind } from "../lib/differences";
 import css from "./pages.module.css";
@@ -12,7 +12,7 @@ export type AskedBox = { act: BoxAct; row: ProjectBox };
 
 type Props = {
   row: ProjectBox;
-  newBoxImage: string;
+  defaultBoxImage: string;
   /** What is shown is no longer fresh. */
   stale: boolean;
   /** A project's own page has room for the first act as a button. */
@@ -21,7 +21,7 @@ type Props = {
 };
 
 /** A box made now uses the image in use until the server restarts. */
-export const waitingImage = () => !!C.value?.pending.some(({ kind }) => kind === Kind.NEW_BOX_IMAGE);
+export const waitingImage = () => !!C.value?.pending.some(({ kind }) => kind === Kind.DEFAULT_BOX_IMAGE);
 
 function RecreateLabel({ image }: { image: string }) {
   return (
@@ -33,10 +33,10 @@ function RecreateLabel({ image }: { image: string }) {
 }
 
 /** The button of a project without a box, or the menu of one that has it. The page keeps the dialog. */
-export function BoxActions({ row, newBoxImage, stale, wide, onAsk }: Props) {
+export function BoxActions({ row, defaultBoxImage, stale, wide, onAsk }: Props) {
   const button = useRef<HTMLButtonElement>(null);
-  const { workDir, name, box } = row;
-  const off = !!boxWork(workDir)?.word || stale || restarting();
+  const { name, image, box } = row;
+  const off = !!boxWork(boxKey(row))?.word || stale || restarting();
   const ask = (act: BoxAct) => {
     button.current?.focus();
     onAsk({ act, row });
@@ -47,7 +47,7 @@ export function BoxActions({ row, newBoxImage, stale, wide, onAsk }: Props) {
         variant="default"
         leftSection={<IconPlus size={13} stroke={2} />}
         disabled={off}
-        onClick={() => (waitingImage() ? onAsk({ act: "create", row }) : void createBox(workDir))}
+        onClick={() => (!image && waitingImage() ? onAsk({ act: "create", row }) : void createBox(row))}
       >
         Create box
       </Button>
@@ -72,7 +72,7 @@ export function BoxActions({ row, newBoxImage, stale, wide, onAsk }: Props) {
             ref={button}
             variant={wide ? "default" : undefined}
             size={wide ? 30 : undefined}
-            aria-label={`Actions on the box of ${name}`}
+            aria-label={`Actions on the box of ${name}${image ? ` for ${image}` : ""}`}
             disabled={off}
           >
             <IconDots size={16} stroke={1.5} />
@@ -81,15 +81,16 @@ export function BoxActions({ row, newBoxImage, stale, wide, onAsk }: Props) {
         <Menu.Dropdown>
           {wide ? null : (
             <Menu.Item leftSection={<IconRefresh size={14} stroke={1.5} />} onClick={() => ask("recreate")}>
-              <RecreateLabel image={newBoxImage} />
+              <RecreateLabel image={wantedImage(row, defaultBoxImage)} />
             </Menu.Item>
           )}
           <Menu.Item leftSection={trash} onClick={() => ask("remove")}>
             Remove the box…
           </Menu.Item>
           <Menu.Divider />
-          <Menu.Item color="red" leftSection={trash} onClick={() => ask("removeAll")}>
+          <Menu.Item color="red" leftSection={trash} disabled={row.shared} onClick={() => ask("removeAll")}>
             Remove with home files…
+            {row.shared ? <span className={css.menuHint}>the project's other boxes use them</span> : null}
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>

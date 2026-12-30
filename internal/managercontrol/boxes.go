@@ -6,31 +6,44 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/pilat/coagent/internal/config"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
 
-func (c *controller) CreateBox(ctx context.Context, workDir string, replace bool) error {
+func (c *controller) CreateBox(ctx context.Context, workDir, image string, replace bool) error {
+	if err := config.CheckBoxImage(image); err != nil {
+		return c.boxRefusal(fmt.Errorf("the box's image %w", err))
+	}
+
 	projectID, err := c.app.registeredProject(ctx, workDir)
 	if err != nil {
 		return c.boxRefusal(err)
 	}
 
 	if replace {
-		err = c.app.backend.ReplaceBox(ctx, projectID)
+		err = c.app.backend.ReplaceBox(ctx, projectID, image)
 	} else {
-		err = c.app.environments.CreateBox(ctx, projectID, workDir)
+		err = c.app.environments.CreateBox(
+			ctx,
+			environment.BoxRef{ProjectID: projectID, WorkDir: workDir, Image: image},
+		)
 	}
 
 	return c.boxRefusal(err)
 }
 
-func (c *controller) RemoveBox(ctx context.Context, workDir string, withHome bool) error {
+func (c *controller) RemoveBox(ctx context.Context, workDir, image string, withHome bool) error {
+	if err := config.CheckBoxImage(image); err != nil {
+		return c.boxRefusal(fmt.Errorf("the box's image %w", err))
+	}
+
 	projectID, err := c.app.registeredProject(ctx, workDir)
 	if err != nil {
 		return c.boxRefusal(err)
 	}
 
-	err = c.app.backend.RemoveBox(ctx, projectID, withHome)
+	err = c.app.backend.RemoveBox(ctx, projectID, image, withHome)
 
 	return c.boxRefusal(err)
 }

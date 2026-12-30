@@ -83,15 +83,15 @@ func (s *boxRefusalStore) ListProjects(context.Context) ([]sessionstore.ProjectR
 	return s.projects, nil
 }
 
-func (e *boxRefusalEnvironment) CreateBox(context.Context, int64, string) error {
+func (e *boxRefusalEnvironment) CreateBox(context.Context, environment.BoxRef) error {
 	return e.failure
 }
 
-func (b *boxRefusalBackend) ReplaceBox(context.Context, int64) error {
+func (b *boxRefusalBackend) ReplaceBox(context.Context, int64, string) error {
 	return b.failure
 }
 
-func (b *boxRefusalBackend) RemoveBox(context.Context, int64, bool) error {
+func (b *boxRefusalBackend) RemoveBox(context.Context, int64, string, bool) error {
 	return b.failure
 }
 

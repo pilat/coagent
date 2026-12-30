@@ -4,16 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/pilat/coagent/internal/sessionwire"
+	"slices"
+	"strings"
 )
 
 // replaceTimeout covers removing a container and starting one from an image that is there already.
 const replaceTimeout = 2 * dockerTimeout
 
-// CreateBox refuses a project that has a box; ReplaceBox is for that one.
-func (s *svc) CreateBox(ctx context.Context, projectID int64, workDir string) error {
-	b, err := s.projectBox(sessionwire.Tree{ProjectID: projectID, WorkDir: workDir})
+// CreateBox refuses to make a box that exists; ReplaceBox is for that one.
+func (s *svc) CreateBox(ctx context.Context, ref BoxRef) error {
+	b, err := s.projectBox(ref)
 	if err != nil {
 		return err
 	}
@@ -41,8 +41,8 @@ func (s *svc) CreateBox(ctx context.Context, projectID int64, workDir string) er
 }
 
 // ReplaceBox loads the image first, so an image that cannot be had leaves the old box as it was.
-func (s *svc) ReplaceBox(ctx context.Context, projectID int64, workDir string) error {
-	b, err := s.projectBox(sessionwire.Tree{ProjectID: projectID, WorkDir: workDir})
+func (s *svc) ReplaceBox(ctx context.Context, ref BoxRef) error {
+	b, err := s.projectBox(ref)
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func (s *svc) ReplaceBox(ctx context.Context, projectID int64, workDir string) e
 		replacement, cancel := context.WithTimeout(context.WithoutCancel(ctx), replaceTimeout)
 		defer cancel()
 
-		if err := b.docker.removeContainer(replacement, b.name, boxHomeFilter(b.home)); err != nil {
+		if err := b.removeContainer(replacement); err != nil {
 			return err
 		}
 
@@ -84,13 +84,11 @@ func (s *svc) ReplaceBox(ctx context.Context, projectID int64, workDir string) e
 }
 
 // RemoveBox removes this home's container and, when requested, the volume labelled for this project.
-func (s *svc) RemoveBox(ctx context.Context, projectID int64, workDir string, withHome bool) error {
-	b, err := s.projectBox(sessionwire.Tree{ProjectID: projectID, WorkDir: workDir})
+func (s *svc) RemoveBox(ctx context.Context, ref BoxRef, withHome bool) error {
+	b, err := s.projectBox(ref)
 	if err != nil {
 		return err
 	}
-
-	ours := boxHomeFilter(b.home)
 
 	return b.alone(ctx, func() error {
 		// A removal that has begun is finished even if the caller leaves.
@@ -101,14 +99,18 @@ func (s *svc) RemoveBox(ctx context.Context, projectID int64, workDir string, wi
 			if err := b.checkObjects(removal); err != nil {
 				return err
 			}
+
+			if err := b.checkOnlyBox(removal); err != nil {
+				return err
+			}
 		}
 
-		if err := b.docker.removeContainer(removal, b.name, ours); err != nil {
+		if err := b.removeContainer(removal); err != nil {
 			return err
 		}
 
 		if withHome {
-			if err := b.docker.removeVolume(removal, b.name, ours); err != nil {
+			if err := b.removeVolume(removal); err != nil {
 				return err
 			}
 		}
@@ -124,7 +126,7 @@ func (b *box) make(ctx context.Context) error {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerTimeout)
 		defer cancel()
 
-		return errors.Join(err, b.docker.removeContainer(cleanup, b.name, boxHomeFilter(b.home)))
+		return errors.Join(err, b.removeContainer(cleanup))
 	}
 
 	return b.docker.stop(ctx, b.containerID)
@@ -177,28 +179,44 @@ func (d docker) loadImage(ctx context.Context, image string) error {
 	return err
 }
 
-func (d docker) removeContainer(ctx context.Context, name, ours string) error {
-	id, err := d.call(ctx, "ps", "--all", "--quiet", "--filter", ours, "--filter", "name=^"+name+"$")
+func (b *box) removeContainer(ctx context.Context) error {
+	id, _, err := b.container(ctx)
 	if err != nil || id == "" {
 		return err
 	}
 
-	_, err = d.call(ctx, "rm", "--force", id)
+	_, err = b.docker.call(ctx, "rm", "--force", id)
 
 	return err
 }
 
-func (d docker) removeVolume(ctx context.Context, name, ours string) error {
-	volumes, err := d.folderLabels(ctx, ours, "name=^"+name+"$")
+func (d docker) removeContainers(ctx context.Context, homeFilter, volumeFilter string) error {
+	ids, err := d.call(ctx, "ps", allFlag, quietFlag, "--filter", homeFilter, "--filter", volumeFilter)
+	if err != nil || ids == "" {
+		return err
+	}
+
+	_, err = d.call(ctx, slices.Concat([]string{"rm", "--force"}, strings.Fields(ids))...)
+
+	return err
+}
+
+func (b *box) removeVolume(ctx context.Context) error {
+	volumes, err := b.docker.folderLabels(ctx, boxHomeFilter(b.home), b.nameFilter(volumeCommand))
 	if err != nil {
 		return err
 	}
 
-	if _, exists := volumes[name]; !exists {
+	folder, exists := volumes[b.volume]
+	if !exists {
 		return nil
 	}
 
-	_, err = d.call(ctx, "volume", "rm", name)
+	if folder != b.folder {
+		return b.volumeRefusal("is not labelled for this project")
+	}
+
+	_, err = b.docker.call(ctx, "volume", "rm", b.volume)
 
 	return err
 }

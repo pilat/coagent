@@ -60,18 +60,26 @@ _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the mo
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
 
 **box**:
-Where the **agent**s of one **project** run: one Docker container and one **box volume**. The project's folder is mounted into it at its own
+Where the **agent**s of one **project** run: a Docker container with the project's **box volume**. A project has at most one for the **default image**,
+for its sessions, and at most one for each other image that its pipelines name. A box is made when first needed or by Create box.
+The project's folder is mounted into it at its own
 path; nothing else of the host is there except the project's process directory and the way to the server. Several session trees work in it
 at once and are not isolated from each other. The container is their confinement. It stops when its last agent has left;
 its container and volume remain until removed, including at a server start when the project's folder is missing
-([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](adr/0133-a-box-shows-only-the-projects-own-folder.md)).
+([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](adr/0133-a-box-shows-only-the-projects-own-folder.md),
+[ADR-0142](adr/0142-a-project-has-a-box-for-each-image-that-its-pipelines-name.md)).
 Boxes of different projects never talk to each other.
 _Avoid_: sandbox, dev container, workspace; "the container" for the box as a whole; host box (removed).
 
 **box volume**:
-The Docker volume of one **box**, mounted at the path of the server's `HOME`: caches and what the agent installs under its home. Packages
+The Docker volume of one **project**, mounted into each of its boxes at the path of the server's `HOME`: caches and what the agent installs
+under its home. Packages
 installed with `apt` are in the container itself. Project files and process output are in neither; they are on the host.
 _Avoid_: workspace, disk.
+
+**default image**:
+What a box is made from when nothing names an image: `box.image`.
+_Avoid_: base image, image for new boxes.
 
 **tree mark**:
 The environment variable that is common to every process of one **agent**'s tree inside a **box**, with a random value per agent.
@@ -94,7 +102,7 @@ What the **server** prepares before an **agent** starts: the project's **box** p
 An existing folder and a **temporary project** are two ways to get one. `internal/environment`
 creates and checks them. With `coagenthome`, it is one of the only server packages
 that may open or resolve a path inside a project.
-It outlives its agents, and the trees of one project share it; `/clear` changes nothing about it.
+It outlives its agents; a project's trees share its folder and home volume, using the box for their image. `/clear` changes nothing about it.
 _Avoid_: "environment" for environment variables (say environment variables; a captured shell environment is
 **shellenv**) or for `SessionEnvironment` (the facts about a root that `coagent.v1` serves in **session status**, which
 keep their name); workspace.
@@ -158,7 +166,7 @@ _Avoid_: **run**, **activation** (each names something else), execution; treatin
 
 **project**:
 What holds named **pipeline**s and what they work on: one `projects` row keyed by absolute `work_dir`,
-the folder's instructions, skills and curated memory, and a **box**. Any folder can be a
+the folder's instructions, skills and curated memory, and its **box**es. Any folder can be a
 project, with or without code or Git; many independent **session**s can share it.
 An operator's `CreateProject` or first session in a folder registers it. Ordinary projects are listed
 while their folders exist, unless hidden; names may repeat.

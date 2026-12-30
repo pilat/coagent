@@ -42,13 +42,17 @@ func newBoxFixture(t *testing.T) *boxFixture {
 	t.Setenv("HOME", f.home)
 	f.service = New(nil, nil).(*svc)
 	require.NoError(t, f.service.PrepareBoxes(t.Context()))
-	f.box, err = f.service.projectBox(f.tree())
+	f.box, err = f.service.projectBox(f.ref())
 	require.NoError(t, err)
 	return f
 }
 
 func (f *boxFixture) tree() sessionwire.Tree {
 	return sessionwire.Tree{ProjectID: 7, WorkDir: f.folder}
+}
+
+func (f *boxFixture) ref() BoxRef {
+	return BoxRef{ProjectID: 7, WorkDir: f.folder}
 }
 
 func (f *boxFixture) enter(t *testing.T) {

@@ -34,7 +34,7 @@ type BoxSecret struct {
 	Hosts []string
 }
 
-// ImageName returns the configured image or the default for new boxes.
+// ImageName returns the configured default image or the built-in default.
 func (c BoxConfig) ImageName() string {
 	if c.Image == "" {
 		return defaultBoxImage

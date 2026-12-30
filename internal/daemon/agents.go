@@ -37,6 +37,7 @@ type treeAgents struct {
 
 type treeAgent struct {
 	projectID int64
+	image     string // Of its box; empty for the default image.
 	token     string
 	process   environment.Agent
 	vacated   chan struct{}
@@ -107,6 +108,7 @@ func (a *treeAgents) start(rootID int64, tree sessionwire.Tree) (*treeAgent, err
 
 	entry := &treeAgent{
 		projectID: tree.ProjectID,
+		image:     tree.Image,
 		token:     token,
 		vacated:   make(chan struct{}),
 		gone:      make(chan struct{}),

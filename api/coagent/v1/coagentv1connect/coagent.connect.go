@@ -1639,10 +1639,10 @@ type DiscoveryServiceClient interface {
 	// ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
 	// No call reads or sets a secret's value.
 	ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error)
-	// CreateBox makes a stopped box for a project from new_box_image. Docker may download the image first, so the call
-	// can take minutes; leaving it ends the download. Only an operator may call it.
+	// CreateBox makes a stopped box for a project. Docker may download the image first, so the call can take minutes;
+	// leaving it ends the download. Only an operator may call it.
 	CreateBox(context.Context, *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error)
-	// RemoveBox removes a project's box and what was installed in it. It is refused while a run or a background
+	// RemoveBox removes a box and what was installed in it. It is refused while a run or a background
 	// process is at work there. The project's folder is never touched. Only an operator may call it.
 	RemoveBox(context.Context, *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error)
 }
@@ -1679,10 +1679,10 @@ type DiscoveryServiceHandler interface {
 	// ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
 	// No call reads or sets a secret's value.
 	ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error)
-	// CreateBox makes a stopped box for a project from new_box_image. Docker may download the image first, so the call
-	// can take minutes; leaving it ends the download. Only an operator may call it.
+	// CreateBox makes a stopped box for a project. Docker may download the image first, so the call can take minutes;
+	// leaving it ends the download. Only an operator may call it.
 	CreateBox(context.Context, *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error)
-	// RemoveBox removes a project's box and what was installed in it. It is refused while a run or a background
+	// RemoveBox removes a box and what was installed in it. It is refused while a run or a background
 	// process is at work there. The project's folder is never touched. Only an operator may call it.
 	RemoveBox(context.Context, *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error)
 }

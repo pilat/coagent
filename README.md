@@ -8,7 +8,7 @@ daemon. Give it work from its web client, or let a schedule wake it later. It ca
 inspect and edit code, run commands
 and tests, delegate parts of the work to subagents, and report back when it
 finishes or needs a decision.
-Sessions run in one Docker box per project, with the project's folder, its process directory and a read-only runtime directory.
+Sessions run in the project's default Docker box; named pipeline images use separate boxes, made when first needed or by Create box, sharing its home volume, folder, process directory and read-only runtime directory.
 
 Accepted input, conversations, schedules, and subagent links are persisted in
 SQLite and recovered from durable boundaries after a restart. Local control and
@@ -51,7 +51,7 @@ into the web client; new tabs and bookmarks stay signed in. `coagent web` prints
 the token.
 The web client is an admin client with Projects (folders and their runs), Runs (live and ended work with names
 and dates), Environments (running or stopped boxes, their images
-and the image for new boxes), Secrets (names and allowed hosts), and the Models menu group with Providers
+and the default image), Secrets (names and allowed hosts), and the Models menu group with Providers
 and Models. Environments and a project's Environment
 tab create, recreate and remove boxes; Environments also filters them by project, state and image. Secrets
 adds names, changes allowed hosts, removes entries and keeps removals that still wait. There is no field or form
@@ -196,7 +196,7 @@ What is enforced:
   Configured MCP environment variables are supplied separately, with `${NAME}`
   resolved against that tree's virtual keys. A server using an unlisted name or
   a literal registered secret is skipped with a warning.
-- **One box per project.** The box shows the project's own folder, its process
+- **Boxes per image.** A project's boxes share its home volume and show its own folder, its process
   directory and a read-only runtime directory containing the agent and egress sockets,
   server executable, time zone and Git settings, plus the public egress certificate
   when hosts are listed in `box.secrets`. Its home is a separate volume. Nothing

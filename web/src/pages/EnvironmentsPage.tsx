@@ -2,7 +2,7 @@ import { Button } from "@mantine/core";
 import { IconBox } from "@tabler/icons-react";
 import { useState } from "react";
 import { boxWork } from "../lib/boxWork";
-import { boxMatches, projectBoxes, useBoxes, type BoxFilter, type BoxesRead, type ProjectBox } from "../lib/boxes";
+import { boxKey, boxMatches, projectBoxes, useBoxes, type BoxFilter, type BoxesRead, type ProjectBox } from "../lib/boxes";
 import { C, restarting, retryConfiguration } from "../lib/configuration";
 import { hrefOf } from "../lib/route";
 import { projectList } from "../lib/projects";
@@ -31,26 +31,30 @@ const FILTERS: { value: BoxFilter; label: string }[] = [
 type TableProps = { read: BoxesRead; rows: ProjectBox[]; view?: string; onAsk: (asked: AskedBox) => void };
 
 function BoxTable({ read: { boxes, error }, rows, view, onAsk }: TableProps) {
-  const image = boxes?.newBoxImage ?? "";
+  const image = boxes?.defaultBoxImage ?? "";
   const stale = !!error || restarting();
+  const current = (row: ProjectBox) => {
+    const box = boxes?.boxes.find((box) => box.workDir === row.workDir && box.forImage === row.image);
+    return { ...row, box };
+  };
   return (
     <div className={stale ? css.stale : undefined}>
       <DataTable<ProjectBox>
         rows={rows}
-        rowKey={(row) => row.workDir}
+        rowKey={boxKey}
         rowHref={(row) => hrefOf({ page: "project", workDir: row.workDir, tab: "environment" })}
-        hold={{ view, current: (row) => ({ ...row, box: boxes?.boxes.find((box) => box.workDir === row.workDir) }) }}
-        rowNote={(row) => (boxWork(row.workDir)?.error ? <BoxRefusal row={row} /> : null)}
+        hold={{ view, current }}
+        rowNote={(row) => (boxWork(boxKey(row))?.error ? <BoxRefusal row={row} /> : null)}
         minWidth={760}
         columns={[
           { title: "Project", width: "28%", cell: ({ workDir, name }) => <ProjectLink workDir={workDir} name={name} tab="environment" opensRow /> },
           { title: "State", width: 150, cell: (row) => <BoxState row={row} known={!!boxes} /> },
-          { title: "Image", cell: (row) => <BoxImage row={row} newBoxImage={image} /> },
+          { title: "Image", cell: (row) => <BoxImage row={row} defaultBoxImage={image} /> },
           {
             title: "",
             right: true,
             width: 140,
-            cell: (row) => (boxes ? <BoxActions row={row} newBoxImage={image} stale={stale} onAsk={onAsk} /> : null),
+            cell: (row) => (boxes ? <BoxActions row={row} defaultBoxImage={image} stale={stale} onAsk={onAsk} /> : null),
           },
         ]}
       />
@@ -62,10 +66,10 @@ export function BoxesCard({ read, onAsk }: Omit<TableProps, "rows">) {
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<BoxFilter>("all");
   const { boxes, error } = read;
-  const image = boxes?.newBoxImage ?? "";
+  const image = boxes?.defaultBoxImage ?? "";
   const wanted = text.trim().toLowerCase();
   const all = projectBoxes(projectList(), boxes?.boxes ?? []);
-  const found = all.filter(({ name, workDir }) => `${name} ${workDir}`.toLowerCase().includes(wanted));
+  const found = all.filter(({ name, workDir, image, box }) => `${name} ${workDir} ${image || box?.image || ""}`.toLowerCase().includes(wanted));
   const rows = found.filter((row) => boxMatches(row, filter, image));
   if (!all.length) {
     if (S.error) return null;
@@ -85,7 +89,7 @@ export function BoxesCard({ read, onAsk }: Omit<TableProps, "rows">) {
     <Card
       flush
       toolbar={
-        <SearchInput label="Filter by name or folder" placeholder="Filter by name or folder" value={text} onChange={setText} />
+        <SearchInput label="Filter by name, folder or image" placeholder="Filter by name, folder or image" value={text} onChange={setText} />
       }
       actions={boxes ? <StateFilter options={options} value={filter} onChange={setFilter} /> : null}
     >
@@ -109,14 +113,14 @@ export function EnvironmentsPage() {
     <Page
       title="Environments"
       failed={S.error || C.error ? { what: "the environments", reason: S.error || C.error, onRetry: () => { void loadAll(); retryConfiguration(); } } : null}
-      description="Each project's runs work in its box, a Docker container. A run makes the box if there is none."
+      description="A project's work is done in its box, a Docker container. A pipeline that names an image gets a box of its own; all boxes of a project share its folder and home files."
     >
       {read.error ? <BoxReadNote read={read} /> : null}
       <BoxImageCard onChange={() => setChangesImage(true)} />
       <BoxesCard read={read} onAsk={setAsked} />
       {changesImage ? <ImageForm onClose={() => setChangesImage(false)} /> : null}
       {asked ? (
-        <BoxDialog asked={asked} newBoxImage={read.boxes?.newBoxImage ?? ""} readError={read.error} onClose={() => setAsked(null)} />
+        <BoxDialog asked={asked} defaultBoxImage={read.boxes?.defaultBoxImage ?? ""} readError={read.error} onClose={() => setAsked(null)} />
       ) : null}
     </Page>
   );

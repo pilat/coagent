@@ -11,12 +11,12 @@ import (
 
 var (
 	differenceKinds = map[controllerapi.DifferenceKind]coagentv1.ConfigurationDifference_Kind{
-		controllerapi.DifferenceNewBoxImage:  coagentv1.ConfigurationDifference_KIND_NEW_BOX_IMAGE,
-		controllerapi.DifferenceBoxSecret:    coagentv1.ConfigurationDifference_KIND_BOX_SECRET,
-		controllerapi.DifferenceOther:        coagentv1.ConfigurationDifference_KIND_OTHER,
-		controllerapi.DifferenceProvider:     coagentv1.ConfigurationDifference_KIND_PROVIDER,
-		controllerapi.DifferenceModel:        coagentv1.ConfigurationDifference_KIND_MODEL,
-		controllerapi.DifferenceDefaultModel: coagentv1.ConfigurationDifference_KIND_DEFAULT_MODEL,
+		controllerapi.DifferenceDefaultBoxImage: coagentv1.ConfigurationDifference_KIND_DEFAULT_BOX_IMAGE,
+		controllerapi.DifferenceBoxSecret:       coagentv1.ConfigurationDifference_KIND_BOX_SECRET,
+		controllerapi.DifferenceOther:           coagentv1.ConfigurationDifference_KIND_OTHER,
+		controllerapi.DifferenceProvider:        coagentv1.ConfigurationDifference_KIND_PROVIDER,
+		controllerapi.DifferenceModel:           coagentv1.ConfigurationDifference_KIND_MODEL,
+		controllerapi.DifferenceDefaultModel:    coagentv1.ConfigurationDifference_KIND_DEFAULT_MODEL,
 	}
 	differenceChanges = map[controllerapi.DifferenceChange]coagentv1.ConfigurationDifference_Change{
 		controllerapi.DifferenceAdded:   coagentv1.ConfigurationDifference_CHANGE_ADDED,
@@ -135,8 +135,8 @@ func configurationSettings(settings *controllerapi.ConfigurationSettings) *coage
 	}
 
 	saved := &coagentv1.Configuration{
-		NewBoxImage:  settings.NewBoxImage,
-		DefaultModel: settings.DefaultModel,
+		DefaultBoxImage: settings.DefaultBoxImage,
+		DefaultModel:    settings.DefaultModel,
 	}
 	for _, entry := range settings.BoxSecrets {
 		saved.BoxSecrets = append(
@@ -180,8 +180,8 @@ func configurationChange(req *coagentv1.ChangeConfigurationRequest) (controllera
 	var change controllerapi.ConfigurationChange
 
 	switch entry := req.GetChange().(type) {
-	case *coagentv1.ChangeConfigurationRequest_NewBoxImage:
-		change.NewBoxImage = &entry.NewBoxImage
+	case *coagentv1.ChangeConfigurationRequest_DefaultBoxImage:
+		change.DefaultBoxImage = &entry.DefaultBoxImage
 	case *coagentv1.ChangeConfigurationRequest_PutBoxSecret:
 		change.PutBoxSecret = &controllerapi.SecretInfo{
 			Name:  entry.PutBoxSecret.GetName(),

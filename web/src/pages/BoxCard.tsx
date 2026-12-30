@@ -1,7 +1,7 @@
 import { Anchor, Group, Text } from "@mantine/core";
 import { IconBox } from "@tabler/icons-react";
 import { useState } from "react";
-import type { BoxesRead } from "../lib/boxes";
+import { oldImage, type BoxesRead, type ProjectBox } from "../lib/boxes";
 import { hrefOf } from "../lib/route";
 import { S } from "../lib/store";
 import { Card } from "../ui/Card";
@@ -12,30 +12,29 @@ import { BoxDialog } from "./BoxDialog";
 import { BoxImage, BoxRefusal, BoxState } from "./BoxFacts";
 import { BoxReadNote } from "./BoxReadNote";
 
-/** One project's box with everything that can be done to it. */
-export function BoxCard({ workDir, name, read }: { workDir: string; name: string; read: BoxesRead }) {
+/** One box with everything that can be done to it. */
+export function BoxCard({ row, read }: { row: ProjectBox; read: BoxesRead }) {
   const [asked, setAsked] = useState<AskedBox | null>(null);
   const { boxes, error } = read;
-  const row = { workDir, name, box: boxes?.boxes.find((box) => box.workDir === workDir) };
-  const image = boxes?.newBoxImage ?? "";
+  const image = boxes?.defaultBoxImage ?? "";
   return (
     <Card
-      title="Box"
+      title={row.image ? `Box for ${row.image}` : "Box"}
       icon={IconBox}
-      actions={boxes ? <BoxActions wide row={row} newBoxImage={image} stale={!!error} onAsk={setAsked} /> : null}
+      actions={boxes ? <BoxActions wide row={row} defaultBoxImage={image} stale={!!error} onAsk={setAsked} /> : null}
     >
       <Group gap="md" align="stretch" style={{ flexDirection: "column" }}>
-        {error ? <BoxReadNote read={read} /> : null}
+        {error && !row.image ? <BoxReadNote read={read} /> : null}
         <BoxRefusal row={row} />
         {boxes || error ? (
           <Details
             rows={[
               { name: "State", value: <BoxState row={row} known={!!boxes} /> },
-              { name: "Image", value: row.box ? <BoxImage row={row} newBoxImage={image} /> : null },
+              { name: "Image", value: row.box ? <BoxImage row={row} defaultBoxImage={image} /> : null },
               {
-                name: "New boxes use",
+                name: "Default image",
                 value:
-                  image && (!row.box || row.box.image !== image) ? (
+                  image && !row.image && (!row.box || oldImage(row, image)) ? (
                     <Group gap="sm">
                       <MonoValue>{image}</MonoValue>
                       <Anchor href={hrefOf({ page: "environments" })} size="sm">
@@ -52,7 +51,7 @@ export function BoxCard({ workDir, name, read }: { workDir: string; name: string
           </Text>
         ) : null}
       </Group>
-      {asked ? <BoxDialog asked={asked} newBoxImage={image} readError={error} onClose={() => setAsked(null)} /> : null}
+      {asked ? <BoxDialog asked={asked} defaultBoxImage={image} readError={error} onClose={() => setAsked(null)} /> : null}
     </Card>
   );
 }

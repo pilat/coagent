@@ -5,13 +5,18 @@ uid=$1
 gid=$2
 shift 2
 
-for tool in cut grep readlink setpriv sleep; do
-    command -v "$tool" >/dev/null || { echo "the image has no $tool" >&2; exit 1; }
+for tool in bash cut grep readlink setpriv sleep; do
+    command -v "$tool" >/dev/null || { echo "the image has no $tool; use an image with $tool installed" >&2; exit 1; }
 done
 
+# BusyBox has a setpriv that knows no --reuid; no agent could be ended in such a box.
+setpriv --reuid "$uid" --regid "$gid" --clear-groups true 2>/dev/null ||
+    { echo "the image's setpriv cannot change the user; use an image with util-linux installed" >&2; exit 1; }
+
 helper=/usr/local/libexec/coagent-root
+profile=/etc/profile.d/00-coagent-path.sh
 bundle=/usr/local/share/coagent-ca-bundle.crt
-for path in /etc /etc/passwd "$helper" /usr/local/bin/sudo "$bundle" "$HOME" "$@"; do
+for path in /etc /etc/passwd "$profile" "$helper" /usr/local/bin/sudo "$bundle" "$HOME" "$@"; do
     if [ "$(readlink -m "$path")" != "$path" ]; then
         echo "$path leads through a link in the box; remove the container, then its volume if needed" >&2
         exit 1
@@ -45,6 +50,19 @@ fi
 exec /usr/local/libexec/coagent-root --reuid 0 --regid 0 --clear-groups -- env -u GIT_CONFIG_SYSTEM -- "$@"
 SUDO
 chmod 755 /usr/local/bin/sudo
+
+# Debian's login shells drop the PATH that the image sets for its tools.
+mkdir -p "$(dirname "$profile")"
+image_path=$PATH
+{
+    printf "PATH='"
+    while [ "${image_path#*\'}" != "$image_path" ]; do
+        printf '%s' "${image_path%%\'*}" "'\\''"
+        image_path=${image_path#*\'}
+    done
+    printf "%s':\$PATH\nexport PATH\n" "$image_path"
+} >"$profile"
+chmod 644 "$profile"
 
 # The image's own authorities stay, because only the hosts of box.secrets answer with coagent's.
 if [ -e /run/coagent/egress-ca.pem ]; then

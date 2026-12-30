@@ -40,6 +40,10 @@ func (d docker) folderLabels(ctx context.Context, filters ...string) (map[string
 	return folders, nil
 }
 
+func volumeFilter(name string) string {
+	return "volume=" + name
+}
+
 func boxHomeFilter(home string) string {
 	return "label=" + boxHomeLabel + "=" + home
 }

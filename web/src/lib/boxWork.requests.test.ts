@@ -6,20 +6,39 @@ import { closeBoxError } from "./boxWork";
 import { discovery } from "./client";
 
 afterEach(() => {
+  closeBoxError(JSON.stringify(["/work/shop", "node:22"]));
   closeBoxError("/work/shop");
   vi.restoreAllMocks();
+});
+
+it.each(["create", "recreate", "remove", "removeAll"] as const)("sends the exact %s default box request promised by the dialog", async (act) => {
+  const createBox = vi.spyOn(discovery, "createBox").mockResolvedValue({} as never);
+  const removeBox = vi.spyOn(discovery, "removeBox").mockResolvedValue({} as never);
+  vi.spyOn(discovery, "listBoxes").mockResolvedValue(create(ListBoxesResponseSchema));
+  const row = { name: "shop", workDir: "/work/shop", image: "", shared: false };
+  await questionOf(act, row, false).run(row);
+  const box = { workDir: "/work/shop", forImage: "" };
+  if (act === "create" || act === "recreate") {
+    expect(createBox).toHaveBeenCalledExactlyOnceWith(act === "create" ? box : { ...box, replace: true });
+    expect(removeBox).not.toHaveBeenCalled();
+  } else {
+    expect(removeBox).toHaveBeenCalledExactlyOnceWith({ ...box, homeFiles: act === "removeAll" });
+    expect(createBox).not.toHaveBeenCalled();
+  }
 });
 
 it.each(["create", "recreate", "remove", "removeAll"] as const)("sends the exact %s box request promised by the dialog", async (act) => {
   const createBox = vi.spyOn(discovery, "createBox").mockResolvedValue({} as never);
   const removeBox = vi.spyOn(discovery, "removeBox").mockResolvedValue({} as never);
   vi.spyOn(discovery, "listBoxes").mockResolvedValue(create(ListBoxesResponseSchema));
-  await questionOf(act, "shop", false).run("/work/shop");
+  const row = { name: "shop", workDir: "/work/shop", image: "node:22", shared: false };
+  await questionOf(act, row, false).run(row);
+  const box = { workDir: "/work/shop", forImage: "node:22" };
   if (act === "create" || act === "recreate") {
-    expect(createBox).toHaveBeenCalledExactlyOnceWith(act === "create" ? { workDir: "/work/shop" } : { workDir: "/work/shop", replace: true });
+    expect(createBox).toHaveBeenCalledExactlyOnceWith(act === "create" ? box : { ...box, replace: true });
     expect(removeBox).not.toHaveBeenCalled();
   } else {
-    expect(removeBox).toHaveBeenCalledExactlyOnceWith({ workDir: "/work/shop", homeFiles: act === "removeAll" });
+    expect(removeBox).toHaveBeenCalledExactlyOnceWith({ ...box, homeFiles: act === "removeAll" });
     expect(createBox).not.toHaveBeenCalled();
   }
 });

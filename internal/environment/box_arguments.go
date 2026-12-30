@@ -45,7 +45,7 @@ func (b *box) createArgs(mounts []boxMount) ([]string, error) {
 		"--env=GIT_CONFIG_KEY_0=gc.worktreePruneExpire",
 		"--env=GIT_CONFIG_VALUE_0=never",
 		"--entrypoint=sleep",
-		dockerMount("type=volume", "src="+b.name, "dst="+filepath.Dir(b.home)),
+		dockerMount("type=volume", "src="+b.volume, "dst="+filepath.Dir(b.home)),
 	}
 
 	for _, capability := range boxCapabilities {

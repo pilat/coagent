@@ -40,7 +40,7 @@ func (s *svc) StartAgent(tree sessionwire.Tree, token string) Agent {
 		done:    make(chan struct{}),
 	}
 
-	a.box, a.err = s.projectBox(tree)
+	a.box, a.err = s.projectBox(BoxRef{ProjectID: tree.ProjectID, WorkDir: tree.WorkDir, Image: tree.Image})
 	if a.err != nil {
 		cancel()
 		close(a.done)

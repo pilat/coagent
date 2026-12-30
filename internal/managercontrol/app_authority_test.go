@@ -79,10 +79,10 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 			return err
 		}},
 		{name: "CreateBox", want: "an app cannot create boxes", operation: "create box", call: func() error {
-			return app.CreateBox(t.Context(), f.p, false)
+			return app.CreateBox(t.Context(), f.p, "", false)
 		}},
 		{name: "RemoveBox", want: "an app cannot remove boxes", operation: "remove box", call: func() error {
-			return app.RemoveBox(t.Context(), f.p, true)
+			return app.RemoveBox(t.Context(), f.p, "", true)
 		}},
 		{
 			name:      "Configuration",

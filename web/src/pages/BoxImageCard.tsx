@@ -10,18 +10,18 @@ import { MonoValue } from "../ui/Values";
 import css from "./pages.module.css";
 
 export function ImageForm({ onClose }: { onClose: () => void }) {
-  const [saved] = useState(C.value?.saved?.newBoxImage ?? "");
+  const [saved] = useState(C.value?.saved?.defaultBoxImage ?? "");
   const [image, setImage] = useState(saved);
   const value = image.trim();
   const { busy, refusal, run } = useConfigurationAct(
-    (revision) => changeConfiguration({ case: "newBoxImage", value }, revision),
+    (revision) => changeConfiguration({ case: "defaultBoxImage", value }, revision),
     onClose,
   );
   return (
     <SidePanelForm
       opened
       onClose={onClose}
-      title="Image for new boxes"
+      title="Default image"
       submitLabel="Save"
       ready={value !== saved}
       dirty={value !== saved}
@@ -32,14 +32,14 @@ export function ImageForm({ onClose }: { onClose: () => void }) {
     >
       <TextInput
         label="Image"
-        description="A name Docker on the server can pull or already has. Leave it empty for the default image."
+        description="A name Docker on the server can pull or already has. Leave it empty for the one coagent brings."
         error={refusal?.stale || refusal?.general ? undefined : refusal?.text}
         value={image}
         onChange={(e) => setImage(e.currentTarget.value)}
         data-autofocus
       />
       <Text size="xs" c="dimmed">
-        Boxes that exist keep their image until you recreate them.
+        Sessions work in it, and runs of pipelines that name no image. Boxes that exist keep their image until you recreate them.
       </Text>
     </SidePanelForm>
   );
@@ -47,15 +47,15 @@ export function ImageForm({ onClose }: { onClose: () => void }) {
 
 /** The image in use, and the saved one while it waits for the restart. It does not need Docker. */
 export function BoxImageCard({ onChange }: { onChange: () => void }) {
-  const saved = C.value?.saved?.newBoxImage ?? "";
+  const saved = C.value?.saved?.defaultBoxImage ?? "";
   if (!saved) return null;
-  const used = C.value?.inUse?.newBoxImage ?? saved;
-  const changed = C.value?.pending.some(({ kind }) => kind === Kind.NEW_BOX_IMAGE);
+  const used = C.value?.inUse?.defaultBoxImage ?? saved;
+  const changed = C.value?.pending.some(({ kind }) => kind === Kind.DEFAULT_BOX_IMAGE);
   return (
     <Card>
       <div className={css.imageLine}>
         <Text span inherit fw={500}>
-          Image for new boxes
+          Default image
         </Text>
         <MonoValue copy="Copy image">{used}</MonoValue>
         {changed ? (

@@ -3,9 +3,20 @@ import type { Box, ListBoxesResponse, Project } from "../gen/coagent/v1/coagent_
 import { discovery, handleApiError } from "./client";
 import { useReread } from "./useReread";
 import { getToken } from "./token";
-import { clearBoxReadErrors } from "./boxWorkState";
+import { clearBoxReadErrors, works } from "./boxWorkState";
 
-export type ProjectBox = { workDir: string; name: string; box?: Box };
+/** A box or the place of one. `image` is the one pipelines name; empty for the box for the default image. */
+export type ProjectBox = {
+  workDir: string;
+  name: string;
+  image: string;
+  box?: Box;
+  /** The project has other boxes, which use the same home files. */
+  shared: boolean;
+};
+
+export const boxKey = ({ workDir, image }: Pick<ProjectBox, "workDir" | "image">) =>
+  image ? JSON.stringify([workDir, image]) : workDir;
 
 let refresh: (() => Promise<void>) | undefined;
 
@@ -18,15 +29,38 @@ export async function refreshBoxes() {
   }
 }
 
-/** Every listed project with its box, then the boxes of projects that are not listed. */
+/** A project's box for the default image, made or not, then its boxes for the images that pipelines name. */
+export function boxesOf(workDir: string, name: string, boxes: Box[]): ProjectBox[] {
+  const own = boxes.filter((box) => box.workDir === workDir);
+  const named = new Set(own.filter((box) => box.forImage).map((box) => box.forImage));
+  for (const { target } of works.values()) {
+    if (target.workDir === workDir && target.image) named.add(target.image);
+  }
+  const images = [...named];
+  images.sort((a, b) => a.localeCompare(b));
+  images.unshift("");
+  return images.map((image) => {
+    const box = own.find((box) => image ? box.forImage === image : !box.forImage);
+    const shared = own.some((other) => other !== box);
+    return { workDir, name, image, box, shared };
+  });
+}
+
+/** The boxes of every listed project, then those of projects that are not listed. */
 export function projectBoxes(projects: Project[], boxes: Box[]): ProjectBox[] {
-  const byFolder = new Map(boxes.map((box) => [box.workDir, box]));
-  const listed = projects.map(({ workDir, name }) => ({ workDir, name, box: byFolder.get(workDir) }));
   const folders = new Set(projects.map((project) => project.workDir));
-  const others = boxes
-    .filter((box) => !folders.has(box.workDir))
-    .map((box) => ({ workDir: box.workDir, name: box.projectName, box }));
-  return [...listed, ...others];
+  const names = boxes.map((box) => [box.workDir, box.projectName] as const);
+  const others = new Map(names);
+  for (const { target } of works.values()) {
+    const folderName = target.workDir.split("/").pop() ?? target.workDir;
+    const name = target.name ?? others.get(target.workDir);
+    others.set(target.workDir, name ?? folderName);
+  }
+  const rows = projects.flatMap(({ workDir, name }) => boxesOf(workDir, name, boxes));
+  const unlisted = [...others].filter(([workDir]) => !folders.has(workDir));
+  const unlistedBoxes = unlisted.flatMap(([workDir, name]) => boxesOf(workDir, name, boxes));
+  const visible = unlistedBoxes.filter((row) => row.box || works.has(boxKey(row)));
+  return rows.concat(visible);
 }
 
 /** The last answer about the boxes; `error` says that it is no longer fresh, or that there was none. */
@@ -71,9 +105,16 @@ export function useBoxes(): BoxesRead {
 
 export type BoxFilter = "all" | "running" | "old" | "none";
 
-export function boxMatches({ box }: ProjectBox, filter: BoxFilter, newBoxImage: string): boolean {
-  if (filter === "running") return !!box?.running;
-  if (filter === "old") return !!box && box.image !== newBoxImage;
-  if (filter === "none") return !box;
+/** What a box made now comes from. */
+export const wantedImage = (row: ProjectBox, defaultBoxImage: string) => row.image || defaultBoxImage;
+
+/** Docker names a box's image by its id once the name belongs to a newer one. */
+export const oldImage = (row: ProjectBox, defaultBoxImage: string) =>
+  !!row.box && row.box.image !== wantedImage(row, defaultBoxImage);
+
+export function boxMatches(row: ProjectBox, filter: BoxFilter, defaultBoxImage: string): boolean {
+  if (filter === "running") return !!row.box?.running;
+  if (filter === "old") return oldImage(row, defaultBoxImage);
+  if (filter === "none") return !row.box;
   return true;
 }

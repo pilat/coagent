@@ -4,11 +4,11 @@ import "context"
 
 // Difference kinds and changes compare saved settings with those in use; they never carry values.
 const (
-	DifferenceNewBoxImage  DifferenceKind = "box_image"
-	DifferenceBoxSecret    DifferenceKind = "box_secret"
-	DifferenceProvider     DifferenceKind = "provider"
-	DifferenceModel        DifferenceKind = "model"
-	DifferenceDefaultModel DifferenceKind = "default_model"
+	DifferenceDefaultBoxImage DifferenceKind = "box_image"
+	DifferenceBoxSecret       DifferenceKind = "box_secret"
+	DifferenceProvider        DifferenceKind = "provider"
+	DifferenceModel           DifferenceKind = "model"
+	DifferenceDefaultModel    DifferenceKind = "default_model"
 	// DifferenceOther stands for every setting that ConfigurationSettings does not hold.
 	DifferenceOther DifferenceKind = "other"
 
@@ -49,11 +49,11 @@ type ConfigurationInfo struct {
 
 // ConfigurationSettings are the settings that a ConfigurationChange can change.
 type ConfigurationSettings struct {
-	NewBoxImage  string
-	BoxSecrets   []SecretInfo
-	Providers    []ProviderInfo
-	Models       []ConfiguredModelInfo
-	DefaultModel string
+	DefaultBoxImage string
+	BoxSecrets      []SecretInfo
+	Providers       []ProviderInfo
+	Models          []ConfiguredModelInfo
+	DefaultModel    string
 }
 
 // ProviderInfo omits key values; nil fields keep their saved values in a change.
@@ -90,7 +90,7 @@ type ConfigurationDifference struct {
 
 // ConfigurationChange is one change of the file; exactly one field is set.
 type ConfigurationChange struct {
-	NewBoxImage     *string
+	DefaultBoxImage *string
 	PutBoxSecret    *SecretInfo
 	RemoveBoxSecret string
 	PutProvider     *ProviderInfo

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/pilat/coagent/internal/coagenthome"
@@ -12,13 +11,15 @@ import (
 )
 
 // Only the image may hold a space, so it comes last.
-const boxListing = "{{.Names}} {{.State}} {{.Image}}"
+const boxListing = `{{.Names}} {{.State}} {{.Label "` + boxImageLabel + `"}} {{.Image}}`
 
-// BoxState is what Docker reports about a project's existing box.
+// BoxState is what Docker reports about an existing box.
 type BoxState struct {
 	ProjectID int64
-	Image     string
-	Running   bool
+	// ForImage is the image as pipelines name it; empty for the project's box for the default image.
+	ForImage string
+	Image    string
+	Running  bool
 }
 
 // ListBoxes reports the boxes of this coagent home and changes nothing.
@@ -42,29 +43,25 @@ func (s *svc) ListBoxes(ctx context.Context) ([]BoxState, error) {
 	for line := range strings.Lines(listing) {
 		name, rest, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
 
-		state, image, _ := strings.Cut(rest, " ")
+		state, rest, _ := strings.Cut(rest, " ")
+		named, image, _ := strings.Cut(rest, " ")
+
 		if strings.TrimSpace(name) == "" || strings.TrimSpace(state) == "" || strings.TrimSpace(image) == "" {
 			return nil, errors.New("docker returned an invalid box listing")
 		}
 
-		projectID, ours := projectOfBox(home, name)
+		projectID, ours := projectOfBox(home, name, named)
 		if !ours {
 			continue
 		}
 
 		boxes = append(boxes, BoxState{
 			ProjectID: projectID,
+			ForImage:  named,
 			Image:     image,
 			Running:   state == "running",
 		})
 	}
 
 	return boxes, nil
-}
-
-func projectOfBox(home, name string) (int64, bool) {
-	_, id, _ := strings.CutLast(name, "-")
-	projectID, err := strconv.ParseInt(id, 10, 64)
-
-	return projectID, err == nil && boxName(home, projectID) == name
 }

@@ -35,7 +35,7 @@ const editAuthorityDoc = wholeDocumentRule + " " +
 	"Credentials may be literal values or ${VAR} references to entries in " + secretsDisplayPath + ", " +
 	"which the operator maintains by hand outside this protocol. " +
 	"An invalid candidate is refused immediately with nothing written. " +
-	"box.image names the container image that new project boxes are made from. " +
+	"box.image names the default container image of the project boxes: sessions work in it, and runs of pipelines that name no image. " +
 	"box.secrets maps names from the secrets file to the only HTTPS hosts their values may reach; boxes receive virtual keys. " +
 	"browser.mcp_name names the MCP server whose tools the browser subagent alone uses; without the section there is no browser subagent. " +
 	"Optional browser.model (an id from models) pins every new browser child; browser.effort requires it and must be " +

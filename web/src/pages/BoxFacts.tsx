@@ -1,6 +1,6 @@
 import { Anchor, Group, Text, Tooltip } from "@mantine/core";
 import { boxWork, closeBoxError, type Work } from "../lib/boxWork";
-import type { ProjectBox } from "../lib/boxes";
+import { boxKey, oldImage, wantedImage, type ProjectBox } from "../lib/boxes";
 import { hrefOf } from "../lib/route";
 import { clock, useElapsed } from "../ui/Elapsed";
 import { RowRefusal } from "../ui/States";
@@ -15,7 +15,7 @@ function WorkBadge({ work }: { work: Work }) {
 
 /** `known` is false while Docker has never answered. */
 export function BoxState({ row, known }: { row: ProjectBox; known: boolean }) {
-  const work = boxWork(row.workDir);
+  const work = boxWork(boxKey(row));
   if (work?.word) return <WorkBadge work={work} />;
   if (!known) return <StatusBadge word="Unknown" tone="idle" />;
   if (!row.box) return <Text size="sm" c="dimmed">No box</Text>;
@@ -45,25 +45,28 @@ function ImageName({ image }: { image: string }) {
   );
 }
 
-/** The image of a box, marked when new boxes are made from another one. */
-export function BoxImage({ row, newBoxImage }: { row: ProjectBox; newBoxImage: string }) {
-  const work = boxWork(row.workDir);
-  if (work?.word && !work.word.startsWith("Removing")) return <SlowWork since={work.since} image={newBoxImage} />;
-  if (!row.box) return null;
+/** The image of a box, marked when a box made now would get another one. */
+export function BoxImage({ row, defaultBoxImage }: { row: ProjectBox; defaultBoxImage: string }) {
+  const work = boxWork(boxKey(row));
+  const making = !!work?.word && !work.word.startsWith("Removing");
+  if (making && !row.image) return <SlowWork since={work!.since} image={wantedImage(row, defaultBoxImage)} />;
+  if (!row.box && !row.image) return null;
   return (
     <Group gap="sm">
-      <ImageName image={row.box.image} />
-      {row.box.image === newBoxImage ? null : <Tag>Old image</Tag>}
+      {row.image ? <MonoValue copy="Copy image">{row.image}</MonoValue> : <ImageName image={row.box?.image || ""} />}
+      {row.shared && !row.image ? <Tag>Default</Tag> : null}
+      {oldImage(row, defaultBoxImage) ? <Tag>Old image</Tag> : null}
+      {making ? <SlowWork since={work!.since} image={wantedImage(row, defaultBoxImage)} /> : null}
     </Group>
   );
 }
 
 /** Why the last act on this box was refused, beside the box. */
 export function BoxRefusal({ row }: { row: ProjectBox }) {
-  const refused = boxWork(row.workDir)?.error;
+  const refused = boxWork(boxKey(row))?.error;
   if (!refused) return null;
   return (
-    <RowRefusal text={`${refused}. `} onClose={() => closeBoxError(row.workDir)}>
+    <RowRefusal text={`${refused}. `} onClose={() => closeBoxError(boxKey(row))}>
       <Anchor href={hrefOf({ page: "project", workDir: row.workDir, tab: "runs" })} size="sm">
         Runs of {row.name}
       </Anchor>
