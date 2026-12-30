@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -34,12 +35,12 @@ func TestListProviderModels(t *testing.T) {
 	entry := config.ProviderEntry{Driver: driverOpenAI, BaseURL: server.URL + "/v1/", APIKey: key}
 	models, err := ListProviderModels(t.Context(), entry)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"/v1/models"}, models)
+	assert.Equal(t, []string{"/v1//models"}, models)
 
 	entry.Driver = driverOpenRouter
 	models, err = ListProviderModels(t.Context(), entry)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"/v1/models/user"}, models, "the public list would accept any key")
+	assert.Equal(t, []string{"/v1//models/user"}, models, "the public list would accept any key")
 
 	wrong := entry
 	wrong.APIKey += "x"
@@ -57,12 +58,12 @@ func TestListProviderModels(t *testing.T) {
 	assert.NotContains(t, err.Error(), "/v1")
 }
 
-func TestListProviderModels_PreservesTheQueryAndAppendsToThePath(t *testing.T) {
+func TestListProviderModels_AppendsTheEndpointAsARunDoes(t *testing.T) {
 	t.Parallel()
 	key := strings.Repeat("invented", 3)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/v1/models", r.URL.Path)
-		assert.Equal(t, "region=eu", r.URL.RawQuery)
+		assert.Equal(t, "/v1", r.URL.Path)
+		assert.Equal(t, "region=eu/models", r.URL.RawQuery)
 		assert.Equal(t, "Bearer "+key, r.Header.Get("Authorization"))
 		_, _ = w.Write([]byte(`{"data":[]}`))
 	}))
@@ -74,4 +75,12 @@ func TestListProviderModels_PreservesTheQueryAndAppendsToThePath(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.Empty(t, models)
+}
+
+func TestListProviderModels_AnOpenAIProviderNeedsItsAddress(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := ListProviderModels(ctx, config.ProviderEntry{Driver: driverOpenAI, APIKey: strings.Repeat("invented", 3)})
+	require.EqualError(t, err, "the provider has no base URL; enter the address of its API")
 }

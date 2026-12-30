@@ -5,19 +5,37 @@ import { SecretNameSelect } from "../ui/SecretNameSelect";
 import { Note } from "../ui/States";
 import css from "./pages.module.css";
 
-type FieldsProps = { draft: Draft; keyInFile: boolean; edited: boolean; edit: (part: Partial<Draft>) => void; onSearch: (text: string) => void; onReplacing: (replacing: boolean) => void };
+type FieldsProps = {
+  draft: Draft;
+  keyInFile: boolean;
+  edited: boolean;
+  edit: (part: Partial<Draft>) => void;
+  onSearch: (text: string) => void;
+  onReplacing: (replacing: boolean) => void;
+};
 
 function KeyField({ draft, keyInFile, edited, edit, onSearch, onReplacing }: FieldsProps) {
   const [replacing, setReplacing] = useState(false);
-  if (keyInFile && !replacing) return (
-    <div>
-      <div className={css.fieldLabel}>Key</div>
-      <Group justify="space-between">
-        Written in config.yaml itself, not shown
-        <Button variant="default" data-autofocus onClick={() => { setReplacing(true); onReplacing(true); }}>Use a name from the secrets file</Button>
-      </Group>
-    </div>
-  );
+  if (keyInFile && !replacing) {
+    return (
+      <div>
+        <div className={css.fieldLabel}>Key</div>
+        <Group justify="space-between">
+          Written in config.yaml itself, not shown
+          <Button
+            variant="default"
+            data-autofocus
+            onClick={() => {
+              setReplacing(true);
+              onReplacing(true);
+            }}
+          >
+            Use a name from the secrets file
+          </Button>
+        </Group>
+      </div>
+    );
+  }
   const keep = () => {
     edit({ keySecret: "" });
     onSearch("");
@@ -26,12 +44,21 @@ function KeyField({ draft, keyInFile, edited, edit, onSearch, onReplacing }: Fie
   };
   return (
     <>
-      <SecretNameSelect forProvider label="Key" value={draft.keySecret} onChange={(keySecret) => edit({ keySecret })}
-        onSearchChange={onSearch} taken={boxSecretReason} autoFocus={edited} />
-      {keyInFile ? <Note tone="busy">
-        Saving removes the key from config.yaml. Make sure the secrets file has it.{" "}
-        <Button variant="subtle" size="compact-xs" onClick={keep}>Keep it as it is</Button>
-      </Note> : null}
+      <SecretNameSelect
+        forProvider
+        label="Key"
+        value={draft.keySecret}
+        onChange={(keySecret) => edit({ keySecret })}
+        onSearchChange={onSearch}
+        taken={boxSecretReason}
+        autoFocus={edited}
+      />
+      {keyInFile ? (
+        <Note tone="busy">
+          Saving removes the key from config.yaml. Make sure the secrets file has it.{" "}
+          <Button variant="subtle" size="compact-xs" onClick={keep}>Keep it as it is</Button>
+        </Note>
+      ) : null}
     </>
   );
 }

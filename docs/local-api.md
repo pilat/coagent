@@ -613,7 +613,8 @@ A box's tree token is unrecognized here: it grants access only to the private ag
   `remove_provider`, `put_model`, `remove_model`, `default_model`, `restore_provider` or `restore_model`. It validates as a
   start would and saves without restarting. A refused save leaves `config.yaml` byte for byte unchanged.
   Every line outside the changed top-level section stays intact. Within retained sections, comments and
-  quoting stay, indentation becomes two spaces and blank lines disappear; changed lists lose entry comments.
+  quoting stay, implicit merge keys remain `<<` and explicit merge tags stay as written;
+  indentation becomes two spaces and blank lines disappear, while changed lists lose entry comments.
   Removing the last key of `box:` drops the whole section and its attached comments.
   Flow mappings, aliases or other shapes that cannot be edited safely are refused. Provider and model
   edits compare other entries as the configuration decodes them, including unquoted numeric names and ids.
@@ -629,7 +630,8 @@ A box's tree token is unrecognized here: it grants access only to the private ag
 
 Provider and model saves also check the candidate against the catalogs, with a fresh fetcher, a
 five-second limit per catalog and the existing disk-cache fallback. A hand edit during that check wins.
-Restores copy every field and comment from the booted document; a restored provider or model returns among its
+Restores copy an entry's written fields and comments from the booted document; merge keys remain references.
+A restored provider or model returns among its
 surviving neighbours, with models keeping the chosen default first. A provider still used by a model cannot be
 removed. The last model cannot be removed.
 
@@ -640,6 +642,8 @@ name without quoting it. Only one whole `${NAME}` is returned as a name. A liter
 sets `key_in_file`, with no text carrying its value. Editing other fields preserves that key until a name
 is selected. `key_in_file` is ignored in changes. Removing the provider removes its inline key too.
 Addresses, account-file paths and catalog names are returned as written, including userinfo and queries.
+Save and Test connection check key eligibility only when the name differs from this provider's current
+reference in the file; keeping its name allows an existing short key too.
 
 A `ConfiguredModel` has `id`, `provider`, `tags` and `timeout_seconds` (zero uses the default limit).
 An edit preserves `openrouter_config`. Catalog facts still come from `ListModels` and describe the models
@@ -652,7 +656,9 @@ the new default saved. After restart, runs that used a removed model fall back t
 `ConfigurationService.ListProviderModels` takes an unsaved `provider`, resolves its key on the server and
 returns `model_ids`. It writes nothing, sends no completion and has a 15-second limit. Name and driver
 alone use the saved provider's fields. Errors describe the failure and, after a semicolon, the next step;
-they never quote the provider's response or a library's error text.
+they never quote the provider's response or a library's error text. OpenAI and OpenRouter require an explicit
+base URL and append their endpoint as runs do, without normalizing slashes or moving a query. Google accepts
+only a service-account file, and its token request shares the check's deadline.
 
 | Driver | Check | What success proves |
 | --- | --- | --- |

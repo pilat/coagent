@@ -105,6 +105,8 @@ func (e *lineEdit) encodeSection(name string, text []byte, edit func(section *ya
 
 	var out bytes.Buffer
 
+	clearMergeTags(section)
+
 	encoder := yaml.NewEncoder(&out)
 	encoder.SetIndent(sectionIndent)
 
@@ -117,6 +119,16 @@ func (e *lineEdit) encodeSection(name string, text []byte, edit func(section *ya
 
 func outsideSection(line []byte) bool {
 	return len(bytes.TrimSpace(line)) == 0 || bytes.HasPrefix(line, []byte("#"))
+}
+
+func clearMergeTags(node *yaml.Node) {
+	if node.Tag == "!!merge" && node.Style&yaml.TaggedStyle == 0 {
+		node.Tag = ""
+	}
+
+	for _, child := range node.Content {
+		clearMergeTags(child)
+	}
 }
 
 // sameOutside protects other sections and entries from changes through YAML anchors.

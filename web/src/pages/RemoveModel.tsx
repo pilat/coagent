@@ -9,7 +9,8 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 /** What the live runs that use the model do after the restart. */
 export function removalText(runs: number, goesOn: string): string {
   if (runs === 0) return "No live run uses it.";
-  return `${runs} live ${runs === 1 ? "run uses it. After the restart it goes" : "runs use it. After the restart they go"} on with the default model, ${goesOn}.`;
+  const subject = runs === 1 ? "run uses it. After the restart it goes" : "runs use it. After the restart they go";
+  return `${runs} live ${subject} on with the default model, ${goesOn}.`;
 }
 
 /** Removing the default first makes another model the default, so nothing changes unseen. */

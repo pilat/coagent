@@ -160,7 +160,7 @@ export function useConfigurationAct(act: (revision?: string) => Promise<Refusal 
     if (answer?.stale) setRevision(C.value?.revision);
     if (!answer) onDone();
   };
-  return { busy, refusal, run };
+  return { busy, refusal, run, clear: () => setRefusal(null) };
 }
 
 /** A change made by one click in a list; its refusal belongs to the row it was made in. */

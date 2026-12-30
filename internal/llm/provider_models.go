@@ -9,12 +9,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+	"golang.org/x/oauth2"
 
 	"github.com/pilat/coagent/internal/catalog"
 	"github.com/pilat/coagent/internal/config"
@@ -23,7 +23,6 @@ import (
 const (
 	providerModelsTimeout  = 15 * time.Second
 	maxProviderModelsBytes = 16 << 20
-	openAIBaseURL          = "https://api.openai.com/v1"
 	anthropicModelsPage    = 1000
 
 	checkAddress        = "check the address and that the service runs; the server itself makes the call"
@@ -46,16 +45,8 @@ func ListProviderModels(ctx context.Context, entry config.ProviderEntry) ([]stri
 	case driverAnthropic:
 		return listAnthropicModels(ctx, entry)
 	case driverOpenAI:
-		if entry.BaseURL == "" {
-			entry.BaseURL = openAIBaseURL
-		}
-
 		return listOpenAIModels(ctx, entry, "/models")
 	case driverOpenRouter:
-		if entry.BaseURL == "" {
-			entry.BaseURL = strings.TrimSuffix(defaultOpenRouterURL, "/models")
-		}
-
 		// OpenRouter serves /models to anybody; only this list needs a valid key.
 		return listOpenAIModels(ctx, entry, "/models/user")
 	case driverGoogleSA:
@@ -94,12 +85,14 @@ func listAnthropicModels(ctx context.Context, entry config.ProviderEntry) ([]str
 }
 
 func listOpenAIModels(ctx context.Context, entry config.ProviderEntry, path string) ([]string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, entry.BaseURL, http.NoBody)
+	if entry.BaseURL == "" {
+		return nil, errors.New("the provider has no base URL; enter the address of its API")
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, entry.BaseURL+path, http.NoBody)
 	if err != nil {
 		return nil, errors.New("the base URL is not an address; check the base URL")
 	}
-
-	request.URL = request.URL.JoinPath(path)
 
 	request.Header.Set("Authorization", "Bearer "+entry.APIKey)
 
@@ -140,6 +133,11 @@ func listOpenAIModels(ctx context.Context, entry config.ProviderEntry, path stri
 
 // checkGoogleAccount proves the account only: Google's OpenAI endpoint has no list of models.
 func checkGoogleAccount(ctx context.Context, entry config.ProviderEntry) error {
+	if deadline, ok := ctx.Deadline(); ok {
+		client := &http.Client{Timeout: max(time.Until(deadline), time.Nanosecond)}
+		ctx = context.WithValue(ctx, oauth2.HTTPClient, client)
+	}
+
 	source, err := newGoogleTokenSource(ctx, entry.SAFile)
 	if err != nil {
 		return errors.New("the service account file cannot be read or is not one; check its path on the server")

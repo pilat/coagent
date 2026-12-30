@@ -3,8 +3,9 @@ import { IconAlertTriangle, IconArrowBackUp, IconDots, IconPencil, IconStar, Ico
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ConfiguredModel } from "../gen/coagent/v1/coagent_pb";
 import { C, restarting, type Change as Made } from "../lib/configuration";
-import { savedModels, type ModelRow } from "../lib/configuredModels";
+import { modelRows, savedModels, type ModelRow } from "../lib/configuredModels";
 import { Change } from "../lib/differences";
+import { tokens, usd } from "../lib/format";
 import { modelName } from "../lib/models";
 import { hrefOf } from "../lib/route";
 import { DataTable } from "../ui/DataTable";
@@ -15,9 +16,6 @@ import { MonoValue, Tag } from "../ui/Values";
 import { staleText } from "./ModelForm";
 import css from "./pages.module.css";
 
-const tokens = (n: bigint) => (n >= 1_000_000n ? `${Number(n) / 1e6}M` : `${Math.round(Number(n) / 1000)}k`);
-const dollars = (n: number) => `$${n.toFixed(2)}`;
-
 type RowActs = {
   onEdit: (model: ConfiguredModel) => void;
   onRemove: (id: string) => void;
@@ -26,22 +24,22 @@ type RowActs = {
 };
 
 function ModelIdentity({ row, onEdit }: { row: ModelRow } & Pick<RowActs, "onEdit">) {
-  const { model, known, change, isDefault, becomesDefault } = row;
+  const { model, known, change, isDefault, becomesDefault, gone } = row;
   const name = modelName(model.id);
   return (
     <>
       <Group gap="sm">
-        {change === Change.REMOVED ? (
+        {gone || change === Change.REMOVED ? (
           <span className={css.gone}>{name}</span>
         ) : (
           <Anchor component="button" type="button" className={ui.opensRow} c="var(--ui-text)" fw={500} size="sm" onClick={() => onEdit(model)}>
             {name}
           </Anchor>
         )}
-        {isDefault ? <Tag icon={IconStar}>Default</Tag> : null}
-        {becomesDefault ? <PendingTag>Default after the restart</PendingTag> : null}
-        {change ? <PendingTag change={change} /> : null}
-        {known?.catalogStale ? (
+        {!gone && isDefault ? <Tag icon={IconStar}>Default</Tag> : null}
+        {!gone && becomesDefault ? <PendingTag>Default after the restart</PendingTag> : null}
+        {!gone && change ? <PendingTag change={change} /> : null}
+        {!gone && known?.catalogStale ? (
           <Tooltip label={staleText(model.provider)} multiline w={300}>
             <span title="">
               <Tag warning icon={IconAlertTriangle}>Not in the catalog</Tag>
@@ -118,13 +116,17 @@ function Fact({ row, children }: { row: ModelRow; children: ReactNode }) {
   );
 }
 
-type TableProps = RowActs & { rows: ModelRow[]; refused: { key: string; text: string }; onClear: () => void };
+type TableProps = RowActs & { provider?: string; rows: ModelRow[]; refused: { key: string; text: string }; onClear: () => void };
 
-export function ModelTable({ rows, refused, onClear, ...acts }: TableProps) {
+export function ModelTable({ provider, rows, refused, onClear, ...acts }: TableProps) {
   return (
     <DataTable<ModelRow>
       rows={rows}
       rowKey={({ model }) => model.id}
+      hold={{
+        view: provider,
+        current: (row) => modelRows().find((now) => now.model.id === row.model.id) ?? { ...row, gone: true },
+      }}
       rowNote={({ model }) => (refused.key === model.id ? <RowRefusal text={refused.text} onClose={onClear} /> : null)}
       minWidth={920}
       columns={[
@@ -136,7 +138,7 @@ export function ModelTable({ rows, refused, onClear, ...acts }: TableProps) {
         },
         {
           title: "Tags",
-          cell: ({ model }) => (
+          cell: ({ model, gone }) => gone ? null : (
             <Group gap={6}>
               {model.tags.map((tag) => (
                 <Tag key={tag}>{tag}</Tag>
@@ -148,7 +150,7 @@ export function ModelTable({ rows, refused, onClear, ...acts }: TableProps) {
           title: "Context",
           right: true,
           width: 90,
-          cell: (row) => <Fact row={row}>{row.known?.contextWindow ? tokens(row.known.contextWindow) : null}</Fact>,
+          cell: (row) => <Fact row={row}>{row.known?.contextWindow ? tokens(Number(row.known.contextWindow)) : null}</Fact>,
         },
         {
           title: "Price, 1M in / out",
@@ -157,12 +159,12 @@ export function ModelTable({ rows, refused, onClear, ...acts }: TableProps) {
           cell: (row) => (
             <Fact row={row}>
               {row.known?.inputPrice || row.known?.outputPrice
-                ? `${dollars(row.known.inputPrice)} / ${dollars(row.known.outputPrice)}`
+                ? `${usd(row.known.inputPrice)} / ${usd(row.known.outputPrice)}`
                 : null}
             </Fact>
           ),
         },
-        { title: "", right: true, width: 60, cell: (row) => <ModelMenu row={row} {...acts} /> },
+        { title: "", right: true, width: 60, cell: (row) => row.gone ? null : <ModelMenu row={row} {...acts} /> },
       ]}
     />
   );

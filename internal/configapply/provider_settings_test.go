@@ -113,3 +113,28 @@ func TestSave_APickedProviderKeyUsesTheSameEligibilityAsItsOfferedName(t *testin
 	assert.NotContains(t, current.SecretNames, name, "provider values remain unavailable to boxes")
 	assert.False(t, current.Saved.Providers[0].KeyInFile)
 }
+
+func TestProviderChange_KeepsAnExistingShortKeyButChecksAnotherName(t *testing.T) {
+	for _, act := range []string{"save", "connection"} {
+		t.Run(act, func(t *testing.T) {
+			t.Parallel()
+			f := newConfigurationFixture(t)
+			f.write(t, strings.Replace(f.document(t), `"`+f.literal+`"`, "${SHORT}", 1))
+			change := Provider{Name: "main", Driver: "anthropic", KeySecret: new("SHORT"), Catalog: new("anthropic")}
+			if act == "save" {
+				_, err := f.service.Save(t.Context(), f.revision(t), Change{PutProvider: &change}, noCheck)
+				require.NoError(t, err)
+			} else {
+				entry, err := f.service.ProviderEntry(change)
+				require.NoError(t, err)
+				assert.Equal(t, f.secrets["SHORT"], entry.APIKey)
+			}
+
+			change.KeySecret = new("NOWHERE")
+			_, err := f.service.Save(t.Context(), f.revision(t), Change{PutProvider: &change}, noCheck)
+			require.Error(t, err)
+			_, err = f.service.ProviderEntry(change)
+			require.Error(t, err, "the comparison must use the file before the change")
+		})
+	}
+}

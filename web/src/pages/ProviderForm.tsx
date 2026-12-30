@@ -8,22 +8,26 @@ import { TestButton, TestResult, useConnectionTest } from "./ConnectionTest";
 import { KindFields } from "./ProviderFields";
 
 /** What a new kind fills in: only what the operator has not typed. */
-export function withKind(draft: Draft, driver: string): Draft {
-  const typedName = draft.name && draft.name !== freeName(draft.driver);
-  const typedUrl = draft.baseUrl && draft.baseUrl !== kindOf(draft.driver)?.start;
+export function withKind(draft: Draft, driver: string, typed: Partial<Draft> = {}): Draft {
   return {
     ...draft,
     driver,
-    name: typedName ? draft.name : freeName(driver),
-    baseUrl: typedUrl ? draft.baseUrl : (kindOf(driver)?.start ?? ""),
-    keySecret: draft.keySecret || likelyKey(driver),
+    name: typed.name ?? freeName(driver),
+    baseUrl: typed.baseUrl ?? (kindOf(driver)?.start ?? ""),
+    keySecret: typed.keySecret ?? likelyKey(driver),
+    catalog: driver === draft.driver ? draft.catalog : "",
   };
 }
 
-type HeadProps = { draft: Draft; taken: boolean; onDraft: (draft: Draft) => void };
+type HeadProps = {
+  draft: Draft;
+  taken: boolean;
+  onDriver: (driver: string) => void;
+  onName: (name: string) => void;
+};
 
 /** A provider's kind and name are chosen once. */
-function NewProviderFields({ draft, taken, onDraft }: HeadProps) {
+function NewProviderFields({ draft, taken, onDriver, onName }: HeadProps) {
   return (
     <>
       <Select
@@ -32,7 +36,7 @@ function NewProviderFields({ draft, taken, onDraft }: HeadProps) {
         allowDeselect={false}
         data={KINDS.map(({ value, label }) => ({ value, label }))}
         value={draft.driver || null}
-        onChange={(driver) => onDraft(withKind(draft, driver ?? ""))}
+        onChange={(driver) => onDriver(driver ?? "")}
         data-autofocus
       />
       {draft.driver ? (
@@ -41,7 +45,7 @@ function NewProviderFields({ draft, taken, onDraft }: HeadProps) {
           description="Models refer to the provider by this name."
           error={taken ? "There is a provider with this name" : undefined}
           value={draft.name}
-          onChange={(e) => onDraft({ ...draft, name: e.currentTarget.value })}
+          onChange={(e) => onName(e.currentTarget.value)}
         />
       ) : null}
     </>
@@ -50,6 +54,7 @@ function NewProviderFields({ draft, taken, onDraft }: HeadProps) {
 
 export function ProviderForm({ provider, onClose }: { provider?: Provider; onClose: () => void }) {
   const [draft, setDraft] = useState(() => draftOf(provider));
+  const [typed, setTyped] = useState<Partial<Draft>>({});
   const [before] = useState(() => JSON.stringify(draft));
   const [search, setSearch] = useState("");
   const [replacingKey, setReplacingKey] = useState(false);
@@ -63,6 +68,10 @@ export function ProviderForm({ provider, onClose }: { provider?: Provider; onClo
   const taken = !provider && savedProviders().some((other) => other.name === change.name);
   const changed = JSON.stringify(draft) !== before;
   const ready = complete(draft, keyInFile && !replacingKey);
+  const edit = (part: Partial<Draft>) => {
+    setTyped((old) => ({ ...old, ...part }));
+    setDraft((old) => ({ ...old, ...part }));
+  };
   return (
     <SidePanelForm
       opened
@@ -70,7 +79,7 @@ export function ProviderForm({ provider, onClose }: { provider?: Provider; onClo
       title={provider ? `Edit ${provider.name} · ${kindOf(provider.driver)?.label ?? provider.driver}` : "Add a provider"}
       submitLabel="Save"
       ready={ready && changed && !!change.name && !taken}
-      dirty={changed || !!search}
+      dirty={changed || (!!search.trim() && search.trim() !== draft.keySecret)}
       busy={busy}
       error={refusal?.text ?? ""}
       note={busy ? "Checking the models of this provider in the catalog…" : SAVED_NOTE}
@@ -78,14 +87,21 @@ export function ProviderForm({ provider, onClose }: { provider?: Provider; onClo
       status={<TestResult result={connection.result} />}
       onSubmit={() => void run()}
     >
-      {provider ? null : <NewProviderFields draft={draft} taken={taken} onDraft={setDraft} />}
+      {provider ? null : (
+        <NewProviderFields
+          draft={draft}
+          taken={taken}
+          onDriver={(driver) => setDraft(withKind(draft, driver, typed))}
+          onName={(name) => edit({ name })}
+        />
+      )}
       <KindFields
         draft={draft}
         keyInFile={keyInFile}
         edited={!!provider}
         onSearch={setSearch}
         onReplacing={setReplacingKey}
-        edit={(part) => setDraft((old) => ({ ...old, ...part }))}
+        edit={edit}
       />
     </SidePanelForm>
   );

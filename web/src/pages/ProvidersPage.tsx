@@ -20,7 +20,7 @@ import { ProviderForm } from "./ProviderForm";
 
 const modelsOf = (name: string) => savedModels().filter((model) => model.provider === name);
 
-function ProviderDetails({ provider }: { provider: Provider }) {
+function ProviderDetails({ provider, removed }: { provider: Provider; removed: boolean }) {
   const { name, keySecret, saFile, baseUrl, catalog, keyInFile } = provider;
   const models = modelsOf(name).length;
   return (
@@ -39,9 +39,11 @@ function ProviderDetails({ provider }: { provider: Provider }) {
         {
           name: "Models",
           value: (
-            <Anchor href={hrefOf({ page: "models", provider: name })} size="sm">
-              {models ? count(models, "model") : "None yet, add a model"}
-            </Anchor>
+            removed ? count(models, "model") : (
+              <Anchor href={hrefOf({ page: "models", provider: name })} size="sm">
+                {models ? count(models, "model") : "None yet, add a model"}
+              </Anchor>
+            )
           ),
         },
       ]}
@@ -108,7 +110,7 @@ export function ProviderCard({ row: { provider, change }, onEdit, onRemove }: Ca
         </div>
       ) : null}
       <div className={removed ? ui.stale : undefined}>
-        <ProviderDetails provider={provider} />
+        <ProviderDetails provider={provider} removed={removed} />
       </div>
     </Card>
   );
@@ -161,7 +163,11 @@ function RemoveProvider({ provider, onClose }: { provider: Provider; onClose: ()
     >
       <DialogList label="Lost" strong items={lost} />
       {stays.length ? <DialogList label="Stays" items={stays} /> : null}
-      <div>{C.value?.inUse?.providers.some((entry) => entry.name === name) ? "Runs can use it until the restart." : "This provider is not in use yet."}</div>
+      <div>
+        {C.value?.inUse?.providers.some((entry) => entry.name === name)
+          ? "Runs can use it until the restart."
+          : "This provider is not in use yet."}
+      </div>
     </ConfirmDialog>
   );
 }

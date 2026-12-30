@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { Autocomplete, Button, Menu, Select, TagsInput } from "@mantine/core";
 import { Children, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ChangeConfigurationResponseSchema, ConfiguredModelSchema, GetConfigurationResponseSchema, ProviderSchema } from "../gen/coagent/v1/coagent_pb";
+import { ChangeConfigurationResponseSchema, ConfiguredModelSchema, GetConfigurationResponseSchema, ListProviderModelsResponseSchema, ProviderSchema } from "../gen/coagent/v1/coagent_pb";
 import { configuration } from "../lib/client";
 import { C } from "../lib/configuration";
 import { modelRows } from "../lib/configuredModels";
@@ -16,6 +16,7 @@ import { ProviderCard, ProvidersPage } from "./ProvidersPage";
 import { ProviderForm } from "./ProviderForm";
 import { KindFields } from "./ProviderFields";
 import { RemoveModel } from "./RemoveModel";
+import { holdRows } from "../ui/useHeldRows";
 
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useState: vi.fn(), useRef: vi.fn(), useEffect: vi.fn() }));
 vi.mock("../lib/token", () => ({ getToken: () => "test" }));
@@ -240,4 +241,140 @@ it("a new model id is still trimmed", async () => {
   draw().props.onSubmit();
   await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send.mock.calls[0][0].change).toMatchObject({ case: "putModel", value: { id: "new" } });
+});
+
+it("the selected provider key label is not unsaved typing", () => {
+  settings();
+  const provider = create(ProviderSchema, { name: "main", driver: "openai", keySecret: "CURRENT" });
+  const draw = hooks(() => ProviderForm({ provider, onClose: vi.fn() }));
+  nodes(draw()).find((node) => node.type === KindFields)!.props.onSearch("CURRENT");
+  expect(draw().props.dirty).toBe(false);
+});
+
+it.each([false, true])("a kind switch sends only the new defaults or the explicitly picked key: picked %s", async (picked) => {
+  const send = settings();
+  C.value!.providerKeyNames = ["OPENAI_KEY", "OPENROUTER_KEY"];
+  const probe = vi.spyOn(configuration, "listProviderModels").mockResolvedValue(create(ListProviderModelsResponseSchema));
+  const draw = hooks(() => ProviderForm({ onClose: vi.fn() }));
+  const choose = (driver: string) => {
+    const head = nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "NewProviderFields")!;
+    const fields = (head.type as (props: any) => Node)(head.props);
+    nodes(fields).find((node) => node.type === Select)!.props.onChange(driver);
+  };
+  choose("openrouter");
+  if (picked) nodes(draw()).find((node) => node.type === KindFields)!.props.edit({ keySecret: "OPENROUTER_KEY" });
+  nodes(draw()).find((node) => node.type === KindFields)!.props.edit({ catalog: "old-price-source" });
+  choose("openai");
+  const value = {
+    name: "openai", driver: "openai", keySecret: picked ? "OPENROUTER_KEY" : "OPENAI_KEY",
+    baseUrl: "https://api.openai.com/v1", saFile: undefined, catalog: "",
+  };
+  draw().props.footStart.props.onClick();
+  await vi.waitFor(() => expect(probe).toHaveBeenCalledExactlyOnceWith({ provider: value }));
+  draw().props.onSubmit();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith({ revision: "opened", change: { case: "putProvider", value } }));
+});
+
+it.each(["id", "provider"])("clears a refused model when its %s changes, including when it changes back", async (field) => {
+  const send = settings().mockRejectedValue(new ConnectError("not present in its catalog", Code.FailedPrecondition));
+  C.value!.saved!.providers.push(create(ProviderSchema, { name: "other", driver: "openai" }));
+  const draw = hooks(() => ModelForm({ provider: "main", onClose: vi.fn() }));
+  const id = () => nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ModelIdField")!;
+  id().props.onId("gpt-55");
+  draw().props.onSubmit();
+  await vi.waitFor(() => expect(draw().props.busy).toBe(false));
+  expect(send).toHaveBeenCalledExactlyOnceWith({ revision: "opened", change: { case: "putModel", value: {
+    id: "gpt-55", provider: "main", tags: [], timeoutSeconds: 0,
+  } } });
+  expect(id().props.refusal).toMatch(/not present in its catalog/i);
+  if (field === "id") id().props.onId("gpt-5");
+  else nodes(draw()).find((node) => node.type === Select)!.props.onChange("other");
+  expect(id().props.refusal).toBe("");
+  if (field === "id") id().props.onId("gpt-55");
+  else nodes(draw()).find((node) => node.type === Select)!.props.onChange("main");
+  expect(id().props.refusal).toBe("");
+});
+
+it.each([
+  { kind: "stale", code: Code.Aborted },
+  { kind: "general", code: Code.Unavailable },
+])("keeps a $kind refusal when the model id or provider changes", async ({ code }) => {
+  const send = settings().mockRejectedValue(new ConnectError("try again", code));
+  C.value!.saved!.providers.push(create(ProviderSchema, { name: "other", driver: "openai" }));
+  const draw = hooks(() => ModelForm({ provider: "main", onClose: vi.fn() }));
+  const id = () => nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ModelIdField")!;
+  id().props.onId("gpt-55");
+  draw().props.onSubmit();
+  await vi.waitFor(() => expect(draw().props.busy).toBe(false));
+  expect(send).toHaveBeenCalledExactlyOnceWith({ revision: "opened", change: { case: "putModel", value: {
+    id: "gpt-55", provider: "main", tags: [], timeoutSeconds: 0,
+  } } });
+  const error = draw().props.error;
+  expect(error).not.toBe("");
+  id().props.onId("gpt-5");
+  expect(draw().props.error).toBe(error);
+  nodes(draw()).find((node) => node.type === Select)!.props.onChange("other");
+  expect(draw().props.error).toBe(error);
+});
+
+it("keeps the model-field refusal when the same id is chosen again", async () => {
+  settings().mockRejectedValue(new ConnectError("not present in its catalog", Code.FailedPrecondition));
+  const draw = hooks(() => ModelForm({ provider: "main", onClose: vi.fn() }));
+  const id = () => nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ModelIdField")!;
+  id().props.onId("gpt-55");
+  draw().props.onSubmit();
+  await vi.waitFor(() => expect(draw().props.busy).toBe(false));
+  const refusal = id().props.refusal;
+  expect(refusal).not.toBe("");
+  id().props.onId("gpt-55");
+  expect(id().props.refusal).toBe(refusal);
+  nodes(draw()).find((node) => node.type === Select)!.props.onChange("main");
+  expect(id().props.refusal).toBe(refusal);
+});
+
+it("holds model positions with fresh facts across default changes, removals and restores", () => {
+  settings();
+  const rows = modelRows();
+  const table = ModelTable({ rows, refused: { key: "", text: "" }, onClear: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onChange: vi.fn(), busy: "" });
+  expect(table.props.hold).toBeDefined();
+  C.value!.saved!.models.reverse();
+  C.value!.saved!.defaultModel = "two";
+  const held = holdRows(rows, modelRows(), table.props.rowKey, table.props.hold!.current);
+  expect(held.map((row) => row.model.id)).toEqual(["one", "two"]);
+  expect(held[1].isDefault).toBe(true);
+  C.value!.inUse = C.value!.saved;
+  C.value!.saved = create(GetConfigurationResponseSchema, { saved: { models: [rows[1].model] } }).saved;
+  expect(table.props.hold!.current(rows[0]).model.id).toBe("one");
+});
+
+it("formats model facts with the shared compact token format", () => {
+  settings();
+  const row = { ...modelRows()[0], known: { contextWindow: 1048576n } };
+  const table = ModelTable({ rows: [row] as any, refused: { key: "", text: "" }, onClear: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onChange: vi.fn(), busy: "" });
+  const fact = table.props.columns.find((column: { title: string }) => column.title === "Context")!.cell(row as any) as Node;
+  expect(fact.props.children).toBe("1M");
+});
+
+it("a removed provider has no invitation to add a model", () => {
+  settings();
+  const draw = hooks(() => ProviderCard({ row: { provider: create(ProviderSchema, { name: "gone", driver: "openai" }), change: Change.REMOVED }, onEdit: vi.fn(), onRemove: vi.fn() }));
+  const details = nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ProviderDetails")!;
+  expect(render(details)).not.toContain("add a model");
+  expect(render(details)).not.toContain("#/models/");
+});
+
+it.each([false, true])("a model form explains a missing provider, including a provider removed while open: %s", (afterOpening) => {
+  settings();
+  const provider = afterOpening ? "main" : "missing";
+  const draw = hooks(() => ModelForm({ provider, onClose: vi.fn() }));
+  draw();
+  if (afterOpening) C.value!.saved!.providers = [];
+  const field = nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ModelIdField")!;
+  field.props.onId("new");
+  expect(draw().props.ready).toBe(false);
+  const current = nodes(draw()).find((node) => typeof node.type === "function" && node.type.name === "ModelIdField")!;
+  const drawField = hooks(() => (current.type as (props: any) => Node)(current.props));
+  const input = nodes(drawField()).find((node) => node.type === Autocomplete)!;
+  expect(input.props.description).toContain("not in the saved providers");
+  expect(input.props.rightSection).toBeNull();
 });

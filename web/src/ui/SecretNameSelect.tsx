@@ -23,7 +23,13 @@ export function SecretNameSelect({ label, value, onChange, onSearchChange, taken
   const [search, setSearch] = useState("");
   const allowed = forProvider ? C.value?.providerKeyNames ?? [] : C.value?.secretNames ?? [];
   const names = [...new Set([...(C.value?.secretNames ?? []), ...(C.value?.providerKeyNames ?? [])])].sort();
-  const reasons = new Map(names.map((name) => [name, taken(name) || (allowed.includes(name) ? "" : forProvider ? "cannot be used by a provider" : "cannot be used in boxes")]));
+  function reasonOf(name: string): string {
+    const used = taken(name);
+    if (used) return used;
+    if (allowed.includes(name)) return "";
+    return forProvider ? "cannot be used by a provider" : "cannot be used in boxes";
+  }
+  const reasons = new Map(names.map((name) => [name, reasonOf(name)]));
   const missing = search.trim();
   return (
     <div>

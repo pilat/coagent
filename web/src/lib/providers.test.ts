@@ -12,6 +12,10 @@ it("leaves a hidden key out of the change until another name is picked", () => {
   expect(changeOf({ ...draft, keySecret: "OTHER" }, local.keyInFile).keySecret).toBe("OTHER");
 });
 
+it("omits the price source when the kind does not show it", () => {
+  expect(changeOf({ ...draftOf(), driver: "openrouter", catalog: "old" }, false).catalog).toBeUndefined();
+});
+
 it("needs the fields of the kind and leaves unrelated fields out of the change", () => {
   const draft = { ...draftOf(), name: " vertex ", driver: "google-sa", keySecret: "LEFT_OVER", baseUrl: "https://models.example.com" };
   expect(complete(draft, false)).toBe(false);

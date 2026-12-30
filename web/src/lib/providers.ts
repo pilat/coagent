@@ -47,11 +47,11 @@ export function freeName(kind: string): string {
   return name;
 }
 
-/** The one provider-eligible name matching this kind; empty when there is none or a choice. */
+/** The one unused provider-eligible name matching this kind; empty when there is none or a choice. */
 export function likelyKey(kind: string): string {
   const wanted = kindOf(kind)?.name.toUpperCase();
   const free = (C.value?.providerKeyNames ?? []).filter(
-    (name) => wanted && name.toUpperCase().includes(wanted),
+    (name) => wanted && name.toUpperCase().includes(wanted) && !providerOfKey(name),
   );
   return free.length === 1 ? free[0] : "";
 }
@@ -77,7 +77,7 @@ export function changeOf(draft: Draft, keyInFile: boolean, name = draft.name.tri
     keySecret: kind?.key ? (!draft.keySecret && keyInFile ? undefined : draft.keySecret) : undefined,
     baseUrl: kind?.url ? draft.baseUrl.trim() : undefined,
     saFile: kind?.key ? undefined : draft.saFile.trim(),
-    catalog: draft.catalog.trim(),
+    catalog: draft.driver === "openrouter" ? undefined : draft.catalog.trim(),
   };
 }
 

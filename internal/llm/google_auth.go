@@ -16,9 +16,10 @@ func newGoogleTokenSource(ctx context.Context, jsonKeyPath string) (oauth2.Token
 		return nil, fmt.Errorf("read google api file %q: %w", jsonKeyPath, err)
 	}
 
-	creds, err := google.CredentialsFromJSONWithParams(
+	creds, err := google.CredentialsFromJSONWithTypeAndParams(
 		ctx,
 		data,
+		google.ServiceAccount,
 		google.CredentialsParams{
 			Scopes: []string{"https://www.googleapis.com/auth/cloud-platform"},
 		},

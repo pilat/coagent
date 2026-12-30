@@ -19,10 +19,23 @@ it("fills a new provider from its kind and keeps what was typed", () => {
     providerKeyNames: ["OPENROUTER_KEY", "OTHER"],
   });
   const picked = withKind(draftOf(), "openrouter");
-  expect(picked).toMatchObject({ name: "openrouter-2", keySecret: "OPENROUTER_KEY", baseUrl: "https://openrouter.ai/api/v1" });
+  expect(picked).toMatchObject({ name: "openrouter-2", keySecret: "", baseUrl: "https://openrouter.ai/api/v1" });
   expect(withKind(picked, "openai")).toMatchObject({ name: "openai", baseUrl: "https://api.openai.com/v1" });
   const typed = { ...picked, name: "mine", baseUrl: "https://models.example.com/v1" };
-  expect(withKind(typed, "openai")).toMatchObject({ name: "mine", baseUrl: "https://models.example.com/v1" });
+  expect(withKind(typed, "openai", typed)).toMatchObject({ name: "mine", baseUrl: "https://models.example.com/v1" });
+});
+
+it("replaces automatic choices on a kind change and clears the old price source", () => {
+  C.value = create(GetConfigurationResponseSchema, { providerKeyNames: ["OPENROUTER_KEY", "OPENAI_KEY"] });
+  const router = withKind(draftOf(), "openrouter");
+  expect(router.keySecret).toBe("OPENROUTER_KEY");
+  expect(withKind({ ...router, catalog: "typed" }, "openai")).toMatchObject({ keySecret: "OPENAI_KEY", catalog: "" });
+});
+
+it("keeps explicit choices even when they equal the automatic choices", () => {
+  C.value = create(GetConfigurationResponseSchema, { providerKeyNames: ["OPENROUTER_KEY", "OPENAI_KEY"] });
+  const router = withKind(draftOf(), "openrouter");
+  expect(withKind(router, "openai", router)).toMatchObject({ name: router.name, baseUrl: router.baseUrl, keySecret: router.keySecret });
 });
 
 it("splits a failed test into what happened and what to do", () => {

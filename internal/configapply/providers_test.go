@@ -54,19 +54,14 @@ func TestSave_RefusesAKeyInPlaceOfItsNameWithoutRepeatingIt(t *testing.T) {
 	before := f.document(t)
 	pasted := "ab-" + f.secrets["SECOND_VALUE"]
 
-	for name, provider := range map[string]Provider{
-		"key": {Name: "main", Driver: "anthropic", KeySecret: &pasted},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := f.service.Save(t.Context(), f.revision(t), Change{PutProvider: &provider}, noCheck)
-			require.Error(t, err)
-			assert.NotContains(t, err.Error(), pasted)
-			assert.NotContains(t, err.Error(), f.secrets["SECOND_VALUE"])
-			_, err = f.service.ProviderEntry(provider)
-			require.Error(t, err)
-			assert.Equal(t, before, f.document(t))
-		})
-	}
+	provider := Provider{Name: "main", Driver: "anthropic", KeySecret: &pasted}
+	_, err := f.service.Save(t.Context(), f.revision(t), Change{PutProvider: &provider}, noCheck)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), pasted)
+	assert.NotContains(t, err.Error(), f.secrets["SECOND_VALUE"])
+	_, err = f.service.ProviderEntry(provider)
+	require.Error(t, err)
+	assert.Equal(t, before, f.document(t))
 }
 
 func TestSave_TheDefaultIsTheModelARunWithoutAChoiceGets(t *testing.T) {

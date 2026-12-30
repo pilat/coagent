@@ -8,6 +8,8 @@ export type ModelRow = {
   /** The catalog's facts; the server has them for the models in use. */
   known?: Model;
   change?: Change;
+  /** Still drawn while held, although neither configuration has this model. */
+  gone?: boolean;
   isDefault: boolean;
   becomesDefault: boolean;
 };

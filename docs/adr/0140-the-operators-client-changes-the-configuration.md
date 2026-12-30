@@ -45,11 +45,13 @@ run, and an operator usually changes several things at once, sometimes by mistak
   the file: refused, or in a timestamped backup.
 - A new kind of change needs an edit function, a field of the act, a kind of difference and a form.
 - The model's whole-document configuration tools retain their existing read, validation and refusal behavior.
-- The names a box or a provider can pick are filtered with the check their save uses.
+- New names a box or a provider can pick are filtered with the check their save uses. Keeping a provider's
+  current reference name skips that check in saves and connection tests, so existing short keys keep working.
 - A save of providers or models asks the catalogs first, as a start would, so a mistyped model id is refused before
   the restart that would fail on it.
 - An edit that would also change another provider or model through a YAML anchor is refused, not resolved.
-- A connection test sends no completion, and its answer never repeats the provider's text.
+- A connection test sends no completion, follows the run's URL assembly and never repeats the provider's text;
+  Google's token request accepts only service-account files and shares the check's time limit.
 - The wire revision is plain SHA-256 of the file bytes.
 
 ## Alternatives Considered

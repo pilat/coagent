@@ -42,7 +42,7 @@ function offerText(offered: Offer | null, provider: string): string {
   return offered.ids.length ? `${offered.ids.length} models are offered; type to search.` : "Type the id; the provider has no list.";
 }
 
-const NOT_IN_CATALOG = /not present in its catalog/;
+const NOT_IN_CATALOG = /not present in its catalog/i;
 
 export function refusedModel(id: string, provider: string, text: string): string {
   return NOT_IN_CATALOG.test(text) ? `${id} is not in the catalog of ${provider}. Pick a model from the list.` : text;
@@ -53,11 +53,12 @@ type IdProps = {
   offered: Offer | null;
   id: string;
   refusal: string;
+  unavailable: string;
   autoFocus: boolean;
   onId: (id: string) => void;
 };
 
-function ModelIdField({ provider, offered, id, refusal, autoFocus, onId }: IdProps) {
+function ModelIdField({ provider, offered, id, refusal, unavailable, autoFocus, onId }: IdProps) {
   const [left, setLeft] = useState(false);
   const ids = offered?.ids ?? [];
   const configured = new Set(savedModels().map((model) => model.id));
@@ -71,7 +72,7 @@ function ModelIdField({ provider, offered, id, refusal, autoFocus, onId }: IdPro
     <div>
       <Autocomplete
         label="Model"
-        description={offerText(offered, provider)}
+        description={unavailable || offerText(offered, provider)}
         error={error}
         data={ids.map((value) => ({ value, disabled: configured.has(value) }))}
         renderOption={({ option }) => (
@@ -81,7 +82,7 @@ function ModelIdField({ provider, offered, id, refusal, autoFocus, onId }: IdPro
           </>
         )}
         limit={50}
-        rightSection={provider && !offered ? <Waiting text="" /> : null}
+        rightSection={provider && !unavailable && !offered ? <Waiting text="" /> : null}
         value={id}
         onChange={(value) => {
           setLeft(false);
@@ -126,7 +127,7 @@ export function ModelForm({ model, provider: preset, onClose }: Props) {
   const value = { id: model?.id ?? id.trim(), provider, tags, timeoutSeconds: Number(timeout) || 0 };
   const compared = JSON.stringify({ ...value, tags: [...tags].sort() });
   const [before] = useState(compared);
-  const { busy, refusal, run } = useConfigurationAct(
+  const { busy, refusal, run, clear } = useConfigurationAct(
     (revision) => changeConfiguration({ case: "putModel", value }, revision),
     () => {
       onClose();
@@ -134,6 +135,7 @@ export function ModelForm({ model, provider: preset, onClose }: Props) {
     },
   );
   const chosen = savedProviders().find((entry) => entry.name === provider);
+  const unavailable = provider && !chosen ? `${provider} is not in the saved providers. Pick another provider.` : "";
   const offered = useOffered(model ? undefined : chosen);
   const taken = !model && savedModels().some((other) => other.id === value.id);
   const changed = compared !== before;
@@ -145,7 +147,7 @@ export function ModelForm({ model, provider: preset, onClose }: Props) {
       onClose={onClose}
       title={model ? `Edit ${modelName(model.id)}` : "Add a model"}
       submitLabel="Save"
-      ready={!!provider && !!value.id && !taken && changed}
+      ready={!!chosen && !!value.id && !taken && changed}
       dirty={changed}
       busy={busy}
       error={aboutModel ? "" : (refusal?.text ?? "")}
@@ -153,13 +155,18 @@ export function ModelForm({ model, provider: preset, onClose }: Props) {
       onSubmit={() => void run()}
     >
       {stale ? <Note tone="busy">{staleText(provider)}</Note> : null}
+      {model && unavailable ? <Note tone="busy">{unavailable}</Note> : null}
       <Select
         label="Provider"
         placeholder="Pick a provider"
         allowDeselect={false}
         data={providers}
         value={provider || null}
-        onChange={(name) => setProvider(name ?? "")}
+        onChange={(name) => {
+          const next = name ?? "";
+          if (aboutModel && next !== provider) clear();
+          setProvider(next);
+        }}
         data-autofocus={(!model && !first) || undefined}
       />
       {model ? null : (
@@ -168,8 +175,12 @@ export function ModelForm({ model, provider: preset, onClose }: Props) {
           offered={offered}
           id={id}
           refusal={aboutModel}
+          unavailable={unavailable}
           autoFocus={!!first}
-          onId={setId}
+          onId={(next) => {
+            if (aboutModel && next.trim() !== value.id) clear();
+            setId(next);
+          }}
         />
       )}
       <TagsInput

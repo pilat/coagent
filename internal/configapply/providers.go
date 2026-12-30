@@ -41,6 +41,15 @@ func (a *Service) ProviderEntry(change Provider) (config.ProviderEntry, error) {
 		return config.ProviderEntry{}, UnreadableError(a.Mask(err.Error()))
 	}
 
+	current, err := config.ParseUnifiedConfig(document)
+	if err != nil {
+		return config.ProviderEntry{}, errors.New(a.Mask(err.Error()))
+	}
+
+	if err := change.checkKey(current, secrets); err != nil {
+		return config.ProviderEntry{}, errors.New(a.Mask(err.Error()))
+	}
+
 	candidate, err := change.put(document)
 	if err != nil {
 		return config.ProviderEntry{}, errors.New(a.Mask(err.Error()))
@@ -48,10 +57,6 @@ func (a *Service) ProviderEntry(change Provider) (config.ProviderEntry, error) {
 
 	parsed, err := config.ParseUnifiedConfig(candidate)
 	if err != nil {
-		return config.ProviderEntry{}, errors.New(a.Mask(err.Error()))
-	}
-
-	if err := change.checkKey(parsed, secrets); err != nil {
 		return config.ProviderEntry{}, errors.New(a.Mask(err.Error()))
 	}
 
@@ -130,6 +135,10 @@ func (p Provider) put(document []byte) ([]byte, error) {
 
 func (p Provider) checkKey(cfg *config.UnifiedConfig, secrets config.Secrets) error {
 	if p.KeySecret == nil || *p.KeySecret == "" {
+		return nil
+	}
+
+	if name, ok := config.ReferenceName(cfg.Providers[p.Name].APIKey); ok && name == *p.KeySecret {
 		return nil
 	}
 

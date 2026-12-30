@@ -68,6 +68,7 @@ export function ModelsPage({ provider }: { provider?: string }) {
         >
           {rows.length ? (
             <ModelTable
+              provider={provider}
               rows={rows}
               busy={busy}
               refused={refused}

@@ -74,11 +74,23 @@ export function NewRunForm(props: FormProps) {
         placeholder="Default model"
         clearable
         data={S.models.map((m) => ({ value: m.id, label: optionLabel(m) }))}
-        renderOption={({ option }) => <>{modelLabel(S.models.find((m) => m.id === option.value)!)}{S.models.find((m) => m.id === option.value)?.catalogStale ? <Tag warning icon={IconAlertTriangle}>Not in the catalog</Tag> : null}</>}
+        renderOption={({ option }) => {
+          const entry = S.models.find((model) => model.id === option.value)!;
+          return (
+            <>
+              {modelLabel(entry)}
+              {entry.catalogStale ? <Tag warning icon={IconAlertTriangle}>Not in the catalog</Tag> : null}
+            </>
+          );
+        }}
         value={model || null}
         onChange={(v) => setModel(v ?? "")}
       />
-      {chosen?.catalogStale ? <Note tone="busy">{staleText(C.value?.inUse?.models.find((m) => m.id === chosen.id)?.provider ?? "The provider")}</Note> : null}
+      {chosen?.catalogStale ? (
+        <Note tone="busy">
+          {staleText(C.value?.inUse?.models.find((model) => model.id === chosen.id)?.provider ?? "The provider")}
+        </Note>
+      ) : null}
       <FileField files={files} onChange={setFiles} disabled={busy}>
         {(pick) => (
           <>
