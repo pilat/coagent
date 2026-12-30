@@ -26,7 +26,7 @@ func TestConfiguration_MalformedSecretsStillAllowsAnAnswer(t *testing.T) {
 	assert.Equal(t, invalidSecretsDirective, current.Problem)
 	assert.False(t, current.RestartPending)
 	image := "team/box:2"
-	_, err = f.service.Save(t.Context(), current.Revision, Change{BoxImage: &image})
+	_, err = f.service.Save(t.Context(), current.Revision, Change{BoxImage: &image}, noCheck)
 	require.Error(t, err)
 	assert.Equal(t, before, f.document(t))
 }
@@ -50,7 +50,7 @@ func TestSave_AnInvalidFileCannotBeRepairedByAChange(t *testing.T) {
 	before, err := os.ReadDir(filepath.Dir(f.path))
 	require.NoError(t, err)
 	image := "team/box:2"
-	_, err = f.service.Save(t.Context(), config.RevisionOf([]byte(doc)), Change{BoxImage: &image})
+	_, err = f.service.Save(t.Context(), config.RevisionOf([]byte(doc)), Change{BoxImage: &image}, noCheck)
 	require.Error(t, err)
 	assert.Equal(t, doc, f.document(t))
 	after, err := os.ReadDir(filepath.Dir(f.path))

@@ -24,7 +24,7 @@ const recordCursor = (name, element) => {
 const send = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const request = new Request(input, init);
-  if (/\/(SetSessionTitle|KillSession|CreateSession)$/.test(request.url)) {
+  if (/\/(SetSessionTitle|KillSession|CreateSession|ChangeConfiguration|ListProviderModels)$/.test(request.url)) {
     calls.push({ path: request.url, body: await request.clone().json() });
   }
   if (request.url.endsWith("/StreamSessionEvents")) return eventStream();

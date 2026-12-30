@@ -75,7 +75,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
 - `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including the runtime directory and each project's process output; opens the operator's global instruction, skill, subagent and hook files.
 - `internal/config` — typed configuration, credential-field enumeration, secrets resolution policy and the pure rules that pick a session's model and effort.
-- `internal/configapply` — saved/in-use configuration views and differences, typed saves and exact discard, model secret hiding/restoring, serialized commit claim and restart trigger; owns no tools.
+- `internal/configapply` — saved/in-use views and differences, typed saves with catalog preflight and entry restores, exact discard, model secret hiding/restoring, serialized commit claim and restart trigger; owns no tools.
 - `internal/configops` — guarded configuration staging, section-preserving edits, the operator CLI's api-client line edit, backups, booted/refused copies and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
@@ -86,7 +86,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
 - `internal/id` — local identity generation utilities.
 - `internal/install` — Linux systemd service installation and lifecycle integration. Refuses non-Linux hosts before target resolution.
-- `internal/llm` — provider protocol drivers, client creation, retries and cost handling.
+- `internal/llm` — provider protocol drivers, client creation, retries and cost handling, candidate catalog resolution and provider access checks without completions or provider-authored error text.
 - `internal/llm/llmtest` — test-support oracle for provider transcript validity; imported only by tests, never by a binary.
 - `internal/llmwire` — provider-neutral model request, message, response and tool vocabulary, canonical image sniffing and byte limit.
 - `internal/loader` — project context, skills and their stored folder copies, MCP-skill activation and subagent definitions; parsing and precedence over the server's sources.
@@ -835,8 +835,8 @@ An edit restores current placeholders verbatim and refuses unknown ones or place
 `configops` validates the restored whole document and refuses candidates with no models, including fragments.
 One process-wide claim serializes model edits and operator saves; `configops` writes backup, marker and atomic file replacement in that order.
 `config_edit` keeps the claim after success, posts its receipt and restarts when the applying run ends after its reply commits.
-Operator configuration acts instead check the file revision, change one section in place and release the claim without restarting.
-Configuration and discovery serve images, secret names and hosts as written; they provide no secrets-file value field.
+Operator acts check the revision, edit one section and release the claim without restart; provider/model saves preflight catalogs and recheck the revision, and entry restores copy the booted node while preserving the chosen default.
+Configuration and discovery serve settings as written; provider keys expose only a whole reference name or an inline-key flag, and eligible box/provider names use their save checks, without a secrets-file value field.
 Refusal, problem and Docker text passes the existing `config_edit` masking; settings are returned unchanged.
 Readable invalid YAML or dotenv retains a masked problem and available in-use settings; unreadable files are `Unavailable`.
 Discard restores the exact booted bytes, including taking back hand edits, while the replaced file stays in a timestamped backup.

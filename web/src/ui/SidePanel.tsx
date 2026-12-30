@@ -47,6 +47,8 @@ type FormProps = Omit<PanelProps, "keepOnClickOutside"> & {
   note?: string;
   /** An optional action before Cancel and Save. */
   footStart?: ReactNode;
+  /** The answer of the form's secondary act, above the buttons. */
+  status?: ReactNode;
   onSubmit: () => void;
 };
 
@@ -67,7 +69,7 @@ function LeaveQuestion({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: (
 }
 
 export function FormPanel({
-  submitLabel, ready, busy, error, dirty, note, footStart, asking = false, onAsk = () => {}, onSubmit, children, ...panel
+  submitLabel, ready, busy, error, dirty, note, footStart, status, asking = false, onAsk = () => {}, onSubmit, children, ...panel
 }: FormProps & LeaveProps) {
   const close = () => {
     if (busy) return;
@@ -85,6 +87,7 @@ export function FormPanel({
           {children}
           {error ? <ErrorNote>{error}</ErrorNote> : null}
         </fieldset>
+        {status ? <div className={css.formStatus}>{status}</div> : null}
         {note ? <div className={css.formNote}>{note}</div> : null}
         {asking ? (
           <LeaveQuestion onKeep={() => onAsk(false)} onDiscard={panel.onClose} />

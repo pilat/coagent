@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { savedHosts } from "../lib/boxSecrets";
 import { C, changeConfiguration, useConfigurationAct } from "../lib/configuration";
 import { cleanHost, isHost } from "../lib/hosts";
+import { providerOfKey } from "../lib/providers";
 import { SAVED_NOTE, SidePanelForm } from "../ui/SidePanel";
 import { SecretNameSelect } from "../ui/SecretNameSelect";
 import { showRow } from "../ui/DataTable";
@@ -56,7 +57,7 @@ export function SecretForm({ name: edited, onClose }: { name?: string; onClose: 
           value={name}
           onChange={setName}
           onSearchChange={setNameSearch}
-          taken={(entry) => (listed.has(entry) ? "already added" : "")}
+          taken={(entry) => (listed.has(entry) ? "already added" : providerOfKey(entry))}
           error={aboutName}
           autoFocus
         />

@@ -15,12 +15,21 @@ type Props = {
   taken: (name: string) => string;
   error?: string;
   autoFocus?: boolean;
+  forProvider?: boolean;
 };
 
 /** Picks an entry of the server's secrets file by its name. There is no way to type or see a value. */
-export function SecretNameSelect({ label, value, onChange, onSearchChange, taken, error, autoFocus }: Props) {
+export function SecretNameSelect({ label, value, onChange, onSearchChange, taken, error, autoFocus, forProvider }: Props) {
   const [search, setSearch] = useState("");
-  const reasons = new Map((C.value?.secretNames ?? []).map((name) => [name, taken(name)]));
+  const allowed = forProvider ? C.value?.providerKeyNames ?? [] : C.value?.secretNames ?? [];
+  const names = [...new Set([...(C.value?.secretNames ?? []), ...(C.value?.providerKeyNames ?? [])])].sort();
+  function reasonOf(name: string): string {
+    const used = taken(name);
+    if (used) return used;
+    if (allowed.includes(name)) return "";
+    return forProvider ? "cannot be used by a provider" : "cannot be used in boxes";
+  }
+  const reasons = new Map(names.map((name) => [name, reasonOf(name)]));
   const missing = search.trim();
   return (
     <div>

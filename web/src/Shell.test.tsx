@@ -19,7 +19,8 @@ const shell = () => render(<Shell route={{ page: "run", id: "1", pane: null }}>T
 
 it("lists every section, marks the open one and shows the page", () => {
   const html = shell();
-  for (const page of ["projects", "runs", "pipelines", "environments", "secrets"]) expect(html).toContain(`href="#/${page}"`);
+  for (const page of ["projects", "runs", "pipelines", "environments", "secrets", "providers", "models"]) expect(html).toContain(`href="#/${page}"`);
+  expect([...html.matchAll(/class="[^"]*heading[^"]*">([^<]+)/g)].map((match) => match[1])).toEqual(["Work", "Infrastructure", "Models"]);
   expect(html.match(/<a[^>]*data-active="true"[^>]*>/g)).toEqual([expect.stringContaining('href="#/runs"')]);
   expect(html).toContain("The page");
   expect(html).toContain("Sign out");
@@ -58,6 +59,8 @@ it.each<Route>([
   { page: "pipelines" },
   { page: "environments" },
   { page: "secrets" },
+  { page: "providers" },
+  { page: "models" },
 ])("keeps the pending configuration bar under the header on $page", (route) => {
   C.value = create(GetConfigurationResponseSchema, {
     restartPending: true, pending: [{ kind: 1, change: 2 }],

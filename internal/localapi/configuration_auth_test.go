@@ -90,6 +90,10 @@ func operatorSettingCalls(conn *connect.Client) []configurationCall {
 	configuration := coagentv1connect.NewConfigurationServiceClient(conn)
 	boxes := coagentv1connect.NewDiscoveryServiceClient(conn)
 	return []configurationCall{
+		{name: "ListProviderModels", appReason: "an app cannot ask a provider", call: func(ctx context.Context) error {
+			_, err := configuration.ListProviderModels(ctx, &coagentv1.ListProviderModelsRequest{})
+			return err
+		}},
 		{
 			name:      "GetConfiguration",
 			appReason: "an app cannot read the configuration",

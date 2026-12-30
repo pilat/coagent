@@ -18,7 +18,8 @@ func TestConfiguration_NamesWhatWaitsAndNoValue(t *testing.T) {
 		"team/box:1", "team/box:2",
 		"FIRST_VALUE: [api.example.com]", "SECOND_VALUE: [files.example.com]",
 		f.literal, strings.Repeat("another", 3),
-		"claude-one", "claude-"+second,
+		"claude-one", "claude-two",
+		"/srv/projects", "/srv/by-hand",
 	).Replace(f.document(t)))
 
 	current, err := f.service.Configuration()
@@ -27,6 +28,10 @@ func TestConfiguration_NamesWhatWaitsAndNoValue(t *testing.T) {
 		{Kind: KindBoxImage, Change: Changed},
 		{Kind: KindBoxSecret, Name: "FIRST_VALUE", Change: Removed},
 		{Kind: KindBoxSecret, Name: "SECOND_VALUE", Change: Added},
+		{Kind: KindProvider, Name: "main", Change: Changed},
+		{Kind: KindModel, Name: "claude-one", Change: Removed},
+		{Kind: KindModel, Name: "claude-two", Change: Added},
+		{Kind: KindDefaultModel, Change: Changed},
 		{Kind: KindOther, Change: Changed},
 	}, current.Pending)
 	assert.Equal(t, []BoxSecret{{Name: "FIRST_VALUE", Hosts: []string{"api.example.com"}}}, current.InUse.BoxSecrets)
@@ -41,9 +46,9 @@ func TestConfiguration_ACommentOrAValuePutBackDoesNotWait(t *testing.T) {
 	f := newConfigurationFixture(t)
 	changed := "team/box:2"
 	back := "team/box:1"
-	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &changed})
+	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &changed}, noCheck)
 	require.NoError(t, err)
-	_, err = f.service.Save(t.Context(), saved, Change{BoxImage: &back})
+	_, err = f.service.Save(t.Context(), saved, Change{BoxImage: &back}, noCheck)
 	require.NoError(t, err)
 	f.write(t, f.document(t)+"# a hand-written remark\n")
 
@@ -58,13 +63,18 @@ func TestConfiguration_HostsInAnotherOrderDoNotWait(t *testing.T) {
 	f := newConfigurationFixture(t)
 	hosts := []string{"api.example.com", "files.example.com"}
 	saved, err := f.service.Save(
-		t.Context(), f.revision(t), Change{PutBoxSecret: &BoxSecret{Name: "FIRST_VALUE", Hosts: hosts}},
+		t.Context(), f.revision(t), Change{PutBoxSecret: &BoxSecret{Name: "FIRST_VALUE", Hosts: hosts}}, noCheck,
 	)
 	require.NoError(t, err)
 	require.NoError(t, f.service.Booted(saved, false))
 
 	turned := []string{"files.example.com", "api.example.com"}
-	_, err = f.service.Save(t.Context(), saved, Change{PutBoxSecret: &BoxSecret{Name: "FIRST_VALUE", Hosts: turned}})
+	_, err = f.service.Save(
+		t.Context(),
+		saved,
+		Change{PutBoxSecret: &BoxSecret{Name: "FIRST_VALUE", Hosts: turned}},
+		noCheck,
+	)
 	require.NoError(t, err)
 	current, err := f.service.Configuration()
 	require.NoError(t, err)
@@ -79,7 +89,7 @@ func TestDiscard_RestoresTheConfigurationInUseByteForByte(t *testing.T) {
 	f.write(t, strings.Replace(booted, "/srv/projects", "/srv/by-hand", 1))
 
 	image := "team/box:2"
-	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image})
+	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image}, noCheck)
 	require.NoError(t, err)
 
 	_, err = f.service.Discard(t.Context(), stale)
@@ -128,7 +138,7 @@ func TestConfiguration_NamesWhatARollbackTookBack(t *testing.T) {
 	t.Parallel()
 	f := newConfigurationFixture(t)
 	image := "team/box:2"
-	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image})
+	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image}, noCheck)
 	require.NoError(t, err)
 	require.NoError(t, f.service.Apply(t.Context(), saved))
 
@@ -145,7 +155,7 @@ func TestConfiguration_NamesWhatARollbackTookBack(t *testing.T) {
 	assert.False(t, current.RestartPending)
 	assert.Equal(t, []Difference{{Kind: KindBoxImage, Change: Changed}}, current.Refused)
 
-	_, err = next.Save(t.Context(), current.Revision, Change{RemoveBoxSecret: "FIRST_VALUE"})
+	_, err = next.Save(t.Context(), current.Revision, Change{RemoveBoxSecret: "FIRST_VALUE"}, noCheck)
 	require.NoError(t, err)
 	current, err = next.Configuration()
 	require.NoError(t, err)

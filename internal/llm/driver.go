@@ -130,7 +130,7 @@ func (d *googleSADriver) NewClient(
 		return nil, errors.New("google-sa driver requires a model")
 	}
 
-	ts, err := newGoogleTokenSource(entry.SAFile)
+	ts, err := newGoogleTokenSource(context.Background(), entry.SAFile)
 	if err != nil {
 		return nil, err
 	}

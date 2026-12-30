@@ -14,7 +14,7 @@ const (
 
 // SetBoxImage names the image of new boxes; an empty one returns to the default.
 func SetBoxImage(doc []byte, image string) ([]byte, error) {
-	return editSection(doc, boxSection, func(box *yaml.Node) error {
+	return editSection(doc, boxSection, "", func(box *yaml.Node) error {
 		if image == "" {
 			removeEntry(box, boxImageKey)
 
@@ -29,7 +29,7 @@ func SetBoxImage(doc []byte, image string) ([]byte, error) {
 
 // PutBoxSecret adds a secret of the boxes or replaces the hosts of one.
 func PutBoxSecret(doc []byte, name string, hosts []string) ([]byte, error) {
-	return editSection(doc, boxSection, func(box *yaml.Node) error {
+	return editSection(doc, boxSection, "", func(box *yaml.Node) error {
 		secrets, err := child(box, boxSecretsKey)
 		if err != nil {
 			return err
@@ -43,7 +43,7 @@ func PutBoxSecret(doc []byte, name string, hosts []string) ([]byte, error) {
 
 // RemoveBoxSecret takes a secret from the boxes; its value stays in the secrets file.
 func RemoveBoxSecret(doc []byte, name string) ([]byte, error) {
-	return editSection(doc, boxSection, func(box *yaml.Node) error {
+	return editSection(doc, boxSection, "", func(box *yaml.Node) error {
 		secrets, err := child(box, boxSecretsKey)
 		if err != nil {
 			return err

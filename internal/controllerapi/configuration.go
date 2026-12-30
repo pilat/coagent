@@ -4,8 +4,11 @@ import "context"
 
 // Difference kinds and changes compare saved settings with those in use; they never carry values.
 const (
-	DifferenceNewBoxImage DifferenceKind = "box_image"
-	DifferenceBoxSecret   DifferenceKind = "box_secret"
+	DifferenceNewBoxImage  DifferenceKind = "box_image"
+	DifferenceBoxSecret    DifferenceKind = "box_secret"
+	DifferenceProvider     DifferenceKind = "provider"
+	DifferenceModel        DifferenceKind = "model"
+	DifferenceDefaultModel DifferenceKind = "default_model"
 	// DifferenceOther stands for every setting that ConfigurationSettings does not hold.
 	DifferenceOther DifferenceKind = "other"
 
@@ -23,6 +26,8 @@ type ConfigurationController interface {
 	ApplyConfiguration(ctx context.Context, revision string) error
 	// DiscardConfiguration returns the file to the one the daemon started with; it returns the revision it wrote.
 	DiscardConfiguration(ctx context.Context, revision string) (string, error)
+	// ListProviderModels checks an unsaved provider without a completion.
+	ListProviderModels(ctx context.Context, change ProviderInfo) ([]string, error)
 }
 
 // ConfigurationInfo is what the configuration file says beside what the daemon uses.
@@ -33,18 +38,41 @@ type ConfigurationInfo struct {
 	Saved   *ConfigurationSettings
 	Problem string
 	// InUse is nil when the daemon has no copy of the file it started with.
-	InUse          *ConfigurationSettings
-	RestartPending bool
-	Pending        []ConfigurationDifference
-	RolledBack     bool
-	Refused        []ConfigurationDifference
-	SecretNames    []string
+	InUse            *ConfigurationSettings
+	RestartPending   bool
+	Pending          []ConfigurationDifference
+	RolledBack       bool
+	Refused          []ConfigurationDifference
+	SecretNames      []string
+	ProviderKeyNames []string
 }
 
 // ConfigurationSettings are the settings that a ConfigurationChange can change.
 type ConfigurationSettings struct {
-	NewBoxImage string
-	BoxSecrets  []SecretInfo
+	NewBoxImage  string
+	BoxSecrets   []SecretInfo
+	Providers    []ProviderInfo
+	Models       []ConfiguredModelInfo
+	DefaultModel string
+}
+
+// ProviderInfo omits key values; nil fields keep their saved values in a change.
+type ProviderInfo struct {
+	Name      string
+	Driver    string
+	KeySecret *string
+	BaseURL   *string
+	SAFile    *string
+	Catalog   *string
+	KeyInFile bool
+}
+
+// ConfiguredModelInfo holds the editable settings of a model.
+type ConfiguredModelInfo struct {
+	ID         string
+	Provider   string
+	Tags       []string
+	TimeoutSec int
 }
 
 // DifferenceKind names what kind of setting differs.
@@ -65,4 +93,11 @@ type ConfigurationChange struct {
 	NewBoxImage     *string
 	PutBoxSecret    *SecretInfo
 	RemoveBoxSecret string
+	PutProvider     *ProviderInfo
+	RemoveProvider  string
+	RestoreProvider string
+	PutModel        *ConfiguredModelInfo
+	RemoveModel     string
+	RestoreModel    string
+	DefaultModel    string
 }

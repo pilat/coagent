@@ -3,10 +3,12 @@ import { useDisclosure } from "@mantine/hooks";
 import {
   IconActivity,
   IconBox,
+  IconCpu,
   IconFolders,
   IconKey,
   IconLogout,
   IconMoon,
+  IconPlugConnected,
   IconRoute,
   IconSun,
   IconTerminal2,
@@ -40,6 +42,13 @@ const GROUPS: { heading: string; sections: Section[] }[] = [
     sections: [
       { label: "Environments", icon: IconBox, route: { page: "environments" }, pages: ["environments"] },
       { label: "Secrets", icon: IconKey, route: { page: "secrets" }, pages: ["secrets"] },
+    ],
+  },
+  {
+    heading: "Models",
+    sections: [
+      { label: "Providers", icon: IconPlugConnected, route: { page: "providers" }, pages: ["providers"] },
+      { label: "Models", icon: IconCpu, route: { page: "models" }, pages: ["models"] },
     ],
   },
 ];

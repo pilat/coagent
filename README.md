@@ -51,10 +51,16 @@ into the web client; new tabs and bookmarks stay signed in. `coagent web` prints
 the token.
 The web client is an admin client with Projects (folders and their runs), Runs (live and ended work with names
 and dates), Pipelines (each project's ordered blocks), Environments (running or stopped boxes, their images
-and the image for new boxes) and Secrets (names and allowed hosts). Environments and a project's Environment
+and the image for new boxes), Secrets (names and allowed hosts), and the Models menu group with Providers
+and Models. Environments and a project's Environment
 tab create, recreate and remove boxes; Environments also filters them by project, state and image. Secrets
 adds names, changes allowed hosts, removes entries and keeps removals that still wait. There is no field or form
-for reading or writing a secrets-file entry's value. Images, names and hosts are shown as written.
+for reading or writing a secrets-file entry's value. Providers edits services and key names and checks access
+without a completion; the Google check proves the service account only. Models edits providers, tags and answer time limits. The first model in
+the file is the default; Models can change it. Removed entries stay visible until restart and can be kept.
+Images, names, hosts, addresses, account paths, catalog names, model ids and tags are shown as written.
+An inline provider key is never shown and stays untouched by an edit until another key name is chosen.
+Keeping a provider's current key name also keeps working when its value is shorter than new choices allow.
 Saved settings wait for a restart; the bar below every page's header names them and offers Restart or Discard changes.
 New run starts work in a listed project or a temporary one;
 New project, on Projects, takes a name or an existing folder and the task of its first run.

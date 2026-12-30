@@ -1,13 +1,14 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { useEffect, useRef, useState } from "react";
-import type { ChangeConfigurationRequestSchema, GetConfigurationResponse } from "../gen/coagent/v1/coagent_pb";
+import type { ChangeConfigurationRequestSchema, GetConfigurationResponse, ProviderSchema } from "../gen/coagent/v1/coagent_pb";
 import { configuration, handleApiError, isRefusal, isStale } from "./client";
 import { named } from "./differences";
+import { loadModels } from "./live";
 import { emit } from "./store";
 import { getToken } from "./token";
 import { useReread } from "./useReread";
 
-type Change = MessageInitShape<typeof ChangeConfigurationRequestSchema>["change"];
+export type Change = MessageInitShape<typeof ChangeConfigurationRequestSchema>["change"];
 
 type Restart = { state: "no" | "running" | "done"; since: number; changes: string[]; revision?: string };
 
@@ -56,6 +57,9 @@ export async function readConfiguration(signal = mountedRead) {
   const answer = await configuration.getConfiguration({}, { signal });
   if (signal?.aborted || getToken() !== token || restart !== C.restart || requested < reads.answered) return;
   reads.answered = requested;
+  const modelsChanged = C.value !== null &&
+    JSON.stringify([C.value.inUse?.providers, C.value.inUse?.models, C.value.inUse?.defaultModel]) !==
+    JSON.stringify([answer.inUse?.providers, answer.inUse?.models, answer.inUse?.defaultModel]);
   C.value = answer;
   C.error = "";
   if (!answer.rolledBack) C.rollbackClosed = false;
@@ -64,11 +68,13 @@ export async function readConfiguration(signal = mountedRead) {
   C.value.saved ??= C.value.inUse;
   // Until it goes away the old server still answers, and says that the restart is pending.
   // One that still answers so after two minutes is running, and something else has changed the file meanwhile.
-  if (restarting() && (answer.rolledBack || !answer.restartPending || restartOverdue())) {
+  const restarted = restarting() && (answer.rolledBack || !answer.restartPending || restartOverdue());
+  if (restarted) {
     const taken = answer.revision === C.restart.revision && !answer.restartPending && !answer.rolledBack;
     setRestart(taken ? { ...C.restart, state: "done" } : NO_RESTART);
     C.rollbackClosed = false;
   }
+  if (signal && (modelsChanged || restarted)) void loadModels(signal);
   emit();
 }
 
@@ -121,7 +127,11 @@ async function refused(act: Promise<unknown>): Promise<Refusal | null> {
 async function changed(act: Promise<unknown>): Promise<Refusal | null> {
   const refusal = await refused(act);
   if (!refusal) setRestart(NO_RESTART);
-  await readConfiguration().catch(() => {});
+  try {
+    await readConfiguration();
+  } catch (error) {
+    return refusal ?? { text: `Changed, but cannot read the configuration: ${handleApiError(error)}`, stale: false, general: true };
+  }
   return refusal;
 }
 
@@ -150,20 +160,26 @@ export function useConfigurationAct(act: (revision?: string) => Promise<Refusal 
     if (answer?.stale) setRevision(C.value?.revision);
     if (!answer) onDone();
   };
-  return { busy, refusal, run };
+  return { busy, refusal, run, clear: () => setRefusal(null) };
 }
 
 /** A change made by one click in a list; its refusal belongs to the row it was made in. */
 export function useRowChange() {
+  const [busy, setBusy] = useState("");
+  const running = useRef(false);
   const [refused, setRefused] = useState({ key: "", text: "" });
   const clear = () => setRefused({ key: "", text: "" });
   const change = async (key: string, made: Change) => {
-    if (restarting()) return;
+    if (restarting() || running.current) return;
+    running.current = true;
+    setBusy(key);
     clear();
     const refusal = await changeConfiguration(made);
+    running.current = false;
+    setBusy("");
     if (refusal) setRefused({ key, text: refusal.text });
   };
-  return { refused, change, clear };
+  return { refused, change, clear, busy };
 }
 
 export async function restartServer(revision = C.value?.revision): Promise<Refusal | null> {
@@ -181,6 +197,11 @@ export async function restartServer(revision = C.value?.revision): Promise<Refus
 export function closeRestartNote() {
   setRestart(NO_RESTART);
   emit();
+}
+
+/** Checks a provider without saving it or sending a completion. */
+export async function providerModels(provider: MessageInitShape<typeof ProviderSchema>): Promise<string[]> {
+  return (await configuration.listProviderModels({ provider })).modelIds;
 }
 
 export function closeRollbackNote() {

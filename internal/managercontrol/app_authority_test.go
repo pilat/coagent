@@ -47,6 +47,15 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 		name, want, operation string
 		call                  func() error
 	}{
+		{
+			name:      "ListProviderModels",
+			want:      "an app cannot ask a provider",
+			operation: "list provider models",
+			call: func() error {
+				_, err := app.ListProviderModels(t.Context(), controllerapi.ProviderInfo{})
+				return err
+			},
+		},
 		{name: "SetSessionModel", want: "an app cannot change a session's model", call: func() error {
 			return app.SetSessionModel(t.Context(), controllerapi.SessionSetModelData{SessionID: id, Model: "other"})
 		}},
@@ -189,7 +198,7 @@ func TestAppControllerHandlesEveryCapabilityMethod(t *testing.T) {
 		"SessionKilled", "Successor", "ChatOutputsBefore", "Subagents", "SubagentMessages", "SessionStatus",
 		"SessionInputs", "BackgroundProcesses", "BackgroundProcessOutput", "ToolCall", "UploadFile", "OutputFile",
 		"ListBoxes", "ListSecrets", "CreateBox", "RemoveBox", "Configuration", "ChangeConfiguration",
-		"ApplyConfiguration", "DiscardConfiguration",
+		"ApplyConfiguration", "DiscardConfiguration", "ListProviderModels",
 	}
 	appPassThrough := []string{"Subscribe", "Unsubscribe", "ListModels"}
 	var actual []string

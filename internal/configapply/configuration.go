@@ -23,15 +23,19 @@ type Configuration struct {
 	RestartPending bool
 	Pending        []Difference
 	// RolledBack means this start refused the last changes and went back; Refused names them.
-	RolledBack  bool
-	Refused     []Difference
-	SecretNames []string
+	RolledBack       bool
+	Refused          []Difference
+	SecretNames      []string
+	ProviderKeyNames []string
 }
 
 // Settings are the parts of a configuration that a client can show and change.
 type Settings struct {
-	BoxImage   string
-	BoxSecrets []BoxSecret
+	BoxImage     string
+	BoxSecrets   []BoxSecret
+	Providers    []Provider
+	Models       []Model
+	DefaultModel string
 }
 
 // BoxSecret is a secret of the boxes without its value.
@@ -76,7 +80,7 @@ func (a *Service) Configuration() (Configuration, error) {
 		RestartPending: !a.isBooted(config.RevisionOf(document)),
 	}
 	if err == nil {
-		current.SecretNames = referableNames(document, secrets)
+		current.SecretNames, current.ProviderKeyNames = referableNames(document, secrets)
 	}
 
 	var saved *config.UnifiedConfig
@@ -161,15 +165,21 @@ func parsedOrNil(document []byte) *config.UnifiedConfig {
 	return parsed
 }
 
-func referableNames(document []byte, secrets config.Secrets) []string {
+func referableNames(document []byte, secrets config.Secrets) ([]string, []string) {
 	cfg := parsedOrNil(document)
 	if cfg == nil || cfg.ResolveSecrets(secrets) != nil {
-		return nil
+		return nil, nil
 	}
 
-	return slices.DeleteFunc(slices.Sorted(maps.Keys(secrets)), func(name string) bool {
+	names := slices.Sorted(maps.Keys(secrets))
+	boxes := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
 		return cfg.CheckBoxSecret(name, secrets[name]) != nil
 	})
+	providers := slices.DeleteFunc(names, func(name string) bool {
+		return cfg.CheckProviderSecret(name, secrets) != nil
+	})
+
+	return boxes, providers
 }
 
 // refused names what the last failed start took out of the file, if this start followed one.

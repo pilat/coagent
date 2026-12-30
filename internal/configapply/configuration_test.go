@@ -48,7 +48,7 @@ func TestSave_ChangesOnlyItsSectionAndWaitsForTheRestart(t *testing.T) {
 	before := f.document(t)
 	image := "team/box:2"
 
-	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image})
+	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image}, noCheck)
 	require.NoError(t, err)
 
 	assert.Equal(
@@ -68,11 +68,11 @@ func TestSave_ChangesOnlyItsSectionAndWaitsForTheRestart(t *testing.T) {
 	assert.Empty(t, f.service.Restart(), "a save restarts nothing")
 
 	put := Change{PutBoxSecret: &BoxSecret{Name: "SECOND_VALUE", Hosts: []string{"files.example.com"}}}
-	saved, err = f.service.Save(t.Context(), saved, put)
+	saved, err = f.service.Save(t.Context(), saved, put, noCheck)
 	require.NoError(t, err)
 	assert.Contains(t, f.document(t), "SECOND_VALUE:\n      - files.example.com\n")
 
-	_, err = f.service.Save(t.Context(), saved, Change{RemoveBoxSecret: "FIRST_VALUE"})
+	_, err = f.service.Save(t.Context(), saved, Change{RemoveBoxSecret: "FIRST_VALUE"}, noCheck)
 	require.NoError(t, err)
 	assert.NotContains(t, f.document(t), "FIRST_VALUE")
 	assert.Contains(t, f.document(t), "# where projects go\nprojects_root: /srv/projects\n")
@@ -98,7 +98,7 @@ func TestSave_ARefusedChangeLeavesTheDirectoryAsItWas(t *testing.T) {
 			files, err := os.ReadDir(filepath.Dir(f.path))
 			require.NoError(t, err)
 
-			_, err = f.service.Save(t.Context(), revision, change)
+			_, err = f.service.Save(t.Context(), revision, change, noCheck)
 			require.Error(t, err)
 			t.Log(err)
 
@@ -122,13 +122,13 @@ func TestSave_RefusesAFileThatChangedSinceItWasRead(t *testing.T) {
 	f.write(t, byHand)
 
 	image := "team/box:2"
-	_, err := f.service.Save(t.Context(), revision, Change{BoxImage: &image})
+	_, err := f.service.Save(t.Context(), revision, Change{BoxImage: &image}, noCheck)
 	require.ErrorIs(t, err, ErrStale)
 	require.ErrorIs(t, f.service.Apply(t.Context(), revision+"0"), ErrStale)
 	assert.Equal(t, byHand, f.document(t))
 	assert.Empty(t, f.service.Restart())
 
-	_, err = f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image})
+	_, err = f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image}, noCheck)
 	require.NoError(t, err)
 }
 
@@ -170,12 +170,12 @@ func TestConfiguration_ApplyRestartsOnceAndAFailedBootReturnsToTheLastBootedFile
 	f.write(t, strings.Replace(booted, "claude-one", "claude-typo", 1))
 
 	image := "team/box:2"
-	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image})
+	saved, err := f.service.Save(t.Context(), f.revision(t), Change{BoxImage: &image}, noCheck)
 	require.NoError(t, err)
 	require.NoError(t, f.service.Apply(t.Context(), saved))
 	assert.Len(t, f.service.Restart(), 1)
 
-	_, err = f.service.Save(t.Context(), saved, Change{RemoveBoxSecret: "FIRST_VALUE"})
+	_, err = f.service.Save(t.Context(), saved, Change{RemoveBoxSecret: "FIRST_VALUE"}, noCheck)
 	require.ErrorIs(t, err, errClaimed)
 
 	pending, err := f.ops.LoadPending()
