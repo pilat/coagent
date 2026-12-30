@@ -17,10 +17,13 @@ import (
 
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
+	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managercontrol"
+	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -43,7 +46,9 @@ type apiUpload struct {
 }
 
 type apiBackend struct {
+	managercontrol.Backend
 	store         *sessionstore.Store
+	pipelines     *pipelinestore.Store
 	bus           *sessionbus.Bus
 	mu            sync.Mutex
 	creates       int
@@ -192,11 +197,28 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	require.NoError(t, err)
 	store := sessionstore.NewStore(db)
 	bus := sessionbus.New()
-	backend := &apiBackend{store: store, bus: bus}
+	pipelines := pipelinestore.NewStore(db, store, func(model, effort string) (string, string, error) {
+		return model, effort, nil
+	})
+	backend := &apiBackend{store: store, pipelines: pipelines, bus: bus}
+	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{ProjectsRoot: t.TempDir()}}
+	environments := environment.New(cfg.UnifiedConfig, nil)
+	discovery := managerdiscovery.New(store, environments, cfg)
 	f := &apiFixture{
-		db: db, store: store, bus: bus, backend: backend,
-		factory: managercontrol.New(backend, store, environment.New(nil, nil), nil, bus, nil),
-		tokens:  make(map[string]string),
+		db:      db,
+		store:   store,
+		bus:     bus,
+		backend: backend,
+		factory: managercontrol.New(
+			backend,
+			store,
+			pipelines,
+			environments,
+			discovery,
+			bus,
+			nil,
+		),
+		tokens: make(map[string]string),
 	}
 	for _, id := range []string{"alpha", "beta"} {
 		token, err := NewToken()

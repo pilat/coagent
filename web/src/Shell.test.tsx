@@ -19,7 +19,8 @@ const shell = () => render(<Shell route={{ page: "run", id: "1", pane: null }}>T
 
 it("lists every section, marks the open one and shows the page", () => {
   const html = shell();
-  for (const page of ["projects", "runs", "pipelines", "environments", "secrets", "providers", "models"]) expect(html).toContain(`href="#/${page}"`);
+  for (const page of ["projects", "runs", "environments", "secrets", "providers", "models"]) expect(html).toContain(`href="#/${page}"`);
+  expect(html).not.toContain('href="#/pipelines"');
   expect([...html.matchAll(/class="[^"]*heading[^"]*">([^<]+)/g)].map((match) => match[1])).toEqual(["Work", "Infrastructure", "Models"]);
   expect(html.match(/<a[^>]*data-active="true"[^>]*>/g)).toEqual([expect.stringContaining('href="#/runs"')]);
   expect(html).toContain("The page");
@@ -52,11 +53,9 @@ it("counts the runs that wait for the operator and names the connection", () => 
 it.each<Route>([
   { page: "projects" },
   { page: "project", workDir: "/shop", tab: "runs" },
-  { page: "project", workDir: "/shop", tab: "pipeline" },
   { page: "project", workDir: "/shop", tab: "environment" },
   { page: "runs" },
   { page: "run", id: "1", pane: null },
-  { page: "pipelines" },
   { page: "environments" },
   { page: "secrets" },
   { page: "providers" },

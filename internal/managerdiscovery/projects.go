@@ -21,10 +21,6 @@ func (s *Service) ListRecentProjects(ctx context.Context) (*controllerapi.Projec
 		return nil, fmt.Errorf("list recent projects: %w", err)
 	}
 
-	for i := range recent {
-		recent[i].Pipeline = s.pipeline()
-	}
-
 	return &controllerapi.ProjectListResultData{Projects: recent}, nil
 }
 

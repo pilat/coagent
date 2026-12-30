@@ -17,11 +17,19 @@ type Backend interface {
 	SetModel(context.Context, int64, string, string) error
 	HasActiveLoop(int64) bool
 	NotifySession(int64, sessionevent.Notification)
-	boxChanger
+	projectChanger
 	treeReader
 	transcriptRenderer
 	appBackend
 	modelProviders
+}
+
+// pipelineBackend changes pipelines; reads go to the PipelineReader.
+type pipelineBackend interface {
+	SavePipeline(
+		context.Context, int64, controllerapi.Pipeline,
+	) (controllerapi.Pipeline, []controllerapi.PipelineProblem, error)
+	RemovePipeline(ctx context.Context, id int64) error
 }
 
 type appBackend interface {
@@ -48,7 +56,8 @@ type transcriptRenderer interface {
 	MaskClientText(text string) string
 }
 
-type boxChanger interface {
+type projectChanger interface {
+	pipelineBackend
 	RemoveBox(ctx context.Context, projectID int64, withHome bool) error
 	ReplaceBox(ctx context.Context, projectID int64) error
 }

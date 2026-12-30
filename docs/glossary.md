@@ -157,34 +157,39 @@ A failed round, including one whose activation never started, ends together with
 _Avoid_: **run**, **activation** (each names something else), execution; treating the subagent session itself as one disposable invocation.
 
 **project**:
-What holds a **pipeline** and what it works on: one `projects` row keyed by absolute `work_dir`,
+What holds named **pipeline**s and what they work on: one `projects` row keyed by absolute `work_dir`,
 the folder's instructions, skills and curated memory, and a **box**. Any folder can be a
-project, with or without code or Git; many independent **run**s can share it.
-An operator's first run in a folder registers it. Ordinary projects are listed
+project, with or without code or Git; many independent **session**s can share it.
+An operator's `CreateProject` or first session in a folder registers it. Ordinary projects are listed
 while their folders exist, unless hidden; names may repeat.
 _Avoid_: workspace, space, namespace; dialog (a dialog is a session in a project).
 
 **pipeline**:
-A **project**'s **block**s in the order they run. The **server** walks it; no model decides which block comes next.
-Every project has the same one for now, a single AI block, and it is not stored
-([ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)).
+**Block**s and the **connection**s between them, kept by a **project** under a name, with named text inputs
+and an optional image for its runs. One checked JSON document, read and written whole. A project holds any
+number, and none at first; the server keeps them but launches none yet
+([ADR-0141](adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
 _Avoid_: workflow, flow, graph.
 
 **block**:
-One unit of work in a **pipeline**. An AI block is the only kind the server has. A **session** is one execution of it;
-the sessions of its **subagent**s are part of that execution, not executions of their own.
+One unit of work in a **pipeline**, named in it. An AI block is the only kind the server keeps. Its settings
+describe a **session** of its own; its **subagent**s would be part of that work. No pipeline is launched yet.
 _Avoid_: node, stage; task (that is the work or the tool); step (that is an iteration's output row).
 
-**start condition**:
-What has to be true for a **block** to start. The only one the server has: the **run** has started.
-_Avoid_: trigger, dependency.
+**connection**:
+What lets one **block** follow another: which outcome of the first (success, failure, always), an optional
+test on a value, and how many times at most in one **run**. An empty source means the start of the run.
+_Avoid_: edge, link, dependency, trigger.
+
+**way back**:
+A **connection** to a **block** that every path from the start to its source has passed. Every cycle needs
+a limited connection, and removing ways back leaves no cycle.
+_Avoid_: loop as the name of the connection.
 
 **run**:
-One launch of a **project**'s **pipeline**. The pipeline is one AI block for now, so a run *is* a **root** session and
-shares its id, whoever started it. It is live until `/kill` or `/clear` ends it, and no outcome is recorded for an ended one.
-The admin client says run for it; the parked Telegram manager, command texts, `coagent.v1` and the code say session
-([ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)).
-_Avoid_: job, execution; run for an **activation** or a **subagent round**.
+One launch of a **pipeline**. The server launches none yet; what clients call a run today is a **session**
+of its own ([ADR-0141](adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
+_Avoid_: job, execution; run for an **activation**, a **subagent round** or a session not launched from a pipeline.
 
 **projects root**:
 The configured directory (`projects_root`) whose direct children `CreateProject`
@@ -980,7 +985,8 @@ Naming conflicts this vocabulary resolves. "Resolved" means the winner above is 
 - **task (work-unit) vs `task` tool** — *Resolved.* "task" is prose for a submitted unit of work, realized as a session with no `Task` type; the only code symbol named `task` is the subagent-spawning tool. Qualify in code contexts.
 - **state / status (three vocabularies)** — *Resolved.* Runtime **state** = `controllerapi.State*` (running/idle/error, in-memory); persisted **status** = active/completed/suspended/error; subagent **link state** = `sessionwire.SubagentState*`. Don't treat "running" and "active" as one word.
 - **agent loop vs ReAct loop vs iteration** — *Resolved.* Canonical is **agent loop** (entered through `Run`); "ReAct loop" is an acceptable doc alias; **iteration** is one turn, not a synonym for the loop.
-- **run vs activation vs root session** — *Resolved.* A **run** is one launch of a project's pipeline; for now it is a **root** session with the same id.
+- **run vs activation vs root session** — *Resolved.* A **run** is one launch of a pipeline. The server launches none yet;
+  a **root** is a session of its own, and existing roots become no pipeline's runs.
   An **activation** is one pass of a session's agent loop. `ARCHITECTURE.md`, `docs/local-api.md`, `docs/box.md`, `README.md`,
   comments in `coagent.proto`, command texts such as `/stop`'s, code names such as `RunResult` and ADRs before
   [ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md) still say run for an activation; ADRs keep it.

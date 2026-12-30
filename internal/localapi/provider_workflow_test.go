@@ -36,7 +36,7 @@ func TestConfigurationService_ProviderModelWorkflowWaitsForRestart(t *testing.T)
 	owner := configapply.New(configops.New(path, path+".secrets"), []string{value}, nil)
 	require.NoError(t, owner.Booted(config.RevisionOf([]byte(document)), false))
 	backend := &providerWorkflowBackend{apiBackend: f.backend}
-	factory := managercontrol.New(backend, f.store, nil, nil, f.bus, owner)
+	factory := managercontrol.New(backend, f.store, nil, nil, nil, f.bus, owner)
 	transport, err := NewInProcess(t.Context(), factory).Transport("operator")
 	require.NoError(t, err)
 	client := coagentv1connect.NewConfigurationServiceClient(connect.NewClient(transport))

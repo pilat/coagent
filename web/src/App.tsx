@@ -9,7 +9,6 @@ import { useAuth } from "./lib/token";
 import { EnvironmentsPage } from "./pages/EnvironmentsPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
-import { PipelinesPage } from "./pages/PipelinesPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RunPage } from "./pages/RunPage";
@@ -32,8 +31,6 @@ function Page({ route }: { route: Route }) {
       return <RunsPage />;
     case "run":
       return <RunPage key={route.id} id={route.id} pane={route.pane} />;
-    case "pipelines":
-      return <PipelinesPage />;
     case "environments":
       return <EnvironmentsPage />;
     case "secrets":

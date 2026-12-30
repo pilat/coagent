@@ -14,11 +14,8 @@ func pageAnswers() map[string]any {
 	answer := row + strings.Repeat("| --- ", 30) + "|\n" + row +
 		"\n```go\n" + strings.Repeat("code ", 200) + "\n```\n\n" +
 		strings.Repeat("w", 300) + "\n\n![A picture](https://example.com/picture.png)\n\n"
-	block := map[string]any{
-		"kind": "BLOCK_KIND_AI", "startCondition": "START_CONDITION_RUN_STARTED", "model": "vendor/model",
-	}
 	project := map[string]any{
-		"name": "shop", "workDir": "/work/shop", "pipeline": map[string]any{"blocks": []any{block}},
+		"name": "shop", "workDir": "/work/shop",
 	}
 	boxes := []any{
 		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "image:old", "running": true},

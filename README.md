@@ -50,7 +50,7 @@ into the web client; new tabs and bookmarks stay signed in. `coagent web` prints
 `api.listen` and the `web` API client to `config.yaml` if they are missing; `coagent web --new-token` replaces
 the token.
 The web client is an admin client with Projects (folders and their runs), Runs (live and ended work with names
-and dates), Pipelines (each project's ordered blocks), Environments (running or stopped boxes, their images
+and dates), Environments (running or stopped boxes, their images
 and the image for new boxes), Secrets (names and allowed hosts), and the Models menu group with Providers
 and Models. Environments and a project's Environment
 tab create, recreate and remove boxes; Environments also filters them by project, state and image. Secrets

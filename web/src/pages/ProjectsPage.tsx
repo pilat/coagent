@@ -142,7 +142,7 @@ export function ProjectsPage() {
   return (
     <Page
       title="Projects"
-      description="Folders the agent has worked in. Open one for its runs, pipeline and environment."
+      description="Folders the agent has worked in. Open one for its runs and environment."
       failed={S.error ? { what: "the projects", reason: S.error, onRetry: () => void loadAll() } : null}
       actions={newProjectButton}
     >

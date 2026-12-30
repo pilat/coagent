@@ -8,14 +8,12 @@ afterEach(() => {
 describe("page addresses", () => {
   it.each<Route>([
     { page: "projects" },
-    { page: "pipelines" },
     { page: "environments" },
     { page: "secrets" },
     { page: "providers" },
     { page: "models" },
     { page: "models", provider: "router/eu" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "runs" },
-    { page: "project", workDir: "/srv/a project/100%#проект", tab: "pipeline" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "environment" },
     { page: "runs" },
     { page: "run", id: "12", pane: null },
@@ -36,6 +34,7 @@ describe("page addresses", () => {
 
   it.each([
     "#/projects/%",
+    "#/pipelines",
     "#/pipelines/not-a-page",
     "#/pipelines/%",
     "#/pipelines//not-a-page",
@@ -60,6 +59,11 @@ describe("page addresses", () => {
 
   it("keeps the project open when its tab is unknown", () => {
     expect(parseRoute("#/projects/%2Fsrv/billing")).toEqual({ page: "project", workDir: "/srv", tab: "runs" });
+  });
+
+  it("opens a project's runs from its former pipeline address", () => {
+    expect(parseRoute("#/projects/%2Fwork%2Fshop/pipeline"))
+      .toEqual({ page: "project", workDir: "/work/shop", tab: "runs" });
   });
 
   it("a call whose owner is no session leaves the run open", () => {

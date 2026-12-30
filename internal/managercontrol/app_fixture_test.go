@@ -15,6 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managerdiscovery"
+	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -34,6 +35,7 @@ type appBackendCall struct {
 
 type appTestBackend struct {
 	Backend
+	pipelines     *pipelinestore.Store
 	calls         []appBackendCall
 	notifications []controllerapi.SessionNotification
 }
@@ -111,6 +113,14 @@ func (b *appTestBackend) SaveInputFile(_ context.Context, id int64, name string,
 	return filepath.Join("/uploaded", name), nil
 }
 
+func pipelineStore(db *sql.DB, store *sessionstore.Store) *pipelinestore.Store {
+	return pipelinestore.NewStore(
+		db,
+		store,
+		func(model, effort string) (string, string, error) { return model, effort, nil },
+	)
+}
+
 func newAppFixture(t *testing.T) *appFixture {
 	t.Helper()
 	_, store, _, db := newChatControl(t)
@@ -122,10 +132,12 @@ func newAppFixture(t *testing.T) *appFixture {
 		ProjectsRoot: projects, SpawnFavorites: []string{p, q},
 	}}
 	environments := environment.New(cfg.UnifiedConfig, nil)
-	backend := &appTestBackend{}
+	pipelines := pipelineStore(db, store)
+	backend := &appTestBackend{pipelines: pipelines}
 	factory := New(
 		backend,
 		store,
+		pipelines,
 		environments,
 		managerdiscovery.New(store, environments, cfg),
 		sessionbus.New(),

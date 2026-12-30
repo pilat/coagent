@@ -35,6 +35,7 @@ type ChatController interface {
 type Controller interface {
 	ChatController
 	ConfigurationController
+	PipelineController
 	SpawnFavorites(ctx context.Context) ([]string, error)
 	ListSkills(ctx context.Context, data ConfigSkillsData) (*ConfigSkillsResultData, error)
 	ListRecentProjects(ctx context.Context) (*ProjectListResultData, error)

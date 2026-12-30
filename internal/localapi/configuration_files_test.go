@@ -30,7 +30,7 @@ func TestConfigurationService_UnreadableFilesAreUnavailableForEveryAct(t *testin
 			require.NoError(t, os.WriteFile(path, document, 0o600))
 			applier := configapply.New(configops.New(path, secrets), nil, nil)
 			require.NoError(t, applier.Booted(revision, false))
-			factory := managercontrol.New(&apiBackend{}, nil, nil, nil, nil, applier)
+			factory := managercontrol.New(&apiBackend{}, nil, nil, nil, nil, nil, applier)
 			transport, err := NewInProcess(t.Context(), factory).Transport("operator")
 			require.NoError(t, err)
 			client := coagentv1connect.NewConfigurationServiceClient(connect.NewClient(transport))

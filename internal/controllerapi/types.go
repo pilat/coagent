@@ -83,6 +83,8 @@ type ConfigSkillsData struct {
 type ProjectCreateData struct {
 	Name      string `json:"name"`
 	Temporary bool   `json:"temporary,omitempty"`
+	// WorkDir registers an existing folder instead of making one; Name and Temporary are then unset.
+	WorkDir string `json:"work_dir,omitempty"`
 }
 
 // ProjectCreateResultData is the payload for a created-or-opened project.
@@ -106,7 +108,6 @@ type RecentProjectInfo struct {
 	LastActivity      *time.Time `json:"last_activity,omitempty"`
 	Temporary         bool       `json:"temporary,omitempty"`
 	UnderProjectsRoot bool       `json:"under_projects_root,omitempty"`
-	Pipeline          []Block    `json:"pipeline,omitempty"`
 }
 
 type SessionInfo struct {

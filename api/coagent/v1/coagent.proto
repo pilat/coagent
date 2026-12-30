@@ -284,6 +284,7 @@ service DiscoveryService {
   // ListSpawnFavorites lists the configured favorite project paths.
   rpc ListSpawnFavorites(ListSpawnFavoritesRequest) returns (ListSpawnFavoritesResponse);
   // CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
+  // With work_dir it registers a folder that exists.
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
   // ListBoxes lists the projects' boxes that exist, as Docker reports them, and changes nothing. Apps are refused.
   // Unavailable means that Docker did not answer and the same read may succeed later.
@@ -317,6 +318,18 @@ service ConfigurationService {
   // ListProviderModels checks an unsaved provider without a completion or a write.
   // Errors use only server-authored words and never quote the provider's answer.
   rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
+}
+
+// PipelineService keeps projects' pipelines.
+service PipelineService {
+  // ListPipelines returns pipelines in creation order; empty work_dir uses exactly the projects returned by ListProjects.
+  // An explicit work_dir serves any registered project, listed or not. A project starts with none.
+  rpc ListPipelines(ListPipelinesRequest) returns (ListPipelinesResponse);
+  // SavePipeline stores a new pipeline (id 0) or the next revision of one. A pipeline that breaks a rule is not
+  // stored and comes back with its problems. Apps are refused.
+  rpc SavePipeline(SavePipelineRequest) returns (SavePipelineResponse);
+  // RemovePipeline takes a pipeline away. Apps are refused.
+  rpc RemovePipeline(RemovePipelineRequest) returns (RemovePipelineResponse);
 }
 
 // DaemonService reports the daemon itself. GetStatus is the only call daemon.sock serves, without a token.
@@ -875,32 +888,147 @@ message Project {
   string work_dir = 4;
   // Directly under the projects root, where CreateProject creates and opens projects by name.
   bool under_projects_root = 5;
-  // What a run of the project does.
-  Pipeline pipeline = 6;
+  reserved 6;
+  reserved "pipeline";
 }
 
-// Pipeline is a project's blocks in the order they run.
+message ListPipelinesRequest {
+  // Absolute path of any registered project, listed or not; empty uses exactly ListProjects.
+  string work_dir = 1;
+}
+
+message ListPipelinesResponse {
+  repeated Pipeline pipelines = 1;
+}
+
+message SavePipelineRequest {
+  // The project; it must be registered.
+  string work_dir = 1;
+  // id 0 makes a new pipeline. Otherwise revision is the one that was edited; an older one is refused.
+  Pipeline pipeline = 2;
+}
+
+message SavePipelineResponse {
+  // As stored; unset when there are problems.
+  Pipeline pipeline = 1;
+  // All independent problems; connection, block-reference and path checks are omitted above 30 blocks or 128 KiB.
+  // Nothing is stored while there is a problem.
+  repeated PipelineProblem problems = 2;
+}
+
+message PipelineProblem {
+  // Empty: the pipeline as a whole.
+  string block = 1;
+  string text = 2;
+  // Set when the problem is the connection from block to this block; block is then empty for the start of the run.
+  string connection_to = 3;
+}
+
+message RemovePipelineRequest {
+  int64 pipeline_id = 1;
+}
+
+message RemovePipelineResponse {}
+
+// Pipeline is what a project can run: blocks, the connections between them and inputs.
 message Pipeline {
-  repeated Block blocks = 1;
+  int64 id = 1;
+  // Absolute path of the project's directory.
+  string work_dir = 2;
+  // Unique in the project.
+  string name = 3;
+  // Grows with each save, from 1.
+  int64 revision = 4;
+  repeated PipelineInput inputs = 5;
+  repeated Block blocks = 7;
+  repeated Connection connections = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  // The Docker image its runs work in; empty means the server's default image.
+  string image = 13;
+}
+
+// PipelineInput is a named text that a run is started with, at most 32 KiB.
+message PipelineInput {
+  string name = 1;
+  bool required = 2;
+  bool multiline = 3;
+  string help = 4;
 }
 
 message Block {
-  BlockKind kind = 1;
-  StartCondition start_condition = 2;
-  // AI: the model the block runs on when CreateSession names none; empty when no model is configured.
-  string model = 3;
+  // Unique in its pipeline; other blocks refer to the block by it.
+  string name = 1;
+  BlockKind kind = 2;
+  AISettings ai = 3;
+  // Where the block lies in a drawing of the pipeline; the server only keeps it.
+  Position position = 5;
+  // Set by the server, ignored in SavePipeline: what an AI block starts on now.
+  string running_model = 6;
+  string running_effort = 7;
 }
 
 enum BlockKind {
   BLOCK_KIND_UNSPECIFIED = 0;
-  // One session carries the block out.
+  // A session of its own carries the block out.
   BLOCK_KIND_AI = 1;
 }
 
-enum StartCondition {
-  START_CONDITION_UNSPECIFIED = 0;
-  // The block starts when the run starts.
-  START_CONDITION_RUN_STARTED = 1;
+message AISettings {
+  // Empty: the default model.
+  string model = 1;
+  // Empty: the model's own.
+  string effort = 2;
+  // Standing text of the session, after the project's instruction files.
+  string instructions = 3;
+  // The session's first message. {{input.Name}}, {{Block}}, {{Block.errors}}, {{Block.status}} and
+  // {{Block.json.path}} are replaced; text of blocks is marked as data.
+  string message = 4;
+}
+
+message Position {
+  int32 x = 1;
+  int32 y = 2;
+}
+
+// Connection is judged once when `from` ends; `to` waits for every incoming connection except ways back.
+// `to` is skipped if none holds or an earlier block ended without a path leading to it.
+message Connection {
+  // Empty: the start of the run, which takes no condition.
+  string from = 1;
+  string to = 2;
+  ConnectionOutcome on = 3;
+  // Unset: only the outcome counts.
+  ConnectionTest test = 4;
+  // Holds at most this many times in one run, 1-100; 0: no limit. Every way back needs one on its way.
+  int32 limit = 5;
+}
+
+enum ConnectionOutcome {
+  // Read as SUCCESS.
+  CONNECTION_OUTCOME_UNSPECIFIED = 0;
+  CONNECTION_OUTCOME_SUCCESS = 1;
+  CONNECTION_OUTCOME_FAILURE = 2;
+  // Success and failure, but not a stopped block.
+  CONNECTION_OUTCOME_ALWAYS = 3;
+}
+
+message ConnectionTest {
+  // May name values as AISettings.message does; they are put in as they are, to be compared only.
+  string value = 1;
+  TestOperator operator = 2;
+  // A fixed text.
+  string against = 3;
+}
+
+enum TestOperator {
+  TEST_OPERATOR_UNSPECIFIED = 0;
+  TEST_OPERATOR_IS = 1;
+  TEST_OPERATOR_IS_NOT = 2;
+  TEST_OPERATOR_CONTAINS = 3;
+  TEST_OPERATOR_CONTAINS_NOT = 4;
+  // Numbers; false when either side is none.
+  TEST_OPERATOR_GREATER = 5;
+  TEST_OPERATOR_LESS = 6;
 }
 
 message ListSpawnFavoritesRequest {}
@@ -910,10 +1038,12 @@ message ListSpawnFavoritesResponse {
 }
 
 message CreateProjectRequest {
-  // Required unless temporary is set; empty with temporary generates a fresh name.
+  // Required unless temporary or work_dir is set; empty with temporary generates a fresh name.
   string name = 1;
   // Create or open the project under the temporary directory instead of the projects root.
   bool temporary = 2;
+  // Absolute path of an existing folder to register instead; name and temporary must then be unset.
+  string work_dir = 3;
 }
 
 message CreateProjectResponse {

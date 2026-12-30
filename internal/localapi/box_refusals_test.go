@@ -112,7 +112,7 @@ func boxRefusalClient(
 	}
 	failure := errors.New(reason)
 	factory := managercontrol.New(
-		&boxRefusalBackend{failure: failure}, store,
+		&boxRefusalBackend{failure: failure}, store, nil,
 		&boxRefusalEnvironment{failure: failure}, nil, nil, applier,
 	)
 	transport, err := NewInProcess(t.Context(), factory).Transport("operator")

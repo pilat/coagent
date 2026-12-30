@@ -4,7 +4,7 @@
 
 `coagent.v1` is the public Protocol Buffers contract in
 [`api/coagent/v1/coagent.proto`](../api/coagent/v1/coagent.proto). ConnectRPC serves its session, output, chat,
-discovery and configuration services on
+discovery, pipeline and configuration services on
 `~/.coagent/api.sock`, a same-user Unix socket with mode `0600`, bound only when `api.clients` is non-empty.
 It uses HTTP/1.1 and accepts Connect JSON or binary messages and gRPC-Web. There is no TCP listener until
 `api.listen` enables the loopback listener: the operator sets it, or `coagent web` and `coagent install` set it.
@@ -126,8 +126,8 @@ exactly `'self'`; every other response, including assets, missing files and the 
 `style-src 'self'` without a nonce. The build's `licenses.md` is embedded and served beside the page. See
 [ADR-0137](adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-A menu opens Projects, Runs, Pipelines, Environments and Secrets. Projects includes the folders of live runs
-even when discovery leaves them out; a project's page shows its pipeline, box and runs. Environments shows
+A menu opens Projects, Runs, Environments, Secrets, Providers and Models. Projects includes the folders of live runs
+even when discovery leaves them out; a project's page shows its box and runs. Environments shows
 running and stopped boxes, their images and the image for new boxes, with filtering and actions to create,
 recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes
 allowed hosts and removes entries, with a way to keep an entry until its removal takes effect. These calls have
@@ -160,7 +160,7 @@ as files with their exact bytes; the run's page does not show them inline.
 `~/.coagent/daemon.sock` is always bound, including before configuration exists, as a same-user Unix socket
 with mode `0600`, unlinked on shutdown. It serves only `coagent.v1.DaemonService.GetStatus` and requires no
 token. Every other procedure returns HTTP 404 / `Unimplemented`, even during startup. `GetStatus` is served
-only here, outside the four services on `api.sock`. Connecting successfully
+only here, outside the six services on `api.sock`. Connecting successfully
 is the liveness check; there is no separate ping.
 
 ```sh
@@ -538,11 +538,6 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   not listed.
   `ListProjects` lists registered, non-hidden projects whose directories exist, most recently active first,
   each project's own roots determining its activity.
-  Each project carries `pipeline`, the blocks of a run in order, with each block's `kind`, `start_condition`
-  and, for an AI block, the `model` the block runs on when `CreateSession` names none; it is empty when no model
-  is configured.
-  Every project has the same single AI block for now, starting with the run
-  ([ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)).
   Each project's `work_dir` identifies its directory; two projects may share a name. `under_projects_root`
   says the directory is directly under the projects root, where `CreateProject` creates and opens projects
   by name. Start in a listed project by passing its `work_dir` to `CreateSession`. For an ordinary project
@@ -550,6 +545,10 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `<projects root>/<name>`.
   `ListSpawnFavorites` lists configured favorite project paths. `CreateProject` creates
   a folder project under the projects root, or opens an existing one, and returns its `path` and `name`.
+  With an absolute `work_dir`, it registers an existing folder instead; `name` and `temporary` must then be unset.
+  This uses the same folder check as `CreateSession`: missing paths and files are refused, directory symlinks are
+  followed, and any folder visible to the server is allowed, including `/` and its home directory. A relative path
+  is refused. Repeating the call for the same cleaned path returns the same project; it creates no session or pipeline.
   With `temporary` it creates or opens a temporary project instead: a direct child of `.temporary` under the
   projects root, where sessions get a box of their own. An empty `name` with
   `temporary` generates a fresh `tmp-MMDD-HHMM-xxxx` name and never reopens an existing folder. A project is
@@ -570,6 +569,79 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   gives an empty list. Names and hosts are served as written.
   The calls have no field for a secrets-file entry's value; the operator writes values into the secrets
   file on the server. Apps are refused both `ListBoxes` and `ListSecrets`.
+
+### Pipeline documents
+
+`PipelineService` keeps any number of named pipelines per registered project. Projects start with none,
+including projects registered before this service existed. There is no pipeline-launch call; a document
+executes, renders and sends nothing. Ordinary sessions remain independent of it. The web client currently
+shows no pipelines; former `#/pipelines` and project `/pipeline` addresses open Runs.
+
+- `ListPipelines` takes an optional absolute `work_dir` and returns pipelines in creation order. Empty uses
+  exactly the projects returned by `ListProjects`: non-hidden registered folders that exist, with a live root
+  required for temporary projects. An explicit path serves any registered project, listed or not. Removed
+  pipelines are omitted. An app sees only projects in its scope; an explicit path outside it returns an empty list.
+- `SavePipeline` takes the registered project's absolute `work_dir` and a whole `pipeline` document.
+  `id` 0 creates one at revision 1. An existing `id` must belong to that project and carry the revision
+  that was edited; a successful save increments it. A stale revision is refused without replacing anything.
+  A live name already taken in that project returns a pipeline problem. All problems return together as `problems`
+  within 30 blocks and 128 KiB; above either limit, validation still reports independent problems but omits
+  connection, block-reference and path checks.
+  Each problem names its block or connection (`block` and `connection_to`), or neither for the whole pipeline.
+  With any problem nothing is stored and the response has no `pipeline`.
+- `RemovePipeline` takes `pipeline_id`, marks that pipeline removed and frees its name. The row stays;
+  a removed or unknown id is refused. Saving keeps no earlier version of the document.
+
+Only operator clients save and remove pipelines. An app's well-formed save or remove gets `PermissionDenied`,
+even for a project in its scope. An app reads the complete documents it can list, including AI instructions;
+no document field is scanned, hidden or marked as a credential. A missing or unknown bearer token gets
+`Unauthenticated` on every call. `CreateProject`, including its `work_dir` form, also requires an operator.
+
+The written JSON document is `{name, image, inputs, blocks, connections}`. The server serves `id`,
+`work_dir`, `revision` and `updated_at` alongside it; those values are not part of its stored JSON.
+It also serves an AI block's current `running_model` and `running_effort`, ignoring sent values for them.
+Empty `model` selects the server's default; empty `effort` selects that model's default. Saving refuses
+an unconfigured model or an effort it does not accept. Listing keeps the chosen settings as written but
+reports the default model when the chosen one is no longer configured, and the model's default effort
+when it does not accept the saved effort.
+
+The pure `pipeline.Validate` function owns these rules; size limits count bytes:
+
+- The whole JSON document is at most 128 KiB (131,072 bytes). It has 1–30 blocks and at most 20 inputs.
+- Pipeline, block and input names match `[A-Za-z][A-Za-z0-9 _-]{0,39}` and do not end in a space.
+  Block names are unique in the document and `input` is reserved for references to inputs.
+  Input names must differ after uppercasing and replacing spaces and hyphens with `_` for
+  `COAGENT_INPUT_<NAME>`. Block names must differ under `COAGENT_BLOCK_<NAME>` and their `_ERRORS` and
+  `_STATUS` forms, including collisions between a base name and another block's suffixed form.
+- `image` is optional (field 13 in the protobuf contract). Empty means the server's default image;
+  otherwise it names the image for all blocks of a future run. It is at most 512 bytes, does not start
+  with `-` and contains no whitespace or control characters, checked by `config.CheckBoxImage`, also used
+  for `box.image`. Save does not ask Docker whether it can fetch or use the image. Nothing uses it yet.
+- An input is `{name, required, multiline, help}`: named text, with no other input type. These are
+  declarations, not supplied input values; there is no run input in these calls.
+- A block is `{name, kind, ai, position}`. Only `kind: "ai"` is accepted. Its AI settings are
+  `{model, effort, instructions, message}`. Instructions are at most 16 KiB (16,384 bytes). The message
+  is nonblank, at most 16 KiB, and names at most 20 references, counting every occurrence, even repeats.
+  `position: {x, y}` holds signed 32-bit drawing coordinates. An absent position stays absent; 0/0 is
+  an explicitly set location.
+- A connection is `{from, to, on, test, limit}`. Both ends name existing blocks, except that empty `from`
+  means the start of a run; nothing leads into the start. Only one connection per ordered pair is allowed.
+  `on` is `success` (also the default), `failure` or `always`. `limit` is 0–100; 0 means no limit.
+  A connection from the start has no test, no limit and no outcome other than the default success.
+- Every block is reachable from the start. A way back leads to a block that every path from the start
+  to its source has passed. Removing ways back must leave no cycle. Every cycle includes a connection
+  with a limit of 1–100, so unbounded cycles and cycles with several entry points are refused.
+- An optional connection test is `{value, operator, against}`. Each side is at most 16 KiB.
+  Operators are `is`, `is not`, `contains`, `does not contain`, `greater than` and `less than`.
+  `against` is fixed text. Only `value` may name references, as an AI message does.
+- References are `{{input.Name}}`, `{{Block}}`, `{{Block.errors}}`, `{{Block.status}}` or
+  `{{Block.json.path.0.field}}`. Inputs must be declared. A message may name only a block reachable
+  before its own block, including through a way back; a connection test may also name its source block.
+  JSON references require a nonempty path with no empty component. Other block fields, including
+  `.log`, are refused. Instructions and test `against` text have no substitution rule.
+
+No script, schedule or run is part of this document contract yet. See
+[ADR-0141](adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md).
 
 ### Configuration and box changes
 
@@ -700,7 +772,7 @@ and restart there. See [ADR-0140](adr/0140-the-operators-client-changes-the-conf
 ## App refusals
 
 An app can use session creation, uploads, sends, lists, reads and tails, turn outcomes, discovery reads other
-than boxes and secrets, and its own roots' stop/kill calls. `ListModels` lists every configured model;
+than boxes and secrets, scoped pipeline lists, and its own roots' stop/kill calls. `ListModels` lists every configured model;
 an explicit create choice must still be tagged,
 and a model refusal lists the tagged candidates. Shared daemon refusals keep their orchestrator wording, such as
 `only the human can resume it` for a budget park and `kill_session` for the corresponding `KillSession` call.
@@ -715,6 +787,8 @@ first: for example, an empty `ChangeConfiguration` change is `InvalidArgument` e
 | `SetSessionTitle` | `an app cannot rename a session` |
 | `SetOrchestratorMode` | `an app cannot change orchestrator mode` |
 | `CreateProject` | `an app cannot create projects` |
+| `SavePipeline` | `an app cannot change pipelines` |
+| `RemovePipeline` | `an app cannot remove pipelines` |
 | `ListBoxes` | `an app cannot list boxes` |
 | `ListSecrets` | `an app cannot list secrets` |
 | `CreateBox` | `an app cannot create boxes` |

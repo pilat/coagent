@@ -10,6 +10,7 @@ import (
 type service struct {
 	backend       Backend
 	store         Store
+	pipelines     PipelineReader
 	environments  environment.Service
 	bus           *sessionbus.Bus
 	discovery     *managerdiscovery.Service

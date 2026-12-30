@@ -18,6 +18,9 @@ var ErrConfigurationChanged = errors.New("the configuration was changed by someb
 // Each caller adds what its reader can do instead.
 var ErrWorktreeCreation = errors.New("coagent no longer creates worktrees")
 
+// ErrNoPipeline answers for a pipeline that never existed or was removed.
+var ErrNoPipeline = errors.New("this pipeline does not exist")
+
 // OperatorRefusalError rejects an authenticated caller that holds no operator authority.
 type OperatorRefusalError string
 

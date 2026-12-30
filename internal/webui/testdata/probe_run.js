@@ -1,12 +1,10 @@
 const PAGES = {
   "#/projects": "Projects",
   "#/projects/%2Fwork%2Fshop": "shop",
-  "#/projects/%2Fwork%2Fshop/pipeline": "shop",
   "#/projects/%2Fwork%2Fshop/environment": "shop",
   "#/runs": "Runs",
   "#/runs/7": "Check",
   "#/runs/7/process/server-1": "Check",
-  "#/pipelines": "Pipelines",
   "#/environments": "Environments",
   "#/secrets": "Secrets",
   "#/providers": "Providers",

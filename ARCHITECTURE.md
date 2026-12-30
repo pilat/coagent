@@ -29,7 +29,7 @@ network listener until `api.listen` binds the loopback listener; the operator se
 It listens on four same-user Unix sockets: `internal/localapi` owns the control
 socket, which serves only tokenless `coagent.v1` `DaemonService.GetStatus` behind
 `coagent status`; when API clients are configured, the API socket serves the
-authenticated session, output, chat, discovery and configuration services; `agentserver` serves agents on `~/.coagent/runtime/agent.sock` and `egress` serves box relays on `~/.coagent/runtime/egress.sock`
+authenticated session, output, chat, discovery, pipeline and configuration services; `agentserver` serves agents on `~/.coagent/runtime/agent.sock` and `egress` serves box relays on `~/.coagent/runtime/egress.sock`
 ([ADR-0109](docs/adr/0109-status-is-a-coagent-v1-call-on-the-control-socket.md)).
 
 ```
@@ -90,7 +90,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/llm/llmtest` — test-support oracle for provider transcript validity; imported only by tests, never by a binary.
 - `internal/llmwire` — provider-neutral model request, message, response and tool vocabulary, canonical image sniffing and byte limit.
 - `internal/loader` — project context, skills and their stored folder copies, MCP-skill activation and subagent definitions; parsing and precedence over the server's sources.
-- `internal/localapi` — authenticated session, output, chat, discovery and configuration services on the API socket, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
+- `internal/localapi` — authenticated session, output, chat, discovery, pipeline and configuration services on the API socket, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
 - `internal/logger` — structured logging, agent-log relay, registered-secret redaction and streaming secret scans.
 - `internal/lsp` — language-server process client for code-intelligence tools.
 - `internal/managers` — parked: manager lifecycle coordinator, checking the `managers:` section and opening each in-process connection.
@@ -101,12 +101,15 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/mcpstore` — the durable MCP registry ledger and scope precedence.
 - `internal/memory` — the curated per-project memory ledger.
 - `internal/managerdelivery` — parked with its one caller, the Telegram manager: transport-neutral chat entry, ordered cursor delivery and retry policy.
-- `internal/managercontrol` — operator and app controller capabilities, registered-project box acts, typed configuration acts through `configapply`, project creation, project-scoped delegation and manager chat adaptation.
-- `internal/managerdiscovery` — manager-facing project listing (temporary ones included) with each project's pipeline, boxes by project, names and hosts of box secrets, model and spawn-favorites discovery.
+- `internal/managercontrol` — operator and app controller capabilities, registered-project box acts, pipeline reads filtered through discovery's project listing and operator-only writes, typed configuration acts through `configapply`, project creation, project-scoped delegation and manager chat adaptation.
+- `internal/managerdiscovery` — manager-facing project listing (temporary ones included), boxes by project, names and hosts of box secrets, model and spawn-favorites discovery.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
 - `internal/netguard` — reads dialled addresses and metadata ranges and carries connections, shared by egress, the relay and web search; no project dependencies.
 - `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
+- `internal/pipeline` — pure validation of pipeline documents, connection paths and references; imports only controller vocabulary and the standard library.
+- `internal/pipeline/pipelinetest` — test-support builder for connected AI blocks; imported only by tests, never by a binary.
+- `internal/pipelinestore` — whole pipeline documents, unique live names, revisions and soft removal per registered project; reads add current model and effort without rewriting the document.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
 - `internal/projectpath` — project-root text resolution, the temporary-project path rule, and project-name validation.
@@ -147,7 +150,7 @@ does not imply a tier except where it expresses an implementation variant.
 ### Durable state
 
 SQLite is the source of truth for runtime facts that must survive restart:
-projects, sessions, append-only messages, durable inbox entries, delivery
+projects, pipeline documents, sessions, append-only messages, durable inbox entries, delivery
 identity, subagent links and their per-round history, schedules, curated memory, MCP definitions, producer
 delivery records, append-only manager output, chat focus and its cursor,
 root-tree budgets, durable
@@ -160,6 +163,9 @@ A box's container and volume are disposable: losing them loses installed tools, 
 Coordination and caches are reconstructible from durable state; budget parking
 and server-held one-turn tool grants are deliberately process-local. A runtime state label shown by a controller is an in-memory
 projection; persisted session status is the recovery source.
+
+Pipeline documents belong to `pipelinestore`; saves atomically check the live name and edited revision, and removal retains the row while freeing its name. `pipeline.Validate` owns every document rule; beyond 30 blocks or 128 KiB only graph-independent checks run. Model and image checks are injected pure functions.
+Projects start with none, existing roots become no pipeline's runs, and no document launches work. Documents are data, served whole without credential scanning or masking ([ADR-0141](docs/adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
 
 Session-store operations own transactional message ordering and compare-and-swap
 delivery. The daemon owns orchestration across those facts: it must not recreate
@@ -1016,7 +1022,7 @@ in-process lifecycle signal that never crosses the socket.
 
 The API socket `~/.coagent/api.sock` is a second mode-0600 same-user Unix socket.
 Only the single-instance lock holder binds it, and only when `api.clients` is
-non-empty. It serves the five session, output, chat, discovery and configuration services with ConnectRPC over HTTP/1.1.
+non-empty. It serves the six session, output, chat, discovery, pipeline and configuration services with ConnectRPC over HTTP/1.1.
 Every call carries `Authorization: Bearer <token>`. The daemon keeps only each client's
 SHA-256 token hash from `config.yaml`. The server checks the token in front of
 the RPC layer on every request to the socket, compares in constant time, and
@@ -1064,7 +1070,7 @@ copy on disk, outside the box unless the operator opens the profile directory as
 
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
 a root by its project's work directory; an out-of-project-scope root reads as missing.
-An app cannot mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
+An app reads its scoped pipeline documents but cannot change them, mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
 app cannot send or upload to a root whose newest replacement has orchestrator mode on. Wake hints remain unfiltered root ids.
 An operator may name any regular file its box lets it read; an app names only clean paths beneath
 its root project's input-files directory. After name and target checks, its files are inspected once;
@@ -1554,12 +1560,12 @@ no binary runs ([ADR-0139](docs/adr/0139-the-telegram-manager-is-parked.md)). Th
 in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 `ChatService`, `OutputService` and `SessionService` calls to the small local ports
 owned by `managerdelivery`. `managercontrol` owns root validation,
-liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution and creation;
-`managerdiscovery` owns project listing (temporary ones included) with each project's pipeline, boxes by project, names and hosts of box secrets, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
-composition root supplies the daemon backend, store, environments, discovery, configuration owner and session bus.
-Projects are identified by directory. `ListProjects` returns registered, non-hidden
-projects whose folders exist. An operator's `CreateSession`
-asks `environment` to check that the path is an existing directory before registering it. Telegram's
+liveness validation, app authority and project scope checks, pipeline reads and operator-only writes, DTO conversion, focus/cursor operations and project resolution and creation;
+`managerdiscovery` owns project listing (temporary ones included), boxes by project, names and hosts of box secrets, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
+composition root supplies the daemon backend, session and pipeline stores, environments, discovery, configuration owner and session bus.
+Projects are identified by directory. `ListPipelines` without `work_dir` uses `ListProjects`; an explicit path serves any
+registered project, listed or not. `ListProjects` returns registered, non-hidden projects whose folders exist. An operator's `CreateSession` or `CreateProject` with `work_dir`
+asks `environment` for the same existing-directory check before registering it. Telegram's
 picker shows only direct children of the projects root
 ([ADR-0124](docs/adr/0124-every-registered-project-is-listed-by-its-directory.md)).
 A project is temporary exactly when its work directory is a direct child of

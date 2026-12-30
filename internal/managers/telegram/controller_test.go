@@ -19,6 +19,7 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 type fakeController struct {
+	controllerapi.PipelineController
 	mu                sync.Mutex
 	focus             int64
 	boundChats        map[string]bool

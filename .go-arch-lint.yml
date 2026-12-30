@@ -66,6 +66,9 @@ components:
   sessionwire:  { in: internal/sessionwire }
   sessionstoretest: { in: internal/sessionstore/sessionstoretest }
   subagent:     { in: internal/subagent }
+  pipeline:     { in: internal/pipeline }
+  pipelinetest: { in: internal/pipeline/pipelinetest }
+  pipelinestore: { in: internal/pipelinestore }
   orchestrator: { in: internal/orchestrator }
   transcript:   { in: internal/transcript }
   managerdelivery: { in: internal/managerdelivery }
@@ -142,6 +145,13 @@ deps:
     mayDependOn: [transcript]
   subagent:
     mayDependOn: [logger, sessionstore, sessionwire, tool, transcript]
+  # Rules of a pipeline are pure; only pipelinestore knows a database.
+  pipeline:
+    mayDependOn: [controllerapi]
+  pipelinetest:
+    mayDependOn: [controllerapi]
+  pipelinestore:
+    mayDependOn: [controllerapi, sessionstore]
   memory:
     mayDependOn: [sessionwire]
   mcpstore:
@@ -156,7 +166,7 @@ deps:
     mayDependOn: [coagenthome, config, logger, procexec, projectpath, sessionwire]
   managercontrol:
     # Deep scan also checks the injected command backend; source imports use Backend.
-    mayDependOn: [config, configapply, controllerapi, daemon, environment, git, managerdiscovery, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
+    mayDependOn: [config, configapply, controllerapi, daemon, environment, git, managerdiscovery, pipelinestore, progressruntime, sessionbus, sessionevent, sessionstore, sessionwire]
   managerdiscovery:
     mayDependOn: [coagenthome, config, controllerapi, environment, projectpath, sessionstore]
 
@@ -233,7 +243,7 @@ deps:
 
   # Lifecycle owner.
   daemon:
-    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, orchestrator, progress, progressruntime, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
+    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, orchestrator, pipeline, pipelinestore, progress, progressruntime, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
 
   configops:
     mayDependOn: [coagenthome, config, logger]

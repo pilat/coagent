@@ -79,11 +79,11 @@ it("names its schedule once", () => {
 });
 
 it("leads back to the list the run was opened from", () => {
-  location.hash = "#/projects/%2Fwork%2Fshop/pipeline";
+  location.hash = "#/projects/%2Fwork%2Fshop";
   location.hash = "#/runs/7";
-  expect(head({})).toMatch(/href="#\/projects\/%2Fwork%2Fshop\/pipeline"[^>]*>.*?shop</);
+  expect(head({})).toMatch(/href="#\/projects\/%2Fwork%2Fshop"[^>]*>.*?shop</);
   location.hash = "#/runs/8";
-  expect(head({})).toContain('href="#/projects/%2Fwork%2Fshop/pipeline"');
+  expect(head({})).toContain('href="#/projects/%2Fwork%2Fshop"');
   location.hash = "#/secrets";
   location.hash = "#/runs/7";
   expect(head({})).toMatch(/href="#\/runs"[^>]*>.*?Runs</);

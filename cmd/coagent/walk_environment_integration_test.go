@@ -29,8 +29,6 @@ func (w *walkState) boxesAndSecrets(t *testing.T) {
 		}
 	}
 	require.NotNil(t, project)
-	require.NotEmpty(t, project.GetPipeline().GetBlocks())
-	require.Equal(t, "vendor/kept", project.GetPipeline().GetBlocks()[0].GetModel())
 
 	boxes, err := discovery.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
 	require.NoError(t, err)

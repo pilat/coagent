@@ -7,7 +7,7 @@ export type RunPane =
   | { kind: "process"; id: string }
   | { kind: "call"; owner: string; id: string };
 
-export type ProjectTab = "runs" | "pipeline" | "environment";
+export type ProjectTab = "runs" | "environment";
 
 /** Every page of the client. The address keeps it in the hash, so a reload, a link and Back all land on it. */
 export type Route =
@@ -15,7 +15,6 @@ export type Route =
   | { page: "project"; workDir: string; tab: ProjectTab }
   | { page: "runs" }
   | { page: "run"; id: string; pane: RunPane | null }
-  | { page: "pipelines" }
   | { page: "environments" }
   | { page: "secrets" }
   | { page: "providers" }
@@ -38,7 +37,7 @@ function parsePane([kind, first, second]: string[]): RunPane | null {
   return null;
 }
 
-const parseTab = (part = ""): ProjectTab => (part === "pipeline" || part === "environment" ? part : "runs");
+const parseTab = (part = ""): ProjectTab => (part === "environment" ? part : "runs");
 
 /** An address that names no page is the list of runs. */
 export function parseRoute(hash: string): Route {
@@ -50,7 +49,7 @@ export function parseRoute(hash: string): Route {
     if (workDir) return { page: "project", workDir, tab: parseTab(rest[0]) };
   }
   if (section === "models" && !rest.length) return id ? { page: "models", provider: decoded(id) } : { page: "models" };
-  if ((section === "pipelines" || section === "environments" || section === "secrets" || section === "providers") && !id && !rest.length) {
+  if ((section === "environments" || section === "secrets" || section === "providers") && !id && !rest.length) {
     return { page: section };
   }
   return RUNS;
