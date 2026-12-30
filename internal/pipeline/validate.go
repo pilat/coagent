@@ -2,7 +2,6 @@ package pipeline
 
 import (
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"strings"
 
@@ -33,7 +32,7 @@ type validator struct {
 	problems   []controllerapi.PipelineProblem
 }
 
-// Validate reports independent problems together, including above 30 blocks or 128 KiB.
+// Validate reports up to 100 independent problems, including above 30 blocks or 128 KiB.
 // Within both limits it also checks connections, block references and paths on the declared graph.
 func Validate(
 	definition controllerapi.Pipeline,
@@ -71,16 +70,6 @@ func Validate(
 	}
 
 	return v.problems
-}
-
-func (v *validator) report(block, format string, args ...any) {
-	v.problems = append(v.problems, controllerapi.PipelineProblem{Block: block, Text: fmt.Sprintf(format, args...)})
-}
-
-func (v *validator) reportConnection(connection controllerapi.Connection, format string, args ...any) {
-	v.problems = append(v.problems, controllerapi.PipelineProblem{
-		Block: connection.From, ConnectionTo: connection.To, Text: fmt.Sprintf(format, args...),
-	})
 }
 
 func (v *validator) checkWhole() bool {
@@ -186,10 +175,6 @@ func (v *validator) checkAI(block controllerapi.Block, checkModel CheckModel) {
 		v.report(block.Name, "The message is empty.")
 	}
 
-	if count := len(references(settings.Message)); count > maxReferences {
-		v.report(block.Name, "The message names %d values; at most %d fit.", count, maxReferences)
-	}
-
 	var known map[string]bool
 	if v.graph != nil {
 		known = earlier(*v.graph, block.Name)
@@ -206,7 +191,17 @@ func (v *validator) checkReferences(
 	known map[string]bool,
 	report func(format string, args ...any),
 ) {
-	for _, ref := range references(template) {
+	if len(template) > maxTextBytes {
+		return
+	}
+
+	refs := references(template)
+	if len(refs) > maxReferences {
+		report("%s names %d values; at most %d fit.", place, len(refs), maxReferences)
+		return
+	}
+
+	for _, ref := range refs {
 		switch {
 		case ref.input:
 			if !v.inputs[ref.name] {

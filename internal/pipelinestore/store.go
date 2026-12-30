@@ -159,7 +159,7 @@ func updatePipelineTx(
 	}
 
 	if updated == 0 {
-		return 0, errStaleRevision
+		return 0, controllerapi.ErrPipelineChanged
 	}
 
 	return definition.ID, nil

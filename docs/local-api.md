@@ -580,17 +580,24 @@ shows no pipelines; former `#/pipelines` and project `/pipeline` addresses open 
 - `ListPipelines` takes an optional absolute `work_dir` and returns pipelines in creation order. Empty uses
   exactly the projects returned by `ListProjects`: non-hidden registered folders that exist, with a live root
   required for temporary projects. An explicit path serves any registered project, listed or not. Removed
-  pipelines are omitted. An app sees only projects in its scope; an explicit path outside it returns an empty list.
+  pipelines are omitted. A relative or unregistered `work_dir` returns an empty list. An app sees only projects
+  in its scope; an explicit path outside it returns an empty list.
 - `SavePipeline` takes the registered project's absolute `work_dir` and a whole `pipeline` document.
   `id` 0 creates one at revision 1. An existing `id` must belong to that project and carry the revision
-  that was edited; a successful save increments it. A stale revision is refused without replacing anything.
-  A live name already taken in that project returns a pipeline problem. All problems return together as `problems`
-  within 30 blocks and 128 KiB; above either limit, validation still reports independent problems but omits
-  connection, block-reference and path checks.
+  that was edited; a successful save increments it. A stale revision is `Aborted`, without replacing anything,
+  with `the pipeline was changed after you opened it; load it again and repeat your change` as its exact text.
+  A relative `work_dir` is `InvalidArgument`; an unregistered directory is `FailedPrecondition` with the exact
+  text `no project at this folder`. A live name already taken in that project returns a pipeline problem.
+  Problems return together in `problems`, up to 100 entries including a final whole-pipeline note when more remain.
+  Within 30 blocks and 128 KiB, validation also checks connections, block references and paths; above either
+  limit it reports independent problems only.
   Each problem names its block or connection (`block` and `connection_to`), or neither for the whole pipeline.
+  Each problem field longer than 2,000 bytes keeps its first 2,000 bytes on a rune boundary plus an ellipsis,
+  bounding one answer's field content to 100 × 3 × 2,003 = 600,900 bytes.
   With any problem nothing is stored and the response has no `pipeline`.
 - `RemovePipeline` takes `pipeline_id`, marks that pipeline removed and frees its name. The row stays;
-  a removed or unknown id is refused. Saving keeps no earlier version of the document.
+  a removed or unknown id is `FailedPrecondition` with the exact text `this pipeline does not exist`.
+  Saving keeps no earlier version of the document.
 
 Only operator clients save and remove pipelines. An app's well-formed save or remove gets `PermissionDenied`,
 even for a project in its scope. An app reads the complete documents it can list, including AI instructions;
@@ -600,8 +607,9 @@ no document field is scanned, hidden or marked as a credential. A missing or unk
 The written JSON document is `{name, image, inputs, blocks, connections}`. The server serves `id`,
 `work_dir`, `revision` and `updated_at` alongside it; those values are not part of its stored JSON.
 It also serves an AI block's current `running_model` and `running_effort`, ignoring sent values for them.
-Empty `model` selects the server's default; empty `effort` selects that model's default. Saving refuses
-an unconfigured model or an effort it does not accept. Listing keeps the chosen settings as written but
+Empty `model` selects the server's default; empty `effort` selects that model's default. With configured models,
+saving refuses a model outside that list or an effort it does not accept. With no models configured, any model
+name is accepted. Listing keeps the chosen settings as written but
 reports the default model when the chosen one is no longer configured, and the model's default effort
 when it does not accept the saved effort.
 
@@ -626,6 +634,7 @@ The pure `pipeline.Validate` function owns these rules; size limits count bytes:
   an explicitly set location.
 - A connection is `{from, to, on, test, limit}`. Both ends name existing blocks, except that empty `from`
   means the start of a run; nothing leads into the start. Only one connection per ordered pair is allowed.
+  A connection into the start is a whole-pipeline problem whose text names its source block.
   `on` is `success` (also the default), `failure` or `always`. `limit` is 0–100; 0 means no limit.
   A connection from the start has no test, no limit and no outcome other than the default success.
 - Every block is reachable from the start. A way back leads to a block that every path from the start
@@ -633,7 +642,8 @@ The pure `pipeline.Validate` function owns these rules; size limits count bytes:
   with a limit of 1–100, so unbounded cycles and cycles with several entry points are refused.
 - An optional connection test is `{value, operator, against}`. Each side is at most 16 KiB.
   Operators are `is`, `is not`, `contains`, `does not contain`, `greater than` and `less than`.
-  `against` is fixed text. Only `value` may name references, as an AI message does.
+  `against` is fixed text. Only `value` may name references, with at most 20 occurrences, as an AI message does.
+  Messages and test values refused for their size or reference count receive no individual reference checks.
 - References are `{{input.Name}}`, `{{Block}}`, `{{Block.errors}}`, `{{Block.status}}` or
   `{{Block.json.path.0.field}}`. Inputs must be declared. A message may name only a block reachable
   before its own block, including through a way back; a connection test may also name its source block.
@@ -642,6 +652,45 @@ The pure `pipeline.Validate` function owns these rules; size limits count bytes:
 
 No script, schedule or run is part of this document contract yet. See
 [ADR-0141](adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md).
+
+The words above are the stored document's JSON values. Connect JSON requests and responses use the protobuf
+enum names instead:
+
+| Field | Stored word | Connect JSON value |
+| --- | --- | --- |
+| `kind` | `ai` | `BLOCK_KIND_AI` |
+| `on` | default or `success` | omitted, `CONNECTION_OUTCOME_UNSPECIFIED` or `CONNECTION_OUTCOME_SUCCESS` |
+| `on` | `failure` | `CONNECTION_OUTCOME_FAILURE` |
+| `on` | `always` | `CONNECTION_OUTCOME_ALWAYS` |
+| `test.operator` | `is` | `TEST_OPERATOR_IS` |
+| `test.operator` | `is not` | `TEST_OPERATOR_IS_NOT` |
+| `test.operator` | `contains` | `TEST_OPERATOR_CONTAINS` |
+| `test.operator` | `does not contain` | `TEST_OPERATOR_CONTAINS_NOT` |
+| `test.operator` | `greater than` | `TEST_OPERATOR_GREATER` |
+| `test.operator` | `less than` | `TEST_OPERATOR_LESS` |
+
+Connect's JSON codec discards unknown enum names and reads them as unset. For `on`, unset means success:
+`"on": "failure"` is an unknown enum name, so that connection is stored as success. Use the wire names above.
+
+For `POST /coagent.v1.PipelineService/SavePipeline`, this Connect JSON body keeps a new pipeline with a
+failure connection. The directory must already be registered; omitted `id` and `revision` mean 0:
+
+```json
+{
+  "workDir": "/absolute/project/path",
+  "pipeline": {
+    "name": "Repair",
+    "blocks": [
+      {"name": "Lint", "kind": "BLOCK_KIND_AI", "ai": {"message": "Check the project."}},
+      {"name": "Fix", "kind": "BLOCK_KIND_AI", "ai": {"message": "Repair {{Lint.errors}}."}}
+    ],
+    "connections": [
+      {"to": "Lint"},
+      {"from": "Lint", "to": "Fix", "on": "CONNECTION_OUTCOME_FAILURE"}
+    ]
+  }
+}
+```
 
 ### Configuration and box changes
 

@@ -27,7 +27,7 @@ func TestSavePipeline_KeepsSeveralAndRefusesAStaleRevision(t *testing.T) {
 	next := f.save(withMessage(first, "first tab's change"))
 	assert.Equal(t, int64(2), next.Revision)
 	_, _, err = f.store.SavePipeline(t.Context(), f.project, withMessage(first, "second tab's change"))
-	require.ErrorIs(t, err, errStaleRevision)
+	require.ErrorIs(t, err, controllerapi.ErrPipelineChanged)
 
 	listed, err := f.store.Pipelines(t.Context(), "")
 	require.NoError(t, err)

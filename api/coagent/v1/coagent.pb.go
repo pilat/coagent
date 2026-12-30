@@ -6285,8 +6285,8 @@ type SavePipelineResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// As stored; unset when there are problems.
 	Pipeline *Pipeline `protobuf:"bytes,1,opt,name=pipeline,proto3" json:"pipeline,omitempty"`
-	// All independent problems; connection, block-reference and path checks are omitted above 30 blocks or 128 KiB.
-	// Nothing is stored while there is a problem.
+	// Up to 100 problems; when more remain the last is a whole-pipeline note. Any problem prevents storing.
+	// Connection, block-reference and path checks are omitted above 30 blocks or 128 KiB.
 	Problems      []*PipelineProblem `protobuf:"bytes,2,rep,name=problems,proto3" json:"problems,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6755,8 +6755,8 @@ type AISettings struct {
 	Effort string `protobuf:"bytes,2,opt,name=effort,proto3" json:"effort,omitempty"`
 	// Standing text of the session, after the project's instruction files.
 	Instructions string `protobuf:"bytes,3,opt,name=instructions,proto3" json:"instructions,omitempty"`
-	// The session's first message. {{input.Name}}, {{Block}}, {{Block.errors}}, {{Block.status}} and
-	// {{Block.json.path}} are replaced; text of blocks is marked as data.
+	// The session's first message, with at most 20 references: {{input.Name}}, {{Block}}, {{Block.errors}},
+	// {{Block.status}} and {{Block.json.path}}; text of blocks is marked as data.
 	Message       string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6955,7 +6955,7 @@ func (x *Connection) GetLimit() int32 {
 
 type ConnectionTest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// May name values as AISettings.message does; they are put in as they are, to be compared only.
+	// May name at most 20 values as AISettings.message does; they are put in as they are, to be compared only.
 	Value    string       `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
 	Operator TestOperator `protobuf:"varint,2,opt,name=operator,proto3,enum=coagent.v1.TestOperator" json:"operator,omitempty"`
 	// A fixed text.

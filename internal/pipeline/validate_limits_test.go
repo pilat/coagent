@@ -37,7 +37,7 @@ func TestValidate_Limits(t *testing.T) {
 		}, want: "comes from \"Gone\""},
 		{name: "connection into start", change: func(p *controllerapi.Pipeline) {
 			p.Connections = append(p.Connections, controllerapi.Connection{From: "A"})
-		}, want: "leads to \"\""},
+		}, want: "leads into the start of the run"},
 		{name: "negative limit", change: func(p *controllerapi.Pipeline) {
 			p.Connections = append(p.Connections, controllerapi.Connection{From: "A", To: "A", Limit: -1})
 		}, want: "limit is 1 to 100"},

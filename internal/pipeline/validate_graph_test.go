@@ -20,10 +20,13 @@ func TestValidate_UndeclaredConnectionsStayOutsideTheGraph(t *testing.T) {
 	definition := undeclaredChain(t)
 	problems := validatePromptly(t, definition)
 
-	require.Len(t, problems, 2*(len(definition.Connections)-2)+1)
-	for _, problem := range problems {
+	require.Len(t, problems, 100)
+	for _, problem := range problems[:99] {
 		assert.Contains(t, problem.Text, "which is no block")
 	}
+	assert.Equal(t, controllerapi.PipelineProblem{
+		Text: "There are more problems; fix these and save the pipeline again.",
+	}, problems[99])
 	assert.Contains(t, problems, controllerapi.PipelineProblem{
 		ConnectionTo: "U0", Text: `A connection leads to "U0", which is no block.`,
 	})

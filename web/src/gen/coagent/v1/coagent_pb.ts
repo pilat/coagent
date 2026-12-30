@@ -2549,8 +2549,8 @@ export type SavePipelineResponse = Message<"coagent.v1.SavePipelineResponse"> & 
   pipeline?: Pipeline | undefined;
 
   /**
-   * All independent problems; connection, block-reference and path checks are omitted above 30 blocks or 128 KiB.
-   * Nothing is stored while there is a problem.
+   * Up to 100 problems; when more remain the last is a whole-pipeline note. Any problem prevents storing.
+   * Connection, block-reference and path checks are omitted above 30 blocks or 128 KiB.
    *
    * @generated from field: repeated coagent.v1.PipelineProblem problems = 2;
    */
@@ -2800,8 +2800,8 @@ export type AISettings = Message<"coagent.v1.AISettings"> & {
   instructions: string;
 
   /**
-   * The session's first message. {{input.Name}}, {{Block}}, {{Block.errors}}, {{Block.status}} and
-   * {{Block.json.path}} are replaced; text of blocks is marked as data.
+   * The session's first message, with at most 20 references: {{input.Name}}, {{Block}}, {{Block.errors}},
+   * {{Block.status}} and {{Block.json.path}}; text of blocks is marked as data.
    *
    * @generated from field: string message = 4;
    */
@@ -2888,7 +2888,7 @@ export const ConnectionSchema: GenMessage<Connection> = /*@__PURE__*/
  */
 export type ConnectionTest = Message<"coagent.v1.ConnectionTest"> & {
   /**
-   * May name values as AISettings.message does; they are put in as they are, to be compared only.
+   * May name at most 20 values as AISettings.message does; they are put in as they are, to be compared only.
    *
    * @generated from field: string value = 1;
    */

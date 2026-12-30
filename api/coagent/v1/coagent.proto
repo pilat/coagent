@@ -911,8 +911,8 @@ message SavePipelineRequest {
 message SavePipelineResponse {
   // As stored; unset when there are problems.
   Pipeline pipeline = 1;
-  // All independent problems; connection, block-reference and path checks are omitted above 30 blocks or 128 KiB.
-  // Nothing is stored while there is a problem.
+  // Up to 100 problems; when more remain the last is a whole-pipeline note. Any problem prevents storing.
+  // Connection, block-reference and path checks are omitted above 30 blocks or 128 KiB.
   repeated PipelineProblem problems = 2;
 }
 
@@ -980,8 +980,8 @@ message AISettings {
   string effort = 2;
   // Standing text of the session, after the project's instruction files.
   string instructions = 3;
-  // The session's first message. {{input.Name}}, {{Block}}, {{Block.errors}}, {{Block.status}} and
-  // {{Block.json.path}} are replaced; text of blocks is marked as data.
+  // The session's first message, with at most 20 references: {{input.Name}}, {{Block}}, {{Block.errors}},
+  // {{Block.status}} and {{Block.json.path}}; text of blocks is marked as data.
   string message = 4;
 }
 
@@ -1013,7 +1013,7 @@ enum ConnectionOutcome {
 }
 
 message ConnectionTest {
-  // May name values as AISettings.message does; they are put in as they are, to be compared only.
+  // May name at most 20 values as AISettings.message does; they are put in as they are, to be compared only.
   string value = 1;
   TestOperator operator = 2;
   // A fixed text.

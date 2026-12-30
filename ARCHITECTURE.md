@@ -164,7 +164,7 @@ Coordination and caches are reconstructible from durable state; budget parking
 and server-held one-turn tool grants are deliberately process-local. A runtime state label shown by a controller is an in-memory
 projection; persisted session status is the recovery source.
 
-Pipeline documents belong to `pipelinestore`; saves atomically check the live name and edited revision, and removal retains the row while freeing its name. `pipeline.Validate` owns every document rule; beyond 30 blocks or 128 KiB only graph-independent checks run. Model and image checks are injected pure functions.
+Pipeline documents belong to `pipelinestore`; saves atomically check the live name and edited revision, and removal retains the row while freeing its name. `pipeline.Validate` owns every document rule and reports at most 100 problems; beyond 30 blocks or 128 KiB only graph-independent checks run. Model and image checks are injected pure functions.
 Projects start with none, existing roots become no pipeline's runs, and no document launches work. Documents are data, served whole without credential scanning or masking ([ADR-0141](docs/adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
 
 Session-store operations own transactional message ordering and compare-and-swap
@@ -1045,7 +1045,7 @@ socket or token; its caller binds the author, never request fields
 ([ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
 An operator may name any regular file the agent can read in the box.
 An app's outside names are refused first; target, caller and park checks precede one rooted inspection of its uploads.
-`Unavailable` includes unreadable configuration files; `Aborted` alone marks a stale configuration revision; other refusals carry their reason.
+`Unavailable` includes unreadable configuration files; `Aborted` marks a stale configuration or pipeline revision; other refusals carry their reason.
 
 The loopback listener (`api.listen`, off until the operator, `coagent web` or `coagent install` sets it) carries the
 API socket's same handler and token check. Configuration requires a canonical loopback IP literal and port;

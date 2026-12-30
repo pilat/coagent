@@ -21,6 +21,11 @@ var ErrWorktreeCreation = errors.New("coagent no longer creates worktrees")
 // ErrNoPipeline answers for a pipeline that never existed or was removed.
 var ErrNoPipeline = errors.New("this pipeline does not exist")
 
+// ErrPipelineChanged refuses a save that would overwrite a change made since the document was opened.
+var ErrPipelineChanged = errors.New(
+	"the pipeline was changed after you opened it; load it again and repeat your change",
+)
+
 // OperatorRefusalError rejects an authenticated caller that holds no operator authority.
 type OperatorRefusalError string
 

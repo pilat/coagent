@@ -30,6 +30,23 @@ func TestValidate_MessageReferenceLimit(t *testing.T) {
 	})
 }
 
+func TestValidate_TestValueReferenceLimit(t *testing.T) {
+	t.Parallel()
+	runValidationCases(t, []validationCase{
+		{
+			name:        "twenty test references fit",
+			blocks:      pipelinetest.Connected("AB").Blocks,
+			connections: testReferenceConnections(20),
+		},
+		{
+			name:        "twenty one test references do not fit",
+			blocks:      pipelinetest.Connected("AB").Blocks,
+			connections: testReferenceConnections(21),
+			problems:    []string{"A>B: The test after A names 21 values; at most 20 fit."},
+		},
+	})
+}
+
 func TestValidate_MessageReferences(t *testing.T) {
 	t.Parallel()
 
@@ -78,4 +95,12 @@ func TestValidate_MessageReferences(t *testing.T) {
 			connections: pipelinetest.Connected("", ">I", "I>L", "L!I/2").Connections,
 		},
 	})
+}
+
+func testReferenceConnections(count int) []controllerapi.Connection {
+	definition := pipelinetest.Connected("AB", ">A", "A>B")
+	definition.Connections[1].Test = &controllerapi.ConnectionTest{
+		Value: strings.Repeat("{{A}}", count), Operator: controllerapi.TestIs, Against: "done",
+	}
+	return definition.Connections
 }

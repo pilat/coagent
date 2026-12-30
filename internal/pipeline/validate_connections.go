@@ -21,7 +21,9 @@ func (v *validator) checkConnections() {
 	seen := make(map[connectionEnds]bool)
 
 	for _, connection := range v.definition.Connections {
-		if !declaresBlock(*v.graph, connection.To) {
+		if connection.To == start {
+			v.report("", "A connection from %q leads into the start of the run.", connection.From)
+		} else if !declaresBlock(*v.graph, connection.To) {
 			v.reportConnection(connection, "A connection leads to %q, which is no block.", connection.To)
 		}
 

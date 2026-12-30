@@ -20,15 +20,16 @@ Execution is a separate concern; accepting a document must not imply that anythi
   A project holds any number, with unique live names, and starts with none. Saving replaces the whole
   document using its revision; removing a pipeline frees its name and retains its row.
 - Make `pipeline.Validate` the sole authority for document rules. It is pure, imports only the shared
-  controller vocabulary and standard library, and returns all independent problems with their block or connection.
-  Connection, block-reference and path checks run only within 30 blocks and 128 KiB; within those limits all rules are judged.
+  controller vocabulary and standard library, and returns at most 100 problems with their block or connection.
+  When more remain, its final problem is a note for the whole pipeline. Connection, block-reference and path
+  checks run only within 30 blocks and 128 KiB.
   `pipelinestore` owns SQLite and refuses only a taken name or stale revision beyond those rules.
 - Keep only AI blocks and the references that their messages and connection tests can name. No script,
   schedule, log reference or launch call is part of this contract. A stored document executes, renders
   and sends nothing. Its fields are not scanned, hidden or marked as credentials.
 - Keep block and input names distinct under their environment-variable spellings from the outset.
-  This preserves documents when programs can consume their values. A message may name at most 20
-  values, counting repeated references, to bound its eventual expansion as well as its stored size.
+  This preserves documents when programs can consume their values. A message or a connection test's value
+  may name at most 20 values, counting repeated references, to bound its eventual expansion and stored size.
 - Preserve an absent block position as absent; an explicit position at 0/0 is a real location.
 - Keep, validate and serve the optional image from the first stored document. It has at most 512 bytes,
   no leading `-`, whitespace or control characters, under the same `config.CheckBoxImage` rule as
