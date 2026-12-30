@@ -19,7 +19,6 @@ type Props = {
   subagentsError: string;
 };
 
-// The pipeline is one AI block, so its execution and the chat share one conversation node.
 export function RunTree({ root, state, ended, status, subagentsError }: Props) {
   const { live, subagents } = useContext(RunContext);
   const processes = useProcesses(root.id, status, live, ended);

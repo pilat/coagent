@@ -27,6 +27,7 @@ type controller struct {
 func New(
 	backend Backend,
 	store Store,
+	pipelines PipelineReader,
 	environments environment.Service,
 	discovery *managerdiscovery.Service,
 	bus *sessionbus.Bus,
@@ -35,6 +36,7 @@ func New(
 	return &factory{app: &service{
 		backend:       backend,
 		store:         store,
+		pipelines:     pipelines,
 		environments:  environments,
 		discovery:     discovery,
 		bus:           bus,

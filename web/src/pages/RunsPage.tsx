@@ -70,7 +70,7 @@ export function RunsPage() {
   return (
     <Page
       title="Runs"
-      description="All runs in all projects, live and ended."
+      description="Conversations with an agent in a project."
       failed={reason ? { what: "the runs", reason, onRetry: () => void loadAll() } : null}
       actions={<PlusButton label="New run" onClick={() => newRun.open()} />}
     >

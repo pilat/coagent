@@ -35,6 +35,8 @@ func TestLoopback_KeepsTheAPISocketGuarantees(t *testing.T) {
 	}{
 		{name: "list without token", path: "/coagent.v1.SessionService/ListSessions", status: 401},
 		{name: "list with token", path: "/coagent.v1.SessionService/ListSessions", token: true, status: 200},
+		{name: "pipelines without token", path: "/coagent.v1.PipelineService/ListPipelines", status: 401},
+		{name: "pipelines with token", path: "/coagent.v1.PipelineService/ListPipelines", token: true, status: 200},
 		{name: "status with token", path: "/coagent.v1.DaemonService/GetStatus", token: true, status: 404},
 		{name: "status without token", path: "/coagent.v1.DaemonService/GetStatus", status: 401},
 		{name: "unknown with token", path: "/nope.Service/Missing", token: true, status: 404},

@@ -33,6 +33,7 @@ import (
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/schedule"
@@ -236,6 +237,7 @@ func newTestController(svc *Service) controllerapi.ManagerControllerFactory {
 	return managercontrol.New(
 		svc,
 		outputs,
+		svc.pipelines,
 		svc.environments,
 		managerdiscovery.New(outputs, svc.environments, cfg),
 		svc.bus,
@@ -496,6 +498,9 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		h.newEnvironments(cfg),
 		harnessEgress{},
 		links,
+		pipelinestore.NewStore(db, store, func(model, effort string) (string, string, error) {
+			return config.BlockModel(cfg, model, effort)
+		}),
 		budgets,
 		backgroundprocess.NewStore(db, store),
 		progressruntime.New(store),

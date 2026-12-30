@@ -17,6 +17,28 @@ func ResolveReasoningLevel(models []ModelEntry, modelID, requested string) (stri
 	return "", fmt.Errorf("unknown model: %s", modelID)
 }
 
+// InheritReasoningLevel keeps an effort chosen elsewhere when the model accepts it, else applies the model's default.
+func InheritReasoningLevel(models []ModelEntry, modelID, inherited string) (string, error) {
+	if level, err := ResolveReasoningLevel(models, modelID, inherited); err == nil {
+		return level, nil
+	}
+
+	return ResolveReasoningLevel(models, modelID, "")
+}
+
+// BlockModel settles what an AI block starts on: its model, or the default when it names none or one that is no
+// longer configured, with its effort where that model accepts it.
+func BlockModel(cfg *Config, model, effort string) (string, string, error) {
+	running := RunningModel(cfg, model)
+	if cfg.UnifiedConfig == nil || len(cfg.UnifiedConfig.Models) == 0 {
+		return running, effort, nil
+	}
+
+	level, err := InheritReasoningLevel(cfg.UnifiedConfig.Models, running, effort)
+
+	return running, level, err
+}
+
 // RunningModel names the model a session recorded on id runs on: an id no longer
 // configured runs on the default model, while the record keeps it.
 func RunningModel(cfg *Config, id string) string {

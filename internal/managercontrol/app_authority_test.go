@@ -199,6 +199,7 @@ func TestAppControllerHandlesEveryCapabilityMethod(t *testing.T) {
 		"SessionInputs", "BackgroundProcesses", "BackgroundProcessOutput", "ToolCall", "UploadFile", "OutputFile",
 		"ListBoxes", "ListSecrets", "CreateBox", "RemoveBox", "Configuration", "ChangeConfiguration",
 		"ApplyConfiguration", "DiscardConfiguration", "ListProviderModels",
+		"ListPipelines", "SavePipeline", "RemovePipeline",
 	}
 	appPassThrough := []string{"Subscribe", "Unsubscribe", "ListModels"}
 	var actual []string

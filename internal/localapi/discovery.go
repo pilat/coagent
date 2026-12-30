@@ -2,7 +2,9 @@ package localapi
 
 import (
 	"context"
+	"path/filepath"
 
+	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pilat/coagent/api/coagent/v1"
@@ -142,8 +144,12 @@ func (discoveryService) CreateProject(
 		return nil, err
 	}
 
+	if req.GetWorkDir() != "" && !filepath.IsAbs(req.GetWorkDir()) {
+		return nil, connect.Errorf(connect.CodeInvalidArgument, "work_dir must be an absolute path")
+	}
+
 	result, err := author.control.CreateProject(ctx, controllerapi.ProjectCreateData{
-		Name: req.GetName(), Temporary: req.GetTemporary(),
+		Name: req.GetName(), Temporary: req.GetTemporary(), WorkDir: req.GetWorkDir(),
 	})
 	if err != nil {
 		return nil, refusal(ctx, err)
@@ -249,7 +255,6 @@ func skill(entry controllerapi.ConfigSkillInfo) *coagentv1.Skill {
 func project(entry controllerapi.RecentProjectInfo) *coagentv1.Project {
 	result := &coagentv1.Project{
 		Name: entry.Name, Temporary: entry.Temporary, WorkDir: entry.Path, UnderProjectsRoot: entry.UnderProjectsRoot,
-		Pipeline: pipeline(entry.Pipeline),
 	}
 	if entry.LastActivity != nil {
 		result.LastActivity = timestamppb.New(*entry.LastActivity)

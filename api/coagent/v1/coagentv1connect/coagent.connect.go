@@ -22,6 +22,8 @@ const (
 	DiscoveryServiceName = "coagent.v1.DiscoveryService"
 	// ConfigurationServiceName is the fully-qualified name of the ConfigurationService service.
 	ConfigurationServiceName = "coagent.v1.ConfigurationService"
+	// PipelineServiceName is the fully-qualified name of the PipelineService service.
+	PipelineServiceName = "coagent.v1.PipelineService"
 	// DaemonServiceName is the fully-qualified name of the DaemonService service.
 	DaemonServiceName = "coagent.v1.DaemonService"
 )
@@ -156,6 +158,15 @@ const (
 	// ConfigurationServiceListProviderModelsProcedure is the procedure name of the
 	// ConfigurationService's ListProviderModels RPC.
 	ConfigurationServiceListProviderModelsProcedure = "/coagent.v1.ConfigurationService/ListProviderModels"
+	// PipelineServiceListPipelinesProcedure is the procedure name of the PipelineService's
+	// ListPipelines RPC.
+	PipelineServiceListPipelinesProcedure = "/coagent.v1.PipelineService/ListPipelines"
+	// PipelineServiceSavePipelineProcedure is the procedure name of the PipelineService's SavePipeline
+	// RPC.
+	PipelineServiceSavePipelineProcedure = "/coagent.v1.PipelineService/SavePipeline"
+	// PipelineServiceRemovePipelineProcedure is the procedure name of the PipelineService's
+	// RemovePipeline RPC.
+	PipelineServiceRemovePipelineProcedure = "/coagent.v1.PipelineService/RemovePipeline"
 	// DaemonServiceGetStatusProcedure is the procedure name of the DaemonService's GetStatus RPC.
 	DaemonServiceGetStatusProcedure = "/coagent.v1.DaemonService/GetStatus"
 )
@@ -1620,6 +1631,7 @@ type DiscoveryServiceClient interface {
 	// ListSpawnFavorites lists the configured favorite project paths.
 	ListSpawnFavorites(context.Context, *v1.ListSpawnFavoritesRequest) (*v1.ListSpawnFavoritesResponse, error)
 	// CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
+	// With work_dir it registers a folder that exists.
 	CreateProject(context.Context, *v1.CreateProjectRequest) (*v1.CreateProjectResponse, error)
 	// ListBoxes lists the projects' boxes that exist, as Docker reports them, and changes nothing. Apps are refused.
 	// Unavailable means that Docker did not answer and the same read may succeed later.
@@ -1659,6 +1671,7 @@ type DiscoveryServiceHandler interface {
 	// ListSpawnFavorites lists the configured favorite project paths.
 	ListSpawnFavorites(context.Context, *v1.ListSpawnFavoritesRequest) (*v1.ListSpawnFavoritesResponse, error)
 	// CreateProject creates a folder project under the projects root, or a temporary one, or opens an existing one.
+	// With work_dir it registers a folder that exists.
 	CreateProject(context.Context, *v1.CreateProjectRequest) (*v1.CreateProjectResponse, error)
 	// ListBoxes lists the projects' boxes that exist, as Docker reports them, and changes nothing. Apps are refused.
 	// Unavailable means that Docker did not answer and the same read may succeed later.
@@ -2159,6 +2172,152 @@ func (h configurationServiceHandler) listProviderModels(ctx context.Context, _ c
 		return err
 	}
 	res, err := h.svc.ListProviderModels(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	pipelineServiceListPipelinesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("ListPipelines"),
+			Procedure:  PipelineServiceListPipelinesProcedure,
+		}
+	})
+	pipelineServiceSavePipelineSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("SavePipeline"),
+			Procedure:  PipelineServiceSavePipelineProcedure,
+		}
+	})
+	pipelineServiceRemovePipelineSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("RemovePipeline"),
+			Procedure:  PipelineServiceRemovePipelineProcedure,
+		}
+	})
+)
+
+// PipelineServiceClient is a client for the coagent.v1.PipelineService service.
+type PipelineServiceClient interface {
+	// ListPipelines returns pipelines in creation order; empty work_dir uses exactly the projects returned by ListProjects.
+	// An explicit work_dir serves any registered project, listed or not. A project starts with none.
+	ListPipelines(context.Context, *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error)
+	// SavePipeline stores a new pipeline (id 0) or the next revision of one. A pipeline that breaks a rule is not
+	// stored and comes back with its problems. Apps are refused.
+	SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error)
+	// RemovePipeline takes a pipeline away. Apps are refused.
+	RemovePipeline(context.Context, *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error)
+}
+
+// NewPipelineServiceClient constructs a client for the coagent.v1.PipelineService service. Multiple
+// service clients may share a single connect.Client.
+func NewPipelineServiceClient(client *connect.Client) PipelineServiceClient {
+	return &pipelineServiceClient{client: client}
+}
+
+// PipelineServiceHandler is an implementation of the coagent.v1.PipelineService service.
+type PipelineServiceHandler interface {
+	// ListPipelines returns pipelines in creation order; empty work_dir uses exactly the projects returned by ListProjects.
+	// An explicit work_dir serves any registered project, listed or not. A project starts with none.
+	ListPipelines(context.Context, *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error)
+	// SavePipeline stores a new pipeline (id 0) or the next revision of one. A pipeline that breaks a rule is not
+	// stored and comes back with its problems. Apps are refused.
+	SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error)
+	// RemovePipeline takes a pipeline away. Apps are refused.
+	RemovePipeline(context.Context, *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error)
+}
+
+// RegisterPipelineServiceHandler registers svc as the coagent.v1.PipelineService implementation on
+// server.
+func RegisterPipelineServiceHandler(server *connect.Server, svc PipelineServiceHandler) {
+	adapter := pipelineServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: pipelineServiceListPipelinesSpec(), Handler: adapter.listPipelines},
+		connect.Method{Spec: pipelineServiceSavePipelineSpec(), Handler: adapter.savePipeline},
+		connect.Method{Spec: pipelineServiceRemovePipelineSpec(), Handler: adapter.removePipeline},
+	)
+}
+
+// UnimplementedPipelineServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedPipelineServiceHandler struct{}
+
+func (UnimplementedPipelineServiceHandler) ListPipelines(context.Context, *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.ListPipelines is not implemented")
+}
+
+func (UnimplementedPipelineServiceHandler) SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.SavePipeline is not implemented")
+}
+
+func (UnimplementedPipelineServiceHandler) RemovePipeline(context.Context, *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.RemovePipeline is not implemented")
+}
+
+type pipelineServiceClient struct {
+	client *connect.Client
+}
+
+func (c *pipelineServiceClient) ListPipelines(ctx context.Context, req *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error) {
+	var res v1.ListPipelinesResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceListPipelinesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *pipelineServiceClient) SavePipeline(ctx context.Context, req *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error) {
+	var res v1.SavePipelineResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceSavePipelineSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *pipelineServiceClient) RemovePipeline(ctx context.Context, req *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error) {
+	var res v1.RemovePipelineResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceRemovePipelineSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type pipelineServiceHandler struct{ svc PipelineServiceHandler }
+
+func (h pipelineServiceHandler) listPipelines(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListPipelinesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListPipelines(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h pipelineServiceHandler) savePipeline(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SavePipelineRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SavePipeline(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h pipelineServiceHandler) removePipeline(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemovePipelineRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemovePipeline(ctx, &req)
 	if err != nil {
 		return err
 	}

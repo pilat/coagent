@@ -26,6 +26,7 @@ import (
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/memory"
 	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionbus"
@@ -101,6 +102,9 @@ func newCoreComponents(
 	scheduleStore := schedule.NewStore(db, sessionStore)
 	curatedStore := memory.NewCuratedStore(db)
 	linkStore := subagent.NewStore(db, sessionStore)
+	pipelines := pipelinestore.NewStore(db, sessionStore, func(model, effort string) (string, string, error) {
+		return config.BlockModel(cfg, model, effort)
+	})
 	applier := configapply.New(ops, cfg.SecretValues, config.SecretValues(secrets, nil))
 
 	budgetSvc := budget.New(budget.PolicyStore(sessionStore))
@@ -118,6 +122,7 @@ func newCoreComponents(
 		environments,
 		proxy,
 		linkStore,
+		pipelines,
 		budgetSvc,
 		backgroundprocess.NewStore(db, sessionStore),
 		progressSvc,
@@ -131,12 +136,13 @@ func newCoreComponents(
 		agentserver.NewSources(marketplaces, mcpRegistry, expandReferences),
 	)
 
-	return newCoreControl(daemonSvc, sessionStore, environments, cfg, bus, scheduleStore, applier), daemonSvc
+	return newCoreControl(daemonSvc, sessionStore, pipelines, environments, cfg, bus, scheduleStore, applier), daemonSvc
 }
 
 func newCoreControl(
 	service *daemon.Service,
 	sessions *sessionstore.Store,
+	pipelines *pipelinestore.Store,
 	environments environment.Service,
 	cfg *config.Config,
 	bus *sessionbus.Bus,
@@ -144,7 +150,7 @@ func newCoreControl(
 	applier *configapply.Service,
 ) *core {
 	discovery := managerdiscovery.New(sessions, environments, cfg)
-	controller := managercontrol.New(service, sessions, environments, discovery, bus, applier)
+	controller := managercontrol.New(service, sessions, pipelines, environments, discovery, bus, applier)
 
 	return &core{
 		controller:     controller,

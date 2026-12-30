@@ -13,6 +13,7 @@ import (
 const (
 	defaultBoxImage = "buildpack-deps:noble-scm"
 	boxSecretsField = "box.secrets"
+	maxBoxImage     = 512
 )
 
 var (
@@ -116,6 +117,21 @@ func (c *UnifiedConfig) CheckProviderSecret(name string, secrets Secrets) error 
 	return nil
 }
 
+// CheckBoxImage refuses what Docker could read as an option or as more than one name; empty is the default image.
+func CheckBoxImage(image string) error {
+	if len(image) > maxBoxImage {
+		return fmt.Errorf("must not be longer than %d bytes", maxBoxImage)
+	}
+
+	if strings.HasPrefix(image, "-") || strings.ContainsFunc(image, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}) {
+		return errors.New("must not start with '-' or contain whitespace")
+	}
+
+	return nil
+}
+
 func containsBoxValue(text string, values []string) bool {
 	return slices.ContainsFunc(values, func(value string) bool {
 		return strings.Contains(text, value)
@@ -135,11 +151,8 @@ func validBoxHost(host string) bool {
 }
 
 func (c *UnifiedConfig) validateBox() error {
-	image := c.Box.Image
-	if strings.HasPrefix(image, "-") || strings.ContainsFunc(image, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r)
-	}) {
-		return errors.New("box.image must not start with '-' or contain whitespace")
+	if err := CheckBoxImage(c.Box.Image); err != nil {
+		return fmt.Errorf("box.image %w", err)
 	}
 
 	return nil

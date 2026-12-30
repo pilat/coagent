@@ -15,6 +15,7 @@ import (
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/mcpstore"
+	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/progressruntime"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionbus"
@@ -38,6 +39,7 @@ type Service struct {
 	environments environment.Service
 	store        Store
 	links        subagent.Store
+	pipelines    *pipelinestore.Store
 	schedules    schedule.Service
 	budgets      budget.Service
 	processStore backgroundprocess.Store
@@ -71,6 +73,7 @@ func New(
 	egress Egress,
 
 	links subagent.Store,
+	pipelines *pipelinestore.Store,
 	budgetSvc budget.Service,
 	processStore backgroundprocess.Store,
 	progressSvc *progressruntime.Runtime,
@@ -94,6 +97,7 @@ func New(
 		applier:      applier,
 
 		links:     links,
+		pipelines: pipelines,
 		budgets:   budgetSvc,
 		schedules: scheduleSvc,
 		bus:       pubsub,

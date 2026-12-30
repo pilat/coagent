@@ -1,0 +1,72 @@
+package pipelinestore
+
+import (
+	"database/sql"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/pipeline"
+	"github.com/pilat/coagent/internal/sessionstore"
+)
+
+type fixture struct {
+	t        testing.TB
+	path     string
+	db       *sql.DB
+	sessions *sessionstore.Store
+	store    *Store
+	project  int64
+	workDir  string
+}
+
+func newFixture(t testing.TB) *fixture {
+	t.Helper()
+	f := &fixture{t: t, path: filepath.Join(t.TempDir(), "runs.db"), workDir: filepath.Join(t.TempDir(), "work")}
+	f.open()
+	t.Cleanup(func() { _ = f.db.Close() })
+	provider, err := migrate.NewProvider(f.db)
+	require.NoError(t, err)
+	_, err = provider.Up(t.Context())
+	require.NoError(t, err)
+	f.project, err = f.sessions.GetOrCreateProject(t.Context(), f.workDir)
+	require.NoError(t, err)
+	return f
+}
+
+// open reads the same file with new stores, as a server that starts does.
+func (f *fixture) open() {
+	f.t.Helper()
+	if f.db != nil {
+		require.NoError(f.t, f.db.Close())
+	}
+	db, err := migrate.OpenDB(f.t.Context(), f.path)
+	require.NoError(f.t, err)
+	f.db = db
+	f.sessions = sessionstore.NewStore(db)
+	f.store = NewStore(db, f.sessions, func(model, effort string) (string, string, error) {
+		return "on-" + model, effort, nil
+	})
+}
+
+func (f *fixture) save(definition controllerapi.Pipeline) controllerapi.Pipeline {
+	f.t.Helper()
+	require.Empty(f.t, pipeline.Validate(definition,
+		func(string, string) error { return nil }, func(string) error { return nil }))
+	saved, problems, err := f.store.SavePipeline(f.t.Context(), f.project, definition)
+	require.NoError(f.t, err)
+	require.Empty(f.t, problems)
+	return saved
+}
+
+func oneAIBlock(settings controllerapi.AISettings) controllerapi.Pipeline {
+	return controllerapi.Pipeline{
+		Name:        "Ask",
+		Inputs:      []controllerapi.PipelineInput{{Name: "task", Required: true}, {Name: "note"}},
+		Blocks:      []controllerapi.Block{{Name: "Answer", Kind: controllerapi.BlockKindAI, AI: &settings}},
+		Connections: []controllerapi.Connection{{To: "Answer"}},
+	}
+}

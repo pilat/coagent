@@ -4,7 +4,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ProjectSchema } from "../gen/coagent/v1/coagent_pb";
 import { useBoxes } from "../lib/boxes";
 import type { ProjectTab } from "../lib/route";
-import { useDetails } from "../lib/runs";
+import { storedRoot, useDetails } from "../lib/runs";
 import { S } from "../lib/store";
 import { render } from "../test/render";
 import { ProjectPage } from "./ProjectPage";
@@ -25,19 +25,19 @@ afterEach(() => {
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
 });
 
-it.each<ProjectTab>(["runs", "pipeline", "environment"])("keeps loading, errors and empty state apart on %s", (tab) => {
+it.each<ProjectTab>(["runs", "environment"])("keeps loading, errors and empty state apart on %s", (tab) => {
   const html = () => render(<ProjectPage workDir="/work/shop" tab={tab} />);
   expect(html()).toMatch(/Loading|mantine-Loader-root/);
-  expect(html()).not.toMatch(/No live runs|No pipeline|No box/);
+  expect(html()).not.toMatch(/No live runs|No box/);
   S.error = "Read refused";
   expect(html()).toContain("Read refused");
-  expect(html()).not.toMatch(/Loading|mantine-Loader-root|No live runs|No pipeline|No box/);
+  expect(html()).not.toMatch(/Loading|mantine-Loader-root|No live runs|No box/);
   expect(html()).toContain("Try again");
 });
 
-it.each<ProjectTab>(["pipeline", "environment"])("keeps stored-run errors out of the %s tab", (tab) => {
+it("keeps stored-run errors out of the environment tab", () => {
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: "Stored read refused" });
-  expect(render(<ProjectPage workDir="/work/shop" tab={tab} />)).not.toContain("Stored read refused");
+  expect(render(<ProjectPage workDir="/work/shop" tab="environment" />)).not.toContain("Stored read refused");
 });
 
 it("shows the box refusal without inventing a box", () => {
@@ -56,17 +56,37 @@ const figure = (html: string, label: string) =>
 
 it("says what a folder the server does not list means", () => {
   S.loaded = true;
-  const html = render(<ProjectPage workDir="/work/shop" tab="pipeline" />);
+  const html = render(<ProjectPage workDir="/work/shop" tab="runs" />);
   expect(html).toContain(">unlisted</span>");
-  expect(html.match(/The server does not list this folder\./g)).toHaveLength(2);
+  expect(html.match(/The server does not list this folder\./g)).toHaveLength(1);
   expect(html).toContain("It lists a temporary project only while it has a live run; another folder may have been moved, deleted or hidden.");
 });
 
 it("makes every tab a link to its address", () => {
   const html = render(<ProjectPage workDir="/work/shop" tab="runs" />);
-  for (const tab of ["", "/pipeline", "/environment"]) {
+  for (const tab of ["", "/environment"]) {
     expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*role="tab")(?=[^>]*href="#/projects/%2Fwork%2Fshop${tab}")`));
   }
+  expect(html).not.toContain("/pipeline");
+});
+
+it("names a live root's project when discovery does not list it", () => {
+  S.loaded = true;
+  S.roots.set("7", { ...storedRoot(7n), projectDir: "/work/shop", project: "Live project" });
+  const html = render(<ProjectPage workDir="/work/shop" tab="runs" />);
+  expect(html).toContain("Live project");
+  expect(html).not.toContain("unlisted");
+});
+
+it("names a temporary project and one that the server does not list", () => {
+  S.loaded = true;
+  S.projects = [create(ProjectSchema, { name: "shop", workDir: "/work/shop", temporary: true })];
+  const html = render(<ProjectPage workDir="/work/shop" tab="runs" />);
+  expect(html).toContain("temporary");
+  expect(html).not.toContain("unlisted");
+  expect(render(<ProjectPage workDir="/work/gone" tab="runs" />)).toContain("unlisted");
+  S.loaded = false;
+  expect(render(<ProjectPage workDir="/work/gone" tab="runs" />)).not.toContain("unlisted");
 });
 
 it.each([null, "Read refused"])("keeps unread last activity unknown: %s", (error) => {

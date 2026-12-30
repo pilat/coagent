@@ -204,11 +204,7 @@ func (m models) effort(model, requested, inherited string) (string, error) {
 		return level, nil
 	}
 
-	if level, err := config.ResolveReasoningLevel(m.entries, model, inherited); err == nil {
-		return level, nil
-	}
-
-	level, err := config.ResolveReasoningLevel(m.entries, model, "")
+	level, err := config.InheritReasoningLevel(m.entries, model, inherited)
 	if err != nil {
 		return "", fmt.Errorf("%w", err)
 	}

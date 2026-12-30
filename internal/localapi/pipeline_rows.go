@@ -1,0 +1,167 @@
+package localapi
+
+import (
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/pilat/coagent/api/coagent/v1"
+	"github.com/pilat/coagent/internal/controllerapi"
+)
+
+// Values that a client sends and this server does not know become words that Validate refuses.
+var (
+	blockKinds = map[controllerapi.BlockKind]coagentv1.BlockKind{
+		controllerapi.BlockKindAI: coagentv1.BlockKind_BLOCK_KIND_AI,
+	}
+	connectionOutcomes = map[controllerapi.ConnectionOutcome]coagentv1.ConnectionOutcome{
+		controllerapi.OnSuccess: coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_SUCCESS,
+		controllerapi.OnFailure: coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_FAILURE,
+		controllerapi.OnAlways:  coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_ALWAYS,
+	}
+	testOperators = map[controllerapi.TestOperator]coagentv1.TestOperator{
+		controllerapi.TestIs:          coagentv1.TestOperator_TEST_OPERATOR_IS,
+		controllerapi.TestIsNot:       coagentv1.TestOperator_TEST_OPERATOR_IS_NOT,
+		controllerapi.TestContains:    coagentv1.TestOperator_TEST_OPERATOR_CONTAINS,
+		controllerapi.TestContainsNot: coagentv1.TestOperator_TEST_OPERATOR_CONTAINS_NOT,
+		controllerapi.TestGreater:     coagentv1.TestOperator_TEST_OPERATOR_GREATER,
+		controllerapi.TestLess:        coagentv1.TestOperator_TEST_OPERATOR_LESS,
+	}
+)
+
+func pipelineRow(definition controllerapi.Pipeline) *coagentv1.Pipeline {
+	result := &coagentv1.Pipeline{
+		Id: definition.ID, WorkDir: definition.WorkDir, Name: definition.Name, Revision: definition.Revision,
+		Image: definition.Image,
+	}
+	if !definition.UpdatedAt.IsZero() {
+		result.UpdatedAt = timestamppb.New(definition.UpdatedAt)
+	}
+
+	for _, input := range definition.Inputs {
+		result.Inputs = append(result.Inputs, &coagentv1.PipelineInput{
+			Name: input.Name, Required: input.Required, Multiline: input.Multiline, Help: input.Help,
+		})
+	}
+
+	for _, entry := range definition.Blocks {
+		result.Blocks = append(result.Blocks, blockRow(entry))
+	}
+
+	for _, connection := range definition.Connections {
+		result.Connections = append(result.Connections, connectionRow(connection))
+	}
+
+	return result
+}
+
+func blockRow(entry controllerapi.Block) *coagentv1.Block {
+	result := &coagentv1.Block{
+		Name: entry.Name, Kind: blockKinds[entry.Kind],
+		RunningModel: entry.RunningModel, RunningEffort: entry.RunningEffort,
+	}
+	if entry.Position != nil {
+		result.Position = &coagentv1.Position{X: entry.Position.X, Y: entry.Position.Y}
+	}
+
+	if entry.AI != nil {
+		result.Ai = &coagentv1.AISettings{
+			Model: entry.AI.Model, Effort: entry.AI.Effort,
+			Instructions: entry.AI.Instructions, Message: entry.AI.Message,
+		}
+	}
+
+	return result
+}
+
+func connectionRow(connection controllerapi.Connection) *coagentv1.Connection {
+	result := &coagentv1.Connection{
+		From: connection.From, To: connection.To, On: connectionOutcomes[connection.On],
+		Limit: int32(connection.Limit),
+	}
+	if test := connection.Test; test != nil {
+		result.Test = &coagentv1.ConnectionTest{
+			Value: test.Value, Operator: testOperators[test.Operator], Against: test.Against,
+		}
+	}
+
+	return result
+}
+
+// sentPipeline reads what a client may set; the server's own fields are left out.
+func sentPipeline(sent *coagentv1.Pipeline) controllerapi.Pipeline {
+	result := controllerapi.Pipeline{
+		Name: sent.GetName(), ID: sent.GetId(), Revision: sent.GetRevision(),
+		Image:  sent.GetImage(),
+		Inputs: []controllerapi.PipelineInput{},
+		Blocks: []controllerapi.Block{}, Connections: []controllerapi.Connection{},
+	}
+
+	for _, input := range sent.GetInputs() {
+		result.Inputs = append(result.Inputs, controllerapi.PipelineInput{
+			Name:      input.GetName(),
+			Required:  input.GetRequired(),
+			Multiline: input.GetMultiline(),
+			Help:      input.GetHelp(),
+		})
+	}
+
+	for _, entry := range sent.GetBlocks() {
+		result.Blocks = append(result.Blocks, sentBlock(entry))
+	}
+
+	for _, connection := range sent.GetConnections() {
+		result.Connections = append(result.Connections, sentConnection(connection))
+	}
+
+	return result
+}
+
+func sentBlock(entry *coagentv1.Block) controllerapi.Block {
+	result := controllerapi.Block{
+		Name: entry.GetName(), Kind: word(blockKinds, entry.GetKind()),
+	}
+	if position := entry.GetPosition(); position != nil {
+		result.Position = &controllerapi.BlockPosition{X: position.GetX(), Y: position.GetY()}
+	}
+
+	if settings := entry.GetAi(); settings != nil {
+		result.AI = &controllerapi.AISettings{
+			Model: settings.GetModel(), Effort: settings.GetEffort(),
+			Instructions: settings.GetInstructions(), Message: settings.GetMessage(),
+		}
+	}
+
+	return result
+}
+
+func sentConnection(connection *coagentv1.Connection) controllerapi.Connection {
+	result := controllerapi.Connection{
+		From:  connection.GetFrom(),
+		To:    connection.GetTo(),
+		On:    controllerapi.OnSuccess,
+		Limit: int(connection.GetLimit()),
+	}
+	if connection.GetOn() != coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_UNSPECIFIED {
+		result.On = word(connectionOutcomes, connection.GetOn())
+	}
+
+	if test := connection.GetTest(); test != nil {
+		result.Test = &controllerapi.ConnectionTest{
+			Value: test.GetValue(), Operator: word(testOperators, test.GetOperator()), Against: test.GetAgainst(),
+		}
+	}
+
+	return result
+}
+
+func word[K ~string, V interface {
+	comparable
+	String() string
+}](words map[K]V, value V) K {
+	for name, known := range words {
+		if known == value {
+			return name
+		}
+	}
+
+	return K(value.String())
+}

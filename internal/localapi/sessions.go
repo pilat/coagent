@@ -170,6 +170,14 @@ func refusal(ctx context.Context, err error) error {
 		return connect.Errorf(connect.CodeUnavailable, "the local API is closing")
 	}
 
+	if errors.Is(err, controllerapi.ErrPipelineChanged) {
+		return connect.Errorf(connect.CodeAborted, "%s", controllerapi.ErrPipelineChanged)
+	}
+
+	if errors.Is(err, controllerapi.ErrNoPipeline) {
+		return connect.Errorf(connect.CodeFailedPrecondition, "%s", controllerapi.ErrNoPipeline)
+	}
+
 	if errors.Is(err, controllerapi.ErrUnavailable) || errors.Is(err, controllerapi.ErrDockerUnavailable) ||
 		errors.Is(err, controllerapi.ErrConfigurationUnreadable) {
 		return connect.Errorf(connect.CodeUnavailable, "%s", err.Error())

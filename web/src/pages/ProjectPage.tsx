@@ -1,17 +1,13 @@
 import { Anchor, Group, Tabs } from "@mantine/core";
-import { IconActivity, IconBox, IconRoute, type Icon } from "@tabler/icons-react";
-import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
+import { IconActivity, IconBox, type Icon } from "@tabler/icons-react";
 import { useBoxes } from "../lib/boxes";
 import { projectList, runsOfProject } from "../lib/projects";
 import { hrefOf, type ProjectTab, type Route } from "../lib/route";
 import { useDetails } from "../lib/runs";
 import { S, loadAll, tsDate } from "../lib/store";
-import { Card } from "../ui/Card";
 import { Page } from "../ui/Page";
-import { Empty, Loading } from "../ui/States";
 import { Figure, MonoValue, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
-import { BlockList } from "./BlockList";
 import { BoxState } from "./BoxFacts";
 import { BoxCard } from "./BoxCard";
 import { PlusButton, useNewRun } from "./NewRun";
@@ -20,7 +16,6 @@ import { RunsCard } from "./RunsCard";
 
 const TABS: { value: ProjectTab; label: string; icon: Icon }[] = [
   { value: "runs", label: "Runs", icon: IconActivity },
-  { value: "pipeline", label: "Pipeline", icon: IconRoute },
   { value: "environment", label: "Environment", icon: IconBox },
 ];
 
@@ -29,19 +24,6 @@ const UNLISTED = "The server does not list this folder. It lists a temporary pro
 
 // The library's tab passes these on, although its types know only a button. A link opens in a new browser tab too.
 const linkTo = (route: Route) => ({ component: "a", href: hrefOf(route) });
-
-function PipelineCard({ pipeline, unlisted }: { pipeline?: Pipeline; unlisted: boolean }) {
-  if (pipeline) {
-    return (
-      <Card title="Pipeline" icon={IconRoute}>
-        <BlockList pipeline={pipeline} />
-      </Card>
-    );
-  }
-  if (S.error) return null;
-  const none = unlisted ? UNLISTED : "No pipeline to show for this project.";
-  return <Card flush>{S.loaded ? <Empty icon={IconRoute}>{none}</Empty> : <Loading />}</Card>;
-}
 
 export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab }) {
   const stored = useDetails();
@@ -102,9 +84,6 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
         </Tabs.List>
         <Tabs.Panel value="runs" pt="lg">
           {S.loaded || !S.error ? <RunsCard stored={stored} workDir={workDir} onNewRun={() => newRun.open()} /> : null}
-        </Tabs.Panel>
-        <Tabs.Panel value="pipeline" pt="lg">
-          <PipelineCard pipeline={project?.pipeline} unlisted={unlisted} />
         </Tabs.Panel>
         <Tabs.Panel value="environment" pt="lg">
           <BoxCard workDir={workDir} name={name} read={read} />
