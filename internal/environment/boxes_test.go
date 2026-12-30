@@ -199,8 +199,18 @@ func boxRemovalCalls(t *testing.T, f *boxFixture, name string) [][]string {
 	require.NoError(t, err)
 	var calls [][]string
 	for line := range strings.Lines(string(data)) {
+		if !strings.HasSuffix(line, "\n") {
+			break
+		}
+
 		var args []string
 		require.NoError(t, json.Unmarshal([]byte(line), &args))
+		for i, argument := range args {
+			if strings.HasPrefix(argument, "fixture-"+name+"-") {
+				args[i] = name
+			}
+		}
+
 		if !slices.Contains(args, name) {
 			continue
 		}

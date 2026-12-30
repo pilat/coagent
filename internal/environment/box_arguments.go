@@ -89,7 +89,7 @@ func (b *box) agentCommand(mark, relay string, virtualKeys map[string]string) []
 	args = append(args, egressArgs(relay)...)
 
 	return append(args,
-		b.name,
+		b.containerID,
 		filepath.Join(boxRuntimeDir, runtimeImage), AgentMode,
 		filepath.Join(boxRuntimeDir, coagenthome.AgentSocketFileName),
 		filepath.Join(boxRuntimeDir, coagenthome.EgressSocketFileName),

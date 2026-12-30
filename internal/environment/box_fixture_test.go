@@ -104,6 +104,10 @@ func (f *boxFixture) calls(t *testing.T, command string) [][]string {
 	require.NoError(t, err)
 	var calls [][]string
 	for line := range strings.Lines(string(data)) {
+		if !strings.HasSuffix(line, "\n") {
+			break
+		}
+
 		var args []string
 		require.NoError(t, json.Unmarshal([]byte(line), &args))
 		if len(args) > 0 && args[0] == command {

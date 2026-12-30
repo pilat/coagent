@@ -1,0 +1,220 @@
+package configops
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+const sectionIndent = 2
+
+// editSection changes one top-level section of config.yaml. Every line outside the section stays as the operator
+// wrote it; inside it comments stay, while blank lines and indentation become the encoder's.
+func editSection(doc []byte, name string, edit func(section *yaml.Node) error) ([]byte, error) {
+	e := &lineEdit{lines: bytes.SplitAfter(doc, []byte("\n")), nl: lineEnding(doc)}
+
+	start, end, err := e.section(doc, name)
+	if err != nil {
+		return nil, err
+	}
+
+	section, err := e.encodeSection(name, bytes.Join(e.lines[start:end], nil), edit)
+	if err != nil {
+		return nil, err
+	}
+
+	before := bytes.Join(e.lines[:start], nil)
+	if len(before) > 0 && !bytes.HasSuffix(before, []byte("\n")) {
+		before = append(before, e.nl...)
+	}
+
+	out := slices.Concat(before, section, bytes.Join(e.lines[end:], nil))
+	if err := sameOutside(doc, out, name); err != nil {
+		return nil, err
+	}
+
+	return out, nil
+}
+
+// section returns the section's lines as a half-open range, empty at the end of a document that lacks it.
+func (e *lineEdit) section(doc []byte, name string) (int, int, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal(doc, &root); err != nil {
+		return 0, 0, fmt.Errorf("parsing config file: %w", err)
+	}
+
+	if len(root.Content) == 0 {
+		return len(e.lines), len(e.lines), nil
+	}
+
+	top := root.Content[0]
+	if top.Kind != yaml.MappingNode || top.Style&yaml.FlowStyle != 0 || top.Column != 1 {
+		return 0, 0, sectionShapeError(name)
+	}
+
+	start, end := len(e.lines), len(e.lines)
+
+	for i := 0; i < len(top.Content); i += 2 {
+		if top.Content[i].Value != name {
+			continue
+		}
+
+		start = top.Content[i].Line - 1
+		if i+2 < len(top.Content) {
+			end = top.Content[i+2].Line - 1
+		}
+	}
+
+	// Blank lines and comments in the first column belong to what follows the section.
+	for end > start+1 && outsideSection(e.lines[end-1]) {
+		end--
+	}
+
+	return start, end, nil
+}
+
+func (e *lineEdit) encodeSection(name string, text []byte, edit func(section *yaml.Node) error) ([]byte, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal(text, &root); err != nil {
+		return nil, sectionShapeError(name)
+	}
+
+	if len(root.Content) == 0 {
+		root = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	}
+
+	section, err := child(root.Content[0], name)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := edit(section); err != nil {
+		return nil, err
+	}
+
+	if len(section.Content) == 0 {
+		return nil, nil
+	}
+
+	var out bytes.Buffer
+
+	encoder := yaml.NewEncoder(&out)
+	encoder.SetIndent(sectionIndent)
+
+	if err := encoder.Encode(&root); err != nil {
+		return nil, fmt.Errorf("encode %s: %w", name, err)
+	}
+
+	return bytes.ReplaceAll(out.Bytes(), []byte("\n"), []byte(e.nl)), nil
+}
+
+func outsideSection(line []byte) bool {
+	return len(bytes.TrimSpace(line)) == 0 || bytes.HasPrefix(line, []byte("#"))
+}
+
+// sameOutside refuses an edit that changed what another section means.
+func sameOutside(before, after []byte, name string) error {
+	var was, is map[string]any
+	if err := errors.Join(yaml.Unmarshal(before, &was), yaml.Unmarshal(after, &is)); err != nil {
+		return sectionShapeError(name)
+	}
+
+	delete(was, name)
+	delete(is, name)
+
+	if len(was)+len(is) > 0 && !reflect.DeepEqual(was, is) {
+		return sectionShapeError(name)
+	}
+
+	return nil
+}
+
+func sectionShapeError(name string) error {
+	return fmt.Errorf(
+		"%s cannot be edited in place as config.yaml is written now; edit it on the server",
+		name,
+	)
+}
+
+// child returns the named collection of a mapping and adds an empty mapping where there is none.
+// An alias is refused: an edit of it would be lost, or would change the place it points to.
+func child(parent *yaml.Node, name string) (*yaml.Node, error) {
+	_, value := mappingEntry(parent, name)
+	if value == nil {
+		value = &yaml.Node{Kind: yaml.MappingNode}
+		setEntry(parent, name, value)
+	}
+
+	if value.Kind == yaml.ScalarNode && value.ShortTag() == "!!null" {
+		*value = yaml.Node{Kind: yaml.MappingNode, LineComment: value.LineComment}
+	}
+
+	if value.Kind != yaml.MappingNode && value.Kind != yaml.SequenceNode {
+		return nil, sectionShapeError(name)
+	}
+
+	return value, nil
+}
+
+// setEntry keeps the comment that stands beside a replaced value.
+func setEntry(parent *yaml.Node, name string, value *yaml.Node) {
+	for i := 0; i+1 < len(parent.Content); i += 2 {
+		if parent.Content[i].Value != name {
+			continue
+		}
+
+		previous := parent.Content[i+1]
+		value.LineComment = previous.LineComment
+
+		if previous.Kind == yaml.ScalarNode && value.Kind == yaml.ScalarNode {
+			value.Style = previous.Style
+		}
+
+		parent.Content[i+1] = value
+
+		return
+	}
+
+	parent.Content = append(parent.Content, scalar(name), value)
+}
+
+func removeEntry(parent *yaml.Node, name string) bool {
+	for i := 0; i+1 < len(parent.Content); i += 2 {
+		if parent.Content[i].Value == name {
+			parent.Content = slices.Delete(parent.Content, i, i+2)
+
+			return true
+		}
+	}
+
+	return false
+}
+
+func scalar(value string) *yaml.Node {
+	node := &yaml.Node{}
+	node.SetString(strings.TrimSpace(value))
+
+	return node
+}
+
+// setList replaces a list of texts; an equal one keeps its comments and its layout.
+func setList(parent *yaml.Node, name string, values []string) {
+	list := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, value := range values {
+		list.Content = append(list.Content, scalar(value))
+	}
+
+	_, current := mappingEntry(parent, name)
+	if current != nil && slices.EqualFunc(current.Content, list.Content, sameText) {
+		return
+	}
+
+	setEntry(parent, name, list)
+}
+
+func sameText(left, right *yaml.Node) bool { return left.Value == right.Value }

@@ -1,5 +1,6 @@
 import { Button, Group, Modal } from "@mantine/core";
 import type { FormEvent, ReactNode } from "react";
+import { restarting } from "../lib/configuration";
 import { ErrorNote } from "./States";
 
 type DialogProps = {
@@ -30,7 +31,7 @@ type FormProps = {
 export function DialogForm({ submitLabel, busy, error, onSubmit, onCancel, children }: FormProps) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!busy) onSubmit();
+    if (!busy && !restarting()) onSubmit();
   };
   return (
     <form onSubmit={submit}>
@@ -40,7 +41,7 @@ export function DialogForm({ submitLabel, busy, error, onSubmit, onCancel, child
         <Button variant="default" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" loading={busy}>
+        <Button type="submit" loading={busy} disabled={restarting()}>
           {submitLabel}
         </Button>
       </Group>

@@ -3,7 +3,7 @@ import { Children, isValidElement, useState, type FormEvent } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FileField } from "../FileField";
 import { startRun, type RunPlace } from "../lib/startRun";
-import { SidePanelForm } from "../ui/SidePanel";
+import { FormPanel } from "../ui/SidePanel";
 import { NewRunForm } from "./NewRun";
 
 vi.mock("react", async (original) => ({
@@ -38,7 +38,7 @@ function form(place: RunPlace, opened = true) {
     return { model: model.props as any, files: files.props as any, task: task.props as any };
   };
   const submit = () => {
-    const panel = SidePanelForm(draw());
+    const panel = FormPanel({ ...draw(), asking: false, onAsk: () => {} });
     panel.props.children.props.onSubmit({ preventDefault: vi.fn() } as unknown as FormEvent);
   };
   return { draw, fields, submit };

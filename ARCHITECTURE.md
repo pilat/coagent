@@ -29,7 +29,7 @@ network listener until `api.listen` binds the loopback listener; the operator se
 It listens on four same-user Unix sockets: `internal/localapi` owns the control
 socket, which serves only tokenless `coagent.v1` `DaemonService.GetStatus` behind
 `coagent status`; when API clients are configured, the API socket serves the
-authenticated session, output, chat and discovery services; `agentserver` serves agents on `~/.coagent/runtime/agent.sock` and `egress` serves box relays on `~/.coagent/runtime/egress.sock`
+authenticated session, output, chat, discovery and configuration services; `agentserver` serves agents on `~/.coagent/runtime/agent.sock` and `egress` serves box relays on `~/.coagent/runtime/egress.sock`
 ([ADR-0109](docs/adr/0109-status-is-a-coagent-v1-call-on-the-control-socket.md)).
 
 ```
@@ -75,12 +75,12 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
 - `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including the runtime directory and each project's process output; opens the operator's global instruction, skill, subagent and hook files.
 - `internal/config` — typed configuration, credential-field enumeration, secrets resolution policy and the pure rules that pick a session's model and effort.
-- `internal/configapply` — configuration secret hiding and restoring, serialized commit claim and restart trigger; owns no tools.
-- `internal/configops` — guarded whole-document configuration staging, the operator CLI's api-client line edit, backups and the boot-rollback marker.
+- `internal/configapply` — saved/in-use configuration views and differences, typed saves and exact discard, model secret hiding/restoring, serialized commit claim and restart trigger; owns no tools.
+- `internal/configops` — guarded configuration staging, section-preserving edits, the operator CLI's api-client line edit, backups, booted/refused copies and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
 - `internal/egress` — the boxes' only way to the network: tree-token admission, virtual keys and authority, header exchange on listed HTTPS hosts, public HTTP and tunnels; refuses private addresses, the server's own addresses and attached networks.
-- `internal/environment` — owns each project's box: the folder's admission, container, volume and mounts, entering it, ending one tree by its mark and stopping it behind the last agent; lists the boxes that exist; starts the server's `docker` client; relays masked agent logs; creates and checks work directories.
+- `internal/environment` — owns each project's box: folder admission, labelled container, volume and mounts, creation, replacement and removal, tree entry/ending and stop behind the last agent; lists existing boxes; starts the server's `docker` client; relays masked agent logs; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, execution in the box, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
@@ -90,7 +90,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/llm/llmtest` — test-support oracle for provider transcript validity; imported only by tests, never by a binary.
 - `internal/llmwire` — provider-neutral model request, message, response and tool vocabulary, canonical image sniffing and byte limit.
 - `internal/loader` — project context, skills and their stored folder copies, MCP-skill activation and subagent definitions; parsing and precedence over the server's sources.
-- `internal/localapi` — authenticated session, output, chat and discovery services on the API socket, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
+- `internal/localapi` — authenticated session, output, chat, discovery and configuration services on the API socket, dispatched through the bound controller capability; `DaemonService.GetStatus` alone on the anonymous control socket; owns both socket binds and, when `api.listen` is set, the loopback listener behind the browser guard, which routes reads outside `coagent.v1` to the web client handler it is given.
 - `internal/logger` — structured logging, agent-log relay, registered-secret redaction and streaming secret scans.
 - `internal/lsp` — language-server process client for code-intelligence tools.
 - `internal/managers` — parked: manager lifecycle coordinator, checking the `managers:` section and opening each in-process connection.
@@ -101,7 +101,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/mcpstore` — the durable MCP registry ledger and scope precedence.
 - `internal/memory` — the curated per-project memory ledger.
 - `internal/managerdelivery` — parked with its one caller, the Telegram manager: transport-neutral chat entry, ordered cursor delivery and retry policy.
-- `internal/managercontrol` — operator and app controller capabilities, project creation, project-scoped delegation and manager chat adaptation.
+- `internal/managercontrol` — operator and app controller capabilities, registered-project box acts, typed configuration acts through `configapply`, project creation, project-scoped delegation and manager chat adaptation.
 - `internal/managerdiscovery` — manager-facing project listing (temporary ones included) with each project's pipeline, boxes by project, names and hosts of box secrets, model and spawn-favorites discovery.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
@@ -830,24 +830,29 @@ retain their delivery and retry behavior.
 
 ### Configuration apply and boot rollback
 
-The agent's configuration tools call the server, where config apply hides secret values with per-process keyed
-placeholders and refuses a parsed document when a credential cannot be hidden whole.
-An edit restores current placeholders verbatim and refuses unknown ones or placements that would reveal their values after restart.
-Config operations validate the restored whole document and refuse candidates with no models, including fragments.
-Config apply takes one process-wide commit slot; config operations write a recoverable backup, a pending-apply marker
-and the new file atomically. The server posts the receipt before returning the ordinary tool result; the daemon requests one restart
-when the applying session's run ends, after its reply commits. A successful write holds the slot for the process image.
-Config operations also stage the operator CLI's line-level `api` edit, verified by re-parsing to change only
-`api.listen` and one operator client, without the models guard; the CLI commits it with an unattended marker
-and restarts the service itself ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
+The agent's configuration tools call the server, where `configapply` hides secret values with keyed placeholders.
+An edit restores current placeholders verbatim and refuses unknown ones or placements that would reveal values after restart;
+`configops` validates the restored whole document and refuses candidates with no models, including fragments.
+One process-wide claim serializes model edits and operator saves; `configops` writes backup, marker and atomic file replacement in that order.
+`config_edit` keeps the claim after success, posts its receipt and restarts when the applying run ends after its reply commits.
+Operator configuration acts instead check the file revision, change one section in place and release the claim without restarting.
+Configuration and discovery serve images, secret names and hosts as written; they provide no secrets-file value field.
+Refusal, problem and Docker text passes the existing `config_edit` masking; settings are returned unchanged.
+Readable invalid YAML or dotenv retains a masked problem and available in-use settings; unreadable files are `Unavailable`.
+Discard restores the exact booted bytes, including taking back hand edits, while the replaced file stays in a timestamped backup.
+Apply validates and commits unchanged bytes, keeps the claim and signals restart; applying settings already in use is refused.
+Nothing reloads live. Only an operator may use configuration or box acts ([ADR-0140](docs/adr/0140-the-operators-client-changes-the-configuration.md)).
+The CLI's line-level `api` edit changes only `api.listen` and one operator client, without the models guard;
+it commits with an unattended marker and restarts the service ([ADR-0120](docs/adr/0120-coagent-web-provisions-the-browser-client.md)).
 
-The marker names the session to notify on rollback, its backup and the intended
-configuration hash. Boot rolls back a failed start and posts one plain chat
-notice; successful or interrupted-before-write outcomes post nothing. Boot
-always attempts to clear the resolved marker, without an inbox result or model
-wake. Clearing compares decoded identity so old markers with extra fields also
-clear, while a newer marker stays protected. A crash between file write and
-result commit leaves an interrupted tool call; it is never re-executed.
+After the core starts, the loaded revision pins an atomic mode-0600 `config.yaml.booted` copy; a concurrent hand edit is not kept.
+A failed marked start restores the last booted file or its fallback backup, or removes a first file that had neither.
+Before restoring or removing it, rollback keeps `config.yaml.refused` (0600).
+Failure to keep the refused file is logged without preventing rollback. The running view names refused changes without the parser's reason.
+The marker names the session to notify, its backup and the intended hash; boot recognizes an earlier rollback only when refused and restored bytes match and the refused copy is not older than the marker.
+Boot posts one plain rollback notice, then attempts to clear the resolved marker without an inbox result or model wake.
+Clearing compares decoded identity, accepting old markers with extra fields and protecting a newer marker.
+A crash between file write and result commit leaves an interrupted tool call; it is never re-executed.
 
 ### Recovery and root-only publication
 
@@ -938,9 +943,11 @@ The container is the boundary ([ADR-0131](docs/adr/0131-agents-run-in-one-docker
 A box shows the project's folder and process directory read-write, the runtime directory read-only and the volume at the server's `HOME`; the composition root gives `environment` Git settings and, only with listed hosts, the public egress certificate.
 With listed hosts, each start rebuilds the bundle with coagent's certificate before image authorities and sets trust variables; otherwise the live image store remains. `GIT_CONFIG_SYSTEM` always names the runtime file, whose identity and `http.sslCAInfo` rank below repository settings ([ADR-0134](docs/adr/0134-the-box-start-makes-the-trust-bundle-and-git-reads-one-file.md)).
 It has no network card and reaches public hosts through the egress proxy; it inherits none of the server's environment variables and has its own memory and process limits.
-At a server start, a box whose project folder no longer exists loses its container and then its volume;
-any other inspection error keeps it.
-A volume labelled for this coagent home but another folder is replaced before a new container is created.
+At a server start, boxes with missing project folders lose container then volume; other inspection errors keep them.
+Operator removal preserves project files; home removal checks the volume's home and folder labels before any removal, and named remainders refuse success.
+The daemon ends idle agents first and refuses working runs, processes, open reads or unrecovered agents; sleepers can wake in a new box.
+Replacement uses a cached image when present; after removing a box it finishes despite disconnect, retaining home files.
+An ordinary run renews a volume for this home labelled for a different folder; operator acts refuse that state.
 
 Each agent's loopback relay carries its programs' bytes to `~/.coagent/runtime/egress.sock`, presenting the tree token before HTTP.
 The server admits only living trees and checks the resolved address at connect time, refusing private, local, metadata and overlay
@@ -1009,7 +1016,7 @@ in-process lifecycle signal that never crosses the socket.
 
 The API socket `~/.coagent/api.sock` is a second mode-0600 same-user Unix socket.
 Only the single-instance lock holder binds it, and only when `api.clients` is
-non-empty. It serves the four session, output, chat and discovery services with ConnectRPC over HTTP/1.1.
+non-empty. It serves the five session, output, chat, discovery and configuration services with ConnectRPC over HTTP/1.1.
 Every call carries `Authorization: Bearer <token>`. The daemon keeps only each client's
 SHA-256 token hash from `config.yaml`. The server checks the token in front of
 the RPC layer on every request to the socket, compares in constant time, and
@@ -1020,9 +1027,10 @@ host stamps on the input. An `operator` sends human input, `/config` included;
 an `app` sends plain-text sent messages with host-stamped program provenance.
 The composition root binds the appropriate controller capability; the API server reads no role and interprets
 no session commands.
-A configuration or MCP registry change therefore still runs only through a
-session's `/config` flow, except the operator's own `coagent web`; no RPC mutates configuration, reads or sets a secret's value, or
-streams model tokens. The operator client's plaintext token file stays outside every box unless the operator
+MCP registry changes still require a session's `/config` flow. Operators also change configuration through typed RPCs;
+apps and tree tokens cannot. Configuration exposes no secrets-file value field; no call streams model tokens.
+For well-formed operator-only calls an app gets `PermissionDenied`; missing or unrecognized bearers, including tree tokens, get `Unauthenticated`.
+The operator client's plaintext token file stays outside every box unless the operator
 places it in the project's folder; an API client holding it has that operator's authority
 ([ADR-0104](docs/adr/0104-the-local-api-is-the-two-durable-ledgers.md),
 [ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
@@ -1031,7 +1039,7 @@ socket or token; its caller binds the author, never request fields
 ([ADR-0105](docs/adr/0105-built-in-managers-are-local-api-clients-in-process.md)).
 An operator may name any regular file the agent can read in the box.
 An app's outside names are refused first; target, caller and park checks precede one rooted inspection of its uploads.
-`Unavailable` means a file read or a box listing Docker did not answer may succeed later; other refusals, including an agent that cannot start, are final.
+`Unavailable` includes unreadable configuration files; `Aborted` alone marks a stale configuration revision; other refusals carry their reason.
 
 The loopback listener (`api.listen`, off until the operator, `coagent web` or `coagent install` sets it) carries the
 API socket's same handler and token check. Configuration requires a canonical loopback IP literal and port;
@@ -1548,7 +1556,7 @@ in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 owned by `managerdelivery`. `managercontrol` owns root validation,
 liveness validation, app authority and project scope checks, DTO conversion, focus/cursor operations and project resolution and creation;
 `managerdiscovery` owns project listing (temporary ones included) with each project's pipeline, boxes by project, names and hosts of box secrets, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
-composition root supplies the daemon backend, store, environments, discovery and session bus.
+composition root supplies the daemon backend, store, environments, discovery, configuration owner and session bus.
 Projects are identified by directory. `ListProjects` returns registered, non-hidden
 projects whose folders exist. An operator's `CreateSession`
 asks `environment` to check that the path is an existing directory before registering it. Telegram's

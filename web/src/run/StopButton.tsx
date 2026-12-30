@@ -2,6 +2,7 @@ import { ActionIcon, Button, Tooltip } from "@mantine/core";
 import { IconPlayerStopFilled } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { sessions } from "../lib/client";
+import { restarting } from "../lib/configuration";
 import type { Root } from "../lib/store";
 import { useAct } from "./RunActions";
 import css from "./run.module.css";
@@ -21,6 +22,7 @@ export function StopButton({ root, inRow }: Props) {
     return () => window.clearTimeout(timer);
   }, [pressed]);
   const stop = async () => {
+    if (restarting()) return;
     setPressed(true);
     if (!(await act(() => sessions.stopSession({ sessionId: root.id })))) setPressed(false);
   };
@@ -39,6 +41,7 @@ export function StopButton({ root, inRow }: Props) {
           size={26}
           aria-label="Stop"
           loading={loading}
+          disabled={restarting()}
           // The second click can hit the next run after the first leaves Working.
           onClick={(event) => event.detail <= 1 && void stop()}
         >
@@ -50,6 +53,7 @@ export function StopButton({ root, inRow }: Props) {
           variant="light"
           leftSection={<IconPlayerStopFilled size={13} />}
           loading={loading}
+          disabled={restarting()}
           onClick={() => void stop()}
         >
           Stop

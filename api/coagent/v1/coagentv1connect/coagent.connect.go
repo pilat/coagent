@@ -20,6 +20,8 @@ const (
 	ChatServiceName = "coagent.v1.ChatService"
 	// DiscoveryServiceName is the fully-qualified name of the DiscoveryService service.
 	DiscoveryServiceName = "coagent.v1.DiscoveryService"
+	// ConfigurationServiceName is the fully-qualified name of the ConfigurationService service.
+	ConfigurationServiceName = "coagent.v1.ConfigurationService"
 	// DaemonServiceName is the fully-qualified name of the DaemonService service.
 	DaemonServiceName = "coagent.v1.DaemonService"
 )
@@ -135,6 +137,22 @@ const (
 	// DiscoveryServiceListSecretsProcedure is the procedure name of the DiscoveryService's ListSecrets
 	// RPC.
 	DiscoveryServiceListSecretsProcedure = "/coagent.v1.DiscoveryService/ListSecrets"
+	// DiscoveryServiceCreateBoxProcedure is the procedure name of the DiscoveryService's CreateBox RPC.
+	DiscoveryServiceCreateBoxProcedure = "/coagent.v1.DiscoveryService/CreateBox"
+	// DiscoveryServiceRemoveBoxProcedure is the procedure name of the DiscoveryService's RemoveBox RPC.
+	DiscoveryServiceRemoveBoxProcedure = "/coagent.v1.DiscoveryService/RemoveBox"
+	// ConfigurationServiceGetConfigurationProcedure is the procedure name of the ConfigurationService's
+	// GetConfiguration RPC.
+	ConfigurationServiceGetConfigurationProcedure = "/coagent.v1.ConfigurationService/GetConfiguration"
+	// ConfigurationServiceChangeConfigurationProcedure is the procedure name of the
+	// ConfigurationService's ChangeConfiguration RPC.
+	ConfigurationServiceChangeConfigurationProcedure = "/coagent.v1.ConfigurationService/ChangeConfiguration"
+	// ConfigurationServiceApplyConfigurationProcedure is the procedure name of the
+	// ConfigurationService's ApplyConfiguration RPC.
+	ConfigurationServiceApplyConfigurationProcedure = "/coagent.v1.ConfigurationService/ApplyConfiguration"
+	// ConfigurationServiceDiscardConfigurationProcedure is the procedure name of the
+	// ConfigurationService's DiscardConfiguration RPC.
+	ConfigurationServiceDiscardConfigurationProcedure = "/coagent.v1.ConfigurationService/DiscardConfiguration"
 	// DaemonServiceGetStatusProcedure is the procedure name of the DaemonService's GetStatus RPC.
 	DaemonServiceGetStatusProcedure = "/coagent.v1.DaemonService/GetStatus"
 )
@@ -1565,6 +1583,20 @@ var (
 			Procedure:  DiscoveryServiceListSecretsProcedure,
 		}
 	})
+	discoveryServiceCreateBoxSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("DiscoveryService").Methods().ByName("CreateBox"),
+			Procedure:  DiscoveryServiceCreateBoxProcedure,
+		}
+	})
+	discoveryServiceRemoveBoxSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("DiscoveryService").Methods().ByName("RemoveBox"),
+			Procedure:  DiscoveryServiceRemoveBoxProcedure,
+		}
+	})
 )
 
 // DiscoveryServiceClient is a client for the coagent.v1.DiscoveryService service.
@@ -1592,6 +1624,12 @@ type DiscoveryServiceClient interface {
 	// ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
 	// No call reads or sets a secret's value.
 	ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error)
+	// CreateBox makes a stopped box for a project from new_box_image. Docker may download the image first, so the call
+	// can take minutes; leaving it ends the download. Only an operator may call it.
+	CreateBox(context.Context, *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error)
+	// RemoveBox removes a project's box and what was installed in it. It is refused while a run or a background
+	// process is at work there. The project's folder is never touched. Only an operator may call it.
+	RemoveBox(context.Context, *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error)
 }
 
 // NewDiscoveryServiceClient constructs a client for the coagent.v1.DiscoveryService service.
@@ -1625,6 +1663,12 @@ type DiscoveryServiceHandler interface {
 	// ListSecrets lists the secrets every box gets a virtual key for: names and hosts. Apps are refused.
 	// No call reads or sets a secret's value.
 	ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error)
+	// CreateBox makes a stopped box for a project from new_box_image. Docker may download the image first, so the call
+	// can take minutes; leaving it ends the download. Only an operator may call it.
+	CreateBox(context.Context, *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error)
+	// RemoveBox removes a project's box and what was installed in it. It is refused while a run or a background
+	// process is at work there. The project's folder is never touched. Only an operator may call it.
+	RemoveBox(context.Context, *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error)
 }
 
 // RegisterDiscoveryServiceHandler registers svc as the coagent.v1.DiscoveryService implementation
@@ -1640,6 +1684,8 @@ func RegisterDiscoveryServiceHandler(server *connect.Server, svc DiscoveryServic
 		connect.Method{Spec: discoveryServiceCreateProjectSpec(), Handler: adapter.createProject},
 		connect.Method{Spec: discoveryServiceListBoxesSpec(), Handler: adapter.listBoxes},
 		connect.Method{Spec: discoveryServiceListSecretsSpec(), Handler: adapter.listSecrets},
+		connect.Method{Spec: discoveryServiceCreateBoxSpec(), Handler: adapter.createBox},
+		connect.Method{Spec: discoveryServiceRemoveBoxSpec(), Handler: adapter.removeBox},
 	)
 }
 
@@ -1676,6 +1722,14 @@ func (UnimplementedDiscoveryServiceHandler) ListBoxes(context.Context, *v1.ListB
 
 func (UnimplementedDiscoveryServiceHandler) ListSecrets(context.Context, *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.ListSecrets is not implemented")
+}
+
+func (UnimplementedDiscoveryServiceHandler) CreateBox(context.Context, *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.CreateBox is not implemented")
+}
+
+func (UnimplementedDiscoveryServiceHandler) RemoveBox(context.Context, *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.RemoveBox is not implemented")
 }
 
 type discoveryServiceClient struct {
@@ -1741,6 +1795,22 @@ func (c *discoveryServiceClient) ListBoxes(ctx context.Context, req *v1.ListBoxe
 func (c *discoveryServiceClient) ListSecrets(ctx context.Context, req *v1.ListSecretsRequest) (*v1.ListSecretsResponse, error) {
 	var res v1.ListSecretsResponse
 	if err := c.client.CallUnary(ctx, discoveryServiceListSecretsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *discoveryServiceClient) CreateBox(ctx context.Context, req *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error) {
+	var res v1.CreateBoxResponse
+	if err := c.client.CallUnary(ctx, discoveryServiceCreateBoxSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *discoveryServiceClient) RemoveBox(ctx context.Context, req *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error) {
+	var res v1.RemoveBoxResponse
+	if err := c.client.CallUnary(ctx, discoveryServiceRemoveBoxSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1838,6 +1908,216 @@ func (h discoveryServiceHandler) listSecrets(ctx context.Context, _ connect.Spec
 		return err
 	}
 	res, err := h.svc.ListSecrets(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h discoveryServiceHandler) createBox(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateBoxRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateBox(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h discoveryServiceHandler) removeBox(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemoveBoxRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemoveBox(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	configurationServiceGetConfigurationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("ConfigurationService").Methods().ByName("GetConfiguration"),
+			Procedure:  ConfigurationServiceGetConfigurationProcedure,
+		}
+	})
+	configurationServiceChangeConfigurationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("ConfigurationService").Methods().ByName("ChangeConfiguration"),
+			Procedure:  ConfigurationServiceChangeConfigurationProcedure,
+		}
+	})
+	configurationServiceApplyConfigurationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("ConfigurationService").Methods().ByName("ApplyConfiguration"),
+			Procedure:  ConfigurationServiceApplyConfigurationProcedure,
+		}
+	})
+	configurationServiceDiscardConfigurationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("ConfigurationService").Methods().ByName("DiscardConfiguration"),
+			Procedure:  ConfigurationServiceDiscardConfigurationProcedure,
+		}
+	})
+)
+
+// ConfigurationServiceClient is a client for the coagent.v1.ConfigurationService service.
+type ConfigurationServiceClient interface {
+	// GetConfiguration returns what the file says now, what the daemon uses, and what differs. Unavailable means that
+	// the file or the secrets file cannot be read at the moment.
+	GetConfiguration(context.Context, *v1.GetConfigurationRequest) (*v1.GetConfigurationResponse, error)
+	// ChangeConfiguration validates one change as a start would and writes it. A refused change writes nothing.
+	ChangeConfiguration(context.Context, *v1.ChangeConfigurationRequest) (*v1.ChangeConfigurationResponse, error)
+	// ApplyConfiguration restarts the daemon, which then uses the file. The restart cuts the step every working run is
+	// in and ends commands and background processes; the runs go on by themselves afterwards. If the daemon cannot
+	// start with the file, it goes back to the one it last started with and says so in rolled_back.
+	ApplyConfiguration(context.Context, *v1.ApplyConfigurationRequest) (*v1.ApplyConfigurationResponse, error)
+	// DiscardConfiguration returns the file to the exact text the daemon started with. It also takes back edits made by
+	// hand on the server since then; the file stays in a timestamped backup. Validation still needs valid secrets syntax.
+	DiscardConfiguration(context.Context, *v1.DiscardConfigurationRequest) (*v1.DiscardConfigurationResponse, error)
+}
+
+// NewConfigurationServiceClient constructs a client for the coagent.v1.ConfigurationService
+// service. Multiple service clients may share a single connect.Client.
+func NewConfigurationServiceClient(client *connect.Client) ConfigurationServiceClient {
+	return &configurationServiceClient{client: client}
+}
+
+// ConfigurationServiceHandler is an implementation of the coagent.v1.ConfigurationService service.
+type ConfigurationServiceHandler interface {
+	// GetConfiguration returns what the file says now, what the daemon uses, and what differs. Unavailable means that
+	// the file or the secrets file cannot be read at the moment.
+	GetConfiguration(context.Context, *v1.GetConfigurationRequest) (*v1.GetConfigurationResponse, error)
+	// ChangeConfiguration validates one change as a start would and writes it. A refused change writes nothing.
+	ChangeConfiguration(context.Context, *v1.ChangeConfigurationRequest) (*v1.ChangeConfigurationResponse, error)
+	// ApplyConfiguration restarts the daemon, which then uses the file. The restart cuts the step every working run is
+	// in and ends commands and background processes; the runs go on by themselves afterwards. If the daemon cannot
+	// start with the file, it goes back to the one it last started with and says so in rolled_back.
+	ApplyConfiguration(context.Context, *v1.ApplyConfigurationRequest) (*v1.ApplyConfigurationResponse, error)
+	// DiscardConfiguration returns the file to the exact text the daemon started with. It also takes back edits made by
+	// hand on the server since then; the file stays in a timestamped backup. Validation still needs valid secrets syntax.
+	DiscardConfiguration(context.Context, *v1.DiscardConfigurationRequest) (*v1.DiscardConfigurationResponse, error)
+}
+
+// RegisterConfigurationServiceHandler registers svc as the coagent.v1.ConfigurationService
+// implementation on server.
+func RegisterConfigurationServiceHandler(server *connect.Server, svc ConfigurationServiceHandler) {
+	adapter := configurationServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: configurationServiceGetConfigurationSpec(), Handler: adapter.getConfiguration},
+		connect.Method{Spec: configurationServiceChangeConfigurationSpec(), Handler: adapter.changeConfiguration},
+		connect.Method{Spec: configurationServiceApplyConfigurationSpec(), Handler: adapter.applyConfiguration},
+		connect.Method{Spec: configurationServiceDiscardConfigurationSpec(), Handler: adapter.discardConfiguration},
+	)
+}
+
+// UnimplementedConfigurationServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedConfigurationServiceHandler struct{}
+
+func (UnimplementedConfigurationServiceHandler) GetConfiguration(context.Context, *v1.GetConfigurationRequest) (*v1.GetConfigurationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.ConfigurationService.GetConfiguration is not implemented")
+}
+
+func (UnimplementedConfigurationServiceHandler) ChangeConfiguration(context.Context, *v1.ChangeConfigurationRequest) (*v1.ChangeConfigurationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.ConfigurationService.ChangeConfiguration is not implemented")
+}
+
+func (UnimplementedConfigurationServiceHandler) ApplyConfiguration(context.Context, *v1.ApplyConfigurationRequest) (*v1.ApplyConfigurationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.ConfigurationService.ApplyConfiguration is not implemented")
+}
+
+func (UnimplementedConfigurationServiceHandler) DiscardConfiguration(context.Context, *v1.DiscardConfigurationRequest) (*v1.DiscardConfigurationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.ConfigurationService.DiscardConfiguration is not implemented")
+}
+
+type configurationServiceClient struct {
+	client *connect.Client
+}
+
+func (c *configurationServiceClient) GetConfiguration(ctx context.Context, req *v1.GetConfigurationRequest) (*v1.GetConfigurationResponse, error) {
+	var res v1.GetConfigurationResponse
+	if err := c.client.CallUnary(ctx, configurationServiceGetConfigurationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *configurationServiceClient) ChangeConfiguration(ctx context.Context, req *v1.ChangeConfigurationRequest) (*v1.ChangeConfigurationResponse, error) {
+	var res v1.ChangeConfigurationResponse
+	if err := c.client.CallUnary(ctx, configurationServiceChangeConfigurationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *configurationServiceClient) ApplyConfiguration(ctx context.Context, req *v1.ApplyConfigurationRequest) (*v1.ApplyConfigurationResponse, error) {
+	var res v1.ApplyConfigurationResponse
+	if err := c.client.CallUnary(ctx, configurationServiceApplyConfigurationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *configurationServiceClient) DiscardConfiguration(ctx context.Context, req *v1.DiscardConfigurationRequest) (*v1.DiscardConfigurationResponse, error) {
+	var res v1.DiscardConfigurationResponse
+	if err := c.client.CallUnary(ctx, configurationServiceDiscardConfigurationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type configurationServiceHandler struct{ svc ConfigurationServiceHandler }
+
+func (h configurationServiceHandler) getConfiguration(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetConfigurationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetConfiguration(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h configurationServiceHandler) changeConfiguration(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ChangeConfigurationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ChangeConfiguration(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h configurationServiceHandler) applyConfiguration(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ApplyConfigurationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ApplyConfiguration(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h configurationServiceHandler) discardConfiguration(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DiscardConfigurationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DiscardConfiguration(ctx, &req)
 	if err != nil {
 		return err
 	}

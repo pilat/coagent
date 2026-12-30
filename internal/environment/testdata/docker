@@ -39,6 +39,17 @@ def owned(name):
     return state / name
 
 
+def container(name):
+    named = owned(name)
+    if (named / "args.json").exists():
+        return named
+    for box in state.iterdir():
+        identity = box / "id"
+        if identity.is_file() and identity.read_text() == name:
+            return box
+    return named
+
+
 @contextmanager
 def locked(box):
     with (state / (".lock-" + box.name)).open("a") as guard:
@@ -184,6 +195,7 @@ command, rest = args[0], args[1:]
 if command == "volume" and rest and rest[0] == "create":
     volume = state / "volumes" / owned(rest[-1]).name
     volume.parent.mkdir(exist_ok=True)
+    wait_hold("hold-volume-create")
     if not volume.exists():
         volume.write_text(json.dumps(rest[1:]))
     print(volume.name)
@@ -194,6 +206,7 @@ elif command == "volume" and rest and rest[0] == "rm":
         if (state / ("fail-volume-rm-" + name)).exists():
             fail("fixture volume removal failed")
         (state / "volumes" / owned(name).name).unlink(missing_ok=True)
+        wait_hold("hold-after-volume-rm")
 elif command == "volume" and rest and rest[0] == "ls":
     if (state / "fail-volume-ls").exists():
         fail("fixture volume inspection failed")
@@ -207,18 +220,36 @@ elif command == "volume" and rest and rest[0] == "ls":
         if any(value.startswith("name=") and volume.name != value[5:].strip("^$")
                for value in options(rest, "--filter")):
             continue
-        print(volume.name, json.dumps(labels.get("coagent.folder", "")))
+        if "--quiet" in rest:
+            print(volume.name)
+        else:
+            print(volume.name, json.dumps(labels.get("coagent.folder", "")))
+elif command == "image" and rest and rest[0] == "inspect":
+    wait_hold("hold-image")
+    if (state / "missing-image").exists():
+        fail("no such image: " + rest[-1])
+    print("sha256:fixture")
+elif command == "pull":
+    wait_hold("hold-pull")
+    if (state / "fail-pull").exists():
+        fail((state / "fail-pull").read_text())
 elif command == "create":
     wait_hold("hold-create")
     box = owned(option(rest, "--name"))
     with locked(box):
+        if (box / "args.json").exists():
+            fail("container name is already in use: " + box.name)
         box.mkdir(exist_ok=True)
+        (box / "id").write_text("fixture-" + box.name + "-" + uuid.uuid4().hex)
         (box / "args.json").write_text(json.dumps(rest))
         (box / "state").write_text("created")
         shape = next(value.split("=", 1)[1] for value in options(rest, "--label") if value.startswith("coagent.shape="))
         (box / "shape").write_text(shape)
-    print(box.name)
+    print((box / "id").read_text())
 elif command == "ps":
+    wait_hold("hold-ps")
+    if option(rest, "--format") == '{{.ID}} {{.State}} {{.Label "coagent.shape"}}':
+        wait_hold("hold-fit")
     if (state / "fail-ps").exists():
         fail((state / "fail-ps").read_text())
     for box in sorted(state.iterdir()):
@@ -230,18 +261,20 @@ elif command == "ps":
         filters = options(rest, "--filter")
         if any(value.startswith("name=") and box.name != value[5:].strip("^$") for value in filters):
             continue
+        if any(value.startswith("id=") and not (box / "id").read_text().startswith(value[3:]) for value in filters):
+            continue
         if any(value.startswith("label=") and not labelled(box, value[6:]) for value in filters):
             continue
         if "--quiet" in rest or "-q" in rest or "-aq" in rest:
-            print(box.name)
-        elif option(rest, "--format") == '{{.State}} {{.Label "coagent.shape"}}':
-            print((box / "state").read_text(), (box / "shape").read_text())
+            print((box / "id").read_text())
+        elif option(rest, "--format") == '{{.ID}} {{.State}} {{.Label "coagent.shape"}}':
+            print((box / "id").read_text(), (box / "state").read_text(), (box / "shape").read_text())
         elif option(rest, "--format") == "{{.Names}} {{.State}} {{.Image}}":
             print(box.name, (box / "state").read_text(), configuration(box)[-2])
         else:
             fail("unsupported fixture ps format", 64)
 elif command == "start":
-    box = owned(rest[-1])
+    box = container(rest[-1])
     with locked(box):
         mountinfo(box)
         generation = box / ("start-" + uuid.uuid4().hex)
@@ -252,7 +285,7 @@ elif command == "start":
 elif command == "inspect":
     if (state / "fail-inspect").exists():
         fail((state / "fail-inspect").read_text())
-    box = owned(rest[-1])
+    box = container(rest[-1])
     if not (box / "state").exists():
         fail("no such container: " + box.name)
     running = (box / "state").read_text() == "running"
@@ -279,7 +312,7 @@ elif command == "exec":
         elif not (value.startswith("--user=") or value in ("--interactive", "-i")):
             fail("unsupported fixture exec option: " + value, 64)
         index += 1
-    box = owned(rest[index])
+    box = container(rest[index])
     program = rest[index + 1:]
     if "--interactive" in rest or "-i" in rest:
         raise SystemExit(interactive(box, program, variables))
@@ -304,7 +337,7 @@ elif command == "stop":
     wait_hold("hold-stop")
     names = rest[2:] if rest[:2] == ["-t", "0"] else rest
     for name in names:
-        box = owned(name)
+        box = container(name)
         with locked(box):
             if not (box / "state").exists():
                 fail("no such container: " + name)
@@ -314,13 +347,14 @@ elif command == "rm":
     for name in rest:
         if name.startswith("-"):
             continue
-        if (state / ("fail-rm-" + name)).exists():
+        box = container(name)
+        if (state / ("fail-rm-" + box.name)).exists():
             fail("fixture container removal failed")
-        box = owned(name)
         with locked(box):
             end(box)
             if box.exists():
                 shutil.rmtree(box, ignore_errors=True)
+        wait_hold("hold-after-rm")
 else:
     fail("unsupported fixture command: " + shlex.join(args), 64)
 PY

@@ -85,6 +85,22 @@
   white-space: nowrap;
 }
 
+.pending {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--ui-tone-attention) 30%, transparent);
+  border-radius: 4px;
+  background: var(--ui-accent-muted);
+  color: var(--ui-tone-attention);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .mono {
   padding: 1px 5px;
   border: 1px solid var(--ui-border-subtle);
@@ -123,9 +139,8 @@
 }
 
 .copyable {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
   min-width: 0;
 }
 
@@ -133,7 +148,12 @@
   min-width: 0;
 }
 
-.copy {
+.copyable .copy {
+  position: absolute;
+  top: 50%;
+  right: 1px;
+  translate: 0 -50%;
+  opacity: 0;
   flex: none;
   color: var(--ui-text-tertiary);
 }
@@ -171,3 +191,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.copyable:hover .copy,
+.copy:focus-visible { opacity: 1; }

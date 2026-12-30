@@ -58,6 +58,13 @@ func pageAnswers() map[string]any {
 	}
 
 	return map[string]any{
+		"ConfigurationService/GetConfiguration": map[string]any{
+			"revision": "browser-fixture", "secretNames": []any{"FORGE"},
+			"restartPending": true,
+			"pending":        []any{map[string]any{"kind": "KIND_OTHER", "change": "CHANGE_CHANGED"}},
+			"saved":          map[string]any{"newBoxImage": "image:new", "boxSecrets": []any{secret}},
+			"inUse":          map[string]any{"newBoxImage": "image:new", "boxSecrets": []any{secret}},
+		},
 		"DiscoveryService/ListProjects":     map[string]any{"projects": []any{project, notes, encoded}},
 		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "newBoxImage": "image:new"},
 		"DiscoveryService/ListSecrets":      map[string]any{"secrets": []any{secret}},

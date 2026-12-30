@@ -22,6 +22,8 @@ type Service struct {
 	claimed     bool
 	appliedBy   int64
 	restartSent bool
+	rolledBack  bool
+	booted      string
 }
 
 // New gives placeholders a process-local identity without retaining document state.

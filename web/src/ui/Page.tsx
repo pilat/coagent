@@ -1,11 +1,13 @@
 import { Group, Title } from "@mantine/core";
 import { IconArrowLeft } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { restarting } from "../lib/configuration";
 import { hrefOf, type Route } from "../lib/route";
 import { S } from "../lib/store";
 import { useTabTitle } from "../lib/tabTitle";
 import { ErrorNote, ReadError } from "./States";
 import css from "./ui.module.css";
+import state from "./states.module.css";
 
 type FailedRead = {
   /** What could not be read, as in "the runs". */
@@ -54,12 +56,12 @@ export function Page({ title, tags, back, description, actions, error, failed, c
           {actions}
         </Group>
       </div>
-      {failed ? (
-        <ReadError className={S.loaded ? css.floats : undefined} onRetry={failed.onRetry}>
+      {failed && !restarting() ? (
+        <ReadError className={S.loaded ? state.floats : undefined} onRetry={failed.onRetry}>
           Cannot read {failed.what}: {failed.reason.replace(/\.$/, "")}. Trying again…
         </ReadError>
       ) : null}
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {error && !restarting() ? <ErrorNote>{error}</ErrorNote> : null}
       {children}
     </div>
   );

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managerdiscovery"
@@ -29,13 +30,15 @@ func New(
 	environments environment.Service,
 	discovery *managerdiscovery.Service,
 	bus *sessionbus.Bus,
+	configuration *configapply.Service,
 ) controllerapi.ManagerControllerFactory {
 	return &factory{app: &service{
-		backend:      backend,
-		store:        store,
-		environments: environments,
-		discovery:    discovery,
-		bus:          bus,
+		backend:       backend,
+		store:         store,
+		environments:  environments,
+		discovery:     discovery,
+		bus:           bus,
+		configuration: configuration,
 	}}
 }
 

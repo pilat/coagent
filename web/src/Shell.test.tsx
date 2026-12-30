@@ -1,5 +1,8 @@
 import { afterEach, expect, it } from "vitest";
-import { InputSender, RuntimeState } from "./gen/coagent/v1/coagent_pb";
+import { create } from "@bufbuild/protobuf";
+import { GetConfigurationResponseSchema, InputSender, RuntimeState } from "./gen/coagent/v1/coagent_pb";
+import { C } from "./lib/configuration";
+import type { Route } from "./lib/route";
 import { S } from "./lib/store";
 import { Shell } from "./Shell";
 import { render } from "./test/render";
@@ -9,6 +12,7 @@ afterEach(() => {
   S.conn = "connecting";
   S.error = null;
   localStorage.clear();
+  C.value = null;
 });
 
 const shell = () => render(<Shell route={{ page: "run", id: "1", pane: null }}>The page</Shell>);
@@ -42,4 +46,25 @@ it("counts the runs that wait for the operator and names the connection", () => 
   expect(shell()).toContain("Connected");
   S.error = "Read refused";
   expect(shell()).toContain("Reconnecting…");
+});
+
+it.each<Route>([
+  { page: "projects" },
+  { page: "project", workDir: "/shop", tab: "runs" },
+  { page: "project", workDir: "/shop", tab: "pipeline" },
+  { page: "project", workDir: "/shop", tab: "environment" },
+  { page: "runs" },
+  { page: "run", id: "1", pane: null },
+  { page: "pipelines" },
+  { page: "environments" },
+  { page: "secrets" },
+])("keeps the pending configuration bar under the header on $page", (route) => {
+  C.value = create(GetConfigurationResponseSchema, {
+    restartPending: true, pending: [{ kind: 1, change: 2 }],
+  });
+  const html = render(<Shell route={route}>The page</Shell>);
+  const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
+  expect(header).toContain("waits for a restart");
+  expect(header).toContain("Restart…");
+  expect(html).toContain("The page");
 });

@@ -57,7 +57,8 @@ func TestParentsInside_StopsAtTheHomeRoot(t *testing.T) {
 }
 
 func TestBox_AgentCommandNamesTheRelay(t *testing.T) {
-	b := &box{name: "coagent-test-7"}
+	t.Parallel()
+	b := &box{name: "coagent-test-7", containerID: "fixture-container"}
 	const relay = "127.0.0.1:23456"
 	expected := []string{
 		"exec", "--interactive",
@@ -71,7 +72,7 @@ func TestBox_AgentCommandNamesTheRelay(t *testing.T) {
 		"--env=NO_PROXY=localhost,127.0.0.1,::1",
 		"--env=no_proxy=localhost,127.0.0.1,::1",
 		"--env=NODE_USE_ENV_PROXY=1",
-		b.name, "/run/coagent/coagent", AgentMode,
+		b.containerID, "/run/coagent/coagent", AgentMode,
 		"/run/coagent/agent.sock", "/run/coagent/egress.sock", relay,
 	}
 	assert.Equal(t, expected, b.agentCommand("tree-mark", relay, nil))

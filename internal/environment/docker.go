@@ -16,7 +16,17 @@ import (
 const dockerTimeout = 30 * time.Second
 
 // docker runs the operator's docker command line tool as a plain child of the server.
-type docker struct{}
+type docker struct {
+	checkTimeout time.Duration
+}
+
+func (d docker) inspectionTimeout() time.Duration {
+	if d.checkTimeout > 0 {
+		return d.checkTimeout
+	}
+
+	return dockerTimeout
+}
 
 func (docker) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "docker", args...)

@@ -70,7 +70,7 @@ func LoadSecretsFrom(path string) (Secrets, error) {
 	// Never wrap the parser's error: godotenv quotes the file around the fault.
 	values, err := godotenv.UnmarshalBytes(data)
 	if err != nil {
-		return nil, fmt.Errorf("parse secrets file %q: not valid dotenv syntax", path)
+		return nil, fmt.Errorf("parse secrets file %q: %w", path, ErrInvalidSecrets)
 	}
 
 	return values, nil
@@ -86,10 +86,8 @@ func (s Secrets) Environment() map[string]string {
 	return merged
 }
 
-// resolveSecrets substitutes ${VAR} references in the fields allowed to carry a
-// credential. Every other field stays literal — adding a sink is a code change
-// by design.
-func (c *UnifiedConfig) resolveSecrets(secrets Secrets) error {
+// ResolveSecrets substitutes references only in credential sinks, without validating unrelated settings.
+func (c *UnifiedConfig) ResolveSecrets(secrets Secrets) error {
 	for name, provider := range c.Providers {
 		apiKey, err := secrets.Expand(provider.APIKey)
 		if err != nil {

@@ -1,6 +1,7 @@
 import { Code, ConnectError, createClient, type Interceptor, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import {
+  ConfigurationService,
   DiscoveryService,
   OutputService,
   SessionService,
@@ -31,6 +32,7 @@ export const files = createClient(SessionService, binaryTransport);
 export const outputFiles = createClient(OutputService, binaryTransport);
 export const output = createClient(OutputService, transport);
 export const discovery = createClient(DiscoveryService, transport);
+export const configuration = createClient(ConfigurationService, transport);
 
 /** Call from every catch block: returns to the token gate on Unauthenticated. */
 export function handleApiError(err: unknown): string {
@@ -44,6 +46,11 @@ export function handleApiError(err: unknown): string {
 
 export function isAbort(err: unknown): boolean {
   return ConnectError.from(err).code === Code.Canceled;
+}
+
+/** Somebody else changed the thing first. */
+export function isStale(err: unknown): boolean {
+  return ConnectError.from(err).code === Code.Aborted;
 }
 
 export function isRefusal(err: unknown): boolean {

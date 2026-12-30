@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { FileField } from "../FileField";
 import type { SlashCommand } from "../gen/coagent/v1/coagent_pb";
 import { suggest, useCommands } from "../lib/commands";
+import { restarting } from "../lib/configuration";
 import { sendLocal } from "../lib/send";
 import { emit, localMsgs, saveLocalMsgs } from "../lib/store";
 import { ErrorNote } from "../ui/States";
@@ -81,7 +82,7 @@ export function Composer({ runId, newest, live, ended, working, refusal, setting
   const groups = disabled || closedFor === text ? null : suggest(commands, text);
   const options = groups ? [...groups.commands, ...groups.skills] : [];
   const active = Math.min(highlighted, options.length - 1);
-  const ready = !disabled && (!!text.trim() || files.length > 0);
+  const ready = !disabled && !restarting() && (!!text.trim() || files.length > 0);
 
   const remember = (next: Draft) => {
     drafts.set(runId, next);

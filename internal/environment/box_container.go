@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ const (
 	runtimeZone    = "localtime"
 	treeMark       = "COAGENT_TREE"
 	boxPID         = "{{.State.Pid}}"
-	containerState = `{{.State}} {{.Label "` + boxShapeLabel + `"}}`
+	containerState = `{{.ID}} {{.State}} {{.Label "` + boxShapeLabel + `"}}`
 )
 
 var (
@@ -57,7 +58,7 @@ func (b *box) start(ctx context.Context) error {
 		return err
 	}
 
-	if _, err := b.docker.call(ctx, "start", b.name); err != nil {
+	if _, err := b.docker.call(ctx, "start", b.containerID); err != nil {
 		return b.abandon(ctx, err)
 	}
 
@@ -75,26 +76,34 @@ func (b *box) start(ctx context.Context) error {
 func (b *box) fit(ctx context.Context, args []string) error {
 	shape := shapeOf(args)
 
-	state, err := b.docker.call(ctx, "ps", "--all", "--filter", "name=^"+b.name+"$", "--format", containerState)
+	inspection, cancel := context.WithTimeout(ctx, b.docker.inspectionTimeout())
+	defer cancel()
+
+	state, err := b.docker.call(inspection, "ps", "--all", "--no-trunc",
+		"--filter", boxHomeFilter(b.home), "--filter", "name=^"+b.name+"$", "--format", containerState)
 	if err != nil {
 		return fmt.Errorf("sessions run in Docker, and it cannot be used: %w", err)
 	}
 
+	id, details, _ := strings.Cut(state, " ")
+	_, current, _ := strings.Cut(details, " ")
+
 	// A server killed earlier may have left the container running on other folders.
-	if state != "" {
-		if err := b.docker.stop(ctx, b.name); err != nil {
+	if id != "" {
+		if err := b.docker.stop(ctx, id); err != nil {
 			return err
 		}
 	}
 
-	_, current, _ := strings.Cut(state, " ")
-	if state != "" && current != shape {
-		if _, err := b.docker.finish(ctx, "rm", b.name); err != nil {
+	if id != "" && current != shape {
+		if _, err := b.docker.finish(ctx, "rm", id); err != nil {
 			return err
 		}
 	}
 
 	if current == shape {
+		b.containerID = id
+
 		return nil
 	}
 
@@ -119,19 +128,35 @@ func (b *box) create(ctx context.Context, args []string, shape string) error {
 	}
 
 	create := slices.Concat(
-		[]string{"create", "--quiet", "--name", b.name, "--label", boxShapeLabel + "=" + shape},
+		[]string{"create", quietFlag, "--name", b.name, "--label", boxShapeLabel + "=" + shape},
 		args,
 		[]string{b.image, "infinity"},
 	)
 
-	_, err = b.docker.call(ctx, create...)
+	id, err := b.docker.call(ctx, create...)
+	if err != nil {
+		return err
+	}
 
-	return err
+	folders, err = b.docker.folderLabels(ctx, boxHomeFilter(b.home), "name=^"+b.name+"$")
+	if err == nil && folders[b.name] != b.folder {
+		err = b.volumeRefusal("is not labelled for this project")
+	}
+
+	if err != nil {
+		_, removeErr := b.docker.finish(ctx, "rm", id)
+
+		return errors.Join(err, removeErr)
+	}
+
+	b.containerID = id
+
+	return nil
 }
 
 // open admits agents only after the host has seen what the container really mounted.
 func (b *box) open(ctx context.Context, mounts []boxMount) error {
-	pid, err := b.docker.call(ctx, "inspect", "--format", boxPID, b.name)
+	pid, err := b.docker.call(ctx, "inspect", "--format", boxPID, b.containerID)
 	if err != nil {
 		return err
 	}
@@ -143,7 +168,7 @@ func (b *box) open(ctx context.Context, mounts []boxMount) error {
 	b.pid = pid
 
 	prepare := []string{
-		"exec", "--user=0:0", b.name, "sh", "-c", prepareBoxScript, "prepare_box",
+		"exec", "--user=0:0", b.containerID, "sh", "-c", prepareBoxScript, "prepare_box",
 		strconv.Itoa(os.Getuid()), strconv.Itoa(os.Getgid()),
 	}
 
@@ -153,7 +178,7 @@ func (b *box) open(ctx context.Context, mounts []boxMount) error {
 }
 
 func (b *box) abandon(ctx context.Context, cause error) error {
-	if err := b.docker.stop(ctx, b.name); err != nil {
+	if err := b.docker.stop(ctx, b.containerID); err != nil {
 		return fmt.Errorf("%w; the container may still run: %w", cause, err)
 	}
 

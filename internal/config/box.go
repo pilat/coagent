@@ -50,7 +50,7 @@ func (c *UnifiedConfig) BoxSecrets(secrets Secrets) ([]BoxSecret, error) {
 
 	for _, name := range names {
 		label := boxSecretLabel(name, values)
-		if err := c.checkBoxSecret(name, secrets[name]); err != nil {
+		if err := c.CheckBoxSecret(name, secrets[name]); err != nil {
 			return nil, fmt.Errorf("%s: %w", label, err)
 		}
 
@@ -77,7 +77,8 @@ func (c *UnifiedConfig) BoxSecrets(secrets Secrets) ([]BoxSecret, error) {
 	return resolved, nil
 }
 
-func (c *UnifiedConfig) checkBoxSecret(name, value string) error {
+// CheckBoxSecret applies the same name and value eligibility used when a box starts.
+func (c *UnifiedConfig) CheckBoxSecret(name, value string) error {
 	switch {
 	case !boxSecretName.MatchString(name):
 		return errors.New("name is not an environment variable name")
@@ -85,12 +86,11 @@ func (c *UnifiedConfig) checkBoxSecret(name, value string) error {
 		return errors.New("name is reserved for the box")
 	case value == "":
 		return errors.New("name is not defined in the secrets file")
-	case len(value) < MinSecretValueLen:
-		return errors.New("value is too short to be hidden from logs")
-	case strings.ContainsFunc(value, unicode.IsControl):
-		return errors.New("value holds a character that no request header may carry")
-	case slices.Contains(SecretValues(nil, c), value):
-		return errors.New("value is also a provider's, a manager's or web search's own key")
+	case len(value) < MinSecretValueLen,
+		strings.ContainsFunc(value, unicode.IsControl),
+		slices.Contains(SecretValues(nil, c), value):
+		// The text reaches API clients, so it must not say what is true of the value.
+		return errors.New("its value cannot be used in boxes: docs/box.md lists what a value must be")
 	}
 
 	return nil

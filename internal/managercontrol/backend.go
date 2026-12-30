@@ -16,6 +16,8 @@ type Backend interface {
 	SetModel(context.Context, int64, string, string) error
 	HasActiveLoop(int64) bool
 	NotifySession(int64, sessionevent.Notification)
+	RemoveBox(ctx context.Context, projectID int64, withHome bool) error
+	ReplaceBox(ctx context.Context, projectID int64) error
 	treeReader
 	transcriptRenderer
 	appBackend

@@ -181,9 +181,11 @@ func register(server *connect.Server, closing <-chan struct{}) {
 	var outputs coagentv1connect.OutputServiceHandler = outputService{}
 	var chats coagentv1connect.ChatServiceHandler = chatService{}
 	var discovery coagentv1connect.DiscoveryServiceHandler = discoveryService{}
+	var configuration coagentv1connect.ConfigurationServiceHandler = configurationService{}
 
 	coagentv1connect.RegisterSessionServiceHandler(server, sessions)
 	coagentv1connect.RegisterOutputServiceHandler(server, outputs)
 	coagentv1connect.RegisterChatServiceHandler(server, chats)
 	coagentv1connect.RegisterDiscoveryServiceHandler(server, discovery)
+	coagentv1connect.RegisterConfigurationServiceHandler(server, configuration)
 }

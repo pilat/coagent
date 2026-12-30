@@ -8,6 +8,18 @@ var ErrUnavailable = errors.New("the session's files are unavailable right now; 
 // ErrDockerUnavailable lets clients retry a read that Docker did not answer.
 var ErrDockerUnavailable = errors.New("docker cannot be used right now")
 
+// ErrConfigurationUnreadable lets clients read again once the operator has corrected the file.
+var ErrConfigurationUnreadable = errors.New("the configuration cannot be shown right now")
+
+// ErrConfigurationChanged refuses a change that was made for an earlier file.
+var ErrConfigurationChanged = errors.New("the configuration was changed by somebody else")
+
 // ErrWorktreeCreation refuses creation requests retained by earlier clients.
 // Each caller adds what its reader can do instead.
 var ErrWorktreeCreation = errors.New("coagent no longer creates worktrees")
+
+// OperatorRefusalError rejects an authenticated caller that holds no operator authority.
+type OperatorRefusalError string
+
+// Error returns the refusal without adding an internal prefix.
+func (e OperatorRefusalError) Error() string { return string(e) }

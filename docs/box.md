@@ -32,6 +32,17 @@ An empty or omitted image uses `buildpack-deps:noble-scm`. Changing it does not
 replace an existing container. Names starting with `-` or containing whitespace
 or control characters, including NUL, are refused.
 
+On Environments, Change saves the image for new boxes to `config.yaml`. Restart
+from the bar under the header to use it, then Recreate the boxes that should
+use the new image. A box keeps its image until recreated. Recreating before
+the restart still uses the old image; the dialog names both and says so.
+Recreate first checks the locally cached image and downloads it only when it is
+absent, so a failed download leaves the existing box. It does not refresh a
+moved tag such as `:latest`; fetch the intended image on the server first.
+Recreate discards the container's filesystem, including installed packages and
+files under `/etc`, `/opt` or `/var/lib`. Home files, the project's mounted
+folder and captured process output stay.
+
 The image must provide `sh`, `bash`, `git`, `cut`, `grep`, `readlink`, `setpriv`, `sleep`,
 `env` and `tzdata`, plus glibc for a self-built server that links to it. The
 first start reports a missing `cut`, `grep`, `readlink`, `setpriv` or `sleep` by name.
@@ -172,6 +183,21 @@ box:
     GITHUB_TOKEN: [github.com, api.github.com, uploads.github.com]
 ```
 
+On Secrets, Add secret offers usable names from the server's secrets file and
+asks only for allowed hosts. Edit changes the hosts; Remove takes the name out
+of the saved configuration. Changes wait for a restart, marked on their rows
+and named in the bar under the header. A removed entry stays visible while in
+use; Keep it restores its hosts in use. Discard changes in the bar takes back
+all settings saved since the last start, including hand edits.
+To replace a value, change its line in `~/.coagent/secrets` on the server and
+run `coagent restart` there. A value change alone creates no pending setting.
+The Secrets page has no field for entering or displaying a secret's value.
+
+Images, secret names and hosts are shown as written in configuration views and
+box and secret listings. An operator's token can read a credential written into
+one of those settings and can already send a secret to a host of its choice.
+There is no API field or form for reading or writing a secrets-file entry's value.
+
 Every box gets every listed name as an environment variable whose value starts
 with `coagent-virtual-`. A new agent gets new virtual keys. The real value stays
 on the server; only the egress proxy puts it into an outgoing HTTPS request
@@ -184,10 +210,13 @@ Names must be environment-variable names already present in the secrets file.
 Names used for the box's home, command lookup, locale, time zone, tree mark,
 proxies and trust settings, plus every name beginning with `GIT_CONFIG`, are
 reserved for the box and cannot be secret names.
-Values must have at least eight characters, contain no control characters, and
+Values must meet the minimum length of 8, contain no control characters, and
 differ from provider, manager and web-search credentials. Each entry needs at
 least one plain lower-case DNS name: no scheme, port, path, wildcard or address.
-Invalid entries fail startup and `config_edit` without displaying their values.
+Invalid entries fail startup, `config_edit` and client saves. The candidate
+names offered by Add secret pass the same name and value checks that a box
+secret must pass. Their validation reason, `problem`
+and Docker diagnostics pass the existing `config_edit` masking.
 
 Git uses a credential helper for each listed host and rewrites both
 `git@host:repository` and `ssh://git@host/repository` to HTTPS. For GitHub, list
@@ -280,9 +309,51 @@ a neighbour that misses the deadline also keeps the old folder mounted.
 
 ## Looking inside and removing a box
 
-The admin client's Environments page and `ListBoxes` show the same boxes by their registered project.
+Use the admin client's Environments page or a project's Environment tab to
+create, recreate and remove its box. Environments and `ListBoxes` show the same
+boxes by registered project; search by name or folder and filter by Running,
+Old image or No box. Create box starts it once to check the image, then stops
+it. A refused first start removes the container and keeps its home volume.
 
-Use Docker's own commands; select the container and volume belonging to the
+Recreate and Remove first send idle agents away. Working runs, running
+background processes, open reads or an unrecovered agent refuse the act;
+stop that work and try again. A sleeping run may wake in a new box. Each dialog
+lists what is lost and what stays. Recreate and Remove discard the container's
+filesystem, including installed packages and files written under `/etc`,
+`/opt` or `/var/lib`. Remove with home files also loses caches, tools, shell
+history and logins in its home, and asks for a tick. The project's mounted
+folder and captured process output stay.
+
+Only the box's own container with this coagent home's label is removed.
+Before removing anything with home files, the server also checks that the
+volume has both this home's `coagent.home` and this project's `coagent.folder`
+labels. A wrong or missing label refuses the act and keeps even the container.
+Success means no container with that name remains, and, for Remove with home
+files, no volume with that name remains either. A foreign or unlabelled object
+is kept and the refusal names what remains.
+
+Home files retained after removing a box are not listed while it has no box;
+create one again to remove both together.
+
+A restored backup may have the expected volume name but the wrong ownership
+labels. The refusal names that volume and both expected values:
+
+| Label | Expected value |
+| --- | --- |
+| `coagent.home` | This server's coagent home directory |
+| `coagent.folder` | The registered project's absolute folder |
+
+Inspect the restored data before changing ownership. Restore it into a volume
+created with those labels, or select the correctly labelled volume from the
+restore; do not make a foreign volume appear to belong to this project.
+Creating an existing volume name again does not repair its labels. Preparation
+refuses it rather than starting a container on that volume.
+
+Ownership checks, container lookup and local image inspection have a
+30-second timeout. Image downloads still last until they finish or their
+caller cancels; removal has its existing 30-second bound.
+
+For inspection or manual recovery, use Docker's own commands; select the container and volume belonging to the
 intended coagent home and project:
 
 ```sh
@@ -294,7 +365,7 @@ docker volume rm <name>
 ```
 
 An interactive shell works while a session keeps the container running.
-Removing the container loses packages installed into it; removing the volume
+Removing the container discards its filesystem; removing the volume also
 loses the box's home and caches. Project files and captured process output stay
 on the host. Reusing a box name for another folder replaces its volume only if
 the volume is labelled for this coagent home.

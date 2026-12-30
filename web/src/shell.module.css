@@ -95,3 +95,74 @@
 .gateCard {
   width: min(440px, 100%);
 }
+
+.bar {
+  --tone: var(--ui-tone-attention);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-top: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  background: color-mix(in srgb, var(--tone) 9%, var(--ui-bg-raised));
+  font-size: 13px;
+}
+
+.bar[data-tone="ok"] {
+  --tone: var(--ui-tone-ok);
+}
+
+.bar[data-tone="busy"] {
+  --tone: var(--ui-tone-busy);
+}
+
+.bar[data-tone="error"] {
+  --tone: var(--ui-tone-error);
+}
+
+.barText {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.barText b {
+  flex: none;
+  font-weight: 600;
+}
+
+.barText span {
+  overflow: hidden;
+  color: var(--ui-text-secondary);
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 62em) {
+  .barText span {
+    display: none;
+  }
+}
+
+.rollback {
+  margin-bottom: 20px;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid color-mix(in srgb, var(--tone) 25%, transparent);
+  border-top-color: var(--tone);
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+
+@keyframes turn { to { rotate: 360deg; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

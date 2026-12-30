@@ -27,6 +27,10 @@ func TestBox_TheTokenIsInNoDockerCall(t *testing.T) {
 	require.NoError(t, err)
 	checked := 0
 	for line := range strings.Lines(string(checks)) {
+		if !strings.HasSuffix(line, "\n") {
+			break
+		}
+
 		var result struct{ Checked, Exposed bool }
 		require.NoError(t, json.Unmarshal([]byte(line), &result))
 		assert.False(t, result.Exposed, "a Docker client received its token in the environment")

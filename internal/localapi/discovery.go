@@ -201,6 +201,38 @@ func (discoveryService) ListSecrets(
 	return response, nil
 }
 
+func (discoveryService) CreateBox(
+	ctx context.Context,
+	req *coagentv1.CreateBoxRequest,
+) (*coagentv1.CreateBoxResponse, error) {
+	author, err := clientFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := author.control.CreateBox(ctx, req.GetWorkDir(), req.GetReplace()); err != nil {
+		return nil, refusal(ctx, err)
+	}
+
+	return &coagentv1.CreateBoxResponse{}, nil
+}
+
+func (discoveryService) RemoveBox(
+	ctx context.Context,
+	req *coagentv1.RemoveBoxRequest,
+) (*coagentv1.RemoveBoxResponse, error) {
+	author, err := clientFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := author.control.RemoveBox(ctx, req.GetWorkDir(), req.GetHomeFiles()); err != nil {
+		return nil, refusal(ctx, err)
+	}
+
+	return &coagentv1.RemoveBoxResponse{}, nil
+}
+
 func model(entry controllerapi.ConfigModelInfo) *coagentv1.Model {
 	return &coagentv1.Model{
 		Id: entry.ID, Name: entry.Name, DisplayName: entry.DisplayName,

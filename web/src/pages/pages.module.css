@@ -33,3 +33,43 @@
   font-family: var(--mantine-font-family-monospace);
   font-size: 12px;
 }
+
+.quoted {
+  margin-top: 4px;
+  color: var(--ui-text-tertiary);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+}
+
+.menuHint {
+  display: block;
+  max-width: 320px;
+  overflow: hidden;
+  color: var(--ui-text-tertiary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.imageLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+
+.imageLine > :last-child {
+  margin-left: auto;
+}
+
+.footnote {
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.gone {
+  color: var(--ui-text-tertiary);
+  text-decoration: line-through;
+}

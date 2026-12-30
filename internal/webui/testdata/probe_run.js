@@ -201,6 +201,12 @@ async function checkPage() {
     if (tab) await until(() => [...document.querySelectorAll("main span")].some((el) => el.firstChild?.textContent === "Box"));
     report.pages[address] = document.querySelector("main").innerText;
     report.titles[address] = document.title;
+    report.step = `configuration bar on ${address}`;
+    const bar = await until(() => [...document.querySelectorAll("[role=status]")]
+      .find((element) => element.textContent.includes("waits for a restart")));
+    report.interactions[`configuration_bar_${address}`] = visible(bar) &&
+      bar.getBoundingClientRect().top >= document.querySelector("header").firstElementChild.getBoundingClientRect().bottom - 1 &&
+      !document.querySelector("[role=region][aria-label=Conversation]")?.contains(bar);
   }
   report.step = "complete";
 }

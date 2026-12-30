@@ -87,6 +87,9 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 	assert.True(t, report.ConversationFits, "the message box is in view and the page does not scroll")
 	assertPagesShowTheAnswers(t, report.Pages)
 	assertTabsNameTheirPages(t, report.Titles)
+	for address := range report.Pages {
+		assert.True(t, report.Interactions["configuration_bar_"+address], "configuration bar missing on %s", address)
+	}
 	require.NotEmpty(t, report.Interactions)
 	for _, name := range []string{
 		"search_clear_hit", "search_clear_pointer", "search_cleared", "rename_keeps_fade", "rename_exit_unmounted",

@@ -13,6 +13,9 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 import { useRef, type ReactNode } from "react";
+import { BAR_HEIGHT, ConfigurationBar, barShown } from "./ConfigurationBar";
+import { RollbackNote } from "./ConfigurationDialogs";
+import { restarting } from "./lib/configuration";
 import { hrefOf, parseRoute, type Route } from "./lib/route";
 import { S, runsThatNeed } from "./lib/store";
 import { forgetToken } from "./lib/token";
@@ -46,6 +49,10 @@ const CONNECTION: Record<typeof S.conn, Status> = {
   live: { word: "Connected", tone: "ok" },
   retry: { word: "Reconnecting…", tone: "busy" },
 };
+
+const RESTARTING: Status = { word: "Restarting…", tone: "busy" };
+
+const HEADER_HEIGHT = 44;
 
 export function Brand() {
   return (
@@ -88,6 +95,7 @@ function SignOut() {
         opened={asked}
         title="Sign out of this browser?"
         confirm="Sign out"
+        allowDuringRestart
         onConfirm={() => forgetToken()}
         onClose={question.close}
       >
@@ -105,7 +113,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const waiting = runsThatNeed();
   return (
     <AppShell
-      header={{ height: 44 }}
+      header={{ height: barShown() ? HEADER_HEIGHT + BAR_HEIGHT : HEADER_HEIGHT }}
       navbar={{ width: 220, breakpoint: "md", collapsed: { mobile: !opened } }}
       padding={20}
       classNames={{ header: css.header, navbar: css.navbar, main: css.main }}
@@ -114,7 +122,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         Skip to the page
       </UnstyledButton>
       <AppShell.Header>
-        <Group h="100%" px={16} justify="space-between">
+        <Group h={HEADER_HEIGHT} px={16} justify="space-between">
           <Group gap="sm">
             <Burger opened={opened} onClick={menu.toggle} hiddenFrom="md" size="sm" aria-label="Sections" />
             <UnstyledButton component="a" href={hrefOf(parseRoute(""))} aria-label="coagent, home">
@@ -122,10 +130,11 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
             </UnstyledButton>
           </Group>
           <Group gap="md">
-            <StatusBadge {...CONNECTION[S.error ? "retry" : S.conn]} />
+            <StatusBadge {...(restarting() ? RESTARTING : CONNECTION[S.error ? "retry" : S.conn])} />
             <SchemeButton />
           </Group>
         </Group>
+        {barShown() ? <ConfigurationBar /> : null}
       </AppShell.Header>
       <AppShell.Navbar p={8}>
         <AppShell.Section grow>
@@ -152,6 +161,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         </AppShell.Section>
       </AppShell.Navbar>
       <AppShell.Main ref={main} tabIndex={-1}>
+        <RollbackNote />
         {children}
       </AppShell.Main>
     </AppShell>

@@ -41,6 +41,13 @@ func (a *treeAgents) neighbours(root *sessionwire.SessionRecord) []projectAgent 
 	return neighbours
 }
 
+func (a *treeAgents) inProject(projectID int64) []projectAgent {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return a.projectAgentsLocked(projectID)
+}
+
 func (a *treeAgents) projectAgentsLocked(projectID int64) []projectAgent {
 	var agents []projectAgent
 	seen := make(map[*treeAgent]bool)

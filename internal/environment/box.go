@@ -27,9 +27,10 @@ type box struct {
 	trust        bool
 	entryTimeout time.Duration
 
-	turn   chan struct{} // Held by the one start, entry or stop in progress.
-	inside int           // Guarded by turn.
-	pid    string        // Of the start whose mounts were compared; guarded by turn.
+	turn        chan struct{} // Held by the one start, entry or stop in progress.
+	inside      int           // Guarded by turn.
+	pid         string        // Of the start whose mounts were compared; guarded by turn.
+	containerID string        // A reused name must never redirect an admitted agent's lifecycle calls.
 
 	mu     sync.Mutex
 	mounts []boxMount
@@ -110,7 +111,7 @@ func (b *box) leave(ctx context.Context, mark string, force bool) error {
 	b.turn <- struct{}{}
 	defer func() { <-b.turn }()
 
-	end := func() error { return b.docker.stop(ctx, b.name) }
+	end := func() error { return b.docker.stop(ctx, b.containerID) }
 	if b.inside > 1 && !force {
 		end = func() error { return b.endTree(ctx, mark) }
 	}
@@ -146,14 +147,14 @@ func (b *box) endTree(ctx context.Context, mark string) error {
 	gid := strconv.Itoa(os.Getgid())
 
 	_, err := b.docker.finish(ctx,
-		"exec", "--user=0:0", b.name, "sh", "-c", endTreeScript, "end_tree", treeMark+"="+mark, uid, gid)
+		"exec", "--user=0:0", b.containerID, "sh", "-c", endTreeScript, "end_tree", treeMark+"="+mark, uid, gid)
 
 	return err
 }
 
 // unchanged reports whether the container still runs from the start whose mounts were compared.
 func (b *box) unchanged(ctx context.Context) (bool, error) {
-	pid, err := b.docker.call(ctx, "inspect", "--format", boxPID, b.name)
+	pid, err := b.docker.call(ctx, "inspect", "--format", boxPID, b.containerID)
 	if err != nil {
 		running, runningErr := b.running(ctx)
 		if runningErr != nil || running {
@@ -167,7 +168,7 @@ func (b *box) unchanged(ctx context.Context) (bool, error) {
 }
 
 func (b *box) running(ctx context.Context) (bool, error) {
-	id, err := b.docker.finish(ctx, "ps", "--quiet", "--filter", "name=^"+b.name+"$")
+	id, err := b.docker.finish(ctx, "ps", "--quiet", "--filter", boxHomeFilter(b.home), "--filter", "id="+b.containerID)
 
 	return id != "", err
 }

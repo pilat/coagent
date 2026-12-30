@@ -55,7 +55,7 @@ export const theme = createTheme({
       classNames: { content: css.floating, header: css.floatingHeader, title: css.floatingTitle },
     },
     Input: { classNames: { input: css.input } },
-    InputWrapper: { classNames: { label: css.label } },
+    InputWrapper: { classNames: { label: css.label, description: css.hint, error: css.fieldError } },
     Loader: { defaultProps: { type: "dots", size: "sm" } },
     Menu: { classNames: { dropdown: css.dropdown, item: css.option } },
     Modal: {
@@ -66,10 +66,12 @@ export const theme = createTheme({
       defaultProps: { size: "xs", withItemsBorders: false },
       classNames: { root: css.segmented, indicator: css.segmentedIndicator, label: css.segmentedLabel },
     },
+    Checkbox: { defaultProps: { size: "xs" } },
     Select: { defaultProps: { size: "xs" }, classNames: { dropdown: css.dropdown, option: css.option } },
     Switch: { defaultProps: { size: "sm", withThumbIndicator: false }, classNames: { track: css.track } },
     Tabs: { classNames: { list: css.tabs, tab: css.tab } },
     TextInput: { defaultProps: { size: "xs" } },
+    TagsInput: { defaultProps: { size: "xs" }, classNames: { dropdown: css.dropdown, option: css.option, pill: css.pill } },
     Tooltip: { classNames: { tooltip: css.tooltip } },
   },
 });
@@ -88,6 +90,8 @@ export const themeVariables: CSSVariablesResolver = () => {
     "--mantine-color-default-border": "var(--ui-border-strong)",
     "--mantine-color-red-text": "var(--ui-tone-error)",
     "--mantine-color-error": "var(--ui-tone-error)",
+    // The only user of this shade is a red menu item; the library's own is too pale to read.
+    "--mantine-color-red-6": "var(--ui-tone-error)",
   };
   return { variables: {}, light: colors, dark: colors };
 };

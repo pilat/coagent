@@ -135,6 +135,43 @@ func (*appController) ListSecrets(context.Context) ([]controllerapi.SecretInfo, 
 	return nil, errors.New("an app cannot list secrets")
 }
 
+func (*appController) CreateBox(context.Context, string, bool) error {
+	return fmt.Errorf("create box: %w", controllerapi.OperatorRefusalError("an app cannot create boxes"))
+}
+
+func (*appController) RemoveBox(context.Context, string, bool) error {
+	return fmt.Errorf("remove box: %w", controllerapi.OperatorRefusalError("an app cannot remove boxes"))
+}
+
+func (*appController) Configuration(context.Context) (*controllerapi.ConfigurationInfo, error) {
+	return nil, fmt.Errorf(
+		"read configuration: %w",
+		controllerapi.OperatorRefusalError("an app cannot read the configuration"),
+	)
+}
+
+func (*appController) ChangeConfiguration(
+	context.Context,
+	string,
+	controllerapi.ConfigurationChange,
+) (string, error) {
+	return "", fmt.Errorf(
+		"change configuration: %w",
+		controllerapi.OperatorRefusalError("an app cannot change the configuration"),
+	)
+}
+
+func (*appController) ApplyConfiguration(context.Context, string) error {
+	return fmt.Errorf("apply configuration: %w", controllerapi.OperatorRefusalError("an app cannot restart the daemon"))
+}
+
+func (*appController) DiscardConfiguration(context.Context, string) (string, error) {
+	return "", fmt.Errorf(
+		"discard configuration: %w",
+		controllerapi.OperatorRefusalError("an app cannot change the configuration"),
+	)
+}
+
 func (*appController) BindChat(context.Context, string) error {
 	return errors.New("an app keeps no chat; follow a root with TailOutput")
 }

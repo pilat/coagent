@@ -1,6 +1,6 @@
 import { Pagination, Table, UnstyledButton, VisuallyHidden } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconArrowsSort, IconPlayerPause } from "@tabler/icons-react";
-import { useRef, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import type { Sort } from "../lib/listView";
 import css from "./ui.module.css";
 import { useHeldRows, type Hold } from "./useHeldRows";
@@ -23,6 +23,8 @@ type Props<Row> = {
   rows: Row[];
   rowKey: (row: Row) => string;
   rowHref?: (row: Row) => string;
+  /** A refusal belonging to this row, spanning its columns. */
+  rowNote?: (row: Row) => ReactNode;
   sort?: Sort;
   onSort?: (sort: Sort) => void;
   /** For rows that move by themselves: none moves while it is pointed at. */
@@ -89,7 +91,7 @@ const ariaSort = (title: string, sort?: Sort) => {
 
 /** Draws the rows in the order given: the caller sorts them before it takes a page. */
 export function DataTable<Row>(props: Props<Row>) {
-  const { columns, rows, rowKey, rowHref, sort, onSort, hold, empty = null, minWidth = 600 } = props;
+  const { columns, rows, rowKey, rowHref, rowNote, sort, onSort, hold, empty = null, minWidth = 600 } = props;
   const { body, shown, waits } = useHeldRows(rows, rowKey, hold);
   if (!shown.length) return empty;
   return (
@@ -115,20 +117,37 @@ export function DataTable<Row>(props: Props<Row>) {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody ref={body}>
-          {shown.map((row) => (
-            <Table.Tr key={rowKey(row)}>
-              {columns.map(({ title, right, wide, cell }) => (
-                <Table.Td key={title} className={right ? css.right : undefined} visibleFrom={wide ? "lg" : undefined}>
-                  {cell(row)}
-                  {rowHref ? <a className={css.rowCover} href={rowHref(row)} aria-hidden tabIndex={-1} /> : null}
-                </Table.Td>
-              ))}
-            </Table.Tr>
-          ))}
+          {shown.map((row) => {
+            const note = rowNote?.(row);
+            return (
+              <Fragment key={rowKey(row)}>
+                <Table.Tr data-row={rowKey(row)}>
+                  {columns.map(({ title, right, wide, cell }) => (
+                    <Table.Td key={title} className={right ? css.right : undefined} visibleFrom={wide ? "lg" : undefined}>
+                      {cell(row)}
+                      {rowHref ? <a className={css.rowCover} href={rowHref(row)} aria-hidden tabIndex={-1} /> : null}
+                    </Table.Td>
+                  ))}
+                </Table.Tr>
+                {note ? (
+                  <Table.Tr className={css.rowNote}>
+                    <Table.Td colSpan={columns.length}>{note}</Table.Td>
+                  </Table.Tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </Table.Tbody>
       </Table>
     </Table.ScrollContainer>
   );
+}
+
+/** Brings the row of a saved setting into view. */
+export function showRow(key: string) {
+  requestAnimationFrame(() => {
+    document.querySelector(`[data-row="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" });
+  });
 }
 
 type PagerProps = {

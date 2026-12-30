@@ -3,6 +3,7 @@ import { Gate } from "./Gate";
 import { startLive } from "./lib/live";
 import { useRoute, type Route } from "./lib/route";
 import { recoverInterruptedUploads } from "./lib/send";
+import { useConfigurationReads } from "./lib/configuration";
 import { useStore } from "./lib/store";
 import { useAuth } from "./lib/token";
 import { EnvironmentsPage } from "./pages/EnvironmentsPage";
@@ -40,6 +41,7 @@ function Page({ route }: { route: Route }) {
 
 function Client() {
   useStore();
+  useConfigurationReads();
   useEffect(() => {
     recoverInterruptedUploads();
     return startLive();

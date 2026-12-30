@@ -1,9 +1,22 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Box, ListBoxesResponse, Project } from "../gen/coagent/v1/coagent_pb";
-import { discovery } from "./client";
+import { discovery, handleApiError } from "./client";
 import { useReread } from "./useReread";
+import { getToken } from "./token";
+import { clearBoxReadErrors } from "./boxWorkState";
 
 export type ProjectBox = { workDir: string; name: string; box?: Box };
+
+let refresh: (() => Promise<void>) | undefined;
+
+/** Refreshes the visible boxes before an act releases its busy state. */
+export async function refreshBoxes() {
+  if (refresh) await refresh();
+  else if (getToken()) {
+    await discovery.listBoxes({});
+    clearBoxReadErrors();
+  }
+}
 
 /** Every listed project with its box, then the boxes of projects that are not listed. */
 export function projectBoxes(projects: Project[], boxes: Box[]): ProjectBox[] {
@@ -16,12 +29,51 @@ export function projectBoxes(projects: Project[], boxes: Box[]): ProjectBox[] {
   return [...listed, ...others];
 }
 
+/** The last answer about the boxes; `error` says that it is no longer fresh, or that there was none. */
+export type BoxesRead = { boxes: ListBoxesResponse | null; readAt: Date | null; error: string };
+
 /** The boxes, read again while the page is open: no event tells that one started or stopped. */
-export function useBoxes(): { boxes: ListBoxesResponse | null; error: string } {
-  const [boxes, setBoxes] = useState<ListBoxesResponse | null>(null);
-  const error = useReread(async (signal) => {
-    setBoxes(await discovery.listBoxes({}, { signal }));
+export function useBoxes(): BoxesRead {
+  const [read, setRead] = useState<BoxesRead>({ boxes: null, readAt: null, error: "" });
+  const version = useRef({ issued: 0, answered: 0 });
+  const load = async (signal: AbortSignal) => {
+    const requested = ++version.current.issued;
+    try {
+      const boxes = await discovery.listBoxes({}, { signal });
+      if (!signal.aborted && requested > version.current.answered) {
+        version.current.answered = requested;
+        setRead({ boxes, readAt: new Date(), error: "" });
+        clearBoxReadErrors();
+      }
+    } catch (err) {
+      if (signal.aborted || requested < version.current.answered) return;
+      version.current.answered = requested;
+      const error = handleApiError(err);
+      setRead((current) => ({ ...current, error }));
+      throw err;
+    }
+  };
+  useReread(async (signal) => {
+    await load(signal);
     return true;
   }, []);
-  return { boxes: error ? null : boxes, error };
+  useEffect(() => {
+    const abort = new AbortController();
+    const fresh = () => load(abort.signal);
+    refresh = fresh;
+    return () => {
+      abort.abort();
+      if (refresh === fresh) refresh = undefined;
+    };
+  }, []);
+  return read;
+}
+
+export type BoxFilter = "all" | "running" | "old" | "none";
+
+export function boxMatches({ box }: ProjectBox, filter: BoxFilter, newBoxImage: string): boolean {
+  if (filter === "running") return !!box?.running;
+  if (filter === "old") return !!box && box.image !== newBoxImage;
+  if (filter === "none") return !box;
+  return true;
 }

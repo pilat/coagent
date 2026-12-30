@@ -1,0 +1,154 @@
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 220px;
+  padding: 32px 24px;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.stateAction {
+  margin-top: 12px;
+}
+
+.stateIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-surface);
+  background: var(--ui-accent-muted);
+  color: var(--ui-accent);
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+}
+
+.error {
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--ui-tone-error) 8%, var(--ui-bg-raised));
+  border: 1px solid color-mix(in srgb, var(--ui-tone-error) 28%, transparent);
+}
+
+.errorIcon {
+  margin-inline-end: 8px;
+  color: var(--ui-tone-error);
+}
+
+.errorText {
+  color: var(--ui-text);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Over a list that is already drawn: above it, the note would push the rows away from the pointer. */
+.floats {
+  position: fixed;
+  z-index: 50;
+  bottom: 20px;
+  left: 50%;
+  width: max-content;
+  max-width: min(720px, calc(100vw - 40px));
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--ui-tone-error) 10%, var(--ui-bg-elevated));
+  box-shadow: var(--ui-shadow-float);
+}
+
+.readError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.readError button {
+  flex: none;
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.note {
+  --tone: var(--ui-tone-attention);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  border-radius: var(--ui-radius-surface);
+  background: color-mix(in srgb, var(--tone) 8%, var(--ui-bg-raised));
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.note::before {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  content: "";
+}
+
+.note[data-tone="ok"] {
+  --tone: var(--ui-tone-ok);
+}
+
+.note[data-tone="busy"] {
+  --tone: var(--ui-tone-busy);
+}
+
+.note[data-tone="error"] {
+  --tone: var(--ui-tone-error);
+}
+
+.noteText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.noteTitle {
+  font-weight: 600;
+}
+
+.dialogList {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.dialogList > div {
+  color: var(--ui-text-tertiary);
+}
+
+.dialogList ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.dialogList[data-strong] ul {
+  font-weight: 600;
+}
