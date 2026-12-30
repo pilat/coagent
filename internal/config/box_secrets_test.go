@@ -88,7 +88,7 @@ func TestBoxSecrets(t *testing.T) {
 				cfg.Tools.Search.APIKey = reference
 			}
 			secrets := Secrets{"BOX_VALUE": value, "SERVER_VALUE": value}
-			require.NoError(t, cfg.resolveSecrets(secrets))
+			require.NoError(t, cfg.ResolveSecrets(secrets))
 			_, err := cfg.BoxSecrets(secrets)
 			require.ErrorContains(t, err, "value cannot be used in boxes", sink)
 			assert.Contains(t, err.Error(), "box.secrets.BOX_VALUE:")

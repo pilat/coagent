@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { createBox, recreateBox, removeBox } from "../lib/boxWork";
+import { C } from "../lib/configuration";
 import { listRuns } from "../lib/runs";
+import { S } from "../lib/store";
 import { ConfirmDialog, DialogList } from "../ui/ConfirmDialog";
 import { RunLink } from "../ui/RunLink";
 import { Note } from "../ui/States";
@@ -19,7 +21,7 @@ type Question = {
   run: (workDir: string) => Promise<void>;
 };
 
-const PACKAGES = "Packages installed in the box";
+const CONTENTS = "Everything installed or written in the box outside its home directory and the project's folder";
 const HOME = "Files in its home directory";
 const FOLDER = "The project's folder";
 
@@ -32,7 +34,7 @@ export function questionOf(act: BoxAct, name: string, imageWaits: boolean): Ques
       return {
         title: `Recreate the box of ${name}?`,
         confirm: imageWaits ? "Recreate from the old image" : "Recreate box",
-        lost: [PACKAGES],
+        lost: [CONTENTS],
         stays: [HOME, FOLDER],
         run: recreateBox,
       };
@@ -40,7 +42,7 @@ export function questionOf(act: BoxAct, name: string, imageWaits: boolean): Ques
       return {
         title: `Remove the box of ${name}?`,
         confirm: "Remove box",
-        lost: [PACKAGES],
+        lost: [CONTENTS],
         stays: [`${HOME}, for the project's next box`, FOLDER],
         destructive: true,
         run: (workDir) => removeBox(workDir, false),
@@ -49,7 +51,7 @@ export function questionOf(act: BoxAct, name: string, imageWaits: boolean): Ques
       return {
         title: `Remove the box of ${name} with its home files?`,
         confirm: "Remove box and home files",
-        lost: [PACKAGES, "All files in its home directory: caches, tools, shell history, logins"],
+        lost: [CONTENTS, "All files in its home directory: caches, tools, shell history, logins"],
         stays: [FOLDER],
         destructive: true,
         tick: `Delete the home files of ${name} for good`,
@@ -58,25 +60,32 @@ export function questionOf(act: BoxAct, name: string, imageWaits: boolean): Ques
   }
 }
 
-function OldImageNote({ waiting, used }: { waiting: string; used: string }) {
+function OldImageNote({ used }: { used: string }) {
   return (
     <Note tone="busy">
-      A new image, <MonoValue>{waiting}</MonoValue>, waits for the restart. A box made now still comes from{" "}
+      A new image, <MonoValue>{C.value?.saved?.newBoxImage ?? ""}</MonoValue>, waits for the restart. A box made now still comes from{" "}
       <MonoValue>{used}</MonoValue>. Restart the server first to get the new one.
     </Note>
   );
 }
 
-export function BoxDialog({ asked, newBoxImage, readError, onClose }: { asked: AskedBox; newBoxImage: string; readError?: string; onClose: () => void }) {
+type Props = {
+  asked: AskedBox;
+  newBoxImage: string;
+  readError?: string;
+  onClose: () => void;
+};
+
+export function BoxDialog({ asked, newBoxImage, readError, onClose }: Props) {
   const { act, row } = asked;
-  const waiting = waitingImage(newBoxImage);
+  const waiting = waitingImage();
   const makesBox = act === "create" || act === "recreate";
   const { run, lost, stays, ...question } = questionOf(act, row.name, !!waiting);
   const working = act === "create" ? [] : listRuns([], "working", row.workDir);
   let body: ReactNode = (
     <>
       <div>{row.workDir}</div>
-      {makesBox && waiting ? <OldImageNote waiting={waiting} used={newBoxImage} /> : null}
+      {makesBox && waiting ? <OldImageNote used={newBoxImage} /> : null}
       {act === "recreate" && !waiting ? <DialogList label="New image" items={[<MonoValue>{newBoxImage}</MonoValue>]} /> : null}
       {lost.length ? <DialogList label="Lost" strong items={lost} /> : null}
       {stays.length ? <DialogList label="Stays" items={stays} /> : null}
@@ -102,7 +111,7 @@ export function BoxDialog({ asked, newBoxImage, readError, onClose }: { asked: A
       }}
       onClose={onClose}
     >
-      {readError ? <div>Docker does not answer. Wait for a fresh read before changing this box.</div> : null}
+      {readError ? <div>{S.error ? "The server does not answer" : "Boxes could not be read"}. Wait for a fresh read before changing this box.</div> : null}
       {body}
     </ConfirmDialog>
   );

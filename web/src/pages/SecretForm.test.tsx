@@ -1,17 +1,22 @@
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { Select, TagsInput, TextInput } from "@mantine/core";
 import { Children, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
-import { C } from "../lib/configuration";
+import { configuration } from "../lib/client";
+import { C, changeConfiguration } from "../lib/configuration";
 import { render } from "../test/render";
 import { SecretNameSelect } from "../ui/SecretNameSelect";
 import { SecretForm } from "./SecretForm";
+import { ImageForm } from "./BoxImageCard";
 
-vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useState: vi.fn() }));
+const acted = vi.hoisted(() => ({ refusal: null as { text: string; stale: boolean; general?: boolean } | null, run: vi.fn() }));
+
+vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useState: vi.fn(), useRef: () => ({ current: null }) }));
 vi.mock("../lib/configuration", async (original) => ({
   ...await original<typeof import("../lib/configuration")>(),
-  useConfigurationAct: () => ({ busy: false, refusal: null, run: () => {} }),
+  useConfigurationAct: () => ({ busy: false, refusal: acted.refusal, run: acted.run }),
 }));
 vi.mock("../ui/SidePanel", () => ({
   SAVED_NOTE: "Saved after restart",
@@ -24,6 +29,8 @@ const nodes = (node: ReactNode): Node[] => Children.toArray(node).flatMap((child
 
 afterEach(() => {
   C.value = null;
+  acted.refusal = null;
+  acted.run.mockClear();
   vi.restoreAllMocks();
 });
 
@@ -79,6 +86,49 @@ it("protects uncommitted and refused host text even while the accepted hosts sta
   expect(draw().props.dirty).toBe(true);
 });
 
+it.each([undefined, "AVAILABLE"])("keeps a pasted refused host when Save is pressed: edited %s", (edited) => {
+  C.value = create(GetConfigurationResponseSchema, {
+    saved: { boxSecrets: [{ name: "AVAILABLE", hosts: ["before.example.com"] }] },
+  });
+  const draw = form(edited);
+  if (!edited) nodes(draw()).find((node) => node.type === SecretNameSelect)!.props.onChange("AVAILABLE");
+  const hosts = () => nodes(draw()).find((node) => node.type === TagsInput)!;
+  hosts().props.onChange(["next.example.com", "*.example.com"]);
+  hosts().props.onSearchChange("");
+  const view = draw();
+  const input = nodes(view).find((node) => node.type === TagsInput)!;
+  const focus = vi.fn();
+  if (input.props.ref) input.props.ref.current = { focus };
+  expect(view.props.ready).toBe(true);
+  expect(input.props.error).toContain("*.example.com cannot be used");
+  view.props.onSubmit();
+  expect(acted.run).not.toHaveBeenCalled();
+  expect(focus).toHaveBeenCalledOnce();
+  expect(hosts().props.error).toContain("*.example.com cannot be used");
+  hosts().props.onInput();
+  hosts().props.onSearchChange("");
+  draw().props.onSubmit();
+  expect(acted.run).toHaveBeenCalledOnce();
+});
+
+it("focuses unaccepted host text on Save and permits it after it is accepted", () => {
+  const draw = form("AVAILABLE");
+  const hosts = () => nodes(draw()).find((node) => node.type === TagsInput)!;
+  hosts().props.onChange(["next.example.com"]);
+  hosts().props.onSearchChange("another.example.com");
+  const view = draw();
+  const input = nodes(view).find((node) => node.type === TagsInput)!;
+  const focus = vi.fn();
+  if (input.props.ref) input.props.ref.current = { focus };
+  view.props.onSubmit();
+  expect(acted.run).not.toHaveBeenCalled();
+  expect(focus).toHaveBeenCalledOnce();
+  hosts().props.onChange(["next.example.com", "another.example.com"]);
+  hosts().props.onSearchChange("");
+  draw().props.onSubmit();
+  expect(acted.run).toHaveBeenCalledOnce();
+});
+
 it("protects an unselected name search and becomes clean again when it is cleared", () => {
   const draw = form();
   const names = () => nodes(draw()).find((node) => node.type === SecretNameSelect)!;
@@ -115,4 +165,32 @@ it("opens a fresh secret form with current hosts after the previous form was clo
   const next = form("ADDED");
   expect(hosts(next).props.value).toEqual(["current.example.com"]);
   expect(next().props.dirty).toBe(false);
+});
+
+it.each(["secret", "image"])("puts a network Save failure on the %s form, not its field", async (kind) => {
+  vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, () => {}] as never);
+  vi.spyOn(configuration, "changeConfiguration").mockRejectedValue(new ConnectError("network unavailable", Code.Unavailable));
+  vi.spyOn(configuration, "getConfiguration").mockResolvedValue(create(GetConfigurationResponseSchema));
+  acted.refusal = await changeConfiguration({ case: "newBoxImage", value: "image:safe" });
+  C.value = create(GetConfigurationResponseSchema, { saved: { newBoxImage: "image:safe" } });
+  const view = kind === "secret" ? SecretForm({ onClose: vi.fn() }) : ImageForm({ onClose: vi.fn() });
+  expect(view.props.error).toBe("Network unavailable");
+  const field = nodes(view).find((node) => node.type === (kind === "secret" ? SecretNameSelect : TextInput))!;
+  expect(field.props.error).toBeUndefined();
+});
+
+it.each([
+  { field: "name", edited: undefined, reason: "config: box.secrets.INVALID-NAME: name is not an environment variable name" },
+  { field: "host", edited: undefined, reason: 'config: box.secrets.AVAILABLE: "https://invalid.example.com" is not a plain lower-case DNS name' },
+  { field: "host", edited: "AVAILABLE", reason: 'config: box.secrets.AVAILABLE: "https://invalid.example.com" is not a plain lower-case DNS name' },
+  { field: "host", edited: undefined, reason: "config: box.secrets.AVAILABLE: at least one host is required" },
+])("shows an existing-validation $field refusal on its field", async ({ field, edited, reason }) => {
+  vi.mocked(useState).mockImplementation((initial?: unknown) => [typeof initial === "function" ? initial() : initial, () => {}] as never);
+  vi.spyOn(configuration, "changeConfiguration").mockRejectedValue(new ConnectError(reason, Code.FailedPrecondition));
+  vi.spyOn(configuration, "getConfiguration").mockResolvedValue(create(GetConfigurationResponseSchema));
+  acted.refusal = await changeConfiguration({ case: "putBoxSecret", value: { name: edited ?? "AVAILABLE", hosts: ["api.example.com"] } });
+  const view = SecretForm({ name: edited, onClose: vi.fn() });
+  const input = nodes(view).find((node) => node.type === (field === "name" ? SecretNameSelect : TagsInput))!;
+  expect(input.props.error).toBe(acted.refusal?.text);
+  expect(view.props.error).toBe("");
 });

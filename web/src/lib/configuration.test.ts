@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChangeConfigurationResponseSchema, GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { configuration } from "./client";
-import { C, changeConfiguration, readConfiguration, refusalText, restartServer } from "./configuration";
+import { C, changeConfiguration, closeRestartNote, readConfiguration, refusalText, restartServer } from "./configuration";
 
 vi.mock("./token", () => ({ getToken: () => "test" }));
 
@@ -16,7 +16,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  Object.assign(C, { value: null, error: "", restart: { state: "no", since: 0, changes: [] } });
+  Object.assign(C, { value: null, error: "", rollbackClosed: false, restart: { state: "no", since: 0, changes: [] } });
   sessionStorage.clear();
   vi.clearAllMocks();
 });
@@ -25,6 +25,50 @@ it("sends a change with the revision it was made for", async () => {
   const send = vi.spyOn(configuration, "changeConfiguration").mockResolvedValue(create(ChangeConfigurationResponseSchema));
   expect(await changeConfiguration({ case: "newBoxImage", value: "image:new" })).toBeNull();
   expect(send).toHaveBeenCalledWith({ revision: "one", change: { case: "newBoxImage", value: "image:new" } });
+});
+
+it("keeps the saved settings when an earlier poll answers after the save's read", async () => {
+  closeRestartNote();
+  let finish!: (value: ReturnType<typeof answer>) => void;
+  read.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const poll = readConfiguration();
+  vi.spyOn(configuration, "changeConfiguration").mockResolvedValue(create(ChangeConfigurationResponseSchema));
+  read.mockResolvedValue(answer("saved", { saved: { newBoxImage: "image:new" } }));
+  await changeConfiguration({ case: "newBoxImage", value: "image:new" });
+  finish(answer("one", { saved: { newBoxImage: "image:old" } }));
+  await poll;
+  expect(C.value?.revision).toBe("saved");
+  expect(C.value?.saved?.newBoxImage).toBe("image:new");
+});
+
+it("accepts an earlier read while the later read is still pending", async () => {
+  let first!: (value: ReturnType<typeof answer>) => void;
+  let second!: (value: ReturnType<typeof answer>) => void;
+  read.mockImplementationOnce(() => new Promise((resolve) => { first = resolve; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { second = resolve; }));
+  const earlier = readConfiguration();
+  const later = readConfiguration();
+  first(answer("earlier"));
+  await earlier;
+  expect(C.value?.revision).toBe("earlier");
+  second(answer("later"));
+  await later;
+  expect(C.value?.revision).toBe("later");
+});
+
+it("accepts the new server's answer while a read from before Apply is still pending", async () => {
+  let finish!: (value: ReturnType<typeof answer>) => void;
+  read.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const previous = readConfiguration();
+  vi.spyOn(configuration, "applyConfiguration").mockResolvedValue({} as never);
+  await restartServer();
+  read.mockResolvedValue(answer("one"));
+  await readConfiguration();
+  expect(C.restart.state).toBe("done");
+  finish(answer("old", { restartPending: true }));
+  await previous;
+  expect(C.restart.state).toBe("done");
+  expect(C.value?.revision).toBe("one");
 });
 
 it("makes a form's change for the file the form was opened with, not for the one read since", async () => {
@@ -156,4 +200,15 @@ it("keeps the applied revision over a reload and waits for that revision to star
   vi.mocked(api.configuration.getConfiguration).mockResolvedValue(answer("applied"));
   await next.readConfiguration();
   expect(next.C.restart.state).toBe("done");
+});
+
+it("allows a later rollback note after an answer clears the former rollback", async () => {
+  C.rollbackClosed = true;
+  read.mockResolvedValue(answer("normal", { rolledBack: false }));
+  await readConfiguration();
+  expect(C.rollbackClosed).toBe(false);
+  read.mockResolvedValue(answer("later-rollback", { rolledBack: true }));
+  await readConfiguration();
+  expect(C.rollbackClosed).toBe(false);
+  expect(C.value?.rolledBack).toBe(true);
 });

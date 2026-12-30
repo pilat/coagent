@@ -2871,7 +2871,7 @@ export type GetConfigurationResponse = Message<"coagent.v1.GetConfigurationRespo
   restartPending: boolean;
 
   /**
-   * What a restart would change; empty when in_use is absent or the secrets file has invalid dotenv syntax.
+   * What a restart would change; empty when in_use is absent.
    *
    * @generated from field: repeated coagent.v1.ConfigurationDifference pending = 5;
    */
@@ -2893,16 +2893,14 @@ export type GetConfigurationResponse = Message<"coagent.v1.GetConfigurationRespo
   refused: ConfigurationDifference[];
 
   /**
-   * Names of the entries of the secrets file that a secret or a key can refer to, in order. An entry whose value
-   * cannot be used is left out. Empty when the secrets file has invalid dotenv syntax.
+   * Names the server accepts as box secrets.
    *
    * @generated from field: repeated string secret_names = 8;
    */
   secretNames: string[];
 
   /**
-   * Why the file cannot be used. Invalid dotenv syntax gives a fixed instruction to correct secrets on the server,
-   * keeps revision, in_use and the rollback report, and omits saved and pending; restart_pending compares file bytes.
+   * Why the file cannot be used.
    *
    * @generated from field: string problem = 9;
    */
@@ -2917,7 +2915,7 @@ export const GetConfigurationResponseSchema: GenMessage<GetConfigurationResponse
   messageDesc(file_coagent_v1_coagent, 99);
 
 /**
- * Configuration holds the settings that ChangeConfiguration can change.
+ * Configuration holds the settings that ChangeConfiguration can change, as written in the file.
  *
  * @generated from message coagent.v1.Configuration
  */
@@ -5025,7 +5023,7 @@ export const DiscoveryService: GenService<{
 
 /**
  * ConfigurationService reads and changes config.yaml, the daemon's configuration. The daemon reads the file when it
- * starts, so a change is used after a restart. Only an operator may call it. No message holds a secret's value.
+ * starts, so a change is used after a restart. Only an operator may call it. Secrets have no value field.
  *
  * @generated from service coagent.v1.ConfigurationService
  */

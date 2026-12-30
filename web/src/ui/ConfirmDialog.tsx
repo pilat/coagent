@@ -31,6 +31,8 @@ type Props = {
   blocked?: boolean;
   /** Why the server refused. */
   error?: string;
+  /** Only forgetting this browser's token is available while the server restarts. */
+  allowDuringRestart?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 };
@@ -48,7 +50,8 @@ function TickedDialog(props: Props) {
 
 function dialog(props: Props, ticked: boolean, onTick?: (ticked: boolean) => void) {
   const { opened, title, children, confirm, destructive, tick, busy, blocked, error, onConfirm, onClose } = props;
-  const off = !!blocked || restarting() || (!!tick && !ticked);
+  const waiting = restarting() && !props.allowDuringRestart;
+  const off = !!blocked || waiting || (!!tick && !ticked);
   const close = () => {
     if (!busy) onClose();
   };
@@ -62,7 +65,7 @@ function dialog(props: Props, ticked: boolean, onTick?: (ticked: boolean) => voi
         {children}
         {tick ? <Checkbox label={tick} checked={ticked} disabled={busy} onChange={(e) => onTick?.(e.currentTarget.checked)} /> : null}
         {error ? <ErrorNote>{error}</ErrorNote> : null}
-        {restarting() ? <Text size="xs" c="dimmed">The server is restarting. This is possible again in a minute.</Text> : null}
+        {waiting ? <Text size="xs" c="dimmed">The server is restarting. Wait until it is available again.</Text> : null}
       </div>
       <Group justify="flex-end" gap="sm" mt="lg">
         <Button variant="default" data-autofocus disabled={busy} onClick={close}>

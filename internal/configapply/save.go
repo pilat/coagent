@@ -54,7 +54,7 @@ func (a *Service) Apply(ctx context.Context, revision string) error {
 		saved := parsedOrNil(document)
 
 		same := used != nil && saved != nil &&
-			len(differences(used, saved, func(name string) string { return name })) == 0
+			len(differences(used, saved)) == 0
 		if a.isBooted(revision) || same {
 			return nil, errApplied
 		}
@@ -78,7 +78,11 @@ func (a *Service) Apply(ctx context.Context, revision string) error {
 }
 
 // save forgets the changes a rollback refused: the operator has moved on from them.
-func (a *Service) save(ctx context.Context, revision string, edit func([]byte) ([]byte, error)) (string, error) {
+func (a *Service) save(
+	ctx context.Context,
+	revision string,
+	edit func([]byte) ([]byte, error),
+) (string, error) {
 	saved, err := a.commit(ctx, revision, edit)
 	if err != nil {
 		return "", err
@@ -91,7 +95,11 @@ func (a *Service) save(ctx context.Context, revision string, edit func([]byte) (
 	return saved, nil
 }
 
-func (a *Service) commit(ctx context.Context, revision string, edit func([]byte) ([]byte, error)) (string, error) {
+func (a *Service) commit(
+	ctx context.Context,
+	revision string,
+	edit func([]byte) ([]byte, error),
+) (string, error) {
 	document, _, err := a.read()
 	if document != nil && config.RevisionOf(document) != revision {
 		return "", ErrStale
@@ -102,25 +110,21 @@ func (a *Service) commit(ctx context.Context, revision string, edit func([]byte)
 			return "", errors.New(invalidSecretsText)
 		}
 
-		return "", UnreadableError(unreadableText)
+		return "", UnreadableError(a.Mask(err.Error()))
 	}
 
 	candidate, err := edit(document)
 	if err != nil {
-		if errors.Is(err, errMasked) {
-			return "", errMasked
+		if !errors.Is(err, errApplied) && !errors.Is(err, errNoCopy) && !errors.Is(err, ctx.Err()) {
+			err = errors.New(a.Mask(err.Error()))
 		}
 
-		if errors.Is(err, errApplied) || errors.Is(err, errNoCopy) {
-			return "", err
-		}
-
-		return "", errors.New(a.maskCurrent(err.Error(), document, candidate))
+		return "", err
 	}
 
 	staged, verdict := a.ops.StageEdit(candidate)
 	if verdict.Failed() {
-		return "", errors.New(a.maskCurrent(verdict.Reason(), document, candidate))
+		return "", errors.New(a.Mask(verdict.Reason()))
 	}
 
 	if ctx.Err() != nil {
@@ -128,7 +132,7 @@ func (a *Service) commit(ctx context.Context, revision string, edit func([]byte)
 	}
 
 	if verdict := a.ops.Commit(staged, configops.Pending{}); verdict.Failed() {
-		return "", errors.New(a.maskCurrent(verdict.Reason(), document, candidate))
+		return "", errors.New(a.Mask(verdict.Reason()))
 	}
 
 	return staged.Hash, nil

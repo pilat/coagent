@@ -1,11 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConfigurationBar } from "../ConfigurationBar";
-import {
-  ConfigurationDifference_Change as Change,
-  ConfigurationDifference_Kind as Kind,
-  GetConfigurationResponseSchema,
-} from "../gen/coagent/v1/coagent_pb";
+import { GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { EnvironmentsPage } from "../pages/EnvironmentsPage";
 import { SecretsPage } from "../pages/SecretsPage";
 import { render } from "../test/render";
@@ -40,11 +36,12 @@ it.each([false, true])("keeps in-use settings and the correction notice after an
     },
     restartPending: changed,
     rolledBack: true,
-    refused: [{ kind: Kind.BOX_SECRET, name: "REMOVED", change: Change.REMOVED }],
+    refused: [],
   });
   // The client supplies Saved from InUse for display; first pin what arrived on the wire.
   expect(wire.saved).toBeUndefined();
   expect(wire.pending).toEqual([]);
+  expect(wire.refused).toEqual([]);
   expect(wire.secretNames).toEqual([]);
   const read = vi.spyOn(configuration, "getConfiguration").mockResolvedValue(wire);
   saveToken("present".repeat(4));
@@ -59,7 +56,7 @@ it.each([false, true])("keeps in-use settings and the correction notice after an
     problem,
     restartPending: changed,
     rolledBack: true,
-    refused: [{ kind: Kind.BOX_SECRET, name: "REMOVED", change: Change.REMOVED }],
+    refused: [],
     pending: [],
     secretNames: [],
   });

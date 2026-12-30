@@ -38,26 +38,20 @@ type boxRefusalBackend struct {
 
 func TestBoxCalls_ReturnOnlyAMaskedReason(t *testing.T) {
 	t.Parallel()
-	current := strings.Repeat("current", 4)
-	startup := strings.Repeat("startup", 4)
+	value := strings.Repeat("registered", 3)
 	for _, test := range []struct {
 		name, reason, want string
-		unreadable         bool
 	}{
-		{name: "current secrets", reason: "Docker refused " + current + " and " + startup, want: "Docker refused [REDACTED] and [REDACTED]"},
+		{name: "registered value", reason: "Docker refused " + value, want: "Docker refused [REDACTED]"},
 		{
-			name: "unreadable files", reason: "Docker refused " + current + " and " + startup,
-			want: "the reason cannot be shown because the configuration or secrets file cannot be read; check them on the server", unreadable: true,
-		},
-		{
-			name: "late replacement", reason: "the old box is removed, but the new one could not be made: " + current,
+			name: "late replacement", reason: "the old box is removed, but the new one could not be made: " + value,
 			want: "the old box is removed, but the new one could not be made: [REDACTED]",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			client := boxRefusalClient(t, test.reason, startup, current, test.unreadable, true)
-			assert.Contains(t, test.reason, current, "positive control: Docker's stderr holds the current value")
+			client := boxRefusalClient(t, test.reason, value, true)
+			assert.Contains(t, test.reason, value, "positive control: Docker's stderr holds the registered value")
 			for name, call := range refusedBoxCalls(t, client) {
 				t.Run(name, func(t *testing.T) {
 					t.Parallel()
@@ -65,8 +59,7 @@ func TestBoxCalls_ReturnOnlyAMaskedReason(t *testing.T) {
 					require.Error(t, err)
 					assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 					assert.Equal(t, test.want, refusalMessage(t, err))
-					assert.NotContains(t, err.Error(), current)
-					assert.NotContains(t, err.Error(), startup)
+					assert.NotContains(t, err.Error(), value)
 				})
 			}
 		})
@@ -75,7 +68,7 @@ func TestBoxCalls_ReturnOnlyAMaskedReason(t *testing.T) {
 
 func TestBoxCalls_AnUnregisteredFolderDoesNotRepeatItsPath(t *testing.T) {
 	t.Parallel()
-	client := boxRefusalClient(t, "", "", "", false, false)
+	client := boxRefusalClient(t, "", "", false)
 	for name, call := range refusedBoxCalls(t, client) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -104,22 +97,15 @@ func (b *boxRefusalBackend) RemoveBox(context.Context, int64, bool) error {
 
 func boxRefusalClient(
 	t *testing.T,
-	reason, startup, current string,
-	unreadable, registered bool,
+	reason, value string,
+	registered bool,
 ) coagentv1connect.DiscoveryServiceClient {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
 	secrets := filepath.Join(dir, "secrets")
 	require.NoError(t, os.WriteFile(path, []byte("box:\n  image: team/box\n"), 0o600))
-	applier := configapply.New(configops.New(path, secrets), []string{startup}, nil)
-	require.NoError(t, os.WriteFile(secrets, []byte("CURRENT="+current+"\n"), 0o600))
-	if unreadable {
-		require.NoError(t, os.Rename(path, path+".kept"))
-		require.NoError(t, os.Rename(secrets, secrets+".kept"))
-		require.NoError(t, os.Mkdir(path, 0o700))
-		require.NoError(t, os.Mkdir(secrets, 0o700))
-	}
+	applier := configapply.New(configops.New(path, secrets), []string{value}, nil)
 	store := &boxRefusalStore{}
 	if registered {
 		store.projects = []sessionstore.ProjectRow{{ID: 7, WorkDir: "/project"}}

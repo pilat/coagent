@@ -83,7 +83,7 @@ func (s *svc) ReplaceBox(ctx context.Context, projectID int64, workDir string) e
 	})
 }
 
-// RemoveBox touches only the container and the volume that carry this coagent home's label.
+// RemoveBox removes this home's container and, when requested, the volume labelled for this project.
 func (s *svc) RemoveBox(ctx context.Context, projectID int64, workDir string, withHome bool) error {
 	b, err := s.projectBox(sessionwire.Tree{ProjectID: projectID, WorkDir: workDir})
 	if err != nil {
@@ -97,11 +97,23 @@ func (s *svc) RemoveBox(ctx context.Context, projectID int64, workDir string, wi
 		removal, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerTimeout)
 		defer cancel()
 
-		if err := b.docker.removeContainer(removal, b.name, ours); err != nil || !withHome {
+		if withHome {
+			if err := b.checkObjects(removal); err != nil {
+				return err
+			}
+		}
+
+		if err := b.docker.removeContainer(removal, b.name, ours); err != nil {
 			return err
 		}
 
-		return b.docker.removeVolume(removal, b.name, ours)
+		if withHome {
+			if err := b.docker.removeVolume(removal, b.name, ours); err != nil {
+				return err
+			}
+		}
+
+		return b.remaining(removal, withHome)
 	})
 }
 
@@ -140,14 +152,24 @@ func (b *box) alone(ctx context.Context, act func() error) error {
 }
 
 func (d docker) hasContainer(ctx context.Context, name, ours string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, d.inspectionTimeout())
+	defer cancel()
+
 	id, err := d.call(ctx, "ps", "--all", "--quiet", "--filter", ours, "--filter", "name=^"+name+"$")
 
 	return id != "", err
 }
 
 func (d docker) loadImage(ctx context.Context, image string) error {
-	if _, err := d.call(ctx, "image", "inspect", "--format", "{{.Id}}", image); err == nil {
+	inspection, cancel := context.WithTimeout(ctx, d.inspectionTimeout())
+	defer cancel()
+
+	if _, err := d.call(inspection, "image", "inspect", "--format", "{{.Id}}", image); err == nil {
 		return nil
+	}
+
+	if err := inspection.Err(); err != nil {
+		return fmt.Errorf("inspect the box image: %w", err)
 	}
 
 	_, err := d.call(ctx, "pull", "--quiet", image)

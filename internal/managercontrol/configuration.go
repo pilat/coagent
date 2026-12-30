@@ -84,7 +84,9 @@ func settingsInfo(settings *configapply.Settings) *controllerapi.ConfigurationSe
 		return nil
 	}
 
-	info := &controllerapi.ConfigurationSettings{NewBoxImage: settings.BoxImage}
+	info := &controllerapi.ConfigurationSettings{
+		NewBoxImage: settings.BoxImage,
+	}
 	for _, secret := range settings.BoxSecrets {
 		info.BoxSecrets = append(info.BoxSecrets, controllerapi.SecretInfo(secret))
 	}

@@ -76,7 +76,10 @@ func (b *box) start(ctx context.Context) error {
 func (b *box) fit(ctx context.Context, args []string) error {
 	shape := shapeOf(args)
 
-	state, err := b.docker.call(ctx, "ps", "--all", "--no-trunc",
+	inspection, cancel := context.WithTimeout(ctx, b.docker.inspectionTimeout())
+	defer cancel()
+
+	state, err := b.docker.call(inspection, "ps", "--all", "--no-trunc",
 		"--filter", boxHomeFilter(b.home), "--filter", "name=^"+b.name+"$", "--format", containerState)
 	if err != nil {
 		return fmt.Errorf("sessions run in Docker, and it cannot be used: %w", err)
@@ -125,7 +128,7 @@ func (b *box) create(ctx context.Context, args []string, shape string) error {
 	}
 
 	create := slices.Concat(
-		[]string{"create", "--quiet", "--name", b.name, "--label", boxShapeLabel + "=" + shape},
+		[]string{"create", quietFlag, "--name", b.name, "--label", boxShapeLabel + "=" + shape},
 		args,
 		[]string{b.image, "infinity"},
 	)
@@ -137,9 +140,7 @@ func (b *box) create(ctx context.Context, args []string, shape string) error {
 
 	folders, err = b.docker.folderLabels(ctx, boxHomeFilter(b.home), "name=^"+b.name+"$")
 	if err == nil && folders[b.name] != b.folder {
-		err = errors.New(
-			"the box's home volume is not labelled for this project; leave it untouched and choose another project",
-		)
+		err = b.volumeRefusal("is not labelled for this project")
 	}
 
 	if err != nil {

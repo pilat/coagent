@@ -1,7 +1,7 @@
 package configops
 
 import (
-	"fmt"
+	"errors"
 
 	"gopkg.in/yaml.v3"
 )
@@ -50,7 +50,7 @@ func RemoveBoxSecret(doc []byte, name string) ([]byte, error) {
 		}
 
 		if !removeEntry(secrets, name) {
-			return fmt.Errorf("box.secrets has no entry %q", name)
+			return errors.New("box.secrets has no such entry")
 		}
 
 		if len(secrets.Content) == 0 {

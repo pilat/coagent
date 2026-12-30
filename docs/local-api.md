@@ -130,8 +130,9 @@ A menu opens Projects, Runs, Pipelines, Environments and Secrets. Projects inclu
 even when discovery leaves them out; a project's page shows its pipeline, box and runs. Environments shows
 running and stopped boxes, their images and the image for new boxes, with filtering and actions to create,
 recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes
-allowed hosts and removes entries, with a way to keep an entry until its removal takes effect. No call reads
-or sets a secret's value. Saved settings and settings in use have distinct marks; the bar under every page's
+allowed hosts and removes entries, with a way to keep an entry until its removal takes effect. These calls have
+no field for a secrets-file entry's value; images, secret names and hosts are shown as written.
+Saved settings and settings in use have distinct marks; the bar under every page's
 header names changes waiting for a restart and offers Restart or Discard changes.
 
 A run's page shows only the run in its address. If it sees a live run replaced by `/clear`, it carries unsent work
@@ -561,16 +562,19 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   boxes and projects omitted by `ListProjects` (hidden, temporary without a live run or missing a folder).
   A box whose project is no longer registered is omitted. `image` is Docker's full image reference,
   or its id after that reference moved or was removed; `running` is false for every state except running.
-  `new_box_image` is the configured image for a new box; an existing box keeps its image. The call starts,
-  stops and creates nothing. If Docker does not answer, it returns `Unavailable` with Docker's error text;
+  `new_box_image` is the configured image for a new box; an existing box keeps its image. Images are served
+  as written. The call starts, stops and creates nothing. If Docker does not answer, it returns `Unavailable`
+  with Docker's reason passed through the existing `config_edit` masking;
   `ListProjects` keeps working independently.
   `ListSecrets` lists only the names and allowed hosts in `box.secrets`, ordered by name. An empty section
-  gives an empty list. No call reads or sets a secret's value; the operator writes values into the secrets
+  gives an empty list. Names and hosts are served as written.
+  The calls have no field for a secrets-file entry's value; the operator writes values into the secrets
   file on the server. Apps are refused both `ListBoxes` and `ListSecrets`.
 
 ### Configuration and box changes
 
-These six calls require an operator token; an app token gets `PermissionDenied`.
+These six calls require an operator token. After request validation, an app token gets `PermissionDenied`;
+an empty `ChangeConfiguration` change gets `InvalidArgument` even for an app.
 A missing or unrecognized bearer token gets `Unauthenticated`, exactly as on every other call.
 A box's tree token is unrecognized here: it grants access only to the private agent protocol.
 
@@ -578,12 +582,19 @@ A box's tree token is unrecognized here: it grants access only to the private ag
   registers an unknown folder. Without `replace`, an existing box is refused. It starts the new box once
   to check the image and stops it; if startup fails, its container is removed and home files stay. Docker
   may download an image, so the call has no client timeout and cancellation ends preparation.
-  With `replace`, the server loads the image before removing the old box; a failed download leaves it.
+  Ownership checks, container lookup and local image inspection have a 30-second bound. With `replace`,
+  the server uses the locally cached image or downloads it when absent before removing the old box;
+  a failed download leaves it. A cached tag is not refreshed when the remote tag moves.
   Once removal starts, replacement finishes even if the caller disconnects. A startup failure after
   removal says that the old box is gone; home files stay and another create can retry.
 - `DiscoveryService.RemoveBox` takes `work_dir` and optional `home_files`. It removes only that project's
-  container with this coagent home's label, and its own labelled volume when `home_files` is true.
-  Removing a container loses installed packages; removing the volume also loses home files and caches.
+  container with this coagent home's label. With `home_files`, before any removal it also requires the
+  volume's `coagent.home` and `coagent.folder` to match the server's coagent home and registered project folder;
+  otherwise even the container stays. A volume refusal names the volume and both expected label values.
+  Success requires no container with that name to remain, and, with `home_files`, no volume either;
+  a refusal names any remaining foreign or unlabelled object. Removal has a 30-second bound.
+  Removing a container discards its filesystem, including installed packages and files under `/etc`,
+  `/opt` or `/var/lib`; removing the volume also loses home files and caches.
   The project's folder and captured process output stay. Replacement and removal end idle agents first;
   working runs, background processes, open reads and unrecovered agents refuse the act. Sleeping runs
   may wake in a newly created box. Recreating uses the running server's image, even while another waits.
@@ -591,16 +602,17 @@ A box's tree token is unrecognized here: it grants access only to the private ag
   `pending`, `rolled_back`, `refused`, `secret_names` and `problem`. `saved` and `in_use` contain only
   `new_box_image` and `box_secrets` (names and allowed hosts). `in_use` is absent without a booted copy
   matching the running server. Each difference names its kind (`KIND_NEW_BOX_IMAGE`, `KIND_BOX_SECRET` or
-  `KIND_OTHER`), name and change (`CHANGE_ADDED`, `CHANGE_CHANGED` or `CHANGE_REMOVED`), never a value.
-  `KIND_OTHER` stands once for all settings
-  outside this view. The comparison is semantic: comments, layout, host order and tag order do not wait.
-  `secret_names` lists usable entries of the server's secrets file; it leaves out malformed names,
-  names containing a credential value and entries shorter than eight characters.
+  `KIND_OTHER`), name and change (`CHANGE_ADDED`, `CHANGE_CHANGED` or `CHANGE_REMOVED`).
+  `KIND_OTHER` stands once for all settings outside this view. The comparison is semantic: comments,
+  layout, host order and tag order do not wait. `secret_names` lists names the server accepts as box secrets,
+  using the same check as a save. It excludes invalid or reserved names, missing values, values below the
+  minimum length, control characters and values shared with configured credential sinks.
 - `ConfigurationService.ChangeConfiguration` takes `revision` and exactly one typed act in `change`:
   `new_box_image`, `put_box_secret` (name and hosts), or `remove_box_secret` (name). It validates as a
   start would and saves without restarting. A refused save leaves `config.yaml` byte for byte unchanged.
-  Every line outside the changed top-level section stays intact. Inside it, comments and quoting stay,
-  indentation becomes two spaces and blank lines disappear; changed lists lose entry comments.
+  Every line outside the changed top-level section stays intact. Within retained sections, comments and
+  quoting stay, indentation becomes two spaces and blank lines disappear; changed lists lose entry comments.
+  Removing the last key of `box:` drops the whole section and its attached comments.
   Flow mappings, aliases or other shapes that cannot be edited safely are refused; edit those on the server.
 - `ConfigurationService.ApplyConfiguration` takes `revision`, validates and commits the same bytes with
   a rollback marker, then requests one restart. Saving never calls it automatically. Applying the
@@ -615,29 +627,30 @@ file is `Aborted`: read again before you repeat, keeping any form text. Only a s
 A missing typed act is `InvalidArgument`. An unreadable configuration or secrets file is `Unavailable`.
 Other validation and state refusals are `FailedPrecondition`, with the reason alone and no action prefix.
 
-A readable configuration that cannot validate is still a successful `GetConfiguration` when secrets are usable:
-`saved` is absent and `problem` holds a masked reason; `revision`, `in_use` and `secret_names` remain available.
-Discard can restore the booted file, but apply and edits are refused. Invalid dotenv syntax instead returns the
-fixed `problem`, "the secrets file is not valid (dotenv syntax); correct it on the server". `revision` and the masked
-`in_use`, `rolled_back` and `refused` remain available; `saved`, `pending` and `secret_names` are absent or empty.
-`restart_pending` then compares the exact config.yaml bytes with the booted revision, so the client offers Discard
-only when that file differs. Change, apply and discard all refuse with the same fixed problem until the syntax is
-corrected: even restoring the booted bytes goes through validation that reads the secrets file.
+A readable configuration that cannot validate is still a successful `GetConfiguration`: `saved` is absent
+and `problem` gives the parser's or validator's reason through the existing `config_edit` masking.
+`revision`, the available `in_use` view and eligible `secret_names` remain available. Discard can restore
+the booted file, but apply and edits are refused. Readable invalid dotenv syntax likewise keeps `problem`,
+the revision, the known in-use settings and the rollback flag. `restart_pending` compares config.yaml with
+the booted revision, so Discard is offered only when that file differs. Change, apply and discard validate
+against the secrets file and refuse until its syntax is corrected. Unreadable files are `Unavailable`.
 
 After the core starts, `config.yaml.booted` keeps the exact loaded file, provided it has not changed during
 startup. A failed marked start restores that copy, or the marker's backup when there is none, and first
 keeps the refused bytes as `config.yaml.refused`. Both copies have mode 0600. A failure to keep the refused
-copy is logged and does not prevent rollback. `rolled_back` and `refused` report the lost changes even
-when a failed fallback start left the marker for another boot; invalid refused YAML yields an empty list.
+copy is logged and does not prevent rollback. `rolled_back` and `refused` report the lost changes even when
+a failed fallback start left the marker for another boot. Invalid refused YAML yields an empty list.
 A successful save, discard or apply clears this running server's rollback report; the next ordinary start clears it too.
-The failure reason stays in the server's log because parser errors can quote file contents.
+The restart failure reason stays in the server's log; the rollback note names the changes that were lost.
 
-Every text in operator configuration answers, differences and refusals passes through one masking function, using
-values known at start, the documents read for the answer and the current secrets file. The in-use view with invalid
-dotenv syntax uses startup values and document literals. Unreadable sources yield a fixed refusal, never error paths.
-Box refusals also use a fixed refusal when secrets syntax is invalid, because their text can contain new values. No secret value,
-part of one or distinct explanation of a value's validation failure is returned. Change a secret's value
-in the secrets file on the server and restart there; the API never accepts one.
+Images, secret names and hosts are served as written in saved, in-use, pending and refused views and in
+`ListBoxes` and `ListSecrets`. If the operator writes a credential into one of those settings, an operator
+token reads it back. The same token can already send a secret to a host of its choice. These calls provide
+no field to read or write a secrets-file entry's value, and no form asks for one.
+Free text in refusals, `problem` and Docker diagnostics passes the unchanged `maskRefusal` used by
+`config_edit`. The model's configuration documents, placeholders
+and refusals keep their existing behavior. To change a secrets-file value, edit that file on the server
+and restart there. See [ADR-0140](adr/0140-the-operators-client-changes-the-configuration.md).
 
 ## App refusals
 
@@ -648,7 +661,8 @@ and a model refusal lists the tagged candidates. Shared daemon refusals keep the
 `only the human can resume it` for a budget park and `kill_session` for the corresponding `KillSession` call.
 A sleep interrupted by an app message retains the existing notice, "another session sent a message".
 
-The remaining calls are refused before any side effect:
+The remaining well-formed calls are refused before any side effect. Request validation still runs
+first: for example, an empty `ChangeConfiguration` change is `InvalidArgument` even for an app.
 
 | Call | Refusal |
 |---|---|

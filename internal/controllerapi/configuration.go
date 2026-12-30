@@ -26,7 +26,7 @@ type ConfigurationController interface {
 }
 
 // ConfigurationInfo is what the configuration file says beside what the daemon uses.
-// It never holds the value of a secret.
+// Settings are returned as written in the file.
 type ConfigurationInfo struct {
 	Revision string
 	// Saved is nil when the file is not valid; Problem then says why.

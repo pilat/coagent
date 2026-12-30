@@ -63,9 +63,7 @@ func ExpandPath(path string) (string, error) {
 	return filepath.Join(homeDir, path[2:]), nil
 }
 
-// LoadUnifiedConfig reads the YAML config and resolves ${VAR} references from
-// secrets. Only the credential-bearing fields accept a reference; see
-// resolveSecrets.
+// LoadUnifiedConfig reads the YAML file and resolves references only in credential sinks.
 func LoadUnifiedConfig(configPath string, secrets Secrets) (*UnifiedConfig, error) {
 	data, err := readConfigFile(configPath)
 	if err != nil {
@@ -131,7 +129,7 @@ func ParseAndResolve(data []byte, secrets Secrets) (*UnifiedConfig, error) {
 		return nil, err
 	}
 
-	if err := cfg.resolveSecrets(secrets); err != nil {
+	if err := cfg.ResolveSecrets(secrets); err != nil {
 		return nil, err
 	}
 

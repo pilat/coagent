@@ -1,5 +1,5 @@
 import { TagsInput } from "@mantine/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { savedHosts } from "../lib/boxSecrets";
 import { C, changeConfiguration, useConfigurationAct } from "../lib/configuration";
 import { cleanHost, isHost } from "../lib/hosts";
@@ -15,6 +15,7 @@ export function SecretForm({ name: edited, onClose }: { name?: string; onClose: 
   const [refusedHost, setRefusedHost] = useState("");
   const [hostText, setHostText] = useState("");
   const [nameSearch, setNameSearch] = useState("");
+  const hostInput = useRef<HTMLInputElement>(null);
   const { busy, refusal, run } = useConfigurationAct(
     (revision) => changeConfiguration({ case: "putBoxSecret", value: { name, hosts } }, revision),
     () => {
@@ -30,8 +31,9 @@ export function SecretForm({ name: edited, onClose }: { name?: string; onClose: 
     setHosts([...new Set(cleaned.filter(isHost))]);
     setRefusedHost(cleaned.find((host) => !isHost(host)) ?? "");
   };
-  // The hosts are checked here, so what the server still refuses is about the name.
-  const aboutName = !edited && refusal && !refusal.stale ? refusal.text : undefined;
+  const fieldRefusal = refusal && !refusal.stale && !refusal.general ? refusal.text : undefined;
+  const aboutHost = fieldRefusal && /(?:DNS name|at least one host is required)$/.test(fieldRefusal) ? fieldRefusal : undefined;
+  const aboutName = !edited && !aboutHost ? fieldRefusal : undefined;
   return (
     <SidePanelForm
       opened
@@ -41,9 +43,12 @@ export function SecretForm({ name: edited, onClose }: { name?: string; onClose: 
       ready={!!name && hosts.length > 0 && changed}
       dirty={changed || name !== (edited ?? "") || typing}
       busy={busy}
-      error={aboutName ? "" : (refusal?.text ?? "")}
+      error={aboutName || aboutHost ? "" : (refusal?.text ?? "")}
       note={SAVED_NOTE}
-      onSubmit={() => void run()}
+      onSubmit={() => {
+        if (refusedHost || hostText.trim()) hostInput.current?.focus();
+        else void run();
+      }}
     >
       {edited ? null : (
         <SecretNameSelect
@@ -57,16 +62,18 @@ export function SecretForm({ name: edited, onClose }: { name?: string; onClose: 
         />
       )}
       <TagsInput
+        ref={hostInput}
         label="Sent only to"
         description="Host names, for example api.github.com. Press Enter after each. The value is sent to no other host."
         placeholder={hosts.length ? "" : "api.github.com"}
         error={
-          refusedHost ? `${refusedHost} cannot be used. Name each host in full, for example events.pagerduty.com.` : undefined
+          refusedHost ? `${refusedHost} cannot be used. Name each host in full, for example events.pagerduty.com.` : aboutHost
         }
         value={hosts}
         onChange={enter}
         searchValue={hostText}
         onSearchChange={setHostText}
+        onInput={() => setRefusedHost("")}
         splitChars={[",", " "]}
         acceptValueOnBlur
         data-autofocus={edited ? true : undefined}

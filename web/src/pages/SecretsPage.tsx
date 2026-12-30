@@ -79,7 +79,7 @@ export function SecretTable({ rows, refused, onClear, ...acts }: TableProps) {
       rows={rows}
       rowKey={(row) => row.name}
       hold={{ view: "secrets", current: (row) => secretRows().find((now) => now.name === row.name) ?? row }}
-      rowNote={(row) => (refused.key === row.name ? <RowRefusal text={refused.text} onClose={onClear} /> : null)}
+      rowNote={(row) => (refused.text && refused.key === row.name ? <RowRefusal text={refused.text} onClose={onClear} /> : null)}
       columns={[
         { title: "Name", width: "38%", cell: (row) => <SecretName row={row} onEdit={acts.onEdit} /> },
         {
@@ -116,7 +116,7 @@ function RemoveSecret({ name, onClose }: { name: string; onClose: () => void }) 
     >
       <DialogList label="Lost" strong items={[`Programs in the boxes can no longer use ${name}`]} />
       <DialogList label="Stays" items={["Its value in the secrets file on the server"]} />
-      <div>Boxes can use it until the restart.</div>
+      <div>{C.value?.inUse?.boxSecrets.some((secret) => secret.name === name) ? "Boxes can use it until the restart." : "This secret is not in use yet."}</div>
     </ConfirmDialog>
   );
 }

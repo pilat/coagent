@@ -135,7 +135,10 @@ func sameOutside(before, after []byte, name string) error {
 }
 
 func sectionShapeError(name string) error {
-	return fmt.Errorf("%s cannot be edited in place as config.yaml is written now; edit it on the server", name)
+	return fmt.Errorf(
+		"%s cannot be edited in place as config.yaml is written now; edit it on the server",
+		name,
+	)
 }
 
 // child returns the named collection of a mapping and adds an empty mapping where there is none.

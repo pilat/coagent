@@ -95,6 +95,7 @@ function SignOut() {
         opened={asked}
         title="Sign out of this browser?"
         confirm="Sign out"
+        allowDuringRestart
         onConfirm={() => forgetToken()}
         onClose={question.close}
       >

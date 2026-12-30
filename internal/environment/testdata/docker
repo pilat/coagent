@@ -206,6 +206,7 @@ elif command == "volume" and rest and rest[0] == "rm":
         if (state / ("fail-volume-rm-" + name)).exists():
             fail("fixture volume removal failed")
         (state / "volumes" / owned(name).name).unlink(missing_ok=True)
+        wait_hold("hold-after-volume-rm")
 elif command == "volume" and rest and rest[0] == "ls":
     if (state / "fail-volume-ls").exists():
         fail("fixture volume inspection failed")
@@ -246,6 +247,9 @@ elif command == "create":
         (box / "shape").write_text(shape)
     print((box / "id").read_text())
 elif command == "ps":
+    wait_hold("hold-ps")
+    if option(rest, "--format") == '{{.ID}} {{.State}} {{.Label "coagent.shape"}}':
+        wait_hold("hold-fit")
     if (state / "fail-ps").exists():
         fail((state / "fail-ps").read_text())
     for box in sorted(state.iterdir()):
@@ -263,8 +267,6 @@ elif command == "ps":
             continue
         if "--quiet" in rest or "-q" in rest or "-aq" in rest:
             print((box / "id").read_text())
-        elif option(rest, "--format") == '{{.State}} {{.Label "coagent.shape"}}':
-            print((box / "state").read_text(), (box / "shape").read_text())
         elif option(rest, "--format") == '{{.ID}} {{.State}} {{.Label "coagent.shape"}}':
             print((box / "id").read_text(), (box / "state").read_text(), (box / "shape").read_text())
         elif option(rest, "--format") == "{{.Names}} {{.State}} {{.Image}}":
@@ -352,6 +354,7 @@ elif command == "rm":
             end(box)
             if box.exists():
                 shutil.rmtree(box, ignore_errors=True)
+        wait_hold("hold-after-rm")
 else:
     fail("unsupported fixture command: " + shlex.join(args), 64)
 PY

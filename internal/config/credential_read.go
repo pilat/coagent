@@ -40,43 +40,29 @@ func readCredentialNode(node *yaml.Node, field string, credentials *[]Credential
 	}
 
 	for i := 0; i < len(node.Content); i += 2 {
-		if field == "managers" && decodedCredentialText(node.Content[i]) == "id" {
-			field = "managers." + decodedCredentialText(node.Content[i+1])
+		if field == "managers" && credentialText(node.Content[i]) == "id" {
+			field = "managers." + credentialText(node.Content[i+1])
 		}
 	}
 
 	for i := 0; i < len(node.Content); i += 2 {
-		key := decodedCredentialText(node.Content[i])
+		key := node.Content[i]
+		if key.Kind == yaml.AliasNode {
+			key = key.Alias
+		}
 
-		path := strings.TrimPrefix(field+"."+key, ".")
-		if IsCredentialKey(key) {
-			*credentials = append(*credentials, readCredential(node.Content[i+1], path))
+		path := strings.TrimPrefix(field+"."+key.Value, ".")
+		if IsCredentialKey(key.Value) {
+			*credentials = append(*credentials, Credential{
+				Field: path,
+				Value: credentialText(node.Content[i+1]),
+			})
 		} else {
 			readCredentialNode(node.Content[i+1], path, credentials)
 		}
 
 		readCredentialNode(node.Content[i], field, credentials)
 	}
-}
-
-func readCredential(node *yaml.Node, field string) Credential {
-	credential := Credential{Field: field, Value: credentialText(node)}
-
-	decoded := decodedCredentialText(node)
-	if decoded != credential.Value {
-		credential.Decoded = decoded
-	}
-
-	return credential
-}
-
-func decodedCredentialText(node *yaml.Node) string {
-	var decoded string
-	if err := node.Decode(&decoded); err == nil {
-		return decoded
-	}
-
-	return credentialText(node)
 }
 
 func credentialText(node *yaml.Node) string {

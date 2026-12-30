@@ -20,7 +20,7 @@ func TestLoadUnifiedConfig_RevisionNamesTheBytesOnDisk(t *testing.T) {
 	assert.Equal(t, RevisionOf(document), cfg.Revision)
 }
 
-func TestReferableNames_LeavesOutValuesAndUnusableNames(t *testing.T) {
+func TestCheckBoxSecret_LeavesOutUnusableNames(t *testing.T) {
 	t.Parallel()
 	value := strings.Repeat("ab", 8) + "=="
 	secrets := Secrets{
@@ -30,7 +30,11 @@ func TestReferableNames_LeavesOutValuesAndUnusableNames(t *testing.T) {
 		value:                                 strings.Repeat("other", 3),
 		strings.Repeat("usable", 3) + "_NAME": strings.Repeat("another", 3),
 	}
-	assert.Equal(t, []string{"SOURCE", "USABLE"}, secrets.ReferableNames())
+	cfg := UnifiedConfig{}
+	assert.NoError(t, cfg.CheckBoxSecret("SOURCE", secrets["SOURCE"]))
+	assert.NoError(t, cfg.CheckBoxSecret("USABLE", secrets["USABLE"]))
+	require.Error(t, cfg.CheckBoxSecret("SHORT", secrets["SHORT"]))
+	require.Error(t, cfg.CheckBoxSecret(value, secrets[value]))
 }
 
 func TestBoxSecret_RefusalSaysNothingAboutItsValue(t *testing.T) {
@@ -39,7 +43,7 @@ func TestBoxSecret_RefusalSaysNothingAboutItsValue(t *testing.T) {
 	cfg := UnifiedConfig{Providers: map[string]ProviderEntry{"main": {APIKey: shared}}}
 	var reasons []string
 	for _, value := range []string{strings.Repeat("x", 3), strings.Repeat("ab", 8) + "\n", shared} {
-		err := cfg.checkBoxSecret("ENTRY", value)
+		err := cfg.CheckBoxSecret("ENTRY", value)
 		require.Error(t, err)
 		reasons = append(reasons, err.Error())
 	}

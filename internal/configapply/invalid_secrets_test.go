@@ -42,10 +42,11 @@ func TestConfiguration_InvalidSecretsKeepsTheInUseViewAndRawRevision(t *testing.
 			assert.Empty(t, current.Pending)
 			assert.Empty(t, current.SecretNames)
 			require.NotNil(t, current.InUse)
-			assert.Equal(t, maskedText+"/box", current.InUse.BoxImage)
+			assert.Equal(t, f.literal+"/box", current.InUse.BoxImage)
 			assert.True(t, current.RolledBack)
-			assert.NotEmpty(t, current.Refused)
-			assert.NotContains(t, configurationText(t, current), f.literal)
+			assert.Len(t, current.Refused, 2)
+			assert.Equal(t, document, f.document(t))
+			assert.Contains(t, configurationText(t, current), f.literal)
 		})
 	}
 }
@@ -85,17 +86,4 @@ func TestConfigurationActs_InvalidSecretsRefuseEveryWriteWithTheSyntaxDirective(
 			assert.Empty(t, f.service.Restart())
 		})
 	}
-}
-
-func TestMask_InvalidSecretsStillRefusesVariableText(t *testing.T) {
-	t.Parallel()
-	f := newConfigurationFixture(t)
-	value := strings.Repeat("current", 3)
-	require.NoError(
-		t,
-		os.WriteFile(filepath.Join(filepath.Dir(f.path), "secrets"), []byte("BROKEN='"+value+"\n"), 0o600),
-	)
-	input := "the box refused " + value
-	assert.Contains(t, input, value, "positive control")
-	assert.Equal(t, unavailableConfigurationText, f.service.Mask(input))
 }

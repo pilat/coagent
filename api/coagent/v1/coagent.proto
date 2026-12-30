@@ -300,7 +300,7 @@ service DiscoveryService {
 }
 
 // ConfigurationService reads and changes config.yaml, the daemon's configuration. The daemon reads the file when it
-// starts, so a change is used after a restart. Only an operator may call it. No message holds a secret's value.
+// starts, so a change is used after a restart. Only an operator may call it. Secrets have no value field.
 service ConfigurationService {
   // GetConfiguration returns what the file says now, what the daemon uses, and what differs. Unavailable means that
   // the file or the secrets file cannot be read at the moment.
@@ -983,22 +983,20 @@ message GetConfigurationResponse {
   Configuration in_use = 3;
   // The file says something else than the daemon uses.
   bool restart_pending = 4;
-  // What a restart would change; empty when in_use is absent or the secrets file has invalid dotenv syntax.
+  // What a restart would change; empty when in_use is absent.
   repeated ConfigurationDifference pending = 5;
   // This start refused the changed file and went back to the one the daemon had started with before. The refused file
   // is kept as config.yaml.refused until another one is refused. False again after the next change.
   bool rolled_back = 6;
   // What the refused file would have changed.
   repeated ConfigurationDifference refused = 7;
-  // Names of the entries of the secrets file that a secret or a key can refer to, in order. An entry whose value
-  // cannot be used is left out. Empty when the secrets file has invalid dotenv syntax.
+  // Names the server accepts as box secrets.
   repeated string secret_names = 8;
-  // Why the file cannot be used. Invalid dotenv syntax gives a fixed instruction to correct secrets on the server,
-  // keeps revision, in_use and the rollback report, and omits saved and pending; restart_pending compares file bytes.
+  // Why the file cannot be used.
   string problem = 9;
 }
 
-// Configuration holds the settings that ChangeConfiguration can change.
+// Configuration holds the settings that ChangeConfiguration can change, as written in the file.
 message Configuration {
   // The image that new boxes are created from.
   string new_box_image = 1;

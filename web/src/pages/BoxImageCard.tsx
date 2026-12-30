@@ -2,6 +2,7 @@ import { Button, Text, TextInput } from "@mantine/core";
 import { IconPencil } from "@tabler/icons-react";
 import { useState } from "react";
 import { C, changeConfiguration, restarting, useConfigurationAct } from "../lib/configuration";
+import { Kind } from "../lib/differences";
 import { Card } from "../ui/Card";
 import { PendingTag } from "../ui/PendingTag";
 import { SAVED_NOTE, SidePanelForm } from "../ui/SidePanel";
@@ -25,14 +26,14 @@ export function ImageForm({ onClose }: { onClose: () => void }) {
       ready={value !== saved}
       dirty={value !== saved}
       busy={busy}
-      error={refusal?.stale ? refusal.text : ""}
+      error={refusal?.stale || refusal?.general ? refusal.text : ""}
       note={SAVED_NOTE}
       onSubmit={() => void run()}
     >
       <TextInput
         label="Image"
         description="A name Docker on the server can pull or already has. Leave it empty for the default image."
-        error={refusal?.stale ? undefined : refusal?.text}
+        error={refusal?.stale || refusal?.general ? undefined : refusal?.text}
         value={image}
         onChange={(e) => setImage(e.currentTarget.value)}
         data-autofocus
@@ -46,9 +47,10 @@ export function ImageForm({ onClose }: { onClose: () => void }) {
 
 /** The image in use, and the saved one while it waits for the restart. It does not need Docker. */
 export function BoxImageCard({ onChange }: { onChange: () => void }) {
-  const saved = C.value?.saved?.newBoxImage;
+  const saved = C.value?.saved?.newBoxImage ?? "";
   if (!saved) return null;
   const used = C.value?.inUse?.newBoxImage ?? saved;
+  const changed = C.value?.pending.some(({ kind }) => kind === Kind.NEW_BOX_IMAGE);
   return (
     <Card>
       <div className={css.imageLine}>
@@ -56,12 +58,12 @@ export function BoxImageCard({ onChange }: { onChange: () => void }) {
           Image for new boxes
         </Text>
         <MonoValue copy="Copy image">{used}</MonoValue>
-        {saved === used ? null : (
+        {changed ? (
           <>
             <MonoValue>{saved}</MonoValue>
             <PendingTag />
           </>
-        )}
+        ) : null}
         <Button
           variant="default"
           leftSection={<IconPencil size={13} stroke={1.5} />}

@@ -8,7 +8,7 @@ import (
 )
 
 func (d docker) folderLabels(ctx context.Context, filters ...string) (map[string]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, dockerTimeout)
+	ctx, cancel := context.WithTimeout(ctx, d.inspectionTimeout())
 	defer cancel()
 
 	args := make([]string, 0, 6+2*len(filters))

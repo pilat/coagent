@@ -6886,18 +6886,16 @@ type GetConfigurationResponse struct {
 	InUse *Configuration `protobuf:"bytes,3,opt,name=in_use,json=inUse,proto3" json:"in_use,omitempty"`
 	// The file says something else than the daemon uses.
 	RestartPending bool `protobuf:"varint,4,opt,name=restart_pending,json=restartPending,proto3" json:"restart_pending,omitempty"`
-	// What a restart would change; empty when in_use is absent or the secrets file has invalid dotenv syntax.
+	// What a restart would change; empty when in_use is absent.
 	Pending []*ConfigurationDifference `protobuf:"bytes,5,rep,name=pending,proto3" json:"pending,omitempty"`
 	// This start refused the changed file and went back to the one the daemon had started with before. The refused file
 	// is kept as config.yaml.refused until another one is refused. False again after the next change.
 	RolledBack bool `protobuf:"varint,6,opt,name=rolled_back,json=rolledBack,proto3" json:"rolled_back,omitempty"`
 	// What the refused file would have changed.
 	Refused []*ConfigurationDifference `protobuf:"bytes,7,rep,name=refused,proto3" json:"refused,omitempty"`
-	// Names of the entries of the secrets file that a secret or a key can refer to, in order. An entry whose value
-	// cannot be used is left out. Empty when the secrets file has invalid dotenv syntax.
+	// Names the server accepts as box secrets.
 	SecretNames []string `protobuf:"bytes,8,rep,name=secret_names,json=secretNames,proto3" json:"secret_names,omitempty"`
-	// Why the file cannot be used. Invalid dotenv syntax gives a fixed instruction to correct secrets on the server,
-	// keeps revision, in_use and the rollback report, and omits saved and pending; restart_pending compares file bytes.
+	// Why the file cannot be used.
 	Problem       string `protobuf:"bytes,9,opt,name=problem,proto3" json:"problem,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6996,7 +6994,7 @@ func (x *GetConfigurationResponse) GetProblem() string {
 	return ""
 }
 
-// Configuration holds the settings that ChangeConfiguration can change.
+// Configuration holds the settings that ChangeConfiguration can change, as written in the file.
 type Configuration struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The image that new boxes are created from.

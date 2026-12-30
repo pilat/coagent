@@ -186,22 +186,6 @@ func TestConfiguration_ApplyRestartsOnceAndAFailedBootReturnsToTheLastBootedFile
 	assert.Equal(t, booted, f.document(t), "neither the save nor the hand edit before it survives")
 }
 
-func TestSave_RefusesAMaskedValueThatComesBack(t *testing.T) {
-	t.Parallel()
-	f := newConfigurationFixture(t)
-	f.write(t, strings.Replace(f.document(t), "team/box:1", f.secrets["SECOND_VALUE"]+"/box:1", 1))
-	before := f.document(t)
-
-	current, err := f.service.Configuration()
-	require.NoError(t, err)
-	assert.Equal(t, "[REDACTED]/box:1", current.Saved.BoxImage)
-
-	image := strings.Replace(current.Saved.BoxImage, ":1", ":2", 1)
-	_, err = f.service.Save(t.Context(), current.Revision, Change{BoxImage: &image})
-	require.ErrorIs(t, err, errMasked)
-	assert.Equal(t, before, f.document(t))
-}
-
 func newConfigurationFixture(t *testing.T) *configurationFixture {
 	t.Helper()
 
@@ -229,7 +213,7 @@ func newConfigurationFixture(t *testing.T) *configurationFixture {
 	f.write(t, strings.Replace(operatorDocument, "LITERAL", f.literal, 1))
 
 	f.ops = configops.New(f.path, secretsPath)
-	f.service = New(f.ops, []string{f.literal}, nil)
+	f.service = New(f.ops, f.values(), nil)
 	require.NoError(t, f.service.Booted(config.RevisionOf([]byte(f.document(t))), false))
 
 	return f

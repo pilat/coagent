@@ -113,9 +113,14 @@ func configurationSettings(settings *controllerapi.ConfigurationSettings) *coage
 		return nil
 	}
 
-	saved := &coagentv1.Configuration{NewBoxImage: settings.NewBoxImage}
+	saved := &coagentv1.Configuration{
+		NewBoxImage: settings.NewBoxImage,
+	}
 	for _, entry := range settings.BoxSecrets {
-		saved.BoxSecrets = append(saved.BoxSecrets, &coagentv1.Secret{Name: entry.Name, Hosts: entry.Hosts})
+		saved.BoxSecrets = append(
+			saved.BoxSecrets,
+			&coagentv1.Secret{Name: entry.Name, Hosts: entry.Hosts},
+		)
 	}
 
 	return saved

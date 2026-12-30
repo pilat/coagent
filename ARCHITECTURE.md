@@ -75,7 +75,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
 - `internal/coagenthome` — sole resolver and name owner for the coagent home directory, including the runtime directory and each project's process output; opens the operator's global instruction, skill, subagent and hook files.
 - `internal/config` — typed configuration, credential-field enumeration, secrets resolution policy and the pure rules that pick a session's model and effort.
-- `internal/configapply` — masked saved/in-use configuration views and differences, typed saves and exact discard, secret hiding/restoring, serialized commit claim and restart trigger; owns no tools.
+- `internal/configapply` — saved/in-use configuration views and differences, typed saves and exact discard, model secret hiding/restoring, serialized commit claim and restart trigger; owns no tools.
 - `internal/configops` — guarded configuration staging, section-preserving edits, the operator CLI's api-client line edit, backups, booted/refused copies and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
@@ -836,9 +836,9 @@ An edit restores current placeholders verbatim and refuses unknown ones or place
 One process-wide claim serializes model edits and operator saves; `configops` writes backup, marker and atomic file replacement in that order.
 `config_edit` keeps the claim after success, posts its receipt and restarts when the applying run ends after its reply commits.
 Operator configuration acts instead check the file revision, change one section in place and release the claim without restarting.
-Saved and in-use views contain no secret values; semantic differences name pending settings, including one entry for all other settings.
-One masking function covers operator answers and refusals using startup values, document credentials and current secrets; unreadable sources yield fixed refusals.
-Invalid dotenv syntax retains the masked in-use view and rollback report with a fixed problem; writes, including Discard, need valid secrets. Other invalid files can be discarded.
+Configuration and discovery serve images, secret names and hosts as written; they provide no secrets-file value field.
+Refusal, problem and Docker text passes the existing `config_edit` masking; settings are returned unchanged.
+Readable invalid YAML or dotenv retains a masked problem and available in-use settings; unreadable files are `Unavailable`.
 Discard restores the exact booted bytes, including taking back hand edits, while the replaced file stays in a timestamped backup.
 Apply validates and commits unchanged bytes, keeps the claim and signals restart; applying settings already in use is refused.
 Nothing reloads live. Only an operator may use configuration or box acts ([ADR-0140](docs/adr/0140-the-operators-client-changes-the-configuration.md)).
@@ -943,11 +943,11 @@ The container is the boundary ([ADR-0131](docs/adr/0131-agents-run-in-one-docker
 A box shows the project's folder and process directory read-write, the runtime directory read-only and the volume at the server's `HOME`; the composition root gives `environment` Git settings and, only with listed hosts, the public egress certificate.
 With listed hosts, each start rebuilds the bundle with coagent's certificate before image authorities and sets trust variables; otherwise the live image store remains. `GIT_CONFIG_SYSTEM` always names the runtime file, whose identity and `http.sslCAInfo` rank below repository settings ([ADR-0134](docs/adr/0134-the-box-start-makes-the-trust-bundle-and-git-reads-one-file.md)).
 It has no network card and reaches public hosts through the egress proxy; it inherits none of the server's environment variables and has its own memory and process limits.
-At a server start, a box whose project folder no longer exists loses its container and then its volume;
-any other inspection error keeps it. Operator removal touches only the box's own labelled objects and never project files.
+At a server start, boxes with missing project folders lose container then volume; other inspection errors keep them.
+Operator removal preserves project files; home removal checks the volume's home and folder labels before any removal, and named remainders refuse success.
 The daemon ends idle agents first and refuses working runs, processes, open reads or unrecovered agents; sleepers can wake in a new box.
-Replacement loads the image before removal, then finishes even if the caller disconnects; retained home files survive it.
-A volume labelled for this coagent home but another folder is replaced before a new container is created.
+Replacement uses a cached image when present; after removing a box it finishes despite disconnect, retaining home files.
+An ordinary run renews a volume for this home labelled for a different folder; operator acts refuse that state.
 
 Each agent's loopback relay carries its programs' bytes to `~/.coagent/runtime/egress.sock`, presenting the tree token before HTTP.
 The server admits only living trees and checks the resolved address at connect time, refusing private, local, metadata and overlay
@@ -1028,8 +1028,8 @@ an `app` sends plain-text sent messages with host-stamped program provenance.
 The composition root binds the appropriate controller capability; the API server reads no role and interprets
 no session commands.
 MCP registry changes still require a session's `/config` flow. Operators also change configuration through typed RPCs;
-apps and tree tokens cannot. No call reads or sets a secret's value or streams model tokens.
-For these operator-only calls, an app gets `PermissionDenied`; missing or unrecognized bearers, including tree tokens, get `Unauthenticated`.
+apps and tree tokens cannot. Configuration exposes no secrets-file value field; no call streams model tokens.
+For well-formed operator-only calls an app gets `PermissionDenied`; missing or unrecognized bearers, including tree tokens, get `Unauthenticated`.
 The operator client's plaintext token file stays outside every box unless the operator
 places it in the project's folder; an API client holding it has that operator's authority
 ([ADR-0104](docs/adr/0104-the-local-api-is-the-two-durable-ledgers.md),

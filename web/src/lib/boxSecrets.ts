@@ -21,7 +21,10 @@ export function secretRows(): SecretRow[] {
   const names = new Set(saved.map((secret) => secret.name));
   const row = ({ name, hosts }: Secret): SecretRow => {
     const change = waitsFor(pending, Kind.BOX_SECRET, name);
-    return { name, change, hosts: change === Change.CHANGED ? hostsOf(hosts, used.get(name)?.hosts ?? []) : hosts.map((host) => ({ host })) };
+    const shown = change === Change.CHANGED
+      ? hostsOf(hosts, used.get(name)?.hosts ?? [])
+      : hosts.map((host) => ({ host }));
+    return { name, change, hosts: shown };
   };
   const removed = [...used.values()].filter((secret) => !names.has(secret.name));
   return [...saved, ...removed].map(row).sort((a, b) => a.name.localeCompare(b.name));

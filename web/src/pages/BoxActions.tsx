@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { boxWork, createBox } from "../lib/boxWork";
 import type { ProjectBox } from "../lib/boxes";
 import { C, restarting } from "../lib/configuration";
+import { Kind } from "../lib/differences";
 import css from "./pages.module.css";
 import type { BoxAct } from "./BoxDialog";
 
@@ -19,11 +20,8 @@ type Props = {
   onAsk: (asked: AskedBox) => void;
 };
 
-/** The saved image while another one is in use: a box made now does not get it. */
-export const waitingImage = (newBoxImage: string) => {
-  const saved = C.value?.saved?.newBoxImage;
-  return saved && saved !== newBoxImage ? saved : "";
-};
+/** A box made now uses the image in use until the server restarts. */
+export const waitingImage = () => !!C.value?.pending.some(({ kind }) => kind === Kind.NEW_BOX_IMAGE);
 
 function RecreateLabel({ image }: { image: string }) {
   return (
@@ -49,7 +47,7 @@ export function BoxActions({ row, newBoxImage, stale, wide, onAsk }: Props) {
         variant="default"
         leftSection={<IconPlus size={13} stroke={2} />}
         disabled={off}
-        onClick={() => (waitingImage(newBoxImage) ? onAsk({ act: "create", row }) : void createBox(workDir))}
+        onClick={() => (waitingImage() ? onAsk({ act: "create", row }) : void createBox(workDir))}
       >
         Create box
       </Button>

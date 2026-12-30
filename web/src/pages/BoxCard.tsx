@@ -35,7 +35,7 @@ export function BoxCard({ workDir, name, read }: { workDir: string; name: string
               {
                 name: "New boxes use",
                 value:
-                  image && row.box?.image !== image ? (
+                  image && (!row.box || row.box.image !== image) ? (
                     <Group gap="sm">
                       <MonoValue>{image}</MonoValue>
                       <Anchor href={hrefOf({ page: "environments" })} size="sm">

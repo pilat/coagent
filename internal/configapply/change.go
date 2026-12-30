@@ -3,8 +3,6 @@ package configapply
 import (
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/pilat/coagent/internal/configops"
 )
@@ -17,20 +15,6 @@ type Change struct {
 }
 
 func (c Change) edit(document []byte) ([]byte, error) {
-	values := []string{c.RemoveBoxSecret}
-	if c.BoxImage != nil {
-		values = append(values, *c.BoxImage)
-	}
-
-	if c.PutBoxSecret != nil {
-		values = append(values, c.PutBoxSecret.Name)
-		values = append(values, c.PutBoxSecret.Hosts...)
-	}
-
-	if slices.ContainsFunc(values, func(value string) bool { return strings.Contains(value, maskedText) }) {
-		return nil, errMasked
-	}
-
 	var err error
 
 	switch {

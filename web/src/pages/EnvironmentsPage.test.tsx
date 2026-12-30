@@ -1,13 +1,14 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, expect, it } from "vitest";
-import { InputSender, ListBoxesResponseSchema, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
+import { GetConfigurationResponseSchema, InputSender, ListBoxesResponseSchema, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { boxMatches, projectBoxes, type BoxesRead } from "../lib/boxes";
+import { C } from "../lib/configuration";
 import { projectList } from "../lib/projects";
 import { S } from "../lib/store";
 import { render } from "../test/render";
 import { BoxImage, BoxState } from "./BoxFacts";
 import { BoxCard } from "./BoxCard";
-import { BoxesCard } from "./EnvironmentsPage";
+import { BoxesCard, EnvironmentsPage } from "./EnvironmentsPage";
 
 const project = (name: string) => create(ProjectSchema, { name, workDir: `/work/${name}` });
 const card = (read: Partial<BoxesRead>) =>
@@ -21,6 +22,7 @@ const boxes = create(ListBoxesResponseSchema, {
 });
 
 afterEach(() => {
+  C.value = null;
   S.loaded = false;
   S.error = null;
   S.projects = [];
@@ -48,12 +50,24 @@ it("shows a running, a stopped and a missing box", () => {
 it("describes a missing box without promising that its next run can start", () => {
   const row = { workDir: "/work/notes", name: "notes" };
   expect(render(<BoxState row={row} known />)).toContain("No box");
-  expect(render(<BoxImage row={row} newBoxImage="image:new" />)).not.toContain("image:new");
+  expect(render(<BoxImage row={row} newBoxImage="image:new" />)).toBe(render(null));
   const html = render(<BoxCard workDir={row.workDir} name={row.name} read={{
     boxes: create(ListBoxesResponseSchema, { newBoxImage: "image:new" }), readAt: null, error: "",
   }} />);
   expect(html).toContain("No box");
+  expect(html).toContain("New boxes use");
+  expect(html).toContain("image:new");
   expect(html).not.toContain("next run");
+});
+
+it("names the image for new boxes in the environments card before a project has a box", () => {
+  S.projects = [project("notes")];
+  C.value = create(GetConfigurationResponseSchema, {
+    saved: { newBoxImage: "image:new" }, inUse: { newBoxImage: "image:new" },
+  });
+  const html = render(<EnvironmentsPage />);
+  expect(html).toContain("Image for new boxes");
+  expect(html).toContain("image:new");
 });
 
 it("marks only a box made from another image than new boxes get", () => {
@@ -73,11 +87,18 @@ it("keeps the last answer when Docker stops answering, and offers no act on it",
 });
 
 it("lists the projects with an unknown state when Docker never answered", () => {
-  S.projects = [project("notes")];
+  S.projects = [project("notes"), project("shop")];
   const html = card({ error: "no answer" });
   expect(html).toContain("notes");
   expect(html).toContain("Unknown");
   expect(html).not.toContain("Create box");
+  const rows = [...html.matchAll(/<tr\b[^>]*data-row=[^>]*>(.*?)<\/tr>/g)];
+  expect(rows).toHaveLength(2);
+  for (const [, row] of rows) {
+    const cells = [...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/g)];
+    const image = cells[2][1].replace(/<a\b[^>]*aria-hidden="true"[^>]*><\/a>/g, "");
+    expect(image).toBe("");
+  }
 });
 
 it("tells running, old and missing boxes apart", () => {

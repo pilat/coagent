@@ -21,24 +21,30 @@ run, and an operator usually changes several things at once, sometimes by mistak
 - **Nothing is reloaded live.**
 - **A failed start returns to the configuration the server last started with,** kept as `config.yaml.booted`, not to
   the file before the last write. The refused file is kept as `config.yaml.refused`, and the client names what it lost.
-- **No value of a secret, and nothing that is true of a value, crosses `coagent.v1`.** The names of usable entries of
-  the secrets file do, so that a form can offer them.
-- **Invalid dotenv syntax preserves the in-use view and rollback report.** A fixed problem directs the operator to
-  correct the secrets file on the server; saved settings, differences and secret names are withheld. Only changed
-  config.yaml bytes offer Discard, which still refuses until the secrets file passes the existing validation.
+- **Settings are served as written.** Images, secret names and hosts are returned unchanged in saved, in-use,
+  pending and refused views and in box and secret listings. If an operator writes a credential into one of those
+  settings, the operator's token reads it back; this is accepted.
+- **No field or form reads or writes a secrets-file entry's value.** The client stores none.
+- **Free text uses the existing masking.** Refusals, `problem` and Docker diagnostics pass the unchanged
+  `config_edit` `maskRefusal`; their validation reasons remain available to the operator.
+- **Readable invalid files remain an answer.** Invalid YAML or dotenv syntax keeps `problem`, the revision and
+  the available in-use view. Unreadable files are `Unavailable`. Discard still validates against the secrets file.
 - **Only an operator may call this.** An operator could already let a run change hosts with `/config`; whoever holds an
-  operator's token decides where a secret is sent. An app token gets `PermissionDenied`; missing or unrecognized
+  operator's token decides where a secret is sent. A well-formed call with an app token gets `PermissionDenied`; missing or unrecognized
   bearer tokens, including a box's tree token, get `Unauthenticated` as on every other local API call.
 
 ## Consequences
 
-- Comments and layout outside the changed section survive; inside it comments survive and blank lines do not.
+- Comments and layout outside the changed section survive; inside retained sections comments survive and blank
+  lines do not. Removing the last key of `box:` drops the section and its attached comments.
 - Between a save and the restart the file and the running server differ, and every page that shows such a setting has
   to say which of the two it shows.
 - A failed start and a discard take back everything since the last start, hand edits included. The text stays beside
   the file: refused, or in a timestamped backup.
 - A new kind of change needs an edit function, a field of the act, a kind of difference and a form.
 - The model's whole-document configuration tools retain their existing read, validation and refusal behavior.
+- Candidate names pass the same eligibility check as box secrets, without another setting-specific rule.
+- The wire revision is plain SHA-256 of the file bytes.
 
 ## Alternatives Considered
 

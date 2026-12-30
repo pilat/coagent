@@ -29,23 +29,21 @@ type Difference struct {
 	Change string
 }
 
-func settingsOf(cfg *config.UnifiedConfig, mask func(string) string) Settings {
-	settings := Settings{BoxImage: mask(cfg.Box.ImageName())}
+func settingsOf(cfg *config.UnifiedConfig) Settings {
+	settings := Settings{BoxImage: cfg.Box.ImageName()}
 
 	for _, name := range slices.Sorted(maps.Keys(cfg.Box.Secrets)) {
-		secret := BoxSecret{Name: mask(name)}
-		for _, host := range cfg.Box.Secrets[name] {
-			secret.Hosts = append(secret.Hosts, mask(host))
-		}
-
-		settings.BoxSecrets = append(settings.BoxSecrets, secret)
+		settings.BoxSecrets = append(
+			settings.BoxSecrets,
+			BoxSecret{Name: name, Hosts: slices.Clone(cfg.Box.Secrets[name])},
+		)
 	}
 
 	return settings
 }
 
 // differences compares what the files mean, so a comment or another layout is no difference.
-func differences(before, after *config.UnifiedConfig, mask func(string) string) []Difference {
+func differences(before, after *config.UnifiedConfig) []Difference {
 	var found []Difference
 
 	if before.Box.ImageName() != after.Box.ImageName() {
@@ -58,10 +56,6 @@ func differences(before, after *config.UnifiedConfig, mask func(string) string) 
 
 	if !reflect.DeepEqual(otherSettings(before), otherSettings(after)) {
 		found = append(found, Difference{Kind: KindOther, Change: Changed})
-	}
-
-	for i := range found {
-		found[i].Name = mask(found[i].Name)
 	}
 
 	return found

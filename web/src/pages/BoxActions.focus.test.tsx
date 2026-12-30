@@ -1,13 +1,32 @@
 import { ActionIcon, Menu } from "@mantine/core";
+import { create } from "@bufbuild/protobuf";
 import { Children, isValidElement, useRef, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BoxActions } from "./BoxActions";
+import { GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
+import { C } from "../lib/configuration";
 
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useRef: vi.fn() }));
 
 type Node = ReactElement<Record<string, any>>;
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  C.value = null;
+  vi.restoreAllMocks();
+});
+
+it("asks before creating a box while a saved image waits for the restart", () => {
+  vi.mocked(useRef).mockImplementation((initial?: unknown) => ({ current: initial }) as never);
+  C.value = create(GetConfigurationResponseSchema, {
+    saved: { newBoxImage: "image:saved" }, inUse: { newBoxImage: "image:used" },
+    pending: [{ kind: 1, change: 2 }],
+  });
+  const row = { name: "shop", workDir: "/shop" };
+  const onAsk = vi.fn();
+  const view = BoxActions({ row, newBoxImage: "image:used", stale: false, onAsk });
+  view.props.onClick();
+  expect(onAsk).toHaveBeenCalledExactlyOnceWith({ act: "create", row });
+});
 
 it("opens a box question with focus on the stable menu button", () => {
   const button = { focus: vi.fn(() => { active = button; }) };

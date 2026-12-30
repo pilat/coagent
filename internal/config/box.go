@@ -50,7 +50,7 @@ func (c *UnifiedConfig) BoxSecrets(secrets Secrets) ([]BoxSecret, error) {
 
 	for _, name := range names {
 		label := boxSecretLabel(name, values)
-		if err := c.checkBoxSecret(name, secrets[name]); err != nil {
+		if err := c.CheckBoxSecret(name, secrets[name]); err != nil {
 			return nil, fmt.Errorf("%s: %w", label, err)
 		}
 
@@ -77,7 +77,8 @@ func (c *UnifiedConfig) BoxSecrets(secrets Secrets) ([]BoxSecret, error) {
 	return resolved, nil
 }
 
-func (c *UnifiedConfig) checkBoxSecret(name, value string) error {
+// CheckBoxSecret applies the same name and value eligibility used when a box starts.
+func (c *UnifiedConfig) CheckBoxSecret(name, value string) error {
 	switch {
 	case !boxSecretName.MatchString(name):
 		return errors.New("name is not an environment variable name")

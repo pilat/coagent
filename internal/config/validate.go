@@ -109,7 +109,7 @@ func validateProvider(name string, p ProviderEntry) error {
 
 // validateSearch checks the tools.search section. An explicitly disabled section
 // is inert: requirements are skipped and an undefined ${VAR} still fails load
-// in resolveSecrets like every other secrets reference.
+// in ResolveSecrets like every other secrets reference.
 func (c *UnifiedConfig) validateSearch() error {
 	s := &c.Tools.Search
 

@@ -1,7 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { useEffect, useRef, useState } from "react";
 import type { ChangeConfigurationRequestSchema, GetConfigurationResponse } from "../gen/coagent/v1/coagent_pb";
-import { configuration, handleApiError, isStale } from "./client";
+import { configuration, handleApiError, isRefusal, isStale } from "./client";
 import { named } from "./differences";
 import { emit } from "./store";
 import { getToken } from "./token";
@@ -14,6 +14,7 @@ type Restart = { state: "no" | "running" | "done"; since: number; changes: strin
 const NO_RESTART: Restart = { state: "no", since: 0, changes: [] };
 const KEY = "coagent.restart";
 let mountedRead: AbortSignal | undefined;
+const reads = { issued: 0, answered: 0 };
 
 /** A page that is loaded again during a restart still knows about it. */
 function keptRestart(): Restart {
@@ -51,10 +52,13 @@ export async function readConfiguration(signal = mountedRead) {
   const token = getToken();
   const restart = C.restart;
   if (!token || signal?.aborted) return;
+  const requested = ++reads.issued;
   const answer = await configuration.getConfiguration({}, { signal });
-  if (signal?.aborted || getToken() !== token || restart !== C.restart) return;
+  if (signal?.aborted || getToken() !== token || restart !== C.restart || requested < reads.answered) return;
+  reads.answered = requested;
   C.value = answer;
   C.error = "";
+  if (!answer.rolledBack) C.rollbackClosed = false;
   if (C.restart.state === "done" && (answer.restartPending || answer.problem || answer.revision !== C.restart.revision)) setRestart(NO_RESTART);
   // A file that is not valid says nothing: until it is corrected the pages show what the server uses.
   C.value.saved ??= C.value.inUse;
@@ -92,7 +96,7 @@ export function useConfigurationReads() {
 }
 
 /** Why the server refused; `stale` when the file had changed since the revision that was sent. */
-export type Refusal = { text: string; stale: boolean };
+export type Refusal = { text: string; stale: boolean; general?: boolean };
 
 const STALE = "The configuration was changed by somebody else meanwhile. Check the values and try again.";
 
@@ -108,7 +112,9 @@ async function refused(act: Promise<unknown>): Promise<Refusal | null> {
     return null;
   } catch (err) {
     const text = handleApiError(err);
-    return isStale(err) ? { text: STALE, stale: true } : { text: refusalText(text), stale: false };
+    const refusal: Refusal = isStale(err) ? { text: STALE, stale: true } : { text: refusalText(text), stale: false };
+    if (!refusal.stale && !isRefusal(err)) refusal.general = true;
+    return refusal;
   }
 }
 
