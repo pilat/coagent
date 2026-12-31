@@ -124,7 +124,7 @@ does not imply a tier except where it expresses an implementation variant.
   current model line.
 - `cmd/releasebuilder` — build-time deterministic archive and checksum composition root. Accepts exactly the two Linux tuples (`linux-amd64`, `linux-arm64`), one binary each.
 - `cmd/pathcalls` — build-time path-call counter over Go syntax and the architecture dependency graph; feeds the rot ratchet.
-- `internal/schedule` — the schedule ledger, sleep ownership, delivery execution and schedule-list rendering.
+- `internal/schedule` — the schedule ledger, sleep ownership, delivery execution and schedule-list rendering; the due rule shared by session and pipeline schedules.
 - `internal/session` — isolated agent loop, transcript projection and image reads during model request assembly.
 - `internal/sessionbuild` — session construction from the activation bundle and agent tool gating.
 - `internal/sessionprompt` — system and transcript prompt rendering, timestamps, skill parsing and todo normalization.

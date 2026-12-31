@@ -729,9 +729,10 @@ starters remain `RUN_STARTER_OPERATOR` (1) and `RUN_STARTER_APP` (2).
 
 A save refuses expressions with other than five fields, descriptors such as `@daily`, zone prefixes
 such as `TZ=` or `CRON_TZ=`, expressions that never come due such as `0 0 30 2 *`, and unknown zones,
-including `Local`. Duplicate expressions are refused even with different zones or inputs. Every schedule
+including `Local`. Expressions that differ only in spacing are duplicates, even with different zones or inputs;
+the stored expression keeps its original spacing. Every schedule
 must supply all required inputs, no unknown input, at most 32 KiB per value and 128 KiB altogether.
-The document's 128 KiB bound is the only bound on the number of schedules.
+A pipeline has at most 20 schedules, within the document's 128 KiB bound.
 
 Saving gives a new expression, or one whose zone or pause changed, a last-fired time of now: it cannot
 start in that save's minute. Changing only inputs leaves that time alone. Zone and pause changes keep
@@ -748,20 +749,22 @@ whose last firing lies in the future after the clock ran ahead.
 A late pass considers only its current minute; it does not catch up missed minutes.
 A pass checks for service ending before every firing. One broken pipeline document or zone does not
 prevent other pipelines or session schedules from running.
+A firing that fails is rolled back and tried again on each pass of its minute, leaving a warning in the log rather than a `note`.
+A stored document that can no longer be decoded cannot be overwritten by a save.
 
 While the schedule's last run is `running` in the ledger, its due minute is consumed with a note such as
 `skipped 09:00: run #812 was still running`. A stopped or failed run frees it; running that run again holds
 it while it works. `note` records only that overlap skip and clears after a successful start. `next_at` names the next
 occurrence after now; a backward clock jump or the preceding run still working can prevent that start.
 
-One parser and due rule serve both session and pipeline schedules; `next_at` uses that parser in the schedule's zone.
+One due rule serves both session and pipeline schedules; `next_at` uses the due rule's parser in the schedule's zone.
 Like a session's, a pipeline schedule in a repeated hour starts twice unless its
 first run still works, and one in a skipped hour does not start that night; use
 UTC or another hour to avoid this.
 
 Accepted costs: a minute while the server is down is missed. A missing project folder produces a failed run
-each due minute. Every pass decodes documents of
-pipelines with schedules. Two schedules cannot share an expression; one can move by a minute.
+each due minute. Every pass decodes the document of each pipeline with schedules once to find what is due.
+Two schedules cannot share an expression; one can move by a minute.
 
 Nothing deletes `runs` or `run_blocks`. Each execution of a command keeps up to about 288 KiB of log
 indefinitely, and an AI block's session stays. A schedule makes this grow without anyone launching work:
@@ -906,6 +909,7 @@ Connect JSON uses these wire values, including for the `ListRuns.state` filter:
 | Run `state` | `stopped` | `RUN_STATE_STOPPED` |
 | `started_by` | `operator` | `RUN_STARTER_OPERATOR` |
 | `started_by` | `app:<client id>` | `RUN_STARTER_APP` |
+| `started_by` | `schedule` | `RUN_STARTER_SCHEDULE` |
 | Execution `state` | `running` | `BLOCK_STATE_RUNNING` |
 | Execution `state` | `done` | `BLOCK_STATE_DONE` |
 | Execution `state` | `failed` | `BLOCK_STATE_FAILED` |

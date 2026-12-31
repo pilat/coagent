@@ -114,9 +114,9 @@ lines internal/memory 136
 lines internal/migrate 1376
 lines internal/netguard 132
 lines internal/orchestrator 148
-lines internal/pipeline 1424
+lines internal/pipeline 1435
 lines internal/pipeline/pipelinetest 35
-lines internal/pipelinestore 1945
+lines internal/pipelinestore 1961
 lines internal/processsupervisor 1823
 lines internal/procexec 356
 lines internal/progress 293

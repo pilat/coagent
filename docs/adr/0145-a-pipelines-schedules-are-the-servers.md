@@ -18,7 +18,7 @@ existing behavior must stay unchanged.
    for new expressions and zone or pause changes, preserving the last run on
    those changes. Inputs alone do not reset it. Removed schedules lose their rows.
 2. The existing executor checks session schedules first and then pipeline
-   schedules. One parser and due rule serve both; the session ledger stays separate.
+   schedules. One due rule serves both; the session ledger stays separate.
    A broken pipeline document or zone does not stop other schedules.
 3. Firing compares and advances `last_fired_at` in the same transaction that uses
    the ordinary run-start operation. Without a schedule reset, a minute fires once
@@ -31,6 +31,8 @@ existing behavior must stay unchanged.
    store and reads no clock. A zone is separate from the five-field expression;
    empty means UTC. Descriptors, zone prefixes, unknown zones including `Local`,
    impossible or duplicate expressions and invalid input texts are refused.
+   Expressions that differ only in spacing are duplicates; their stored text stays as sent.
+   A pipeline has at most 20 schedules; above that bound no individual schedule is checked.
 
 ## Consequences
 
@@ -52,7 +54,9 @@ Accepted limits:
   after the clock ran ahead.
 - A minute while the server is down is missed; there is no catch-up.
 - A missing project folder produces a failed run each due minute.
-- Every pass decodes documents of pipelines with schedules; hundreds of large
+- A firing that fails is rolled back and tried again on each pass of its minute, leaving a warning in the log rather than a `note`.
+- A stored document that can no longer be decoded cannot be overwritten by a save.
+- Every pass decodes the document of each pipeline with schedules once to find what is due; hundreds of large
   documents would make that cost noticeable.
 - Two schedules with one expression are refused; one can move by a minute.
 - A changed expression is a new schedule and does not know the old expression's

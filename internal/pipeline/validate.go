@@ -11,6 +11,7 @@ import (
 const (
 	maxBlocks        = 30
 	maxInputs        = 20
+	maxSchedules     = 20
 	maxReferences    = 20
 	maxLimit         = 100
 	maxScriptBytes   = 64 * 1024

@@ -15,11 +15,32 @@ import (
 )
 
 func TestValidate_Schedules(t *testing.T) {
+	var twenty []controllerapi.PipelineSchedule
+	for minute := range 20 {
+		twenty = append(twenty, controllerapi.PipelineSchedule{
+			Cron:   fmt.Sprintf("%d * * * *", minute),
+			Inputs: map[string]string{"task": "check"},
+		})
+	}
+	twentyOne := append([]controllerapi.PipelineSchedule{}, twenty...)
+	twentyOne = append(twentyOne, controllerapi.PipelineSchedule{})
+
 	for _, test := range []struct {
 		name      string
 		schedules []controllerapi.PipelineSchedule
 		problem   string
+		overLimit bool
 	}{
+		{
+			name:      "20 schedules",
+			schedules: twenty,
+		},
+		{
+			name:      "21 schedules",
+			schedules: twentyOne,
+			problem:   "A pipeline has at most 20 schedules; this one has 21.",
+			overLimit: true,
+		},
 		{
 			name: "valid paused schedule",
 			schedules: []controllerapi.PipelineSchedule{{
@@ -34,6 +55,34 @@ func TestValidate_Schedules(t *testing.T) {
 			schedules: []controllerapi.PipelineSchedule{
 				{Cron: "0 9 * * *", Inputs: map[string]string{"task": "one"}},
 				{Cron: "0 9 * * *", TimeZone: "Europe/Berlin", Inputs: map[string]string{"task": "two"}},
+			},
+			problem: "more than one schedule",
+		},
+		{
+			name: "duplicate expression with spaces",
+			schedules: []controllerapi.PipelineSchedule{
+				{
+					Cron:   "0 9 * * *",
+					Inputs: map[string]string{"task": "one"},
+				},
+				{
+					Cron:   "0  9 * * *",
+					Inputs: map[string]string{"task": "two"},
+				},
+			},
+			problem: "more than one schedule",
+		},
+		{
+			name: "duplicate expression with tabs",
+			schedules: []controllerapi.PipelineSchedule{
+				{
+					Cron:   "0 9 * * *",
+					Inputs: map[string]string{"task": "one"},
+				},
+				{
+					Cron:   "0\t9\t*\t*\t*",
+					Inputs: map[string]string{"task": "two"},
+				},
 			},
 			problem: "more than one schedule",
 		},
@@ -62,7 +111,20 @@ func TestValidate_Schedules(t *testing.T) {
 			definition := pipelinetest.Connected("A", ">A")
 			definition.Inputs = []controllerapi.PipelineInput{{Name: "task", Required: true}}
 			definition.Schedules = test.schedules
-			problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
+			before := append([]controllerapi.PipelineSchedule{}, test.schedules...)
+			checked := 0
+			problems := Validate(definition, anyModel, config.CheckBoxImage, func(string, string) error {
+				checked++
+				return nil
+			})
+			assert.Equal(t, before, definition.Schedules)
+			if test.overLimit {
+				assert.Zero(t, checked)
+				require.Len(t, problems, 1)
+				assert.Equal(t, test.problem, problems[0].Text)
+				return
+			}
+			assert.Equal(t, len(test.schedules), checked)
 			if test.problem == "" {
 				assert.Empty(t, problems)
 				return
@@ -93,17 +155,6 @@ func TestValidate_ScheduleChecksAreInjectedAndProblemsAccumulate(t *testing.T) {
 	require.Len(t, problems, 2)
 	assert.Contains(t, problems[0].Text, "the expression or zone is invalid")
 	assert.Contains(t, problems[1].Text, `the input "task" is required`)
-}
-
-func TestValidate_SchedulesHaveOnlyTheDocumentLimit(t *testing.T) {
-	t.Parallel()
-	definition := pipelinetest.Connected("A", ">A")
-	for minute := range 60 {
-		definition.Schedules = append(definition.Schedules, controllerapi.PipelineSchedule{
-			Cron: fmt.Sprintf("%d * * * *", minute),
-		})
-	}
-	assert.Empty(t, Validate(definition, anyModel, config.CheckBoxImage, anyModel))
 }
 
 func TestValidate_ScheduleInputsUseTheRunBounds(t *testing.T) {
