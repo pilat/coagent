@@ -21,7 +21,7 @@ func TestValidate_RefusedBlockNamesStayDistinct(t *testing.T) {
 		Blocks:      []controllerapi.Block{validationPlain(first), validationPlain(second)},
 		Connections: []controllerapi.Connection{{To: first}, {To: second}},
 	}
-	problems := Validate(definition, anyModel, config.CheckBoxImage)
+	problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 	require.Len(t, problems, 2)
 	assert.Equal(t, first, problems[0].Block)
 	assert.Equal(t, second, problems[1].Block)

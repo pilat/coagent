@@ -8,6 +8,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/pipeline"
 	"github.com/pilat/coagent/internal/pipeline/pipelinetest"
+	"github.com/pilat/coagent/internal/schedule"
 )
 
 func TestRunProtocol_ReviewSeedNamesTheReportedLoop(t *testing.T) {
@@ -28,7 +29,7 @@ func generatePipeline(pick choose) controllerapi.Pipeline {
 	for range 20 {
 		definition := randomPipeline(pick)
 		if len(pipeline.Validate(definition,
-			func(string, string) error { return nil }, func(string) error { return nil })) == 0 {
+			func(string, string) error { return nil }, func(string) error { return nil }, schedule.Check)) == 0 {
 			return definition
 		}
 	}

@@ -109,7 +109,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
 - `internal/pipeline` — pure document validation, connection paths, run transitions, once-only judging and framed value substitution; imports only controller vocabulary and the standard library.
 - `internal/pipeline/pipelinetest` — test-support builder for connected AI blocks; imported only by tests, never by a binary.
-- `internal/pipelinestore` — pipeline documents, revisions and soft removal per project; run snapshots, executions and command logs, atomic ends and moves, stop and run again; reads add current model and effort without rewriting documents.
+- `internal/pipelinestore` — pipeline documents, revisions and soft removal per project; schedule occurrences using `schedule`'s due rule; run snapshots, executions and command logs, atomic starts, ends and moves, stop and run again; reads add current model, effort and schedule history without rewriting documents.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
 - `internal/projectpath` — project-root text resolution, the temporary-project path rule, and project-name validation.
@@ -164,8 +164,8 @@ Coordination and caches are reconstructible from durable state; budget parking
 and server-held one-turn tool grants are deliberately process-local. A runtime state label shown by a controller is an in-memory
 projection; persisted session status is the recovery source.
 
-Pipeline documents belong to `pipelinestore`; saves atomically check the live name and edited revision, and removal retains the row while freeing its name. `pipeline.Validate` owns every document rule and reports at most 100 problems; beyond 30 blocks or 128 KiB only graph-independent checks run. Model and image checks are injected pure functions.
-Projects start with none and existing roots become no pipeline's runs; only an explicit launch creates a run. Documents are data, served whole without credential scanning or masking ([ADR-0141](docs/adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
+Pipeline documents belong to `pipelinestore`; saves atomically check the live name and edited revision, and removal retains the row while freeing its name. `pipeline.Validate` owns every document rule and reports at most 100 problems; beyond 30 blocks or 128 KiB only graph-independent checks run. Model, image and schedule checks are injected functions; validation owns no clock or database.
+Projects start with none and existing roots become no pipeline's runs; an explicit launch or a due pipeline schedule creates a run. Documents are data, served whole without credential scanning or masking ([ADR-0141](docs/adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
 
 Session-store operations own transactional message ordering and compare-and-swap
 delivery. The daemon owns orchestration across those facts: it must not recreate
@@ -812,7 +812,10 @@ recovered from the durable streak, never fabricated.
 
 ### Schedule delivery identity
 
-Schedules are durable producer records. A one-shot with a tool-call identifier
+Pipeline occurrences use `(pipeline_id, cron, minute)` in `pipelinestore`, separate from session delivery. A firing transaction commits its last-fired compare-and-swap with either a skip note or a run through the existing start operation.
+The current last-run state gates launch; one due rule serves session and pipeline schedules ([ADR-0145](docs/adr/0145-a-pipelines-schedules-are-the-servers.md)).
+
+Session schedules are durable producer records. A one-shot with a tool-call identifier
 is a pending sleep and owes an exact suspended-call result; a one-shot without
 `tool_call_id` is future session input.
 Schedule owns the transaction that enqueues an occurrence through session-store

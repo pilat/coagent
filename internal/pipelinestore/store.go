@@ -25,6 +25,7 @@ type Store struct {
 	db       *sql.DB
 	sessions *sessionstore.Store
 	settle   SettleModel
+	now      func() time.Time
 }
 
 type rowScanner interface {
@@ -33,7 +34,7 @@ type rowScanner interface {
 
 // NewStore takes the rule by which a block's model is settled when the block starts.
 func NewStore(db *sql.DB, sessions *sessionstore.Store, settle SettleModel) *Store {
-	return &Store{db: db, sessions: sessions, settle: settle}
+	return &Store{db: db, sessions: sessions, settle: settle, now: time.Now}
 }
 
 // SavePipeline stores a validated definition: a new pipeline of its project when the ID is 0, else the next
@@ -53,13 +54,9 @@ func (s *Store) SavePipeline(
 	}
 
 	err := s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
-		var taken bool
-
-		err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pipelines
-			WHERE project_id = ? AND name = ? AND id <> ? AND removed_at IS NULL)`,
-			projectID, definition.Name, definition.ID).Scan(&taken)
+		taken, err := nameTakenTx(ctx, tx, projectID, definition)
 		if err != nil {
-			return fmt.Errorf("check the name: %w", err)
+			return err
 		}
 
 		if taken {
@@ -70,9 +67,17 @@ func (s *Store) SavePipeline(
 			return nil
 		}
 
-		saved.ID, err = writePipelineTx(ctx, tx, projectID, definition)
+		previous, err := previousPipelineTx(ctx, tx, definition.ID)
+		if err != nil {
+			return err
+		}
 
-		return err
+		saved.ID, err = writePipelineTx(ctx, tx, projectID, definition)
+		if err != nil {
+			return err
+		}
+
+		return keepSchedulesTx(ctx, tx, saved.ID, previous, definition, s.now())
 	})
 	if err != nil {
 		return controllerapi.Pipeline{}, nil, fmt.Errorf("save pipeline: %w", err)
@@ -81,24 +86,67 @@ func (s *Store) SavePipeline(
 	return saved, problems, nil
 }
 
-// RemovePipeline takes the pipeline away; its runs stay and go on.
+// RemovePipeline takes the pipeline and its schedules away; its runs stay and go on.
 func (s *Store) RemovePipeline(ctx context.Context, id int64) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE pipelines SET removed_at = ? WHERE id = ? AND removed_at IS NULL`,
-		time.Now().UTC(), id)
-	if err != nil {
-		return fmt.Errorf("mark pipeline %d as removed: %w", id, err)
-	}
+	err := s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `UPDATE pipelines SET removed_at = ? WHERE id = ? AND removed_at IS NULL`,
+			time.Now().UTC(), id)
+		if err != nil {
+			return fmt.Errorf("mark pipeline %d as removed: %w", id, err)
+		}
 
-	removed, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("count removed pipelines: %w", err)
-	}
+		removed, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("count removed pipelines: %w", err)
+		}
 
-	if removed == 0 {
-		return controllerapi.ErrNoPipeline
+		if removed == 0 {
+			return controllerapi.ErrNoPipeline
+		}
+
+		_, err = tx.ExecContext(ctx, `DELETE FROM pipeline_schedules WHERE pipeline_id = ?`, id)
+		if err != nil {
+			return fmt.Errorf("remove schedules of pipeline %d: %w", id, err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("remove pipeline %d: %w", id, err)
 	}
 
 	return nil
+}
+
+func nameTakenTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	projectID int64,
+	definition controllerapi.Pipeline,
+) (bool, error) {
+	var taken bool
+
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pipelines
+		WHERE project_id = ? AND name = ? AND id <> ? AND removed_at IS NULL)`,
+		projectID, definition.Name, definition.ID).Scan(&taken)
+	if err != nil {
+		return false, fmt.Errorf("check the name: %w", err)
+	}
+
+	return taken, nil
+}
+
+func previousPipelineTx(ctx context.Context, tx *sql.Tx, id int64) (controllerapi.Pipeline, error) {
+	if id == 0 {
+		return controllerapi.Pipeline{}, nil
+	}
+
+	previous, err := pipelineTx(ctx, tx, id)
+	if errors.Is(err, controllerapi.ErrNoPipeline) {
+		return controllerapi.Pipeline{}, controllerapi.ErrPipelineChanged
+	}
+
+	return previous, err
 }
 
 func writePipelineTx(

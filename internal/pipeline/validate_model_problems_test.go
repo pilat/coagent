@@ -29,7 +29,7 @@ func TestValidate_ModelRefusalsStayBounded(t *testing.T) {
 			problems := Validate(definition, func(model, effort string) error {
 				_, err := config.ResolveReasoningLevel(models, model, effort)
 				return err
-			}, config.CheckBoxImage)
+			}, config.CheckBoxImage, anyModel)
 			require.Len(t, problems, 1)
 			assert.LessOrEqual(t, problemBytes(problems), 3*(2000+3))
 			assert.True(t, strings.HasSuffix(problems[0].Text, "…"))
@@ -66,7 +66,7 @@ func TestValidate_OrdinaryModelRefusalsStayWhole(t *testing.T) {
 			require.Error(t, err)
 			want := err.Error() + "."
 			require.LessOrEqual(t, len(want), 2000)
-			problems := Validate(definition, check, config.CheckBoxImage)
+			problems := Validate(definition, check, config.CheckBoxImage, anyModel)
 			require.Len(t, problems, 1)
 			assert.Equal(t, want, problems[0].Text)
 			t.Logf("complete refusal: %d bytes", len(want))

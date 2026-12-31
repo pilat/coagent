@@ -33,5 +33,5 @@ func TestValidate_Commands(t *testing.T) {
 		{Block: "C", Text: `There is no kind of block called "perl".`},
 		{Block: "D", Text: "The program takes 65537 bytes; at most 65536 fit."},
 		{Block: "E", Text: "The program contains a NUL byte."},
-	}, Validate(definition, anyModel, config.CheckBoxImage), "braces in a script mean nothing")
+	}, Validate(definition, anyModel, config.CheckBoxImage, anyModel), "braces in a script mean nothing")
 }

@@ -602,14 +602,15 @@ former `#/pipelines` and project `/pipeline` addresses open Runs.
   With any problem nothing is stored and the response has no `pipeline`.
 - `RemovePipeline` takes `pipeline_id`, marks that pipeline removed and frees its name. The row stays;
   a removed or unknown id is `FailedPrecondition` with the exact text `this pipeline does not exist`.
-  Existing runs keep working from their snapshots. Saving keeps no earlier revision of the pipeline itself.
+  Its schedules are removed; existing runs keep working from their snapshots. Saving keeps no earlier revision
+  of the pipeline itself.
 
 Only operator clients save and remove pipelines. An app's well-formed save or remove gets `PermissionDenied`,
 even for a project in its scope. An app reads the complete documents it can list, including scripts and AI instructions;
 no document field is scanned, hidden or marked as a credential. A missing or unknown bearer token gets
 `Unauthenticated` on every call. `CreateProject`, including its `work_dir` form, also requires an operator.
 
-The written JSON document is `{name, image, inputs, blocks, connections}`. The server serves `id`,
+The written JSON document is `{name, image, inputs, schedules, blocks, connections}`. The server serves `id`,
 `work_dir`, `revision` and `updated_at` alongside it; those values are not part of its stored JSON.
 It also serves `last_run` (unset before the first launch) and an AI block's current `running_model` and
 `running_effort`, ignoring sent values for them.
@@ -633,7 +634,7 @@ The pure `pipeline.Validate` function owns these rules; size limits count bytes:
   for `box.image`. Save does not ask Docker whether it can fetch or use the image; the first block needing
   that box fails with the box's error if it cannot be prepared.
 - An input is `{name, required, multiline, help}`: named text, with no other input type. These are
-  declarations, not supplied input values; there is no run input in these calls.
+  declarations; a schedule supplies its own values, and an explicit launch supplies run inputs separately.
 - A block is `{name, kind, ai, script, position}`. Kinds are `ai`, `bash`, `python` and `javascript` (Node).
   Commands have no `ai` settings; `script` is nonblank, at most 64 KiB, contains no NUL and runs verbatim.
   AI blocks have no script. Their AI settings are
@@ -703,6 +704,71 @@ failure connection. The directory must already be registered; omitted `id` and `
   }
 }
 ```
+
+### Pipeline schedules
+
+The server starts runs directly from `schedules`, with each schedule's input texts. No model decides when.
+Only operators save schedules as part of a pipeline document; apps can read them within their project scope.
+Schedules set by a model in a session still bring that session a turn and keep their existing behavior.
+
+`Pipeline.schedules` is protobuf field 6. Each `PipelineSchedule` carries:
+
+| Field | Number | Meaning |
+| --- | --- | --- |
+| `cron` | 1 | Five cron fields, unique in the pipeline. |
+| `time_zone` | 2 | IANA zone name; empty means UTC. |
+| `inputs` | 3 | Map of declared input names to text. |
+| `paused` | 4 | Starts nothing while true. |
+| `next_at` | 5 | Server's next due minute, unset while paused. |
+| `last_run_id` | 6 | Last run this schedule started, or 0. |
+| `note` | 7 | Last skip because its run still worked; empty after a successful start. |
+
+The last three fields are read-only and ignored by `SavePipeline`. Connect JSON uses `timeZone`, `nextAt`
+and `lastRunId`. A scheduled run has `started_by = RUN_STARTER_SCHEDULE` (wire value 3); operator and app
+starters remain `RUN_STARTER_OPERATOR` (1) and `RUN_STARTER_APP` (2).
+
+A save refuses expressions with other than five fields, descriptors such as `@daily`, zone prefixes
+such as `TZ=` or `CRON_TZ=`, expressions that never come due such as `0 0 30 2 *`, and unknown zones,
+including `Local`. Duplicate expressions are refused even with different zones or inputs. Every schedule
+must supply all required inputs, no unknown input, at most 32 KiB per value and 128 KiB altogether.
+The document's 128 KiB bound is the only bound on the number of schedules.
+
+Saving gives a new expression, or one whose zone or pause changed, a last-fired time of now: it cannot
+start in that save's minute. Changing only inputs leaves that time alone. Zone and pause changes keep
+`last_run_id`, so an earlier run still holds the schedule while it works. Stale revisions, taken names
+and validation problems change no schedule row. Removing a schedule drops its history. A changed
+expression is a new schedule and does not know the old expression's still-running run.
+
+The shared executor checks session schedules first, then pipeline schedules. A pipeline occurrence is its
+pipeline, expression and minute. Its last-fired compare-and-swap and the run's ordinary start commit in one
+transaction; without a schedule reset, two passes, a restart or a backward clock jump cannot reuse a fired minute.
+After a backward clock jump, a save that adds, re-zones or un-pauses a schedule resets
+`last_fired_at` to the earlier now and can repeat a fired minute; the same reset lets the operator free a schedule
+whose last firing lies in the future after the clock ran ahead.
+A late pass considers only its current minute; it does not catch up missed minutes.
+A pass checks for service ending before every firing. One broken pipeline document or zone does not
+prevent other pipelines or session schedules from running.
+
+While the schedule's last run is `running` in the ledger, its due minute is consumed with a note such as
+`skipped 09:00: run #812 was still running`. A stopped or failed run frees it; running that run again holds
+it while it works. `note` records only that overlap skip and clears after a successful start. `next_at` names the next
+occurrence after now; a backward clock jump or the preceding run still working can prevent that start.
+
+One parser and due rule serve both session and pipeline schedules; `next_at` uses that parser in the schedule's zone.
+Like a session's, a pipeline schedule in a repeated hour starts twice unless its
+first run still works, and one in a skipped hour does not start that night; use
+UTC or another hour to avoid this.
+
+Accepted costs: a minute while the server is down is missed. A missing project folder produces a failed run
+each due minute. Every pass decodes documents of
+pipelines with schedules. Two schedules cannot share an expression; one can move by a minute.
+
+Nothing deletes `runs` or `run_blocks`. Each execution of a command keeps up to about 288 KiB of log
+indefinitely, and an AI block's session stays. A schedule makes this grow without anyone launching work:
+a pipeline with one command block every quarter of an hour keeps about 27 MB a day at worst.
+There is no retention, cap or cleanup.
+
+See [ADR-0145](adr/0145-a-pipelines-schedules-are-the-servers.md).
 
 ### Pipeline runs
 

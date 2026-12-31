@@ -37,7 +37,7 @@ func TestValidate_RefusedMessagesAndValuesSkipReferences(t *testing.T) {
 				}
 			}
 
-			problems := Validate(definition, anyModel, config.CheckBoxImage)
+			problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 			require.Len(t, problems, 1)
 			assert.Contains(t, problems[0].Text, test.want)
 		})

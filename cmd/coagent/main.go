@@ -67,6 +67,7 @@ type core struct {
 	controller     controllerapi.ManagerControllerFactory
 	scheduleStore  schedule.Store
 	scheduleSender schedule.SessionSender
+	startDueRuns   schedule.Pass
 	sessionStore   *sessionstore.Store
 	applier        *configapply.Service
 }
@@ -249,7 +250,7 @@ func runDaemon(
 		logger.Ctx(ctx).Named("main.apply").Error("booted_config", zap.Error(err))
 	}
 
-	executor := schedule.NewExecutor(core.scheduleStore, core.scheduleSender)
+	executor := schedule.NewExecutor(core.scheduleStore, core.scheduleSender, core.startDueRuns)
 	executor.Start(ctx)
 
 	a.onStop("schedule.executor", func(context.Context) error { executor.Stop(); return nil })

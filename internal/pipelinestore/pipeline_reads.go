@@ -53,6 +53,12 @@ func (s *Store) listPipelines(ctx context.Context, query string, value any) ([]c
 		return nil, err
 	}
 
+	for i := range pipelines {
+		if err := s.addScheduleHistory(ctx, &pipelines[i]); err != nil {
+			return nil, err
+		}
+	}
+
 	return pipelines, nil
 }
 

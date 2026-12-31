@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/robfig/cron/v3"
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/logger"
@@ -18,6 +17,9 @@ import (
 // ticks instead of retrying every 10s forever.
 const maxOneShotAttempts = 10
 
+// Pass checks another kind of schedule after session deliveries finish.
+type Pass func(ctx context.Context, now time.Time) error
+
 type SessionSender interface {
 	NotifySession(sessionID int64, n sessionevent.Notification)
 }
@@ -28,17 +30,20 @@ type Executor struct {
 	sender SessionSender
 	cancel context.CancelFunc
 	done   chan struct{}
+	passes []Pass
 
 	// oneShotAttempts counts consecutive delivery failures per one-shot schedule
 	// id. Mutated only from the single tick goroutine, so it needs no lock.
 	oneShotAttempts map[int64]int
 }
 
-func NewExecutor(store Store, sender SessionSender) *Executor {
+// NewExecutor delivers session schedules before checking any additional passes.
+func NewExecutor(store Store, sender SessionSender, passes ...Pass) *Executor {
 	return &Executor{
 		store:           store,
 		sender:          sender,
 		done:            make(chan struct{}),
+		passes:          passes,
 		oneShotAttempts: make(map[int64]int),
 	}
 }
@@ -85,6 +90,12 @@ func (e *Executor) tick(ctx context.Context, l *zap.Logger) {
 
 	if err := e.fireCronSchedules(ctx, now, l); err != nil {
 		l.Warn("cron_error", zap.Error(err))
+	}
+
+	for _, pass := range e.passes {
+		if err := pass(ctx, now); err != nil {
+			l.Warn("pass_error", zap.Error(err))
+		}
 	}
 }
 
@@ -158,12 +169,11 @@ func (e *Executor) fireCronSchedules(ctx context.Context, now time.Time, l *zap.
 	}
 
 	truncatedNow := now.Truncate(time.Minute)
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
 	for _, sched := range schedules {
 		cronExpr, loc := parseCronTZ(sched.cronExpr)
 
-		schedule, err := parser.Parse(cronExpr)
+		due, err := Due(cronExpr, loc, sched.lastFiredAt, now)
 		if err != nil {
 			l.Warn(
 				"invalid_cron",
@@ -175,14 +185,7 @@ func (e *Executor) fireCronSchedules(ctx context.Context, now time.Time, l *zap.
 			continue
 		}
 
-		localNow := truncatedNow.In(loc)
-		nextTime := schedule.Next(localNow.Add(-time.Minute))
-
-		if !nextTime.Equal(localNow) {
-			continue
-		}
-
-		if sched.lastFiredAt != nil && sched.lastFiredAt.Truncate(time.Minute).Equal(truncatedNow) {
+		if !due {
 			continue
 		}
 

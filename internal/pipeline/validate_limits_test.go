@@ -53,7 +53,7 @@ func TestValidate_Limits(t *testing.T) {
 			t.Parallel()
 			definition := pipelinetest.Connected("A", ">A")
 			test.change(&definition)
-			problems := Validate(definition, anyModel, config.CheckBoxImage)
+			problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 			if test.want == "" {
 				assert.Empty(t, problems)
 				return
@@ -74,7 +74,7 @@ func TestValidate_DocumentAndTestSizes(t *testing.T) {
 			encoded, err := json.Marshal(definition)
 			require.NoError(t, err)
 			definition.Inputs[0].Help = strings.Repeat("x", size-len(encoded)+1)
-			problems := Validate(definition, anyModel, config.CheckBoxImage)
+			problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 			if size == 131072 {
 				assert.Empty(t, problems)
 				return
@@ -89,7 +89,7 @@ func TestValidate_DocumentAndTestSizes(t *testing.T) {
 		definition.Connections[1].Test = &controllerapi.ConnectionTest{
 			Value: strings.Repeat("x", size), Operator: controllerapi.TestIs, Against: strings.Repeat("x", size),
 		}
-		problems := Validate(definition, anyModel, config.CheckBoxImage)
+		problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 		if size == 16384 {
 			assert.Empty(t, problems)
 			continue

@@ -34,7 +34,7 @@ func TestValidate_CircleProblemKeepsEveryNameAndItsAdvice(t *testing.T) {
 		"Let the way back lead to the one block that every path to the others passes."
 	require.Greater(t, len(want), 200)
 	require.LessOrEqual(t, len(want), 2000)
-	problems := Validate(definition, anyModel, config.CheckBoxImage)
+	problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 	require.Len(t, problems, 1)
 	assert.Equal(t, controllerapi.PipelineProblem{Block: names[0], Text: want}, problems[0])
 }

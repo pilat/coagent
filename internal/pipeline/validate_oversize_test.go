@@ -84,7 +84,7 @@ func TestValidate_OverLimitChecksBlocksInputsAndBothLimits(t *testing.T) {
 			return fmt.Errorf("unknown model: %s", model)
 		}
 		return nil
-	}, config.CheckBoxImage)
+	}, config.CheckBoxImage, anyModel)
 
 	require.Len(t, problems, 9)
 	for i, want := range []string{

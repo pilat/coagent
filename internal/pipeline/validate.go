@@ -39,6 +39,7 @@ func Validate(
 	definition controllerapi.Pipeline,
 	checkModel CheckModel,
 	checkImage func(string) error,
+	checkSchedule func(expression, zone string) error,
 ) []controllerapi.PipelineProblem {
 	v := &validator{
 		definition: definition, inputs: make(map[string]bool), variables: make(map[string]string),
@@ -54,6 +55,7 @@ func Validate(
 	}
 
 	v.checkInputs()
+	v.checkSchedules(checkSchedule)
 
 	for _, block := range definition.Blocks {
 		v.checkName(block)

@@ -2265,7 +2265,7 @@ type PipelineServiceClient interface {
 	// SavePipeline stores a new pipeline (id 0) or the next revision of one. Runs that exist keep the one they started
 	// with. A pipeline that breaks a rule is not stored and comes back with its problems. Apps are refused.
 	SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error)
-	// RemovePipeline takes a pipeline away. Its runs stay and go on. Apps are refused.
+	// RemovePipeline takes a pipeline away with its schedules. Its runs stay and go on. Apps are refused.
 	RemovePipeline(context.Context, *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error)
 	// StartRun launches a pipeline. A repeated idempotency_key from the same client starts nothing and returns the
 	// first run. An app starts runs only in projects of its scope.
@@ -2297,7 +2297,7 @@ type PipelineServiceHandler interface {
 	// SavePipeline stores a new pipeline (id 0) or the next revision of one. Runs that exist keep the one they started
 	// with. A pipeline that breaks a rule is not stored and comes back with its problems. Apps are refused.
 	SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error)
-	// RemovePipeline takes a pipeline away. Its runs stay and go on. Apps are refused.
+	// RemovePipeline takes a pipeline away with its schedules. Its runs stay and go on. Apps are refused.
 	RemovePipeline(context.Context, *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error)
 	// StartRun launches a pipeline. A repeated idempotency_key from the same client starts nothing and returns the
 	// first run. An app starts runs only in projects of its scope.

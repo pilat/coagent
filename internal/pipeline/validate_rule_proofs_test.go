@@ -14,7 +14,7 @@ import (
 func TestValidate_EveryCycleNeedsItsOwnLimit(t *testing.T) {
 	t.Parallel()
 	definition := pipelinetest.Connected("ABC", ">A", "A>B", "B!A", "B>C", "C>A/3")
-	problems := Validate(definition, anyModel, config.CheckBoxImage)
+	problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 
 	assert.Equal(t, []controllerapi.PipelineProblem{{
 		Block: "A", Text: "A and B can repeat for ever: set a limit on a connection between them.",
@@ -27,7 +27,7 @@ func TestValidate_StartConnectionTakesNoTest(t *testing.T) {
 	definition.Connections[0].Test = &controllerapi.ConnectionTest{
 		Value: "ready", Operator: controllerapi.TestIs, Against: "ready",
 	}
-	problems := Validate(definition, anyModel, config.CheckBoxImage)
+	problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 
 	assert.Equal(t, []controllerapi.PipelineProblem{{
 		ConnectionTo: "A", Text: "A connection from the start of the run has no condition.",
@@ -41,7 +41,7 @@ func TestValidate_BlockNamesCannotClaimAnotherBlocksStatus(t *testing.T) {
 		Blocks:      []controllerapi.Block{validationPlain("Run"), validationPlain("Run_STATUS")},
 		Connections: []controllerapi.Connection{{To: "Run"}, {From: "Run", To: "Run_STATUS"}},
 	}
-	problems := Validate(definition, anyModel, config.CheckBoxImage)
+	problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 
 	assert.Equal(t, []controllerapi.PipelineProblem{{
 		Block: "Run_STATUS", Text: `The name is too much like "Run": scripts could not tell them apart.`,
@@ -64,7 +64,7 @@ func TestValidate_EachTestSideHasItsOwnSizeLimit(t *testing.T) {
 			definition.Connections[1].Test = &controllerapi.ConnectionTest{
 				Value: test.value, Operator: controllerapi.TestIs, Against: test.against,
 			}
-			problems := Validate(definition, anyModel, config.CheckBoxImage)
+			problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 
 			assert.Equal(t, []controllerapi.PipelineProblem{{
 				Block: "A", ConnectionTo: "B", Text: "A side of a test takes at most 16384 bytes.",

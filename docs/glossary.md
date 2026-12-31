@@ -176,8 +176,8 @@ while their folders exist, unless hidden; names may repeat.
 _Avoid_: workspace, space, namespace; dialog (a dialog is a session in a project).
 
 **pipeline**:
-**Block**s and the **connection**s between them, kept by a **project** under a name, with named text inputs
-and an optional image for its runs. One checked JSON document, read and written whole. A project holds any
+**Block**s and the **connection**s between them, kept by a **project** under a name, with named text inputs,
+schedules and an optional image for its runs. One checked JSON document, read and written whole. A project holds any
 number, and none at first. A **run** walks the document as it was at launch
 ([ADR-0143](adr/0143-the-server-walks-a-run-by-its-own-ledger.md)).
 _Avoid_: workflow, flow, graph.
@@ -800,10 +800,12 @@ The server answers whether a completion is owed; the built-in tool refuses with 
 _Avoid_: sleep guard, poll detector.
 
 **schedule occurrence**:
-One due one-shot or sleep, or one cron minute. An applied occurrence's producer
-acknowledgement commits with its session input: the row is deleted or its last-fired time
-advances. An acknowledged retry returns `applied=false`. Cron uses one canonical
-minute for admission and payload.
+One due one-shot or sleep, or one cron minute. A schedule of a **pipeline** starts a **run**;
+one of a **session** brings it a turn. A pipeline occurrence is identified by its pipeline,
+expression and minute; marking that minute and starting or skipping the run commit together.
+A session occurrence's producer acknowledgement commits with its input: the row is deleted
+or its last-fired time advances. An acknowledged retry returns `applied=false`.
+Session cron uses one canonical minute for admission and payload.
 _Avoid_: scheduled delivery identity (the retired delivery-key contract).
 
 **scheduled root**:

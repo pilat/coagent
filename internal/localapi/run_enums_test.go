@@ -95,6 +95,7 @@ func TestPipelineService_CarriesEveryRunStarter(t *testing.T) {
 		{word: "", wire: coagentv1.RunStarter_RUN_STARTER_UNSPECIFIED},
 		{word: controllerapi.StartedByOperator, wire: coagentv1.RunStarter_RUN_STARTER_OPERATOR},
 		{word: controllerapi.StartedByAppPrefix + "client", wire: coagentv1.RunStarter_RUN_STARTER_APP},
+		{word: controllerapi.StartedBySchedule, wire: coagentv1.RunStarter_RUN_STARTER_SCHEDULE},
 	} {
 		t.Run(test.wire.String(), func(t *testing.T) {
 			t.Parallel()

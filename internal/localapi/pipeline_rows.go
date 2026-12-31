@@ -58,6 +58,18 @@ func pipelineRow(definition controllerapi.Pipeline) *coagentv1.Pipeline {
 		result.Blocks = append(result.Blocks, blockRow(entry))
 	}
 
+	for _, wanted := range definition.Schedules {
+		result.Schedules = append(result.Schedules, &coagentv1.PipelineSchedule{
+			Cron:      wanted.Cron,
+			TimeZone:  wanted.TimeZone,
+			Inputs:    wanted.Inputs,
+			Paused:    wanted.Paused,
+			NextAt:    timestamp(wanted.NextAt),
+			LastRunId: wanted.LastRunID,
+			Note:      wanted.Note,
+		})
+	}
+
 	for _, connection := range definition.Connections {
 		result.Connections = append(result.Connections, connectionRow(connection))
 	}
@@ -102,9 +114,10 @@ func connectionRow(connection controllerapi.Connection) *coagentv1.Connection {
 func sentPipeline(sent *coagentv1.Pipeline) controllerapi.Pipeline {
 	result := controllerapi.Pipeline{
 		Name: sent.GetName(), ID: sent.GetId(), Revision: sent.GetRevision(),
-		Image:  sent.GetImage(),
-		Inputs: []controllerapi.PipelineInput{},
-		Blocks: []controllerapi.Block{}, Connections: []controllerapi.Connection{},
+		Image:     sent.GetImage(),
+		Inputs:    []controllerapi.PipelineInput{},
+		Schedules: []controllerapi.PipelineSchedule{},
+		Blocks:    []controllerapi.Block{}, Connections: []controllerapi.Connection{},
 	}
 
 	for _, input := range sent.GetInputs() {
@@ -118,6 +131,15 @@ func sentPipeline(sent *coagentv1.Pipeline) controllerapi.Pipeline {
 
 	for _, entry := range sent.GetBlocks() {
 		result.Blocks = append(result.Blocks, sentBlock(entry))
+	}
+
+	for _, wanted := range sent.GetSchedules() {
+		result.Schedules = append(result.Schedules, controllerapi.PipelineSchedule{
+			Cron:     wanted.GetCron(),
+			TimeZone: wanted.GetTimeZone(),
+			Inputs:   wanted.GetInputs(),
+			Paused:   wanted.GetPaused(),
+		})
 	}
 
 	for _, connection := range sent.GetConnections() {

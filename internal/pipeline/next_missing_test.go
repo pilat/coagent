@@ -73,7 +73,7 @@ func TestNext_ABlockOutsideAReturnLoopWaits(t *testing.T) {
 func TestNext_AWayBackCanHaveItsLimitElsewhere(t *testing.T) {
 	t.Parallel()
 	definition := pipelinetest.Connected("ABC", ">A", "A>C", "C>B/2", "B>C")
-	require.Empty(t, Validate(definition, anyModel, func(string) error { return nil }))
+	require.Empty(t, Validate(definition, anyModel, func(string) error { return nil }, anyModel))
 	routes := findPaths(definition)
 	require.Len(t, routes.back, 1)
 	assert.Equal(t, "B", routes.back[0].From)
@@ -187,7 +187,7 @@ func walkMissingRandomFeatures(t *testing.T, coverage *nextRandomCoverage) {
 	walked := 0
 	for attempt := 0; walked < 250 && attempt < 10000; attempt++ {
 		definition, connections := randomPipelineWithConditions(source, attempt)
-		if len(Validate(definition, anyModel, config.CheckBoxImage)) > 0 {
+		if len(Validate(definition, anyModel, config.CheckBoxImage, anyModel)) > 0 {
 			continue
 		}
 		walked++
