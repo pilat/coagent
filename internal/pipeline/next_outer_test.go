@@ -30,7 +30,7 @@ func TestNext_AnOuterLoopWaitsForItsInnerLoops(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			definition := pipelinetest.Connected(tc.blocks, tc.connections...)
-			require.Empty(t, Validate(definition, anyModel, func(string) error { return nil }))
+			require.Empty(t, Validate(definition, anyModel, func(string) error { return nil }, anyModel))
 			walkOuterLoop(t, definition, strings.Fields(tc.ends), strings.Fields(tc.starts))
 		})
 	}

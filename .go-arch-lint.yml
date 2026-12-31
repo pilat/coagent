@@ -151,7 +151,7 @@ deps:
   pipelinetest:
     mayDependOn: [controllerapi]
   pipelinestore:
-    mayDependOn: [controllerapi, logger, pipeline, sessionstore, sessionwire]
+    mayDependOn: [controllerapi, logger, pipeline, schedule, sessionstore, sessionwire]
   memory:
     mayDependOn: [sessionwire]
   mcpstore:

@@ -39,7 +39,7 @@ func TestNext_NeverGetsStuckAndAlwaysEnds(t *testing.T) {
 	coverage := nextRandomCoverage{}
 	for coverage.pipelines < 1000 {
 		definition, connections := randomPipeline(source)
-		if len(Validate(definition, anyModel, config.CheckBoxImage)) > 0 {
+		if len(Validate(definition, anyModel, config.CheckBoxImage, anyModel)) > 0 {
 			continue
 		}
 		coverage.pipelines++

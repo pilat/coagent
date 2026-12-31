@@ -40,7 +40,7 @@ func TestNext_AgreesWithTheWrittenRules(t *testing.T) {
 	deadline := time.Now().Add(4 * time.Second)
 	for totals.accepted < 6000 && time.Now().Before(deadline) {
 		document := oracleGenerate(source, totals.accepted+totals.rejected)
-		if len(pipeline.Validate(document, oracleCheckName, oracleCheckImage)) != 0 {
+		if len(pipeline.Validate(document, oracleCheckName, oracleCheckImage, oracleCheckName)) != 0 {
 			totals.rejected++
 			continue
 		}
@@ -83,7 +83,7 @@ func TestNext_AgreesWithTheWrittenRules_OuterLoops(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			document := pipelinetest.Connected(test.blocks, test.connections...)
-			require.Empty(t, pipeline.Validate(document, oracleCheckName, oracleCheckImage))
+			require.Empty(t, pipeline.Validate(document, oracleCheckName, oracleCheckImage, oracleCheckName))
 			graph := newOracleGraph(document)
 			totals := oracleTotals{}
 			graph.recordGenerated(&totals)

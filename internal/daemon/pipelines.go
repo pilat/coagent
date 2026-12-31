@@ -7,6 +7,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/pipeline"
+	"github.com/pilat/coagent/internal/schedule"
 )
 
 // SavePipeline stores a pipeline for later runs, or returns what is wrong with it and stores nothing.
@@ -15,7 +16,13 @@ func (s *Service) SavePipeline(
 	projectID int64,
 	definition controllerapi.Pipeline,
 ) (controllerapi.Pipeline, []controllerapi.PipelineProblem, error) {
-	if problems := pipeline.Validate(definition, s.checkBlockModel, config.CheckBoxImage); len(problems) > 0 {
+	problems := pipeline.Validate(
+		definition,
+		s.checkBlockModel,
+		config.CheckBoxImage,
+		schedule.Check,
+	)
+	if len(problems) > 0 {
 		return controllerapi.Pipeline{}, problems, nil
 	}
 

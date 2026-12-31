@@ -39,7 +39,7 @@ func TestValidate_UndeclaredConnectionsSupplyNoReferences(t *testing.T) {
 	definition.Connections[3].Test = &controllerapi.ConnectionTest{
 		Value: "{{Gone}}", Operator: controllerapi.TestIs, Against: "done",
 	}
-	problems := Validate(definition, anyModel, config.CheckBoxImage)
+	problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 
 	assert.Contains(t, problems, controllerapi.PipelineProblem{
 		Block: "B", Text: `The message names "Gone", which is no block that can run before.`,
@@ -90,7 +90,7 @@ func validatePromptly(t *testing.T, definition controllerapi.Pipeline) []control
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	result := make(chan []controllerapi.PipelineProblem, 1)
-	go func() { result <- Validate(definition, anyModel, config.CheckBoxImage) }()
+	go func() { result <- Validate(definition, anyModel, config.CheckBoxImage, anyModel) }()
 
 	select {
 	case problems := <-result:

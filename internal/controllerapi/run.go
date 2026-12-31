@@ -20,6 +20,8 @@ const (
 
 const (
 	StartedByOperator = "operator"
+	// StartedBySchedule identifies a run started by the server's schedule pass.
+	StartedBySchedule = "schedule"
 	// StartedByAppPrefix stands before the app's id.
 	StartedByAppPrefix = "app:"
 )

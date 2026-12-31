@@ -102,7 +102,7 @@ func runValidationCases(t *testing.T, tests []validationCase) {
 						return errors.New("unknown model: gone")
 					}
 					return nil
-				}, config.CheckBoxImage)
+				}, config.CheckBoxImage, anyModel)
 
 			var problems []string
 			for _, problem := range found {
@@ -120,7 +120,7 @@ func runValidationCases(t *testing.T, tests []validationCase) {
 func problemsOfTheWhole(t *testing.T, definition controllerapi.Pipeline) []string {
 	t.Helper()
 	var problems []string
-	for _, problem := range Validate(definition, anyModel, config.CheckBoxImage) {
+	for _, problem := range Validate(definition, anyModel, config.CheckBoxImage, anyModel) {
 		assert.Empty(t, problem.Block)
 		problems = append(problems, problem.Text)
 	}

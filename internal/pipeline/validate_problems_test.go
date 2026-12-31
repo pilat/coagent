@@ -30,7 +30,7 @@ func TestValidate_ReviewDocumentBoundsProblems(t *testing.T) {
 	probe.reportConnection(connection, "An invalid endpoint.")
 	require.LessOrEqual(t, problemBytes(probe.problems), 3*(2000+3))
 
-	problems := Validate(definition, anyModel, config.CheckBoxImage)
+	problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 	require.Len(t, problems, 2)
 	assert.LessOrEqual(t, problemBytes(problems), 2*3*(2000+3))
 }
@@ -43,7 +43,7 @@ func TestValidate_ManyBadBlocksBoundsProblems(t *testing.T) {
 			Name: strings.Repeat("a", 100), Kind: controllerapi.BlockKind(strings.Repeat("b", 200)),
 		})
 	}
-	problems := Validate(definition, anyModel, config.CheckBoxImage)
+	problems := Validate(definition, anyModel, config.CheckBoxImage, anyModel)
 	require.Len(t, problems, 100)
 	assert.LessOrEqual(t, problemBytes(problems), 100*3*(2000+3))
 	assert.Equal(t, controllerapi.PipelineProblem{

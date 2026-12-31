@@ -156,6 +156,7 @@ func newCoreControl(
 		controller:     controller,
 		scheduleStore:  schedules,
 		scheduleSender: service,
+		startDueRuns:   service.StartDueRuns,
 		sessionStore:   sessions,
 		applier:        applier,
 	}

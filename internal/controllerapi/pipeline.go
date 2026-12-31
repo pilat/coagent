@@ -41,11 +41,12 @@ type TestOperator string
 // Pipeline is what a project can run. Its JSON is the one written form of a pipeline; what the server adds for
 // readers is left out of it.
 type Pipeline struct {
-	Name        string          `json:"name"`
-	Image       string          `json:"image,omitempty"`
-	Inputs      []PipelineInput `json:"inputs"`
-	Blocks      []Block         `json:"blocks"`
-	Connections []Connection    `json:"connections"`
+	Name        string             `json:"name"`
+	Image       string             `json:"image,omitempty"`
+	Inputs      []PipelineInput    `json:"inputs"`
+	Schedules   []PipelineSchedule `json:"schedules"`
+	Blocks      []Block            `json:"blocks"`
+	Connections []Connection       `json:"connections"`
 
 	ID      int64  `json:"-"`
 	WorkDir string `json:"-"`
@@ -62,6 +63,18 @@ type PipelineInput struct {
 	Required  bool   `json:"required,omitempty"`
 	Multiline bool   `json:"multiline,omitempty"`
 	Help      string `json:"help,omitempty"`
+}
+
+// PipelineSchedule starts a run whenever its five-field expression is due; Cron is unique in the pipeline.
+type PipelineSchedule struct {
+	Cron     string            `json:"cron"`
+	TimeZone string            `json:"time_zone,omitempty"`
+	Inputs   map[string]string `json:"inputs,omitempty"`
+	Paused   bool              `json:"paused,omitempty"`
+
+	NextAt    *time.Time `json:"-"`
+	LastRunID int64      `json:"-"`
+	Note      string     `json:"-"`
 }
 
 // Block is one block of a pipeline; its name is unique there.

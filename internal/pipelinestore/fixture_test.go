@@ -10,6 +10,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/pipeline"
+	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
 
@@ -55,7 +56,7 @@ func (f *fixture) open() {
 func (f *fixture) save(definition controllerapi.Pipeline) controllerapi.Pipeline {
 	f.t.Helper()
 	require.Empty(f.t, pipeline.Validate(definition,
-		func(string, string) error { return nil }, func(string) error { return nil }))
+		func(string, string) error { return nil }, func(string) error { return nil }, schedule.Check))
 	saved, problems, err := f.store.SavePipeline(f.t.Context(), f.project, definition)
 	require.NoError(f.t, err)
 	require.Empty(f.t, problems)

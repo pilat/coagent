@@ -69,7 +69,8 @@ func pipelineClient(t *testing.T, stub *pipelineStub) coagentv1connect.PipelineS
 func fullPipeline() controllerapi.Pipeline {
 	return controllerapi.Pipeline{
 		ID: 3, Revision: 7, WorkDir: "/work", Name: "Repair", Image: "team/box:stable",
-		Inputs: []controllerapi.PipelineInput{{Name: "task", Required: true, Multiline: true, Help: "What to do"}},
+		Inputs:    []controllerapi.PipelineInput{{Name: "task", Required: true, Multiline: true, Help: "What to do"}},
+		Schedules: []controllerapi.PipelineSchedule{},
 		Blocks: []controllerapi.Block{
 			{
 				Name: "Fix", Kind: controllerapi.BlockKindAI, Position: &controllerapi.BlockPosition{X: -5, Y: 40},

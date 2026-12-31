@@ -328,7 +328,7 @@ service PipelineService {
   // SavePipeline stores a new pipeline (id 0) or the next revision of one. Runs that exist keep the one they started
   // with. A pipeline that breaks a rule is not stored and comes back with its problems. Apps are refused.
   rpc SavePipeline(SavePipelineRequest) returns (SavePipelineResponse);
-  // RemovePipeline takes a pipeline away. Its runs stay and go on. Apps are refused.
+  // RemovePipeline takes a pipeline away with its schedules. Its runs stay and go on. Apps are refused.
   rpc RemovePipeline(RemovePipelineRequest) returns (RemovePipelineResponse);
   // StartRun launches a pipeline. A repeated idempotency_key from the same client starts nothing and returns the
   // first run. An app starts runs only in projects of its scope.
@@ -948,7 +948,7 @@ message RemovePipelineRequest {
 
 message RemovePipelineResponse {}
 
-// Pipeline is what a project can run: blocks, the connections between them and inputs.
+// Pipeline is what a project can run: blocks, the connections between them, inputs and schedules.
 message Pipeline {
   int64 id = 1;
   // Absolute path of the project's directory.
@@ -958,6 +958,7 @@ message Pipeline {
   // Grows with each save, from 1.
   int64 revision = 4;
   repeated PipelineInput inputs = 5;
+  repeated PipelineSchedule schedules = 6;
   repeated Block blocks = 7;
   repeated Connection connections = 8;
   google.protobuf.Timestamp updated_at = 9;
@@ -981,6 +982,22 @@ message PipelineInput {
   bool required = 2;
   bool multiline = 3;
   string help = 4;
+}
+
+// PipelineSchedule starts a run whenever it is due. A minute in which the server is down is missed.
+message PipelineSchedule {
+  // Five fields; unique in the pipeline.
+  string cron = 1;
+  // An IANA name; empty means UTC.
+  string time_zone = 2;
+  map<string, string> inputs = 3;
+  bool paused = 4;
+  // Set by the server, ignored in SavePipeline. Unset while paused.
+  google.protobuf.Timestamp next_at = 5;
+  // Set by the server: the last run it started, 0 for none.
+  int64 last_run_id = 6;
+  // Set by the server: why the last due minute started nothing, as while the run before it still ran.
+  string note = 7;
 }
 
 message Block {
@@ -1146,6 +1163,7 @@ enum RunStarter {
   RUN_STARTER_UNSPECIFIED = 0;
   RUN_STARTER_OPERATOR = 1;
   RUN_STARTER_APP = 2;
+  RUN_STARTER_SCHEDULE = 3;
 }
 
 // BlockExecution is one carrying-out of one block in one run.
