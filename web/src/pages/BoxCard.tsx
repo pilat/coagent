@@ -41,7 +41,7 @@ export function BoxCard({ row, read, pipelineRead }: { row: ProjectBox; read: Bo
                 value:
                   image && !row.image && (!row.box || oldImage(row, image)) ? (
                     <Group gap="sm">
-                      <MonoValue>{image}</MonoValue>
+                      <MonoValue image>{image}</MonoValue>
                       <Anchor href={hrefOf({ page: "environments" })} size="sm">
                         Change
                       </Anchor>

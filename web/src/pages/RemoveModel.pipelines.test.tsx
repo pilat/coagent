@@ -5,6 +5,7 @@ import {
   ChangeConfigurationResponseSchema,
   GetConfigurationResponseSchema,
   ListPipelinesResponseSchema,
+  PipelineSchema,
   ProjectSchema,
 } from "../gen/coagent/v1/coagent_pb";
 import { configuration, pipelines } from "../lib/client";
@@ -248,5 +249,20 @@ it("waits for the first global pipeline read before any project folders are know
   Object.assign(P, { error: "Pipeline read refused" });
   expect(draw().props.blocked).toBe(false);
   expect(render(draw().props.children)).toContain("Try again");
+});
+
+it("names pipelines already read when the project list is empty, once per pipeline", () => {
+  settings();
+  S.projects = [];
+  S.error = "Sessions refused";
+  P.ready = true;
+  const pipeline = checkedChange();
+  pipeline.blocks.find((block) => block.name === "Fix")!.ai!.model = "two";
+  P.pipelines = [pipeline, create(PipelineSchema, { ...pipeline, id: 8n, name: "Other checks" })];
+  const draw = hooks(() => RemoveModel({ id: "two", onClose: vi.fn() }));
+  const html = render(draw().props.children);
+  expect(html.match(/its block Fix will run on the default model/g)).toHaveLength(2);
+  expect(html).toContain("Checked change");
+  expect(html).toContain("Other checks");
 });
 

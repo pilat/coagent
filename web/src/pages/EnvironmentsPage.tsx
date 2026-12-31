@@ -50,9 +50,9 @@ function BoxTable({ read: { boxes, error }, rows, view, onAsk, pipelines }: Tabl
         rowNote={(row) => (boxWork(boxKey(row))?.error ? <BoxRefusal row={row} /> : null)}
         minWidth={760}
         columns={[
-          { title: "Project", width: "28%", cell: ({ workDir, name }) => <ProjectLink workDir={workDir} name={name} tab="environment" opensRow /> },
-          { title: "State", width: 150, cell: (row) => <BoxState row={row} known={!!boxes} /> },
-          { title: "Used by", cell: (row) => <BoxUse row={row} read={pipelines} /> },
+          { title: "Project", width: "16%", cell: ({ workDir, name }) => <ProjectLink workDir={workDir} name={name} tab="environment" opensRow /> },
+          { title: "State", width: 110, cell: (row) => <BoxState row={row} known={!!boxes} /> },
+          { title: "Used by", width: "22%", cell: (row) => <BoxUse row={row} read={pipelines} /> },
           { title: "Image", cell: (row) => <BoxImage row={row} defaultBoxImage={image} /> },
           {
             title: "",
@@ -81,15 +81,24 @@ export function BoxesCard({ read, onAsk }: Omit<TableProps, "rows">) {
   if (!all.length) {
     if (S.error) return null;
     const known = S.loaded && P.ready && !!boxes;
+    const failed = pipelines.error ? (
+      <ReadError onRetry={pipelines.retry}>Cannot read the pipelines: {pipelines.error}</ReadError>
+    ) : null;
+    const empty = known ? <Empty icon={IconBox}>No projects and no boxes yet.</Empty> : null;
+    const waiting =
+      !known &&
+      !error &&
+      !pipelines.error ? <Loading /> : null;
+    if (
+      !failed &&
+      !empty &&
+      !waiting
+    ) return null;
     return (
       <Card flush>
-        {pipelines.error ? (
-          <ReadError onRetry={pipelines.retry}>Cannot read the pipelines: {pipelines.error}</ReadError>
-        ) : null}
-        {known ? <Empty icon={IconBox}>No projects and no boxes yet.</Empty> : null}
-        {!known && !error && !pipelines.error ? (
-          <Loading />
-        ) : null}
+        {failed}
+        {empty}
+        {waiting}
       </Card>
     );
   }

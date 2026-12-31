@@ -3,7 +3,7 @@ import { checkedChange } from "../test/pipeline";
 import { render } from "../test/render";
 import { placed } from "../lib/pipelineLayout";
 import { create } from "@bufbuild/protobuf";
-import { ConnectionSchema, TestOperator } from "../gen/coagent/v1/coagent_pb";
+import { ConnectionOutcome, ConnectionSchema, TestOperator } from "../gen/coagent/v1/coagent_pb";
 import { Canvas } from "./Canvas";
 import { FactsPanel } from "./Facts";
 import { drawnConnections } from "./drawing";
@@ -18,6 +18,7 @@ it("draws the pipeline without a React Flow attribution link", () => {
 it("keeps literal comparison case in a connection's accessible name", () => {
   const pipeline = checkedChange();
   pipeline.connections[2] = create(ConnectionSchema, {
+    on: ConnectionOutcome.SUCCESS,
     from: "Lint", to: "Push", test: { value: "{{Lint}}", operator: TestOperator.CONTAINS, against: "APPROVED" },
   });
   const connection = drawnConnections(pipeline, "").find(

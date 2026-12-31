@@ -57,10 +57,10 @@ export function BoxImageCard({ onChange }: { onChange: () => void }) {
         <Text span inherit fw={500}>
           Default image
         </Text>
-        <MonoValue copy="Copy image">{used}</MonoValue>
+        <MonoValue image copy="Copy image">{used}</MonoValue>
         {changed ? (
           <>
-            <MonoValue>{saved}</MonoValue>
+            <MonoValue image>{saved}</MonoValue>
             <PendingTag />
           </>
         ) : null}

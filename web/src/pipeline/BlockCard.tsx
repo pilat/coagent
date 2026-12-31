@@ -9,7 +9,7 @@ import { KindIcon } from "./kinds";
 
 export type DrawnBlock = Node<{ block: Block }, "block">;
 
-export type DrawnStart = Node<{ inputs: string[]; schedules: number }, "start">;
+export type DrawnStart = Node<{ inputs: string[]; schedules: number; paused: number }, "start">;
 
 const PREAMBLE = /^\s*($|#|\/\/|set [-+]|import |from |cd )/;
 
@@ -51,9 +51,10 @@ export function BlockCard({ data: { block }, selected }: NodeProps<DrawnBlock>) 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Where a run begins: what it asks for, and when it begins by itself. */
-export function StartMark({ data: { inputs, schedules }, selected }: NodeProps<DrawnStart>) {
+export function StartMark({ data: { inputs, schedules, paused }, selected }: NodeProps<DrawnStart>) {
   const asks = inputs.join(", ") || "No inputs";
-  const planned = schedules ? plural(schedules, "schedule") : "No schedule";
+  let planned = schedules ? plural(schedules, "schedule") : "No schedule";
+  if (paused) planned += paused === schedules ? ", paused" : `, ${paused} paused`;
   return (
     <div className={css.start} data-selected={selected || undefined}>
       <span className={css.startIcon}>
@@ -61,7 +62,14 @@ export function StartMark({ data: { inputs, schedules }, selected }: NodeProps<D
       </span>
       <span className={css.words}>
         <span className={css.name}>Run starts</span>
-        <span className={css.substance}>{asks} · {planned}</span>
+        <span className={css.substance}>
+          {paused ? (
+            <span style={{ display: "flex" }}>
+              <span title={asks} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{asks}</span>
+              <span style={{ flex: "none" }}> · {planned}</span>
+            </span>
+          ) : `${asks} · ${planned}`}
+        </span>
       </span>
       <Handle type="source" position={Position.Bottom} className={css.end} isConnectable={false} />
     </div>

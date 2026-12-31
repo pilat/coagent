@@ -31,6 +31,7 @@ it.each([
   [[["", "X"], ["X", "Y", 2], ["Y", "Z"], ["Z", "Y", 2], ["Z", "X", 2]], ["Z>Y", "Z>X"]],
 ])("matches the server's ways back in %j", (edges, expected) => {
   const connections = edges.map(([from, to, limit]) => ({
+    on: ConnectionOutcome.SUCCESS,
     from: String(from), to: String(to), limit: Number(limit ?? 0),
   }));
   const names = [...new Set(connections.flatMap(({ from, to }) => [from, to]).filter(Boolean))];
@@ -100,7 +101,9 @@ describe("the routes", () => {
 
   it("takes the other side when a self-loop label blocks the next return's exit", () => {
     const stored = arranged(checkedChange());
-    stored.connections.splice(-1, 0, create(ConnectionSchema, { from: "Fix", to: "Fix", limit: 1 }));
+    stored.connections.splice(-1, 0, create(ConnectionSchema, {
+      from: "Fix", to: "Fix", limit: 1, on: ConnectionOutcome.SUCCESS,
+    }));
     const [loop, back] = routes(stored, connectionLabelSize).slice(-2);
     const { width, height } = connectionLabelSize(stored.connections.at(-2)!);
     back.points.slice(1).forEach((point, index) => {
@@ -125,11 +128,11 @@ describe("the routes", () => {
         { name: "Fix", position: { x: 320 * side, y: 320 } },
       ],
       connections: [
-        { to: "Implement" },
-        { from: "Implement", to: "Review" },
-        { from: "Review", to: "Push" },
-        { from: "Review", to: "Fix" },
-        { from: "Fix", to: "Review", limit: 3 },
+        { to: "Implement", on: ConnectionOutcome.SUCCESS },
+        { from: "Implement", to: "Review", on: ConnectionOutcome.SUCCESS },
+        { from: "Review", to: "Push", on: ConnectionOutcome.SUCCESS },
+        { from: "Review", to: "Fix", on: ConnectionOutcome.SUCCESS },
+        { from: "Fix", to: "Review", limit: 3, on: ConnectionOutcome.SUCCESS },
         { from: "Fix", to: "Implement", on: ConnectionOutcome.FAILURE, limit: 2 },
       ],
     });
@@ -166,13 +169,13 @@ describe("the routes", () => {
         { name: "Outer", position: { x: 562, y: 0 } },
       ],
       connections: [
-        { to: "Implement" },
-        { from: "Implement", to: "Review" },
-        { from: "Review", to: "Push" },
-        { from: "Review", to: "Fix" },
+        { to: "Implement", on: ConnectionOutcome.SUCCESS },
+        { from: "Implement", to: "Review", on: ConnectionOutcome.SUCCESS },
+        { from: "Review", to: "Push", on: ConnectionOutcome.SUCCESS },
+        { from: "Review", to: "Fix", on: ConnectionOutcome.SUCCESS },
         { from: "Fix", to: "Implement", on: ConnectionOutcome.FAILURE, limit: 2 },
-        { from: "Fix", to: "Review", limit: 3 },
-        { from: "Implement", to: "Outer" },
+        { from: "Fix", to: "Review", limit: 3, on: ConnectionOutcome.SUCCESS },
+        { from: "Implement", to: "Outer", on: ConnectionOutcome.SUCCESS },
       ],
     });
     const [first, second] = routes(stored, connectionLabelSize).slice(4, 6);
@@ -195,7 +198,7 @@ describe("the routes", () => {
         { name: "B", kind: BlockKind.BASH, script: "true" },
       ],
       connections: [
-        { to: "A" },
+        { to: "A", on: ConnectionOutcome.SUCCESS },
         {
           from: "A",
           to: "B",
@@ -230,9 +233,11 @@ describe("the routes", () => {
     const stored = create(PipelineSchema, {
       blocks: names.map((name, index) => ({ name, position: { x: index * 260, y: index * step } })),
       connections: [
-        { to: "A" },
-        ...names.flatMap((from, index) => names.slice(index + 1).map((to) => ({ from, to }))),
-        { from: "D", to: "A", limit: 1 },
+        { to: "A", on: ConnectionOutcome.SUCCESS },
+        ...names.flatMap((from, index) => names.slice(index + 1).map((to) => ({
+          from, to, on: ConnectionOutcome.SUCCESS,
+        }))),
+        { from: "D", to: "A", limit: 1, on: ConnectionOutcome.SUCCESS },
       ],
     });
     routes(stored, noLabel).forEach(({ points }, index) => {
@@ -265,8 +270,10 @@ describe("the routes", () => {
         ...(following ? [{ name: "Below", position: { x: 0, y: 600 } }] : []),
       ],
       connections: [
-        { to: "T" },
-        ...["A", "R1", "R2", "L1", "L2", ...(following ? ["Below"] : [])].map((to) => ({ from: "T", to })),
+        { to: "T", on: ConnectionOutcome.SUCCESS },
+        ...["A", "R1", "R2", "L1", "L2", ...(following ? ["Below"] : [])].map((to) => ({
+          from: "T", to, on: ConnectionOutcome.SUCCESS,
+        })),
         { from: "A", to: "T", on: ConnectionOutcome.FAILURE, limit: 1 },
       ],
     });

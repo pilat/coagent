@@ -44,9 +44,12 @@ the client draws all cards, controls and lines from its tokens. `pipeline/Canvas
 Layout and connection routes are ours: absent positions receive deterministic places without moving stored
 positions, and lines go around cards with ways back beside them. A way back uses the server's all-paths rule,
 independently of whether a connection has a limit. No canvas allows dragging, connecting or deleting.
+At the client's default places, label rectangles cover no card or other label. Straight routes keep their
+preferred label places and otherwise use a lane beyond the cards and earlier labels in that band.
+All labels are drawn above every line. If neither side has a clear line, the shorter route is used.
 In a crowded drawing placed by hand (cards almost edge to edge, or neighbours on both sides at staggered heights)
-a line can pass behind a card; move the block. Where both ends of a way back also repeat themselves, a line can cross a label.
-Thirty blocks fit at a small zoom; their names become readable by zooming in. There is no picture export.
+a line can pass behind a card; move the block.
+Thirty blocks fit at a small zoom; their names become readable by zooming in. A row of about twenty long conditions is wider than the smallest zoom shows. There is no picture export.
 
 ## Environment variables (dev server)
 

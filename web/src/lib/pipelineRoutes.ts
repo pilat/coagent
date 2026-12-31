@@ -28,7 +28,7 @@ const hits = (a: Spot, b: Spot, { x, y, width, height }: Card) =>
 const isClear = (points: Spot[], cards: Card[]) =>
   points.slice(1).every((point, i) => !cards.some((card) => hits(points[i], point, card)));
 
-function drawsClear({ points, label }: Route, cards: Card[], { width, height }: Size): boolean {
+function labelClear({ label }: Route, cards: Card[], { width, height }: Size): boolean {
   const top = { x: label.x - width / 2, y: label.y - height / 2 };
   const bottom = { x: label.x + width / 2, y: label.y + height / 2 };
   if (
@@ -36,29 +36,46 @@ function drawsClear({ points, label }: Route, cards: Card[], { width, height }: 
     height &&
     cards.some((card) => hits(top, bottom, card))
   ) return false;
-  return isClear(points, cards);
+  return true;
 }
 
+const drawsClear = (route: Route, cards: Card[], size: Size) =>
+  labelClear(route, cards, size) && isClear(route.points, cards);
+
 /** Down from one block to the next: across first, so that what divides there does so at once. */
-function straightOn(from: Card, to: Card, labelWidth: number): Route {
+function straightOn(from: Card, to: Card, { width }: Size, joins: boolean, divides: number, followers: number): Route {
   const start = { x: middle(from), y: from.y + from.height };
   const end = { x: middle(to), y: to.y };
   const bend = start.y + BEND;
   const across = Math.abs(end.x - start.x);
   if (across < 2) {
-    return { points: [start, end], arrow: "down", label: { x: end.x, y: (start.y + end.y - ARROW) / 2 } };
+    const above = followers > 1 ? bend : start.y;
+    return { points: [start, end], arrow: "down", label: { x: end.x, y: (above + end.y - ARROW) / 2 } };
   }
   const points = [start, { x: start.x, y: bend }, { x: end.x, y: bend }, end];
-  const between = across >= labelWidth + 2 * BEND;
+  const between = across >= width + 2 * BEND;
   const label = { x: between ? (start.x + end.x) / 2 : end.x, y: bend };
+  if (!between && joins) label.x = start.x;
+  const tight = !between && divides > 1;
+  if (divides > 2 || tight) label.x = end.x + Math.sign(end.x - start.x) * (width / 2 - BEND);
   return { points, arrow: "down", label };
 }
 
 /** Out at a side, along a free lane beside the blocks and in again; over or under a neighbour that is in the way. */
-function around(from: Card, to: Card, others: Card[], side: Side, nextLane: number, labelWidth: number): Route {
+function around(
+  from: Card,
+  to: Card,
+  others: Card[],
+  side: Side,
+  nextLane: number,
+  labelWidth: number,
+  labels: Card[],
+): Route {
   const top = Math.min(from.y, to.y);
   const bottom = Math.max(from.y + from.height, to.y + to.height);
-  const beside = [from, to, ...others].filter(({ y, height }) => y < bottom + BEND && y + height > top - BEND);
+  const beside = [from, to, ...others, ...labels].filter(
+    ({ y, height }) => y < bottom + BEND && y + height > top - BEND,
+  );
   const sides = beside.map((card) => sideOf(card, side) * side);
   const lane = side * Math.max(Math.max(...sides) + LANE, nextLane);
   const levelPast = (at: Card, level: number, direction: Side) => {
@@ -102,6 +119,7 @@ const lengthOf = ({ points }: Route) =>
 
 /** Every connection's route, by position in the list; prefers a clear side lane. */
 export function routes(pipeline: Pipeline, labelSize: (connection: Connection) => Size): Route[] {
+  const named = pipeline.connections.filter((connection) => labelSize(connection).width);
   const cards = new Map<string, Card>([[START, { ...startSpot(pipeline), ...START_MARK }]]);
   for (const { name, position } of pipeline.blocks) {
     cards.set(name, { x: position?.x ?? 0, y: position?.y ?? 0, ...BLOCK });
@@ -119,27 +137,27 @@ export function routes(pipeline: Pipeline, labelSize: (connection: Connection) =
       if (width) labels.push({ ...size, x: route.label.x - width / 2, y: route.label.y - size.height / 2 });
       return route;
     };
-    const on = straightOn(from, to, width);
+    const joins = named.filter(({ to }) => to === connection.to).length > 1;
+    const divides = named.filter(({ from }) => from === connection.from).length;
+    const followers = pipeline.connections.filter(({ from }) => from === connection.from).length;
+    const on = straightOn(from, to, size, joins, divides, followers);
     const below = to.y - from.y - from.height >= BEND + ARROW;
     if (
       below &&
       !isWayBack(pipeline, connection) &&
-      drawsClear(on, all, size)
+      drawsClear(on, all, size) &&
+      labelClear(on, labels, size)
     ) return keep(on);
-    const right = around(from, to, others, 1, lanes[1], width);
-    const left = around(from, to, others, -1, lanes[-1], width);
+    const right = around(from, to, others, 1, lanes[1], width, labels);
+    const left = around(from, to, others, -1, lanes[-1], width, labels);
     const obstacles = [...all, ...labels];
     const leftClear = drawsClear(left, obstacles, size);
     const rightClear = drawsClear(right, obstacles, size);
-    if (
-      leftClear &&
-      (!rightClear || lengthOf(left) < lengthOf(right))
-    ) {
-      lanes[-1] = Math.max(...left.points.map(({ x }) => -x)) + Math.max(NEXT_LANE, width);
-      return keep(left);
-    }
-    lanes[1] = Math.max(...right.points.map(({ x }) => x)) + Math.max(NEXT_LANE, width);
-    return keep(right);
+    const takeLeft = leftClear === rightClear ? lengthOf(left) < lengthOf(right) : leftClear;
+    const route = takeLeft ? left : right;
+    const side = takeLeft ? -1 : 1;
+    if (!width) lanes[side] = Math.max(...route.points.map(({ x }) => x * side)) + NEXT_LANE;
+    return keep(route);
   });
 }
 

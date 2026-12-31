@@ -1,16 +1,22 @@
 import { create } from "@bufbuild/protobuf";
 import { MantineProvider, Tooltip } from "@mantine/core";
 import { afterEach, expect, it } from "vitest";
+import type { ReactNode } from "react";
 import { GetConfigurationResponseSchema, InputSender, ListBoxesResponseSchema, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { boxKey, boxMatches, projectBoxes, type BoxesRead } from "../lib/boxes";
 import { C } from "../lib/configuration";
 import { P } from "../lib/pipelines";
 import { projectList } from "../lib/projects";
 import { S } from "../lib/store";
-import { render } from "../test/render";
+import { render as draw } from "../test/render";
 import { BoxImage, BoxState } from "./BoxFacts";
 import { BoxCard } from "./BoxCard";
 import { BoxesCard, EnvironmentsPage } from "./EnvironmentsPage";
+
+const render = (node: ReactNode) => draw(node).replace(
+  /(<code\b[^>]*>)(.*?)<\/code>/g,
+  (_, open: string, value: string) => `${open}${value.replace(/<[^>]*>/g, "")}</code>`,
+);
 
 const project = (name: string) => create(ProjectSchema, { name, workDir: `/work/${name}` });
 const card = (read: Partial<BoxesRead>) =>

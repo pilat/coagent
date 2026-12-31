@@ -32,7 +32,8 @@ it.each([true, false])("keeps a named box's refusal and retry visible after its 
   expect(html).toContain("Not recreated: the old box is removed");
   expect(html).toContain("no bash");
   expect(html).toContain("Create box");
-  expect(render(<BoxImage row={row!} defaultBoxImage="image:new" />)).toContain(">node:22</code>");
+  const image = render(<BoxImage row={row!} defaultBoxImage="image:new" />).replace(/<[^>]*>/g, "");
+  expect(image).toContain("node:22");
   closeBoxError(boxKey(target));
   expect(projectBoxes(projects, boxes.boxes).some((row) => row.image === target.image)).toBe(false);
 });
@@ -49,7 +50,8 @@ it("keeps a named box's busy state visible until its fresh answer arrives", asyn
   try {
     expect(row).toBeDefined();
     expect(boxWork(boxKey(row!))?.word).toBe("Recreating…");
-    expect(render(<BoxImage row={row!} defaultBoxImage="image:new" />)).toContain(">node:22</code>");
+    const image = render(<BoxImage row={row!} defaultBoxImage="image:new" />).replace(/<[^>]*>/g, "");
+    expect(image).toContain("node:22");
   } finally {
     answer(boxes);
     await pending;

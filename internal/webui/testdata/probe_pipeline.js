@@ -15,10 +15,25 @@ async function checkPipeline() {
     const path = edge.querySelector("path");
     return box.width > 0 && box.height > 0 && path?.getTotalLength() > 0;
   });
-  checked.pipeline_outcome_and_limit = canvas.textContent.includes("On failure") &&
-    canvas.textContent.includes("at most 3 times");
+  const labelLayer = await until(() => canvas.querySelector(".react-flow__edgelabel-renderer text")?.closest("div"));
+  checked.pipeline_outcome_and_limit = labelLayer.textContent.includes("On failure") &&
+    labelLayer.textContent.includes("at most 3 times");
+  checked.pipeline_labels_above_lines = !canvas.querySelector(".react-flow__edge text") &&
+    edges().every((edge) => edge.compareDocumentPosition(labelLayer) & Node.DOCUMENT_POSITION_FOLLOWING);
+  checked.pipeline_labels_add_no_tab_stop = !labelLayer.querySelector("[tabindex], button, a");
   checked.pipeline_no_attribution = !canvas.querySelector(".react-flow__attribution, a[href*='reactflow.dev']");
+  checked.pipeline_start_words = edges().some((edge) => edge.getAttribute("aria-label")?.includes("When the run starts"));
   checked.pipeline_read_only = !canvas.querySelector(".react-flow__node.draggable, .react-flow__handle.connectable");
+
+  const failureLabel = [...labelLayer.querySelectorAll("svg")].find((label) =>
+    label.textContent.includes("On failure"));
+  await pointAt(failureLabel, true);
+  const follows = await until(() => document.querySelector("main aside"));
+  checked.pipeline_label_selects_connection = follows.textContent.includes("Lint to Fix") &&
+    follows.textContent.includes("On failure, at most 3 times") &&
+    !!labelLayer.querySelector("svg[data-selected]");
+  await pointAt(follows.querySelector("button[aria-label=Close]"), true);
+  await until(() => !document.querySelector("main aside"));
 
   const lint = nodes().find((node) => node.getAttribute("data-id") === "Lint");
   await pointAt(lint, true);

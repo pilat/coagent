@@ -4,6 +4,7 @@ import { BlockKind } from "../gen/coagent/v1/coagent_pb";
 import { C, changeConfiguration, useConfigurationAct } from "../lib/configuration";
 import { savedModels } from "../lib/configuredModels";
 import { modelName } from "../lib/models";
+import { P } from "../lib/pipelines";
 import { projectList, projectName } from "../lib/projects";
 import { S } from "../lib/store";
 import { usePipelines } from "../lib/usePipelines";
@@ -19,7 +20,8 @@ export function removalText(runs: number, goesOn: string): string {
 
 /** Removing the default first makes another model the default, so nothing changes unseen. */
 export function RemoveModel({ id, onClose }: { id: string; onClose: () => void }) {
-  const read = usePipelines(projectList().map(({ workDir }) => workDir));
+  const folders = [...projectList(), ...P.pipelines].map(({ workDir }) => workDir);
+  const read = usePipelines([...new Set(folders)]);
   const models = savedModels();
   const others = models.filter((model) => model.id !== id);
   const [next, setNext] = useState(others[0]?.id ?? "");

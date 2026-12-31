@@ -148,7 +148,7 @@ func unlistedPipeline() map[string]any {
 		"blocks": []any{
 			map[string]any{"name": "Inspect", "kind": "BLOCK_KIND_BASH", "script": "printf scoped"},
 		},
-		"connections": []any{map[string]any{"to": "Inspect"}},
+		"connections": []any{map[string]any{"to": "Inspect", "on": "CONNECTION_OUTCOME_SUCCESS"}},
 	}
 }
 
@@ -167,11 +167,11 @@ func acceptancePipeline() map[string]any {
 			map[string]any{"name": "Fix", "kind": "BLOCK_KIND_AI", "ai": map[string]any{"message": "{{Lint.errors}}"}},
 		},
 		"connections": []any{
-			map[string]any{"to": "Implement"},
-			map[string]any{"from": "Implement", "to": "Lint"},
-			map[string]any{"from": "Lint", "to": "Push"},
+			map[string]any{"to": "Implement", "on": "CONNECTION_OUTCOME_SUCCESS"},
+			map[string]any{"from": "Implement", "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS"},
+			map[string]any{"from": "Lint", "to": "Push", "on": "CONNECTION_OUTCOME_SUCCESS"},
 			map[string]any{"from": "Lint", "to": "Fix", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3},
-			map[string]any{"from": "Fix", "to": "Lint"},
+			map[string]any{"from": "Fix", "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS"},
 		},
 	}
 }

@@ -7,6 +7,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useReactFlowStoreApi,
   useViewportStore,
   type EdgeChange,
   type FitViewOptions,
@@ -18,12 +19,11 @@ import { BLOCK } from "../lib/pipelineLayout";
 import { S } from "../lib/store";
 import { BlockCard, StartMark } from "./BlockCard";
 import { ConnectionLine, type DrawnConnection } from "./ConnectionLine";
-import { drawnBlocks, drawnConnections, roomBeside, type Drawn } from "./drawing";
+import { drawnBlocks, drawnConnections, fitPadding, SMALLEST, type Drawn } from "./drawing";
 import css from "./drawing.module.css";
 
 const BLOCK_TYPES = { block: BlockCard, start: StartMark };
 const CONNECTION_TYPES = { connection: ConnectionLine };
-const SMALLEST = 0.15;
 const PRO_OPTIONS = { hideAttribution: true };
 
 const WORDS = {
@@ -98,12 +98,12 @@ function View({ pipeline, selected, onSelect }: Props) {
   // A block names its model, and the models can arrive after the pipeline.
   const blocks = useMemo(() => drawnBlocks(pipeline, selected), [pipeline, selected, S.models]);
   const connections = useMemo(() => drawnConnections(pipeline, selected), [pipeline, selected]);
-  const whole = useMemo((): FitViewOptions => {
-    const { left, right } = roomBeside(blocks, connections);
-    // The controls stand at the lower left.
-    const padding = { top: "24px", right: `${24 + right}px`, bottom: "56px", left: `${56 + left}px` } as const;
-    return { padding, maxZoom: 1, minZoom: SMALLEST };
-  }, [blocks, connections]);
+  const viewport = useReactFlowStoreApi().viewportStore;
+  const whole = useMemo((): FitViewOptions => ({
+    get padding() { return fitPadding(blocks, connections, viewport.getState()); },
+    maxZoom: 1,
+    minZoom: SMALLEST,
+  }), [blocks, connections, viewport]);
 
   const chooseAmong = (items: { id: string }[], changesOf: (id: string) => Changes) => {
     const chosen = items.find(({ id }) => changesOf(id).some((change) => change.type === "select" && change.selected));

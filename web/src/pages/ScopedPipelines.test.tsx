@@ -63,7 +63,8 @@ it("reads unlisted box projects once and lists their pipeline images before a bo
   vi.mocked(usePipelines).mockReturnValue(scoped(true));
   html = render(<BoxesCard read={read} onAsk={vi.fn()} />);
   expect(usePipelines).toHaveBeenLastCalledWith(["/work/shop"]);
-  expect(html).toContain("node:new</code>");
+  const images = html.match(/<code[^>]*>(.*?)<\/code>/g)?.map((code) => code.replace(/<[^>]*>/g, ""));
+  expect(images).toContain("node:new");
   expect(html).toContain("Checked change</a>");
   expect(html).toContain(">No box<");
   vi.mocked(useBoxes).mockReturnValue(read);

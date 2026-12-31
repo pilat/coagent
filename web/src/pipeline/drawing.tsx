@@ -1,4 +1,4 @@
-import { Position, type Edge, type Node } from "@xyflow/react";
+import { getNodesBounds, getViewportForBounds, Position, type Edge, type Node } from "@xyflow/react";
 import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { connectionId, kindName } from "../lib/pipeline";
 import { BLOCK, START_MARK, startSpot } from "../lib/pipelineLayout";
@@ -11,6 +11,9 @@ import { connectionWords } from "./connectionWords";
 export const START_ID = ":start";
 
 export type Drawn = DrawnBlock | DrawnStart;
+
+/** The smallest zoom, for the wheel as for the whole pipeline. */
+export const SMALLEST = 0.15;
 
 type Size = { width: number; height: number };
 
@@ -41,7 +44,8 @@ function drawnStart(pipeline: Pipeline, selected: string): DrawnStart {
     ariaLabel: "Start of the run",
     data: {
       inputs: pipeline.inputs.map(({ name }) => name),
-      schedules: pipeline.schedules.filter(({ paused }) => !paused).length,
+      schedules: pipeline.schedules.length,
+      paused: pipeline.schedules.filter(({ paused }) => paused).length,
     },
     ...sized(START_MARK, true),
   };
@@ -83,7 +87,7 @@ export function drawnConnections(pipeline: Pipeline, selected: string): DrawnCon
 }
 
 /** How far connections and their labels reach beyond the blocks, on the left and on the right. */
-export function roomBeside(blocks: Drawn[], connections: DrawnConnection[]): { left: number; right: number } {
+function roomBeside(blocks: Drawn[], connections: DrawnConnection[]): { left: number; right: number } {
   const lefts = blocks.map(({ position }) => position.x);
   const reach = connections.flatMap(({ data }) => {
     if (!data) return [];
@@ -94,4 +98,15 @@ export function roomBeside(blocks: Drawn[], connections: DrawnConnection[]): { l
     left: Math.max(0, Math.min(...lefts) - Math.min(...lefts, ...reach)),
     right: Math.max(0, Math.max(...lefts, ...reach.map((x) => x - BLOCK.width)) - Math.max(...lefts)),
   };
+}
+
+/** Window-pixel padding: side room scales with the fit; the lower-left controls keep their space. */
+export function fitPadding(blocks: Drawn[], connections: DrawnConnection[], { width, height }: Size) {
+  const { left, right } = roomBeside(blocks, connections);
+  const bounds = getNodesBounds(blocks);
+  const padding = { top: "24px", right: "24px", bottom: "56px", left: "56px" } as const;
+  const { zoom } = getViewportForBounds(
+    { ...bounds, width: bounds.width + left + right }, width, height, SMALLEST, 1, padding,
+  );
+  return { ...padding, right: `${24 + right * zoom}px`, left: `${56 + left * zoom}px` } as const;
 }

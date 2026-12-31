@@ -1,4 +1,4 @@
-import type { Edge, EdgeProps } from "@xyflow/react";
+import { EdgeLabelRenderer, type Edge, type EdgeProps } from "@xyflow/react";
 import type { Connection } from "../gen/coagent/v1/coagent_pb";
 import { pathOf, type Route } from "../lib/pipelineRoutes";
 import { labelLines } from "./connectionWords";
@@ -18,25 +18,41 @@ export function labelSize(connection: Connection) {
   return { width: longest && Math.round(longest) + 20, height: lines.length * LINE_HEIGHT + 6 };
 }
 
-function Label({ connection, at }: { connection: Connection; at: Route["label"] }) {
+function Label({ connection, at, selected }: { connection: Connection; at: Route["label"]; selected?: boolean }) {
   const lines = labelLines(connection);
   if (!lines.length) return null;
   const { width, height } = labelSize(connection);
   return (
-    <g transform={`translate(${at.x} ${at.y})`}>
-      <rect className={css.labelGround} x={-width / 2} y={-height / 2} width={width} height={height} rx={6} />
-      {lines.map((line, i) => (
-        <text
-          key={line}
-          className={css.label}
-          y={(i - (lines.length - 1) / 2) * LINE_HEIGHT}
-          textAnchor="middle"
-          dominantBaseline="central"
-        >
-          {line}
-        </text>
-      ))}
-    </g>
+    <EdgeLabelRenderer>
+      <svg
+        className={`${css.connection} nodrag nopan`}
+        data-selected={selected || undefined}
+        aria-hidden="true"
+        width={width}
+        height={height}
+        viewBox={`${-width / 2} ${-height / 2} ${width} ${height}`}
+        style={{
+          position: "absolute",
+          overflow: "visible",
+          pointerEvents: "all",
+          cursor: "pointer",
+          transform: `translate(${at.x - width / 2}px, ${at.y - height / 2}px)`,
+        }}
+      >
+        <rect className={css.labelGround} x={-width / 2} y={-height / 2} width={width} height={height} rx={6} />
+        {lines.map((line, i) => (
+          <text
+            key={line}
+            className={css.label}
+            y={(i - (lines.length - 1) / 2) * LINE_HEIGHT}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            {line}
+          </text>
+        ))}
+      </svg>
+    </EdgeLabelRenderer>
   );
 }
 
@@ -54,7 +70,7 @@ export function ConnectionLine({ data, selected }: EdgeProps<DrawnConnection>) {
         className={css.arrow}
         transform={`translate(${end.x} ${end.y}) rotate(${TURN[route.arrow]})`}
       />
-      <Label connection={connection} at={route.label} />
+      <Label connection={connection} at={route.label} selected={selected} />
     </g>
   );
 }

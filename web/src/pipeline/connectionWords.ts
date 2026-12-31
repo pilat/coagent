@@ -23,7 +23,7 @@ function testWords({ test }: Connection, short: boolean): string {
   if (!test) return "";
   const operator = OPERATORS.find((o) => o.operator === test.operator)?.words ?? `unknown comparison ${test.operator}`;
   const value = short ? cut(plainReference(test.value), 16) : test.value;
-  const against = short ? cut(test.against, 14) || "…" : JSON.stringify(test.against);
+  const against = short ? cut(test.against, 14) || '""' : JSON.stringify(test.against);
   return `if ${value} ${operator} ${against}`;
 }
 
@@ -57,12 +57,7 @@ export function labelLines(connection: Connection): string[] {
 
 /** The settings name the outcome explicitly; the start has no block outcome. */
 export function connectionWords(connection: Connection): string {
-  if (
-    !connection.from &&
-    !connection.on &&
-    !connection.test &&
-    !connection.limit
-  ) return "When the run starts";
+  if (!connection.from) return "When the run starts";
   const parts = partsOf(connection);
   if (outcomeOf(connection) === SUCCESS) parts.unshift("on success");
   return upperFirst(parts.join(", "));

@@ -138,7 +138,8 @@ Saved settings and settings in use have distinct marks; the bar under every page
 header names changes waiting for a restart and offers Restart or Discard changes.
 
 The global pipeline table follows project discovery's visibility. A registered folder outside that listing is read
-with `ListPipelines.work_dir` before a project page, box or model-removal dialog claims absence or usage. Scoped answers
+with `ListPipelines.work_dir` before a project page or box claims absence or usage. Model removal reads each folder
+known through projects, live runs or pipelines already read; an otherwise unknown hidden project cannot be listed. Scoped answers
 stay local; failed pipeline reads retain their documents and offer Try again. Global pipeline reads retry with periodic
 full reads, independently of projects and sessions.
 

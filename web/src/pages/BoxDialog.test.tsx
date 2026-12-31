@@ -34,8 +34,9 @@ it.each(["create", "recreate"] as const)("names the saved and in-use images whil
   const dialog = BoxDialog({ asked: { act, row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", onClose: vi.fn() });
   const html = render(dialog.props.children);
   expect(html).toContain("waits for the restart");
-  expect(html).toContain("image:saved");
-  expect(html).toContain("image:used");
+  const text = html.replace(/<[^>]*>/g, "");
+  expect(text).toContain("image:saved");
+  expect(text).toContain("image:used");
 });
 
 it("blocks an open box dialog while Docker data is stale and releases it after a good read", () => {

@@ -19,10 +19,10 @@ export const checkedChange = (): Pipeline =>
       { name: "Fix", kind: AI, ai: { message: "{{Lint.errors}} {{ Lint }}" } },
     ],
     connections: [
-      { to: "Implement" },
-      { from: "Implement", to: "Lint" },
-      { from: "Lint", to: "Push" },
+      { to: "Implement", on: ConnectionOutcome.SUCCESS },
+      { from: "Implement", to: "Lint", on: ConnectionOutcome.SUCCESS },
+      { from: "Lint", to: "Push", on: ConnectionOutcome.SUCCESS },
       { from: "Lint", to: "Fix", on: ConnectionOutcome.FAILURE, limit: 3 },
-      { from: "Fix", to: "Lint" },
+      { from: "Fix", to: "Lint", on: ConnectionOutcome.SUCCESS },
     ],
   });

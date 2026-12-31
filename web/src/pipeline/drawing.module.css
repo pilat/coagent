@@ -121,7 +121,8 @@
   --stroke: var(--ui-connection);
 }
 
-:global(.react-flow__edge.selectable):hover .connection {
+:global(.react-flow__edge.selectable):hover .connection,
+.connection:hover {
   --stroke: var(--ui-text-secondary);
 }
 

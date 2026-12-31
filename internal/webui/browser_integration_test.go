@@ -105,6 +105,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"named_box_shared_home", "named_box_question",
 		"pipeline_cards_drawn", "pipeline_lines_drawn", "pipeline_outcome_and_limit", "pipeline_no_attribution",
 		"pipeline_read_only", "pipeline_script_is_text", "pipeline_delete_disabled", "pipeline_poll_keeps_picture",
+		"pipeline_labels_above_lines", "pipeline_labels_add_no_tab_stop", "pipeline_label_selects_connection",
 		"scoped_pipeline_drawn", "global_pipelines_keep_scope",
 	} {
 		assert.Contains(t, report.Interactions, name)

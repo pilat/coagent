@@ -50,6 +50,7 @@ it("filters the visible image of a default box as well as a named box", () => {
     ],
   });
   const html = render(<BoxesCard read={{ boxes, readAt: null, error: "" }} onAsk={() => {}} />);
-  expect(html).toContain("image:old</code>");
+  const images = html.match(/<code[^>]*>(.*?)<\/code>/g)?.map((code) => code.replace(/<[^>]*>/g, ""));
+  expect(images).toContain("image:old");
   expect(html).not.toContain("node:22");
 });

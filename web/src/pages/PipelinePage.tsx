@@ -54,16 +54,15 @@ export function PipelinePage({ workDir, id }: { workDir: string; id: string }) {
       fill={!!pipeline}
       description={pipeline ? <Details rows={[{ name: "Image", value: pipeline.image || defaultImage }]} /> : undefined}
     >
-      {pipeline ? (
-        <Drawing pipeline={pipeline} />
-      ) : (
+      {pipeline ? <Drawing pipeline={pipeline} /> : null}
+      {!pipeline && (read.known(workDir) || !reason) ? (
         <Card flush>
           {read.known(workDir) ? (
             <Empty icon={IconRouteOff}>There is no such pipeline. It may have been removed.</Empty>
           ) : null}
           {!read.known(workDir) && !reason ? <Loading /> : null}
         </Card>
-      )}
+      ) : null}
     </Page>
   );
 }

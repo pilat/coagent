@@ -39,7 +39,8 @@ it("lists an image that a pipeline names before its box exists", async () => {
   const rows = projectBoxes([project], [], P.pipelines);
   expect(rows.map(({ image, box }) => [image, !!box])).toEqual([["", false], ["node:22", false]]);
   const html = table();
-  expect(html).toContain("node:22</code>");
+  const images = html.match(/<code[^>]*>(.*?)<\/code>/g)?.map((code) => code.replace(/<[^>]*>/g, ""));
+  expect(images).toContain("node:22");
   expect(html.match(/>No box</g)).toHaveLength(2);
   expect(html).toContain('href="#/projects/%2Fwork%2Fshop/pipelines/8"');
   expect(html).toContain("Check storefront</a>");

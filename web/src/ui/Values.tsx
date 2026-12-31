@@ -45,10 +45,19 @@ export function FolderPath({ children }: { children: string }) {
   );
 }
 
-type MonoProps = { copy?: string; path?: boolean; quiet?: boolean; children: string };
+type MonoProps = { copy?: string; path?: boolean; quiet?: boolean; image?: boolean; children: string };
 
-export function MonoValue({ copy, path, quiet, children }: MonoProps) {
-  const value = <code className={quiet ? css.quiet : css.mono}>{path ? <FolderPath>{children}</FolderPath> : children}</code>;
+const IMAGE_PART = { display: "inline-block", maxWidth: "100%", overflowWrap: "anywhere" } as const;
+
+export function MonoValue({ copy, path, quiet, image, children }: MonoProps) {
+  const parts = image ? children.split(/(?<=[/:-])/) : [];
+  const words = image ? parts.map((part, index) => (
+    <Fragment key={index}>
+      <span style={IMAGE_PART}>{part}</span>
+      {index < parts.length - 1 ? <wbr /> : null}
+    </Fragment>
+  )) : children;
+  const value = <code className={quiet ? css.quiet : css.mono}>{path ? <FolderPath>{children}</FolderPath> : words}</code>;
   if (!copy) return value;
   return (
     <span className={css.copyable}>
