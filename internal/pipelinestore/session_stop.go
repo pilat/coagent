@@ -27,7 +27,7 @@ func (s *Store) SessionNeedsStop(ctx context.Context, sessionID int64) (bool, er
 			return err
 		}
 
-		needed = slices.Contains(sessions, sessionID)
+		needed = slices.Contains(sessions.Sessions, sessionID)
 
 		return nil
 	})

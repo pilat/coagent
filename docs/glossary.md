@@ -62,11 +62,11 @@ _Avoid_: hands, worker, runtime, executor; "the agent" for the model (say the mo
 subagent); "agent" unqualified where **agent type**, **agent loop** or `source=agent` is meant.
 
 **box**:
-Where the **agent**s of one **project** run: a Docker container with the project's **box volume**. A project has at most one for the **default image**,
+Where the **agent**s and **command block**s of one **project** run: a Docker container with the project's **box volume**. A project has at most one for the **default image**,
 for its sessions, and at most one for each other image that its pipelines name. A box is made when first needed or by Create box.
 The project's folder is mounted into it at its own
-path; nothing else of the host is there except the project's process directory and the way to the server. Several session trees work in it
-at once and are not isolated from each other. The container is their confinement. It stops when its last agent has left;
+path; nothing else of the host is there except the project's process directory and the way to the server. Several session trees and command blocks work in it
+at once and are not isolated from each other. The container is their confinement. It stops when its last agent or command has left;
 its container and volume remain until removed, including at a server start when the project's folder is missing
 ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](adr/0133-a-box-shows-only-the-projects-own-folder.md),
 [ADR-0142](adr/0142-a-project-has-a-box-for-each-image-that-its-pipelines-name.md)).
@@ -84,8 +84,8 @@ What a box is made from when nothing names an image: `box.image`.
 _Avoid_: base image, image for new boxes.
 
 **tree mark**:
-The environment variable that is common to every process of one **agent**'s tree inside a **box**, with a random value per agent.
-The **server** ends a tree by ending every process that carries its mark. It grants nothing; the right to call the server is the **tree token**.
+The environment variable common to every process of one **agent**'s tree or **command block** inside a **box**, with a random value per entry.
+The **server** ends that work by ending every process carrying its mark. The mark grants nothing; a **tree token** grants only its registered rights.
 _Avoid_: tag, label (Docker's own), token.
 
 **egress proxy**:
@@ -95,12 +95,12 @@ The **server**'s proxy that is a **box**'s only way to the network. It refuses p
 _Avoid_: gateway, firewall, MITM proxy; "proxy" alone where a provider's own proxy is meant.
 
 **virtual key**:
-The random stand-in for one of the operator's secrets, given to one **agent** as an environment variable. The set of them belongs to the project's
-**box**. The **egress proxy** accepts a virtual key only with that agent's **tree token**, while the agent lives, and only for the secret's hosts.
+The random stand-in for one of the operator's secrets, given to one **agent** or **command block** as an environment variable. The set belongs to the project's
+**box**. The **egress proxy** accepts a virtual key only with that entry's **tree token**, while it lives, and only for the secret's hosts.
 _Avoid_: placeholder (that is what a configuration document shows), fake key, credential.
 
 **environment**:
-What the **server** prepares before an **agent** starts: the project's **box** plus the work directory mounted into it.
+What the **server** prepares before an **agent** or **command block** starts: the project's **box** plus the work directory mounted into it.
 An existing folder and a **temporary project** are two ways to get one. `internal/environment`
 creates and checks them. With `coagenthome`, it is one of the only server packages
 that may open or resolve a path inside a project.
@@ -184,8 +184,13 @@ _Avoid_: workflow, flow, graph.
 
 **block**:
 One unit of work in a **pipeline**, named in it. An AI block is carried out by a **session** of its own;
-its **subagent**s are part of that work. AI is the only supported kind.
+its **subagent**s are part of that work. A **command block** is carried out by a program in the **box** of its run.
 _Avoid_: node, stage; task (that is the work or the tool); step (that is an iteration's output row).
+
+**command block**:
+A **block** whose script runs as Bash, Python or Node in the **box** of its **run**, without a session or agent.
+Values reach it as environment variables. Exit status 0 succeeds; another status fails.
+_Avoid_: code block (that is also a text-formatting element).
 
 **connection**:
 What lets one **block** follow another: which outcome of the first (success, failure, always), an optional
@@ -294,6 +299,7 @@ not an activation's model right).
 **tree token**:
 The bearer token the **server** mints for one **agent** of one session tree. Every agent call carries it; the server
 derives the tree from it and refuses a calling session outside that tree. It ends when the agent is gone.
+A **command block** gets a token known only to the **egress proxy**, ending with its program; the agent socket refuses it.
 _Avoid_: session token, agent key; confusing it with an **API client** token.
 
 **agent socket**:
@@ -304,7 +310,8 @@ _Avoid_: API socket, control socket (those carry `coagent.v1`).
 
 **egress socket**:
 The Unix socket on which the **egress proxy** takes connections from **box**es. Each one opens with the **tree token**.
-_Avoid_: proxy port (a box's programs see only a loopback address that their agent serves).
+A **command block** uses its own token and relay without opening the **agent protocol**.
+_Avoid_: proxy port (a box's programs see only a loopback relay).
 
 **activation bundle**:
 Everything a live session is assembled from that the **agent** cannot read itself. It arrives in three parts:

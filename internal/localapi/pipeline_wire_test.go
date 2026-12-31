@@ -35,6 +35,38 @@ func TestPipelineService_KeepsEveryConnectionOutcome(t *testing.T) {
 	}
 }
 
+func TestPipelineService_KeepsEveryCommandKind(t *testing.T) {
+	for _, kind := range []coagentv1.BlockKind{
+		coagentv1.BlockKind_BLOCK_KIND_BASH,
+		coagentv1.BlockKind_BLOCK_KIND_PYTHON,
+		coagentv1.BlockKind_BLOCK_KIND_JAVASCRIPT,
+	} {
+		t.Run(kind.String(), func(t *testing.T) {
+			t.Parallel()
+			_, _, client, workDir := newPipelineAPI(t, true)
+			script := "{{input.Task}} $(example) `example` 'quoted'\n"
+			response, err := client.SavePipeline(t.Context(), &coagentv1.SavePipelineRequest{
+				WorkDir: workDir,
+				Pipeline: &coagentv1.Pipeline{
+					Name:        "Check",
+					Blocks:      []*coagentv1.Block{{Name: "Check", Kind: kind, Script: script}},
+					Connections: []*coagentv1.Connection{{To: "Check"}},
+				},
+			})
+			require.NoError(t, err)
+			require.Empty(t, response.GetProblems())
+			require.Len(t, response.GetPipeline().GetBlocks(), 1)
+			assert.Equal(t, kind, response.GetPipeline().GetBlocks()[0].GetKind())
+			assert.Equal(t, script, response.GetPipeline().GetBlocks()[0].GetScript())
+			listed, err := client.ListPipelines(t.Context(), &coagentv1.ListPipelinesRequest{WorkDir: workDir})
+			require.NoError(t, err)
+			require.Len(t, listed.GetPipelines(), 1)
+			assert.Equal(t, kind, listed.GetPipelines()[0].GetBlocks()[0].GetKind())
+			assert.Equal(t, script, listed.GetPipelines()[0].GetBlocks()[0].GetScript())
+		})
+	}
+}
+
 func TestPipelineService_UnknownJSONOutcomeReadsAsSuccess(t *testing.T) {
 	t.Parallel()
 	f, server, _, workDir := newPipelineAPI(t, true)

@@ -75,7 +75,9 @@ func fullPipeline() controllerapi.Pipeline {
 				Name: "Fix", Kind: controllerapi.BlockKindAI, Position: &controllerapi.BlockPosition{X: -5, Y: 40},
 				AI: &controllerapi.AISettings{Model: "m", Effort: "high", Instructions: "i", Message: "{{Lint}}"},
 			},
-			{Name: "Lint", Kind: controllerapi.BlockKindAI, AI: &controllerapi.AISettings{Message: "check"}},
+			{Name: "Lint", Kind: controllerapi.BlockKindBash, Script: "make lint"},
+			{Name: "Py", Kind: controllerapi.BlockKindPython, Script: "print()"},
+			{Name: "Js", Kind: controllerapi.BlockKindJavaScript, Script: "0"},
 		},
 		Connections: []controllerapi.Connection{
 			{To: "Lint", On: controllerapi.OnSuccess},
@@ -83,6 +85,8 @@ func fullPipeline() controllerapi.Pipeline {
 			{From: "Fix", To: "Lint", On: controllerapi.OnAlways, Test: &controllerapi.ConnectionTest{
 				Value: "{{Fix}}", Operator: controllerapi.TestContainsNot, Against: "give up",
 			}},
+			{From: "Lint", To: "Py", On: controllerapi.OnSuccess},
+			{From: "Py", To: "Js", On: controllerapi.OnSuccess},
 		},
 	}
 }

@@ -4,39 +4,33 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"time"
+	"io"
 
-	"go.uber.org/zap"
-
-	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
-)
-
-const (
-	endTreeRetry    = time.Second
-	endTreeAttempts = 10
 )
 
 var _ Agent = (*boxAgent)(nil)
 
 type boxAgent struct {
-	box     *box
-	mark    string // Random, so ending this agent never reaches its successor.
-	keys    map[string]string
-	cancel  context.CancelFunc
-	started chan struct{}
-	done    chan struct{}
-	err     error
+	boxEntry
+
+	done chan struct{}
+	err  error
 }
 
 // StartAgent reports launch failures through Done and Err, just like process exits.
 func (s *svc) StartAgent(tree sessionwire.Tree, token string) Agent {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &boxAgent{
+		kind:    "agent",
+		mode:    AgentMode,
 		mark:    rand.Text(),
 		keys:    tree.VirtualKeys,
-		cancel:  cancel,
+		input:   token,
+		stdout:  io.Discard,
+		stderr:  newAgentOutput(tree.ProjectID, token),
 		started: make(chan struct{}),
+		cancel:  cancel,
 		done:    make(chan struct{}),
 	}
 
@@ -48,7 +42,7 @@ func (s *svc) StartAgent(tree sessionwire.Tree, token string) Agent {
 		return a
 	}
 
-	go a.run(ctx, token)
+	go a.run(ctx)
 
 	return a
 }
@@ -75,7 +69,7 @@ func (a *boxAgent) Kill() { a.cancel() }
 // Stale reports that the host replaced a folder this agent's box still has mounted.
 func (a *boxAgent) Stale() bool { return a.box != nil && a.box.stale() }
 
-func (a *boxAgent) run(ctx context.Context, token string) {
+func (a *boxAgent) run(ctx context.Context) {
 	defer func() {
 		if value := recover(); value != nil {
 			a.err = fmt.Errorf("run agent: panic: %v", value)
@@ -85,25 +79,5 @@ func (a *boxAgent) run(ctx context.Context, token string) {
 		close(a.done)
 	}()
 
-	release, err := a.box.enter(ctx)
-	if err != nil {
-		a.err = err
-		return
-	}
-	defer a.leave(ctx)
-
-	a.err = a.attach(ctx, token, release)
-}
-
-// leave returns only when nothing of the tree runs any more, because the caller reports the agent gone.
-func (a *boxAgent) leave(ctx context.Context) {
-	for attempt := 1; ; attempt++ {
-		err := a.box.leave(ctx, a.mark, attempt > endTreeAttempts)
-		if err == nil {
-			return
-		}
-
-		logger.Ctx(ctx).Named("environment.agent").Warn("end_tree", zap.String("box", a.box.name), zap.Error(err))
-		time.Sleep(endTreeRetry)
-	}
+	a.err = a.visit(ctx)
 }

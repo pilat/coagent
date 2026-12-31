@@ -19,7 +19,7 @@ func TestHandOn_BoundsMaskedText(t *testing.T) {
 		{name: "multibyte", text: strings.Repeat("€", HandedOnBytes/3) + "x"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, cut := handOn(tc.text)
+			text, cut := handOn(tc.text, false)
 			assert.LessOrEqual(t, len(text), HandedOnBytes)
 			assert.True(t, utf8.ValidString(text))
 			assert.True(t, cut)
@@ -31,7 +31,7 @@ func TestHandOn_BoundsMaskedText(t *testing.T) {
 		secret := strings.Repeat("z", 3)
 		logger.SetRedactedValues([]string{secret})
 		t.Cleanup(func() { logger.SetRedactedValues(nil) })
-		text, cut := handOn(strings.Repeat(secret+" ", HandedOnBytes/4))
+		text, cut := handOn(strings.Repeat(secret+" ", HandedOnBytes/4), false)
 		assert.LessOrEqual(t, len(text), HandedOnBytes)
 		assert.True(t, utf8.ValidString(text))
 		assert.True(t, cut)

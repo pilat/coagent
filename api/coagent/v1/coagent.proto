@@ -342,6 +342,8 @@ service PipelineService {
   // RunAgain carries out one block and everything after it again, in a run that has ended. The limits of the
   // connections that lead back to the block start afresh. Apps are refused.
   rpc RunAgain(RunAgainRequest) returns (RunAgainResponse);
+  // GetBlockOutput reads the end of what a command block wrote, with registered secrets masked.
+  rpc GetBlockOutput(GetBlockOutputRequest) returns (GetBlockOutputResponse);
 }
 
 // DaemonService reports the daemon itself. GetStatus is the only call daemon.sock serves, without a token.
@@ -985,7 +987,11 @@ message Block {
   // Unique in its pipeline; other blocks and runs refer to the block by it.
   string name = 1;
   BlockKind kind = 2;
+  // AI blocks only.
   AISettings ai = 3;
+  // Command blocks only: the program's text, run exactly as it is. Values reach it as environment variables:
+  // COAGENT_INPUT_<NAME>, COAGENT_BLOCK_<NAME>, COAGENT_BLOCK_<NAME>_ERRORS and COAGENT_BLOCK_<NAME>_STATUS.
+  string script = 4;
   // Where the block lies in a drawing of the pipeline; the server only keeps it.
   Position position = 5;
   // Set by the server, ignored in SavePipeline: what an AI block starts on now.
@@ -997,6 +1003,10 @@ enum BlockKind {
   BLOCK_KIND_UNSPECIFIED = 0;
   // A session of its own carries the block out.
   BLOCK_KIND_AI = 1;
+  // Command blocks: a program in the box of its run. Exit status 0 is success.
+  BLOCK_KIND_BASH = 2;
+  BLOCK_KIND_PYTHON = 3;
+  BLOCK_KIND_JAVASCRIPT = 4;
 }
 
 message AISettings {
@@ -1007,7 +1017,7 @@ message AISettings {
   // Standing text of the session, after the project's instruction files.
   string instructions = 3;
   // The session's first message, with at most 20 references: {{input.Name}}, {{Block}}, {{Block.errors}},
-  // {{Block.status}} and {{Block.json.path}}; text of blocks is marked as data.
+  // {{Block.status}}, {{Block.log}} and {{Block.json.path}}; text of blocks is marked as data.
   string message = 4;
 }
 
@@ -1143,9 +1153,11 @@ message BlockExecution {
   int64 id = 1;
   string block = 2;
   BlockState state = 3;
-  // The root that carries it out; 0 when the block was skipped.
+  // AI: the root that carries it out; 0 for a command or a skipped block.
   int64 session_id = 4;
-  // Why it failed or stopped.
+  // Command: unset while it runs or when it never ended by itself.
+  optional int32 exit_status = 5;
+  // Why it failed or stopped, when more than an exit status says it.
   string reason = 6;
   google.protobuf.Timestamp started_at = 7;
   google.protobuf.Timestamp ended_at = 8;
@@ -1182,6 +1194,21 @@ message RunAgainRequest {
 }
 
 message RunAgainResponse {}
+
+message GetBlockOutputRequest {
+  // BlockExecution.id of a command block.
+  int64 execution_id = 1;
+  // 1-262144 bytes as written by the program, from the end; a secret split by the cut is left out whole.
+  // Masking may make output longer than max_bytes.
+  int32 max_bytes = 2;
+}
+
+message GetBlockOutputResponse {
+  // Both streams in the order they arrived; grows while the command runs.
+  bytes output = 1;
+  // Bytes before output that are left out or no longer kept.
+  int64 omitted_bytes = 2;
+}
 
 message ListSpawnFavoritesRequest {}
 

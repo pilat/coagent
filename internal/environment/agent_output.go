@@ -41,10 +41,12 @@ func (o *agentOutput) Write(data []byte) (int, error) {
 	return written, nil
 }
 
-func (o *agentOutput) finish() {
+func (o *agentOutput) finish() string {
 	if len(o.pending) != 0 {
 		o.flush()
 	}
+
+	return o.last
 }
 
 func (o *agentOutput) flush() {

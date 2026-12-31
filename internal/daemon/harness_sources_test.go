@@ -28,6 +28,7 @@ type harnessOptions struct {
 	links          func(subagent.Store) subagent.Store
 	observeRequest func(providerRequest)
 	applier        func(*config.Config) *configapply.Service
+	runCommand     commandProgram
 }
 
 type harnessMarketplaceGit struct{}

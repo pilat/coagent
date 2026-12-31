@@ -199,7 +199,7 @@ func (s *Store) runExecutions(
 		return nil, fmt.Errorf("encode run ids: %w", err)
 	}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT id, run_id, block, COALESCE(session_id, 0), state, reason,
+	rows, err := s.db.QueryContext(ctx, `SELECT id, run_id, block, COALESCE(session_id, 0), state, exit_status, reason,
 			started_at, ended_at, held, dead_end, counted <> 'now',
 			SUM(state <> 'skipped') OVER (PARTITION BY run_id, block ORDER BY id)
 		FROM run_blocks WHERE run_id IN (SELECT value FROM json_each(?)) ORDER BY id`, string(encoded))
@@ -232,7 +232,7 @@ func scanBlockExecution(rows *sql.Rows) (int64, controllerapi.BlockExecution, er
 	var held string
 
 	if err := rows.Scan(&execution.ID, &runID, &execution.Block, &execution.SessionID, &execution.State,
-		&execution.Reason, &execution.StartedAt, &execution.EndedAt, &held, &execution.DeadEnd,
+		&execution.ExitStatus, &execution.Reason, &execution.StartedAt, &execution.EndedAt, &held, &execution.DeadEnd,
 		&execution.Earlier, &execution.Attempt); err != nil {
 		return 0, controllerapi.BlockExecution{}, fmt.Errorf("scan the execution of a run: %w", err)
 	}

@@ -13,6 +13,7 @@ import (
 type PipelineReader interface {
 	Pipelines(ctx context.Context, workDir string) ([]controllerapi.Pipeline, error)
 	Pipeline(ctx context.Context, id int64) (controllerapi.Pipeline, error)
+	BlockOutput(ctx context.Context, executionID int64, maxBytes int) (controllerapi.BlockOutput, error)
 }
 
 func (c *controller) ListPipelines(ctx context.Context, workDir string) ([]controllerapi.Pipeline, error) {

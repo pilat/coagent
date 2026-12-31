@@ -1,5 +1,10 @@
 package config
 
+import (
+	"slices"
+	"strings"
+)
+
 var (
 	// BoxProxyEnvironment preserves the proxy order used when containers are created.
 	BoxProxyEnvironment = []string{"HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "ALL_PROXY"}
@@ -33,3 +38,8 @@ var (
 		"all_proxy",
 	}
 )
+
+// ReservedInBox reports whether only the server may set name for the programs of a box.
+func ReservedInBox(name string) bool {
+	return slices.Contains(BoxEnvironment, name) || strings.HasPrefix(name, "GIT_CONFIG")
+}

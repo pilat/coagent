@@ -31,6 +31,17 @@ func oracleGenerate(source *rand.Rand, sequence int) controllerapi.Pipeline {
 	default:
 		document = oracleRandomDocument(source)
 	}
+	for i := range document.Blocks {
+		kind := []controllerapi.BlockKind{
+			controllerapi.BlockKindAI, controllerapi.BlockKindBash,
+			controllerapi.BlockKindPython, controllerapi.BlockKindJavaScript,
+		}[(sequence+i)%4]
+		document.Blocks[i].Kind = kind
+		if kind.Command() {
+			document.Blocks[i].AI = nil
+			document.Blocks[i].Script = "work"
+		}
+	}
 	source.Shuffle(len(document.Blocks), func(i, j int) {
 		document.Blocks[i], document.Blocks[j] = document.Blocks[j], document.Blocks[i]
 	})

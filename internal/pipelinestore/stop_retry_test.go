@@ -50,7 +50,7 @@ func TestStopRun_RunAgainKeepsTheUnfinishedStop(t *testing.T) {
 			}
 			stopped, err := f.store.StopRun(t.Context(), id)
 			require.NoError(t, err)
-			assert.Equal(t, want, stopped)
+			assert.Equal(t, want, stopped.Sessions)
 		})
 	}
 }

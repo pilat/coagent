@@ -121,6 +121,10 @@ func run() int {
 				return true, err
 			}
 
+			if handled, err := runCommand(args); handled {
+				return true, err
+			}
+
 			return runAgent(args)
 		},
 		dispatch,

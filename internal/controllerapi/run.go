@@ -60,11 +60,13 @@ type BlockExecution struct {
 	ID    int64      `json:"id"`
 	Block string     `json:"block"`
 	State BlockState `json:"state"`
-	// SessionID is the root that carries out an AI block; 0 while it is skipped.
-	SessionID int64      `json:"session_id,omitempty"`
-	Reason    string     `json:"reason,omitempty"`
-	StartedAt time.Time  `json:"started_at"`
-	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	// SessionID is the root that carries out an AI block; 0 for a command.
+	SessionID int64 `json:"session_id,omitempty"`
+	// ExitStatus is nil unless a command ended by itself.
+	ExitStatus *int       `json:"exit_status,omitempty"`
+	Reason     string     `json:"reason,omitempty"`
+	StartedAt  time.Time  `json:"started_at"`
+	EndedAt    *time.Time `json:"ended_at,omitempty"`
 	// Attempt counts how often the run has carried out the block up to this execution; skipping it is no attempt.
 	Attempt int `json:"attempt"`
 	// Held names the blocks that the end led to.
@@ -100,6 +102,13 @@ type RunStart struct {
 	PipelineID     int64             `json:"pipeline_id"`
 	Inputs         map[string]string `json:"inputs"`
 	IdempotencyKey string            `json:"idempotency_key"`
+}
+
+// BlockOutput is the end of what a command block wrote.
+type BlockOutput struct {
+	RunID        int64  `json:"run_id"`
+	Content      []byte `json:"content"`
+	OmittedBytes int64  `json:"omitted_bytes"`
 }
 
 // Ended reports whether nothing of the run works any more.

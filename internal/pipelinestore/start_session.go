@@ -9,7 +9,6 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/pipeline"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -20,7 +19,7 @@ func (s *Store) startSessionTx(
 	tx *sql.Tx,
 	current run,
 	block controllerapi.Block,
-	data pipeline.Values,
+	text string,
 ) error {
 	settings := block.Settings()
 
@@ -43,7 +42,7 @@ func (s *Store) startSessionTx(
 		Attributes:     map[string]any{controllerapi.SessionAttributeTitle: block.Name},
 		Input: sessionstore.Input{
 			Source:  sessionwire.InputSourceAgent,
-			Content: data.Message(settings.Message),
+			Content: text,
 			Attributes: map[string]any{
 				sessionwire.InputAttributeSenderRun:  current.id,
 				sessionwire.InputAttributeSenderName: fmt.Sprintf("run #%d", current.id),
@@ -54,5 +53,7 @@ func (s *Store) startSessionTx(
 		return fmt.Errorf("create the session of block %q: %w", block.Name, err)
 	}
 
-	return insertExecutionTx(ctx, tx, current.id, block.Name, record.ID, controllerapi.BlockRunning)
+	_, err = insertExecutionTx(ctx, tx, current.id, block.Name, record.ID, controllerapi.BlockRunning)
+
+	return err
 }
