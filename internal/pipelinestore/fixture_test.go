@@ -62,6 +62,13 @@ func (f *fixture) save(definition controllerapi.Pipeline) controllerapi.Pipeline
 	return saved
 }
 
+func (f *fixture) count(query string) int {
+	f.t.Helper()
+	var count int
+	require.NoError(f.t, f.db.QueryRowContext(f.t.Context(), query).Scan(&count))
+	return count
+}
+
 func oneAIBlock(settings controllerapi.AISettings) controllerapi.Pipeline {
 	return controllerapi.Pipeline{
 		Name:        "Ask",

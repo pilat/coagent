@@ -24,6 +24,12 @@ func (s *Service) sendInput(ctx context.Context, sessionID int64, prompt, key st
 		return fmt.Errorf(budgetParkingNotice, sessionID)
 	}
 
+	if strings.TrimSpace(prompt) == clearCommand {
+		if err := s.refuseBlockClear(ctx, sessionID); err != nil {
+			return err
+		}
+	}
+
 	input, err := s.enqueueUserSessionInput(ctx, sessionID, prompt, key, filePaths)
 	if errors.Is(err, sessionstore.ErrSessionNotAcceptingInput) {
 		if record, getErr := s.store.GetSession(ctx, sessionID); getErr == nil && record.KilledAt != nil {
@@ -170,6 +176,9 @@ func (s *Service) handleStatusInput(ctx context.Context, input *sessionwire.Inbo
 			sessionevent.Notification{Type: sessionevent.NotifyStateChanged, Status: controllerapi.StateIdle},
 		)
 	}
+
+	// While it was pending, the command may have hidden that the session had answered.
+	s.settleSessionBlock(ctx, input.SessionID)
 
 	return nil
 }

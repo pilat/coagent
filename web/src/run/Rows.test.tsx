@@ -64,6 +64,22 @@ it("offers only Discard on an ended run, with the text and error left to copy", 
 });
 
 describe("another run in the log", () => {
+  it("names an input from a run without linking to session zero", () => {
+    const input = create(SessionInputSchema, {
+      id: 1n,
+      text: "work on this block",
+      sender: InputSender.SESSION,
+      senderSessionId: 0n,
+      senderName: "run #42",
+      state: InputState.ACCEPTED,
+    });
+    const html = render(<InRow x={input} at="" self="" />);
+    expect(html).toContain("from a run");
+    expect(html).not.toContain('href="#/runs/0"');
+    expect(html).not.toContain("<a ");
+    expect(html).toContain("work on this block");
+  });
+
   it("is a link, from an orchestrator's input and from a signal", () => {
     const input = create(SessionInputSchema, {
       id: 1n,

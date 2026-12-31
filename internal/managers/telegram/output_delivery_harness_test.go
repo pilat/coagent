@@ -154,6 +154,7 @@ func newDelayedTelegramHarnessWithReads(
 		service,
 		sessions,
 		pipelines,
+		pipelines,
 		environments,
 		managerdiscovery.New(sessions, environments, cfg),
 		bus,

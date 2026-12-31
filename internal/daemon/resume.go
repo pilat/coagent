@@ -117,6 +117,42 @@ func (s *Service) resumeSessionsWithRecoverableInput(ctx context.Context, scope 
 }
 
 func (s *Service) resumeRecoverableRoot(ctx context.Context, sessionID int64) (bool, error) {
+	if handled, err := s.recoverRootCommand(ctx, sessionID); handled || err != nil {
+		return handled, err
+	}
+
+	unlock, err := s.lockSessionTree(ctx, sessionID)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+
+	ctx = context.WithoutCancel(ctx)
+
+	record, err := s.store.GetSession(ctx, sessionID)
+	if err != nil {
+		return false, fmt.Errorf("load recoverable root: %w", err)
+	}
+
+	runnable, err := s.recoverableRunnable(ctx, sessionID)
+	if err != nil || !runnable {
+		return false, err
+	}
+
+	if record.Status == sessionwire.SessionStatusStopped {
+		if err := s.resumeStoppedRoot(ctx, record); err != nil {
+			return false, err
+		}
+	}
+
+	if err := s.startLocked(ctx, sessionID); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+func (s *Service) recoverRootCommand(ctx context.Context, sessionID int64) (bool, error) {
 	inputs, inputErr := s.store.ListPending(ctx, sessionID)
 	if inputErr != nil {
 		return false, fmt.Errorf("resume recoverable root: %w", inputErr)
@@ -141,42 +177,24 @@ func (s *Service) resumeRecoverableRoot(ctx context.Context, sessionID int64) (b
 		}
 	}
 
-	unlock, err := s.lockSessionTree(ctx, sessionID)
-	if err != nil {
-		return false, err
-	}
-	defer unlock()
+	return false, nil
+}
 
-	ctx = context.WithoutCancel(ctx)
-
-	record, err := s.store.GetSession(ctx, sessionID)
-	if err != nil {
-		return false, fmt.Errorf("load recoverable root: %w", err)
+func (s *Service) resumeStoppedRoot(ctx context.Context, record *sessionwire.SessionRecord) error {
+	if err := s.endSessionBlock(ctx, record.ID); err != nil {
+		return err
 	}
 
-	runnable, err := s.recoverableRunnable(ctx, sessionID)
-	if err != nil || !runnable {
-		return false, err
+	preserveStopped, err := s.commandOnlyStoppedRoot(ctx, record)
+	if err != nil || preserveStopped {
+		return err
 	}
 
-	if record.Status == sessionwire.SessionStatusStopped {
-		preserveStopped, preserveErr := s.commandOnlyStoppedRoot(ctx, record)
-		if preserveErr != nil {
-			return false, preserveErr
-		}
-
-		if !preserveStopped {
-			if err := s.store.UpdateSessionStatus(ctx, sessionID, sessionwire.SessionStatusActive); err != nil {
-				return false, fmt.Errorf("resume stopped root: %w", err)
-			}
-		}
+	if err := s.store.UpdateSessionStatus(ctx, record.ID, sessionwire.SessionStatusActive); err != nil {
+		return fmt.Errorf("resume stopped root: %w", err)
 	}
 
-	if err := s.startLocked(ctx, sessionID); err != nil {
-		return false, err
-	}
-
-	return true, nil
+	return nil
 }
 
 func (s *Service) resumeRecoverableChild(ctx context.Context, childID int64) error {
@@ -213,6 +231,10 @@ func (s *Service) resumeRecoveredTree(rootID int64) {
 		}
 
 		s.resumeAfterRestart(ctx, scope)
+		// The agent may have been lost right after its answer; nothing resumes such a session.
+		if err := s.settleRecoveredBlock(ctx, rootID); err != nil {
+			logger.Ctx(ctx).Named("daemon.sweep").Error("settle_recovered_block", zap.Error(err))
+		}
 	})
 }
 

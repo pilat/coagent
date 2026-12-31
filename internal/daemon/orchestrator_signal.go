@@ -74,6 +74,7 @@ func (h orchestratorHost) Unsubscribe(ctx context.Context, callerID, targetID in
 	return newest, was, nil
 }
 
+// signalOutcome tells the run whose block the session carries out before the watchers of the session.
 func (s *Service) signalOutcome(
 	ctx context.Context,
 	targetID int64,
@@ -81,6 +82,9 @@ func (s *Service) signalOutcome(
 	oldID int64,
 	actor orchestrator.Actor,
 ) {
+	// The run's obligation outlives a cancelled activation; the watchers' signal does not.
+	s.settleSessionBlock(context.WithoutCancel(ctx), targetID)
+
 	if ctx.Err() != nil {
 		return
 	}

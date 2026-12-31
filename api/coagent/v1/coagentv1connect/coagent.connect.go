@@ -167,6 +167,16 @@ const (
 	// PipelineServiceRemovePipelineProcedure is the procedure name of the PipelineService's
 	// RemovePipeline RPC.
 	PipelineServiceRemovePipelineProcedure = "/coagent.v1.PipelineService/RemovePipeline"
+	// PipelineServiceStartRunProcedure is the procedure name of the PipelineService's StartRun RPC.
+	PipelineServiceStartRunProcedure = "/coagent.v1.PipelineService/StartRun"
+	// PipelineServiceListRunsProcedure is the procedure name of the PipelineService's ListRuns RPC.
+	PipelineServiceListRunsProcedure = "/coagent.v1.PipelineService/ListRuns"
+	// PipelineServiceGetRunProcedure is the procedure name of the PipelineService's GetRun RPC.
+	PipelineServiceGetRunProcedure = "/coagent.v1.PipelineService/GetRun"
+	// PipelineServiceStopRunProcedure is the procedure name of the PipelineService's StopRun RPC.
+	PipelineServiceStopRunProcedure = "/coagent.v1.PipelineService/StopRun"
+	// PipelineServiceRunAgainProcedure is the procedure name of the PipelineService's RunAgain RPC.
+	PipelineServiceRunAgainProcedure = "/coagent.v1.PipelineService/RunAgain"
 	// DaemonServiceGetStatusProcedure is the procedure name of the DaemonService's GetStatus RPC.
 	DaemonServiceGetStatusProcedure = "/coagent.v1.DaemonService/GetStatus"
 )
@@ -338,8 +348,8 @@ type SessionServiceClient interface {
 	// GetTurnOutcome reports whether a root's turn is over, accounting for admission waits and newly accepted input.
 	// Read it after each StreamSessionEvents hint; a root that has had no input yet is over.
 	GetTurnOutcome(context.Context, *v1.GetTurnOutcomeRequest) (*v1.GetTurnOutcomeResponse, error)
-	// ListSessions lists the live roots, newest activity first, each with what a session list shows:
-	// project, title, settings, latest output preview, runtime state and turn outcome.
+	// ListSessions lists live roots by latest activity. A quiet run's root leaves once its run ended and it was last used
+	// over 24 hours ago; pending input or active, suspended or stopping status keeps it listed. Address reads still work.
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// ListSessionDetails lists every root, killed ones included.
 	ListSessionDetails(context.Context, *v1.ListSessionDetailsRequest) (*v1.ListSessionDetailsResponse, error)
@@ -408,8 +418,8 @@ type SessionServiceHandler interface {
 	// GetTurnOutcome reports whether a root's turn is over, accounting for admission waits and newly accepted input.
 	// Read it after each StreamSessionEvents hint; a root that has had no input yet is over.
 	GetTurnOutcome(context.Context, *v1.GetTurnOutcomeRequest) (*v1.GetTurnOutcomeResponse, error)
-	// ListSessions lists the live roots, newest activity first, each with what a session list shows:
-	// project, title, settings, latest output preview, runtime state and turn outcome.
+	// ListSessions lists live roots by latest activity. A quiet run's root leaves once its run ended and it was last used
+	// over 24 hours ago; pending input or active, suspended or stopping status keeps it listed. Address reads still work.
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// ListSessionDetails lists every root, killed ones included.
 	ListSessionDetails(context.Context, *v1.ListSessionDetailsRequest) (*v1.ListSessionDetailsResponse, error)
@@ -2200,6 +2210,41 @@ var (
 			Procedure:  PipelineServiceRemovePipelineProcedure,
 		}
 	})
+	pipelineServiceStartRunSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("StartRun"),
+			Procedure:  PipelineServiceStartRunProcedure,
+		}
+	})
+	pipelineServiceListRunsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("ListRuns"),
+			Procedure:  PipelineServiceListRunsProcedure,
+		}
+	})
+	pipelineServiceGetRunSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("GetRun"),
+			Procedure:  PipelineServiceGetRunProcedure,
+		}
+	})
+	pipelineServiceStopRunSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("StopRun"),
+			Procedure:  PipelineServiceStopRunProcedure,
+		}
+	})
+	pipelineServiceRunAgainSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("RunAgain"),
+			Procedure:  PipelineServiceRunAgainProcedure,
+		}
+	})
 )
 
 // PipelineServiceClient is a client for the coagent.v1.PipelineService service.
@@ -2207,11 +2252,23 @@ type PipelineServiceClient interface {
 	// ListPipelines returns pipelines in creation order; empty work_dir uses exactly the projects returned by ListProjects.
 	// An explicit work_dir serves any registered project, listed or not. A project starts with none.
 	ListPipelines(context.Context, *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error)
-	// SavePipeline stores a new pipeline (id 0) or the next revision of one. A pipeline that breaks a rule is not
-	// stored and comes back with its problems. Apps are refused.
+	// SavePipeline stores a new pipeline (id 0) or the next revision of one. Runs that exist keep the one they started
+	// with. A pipeline that breaks a rule is not stored and comes back with its problems. Apps are refused.
 	SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error)
-	// RemovePipeline takes a pipeline away. Apps are refused.
+	// RemovePipeline takes a pipeline away. Its runs stay and go on. Apps are refused.
 	RemovePipeline(context.Context, *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error)
+	// StartRun launches a pipeline. A repeated idempotency_key from the same client starts nothing and returns the
+	// first run. An app starts runs only in projects of its scope.
+	StartRun(context.Context, *v1.StartRunRequest) (*v1.StartRunResponse, error)
+	// ListRuns pages backwards through runs, newest first.
+	ListRuns(context.Context, *v1.ListRunsRequest) (*v1.ListRunsResponse, error)
+	// GetRun returns a run with the pipeline it walks, its inputs and every execution.
+	GetRun(context.Context, *v1.GetRunRequest) (*v1.GetRunResponse, error)
+	// StopRun stops what runs and starts nothing more. An app stops only runs it started.
+	StopRun(context.Context, *v1.StopRunRequest) (*v1.StopRunResponse, error)
+	// RunAgain carries out one block and everything after it again, in a run that has ended. The limits of the
+	// connections that lead back to the block start afresh. Apps are refused.
+	RunAgain(context.Context, *v1.RunAgainRequest) (*v1.RunAgainResponse, error)
 }
 
 // NewPipelineServiceClient constructs a client for the coagent.v1.PipelineService service. Multiple
@@ -2225,11 +2282,23 @@ type PipelineServiceHandler interface {
 	// ListPipelines returns pipelines in creation order; empty work_dir uses exactly the projects returned by ListProjects.
 	// An explicit work_dir serves any registered project, listed or not. A project starts with none.
 	ListPipelines(context.Context, *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error)
-	// SavePipeline stores a new pipeline (id 0) or the next revision of one. A pipeline that breaks a rule is not
-	// stored and comes back with its problems. Apps are refused.
+	// SavePipeline stores a new pipeline (id 0) or the next revision of one. Runs that exist keep the one they started
+	// with. A pipeline that breaks a rule is not stored and comes back with its problems. Apps are refused.
 	SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error)
-	// RemovePipeline takes a pipeline away. Apps are refused.
+	// RemovePipeline takes a pipeline away. Its runs stay and go on. Apps are refused.
 	RemovePipeline(context.Context, *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error)
+	// StartRun launches a pipeline. A repeated idempotency_key from the same client starts nothing and returns the
+	// first run. An app starts runs only in projects of its scope.
+	StartRun(context.Context, *v1.StartRunRequest) (*v1.StartRunResponse, error)
+	// ListRuns pages backwards through runs, newest first.
+	ListRuns(context.Context, *v1.ListRunsRequest) (*v1.ListRunsResponse, error)
+	// GetRun returns a run with the pipeline it walks, its inputs and every execution.
+	GetRun(context.Context, *v1.GetRunRequest) (*v1.GetRunResponse, error)
+	// StopRun stops what runs and starts nothing more. An app stops only runs it started.
+	StopRun(context.Context, *v1.StopRunRequest) (*v1.StopRunResponse, error)
+	// RunAgain carries out one block and everything after it again, in a run that has ended. The limits of the
+	// connections that lead back to the block start afresh. Apps are refused.
+	RunAgain(context.Context, *v1.RunAgainRequest) (*v1.RunAgainResponse, error)
 }
 
 // RegisterPipelineServiceHandler registers svc as the coagent.v1.PipelineService implementation on
@@ -2240,6 +2309,11 @@ func RegisterPipelineServiceHandler(server *connect.Server, svc PipelineServiceH
 		connect.Method{Spec: pipelineServiceListPipelinesSpec(), Handler: adapter.listPipelines},
 		connect.Method{Spec: pipelineServiceSavePipelineSpec(), Handler: adapter.savePipeline},
 		connect.Method{Spec: pipelineServiceRemovePipelineSpec(), Handler: adapter.removePipeline},
+		connect.Method{Spec: pipelineServiceStartRunSpec(), Handler: adapter.startRun},
+		connect.Method{Spec: pipelineServiceListRunsSpec(), Handler: adapter.listRuns},
+		connect.Method{Spec: pipelineServiceGetRunSpec(), Handler: adapter.getRun},
+		connect.Method{Spec: pipelineServiceStopRunSpec(), Handler: adapter.stopRun},
+		connect.Method{Spec: pipelineServiceRunAgainSpec(), Handler: adapter.runAgain},
 	)
 }
 
@@ -2256,6 +2330,26 @@ func (UnimplementedPipelineServiceHandler) SavePipeline(context.Context, *v1.Sav
 
 func (UnimplementedPipelineServiceHandler) RemovePipeline(context.Context, *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.RemovePipeline is not implemented")
+}
+
+func (UnimplementedPipelineServiceHandler) StartRun(context.Context, *v1.StartRunRequest) (*v1.StartRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.StartRun is not implemented")
+}
+
+func (UnimplementedPipelineServiceHandler) ListRuns(context.Context, *v1.ListRunsRequest) (*v1.ListRunsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.ListRuns is not implemented")
+}
+
+func (UnimplementedPipelineServiceHandler) GetRun(context.Context, *v1.GetRunRequest) (*v1.GetRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.GetRun is not implemented")
+}
+
+func (UnimplementedPipelineServiceHandler) StopRun(context.Context, *v1.StopRunRequest) (*v1.StopRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.StopRun is not implemented")
+}
+
+func (UnimplementedPipelineServiceHandler) RunAgain(context.Context, *v1.RunAgainRequest) (*v1.RunAgainResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.RunAgain is not implemented")
 }
 
 type pipelineServiceClient struct {
@@ -2281,6 +2375,46 @@ func (c *pipelineServiceClient) SavePipeline(ctx context.Context, req *v1.SavePi
 func (c *pipelineServiceClient) RemovePipeline(ctx context.Context, req *v1.RemovePipelineRequest) (*v1.RemovePipelineResponse, error) {
 	var res v1.RemovePipelineResponse
 	if err := c.client.CallUnary(ctx, pipelineServiceRemovePipelineSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *pipelineServiceClient) StartRun(ctx context.Context, req *v1.StartRunRequest) (*v1.StartRunResponse, error) {
+	var res v1.StartRunResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceStartRunSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *pipelineServiceClient) ListRuns(ctx context.Context, req *v1.ListRunsRequest) (*v1.ListRunsResponse, error) {
+	var res v1.ListRunsResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceListRunsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *pipelineServiceClient) GetRun(ctx context.Context, req *v1.GetRunRequest) (*v1.GetRunResponse, error) {
+	var res v1.GetRunResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceGetRunSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *pipelineServiceClient) StopRun(ctx context.Context, req *v1.StopRunRequest) (*v1.StopRunResponse, error) {
+	var res v1.StopRunResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceStopRunSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *pipelineServiceClient) RunAgain(ctx context.Context, req *v1.RunAgainRequest) (*v1.RunAgainResponse, error) {
+	var res v1.RunAgainResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceRunAgainSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -2318,6 +2452,66 @@ func (h pipelineServiceHandler) removePipeline(ctx context.Context, _ connect.Sp
 		return err
 	}
 	res, err := h.svc.RemovePipeline(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h pipelineServiceHandler) startRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StartRunRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StartRun(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h pipelineServiceHandler) listRuns(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListRunsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListRuns(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h pipelineServiceHandler) getRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetRunRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetRun(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h pipelineServiceHandler) stopRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StopRunRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StopRun(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h pipelineServiceHandler) runAgain(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RunAgainRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RunAgain(ctx, &req)
 	if err != nil {
 		return err
 	}

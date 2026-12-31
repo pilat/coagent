@@ -29,6 +29,7 @@ while IFS= read -r package; do
 done < "$packages"
 
 for heading in \
+	"### Runs and their blocks" \
 	"### Append-only transcript and compaction" \
 	"### Pending external calls: producer ledger and exact result" \
 	"### Subagent creation and completion" \

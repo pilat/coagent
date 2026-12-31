@@ -49,6 +49,10 @@ func (s *Store) listPipelines(ctx context.Context, query string, value any) ([]c
 		return nil, fmt.Errorf("iterate pipelines: %w", err)
 	}
 
+	if err := s.addLastRuns(ctx, pipelines); err != nil {
+		return nil, err
+	}
+
 	return pipelines, nil
 }
 

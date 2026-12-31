@@ -203,7 +203,11 @@ func (s *Service) finishInterruptedStop(
 	}
 
 	if err := s.completeExplicitStop(ctx, sessionID, stop.InputID, cancelled); err != nil {
-		return fmt.Errorf("recover explicit stop for session %d: %w", sessionID, err)
+		return recoveredStopError(
+			ctx,
+			sessionID,
+			fmt.Errorf("recover explicit stop for session %d: %w", sessionID, err),
+		)
 	}
 
 	return nil

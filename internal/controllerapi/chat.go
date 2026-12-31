@@ -101,6 +101,8 @@ type ChatSessionInfo struct {
 	LastAskSender string `json:"last_ask_sender,omitempty"`
 	// LastAskSenderSessionID is that input's orchestrator root when LastAskSender is InputSenderSession.
 	LastAskSenderSessionID int64 `json:"last_ask_sender_session_id,omitempty"`
+	// RunID is the run whose block the root carries out; 0 for a session of its own.
+	RunID int64 `json:"run_id,omitempty"`
 }
 
 // Subagent states as served to clients: link states, with a killed child session reading as killed.

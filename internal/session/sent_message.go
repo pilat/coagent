@@ -16,6 +16,11 @@ func sentMessageContent(input *sessionwire.InboxInput, content string) string {
 		)
 	}
 
+	if run := input.SenderRun(); run > 0 {
+		return fmt.Sprintf(
+			"[Message from run #%d — put together by the server from the project's pipeline]\n\n%s", run, content)
+	}
+
 	id := input.SenderSessionID()
 	if id <= 0 {
 		return content

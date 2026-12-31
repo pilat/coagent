@@ -18,6 +18,9 @@ type pipelineStub struct {
 	controllerapi.ChatFocusController
 	saved    controllerapi.Pipeline
 	problems []controllerapi.PipelineProblem
+	start    controllerapi.RunStart
+	query    controllerapi.RunQuery
+	details  controllerapi.RunDetails
 }
 
 func TestSavePipeline_CarriesTheWholeDocumentBothWays(t *testing.T) {

@@ -16,11 +16,13 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
 - **orchestrator**: A root session with orchestrator mode on. _Avoid_: manager (that is a built-in front end),
   parent (that is the subagent relation).
 - **sent message**: Text an orchestrator writes into another root with `send_to_session` or as a `spawn_session`
-  prompt, or an app sends with `SendInput`: `source=agent` input with sender provenance and no human authority.
-  The stored source value `agent` means "written by another session or an app"; it does not name the **agent** process.
-  The target sees a host-authored line naming the sender; its chat shows `↪ from #N name` or `↪ from app <id>`.
+  prompt, an app sends with `SendInput`, or a run gives its block: `source=agent` input with sender provenance
+  and no human authority. The stored source value `agent` means "written by another session, app or run";
+  it does not name the **agent** process.
+  The target sees a host-authored line naming the sender; run messages name `run #N`.
+  In the client their source reads "from a run" as plain text, with no link to a session.
   _Avoid_: relay, forward, reply.
-- **sender provenance**: The sending session's id and names, or an app's client id, carried as inbox attributes
+- **sender provenance**: The sending session's id and names, an app's client id or a run's id, carried as inbox attributes
   of a sent message or host-written lifecycle command. They name the author in the target's chat and, for a sent
   message, its model input. Never part of the message text.
 - **spawned session**: A root created by `spawn_session` or an app's `CreateSession`: ordinary, with its own budget,
@@ -148,8 +150,9 @@ and `make arch` checks the list ([ADR-0139](adr/0139-the-telegram-manager-is-par
 _Avoid_: disabled or deprecated code (it is meant to be attached again). A budget park is unrelated: it stops a session tree.
 
 **root**:
-A session with no parent (`parent_id = 0`). Every manager and operator API client lists, reads and writes
-it; an app's reach follows its project scope. It has an output log, titles, episodes and the chat, config and
+A session with no parent (`parent_id = 0`). Every manager and operator API client can read and write
+it; an app's reach follows its project scope. A root is a session of its own or the session of an AI block in a run.
+It has an output log, titles, episodes and the chat, config and
 orchestrator surfaces. Some error texts still say "manager root" or "manager session"; managers and API clients show
 error texts verbatim, so they keep their wording.
 _Avoid_: manager root, manager-owned root, owned root.
@@ -175,13 +178,13 @@ _Avoid_: workspace, space, namespace; dialog (a dialog is a session in a project
 **pipeline**:
 **Block**s and the **connection**s between them, kept by a **project** under a name, with named text inputs
 and an optional image for its runs. One checked JSON document, read and written whole. A project holds any
-number, and none at first; the server keeps them but launches none yet
-([ADR-0141](adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
+number, and none at first. A **run** walks the document as it was at launch
+([ADR-0143](adr/0143-the-server-walks-a-run-by-its-own-ledger.md)).
 _Avoid_: workflow, flow, graph.
 
 **block**:
-One unit of work in a **pipeline**, named in it. An AI block is the only kind the server keeps. Its settings
-describe a **session** of its own; its **subagent**s would be part of that work. No pipeline is launched yet.
+One unit of work in a **pipeline**, named in it. An AI block is carried out by a **session** of its own;
+its **subagent**s are part of that work. AI is the only supported kind.
 _Avoid_: node, stage; task (that is the work or the tool); step (that is an iteration's output row).
 
 **connection**:
@@ -190,14 +193,24 @@ test on a value, and how many times at most in one **run**. An empty source mean
 _Avoid_: edge, link, dependency, trigger.
 
 **way back**:
-A **connection** to a **block** that every path from the start to its source has passed. Every cycle needs
-a limited connection, and removing ways back leaves no cycle.
+A **connection** to a **block** that every path from the start to its source has passed. It begins a new **round**.
+Every cycle needs a limited connection, and removing ways back leaves no cycle.
 _Avoid_: loop as the name of the connection.
 
+**round**:
+The executions of a repeated part of a **run** between two ways back. Earlier rounds stay readable and decide
+nothing any more.
+_Avoid_: iteration (an agent loop's).
+
 **run**:
-One launch of a **pipeline**. The server launches none yet; what clients call a run today is a **session**
-of its own ([ADR-0141](adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
-_Avoid_: job, execution; run for an **activation**, a **subagent round** or a session not launched from a pipeline.
+One launch of a **pipeline**. It walks the document as it was at launch and ends as succeeded, failed or stopped
+when nothing of it runs any more. An ended run can be run again from a block
+([ADR-0143](adr/0143-the-server-walks-a-run-by-its-own-ledger.md)).
+_Avoid_: job; run for an **activation**, a **subagent round** or a session not launched from a pipeline.
+
+**execution**:
+One carrying-out of one **block** in one **run**.
+_Avoid_: attempt for the row (an attempt is its number).
 
 **projects root**:
 The configured directory (`projects_root`) whose direct children `CreateProject`
@@ -993,8 +1006,8 @@ Naming conflicts this vocabulary resolves. "Resolved" means the winner above is 
 - **task (work-unit) vs `task` tool** — *Resolved.* "task" is prose for a submitted unit of work, realized as a session with no `Task` type; the only code symbol named `task` is the subagent-spawning tool. Qualify in code contexts.
 - **state / status (three vocabularies)** — *Resolved.* Runtime **state** = `controllerapi.State*` (running/idle/error, in-memory); persisted **status** = active/completed/suspended/error; subagent **link state** = `sessionwire.SubagentState*`. Don't treat "running" and "active" as one word.
 - **agent loop vs ReAct loop vs iteration** — *Resolved.* Canonical is **agent loop** (entered through `Run`); "ReAct loop" is an acceptable doc alias; **iteration** is one turn, not a synonym for the loop.
-- **run vs activation vs root session** — *Resolved.* A **run** is one launch of a pipeline. The server launches none yet;
-  a **root** is a session of its own, and existing roots become no pipeline's runs.
+- **run vs activation vs root session** — *Resolved.* A **run** is one launch of a pipeline and has its own row.
+  A **root** is not a run. Runs and sessions share one number space, so a number names one of them.
   An **activation** is one pass of a session's agent loop. `ARCHITECTURE.md`, `docs/local-api.md`, `docs/box.md`, `README.md`,
   comments in `coagent.proto`, command texts such as `/stop`'s, code names such as `RunResult` and ADRs before
   [ADR-0136](adr/0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md) still say run for an activation; ADRs keep it.
@@ -1008,7 +1021,7 @@ Naming conflicts this vocabulary resolves. "Resolved" means the winner above is 
 - **agent (process) vs agent type vs agent loop vs subagent vs `source=agent`** — *Resolved.* **agent** alone is the
   process that runs one session tree; **agent type** configures a session; **agent loop** is the cycle a session runs
   inside the agent; a **subagent** is a session; `source=agent` is a stored input source meaning another session or an
-  app wrote it. Never say "the agent" for the model.
+  app or run wrote it. Never say "the agent" for the model.
 - **server vs daemon** — *Resolved.* **server** is the role and the process; **daemon** is the name the CLI, the
   service unit and user-visible text keep for that process, and the Go package that holds its runner code. An MCP
   server, an LSP server and the local API server are always qualified.

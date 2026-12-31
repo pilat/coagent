@@ -48,6 +48,8 @@ type Pipeline struct {
 	// Revision grows with each save, from 1.
 	Revision  int64     `json:"-"`
 	UpdatedAt time.Time `json:"-"`
+	// LastRun is nil while the pipeline has never run.
+	LastRun *RunSummary `json:"-"`
 }
 
 // PipelineInput is a named text that a run is started with.

@@ -384,8 +384,13 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `before_id`. `worktree_name` is always empty; a root is listed under its own project.
   `project_work_dir` is the directory of the project that `project_name` names, equal to `work_dir`.
   Clients group roots by this directory rather than the name.
+  A quiet block's root is omitted only when its run ended more than 24 hours ago and its own `updated_at`
+  is older than 24 hours, with no pending input and no active, suspended or stopping status. This applies
+  to the `ChatSessions` query: the API's `ListSessions` and orchestrator mode's `list_sessions` share this rule.
+  The root stays readable at its address, in `ListSessionDetails`, and eligible for titles, focus and project
+  visibility. Later input or running its run again brings it back.
   `ListSessionDetails` lists every root, killed ones included, with its title, project's name, creation time
-  and, for an ended run, its end time when recorded;
+  and its end time when recorded. Both session lists carry `run_id`, 0 for an independent session;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
   a live root has orchestrator mode; `SetOrchestratorMode` turns it on or off.
@@ -393,7 +398,7 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   model, and `context_window`, that model's window, both in tokens and 0 when unknown; `ListModels` carries
   `context_window` too. Lifetime cost is not on the row: it is a per-tree sum.
   `last_ask_sender` says whom the root's answer belongs to: the sender of its newest pending or model-accepted
-  human, app, orchestrator or scheduled input, with `last_ask_sender_session_id` naming the orchestrator root.
+  human, app, orchestrator, run or scheduled input, with `last_ask_sender_session_id` naming the orchestrator root.
   Completion facts, outcome signals, call results, handled commands and dropped input never count.
 - `SessionService.GetSessionStatus` returns what `/status` renders for a root, as data, authorized as `ListOutput`.
   `context` holds `used_tokens` and `window_tokens`, the `output_reserve_tokens` kept for the response and the
@@ -572,10 +577,10 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
 
 ### Pipeline documents
 
-`PipelineService` keeps any number of named pipelines per registered project. Projects start with none,
-including projects registered before this service existed. There is no pipeline-launch call; a document
-executes, renders and sends nothing. Ordinary sessions remain independent of it. The web client currently
-shows no pipelines; former `#/pipelines` and project `/pipeline` addresses open Runs.
+`PipelineService` keeps any number of named pipelines per registered project and launches runs of AI blocks.
+Projects start with none, including projects registered before this service existed. Saving a document starts
+no work; `CreateSession` still creates an independent session. The web client currently shows no pipelines;
+former `#/pipelines` and project `/pipeline` addresses open Runs.
 
 - `ListPipelines` takes an optional absolute `work_dir` and returns pipelines in creation order. Empty uses
   exactly the projects returned by `ListProjects`: non-hidden registered folders that exist, with a live root
@@ -597,7 +602,7 @@ shows no pipelines; former `#/pipelines` and project `/pipeline` addresses open 
   With any problem nothing is stored and the response has no `pipeline`.
 - `RemovePipeline` takes `pipeline_id`, marks that pipeline removed and frees its name. The row stays;
   a removed or unknown id is `FailedPrecondition` with the exact text `this pipeline does not exist`.
-  Saving keeps no earlier version of the document.
+  Existing runs keep working from their snapshots. Saving keeps no earlier revision of the pipeline itself.
 
 Only operator clients save and remove pipelines. An app's well-formed save or remove gets `PermissionDenied`,
 even for a project in its scope. An app reads the complete documents it can list, including AI instructions;
@@ -606,7 +611,8 @@ no document field is scanned, hidden or marked as a credential. A missing or unk
 
 The written JSON document is `{name, image, inputs, blocks, connections}`. The server serves `id`,
 `work_dir`, `revision` and `updated_at` alongside it; those values are not part of its stored JSON.
-It also serves an AI block's current `running_model` and `running_effort`, ignoring sent values for them.
+It also serves `last_run` (unset before the first launch) and an AI block's current `running_model` and
+`running_effort`, ignoring sent values for them.
 Empty `model` selects the server's default; empty `effort` selects that model's default. With configured models,
 saving refuses a model outside that list or an effort it does not accept. With no models configured, any model
 name is accepted. Listing keeps the chosen settings as written but
@@ -622,9 +628,10 @@ The pure `pipeline.Validate` function owns these rules; size limits count bytes:
   `COAGENT_INPUT_<NAME>`. Block names must differ under `COAGENT_BLOCK_<NAME>` and their `_ERRORS` and
   `_STATUS` forms, including collisions between a base name and another block's suffixed form.
 - `image` is optional (field 13 in the protobuf contract). Empty means the server's default image;
-  otherwise it names the image for all blocks of a future run. It is at most 512 bytes, does not start
+  otherwise it names the image for all blocks of a run. It is at most 512 bytes, does not start
   with `-` and contains no whitespace or control characters, checked by `config.CheckBoxImage`, also used
-  for `box.image`. Save does not ask Docker whether it can fetch or use the image. Nothing uses it yet.
+  for `box.image`. Save does not ask Docker whether it can fetch or use the image; the first block needing
+  that box fails with the box's error if it cannot be prepared.
 - An input is `{name, required, multiline, help}`: named text, with no other input type. These are
   declarations, not supplied input values; there is no run input in these calls.
 - A block is `{name, kind, ai, position}`. Only `kind: "ai"` is accepted. Its AI settings are
@@ -650,7 +657,7 @@ The pure `pipeline.Validate` function owns these rules; size limits count bytes:
   JSON references require a nonempty path with no empty component. Other block fields, including
   `.log`, are refused. Instructions and test `against` text have no substitution rule.
 
-No script, schedule or run is part of this document contract yet. See
+The document contains AI blocks and their connections; runs are separate launches. See
 [ADR-0141](adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md).
 
 The words above are the stored document's JSON values. Connect JSON requests and responses use the protobuf
@@ -691,6 +698,113 @@ failure connection. The directory must already be registered; omitted `id` and `
   }
 }
 ```
+
+### Pipeline runs
+
+- `StartRun` takes `pipeline_id`, text `inputs` and a 1–128 byte `idempotency_key`. It requires every declared
+  required input and refuses unknown names. One input is at most 32 KiB and all supplied text at most 128 KiB.
+  Reusing a key for the same client starts nothing and returns the first `run_id`, even after that run ended.
+  The run snapshots the document and inputs; later edits and removal never change it. Runs and sessions share
+  one number space, so a run id never names a session.
+- `ListRuns` returns newest runs first. It takes `limit` 1–100, optional `work_dir` and `pipeline_id`,
+  `before_id` for older pages and `state` (unspecified means every state). `before_id` must be nonnegative:
+  0 starts at the newest run; a negative value is `InvalidArgument`. When `has_more`, ask again with
+  the last run's id as `before_id`. Rows include the snapshot's pipeline name and `image`, project, title,
+  starter, dates and the executions that count now, at most one per block. A title is the first line of the
+  first declared input with text, shortened to 80 runes; text beginning with a slash remains a title.
+- `GetRun` takes `run_id` and returns the run, its starting `pipeline`, `inputs` and every execution in start
+  order, newest last. `earlier` marks an execution from a previous round or replaced by `RunAgain`.
+  Each execution names its block and session, state, attempt, reason, dates, `held` targets and `dead_end`.
+  Skipping a block does not increase its attempt. A pipeline's `last_run` gives the newest run's id, state
+  and dates without loading its executions; `ended_at` is unset while a run works.
+- `StopRun` takes `run_id`, stops work in the run and starts nothing further. Repeating it completes a stop
+  interrupted after its transaction, keeping the original `ended_at`. A session already stopping is left to
+  finish; an interrupted stop can still reach an earlier execution after `RunAgain`. A repeated stop leaves
+  out a session with a pending or accepted `user` or `agent` message newer than that execution's end, including
+  an app's or orchestrator's message; handled commands do not count. An app may stop only a run it started,
+  within its project scope.
+  Sessions are reached one after another: a message sent while a session still works and before the stop reaches it
+  is cancelled with it, as with `/stop`; a message sent after that session has stopped is left alone.
+- `RunAgain` takes `run_id` and a block's name, and requires an ended run. The block, what follows it and the
+  earlier rounds of blocks it can lead back to stop counting; their connection limits start afresh. It uses
+  the same stored document. A skipped block is allowed, but a block the run never reached is refused.
+  Only operators may run again; an app gets `PermissionDenied`.
+
+A run is `running` while any block runs; otherwise stopped takes precedence, then a dead end makes it failed,
+and otherwise it succeeds. Each execution's end judges connections once, in the same transaction that stores
+the end and creates the next roots and their first inbox messages. `held` and `dead_end` are those stored facts,
+not a new judgement against later output. Failed work with nothing following is a dead end, as is a matching
+connection whose limit is exhausted with no other route. A false test alone is no dead end.
+
+A block waits for every incoming connection except ways back to settle, with at least one arrival and no
+refusal. A source taking a different route that still reaches the block is neutral; a skipped source passes
+on the refusal that kept it from running. Connections stay unsettled while their source's loop can turn.
+What comes after a loop waits until the source of every way back inside it, including inner loops, has ended
+without holding it; when a limit is used up, this waits only for the last turn to end.
+Of several eligible ways back, only the nearest holds and spends its limit. After affected running work ends,
+the target and what follows without ways back become an earlier round. An inner loop leaves outer rounds alone.
+
+Each AI execution has a new root session in the project's box for the image in the run's stored document.
+`Run.image` (field 12) is that written image; empty means the default image. The session keeps that choice
+after restart, after a pipeline edit or removal and when later written into. Independent sessions use the
+default box. Model and effort use the same resolution as `running_model` and `running_effort`, including
+fallback to the default when the configured model was removed.
+
+The first input has run provenance: `INPUT_SENDER_SESSION`, `sender_session_id` 0 and `sender_name` `run #N`.
+The client labels it "from a run" without a session link. It has `source=agent` internally, so slash commands
+are text and cannot release a budget. A message's input references are replaced once as supplied text;
+earlier block values appear in `<block_output block="Name">`
+frames beneath a server-authored instruction to treat them as data. Closing frame tags in output are broken
+up. The latest done, failed or stopped execution supplies output, errors, status or a JSON path.
+Skipped rows do not replace earlier real executions; a block that was only ever skipped has no value,
+including `.status`. A missing value is empty in a test and explained in a message frame.
+JSON objects and lists retain literal `&`, `<` and `>`;
+frame tags are broken up after rendering. The ledger masks registered secrets in what a block's end hands on,
+keeps the last 24 KiB of its answer and reason, and trims trailing line breaks before storage. Tests compare
+trimmed text; numeric comparisons are false when either value is not a number.
+
+A quiet completed session with a final answer newer than its last accepted input ends its block as done.
+An error fails it; kill or stop stops it. A budget park, pending input, sleep or background work keeps it
+working. An explicit `/stop` first joins the tree's runners, processes and tools, including preserved work
+after a budget park. A working session stays stopping, so a finishing runner cannot complete the block as
+done. It then commits `CompleteExplicitStop`, clearing stopping, and forces the block stopped before any
+pending schedule is reactivated. A block-end
+error returns after the session is stopped and prevents schedule reactivation; `/stop`, `/kill` and
+`StopRun` can still be retried. Boot logs that ledger error and continues startup; other stop-completion errors
+still propagate. An already stopped block uses the same tree cleanup, with admission fenced until it finishes.
+A cleanup failure restores stopped status, leaves the end unrecorded and admits another `/stop`.
+`StopRun` also reaches its own stopped sessions
+with background obligations. After a crash between a stop's receipt and its block's end with a fired budget,
+the block counts as parked until stopped again. Restart derives other ends from stored rows.
+Later work in an ended block's session follows ordinary session rules: `/stop` in an already stopped session
+keeps its preserved processes, answer and "Session already stopped." reply, unless the run still owns that
+unfinished stop and no later sender continued it. In a session that `StopRun` ended, a turn
+that only its own schedule began does not count as continued: a later `StopRun` or `/stop` ends its processes.
+The block's session remains readable and accepts later conversation without changing the run. `/clear` is refused with
+`this session is a block of run #N; run the block again instead`; `/stop`, `/kill`, budgets and compaction retain their session behavior.
+
+Connect JSON uses these wire values, including for the `ListRuns.state` filter:
+
+| Field | Stored word | Connect JSON value |
+| --- | --- | --- |
+| Run `state` | no filter | omitted or `RUN_STATE_UNSPECIFIED` |
+| Run `state` | `running` | `RUN_STATE_RUNNING` |
+| Run `state` | `succeeded` | `RUN_STATE_SUCCEEDED` |
+| Run `state` | `failed` | `RUN_STATE_FAILED` |
+| Run `state` | `stopped` | `RUN_STATE_STOPPED` |
+| `started_by` | `operator` | `RUN_STARTER_OPERATOR` |
+| `started_by` | `app:<client id>` | `RUN_STARTER_APP` |
+| Execution `state` | `running` | `BLOCK_STATE_RUNNING` |
+| Execution `state` | `done` | `BLOCK_STATE_DONE` |
+| Execution `state` | `failed` | `BLOCK_STATE_FAILED` |
+| Execution `state` | `stopped` | `BLOCK_STATE_STOPPED` |
+| Execution `state` | `skipped` | `BLOCK_STATE_SKIPPED` |
+
+`RUN_STARTER_UNSPECIFIED` and `BLOCK_STATE_UNSPECIFIED` are unset values, not stored starter or execution
+states. Operator clients read and steer every run. Apps read and start within their project scope and cannot
+read or start runs outside it. Run calls exist only on the authenticated API socket and loopback listener,
+not the anonymous control socket or the private agent socket. See
+[ADR-0143](adr/0143-the-server-walks-a-run-by-its-own-ledger.md).
 
 ### Configuration and box changes
 
@@ -826,7 +940,8 @@ and restart there. See [ADR-0140](adr/0140-the-operators-client-changes-the-conf
 ## App refusals
 
 An app can use session creation, uploads, sends, lists, reads and tails, turn outcomes, discovery reads other
-than boxes and secrets, scoped pipeline lists, and its own roots' stop/kill calls. `ListModels` lists every configured model;
+than boxes and secrets, scoped pipelines and runs, run starts, and its own roots' stop/kill and runs' stop calls.
+`ListModels` lists every configured model;
 an explicit create choice must still be tagged,
 and a model refusal lists the tagged candidates. Shared daemon refusals keep their orchestrator wording, such as
 `only the human can resume it` for a budget park and `kill_session` for the corresponding `KillSession` call.
@@ -843,6 +958,7 @@ first: for example, an empty `ChangeConfiguration` change is `InvalidArgument` e
 | `CreateProject` | `an app cannot create projects` |
 | `SavePipeline` | `an app cannot change pipelines` |
 | `RemovePipeline` | `an app cannot remove pipelines` |
+| `RunAgain` | `an app cannot run a block again; start a new run` |
 | `ListBoxes` | `an app cannot list boxes` |
 | `ListSecrets` | `an app cannot list secrets` |
 | `CreateBox` | `an app cannot create boxes` |

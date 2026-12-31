@@ -54,6 +54,7 @@ func (a *Agent) input(opening sessionwire.Opening) sessionbuild.BuildInput {
 	in := a.build.WithAgent(a.server, opening.Record.ID)
 	in.Record = opening.Record
 	in.Tree = a.tree
+	in.Instructions = opening.Instructions
 	in.Memories = opening.Memories
 	in.ModelID = opening.Model
 	in.Effort = opening.Effort

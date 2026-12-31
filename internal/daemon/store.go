@@ -32,6 +32,8 @@ type Store interface { //nolint:interfacebloat // Lifecycle commands share atomi
 	CancelPendingInput(ctx context.Context, inputID int64, reason string) error
 	CancelPendingInputsForStop(context.Context, []int64, string) (int64, error)
 	HasAcceptedInput(context.Context, int64) (bool, error)
+	Answer(ctx context.Context, sessionID int64) (string, bool, error)
+	LatestMessage(ctx context.Context, sessionID int64) (string, error)
 	ListSessionsWithRecoverableInput(context.Context) ([]int64, error)
 	EnqueueOutput(ctx context.Context, draft sessionstore.OutputDraft) (*sessionwire.OutputCommit, error)
 	CreateRoot(

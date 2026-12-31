@@ -4,6 +4,8 @@ import "errors"
 
 var errParkSuperseded = errors.New("budget park superseded")
 
+var errStoppedBlockEnd = errors.New("end the stopped session's block")
+
 var errNeighbourBusy = errors.New("another tree of the project is busy")
 
 var errBoxAtWork = errors.New(

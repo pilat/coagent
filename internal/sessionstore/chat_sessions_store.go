@@ -28,41 +28,18 @@ const newestAsk = `source IN ('user', 'agent', 'schedule') ORDER BY id DESC LIMI
 const askSenderSQL = `COALESCE(json_extract(ask.attributes, '$.` + sessionwire.InputAttributeSenderSessionID + `'), 0),
 		COALESCE(json_extract(ask.attributes, '$.` + sessionwire.InputAttributeSenderApp + `'), '')`
 
-// ChatSessions lists live roots by their last output or conversational input, with what a session list shows.
+const quietEndedRunSQL = `s.status NOT IN ('active', 'suspended', 'stopping')
+	AND s.updated_at < ?
+	AND NOT EXISTS (SELECT 1 FROM session_inbox WHERE session_id = s.id AND state = 'pending')
+	AND EXISTS (SELECT 1 FROM run_blocks b JOIN runs r ON r.id = b.run_id
+		WHERE b.session_id = s.id AND r.ended_at < ?)`
+
+// ChatSessions lists live roots by their last output or conversational input.
+// Quiet sessions of runs ended more than a day ago leave this list but remain readable.
 func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
-	rows, err := s.db.QueryContext(ctx, `WITH scheduled AS MATERIALIZED (
-		SELECT DISTINCT session_id FROM schedules WHERE NOT (`+SleepScheduleSQL+`)
-	)
-	SELECT s.id, p.name, p.work_dir, COALESCE(json_extract(s.attributes, '$.title'), ''), COALESCE(s.attributes, '{}'),
-		COALESCE(s.model, ''), s.reasoning_level, COALESCE(s.status, ''), s.created_at, s.updated_at,
-		s.id IN scheduled,
-		output.id, output.type, output.source_key, substr(output.content, 1, ?), output.created_at,
-		(SELECT received_at FROM session_inbox WHERE session_id = s.id AND state = 'accepted'
-			AND accepted_message_id IS NOT NULL AND `+newestConversationalInput+`),
-		(SELECT received_at FROM session_inbox WHERE session_id = s.id AND state = 'pending'
-			AND `+newestConversationalInput+`),
-		EXISTS (SELECT 1 FROM session_inbox WHERE session_id = s.id AND state = 'pending'),
-		(SELECT received_at FROM session_inbox WHERE session_id = s.id AND state = 'pending'
-			AND source IN ('schedule', 'agent') ORDER BY id DESC LIMIT 1),
-		EXISTS (SELECT 1 FROM background_processes WHERE session_id = s.id AND state = 'running'
-			AND advertised_at IS NOT NULL)
-		OR EXISTS (SELECT 1 FROM subagent_links WHERE parent_id = s.id AND delivered_at IS NULL
-			AND blocking = FALSE AND state IN ('spawned', 'running', 'completed', 'error'))
-		OR (`+armedWaitOfSessionSQL+`),
-		EXISTS (SELECT 1 FROM session_budgets WHERE root_session_id = s.id AND state = 'fired'),
-		CASE WHEN s.context_baseline_model = s.model THEN s.context_baseline_prompt_tokens ELSE 0 END,
-		COALESCE(ask.source, ''),
-		`+askSenderSQL+`
-	FROM sessions s
-	JOIN projects p ON p.id = s.project_id
-	LEFT JOIN session_outbox output ON output.id = (SELECT MAX(id) FROM session_outbox WHERE session_id = s.id)
-	LEFT JOIN session_inbox ask ON ask.id = MAX(
-		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'accepted'
-			AND accepted_message_id IS NOT NULL AND `+newestAsk+`), 0),
-		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'pending' AND `+newestAsk+`), 0))
-	WHERE `+liveChatRootSQL, chatPreviewReadRunes)
+	rows, err := s.chatSessionRows(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("load chat session summaries: %w", err)
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -93,6 +70,47 @@ func ChatDisplayName(project, title string) string {
 	}
 
 	return project
+}
+
+func (s *Store) chatSessionRows(ctx context.Context) (*sql.Rows, error) {
+	cutoff := time.Now().UTC().Add(-24 * time.Hour)
+
+	rows, err := s.db.QueryContext(ctx, `WITH scheduled AS MATERIALIZED (
+		SELECT DISTINCT session_id FROM schedules WHERE NOT (`+SleepScheduleSQL+`)
+	)
+	SELECT s.id, p.name, p.work_dir, COALESCE(json_extract(s.attributes, '$.title'), ''), COALESCE(s.attributes, '{}'),
+		COALESCE(s.model, ''), s.reasoning_level, COALESCE(s.status, ''), s.created_at, s.updated_at,
+		s.id IN scheduled,
+		output.id, output.type, output.source_key, substr(output.content, 1, ?), output.created_at,
+		(SELECT received_at FROM session_inbox WHERE session_id = s.id AND state = 'accepted'
+			AND accepted_message_id IS NOT NULL AND `+newestConversationalInput+`),
+		(SELECT received_at FROM session_inbox WHERE session_id = s.id AND state = 'pending'
+			AND `+newestConversationalInput+`),
+		EXISTS (SELECT 1 FROM session_inbox WHERE session_id = s.id AND state = 'pending'),
+		(SELECT received_at FROM session_inbox WHERE session_id = s.id AND state = 'pending'
+			AND source IN ('schedule', 'agent') ORDER BY id DESC LIMIT 1),
+		EXISTS (SELECT 1 FROM background_processes WHERE session_id = s.id AND state = 'running'
+			AND advertised_at IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM subagent_links WHERE parent_id = s.id AND delivered_at IS NULL
+			AND blocking = FALSE AND state IN ('spawned', 'running', 'completed', 'error'))
+		OR (`+armedWaitOfSessionSQL+`),
+		EXISTS (SELECT 1 FROM session_budgets WHERE root_session_id = s.id AND state = 'fired'),
+		CASE WHEN s.context_baseline_model = s.model THEN s.context_baseline_prompt_tokens ELSE 0 END,
+		COALESCE(ask.source, ''),
+		`+askSenderSQL+`
+	FROM sessions s
+	JOIN projects p ON p.id = s.project_id
+	LEFT JOIN session_outbox output ON output.id = (SELECT MAX(id) FROM session_outbox WHERE session_id = s.id)
+	LEFT JOIN session_inbox ask ON ask.id = MAX(
+		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'accepted'
+			AND accepted_message_id IS NOT NULL AND `+newestAsk+`), 0),
+		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'pending' AND `+newestAsk+`), 0))
+	WHERE `+liveChatRootSQL+` AND NOT (`+quietEndedRunSQL+`)`, chatPreviewReadRunes, cutoff, cutoff)
+	if err != nil {
+		return nil, fmt.Errorf("load chat session summaries: %w", err)
+	}
+
+	return rows, nil
 }
 
 func scanChatSession(rows *sql.Rows) (ChatSession, error) {

@@ -78,7 +78,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/configapply` — saved/in-use views and differences, typed saves with catalog preflight and entry restores, exact discard, model secret hiding/restoring, serialized commit claim and restart trigger; owns no tools.
 - `internal/configops` — guarded configuration staging, section-preserving edits, the operator CLI's api-client line edit, backups, booted/refused copies and the boot-rollback marker.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
-- `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands and session-event composition; builds provider clients and grants each run its model choices.
+- `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands, AI-block outcomes and session-event composition; builds provider clients and grants each activation its model choices.
 - `internal/egress` — the boxes' only way to the network: tree-token admission, virtual keys and authority, header exchange on listed HTTPS hosts, public HTTP and tunnels; refuses private addresses, the server's own addresses and attached networks.
 - `internal/environment` — owns each project's boxes by image and their shared home volume: folder admission, labelled containers and mounts, creation, replacement and removal, tree entry/ending and stop behind each box's last agent; lists existing boxes; starts the server's `docker` client; relays masked agent logs; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
@@ -101,15 +101,15 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/mcpstore` — the durable MCP registry ledger and scope precedence.
 - `internal/memory` — the curated per-project memory ledger.
 - `internal/managerdelivery` — parked with its one caller, the Telegram manager: transport-neutral chat entry, ordered cursor delivery and retry policy.
-- `internal/managercontrol` — operator and app controller capabilities, registered-project box acts, pipeline reads filtered through discovery's project listing and operator-only writes, typed configuration acts through `configapply`, project creation, project-scoped delegation and manager chat adaptation.
+- `internal/managercontrol` — operator and app controller capabilities, registered-project box acts, pipeline reads filtered through discovery's project listing and operator-only writes, run control with app project/start authority, typed configuration acts through `configapply`, project creation and manager chat adaptation.
 - `internal/managerdiscovery` — manager-facing project listing (temporary ones included), boxes by project, names and hosts of box secrets, model and spawn-favorites discovery.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
 - `internal/netguard` — reads dialled addresses and metadata ranges and carries connections, shared by egress, the relay and web search; no project dependencies.
 - `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
-- `internal/pipeline` — pure validation of pipeline documents, connection paths and references; imports only controller vocabulary and the standard library.
+- `internal/pipeline` — pure document validation, connection paths, run transitions, once-only judging and framed value substitution; imports only controller vocabulary and the standard library.
 - `internal/pipeline/pipelinetest` — test-support builder for connected AI blocks; imported only by tests, never by a binary.
-- `internal/pipelinestore` — whole pipeline documents, unique live names, revisions and soft removal per registered project; reads add current model and effort without rewriting the document.
+- `internal/pipelinestore` — pipeline documents, revisions and soft removal per project; run snapshots and executions, atomic ends and moves, stop and run again; reads add current model and effort without rewriting documents.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
 - `internal/projectpath` — project-root text resolution, the temporary-project path rule, and project-name validation.
@@ -150,7 +150,7 @@ does not imply a tier except where it expresses an implementation variant.
 ### Durable state
 
 SQLite is the source of truth for runtime facts that must survive restart:
-projects, pipeline documents, sessions, append-only messages, durable inbox entries, delivery
+projects, pipeline documents, runs and block executions, sessions, append-only messages, durable inbox entries, delivery
 identity, subagent links and their per-round history, schedules, curated memory, MCP definitions, producer
 delivery records, append-only manager output, chat focus and its cursor,
 root-tree budgets, durable
@@ -165,7 +165,7 @@ and server-held one-turn tool grants are deliberately process-local. A runtime s
 projection; persisted session status is the recovery source.
 
 Pipeline documents belong to `pipelinestore`; saves atomically check the live name and edited revision, and removal retains the row while freeing its name. `pipeline.Validate` owns every document rule and reports at most 100 problems; beyond 30 blocks or 128 KiB only graph-independent checks run. Model and image checks are injected pure functions.
-Projects start with none, existing roots become no pipeline's runs, and no document launches work. Documents are data, served whole without credential scanning or masking ([ADR-0141](docs/adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
+Projects start with none and existing roots become no pipeline's runs; only an explicit launch creates a run. Documents are data, served whole without credential scanning or masking ([ADR-0141](docs/adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)).
 
 Session-store operations own transactional message ordering and compare-and-swap
 delivery. The daemon owns orchestration across those facts: it must not recreate
@@ -327,14 +327,14 @@ into a mutable policy source.
 
 ### Session activation
 
-The first control message supplies tree facts fixed for the agent's life. At each run,
+The first control message supplies tree facts, including the root's stored run image, fixed for the agent's life. At each activation,
 `OpenSession` brings the record, model choice, memories and boundary snapshot;
 `LoadSources` brings refreshed server sources. The agent adds its project's files and runs the session loop.
 A session whose recorded model the operator removed from config runs on the default
 model, as do subagents it spawns without naming one; its record keeps the old id,
 `/status` names both, and each activation warns.
 On a fresh opening turn, global, project and local instructions and the best-effort curated-memory
-inventory share one marked, persisted user-role row before the exact opening
+inventory and a block's instructions share one marked, persisted user-role row before the exact opening
 task. Resume uses those stored rows unchanged; the system prompt contains only
 stable environment and registry context, while new timestamped input carries
 local time, zone abbreviation and numeric offset.
@@ -474,6 +474,16 @@ on rollback, and clears it without waking the session
 ([ADR-0093](docs/adr/0093-one-turn-grants-and-config-apply-live-in-the-process.md)).
 
 ## Durable protocols
+
+### Runs and their blocks
+
+`pipelinestore` owns a run's starting document, inputs and executions; runs and sessions draw ids from one sequence. Existing roots stay independent ([ADR-0143](docs/adr/0143-the-server-walks-a-run-by-its-own-ledger.md)).
+An execution's end, judgement, round changes and next roots with first inbox messages commit in one transaction. Only session-store writes sessions and inbox. Session block settlement (`endSessionBlock`, `stopSessionBlock` and boot) holds that session's tree fence. `StartRun`, `StopRun` and `RunAgain` span trees; their transactions and the compare-and-swap on `running` protect them. Immutable `Image`, `Instructions` and block-membership reads and startup enumeration need no fence. Ledger calls never wait for an agent or run inside another store's transaction.
+A join waits for settled non-back connections, at least one arrival and no refusal; skipped sources pass refusals on. Only the nearest eligible way back holds and counts, replacing only work reachable without ways back after that work stops running.
+Turn outcome and boot use the same stored-row `blockEnd`: error fails, kill or stop stops, a budget park keeps working, and a quiet completed session ends only with an answer newer than its last accepted input.
+A first block message uses `source=agent` and run provenance, grants no command authority and releases no budget. Substitution runs once; earlier answers stay framed as data and are masked and bounded to 24 KiB before storage. Later input to an ended block never moves its run; `/clear` is refused.
+Tree creation takes the image from the root's run snapshot, including after edits, removal, restart and later conversation. Independent sessions use the default box. Apps launch in scope, stop only runs they started and cannot run again.
+`ChatSessions` alone omits run roots when run end and root update are older than 24 hours, no input is pending and status is not active, suspended or stopping. API `ListSessions` and orchestrator `list_sessions` share this rule. Details, titles, focus, address reads and project visibility stay available; new input or running again restores listing.
 
 ### Append-only transcript and compaction
 
@@ -1070,7 +1080,7 @@ copy on disk, outside the box unless the operator opens the profile directory as
 
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
 a root by its project's work directory; an out-of-project-scope root reads as missing.
-An app reads its scoped pipeline documents but cannot change them, mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
+An app reads its scoped pipelines and runs, starts runs and stops only those it started; it cannot change pipelines, run again, mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
 app cannot send or upload to a root whose newest replacement has orchestrator mode on. Wake hints remain unfiltered root ids.
 An operator may name any regular file its box lets it read; an app names only clean paths beneath
 its root project's input-files directory. After name and target checks, its files are inspected once;
@@ -1560,7 +1570,7 @@ no binary runs ([ADR-0139](docs/adr/0139-the-telegram-manager-is-parked.md)). Th
 in-process connection. Telegram calls `coagent.v1`; its chat port adapts
 `ChatService`, `OutputService` and `SessionService` calls to the small local ports
 owned by `managerdelivery`. `managercontrol` owns root validation,
-liveness validation, app authority and project scope checks, pipeline reads and operator-only writes, DTO conversion, focus/cursor operations and project resolution and creation;
+liveness validation, app authority and project scope checks, pipeline reads and operator-only writes, run starts and steering, DTO conversion, focus/cursor operations and project resolution and creation;
 `managerdiscovery` owns project listing (temporary ones included), boxes by project, names and hosts of box secrets, model and spawn-favorites discovery; a skill read that gets no answer or cannot resolve the session's newest replacement is `Unavailable`; any other failed one warns and returns empty for a valid root, keeping built-in commands available. The
 composition root supplies the daemon backend, session and pipeline stores, environments, discovery, configuration owner and session bus.
 Projects are identified by directory. `ListPipelines` without `work_dir` uses `ListProjects`; an explicit path serves any

@@ -117,6 +117,16 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 		return nil, fmt.Errorf("read chat sessions: %w", err)
 	}
 
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+
+	runs, err := c.app.runs.SessionRuns(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read chat sessions: %w", err)
+	}
+
 	windows := c.app.contextWindows(ctx)
 
 	sessions := make([]controllerapi.ChatSessionInfo, 0, len(rows))
@@ -127,7 +137,7 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 			WorkDir: row.WorkDir, Model: row.Model, ReasoningLevel: row.ReasoningLevel, Status: string(row.Status),
 			Orchestrator: row.Orchestrator, Attributes: row.Attributes, Activity: row.Activity,
 			State: state, TurnOver: over, ContextTokens: row.ContextTokens, ContextWindow: windows[row.Model],
-			Temporary: c.app.discovery.IsTemporary(row.WorkDir),
+			Temporary: c.app.discovery.IsTemporary(row.WorkDir), RunID: runs[row.ID],
 		}
 
 		if row.Latest != nil {

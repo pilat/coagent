@@ -23,11 +23,13 @@ type harnessAgentConnections struct {
 	waiting   func(agent.Server, bool)
 	cuts      map[string]context.CancelFunc
 	socket    string
+	trees     map[string]sessionwire.Tree
 }
 
 type harnessEnvironment struct {
 	environment.Service
-	program func(ctx context.Context, token string) error
+	program     func(ctx context.Context, token string) error
+	connections *harnessAgentConnections
 }
 
 type harnessAgent struct {
@@ -37,7 +39,10 @@ type harnessAgent struct {
 	err     error
 }
 
-func (e *harnessEnvironment) StartAgent(_ sessionwire.Tree, token string) environment.Agent {
+func (e *harnessEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
+	e.connections.mu.Lock()
+	e.connections.trees[token] = tree
+	e.connections.mu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &harnessAgent{cancel: cancel, started: make(chan struct{}), done: make(chan struct{})}
 	close(a.started)
@@ -70,9 +75,11 @@ func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 		byToken:   make(map[string]agent.Server),
 		processes: make(map[string]*processsupervisor.Supervisor),
 		cuts:      make(map[string]context.CancelFunc),
+		trees:     make(map[string]sessionwire.Tree),
 	}
 	return &harnessEnvironment{
-		Service: environment.New(cfg.UnifiedConfig, nil),
+		connections: h.agentConnections,
+		Service:     environment.New(cfg.UnifiedConfig, nil),
 		program: func(ctx context.Context, token string) error {
 			transport, closeTransport := agentclient.NewTransport(h.agentConnections.socket)
 			defer closeTransport()

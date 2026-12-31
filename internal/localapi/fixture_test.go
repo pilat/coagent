@@ -213,6 +213,7 @@ func newAPIFixture(t *testing.T) *apiFixture {
 			backend,
 			store,
 			pipelines,
+			pipelines,
 			environments,
 			discovery,
 			bus,

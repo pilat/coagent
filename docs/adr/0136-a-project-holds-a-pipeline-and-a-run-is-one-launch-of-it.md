@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
-- **Amended by:** [ADR-0141](0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)
+- **Amended by:** [ADR-0141](0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md), [ADR-0143](0143-the-server-walks-a-run-by-its-own-ledger.md)
 
 ## Context
 
