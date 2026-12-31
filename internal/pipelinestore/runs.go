@@ -54,10 +54,12 @@ func (s *Store) StartRun(ctx context.Context, launch Launch) (Progress, error) {
 	return progress, nil
 }
 
-// EndBlock records how a running execution ended, judges once what that leads to and starts it, all in one
-// transaction. A repeated or late end changes nothing and returns an empty Progress.
+// EndBlock masks and bounds what a block hands on, then atomically records its end, judges and starts what follows.
+// A repeated or late end changes nothing and returns an empty Progress.
 func (s *Store) EndBlock(ctx context.Context, executionID int64, end pipeline.Output) (Progress, error) {
 	var progress Progress
+
+	end = handOnOutput(end)
 
 	err := s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		execution, err := scanExecution(tx.QueryRowContext(ctx,

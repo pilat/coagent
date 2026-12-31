@@ -18,19 +18,6 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// blockedRespond holds every model call until the test ends.
-func blockedRespond(t *testing.T) (func(string, []llmwire.Message) *llmwire.Response, <-chan struct{}) {
-	t.Helper()
-	entered, release := make(chan struct{}), make(chan struct{})
-	t.Cleanup(func() { close(release) })
-	var once sync.Once
-	return func(string, []llmwire.Message) *llmwire.Response {
-		once.Do(func() { close(entered) })
-		<-release
-		return textReply("too late")
-	}, entered
-}
-
 func TestHarnessScenario_StopRunEndsEverySessionOfTheRun(t *testing.T) {
 	respond, entered := blockedRespond(t)
 	h := newHarness(t, harnessOptions{respond: respond})
@@ -114,23 +101,6 @@ func TestHarnessScenario_ClearIsRefusedInABlocksSession(t *testing.T) {
 	assert.Equal(t, controllerapi.RunSucceeded, h.runDetails(id).Run.State, "talking on does not move the run")
 }
 
-// park fires the budget of the block's session while its model call is held, and waits until the tree is parked.
-func park(t *testing.T, h *harness, session int64, release chan struct{}) {
-	t.Helper()
-	seconds := int64(60)
-	_, err := h.store.Arm(h.ctx, budget.Mutation{
-		RootSessionID: session, InputID: 1, DurationSeconds: &seconds, Receipt: "Budget armed",
-	})
-	require.NoError(t, err)
-	_, err = h.db.ExecContext(h.ctx, `UPDATE session_budgets SET armed_at = ? WHERE root_session_id = ?`,
-		time.Now().UTC().Add(-time.Hour), session)
-	require.NoError(t, err)
-	close(release)
-	h.waitWalk("session is parked", func() bool {
-		return h.session(session).Status == sessionwire.SessionStatusStopped && !h.mgr.parks.active(session)
-	})
-}
-
 func TestHarnessScenario_AParkedBlockGoesOnOrIsStopped(t *testing.T) {
 	for _, tc := range []struct {
 		name, input string
@@ -162,7 +132,7 @@ func TestHarnessScenario_AParkedBlockGoesOnOrIsStopped(t *testing.T) {
 	}
 }
 
-func TestBlockEnd_CutsAnEndlessReason(t *testing.T) {
+func TestBlockEnd_LeavesBoundingToTheLedger(t *testing.T) {
 	respond, entered := blockedRespond(t)
 	h := newHarness(t, harnessOptions{respond: respond})
 	id := h.startRun(onlyAsk("ask"), nil)
@@ -178,7 +148,50 @@ func TestBlockEnd_CutsAnEndlessReason(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ended)
 	assert.Equal(t, controllerapi.BlockFailed, end.State)
-	assert.LessOrEqual(t, len(end.Reason), pipelinestore.HandedOnBytes)
+	assert.Greater(t, len(end.Reason), pipelinestore.HandedOnBytes)
 	assert.True(t, strings.HasSuffix(end.Reason, "the cause"))
-	assert.True(t, end.ErrorsCut)
+	assert.False(t, end.ErrorsCut)
+	unlock, err := h.mgr.lockSessionTree(h.ctx, session)
+	require.NoError(t, err)
+	require.NoError(t, h.mgr.endSessionBlock(h.ctx, session))
+	unlock()
+	stored := h.execution(id, "Ask")
+	assert.LessOrEqual(t, len(stored.Reason), pipelinestore.HandedOnBytes)
+	assert.True(t, strings.HasSuffix(stored.Reason, "the cause"))
+	var cut bool
+	require.NoError(
+		t,
+		h.db.QueryRowContext(h.ctx, `SELECT errors_cut FROM run_blocks WHERE id = ?`, stored.ID).Scan(&cut),
+	)
+	assert.True(t, cut)
+}
+
+// blockedRespond holds every model call until the test ends.
+func blockedRespond(t *testing.T) (func(string, []llmwire.Message) *llmwire.Response, <-chan struct{}) {
+	t.Helper()
+	entered, release := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	var once sync.Once
+	return func(string, []llmwire.Message) *llmwire.Response {
+		once.Do(func() { close(entered) })
+		<-release
+		return textReply("too late")
+	}, entered
+}
+
+// park fires the budget of the block's session while its model call is held, and waits until the tree is parked.
+func park(t *testing.T, h *harness, session int64, release chan struct{}) {
+	t.Helper()
+	seconds := int64(60)
+	_, err := h.store.Arm(h.ctx, budget.Mutation{
+		RootSessionID: session, InputID: 1, DurationSeconds: &seconds, Receipt: "Budget armed",
+	})
+	require.NoError(t, err)
+	_, err = h.db.ExecContext(h.ctx, `UPDATE session_budgets SET armed_at = ? WHERE root_session_id = ?`,
+		time.Now().UTC().Add(-time.Hour), session)
+	require.NoError(t, err)
+	close(release)
+	h.waitWalk("session is parked", func() bool {
+		return h.session(session).Status == sessionwire.SessionStatusStopped && !h.mgr.parks.active(session)
+	})
 }

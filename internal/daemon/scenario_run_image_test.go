@@ -11,17 +11,6 @@ import (
 	"github.com/pilat/coagent/internal/llmwire"
 )
 
-func (h *harness) requestedImage(rootID int64) string {
-	h.t.Helper()
-	entry := h.treeAgent(rootID)
-	require.NotNil(h.t, entry)
-	h.agentConnections.mu.Lock()
-	defer h.agentConnections.mu.Unlock()
-	tree, found := h.agentConnections.trees[entry.token]
-	require.True(h.t, found)
-	return tree.Image
-}
-
 func TestHarnessScenario_ABlocksSessionWorksInTheImageOfItsRun(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
@@ -48,6 +37,17 @@ func TestHarnessScenario_ABlocksSessionWorksInTheImageOfItsRun(t *testing.T) {
 	saved.Image = "team/second:stable"
 	first.savePipeline(saved)
 	checkRunImageAfterRestart(t, first, id, root, definition.Image)
+}
+
+func (h *harness) requestedImage(rootID int64) string {
+	h.t.Helper()
+	entry := h.treeAgent(rootID)
+	require.NotNil(h.t, entry)
+	h.agentConnections.mu.Lock()
+	defer h.agentConnections.mu.Unlock()
+	tree, found := h.agentConnections.trees[entry.token]
+	require.True(h.t, found)
+	return tree.Image
 }
 
 func checkRunImageAfterRestart(t *testing.T, first *harness, runID, root int64, image string) {

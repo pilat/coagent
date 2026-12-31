@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-30
 - **Amends:** [ADR-0136](0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)
+- **Amended by:** [ADR-0143](0143-the-server-walks-a-run-by-its-own-ledger.md)
 
 ## Context
 

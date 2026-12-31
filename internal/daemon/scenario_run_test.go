@@ -13,28 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func pipelineOf(blocks []controllerapi.Block, connections ...controllerapi.Connection) controllerapi.Pipeline {
-	return controllerapi.Pipeline{
-		Inputs: []controllerapi.PipelineInput{{Name: "task"}}, Blocks: blocks, Connections: connections,
-	}
-}
-
-func onlyAsk(message string) controllerapi.Pipeline {
-	return pipelineOf([]controllerapi.Block{aiBlock("Ask", message)}, after("", "Ask"))
-}
-
-// askThen lets the second block see everything the first one hands on.
-func askThen(on controllerapi.ConnectionOutcome) controllerapi.Pipeline {
-	return pipelineOf(
-		[]controllerapi.Block{
-			aiBlock("Ask", "ASK {{input.task}}"),
-			aiBlock("Next", "NEXT {{Ask}} {{Ask.errors}} {{Ask.status}}"),
-		},
-		after("", "Ask"),
-		controllerapi.Connection{From: "Ask", To: "Next", On: on},
-	)
-}
-
 func TestHarnessScenario_RunHandsAnAnswerOnAsData(t *testing.T) {
 	definition := askThen(controllerapi.OnSuccess)
 	definition.Blocks[0].AI.Instructions = "ALWAYS_LIST_RISKS"
@@ -96,25 +74,6 @@ func TestHarnessScenario_AnAnswerLeadsBackUntilTheLimitIsUsedUp(t *testing.T) {
 	}
 }
 
-func reviewUntilAccepted(rejected int) func(string, []llmwire.Message) *llmwire.Response {
-	reviews := make(map[int]bool)
-	var mu sync.Mutex
-	return func(_ string, messages []llmwire.Message) *llmwire.Response {
-		for _, message := range messages {
-			if at := strings.Index(message.Content, "REVIEW attempt"); at >= 0 {
-				mu.Lock()
-				defer mu.Unlock()
-				reviews[strings.Count(message.Content, "x")] = true
-				if len(reviews) <= rejected {
-					return textReply("RETRY")
-				}
-				return textReply("GOOD")
-			}
-		}
-		return textReply(strings.Repeat("x", len(reviews)+1))
-	}
-}
-
 func TestHarnessScenario_RunSurvivesARestartDuringABlock(t *testing.T) {
 	entered := make(chan struct{})
 	var once sync.Once
@@ -137,32 +96,6 @@ func TestHarnessScenario_RunSurvivesARestartDuringABlock(t *testing.T) {
 	second.waitRun(id, controllerapi.RunSucceeded)
 	assert.Equal(t, interrupted.ID, second.execution(id, "Next").ID, "the same session went on")
 	assert.Equal(t, 1, second.execution(id, "Ask").Attempt)
-}
-
-// loseEnd answers in the first block and makes the ledger write of its end fail, so only stored rows know of it.
-func loseEnd(t *testing.T, h *harness) (int64, int64) {
-	t.Helper()
-	_, err := h.db.ExecContext(h.ctx, `CREATE TRIGGER lose_end BEFORE UPDATE OF state ON run_blocks
-		BEGIN SELECT RAISE(ABORT, 'lost'); END`)
-	require.NoError(t, err)
-	id := h.startRun(askThen(controllerapi.OnSuccess), nil)
-	session := h.execution(id, "Ask").SessionID
-	h.waitWalk("answer is stored", func() bool {
-		_, answered, err := h.store.Answer(h.ctx, session)
-		return err == nil && answered && !h.mgr.HasActiveLoop(session)
-	})
-	// The lost write comes right after the runner has left; the tree's fence is free once it has been tried.
-	unlock, err := h.mgr.lockSessionTree(h.ctx, session)
-	require.NoError(t, err)
-	unlock()
-	assert.Equal(t, controllerapi.BlockRunning, h.execution(id, "Ask").State)
-	return id, session
-}
-
-func keepEnds(t *testing.T, h *harness) {
-	t.Helper()
-	_, err := h.db.ExecContext(h.ctx, `DROP TRIGGER lose_end`)
-	require.NoError(t, err)
 }
 
 func TestHarnessScenario_RestartDerivesABlocksEndFromStoredRows(t *testing.T) {
@@ -295,4 +228,71 @@ func TestHarnessScenario_CreateSessionStartsNoRun(t *testing.T) {
 	assert.Equal(t, map[int64]int64{root: 0}, h.servedRunIDs())
 	h.reply(root, "and again", "done")
 	require.NoError(t, h.mgr.sendToSession(h.ctx, root, "/clear"))
+}
+
+func pipelineOf(blocks []controllerapi.Block, connections ...controllerapi.Connection) controllerapi.Pipeline {
+	return controllerapi.Pipeline{
+		Inputs: []controllerapi.PipelineInput{{Name: "task"}}, Blocks: blocks, Connections: connections,
+	}
+}
+
+func onlyAsk(message string) controllerapi.Pipeline {
+	return pipelineOf([]controllerapi.Block{aiBlock("Ask", message)}, after("", "Ask"))
+}
+
+// askThen lets the second block see everything the first one hands on.
+func askThen(on controllerapi.ConnectionOutcome) controllerapi.Pipeline {
+	return pipelineOf(
+		[]controllerapi.Block{
+			aiBlock("Ask", "ASK {{input.task}}"),
+			aiBlock("Next", "NEXT {{Ask}} {{Ask.errors}} {{Ask.status}}"),
+		},
+		after("", "Ask"),
+		controllerapi.Connection{From: "Ask", To: "Next", On: on},
+	)
+}
+
+func reviewUntilAccepted(rejected int) func(string, []llmwire.Message) *llmwire.Response {
+	reviews := make(map[int]bool)
+	var mu sync.Mutex
+	return func(_ string, messages []llmwire.Message) *llmwire.Response {
+		for _, message := range messages {
+			if at := strings.Index(message.Content, "REVIEW attempt"); at >= 0 {
+				mu.Lock()
+				defer mu.Unlock()
+				reviews[strings.Count(message.Content, "x")] = true
+				if len(reviews) <= rejected {
+					return textReply("RETRY")
+				}
+				return textReply("GOOD")
+			}
+		}
+		return textReply(strings.Repeat("x", len(reviews)+1))
+	}
+}
+
+// loseEnd answers in the first block and makes the ledger write of its end fail, so only stored rows know of it.
+func loseEnd(t *testing.T, h *harness) (int64, int64) {
+	t.Helper()
+	_, err := h.db.ExecContext(h.ctx, `CREATE TRIGGER lose_end BEFORE UPDATE OF state ON run_blocks
+		BEGIN SELECT RAISE(ABORT, 'lost'); END`)
+	require.NoError(t, err)
+	id := h.startRun(askThen(controllerapi.OnSuccess), nil)
+	session := h.execution(id, "Ask").SessionID
+	h.waitWalk("answer is stored", func() bool {
+		_, answered, err := h.store.Answer(h.ctx, session)
+		return err == nil && answered && !h.mgr.HasActiveLoop(session)
+	})
+	// The lost write comes right after the runner has left; the tree's fence is free once it has been tried.
+	unlock, err := h.mgr.lockSessionTree(h.ctx, session)
+	require.NoError(t, err)
+	unlock()
+	assert.Equal(t, controllerapi.BlockRunning, h.execution(id, "Ask").State)
+	return id, session
+}
+
+func keepEnds(t *testing.T, h *harness) {
+	t.Helper()
+	_, err := h.db.ExecContext(h.ctx, `DROP TRIGGER lose_end`)
+	require.NoError(t, err)
 }

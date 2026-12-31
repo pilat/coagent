@@ -17,13 +17,6 @@ type runEnumStub struct {
 	pipelineStub
 }
 
-func (s *runEnumStub) ListRuns(
-	_ context.Context, query controllerapi.RunQuery,
-) ([]controllerapi.Run, bool, error) {
-	s.query = query
-	return []controllerapi.Run{s.details.Run}, false, nil
-}
-
 func TestPipelineService_CarriesEveryRunState(t *testing.T) {
 	for _, test := range []struct {
 		word controllerapi.RunState
@@ -119,6 +112,13 @@ func TestPipelineService_CarriesEveryRunStarter(t *testing.T) {
 			assert.Equal(t, test.wire, listed.GetRuns()[0].GetStartedBy())
 		})
 	}
+}
+
+func (s *runEnumStub) ListRuns(
+	_ context.Context, query controllerapi.RunQuery,
+) ([]controllerapi.Run, bool, error) {
+	s.query = query
+	return []controllerapi.Run{s.details.Run}, false, nil
 }
 
 func runEnumClient(t *testing.T, stub *runEnumStub) coagentv1connect.PipelineServiceClient {

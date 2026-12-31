@@ -28,7 +28,7 @@ func TestValues_Message_InputsAndStatus(t *testing.T) {
 		{
 			name:     "a status is the server's word",
 			template: "{{Tests.status}} {{Ask.status}} {{Skip.status}} [{{Later.status}}]",
-			want:     "failed failed skipped []",
+			want:     "failed failed  []",
 		},
 	})
 }

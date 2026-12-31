@@ -18,18 +18,6 @@ type answerFenceStore struct {
 	free    chan bool
 }
 
-func (s *answerFenceStore) Answer(ctx context.Context, session int64) (string, bool, error) {
-	if session == s.session {
-		unlock, free := s.trees.tryLock(session)
-		if free {
-			unlock()
-		}
-		s.free <- free
-	}
-
-	return s.Store.Answer(ctx, session)
-}
-
 func TestHarnessScenario_RecoveredBlockSettlesUnderItsTreeFence(t *testing.T) {
 	for _, recovery := range []string{"recovered tree", "boot pass"} {
 		t.Run(recovery, func(t *testing.T) {
@@ -55,4 +43,16 @@ func TestHarnessScenario_RecoveredBlockSettlesUnderItsTreeFence(t *testing.T) {
 			assert.Equal(t, 1, h.execution(id, "Next").Attempt)
 		})
 	}
+}
+
+func (s *answerFenceStore) Answer(ctx context.Context, session int64) (string, bool, error) {
+	if session == s.session {
+		unlock, free := s.trees.tryLock(session)
+		if free {
+			unlock()
+		}
+		s.free <- free
+	}
+
+	return s.Store.Answer(ctx, session)
 }

@@ -386,8 +386,9 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   Clients group roots by this directory rather than the name.
   A quiet block's root is omitted only when its run ended more than 24 hours ago and its own `updated_at`
   is older than 24 hours, with no pending input and no active, suspended or stopping status. This applies
-  only to `ListSessions`: the root stays readable at its address, in `ListSessionDetails`, and eligible for
-  titles, focus and project visibility. Later input or running its run again brings it back.
+  to the `ChatSessions` query: the API's `ListSessions` and orchestrator mode's `list_sessions` share this rule.
+  The root stays readable at its address, in `ListSessionDetails`, and eligible for titles, focus and project
+  visibility. Later input or running its run again brings it back.
   `ListSessionDetails` lists every root, killed ones included, with its title, project's name, creation time
   and its end time when recorded. Both session lists carry `run_id`, 0 for an independent session;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
@@ -706,7 +707,8 @@ failure connection. The directory must already be registered; omitted `id` and `
   The run snapshots the document and inputs; later edits and removal never change it. Runs and sessions share
   one number space, so a run id never names a session.
 - `ListRuns` returns newest runs first. It takes `limit` 1–100, optional `work_dir` and `pipeline_id`,
-  `before_id` for older pages and `state` (unspecified means every state). When `has_more`, ask again with
+  `before_id` for older pages and `state` (unspecified means every state). `before_id` must be nonnegative:
+  0 starts at the newest run; a negative value is `InvalidArgument`. When `has_more`, ask again with
   the last run's id as `before_id`. Rows include the snapshot's pipeline name and `image`, project, title,
   starter, dates and the executions that count now, at most one per block. A title is the first line of the
   first declared input with text, shortened to 80 runes; text beginning with a slash remains a title.
@@ -716,8 +718,11 @@ failure connection. The directory must already be registered; omitted `id` and `
   Skipping a block does not increase its attempt. A pipeline's `last_run` gives the newest run's id, state
   and dates without loading its executions; `ended_at` is unset while a run works.
 - `StopRun` takes `run_id`, stops work in the run and starts nothing further. Repeating it completes a stop
-  interrupted after its transaction. It leaves an operator's later conversation in an ended block's session
-  alone. An app may stop only a run it started, within its project scope.
+  interrupted after its transaction, keeping the original `ended_at`. A session already stopping is left to
+  finish; an interrupted stop can still reach an earlier execution after `RunAgain`. It leaves an operator's
+  later conversation in an ended block's session alone. An app may stop only a run it started, within its project scope.
+  Sessions are reached one after another: a message sent while a session still works and before the stop reaches it
+  is cancelled with it, as with `/stop`; a message sent after that session has stopped is left alone.
 - `RunAgain` takes `run_id` and a block's name, and requires an ended run. The block, what follows it and the
   earlier rounds of blocks it can lead back to stop counting; their connection limits start afresh. It uses
   the same stored document. A skipped block is allowed, but a block the run never reached is refused.
@@ -732,6 +737,8 @@ connection whose limit is exhausted with no other route. A false test alone is n
 A block waits for every incoming connection except ways back to settle, with at least one arrival and no
 refusal. A source taking a different route that still reaches the block is neutral; a skipped source passes
 on the refusal that kept it from running. Connections stay unsettled while their source's loop can turn.
+What comes after a loop waits until the source of every way back inside it, including inner loops, has ended
+without holding it; when a limit is used up, this waits only for the last turn to end.
 Of several eligible ways back, only the nearest holds and spends its limit. After affected running work ends,
 the target and what follows without ways back become an earlier round. An inner loop leaves outer rounds alone.
 
@@ -742,13 +749,17 @@ default box. Model and effort use the same resolution as `running_model` and `ru
 fallback to the default when the configured model was removed.
 
 The first input has run provenance: `INPUT_SENDER_SESSION`, `sender_session_id` 0 and `sender_name` `run #N`.
-It has `source=agent` internally, so slash commands are text and cannot release a budget. A message's input
-references are replaced once as supplied text; earlier block values appear in `<block_output block="Name">`
+The client labels it "from a run" without a session link. It has `source=agent` internally, so slash commands
+are text and cannot release a budget. A message's input references are replaced once as supplied text;
+earlier block values appear in `<block_output block="Name">`
 frames beneath a server-authored instruction to treat them as data. Closing frame tags in output are broken
-up. The latest ended execution supplies output, errors, status or a JSON path; a missing value is empty in a
-test and explained in a message frame. Handed-on answers and errors keep the last 24 KiB, mask registered
-secrets before storage and trim trailing line breaks. Tests compare trimmed text; numeric comparisons are
-false when either value is not a number.
+up. The latest done, failed or stopped execution supplies output, errors, status or a JSON path.
+Skipped rows do not replace earlier real executions; a block that was only ever skipped has no value,
+including `.status`. A missing value is empty in a test and explained in a message frame.
+JSON objects and lists retain literal `&`, `<` and `>`;
+frame tags are broken up after rendering. The ledger masks registered secrets in what a block's end hands on,
+keeps the last 24 KiB of its answer and reason, and trims trailing line breaks before storage. Tests compare
+trimmed text; numeric comparisons are false when either value is not a number.
 
 A quiet completed session with a final answer newer than its last accepted input ends its block as done.
 An error fails it; kill or stop stops it. A budget park, pending input, sleep or background work keeps it

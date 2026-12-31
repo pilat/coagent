@@ -11,7 +11,6 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/pipeline"
-	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -87,9 +86,7 @@ func (s *Service) blockEnd(ctx context.Context, sessionID int64) (pipeline.Outpu
 			return pipeline.Output{}, false, fmt.Errorf("load why a block failed: %w", err)
 		}
 
-		text, cut := pipelinestore.HandOn(reason)
-
-		return pipeline.Output{State: controllerapi.BlockFailed, Reason: text, ErrorsCut: cut}, true, nil
+		return pipeline.Output{State: controllerapi.BlockFailed, Reason: reason}, true, nil
 	case sessionwire.SessionStatusCompleted:
 		return s.answeredBlockEnd(ctx, sessionID)
 	case sessionwire.SessionStatusActive, sessionwire.SessionStatusSuspended, sessionwire.SessionStatusStopping,
@@ -128,9 +125,7 @@ func (s *Service) answeredBlockEnd(ctx context.Context, sessionID int64) (pipeli
 		return pipeline.Output{}, false, nil
 	}
 
-	text, cut := pipelinestore.HandOn(answer)
-
-	return pipeline.Output{State: controllerapi.BlockDone, Text: text, TextCut: cut}, true, nil
+	return pipeline.Output{State: controllerapi.BlockDone, Text: answer}, true, nil
 }
 
 // recoverRuns settles what an earlier server left running: a session may have ended its block right before the

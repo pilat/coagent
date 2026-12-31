@@ -74,8 +74,10 @@ func (s *Store) StopRun(ctx context.Context, runID int64) ([]int64, error) {
 			return err
 		}
 
-		if err := setRunStateTx(ctx, tx, runID, controllerapi.RunStopped); err != nil {
-			return err
+		if !current.state.Ended() {
+			if err := setRunStateTx(ctx, tx, runID, controllerapi.RunStopped); err != nil {
+				return err
+			}
 		}
 
 		stopped, err = stoppedTx(ctx, tx, runID)
@@ -113,7 +115,7 @@ func stopExecutionsTx(ctx context.Context, tx *sql.Tx, runID int64) error {
 // are not the run's to end, nor is a session in which the operator has gone on since.
 func stoppedTx(ctx context.Context, tx *sql.Tx, runID int64) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT session_id FROM run_blocks stopped
-		WHERE run_id = ? AND state = 'stopped' AND counted = 'now' AND reason = ? AND NOT EXISTS (
+		WHERE run_id = ? AND state = 'stopped' AND reason = ? AND NOT EXISTS (
 			SELECT 1 FROM session_inbox WHERE session_id = stopped.session_id AND source = 'user'
 			AND (state = 'pending' OR accepted_message_id IS NOT NULL) AND received_at > stopped.ended_at)
 		ORDER BY id`, runID, stoppedWithRun)

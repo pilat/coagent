@@ -87,7 +87,7 @@ lines internal/config 2028
 lines internal/configapply 1251
 lines internal/configops 1617
 lines internal/controllerapi 1156
-lines internal/daemon 9323
+lines internal/daemon 9343
 lines internal/egress 962
 lines internal/environment 2033
 lines internal/git 587
@@ -99,7 +99,7 @@ lines internal/llm 4639
 lines internal/llm/llmtest 56
 lines internal/llmwire 244
 lines internal/loader 1084
-lines internal/localapi 3277
+lines internal/localapi 3281
 lines internal/logger 499
 lines internal/lsp 2828
 lines internal/managercontrol 2619
@@ -114,9 +114,9 @@ lines internal/memory 136
 lines internal/migrate 1376
 lines internal/netguard 132
 lines internal/orchestrator 148
-lines internal/pipeline 1287
+lines internal/pipeline 1305
 lines internal/pipeline/pipelinetest 35
-lines internal/pipelinestore 1372
+lines internal/pipelinestore 1389
 lines internal/processsupervisor 1823
 lines internal/procexec 356
 lines internal/progress 293
@@ -131,7 +131,7 @@ lines internal/sessionbus 160
 lines internal/sessionevent 279
 lines internal/sessionfile 404
 lines internal/sessionprompt 1075
-lines internal/sessionstore 7592
+lines internal/sessionstore 7601
 lines internal/sessionstore/sessionstoretest 66
 lines internal/sessionwire 1444
 lines internal/shellenv 855

@@ -139,6 +139,7 @@ function senderOf(x: SessionInput, self: string): ReactNode {
     case InputSender.SCHEDULE:
       return "Schedule";
     case InputSender.SESSION:
+      if (x.senderSessionId === 0n) return "from a run";
       return (
         <>
           from <RunLink id={x.senderSessionId} fallback={x.senderName.split(" · ").pop()} />

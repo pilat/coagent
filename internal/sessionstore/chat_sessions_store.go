@@ -28,9 +28,51 @@ const newestAsk = `source IN ('user', 'agent', 'schedule') ORDER BY id DESC LIMI
 const askSenderSQL = `COALESCE(json_extract(ask.attributes, '$.` + sessionwire.InputAttributeSenderSessionID + `'), 0),
 		COALESCE(json_extract(ask.attributes, '$.` + sessionwire.InputAttributeSenderApp + `'), '')`
 
+const quietEndedRunSQL = `s.status NOT IN ('active', 'suspended', 'stopping')
+	AND s.updated_at < ?
+	AND NOT EXISTS (SELECT 1 FROM session_inbox WHERE session_id = s.id AND state = 'pending')
+	AND EXISTS (SELECT 1 FROM run_blocks b JOIN runs r ON r.id = b.run_id
+		WHERE b.session_id = s.id AND r.ended_at < ?)`
+
 // ChatSessions lists live roots by their last output or conversational input.
 // Quiet sessions of runs ended more than a day ago leave this list but remain readable.
 func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
+	rows, err := s.chatSessionRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var sessions []ChatSession
+
+	for rows.Next() {
+		session, err := scanChatSession(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		sessions = append(sessions, session)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate chat session summaries: %w", err)
+	}
+
+	slices.SortFunc(sessions, compareChatSessions)
+
+	return sessions, nil
+}
+
+// ChatDisplayName shares the root's display name across session lists and sender provenance.
+func ChatDisplayName(project, title string) string {
+	if title != "" {
+		return project + " · " + title
+	}
+
+	return project
+}
+
+func (s *Store) chatSessionRows(ctx context.Context) (*sql.Rows, error) {
 	cutoff := time.Now().UTC().Add(-24 * time.Hour)
 
 	rows, err := s.db.QueryContext(ctx, `WITH scheduled AS MATERIALIZED (
@@ -63,45 +105,12 @@ func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
 		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'accepted'
 			AND accepted_message_id IS NOT NULL AND `+newestAsk+`), 0),
 		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'pending' AND `+newestAsk+`), 0))
-	WHERE `+liveChatRootSQL+` AND NOT (
-		s.status NOT IN ('active', 'suspended', 'stopping')
-		AND s.updated_at < ?
-		AND NOT EXISTS (SELECT 1 FROM session_inbox WHERE session_id = s.id AND state = 'pending')
-		AND EXISTS (SELECT 1 FROM run_blocks b JOIN runs r ON r.id = b.run_id
-			WHERE b.session_id = s.id AND r.ended_at < ?)
-	)`, chatPreviewReadRunes, cutoff, cutoff)
+	WHERE `+liveChatRootSQL+` AND NOT (`+quietEndedRunSQL+`)`, chatPreviewReadRunes, cutoff, cutoff)
 	if err != nil {
 		return nil, fmt.Errorf("load chat session summaries: %w", err)
 	}
-	defer rows.Close()
 
-	var sessions []ChatSession
-
-	for rows.Next() {
-		session, err := scanChatSession(rows)
-		if err != nil {
-			return nil, err
-		}
-
-		sessions = append(sessions, session)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate chat session summaries: %w", err)
-	}
-
-	slices.SortFunc(sessions, compareChatSessions)
-
-	return sessions, nil
-}
-
-// ChatDisplayName shares the root's display name across session lists and sender provenance.
-func ChatDisplayName(project, title string) string {
-	if title != "" {
-		return project + " · " + title
-	}
-
-	return project
+	return rows, nil
 }
 
 func scanChatSession(rows *sql.Rows) (ChatSession, error) {

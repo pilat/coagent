@@ -100,12 +100,12 @@ func (v Values) text(ref reference) (string, bool, string) {
 	}
 
 	output := v.Blocks[ref.name]
-	if ref.part == statusPart {
-		return string(output.State), false, ""
-	}
-
 	if output.State == "" || output.State == controllerapi.BlockSkipped {
 		return "", false, notRunSentence
+	}
+
+	if ref.part == statusPart {
+		return string(output.State), false, ""
 	}
 
 	switch ref.part {
@@ -162,7 +162,10 @@ func field(document string, path []string) (string, bool) {
 		return text, true
 	}
 
-	encoded, err := json.Marshal(value)
+	var encoded strings.Builder
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(value)
 
-	return string(encoded), err == nil
+	return strings.TrimSuffix(encoded.String(), "\n"), err == nil
 }

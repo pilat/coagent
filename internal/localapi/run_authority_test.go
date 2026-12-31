@@ -15,23 +15,6 @@ import (
 	"github.com/pilat/coagent/internal/pipelinestore"
 )
 
-func (b *apiBackend) StartRun(ctx context.Context, start controllerapi.RunStart, starter string) (int64, error) {
-	progress, err := b.pipelines.StartRun(ctx, pipelinestore.Launch{
-		PipelineID: start.PipelineID, Inputs: start.Inputs, StartedBy: starter, Key: start.IdempotencyKey,
-	})
-	return progress.RunID, err
-}
-
-func (b *apiBackend) StopRun(ctx context.Context, id int64, _ string) error {
-	_, err := b.pipelines.StopRun(ctx, id)
-	return err
-}
-
-func (b *apiBackend) RunAgain(ctx context.Context, id int64, block string) error {
-	_, err := b.pipelines.RunAgain(ctx, id, block)
-	return err
-}
-
 func TestPipelineService_AppRunRefusalsUsePermissionDenied(t *testing.T) {
 	t.Parallel()
 	authority := newPipelineAuthority(t, true)
@@ -126,6 +109,23 @@ func TestPipelineService_RunCallsRefuseUnknownTokens(t *testing.T) {
 			assert.Equal(t, "invalid bearer token", refusalMessage(t, err))
 		})
 	}
+}
+
+func (b *apiBackend) StartRun(ctx context.Context, start controllerapi.RunStart, starter string) (int64, error) {
+	progress, err := b.pipelines.StartRun(ctx, pipelinestore.Launch{
+		PipelineID: start.PipelineID, Inputs: start.Inputs, StartedBy: starter, Key: start.IdempotencyKey,
+	})
+	return progress.RunID, err
+}
+
+func (b *apiBackend) StopRun(ctx context.Context, id int64, _ string) error {
+	_, err := b.pipelines.StopRun(ctx, id)
+	return err
+}
+
+func (b *apiBackend) RunAgain(ctx context.Context, id int64, block string) error {
+	_, err := b.pipelines.RunAgain(ctx, id, block)
+	return err
 }
 
 func startAPIRun(t *testing.T, client coagentv1connect.PipelineServiceClient, id int64, key string) int64 {

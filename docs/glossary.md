@@ -20,6 +20,7 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
   and no human authority. The stored source value `agent` means "written by another session, app or run";
   it does not name the **agent** process.
   The target sees a host-authored line naming the sender; run messages name `run #N`.
+  In the client their source reads "from a run" as plain text, with no link to a session.
   _Avoid_: relay, forward, reply.
 - **sender provenance**: The sending session's id and names, an app's client id or a run's id, carried as inbox attributes
   of a sent message or host-written lifecycle command. They name the author in the target's chat and, for a sent

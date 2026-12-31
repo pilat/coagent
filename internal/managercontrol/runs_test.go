@@ -11,18 +11,6 @@ import (
 	"github.com/pilat/coagent/internal/pipelinestore"
 )
 
-func (b *appTestBackend) StartRun(ctx context.Context, start controllerapi.RunStart, startedBy string) (int64, error) {
-	progress, err := b.pipelines.StartRun(ctx, pipelinestore.Launch{
-		PipelineID: start.PipelineID, StartedBy: startedBy, Key: start.IdempotencyKey,
-	})
-	return progress.RunID, err
-}
-
-func (b *appTestBackend) StopRun(_ context.Context, id int64, app string) error {
-	b.calls = append(b.calls, appBackendCall{verb: "stop run", app: app, id: id})
-	return nil
-}
-
 func TestAppRuns_StayInScope(t *testing.T) {
 	t.Parallel()
 	f := newAppFixture(t)
@@ -67,6 +55,18 @@ func TestAppRuns_StayInScope(t *testing.T) {
 		{verb: "stop run", app: "bot", id: own}, {verb: "stop run", id: theirs},
 	}, f.backend.calls)
 	assertAppRunDenied(t, app.RunAgain(t.Context(), own, "A"), "an app cannot run a block again")
+}
+
+func (b *appTestBackend) StartRun(ctx context.Context, start controllerapi.RunStart, startedBy string) (int64, error) {
+	progress, err := b.pipelines.StartRun(ctx, pipelinestore.Launch{
+		PipelineID: start.PipelineID, StartedBy: startedBy, Key: start.IdempotencyKey,
+	})
+	return progress.RunID, err
+}
+
+func (b *appTestBackend) StopRun(_ context.Context, id int64, app string) error {
+	b.calls = append(b.calls, appBackendCall{verb: "stop run", app: app, id: id})
+	return nil
 }
 
 func assertAppRunDenied(t *testing.T, err error, message string) {

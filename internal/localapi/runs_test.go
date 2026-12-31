@@ -15,6 +15,15 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 )
 
+func TestPipelineService_RunsAndRefusals(t *testing.T) {
+	t.Parallel()
+	stub, started := failedRunStub()
+	client := pipelineClient(t, stub)
+	assertRunStartAndFilter(t, stub, client)
+	assertRunDetails(t, client, started)
+	assertRunRefusals(t, client)
+}
+
 func (s *pipelineStub) StartRun(_ context.Context, start controllerapi.RunStart) (int64, error) {
 	s.start = start
 	return 812, nil
@@ -32,15 +41,6 @@ func (s *pipelineStub) ListRuns(
 ) ([]controllerapi.Run, bool, error) {
 	s.query = query
 	return nil, false, nil
-}
-
-func TestPipelineService_RunsAndRefusals(t *testing.T) {
-	t.Parallel()
-	stub, started := failedRunStub()
-	client := pipelineClient(t, stub)
-	assertRunStartAndFilter(t, stub, client)
-	assertRunDetails(t, client, started)
-	assertRunRefusals(t, client)
 }
 
 func failedRunStub() (*pipelineStub, time.Time) {

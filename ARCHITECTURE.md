@@ -483,7 +483,7 @@ A join waits for settled non-back connections, at least one arrival and no refus
 Turn outcome and boot use the same stored-row `blockEnd`: error fails, kill or stop stops, a budget park keeps working, and a quiet completed session ends only with an answer newer than its last accepted input.
 A first block message uses `source=agent` and run provenance, grants no command authority and releases no budget. Substitution runs once; earlier answers stay framed as data and are masked and bounded to 24 KiB before storage. Later input to an ended block never moves its run; `/clear` is refused.
 Tree creation takes the image from the root's run snapshot, including after edits, removal, restart and later conversation. Independent sessions use the default box. Apps launch in scope, stop only runs they started and cannot run again.
-Only `ChatSessions` omits a run's root when both run end and root update are older than 24 hours, no input is pending and status is not active, suspended or stopping. Details, titles, focus, address reads and project visibility remain available; new input or running again restores listing.
+`ChatSessions` alone omits run roots when run end and root update are older than 24 hours, no input is pending and status is not active, suspended or stopping. API `ListSessions` and orchestrator `list_sessions` share this rule. Details, titles, focus, address reads and project visibility stay available; new input or running again restores listing.
 
 ### Append-only transcript and compaction
 

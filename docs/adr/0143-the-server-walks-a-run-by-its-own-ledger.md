@@ -2,9 +2,12 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
-- **Amends:** [ADR-0136](0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)
+- **Amends:** [ADR-0136](0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md), [ADR-0141](0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)
 
 ## Context
+
+This amends ADR-0141's document-only contract: the server now launches and walks stored pipelines;
+its document and validation decisions remain in force, while its no-execution statements remain history.
 
 ADR-0136 named the durable facts an engine would need. Projects now hold checked pipeline documents
 ([ADR-0141](0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)), and sessions already persist,
@@ -29,6 +32,9 @@ project's box. Runs must also keep working after the operator edits or removes t
 - **Joins wait until every incoming connection except ways back is settled.** At least one must arrive and none
   refuse. A skipped source passes on the refusal that kept it from starting; another taken route reaching the join
   is neutral. A source on a loop stays unsettled while that loop can still turn.
+  An outer loop remains open until every way-back source inside it, including inner loops, has ended without
+  holding that way back.
+  What comes after the loop waits for those sources even when a limit is used up, only until the last turn ends.
 - **Only the nearest eligible way back holds and counts.** It waits for the affected work to end, then makes the
   target and everything reachable from it without ways back an earlier round. An inner loop leaves outer work alone.
   Running an ended run again from a block resets that block, what follows it and the earlier rounds whose limits
@@ -42,9 +48,12 @@ project's box. Runs must also keep working after the operator edits or removes t
   once. A later conversation in an ended block's session never moves the run. Clearing that session is refused.
 - **Stopping a run reaches only sessions ended by that stop or an earlier stop of the run.** A later operator turn
   is left alone. Apps start runs in their project scope and stop only those they started; only operators run again.
+  Sessions stop one after another: a message sent to one still working before its stop is reached is cancelled as with
+  `/stop`, while a message sent after that session has stopped is left alone.
 - **Only `ChatSessions` omits quiet old block sessions.** Both the run's end and the root's last update must be
   older than 24 hours, with no pending input and no active, suspended or stopping status. This limits the live
-  list's cost without changing titles, focus, project visibility, detailed lists or address reads. New input or
+  list's cost without changing titles, focus, project visibility, detailed lists or address reads. The API's
+  `ListSessions` and orchestrator mode's `list_sessions` read that query and share the omission. New input or
   running the run again brings the session back into the list.
 
 ## Consequences
@@ -65,6 +74,13 @@ them working; repeating Stop finishes it. A manually stopped side branch may run
 branch with a false test and no alternative path to a join makes the join skipped. JSON reference paths cannot
 name keys containing dots. An unavailable or unusable image fails the first block needing it with the original
 box error. Existing default-box dialogs may still include sessions working in another image's box.
+
+- A later migration rebuilding `sessions` must preserve its sequence's high-water mark, or new sessions could reuse run ids.
+- A registered secret written with JSON escapes can bypass literal masking and reappear through `{{A.json.x}}`.
+- A rendered message has no total bound: twenty references at 24 KiB contribute about 480 KiB plus fixed text and frames.
+- An answer larger than 24 KiB is cut and may no longer parse as JSON for a reference.
+- A schedule set by a block's model does not hold the block open.
+- A background process that never ends keeps its block running until stopped.
 
 ## Alternatives Considered
 

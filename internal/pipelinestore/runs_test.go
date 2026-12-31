@@ -13,51 +13,6 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func (f *fixture) start(definition controllerapi.Pipeline, inputs map[string]string) int64 {
-	f.t.Helper()
-	progress, err := f.store.StartRun(f.t.Context(), Launch{
-		PipelineID: definition.ID, Inputs: inputs, StartedBy: controllerapi.StartedByOperator,
-	})
-	require.NoError(f.t, err)
-	return progress.RunID
-}
-
-func (f *fixture) run(id int64) controllerapi.RunDetails {
-	f.t.Helper()
-	details, err := f.store.Run(f.t.Context(), id)
-	require.NoError(f.t, err)
-	return details
-}
-
-// execution returns the one that counts now, or a zero one.
-func (f *fixture) execution(runID int64, block string) controllerapi.BlockExecution {
-	f.t.Helper()
-	for _, execution := range f.run(runID).Run.Executions {
-		if execution.Block == block {
-			return execution
-		}
-	}
-	return controllerapi.BlockExecution{}
-}
-
-func (f *fixture) end(runID int64, block string, state controllerapi.BlockState, output string) controllerapi.RunState {
-	f.t.Helper()
-	execution := f.execution(runID, block)
-	require.Equal(f.t, controllerapi.BlockRunning, execution.State, "block %s", block)
-	_, err := f.store.EndBlock(f.t.Context(), execution.ID, pipeline.Output{State: state, Text: output})
-	require.NoError(f.t, err)
-	return f.run(runID).Run.State
-}
-
-// message returns what the block's session was sent first.
-func (f *fixture) message(runID int64, block string) *sessionwire.InboxInput {
-	f.t.Helper()
-	inputs, err := f.sessions.ListPending(f.t.Context(), f.execution(runID, block).SessionID)
-	require.NoError(f.t, err)
-	require.Len(f.t, inputs, 1)
-	return inputs[0]
-}
-
 func TestStartRun_SendsTheMessageAsTextOfTheRun(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -268,4 +223,49 @@ func TestRuns_PagesNewestFirstAndFilters(t *testing.T) {
 	assert.Equal(t, controllerapi.RunRunning, listed[0].LastRun.State)
 	assert.Nil(t, listed[0].LastRun.EndedAt)
 	assert.Nil(t, listed[1].LastRun)
+}
+
+func (f *fixture) start(definition controllerapi.Pipeline, inputs map[string]string) int64 {
+	f.t.Helper()
+	progress, err := f.store.StartRun(f.t.Context(), Launch{
+		PipelineID: definition.ID, Inputs: inputs, StartedBy: controllerapi.StartedByOperator,
+	})
+	require.NoError(f.t, err)
+	return progress.RunID
+}
+
+func (f *fixture) run(id int64) controllerapi.RunDetails {
+	f.t.Helper()
+	details, err := f.store.Run(f.t.Context(), id)
+	require.NoError(f.t, err)
+	return details
+}
+
+// execution returns the one that counts now, or a zero one.
+func (f *fixture) execution(runID int64, block string) controllerapi.BlockExecution {
+	f.t.Helper()
+	for _, execution := range f.run(runID).Run.Executions {
+		if execution.Block == block {
+			return execution
+		}
+	}
+	return controllerapi.BlockExecution{}
+}
+
+func (f *fixture) end(runID int64, block string, state controllerapi.BlockState, output string) controllerapi.RunState {
+	f.t.Helper()
+	execution := f.execution(runID, block)
+	require.Equal(f.t, controllerapi.BlockRunning, execution.State, "block %s", block)
+	_, err := f.store.EndBlock(f.t.Context(), execution.ID, pipeline.Output{State: state, Text: output})
+	require.NoError(f.t, err)
+	return f.run(runID).Run.State
+}
+
+// message returns what the block's session was sent first.
+func (f *fixture) message(runID int64, block string) *sessionwire.InboxInput {
+	f.t.Helper()
+	inputs, err := f.sessions.ListPending(f.t.Context(), f.execution(runID, block).SessionID)
+	require.NoError(f.t, err)
+	require.Len(f.t, inputs, 1)
+	return inputs[0]
 }

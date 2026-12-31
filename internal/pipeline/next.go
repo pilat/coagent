@@ -119,14 +119,29 @@ func (p *position) judge(block string) verdict {
 // or the loop it is on, and the block is not, has not ended.
 func (p *position) turns(source, block string) bool {
 	for _, back := range p.paths.back {
-		latch, begun := p.now[back.From]
+		latch := p.now[back.From]
 
 		if slices.Contains(latch.Held, back.To) && p.paths.covers(back.To, source) {
 			return true
 		}
 
 		loop := p.paths.loops[back.To]
-		if loop[source] && !loop[block] && (!begun || latch.State == controllerapi.BlockRunning) {
+		if loop[source] && !loop[block] && p.loopOpen(loop) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (p *position) loopOpen(blocks map[string]bool) bool {
+	for _, back := range p.paths.back {
+		if !blocks[back.From] {
+			continue
+		}
+
+		source, begun := p.now[back.From]
+		if !begun || !source.State.Ended() || slices.Contains(source.Held, back.To) {
 			return true
 		}
 	}

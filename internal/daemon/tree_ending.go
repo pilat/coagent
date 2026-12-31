@@ -189,6 +189,12 @@ func (s *Service) finishInterruptedStop(
 	}
 	defer ending.end()
 
+	if owed {
+		if err := s.stopSessionBlock(ctx, sessionID); err != nil {
+			return err
+		}
+	}
+
 	if err := s.stopTreeCleanup(ctx, sessionID, stopTreeOptions{keepRootStopping: owed}, ending); err != nil {
 		return fmt.Errorf("recover stopping session %d: %w", sessionID, err)
 	}

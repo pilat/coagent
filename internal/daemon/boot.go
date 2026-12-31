@@ -181,6 +181,19 @@ func (s *Service) convergeStoppedSessions(
 		}
 
 		if stop, owed := owedStops[rec.ID]; owed {
+			unlock, err := s.lockSessionTree(ctx, rec.ID)
+			if err != nil {
+				return err
+			}
+
+			err = s.stopSessionBlock(ctx, rec.ID)
+
+			unlock()
+
+			if err != nil {
+				return err
+			}
+
 			cancelled, err := s.recoveredStopCancellationCount(ctx, rec.ID, stop.ReceivedAt)
 			if err != nil {
 				return err

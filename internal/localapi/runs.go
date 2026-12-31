@@ -43,6 +43,10 @@ func (pipelineService) ListRuns(
 		return nil, err
 	}
 
+	if req.GetBeforeId() < 0 {
+		return nil, connect.Errorf(connect.CodeInvalidArgument, "before_id must not be negative")
+	}
+
 	query := controllerapi.RunQuery{
 		PipelineID: req.GetPipelineId(), BeforeID: req.GetBeforeId(), Limit: int(req.GetLimit()),
 	}

@@ -92,7 +92,12 @@ func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error
 		return err
 	}
 
-	if err := s.stopLocked(ctx, record, input.ID, ending); err != nil {
+	cleanupCtx := context.WithoutCancel(ctx)
+	if err := s.stopSessionBlock(cleanupCtx, input.SessionID); err != nil {
+		return err
+	}
+
+	if err := s.stopLocked(cleanupCtx, record, input.ID, ending); err != nil {
 		return err
 	}
 

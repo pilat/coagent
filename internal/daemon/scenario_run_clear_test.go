@@ -14,18 +14,6 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func (h *harness) holdTreeFence(sessionID int64) func() {
-	h.t.Helper()
-	unlock, err := h.mgr.lockSessionTree(h.ctx, sessionID)
-	require.NoError(h.t, err)
-
-	var once sync.Once
-	release := func() { once.Do(unlock) }
-	h.t.Cleanup(release)
-
-	return release
-}
-
 func TestHarnessScenario_ClearIsStoredBeforeAnOrdinarySessionsFenceIsFree(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.ask("ordinary task", "done")
@@ -74,4 +62,16 @@ func TestHarnessScenario_ABlocksClearIsRefusedWhileItsFenceIsHeld(t *testing.T) 
 	pending, err := h.store.ListPending(h.ctx, root)
 	require.NoError(t, err)
 	assert.Empty(t, pending)
+}
+
+func (h *harness) holdTreeFence(sessionID int64) func() {
+	h.t.Helper()
+	unlock, err := h.mgr.lockSessionTree(h.ctx, sessionID)
+	require.NoError(h.t, err)
+
+	var once sync.Once
+	release := func() { once.Do(unlock) }
+	h.t.Cleanup(release)
+
+	return release
 }

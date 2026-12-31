@@ -49,7 +49,7 @@ func (c *controller) StopRun(ctx context.Context, runID int64) error {
 
 func (c *controller) RunAgain(ctx context.Context, runID int64, block string) error {
 	if err := c.app.backend.RunAgain(ctx, runID, block); err != nil {
-		return fmt.Errorf("run again: %w", err)
+		return fmt.Errorf("request another execution: %w", err)
 	}
 
 	return nil
@@ -77,7 +77,7 @@ func (c *controller) startRun(
 
 	id, err := c.app.backend.StartRun(ctx, start, startedBy)
 	if err != nil {
-		return 0, fmt.Errorf("start run: %w", err)
+		return 0, fmt.Errorf("request pipeline launch: %w", err)
 	}
 
 	return id, nil
@@ -85,7 +85,7 @@ func (c *controller) startRun(
 
 func (c *controller) stopRun(ctx context.Context, runID int64, app string) error {
 	if err := c.app.backend.StopRun(ctx, runID, app); err != nil {
-		return fmt.Errorf("stop run: %w", err)
+		return fmt.Errorf("request run stop: %w", err)
 	}
 
 	return nil

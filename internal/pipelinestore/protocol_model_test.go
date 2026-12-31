@@ -28,15 +28,68 @@ type protocolRow struct {
 // protocol drives one run through the real store and knows only what must be true after each command.
 type protocol struct {
 	*fixture
-	pick       choose
-	definition controllerapi.Pipeline
-	waysBack   map[controllerapi.Connection]bool
-	run        int64
-	taken      int
-	joins      int
+	pick           choose
+	definition     controllerapi.Pipeline
+	waysBack       map[controllerapi.Connection]bool
+	run            int64
+	taken          int
+	unlimitedTaken int
+	joins          int
 	// since is the newest execution before the last run again; limits and the bound count from there.
 	since int64
 	trace []string
+}
+
+func TestRunProtocolModel(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withoutSync()
+	began := time.Now()
+	fixed := runProtocol(f, protocolChoices(loopAndJoinTrace()))
+	require.Equal(t, 2, fixed.taken, "the fixed generated trace must take both ways back")
+	require.Equal(t, 1, fixed.joins, "the fixed generated trace must start its join")
+	repair := runProtocol(f, protocolChoices(repairProtocolTrace()))
+	require.Equal(t, 1, repair.unlimitedTaken, "a bounded repair must take its unlimited way back")
+	baseline := fixed.taken + repair.taken
+	waysBack, joins, commands := baseline, fixed.joins, len(fixed.trace)+len(repair.trace)
+	unlimited := repair.unlimitedTaken
+	backConnections := 0
+	for seed := range uint64(32) {
+		source := rand.New(rand.NewPCG(seed, 1))
+		p := runProtocol(f, source.IntN)
+		backConnections += len(p.waysBack)
+		waysBack += p.taken
+		unlimited += p.unlimitedTaken
+		joins += p.joins
+		commands += len(p.trace)
+	}
+	require.Greater(t, backConnections, 20, "the random pipelines must have ways back")
+	require.Greater(t, waysBack, baseline, "the random traces must take ways back too")
+	require.Greater(t, joins, fixed.joins, "the random traces must start joins too")
+	t.Logf("%d commands, %d ways back taken (%d unlimited), %d joins started, %s",
+		commands, waysBack, unlimited, joins, time.Since(began).Round(time.Millisecond))
+}
+
+func FuzzRunProtocol(f *testing.F) {
+	shared := newFixture(f)
+	shared.withoutSync()
+	f.Add(loopAndJoinTrace())
+	f.Add(outerLoopRegressionTrace())
+	f.Add(repairProtocolTrace())
+	f.Add([]byte{0, 3, 3, 3, 1, 0, 3, 1, 0})
+	f.Add([]byte{1, 4, 0, 1, 1, 2, 0, 1, 3, 1, 1, 3, 0, 1, 3, 1, 1})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		data = data[:min(len(data), 200)]
+		shared.t = t
+		p := runProtocol(shared, protocolChoices(data))
+		if slices.Equal(data, loopAndJoinTrace()) {
+			require.Equal(t, 2, p.taken, "the seed must take both ways back")
+			require.Equal(t, 1, p.joins, "the seed must start its join")
+		}
+		if slices.Equal(data, repairProtocolTrace()) {
+			require.Equal(t, 1, p.unlimitedTaken, "the seed must take its unlimited way back")
+		}
+	})
 }
 
 func (p *protocol) fail(format string, args ...any) {
@@ -65,7 +118,7 @@ func (p *protocol) rows() []protocolRow {
 }
 
 func (p *protocol) running() []protocolRow {
-	return slices.DeleteFunc(p.rows(), func(row protocolRow) bool { return row.state != controllerapi.BlockRunning })
+	return slices.DeleteFunc(p.rows(), func(row protocolRow) bool { return !runsNow(row) })
 }
 
 func (p *protocol) snapshot() string {
@@ -89,12 +142,19 @@ func (p *protocol) drive() {
 		before := p.rows()
 		switch p.pick(12) {
 		case 0:
-			p.command("stop", before, "", func() error { _, err := p.store.StopRun(p.t.Context(), p.run); return err })
+			p.command("stop", before, "", func() error {
+				_, err := p.store.StopRun(p.t.Context(), p.run)
+				return err
+			})
 			if len(p.rows()) != len(before) || len(p.running()) != 0 {
 				p.fail("a stop must end everything and start nothing")
 			}
 		case 1:
-			p.command("reopen", before, "", func() error { p.open(); p.withoutSync(); return nil })
+			p.command("reopen", before, "", func() error {
+				p.open()
+				p.withoutSync()
+				return nil
+			})
 			if fmt.Sprint(p.rows()) != fmt.Sprint(before) {
 				p.fail("a restart of the store changes nothing")
 			}
@@ -172,7 +232,7 @@ func (p *protocol) command(name string, before []protocolRow, forced string, cha
 	}
 	rows := p.rows()
 	p.checkCounts(rows)
-	p.checkState(rows)
+	p.checkState(rows, name == "stop")
 	for _, row := range rows[len(before):] {
 		if row.block != forced {
 			p.checkStart(row, before, rows)
@@ -211,48 +271,6 @@ func runProtocol(f *fixture, pick choose) *protocol {
 	p.command("start", nil, "", func() error { return nil })
 	p.drive()
 	return p
-}
-
-func TestRunProtocolModel(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.withoutSync()
-	began := time.Now()
-	fixed := runProtocol(f, protocolChoices(loopAndJoinTrace()))
-	require.Equal(t, 2, fixed.taken, "the fixed generated trace must take both ways back")
-	require.Equal(t, 1, fixed.joins, "the fixed generated trace must start its join")
-	waysBack, joins, commands := fixed.taken, fixed.joins, len(fixed.trace)
-	backConnections := 0
-	for seed := range uint64(32) {
-		source := rand.New(rand.NewPCG(seed, 1))
-		p := runProtocol(f, source.IntN)
-		backConnections += len(p.waysBack)
-		waysBack += p.taken
-		joins += p.joins
-		commands += len(p.trace)
-	}
-	require.Greater(t, backConnections, 20, "the random pipelines must have ways back")
-	require.Greater(t, waysBack, fixed.taken, "the random traces must take ways back too")
-	require.Greater(t, joins, fixed.joins, "the random traces must start joins too")
-	t.Logf("%d commands, %d ways back taken, %d joins started, %s",
-		commands, waysBack, joins, time.Since(began).Round(time.Millisecond))
-}
-
-func FuzzRunProtocol(f *testing.F) {
-	shared := newFixture(f)
-	shared.withoutSync()
-	f.Add(loopAndJoinTrace())
-	f.Add([]byte{0, 3, 3, 3, 1, 0, 3, 1, 0})
-	f.Add([]byte{1, 4, 0, 1, 1, 2, 0, 1, 3, 1, 1, 3, 0, 1, 3, 1, 1})
-	f.Fuzz(func(t *testing.T, data []byte) {
-		data = data[:min(len(data), 200)]
-		shared.t = t
-		p := runProtocol(shared, protocolChoices(data))
-		if slices.Equal(data, loopAndJoinTrace()) {
-			require.Equal(t, 2, p.taken, "the seed must take both ways back")
-			require.Equal(t, 1, p.joins, "the seed must start its join")
-		}
-	})
 }
 
 func loopAndJoinTrace() []byte {

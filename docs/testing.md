@@ -314,9 +314,13 @@ testing convention:
 - `internal/pipeline/next_test.go` and `judge_test.go` — joins after alternatives and loops, refusal through
   skipped blocks, inner rounds and the nearest way back; `TestNext_NeverGetsStuckAndAlwaysEnds` generates
   valid documents and checks termination;
+- `TestNext_AgreesWithTheWrittenRules` independently walks generated documents using plain reachability,
+  checks that a way back cannot set aside real work outside its loop, and asserts taken nested loops,
+  joins, conditional connections, self loops and returns bounded elsewhere;
 - `internal/pipelinestore/protocol_model_test.go` — `TestRunProtocolModel` and `FuzzRunProtocol` compare
   generated runs and command sequences with a reference model against migrated SQLite. The generators
-  must exercise taken ways back and joins, and the deterministic test asserts that they did. Store
+  must exercise taken ways back, returns bounded elsewhere and joins, and assert that they did;
+  naturally ended runs leave no unsettled or eligible unstarted block and no held way back. Store
   regressions prove atomic end/next-root/first-input commits, duplicate ends, one join start, shared ids,
   idempotent starts and fresh limits when running again. `long-fuzz` names the fuzz target explicitly;
 - `TestChatSessions_LeavesOutSessionsOfRunsLongEnded` in `internal/sessionstore` — only the live list
@@ -331,12 +335,20 @@ testing convention:
   `AnAnswerLeadsBackUntilTheLimitIsUsedUp`, `AnAnswerChoosesTheNextBlock`, `RunHandsAnAnswerOnAsData`,
   `RunSurvivesARestartDuringABlock`, `RestartDerivesABlocksEndFromStoredRows`, `ABlockEndsAfterItsBackgroundWork`,
   `AFailedBlockLeadsOnFailure`, `AParkedBlockGoesOnOrIsStopped`, `StoppingOrKillingABlocksSessionStopsItsBlock`,
-  `StopRunLeavesTheOperatorsLaterTurnAlone`, `ClearIsRefusedInABlocksSession`, `CommandsInARunsTextAreOnlyText`,
+  `StopRunLeavesTheOperatorsLaterTurnAlone`, `StopRunEndsEverySessionOfTheRun`,
+  `StopRunLeavesTheOperatorsLaterPendingTurnAlone`, `RecoveredBlockSettlesUnderItsTreeFence`,
+  `ClearIsRefusedInABlocksSession`, `CommandsInARunsTextAreOnlyText`,
   `ALostAgentsRecoveryAsksForTheBlocksEnd`, `AStatusCommandAsksForTheBlocksEnd` and `CreateSessionStartsNoRun`
   (each has the `TestHarnessScenario_` prefix). `ABlocksSessionRunsOnTheModelThatIsShown` compares the actual
   session model with the served choice, including a removed model; `ABlocksSessionWorksInTheImageOfItsRun`
   records tree images across edits, restart and later conversation and checks that independent sessions
   still use the default. These temporal tests stay untagged and run by exact name during local work;
+- `StopEndsABlockBeforeItsPendingSchedule`, `StopEndsABlockWhileItsBudgetIsFired`,
+  `RestartFinishesABlocksAcceptedStopBeforeItsSchedule`, `StopRunRepeatedWhileItsSessionIsEnding` and
+  `RestartOfABudgetParkKeepsItsBlockRunning` (all prefixed `TestHarnessScenario_`) pin explicit stop order,
+  restart, repeated stop admission and the distinction between an explicit stop and a budget park;
+- `ABlocksAcceptedStopOutlivesItsCaller` and `AnOrdinaryAcceptedStopOutlivesItsCaller` keep accepted
+  settlement, physical cleanup and the terminal receipt independent of a departing caller;
 - `TestHarnessScenario_ClearIsStoredBeforeAnOrdinarySessionsFenceIsFree` and
   `TestHarnessScenario_ABlocksClearIsRefusedWhileItsFenceIsHeld` keep ordinary clear admission durable
   before its fence is free, even when the caller leaves, and block-session refusal independent of the fence;

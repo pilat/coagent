@@ -7,64 +7,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/pipeline"
-	"github.com/pilat/coagent/internal/pipeline/pipelinetest"
 )
-
-func generatePipeline(pick choose) controllerapi.Pipeline {
-	nested := pipelinetest.Connected("ABCDE", ">A", "A>B", "B>C", "C!B/2", "C>D", "D!A/2", "D>E", "A>E")
-	if pick(3) == 0 {
-		return nested
-	}
-	for range 20 {
-		definition := randomPipeline(pick)
-		if len(pipeline.Validate(definition,
-			func(string, string) error { return nil }, func(string) error { return nil })) == 0 {
-			return definition
-		}
-	}
-	return nested
-}
-
-func randomPipeline(pick choose) controllerapi.Pipeline {
-	outcomes := []controllerapi.ConnectionOutcome{
-		controllerapi.OnSuccess,
-		controllerapi.OnFailure,
-		controllerapi.OnAlways,
-	}
-	size := 2 + pick(5)
-	definition := pipelinetest.Connected("ABCDEF"[:size], ">A")
-	name := func(at int) string { return definition.Blocks[at].Name }
-	connect := func(from string, to, limit int) {
-		connection := controllerapi.Connection{From: from, To: name(to), On: outcomes[pick(3)], Limit: limit}
-		if from == "" {
-			connection.On = controllerapi.OnSuccess
-			connection.Limit = 0
-		} else if pick(4) == 0 {
-			connection.Test = []*controllerapi.ConnectionTest{
-				{Value: "{{" + from + "}}", Operator: controllerapi.TestContains, Against: "yes"},
-				{Value: "{{" + from + "}}", Operator: controllerapi.TestContainsNot, Against: "yes"},
-				{Value: "{{" + from + ".json.n}}", Operator: controllerapi.TestGreater, Against: "0"},
-			}[pick(3)]
-		}
-		definition.Connections = append(definition.Connections, connection)
-	}
-	for at := 1; at < size; at++ {
-		if source := pick(at + 1); source == at {
-			connect("", at, 0)
-		} else {
-			connect(name(source), at, pick(3))
-		}
-	}
-	for range pick(3) {
-		to := 1 + pick(size-1)
-		connect(name(pick(to)), to, 0)
-	}
-	for range pick(3) {
-		from := pick(size)
-		connect(name(from), pick(from+1), 1+pick(2))
-	}
-	return definition
-}
 
 // checkRound lets a way back set aside only what lies ahead of its target, so an inner one leaves the outer alone.
 func (p *protocol) checkRound(before, rows []protocolRow) {
@@ -83,7 +26,22 @@ func (p *protocol) checkRound(before, rows []protocolRow) {
 	}
 	if turned {
 		p.taken++
+		if p.tookUnlimitedBack(before, rows) {
+			p.unlimitedTaken++
+		}
 	}
+}
+
+func (p *protocol) tookUnlimitedBack(before, rows []protocolRow) bool {
+	for back := range p.waysBack {
+		if back.Limit == 0 && p.ledBack(back, before, rows) &&
+			slices.ContainsFunc(rows[len(before):], func(row protocolRow) bool {
+				return row.block == back.To && row.state == controllerapi.BlockRunning
+			}) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *protocol) liesAhead(from, to string, seen []string) bool {
@@ -133,13 +91,19 @@ func (p *protocol) checkCounts(rows []protocolRow) {
 	}
 }
 
-func (p *protocol) checkState(rows []protocolRow) {
+func (p *protocol) checkState(rows []protocolRow, stopped bool) {
 	p.t.Helper()
 	details, err := p.store.Run(p.t.Context(), p.run)
 	require.NoError(p.t, err)
-	runs := slices.ContainsFunc(rows, func(row protocolRow) bool { return row.state == controllerapi.BlockRunning })
+	runs := slices.ContainsFunc(rows, runsNow)
 	if details.Run.State.Ended() == runs || (details.Run.EndedAt == nil) != runs {
 		p.fail("the run is %s while something runs: %v", details.Run.State, runs)
+	}
+	// StopRun starts nothing more, including skips for blocks that were never reached.
+	if !runs && !stopped {
+		if problem := p.terminalProblem(rows); problem != "" {
+			p.fail("%s", problem)
+		}
 	}
 }
 
@@ -215,31 +179,39 @@ func (p *protocol) ledBack(connection controllerapi.Connection, before, rows []p
 }
 
 func (p *protocol) canTurn(source, block string, now map[string]protocolRow) bool {
-	// On the loop is what leads to a source of a way back to the target without passing the target again.
-	var leads func(from, to, target string, seen []string) bool
-	leads = func(from, to, target string, seen []string) bool {
-		return from == to || slices.ContainsFunc(p.definition.Connections, func(c controllerapi.Connection) bool {
-			return c.From == from && c.To != target && !slices.Contains(seen, c.To) &&
-				leads(c.To, to, target, append(slices.Clone(seen), c.To))
-		})
-	}
-	onLoop := func(name, target string) bool {
-		return p.liesAhead(target, name, nil) && slices.ContainsFunc(p.definition.Connections,
-			func(c controllerapi.Connection) bool {
-				return p.waysBack[c] && c.To == target && leads(name, c.From, target, nil)
-			})
-	}
 	for back := range p.waysBack {
-		latch, begun := now[back.From]
+		latch := now[back.From]
 		if slices.Contains(latch.held, back.To) && p.liesAhead(back.To, source, nil) {
 			return true
 		}
-		over := begun && latch.state.Ended()
-		if !over && onLoop(source, back.To) && !onLoop(block, back.To) {
-			return true
+		if !p.onLoop(source, back.To) || p.onLoop(block, back.To) {
+			continue
+		}
+		for inner := range p.waysBack {
+			if !p.onLoop(inner.From, back.To) {
+				continue
+			}
+			execution, begun := now[inner.From]
+			if !begun || !execution.state.Ended() || slices.Contains(execution.held, inner.To) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+func (p *protocol) onLoop(name, target string) bool {
+	return p.liesAhead(target, name, nil) && slices.ContainsFunc(p.definition.Connections,
+		func(c controllerapi.Connection) bool {
+			return p.waysBack[c] && c.To == target && p.leadsAvoiding(name, c.From, target, nil)
+		})
+}
+
+func (p *protocol) leadsAvoiding(from, to, target string, seen []string) bool {
+	return from == to || slices.ContainsFunc(p.definition.Connections, func(c controllerapi.Connection) bool {
+		return c.From == from && c.To != target && !slices.Contains(seen, c.To) &&
+			p.leadsAvoiding(c.To, to, target, append(slices.Clone(seen), c.To))
+	})
 }
 
 // everyPathPasses walks each path from the start without repeating a block; it shares nothing with the product.
