@@ -1,7 +1,12 @@
 const PAGES = {
   "#/projects": "Projects",
   "#/projects/%2Fwork%2Fshop": "shop",
+  "#/projects/%2Fwork%2Fshop/pipelines": "shop",
+  "#/projects/%2Fwork%2Fshop/pipelines/17": "Checked change",
   "#/projects/%2Fwork%2Fshop/environment": "shop",
+  "#/projects/%2Fwork%2Fgone/pipelines": "gone",
+  "#/projects/%2Fwork%2Fgone/pipelines/18": "Unlisted pipeline",
+  "#/pipelines": "Pipelines",
   "#/runs": "Runs",
   "#/runs/7": "Check",
   "#/runs/7/process/server-1": "Check",
@@ -193,12 +198,27 @@ async function checkPage() {
   for (const [address, heading] of Object.entries(PAGES)) {
     report.step = `page ${address}`;
     location.hash = address;
-    const tab = address.startsWith("#/projects/") ? address.split("/")[3] ?? "runs" : null;
+    const projectTab = address.startsWith("#/projects/") && address.split("/").length < 5;
+    const tab = projectTab ? address.split("/")[3] ?? "runs" : null;
     await until(() => document.querySelector("main h1")?.textContent === heading &&
       (!tab || document.querySelector("main [role=tab][aria-selected=true]")?.textContent.toLowerCase() === tab));
     await until(() => !document.querySelector("main .mantine-Loader-root") &&
       !document.querySelector("main").textContent.includes("Loading…"));
     if (tab) await until(() => [...document.querySelectorAll("main span")].some((el) => el.firstChild?.textContent === "Box"));
+    if (address.endsWith("/pipelines/17")) await checkPipeline();
+    if (address.endsWith("/pipelines/18")) {
+      await until(() => document.querySelector("main .react-flow__node[data-id=Inspect]"));
+      const nodes = [...document.querySelectorAll("main .react-flow__node")];
+      report.interactions.scoped_pipeline_drawn = nodes.length === 2 && nodes.every((node) => {
+        const box = node.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+      });
+    }
+    if (address === "#/pipelines") {
+      const listed = await until(() => document.querySelector("main tbody")?.textContent.includes("Checked change"));
+      report.interactions.global_pipelines_keep_scope = listed &&
+        !document.querySelector("main").textContent.includes("Unlisted pipeline");
+    }
     report.pages[address] = document.querySelector("main").innerText;
     report.titles[address] = document.title;
     report.step = `configuration bar on ${address}`;

@@ -1,4 +1,4 @@
-import { Button, Drawer } from "@mantine/core";
+import { Button, CloseButton, Drawer } from "@mantine/core";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { restarting } from "../lib/configuration";
 import { ReturnFocus } from "./ReturnFocus";
@@ -16,6 +16,19 @@ type PanelProps = {
   keepOnClickOutside?: boolean;
   children: ReactNode;
 };
+
+/** Keeps the drawing usable beside the selected block's settings. */
+export function PanelBeside({ onClose, title, children }: Omit<PanelProps, "opened">) {
+  return (
+    <aside className={css.beside} aria-label={title}>
+      <div className={css.besideHead}>
+        <h2 className={css.besideTitle}>{title}</h2>
+        <CloseButton aria-label="Close" onClick={onClose} />
+      </div>
+      <div className={css.fields}>{children}</div>
+    </aside>
+  );
+}
 
 export function SidePanel({ opened, onClose, title, keepOnClickOutside, children }: PanelProps) {
   return (

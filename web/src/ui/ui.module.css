@@ -4,6 +4,10 @@
   gap: 20px;
 }
 
+.page[data-fill] {
+  height: calc(100dvh - var(--app-shell-header-offset, 0rem) - 2 * var(--app-shell-padding));
+}
+
 .head {
   display: flex;
   align-items: flex-end;

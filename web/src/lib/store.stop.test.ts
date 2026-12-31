@@ -1,16 +1,21 @@
 import { create } from "@bufbuild/protobuf";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   InputSender,
   ListProjectsResponseSchema,
+  ListPipelinesResponseSchema,
   ListSessionsResponseSchema,
   OutputKind,
   OutputType,
 } from "../gen/coagent/v1/coagent_pb";
-import { discovery, sessions } from "./client";
+import { discovery, pipelines, sessions } from "./client";
 import { markSeen } from "./readMarks";
 import { loadAll, needs, S, stateOf } from "./store";
 import { saveToken } from "./token";
+
+beforeEach(() => {
+  vi.spyOn(pipelines, "listPipelines").mockResolvedValue(create(ListPipelinesResponseSchema));
+});
 
 afterEach(() => {
   S.roots.clear();

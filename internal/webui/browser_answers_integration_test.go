@@ -4,6 +4,8 @@ package webui
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"net/http"
 	"strconv"
 	"strings"
 )
@@ -63,6 +65,7 @@ func pageAnswers() map[string]any {
 	}
 
 	return map[string]any{
+		"PipelineService/ListPipelines": http.HandlerFunc(pipelineAnswer),
 		"ConfigurationService/GetConfiguration": map[string]any{
 			"revision":         "browser-fixture",
 			"secretNames":      []any{"FORGE"},
@@ -119,6 +122,57 @@ func pageAnswers() map[string]any {
 			"output": base64.StdEncoding.EncodeToString([]byte("ready\n")),
 		},
 		"OutputService/ListOutput": map[string]any{"rows": rows},
+	}
+}
+
+func pipelineAnswer(w http.ResponseWriter, r *http.Request) {
+	var request map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	pipelines := []any{}
+	switch request["workDir"] {
+	case nil, "", "/work/shop":
+		pipelines = []any{acceptancePipeline()}
+	case "/work/gone":
+		pipelines = []any{unlistedPipeline()}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"pipelines": pipelines})
+}
+
+func unlistedPipeline() map[string]any {
+	return map[string]any{
+		"id": "18", "workDir": "/work/gone", "name": "Unlisted pipeline", "revision": "1", "image": "python:3",
+		"blocks": []any{
+			map[string]any{"name": "Inspect", "kind": "BLOCK_KIND_BASH", "script": "printf scoped"},
+		},
+		"connections": []any{map[string]any{"to": "Inspect"}},
+	}
+}
+
+func acceptancePipeline() map[string]any {
+	return map[string]any{
+		"id": "17", "workDir": "/work/shop", "name": "Checked change", "revision": "1",
+		"inputs": []any{map[string]any{"name": "task", "required": true, "multiline": true}},
+		"blocks": []any{
+			map[string]any{
+				"name": "Implement",
+				"kind": "BLOCK_KIND_AI",
+				"ai":   map[string]any{"message": "{{input.task}}"},
+			},
+			map[string]any{"name": "Lint", "kind": "BLOCK_KIND_BASH", "script": "make lint"},
+			map[string]any{"name": "Push", "kind": "BLOCK_KIND_BASH", "script": "git push"},
+			map[string]any{"name": "Fix", "kind": "BLOCK_KIND_AI", "ai": map[string]any{"message": "{{Lint.errors}}"}},
+		},
+		"connections": []any{
+			map[string]any{"to": "Implement"},
+			map[string]any{"from": "Implement", "to": "Lint"},
+			map[string]any{"from": "Lint", "to": "Push"},
+			map[string]any{"from": "Lint", "to": "Fix", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3},
+			map[string]any{"from": "Fix", "to": "Lint"},
+		},
 	}
 }
 

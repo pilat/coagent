@@ -18,6 +18,21 @@ export function duration(ms: number): string {
 export const fullDate = (at: Date) =>
   at.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+const NEAR: Record<number, string> = { [-1]: "yesterday", 0: "today", 1: "tomorrow" };
+
+export function dayWords(at: Date, now = new Date()): string {
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((midnight(at) - midnight(now)) / 86_400_000);
+  const near = Math.abs(days) < 7;
+  const day = at.toLocaleDateString("en-GB", near ? { weekday: "short" } : { day: "numeric", month: "short" });
+  return `${NEAR[days] ?? day} ${time}`;
+}
+
+export function pastWords(at: Date, now = new Date()): string {
+  return midnight(at) === midnight(now) ? ago(at.getTime()) : dayWords(at, now);
+}
+
 export function byteSize(bytes: bigint): string {
   const n = Number(bytes);
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;

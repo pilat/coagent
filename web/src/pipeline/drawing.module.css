@@ -1,0 +1,180 @@
+.canvas {
+  --xy-background-color: var(--ui-bg-page);
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ui-bg-page);
+}
+
+.block,
+.start {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 240px;
+  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-bg-elevated);
+  box-shadow: var(--ui-shadow-card);
+  text-align: left;
+}
+
+.block {
+  height: 64px;
+  padding: 0 12px;
+  border-radius: var(--ui-radius-surface);
+}
+
+.start {
+  height: 52px;
+  padding: 0 16px 0 10px;
+  border-radius: 26px;
+}
+
+:global(.react-flow__node):hover > :is(.block, .start) {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border-strong));
+}
+
+:is(.block, .start)[data-selected],
+:global(.react-flow__node):focus-visible > :is(.block, .start) {
+  border-color: var(--ui-accent);
+  box-shadow:
+    0 0 0 3px var(--ui-accent-muted),
+    var(--ui-shadow-card);
+}
+
+:global(.react-flow__node):focus-visible {
+  outline: none;
+}
+
+.kind,
+.startIcon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+}
+
+.kind {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-hover);
+  color: var(--ui-text-secondary);
+}
+
+.kind[data-ai] {
+  border-color: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  background: var(--ui-accent-muted);
+  color: var(--ui-accent);
+}
+
+.startIcon {
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ui-tone-ok) 13%, transparent);
+  color: var(--ui-tone-ok);
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name,
+.substance {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.substance {
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.substance[data-mono] {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 11.5px;
+}
+
+/* The ends that connections are drawn between: only the library needs them */
+
+.end,
+.target {
+  opacity: 0;
+}
+
+.connection {
+  --stroke: var(--ui-connection);
+}
+
+:global(.react-flow__edge.selectable):hover .connection {
+  --stroke: var(--ui-text-secondary);
+}
+
+:global(.react-flow__edge.selectable):focus-visible .connection,
+.connection[data-selected] {
+  --stroke: var(--ui-accent);
+}
+
+.reach {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20px;
+}
+
+.line {
+  fill: none;
+  stroke: var(--stroke);
+  stroke-width: 1.5px;
+}
+
+.arrow {
+  fill: var(--stroke);
+}
+
+.labelGround {
+  fill: var(--ui-bg-elevated);
+  stroke: color-mix(in srgb, var(--stroke) 45%, transparent);
+}
+
+.label {
+  fill: var(--ui-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  margin: 12px;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-bg-raised);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.controls > :not(:last-child) {
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.text {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

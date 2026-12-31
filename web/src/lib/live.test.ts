@@ -3,57 +3,13 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   ListModelsResponseSchema,
-  ListProjectsResponseSchema,
   ListSessionsResponseSchema,
   SessionEventType,
-  StreamSessionEventsResponseSchema,
   type ListModelsResponse,
 } from "../gen/coagent/v1/coagent_pb";
+import { closeLivePage, livePage as page, ready, stopped } from "../test/live";
 
-let leave: (() => void) | undefined;
-let forget: (() => void) | undefined;
-
-afterEach(async () => {
-  leave?.();
-  forget?.();
-  await vi.advanceTimersByTimeAsync(0);
-  vi.clearAllTimers();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.resetModules();
-  localStorage.clear();
-});
-
-const ready = () => create(StreamSessionEventsResponseSchema, { sessionId: 0n });
-const stopped = (signal?: AbortSignal) => new Promise<void>((done) => {
-  if (signal?.aborted) done();
-  else signal?.addEventListener("abort", () => done(), { once: true });
-});
-
-async function page() {
-  vi.useFakeTimers();
-  vi.resetModules();
-  const auth = await import("./token");
-  auth.forgetToken();
-  forget = auth.forgetToken;
-  const api = await import("./client");
-  const store = await import("./store");
-  const { startLive } = await import("./live");
-  const projects = vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
-  const sessions = vi.spyOn(api.sessions, "listSessions").mockResolvedValue(create(ListSessionsResponseSchema, {
-    sessions: [{ id: 7n, title: "Ready" }],
-  }));
-  const models = vi.spyOn(api.discovery, "listModels").mockResolvedValue(create(ListModelsResponseSchema));
-  const stream = vi.spyOn(api.output, "streamSessionEvents").mockImplementation(async function* (_request, options) {
-    yield ready();
-    await stopped(options?.signal);
-  });
-  const mount = () => {
-    leave = startLive();
-    return leave;
-  };
-  return { auth, store, mount, projects, sessions, models, stream };
-}
+afterEach(closeLivePage);
 
 it("makes no list, stream or model read in a signed-out minute", async () => {
   const { auth, store, mount, sessions, projects, models, stream } = await page();
@@ -204,7 +160,7 @@ it("starts, ends and starts again for StrictMode without keeping an old interval
 });
 
 it("re-reads the projects with the sessions", async () => {
-  const { auth, store, mount, projects, sessions } = await page();
+  const { auth, store, mount, projects, pipelines, P, sessions } = await page();
   sessions.mockResolvedValue(create(ListSessionsResponseSchema, {
     sessions: [{ id: 1n, projectName: "api", projectWorkDir: "/srv/oss/api" }],
   }));
@@ -212,9 +168,12 @@ it("re-reads the projects with the sessions", async () => {
   mount();
   await vi.advanceTimersByTimeAsync(0);
   expect(projects).toHaveBeenCalledTimes(1);
+  expect(pipelines).toHaveBeenCalledTimes(1);
+  expect(P.ready).toBe(true);
   expect(sessions).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(30_000);
   expect(projects).toHaveBeenCalledTimes(2);
+  expect(pipelines).toHaveBeenCalledTimes(2);
   expect(sessions).toHaveBeenCalledTimes(3);
   expect(store.S.roots.get("1")?.projectDir).toBe("/srv/oss/api");
 });

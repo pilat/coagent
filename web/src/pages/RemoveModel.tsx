@@ -1,10 +1,14 @@
 import { Select } from "@mantine/core";
 import { useState } from "react";
+import { BlockKind } from "../gen/coagent/v1/coagent_pb";
 import { C, changeConfiguration, useConfigurationAct } from "../lib/configuration";
 import { savedModels } from "../lib/configuredModels";
 import { modelName } from "../lib/models";
+import { projectList, projectName } from "../lib/projects";
 import { S } from "../lib/store";
+import { usePipelines } from "../lib/usePipelines";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { ReadError, Waiting } from "../ui/States";
 
 /** What the live runs that use the model do after the restart. */
 export function removalText(runs: number, goesOn: string): string {
@@ -15,7 +19,9 @@ export function removalText(runs: number, goesOn: string): string {
 
 /** Removing the default first makes another model the default, so nothing changes unseen. */
 export function RemoveModel({ id, onClose }: { id: string; onClose: () => void }) {
-  const others = savedModels().filter((model) => model.id !== id);
+  const read = usePipelines(projectList().map(({ workDir }) => workDir));
+  const models = savedModels();
+  const others = models.filter((model) => model.id !== id);
   const [next, setNext] = useState(others[0]?.id ?? "");
   const isDefault = C.value?.saved?.defaultModel === id;
   const { busy, refusal, run } = useConfigurationAct(async (revision) => {
@@ -28,6 +34,20 @@ export function RemoveModel({ id, onClose }: { id: string; onClose: () => void }
   }, onClose);
   const runs = [...S.roots.values()].filter((root) => root.model === id).length;
   const goesOn = isDefault ? next : (C.value?.saved?.defaultModel ?? "");
+  const usedBy = read.pipelines.flatMap((pipeline) =>
+    pipeline.blocks
+      .filter((block) => {
+        const selected = models.find((model) => model.id === block.ai?.model);
+        return block.kind === BlockKind.AI && (selected?.id ?? C.value?.saved?.defaultModel) === id;
+      })
+      .map((block) => {
+        const subject = `${pipeline.name} of ${projectName(pipeline.workDir)} uses it; its block ${block.name}`;
+        const text = block.ai?.model === id
+          ? `${subject} will run on the default model.`
+          : `${subject} uses the default model and will follow its replacement.`;
+        return { key: `${pipeline.id}:${block.name}`, text };
+      }),
+  );
   return (
     <ConfirmDialog
       opened
@@ -35,7 +55,10 @@ export function RemoveModel({ id, onClose }: { id: string; onClose: () => void }
       confirm="Remove model"
       destructive
       busy={busy}
-      blocked={isDefault && !next}
+      blocked={
+        (!read.ready && !read.error) ||
+        (isDefault && !next)
+      }
       error={refusal?.text}
       onConfirm={() => void run()}
       onClose={onClose}
@@ -51,6 +74,11 @@ export function RemoveModel({ id, onClose }: { id: string; onClose: () => void }
         />
       ) : null}
       <div>{removalText(runs, modelName(goesOn))}</div>
+      {usedBy.map(({ key, text }) => <div key={key}>{text}</div>)}
+      {!read.ready && !read.error ? <Waiting text="Loading pipelines…" /> : null}
+      {read.error ? (
+        <ReadError onRetry={read.retry}>Cannot read the pipelines: {read.error}</ReadError>
+      ) : null}
     </ConfirmDialog>
   );
 }

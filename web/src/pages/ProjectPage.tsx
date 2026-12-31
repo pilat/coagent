@@ -1,6 +1,7 @@
 import { Anchor, Group, Stack, Tabs } from "@mantine/core";
-import { IconActivity, IconBox, type Icon } from "@tabler/icons-react";
+import { IconActivity, IconBox, IconRoute, type Icon } from "@tabler/icons-react";
 import { boxesOf, boxKey, useBoxes } from "../lib/boxes";
+import { usePipelines } from "../lib/usePipelines";
 import { projectList, runsOfProject } from "../lib/projects";
 import { hrefOf, type ProjectTab, type Route } from "../lib/route";
 import { useDetails } from "../lib/runs";
@@ -12,10 +13,12 @@ import { BoxState } from "./BoxFacts";
 import { BoxCard } from "./BoxCard";
 import { PlusButton, useNewRun } from "./NewRun";
 import { ProjectState } from "./ProjectState";
+import { ProjectPipelines } from "./ProjectPipelines";
 import { RunsCard } from "./RunsCard";
 
 const TABS: { value: ProjectTab; label: string; icon: Icon }[] = [
   { value: "runs", label: "Runs", icon: IconActivity },
+  { value: "pipelines", label: "Pipelines", icon: IconRoute },
   { value: "environment", label: "Environment", icon: IconBox },
 ];
 
@@ -28,17 +31,18 @@ const linkTo = (route: Route) => ({ component: "a", href: hrefOf(route) });
 export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab }) {
   const stored = useDetails();
   const read = useBoxes();
+  const pipelines = usePipelines(tab === "runs" ? [] : [workDir]);
   const { boxes } = read;
   const project = projectList().find((p) => p.workDir === workDir);
   const runs = runsOfProject(workDir);
   // Stored runs still name a project that discovery no longer lists.
   const name = project?.name ?? workDir.split("/").pop() ?? workDir;
   const unlisted = S.loaded && !project;
-  const rows = boxesOf(workDir, name, boxes?.boxes ?? []);
+  const rows = boxesOf(workDir, name, boxes?.boxes ?? [], pipelines.pipelines);
   const shown = rows.find((row) => row.box?.running) ?? rows.find((row) => row.box);
   // The path stands in the form, where it can be corrected.
   const newRun = useNewRun({ kind: unlisted ? "folder" : "project", value: workDir }, name);
-  const reason = S.error ?? (tab === "runs" ? stored.error : null);
+  const reason = S.error || (tab === "runs" ? stored.error : pipelines.error);
   return (
     <Page
       title={name}
@@ -67,7 +71,14 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           ) : null}
         </Group>
       }
-      failed={reason ? { what: "the project", reason, onRetry: () => void loadAll() } : null}
+      failed={reason ? {
+        what: "the project",
+        reason,
+        onRetry: () => {
+          void loadAll();
+          pipelines.retry();
+        },
+      } : null}
       actions={<PlusButton label="New run" onClick={() => newRun.open()} />}
     >
       <Tabs value={tab} activateTabWithKeyboard={false} keepMounted={false}>
@@ -86,9 +97,12 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
         <Tabs.Panel value="runs" pt="lg">
           {S.loaded || !S.error ? <RunsCard stored={stored} workDir={workDir} onNewRun={() => newRun.open()} /> : null}
         </Tabs.Panel>
+        <Tabs.Panel value="pipelines" pt="lg">
+          <ProjectPipelines workDir={workDir} read={pipelines} />
+        </Tabs.Panel>
         <Tabs.Panel value="environment" pt="lg">
           <Stack gap="lg">
-            {rows.map((row) => <BoxCard key={boxKey(row)} row={row} read={read} />)}
+            {rows.map((row) => <BoxCard key={boxKey(row)} row={row} read={read} pipelineRead={pipelines} />)}
           </Stack>
         </Tabs.Panel>
       </Tabs>

@@ -12,6 +12,7 @@ import {
   type SessionSummary,
 } from "../gen/coagent/v1/coagent_pb";
 import { discovery, handleApiError, sessions } from "./client";
+import { readPipelines } from "./pipelines";
 import { STOP_HEAD } from "./preview";
 import { admitRun, lsGet, lsSet, rememberList, seenOf } from "./readMarks";
 import { getToken } from "./token";
@@ -181,21 +182,37 @@ let queued: Promise<void> | null = null;
 let queuedProjects = false;
 export const RETRY_MS = 5000;
 let retry = 0;
+let listSignal: AbortSignal | undefined;
+
+/** List requests and their timers belong to the same mounted client as its live stream. */
+export function bindListReads(signal: AbortSignal) {
+  listSignal = signal;
+  signal.addEventListener("abort", () => {
+    window.clearTimeout(retry);
+    window.clearTimeout(timer);
+    timer = 0;
+  }, { once: true });
+}
 
 async function readList(withProjects: boolean) {
   const token = getToken();
-  if (!token) return;
+  const signal = listSignal;
+  if (!token || signal?.aborted) return;
   window.clearTimeout(retry);
   try {
-    const [p, s] = await Promise.all([withProjects ? discovery.listProjects({}) : null, sessions.listSessions({})]);
-    if (getToken() !== token) return;
+    const options = signal ? { signal } : undefined;
+    const [p, s] = await Promise.all([
+      withProjects ? discovery.listProjects({}, options) : null,
+      sessions.listSessions({}, options),
+    ]);
+    if (signal?.aborted || getToken() !== token) return;
     if (p) S.projects = p.projects;
     S.roots = new Map(s.sessions.map((x) => [String(x.id), toRoot(x, S.roots.get(String(x.id)))]));
     rememberList();
     S.loaded = true;
     S.error = null;
   } catch (err) {
-    if (getToken() !== token) return;
+    if (signal?.aborted || getToken() !== token) return;
     const error = handleApiError(err);
     if (!getToken()) return;
     S.error = error;
@@ -221,8 +238,12 @@ function run(withProjects: boolean): Promise<void> {
   return queued;
 }
 
-/** Projects and sessions; after creating something, so a new project is known. */
-export const loadAll = () => run(true);
+/** Resolves after projects and sessions; pipeline reads continue independently. */
+export const loadAll = async () => {
+  const signal = listSignal;
+  await run(true);
+  void readPipelines(S.error ? [] : S.projects, signal).then(emit).catch(handleApiError);
+};
 
 /** Live runs without reading projects. */
 export const loadRuns = () => run(false);

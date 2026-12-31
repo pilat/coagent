@@ -66,3 +66,38 @@
 .formStatus {
   padding: 0 20px 12px;
 }
+
+.beside {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 400px;
+  min-height: 0;
+  border-left: 1px solid var(--ui-border);
+  background: var(--ui-bg-raised);
+}
+
+.besideHead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.besideTitle {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 74.99em) {
+  .beside {
+    width: 340px;
+  }
+}

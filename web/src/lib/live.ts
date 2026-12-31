@@ -1,11 +1,14 @@
 import { SessionEventType } from "../gen/coagent/v1/coagent_pb";
 import { discovery, handleApiError, isAbort, output } from "./client";
-import { S, emit, loadAll, loadRuns, refreshList, stateOf } from "./store";
+import { S, bindListReads, emit, loadAll, loadRuns, refreshList, stateOf } from "./store";
+import { getToken } from "./token";
 
 /** Starts one mounted client's live reads; ending it also ends pending backoffs. */
 export function startLive(): () => void {
+  if (!getToken()) return () => {};
   const controller = new AbortController();
   const { signal } = controller;
+  bindListReads(signal);
   S.error = null;
   S.conn = "connecting";
   // The stream's first event reads the list again, for what changed before it.

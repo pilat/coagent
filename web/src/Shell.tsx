@@ -9,6 +9,7 @@ import {
   IconLogout,
   IconMoon,
   IconPlugConnected,
+  IconRoute,
   IconSun,
   IconTerminal2,
   type Icon,
@@ -31,8 +32,9 @@ const GROUPS: { heading: string; sections: Section[] }[] = [
   {
     heading: "Work",
     sections: [
-      { label: "Projects", icon: IconFolders, route: { page: "projects" }, pages: ["projects", "project"] },
+      { label: "Projects", icon: IconFolders, route: { page: "projects" }, pages: ["projects", "project", "pipeline"] },
       { label: "Runs", icon: IconActivity, route: { page: "runs" }, pages: ["runs", "run"] },
+      { label: "Pipelines", icon: IconRoute, route: { page: "pipelines" }, pages: ["pipelines"] },
     ],
   },
   {

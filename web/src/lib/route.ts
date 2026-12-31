@@ -7,12 +7,14 @@ export type RunPane =
   | { kind: "process"; id: string }
   | { kind: "call"; owner: string; id: string };
 
-export type ProjectTab = "runs" | "environment";
+export type ProjectTab = "runs" | "pipelines" | "environment";
 
 /** Every page of the client. The address keeps it in the hash, so a reload, a link and Back all land on it. */
 export type Route =
   | { page: "projects" }
   | { page: "project"; workDir: string; tab: ProjectTab }
+  | { page: "pipelines" }
+  | { page: "pipeline"; workDir: string; id: string }
   | { page: "runs" }
   | { page: "run"; id: string; pane: RunPane | null }
   | { page: "environments" }
@@ -37,7 +39,10 @@ function parsePane([kind, first, second]: string[]): RunPane | null {
   return null;
 }
 
-const parseTab = (part = ""): ProjectTab => (part === "environment" ? part : "runs");
+const parseTab = (part = ""): ProjectTab => {
+  if (part === "pipeline") return "pipelines";
+  return part === "pipelines" || part === "environment" ? part : "runs";
+};
 
 /** An address that names no page is the list of runs. */
 export function parseRoute(hash: string): Route {
@@ -46,10 +51,18 @@ export function parseRoute(hash: string): Route {
   if (section === "projects") {
     if (!id) return { page: "projects" };
     const workDir = decoded(id);
-    if (workDir) return { page: "project", workDir, tab: parseTab(rest[0]) };
+    const [tab, pipeline = ""] = rest;
+    if (workDir && tab === "pipelines" && /^\d+$/.test(pipeline)) {
+      return { page: "pipeline", workDir, id: pipeline };
+    }
+    if (workDir) return { page: "project", workDir, tab: parseTab(tab) };
   }
   if (section === "models" && !rest.length) return id ? { page: "models", provider: decoded(id) } : { page: "models" };
-  if ((section === "environments" || section === "secrets" || section === "providers") && !id && !rest.length) {
+  if (
+    (section === "pipelines" || section === "environments" || section === "secrets" || section === "providers") &&
+    !id &&
+    !rest.length
+  ) {
     return { page: section };
   }
   return RUNS;
@@ -57,6 +70,9 @@ export function parseRoute(hash: string): Route {
 
 export function hrefOf(route: Route): string {
   if (route.page === "models" && route.provider) return `#/models/${encodeURIComponent(route.provider)}`;
+  if (route.page === "pipeline") {
+    return `#/projects/${encodeURIComponent(route.workDir)}/pipelines/${route.id}`;
+  }
   if (route.page === "project") {
     const address = `#/projects/${encodeURIComponent(route.workDir)}`;
     return route.tab === "runs" ? address : `${address}/${route.tab}`;
@@ -72,6 +88,7 @@ const isList = ({ page }: Route) => page === "runs" || page === "projects" || pa
 
 let current = parseRoute(window.location.hash);
 let listed: Route = RUNS;
+let pipelineList: Route | null = null;
 const listeners = new Set<() => void>();
 
 window.addEventListener("hashchange", () => {
@@ -84,6 +101,9 @@ window.addEventListener("hashchange", () => {
   }
   const next = adopted ? RUNS : parseRoute(hash);
   if (next.page === "run" && current.page !== "run") listed = isList(current) ? current : RUNS;
+  if (next.page === "pipeline" && current.page !== "pipeline" && current.page !== "run") {
+    pipelineList = current.page === "pipelines" || current.page === "project" ? current : null;
+  }
   current = next;
   listeners.forEach((f) => f());
 });
@@ -92,6 +112,9 @@ export const currentRoute = () => current;
 
 /** The list from which the addressed run was opened; the runs when it was opened by its address. */
 export const lastList = () => listed;
+
+/** A pipeline returns to the list it was opened from, including its kept search and order. */
+export const cameFrom = (other: Route): Route => pipelineList ?? other;
 
 export function onRoute(changed: () => void) {
   listeners.add(changed);

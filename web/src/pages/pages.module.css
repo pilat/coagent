@@ -88,3 +88,16 @@
 .cardState {
   margin-bottom: 12px;
 }
+
+.lastRun {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.drawing {
+  display: flex;
+  flex: 1;
+  min-height: 420px;
+}

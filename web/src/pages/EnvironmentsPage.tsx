@@ -4,22 +4,25 @@ import { useState } from "react";
 import { boxWork } from "../lib/boxWork";
 import { boxKey, boxMatches, projectBoxes, useBoxes, type BoxFilter, type BoxesRead, type ProjectBox } from "../lib/boxes";
 import { C, restarting, retryConfiguration } from "../lib/configuration";
+import { P } from "../lib/pipelines";
 import { hrefOf } from "../lib/route";
 import { projectList } from "../lib/projects";
 import { S, loadAll } from "../lib/store";
+import { usePipelines, type PipelinesRead } from "../lib/usePipelines";
 import { Card } from "../ui/Card";
 import { DataTable } from "../ui/DataTable";
 import { Page } from "../ui/Page";
 import { ProjectLink } from "../ui/ProjectLink";
 import { SearchInput } from "../ui/SearchInput";
 import { StateFilter } from "../ui/StateFilter";
-import { Empty, Loading } from "../ui/States";
+import { Empty, Loading, ReadError } from "../ui/States";
 import css from "../ui/ui.module.css";
 import { BoxActions, type AskedBox } from "./BoxActions";
 import { BoxDialog } from "./BoxDialog";
 import { BoxImage, BoxRefusal, BoxState } from "./BoxFacts";
 import { BoxImageCard, ImageForm } from "./BoxImageCard";
 import { BoxReadNote } from "./BoxReadNote";
+import { BoxUse } from "./BoxUse";
 
 const FILTERS: { value: BoxFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -30,7 +33,7 @@ const FILTERS: { value: BoxFilter; label: string }[] = [
 
 type TableProps = { read: BoxesRead; rows: ProjectBox[]; view?: string; onAsk: (asked: AskedBox) => void };
 
-function BoxTable({ read: { boxes, error }, rows, view, onAsk }: TableProps) {
+function BoxTable({ read: { boxes, error }, rows, view, onAsk, pipelines }: TableProps & { pipelines: PipelinesRead }) {
   const image = boxes?.defaultBoxImage ?? "";
   const stale = !!error || restarting();
   const current = (row: ProjectBox) => {
@@ -49,6 +52,7 @@ function BoxTable({ read: { boxes, error }, rows, view, onAsk }: TableProps) {
         columns={[
           { title: "Project", width: "28%", cell: ({ workDir, name }) => <ProjectLink workDir={workDir} name={name} tab="environment" opensRow /> },
           { title: "State", width: 150, cell: (row) => <BoxState row={row} known={!!boxes} /> },
+          { title: "Used by", cell: (row) => <BoxUse row={row} read={pipelines} /> },
           { title: "Image", cell: (row) => <BoxImage row={row} defaultBoxImage={image} /> },
           {
             title: "",
@@ -68,18 +72,31 @@ export function BoxesCard({ read, onAsk }: Omit<TableProps, "rows">) {
   const { boxes, error } = read;
   const image = boxes?.defaultBoxImage ?? "";
   const wanted = text.trim().toLowerCase();
-  const all = projectBoxes(projectList(), boxes?.boxes ?? []);
+  const projects = projectList();
+  const represented = projectBoxes(projects, boxes?.boxes ?? [], P.pipelines);
+  const pipelines = usePipelines([...new Set(represented.map(({ workDir }) => workDir))]);
+  const all = projectBoxes(projects, boxes?.boxes ?? [], pipelines.pipelines);
   const found = all.filter(({ name, workDir, image, box }) => `${name} ${workDir} ${image || box?.image || ""}`.toLowerCase().includes(wanted));
   const rows = found.filter((row) => boxMatches(row, filter, image));
   if (!all.length) {
     if (S.error) return null;
-    const known = S.loaded && (boxes || error);
-    return <Card flush>{known ? <Empty icon={IconBox}>No projects and no boxes yet.</Empty> : <Loading />}</Card>;
+    const known = S.loaded && P.ready && !!boxes;
+    return (
+      <Card flush>
+        {pipelines.error ? (
+          <ReadError onRetry={pipelines.retry}>Cannot read the pipelines: {pipelines.error}</ReadError>
+        ) : null}
+        {known ? <Empty icon={IconBox}>No projects and no boxes yet.</Empty> : null}
+        {!known && !error && !pipelines.error ? (
+          <Loading />
+        ) : null}
+      </Card>
+    );
   }
   if (!boxes && !error) return <Card flush><Loading /></Card>;
   const options = FILTERS.map((option) => ({
     ...option,
-    count: boxes ? found.filter((row) => boxMatches(row, option.value, image)).length : undefined,
+    count: boxes && pipelines.ready ? found.filter((row) => boxMatches(row, option.value, image)).length : undefined,
   }));
   const clear = () => {
     setText("");
@@ -93,13 +110,18 @@ export function BoxesCard({ read, onAsk }: Omit<TableProps, "rows">) {
       }
       actions={boxes ? <StateFilter options={options} value={filter} onChange={setFilter} /> : null}
     >
+      {pipelines.error ? (
+        <ReadError onRetry={pipelines.retry}>Cannot read the pipelines: {pipelines.error}</ReadError>
+      ) : null}
       {rows.length ? (
-        <BoxTable read={read} rows={rows} view={`${filter}:${wanted}`} onAsk={onAsk} />
-      ) : (
+        <BoxTable read={read} rows={rows} view={`${filter}:${wanted}`} onAsk={onAsk} pipelines={pipelines} />
+      ) : null}
+      {!rows.length && pipelines.ready ? (
         <Empty icon={IconBox} action={<Button variant="default" onClick={clear}>Clear filter</Button>}>
           No boxes match.
         </Empty>
-      )}
+      ) : null}
+      {!rows.length && !pipelines.ready && !S.error && !pipelines.error ? <Loading /> : null}
     </Card>
   );
 }

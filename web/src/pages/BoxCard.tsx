@@ -2,8 +2,10 @@ import { Anchor, Group, Text } from "@mantine/core";
 import { IconBox } from "@tabler/icons-react";
 import { useState } from "react";
 import { oldImage, type BoxesRead, type ProjectBox } from "../lib/boxes";
+import { pipelinesKnown } from "../lib/pipelines";
 import { hrefOf } from "../lib/route";
 import { S } from "../lib/store";
+import type { PipelinesRead } from "../lib/usePipelines";
 import { Card } from "../ui/Card";
 import { Details } from "../ui/Values";
 import { MonoValue } from "../ui/Values";
@@ -11,12 +13,14 @@ import { BoxActions, type AskedBox } from "./BoxActions";
 import { BoxDialog } from "./BoxDialog";
 import { BoxImage, BoxRefusal, BoxState } from "./BoxFacts";
 import { BoxReadNote } from "./BoxReadNote";
+import { BoxUse } from "./BoxUse";
 
 /** One box with everything that can be done to it. */
-export function BoxCard({ row, read }: { row: ProjectBox; read: BoxesRead }) {
+export function BoxCard({ row, read, pipelineRead }: { row: ProjectBox; read: BoxesRead; pipelineRead?: PipelinesRead }) {
   const [asked, setAsked] = useState<AskedBox | null>(null);
   const { boxes, error } = read;
   const image = boxes?.defaultBoxImage ?? "";
+  const known = pipelineRead?.known(row.workDir) ?? pipelinesKnown(row.workDir);
   return (
     <Card
       title={row.image ? `Box for ${row.image}` : "Box"}
@@ -30,6 +34,7 @@ export function BoxCard({ row, read }: { row: ProjectBox; read: BoxesRead }) {
           <Details
             rows={[
               { name: "State", value: <BoxState row={row} known={!!boxes} /> },
+              { name: "Used by", value: known ? <BoxUse row={row} read={pipelineRead} /> : null },
               { name: "Image", value: row.box ? <BoxImage row={row} defaultBoxImage={image} /> : null },
               {
                 name: "Default image",

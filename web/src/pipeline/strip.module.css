@@ -1,0 +1,30 @@
+.strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.block {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-hover);
+  color: var(--ui-text-secondary);
+}
+
+.block[data-ai] {
+  border-color: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  background: var(--ui-accent-muted);
+  color: var(--ui-accent);
+}
+
+.more {
+  margin-left: 4px;
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+}
