@@ -216,16 +216,20 @@ func runDaemon(
 	ops configops.Service,
 	outcome *configops.Outcome,
 ) error {
+	ctx, cancel := context.WithCancel(ctx)
+
 	cfg, secrets := state.cfg, state.secrets
 	a := &app{}
 	// Stop order is the reverse of registration; each onStop below records its own.
 	//nolint:contextcheck // shutdown runs after ctx is already canceled; needs its own bounded deadline
 	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		defer cancel()
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer stopCancel()
 
 		a.shutdown(stopCtx)
 	}()
+	// Announce every exit before components drain, including a configuration restart.
+	defer cancel()
 
 	// The single-instance guard comes before the database: two daemons on one
 	// SQLite file under WAL corrupt each other silently.

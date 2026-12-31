@@ -29,6 +29,10 @@ var blockPrograms = map[controllerapi.BlockKind]string{
 // Commands that shutdown keeps from starting stay running in the ledger for the next server to settle.
 func (s *Service) startCommands(ctx context.Context, progress pipelinestore.Progress) {
 	for _, command := range progress.Commands {
+		if s.serviceEnding() {
+			return
+		}
+
 		stopping, finish := s.registerCommand(ctx, command)
 
 		if !s.life.Go("daemon.command", func(ctx context.Context) {
@@ -53,7 +57,10 @@ func (s *Service) runCommand(ctx context.Context, command pipelinestore.Command)
 	// A stop that came before the registration found nothing to cancel.
 	runs, err := s.pipelines.ExecutionRuns(ctx, command.ExecutionID)
 	if err != nil {
-		log.Error("check_command_failed", zap.Error(err))
+		if ctx.Err() == nil {
+			log.Error("check_command_failed", zap.Error(err))
+		}
+
 		return
 	}
 
@@ -76,16 +83,20 @@ func (s *Service) runCommand(ctx context.Context, command pipelinestore.Command)
 func (s *Service) carryOut(ctx context.Context, command pipelinestore.Command) (pipeline.Output, bool) {
 	token, err := newCommandToken()
 	if err != nil {
-		return failedCommand(err), false
+		return failedCommand(err), s.serviceEnding() || ctx.Err() != nil
 	}
 
 	if err := s.freeReplacedFolder(ctx, command.ProjectID); err != nil {
-		return failedCommand(err), ctx.Err() != nil
+		return failedCommand(err), s.serviceEnding() || ctx.Err() != nil
 	}
 
 	tree := s.treeFacts(command.ProjectID, command.WorkDir)
 	tree.Image = command.Image
 	tree.VirtualKeys = s.agents.egress.NewKeys()
+
+	if s.serviceEnding() {
+		return pipeline.Output{}, true
+	}
 
 	s.agents.egress.Open(token, tree.VirtualKeys)
 	defer s.agents.egress.End(token)
@@ -101,7 +112,7 @@ func (s *Service) carryOut(ctx context.Context, command pipelinestore.Command) (
 
 	finishLog()
 
-	if err != nil && ctx.Err() != nil {
+	if err != nil && (s.serviceEnding() || ctx.Err() != nil) {
 		return pipeline.Output{}, true
 	}
 

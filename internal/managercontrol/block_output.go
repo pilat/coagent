@@ -2,6 +2,7 @@ package managercontrol
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/pilat/coagent/internal/controllerapi"
@@ -29,6 +30,10 @@ func (c *appController) BlockOutput(
 	}
 
 	if _, err := c.Run(ctx, output.RunID); err != nil {
+		if _, refused := errors.AsType[controllerapi.OperatorRefusalError](err); !refused {
+			return controllerapi.BlockOutput{}, err
+		}
+
 		return controllerapi.BlockOutput{}, fmt.Errorf("read block output: %w", controllerapi.ErrNoBlockOutput)
 	}
 

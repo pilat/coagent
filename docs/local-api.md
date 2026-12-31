@@ -605,7 +605,7 @@ former `#/pipelines` and project `/pipeline` addresses open Runs.
   Existing runs keep working from their snapshots. Saving keeps no earlier revision of the pipeline itself.
 
 Only operator clients save and remove pipelines. An app's well-formed save or remove gets `PermissionDenied`,
-even for a project in its scope. An app reads the complete documents it can list, including AI instructions;
+even for a project in its scope. An app reads the complete documents it can list, including scripts and AI instructions;
 no document field is scanned, hidden or marked as a credential. A missing or unknown bearer token gets
 `Unauthenticated` on every call. `CreateProject`, including its `work_dir` form, also requires an operator.
 
@@ -749,7 +749,7 @@ failure connection. The directory must already be registered; omitted `id` and `
   its last 256 KiB with a margin for secrets split by a cut. Registered secrets are masked when served;
   a secret crossing the requested cut is omitted whole. An app reads only within its project scope.
   An unknown or skipped execution, an AI execution and an execution outside that scope have the same refusal:
-  `this execution of a block does not exist or has no output of its own`.
+  `FailedPrecondition`, with `this execution of a block does not exist or has no output of its own`.
 
 A run is `running` while any block runs; otherwise stopped takes precedence, then a dead end makes it failed,
 and otherwise it succeeds. Each execution's end judges connections once, in the same transaction that stores
@@ -800,6 +800,10 @@ ends an interrupted program but leaves its block running; boot then fails it wit
 `interrupted by a restart of the server`, without replay. A natural end observed during shutdown retains its
 actual result. A crash before launch has the same interruption reason. Commands started during recovery
 continue normally; only commands left running by the previous server are failed as interrupted.
+A signal or configuration restart announces service ending before shutdown; from then on no command is
+handed to its box, a natural end's successors included. Boot fails them as interrupted although they never
+began. Only an operator's RunAgain retries them. A command whose box is already being prepared can still
+start before the shutdown reaches it, and is interrupted like a running one.
 A process that clears its environment may escape its mark until the box stops, as for agents.
 The current Restart dialog does not name command blocks; there is no block time limit, and programs of one
 project share their environment and tokens. See [command blocks](box.md#command-blocks) and

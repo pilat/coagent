@@ -40,6 +40,7 @@ func TestCommandMode_InARealBox(t *testing.T) {
 
 	end = f.run(t, environment.Command{Program: "node", Script: "1"})
 	require.ErrorContains(t, end.err, "find node in the project's box")
+	require.ErrorContains(t, end.err, "executable not found: node")
 
 	end = f.run(t, environment.Command{Program: "bash", Script: "setsid sleep 300 & sudo setsid sleep 301 & echo left"})
 	require.NoError(t, end.err)

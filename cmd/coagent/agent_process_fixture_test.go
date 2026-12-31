@@ -49,6 +49,7 @@ type processFixture struct {
 	realEngine bool
 	provider   *processProvider
 	daemon     *processDaemon
+	token      string
 	client     *connect.Client
 	sessions   coagentv1connect.SessionServiceClient
 	outputs    coagentv1connect.OutputServiceClient
@@ -85,6 +86,7 @@ func newProcessFixture(t *testing.T, options ...processFixtureOptions) *processF
 	require.NoError(t, os.MkdirAll(f.project, 0o700))
 	require.NoError(t, os.MkdirAll(f.home, 0o700))
 	token, apiBlock := localAPIE2EToken(t, binary, f.home)
+	f.token = token
 	document := processConfigDocument(f)
 	dir := filepath.Join(f.home, coagenthome.DirName)
 	require.NoError(t, os.MkdirAll(dir, 0o700))

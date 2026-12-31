@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-31
 - **Amends:** [ADR-0131](0131-agents-run-in-one-docker-box-per-project.md) — commands share box entry and ending without creating an agent
+- **Amends:** [ADR-0141](0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md) — documents also carry scripts, command kinds and log references
 
 ## Context
 
@@ -11,6 +12,8 @@ Its document already fixes the image for a run. Reusing the box boundary must
 preserve the user, project mounts, network route, virtual keys and process cleanup
 that agents receive, without inventing a session whose lists and budgets have
 to pretend a script is an agent.
+This extends ADR-0141's AI-only document contract with scripts and log references;
+schedules remain outside it.
 
 A script is code supplied by the operator. Inputs and earlier block output are
 data and must never become part of it or enter a host process's arguments or
@@ -50,6 +53,9 @@ own failure from losing its execution.
   earlier server with
   `interrupted by a restart of the server`. Commands started by boot's own
   session settlement are fresh work. An observed natural end keeps its real result.
+  A signal or configuration restart announces ending before shutdown; from then on
+  no command is handed to its box. One whose box is already being prepared can still
+  start before the shutdown reaches it, and is interrupted like any running program.
 - **The ledger owns handed-on text.** EndBlock masks and bounds output, errors
   and reason to their last 24 KiB and trims trailing line breaks; log references
   use the same unexported function when read. Complete text is masked before it
@@ -74,11 +80,11 @@ Accepted limitations:
 - There is no command time limit; a script can use `timeout`, or the operator Stop.
 - Python and Node cannot use shell functions such as `nvm`. Node must exist in
   the run's image or be installed under the shared home and exported on PATH.
+  A missing Node reports `find node in the project's box: executable not found: node`.
 - A Python or Node script near 64 KiB with a third of its characters single quotes fails to start with `argument list too long`.
 - The Restart dialog currently lists sessions without naming command blocks;
   restarting fails those blocks with the interruption reason.
-- A crash between the launch commit and program start reports an interruption
-  even though the program never began. Only an operator's RunAgain retries it.
+- A crash between commit and start, or service ending before launch, leaves an unstarted command that boot fails as interrupted; only an operator's RunAgain retries it.
 - A cancelled command may take time to disappear while Docker is unavailable;
   the server does not advance its block or start its replacement during that wait.
 - A RunAgain arriving between the stop being stored and its programs being
@@ -92,6 +98,11 @@ Accepted limitations:
   not recognized, and a cut answer may cease to be valid JSON.
 - A registered value written in two parts with a pause can show its first part
   in live output until the rest is written, as with background processes.
+- A taken relay port in the random 20000–29999 range fails the block without a retry.
+- Root in the box can replace the tools that find a tree by its mark, as for agents.
+- Each execution normally retains up to about 288 KiB of log indefinitely; nothing deletes `run_blocks` rows.
+- After a registered value is replaced in the secrets file and the server restarts, that old value is no longer masked in stored raw logs.
+- A client following live output re-reads up to 256 KiB each time; there is no cursor.
 
 ## Alternatives Considered
 

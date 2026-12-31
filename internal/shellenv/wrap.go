@@ -127,7 +127,7 @@ func (p *provider) lookPathFromSnapshot(
 		parts[i] = "type -P -- " + shellQuote(name)
 	}
 
-	cmd := p.snapshotShell(ctx, workDir, snap, strings.Join(parts, " || "), nil)
+	cmd := p.snapshotShell(ctx, workDir, snap, strings.Join(parts, " || ")+" || true", nil)
 
 	output, err := cmd.Output()
 	if err != nil {

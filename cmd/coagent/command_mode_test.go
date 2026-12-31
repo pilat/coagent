@@ -98,6 +98,7 @@ func TestCommandMode_AProgramThatIsMissingIsAnError(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(f.home, ".bash_profile"), []byte("export PATH=\n"), 0o600))
 	end := f.run(t, environment.Command{Program: "node", Script: "1"})
 	require.ErrorContains(t, end.err, "find node in the project's box")
+	require.ErrorContains(t, end.err, "executable not found: node")
 }
 
 func TestCommandMode_TakesTheShellEnvironment(t *testing.T) {

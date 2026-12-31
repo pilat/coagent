@@ -37,6 +37,10 @@ func TestPipelineService_RunCallsRefuseMissingTokens(t *testing.T) {
 			_, err := client.RunAgain(t.Context(), &coagentv1.RunAgainRequest{RunId: 1, Block: "Lint"})
 			return err
 		},
+		"block output": func() error {
+			_, err := client.GetBlockOutput(t.Context(), &coagentv1.GetBlockOutputRequest{ExecutionId: 1, MaxBytes: 10})
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := call()

@@ -121,6 +121,11 @@ program but leaves an interrupted block running in the ledger; the next start
 fails it as `interrupted by a restart of the server`, without running it again.
 A program whose own end was observed keeps its actual result. A process that
 clears its environment can escape the mark until the box stops, as for agents.
+On a signal or configuration restart, service ending is announced before shutdown.
+From then on no command is handed to its box, successors of a real end included.
+Boot fails them as interrupted even though they never began; only an operator's RunAgain retries
+them, as after a crash between commit and program start. A command whose box is already being
+prepared can still start before the shutdown reaches it, and is interrupted like a running one.
 If Docker does not answer startup cleanup after a crash, the block is failed as
 interrupted while its old program may continue until that box is entered or
 stopped again.
@@ -130,7 +135,7 @@ live output until the rest is written, as with background processes.
 
 The default image has Bash and Python; Node is not guaranteed. A Node pipeline
 can name `image: "node:22-bookworm"`, which also provides Bash. Without `node`
-on PATH its block fails with `find node in the project's box: ... not found`.
+on PATH its block fails with `find node in the project's box: executable not found: node`.
 Install tools from a session or Bash block, which has a network relay.
 Packages installed with `sudo apt-get` stay in that image's container and are
 lost on Recreate or Remove. Installing under HOME keeps tools in the project's
@@ -143,6 +148,8 @@ There is no block time limit; use `timeout 10m ...` or Stop. The current Restart
 dialog lists sessions and does not name working command blocks. A crash between
 the launch commit and program start still reports that command as interrupted.
 Programs in one project can read each other's environment and tokens.
+A Python or Node script near 64 KiB with a third of its characters single quotes
+fails to start with `argument list too long`.
 
 ## Skills
 
