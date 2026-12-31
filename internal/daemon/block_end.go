@@ -66,6 +66,28 @@ func (s *Service) stopSessionBlock(ctx context.Context, sessionID int64) error {
 	return s.endBlock(ctx, execution.ID, pipeline.Output{State: controllerapi.BlockStopped, Reason: sessionStopped})
 }
 
+func (s *Service) stopStoppedBlock(ctx context.Context, sessionID int64, ending *treeEnding) error {
+	needed, err := s.pipelines.SessionNeedsStop(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("check whether session %d still needs stopping: %w", sessionID, err)
+	}
+
+	if !needed {
+		return nil
+	}
+
+	ctx = context.WithoutCancel(ctx)
+
+	cleanupErr := s.stopTreeCleanup(ctx, sessionID, stopTreeOptions{keepRootStopping: true}, ending)
+
+	stoppedErr := s.store.UpdateSessionStatus(ctx, sessionID, sessionwire.SessionStatusStopped)
+	if err := errors.Join(cleanupErr, stoppedErr); err != nil {
+		return err
+	}
+
+	return s.stopSessionBlock(ctx, sessionID)
+}
+
 // blockEnd derives from stored rows alone whether a session has ended its block, so a restart can ask again.
 func (s *Service) blockEnd(ctx context.Context, sessionID int64) (pipeline.Output, bool, error) {
 	record, err := s.store.GetSession(ctx, sessionID)
@@ -169,4 +191,15 @@ func (s *Service) refuseBlockClear(ctx context.Context, sessionID int64) error {
 	}
 
 	return fmt.Errorf("this session is a block of run #%d; run the block again instead", execution.RunID)
+}
+
+func recoveredStopError(ctx context.Context, sessionID int64, err error) error {
+	if !errors.Is(err, errStoppedBlockEnd) {
+		return err
+	}
+
+	logger.Ctx(ctx).Named("daemon.run").Error("end_block_failed",
+		zap.Int64("session_id", sessionID), zap.Error(err))
+
+	return nil
 }

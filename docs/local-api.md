@@ -719,8 +719,10 @@ failure connection. The directory must already be registered; omitted `id` and `
   and dates without loading its executions; `ended_at` is unset while a run works.
 - `StopRun` takes `run_id`, stops work in the run and starts nothing further. Repeating it completes a stop
   interrupted after its transaction, keeping the original `ended_at`. A session already stopping is left to
-  finish; an interrupted stop can still reach an earlier execution after `RunAgain`. It leaves an operator's
-  later conversation in an ended block's session alone. An app may stop only a run it started, within its project scope.
+  finish; an interrupted stop can still reach an earlier execution after `RunAgain`. A repeated stop leaves
+  out a session with a pending or accepted `user` or `agent` message newer than that execution's end, including
+  an app's or orchestrator's message; handled commands do not count. An app may stop only a run it started,
+  within its project scope.
   Sessions are reached one after another: a message sent while a session still works and before the stop reaches it
   is cancelled with it, as with `/stop`; a message sent after that session has stopped is left alone.
 - `RunAgain` takes `run_id` and a block's name, and requires an ended run. The block, what follows it and the
@@ -763,9 +765,23 @@ trimmed text; numeric comparisons are false when either value is not a number.
 
 A quiet completed session with a final answer newer than its last accepted input ends its block as done.
 An error fails it; kill or stop stops it. A budget park, pending input, sleep or background work keeps it
-working. Restart derives the same end from stored rows. The block's session remains readable and accepts
-later conversation without changing the run. `/clear` is refused with `this session is a block of run #N;
-run the block again instead`; `/stop`, `/kill`, budgets and compaction retain their session behavior.
+working. An explicit `/stop` first joins the tree's runners, processes and tools, including preserved work
+after a budget park. A working session stays stopping, so a finishing runner cannot complete the block as
+done. It then commits `CompleteExplicitStop`, clearing stopping, and forces the block stopped before any
+pending schedule is reactivated. A block-end
+error returns after the session is stopped and prevents schedule reactivation; `/stop`, `/kill` and
+`StopRun` can still be retried. Boot logs that ledger error and continues startup; other stop-completion errors
+still propagate. An already stopped block uses the same tree cleanup, with admission fenced until it finishes.
+A cleanup failure restores stopped status, leaves the end unrecorded and admits another `/stop`.
+`StopRun` also reaches its own stopped sessions
+with background obligations. After a crash between a stop's receipt and its block's end with a fired budget,
+the block counts as parked until stopped again. Restart derives other ends from stored rows.
+Later work in an ended block's session follows ordinary session rules: `/stop` in an already stopped session
+keeps its preserved processes, answer and "Session already stopped." reply, unless the run still owns that
+unfinished stop and no later sender continued it. In a session that `StopRun` ended, a turn
+that only its own schedule began does not count as continued: a later `StopRun` or `/stop` ends its processes.
+The block's session remains readable and accepts later conversation without changing the run. `/clear` is refused with
+`this session is a block of run #N; run the block again instead`; `/stop`, `/kill`, budgets and compaction retain their session behavior.
 
 Connect JSON uses these wire values, including for the `ListRuns.state` filter:
 

@@ -81,7 +81,7 @@ func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error
 			return err
 		}
 
-		return s.stopSessionBlock(ctx, input.SessionID)
+		return s.stopStoppedBlock(ctx, input.SessionID, ending)
 	}
 
 	if err := s.recordFinishedChildren(ctx, input.SessionID); err != nil {
@@ -93,10 +93,6 @@ func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error
 	}
 
 	cleanupCtx := context.WithoutCancel(ctx)
-	if err := s.stopSessionBlock(cleanupCtx, input.SessionID); err != nil {
-		return err
-	}
-
 	if err := s.stopLocked(cleanupCtx, record, input.ID, ending); err != nil {
 		return err
 	}
@@ -482,6 +478,10 @@ func (s *Service) completeExplicitStop(
 	s.publish(rootID, sessionevent.Notification{
 		Type: sessionevent.NotifyStateChanged, Status: controllerapi.StateIdle, Reason: "stopped",
 	})
+
+	if err := s.stopSessionBlock(ctx, rootID); err != nil {
+		return fmt.Errorf("%w: %w", errStoppedBlockEnd, err)
+	}
 
 	if _, err := s.store.ReactivateForSchedule(ctx, rootID); err != nil {
 		return fmt.Errorf("complete explicit stop: %w", err)

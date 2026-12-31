@@ -43,11 +43,24 @@ project's box. Runs must also keep working after the operator edits or removes t
   killed or stopped means stopped, except a budget park; an error means failed; a quiet completed session with a
   final answer newer than its last accepted input means done. Background work and pending input keep it running.
   This closes the ordinary restart between storing an answer and recording its block's end.
+- **An explicit `/stop` joins the tree's work before advancing its block, including preserved work after a budget park.**
+  A working session stays stopping during cleanup, so a finishing runner cannot end the block as done.
+  `CompleteExplicitStop` then commits the stopped session and clears stopping; the server forces its block
+  stopped before reactivating for a pending schedule.
+  A block-end error returns after the session is stopped and prevents schedule reactivation; another `/stop`,
+  `/kill` or `StopRun` remains admitted. Boot logs that ledger error and continues; other stop-completion
+  errors still fail startup.
+  An already stopped block uses the same tree cleanup, with admission fenced until it finishes; a cleanup error
+  restores stopped status, leaves that end unrecorded and admits another `/stop`. Later work follows ordinary
+  session rules: an already stopped session keeps its preserved processes and answer, unless `StopRun` still
+  owns the unfinished stop and no later sender continued it.
 - **The first message is a run's sent message, with `source=agent` and `sender_run`.** Slash commands remain text
   and release no budget. Earlier answers are bounded, masked before storage and framed as data; substitution runs
   once. A later conversation in an ended block's session never moves the run. Clearing that session is refused.
-- **Stopping a run reaches only sessions ended by that stop or an earlier stop of the run.** A later operator turn
-  is left alone. Apps start runs in their project scope and stop only those they started; only operators run again.
+- **Stopping a run reaches only sessions ended by that stop or an earlier stop of the run.** A repeated stop leaves
+  out a session with a pending or accepted `user` or `agent` message newer than its execution's end, including
+  app and orchestrator work; handled commands do not count. Apps start runs in their project scope and stop
+  only those they started; only operators run again.
   Sessions stop one after another: a message sent to one still working before its stop is reached is cancelled as with
   `/stop`, while a message sent after that session has stopped is left alone.
 - **Only `ChatSessions` omits quiet old block sessions.** Both the run's end and the root's last update must be
@@ -81,6 +94,9 @@ box error. Existing default-box dialogs may still include sessions working in an
 - An answer larger than 24 KiB is cut and may no longer parse as JSON for a reference.
 - A schedule set by a block's model does not hold the block open.
 - A background process that never ends keeps its block running until stopped.
+- An old session working on its own schedule can be stopped again by a later `StopRun`.
+  Work that only its schedule began is no later message, so `/stop` after a budget park there also ends the preserved processes.
+- A crash between a stop's receipt and its block's end with a fired budget leaves the block parked until stopped again.
 
 ## Alternatives Considered
 

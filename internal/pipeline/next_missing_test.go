@@ -55,6 +55,21 @@ func TestNext_RunRulesMissingFromTheTable(t *testing.T) {
 	})
 }
 
+func TestNext_ABlockOutsideAReturnLoopWaits(t *testing.T) {
+	t.Parallel()
+	definition := pipelinetest.Connected("TLM", ">T", "T>L", "T>M", "M!T/1")
+	testNextCases(t, []nextCase{
+		{
+			name: "L waits outside the loop while M can return", definition: definition,
+			executions: "T:done>L,M", start: "M", state: nextRunning,
+		},
+		{
+			name: "the held return starts T before L ever starts", definition: definition,
+			executions: "T:done>L,M M:failed>T", start: "T", round: "L M T", state: nextRunning,
+		},
+	})
+}
+
 func TestNext_AWayBackCanHaveItsLimitElsewhere(t *testing.T) {
 	t.Parallel()
 	definition := pipelinetest.Connected("ABC", ">A", "A>C", "C>B/2", "B>C")

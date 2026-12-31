@@ -112,11 +112,11 @@ func stopExecutionsTx(ctx context.Context, tx *sql.Tx, runID int64) error {
 }
 
 // stoppedTx returns what a stop of the run ended, now or in an earlier try. Blocks that somebody stopped by hand
-// are not the run's to end, nor is a session in which the operator has gone on since.
+// are not the run's to end, nor is a session another sender has continued since.
 func stoppedTx(ctx context.Context, tx *sql.Tx, runID int64) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT session_id FROM run_blocks stopped
 		WHERE run_id = ? AND state = 'stopped' AND reason = ? AND NOT EXISTS (
-			SELECT 1 FROM session_inbox WHERE session_id = stopped.session_id AND source = 'user'
+			SELECT 1 FROM session_inbox WHERE session_id = stopped.session_id AND source IN ('user', 'agent')
 			AND (state = 'pending' OR accepted_message_id IS NOT NULL) AND received_at > stopped.ended_at)
 		ORDER BY id`, runID, stoppedWithRun)
 	if err != nil {

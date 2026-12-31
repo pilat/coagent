@@ -181,28 +181,29 @@ func (s *Service) convergeStoppedSessions(
 		}
 
 		if stop, owed := owedStops[rec.ID]; owed {
-			unlock, err := s.lockSessionTree(ctx, rec.ID)
-			if err != nil {
+			if err := s.completeRecoveredStop(ctx, stop); err != nil {
 				return err
-			}
-
-			err = s.stopSessionBlock(ctx, rec.ID)
-
-			unlock()
-
-			if err != nil {
-				return err
-			}
-
-			cancelled, err := s.recoveredStopCancellationCount(ctx, rec.ID, stop.ReceivedAt)
-			if err != nil {
-				return err
-			}
-
-			if err := s.completeExplicitStop(ctx, rec.ID, stop.InputID, cancelled); err != nil {
-				return fmt.Errorf("converge explicit stop for session %d: %w", rec.ID, err)
 			}
 		}
+	}
+
+	return nil
+}
+
+func (s *Service) completeRecoveredStop(ctx context.Context, stop sessionstore.InterruptedExplicitStop) error {
+	unlock, err := s.lockSessionTree(ctx, stop.SessionID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	cancelled, err := s.recoveredStopCancellationCount(ctx, stop.SessionID, stop.ReceivedAt)
+	if err != nil {
+		return err
+	}
+
+	if err := s.completeExplicitStop(ctx, stop.SessionID, stop.InputID, cancelled); err != nil {
+		return recoveredStopError(ctx, stop.SessionID, fmt.Errorf("converge explicit stop: %w", err))
 	}
 
 	return nil

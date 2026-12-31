@@ -55,8 +55,8 @@ func (s *Service) stopBlockSession(ctx context.Context, sessionID int64, app str
 		return fmt.Errorf("load the session of a stopped block: %w", err)
 	}
 
-	if record.KilledAt != nil || record.Status == sessionwire.SessionStatusStopped ||
-		record.Status == sessionwire.SessionStatusStopping || record.Status == sessionwire.SessionStatusTerminating {
+	if record.KilledAt != nil || record.Status == sessionwire.SessionStatusStopping ||
+		record.Status == sessionwire.SessionStatusTerminating {
 		return nil
 	}
 

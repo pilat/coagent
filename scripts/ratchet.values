@@ -87,7 +87,7 @@ lines internal/config 2028
 lines internal/configapply 1251
 lines internal/configops 1617
 lines internal/controllerapi 1156
-lines internal/daemon 9343
+lines internal/daemon 9395
 lines internal/egress 962
 lines internal/environment 2033
 lines internal/git 587
@@ -116,7 +116,7 @@ lines internal/netguard 132
 lines internal/orchestrator 148
 lines internal/pipeline 1305
 lines internal/pipeline/pipelinetest 35
-lines internal/pipelinestore 1389
+lines internal/pipelinestore 1428
 lines internal/processsupervisor 1823
 lines internal/procexec 356
 lines internal/progress 293

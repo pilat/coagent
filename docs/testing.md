@@ -316,7 +316,8 @@ testing convention:
   valid documents and checks termination;
 - `TestNext_AgreesWithTheWrittenRules` independently walks generated documents using plain reachability,
   checks that a way back cannot set aside real work outside its loop, and asserts taken nested loops,
-  joins, conditional connections, self loops and returns bounded elsewhere;
+  joins, conditional connections, self loops and returns bounded elsewhere.
+  Its settlement oracle restates the rule and cannot detect a block starting too late;
 - `internal/pipelinestore/protocol_model_test.go` — `TestRunProtocolModel` and `FuzzRunProtocol` compare
   generated runs and command sequences with a reference model against migrated SQLite. The generators
   must exercise taken ways back, returns bounded elsewhere and joins, and assert that they did;
@@ -349,6 +350,13 @@ testing convention:
   restart, repeated stop admission and the distinction between an explicit stop and a budget park;
 - `ABlocksAcceptedStopOutlivesItsCaller` and `AnOrdinaryAcceptedStopOutlivesItsCaller` keep accepted
   settlement, physical cleanup and the terminal receipt independent of a departing caller;
+- `ABlocksStopJoinsItsRunnerBeforeTheRunGoesOn`, `ABlocksFailedEndStillStopsItsSession` and
+  `ABlocksFailedEndAtBootDoesNotAbortStartup` (all prefixed `TestHarnessScenario_`) pin runner join before
+  block settlement, stopped-session admission after a failed end, and startup continuing after a ledger error;
+- `AStopOfAParkedBlockJoinsItsProcess` and `AParkedBlocksFailedCleanupCanBeStoppedAgain` pin preserved-process
+  and agent join before a parked block's end, including `StopRun` and cleanup retry. `AParkedBlocksCleanupRefusesNewWork`
+  keeps admission fenced through the process join. `AnOrdinaryParkedStopKeepsItsProcessAndAnswer`
+  and `ALaterParkedTurnOfAnEndedBlockKeepsItsProcess` preserve ordinary stop behavior (all prefixed `TestHarnessScenario_`);
 - `TestHarnessScenario_ClearIsStoredBeforeAnOrdinarySessionsFenceIsFree` and
   `TestHarnessScenario_ABlocksClearIsRefusedWhileItsFenceIsHeld` keep ordinary clear admission durable
   before its fence is free, even when the caller leaves, and block-session refusal independent of the fence;
