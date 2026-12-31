@@ -75,7 +75,7 @@ func TestBox_AgentCommandNamesTheRelay(t *testing.T) {
 		b.containerID, "/run/coagent/coagent", AgentMode,
 		"/run/coagent/agent.sock", "/run/coagent/egress.sock", relay,
 	}
-	assert.Equal(t, expected, b.agentCommand("tree-mark", relay, nil))
+	assert.Equal(t, expected, b.entryCommand(AgentMode, "tree-mark", relay, nil))
 	for range 100 {
 		address := relayAddress()
 		host, port, err := net.SplitHostPort(address)

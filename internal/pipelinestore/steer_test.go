@@ -47,7 +47,7 @@ func TestStopRun_StopsWhatRunsAndCanBeRepeated(t *testing.T) {
 
 	stopped, err := f.store.StopRun(t.Context(), id)
 	require.NoError(t, err)
-	assert.Equal(t, []int64{first.SessionID, second.SessionID}, stopped)
+	assert.Equal(t, []int64{first.SessionID, second.SessionID}, stopped.Sessions)
 	progress, err := f.store.EndBlock(t.Context(), first.ID, pipeline.Output{State: controllerapi.BlockDone})
 	require.NoError(t, err)
 	assert.Zero(t, progress, "a late end starts nothing")

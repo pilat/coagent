@@ -44,10 +44,10 @@ func TestValidate_Limits(t *testing.T) {
 		{name: "maximum limit", change: func(p *controllerapi.Pipeline) {
 			p.Connections = append(p.Connections, controllerapi.Connection{From: "A", To: "A", Limit: 100})
 		}},
-		{name: "no log reference", change: func(p *controllerapi.Pipeline) {
+		{name: "unknown block part", change: func(p *controllerapi.Pipeline) {
 			p.Connections = append(p.Connections, controllerapi.Connection{From: "A", To: "A", Limit: 1})
-			p.Blocks[0].AI.Message = "{{A.log}}"
-		}, want: "something else than .errors, .status or .json"},
+			p.Blocks[0].AI.Message = "{{A.unknown}}"
+		}, want: "something else than .errors, .status, .log or .json"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

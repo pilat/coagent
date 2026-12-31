@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/llm/llmtest"
 	"github.com/pilat/coagent/internal/llmwire"
@@ -54,6 +55,39 @@ func TestScenario_ABoxChangeLeavesTheAgentsOfAnotherBoxAlone(t *testing.T) {
 	require.NoError(t, h.mgr.ReplaceBox(h.ctx, h.projectID, "node:22-bookworm"))
 	require.NoError(t, h.mgr.RemoveBox(h.ctx, h.projectID, "node:22-bookworm", false))
 	assert.Same(t, entry, h.treeAgent(root), "the agent works in the box for the default image")
+}
+
+func TestScenario_ABoxIsNotChangedWhileACommandBlockWorks(t *testing.T) {
+	probe := newCommandJoinProbe(t)
+	h := newHarness(t, harnessOptions{runCommand: probe.run})
+	t.Cleanup(func() { closeOnce(probe.release) })
+	definition := commandOnlyDefinition()
+	definition.Image = "node:22-bookworm"
+	id := h.startRun(definition, nil)
+	waitForScenarioSignal(t, probe.started, "command works in its named image")
+	e := &commandBusyBoxEnvironment{
+		changedBoxEnvironment: &changedBoxEnvironment{
+			Service: h.mgr.environments,
+			changed: func(environment.BoxRef) {},
+		},
+		image: definition.Image,
+		gone:  probe.gone,
+	}
+	h.setEnvironments(e)
+	require.ErrorIs(t, h.mgr.ReplaceBox(h.ctx, h.projectID, definition.Image), errBoxAtWork)
+	require.ErrorIs(t, h.mgr.RemoveBox(h.ctx, h.projectID, definition.Image, false), errBoxAtWork)
+	require.NoError(t, h.mgr.ReplaceBox(h.ctx, h.projectID, ""))
+	require.NoError(t, h.mgr.RemoveBox(h.ctx, h.projectID, "", false))
+	assert.Equal(t, 1, e.replaced)
+	assert.Equal(t, 1, e.removed)
+	closeOnce(probe.finish)
+	closeOnce(probe.release)
+	waitForScenarioSignal(t, probe.gone, "command leaves its box")
+	h.waitRun(id, controllerapi.RunSucceeded)
+	require.NoError(t, h.mgr.ReplaceBox(h.ctx, h.projectID, definition.Image))
+	require.NoError(t, h.mgr.RemoveBox(h.ctx, h.projectID, definition.Image, false))
+	assert.Equal(t, 2, e.replaced)
+	assert.Equal(t, 2, e.removed)
 }
 
 func TestScenario_ABoxIsRemovedOnceItsIdleAgentsHaveLeft(t *testing.T) {

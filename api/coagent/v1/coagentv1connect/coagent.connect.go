@@ -177,6 +177,9 @@ const (
 	PipelineServiceStopRunProcedure = "/coagent.v1.PipelineService/StopRun"
 	// PipelineServiceRunAgainProcedure is the procedure name of the PipelineService's RunAgain RPC.
 	PipelineServiceRunAgainProcedure = "/coagent.v1.PipelineService/RunAgain"
+	// PipelineServiceGetBlockOutputProcedure is the procedure name of the PipelineService's
+	// GetBlockOutput RPC.
+	PipelineServiceGetBlockOutputProcedure = "/coagent.v1.PipelineService/GetBlockOutput"
 	// DaemonServiceGetStatusProcedure is the procedure name of the DaemonService's GetStatus RPC.
 	DaemonServiceGetStatusProcedure = "/coagent.v1.DaemonService/GetStatus"
 )
@@ -2245,6 +2248,13 @@ var (
 			Procedure:  PipelineServiceRunAgainProcedure,
 		}
 	})
+	pipelineServiceGetBlockOutputSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("PipelineService").Methods().ByName("GetBlockOutput"),
+			Procedure:  PipelineServiceGetBlockOutputProcedure,
+		}
+	})
 )
 
 // PipelineServiceClient is a client for the coagent.v1.PipelineService service.
@@ -2269,6 +2279,8 @@ type PipelineServiceClient interface {
 	// RunAgain carries out one block and everything after it again, in a run that has ended. The limits of the
 	// connections that lead back to the block start afresh. Apps are refused.
 	RunAgain(context.Context, *v1.RunAgainRequest) (*v1.RunAgainResponse, error)
+	// GetBlockOutput reads the end of what a command block wrote, with registered secrets masked.
+	GetBlockOutput(context.Context, *v1.GetBlockOutputRequest) (*v1.GetBlockOutputResponse, error)
 }
 
 // NewPipelineServiceClient constructs a client for the coagent.v1.PipelineService service. Multiple
@@ -2299,6 +2311,8 @@ type PipelineServiceHandler interface {
 	// RunAgain carries out one block and everything after it again, in a run that has ended. The limits of the
 	// connections that lead back to the block start afresh. Apps are refused.
 	RunAgain(context.Context, *v1.RunAgainRequest) (*v1.RunAgainResponse, error)
+	// GetBlockOutput reads the end of what a command block wrote, with registered secrets masked.
+	GetBlockOutput(context.Context, *v1.GetBlockOutputRequest) (*v1.GetBlockOutputResponse, error)
 }
 
 // RegisterPipelineServiceHandler registers svc as the coagent.v1.PipelineService implementation on
@@ -2314,6 +2328,7 @@ func RegisterPipelineServiceHandler(server *connect.Server, svc PipelineServiceH
 		connect.Method{Spec: pipelineServiceGetRunSpec(), Handler: adapter.getRun},
 		connect.Method{Spec: pipelineServiceStopRunSpec(), Handler: adapter.stopRun},
 		connect.Method{Spec: pipelineServiceRunAgainSpec(), Handler: adapter.runAgain},
+		connect.Method{Spec: pipelineServiceGetBlockOutputSpec(), Handler: adapter.getBlockOutput},
 	)
 }
 
@@ -2350,6 +2365,10 @@ func (UnimplementedPipelineServiceHandler) StopRun(context.Context, *v1.StopRunR
 
 func (UnimplementedPipelineServiceHandler) RunAgain(context.Context, *v1.RunAgainRequest) (*v1.RunAgainResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.RunAgain is not implemented")
+}
+
+func (UnimplementedPipelineServiceHandler) GetBlockOutput(context.Context, *v1.GetBlockOutputRequest) (*v1.GetBlockOutputResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.PipelineService.GetBlockOutput is not implemented")
 }
 
 type pipelineServiceClient struct {
@@ -2415,6 +2434,14 @@ func (c *pipelineServiceClient) StopRun(ctx context.Context, req *v1.StopRunRequ
 func (c *pipelineServiceClient) RunAgain(ctx context.Context, req *v1.RunAgainRequest) (*v1.RunAgainResponse, error) {
 	var res v1.RunAgainResponse
 	if err := c.client.CallUnary(ctx, pipelineServiceRunAgainSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *pipelineServiceClient) GetBlockOutput(ctx context.Context, req *v1.GetBlockOutputRequest) (*v1.GetBlockOutputResponse, error) {
+	var res v1.GetBlockOutputResponse
+	if err := c.client.CallUnary(ctx, pipelineServiceGetBlockOutputSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -2512,6 +2539,18 @@ func (h pipelineServiceHandler) runAgain(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	res, err := h.svc.RunAgain(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h pipelineServiceHandler) getBlockOutput(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetBlockOutputRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetBlockOutput(ctx, &req)
 	if err != nil {
 		return err
 	}

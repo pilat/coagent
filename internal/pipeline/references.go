@@ -10,12 +10,13 @@ const (
 	inputWord  = "input"
 	errorsPart = "errors"
 	statusPart = "status"
+	logPart    = "log"
 	jsonPart   = "json"
 )
 
 var placeholder = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
 
-// reference is one value that a template names: {{input.Name}} or {{Block}} with .errors, .status or .json.path.
+// reference is one value that a template names: {{input.Name}} or {{Block}} with .errors, .status, .log or .json.path.
 type reference struct {
 	input bool
 	name  string
@@ -58,5 +59,5 @@ func (r reference) known() bool {
 		return len(r.path) > 0 && !slices.Contains(r.path, "")
 	}
 
-	return len(r.path) == 0 && slices.Contains([]string{"", errorsPart, statusPart}, r.part)
+	return len(r.path) == 0 && slices.Contains([]string{"", errorsPart, statusPart, logPart}, r.part)
 }

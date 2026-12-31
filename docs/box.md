@@ -34,8 +34,8 @@ or control characters, including NUL, are refused.
 
 A pipeline may name its own image. It gets a separate box even when it writes
 the default image's name exactly. Image names are identities as written:
-`node:22` and `docker.io/library/node:22` name different boxes. Pipelines are
-stored but do not run yet; an operator can prepare a named box with
+`node:22` and `docker.io/library/node:22` name different boxes. Every block uses
+the image in its run's starting document, also after edits, removal and restart; an operator can prepare it with
 `CreateBox.for_image`. Docker fetches images on the server, outside the egress
 proxy, using the service user's registry logins. Only the operator brings a
 new image into a project.
@@ -70,7 +70,7 @@ named image. A box is made when first needed or by Create box.
 Its boxes share one home volume and the project's folder. Tools installed in
 the home can depend on one image's libraries; home profiles can override an
 image's tools, and process-id locks in one box do not identify another's processes.
-The container runs while at least one agent is inside and stops after the last
+The container runs while at least one agent or command is inside and stops after the last
 one leaves. A temporary project's boxes follow the same rules.
 
 | Mount | Access |
@@ -90,6 +90,66 @@ groups. `sudo` gives root inside the container for package installation; do not 
 Installed packages remain in the container; home files remain in its volume.
 The box has 4 GB of memory without swap and a limit of 2,048 processes.
 Trees in the same project are not isolated from each other.
+
+## Command blocks
+
+Bash, Python and Node blocks run a stored script in their run's box, without an
+AI session. The hidden `__coagent_command` mode uses the same box entry, user,
+mark, proxy relay, virtual keys and trust as an agent. Its token opens only the
+egress proxy; it gives no access to the agent protocol. Scripts and values
+travel to the box on standard input, never in host process arguments or environment.
+Invoking `__coagent_command` by hand, inside a box or on the host, runs the script
+with the caller's own rights; its relay needs a valid token, and the invocation tells the server nothing.
+
+Scripts run verbatim. Values arrive only as environment variables:
+`COAGENT_INPUT_<NAME>`, `COAGENT_BLOCK_<NAME>`,
+`COAGENT_BLOCK_<NAME>_ERRORS` and `COAGENT_BLOCK_<NAME>_STATUS`.
+Names are uppercase with other characters replaced by `_`. There is no `_LOG`
+variable. NUL bytes are removed from values because a process environment
+cannot contain them; other text is preserved. Missing values are empty.
+Bash gets the agent's captured shell functions and exported variables; Python
+and Node get exported variables only. The first Bash line has the same alias
+limitation as an agent's Bash command: aliases are available from the second line.
+
+Exit 0 succeeds; another exit fails, with its status. A missing interpreter or
+lost Docker execution fails with a reason and no exit status. Stop waits for marked
+processes within its caller's context. RunAgain waits for cancelled commands before
+starting replacements, bounded by its caller's context. A RunAgain between the
+stop being stored and its programs being cancelled does not wait for those programs.
+A shutdown ends the
+program but leaves an interrupted block running in the ledger; the next start
+fails it as `interrupted by a restart of the server`, without running it again.
+A program whose own end was observed keeps its actual result. A process that
+clears its environment can escape the mark until the box stops, as for agents.
+On a signal or configuration restart, service ending is announced before shutdown.
+From then on no command is handed to its box, successors of a real end included.
+Boot fails them as interrupted even though they never began; only an operator's RunAgain retries
+them, as after a crash between commit and program start. A command whose box is already being
+prepared can still start before the shutdown reaches it, and is interrupted like a running one.
+If Docker does not answer startup cleanup after a crash, the block is failed as
+interrupted while its old program may continue until that box is entered or
+stopped again.
+
+A registered value written in two parts with a pause can show its first part in
+live output until the rest is written, as with background processes.
+
+The default image has Bash and Python; Node is not guaranteed. A Node pipeline
+can name `image: "node:22-bookworm"`, which also provides Bash. Without `node`
+on PATH its block fails with `find node in the project's box: executable not found: node`.
+Install tools from a session or Bash block, which has a network relay.
+Packages installed with `sudo apt-get` stay in that image's container and are
+lost on Recreate or Remove. Installing under HOME keeps tools in the project's
+shared home volume across boxes and recreation. Put toolchain activation in
+`~/.bash_profile` with a default version, so the login shell finds it; an `nvm`
+function itself is unavailable to Python and Node blocks. Home binaries must
+be compatible with each image that uses them.
+
+There is no block time limit; use `timeout 10m ...` or Stop. The current Restart
+dialog lists sessions and does not name working command blocks. A crash between
+the launch commit and program start still reports that command as interrupted.
+Programs in one project can read each other's environment and tokens.
+A Python or Node script near 64 KiB with a third of its characters single quotes
+fails to start with `argument list too long`.
 
 ## Skills
 

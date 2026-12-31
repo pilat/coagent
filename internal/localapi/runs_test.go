@@ -44,6 +44,7 @@ func (s *pipelineStub) ListRuns(
 }
 
 func failedRunStub() (*pipelineStub, time.Time) {
+	status := 1
 	started := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
 	definition := fullPipeline()
 	definition.LastRun = &controllerapi.RunSummary{ID: 812, State: controllerapi.RunFailed, StartedAt: started}
@@ -55,12 +56,13 @@ func failedRunStub() (*pipelineStub, time.Time) {
 		Pipeline: definition, Inputs: map[string]string{"task": "x"},
 		Executions: []controllerapi.BlockExecution{
 			{
-				ID:      1,
-				Block:   "Lint",
-				State:   controllerapi.BlockFailed,
-				Attempt: 1,
-				Held:    []string{"Fix"},
-				Earlier: true,
+				ID:         1,
+				Block:      "Lint",
+				State:      controllerapi.BlockFailed,
+				ExitStatus: &status,
+				Attempt:    1,
+				Held:       []string{"Fix"},
+				Earlier:    true,
 			},
 			{ID: 2, Block: "Lint", State: controllerapi.BlockFailed, Attempt: 2, DeadEnd: true, StartedAt: started},
 		},
@@ -103,8 +105,10 @@ func assertRunDetails(t *testing.T, client coagentv1connect.PipelineServiceClien
 	assert.Equal(t, coagentv1.RunState_RUN_STATE_FAILED, details.GetPipeline().GetLastRun().GetState())
 	assert.Nil(t, details.GetPipeline().GetLastRun().GetEndedAt())
 	require.Len(t, details.GetExecutions(), 2)
+	assert.Equal(t, int32(1), details.GetExecutions()[0].GetExitStatus())
 	assert.Equal(t, []string{"Fix"}, details.GetExecutions()[0].GetHeld())
 	assert.True(t, details.GetExecutions()[0].GetEarlier())
+	assert.Nil(t, details.GetExecutions()[1].ExitStatus)
 	assert.True(t, details.GetExecutions()[1].GetDeadEnd())
 	assert.Nil(t, details.GetExecutions()[1].GetEndedAt())
 }

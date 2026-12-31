@@ -78,6 +78,8 @@ func walkReply(request processModelRequest, project string) processModelReply {
 		return walkTaskReply(request, project)
 	case "e2e:mcp", "e2e:mcp-call":
 		return walkMCPReply(request, project)
+	case "e2e:pipeline":
+		return processModelReply{Text: walkPipelineAnswer}
 	default:
 		return walkRuntimeReply(request, project)
 	}

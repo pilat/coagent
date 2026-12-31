@@ -104,7 +104,7 @@ func (n *lifetimeNetwork) End(token string) {
 	select {
 	case <-n.agent.Done():
 	default:
-		n.t.Error("network ended before its agent was gone")
+		n.t.Error("network ended before its program was gone")
 	}
 	n.events <- "end"
 }
@@ -121,12 +121,8 @@ func (n *lifetimeNetwork) next() string {
 }
 
 func (e *lifetimeNetworkEnvironment) StartAgent(tree sessionwire.Tree, token string) environment.Agent {
-	assert.Equal(e.network.t, e.network.token, token, "agent launched before its network opened")
-	assert.Equal(e.network.t, e.network.keys, tree.VirtualKeys)
-	encoded, err := json.Marshal(tree)
-	require.NoError(e.network.t, err)
-	assert.Contains(e.network.t, string(encoded), "coagent-virtual-")
-	e.network.events <- "launch"
+	e.launched(tree, token)
+
 	return e.network.agent
 }
 
@@ -136,4 +132,13 @@ func (a *lifetimeNetworkAgent) Err() error               { return a.cause }
 func (*lifetimeNetworkAgent) Stale() bool                { return false }
 func (a *lifetimeNetworkAgent) Kill() {
 	a.once.Do(func() { close(a.done) })
+}
+
+func (e *lifetimeNetworkEnvironment) launched(tree sessionwire.Tree, token string) {
+	assert.Equal(e.network.t, e.network.token, token, "program launched before its network opened")
+	assert.Equal(e.network.t, e.network.keys, tree.VirtualKeys)
+	encoded, err := json.Marshal(tree)
+	require.NoError(e.network.t, err)
+	assert.Contains(e.network.t, string(encoded), "coagent-virtual-")
+	e.network.events <- "launch"
 }

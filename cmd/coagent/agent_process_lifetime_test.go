@@ -115,10 +115,27 @@ func TestHarnessE2E_NoAgentOutlivesTheNextServer(t *testing.T) {
 }
 
 func TestHarnessE2E_ARestartSignalsTheWholeService(t *testing.T) {
+	t.Run("agent", processRestartSignalsAgents)
+	t.Run("command", processRestartSignalsCommands)
+}
+
+func processRestartSignalsAgents(t *testing.T) {
 	f, id, line := processDeathFixture(t)
 	children := f.remember()
 	require.True(t, processHasMCP(children, f.project), "no real MCP server was running")
 	require.True(t, processHasGuardian(children), "no command guardian was running")
+	processSignalWholeService(t, f, children)
+	assert.NotContains(t, f.logs.String(), "Session error:")
+	processAssertGone(t, children)
+	f.start(t)
+	f.await(t, id, "death-turn-recovered")
+	value, err := os.ReadFile(line)
+	require.NoError(t, err)
+	assert.Equal(t, "once\n", string(value))
+}
+
+func processSignalWholeService(t *testing.T, f *processFixture, children []int) {
+	t.Helper()
 	f.signal(t, f.daemon.pid, syscall.SIGTERM)
 	for _, pid := range children {
 		if processParent(pid) == f.daemon.pid {
@@ -130,13 +147,6 @@ func TestHarnessE2E_ARestartSignalsTheWholeService(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("whole-service SIGTERM did not finish in time")
 	}
-	assert.NotContains(t, f.logs.String(), "Session error:")
-	processAssertGone(t, children)
-	f.start(t)
-	f.await(t, id, "death-turn-recovered")
-	value, err := os.ReadFile(line)
-	require.NoError(t, err)
-	assert.Equal(t, "once\n", string(value))
 }
 
 func processDeathFixture(t *testing.T) (*processFixture, int64, string) {

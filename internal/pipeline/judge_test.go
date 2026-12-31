@@ -120,14 +120,16 @@ func TestJudge_AFalseTestIsNoDeadEnd(t *testing.T) {
 func TestValues_Passes(t *testing.T) {
 	t.Parallel()
 
+	status := 3
 	data := Values{
 		Inputs: map[string]string{"mode": " fast\n"},
 		Blocks: map[string]Output{
 			"A": {
-				State: controllerapi.BlockFailed, Reason: "boom",
+				State: controllerapi.BlockFailed, ExitStatus: &status, Errors: "boom", Log: "both streams",
 				Text: `{"verdict": "ship", "score": 9.5, "files": [{"name": "a.go"}], "ok": true, "none": null}`,
 			},
 			"Text": {State: controllerapi.BlockDone, Text: "not JSON {{input.mode}}"},
+			"AI":   {State: controllerapi.BlockFailed, Reason: "boom"},
 		},
 	}
 
@@ -139,11 +141,14 @@ func TestValues_Passes(t *testing.T) {
 	}{
 		{value: "{{input.mode}}", operator: controllerapi.TestIs, against: "fast ", want: true},
 		{value: "{{input.mode}}", operator: controllerapi.TestIsNot, against: "fast", want: false},
-		{value: "{{A.status}}", operator: controllerapi.TestIs, against: "failed", want: true},
-		{value: "{{A.json.score}}", operator: controllerapi.TestLess, against: "10", want: true},
+		{value: "{{AI.status}}", operator: controllerapi.TestIs, against: "failed", want: true},
+		{value: "{{A.status}}", operator: controllerapi.TestGreater, against: "2", want: true},
+		{value: "{{A.status}}", operator: controllerapi.TestLess, against: "10", want: true},
+		{value: "{{A.log}}", operator: controllerapi.TestIs, against: "both streams", want: true},
 		{value: "{{A.errors}}", operator: controllerapi.TestContains, against: "oom", want: true},
 		{value: "{{A.json.verdict}}", operator: controllerapi.TestIs, against: "ship", want: true},
 		{value: "{{A.json.score}}", operator: controllerapi.TestGreater, against: "9.4", want: true},
+		{value: "{{A.json.score}}", operator: controllerapi.TestLess, against: "10", want: true},
 		{value: "{{A.json.files.0.name}}", operator: controllerapi.TestIs, against: "a.go", want: true},
 		{value: "{{A.json.files.1.name}}", operator: controllerapi.TestIs, against: "", want: true},
 		{value: "{{A.json.ok}}", operator: controllerapi.TestIs, against: "true", want: true},

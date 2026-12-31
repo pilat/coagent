@@ -577,7 +577,7 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
 
 ### Pipeline documents
 
-`PipelineService` keeps any number of named pipelines per registered project and launches runs of AI blocks.
+`PipelineService` keeps named pipelines per registered project and launches runs of AI, Bash, Python and Node blocks.
 Projects start with none, including projects registered before this service existed. Saving a document starts
 no work; `CreateSession` still creates an independent session. The web client currently shows no pipelines;
 former `#/pipelines` and project `/pipeline` addresses open Runs.
@@ -605,7 +605,7 @@ former `#/pipelines` and project `/pipeline` addresses open Runs.
   Existing runs keep working from their snapshots. Saving keeps no earlier revision of the pipeline itself.
 
 Only operator clients save and remove pipelines. An app's well-formed save or remove gets `PermissionDenied`,
-even for a project in its scope. An app reads the complete documents it can list, including AI instructions;
+even for a project in its scope. An app reads the complete documents it can list, including scripts and AI instructions;
 no document field is scanned, hidden or marked as a credential. A missing or unknown bearer token gets
 `Unauthenticated` on every call. `CreateProject`, including its `work_dir` form, also requires an operator.
 
@@ -634,7 +634,9 @@ The pure `pipeline.Validate` function owns these rules; size limits count bytes:
   that box fails with the box's error if it cannot be prepared.
 - An input is `{name, required, multiline, help}`: named text, with no other input type. These are
   declarations, not supplied input values; there is no run input in these calls.
-- A block is `{name, kind, ai, position}`. Only `kind: "ai"` is accepted. Its AI settings are
+- A block is `{name, kind, ai, script, position}`. Kinds are `ai`, `bash`, `python` and `javascript` (Node).
+  Commands have no `ai` settings; `script` is nonblank, at most 64 KiB, contains no NUL and runs verbatim.
+  AI blocks have no script. Their AI settings are
   `{model, effort, instructions, message}`. Instructions are at most 16 KiB (16,384 bytes). The message
   is nonblank, at most 16 KiB, and names at most 20 references, counting every occurrence, even repeats.
   `position: {x, y}` holds signed 32-bit drawing coordinates. An absent position stays absent; 0/0 is
@@ -651,13 +653,13 @@ The pure `pipeline.Validate` function owns these rules; size limits count bytes:
   Operators are `is`, `is not`, `contains`, `does not contain`, `greater than` and `less than`.
   `against` is fixed text. Only `value` may name references, with at most 20 occurrences, as an AI message does.
   Messages and test values refused for their size or reference count receive no individual reference checks.
-- References are `{{input.Name}}`, `{{Block}}`, `{{Block.errors}}`, `{{Block.status}}` or
+- References are `{{input.Name}}`, `{{Block}}`, `{{Block.errors}}`, `{{Block.status}}`, `{{Block.log}}` or
   `{{Block.json.path.0.field}}`. Inputs must be declared. A message may name only a block reachable
   before its own block, including through a way back; a connection test may also name its source block.
-  JSON references require a nonempty path with no empty component. Other block fields, including
-  `.log`, are refused. Instructions and test `against` text have no substitution rule.
+  JSON references require a nonempty path with no empty component. Other block fields are refused.
+  Instructions, scripts and test `against` text have no substitution rule.
 
-The document contains AI blocks and their connections; runs are separate launches. See
+The document contains blocks and their connections; runs are separate launches. See
 [ADR-0141](adr/0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md).
 
 The words above are the stored document's JSON values. Connect JSON requests and responses use the protobuf
@@ -666,6 +668,9 @@ enum names instead:
 | Field | Stored word | Connect JSON value |
 | --- | --- | --- |
 | `kind` | `ai` | `BLOCK_KIND_AI` |
+| `kind` | `bash` | `BLOCK_KIND_BASH` |
+| `kind` | `python` | `BLOCK_KIND_PYTHON` |
+| `kind` | `javascript` | `BLOCK_KIND_JAVASCRIPT` |
 | `on` | default or `success` | omitted, `CONNECTION_OUTCOME_UNSPECIFIED` or `CONNECTION_OUTCOME_SUCCESS` |
 | `on` | `failure` | `CONNECTION_OUTCOME_FAILURE` |
 | `on` | `always` | `CONNECTION_OUTCOME_ALWAYS` |
@@ -714,7 +719,9 @@ failure connection. The directory must already be registered; omitted `id` and `
   first declared input with text, shortened to 80 runes; text beginning with a slash remains a title.
 - `GetRun` takes `run_id` and returns the run, its starting `pipeline`, `inputs` and every execution in start
   order, newest last. `earlier` marks an execution from a previous round or replaced by `RunAgain`.
-  Each execution names its block and session, state, attempt, reason, dates, `held` targets and `dead_end`.
+  Each execution names its block, state, attempt, reason, dates, `held` targets and `dead_end`.
+  `session_id` is the AI execution's root, or 0 for a command or a skipped block. Optional `exit_status` is set only when a
+  command ended by itself; Docker loss, failed preparation and cancellation leave it unset.
   Skipping a block does not increase its attempt. A pipeline's `last_run` gives the newest run's id, state
   and dates without loading its executions; `ended_at` is unset while a run works.
 - `StopRun` takes `run_id`, stops work in the run and starts nothing further. Repeating it completes a stop
@@ -725,10 +732,24 @@ failure connection. The directory must already be registered; omitted `id` and `
   within its project scope.
   Sessions are reached one after another: a message sent while a session still works and before the stop reaches it
   is cancelled with it, as with `/stop`; a message sent after that session has stopped is left alone.
+  The run is marked stopped first. The call cancels its stopped command executions, stops sessions, then
+  waits for their marked programs to leave within the caller's context.
 - `RunAgain` takes `run_id` and a block's name, and requires an ended run. The block, what follows it and the
   earlier rounds of blocks it can lead back to stop counting; their connection limits start afresh. It uses
   the same stored document. A skipped block is allowed, but a block the run never reached is refused.
+  It waits for the run's cancelled programs to finish, bounded by the caller's context;
+  it cannot start replacement commands beside those programs.
+  A call between storing a stop and cancelling its programs does not wait for those programs.
   Only operators may run again; an app gets `PermissionDenied`.
+- `GetBlockOutput` takes a command's `execution_id` and `max_bytes` 1–262,144. It returns `output` bytes
+  from the end of both streams, in server arrival order, and `omitted_bytes` for what preceded them.
+  `max_bytes` counts bytes as the program wrote them. Masking can make `output` longer than that limit,
+  as with background process output.
+  The log grows while the command works, is saved at most every two seconds plus the final save, and retains
+  its last 256 KiB with a margin for secrets split by a cut. Registered secrets are masked when served;
+  a secret crossing the requested cut is omitted whole. An app reads only within its project scope.
+  An unknown or skipped execution, an AI execution and an execution outside that scope have the same refusal:
+  `FailedPrecondition`, with `this execution of a block does not exist or has no output of its own`.
 
 A run is `running` while any block runs; otherwise stopped takes precedence, then a dead end makes it failed,
 and otherwise it succeeds. Each execution's end judges connections once, in the same transaction that stores
@@ -760,8 +781,33 @@ Skipped rows do not replace earlier real executions; a block that was only ever 
 including `.status`. A missing value is empty in a test and explained in a message frame.
 JSON objects and lists retain literal `&`, `<` and `>`;
 frame tags are broken up after rendering. The ledger masks registered secrets in what a block's end hands on,
-keeps the last 24 KiB of its answer and reason, and trims trailing line breaks before storage. Tests compare
-trimmed text; numeric comparisons are false when either value is not a number.
+keeps the last 24 KiB each of output, errors and reason, and trims trailing line breaks before storage.
+Complete text is masked before it is cut; a captured tail omits any registered secret split by its beginning.
+Log references also mask registered secrets, keep the last 24 KiB and trim trailing line breaks. Tests compare trimmed text;
+numeric comparisons are false when either value is not a number.
+
+A command runs in the box selected by the run's stored image, without a session or agent. Bash receives the
+captured shell functions and variables; Python and Node receive exported variables. Its script and values travel
+on standard input, never in host process arguments or environment. Values reach it only as
+`COAGENT_INPUT_<NAME>`, `COAGENT_BLOCK_<NAME>`, `COAGENT_BLOCK_<NAME>_ERRORS` and
+`COAGENT_BLOCK_<NAME>_STATUS`, with uppercase names and other characters replaced by `_`. There is no `_LOG`.
+NUL bytes are removed from values because environment variables cannot contain them; other text stays data.
+An exit status becomes `.status`; otherwise it is `done`, `failed` or `stopped`. Errors fall back to the reason.
+`{{Block.log}}` is the bounded combined command log, or an AI answer, with registered secrets masked.
+
+Exit 0 succeeds; another exit fails. Marked work is gone before a command's end advances the run. A shutdown
+ends an interrupted program but leaves its block running; boot then fails it with
+`interrupted by a restart of the server`, without replay. A natural end observed during shutdown retains its
+actual result. A crash before launch has the same interruption reason. Commands started during recovery
+continue normally; only commands left running by the previous server are failed as interrupted.
+A signal or configuration restart announces service ending before shutdown; from then on no command is
+handed to its box, a natural end's successors included. Boot fails them as interrupted although they never
+began. Only an operator's RunAgain retries them. A command whose box is already being prepared can still
+start before the shutdown reaches it, and is interrupted like a running one.
+A process that clears its environment may escape its mark until the box stops, as for agents.
+The current Restart dialog does not name command blocks; there is no block time limit, and programs of one
+project share their environment and tokens. See [command blocks](box.md#command-blocks) and
+[ADR-0144](adr/0144-a-command-block-runs-in-the-box-without-a-session-or-an-agent.md).
 
 A quiet completed session with a final answer newer than its last accepted input ends its block as done.
 An error fails it; kill or stop stops it. A budget park, pending input, sleep or background work keeps it

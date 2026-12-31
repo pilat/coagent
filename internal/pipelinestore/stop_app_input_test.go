@@ -29,7 +29,7 @@ func TestStopRun_AHandledAppStopKeepsItsUnfinishedStop(t *testing.T) {
 	second := f.execution(id, "A").SessionID
 	stopped, err := f.store.StopRun(t.Context(), id)
 	require.NoError(t, err)
-	assert.Equal(t, []int64{first, second}, stopped, "a handled app command is not new work")
+	assert.Equal(t, []int64{first, second}, stopped.Sessions, "a handled app command is not new work")
 }
 
 func checkLaterAppMessage(t *testing.T, state sessionwire.InputState) {
@@ -60,7 +60,7 @@ func checkLaterAppMessage(t *testing.T, state sessionwire.InputState) {
 	second := f.execution(id, "A").SessionID
 	stopped, err := f.store.StopRun(t.Context(), id)
 	require.NoError(t, err)
-	assert.Equal(t, []int64{second}, stopped, "the old session is carrying the app's later work")
+	assert.Equal(t, []int64{second}, stopped.Sessions, "the old session is carrying the app's later work")
 }
 
 func stoppedRunForAppInput(t *testing.T) (*fixture, int64, int64) {
@@ -70,7 +70,7 @@ func stoppedRunForAppInput(t *testing.T) (*fixture, int64, int64) {
 	session := f.execution(id, "A").SessionID
 	stopped, err := f.store.StopRun(t.Context(), id)
 	require.NoError(t, err)
-	require.Equal(t, []int64{session}, stopped)
+	require.Equal(t, []int64{session}, stopped.Sessions)
 	f.completeAppStop(session)
 	return f, id, session
 }

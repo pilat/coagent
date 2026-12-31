@@ -58,7 +58,7 @@ func insertExecutionTx(
 	block string,
 	sessionID int64,
 	state controllerapi.BlockState,
-) error {
+) (int64, error) {
 	now := time.Now().UTC()
 
 	var endedAt any
@@ -66,19 +66,24 @@ func insertExecutionTx(
 		endedAt = now
 	}
 
-	_, err := tx.ExecContext(ctx, `INSERT INTO run_blocks (run_id, block, session_id, state, started_at, ended_at)
+	result, err := tx.ExecContext(ctx, `INSERT INTO run_blocks (run_id, block, session_id, state, started_at, ended_at)
 		VALUES (?, ?, NULLIF(?, 0), ?, ?, ?)`, runID, block, sessionID, state, now, endedAt)
 	if err != nil {
-		return fmt.Errorf("insert an execution of block %q: %w", block, err)
+		return 0, fmt.Errorf("insert an execution of block %q: %w", block, err)
 	}
 
-	return nil
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("execution id: %w", err)
+	}
+
+	return id, nil
 }
 
 func endExecutionTx(ctx context.Context, tx *sql.Tx, id int64, end pipeline.Output) error {
-	_, err := tx.ExecContext(ctx, `UPDATE run_blocks SET state = ?, output = ?, output_cut = ?, reason = ?,
-		errors_cut = ?, ended_at = ? WHERE id = ?`,
-		end.State, end.Text, end.TextCut, end.Reason, end.ErrorsCut, time.Now().UTC(), id)
+	_, err := tx.ExecContext(ctx, `UPDATE run_blocks SET state = ?, output = ?, errors = ?, output_cut = ?,
+		errors_cut = ?, exit_status = ?, reason = ?, ended_at = ? WHERE id = ?`,
+		end.State, end.Text, end.Errors, end.TextCut, end.ErrorsCut, end.ExitStatus, end.Reason, time.Now().UTC(), id)
 	if err != nil {
 		return fmt.Errorf("end execution %d: %w", id, err)
 	}

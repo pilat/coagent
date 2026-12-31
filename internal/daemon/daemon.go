@@ -40,6 +40,7 @@ type Service struct {
 	store        Store
 	links        subagent.Store
 	pipelines    *pipelinestore.Store
+	commands     sync.Map // Execution ids to registered commands, retained until their physical work ends.
 	schedules    schedule.Service
 	budgets      budget.Service
 	processStore backgroundprocess.Store

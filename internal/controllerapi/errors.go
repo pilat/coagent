@@ -26,6 +26,9 @@ var ErrPipelineChanged = errors.New(
 	"the pipeline was changed after you opened it; load it again and repeat your change",
 )
 
+// ErrNoBlockOutput answers for an unknown execution, an AI block or an execution outside an app's projects.
+var ErrNoBlockOutput = errors.New("this execution of a block does not exist or has no output of its own")
+
 // OperatorRefusalError rejects an authenticated caller that holds no operator authority.
 type OperatorRefusalError string
 

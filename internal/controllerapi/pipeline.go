@@ -5,6 +5,10 @@ import "time"
 const (
 	// BlockKindAI is a block that one session carries out.
 	BlockKindAI BlockKind = "ai"
+	// BlockKindBash, BlockKindPython and BlockKindJavaScript are command blocks: a program that runs in the box.
+	BlockKindBash       BlockKind = "bash"
+	BlockKindPython     BlockKind = "python"
+	BlockKindJavaScript BlockKind = "javascript"
 )
 
 const (
@@ -65,6 +69,7 @@ type Block struct {
 	Name     string         `json:"name"`
 	Kind     BlockKind      `json:"kind"`
 	AI       *AISettings    `json:"ai,omitempty"`
+	Script   string         `json:"script,omitempty"`
 	Position *BlockPosition `json:"position,omitempty"`
 
 	// RunningModel and RunningEffort are what an AI block starts on now.
@@ -120,4 +125,9 @@ func (b Block) Settings() AISettings {
 	}
 
 	return *b.AI
+}
+
+// Command reports whether a program carries out the block.
+func (k BlockKind) Command() bool {
+	return k == BlockKindBash || k == BlockKindPython || k == BlockKindJavaScript
 }

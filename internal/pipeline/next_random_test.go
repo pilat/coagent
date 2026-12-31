@@ -115,7 +115,19 @@ func randomPipeline(source *rand.Rand) (controllerapi.Pipeline, []string) {
 			connections = append(connections, connection)
 		}
 	}
-	return pipelinetest.Connected(names, connections...), connections
+	definition := pipelinetest.Connected(names, connections...)
+	for i := range definition.Blocks {
+		kind := []controllerapi.BlockKind{
+			controllerapi.BlockKindAI, controllerapi.BlockKindBash,
+			controllerapi.BlockKindPython, controllerapi.BlockKindJavaScript,
+		}[i%4]
+		definition.Blocks[i].Kind = kind
+		if kind.Command() {
+			definition.Blocks[i].AI = nil
+			definition.Blocks[i].Script = "work"
+		}
+	}
+	return definition, connections
 }
 
 func (c *nextRandomCoverage) observeDefinition(definition controllerapi.Pipeline, routes paths) {

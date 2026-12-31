@@ -256,8 +256,13 @@ func (f *fixture) withoutSync() {
 
 func runProtocol(f *fixture, pick choose) *protocol {
 	f.t.Helper()
+	return runProtocolDefinition(f, pick, generatePipeline(pick))
+}
+
+func runProtocolDefinition(f *fixture, pick choose, definition controllerapi.Pipeline) *protocol {
+	f.t.Helper()
 	p := &protocol{
-		fixture: f, pick: pick, definition: generatePipeline(pick), waysBack: make(map[controllerapi.Connection]bool),
+		fixture: f, pick: pick, definition: definition, waysBack: make(map[controllerapi.Connection]bool),
 	}
 	for _, connection := range p.definition.Connections {
 		if connection.From != "" && everyPathPasses(p.definition, connection.To, connection.From) {

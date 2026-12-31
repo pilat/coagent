@@ -11,10 +11,19 @@ import (
 )
 
 func TestHarnessScenario_ABlocksStopJoinsItsRunnerBeforeTheRunGoesOn(t *testing.T) {
-	for _, round := range []bool{false, true} {
-		t.Run(map[bool]string{false: "after a loop", true: "a new round"}[round], func(t *testing.T) {
-			h, id, session, hold := heldRunBlock(t, round)
-			next := map[bool]string{false: "Z", true: "T"}[round]
+	for _, tc := range []struct {
+		name     string
+		round    bool
+		commands bool
+	}{
+		{name: "after a loop"},
+		{name: "a new round", round: true},
+		{name: "after a loop with commands", commands: true},
+		{name: "a new round with commands", round: true, commands: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, id, session, hold := heldRunBlock(t, tc.round, tc.commands)
+			next := map[bool]string{false: "Z", true: "T"}[tc.round]
 			before := h.execution(id, next).ID
 			runner, found := h.mgr.runners.load(session)
 			require.True(t, found)
@@ -43,22 +52,29 @@ func TestHarnessScenario_ABlocksStopJoinsItsRunnerBeforeTheRunGoesOn(t *testing.
 	}
 }
 
-func heldRunBlock(t *testing.T, round bool) (*harness, int64, int64, *runnerHold) {
+func heldRunBlock(t *testing.T, round, commands bool) (*harness, int64, int64, *runnerHold) {
 	t.Helper()
 	entered, release := make(chan struct{}), make(chan struct{})
-	h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
-		if hasUserContaining(messages, "HOLD_TARGET") && !hasToolResultFor(messages, "ls") {
-			closeOnce(entered)
-			<-release
-			return callReply("block-bootstrap", "ls", `{"path":"."}`)
-		}
-		if hasUserContaining(messages, "FAIL_TARGET") {
-			return &llmwire.Response{Text: "failed", FinishType: llmwire.FinishUnknown}
-		}
-		return textReply("ready")
-	}})
+	h := newHarness(
+		t,
+		harnessOptions{runCommand: realProgram, respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
+			if hasUserContaining(messages, "HOLD_TARGET") && !hasToolResultFor(messages, "ls") {
+				closeOnce(entered)
+				<-release
+				return callReply("block-bootstrap", "ls", `{"path":"."}`)
+			}
+			if hasUserContaining(messages, "FAIL_TARGET") {
+				return &llmwire.Response{Text: "failed", FinishType: llmwire.FinishUnknown}
+			}
+			return textReply("ready")
+		}},
+	)
 	t.Cleanup(func() { closeOnce(release) })
-	id := h.startRun(stopJoinDefinition(round), nil)
+	definition := stopJoinDefinition(round)
+	if commands {
+		definition = commandLoopDefinition(round, false)
+	}
+	id := h.startRun(definition, nil)
 	waitForScenarioSignal(t, entered, "working block")
 	session := h.execution(id, "L").SessionID
 	hold := h.holdRunner(session)

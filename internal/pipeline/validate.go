@@ -13,6 +13,7 @@ const (
 	maxInputs        = 20
 	maxReferences    = 20
 	maxLimit         = 100
+	maxScriptBytes   = 64 * 1024
 	maxTextBytes     = 16 * 1024
 	maxDocumentBytes = 128 * 1024
 )
@@ -60,7 +61,7 @@ func Validate(
 		if block.Kind == controllerapi.BlockKindAI {
 			v.checkAI(block, checkModel)
 		} else {
-			v.report(block.Name, "There is no kind of block called %q.", block.Kind)
+			v.checkCommand(block)
 		}
 	}
 
@@ -158,6 +159,10 @@ func (v *validator) claim(owner string, variables ...string) string {
 }
 
 func (v *validator) checkAI(block controllerapi.Block, checkModel CheckModel) {
+	if block.Script != "" {
+		v.report(block.Name, "An AI block has no program.")
+	}
+
 	settings := block.Settings()
 	if err := checkModel(settings.Model, settings.Effort); err != nil {
 		v.report(block.Name, "%s.", err)
@@ -212,8 +217,28 @@ func (v *validator) checkReferences(
 		case !known[ref.name]:
 			report("%s names %q, which is no block that can run before.", place, ref.name)
 		case !ref.known():
-			report("%s asks %q for something else than .%s, .%s or .%s with a path.",
-				place, ref.name, errorsPart, statusPart, jsonPart)
+			report("%s asks %q for something else than .%s, .%s, .%s or .%s with a path.",
+				place, ref.name, errorsPart, statusPart, logPart, jsonPart)
 		}
+	}
+}
+
+func (v *validator) checkCommand(block controllerapi.Block) {
+	if !block.Kind.Command() {
+		v.report(block.Name, "There is no kind of block called %q.", block.Kind)
+		return
+	}
+
+	if block.AI != nil {
+		v.report(block.Name, "Only an AI block has settings for a model.")
+	}
+
+	switch {
+	case strings.TrimSpace(block.Script) == "":
+		v.report(block.Name, "The program is empty.")
+	case len(block.Script) > maxScriptBytes:
+		v.report(block.Name, "The program takes %d bytes; at most %d fit.", len(block.Script), maxScriptBytes)
+	case strings.Contains(block.Script, "\x00"):
+		v.report(block.Name, "The program contains a NUL byte.")
 	}
 }

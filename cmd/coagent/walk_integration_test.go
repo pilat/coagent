@@ -36,6 +36,7 @@ func TestHarnessE2E_OrdinaryUseInARealBox(t *testing.T) {
 		{name: "boxes and secrets", run: walk.boxesAndSecrets},
 		{name: "subagent", run: walk.subagent},
 		{name: "MCP server", run: walk.mcp},
+		{name: "command and AI blocks", run: walk.pipeline},
 		{name: "stop", run: walk.stop},
 		{name: "clear", run: walk.clear},
 		{name: "background process and server restart", run: walk.restart},

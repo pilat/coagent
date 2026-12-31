@@ -30,6 +30,7 @@ type harnessEnvironment struct {
 	environment.Service
 	program     func(ctx context.Context, token string) error
 	connections *harnessAgentConnections
+	runCommand  commandProgram
 }
 
 type harnessAgent struct {
@@ -80,6 +81,7 @@ func (h *harness) newEnvironments(cfg *config.Config) environment.Service {
 	return &harnessEnvironment{
 		connections: h.agentConnections,
 		Service:     environment.New(cfg.UnifiedConfig, nil),
+		runCommand:  h.opts.runCommand,
 		program: func(ctx context.Context, token string) error {
 			transport, closeTransport := agentclient.NewTransport(h.agentConnections.socket)
 			defer closeTransport()

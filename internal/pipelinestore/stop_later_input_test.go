@@ -18,7 +18,7 @@ func TestStopRun_LeavesTheOperatorsLaterPendingInputAlone(t *testing.T) {
 	session := f.execution(id, "A").SessionID
 	stopped, err := f.store.StopRun(t.Context(), id)
 	require.NoError(t, err)
-	require.Equal(t, []int64{session}, stopped)
+	require.Equal(t, []int64{session}, stopped.Sessions)
 	input, err := f.sessions.Enqueue(t.Context(), sessionstore.Input{
 		SessionID: session, Source: sessionwire.InputSourceUser, Content: "a later question",
 	})
@@ -26,7 +26,7 @@ func TestStopRun_LeavesTheOperatorsLaterPendingInputAlone(t *testing.T) {
 	require.Equal(t, sessionwire.InputStatePending, input.Input.State)
 	stopped, err = f.store.StopRun(t.Context(), id)
 	require.NoError(t, err)
-	assert.Empty(t, stopped, "a pending question is the operator's next turn")
+	assert.Empty(t, stopped.Sessions, "a pending question is the operator's next turn")
 }
 
 func TestStopRun_StillStopsAfterAnOnlyHandledCommand(t *testing.T) {
@@ -56,7 +56,7 @@ func TestStopRun_StillStopsAfterAnOnlyHandledCommand(t *testing.T) {
 			require.NoError(t, err)
 			stopped, err := f.store.StopRun(t.Context(), id)
 			require.NoError(t, err)
-			assert.Equal(t, []int64{session}, stopped, "a handled command is no new conversation")
+			assert.Equal(t, []int64{session}, stopped.Sessions, "a handled command is no new conversation")
 		})
 	}
 }

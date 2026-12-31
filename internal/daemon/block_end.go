@@ -14,7 +14,10 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-const sessionStopped = "its session was stopped"
+const (
+	interruptedByRestart = "interrupted by a restart of the server"
+	sessionStopped       = "its session was stopped"
+)
 
 // endSessionBlock moves a run on once the session that carries out one of its blocks has ended it.
 // Every other session, and one whose block has ended before, changes nothing.
@@ -45,9 +48,12 @@ func (s *Service) settleSessionBlock(ctx context.Context, sessionID int64) {
 }
 
 func (s *Service) endBlock(ctx context.Context, executionID int64, end pipeline.Output) error {
-	if _, err := s.pipelines.EndBlock(ctx, executionID, end); err != nil {
+	progress, err := s.pipelines.EndBlock(ctx, executionID, end)
+	if err != nil {
 		return fmt.Errorf("carry on after execution %d: %w", executionID, err)
 	}
+
+	s.startCommands(ctx, progress)
 
 	return nil
 }
@@ -150,8 +156,8 @@ func (s *Service) answeredBlockEnd(ctx context.Context, sessionID int64) (pipeli
 	return pipeline.Output{State: controllerapi.BlockDone, Text: answer}, true, nil
 }
 
-// recoverRuns settles what an earlier server left running: a session may have ended its block right before the
-// server went away.
+// recoverRuns settles what an earlier server left running: a command cannot be resumed and is never repeated by
+// itself; a session may have ended its block right before the server went away.
 func (s *Service) recoverRuns(ctx context.Context) error {
 	executions, err := s.pipelines.RunningExecutions(ctx)
 	if err != nil {
@@ -159,8 +165,23 @@ func (s *Service) recoverRuns(ctx context.Context) error {
 	}
 
 	for _, execution := range executions {
-		if err := s.settleRecoveredBlock(ctx, execution.SessionID); err != nil {
-			return err
+		if _, present := s.commands.Load(execution.ID); present {
+			continue
+		}
+
+		if execution.SessionID != 0 {
+			if err := s.settleRecoveredBlock(ctx, execution.SessionID); err != nil {
+				return err
+			}
+
+			continue
+		}
+
+		if err := s.endBlock(ctx, execution.ID, pipeline.Output{
+			State: controllerapi.BlockFailed, Reason: interruptedByRestart,
+		}); err != nil {
+			logger.Ctx(ctx).Named("daemon.run").Error("recover_block_failed",
+				zap.Int64("run_id", execution.RunID), zap.String("block", execution.Block), zap.Error(err))
 		}
 	}
 

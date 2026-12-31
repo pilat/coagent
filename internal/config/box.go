@@ -83,7 +83,7 @@ func (c *UnifiedConfig) CheckBoxSecret(name, value string) error {
 	switch {
 	case !boxSecretName.MatchString(name):
 		return errors.New("name is not an environment variable name")
-	case slices.Contains(BoxEnvironment, name) || strings.HasPrefix(name, "GIT_CONFIG"):
+	case ReservedInBox(name):
 		return errors.New("name is reserved for the box")
 	case value == "":
 		return errors.New("name is not defined in the secrets file")

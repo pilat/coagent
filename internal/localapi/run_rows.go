@@ -57,6 +57,10 @@ func executionRows(list []controllerapi.BlockExecution) []*coagentv1.BlockExecut
 			Attempt: int32(execution.Attempt),
 			Held:    execution.Held, DeadEnd: execution.DeadEnd, Earlier: execution.Earlier,
 		}
+		if execution.ExitStatus != nil {
+			status := int32(*execution.ExitStatus)
+			row.ExitStatus = &status
+		}
 
 		rows = append(rows, row)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sync"
 
@@ -32,6 +33,15 @@ type Service interface {
 	// while the project has another box.
 	RemoveBox(ctx context.Context, ref BoxRef, withHome bool) error
 	StartAgent(tree sessionwire.Tree, token string) Agent
+	// RunCommand returns the script's status after its marked processes are gone; entry failures are errors.
+	// The writers receive unmasked output from separate goroutines.
+	RunCommand(
+		ctx context.Context,
+		tree sessionwire.Tree,
+		token string,
+		command Command,
+		stdout, stderr io.Writer,
+	) (int, error)
 }
 
 type svc struct {

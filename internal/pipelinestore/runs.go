@@ -20,11 +20,12 @@ type Launch struct {
 	Key        string
 }
 
-// Progress is where one committed change has brought a run. It leaves nothing to do: the first message of an AI
-// block's session wakes it.
+// Progress is what one committed change of a run leaves to do. Sessions of AI blocks need nothing: their first
+// message wakes them.
 type Progress struct {
-	RunID int64
-	State controllerapi.RunState
+	RunID    int64
+	State    controllerapi.RunState
+	Commands []Command
 }
 
 // StartRun launches the pipeline and everything that begins with it in one transaction.
@@ -167,7 +168,7 @@ func (s *Store) advanceTx(ctx context.Context, tx *sql.Tx, current run) (Progres
 	}
 
 	for _, block := range move.Skip {
-		if err := insertExecutionTx(ctx, tx, current.id, block.Name, 0, controllerapi.BlockSkipped); err != nil {
+		if _, err := insertExecutionTx(ctx, tx, current.id, block.Name, 0, controllerapi.BlockSkipped); err != nil {
 			return Progress{}, err
 		}
 	}
@@ -178,8 +179,13 @@ func (s *Store) advanceTx(ctx context.Context, tx *sql.Tx, current run) (Progres
 	}
 
 	for _, block := range move.Start {
-		if err := s.startSessionTx(ctx, tx, current, block, data); err != nil {
+		command, err := s.startBlockTx(ctx, tx, current, block, data)
+		if err != nil {
 			return Progress{}, err
+		}
+
+		if command != nil {
+			progress.Commands = append(progress.Commands, *command)
 		}
 	}
 

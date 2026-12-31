@@ -66,7 +66,7 @@ func (b *box) createArgs(mounts []boxMount) ([]string, error) {
 	return append(args, boxMountArgs(mounts)...), nil
 }
 
-func (b *box) agentCommand(mark, relay string, virtualKeys map[string]string) []string {
+func (b *box) entryCommand(mode, mark, relay string, virtualKeys map[string]string) []string {
 	args := []string{
 		"exec", "--interactive",
 		"--user=" + strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()),
@@ -88,13 +88,13 @@ func (b *box) agentCommand(mark, relay string, virtualKeys map[string]string) []
 
 	args = append(args, egressArgs(relay)...)
 
-	return append(args,
-		b.containerID,
-		filepath.Join(boxRuntimeDir, runtimeImage), AgentMode,
-		filepath.Join(boxRuntimeDir, coagenthome.AgentSocketFileName),
-		filepath.Join(boxRuntimeDir, coagenthome.EgressSocketFileName),
-		relay,
-	)
+	args = append(args, b.containerID, filepath.Join(boxRuntimeDir, runtimeImage), mode)
+
+	if mode == AgentMode {
+		args = append(args, filepath.Join(boxRuntimeDir, coagenthome.AgentSocketFileName))
+	}
+
+	return append(args, filepath.Join(boxRuntimeDir, coagenthome.EgressSocketFileName), relay)
 }
 
 // trustArgs name what the start of the box prepared. Without the bundle no client accepts a listed host.
@@ -107,7 +107,7 @@ func trustArgs() []string {
 	}
 }
 
-// egressArgs name the relay to the agent's programs; what listens in the box itself is reached directly.
+// egressArgs name the relay to the programs of a tree; what listens in the box itself is reached directly.
 func egressArgs(relay string) []string {
 	const direct = "localhost,127.0.0.1,::1"
 

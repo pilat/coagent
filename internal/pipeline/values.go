@@ -22,12 +22,17 @@ var outputTags = regexp.MustCompile(`(?i)<(\s*/?\s*` + outputTag + `)`)
 
 // Output is what an execution handed on to later blocks.
 type Output struct {
-	State   controllerapi.BlockState
-	Text    string
-	TextCut bool
-	// Reason says why it failed or stopped; ErrorsCut that its beginning is missing.
-	Reason    string
-	ErrorsCut bool
+	State  controllerapi.BlockState
+	Text   string
+	Errors string
+	// Log is both streams of a command in the order they arrived, or an AI block's answer.
+	Log        string
+	TextCut    bool
+	ErrorsCut  bool
+	LogCut     bool
+	ExitStatus *int
+	// Reason explains a failure or stop; ErrorsCut covers its missing beginning when Errors is empty.
+	Reason string
 }
 
 // Values is the data of a run at one moment: its inputs and the newest ended execution of each block.
@@ -105,12 +110,14 @@ func (v Values) text(ref reference) (string, bool, string) {
 	}
 
 	if ref.part == statusPart {
-		return string(output.State), false, ""
+		return output.status(), false, ""
 	}
 
 	switch ref.part {
 	case errorsPart:
-		return output.Reason, output.ErrorsCut, ""
+		return output.errorText(), output.ErrorsCut, ""
+	case logPart:
+		return output.Log, output.LogCut, ""
 	case jsonPart:
 		text, found := field(output.Text, ref.path)
 		if !found {
@@ -168,4 +175,25 @@ func field(document string, path []string) (string, bool) {
 	err := encoder.Encode(value)
 
 	return strings.TrimSuffix(encoded.String(), "\n"), err == nil
+}
+
+// status is the exit status of a command that ended by itself, else the state's name; empty before the first end.
+func (o Output) status() string {
+	if o.State == controllerapi.BlockSkipped {
+		return ""
+	}
+
+	if o.ExitStatus != nil {
+		return strconv.Itoa(*o.ExitStatus)
+	}
+
+	return string(o.State)
+}
+
+func (o Output) errorText() string {
+	if o.Errors != "" {
+		return o.Errors
+	}
+
+	return o.Reason
 }

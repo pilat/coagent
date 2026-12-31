@@ -50,7 +50,7 @@ func TestBox_ServerEnvironmentMatchesTheReservedNames(t *testing.T) {
 	require.NoError(t, err)
 	args, err := b.createArgs(nil)
 	require.NoError(t, err)
-	args = append(args, b.agentCommand("tree-mark", "127.0.0.1:23456", nil)...)
+	args = append(args, b.entryCommand(AgentMode, "tree-mark", "127.0.0.1:23456", nil)...)
 	seen := make(map[string]bool)
 	for _, arg := range args {
 		entry, found := strings.CutPrefix(arg, "--env=")
@@ -74,7 +74,7 @@ func TestBox_AgentCommandCarriesTheKeys(t *testing.T) {
 		"SSL_CERT_FILE": "coagent-virtual-trust",
 		"EXAMPLE_CRED":  "coagent-virtual-example",
 	}
-	args := b.agentCommand("tree-mark", "127.0.0.1:23456", keys)
+	args := b.entryCommand(AgentMode, "tree-mark", "127.0.0.1:23456", keys)
 	env := make(map[string]string)
 	lastKey := -1
 	for index, arg := range args {

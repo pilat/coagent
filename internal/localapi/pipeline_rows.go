@@ -12,7 +12,10 @@ import (
 // Values that a client sends and this server does not know become words that Validate refuses.
 var (
 	blockKinds = map[controllerapi.BlockKind]coagentv1.BlockKind{
-		controllerapi.BlockKindAI: coagentv1.BlockKind_BLOCK_KIND_AI,
+		controllerapi.BlockKindAI:         coagentv1.BlockKind_BLOCK_KIND_AI,
+		controllerapi.BlockKindBash:       coagentv1.BlockKind_BLOCK_KIND_BASH,
+		controllerapi.BlockKindPython:     coagentv1.BlockKind_BLOCK_KIND_PYTHON,
+		controllerapi.BlockKindJavaScript: coagentv1.BlockKind_BLOCK_KIND_JAVASCRIPT,
 	}
 	connectionOutcomes = map[controllerapi.ConnectionOutcome]coagentv1.ConnectionOutcome{
 		controllerapi.OnSuccess: coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_SUCCESS,
@@ -64,7 +67,7 @@ func pipelineRow(definition controllerapi.Pipeline) *coagentv1.Pipeline {
 
 func blockRow(entry controllerapi.Block) *coagentv1.Block {
 	result := &coagentv1.Block{
-		Name: entry.Name, Kind: blockKinds[entry.Kind],
+		Name: entry.Name, Kind: blockKinds[entry.Kind], Script: entry.Script,
 		RunningModel: entry.RunningModel, RunningEffort: entry.RunningEffort,
 	}
 	if entry.Position != nil {
@@ -126,7 +129,7 @@ func sentPipeline(sent *coagentv1.Pipeline) controllerapi.Pipeline {
 
 func sentBlock(entry *coagentv1.Block) controllerapi.Block {
 	result := controllerapi.Block{
-		Name: entry.GetName(), Kind: word(blockKinds, entry.GetKind()),
+		Name: entry.GetName(), Kind: word(blockKinds, entry.GetKind()), Script: entry.GetScript(),
 	}
 	if position := entry.GetPosition(); position != nil {
 		result.Position = &controllerapi.BlockPosition{X: position.GetX(), Y: position.GetY()}

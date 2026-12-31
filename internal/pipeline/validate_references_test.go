@@ -54,7 +54,7 @@ func TestValidate_MessageReferences(t *testing.T) {
 		{
 			name: "every reference to an earlier block",
 			blocks: []controllerapi.Block{validationPlain("Run tests"), validationAI("Fix", controllerapi.AISettings{
-				Message: "{{input.task}} {{ Run tests }} {{Run tests.errors}} {{Run tests.status}} {{Run tests.json.a.0}}",
+				Message: "{{input.task}} {{ Run tests }} {{Run tests.errors}} {{Run tests.status}} {{Run tests.log}} {{Run tests.json.a.0}}",
 			})},
 			connections: []controllerapi.Connection{
 				validationConnection("", "Run tests"),
@@ -77,10 +77,10 @@ func TestValidate_MessageReferences(t *testing.T) {
 				`A: The message names "Gone", which is no block that can run before.`,
 				`A: The message names the input "", which the pipeline does not have.`,
 				`A: The message names the input "other", which the pipeline does not have.`,
-				`B: The message asks "A" for something else than .errors, .status or .json with a path.`,
-				`B: The message asks "A" for something else than .errors, .status or .json with a path.`,
-				`B: The message asks "A" for something else than .errors, .status or .json with a path.`,
-				`B: The message asks "A" for something else than .errors, .status or .json with a path.`,
+				`B: The message asks "A" for something else than .errors, .status, .log or .json with a path.`,
+				`B: The message asks "A" for something else than .errors, .status, .log or .json with a path.`,
+				`B: The message asks "A" for something else than .errors, .status, .log or .json with a path.`,
+				`B: The message asks "A" for something else than .errors, .status, .log or .json with a path.`,
 			},
 		},
 		{
