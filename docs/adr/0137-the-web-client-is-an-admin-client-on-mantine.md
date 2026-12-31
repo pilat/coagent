@@ -5,6 +5,7 @@
 - **Amends:** [ADR-0119](0119-the-loopback-listener-serves-the-embedded-web-client.md) — `style-src` of the page carries a nonce per response; the build lists its licences; CI opens the page in a real browser
 - **Amended by:** [ADR-0138](0138-the-admin-client-is-drawn-with-its-own-pieces.md) — one icon set is bundled, and pages are drawn with the client's own pieces
 - **Amended by:** [ADR-0140](0140-the-operators-client-changes-the-configuration.md) — the client changes configuration by typed acts and lists usable names from the secrets file
+- **Amended by:** [ADR-0146](0146-the-client-draws-pipelines-with-xyflow-react.md) — one shared canvas draws stored pipelines with the client's cards and connections
 
 ## Context
 

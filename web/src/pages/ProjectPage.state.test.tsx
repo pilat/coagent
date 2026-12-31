@@ -28,7 +28,7 @@ afterEach(() => {
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
 });
 
-it.each<ProjectTab>(["runs", "environment"])("keeps loading, errors and empty state apart on %s", (tab) => {
+it.each<ProjectTab>(["runs", "pipelines", "environment"])("keeps loading, errors and empty state apart on %s", (tab) => {
   const html = () => render(<ProjectPage workDir="/work/shop" tab={tab} />);
   expect(html()).toMatch(/Loading|mantine-Loader-root/);
   expect(html()).not.toMatch(/No live runs|No box/);
@@ -38,9 +38,9 @@ it.each<ProjectTab>(["runs", "environment"])("keeps loading, errors and empty st
   expect(html()).toContain("Try again");
 });
 
-it("keeps stored-run errors out of the environment tab", () => {
+it.each<ProjectTab>(["pipelines", "environment"])("keeps stored-run errors out of the %s tab", (tab) => {
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: "Stored read refused" });
-  expect(render(<ProjectPage workDir="/work/shop" tab="environment" />)).not.toContain("Stored read refused");
+  expect(render(<ProjectPage workDir="/work/shop" tab={tab} />)).not.toContain("Stored read refused");
 });
 
 it("shows the box refusal without inventing a box", () => {
@@ -67,10 +67,10 @@ it("says what a folder the server does not list means", () => {
 
 it("makes every tab a link to its address", () => {
   const html = render(<ProjectPage workDir="/work/shop" tab="runs" />);
-  for (const tab of ["", "/environment"]) {
+  for (const tab of ["", "/pipelines", "/environment"]) {
     expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*role="tab")(?=[^>]*href="#/projects/%2Fwork%2Fshop${tab}")`));
   }
-  expect(html).not.toContain("/pipeline");
+  expect(html).not.toContain('/pipeline"');
 });
 
 it("names a live root's project when discovery does not list it", () => {

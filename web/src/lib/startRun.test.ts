@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { discovery, sessions } from "./client";
+import { discovery, pipelines, sessions } from "./client";
 import * as send from "./send";
 import { startRun, type RunPlace } from "./startRun";
 import { localMsgs, S } from "./store";
@@ -31,6 +31,7 @@ beforeEach(() => {
     calls.push("list sessions");
     return { sessions: [] } as never;
   });
+  vi.spyOn(pipelines, "listPipelines").mockResolvedValue({ pipelines: [] } as never);
   vi.spyOn(send, "sendLocal").mockImplementation(async () => {
     calls.push("send");
   });

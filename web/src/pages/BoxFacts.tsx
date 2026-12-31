@@ -35,7 +35,7 @@ const BARE_ID = /^(sha256:)?[0-9a-f]{12,64}$/;
 
 /** Docker names an image by its id once the name belongs to a newer one. */
 function ImageName({ image }: { image: string }) {
-  if (!BARE_ID.test(image)) return <MonoValue copy="Copy image">{image}</MonoValue>;
+  if (!BARE_ID.test(image)) return <MonoValue image copy="Copy image">{image}</MonoValue>;
   return (
     <Tooltip label={image}>
       <span>
@@ -53,7 +53,7 @@ export function BoxImage({ row, defaultBoxImage }: { row: ProjectBox; defaultBox
   if (!row.box && !row.image) return null;
   return (
     <Group gap="sm">
-      {row.image ? <MonoValue copy="Copy image">{row.image}</MonoValue> : <ImageName image={row.box?.image || ""} />}
+      {row.image ? <MonoValue image copy="Copy image">{row.image}</MonoValue> : <ImageName image={row.box?.image || ""} />}
       {row.shared && !row.image ? <Tag>Default</Tag> : null}
       {oldImage(row, defaultBoxImage) ? <Tag>Old image</Tag> : null}
       {making ? <SlowWork since={work!.since} image={wantedImage(row, defaultBoxImage)} /> : null}

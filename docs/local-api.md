@@ -126,14 +126,22 @@ exactly `'self'`; every other response, including assets, missing files and the 
 `style-src 'self'` without a nonce. The build's `licenses.md` is embedded and served beside the page. See
 [ADR-0137](adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-A menu opens Projects, Runs, Environments, Secrets, Providers and Models. Projects includes the folders of live runs
-even when discovery leaves them out; a project's page shows its box and runs. Environments shows
+A menu opens Projects, Runs, Pipelines, Environments, Secrets, Providers and Models. Projects includes the folders of live runs
+even when discovery leaves them out; a project's page shows its boxes, runs and Pipelines tab. Pipelines lists every project's
+stored pipelines and opens a read-only drawing with settings as literal text. Its page names the image; Environments names
+the pipelines using each box and offers Create box for an image they name before its box exists. Environments shows
 running and stopped boxes, their images and the default image, with filtering and actions to create,
 recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes
 allowed hosts and removes entries, with a way to keep an entry until its removal takes effect. These calls have
 no field for a secrets-file entry's value; images, secret names and hosts are shown as written.
 Saved settings and settings in use have distinct marks; the bar under every page's
 header names changes waiting for a restart and offers Restart or Discard changes.
+
+The global pipeline table follows project discovery's visibility. A registered folder outside that listing is read
+with `ListPipelines.work_dir` before a project page or box claims absence or usage. Model removal reads each folder
+known through projects, live runs or pipelines already read; an otherwise unknown hidden project cannot be listed. Scoped answers
+stay local; failed pipeline reads retain their documents and offer Try again. Global pipeline reads retry with periodic
+full reads, independently of projects and sessions.
 
 A run's page shows only the run in its address. If it sees a live run replaced by `/clear`, it carries unsent work
 and opens the replacement's address after pending sends settle. A run already cleared opens read-only with a
@@ -579,8 +587,10 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
 
 `PipelineService` keeps named pipelines per registered project and launches runs of AI, Bash, Python and Node blocks.
 Projects start with none, including projects registered before this service existed. Saving a document starts
-no work; `CreateSession` still creates an independent session. The web client currently shows no pipelines;
-former `#/pipelines` and project `/pipeline` addresses open Runs.
+no work; `CreateSession` still creates an independent session. The web client reads `ListPipelines` with projects and sessions.
+`#/pipelines` opens their table, a project's `/pipelines` opens its tab, and `/pipelines/<id>` opens a drawing.
+The former project `/pipeline` address opens its Pipelines tab. Blocks with stored positions stay there; absent positions
+receive deterministic places. Conditions and limits remain on their connections; selecting a block reads its settings as text.
 
 - `ListPipelines` takes an optional absolute `work_dir` and returns pipelines in creation order. Empty uses
   exactly the projects returned by `ListProjects`: non-hidden registered folders that exist, with a live root

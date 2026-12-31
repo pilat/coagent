@@ -70,7 +70,7 @@ it.each([false, true])("keeps in-use settings and the correction notice after an
   expect(secrets).not.toContain("Earlier refusal");
   const environments = render(<EnvironmentsPage />);
   expect(environments).toContain("Default image");
-  expect(environments).toContain("image:in-use");
+  expect(environments.replace(/<[^>]*>/g, "")).toContain("image:in-use");
   const bar = render(<ConfigurationBar />);
   expect(bar).toContain(problem);
   expect(bar.includes("Discard changes")).toBe(changed);

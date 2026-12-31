@@ -100,9 +100,13 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"new_run_asks_for_project", "kill_waits_for_answer", "order_held", "held_row_updates", "order_released",
 		"project_pick_survives_redraw", "project_enter_closed", "project_edit_notes", "project_edit_missing", "refusal_keeps_place",
 		"keyboard_holds_order", "order_released_after_dialog", "menu_count_matches_filter",
-		"page_opens_at_top", "back_keeps_place", "tab_is_link",
+		"page_opens_at_top", "back_keeps_place", "tab_is_link", "back_to_pipelines",
 		"provider_connection", "provider_used", "models_provider_filter", "model_edit",
 		"named_box_shared_home", "named_box_question",
+		"pipeline_cards_drawn", "pipeline_lines_drawn", "pipeline_outcome_and_limit", "pipeline_no_attribution",
+		"pipeline_read_only", "pipeline_script_is_text", "pipeline_delete_disabled", "pipeline_poll_keeps_picture",
+		"pipeline_labels_above_lines", "pipeline_labels_add_no_tab_stop", "pipeline_label_selects_connection",
+		"scoped_pipeline_drawn", "global_pipelines_keep_scope",
 	} {
 		assert.Contains(t, report.Interactions, name)
 	}
@@ -129,7 +133,7 @@ func assertNothingMoves(t *testing.T, report pageReport) {
 func readBrowserReport(t *testing.T, width int) pageReport {
 	t.Helper()
 	scripts := make(map[string][]byte)
-	for _, name := range []string{"probe.js", "probe_lists.js", "probe_run.js"} {
+	for _, name := range []string{"probe.js", "probe_lists.js", "probe_run.js", "probe_pipeline.js"} {
 		script, err := os.ReadFile("testdata/" + name)
 		require.NoError(t, err)
 		scripts[name] = script
@@ -183,16 +187,21 @@ func readBrowserReport(t *testing.T, width int) pageReport {
 func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 	t.Helper()
 	for address, texts := range map[string][]string{
-		"#/projects":                            {"shop", "/work/shop"},
-		"#/projects/%2Fwork%2Fshop":             {"/work/shop", "Check", "Running"},
-		"#/projects/%2Fwork%2Fshop/environment": {"Running", "image:old"},
-		"#/runs":                                {"Check"},
-		"#/runs/7":                              {"Check", "a-wide-column", "Conversation"},
-		"#/runs/7/process/server-1":             {"Check", "Conversation", "server-1"},
-		"#/environments":                        {"image:new", "shop", "Running", "image:old", "gone", "Stopped"},
-		"#/secrets":                             {"FORGE", "example.com"},
-		"#/providers":                           {"main", "MODEL_KEY", "1 model"},
-		"#/models":                              {"main/Test model", "vendor/model", "Default"},
+		"#/projects":                             {"shop", "/work/shop"},
+		"#/projects/%2Fwork%2Fshop":              {"/work/shop", "Check", "Running"},
+		"#/projects/%2Fwork%2Fshop/pipelines":    {"Checked change", "Pipelines"},
+		"#/projects/%2Fwork%2Fshop/pipelines/17": {"Checked change", "Implement", "Lint", "Push", "Fix"},
+		"#/projects/%2Fwork%2Fshop/environment":  {"Running", "image:old"},
+		"#/projects/%2Fwork%2Fgone/pipelines":    {"gone", "Unlisted pipeline"},
+		"#/projects/%2Fwork%2Fgone/pipelines/18": {"Unlisted pipeline", "Inspect"},
+		"#/pipelines":                            {"Checked change", "shop"},
+		"#/runs":                                 {"Check"},
+		"#/runs/7":                               {"Check", "a-wide-column", "Conversation"},
+		"#/runs/7/process/server-1":              {"Check", "Conversation", "server-1"},
+		"#/environments":                         {"image:new", "shop", "Running", "image:old", "gone", "Stopped"},
+		"#/secrets":                              {"FORGE", "example.com"},
+		"#/providers":                            {"main", "MODEL_KEY", "1 model"},
+		"#/models":                               {"main/Test model", "vendor/model", "Default"},
 	} {
 		for _, text := range texts {
 			assert.Contains(t, pages[address], text, address)
@@ -205,7 +214,12 @@ func assertTabsNameTheirPages(t *testing.T, titles map[string]string) {
 	pages := []struct{ address, title string }{
 		{"#/projects", "Projects · coagent"},
 		{"#/projects/%2Fwork%2Fshop", "shop · coagent"},
+		{"#/projects/%2Fwork%2Fshop/pipelines", "shop · coagent"},
+		{"#/projects/%2Fwork%2Fshop/pipelines/17", "Checked change · coagent"},
 		{"#/projects/%2Fwork%2Fshop/environment", "shop · coagent"},
+		{"#/projects/%2Fwork%2Fgone/pipelines", "gone · coagent"},
+		{"#/projects/%2Fwork%2Fgone/pipelines/18", "Unlisted pipeline · coagent"},
+		{"#/pipelines", "Pipelines · coagent"},
 		{"#/runs", "Runs · coagent"},
 		{"#/runs/7", "Check · shop"},
 		{"#/runs/7/process/server-1", "Check · shop"},
@@ -244,6 +258,10 @@ func probedClient(scripts map[string][]byte, reports chan<- pageReport, pointer 
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
 	for call, answer := range pageAnswers() {
+		if responder, ok := answer.(http.HandlerFunc); ok {
+			mux.HandleFunc("POST /coagent.v1."+call, responder)
+			continue
+		}
 		mux.HandleFunc("POST /coagent.v1."+call, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(answer)
@@ -256,7 +274,7 @@ func probedClient(scripts map[string][]byte, reports chan<- pageReport, pointer 
 		w.Header().Set("Content-Type", recorder.Header().Get("Content-Type"))
 		w.Header().Set("Content-Security-Policy", recorder.Header().Get("Content-Security-Policy"))
 		added := []byte(`<head><script src="/probe.js"></script><script src="/probe_lists.js"></script>` +
-			`<script src="/probe_run.js"></script>` + inlineScript)
+			`<script src="/probe_run.js"></script><script src="/probe_pipeline.js"></script>` + inlineScript)
 		_, _ = w.Write(bytes.Replace(recorder.Body.Bytes(), []byte("<head>"), added, 1))
 	})
 

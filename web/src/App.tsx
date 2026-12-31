@@ -8,6 +8,8 @@ import { useStore } from "./lib/store";
 import { useAuth } from "./lib/token";
 import { EnvironmentsPage } from "./pages/EnvironmentsPage";
 import { ModelsPage } from "./pages/ModelsPage";
+import { PipelinePage } from "./pages/PipelinePage";
+import { PipelinesPage } from "./pages/PipelinesPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -27,6 +29,10 @@ function Page({ route }: { route: Route }) {
       return <ProjectsPage />;
     case "project":
       return <ProjectPage key={route.workDir} workDir={route.workDir} tab={route.tab} />;
+    case "pipelines":
+      return <PipelinesPage />;
+    case "pipeline":
+      return <PipelinePage key={`${route.workDir}/${route.id}`} workDir={route.workDir} id={route.id} />;
     case "runs":
       return <RunsPage />;
     case "run":

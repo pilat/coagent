@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Box, ListBoxesResponse, Project } from "../gen/coagent/v1/coagent_pb";
+import type { Box, ListBoxesResponse, Pipeline, Project } from "../gen/coagent/v1/coagent_pb";
 import { discovery, handleApiError } from "./client";
 import { useReread } from "./useReread";
 import { getToken } from "./token";
@@ -30,9 +30,12 @@ export async function refreshBoxes() {
 }
 
 /** A project's box for the default image, made or not, then its boxes for the images that pipelines name. */
-export function boxesOf(workDir: string, name: string, boxes: Box[]): ProjectBox[] {
+export function boxesOf(workDir: string, name: string, boxes: Box[], pipelines: Pipeline[] = []): ProjectBox[] {
   const own = boxes.filter((box) => box.workDir === workDir);
   const named = new Set(own.filter((box) => box.forImage).map((box) => box.forImage));
+  for (const pipeline of pipelines) {
+    if (pipeline.workDir === workDir && pipeline.image) named.add(pipeline.image);
+  }
   for (const { target } of works.values()) {
     if (target.workDir === workDir && target.image) named.add(target.image);
   }
@@ -47,19 +50,26 @@ export function boxesOf(workDir: string, name: string, boxes: Box[]): ProjectBox
 }
 
 /** The boxes of every listed project, then those of projects that are not listed. */
-export function projectBoxes(projects: Project[], boxes: Box[]): ProjectBox[] {
+export function projectBoxes(projects: Project[], boxes: Box[], pipelines: Pipeline[] = []): ProjectBox[] {
   const folders = new Set(projects.map((project) => project.workDir));
   const names = boxes.map((box) => [box.workDir, box.projectName] as const);
   const others = new Map(names);
+  for (const { workDir } of pipelines) {
+    if (!others.has(workDir)) others.set(workDir, workDir.split("/").pop() || workDir);
+  }
   for (const { target } of works.values()) {
     const folderName = target.workDir.split("/").pop() ?? target.workDir;
     const name = target.name ?? others.get(target.workDir);
     others.set(target.workDir, name ?? folderName);
   }
-  const rows = projects.flatMap(({ workDir, name }) => boxesOf(workDir, name, boxes));
+  const rows = projects.flatMap(({ workDir, name }) => boxesOf(workDir, name, boxes, pipelines));
   const unlisted = [...others].filter(([workDir]) => !folders.has(workDir));
-  const unlistedBoxes = unlisted.flatMap(([workDir, name]) => boxesOf(workDir, name, boxes));
-  const visible = unlistedBoxes.filter((row) => row.box || works.has(boxKey(row)));
+  const unlistedBoxes = unlisted.flatMap(([workDir, name]) => boxesOf(workDir, name, boxes, pipelines));
+  const visible = unlistedBoxes.filter((row) =>
+    row.box ||
+    works.has(boxKey(row)) ||
+    pipelines.some((pipeline) => pipeline.workDir === row.workDir && pipeline.image === row.image),
+  );
   return rows.concat(visible);
 }
 

@@ -26,6 +26,8 @@ type Props = {
   error?: string | null;
   /** The page's own read, when it failed. */
   failed?: FailedRead | null;
+  /** Takes the window's height; the drawing and its panel scroll inside it. */
+  fill?: boolean;
   children?: ReactNode;
 };
 
@@ -39,10 +41,10 @@ export function BackLink({ label, route }: { label: string; route: Route }) {
 }
 
 /** A page's header with its actions, then its cards; an error stands above them. The browser's tab has its title. */
-export function Page({ title, tags, back, description, actions, error, failed, children }: Props) {
+export function Page({ title, tags, back, description, actions, error, failed, fill, children }: Props) {
   useTabTitle(`${title} · coagent`);
   return (
-    <div className={css.page}>
+    <div className={css.page} data-fill={fill || undefined}>
       <div className={css.head}>
         <div>
           {back ? <BackLink {...back} /> : null}

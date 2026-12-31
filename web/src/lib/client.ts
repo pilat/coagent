@@ -4,6 +4,7 @@ import {
   ConfigurationService,
   DiscoveryService,
   OutputService,
+  PipelineService,
   SessionService,
 } from "../gen/coagent/v1/coagent_pb";
 import { forgetToken, getToken } from "./token";
@@ -33,6 +34,7 @@ export const outputFiles = createClient(OutputService, binaryTransport);
 export const output = createClient(OutputService, transport);
 export const discovery = createClient(DiscoveryService, transport);
 export const configuration = createClient(ConfigurationService, transport);
+export const pipelines = createClient(PipelineService, transport);
 
 /** Call from every catch block: returns to the token gate on Unauthenticated. */
 export function handleApiError(err: unknown): string {

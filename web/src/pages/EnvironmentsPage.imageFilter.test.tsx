@@ -1,8 +1,9 @@
 import { create } from "@bufbuild/protobuf";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ListBoxesResponseSchema } from "../gen/coagent/v1/coagent_pb";
+import { ListBoxesResponseSchema, ProjectSchema } from "../gen/coagent/v1/coagent_pb";
 import { S } from "../lib/store";
+import { P } from "../lib/pipelines";
 import { render } from "../test/render";
 import { BoxesCard } from "./EnvironmentsPage";
 
@@ -13,6 +14,26 @@ afterEach(() => {
   S.loaded = false;
   S.projects = [];
   S.roots.clear();
+  P.ready = false;
+  P.pipelines = [];
+  P.workDirs = [];
+});
+
+it("does not call a filtered box list empty before the pipeline images are known", () => {
+  vi.mocked(useState).mockImplementation((initial?: unknown) => {
+    const value = typeof initial === "function" ? initial() : initial;
+    return [value === "" ? "not-yet-read-image" : value, () => {}] as never;
+  });
+  S.loaded = true;
+  S.projects = [create(ProjectSchema, { workDir: "/work/shop", name: "shop" })];
+  const boxes = create(ListBoxesResponseSchema, {
+    boxes: [{ workDir: "/work/shop", projectName: "shop", image: "image:old" }],
+  });
+  const page = () => render(<BoxesCard read={{ boxes, readAt: null, error: "" }} onAsk={() => {}} />);
+  expect(page()).not.toContain("No boxes match.");
+  P.ready = true;
+  P.workDirs = ["/work/shop"];
+  expect(page()).toContain("No boxes match.");
 });
 
 it("filters the visible image of a default box as well as a named box", () => {
@@ -29,6 +50,7 @@ it("filters the visible image of a default box as well as a named box", () => {
     ],
   });
   const html = render(<BoxesCard read={{ boxes, readAt: null, error: "" }} onAsk={() => {}} />);
-  expect(html).toContain("image:old</code>");
+  const images = html.match(/<code[^>]*>(.*?)<\/code>/g)?.map((code) => code.replace(/<[^>]*>/g, ""));
+  expect(images).toContain("image:old");
   expect(html).not.toContain("node:22");
 });

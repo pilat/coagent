@@ -16,6 +16,7 @@ const until = async (find) => {
 };
 
 const calls = [];
+let pipelineReads = 0;
 const cursors = {};
 const report = { blocked, cursors, interactions: {}, pages: {}, titles: {}, step: "loading" };
 const recordCursor = (name, element) => {
@@ -34,6 +35,7 @@ window.fetch = async (input, init) => {
   }
   if (/\/(CreateSession|KillSession)$/.test(request.url)) await pause(300);
   const answer = await send(input, init);
+  if (request.url.endsWith("/ListPipelines")) pipelineReads++;
   if (!changedRun || !request.url.endsWith("/ListSessions")) return answer;
   const { sessions } = await answer.json();
   return Response.json({ sessions: sessions.map((run) => (run.id === changedRun.id ? { ...run, ...changedRun } : run)) });

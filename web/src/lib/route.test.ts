@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { currentRoute, go, hrefOf, onRoute, parseRoute, type Route } from "./route";
+import { cameFrom, currentRoute, go, hrefOf, onRoute, parseRoute, type Route } from "./route";
 
 afterEach(() => {
   location.hash = "";
@@ -13,7 +13,10 @@ describe("page addresses", () => {
     { page: "providers" },
     { page: "models" },
     { page: "models", provider: "router/eu" },
+    { page: "pipelines" },
+    { page: "pipeline", workDir: "/srv/a project/100%#проект", id: "7" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "runs" },
+    { page: "project", workDir: "/srv/a project/100%#проект", tab: "pipelines" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "environment" },
     { page: "runs" },
     { page: "run", id: "12", pane: null },
@@ -34,7 +37,6 @@ describe("page addresses", () => {
 
   it.each([
     "#/projects/%",
-    "#/pipelines",
     "#/pipelines/not-a-page",
     "#/pipelines/%",
     "#/pipelines//not-a-page",
@@ -61,9 +63,22 @@ describe("page addresses", () => {
     expect(parseRoute("#/projects/%2Fsrv/billing")).toEqual({ page: "project", workDir: "/srv", tab: "runs" });
   });
 
-  it("opens a project's runs from its former pipeline address", () => {
+  it("opens a project's pipelines from its former pipeline address", () => {
     expect(parseRoute("#/projects/%2Fwork%2Fshop/pipeline"))
-      .toEqual({ page: "project", workDir: "/work/shop", tab: "runs" });
+      .toEqual({ page: "project", workDir: "/work/shop", tab: "pipelines" });
+  });
+
+  it("returns from a pipeline to its own list and keeps that list after visiting a run", () => {
+    const fallback: Route = { page: "project", workDir: "/work/shop", tab: "pipelines" };
+    location.hash = "#/pipelines";
+    location.hash = "#/projects/%2Fwork%2Fshop/pipelines/7";
+    expect(cameFrom(fallback)).toEqual({ page: "pipelines" });
+    location.hash = "#/runs/8";
+    location.hash = "#/projects/%2Fwork%2Fshop/pipelines/7";
+    expect(cameFrom(fallback)).toEqual({ page: "pipelines" });
+    location.hash = "#/models";
+    location.hash = "#/projects/%2Fwork%2Fshop/pipelines/7";
+    expect(cameFrom(fallback)).toEqual(fallback);
   });
 
   it("a call whose owner is no session leaves the run open", () => {

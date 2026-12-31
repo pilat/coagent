@@ -256,7 +256,7 @@ async function checkInteractions() {
   buttonNamed(next, "Cancel")?.click();
   await until(() => !visible(next));
   const projectAddress = `#/projects/${encodeURIComponent("/work/100% #проект")}`;
-  for (const tab of ["runs", "environment"]) {
+  for (const tab of ["runs", "pipelines", "environment"]) {
     report.step = `back to project ${tab}`;
     const address = projectAddress + (tab === "runs" ? "" : `/${tab}`);
     const label = tab[0].toUpperCase() + tab.slice(1);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { byteSize, duration, fullDate, percent, tokens, usd } from "./format";
+import { byteSize, dayWords, duration, fullDate, pastWords, percent, tokens, usd } from "./format";
 
 it("formats elapsed time without negative durations", () => {
   expect([-1000, 12000, 180000, 3900000].map(duration)).toEqual(["0s", "12s", "3m", "1h 05m"]);
@@ -19,4 +19,12 @@ it("formats tokens, cost and percentages", () => {
 
 it("writes a full date the same way in every browser", () => {
   expect(fullDate(new Date(2026, 11, 5, 22, 5))).toBe("5 Dec 2026, 22:05");
+});
+
+it("names days near and far, and counts only within today", () => {
+  const now = new Date(2026, 11, 29, 20, 0);
+  expect(dayWords(new Date(2026, 11, 30, 9, 0), now)).toBe("tomorrow 09:00");
+  expect(dayWords(new Date(2027, 0, 1, 9, 0), now)).toBe("Fri 09:00");
+  expect(dayWords(new Date(2027, 0, 9, 9, 0), now)).toBe("9 Jan 09:00");
+  expect(pastWords(new Date(2026, 11, 28, 2, 0), now)).toBe("yesterday 02:00");
 });

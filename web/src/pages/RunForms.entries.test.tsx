@@ -38,6 +38,9 @@ vi.mock("../lib/runs", async (original) => ({
   ...await original<typeof import("../lib/runs")>(),
   useDetails: () => ({ details: [], ended: [], error: null }),
 }));
+vi.mock("../lib/usePipelines", () => ({
+  usePipelines: () => ({ pipelines: [], known: () => false, ready: false, error: "", retry: vi.fn() }),
+}));
 vi.mock("../ui/SidePanel", () => ({
   SidePanelForm: ({ title, opened, children, submitLabel }: {
     title: string; opened: boolean; children: ReactNode; submitLabel: string;

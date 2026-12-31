@@ -3,6 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   ListProjectsResponseSchema,
+  ListPipelinesResponseSchema,
   ListSessionsResponseSchema,
 } from "../gen/coagent/v1/coagent_pb";
 
@@ -27,6 +28,7 @@ async function page() {
   const api = await import("./client");
   const store = await import("./store");
   const projects = vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
+  vi.spyOn(api.pipelines, "listPipelines").mockResolvedValue(create(ListPipelinesResponseSchema));
   const sessions = vi.spyOn(api.sessions, "listSessions").mockResolvedValue(create(ListSessionsResponseSchema, {
     sessions: [{ id: 7n, title: "Ready" }],
   }));

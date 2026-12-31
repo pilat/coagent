@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ListProjectsResponseSchema, ListSessionsResponseSchema, OutputType, RuntimeState } from "../gen/coagent/v1/coagent_pb";
+import { ListPipelinesResponseSchema, ListProjectsResponseSchema, ListSessionsResponseSchema, OutputType, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { markSeen } from "./readMarks";
 
 beforeEach(() => localStorage.clear());
@@ -19,6 +19,7 @@ describe("what this browser has not read", () => {
     const store = await import("./store");
     (await import("./token")).saveToken("present");
     vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
+    vi.spyOn(api.pipelines, "listPipelines").mockResolvedValue(create(ListPipelinesResponseSchema));
     vi.spyOn(api.sessions, "listSessions").mockResolvedValue(listed(...ids));
     await store.loadAll();
     return [...store.S.roots.values()].filter(store.needs).map((r) => r.key);
@@ -47,6 +48,7 @@ describe("what this browser has not read", () => {
       const store = await import("./store");
       (await import("./token")).saveToken("present");
       vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
+      vi.spyOn(api.pipelines, "listPipelines").mockResolvedValue(create(ListPipelinesResponseSchema));
       const read = vi.spyOn(api.sessions, "listSessions").mockRejectedValueOnce(new Error("restarting")).mockResolvedValue(listed(1n));
       await store.loadAll();
       expect(store.S.error).toBe("restarting");
@@ -67,6 +69,7 @@ describe("what this browser has not read", () => {
     const store = await import("./store");
     (await import("./token")).saveToken("present");
     vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
+    vi.spyOn(api.pipelines, "listPipelines").mockResolvedValue(create(ListPipelinesResponseSchema));
     const read = vi.spyOn(api.sessions, "listSessions")
       .mockRejectedValueOnce(new Error("restarting"))
       .mockResolvedValue(listed(1n));

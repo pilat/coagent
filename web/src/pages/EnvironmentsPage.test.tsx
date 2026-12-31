@@ -1,15 +1,22 @@
 import { create } from "@bufbuild/protobuf";
 import { MantineProvider, Tooltip } from "@mantine/core";
 import { afterEach, expect, it } from "vitest";
+import type { ReactNode } from "react";
 import { GetConfigurationResponseSchema, InputSender, ListBoxesResponseSchema, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { boxKey, boxMatches, projectBoxes, type BoxesRead } from "../lib/boxes";
 import { C } from "../lib/configuration";
+import { P } from "../lib/pipelines";
 import { projectList } from "../lib/projects";
 import { S } from "../lib/store";
-import { render } from "../test/render";
+import { render as draw } from "../test/render";
 import { BoxImage, BoxState } from "./BoxFacts";
 import { BoxCard } from "./BoxCard";
 import { BoxesCard, EnvironmentsPage } from "./EnvironmentsPage";
+
+const render = (node: ReactNode) => draw(node).replace(
+  /(<code\b[^>]*>)(.*?)<\/code>/g,
+  (_, open: string, value: string) => `${open}${value.replace(/<[^>]*>/g, "")}</code>`,
+);
 
 const project = (name: string) => create(ProjectSchema, { name, workDir: `/work/${name}` });
 const card = (read: Partial<BoxesRead>) =>
@@ -24,6 +31,9 @@ const boxes = create(ListBoxesResponseSchema, {
 
 afterEach(() => {
   C.value = null;
+  P.ready = false;
+  P.pipelines = [];
+  P.workDirs = [];
   S.loaded = false;
   S.error = null;
   S.projects = [];
@@ -97,7 +107,7 @@ it("lists the projects with an unknown state when Docker never answered", () => 
   expect(rows).toHaveLength(2);
   for (const [, row] of rows) {
     const cells = [...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/g)];
-    const image = cells[2][1].replace(/<a\b[^>]*aria-hidden="true"[^>]*><\/a>/g, "");
+    const image = cells[3][1].replace(/<a\b[^>]*aria-hidden="true"[^>]*><\/a>/g, "");
     expect(image).toBe("");
   }
 });
@@ -138,6 +148,7 @@ it("keeps live-root projects and lists their boxes once", () => {
 });
 
 it("says there is nothing only when the projects were read", () => {
+  P.ready = true;
   const none = create(ListBoxesResponseSchema, { defaultBoxImage: "image:new" });
   const draw = (loaded: boolean, error: string | null) => {
     Object.assign(S, { loaded, error, projects: [] });
@@ -148,6 +159,14 @@ it("says there is nothing only when the projects were read", () => {
   expect(draw(false, "Read refused")).toBe(draw(true, "Read refused"));
   expect(draw(true, "Read refused")).not.toContain("No projects and no boxes yet.");
   expect(draw(true, null)).toContain("No projects and no boxes yet.");
+});
+
+it("does not claim there are no boxes when the first box read failed", () => {
+  P.ready = true;
+  S.loaded = true;
+  const html = card({ error: "Box read refused" });
+  expect(html).not.toContain("No projects and no boxes yet.");
+  expect(html).not.toContain("Loading…");
 });
 
 const several = create(ListBoxesResponseSchema, {

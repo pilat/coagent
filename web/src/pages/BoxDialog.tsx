@@ -65,8 +65,8 @@ export function questionOf(act: BoxAct, { name, image }: Pick<ProjectBox, "name"
 function OldImageNote({ used }: { used: string }) {
   return (
     <Note tone="busy">
-      A new image, <MonoValue>{C.value?.saved?.defaultBoxImage ?? ""}</MonoValue>, waits for the restart. A box made now still comes from{" "}
-      <MonoValue>{used}</MonoValue>. Restart the server first to get the new one.
+      A new image, <MonoValue image>{C.value?.saved?.defaultBoxImage ?? ""}</MonoValue>, waits for the restart. A box made now still comes from{" "}
+      <MonoValue image>{used}</MonoValue>. Restart the server first to get the new one.
     </Note>
   );
 }
@@ -89,7 +89,7 @@ export function BoxDialog({ asked, defaultBoxImage, readError, onClose }: Props)
     <>
       <div>{row.workDir}</div>
       {makesBox && waiting ? <OldImageNote used={defaultBoxImage} /> : null}
-      {act === "recreate" && !waiting ? <DialogList label="New image" items={[<MonoValue>{wantedImage(row, defaultBoxImage)}</MonoValue>]} /> : null}
+      {act === "recreate" && !waiting ? <DialogList label="New image" items={[<MonoValue image>{wantedImage(row, defaultBoxImage)}</MonoValue>]} /> : null}
       {lost.length ? <DialogList label="Lost" strong items={lost} /> : null}
       {stays.length ? <DialogList label="Stays" items={stays} /> : null}
     </>

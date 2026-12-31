@@ -12,6 +12,8 @@
   --ui-border-strong: rgba(255, 255, 255, 0.16);
   --ui-edge-light: rgba(255, 255, 255, 0.14);
   --ui-grid-line: rgba(255, 255, 255, 0.03);
+  --ui-canvas-dot: rgba(255, 255, 255, 0.11);
+  --ui-connection: #70768a;
 
   --ui-text: rgba(255, 255, 255, 0.9);
   --ui-text-secondary: rgba(255, 255, 255, 0.64);
@@ -45,6 +47,8 @@
   --ui-border-strong: rgba(0, 0, 0, 0.16);
   --ui-edge-light: rgba(0, 0, 0, 0.09);
   --ui-grid-line: rgba(0, 0, 0, 0.03);
+  --ui-canvas-dot: rgba(0, 0, 0, 0.14);
+  --ui-connection: #81858f;
 
   --ui-text: rgba(0, 0, 0, 0.88);
   --ui-text-secondary: rgba(0, 0, 0, 0.64);
