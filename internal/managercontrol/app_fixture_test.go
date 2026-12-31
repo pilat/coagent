@@ -138,6 +138,7 @@ func newAppFixture(t *testing.T) *appFixture {
 		backend,
 		store,
 		pipelines,
+		pipelines,
 		environments,
 		managerdiscovery.New(store, environments, cfg),
 		sessionbus.New(),

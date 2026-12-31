@@ -140,6 +140,11 @@ func (s *service) listSessions(
 		projects[project.ID] = project
 	}
 
+	runs, err := s.recordRuns(ctx, records)
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+
 	infos := make([]controllerapi.SessionInfo, 0, len(records))
 	for _, record := range records {
 		if record.ParentID != 0 {
@@ -154,7 +159,7 @@ func (s *service) listSessions(
 			HasActiveLoop: s.backend.HasActiveLoop(record.ID), Model: record.Model,
 			ReasoningLevel: record.ReasoningLevel, Status: string(record.Status),
 			Attributes: record.Attributes, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
-			KilledAt: record.KilledAt,
+			KilledAt: record.KilledAt, RunID: runs[record.ID],
 		})
 	}
 

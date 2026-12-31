@@ -91,7 +91,7 @@ func (v *validator) checkPaths() {
 		}
 	}
 
-	for _, circle := range circles(withoutWaysBack(graph)) {
+	for _, circle := range circles(findPaths(graph).ahead) {
 		if !reached[circle[0]] {
 			continue
 		}

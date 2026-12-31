@@ -9,7 +9,7 @@ import (
 	"github.com/pilat/coagent/internal/pipeline"
 )
 
-// SavePipeline stores a pipeline, or returns what is wrong with it and stores nothing.
+// SavePipeline stores a pipeline for later runs, or returns what is wrong with it and stores nothing.
 func (s *Service) SavePipeline(
 	ctx context.Context,
 	projectID int64,
@@ -27,7 +27,7 @@ func (s *Service) SavePipeline(
 	return saved, problems, nil
 }
 
-// RemovePipeline takes a pipeline away.
+// RemovePipeline takes a pipeline away; its runs go on.
 func (s *Service) RemovePipeline(ctx context.Context, id int64) error {
 	if err := s.pipelines.RemovePipeline(ctx, id); err != nil {
 		return fmt.Errorf("remove pipeline %d: %w", id, err)

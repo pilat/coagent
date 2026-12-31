@@ -30,8 +30,8 @@ service SessionService {
   // GetTurnOutcome reports whether a root's turn is over, accounting for admission waits and newly accepted input.
   // Read it after each StreamSessionEvents hint; a root that has had no input yet is over.
   rpc GetTurnOutcome(GetTurnOutcomeRequest) returns (GetTurnOutcomeResponse);
-  // ListSessions lists the live roots, newest activity first, each with what a session list shows:
-  // project, title, settings, latest output preview, runtime state and turn outcome.
+  // ListSessions lists live roots by latest activity. A quiet run's root leaves once its run ended and it was last used
+  // over 24 hours ago; pending input or active, suspended or stopping status keeps it listed. Address reads still work.
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
   // ListSessionDetails lists every root, killed ones included.
   rpc ListSessionDetails(ListSessionDetailsRequest) returns (ListSessionDetailsResponse);
@@ -320,16 +320,28 @@ service ConfigurationService {
   rpc ListProviderModels(ListProviderModelsRequest) returns (ListProviderModelsResponse);
 }
 
-// PipelineService keeps projects' pipelines.
+// PipelineService keeps projects' pipelines, launches them and reads and steers their runs.
 service PipelineService {
   // ListPipelines returns pipelines in creation order; empty work_dir uses exactly the projects returned by ListProjects.
   // An explicit work_dir serves any registered project, listed or not. A project starts with none.
   rpc ListPipelines(ListPipelinesRequest) returns (ListPipelinesResponse);
-  // SavePipeline stores a new pipeline (id 0) or the next revision of one. A pipeline that breaks a rule is not
-  // stored and comes back with its problems. Apps are refused.
+  // SavePipeline stores a new pipeline (id 0) or the next revision of one. Runs that exist keep the one they started
+  // with. A pipeline that breaks a rule is not stored and comes back with its problems. Apps are refused.
   rpc SavePipeline(SavePipelineRequest) returns (SavePipelineResponse);
-  // RemovePipeline takes a pipeline away. Apps are refused.
+  // RemovePipeline takes a pipeline away. Its runs stay and go on. Apps are refused.
   rpc RemovePipeline(RemovePipelineRequest) returns (RemovePipelineResponse);
+  // StartRun launches a pipeline. A repeated idempotency_key from the same client starts nothing and returns the
+  // first run. An app starts runs only in projects of its scope.
+  rpc StartRun(StartRunRequest) returns (StartRunResponse);
+  // ListRuns pages backwards through runs, newest first.
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+  // GetRun returns a run with the pipeline it walks, its inputs and every execution.
+  rpc GetRun(GetRunRequest) returns (GetRunResponse);
+  // StopRun stops what runs and starts nothing more. An app stops only runs it started.
+  rpc StopRun(StopRunRequest) returns (StopRunResponse);
+  // RunAgain carries out one block and everything after it again, in a run that has ended. The limits of the
+  // connections that lead back to the block start afresh. Apps are refused.
+  rpc RunAgain(RunAgainRequest) returns (RunAgainResponse);
 }
 
 // DaemonService reports the daemon itself. GetStatus is the only call daemon.sock serves, without a token.
@@ -424,10 +436,12 @@ message SessionSummary {
   // Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, orchestrator or
   // scheduled input; unspecified while it has none. Completion facts, outcome signals and call results never count.
   InputSender last_ask_sender = 19;
-  // SESSION: the orchestrator root that sent that input.
+  // SESSION: the orchestrator root that sent that input; 0 when a run sent it.
   int64 last_ask_sender_session_id = 20;
   // Absolute path of the directory of the project that project_name names.
   string project_work_dir = 21;
+  // The run whose block this root carries out; 0 for a session of its own.
+  int64 run_id = 22;
 }
 
 message OutputPreview {
@@ -463,6 +477,8 @@ message SessionDetails {
   google.protobuf.Timestamp created_at = 10;
   // When the root was killed or replaced by a clear; absent while it lives.
   google.protobuf.Timestamp killed_at = 11;
+  // The run whose block this root carries out; 0 for a session of its own.
+  int64 run_id = 12;
 }
 
 message GetSessionKilledRequest {
@@ -945,6 +961,16 @@ message Pipeline {
   google.protobuf.Timestamp updated_at = 9;
   // The Docker image its runs work in; empty means the server's default image.
   string image = 13;
+  // Set by the server; unset while the pipeline has never run.
+  RunSummary last_run = 10;
+}
+
+message RunSummary {
+  int64 id = 1;
+  RunState state = 2;
+  google.protobuf.Timestamp started_at = 3;
+  // Unset while it runs.
+  google.protobuf.Timestamp ended_at = 4;
 }
 
 // PipelineInput is a named text that a run is started with, at most 32 KiB.
@@ -956,7 +982,7 @@ message PipelineInput {
 }
 
 message Block {
-  // Unique in its pipeline; other blocks refer to the block by it.
+  // Unique in its pipeline; other blocks and runs refer to the block by it.
   string name = 1;
   BlockKind kind = 2;
   AISettings ai = 3;
@@ -1030,6 +1056,132 @@ enum TestOperator {
   TEST_OPERATOR_GREATER = 5;
   TEST_OPERATOR_LESS = 6;
 }
+
+message StartRunRequest {
+  int64 pipeline_id = 1;
+  // Every required input, and none that the pipeline does not have.
+  map<string, string> inputs = 2;
+  // 1-128 bytes, chosen by the client; reuse it only to retry the same start.
+  string idempotency_key = 3;
+}
+
+message StartRunResponse {
+  int64 run_id = 1;
+}
+
+message ListRunsRequest {
+  // Absolute path of a project's directory; empty means every project.
+  string work_dir = 1;
+  // 0 means every pipeline.
+  int64 pipeline_id = 2;
+  // 1-100.
+  int32 limit = 3;
+  // The newest limit runs below this run id; 0 starts at the newest.
+  int64 before_id = 4;
+  // Unspecified means every state.
+  RunState state = 5;
+}
+
+message ListRunsResponse {
+  // Newest first.
+  repeated Run runs = 1;
+  // Older runs follow the last one; ask again with its id as before_id.
+  bool has_more = 2;
+}
+
+message GetRunRequest {
+  int64 run_id = 1;
+}
+
+message GetRunResponse {
+  Run run = 1;
+  // As it was when the run started.
+  Pipeline pipeline = 2;
+  map<string, string> inputs = 3;
+  // All of them, the newest last.
+  repeated BlockExecution executions = 4;
+}
+
+message Run {
+  // Runs and sessions share one number space.
+  int64 id = 1;
+  int64 pipeline_id = 2;
+  // As it was when the run started.
+  string pipeline_name = 3;
+  string work_dir = 4;
+  string project_name = 5;
+  // The first line of its first input that has a value; may be empty.
+  string title = 6;
+  RunState state = 7;
+  RunStarter started_by = 8;
+  google.protobuf.Timestamp started_at = 9;
+  // Unset while it runs.
+  google.protobuf.Timestamp ended_at = 10;
+  // Those that count now, at most one for each block, in the order they began.
+  repeated BlockExecution executions = 11;
+  // The image it works in, as named when it started; empty means the server's default image.
+  string image = 12;
+}
+
+enum RunState {
+  RUN_STATE_UNSPECIFIED = 0;
+  RUN_STATE_RUNNING = 1;
+  RUN_STATE_SUCCEEDED = 2;
+  // A block failed or a limit was used up, and nothing followed.
+  RUN_STATE_FAILED = 3;
+  RUN_STATE_STOPPED = 4;
+}
+
+enum RunStarter {
+  RUN_STARTER_UNSPECIFIED = 0;
+  RUN_STARTER_OPERATOR = 1;
+  RUN_STARTER_APP = 2;
+}
+
+// BlockExecution is one carrying-out of one block in one run.
+message BlockExecution {
+  int64 id = 1;
+  string block = 2;
+  BlockState state = 3;
+  // The root that carries it out; 0 when the block was skipped.
+  int64 session_id = 4;
+  // Why it failed or stopped.
+  string reason = 6;
+  google.protobuf.Timestamp started_at = 7;
+  google.protobuf.Timestamp ended_at = 8;
+  // How often the run had carried out the block by then, this time included; skipping does not count.
+  int32 attempt = 9;
+  // The blocks its end led to.
+  repeated string held = 10;
+  // Its end led nowhere although something should have followed.
+  bool dead_end = 11;
+  // An execution of an earlier round, or one that RunAgain replaced; only in GetRun.
+  bool earlier = 12;
+}
+
+enum BlockState {
+  BLOCK_STATE_UNSPECIFIED = 0;
+  BLOCK_STATE_RUNNING = 1;
+  BLOCK_STATE_DONE = 2;
+  BLOCK_STATE_FAILED = 3;
+  BLOCK_STATE_STOPPED = 4;
+  // What came before did not lead to it.
+  BLOCK_STATE_SKIPPED = 5;
+}
+
+message StopRunRequest {
+  int64 run_id = 1;
+}
+
+message StopRunResponse {}
+
+message RunAgainRequest {
+  int64 run_id = 1;
+  // The block's name.
+  string block = 2;
+}
+
+message RunAgainResponse {}
 
 message ListSpawnFavoritesRequest {}
 
@@ -1469,9 +1621,9 @@ message SessionInput {
   InputSender sender = 5;
   // HUMAN: the manager or API client id, empty for host-written input; APP: the app id.
   string sender_id = 6;
-  // SESSION: the orchestrator root that sent it.
+  // SESSION: the orchestrator root that sent it; 0 when a run sent it.
   int64 sender_session_id = 7;
-  // SESSION: "<project> · <title>" of the sender as it was then; APP: "app <id>".
+  // SESSION: "<project> · <title>" of the sender as it was then, or "run #<id>"; APP: "app <id>".
   string sender_name = 8;
   InputState state = 9;
   // The input's files, listed separately from the sender's text.
@@ -1484,7 +1636,7 @@ enum InputSender {
   INPUT_SENDER_HUMAN = 1;
   // An app API client, including the stop or kill the host writes for it.
   INPUT_SENDER_APP = 2;
-  // Another root acting as orchestrator, including the stop or kill the host writes for it.
+  // Another root acting as orchestrator, including the stop or kill the host writes for it, or a run.
   INPUT_SENDER_SESSION = 3;
   // A one-shot or cron schedule: a scheduled turn.
   INPUT_SENDER_SCHEDULE = 4;

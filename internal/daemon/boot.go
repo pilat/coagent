@@ -66,6 +66,10 @@ func (s *Service) Start(ctx context.Context) error {
 		return fmt.Errorf("list background processes for startup recovery: %w", err)
 	}
 
+	if err := s.recoverRuns(ctx); err != nil {
+		return fmt.Errorf("recover runs: %w", err)
+	}
+
 	s.startWake()
 	s.startIdleAgents()
 

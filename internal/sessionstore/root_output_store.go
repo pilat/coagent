@@ -19,7 +19,7 @@ func (s *Store) CreateRoot(
 	var output *sessionwire.OutputCommit
 	err := s.WithTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		record, output, err = createRootTx(ctx, tx, create)
+		record, output, err = CreateRootTx(ctx, tx, create)
 
 		return err
 	})
@@ -27,7 +27,8 @@ func (s *Store) CreateRoot(
 	return record, output, err
 }
 
-func createRootTx(
+// CreateRootTx creates a root with its opened row and first input inside a WithTx transaction of the caller.
+func CreateRootTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	create RootCreate,

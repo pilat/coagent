@@ -29,6 +29,7 @@ const (
 	InputAttributeSenderApp       = "sender_app"
 	InputAttributeSenderName      = "sender_name"
 	InputAttributeSenderTitle     = "sender_title"
+	InputAttributeSenderRun       = "sender_run"
 	InputAttributeSignalTargetID  = "signal_target_id"
 	InputAttributeSignalNotice    = "signal_notice"
 	InputAttributeStatus          = "status"
@@ -99,6 +100,17 @@ func (i *InboxInput) SenderSessionID() int64 {
 	}
 
 	id, _ := i.Attributes[InputAttributeSenderSessionID].(float64)
+
+	return int64(id)
+}
+
+// SenderRun identifies the run whose pipeline put a sent message together.
+func (i *InboxInput) SenderRun() int64 {
+	if i.Source != InputSourceAgent {
+		return 0
+	}
+
+	id, _ := i.Attributes[InputAttributeSenderRun].(float64)
 
 	return int64(id)
 }

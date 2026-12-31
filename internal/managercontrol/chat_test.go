@@ -181,8 +181,9 @@ func newChatControl(t *testing.T) (controllerapi.ManagerControllerFactory, *sess
 	project, err := store.GetOrCreateProject(ctx, t.TempDir())
 	require.NoError(t, err)
 	backend := &chatTestBackend{store: store, project: project}
+	pipelines := pipelineStore(db, store)
 
-	return New(backend, store, pipelineStore(db, store), environment.New(nil, nil), nil, nil, nil), store, project, db
+	return New(backend, store, pipelines, pipelines, environment.New(nil, nil), nil, nil, nil), store, project, db
 }
 
 func chatCapability(

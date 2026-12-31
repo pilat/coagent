@@ -9,7 +9,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 )
 
-// PipelineReader is the view of stored pipelines required by managercontrol.
+// PipelineReader is the view of stored pipeline documents required by managercontrol.
 type PipelineReader interface {
 	Pipelines(ctx context.Context, workDir string) ([]controllerapi.Pipeline, error)
 	Pipeline(ctx context.Context, id int64) (controllerapi.Pipeline, error)

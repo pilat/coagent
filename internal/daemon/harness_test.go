@@ -238,6 +238,7 @@ func newTestController(svc *Service) controllerapi.ManagerControllerFactory {
 		svc,
 		outputs,
 		svc.pipelines,
+		svc.pipelines,
 		svc.environments,
 		managerdiscovery.New(outputs, svc.environments, cfg),
 		svc.bus,

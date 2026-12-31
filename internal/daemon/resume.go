@@ -213,6 +213,10 @@ func (s *Service) resumeRecoveredTree(rootID int64) {
 		}
 
 		s.resumeAfterRestart(ctx, scope)
+		// The agent may have been lost right after its answer; nothing resumes such a session.
+		if err := s.settleRecoveredBlock(ctx, rootID); err != nil {
+			logger.Ctx(ctx).Named("daemon.sweep").Error("settle_recovered_block", zap.Error(err))
+		}
 	})
 }
 

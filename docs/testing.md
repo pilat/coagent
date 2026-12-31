@@ -311,11 +311,37 @@ testing convention:
 - `internal/sessionstore/harness_model_test.go` — reference protocol model versus
   migrated SQLite for inbox acceptance/consumption, activation finalization,
   duplicate/stale delivery, crash windows, and restart;
+- `internal/pipeline/next_test.go` and `judge_test.go` — joins after alternatives and loops, refusal through
+  skipped blocks, inner rounds and the nearest way back; `TestNext_NeverGetsStuckAndAlwaysEnds` generates
+  valid documents and checks termination;
+- `internal/pipelinestore/protocol_model_test.go` — `TestRunProtocolModel` and `FuzzRunProtocol` compare
+  generated runs and command sequences with a reference model against migrated SQLite. The generators
+  must exercise taken ways back and joins, and the deterministic test asserts that they did. Store
+  regressions prove atomic end/next-root/first-input commits, duplicate ends, one join start, shared ids,
+  idempotent starts and fresh limits when running again. `long-fuzz` names the fuzz target explicitly;
+- `TestChatSessions_LeavesOutSessionsOfRunsLongEnded` in `internal/sessionstore` — only the live list
+  omits quiet old block sessions; pending or new input, working states, recent or running runs stay
+  listed, while detailed reads, ordinary sessions and title setting keep their existing behavior;
 - `internal/daemon/scenario_*_test.go` — one shared real daemon/session loop and
   controller-visible golden conversations, including adversarial tool batches,
   all-wait scatter/gather, sleep interruption, and restart after normal input was
   promoted either before an assistant response or after durable tool progress;
   daemon integration tests separately cover schedule ack-redelivery;
+- Run scenarios in `internal/daemon/scenario_run*_test.go` use that same harness:
+  `AnAnswerLeadsBackUntilTheLimitIsUsedUp`, `AnAnswerChoosesTheNextBlock`, `RunHandsAnAnswerOnAsData`,
+  `RunSurvivesARestartDuringABlock`, `RestartDerivesABlocksEndFromStoredRows`, `ABlockEndsAfterItsBackgroundWork`,
+  `AFailedBlockLeadsOnFailure`, `AParkedBlockGoesOnOrIsStopped`, `StoppingOrKillingABlocksSessionStopsItsBlock`,
+  `StopRunLeavesTheOperatorsLaterTurnAlone`, `ClearIsRefusedInABlocksSession`, `CommandsInARunsTextAreOnlyText`,
+  `ALostAgentsRecoveryAsksForTheBlocksEnd`, `AStatusCommandAsksForTheBlocksEnd` and `CreateSessionStartsNoRun`
+  (each has the `TestHarnessScenario_` prefix). `ABlocksSessionRunsOnTheModelThatIsShown` compares the actual
+  session model with the served choice, including a removed model; `ABlocksSessionWorksInTheImageOfItsRun`
+  records tree images across edits, restart and later conversation and checks that independent sessions
+  still use the default. These temporal tests stay untagged and run by exact name during local work;
+- `TestHarnessScenario_ClearIsStoredBeforeAnOrdinarySessionsFenceIsFree` and
+  `TestHarnessScenario_ABlocksClearIsRefusedWhileItsFenceIsHeld` keep ordinary clear admission durable
+  before its fence is free, even when the caller leaves, and block-session refusal independent of the fence;
+- `TestPipelineService_RunsAndRefusals` and `TestAppRuns_StayInScope` exercise run calls and authority;
+  API enum tests round-trip every run state, starter and execution state over the wire;
 - `internal/managers/telegram/harness_scenario_test.go` — the parked Telegram manager's
   rendering and exact Bot API request trace;
 - `cmd/coagent/harness_e2e_test.go` — compiled daemon, Unix control socket, fake

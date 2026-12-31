@@ -64,5 +64,12 @@ func (s *Service) startTreeAgent(ctx context.Context, root *sessionwire.SessionR
 		return nil, fmt.Errorf("start tree agent: %w", err)
 	}
 
-	return s.agents.start(root.ID, s.treeFacts(root.ProjectID, workDir))
+	tree := s.treeFacts(root.ProjectID, workDir)
+
+	tree.Image, err = s.pipelines.Image(ctx, root.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load the image of tree %d: %w", root.ID, err)
+	}
+
+	return s.agents.start(root.ID, tree)
 }

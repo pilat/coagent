@@ -51,7 +51,7 @@ func TestBoxCalls_CarryTheImage(t *testing.T) {
 		nil,
 		nil,
 	)
-	factory := managercontrol.New(b, f.store, nil, e, discovery, nil, applier)
+	factory := managercontrol.New(b, f.store, nil, nil, e, discovery, nil, applier)
 	transport, err := NewInProcess(t.Context(), factory).Transport("operator")
 	require.NoError(t, err)
 	client := coagentv1connect.NewDiscoveryServiceClient(connect.NewClient(transport))

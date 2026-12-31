@@ -1,6 +1,8 @@
 package localapi
 
 import (
+	"time"
+
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pilat/coagent/api/coagent/v1"
@@ -34,6 +36,13 @@ func pipelineRow(definition controllerapi.Pipeline) *coagentv1.Pipeline {
 	}
 	if !definition.UpdatedAt.IsZero() {
 		result.UpdatedAt = timestamppb.New(definition.UpdatedAt)
+	}
+
+	if last := definition.LastRun; last != nil {
+		result.LastRun = &coagentv1.RunSummary{
+			Id: last.ID, State: runStates[last.State],
+			StartedAt: timestamppb.New(last.StartedAt), EndedAt: timestamp(last.EndedAt),
+		}
 	}
 
 	for _, input := range definition.Inputs {
@@ -164,4 +173,12 @@ func word[K ~string, V interface {
 	}
 
 	return K(value.String())
+}
+
+func timestamp(at *time.Time) *timestamppb.Timestamp {
+	if at == nil {
+		return nil
+	}
+
+	return timestamppb.New(*at)
 }

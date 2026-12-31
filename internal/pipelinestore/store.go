@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -18,7 +19,8 @@ const pipelineSelect = `SELECT p.id, j.work_dir, p.definition, p.revision, p.upd
 // no longer configured and an effort that the model does not accept.
 type SettleModel func(model, effort string) (string, string, error)
 
-// Store owns projects' pipelines.
+// Store owns projects' pipelines, their runs and the executions of blocks.
+// Roots of AI blocks are written through the session store within the same transaction.
 type Store struct {
 	db       *sql.DB
 	sessions *sessionstore.Store
@@ -29,7 +31,7 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-// NewStore takes the rule by which a block's model is settled.
+// NewStore takes the rule by which a block's model is settled when the block starts.
 func NewStore(db *sql.DB, sessions *sessionstore.Store, settle SettleModel) *Store {
 	return &Store{db: db, sessions: sessions, settle: settle}
 }
@@ -79,7 +81,7 @@ func (s *Store) SavePipeline(
 	return saved, problems, nil
 }
 
-// RemovePipeline takes the pipeline away; its name is free again.
+// RemovePipeline takes the pipeline away; its runs stay and go on.
 func (s *Store) RemovePipeline(ctx context.Context, id int64) error {
 	result, err := s.db.ExecContext(ctx, `UPDATE pipelines SET removed_at = ? WHERE id = ? AND removed_at IS NULL`,
 		time.Now().UTC(), id)
@@ -163,6 +165,15 @@ func updatePipelineTx(
 	}
 
 	return definition.ID, nil
+}
+
+func pipelineTx(ctx context.Context, tx *sql.Tx, id int64) (controllerapi.Pipeline, error) {
+	definition, err := scanPipeline(tx.QueryRowContext(ctx, pipelineSelect+`p.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return controllerapi.Pipeline{}, controllerapi.ErrNoPipeline
+	}
+
+	return definition, err
 }
 
 func scanPipeline(row rowScanner) (controllerapi.Pipeline, error) {

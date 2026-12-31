@@ -77,7 +77,11 @@ func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error
 	}
 
 	if record.Status == sessionwire.SessionStatusStopped {
-		return s.handleStoppedStop(ctx, input)
+		if err := s.handleStoppedStop(ctx, input); err != nil {
+			return err
+		}
+
+		return s.stopSessionBlock(ctx, input.SessionID)
 	}
 
 	if err := s.recordFinishedChildren(ctx, input.SessionID); err != nil {

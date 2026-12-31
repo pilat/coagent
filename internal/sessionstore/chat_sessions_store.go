@@ -28,8 +28,11 @@ const newestAsk = `source IN ('user', 'agent', 'schedule') ORDER BY id DESC LIMI
 const askSenderSQL = `COALESCE(json_extract(ask.attributes, '$.` + sessionwire.InputAttributeSenderSessionID + `'), 0),
 		COALESCE(json_extract(ask.attributes, '$.` + sessionwire.InputAttributeSenderApp + `'), '')`
 
-// ChatSessions lists live roots by their last output or conversational input, with what a session list shows.
+// ChatSessions lists live roots by their last output or conversational input.
+// Quiet sessions of runs ended more than a day ago leave this list but remain readable.
 func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
+	cutoff := time.Now().UTC().Add(-24 * time.Hour)
+
 	rows, err := s.db.QueryContext(ctx, `WITH scheduled AS MATERIALIZED (
 		SELECT DISTINCT session_id FROM schedules WHERE NOT (`+SleepScheduleSQL+`)
 	)
@@ -60,7 +63,13 @@ func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
 		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'accepted'
 			AND accepted_message_id IS NOT NULL AND `+newestAsk+`), 0),
 		COALESCE((SELECT id FROM session_inbox WHERE session_id = s.id AND state = 'pending' AND `+newestAsk+`), 0))
-	WHERE `+liveChatRootSQL, chatPreviewReadRunes)
+	WHERE `+liveChatRootSQL+` AND NOT (
+		s.status NOT IN ('active', 'suspended', 'stopping')
+		AND s.updated_at < ?
+		AND NOT EXISTS (SELECT 1 FROM session_inbox WHERE session_id = s.id AND state = 'pending')
+		AND EXISTS (SELECT 1 FROM run_blocks b JOIN runs r ON r.id = b.run_id
+			WHERE b.session_id = s.id AND r.ended_at < ?)
+	)`, chatPreviewReadRunes, cutoff, cutoff)
 	if err != nil {
 		return nil, fmt.Errorf("load chat session summaries: %w", err)
 	}

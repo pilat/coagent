@@ -9,6 +9,7 @@ const AgentEndedText = "the agent has ended"
 // Opening is the server's activation snapshot, independent of project file reads.
 type Opening struct {
 	Record                   *SessionRecord    `json:"record"`
+	Instructions             string            `json:"instructions"`
 	Memories                 []Memory          `json:"memories"`
 	Model                    string            `json:"model"`
 	Effort                   string            `json:"effort"`

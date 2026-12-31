@@ -55,6 +55,10 @@ func inputRow(input *sessionwire.InboxInput, accept sessionwire.Accept) *session
 	case app != "":
 		output = persistedNotice(fmt.Sprintf("input:%d:sent", input.ID), "↪ from app "+app+"\n\n"+input.RawContent)
 		output.Attributes = map[string]any{sessionwire.OutputAttributeSource: "agent"}
+	case input.SenderRun() > 0:
+		text := fmt.Sprintf("↪ from run #%d\n\n%s", input.SenderRun(), input.RawContent)
+		output = persistedNotice(fmt.Sprintf("input:%d:sent", input.ID), text)
+		output.Attributes = map[string]any{sessionwire.OutputAttributeSource: string(input.Source)}
 	case senderID > 0:
 		name, _ := input.Attributes[sessionwire.InputAttributeSenderName].(string)
 		text := fmt.Sprintf("↪ from #%d %s\n\n%s", senderID, name, input.RawContent)

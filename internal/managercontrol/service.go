@@ -11,6 +11,7 @@ type service struct {
 	backend       Backend
 	store         Store
 	pipelines     PipelineReader
+	runs          RunReader
 	environments  environment.Service
 	bus           *sessionbus.Bus
 	discovery     *managerdiscovery.Service

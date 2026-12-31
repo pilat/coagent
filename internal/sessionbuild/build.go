@@ -39,6 +39,7 @@ type Agent interface {
 type BuildInput struct {
 	Record                   *sessionwire.SessionRecord
 	Tree                     sessionwire.Tree
+	Instructions             string
 	Memories                 []sessionwire.Memory
 	Store                    session.Store
 	Model                    session.Model
@@ -181,6 +182,8 @@ func loadOpeningContext(ctx context.Context, in BuildInput, cfg registry.AgentTy
 	}
 
 	openingContext := loadProjectInstructions(ctx, in, in.Tree.WorkDir)
+	openingContext += sessionprompt.BuildBlockSection(in.Instructions)
+
 	if in.Record.ProjectID != 0 {
 		openingContext += sessionprompt.BuildMemoriesSection(in.Memories)
 	}

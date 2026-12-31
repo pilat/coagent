@@ -24,12 +24,15 @@ type Backend interface {
 	modelProviders
 }
 
-// pipelineBackend changes pipelines; reads go to the PipelineReader.
 type pipelineBackend interface {
 	SavePipeline(
 		context.Context, int64, controllerapi.Pipeline,
 	) (controllerapi.Pipeline, []controllerapi.PipelineProblem, error)
 	RemovePipeline(ctx context.Context, id int64) error
+	StartRun(ctx context.Context, start controllerapi.RunStart, startedBy string) (int64, error)
+	// StopRun names the app that asked for it; empty is the operator.
+	StopRun(ctx context.Context, runID int64, app string) error
+	RunAgain(ctx context.Context, runID int64, block string) error
 }
 
 type appBackend interface {

@@ -46,6 +46,11 @@ func (s *Service) openSession(
 		memories = nil
 	}
 
+	instructions, err := s.pipelines.Instructions(ctx, sessionID)
+	if err != nil {
+		return sessionwire.Opening{}, fmt.Errorf("load block instructions: %w", err)
+	}
+
 	choice, err := s.openModel(ctx, rec)
 	if err != nil {
 		return sessionwire.Opening{}, errors.New(sessionwire.AssemblyErrorText(err.Error()))
@@ -53,6 +58,7 @@ func (s *Service) openSession(
 
 	return sessionwire.Opening{
 		Record:                   rec,
+		Instructions:             instructions,
 		Memories:                 memories,
 		Model:                    choice.Model,
 		Effort:                   choice.Effort,

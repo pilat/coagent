@@ -145,13 +145,13 @@ deps:
     mayDependOn: [transcript]
   subagent:
     mayDependOn: [logger, sessionstore, sessionwire, tool, transcript]
-  # Rules of a pipeline are pure; only pipelinestore knows a database.
+  # Rules and the walk through a pipeline are pure; only pipelinestore knows a database.
   pipeline:
     mayDependOn: [controllerapi]
   pipelinetest:
     mayDependOn: [controllerapi]
   pipelinestore:
-    mayDependOn: [controllerapi, sessionstore]
+    mayDependOn: [controllerapi, logger, pipeline, sessionstore, sessionwire]
   memory:
     mayDependOn: [sessionwire]
   mcpstore:

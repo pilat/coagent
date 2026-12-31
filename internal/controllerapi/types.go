@@ -125,6 +125,8 @@ type SessionInfo struct {
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
 	KilledAt       *time.Time     `json:"killed_at,omitempty"`
+	// RunID is the run whose block the root carries out; 0 for a session of its own.
+	RunID int64 `json:"run_id,omitempty"`
 }
 
 type ConfigModelsResultData struct {
