@@ -63,8 +63,8 @@ func (s *Store) ChatSessions(ctx context.Context) ([]ChatSession, error) {
 	return sessions, nil
 }
 
-// ChatDisplayName shares the root's display name across session lists and sender provenance.
-func ChatDisplayName(project, title string) string {
+// chatDisplayName formats the root's display name for session and output reads.
+func chatDisplayName(project, title string) string {
 	if title != "" {
 		return project + " · " + title
 	}
@@ -92,8 +92,7 @@ func (s *Store) chatSessionRows(ctx context.Context) (*sql.Rows, error) {
 		EXISTS (SELECT 1 FROM background_processes WHERE session_id = s.id AND state = 'running'
 			AND advertised_at IS NOT NULL)
 		OR EXISTS (SELECT 1 FROM subagent_links WHERE parent_id = s.id AND delivered_at IS NULL
-			AND blocking = FALSE AND state IN ('spawned', 'running', 'completed', 'error'))
-		OR (`+armedWaitOfSessionSQL+`),
+			AND blocking = FALSE AND state IN ('spawned', 'running', 'completed', 'error')),
 		EXISTS (SELECT 1 FROM session_budgets WHERE root_session_id = s.id AND state = 'fired'),
 		CASE WHEN s.context_baseline_model = s.model THEN s.context_baseline_prompt_tokens ELSE 0 END,
 		COALESCE(ask.source, ''),
@@ -145,13 +144,11 @@ func scanChatSession(rows *sql.Rows) (ChatSession, error) {
 		session.LastAsk = &ask
 	}
 
-	session.Name = ChatDisplayName(session.ProjectName, session.Title)
+	session.Name = chatDisplayName(session.ProjectName, session.Title)
 	if err := json.Unmarshal([]byte(attrs), &session.Attributes); err != nil {
 		return ChatSession{}, fmt.Errorf("decode session %d attributes: %w", session.ID, err)
 	}
 
-	on, _ := session.Attributes["orchestrator"].(bool)
-	session.Orchestrator = on
 	session.ErrorWake = untypedTime(errorWake).After(updated)
 
 	if outputID.Valid {
@@ -159,7 +156,7 @@ func scanChatSession(rows *sql.Rows) (ChatSession, error) {
 		session.Latest = &ChatOutput{
 			ID: outputID.Int64, SessionID: session.ID, Name: session.Name, Type: kind,
 			Content: chatPreview(outputContent.String), CreatedAt: outputAt.Time,
-			Kind: watchKind(kind, outputKey.String),
+			Kind: outputKind(kind, outputKey.String),
 		}
 	}
 

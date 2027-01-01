@@ -24,7 +24,6 @@ function root(over: Partial<Root> = {}): Root {
     effort: "",
     status: "active",
     over: true,
-    orch: false,
     temp: false,
     latest: create(OutputPreviewSchema, { id: 10n, type: OutputType.MESSAGE, kind: OutputKind.ANSWER, preview: "done" }),
     at: 0,
@@ -115,7 +114,7 @@ describe("stateOf", () => {
     expect(stateOf(root({ latest }))).toEqual({ k: "quiet", word: "Idle" });
   });
 
-  it("never reads an answer to a orchestrator or an app as unread", () => {
+  it("never reads an answer to a project chat or an app as unread", () => {
     markSeen(KEY, 9n);
     for (const ask of [InputSender.SESSION, InputSender.APP]) {
       expect(stateOf(root({ ask }))).toEqual({ k: "quiet", word: "Idle" });
@@ -146,7 +145,7 @@ describe("needs", () => {
     expect(needs(root({ state: RuntimeState.ERROR }))).toBe(true);
   });
 
-  it("leaves out answers to a orchestrator or an app", () => {
+  it("leaves out answers to a project chat or an app", () => {
     markSeen(KEY, 9n);
     expect(needs(root({ ask: InputSender.SESSION }))).toBe(false);
     expect(needs(root({ ask: InputSender.APP, state: RuntimeState.ERROR }))).toBe(false);

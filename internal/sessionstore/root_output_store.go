@@ -71,11 +71,7 @@ func CreateRootTx(
 		}
 	}
 
-	if create.Watcher != 0 {
-		_, err = ArmWatchTx(ctx, tx, create.Watcher, record.ID, false)
-	}
-
-	return record, output, err
+	return record, output, nil
 }
 
 func (s *Store) ReplaceRoot(
@@ -160,11 +156,6 @@ func (s *Store) replaceRoot(
 
 	if err := replaceChatTx(ctx, tx, oldSessionID, newRecord.ID, inputID, now); err != nil {
 		return nil, nil, err
-	}
-
-	if _, err := tx.ExecContext(ctx, `UPDATE session_watches SET target_id = ? WHERE target_id = ?`,
-		newRecord.ID, oldSessionID); err != nil {
-		return nil, nil, fmt.Errorf("move replacement watches: %w", err)
 	}
 
 	if err := replaceProjectChatTx(ctx, tx, oldSessionID, newRecord.ID); err != nil {

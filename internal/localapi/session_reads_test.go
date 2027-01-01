@@ -2,7 +2,6 @@ package localapi
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"testing"
 
@@ -79,30 +78,39 @@ func TestSessionService_ListsAndReadsEveryRoot(t *testing.T) {
 	assert.True(t, state.GetKilled())
 }
 
-func TestSessionService_OrchestratorReadAndWrite(t *testing.T) {
+func TestSessionService_RetiredModeChecksLiveRootAndAppScope(t *testing.T) {
 	t.Parallel()
+
 	f := newAPIFixture(t)
-	id := inProcessRoot(t, f, "alpha")
-	client := coagentv1connect.NewSessionServiceClient(inProcessClient(t, f, "alpha"))
-	mode, err := client.GetOrchestratorMode(t.Context(), &coagentv1.GetOrchestratorModeRequest{SessionId: id})
-	require.NoError(t, err)
-	assert.False(t, mode.GetOn())
-	for _, changed := range []bool{true, false} {
-		response, err := client.SetOrchestratorMode(
-			t.Context(),
-			&coagentv1.SetOrchestratorModeRequest{SessionId: id, On: true},
-		)
-		require.NoError(t, err)
-		assert.Equal(t, changed, response.GetChanged())
+	own, other := f.webTree(t), f.webTree(t)
+	operator := inProcessClient(t, f, "alpha")
+	app := f.appClient(t, "beta", own.dir)
+	get := connect.Spec{
+		Procedure: coagentv1connect.SessionServiceGetOrchestratorModeProcedure, StreamType: connect.StreamTypeUnary,
 	}
-	mode, err = client.GetOrchestratorMode(t.Context(), &coagentv1.GetOrchestratorModeRequest{SessionId: id})
+	set := connect.Spec{
+		Procedure: coagentv1connect.SessionServiceSetOrchestratorModeProcedure, StreamType: connect.StreamTypeUnary,
+	}
+	for _, client := range []*connect.Client{operator, app} {
+		var mode coagentv1.GetOrchestratorModeResponse
+
+		err := client.CallUnary(t.Context(), get, &coagentv1.GetOrchestratorModeRequest{SessionId: own.root}, &mode)
+		require.NoError(t, err)
+		assert.False(t, mode.GetOn())
+		err = client.CallUnary(t.Context(), set, &coagentv1.SetOrchestratorModeRequest{SessionId: own.root, On: true},
+			&coagentv1.SetOrchestratorModeResponse{})
+		assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+		assert.Equal(t, "orchestrator mode no longer exists; a project's chat steers its runs", refusalMessage(t, err))
+	}
+	err := app.CallUnary(t.Context(), get, &coagentv1.GetOrchestratorModeRequest{SessionId: other.root},
+		&coagentv1.GetOrchestratorModeResponse{})
+	assert.Equal(t, fmt.Sprintf("session %d not found", other.root), refusalMessage(t, err))
+	err = operator.CallUnary(t.Context(), get, &coagentv1.GetOrchestratorModeRequest{SessionId: own.child},
+		&coagentv1.GetOrchestratorModeResponse{})
+	assert.Equal(t, fmt.Sprintf("#%d is not a live session", own.child), refusalMessage(t, err))
+	_, err = f.store.MarkSessionKilledWithOutput(t.Context(), own.root, 0)
 	require.NoError(t, err)
-	assert.True(t, mode.GetOn())
-	_, err = f.store.MarkSessionKilledWithOutput(t.Context(), id, 0)
-	require.NoError(t, err)
-	_, err = client.GetOrchestratorMode(t.Context(), &coagentv1.GetOrchestratorModeRequest{SessionId: id})
-	require.Error(t, err)
-	refused, ok := errors.AsType[*connect.Error](err)
-	require.True(t, ok)
-	assert.Equal(t, fmt.Sprintf("#%d is not a live session", id), refused.Message())
+	err = operator.CallUnary(t.Context(), get, &coagentv1.GetOrchestratorModeRequest{SessionId: own.root},
+		&coagentv1.GetOrchestratorModeResponse{})
+	assert.Equal(t, fmt.Sprintf("#%d is not a live session", own.root), refusalMessage(t, err))
 }

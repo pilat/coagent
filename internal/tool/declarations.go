@@ -9,7 +9,6 @@ const (
 	PromptGroupMemory
 	PromptGroupSkills
 	PromptGroupWeb
-	PromptGroupSessions
 	PromptGroupPipelines
 )
 

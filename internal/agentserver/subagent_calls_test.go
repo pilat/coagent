@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/agentclient"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -19,7 +18,7 @@ type protocolToolCase struct {
 	call func(context.Context, *agentclient.Client) error
 }
 
-func TestSubagentAndOrchestratorCallsActForTheCallingSession(t *testing.T) {
+func TestSubagentCallsActForTheCallingSession(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
 		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			owner := &protocolToolOwner{}
@@ -37,7 +36,7 @@ func TestSubagentAndOrchestratorCallsActForTheCallingSession(t *testing.T) {
 	}
 }
 
-func TestSubagentAndOrchestratorErrorsKeepTheirText(t *testing.T) {
+func TestSubagentErrorsKeepTheirText(t *testing.T) {
 	for _, overHTTP := range []bool{false, true} {
 		t.Run(map[bool]string{false: "socket", true: "http"}[overHTTP], func(t *testing.T) {
 			for _, failure := range []error{
@@ -78,14 +77,6 @@ func protocolToolCases() []protocolToolCase {
 		ReasoningLevel: "high",
 		Blocking:       true,
 		TaskCallID:     "task-call",
-	}
-
-	session := orchestrator.SpawnRequest{
-		Project:  "project",
-		Worktree: "branch",
-		Prompt:   "work",
-		Model:    "fast",
-		Effort:   "high",
 	}
 
 	return []protocolToolCase{
@@ -131,80 +122,6 @@ func protocolToolCases() []protocolToolCase {
 			want: protocolToolCall{method: "StopChild", caller: 2, target: 31},
 			call: func(ctx context.Context, client *agentclient.Client) error {
 				_, err := client.StopChild(ctx, 2, 31)
-
-				return err
-			},
-		},
-		{
-			want: protocolToolCall{method: "ListSessions", caller: 2, text: "filter"},
-			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, _, err := client.ListSessions(ctx, 2, "filter")
-
-				return err
-			},
-		},
-		{
-			want: protocolToolCall{
-				method: "SendToSession",
-				caller: 2,
-				target: 31,
-				text:   "message",
-			},
-			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, _, err := client.SendToSession(ctx, 2, 31, "message")
-
-				return err
-			},
-		},
-		{
-			want: protocolToolCall{method: "SpawnSession", caller: 2, session: session},
-			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, _, err := client.SpawnSession(ctx, 2, session)
-
-				return err
-			},
-		},
-		{
-			want: protocolToolCall{
-				method: "ReadSession",
-				caller: 2,
-				target: 31,
-				latest: true,
-			},
-			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, err := client.ReadSession(ctx, 2, 31, true)
-
-				return err
-			},
-		},
-		{
-			want: protocolToolCall{method: "Subscribe", caller: 2, target: 31},
-			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, _, err := client.Subscribe(ctx, 2, 31)
-
-				return err
-			},
-		},
-		{
-			want: protocolToolCall{method: "Unsubscribe", caller: 2, target: 31},
-			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, _, err := client.Unsubscribe(ctx, 2, 31)
-
-				return err
-			},
-		},
-		{
-			want: protocolToolCall{method: "StopSession", caller: 2, target: 31},
-			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, err := client.StopSession(ctx, 2, 31)
-
-				return err
-			},
-		},
-		{
-			want: protocolToolCall{method: "KillSession", caller: 2, target: 31},
-			call: func(ctx context.Context, client *agentclient.Client) error {
-				_, err := client.KillSession(ctx, 2, 31)
 
 				return err
 			},

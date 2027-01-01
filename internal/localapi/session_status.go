@@ -53,7 +53,7 @@ func (sessionService) GetSessionStatus(
 		Environment: &coagentv1.SessionEnvironment{
 			WorkDir: status.Environment.WorkDir,
 			Model:   status.Environment.Model, Effort: status.Environment.Effort,
-			AgentType: status.Environment.AgentType, Orchestrator: status.Environment.Orchestrator,
+			AgentType:      status.Environment.AgentType,
 			SandboxEnabled: status.Environment.SandboxEnabled, McpServers: status.Environment.MCPServers,
 			Branch: status.Environment.Branch,
 		},

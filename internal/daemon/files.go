@@ -64,7 +64,7 @@ func (s *Service) SaveInputFileForApp(ctx context.Context, id int64, name string
 }
 
 func (s *Service) saveInputFile(ctx context.Context, id int64, name string, content []byte, app bool) (string, error) {
-	root, err := (orchestratorHost{s: s}).sendTarget(ctx, id)
+	root, err := (delegatedHost{s: s}).sendTarget(ctx, id)
 	if err != nil {
 		return "", err
 	}

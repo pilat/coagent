@@ -25,8 +25,7 @@ type Store interface { //nolint:interfacebloat // Manager reads and chat state s
 	BindChat(context.Context, string, string) error
 	SetChatFocus(context.Context, string, string, int64) error
 	SetSessionTitle(context.Context, int64, string) error
-	OrchestratorMode(context.Context, int64) (bool, error)
-	SetOrchestrator(context.Context, int64, bool) (bool, error)
+	CheckLiveRoot(context.Context, int64) error
 	ResetChatFocus(context.Context, string, string, int64) (bool, error)
 	ChatOutputs(context.Context, int64, int64, int) ([]sessionstore.ChatOutput, error)
 	ChatOutputsBefore(context.Context, int64, int64, int) ([]sessionstore.ChatOutput, bool, error)

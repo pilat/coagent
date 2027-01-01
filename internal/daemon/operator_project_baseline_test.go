@@ -20,7 +20,7 @@ func TestSaveInputFile_FollowsAReplacedRoot(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.createRoot(nil)
-	replacement := clearReadTarget(t, h, root)
+	replacement := clearScenarioRoot(t, h, root)
 	client := baselineSessionClient(t, h)
 	response, err := client.UploadFile(t.Context(), &coagentv1.UploadFileRequest{
 		SessionId: root,
@@ -84,10 +84,10 @@ func TestSessionStatus_BranchOfADetachedHead(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	h := statusTestHarness(t)
 	repo := t.TempDir()
-	orchestratorGit(t, repo, "init", "-q", "-b", "fixture")
-	orchestratorGit(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+	fixtureGit(t, repo, "init", "-q", "-b", "fixture")
+	fixtureGit(t, repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
 		"-c", "commit.gpgSign=false", "commit", "--allow-empty", "-qm", "fixture")
-	orchestratorGit(t, repo, "checkout", "-q", "--detach")
+	fixtureGit(t, repo, "checkout", "-q", "--detach")
 	root := sessionstoretest.BareRoot(t, h.db, testProject(t, h.store, repo), "fake-model", "", nil)
 	status, err := baselineSessionClient(t, h).GetSessionStatus(t.Context(), &coagentv1.GetSessionStatusRequest{
 		SessionId: root,

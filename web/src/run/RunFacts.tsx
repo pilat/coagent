@@ -123,7 +123,6 @@ export function RunFacts({ status, error, live, ended, resting, details }: Facts
   const facts = [
     { name: "Budget", value: budgetText(status.budget), warning: status.budget?.state === BudgetState.FIRED },
     { name: "Folder", value: folderLine(environment?.workDir) },
-    { name: "Orchestrator", value: environment?.orchestrator ? "yes" : "" },
     { name: "Branch", value: environment?.branch },
     { name: "Model", value: modelLine(environment?.model, environment?.effort) },
     { name: "Agent", value: environment?.agentType },

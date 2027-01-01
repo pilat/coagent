@@ -93,14 +93,12 @@ func TestRunReports_EndOnce(t *testing.T) {
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
 	_, err = client.ReportRunEnd(ctx, &agentv1.ReportRunEndRequest{
 		SessionId:            1,
-		Answered:             true,
 		DeferNoticeAnnounced: true,
 	})
 	require.NoError(t, err)
 	report, waitErr := run.Wait(ctx)
 	require.NoError(t, waitErr)
 	assert.Equal(t, 1, model.closed)
-	assert.True(t, report.Answered)
 	assert.True(t, report.DeferNoticeAnnounced)
 	_, err = client.ReportRunEnd(ctx, &agentv1.ReportRunEndRequest{SessionId: 1})
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))

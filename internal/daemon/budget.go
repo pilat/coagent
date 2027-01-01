@@ -12,7 +12,6 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -365,7 +364,7 @@ func (s *Service) parkBudgetTree(ctx context.Context, rootID int64) {
 	}
 
 	if stopped {
-		s.signalOutcome(ctx, rootID, orchestrator.SignalParked, 0, orchestrator.Actor{})
+		s.settleSessionBlock(context.WithoutCancel(ctx), rootID)
 	}
 
 	s.publishIdle(rootID)

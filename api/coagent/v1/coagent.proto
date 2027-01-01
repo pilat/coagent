@@ -44,10 +44,14 @@ service SessionService {
   rpc SetSessionModel(SetSessionModelRequest) returns (SetSessionModelResponse);
   // SetSessionTitle renames a live root.
   rpc SetSessionTitle(SetSessionTitleRequest) returns (SetSessionTitleResponse);
-  // GetOrchestratorMode reports whether a live root has orchestrator mode.
-  rpc GetOrchestratorMode(GetOrchestratorModeRequest) returns (GetOrchestratorModeResponse);
-  // SetOrchestratorMode turns orchestrator mode on or off for a live root.
-  rpc SetOrchestratorMode(SetOrchestratorModeRequest) returns (SetOrchestratorModeResponse);
+  // Deprecated. Checks that the root is live and returns false.
+  rpc GetOrchestratorMode(GetOrchestratorModeRequest) returns (GetOrchestratorModeResponse) {
+    option deprecated = true;
+  }
+  // Deprecated. A project's chat steers its runs.
+  rpc SetOrchestratorMode(SetOrchestratorModeRequest) returns (SetOrchestratorModeResponse) {
+    option deprecated = true;
+  }
   // ListSubagents returns every subagent of a root at all depths, from the subagent link ledger, oldest first.
   // It is authorized as ListOutput for the same root.
   rpc ListSubagents(ListSubagentsRequest) returns (ListSubagentsResponse);
@@ -201,10 +205,10 @@ message OutputRow {
   google.protobuf.Timestamp created_at = 6;
   // Unspecified from a daemon that predates the field.
   OutputKind kind = 7;
-  // On an outcome signal row in an orchestrator's log: the watched root it reports on, for /clear the replacement.
+  // On an old outcome signal row: the root id from the stored signal_target_id attribute, for /clear the replacement.
   // 0 on every other row.
   int64 signal_session_id = 8;
-  // On the host's "↪ from" copy of an orchestrator's or app's sent message: the SessionInput id it mirrors.
+  // On the host's "↪ from" copy of a message from an app or a project's chat: the SessionInput id it mirrors.
   // 0 on every other row.
   int64 input_id = 9;
   // STEP only: its calls in tool trail order, with their stored result states.
@@ -432,7 +436,8 @@ message SessionSummary {
   string effort = 8;
   // The persisted session status, such as "active" or "completed".
   string status = 9;
-  bool orchestrator = 10;
+  // Deprecated. Always false.
+  bool orchestrator = 10 [deprecated = true];
   // The newest of the last output row and the last accepted or pending user or agent input; creation time when
   // none exists. Handled, rejected and cancelled input is not activity.
   google.protobuf.Timestamp last_activity = 11;
@@ -449,10 +454,10 @@ message SessionSummary {
   bool temporary = 17;
   // Always empty: the daemon no longer creates worktrees.
   string worktree_name = 18;
-  // Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, orchestrator or
+  // Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, session or
   // scheduled input; unspecified while it has none. Completion facts, outcome signals and call results never count.
   InputSender last_ask_sender = 19;
-  // SESSION: the orchestrator root that sent that input; 0 when a run sent it.
+  // SESSION: the project's chat, or a root that had orchestrator mode in old rows; 0 when a run sent it.
   int64 last_ask_sender_session_id = 20;
   // Absolute path of the directory of the project that project_name names.
   string project_work_dir = 21;
@@ -1661,7 +1666,8 @@ message SessionEnvironment {
   string model = 3;
   string effort = 4;
   string agent_type = 5;
-  bool orchestrator = 6;
+  // Deprecated. Always false.
+  bool orchestrator = 6 [deprecated = true];
   // Always false: every session runs in its project's box.
   bool sandbox_enabled = 7;
   // Enabled MCP servers of the project and global scope by name, as the next activation attaches them.
@@ -1696,9 +1702,9 @@ message SessionInput {
   InputSender sender = 5;
   // HUMAN: the manager or API client id, empty for host-written input; APP: the app id.
   string sender_id = 6;
-  // SESSION: the orchestrator root that sent it; 0 when a run sent it.
+  // SESSION: the project's chat, or a root that had orchestrator mode in old rows; 0 when a run sent it.
   int64 sender_session_id = 7;
-  // SESSION: "<project> · <title>" of the sender as it was then, or "run #<id>"; APP: "app <id>".
+  // SESSION: the name of the sender as it was then, or "run #<id>"; APP: "app <id>".
   string sender_name = 8;
   InputState state = 9;
   // The input's files, listed separately from the sender's text.
@@ -1711,7 +1717,7 @@ enum InputSender {
   INPUT_SENDER_HUMAN = 1;
   // An app API client, including the stop or kill the host writes for it.
   INPUT_SENDER_APP = 2;
-  // Another root acting as orchestrator, including the stop or kill the host writes for it, or a run.
+  // A project's chat, a run, or a root that had orchestrator mode in old rows.
   INPUT_SENDER_SESSION = 3;
   // A one-shot or cron schedule: a scheduled turn.
   INPUT_SENDER_SCHEDULE = 4;

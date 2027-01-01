@@ -128,12 +128,7 @@ func (h projectChatHost) SendToBlock(
 			execution.Block, execution.RunID)
 	}
 
-	from, err := h.delegate(ctx, callerID)
-	if err != nil {
-		return "", err
-	}
-
-	id, _, err := orchestratorHost(h).send(ctx, from, sessionID, message, "", nil)
+	id, err := delegatedHost(h).send(ctx, delegate{chatID: callerID}, sessionID, message, "", nil)
 	if err != nil {
 		return "", err
 	}
@@ -152,15 +147,6 @@ func (h projectChatHost) project(ctx context.Context, callerID int64) (sessionst
 	}
 
 	return project, nil
-}
-
-func (h projectChatHost) delegate(ctx context.Context, callerID int64) (delegate, error) {
-	chat, err := h.s.store.GetSession(ctx, callerID)
-	if err != nil {
-		return delegate{}, fmt.Errorf("load the project's chat: %w", err)
-	}
-
-	return delegate{root: chat, chat: true}, nil
 }
 
 func (h projectChatHost) pipelines(
@@ -230,11 +216,4 @@ func prepareChatSave(
 	}
 
 	return nil
-}
-
-func (s *Service) hosts() agentserver.Hosts {
-	return struct {
-		orchestratorHost
-		projectChatHost
-	}{orchestratorHost: orchestratorHost{s: s}, projectChatHost: projectChatHost{s: s}}
 }

@@ -65,7 +65,7 @@ func TestSessionInputInfo_NamesTheSender(t *testing.T) {
 			Source: sessionwire.InputSourceUser, SenderApp: "bot",
 			DeliveryKey: "user:bot:1",
 		}, sender: controllerapi.InputSenderApp, senderID: "bot"},
-		{name: "orchestrator", row: sessionstore.SessionInput{
+		{name: "project chat", row: sessionstore.SessionInput{
 			Source:          sessionwire.InputSourceAgent,
 			SenderSessionID: 9,
 		}, sender: controllerapi.InputSenderSession, session: 9},

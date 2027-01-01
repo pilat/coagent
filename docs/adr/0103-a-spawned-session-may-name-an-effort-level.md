@@ -1,6 +1,6 @@
 # ADR-0103: A spawned session may name an effort level
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0148](0148-a-projects-chat-steers-its-runs.md)
 - **Date:** 2026-11-23
 - **Amends:** [ADR-0100](0100-a-spawned-session-takes-a-tagged-model.md)
 

@@ -156,12 +156,11 @@ func (s *Service) sessionEnvironment(
 	model := config.RunningModel(s.config, rec.Model)
 	branch, _ := readFromAgent(ctx, s, rec.ID, s.agents.server.Branch) // status must not fail on git
 	env := controllerapi.SessionEnvironmentInfo{
-		WorkDir:      workDir,
-		Model:        model,
-		Effort:       rec.ReasoningLevel,
-		AgentType:    rec.AgentType,
-		Orchestrator: controllerapi.OrchestratorMode(rec.Attributes),
-		Branch:       branch,
+		WorkDir:   workDir,
+		Model:     model,
+		Effort:    rec.ReasoningLevel,
+		AgentType: rec.AgentType,
+		Branch:    branch,
 	}
 
 	if s.mcpStore != nil {

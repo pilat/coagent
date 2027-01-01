@@ -65,9 +65,8 @@ func TestAppScope(t *testing.T) {
 			_, err := app.Successor(t.Context(), id)
 			return err
 		},
-		"Orchestrator": func(id int64) error {
-			_, err := app.Orchestrator(t.Context(), "", id)
-			return err
+		"CheckLiveRoot": func(id int64) error {
+			return app.CheckLiveRoot(t.Context(), id)
 		},
 		"ListSkills": func(id int64) error {
 			_, err := app.ListSkills(t.Context(), controllerapi.ConfigSkillsData{SessionID: id})
@@ -137,32 +136,4 @@ func TestAppScope(t *testing.T) {
 	}
 	_, err = f.control(t, nil).SessionKilled(t.Context(), out)
 	require.NoError(t, err)
-}
-
-func TestScopedAppRefusesSendToAnOrchestrator(t *testing.T) {
-	t.Parallel()
-	f := newAppFixture(t)
-	on := f.root(t, f.p, map[string]any{controllerapi.SessionAttributeOrchestrator: true})
-	off := f.root(t, f.p, nil)
-	app := f.control(t, []string{f.p})
-	send := func(control appTestControl, id int64) error {
-		return control.SendSessionMessage(t.Context(), controllerapi.SessionMessageData{
-			SessionID: id, Message: "hello", IdempotencyKey: "k1",
-		})
-	}
-	require.EqualError(t, send(app, on), fmt.Sprintf(
-		"orchestrator mode is on for session #%d; a project-scoped app cannot send to it", on))
-	next, _, err := f.store.ReplaceRoot(t.Context(), off, "p", f.p)
-	require.NoError(t, err)
-	_, err = f.store.SetOrchestrator(t.Context(), next.ID, true)
-	require.NoError(t, err)
-	require.EqualError(t, send(app, off), fmt.Sprintf(
-		"orchestrator mode is on for session #%d; a project-scoped app cannot send to it", next.ID))
-	assert.Empty(t, f.backend.calls)
-	require.NoError(t, send(f.control(t, nil), off))
-	assert.Equal(
-		t,
-		[]appBackendCall{{verb: "send", app: "bot", id: off, text: "hello", key: "bot:k1"}},
-		f.backend.calls,
-	)
 }

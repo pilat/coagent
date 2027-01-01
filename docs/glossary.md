@@ -9,16 +9,9 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
 ## Actors & entities
 
 - **project's chat**: The one conversation a project has about its pipelines and runs, carried by a root that
-  belongs to the project. _Avoid_: orchestrator, manager, run chat.
-- **orchestrator mode**: A durable capability on one root, granted and revoked only by the human with
-  the switch in the web client or another `SetOrchestratorMode` call by an operator client. It gives that root `list_sessions`, `send_to_session`, `spawn_session`, `read_session`, `subscribe` and `unsubscribe` over roots
-  of every surface, plus `stop_session` and `kill_session` only over sessions it spawned; its subagents never get them. It is not a session kind, agent type or role
-  ([ADR-0097](adr/0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md)).
-  _Avoid_: assistant, desk, coordinator, supervisor; "orchestrator" for the daemon.
-- **orchestrator**: A root session with orchestrator mode on. _Avoid_: manager (that is a built-in front end),
-  parent (that is the subagent relation).
-- **sent message**: Text an orchestrator writes into another root with `send_to_session` or as a `spawn_session`
-  prompt, an app sends with `SendInput`, a project's chat sends with `send_to_block`, or a run gives its block.
+  belongs to the project. _Avoid_: manager, run chat.
+- **sent message**: Text an app sends with `SendInput`, a project's chat sends with `send_to_block`, or a run gives
+  its block.
   It is `source=agent` input with sender provenance
   and no human authority. The stored source value `agent` means "written by another session, app or run";
   it does not name the **agent** process.
@@ -28,12 +21,9 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
 - **sender provenance**: The sending session's id and names, an app's client id or a run's id, carried as inbox attributes
   of a sent message or host-written lifecycle command. They name the author in the target's chat and, for a sent
   message, its model input. Never part of the message text.
-- **spawned session**: A root created by `spawn_session` or an app's `CreateSession`: ordinary, with its own budget,
-  outside the spawner's stop tree. An orchestrator supplies a sent-message prompt; an app creates it empty and
-  sends separately. It runs on the default model unless the spawner named a tagged one, at that model's default
-  effort unless an orchestrator named a level the model accepts. Its durable `spawned_by` session id or
-  `spawned_by_app` client id names who may stop or kill it. An orchestrator's `/clear` replacement keeps that
-  authority; the orchestrator's own `/stop` still does not reach the spawned root.
+- **spawned session**: A root an app creates empty with `CreateSession`. It uses the default model or a tagged
+  model at its default effort. Its `spawned_by_app` names the app that may stop or kill it and persists across
+  `/clear`.
   _Avoid_: child, subagent (those are `task`).
 
 **server**:
@@ -155,9 +145,7 @@ _Avoid_: disabled or deprecated code (it is meant to be attached again). A budge
 **root**:
 A session with no parent (`parent_id = 0`). Every manager and operator API client can read and write
 it; an app's reach follows its project scope. A root is a session of its own or the session of an AI block in a run.
-It has an output log, titles, episodes and the chat, config and
-orchestrator surfaces. Some error texts still say "manager root" or "manager session"; managers and API clients show
-error texts verbatim, so they keep their wording.
+It has an output log, a title, episodes and configuration tools. Managers and API clients show its error text verbatim.
 _Avoid_: manager root, manager-owned root, owned root.
 
 **subagent**:
@@ -364,8 +352,7 @@ _Avoid_: manager (a built-in front end), user.
 
 **app**:
 An API client with `role: app`, holding authority the operator delegated, optionally limited to projects.
-It sends sent messages, creates empty spawned sessions and ends only roots it started; it cannot change
-configuration, existing models, titles or orchestrator mode.
+It sends text, creates empty roots and ends only roots it started. It cannot change configuration, existing models, or titles.
 _Avoid_: bot, integration, service account.
 
 **idempotency key**:
@@ -559,8 +546,7 @@ _Avoid_: "MCP config" (there is no longer a `mcp:` YAML section).
 The per-session level a reasoning-capable model runs at, drawn from the gateway vocabulary `none` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`. **Which of these a given model accepts is a catalog fact, not a constant** — every model carries its own allowlist (`ModelEntry.EffortLevels`, weakest first) and its own default (`ModelEntry.DefaultEffort`), and a model switch resets the session to that model's default. Each driver renders the level differently: the native Anthropic driver sends adaptive thinking plus an effort level, or a `budget_tokens` fraction of the model's output limit for older models; OpenRouter sends its unified `reasoning: {effort}`; the `openai` driver sends Responses' `reasoning: {effort}` only for a direct-OpenAI provider (`base_url` host `api.openai.com`, [ADR-0090](adr/0090-direct-openai-speaks-responses.md)). A model whose catalog declares no effort selector, or one on a driver that never sends the level, has an empty allowlist and gets no picker step and no level on the wire.
 The `task` tool's optional explicit effort overrides the agent type's effort unless
 the type pins its model, in which case the type's model and effort both stand.
-`spawn_session`'s optional effort is checked the same way against the new root's model; omitted, the root
-takes that model's default.
+An app's new root takes its model's default.
 _Avoid_: "thinking budget" (that is one driver's encoding of the level, not the level); "the three levels" (the set is per-model).
 
 **effort allowlist**:
@@ -615,7 +601,7 @@ _Avoid_: output queue, delivery backlog.
 **sent file**:
 A file a root sent to its readers with the `send_file` tool: a copy the **agent** keeps beneath the project's process
 directory, announced by one **output log** row and read with `GetOutputFile`. It goes the other way than a
-**sent message**, which an orchestrator or app writes *into* a root.
+**sent message**, which an app or the project's chat writes *into* a root.
 _Avoid_: attachment, output file (a process's captured output), artifact.
 
 **chat focus**:
@@ -630,31 +616,13 @@ _Avoid_: active session (several sessions may run at once).
 or skipped past by one manager or operator API client and chat. NULL means **entry** is owed. Numeric
 positions advance only while the same focus remains entered. Selection writes,
 including re-switch and clear, reset it to NULL; restart preserves it.
-_Avoid_: per-session read tracking, transport receipt, read position (that is an orchestrator's).
+_Avoid_: per-session read tracking, transport receipt.
 
-**read position**:
-`session_watches.read_through`, the highest output-log id one orchestrator has read of one root
-lineage. Only `read_session` advances it; it survives restart and compaction and never touches the chat focus.
-Absent means the next read shows the newest rows. A first arm positions a new watch at the target's output-log end;
-an existing watch keeps its position
-([ADR-0098](adr/0098-an-orchestrator-reads-output-logs-from-its-own-position.md)).
-_Avoid_: chat cursor (that is the human's), offset, bookmark.
-
-**watch**:
-One `session_watches` row: an orchestrator (watcher) and a root (target) with its read position, arms and unread signal.
-_Avoid_: subscription alone (say standing subscription; "subscription" also names a manager event subscription), follow.
-
-**outcome signal**:
-One host-authored model line in an orchestrator's inbox naming the watched root's ids, project and turn outcome,
-and pointing to `read_session`; it carries no target-authored text or title. It is a `source=subagent` row.
-A stop or kill by an orchestrator names that session; that session gets no signal for its own action.
-An app's stop or kill names `app <id>`.
-The orchestrator's chat shows a persist-only `🔔 #N display name …` row using the shared project/title display name;
-that row never enters its model transcript. For `/clear` the name belongs to the cleared session. At most one is unread per watch
-([ADR-0099](adr/0099-turn-outcomes-signal-watchers-through-armed-watch-rows.md)).
-A project's chat gets an outcome signal naming each end of a run it started. Its notice links to that run
-([ADR-0147](adr/0147-a-project-has-one-chat-and-it-can-change-the-projects-pipelines.md)).
-_Avoid_: notification (that is a manager event), reply, terminal signal.
+**run-end notice**:
+A host-authored inbox line delivered to the project's chat when a run it started ends. Its log row links to the run
+through `signal_run_id`. An old signal row can link to a session through `signal_session_id`, read from the inbox
+attribute `signal_target_id`.
+[ADR-0147](adr/0147-a-project-has-one-chat-and-it-can-change-the-projects-pipelines.md)
 
 **turn outcome**:
 The end of a root's work for now: a final answer with no pending input and no background wake source, an error that
@@ -662,13 +630,6 @@ ends the activation, `/stop`, a budget park, `/kill` or `/clear`. Steps, idle fl
 A local API client reads whether the current turn is over with `GetTurnOutcome`.
 _Avoid_: finish reason (that is the provider's), completion (a subagent's), iteration (one LLM call plus its tools;
 a turn outcome ends one or more iterations).
-
-**arm**:
-A watch's readiness to fire: one-shot (set by `send_to_session` and `spawn_session`, consumed by the next processed outcome) or standing
-(set by `subscribe`, cleared by `unsubscribe`, re-armed by each read). An armed one-shot is a background wake source
-of the watcher.
-_Avoid_: subscription for the one-shot; "armed" alone, which also names a budget generation — say armed wait or
-standing subscription.
 
 **entry**:
 A selected session's bold `→ #N name` header followed by its last three renderable
@@ -740,8 +701,8 @@ can release a fired budget. The server opens a tool activation grant from its ow
 Session commands are read only from human input and scheduled turns; other
 sources reach the model as text. `controllerapi.SessionCommands` declares their descriptions and read-only and immediate flags;
 `sessionwire` declares the commands the loop answers; `tool` declares `/skill`, `/config` and `/budget`. Manager navigation (`/new`, `/switch`, ...) is not among them.
-The daemon host also writes one: the fixed `/stop` or `/kill` an orchestrator or app issues on a session it started,
-with sender attributes naming it — authority the human delegated through orchestrator mode or an app token.
+The daemon writes fixed `/stop` or `/kill` commands when an app ends a session it started, and `/stop` when the
+project's chat stops a run. Sender attributes identify the delegate.
 _Avoid_: real user message (authority follows the source field).
 
 **tool activation grant**:
@@ -758,7 +719,7 @@ _Avoid_: command text authorization, hidden tool.
 A sentinel error a `sleep` longer than `tool.InTurnWaitLimit` returns to checkpoint and exit the agent loop *without* recording a result; the timer's exact result is injected on resume. The persisted status is `suspended` until the last owed result enters the transcript. Standalone `schedule` creates future work but does not suspend the calling session. An **in-turn sleep** never suspends.
 
 **session input**:
-A user/agent action, scheduled turn, exact call result, process/subagent completion or outcome signal addressed to an
+A user/agent action, scheduled turn, exact call result, process/subagent completion or run-end notice addressed to an
 existing session and accepted into the durable `session_inbox` FIFO before any
 consumer observes it. A normal message or bounded completion envelope is
 promoted into the append-only transcript; a generic session command is
@@ -779,8 +740,9 @@ commands in the box can change them.
 _Avoid_: attachment (an image reference on a tool-result row), upload (that is the call), media.
 
 **last ask**:
-A root's newest pending or model-accepted human, app, orchestrator or scheduled input: whom its answer belongs to.
-`ListSessions` serves its sender. Completion facts, outcome signals, call results, handled commands and dropped
+A root's newest pending or model-accepted human, app, session, run or scheduled input: whom its answer belongs to.
+`ListSessions` serves its sender. `last_ask_sender_session_id` identifies the project's chat or a session that sent
+the input in an old row. Completion facts, run-end notices, call results, handled commands and dropped
 input never ask.
 _Avoid_: last input (completion facts are input too), requester.
 
@@ -908,7 +870,7 @@ ends an activation is a separate agent-loop decision.
 _Avoid_: task completion, final answer, terminal signal.
 
 **background wake source**:
-A durable process or subagent obligation or an armed one-shot wait for an outcome signal that will deliver model-bound input
+A durable process or subagent obligation that will deliver model-bound input
 after the current activation ends, including a completion already queued in the
 session inbox. It is established from producer ledgers and inbox state, not from
 prompt text or a process-local snapshot, and therefore survives daemon restart.
@@ -979,7 +941,7 @@ _Avoid_: "previous catalog", "cached body" (those are the whole catalog snapshot
 
 **model tag**:
 A user-defined lowercase ASCII token on a configured model. Tags are hints with
-no built-in routing meaning: they bound which configured models `task` and `spawn_session` may offer
+no built-in routing meaning: they bound which configured models `task` and app creation may offer
 for autonomous explicit selection, while the web client's model picker offers every
 configured model.
 _Avoid_: capability, model role.

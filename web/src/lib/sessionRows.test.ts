@@ -10,7 +10,7 @@ function root(key: string, change: Partial<Root> = {}): Root {
   return {
     id: BigInt(key), key, project: "api", projectDir: "/srv/api", title: "Live task",
     scheduled: false, model: "model", effort: "", status: "active",
-    over: true, orch: false, temp: false, at: 1000, state: RuntimeState.IDLE,
+    over: true, temp: false, at: 1000, state: RuntimeState.IDLE,
     ask: InputSender.HUMAN, ...change,
   };
 }

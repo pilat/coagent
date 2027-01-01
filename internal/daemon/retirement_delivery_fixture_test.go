@@ -153,7 +153,7 @@ func newRetirementDeliveryScenario(t *testing.T, async bool) *retirementDelivery
 	require.NoError(t, err)
 	require.Empty(t, end.OpenError)
 	require.Empty(t, end.RunError)
-	require.True(t, end.Answered)
+	require.Equal(t, "kept delivery outcome", lastAssistantTextDTO(s.messages(s.child)))
 	unlock, err := s.mgr.lockSessionTree(s.ctx, s.child)
 	require.NoError(t, err)
 	deliver := s.mgr.finalizeChildLocked(s.ctx, s.child, false, "")

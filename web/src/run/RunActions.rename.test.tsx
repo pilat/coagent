@@ -112,10 +112,10 @@ it("keeps a later question free of an ended rename's late refusal", async () => 
   expect(current.question().opened).toBe(false);
   const next = { ...storedRoot(8n), title: "Another run" };
   S.roots.set(next.key, next);
-  current.question().ask(next, "orchestrator");
+  current.question().ask(next, "kill");
   refuse(new Error("the old rename was refused"));
   await new Promise((done) => setTimeout(done));
   expect(current.question()).toMatchObject({
-    opened: true, asked: { root: next, topic: "orchestrator", busy: false, error: "" },
+    opened: true, asked: { root: next, topic: "kill", busy: false, error: "" },
   });
 });

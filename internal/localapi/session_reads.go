@@ -109,19 +109,18 @@ func (sessionService) GetOrchestratorMode(
 		return nil, err
 	}
 
-	on, err := author.chat.Orchestrator(ctx, "", req.GetSessionId())
-	if err != nil {
+	if err := author.chat.CheckLiveRoot(ctx, req.GetSessionId()); err != nil {
 		return nil, refusal(ctx, err)
 	}
 
-	return &coagentv1.GetOrchestratorModeResponse{On: on}, nil
+	return &coagentv1.GetOrchestratorModeResponse{}, nil
 }
 
 func sessionSummary(session controllerapi.ChatSessionInfo) *coagentv1.SessionSummary {
 	summary := &coagentv1.SessionSummary{
 		Id: session.ID, Name: session.Name, Scheduled: session.Scheduled, ProjectName: session.ProjectName,
 		Title: session.Title, WorkDir: session.WorkDir, Model: session.Model, Effort: session.ReasoningLevel,
-		Status: session.Status, Orchestrator: session.Orchestrator, State: runtimeState(session.State),
+		Status: session.Status, State: runtimeState(session.State),
 		TurnOver: session.TurnOver, ContextTokens: int64(session.ContextTokens),
 		ContextWindow: int64(session.ContextWindow), Temporary: session.Temporary,
 		LastAskSender: inputSenders[session.LastAskSender], LastAskSenderSessionId: session.LastAskSenderSessionID,

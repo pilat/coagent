@@ -31,7 +31,6 @@ export type Root = {
   effort: string;
   status: string;
   over: boolean;
-  orch: boolean;
   temp: boolean;
   latest?: OutputPreview;
   answer?: OutputPreview;
@@ -105,7 +104,7 @@ export const hhmm = (d: Date) => pad(d.getHours()) + ":" + pad(d.getMinutes());
 
 const HEARTBEAT_MS = 3500;
 
-/** The root's answer belongs to an orchestrator or an app: its replies and errors are theirs, not the operator's. */
+/** The root answers the session or app that sent the input. */
 const delegated = (ask: InputSender) => ask === InputSender.SESSION || ask === InputSender.APP;
 const sendFailed = (r: Root) => localMsgs(r.key).some((m) => m.status === "failed");
 
@@ -166,7 +165,6 @@ function toRoot(x: SessionSummary, old?: Root): Root {
     effort: x.effort,
     status: x.status,
     over: x.turnOver,
-    orch: x.orchestrator,
     temp: x.temporary,
     latest: x.latestOutput,
     answer,

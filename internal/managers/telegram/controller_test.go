@@ -39,11 +39,6 @@ type fakeController struct {
 		id    int64
 		title string
 	}
-	orchestrator        bool
-	orchestratorChanged bool
-	orchestratorErr     error
-	orchestratorReads   []orchestratorRead
-	orchestratorWrites  []orchestratorWrite
 
 	createSessionCalls  []controllerapi.SessionCreateData
 	createSessionErr    error
@@ -65,15 +60,8 @@ type uploadCall struct {
 	content   []byte
 }
 
-type orchestratorRead struct {
-	chat string
-	id   int64
-}
-
-type orchestratorWrite struct {
-	chat string
-	id   int64
-	on   bool
+func (*fakeController) CheckLiveRoot(context.Context, int64) error {
+	return errors.New("not used by the manager")
 }
 
 func (*fakeController) OpenProjectChat(context.Context, string) (int64, error) {
@@ -408,20 +396,6 @@ func (f *fakeController) SetSessionTitle(_ context.Context, _ string, id int64, 
 		title string
 	}{id, title})
 	return nil
-}
-
-func (f *fakeController) Orchestrator(_ context.Context, chat string, id int64) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.orchestratorReads = append(f.orchestratorReads, orchestratorRead{chat, id})
-	return f.orchestrator, f.orchestratorErr
-}
-
-func (f *fakeController) SetOrchestrator(_ context.Context, chat string, id int64, on bool) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.orchestratorWrites = append(f.orchestratorWrites, orchestratorWrite{chat, id, on})
-	return f.orchestratorChanged, f.orchestratorErr
 }
 
 func harnessResponse(req *http.Request, payload string) *http.Response {

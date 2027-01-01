@@ -36,13 +36,11 @@ func TestProjectTools_OnlyInTheProjectsChat(t *testing.T) {
 	h.waitAnswer(child, "child checked")
 	h.waitAnswer(chat, "done")
 	root := h.ask("hello", "done")
-	orchestrating := modeRoot(t, h.harness)
-	h.reply(orchestrating, "hello", "done")
 	run := h.startRun(onlyAsk("ask"), nil)
 	h.waitRun(run, controllerapi.RunSucceeded)
 
 	assertProjectTools(t, h.schemas.first(t, chat), true)
-	for _, other := range []int64{child, root, orchestrating, h.execution(run, "Ask").SessionID} {
+	for _, other := range []int64{child, root, h.execution(run, "Ask").SessionID} {
 		assertProjectTools(t, h.schemas.first(t, other), false)
 		_, err := h.projectChat().ListPipelines(h.ctx, other)
 		require.EqualError(t, err, "this session is not the chat of its project")

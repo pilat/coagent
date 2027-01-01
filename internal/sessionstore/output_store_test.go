@@ -121,20 +121,20 @@ func TestOutputStore_CreatesRootWithLifecycleAndInitialInputAtomically(t *testin
 	assert.False(t, episodeStartedAt.IsZero())
 }
 
-func TestOutputStore_CreatesRootWithAgentInputAndCreatorWatch(t *testing.T) {
+func TestOutputStore_CreatesRootWithAgentInput(t *testing.T) {
 	ctx := t.Context()
 	store, db, projectID := newTestStore(t)
-	watcher, _, err := store.CreateRoot(ctx, RootCreate{
+	senderRoot, _, err := store.CreateRoot(ctx, RootCreate{
 		ProjectID: projectID, Model: "model", Attributes: nil,
 		Name: "project", WorkDir: "/work/project",
 	})
 	require.NoError(t, err)
 	record, output, err := store.CreateRoot(ctx, RootCreate{
 		ProjectID: projectID, Model: "model", Attributes: nil,
-		Name: "project", WorkDir: "/work/project", Watcher: watcher.ID,
+		Name: "project", WorkDir: "/work/project",
 		Input: Input{
 			Source: sessionwire.InputSourceAgent, Content: "spawned work",
-			Attributes: map[string]any{sessionwire.InputAttributeSenderSessionID: watcher.ID},
+			Attributes: map[string]any{sessionwire.InputAttributeSenderSessionID: senderRoot.ID},
 		},
 	})
 	require.NoError(t, err)
@@ -145,26 +145,16 @@ func TestOutputStore_CreatesRootWithAgentInputAndCreatorWatch(t *testing.T) {
 		FROM session_inbox WHERE session_id = ?`, record.ID).Scan(&source, &content, &sender))
 	assert.Equal(t, "agent", source)
 	assert.Equal(t, "spawned work", content)
-	assert.Equal(t, watcher.ID, sender)
+	assert.Equal(t, senderRoot.ID, sender)
 	var rows int
 	require.NoError(t, db.QueryRowContext(ctx,
 		`SELECT count(*) FROM session_inbox WHERE session_id = ?`, record.ID).Scan(&rows))
 	assert.Equal(t, 1, rows)
-	var started, armed, subscribed bool
-	var readThrough int64
+	var started bool
 	require.NoError(t, db.QueryRowContext(ctx,
 		`SELECT episode_started_at IS NOT NULL FROM sessions WHERE id = ?`, record.ID).Scan(&started))
 	assert.True(t, started)
-	require.NoError(t, db.QueryRowContext(ctx, `
-		SELECT armed, subscribed, read_through FROM session_watches WHERE watcher_id = ? AND target_id = ?`,
-		watcher.ID, record.ID).Scan(&armed, &subscribed, &readThrough))
-	assert.True(t, armed)
-	assert.False(t, subscribed)
-	assert.Equal(t, output.OutputID, readThrough)
-	require.NoError(t, db.QueryRowContext(ctx,
-		`SELECT count(*) FROM session_watches WHERE watcher_id = ? AND target_id = ?`,
-		watcher.ID, record.ID).Scan(&rows))
-	assert.Equal(t, 1, rows)
+	assert.NotZero(t, output.OutputID)
 }
 
 func TestOutputStore_ReplacesRootWithOneLifecycleOutput(t *testing.T) {

@@ -106,12 +106,12 @@ func (c *appController) Successor(ctx context.Context, id int64) (int64, error) 
 	return c.operator.Successor(ctx, id)
 }
 
-func (c *appController) Orchestrator(ctx context.Context, chat string, id int64) (bool, error) {
+func (c *appController) CheckLiveRoot(ctx context.Context, id int64) error {
 	if _, err := c.root(ctx, id); err != nil {
-		return false, err
+		return err
 	}
 
-	return c.operator.Orchestrator(ctx, chat, id)
+	return c.operator.CheckLiveRoot(ctx, id)
 }
 
 func (c *appController) ListSkills(

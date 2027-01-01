@@ -185,20 +185,6 @@ type ScheduleInfo struct {
 	Prompt      string     `json:"prompt,omitempty"`
 }
 
-// OrchestratorMode accepts only the durable JSON boolean, never a string or number.
-func OrchestratorMode(attrs map[string]any) bool {
-	on, _ := attrs[SessionAttributeOrchestrator].(bool)
-
-	return on
-}
-
-// SpawnedBy accepts only the durable JSON number, never a string or an in-memory integer.
-func SpawnedBy(attrs map[string]any) int64 {
-	id, _ := attrs[SessionAttributeSpawnedBy].(float64)
-
-	return int64(id)
-}
-
 // SpawnedByApp accepts only the durable JSON string naming the app.
 func SpawnedByApp(attrs map[string]any) string {
 	id, _ := attrs[SessionAttributeSpawnedByApp].(string)

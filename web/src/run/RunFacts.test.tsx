@@ -12,7 +12,7 @@ const status = create(GetSessionStatusResponseSchema, {
   promptTokens: 1_500_000n,
   completionTokens: 950n,
   cacheReadTokens: 800n,
-  environment: { workDir: "/work/shop", branch: "main", model: "local", effort: "high", agentType: "build", mcpServers: ["docs"], orchestrator: true },
+  environment: { workDir: "/work/shop", branch: "main", model: "local", effort: "high", agentType: "build", mcpServers: ["docs"] },
 });
 
 const details = create(SessionDetailsSchema, {
@@ -24,7 +24,7 @@ const facts = (over: typeof status, ended = false) => render(<RunFacts status={o
 
 it("shows context and environment", () => {
   const html = facts(status);
-  for (const text of ["84k of 200k tokens, 42%", "/work/shop", "main", "build", "docs", "Orchestrator"]) expect(html).toContain(text);
+  for (const text of ["84k of 200k tokens, 42%", "/work/shop", "main", "build", "docs"]) expect(html).toContain(text);
 });
 
 it("marks a projected total and an unknown window", () => {

@@ -18,7 +18,6 @@ type Opening struct {
 	Schedules                string            `json:"schedules"`
 	Status                   string            `json:"status"`
 	ActiveSubagents          []ActiveSubagent  `json:"active_subagents"`
-	OrchestratorMode         bool              `json:"orchestrator_mode"`
 	ProjectChat              bool              `json:"project_chat"`
 	CompactionDeferAnnounced bool              `json:"compaction_defer_announced"`
 	PreserveStopped          bool              `json:"preserve_stopped"`
@@ -38,7 +37,6 @@ type RunEnd struct {
 	OpenError            string `json:"open_error"`
 	RunError             string `json:"run_error"`
 	Panicked             bool   `json:"panicked"`
-	Answered             bool   `json:"answered"`
 	Suspended            bool   `json:"suspended"`
 	BudgetFired          bool   `json:"budget_fired"`
 	ErrorReported        bool   `json:"error_reported"`

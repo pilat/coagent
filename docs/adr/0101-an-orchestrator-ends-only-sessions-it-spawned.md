@@ -1,6 +1,6 @@
 # ADR-0101: An orchestrator ends only the sessions it spawned, through the human's command rows
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0148](0148-a-projects-chat-steers-its-runs.md)
 - **Date:** 2026-11-19
 - **Amends:** [ADR-0095](0095-only-human-input-carries-session-commands.md), [ADR-0097](0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md), [ADR-0099](0099-turn-outcomes-signal-watchers-through-armed-watch-rows.md)
 - **Amended by:** [ADR-0106](0106-one-operator-every-surface-reaches-every-root.md) — the per-call check is orchestrator mode and a manager-root target

@@ -46,7 +46,7 @@ func TestScenario_AReadAfterClearAsksTheNewRoot(t *testing.T) {
 			fixture := seedOperatorReads(t, h, root)
 			current := root
 			for range clears {
-				current = clearReadTarget(t, h, current)
+				current = clearScenarioRoot(t, h, current)
 			}
 			assert.Nil(t, h.treeAgent(root))
 			assert.Nil(t, h.treeAgent(current))

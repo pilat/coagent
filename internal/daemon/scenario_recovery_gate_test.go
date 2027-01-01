@@ -41,7 +41,14 @@ type recoveryScenario struct {
 func newRecoveryScenario(t *testing.T, respond func(string, []llmwire.Message) *llmwire.Response) recoveryScenario {
 	t.Helper()
 	h := newHarness(t, harnessOptions{respond: respond})
-	root := h.createRoot(nil)
+	s := prepareRecoveryScenario(t, h, h.createRoot(nil))
+	require.NoError(t, h.mgr.Start(h.ctx))
+	require.True(t, h.mgr.processRecoveryPending(s.root))
+	return s
+}
+
+func prepareRecoveryScenario(t *testing.T, h *harness, root int64) recoveryScenario {
+	t.Helper()
 	process := plantRecoveryProcess(t, h, root, "held recovery output", false)
 	require.NoError(t, os.Mkdir(process.OutputPath+".guard", 0o700))
 	gate := &recoveryAnswerGate{
@@ -55,8 +62,6 @@ func newRecoveryScenario(t *testing.T, respond func(string, []llmwire.Message) *
 		return &recoveryGateAgent{Server: server, gate: gate}
 	}
 	collector := h.collect()
-	require.NoError(t, h.mgr.Start(h.ctx))
-	require.True(t, h.mgr.processRecoveryPending(root))
 	return recoveryScenario{
 		harness:   h,
 		root:      root,

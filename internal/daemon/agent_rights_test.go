@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
@@ -19,16 +18,10 @@ type agentRightsState struct {
 }
 
 func TestAgentCallsStayInsideTheirRights(t *testing.T) {
-	h := orchestratorModelHarness(t)
+	h := newHarness(t, harnessOptions{})
 	tr := agentRightsTree(h)
 	agentRightsRejectForeignCallers(t, h, tr)
 	agentRightsRejectForeignTargets(t, h, tr)
-	agentRightsRejectModeOff(t, h, tr, tr.root)
-	_, err := h.store.SetOrchestrator(h.ctx, tr.root, true)
-	require.NoError(t, err)
-	agentRightsRejectModeOff(t, h, tr, tr.child)
-	agentRightsRejectOrchestratorTargets(t, h, tr)
-	agentRightsRejectSpawnModels(t, h, tr)
 }
 
 func agentRightsTree(h *harness) scopeTree {
@@ -105,120 +98,6 @@ func agentRightsRejectForeignTargets(t *testing.T, h *harness, tr scopeTree) {
 			return err
 		})
 	})
-}
-
-func agentRightsRejectModeOff(t *testing.T, h *harness, tr scopeTree, caller int64) {
-	t.Helper()
-	agent := h.agentClient(tr.root)
-	want := "orchestrator mode is off for this session"
-	calls := agentRightsOrchestratorCalls(h, agent, caller, tr.otherRoot)
-	for name, call := range calls {
-		t.Run(fmt.Sprintf("mode off/%d/%s", caller, name), func(t *testing.T) {
-			assertAgentRightsRefusal(t, h, tr, want, call)
-		})
-	}
-}
-
-func agentRightsOrchestratorCalls(h *harness, host orchestrator.Host, caller, target int64) map[string]func() error {
-	return map[string]func() error{
-		"list": func() error {
-			_, _, err := host.ListSessions(h.ctx, caller, "")
-			return err
-		},
-		"send": func() error {
-			_, _, err := host.SendToSession(h.ctx, caller, target, "must not land")
-			return err
-		},
-		"spawn": func() error {
-			_, _, err := host.SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
-				Project: h.workDir(), Prompt: "must not run",
-			})
-			return err
-		},
-		"read": func() error {
-			_, err := host.ReadSession(h.ctx, caller, target, false)
-			return err
-		},
-		"subscribe": func() error {
-			_, _, err := host.Subscribe(h.ctx, caller, target)
-			return err
-		},
-		"unsubscribe": func() error {
-			_, _, err := host.Unsubscribe(h.ctx, caller, target)
-			return err
-		},
-		"stop": func() error {
-			_, err := host.StopSession(h.ctx, caller, target)
-			return err
-		},
-		"kill": func() error {
-			_, err := host.KillSession(h.ctx, caller, target)
-			return err
-		},
-	}
-}
-
-func agentRightsRejectOrchestratorTargets(t *testing.T, h *harness, tr scopeTree) {
-	t.Helper()
-	agent := h.agentClient(tr.root)
-	calls := agentRightsOrchestratorCalls(h, agent, tr.root, tr.otherRoot)
-	for _, name := range []string{"stop", "kill"} {
-		t.Run("unowned root/"+name, func(t *testing.T) {
-			want := fmt.Sprintf(
-				"session #%d was not started by this session; you can stop or kill only sessions you spawned",
-				tr.otherRoot,
-			)
-			assertAgentRightsRefusal(t, h, tr, want, calls[name])
-		})
-	}
-	t.Run("send to self", func(t *testing.T) {
-		assertAgentRightsRefusal(t, h, tr, "cannot send to this session itself", func() error {
-			_, _, err := agent.SendToSession(h.ctx, tr.root, tr.root, "must not land")
-			return err
-		})
-	})
-	t.Run("read subagent", func(t *testing.T) {
-		want := fmt.Sprintf("session #%d is a subagent, not a root session", tr.child)
-		assertAgentRightsRefusal(t, h, tr, want, func() error {
-			_, err := agent.ReadSession(h.ctx, tr.root, tr.child, false)
-			return err
-		})
-	})
-}
-
-func agentRightsRejectSpawnModels(t *testing.T, h *harness, tr scopeTree) {
-	t.Helper()
-	agent := h.agentClient(tr.root)
-	for _, tc := range []struct {
-		name    string
-		model   string
-		effort  string
-		message string
-	}{
-		{
-			name:    "untagged model",
-			model:   "plain",
-			message: `model "plain" is not an advertised tagged candidate; choose one of: fast, deep, or omit model for the daemon's default model`,
-		},
-		{
-			name:    "unsupported effort",
-			model:   "fast",
-			effort:  "high",
-			message: `model fast does not accept reasoning level "high" (accepts: low, medium)`,
-		},
-	} {
-		t.Run("spawn/"+tc.name, func(t *testing.T) {
-			assertAgentRightsRefusal(t, h, tr, tc.message, func() error {
-				_, _, err := agent.SpawnSession(h.ctx, tr.root, orchestrator.SpawnRequest{
-					Project: h.workDir(),
-					Prompt:  "must not run",
-					Model:   tc.model,
-					Effort:  tc.effort,
-				})
-				return err
-			})
-		})
-	}
 }
 
 func assertAgentRightsRefusal(t *testing.T, h *harness, tr scopeTree, want string, call func() error) {

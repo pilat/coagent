@@ -7,7 +7,6 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/session"
 	"github.com/pilat/coagent/internal/tool/builtin"
@@ -21,7 +20,6 @@ var (
 	_ builtin.Configuration    = (*Client)(nil)
 	_ builtin.WebSearcher      = (*Client)(nil)
 	_ builtin.SentFileChecker  = (*Client)(nil)
-	_ orchestrator.Host        = (*Client)(nil)
 	_ builtin.ProjectHost      = (*Client)(nil)
 )
 
@@ -33,7 +31,6 @@ type Client struct {
 	models        agentv1connect.ModelServiceClient
 	processes     agentv1connect.ProcessServiceClient
 	subagents     agentv1connect.SubagentServiceClient
-	orchestrator  agentv1connect.OrchestratorServiceClient
 	project       agentv1connect.ProjectServiceClient
 	schedules     agentv1connect.ScheduleServiceClient
 	memories      agentv1connect.MemoryServiceClient
@@ -63,7 +60,6 @@ func New(transport connect.Transport, token string) *Client {
 		models:        agentv1connect.NewModelServiceClient(client),
 		processes:     agentv1connect.NewProcessServiceClient(client),
 		subagents:     agentv1connect.NewSubagentServiceClient(client),
-		orchestrator:  agentv1connect.NewOrchestratorServiceClient(client),
 		project:       agentv1connect.NewProjectServiceClient(client),
 		schedules:     agentv1connect.NewScheduleServiceClient(client),
 		memories:      agentv1connect.NewMemoryServiceClient(client),

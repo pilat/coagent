@@ -160,7 +160,7 @@ message ReportRunEndRequest {
   string open_error = 3;
   string run_error = 4;
   bool panicked = 5;
-  bool answered = 6;
+  reserved 6;
   bool suspended = 7;
   bool budget_fired = 8;
   bool error_reported = 9;
@@ -452,25 +452,6 @@ service ProjectService {
   rpc SendToBlock(SendToBlockRequest) returns (SendToBlockResponse);
 }
 
-service OrchestratorService {
-  // ListSessions lists roots visible to a caller whose orchestrator mode remains on.
-  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
-  // SendToSession queues plain input and arms its outcome signal.
-  rpc SendToSession(SendToSessionRequest) returns (SendToSessionResponse);
-  // SpawnSession starts an independent root under the caller's delegated authority.
-  rpc SpawnSession(SpawnSessionRequest) returns (SpawnSessionResponse);
-  // ReadSession advances the caller's read position and clears the target's signal.
-  rpc ReadSession(ReadSessionRequest) returns (ReadSessionResponse);
-  // Subscribe arms standing outcome signals for the checked caller.
-  rpc Subscribe(SubscribeRequest) returns (SubscribeResponse);
-  // Unsubscribe clears standing signals while preserving any owed one-shot signal.
-  rpc Unsubscribe(UnsubscribeRequest) returns (UnsubscribeResponse);
-  // StopSession stops only a root the checked caller spawned.
-  rpc StopSession(StopSessionRequest) returns (StopSessionResponse);
-  // KillSession kills only a root the checked caller spawned.
-  rpc KillSession(KillSessionRequest) returns (KillSessionResponse);
-}
-
 message Subagent {
   int64 id = 1;
   string state = 2;
@@ -533,33 +514,6 @@ message StopSubagentResponse {
   int64 subagent_id = 1;
   string state = 2;
   bool stopped = 3;
-}
-
-message SessionEntry {
-  int64 id = 1;
-  string name = 2;
-  string state = 3;
-  google.protobuf.Timestamp activity = 4;
-  bool self = 5;
-  bool spawned = 6;
-  bool subscribed = 7;
-  bool armed = 8;
-  bool signalled = 9;
-}
-
-message SessionOutput {
-  int64 id = 1;
-  string kind = 2;
-  string content = 3;
-  int64 clipped = 4;
-  google.protobuf.Timestamp at = 5;
-}
-
-message EndedSession {
-  int64 id = 1;
-  string state = 2;
-  bool running = 3;
-  bool changed = 4;
 }
 
 message ListPipelinesRequest {
@@ -645,97 +599,6 @@ message SendToBlockRequest {
 
 message SendToBlockResponse {
   string text = 1;
-}
-
-message ListSessionsRequest {
-  int64 session_id = 1;
-  string filter = 2;
-}
-
-message ListSessionsResponse {
-  repeated SessionEntry sessions = 1;
-  int64 total = 2;
-}
-
-message SendToSessionRequest {
-  int64 session_id = 1;
-  int64 target_session_id = 2;
-  string message = 3;
-}
-
-message SendToSessionResponse {
-  int64 target_session_id = 1;
-  bool signal_unread = 2;
-}
-
-message SpawnSessionRequest {
-  int64 session_id = 1;
-  string project = 2;
-  // Refused when set.
-  string worktree = 3;
-  string prompt = 4;
-  string model = 5;
-  string effort = 6;
-}
-
-message SpawnSessionResponse {
-  int64 spawned_session_id = 1;
-  string project = 2;
-}
-
-message ReadSessionRequest {
-  int64 session_id = 1;
-  int64 target_session_id = 2;
-  bool latest = 3;
-}
-
-message ReadSessionResponse {
-  int64 requested_session_id = 1;
-  int64 target_session_id = 2;
-  string name = 3;
-  string state = 4;
-  repeated SessionOutput rows = 5;
-  int64 skipped = 6;
-  int64 remaining = 7;
-  int64 remaining_answers = 8;
-}
-
-message SubscribeRequest {
-  int64 session_id = 1;
-  int64 target_session_id = 2;
-}
-
-message SubscribeResponse {
-  int64 target_session_id = 1;
-  bool signal_unread = 2;
-}
-
-message UnsubscribeRequest {
-  int64 session_id = 1;
-  int64 target_session_id = 2;
-}
-
-message UnsubscribeResponse {
-  int64 target_session_id = 1;
-  bool was_subscribed = 2;
-}
-
-message StopSessionRequest {
-  int64 session_id = 1;
-  int64 target_session_id = 2;
-}
-
-message StopSessionResponse {
-  EndedSession ended = 1;
-}
-
-message KillSessionRequest {
-  int64 session_id = 1;
-  int64 target_session_id = 2;
-}
-
-message KillSessionResponse {
-  EndedSession ended = 1;
 }
 
 service ScheduleService {

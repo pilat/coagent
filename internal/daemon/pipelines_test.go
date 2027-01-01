@@ -93,7 +93,7 @@ func savePipelineForRestart(t *testing.T, h *harness, control controllerapi.Cont
 	assert.Equal(t, "first", saved.Blocks[0].RunningModel)
 	assert.Equal(t, "high", saved.Blocks[0].RunningEffort)
 	assert.Nil(t, saved.Blocks[0].Position)
-	assert.Zero(t, orchestratorSessionCount(t, h))
+	assert.Zero(t, scenarioSessionCount(t, h))
 
 	return saved
 }

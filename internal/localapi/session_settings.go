@@ -3,6 +3,8 @@ package localapi
 import (
 	"context"
 
+	"connectrpc.com/connect/v2"
+
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/internal/controllerapi"
 )
@@ -44,17 +46,12 @@ func (sessionService) SetSessionTitle(
 
 func (sessionService) SetOrchestratorMode(
 	ctx context.Context,
-	req *coagentv1.SetOrchestratorModeRequest,
+	_ *coagentv1.SetOrchestratorModeRequest,
 ) (*coagentv1.SetOrchestratorModeResponse, error) {
-	author, err := clientFrom(ctx)
-	if err != nil {
+	if _, err := clientFrom(ctx); err != nil {
 		return nil, err
 	}
 
-	changed, err := author.chat.SetOrchestrator(ctx, "", req.GetSessionId(), req.GetOn())
-	if err != nil {
-		return nil, refusal(ctx, err)
-	}
-
-	return &coagentv1.SetOrchestratorModeResponse{Changed: changed}, nil
+	return nil, connect.Errorf(connect.CodeFailedPrecondition,
+		"orchestrator mode no longer exists; a project's chat steers its runs")
 }

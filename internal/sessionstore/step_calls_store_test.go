@@ -65,7 +65,7 @@ func TestChatOutputs_StepRowsCarryTheirCallsAndStates(t *testing.T) {
 		var steps int
 
 		for _, row := range page {
-			if row.Kind != WatchKindStep {
+			if row.Kind != outputKindStep {
 				assert.Empty(t, row.ToolCalls)
 				assert.Empty(t, row.States)
 

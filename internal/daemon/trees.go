@@ -9,7 +9,6 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
@@ -54,7 +53,7 @@ func (s *Service) kill(ctx context.Context, input *sessionwire.InboxInput) error
 		return err
 	}
 
-	s.signalOutcome(ctx, input.SessionID, orchestrator.SignalKilled, 0, commandActor(input))
+	s.settleSessionBlock(context.WithoutCancel(ctx), input.SessionID)
 
 	return nil
 }
@@ -97,7 +96,7 @@ func (s *Service) stop(ctx context.Context, input *sessionwire.InboxInput) error
 		return err
 	}
 
-	s.signalOutcome(ctx, input.SessionID, orchestrator.SignalStopped, 0, commandActor(input))
+	s.settleSessionBlock(context.WithoutCancel(ctx), input.SessionID)
 
 	return nil
 }
@@ -278,7 +277,7 @@ func (s *Service) clear(ctx context.Context, input *sessionwire.InboxInput) (int
 		return 0, err
 	}
 
-	s.signalOutcome(ctx, replacement, orchestrator.SignalCleared, input.SessionID, orchestrator.Actor{})
+	s.settleSessionBlock(context.WithoutCancel(ctx), replacement)
 
 	return replacement, nil
 }

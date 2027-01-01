@@ -11,7 +11,6 @@ import (
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -55,7 +54,7 @@ func (s *Service) processRecoveryPending(rootID int64) bool {
 
 func (s *Service) reportProcessRecoveryFailure(ctx context.Context, rootID int64, err error) {
 	s.reportSessionUnstarted(ctx, rootID, err)
-	s.signalOutcome(ctx, rootID, orchestrator.SignalError, 0, orchestrator.Actor{})
+	s.settleSessionBlock(context.WithoutCancel(ctx), rootID)
 	s.publishIdle(rootID)
 }
 

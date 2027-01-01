@@ -167,8 +167,7 @@ dormant. A view can open after the first read while the box stays dormant, and s
 read again. Typing `/` at the start of the draft asks for commands.
 The client replaces the live chat's session address with the project's Chat address and replaces any open
 pane's address when clearing the chat.
-The chat can send to a working AI block or a standalone session of its project. Sessions in orchestrator
-mode refuse those messages. Outcome lines link to the run the chat started.
+The chat can send to a working AI block or a standalone session of its project. Its run-end notices link to the run.
 
 On the dev server, Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
@@ -278,7 +277,7 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 - `src/pages/{EnvironmentsPage,BoxCard,BoxFacts,BoxActions,BoxDialog,BoxImageCard,BoxReadNote}.tsx`: filtered boxes, project Environment cards, shared actions and losses, image edits and dated failed reads. `src/lib/boxes.ts` keeps the last answer; `src/lib/boxWork.ts` keeps each tab's box acts and refusals outside page lifetimes.
 - `src/pages/{SecretsPage,SecretForm}.tsx`, `src/lib/{boxSecrets,hosts}.ts`: saved and in-use secret names and hosts, pending additions/changes/removals, Keep it, name selection and pasted-host cleaning. Values are never fields.
 - `src/lib/{configuration,differences}.ts`: signed-in configuration reads, captured revisions, typed changes, shared restart state, refusals and names of pending settings. `useConfigurationAct` owns a configuration form's revision and dismissible refusal; the existing `useAct` owns ordinary asynchronous actions. `src/lib/live.ts` refreshes model facts after this tab's restart or an in-use provider/model change.
-- `src/pages/{NewProject,ProjectChat,ChatLink}.tsx`, `src/lib/projectChat.ts`: project folder creation, opening its chat before the list refresh, routing into the shared conversation, and counting chat activity on Projects. Orchestrator mode is granted through an ordinary session's menu.
+- `src/pages/{NewProject,ProjectChat,ChatLink}.tsx`, `src/lib/projectChat.ts`: project folder creation, opening its chat before the list refresh, routing into the shared conversation, and counting chat activity on Projects.
 - `src/pipeline/run/{NewRun,RunInputFields}.tsx` keep the selected pipeline version and show its inputs. `src/pipeline/run/useRunLaunch.ts` submits through `src/lib/startRun.ts`, which retains the exact request through a lost reply. `src/lib/workingRuns.ts` reads current work and resolves block sessions to the image of their run.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the form's preset folder, deduplicated by folder.
 - `src/lib/route.ts`, `src/lib/sessionRows.ts`: hash addresses and live or ended session facts from `ListSessions` and `ListSessionDetails`.

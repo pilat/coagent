@@ -93,14 +93,16 @@ async function checkPipelineRuns() {
   changedRun = { id: "7", runId: "201", state: "RUNTIME_STATE_RUNNING", turnOver: false };
   event({ sessionId: "7", type: "SESSION_EVENT_TYPE_ACTIVITY" });
   const stopAI = await until(() => buttonNamed(main(), "Stop this AI"));
-  const menu = await until(() => main().querySelector('[aria-label="Actions on the session"]'));
+  const title = await until(() => main().querySelector('h2[title="Implement"]'));
   const figures = await until(() => [...main().querySelectorAll('span')].find(
     (span) => span.firstChild?.nodeValue === "Tokens out",
   ));
   const stopAt = stopAI.getBoundingClientRect();
-  const menuAt = menu.getBoundingClientRect();
-  checked.block_actions_share_first_row = Math.abs(stopAt.y + stopAt.height / 2 - menuAt.y - menuAt.height / 2) <= 1 &&
-    figures.getBoundingClientRect().top > menuAt.bottom;
+  const titleAt = title.getBoundingClientRect();
+  checked.ai_stop_on_title_row_above_figures_without_menu =
+    !main().querySelector('button[aria-label="Actions on the session"]') &&
+    Math.abs(stopAt.y + stopAt.height / 2 - titleAt.y - titleAt.height / 2) <= 1 &&
+    figures.getBoundingClientRect().top > stopAt.bottom;
   await pointAt(stopAI);
   await until(() => [...document.querySelectorAll("[role=tooltip]")].some(
     (tip) => tip.textContent === "Stop this AI. The session stays open.",

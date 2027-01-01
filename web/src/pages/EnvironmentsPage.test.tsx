@@ -132,7 +132,6 @@ it("keeps live-root projects and lists their boxes once", () => {
       effort: "",
       status: "active",
       over: true,
-      orch: false,
       temp: false,
       at: 1000,
       state: RuntimeState.IDLE,

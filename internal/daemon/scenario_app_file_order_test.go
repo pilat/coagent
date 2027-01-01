@@ -40,7 +40,7 @@ func TestScenario_AnAppsFileIsCheckedAfterItsTarget(t *testing.T) {
 				if kind == "killed" {
 					h.say(root, "/kill")
 				} else {
-					fireOrchestratorBudget(t, h, root)
+					fireScenarioBudget(t, h, root)
 					want = fmt.Sprintf(
 						"session #%d is parked at its budget checkpoint; only the human can resume it",
 						root,

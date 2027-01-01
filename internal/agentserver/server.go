@@ -9,7 +9,6 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/projectchat"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -75,12 +74,6 @@ type ProjectTools interface {
 	SendToBlock(ctx context.Context, callerID, sessionID int64, message string) (string, error)
 }
 
-// Hosts answers the tools that reach beyond the caller's own tree.
-type Hosts interface {
-	orchestrator.Host
-	ProjectTools
-}
-
 // Server checks tree identity before calling the owners of state and events.
 // Token and run mutexes are never held together.
 type Server struct {
@@ -88,7 +81,6 @@ type Server struct {
 	events        Events
 	processes     Processes
 	subagents     Subagents
-	orchestrator  orchestrator.Host
 	project       ProjectTools
 	schedules     Schedules
 	memories      Memories
@@ -113,7 +105,7 @@ func New(
 	events Events,
 	processes Processes,
 	subagents Subagents,
-	hosts Hosts,
+	project ProjectTools,
 	schedules Schedules,
 	memories Memories,
 	mcpServers MCPServers,
@@ -127,8 +119,7 @@ func New(
 		events:        events,
 		processes:     processes,
 		subagents:     subagents,
-		orchestrator:  hosts,
-		project:       hosts,
+		project:       project,
 		schedules:     schedules,
 		memories:      memories,
 		mcpServers:    mcpServers,
@@ -176,10 +167,6 @@ func (s *Server) registerSessionServices() {
 }
 
 func (s *Server) registerToolServices() {
-	var orchestratorHandler agentv1connect.OrchestratorServiceHandler = s
-
-	agentv1connect.RegisterOrchestratorServiceHandler(s.server, orchestratorHandler)
-
 	var project agentv1connect.ProjectServiceHandler = s
 
 	agentv1connect.RegisterProjectServiceHandler(s.server, project)

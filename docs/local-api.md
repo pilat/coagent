@@ -328,7 +328,7 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   send the first input separately. Retrying a lost
   create response can leave an extra empty root. An app may create only in an existing, visible registered
   project within its project scope. Its model is the default or a tagged
-  candidate, at that model's default effort; the orchestrator's capacity headroom check applies.
+  candidate, at that model's default effort. Creation requires four free runner slots.
 - `SessionService.OpenProjectChat` takes the registered project's absolute `work_dir` and returns
   the project's current `session_id`. Concurrent openings return the same live root. Creating it selects
   the default model and leaves it dormant in the default box until input. `/clear` makes its replacement the
@@ -336,7 +336,7 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   are refused, and a relative path returns `InvalidArgument`. The call requires an operator.
 - `SessionService.UploadFile` takes a positive `session_id`, `name` and nonempty `content` bytes, and returns
   `path`. It follows replacements and is authorized as a send, including project scope and the refusal to upload
-  to the project's chat from any app, or to an orchestrator from a project-scoped app. The daemon keeps the named file beneath
+  to the project's chat from any app. The daemon keeps the named file beneath
   `~/.coagent/processes/project-<id>/input-files/<session>/<random>/<name>`, where that project's box
   can read and change it. The last element of the returned path is the file's name. Files are not deleted.
   A client's name shapes only the last path element and is reduced to Unicode letters, combining marks, digits, `.`, `_`,
@@ -374,8 +374,7 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   reached, following `/clear` replacements. For an operator they enqueue the human `/stop` or `/kill`. An app
   may end only roots it started; another root returns `session #N was not started by this app; you can stop or
   kill only sessions you started`. The host writes the fixed command with app provenance; acknowledgements end
-  `— asked by app <id>`, and in-daemon watchers are told `was stopped by app <id> with StopSession` or
-  `was killed by app <id> with KillSession`. Accepted commands outlive a disconnected client. The response
+  `— asked by app <id>`. Accepted commands outlive a disconnected client. The response
   distinguishes neither "nothing to stop" nor "already killed"; read the tail and turn outcome for the effect.
 - `SessionService.GetTurnOutcome` takes a positive `session_id` and returns the newest root's `session_id`
   plus `over`. It reads durable pending input, background wake sources and runner state. A new empty root,
@@ -408,7 +407,7 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   change it. A command in the box can still change the kept copy.
 - `SessionService` also serves session reads and settings. `ListSessions` lists the live roots,
   newest activity first, each with project, title, work directory, model and effort, persisted status,
-  schedule and orchestrator flags, last activity, a one-line preview of its newest output row, runtime state
+  schedule flag, last activity, a one-line preview of its newest output row, runtime state
   and `turn_over` as `GetTurnOutcome` reports it: one call feeds a session list. An optional `limit` pages
   it; `has_more` means ask again with the last root's `last_activity` and `id` as `before_activity` and
   `before_id`. `worktree_name` is always empty; a root is listed under its own project.
@@ -416,23 +415,23 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   Clients group roots by this directory rather than the name.
   `project_chat` marks the project's current live chat. The web client shows it on the project's Chat tab.
   A quiet block's root is omitted only when its run ended more than 24 hours ago and its own `updated_at`
-  is older than 24 hours, with no pending input and no active, suspended or stopping status. This applies
-  to the `ChatSessions` query: the API's `ListSessions` and orchestrator mode's `list_sessions` share this rule.
+  is older than 24 hours, with no pending input and no active, suspended or stopping status.
   The root stays readable at its address, in `ListSessionDetails`, and eligible for titles, focus and project
   visibility. Later input or running its run again brings it back.
   `ListSessionDetails` lists every root, killed ones included, with its title, project's name, creation time
   and its end time when recorded. Its `project_chat` flag is true only for the current live chat.
   Both session lists carry `run_id`, 0 for an independent session;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
-  model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
-  a live root has orchestrator mode. `SetOrchestratorMode` turns it on or off. Turning it on for the project's chat
-  returns `the project's chat works only in its project`.
+  model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` checks the live root and scope, then returns false.
+  `SetOrchestratorMode` returns `FailedPrecondition` with `orchestrator mode no longer exists; a project's chat steers its runs`.
+  Both calls and the always-false `orchestrator` fields are deprecated.
   Each `ListSessions` row also carries `context_tokens`, the root's last provider-measured request on its current
   model, and `context_window`, that model's window, both in tokens and 0 when unknown; `ListModels` carries
   `context_window` too. Lifetime cost is not on the row: it is a per-tree sum.
   `last_ask_sender` says whom the root's answer belongs to: the sender of its newest pending or model-accepted
-  human, app, orchestrator, run or scheduled input, with `last_ask_sender_session_id` naming the orchestrator root.
-  Completion facts, outcome signals, call results, handled commands and dropped input never count.
+  human, app, session, run or scheduled input. `last_ask_sender_session_id` names the project chat or the session
+  that sent an old input.
+  Completion facts, run-end notices, call results, handled commands and dropped input never count.
 - `SessionService.GetSessionStatus` returns what `/status` renders for a root, as data, authorized as `ListOutput`.
   `context` holds `used_tokens` and `window_tokens`, the `output_reserve_tokens` kept for the response and the
   `compaction_at_tokens` where compaction fires. While a runner is live, `used_tokens` is the compaction projection
@@ -447,17 +446,17 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   window is unknown or nothing is in context. Tokens and USD `cost_usd` are lifetime sums over the whole root
   tree, cache reads and writes included in `prompt_tokens`. `budget` is the one-shot budget record when one exists.
   Subagent counts, running background processes (never their command text), TODOs, waits, iterations, the episode
-  start and the root's environment (work directory, model, effort, agent type, orchestrator mode,
+  start and the root's environment (work directory, model, effort, agent type,
   `sandbox_enabled` (always false), the enabled MCP server names and the work directory's checked-out `branch`)
   complete it. It costs one `/status` capture and one git branch read by the tree's agent: the call starts that agent when none runs and waits up to 10 seconds for its answer once it is attached. `branch` is empty when the read fails.
-- `SessionService.ListInputs` pages backwards through the human, app, orchestrator-session and scheduled inputs a
+- `SessionService.ListInputs` pages backwards through the human, app, session, run and scheduled inputs a
   root received, slash commands included: `limit` 1–100, `before_id` 0 for the newest page, then the first id
   received; inputs are oldest first and `has_more` means older ones remain. Ids are inbox ids, a separate id space
   from output ids, so a client merges the two by `received_at` and `created_at` and keeps its tail cursor on output
   ids. `sender` names who sent it; `sender_id` carries the manager or API client id for human input and the app id
-  for app input, `sender_session_id` and `sender_name` the orchestrator root. Completion facts, call results and
+  for app input. `sender_session_id` and `sender_name` identify the sending session. Completion facts, call results and
   signals are not listed. Inputs that were handled, rejected or cancelled without an idempotency key (a `/stop`
-  through `StopSession`, an orchestrator's message dropped by `/stop`) are not listed: no index covers them. A
+  through `StopSession`, a sent message dropped by `/stop`) are not listed: no index covers them. A
   page seeks partial indexes below `before_id`, so its cost does not grow with the root's history.
   `SessionInput.text` is the sender's typed text, without the file note, and `files` lists each file's `path`
   and `size_bytes`; the last path element supplies its name. Inputs written before this field keep their note
@@ -542,11 +541,9 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   above `after_id`, oldest first. With `newest` it returns the newest `limit` rows instead, and with
   `before_id` the newest `limit` rows below that id, so a client opens a root at its end and pages back
   toward the beginning; rows stay oldest first. `has_more` reports rows beyond the page in its direction.
-  An orchestrator's `🔔` outcome signal row carries `signal_session_id`, the root it reports on (for `/clear`, the
-  replacement). A project's chat receives a `🔔` outcome signal when a run it started ends, with
-  `signal_run_id` naming the run. Both fields come from the corresponding inbox row and are 0 on other rows.
-  The host's `↪ from` copy of an orchestrator's or app's sent message carries `input_id`, the `ListInputs` id of
-  the input it mirrors, read from its source key; every other row carries 0.
+  A project's chat receives a `🔔` notice when a run it started ends. Its `signal_run_id` names the run.
+  An old session outcome row has `signal_session_id`, read from the inbox's `signal_target_id`.
+  The host's `↪ from` copy of a sent message carries `input_id`, the `ListInputs` id it mirrors.
   A `STEP` row carries `tool_calls` in tool trail order, each with its stored call id and result state.
   A batch's inner lines share its id and state. Other rows carry no calls. A step is published before
   its calls run, and storing their results raises no wake hint: re-read it with `ListOutput` when the
@@ -839,7 +836,7 @@ See [ADR-0145](adr/0145-a-pipelines-schedules-are-the-servers.md).
   interrupted after its transaction, keeping the original `ended_at`. A session already stopping is left to
   finish; an interrupted stop can still reach an earlier execution after `RunAgain`. A repeated stop leaves
   out a session with a pending or accepted `user` or `agent` message newer than that execution's end, including
-  an app's or orchestrator's message; handled commands do not count. An app may stop only a run it started,
+  a message from an app or the project's chat; handled commands do not count. An app may stop only a run it started,
   within its project scope.
   Sessions are reached one after another: a message sent while a session still works and before the stop reaches it
   is cancelled with it, as with `/stop`; a message sent after that session has stopped is left alone.
@@ -1103,8 +1100,8 @@ An app can use session creation, uploads, sends, lists, reads and tails, turn ou
 than boxes and secrets, scoped pipelines and runs, run starts, and its own roots' stop/kill and runs' stop calls.
 `ListModels` lists every configured model;
 an explicit create choice must still be tagged,
-and a model refusal lists the tagged candidates. Shared daemon refusals keep their orchestrator wording, such as
-`only the human can resume it` for a budget park and `kill_session` for the corresponding `KillSession` call.
+and a model refusal lists the tagged candidates. A parked root refuses sends with `only the human can resume it`.
+Stopping a session under an armed budget points to `KillSession`.
 A sleep interrupted by an app message retains the existing notice, "another session sent a message".
 
 The remaining well-formed calls are refused before any side effect. Request validation still runs
@@ -1114,7 +1111,7 @@ first: for example, an empty `ChangeConfiguration` change is `InvalidArgument` e
 |---|---|
 | `SetSessionModel` | `an app cannot change a session's model` |
 | `SetSessionTitle` | `an app cannot rename a session` |
-| `SetOrchestratorMode` | `an app cannot change orchestrator mode` |
+| `SetOrchestratorMode` | `orchestrator mode no longer exists; a project's chat steers its runs` |
 | `CreateProject` | `an app cannot create projects` |
 | `OpenProjectChat` | `an app cannot open a project's chat` |
 | `SavePipeline` | `an app cannot change pipelines` |
@@ -1131,12 +1128,8 @@ first: for example, an empty `ChangeConfiguration` change is `InvalidArgument` e
 | `ListProviderModels` | `an app cannot ask a provider` |
 | Every `ChatService` call | `an app keeps no chat; follow a root with TailOutput` |
 
-An app has no `/config`, `/skill`, `/orchestrate` or other human-input authority in its text. The fixed host-written
-stop and kill commands are its only delegated session commands. A project-scoped app's `SendInput` and `UploadFile` are refused
-when the newest root in the replacement chain has orchestrator mode on:
-`orchestrator mode is on for session #N; a project-scoped app cannot send to it`. An unscoped app may send there;
-reads remain allowed. The check and enqueue are separate: enabling orchestrator mode in the instant between them
-can let one message through.
+An app's `SendInput` carries plain text. The fixed host-written stop and kill commands are its delegated session
+commands.
 For any app, a send or upload targeting the project's current chat returns `PermissionDenied` with
 `session #N is the project's chat; an app cannot send to it`. The check also applies when the supplied id was cleared.
 

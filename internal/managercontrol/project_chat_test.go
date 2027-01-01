@@ -62,8 +62,6 @@ func TestOpenProjectChat_IsTheOperatorsAndNoAppWritesIntoIt(t *testing.T) {
 	assert.Equal(t, want, listed)
 	control, ok := owner.(controllerapi.ChatFocusController)
 	require.True(t, ok)
-	_, err = control.SetOrchestrator(t.Context(), "", chat, true)
-	require.ErrorContains(t, err, "the project's chat works only in its project")
 	summaries, err := control.ChatSessions(t.Context(), "")
 	require.NoError(t, err)
 	listed = make(map[int64]bool)

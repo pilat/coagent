@@ -9,7 +9,6 @@ import (
 
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -23,9 +22,6 @@ type runOutcome struct {
 	hadInput     bool
 	errored      bool
 	publishIdle  bool
-	answered     bool
-	suspended    bool
-	budgetFired  bool
 	startFailure string
 }
 
@@ -45,10 +41,8 @@ func (s *Service) runSession(ctx context.Context, rs *runner) {
 	emptyRuns := 0
 
 	for {
-		answered := last.answered
 		last = s.runOnce(ctx, rs)
 
-		last.answered = last.answered || answered
 		if !last.again {
 			return
 		}
@@ -130,10 +124,6 @@ func (s *Service) runOnce(ctx context.Context, rs *runner) runOutcome {
 func (s *Service) concludeRun(ctx context.Context, rs *runner, result sessionwire.RunEnd,
 	runErr error, out runOutcome, idle bool,
 ) runOutcome {
-	out.answered = result.Answered
-	out.suspended = result.Suspended
-	out.budgetFired = result.BudgetFired
-
 	if runErr != nil {
 		s.handleRunError(ctx, rs.sessionID, result.ErrorReported, runErr)
 
@@ -231,7 +221,7 @@ func (s *Service) finishRunnerDelivery(ctx context.Context, rs *runner, out runO
 	id := rs.sessionID
 
 	deliver := s.finalizeChildLocked(cleanup, id, errored, out.startFailure)
-	s.signalOutcome(ctx, id, runSignalKind(out, errored), 0, orchestrator.Actor{})
+	s.settleSessionBlock(cleanup, id)
 
 	if out.publishIdle && ctx.Err() == nil {
 		s.publishIdle(id)

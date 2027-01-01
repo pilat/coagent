@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"encoding/json"
-	"fmt"
 	"sync"
 	"testing"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/tool"
 )
 
@@ -82,47 +80,6 @@ func TestHarnessScenario_ToolCallsOpenForARootAndItsSubagent(t *testing.T) {
 	}
 }
 
-func TestToolCalls_OfAnOrchestratorMatchItsTrail(t *testing.T) {
-	var target int64
-
-	h := newHarness(t, harnessOptions{
-		respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
-			if hasUserContaining(messages, "send it") && !hasToolResultFor(messages, orchestrator.IDSendToSession) {
-				return callReply(
-					"send",
-					orchestrator.IDSendToSession,
-					fmt.Sprintf(`{"session_id":%d,"message":"hello target"}`, target),
-				)
-			}
-
-			return textReply("done")
-		},
-	})
-	h.startInboxWake()
-	target = h.createRoot(nil)
-	root := modeRoot(t, h)
-	h.say(root, "send it")
-	h.waitAnswer(root, "done")
-	rows, err := toolCallController(t, h).ChatOutputs(h.ctx, "", root, 0, 100)
-	require.NoError(t, err)
-
-	var found bool
-
-	for _, row := range rows {
-		if row.Kind != "step" {
-			continue
-		}
-
-		require.Len(t, row.ToolCalls, 1)
-		call := row.ToolCalls[0]
-		assert.Contains(t, row.Content, "→ "+call.Name+": `"+call.Argument+"`")
-		assert.Equal(t, "hello target", call.Argument)
-		found = true
-	}
-
-	assert.True(t, found)
-}
-
 func TestTrailArguments_NameAParameterOfTheirTool(t *testing.T) {
 	var mu sync.Mutex
 	var schemas []llmwire.ToolSchema
@@ -147,7 +104,7 @@ func TestTrailArguments_NameAParameterOfTheirTool(t *testing.T) {
 			}
 		},
 	})
-	root := modeRoot(t, h)
+	root := h.openProjectChat()
 	h.say(root, "check the trail arguments")
 	h.waitAnswer(root, "done")
 	mu.Lock()
@@ -160,10 +117,15 @@ func TestTrailArguments_NameAParameterOfTheirTool(t *testing.T) {
 			Properties map[string]json.RawMessage `json:"properties"`
 		}
 		require.NoError(t, json.Unmarshal(schema.Parameters, &definition))
-		parameters := make(map[string]string)
+		parameters := make(map[string]any)
 
 		for name := range definition.Properties {
 			parameters[name] = name
+		}
+
+		if schema.Name == "save_pipeline" {
+			require.Contains(t, definition.Properties, "document")
+			parameters["document"] = map[string]string{"name": "name"}
 		}
 
 		arguments, err := json.Marshal(parameters)
@@ -173,18 +135,22 @@ func TestTrailArguments_NameAParameterOfTheirTool(t *testing.T) {
 			Arguments: arguments,
 		}, "", func(value string) string { return value })
 		if line.Argument != "" {
-			assert.Contains(t, definition.Properties, line.Argument, schema.Name)
+			if schema.Name == "save_pipeline" {
+				assert.Equal(t, "name", line.Argument)
+			} else {
+				assert.Contains(t, definition.Properties, line.Argument, schema.Name)
+			}
 			seen[schema.Name] = true
 		}
 	}
 
 	for _, name := range []string{
 		"bash", "edit", "read", "send_file", "write", "ls", "glob", "grep",
-		"webfetch", "websearch", "skill", "task", "list_sessions", "send_to_session", "spawn_session",
+		"webfetch", "websearch", "skill", "task", "read_pipeline", "save_pipeline", "start_run", "send_to_block",
 	} {
 		assert.True(t, seen[name], name)
 	}
-	assert.Len(t, seen, 15)
+	assert.Len(t, seen, 16)
 }
 
 func TestToolCall_ArgumentsMaskJSONStrings(t *testing.T) {

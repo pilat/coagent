@@ -1,5 +1,5 @@
 import { ActionIcon, Menu, TextInput } from "@mantine/core";
-import { IconCircleX, IconDots, IconHierarchy2, IconPencil } from "@tabler/icons-react";
+import { IconCircleX, IconDots, IconPencil } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { handleApiError, sessions } from "../lib/client";
 import { sessionName } from "../lib/sessionRows";
@@ -34,7 +34,7 @@ export function useAct(): { act: Act; error: string; busy: boolean } {
   return { act, error, busy };
 }
 
-type Topic = "rename" | "orchestrator" | "kill";
+type Topic = "rename" | "kill";
 
 type Asked = { root: Root; topic: Topic; opened: boolean; revision: number; busy: boolean; error: string };
 
@@ -111,25 +111,11 @@ export function killOf(root: Root): Action {
   };
 }
 
-export function orchestratorOf(root: Root): Action {
-  const name = sessionName(root.key, root.title);
-  return {
-    title: `Turn orchestrator mode ${root.orch ? "off" : "on"} for “${name}”?`,
-    text: root.orch
-      ? "The session will work only in its own project again."
-      : "The session will be able to read, message and start sessions in other projects.",
-    confirm: root.orch ? "Turn off" : "Turn on",
-    call: () => sessions.setOrchestratorMode({ sessionId: root.id, on: !root.orch }),
-  };
-}
-
 /** The dialogs behind a run's menu. Both stay mounted: only a dialog that sees itself open gives the focus back. */
 export function RunDialogs({ question }: { question: Question }) {
   const { asked, opened, close, send } = question;
   const { root, topic } = asked ?? {};
-  let action: Action | undefined;
-  if (root && topic === "kill") action = killOf(root);
-  if (root && topic === "orchestrator") action = orchestratorOf(root);
+  const action = root && topic === "kill" ? killOf(root) : undefined;
   const confirm = () => {
     // The button can still be clicked while the dialog fades out.
     if (opened && action) void send(action.call);
@@ -145,7 +131,7 @@ export function RunDialogs({ question }: { question: Question }) {
         opened={opened && !!action}
         title={action?.title ?? ""}
         confirm={action?.confirm ?? ""}
-        destructive={topic === "kill"}
+        destructive
         busy={asked?.busy}
         error={asked?.error}
         onConfirm={confirm}
@@ -170,6 +156,7 @@ export function RunMenu({ root, onAsk, inRow }: MenuProps) {
     button.current?.focus();
     onAsk(root, topic);
   };
+  if (root.runId) return null;
   return (
     <Menu position="bottom-end">
       <Menu.Target>
@@ -183,22 +170,13 @@ export function RunMenu({ root, onAsk, inRow }: MenuProps) {
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        {root.runId ? null : (
-          <Menu.Item leftSection={<IconPencil size={14} stroke={1.5} />} onClick={() => ask("rename")}>
-            Rename…
-          </Menu.Item>
-        )}
-        <Menu.Item leftSection={<IconHierarchy2 size={14} stroke={1.5} />} onClick={() => ask("orchestrator")}>
-          {root.orch ? "Turn orchestrator mode off…" : "Turn orchestrator mode on…"}
+        <Menu.Item leftSection={<IconPencil size={14} stroke={1.5} />} onClick={() => ask("rename")}>
+          Rename…
         </Menu.Item>
-        {root.runId ? null : (
-          <>
-            <Menu.Divider />
-            <Menu.Item color="var(--ui-tone-error)" leftSection={<IconCircleX size={14} stroke={1.5} />} onClick={() => ask("kill")}>
-              Kill…
-            </Menu.Item>
-          </>
-        )}
+        <Menu.Divider />
+        <Menu.Item color="var(--ui-tone-error)" leftSection={<IconCircleX size={14} stroke={1.5} />} onClick={() => ask("kill")}>
+          Kill…
+        </Menu.Item>
       </Menu.Dropdown>
     </Menu>
   );

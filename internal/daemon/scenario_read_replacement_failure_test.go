@@ -16,7 +16,7 @@ func TestScenario_AReadWithAReplacementCycleIsUnavailable(t *testing.T) {
 	h := operatorReadHarness(t, harnessOptions{})
 	root := h.createRoot(nil)
 	fixture := seedOperatorReads(t, h, root)
-	newest := clearReadTarget(t, h, root)
+	newest := clearScenarioRoot(t, h, root)
 	_, err := h.db.ExecContext(t.Context(), `UPDATE session_outbox SET session_id = ?
 		WHERE type = 'session_replaced' AND json_extract(attributes, '$.old_session_id') = ?`, root, root)
 	require.NoError(t, err)

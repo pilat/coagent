@@ -58,7 +58,7 @@ func assertSchemaGolden(t *testing.T, db *sql.DB, name string) {
 	assert.Equal(
 		t,
 		[]string{
-			"47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63",
+			"47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64",
 		},
 		stringColumn(t, db,
 			`SELECT CAST(version_id AS TEXT) FROM goose_db_version

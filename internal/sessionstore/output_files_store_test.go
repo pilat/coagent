@@ -31,7 +31,7 @@ func TestChatOutputs_RowsCarryTheirFile(t *testing.T) {
 		t.Helper()
 		require.Len(t, rows, 2)
 		assert.Equal(t, &file, rows[0].File)
-		assert.Equal(t, WatchKindNotice, rows[0].Kind)
+		assert.Equal(t, outputKindNotice, rows[0].Kind)
 		assert.Nil(t, rows[1].File)
 	}
 
