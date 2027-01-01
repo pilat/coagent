@@ -5,6 +5,7 @@ import { blockNamed, connectionId } from "../lib/pipeline";
 import { addBlock, connect, disconnect, insertBlock, removeBlock, updateBlock, type Asked } from "../lib/pipelineEdits";
 import { arranged, placed } from "../lib/pipelineLayout";
 import { go, type Route } from "../lib/route";
+import { NewRunButton } from "./run/NewRun";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Page } from "../ui/Page";
 import { ErrorNote } from "../ui/States";
@@ -140,17 +141,20 @@ export function PipelineEditor({ pipeline, images, first, chosen = "", back, fai
       failed={failed}
       actions={
         work.stored.id ? (
-          <RemovePipelineButton
-            pipeline={work.stored}
-            disabled={work.busy}
-            withLabel
-            onRefresh={onRefresh}
-            onRemoved={() => {
-              guard.release();
-              go(back.route);
-            }}
-          />
-        ) : null
+          <>
+            <NewRunButton only={work.stored} disabled={work.dirty || work.busy} />
+            <RemovePipelineButton
+              pipeline={work.stored}
+              disabled={work.busy}
+              withLabel
+              onRefresh={onRefresh}
+              onRemoved={() => {
+                guard.release();
+                go(back.route);
+              }}
+            />
+          </>
+        ) : <NewRunButton disabled only={work.stored} />
       }
       fill
     >

@@ -7,7 +7,7 @@ import { Card } from "../ui/Card";
 import { StateFilter } from "../ui/StateFilter";
 import { Empty, Loading } from "../ui/States";
 import { PipelinesTable } from "./PipelinesTable";
-import { FirstPipeline } from "./FirstPipeline";
+import { FirstPipeline } from "../pipeline/FirstPipeline";
 import { NewPipelineButton } from "./NewPipeline";
 
 type Props = {

@@ -33,6 +33,12 @@ export function pastWords(at: Date, now = new Date()): string {
   return midnight(at) === midnight(now) ? ago(at.getTime()) : dayWords(at, now);
 }
 
+/** 2nd, 3rd, 11th. */
+export function ordinal(n: number): string {
+  const ending = Math.floor(n / 10) % 10 === 1 ? undefined : ["st", "nd", "rd"][(n % 10) - 1];
+  return `${n}${ending ?? "th"}`;
+}
+
 export function byteSize(bytes: bigint): string {
   const n = Number(bytes);
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;

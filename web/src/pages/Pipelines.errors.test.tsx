@@ -11,7 +11,7 @@ import { PipelinePage } from "./PipelinePage";
 import { PipelinesPage } from "./PipelinesPage";
 import { ProjectPage } from "./ProjectPage";
 import { ProjectsPage } from "./ProjectsPage";
-import { RunsPage } from "./RunsPage";
+import { SessionsPage } from "./SessionsPage";
 
 vi.mock("../lib/boxes", async (original) => ({
   ...await original<typeof import("../lib/boxes")>(),
@@ -44,7 +44,7 @@ it("keeps a pipeline failure with Try again only in views that show pipelines", 
   }
   for (const html of [
     render(<ProjectsPage />),
-    render(<RunsPage />),
+    render(<SessionsPage />),
     render(<ProjectPage workDir="/work/shop" tab="runs" />),
   ]) {
     expect(html).not.toContain("Pipelines refused");

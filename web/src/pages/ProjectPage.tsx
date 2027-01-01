@@ -1,48 +1,54 @@
 import { Anchor, Group, Stack, Tabs } from "@mantine/core";
-import { IconActivity, IconBox, IconRoute, type Icon } from "@tabler/icons-react";
+import { IconBox, IconMessageCircle, IconPlayerPlay, IconRoute, type Icon } from "@tabler/icons-react";
 import { boxesOf, boxKey, useBoxes } from "../lib/boxes";
 import { usePipelines } from "../lib/usePipelines";
-import { projectList, runsOfProject } from "../lib/projects";
+import { projectList, workOfProject } from "../lib/projects";
 import { hrefOf, type ProjectTab, type Route } from "../lib/route";
-import { useDetails } from "../lib/runs";
+import { useDetails } from "../lib/sessionRows";
 import { S, loadAll, tsDate } from "../lib/store";
 import { Page } from "../ui/Page";
 import { Figure, MonoValue, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import { BoxState } from "./BoxFacts";
 import { BoxCard } from "./BoxCard";
-import { PlusButton, useNewRun } from "./NewRun";
+import { useNewProject } from "./NewProject";
+import { PlusButton, useNewSession } from "./NewSession";
+import { useNewRun } from "../pipeline/run/NewRun";
+import { ProjectRuns } from "./RunsPage";
 import { ProjectState } from "./ProjectState";
 import { ProjectPipelines } from "./ProjectPipelines";
-import { RunsCard } from "./RunsCard";
+import { SessionsCard, useSessionsView } from "./SessionsCard";
 
 const TABS: { value: ProjectTab; label: string; icon: Icon }[] = [
-  { value: "runs", label: "Runs", icon: IconActivity },
   { value: "pipelines", label: "Pipelines", icon: IconRoute },
+  { value: "runs", label: "Runs", icon: IconPlayerPlay },
+  { value: "sessions", label: "Sessions", icon: IconMessageCircle },
   { value: "environment", label: "Environment", icon: IconBox },
 ];
 
-const UNLISTED = "The server does not list this folder. It lists a temporary project only while it has a live run; " +
-  "another folder may have been moved, deleted or hidden.";
+const UNLISTED = "The server does not list this folder. It lists a temporary project only while it has a live session. " +
+  "Another folder may have been moved, deleted or hidden.";
 
 // The library's tab passes these on, although its types know only a button. A link opens in a new browser tab too.
 const linkTo = (route: Route) => ({ component: "a", href: hrefOf(route) });
 
 export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab }) {
   const stored = useDetails();
+  const sessions = useSessionsView(workDir);
   const read = useBoxes();
-  const pipelines = usePipelines(tab === "runs" ? [] : [workDir]);
+  const pipelines = usePipelines(tab === "pipelines" || tab === "environment" ? [workDir] : []);
   const { boxes } = read;
   const project = projectList().find((p) => p.workDir === workDir);
-  const runs = runsOfProject(workDir);
+  const runs = workOfProject(workDir);
   // Stored runs still name a project that discovery no longer lists.
   const name = project?.name ?? workDir.split("/").pop() ?? workDir;
   const unlisted = S.loaded && !project;
   const rows = boxesOf(workDir, name, boxes?.boxes ?? [], pipelines.pipelines);
   const shown = rows.find((row) => row.box?.running) ?? rows.find((row) => row.box);
-  // The path stands in the form, where it can be corrected.
-  const newRun = useNewRun({ kind: unlisted ? "folder" : "project", value: workDir }, name);
-  const reason = S.error || (tab === "runs" ? stored.error : pipelines.error);
+  const newSession = useNewSession({ kind: "project", value: workDir }, name);
+  const newProject = useNewProject();
+  const newRun = useNewRun({ workDir });
+  const reason = S.error || (tab === "sessions" ? stored.error : tab === "runs" ? "" : pipelines.error);
   return (
     <Page
       title={name}
@@ -95,7 +101,17 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           ))}
         </Tabs.List>
         <Tabs.Panel value="runs" pt="lg">
-          {S.loaded || !S.error ? <RunsCard stored={stored} workDir={workDir} onNewRun={() => newRun.open()} /> : null}
+          <ProjectRuns workDir={workDir} onStart={() => newRun.open()} />
+        </Tabs.Panel>
+        <Tabs.Panel value="sessions" pt="lg">
+          <SessionsCard
+            stored={stored}
+            list={sessions}
+            workDir={workDir}
+            actions={unlisted
+              ? <PlusButton variant="default" label="New project" onClick={() => newProject.open(workDir)} />
+              : <PlusButton variant="default" label="New session" onClick={newSession.open} />}
+          />
         </Tabs.Panel>
         <Tabs.Panel value="pipelines" pt="lg">
           <ProjectPipelines workDir={workDir} read={pipelines} />
@@ -106,6 +122,8 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           </Stack>
         </Tabs.Panel>
       </Tabs>
+      {newSession.form}
+      {newProject.form}
       {newRun.form}
     </Page>
   );

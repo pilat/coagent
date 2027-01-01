@@ -1,182 +1,114 @@
-import { Anchor, Group, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 import type { ReactNode } from "react";
+import { RunStarter, type Run } from "../gen/coagent/v1/coagent_pb";
 import type { Sort } from "../lib/listView";
-import { modelName } from "../lib/models";
-import { previewLine } from "../lib/preview";
+import { isLive, progressWords, runStatus, runTitle, took } from "../lib/pipelineRuns";
 import { hrefOf } from "../lib/route";
-import { runName, type Run } from "../lib/runs";
-import { S, needs, stateOf, type StateKind } from "../lib/store";
-import { RunDialogs, RunMenu, useRunQuestion } from "../run/RunActions";
-import { StateBadge } from "../run/StateBadge";
+import { runNeeds } from "../lib/runLists";
+import { tsDate } from "../lib/store";
 import { StopButton } from "../run/StopButton";
-import { DataTable, Pager, sortRows, type Column } from "../ui/DataTable";
+import { PagedTable, RowName, type Column } from "../ui/DataTable";
 import { ProjectLink } from "../ui/ProjectLink";
-import ui from "../ui/ui.module.css";
+import { StatusBadge } from "../ui/StatusBadge";
+import walk from "../pipeline/run/walk.module.css";
 import { Tag } from "../ui/Values";
-import { Ago } from "./Ago";
 import css from "./pages.module.css";
+import { When } from "./When";
 
 const PAGE = 50;
+const addressOf = ({ id }: Run) => hrefOf({ page: "run", id: String(id), pane: null });
+const time = (at: Run["startedAt"]) => tsDate(at)?.getTime();
 
-// What waits for the operator stands above what works, and that above what rests.
-const URGENCY: Record<StateKind, number> = { blocked: 4, replied: 4, working: 3, later: 2, quiet: 1 };
-
-function urgency({ root }: Run): number {
-  if (!root) return 0;
-  return needs(root) ? URGENCY.blocked : URGENCY[stateOf(root).k];
-}
-
-function RunName({ run }: { run: Run }) {
-  const facts = [`#${run.id}`, previewLine(run.root?.latest)].filter(Boolean).join(" · ");
-  return (
+const NAME: Column<Run> = {
+  title: "Run",
+  sort: (run) => runTitle(run),
+  cell: (run) => (
     <>
-      <Group gap="sm" wrap="nowrap">
-        <Anchor
-          className={ui.opensRow}
-          href={hrefOf({ page: "run", id: run.id, pane: null })}
-          title={runName(run.id, run.title)}
-          c="var(--ui-text)"
-          fw={500}
-          size="sm"
-          truncate
-        >
-          {run.title || "Untitled"}
-        </Anchor>
-        {run.root?.scheduled && stateOf(run.root).k !== "later" ? <Tag>scheduled</Tag> : null}
-        {run.root?.orch ? <Tag>orchestrator</Tag> : null}
+      <Group gap="xs" wrap="nowrap">
+        {runNeeds(run) ? <span className={walk.news} title="Needs you" /> : null}
+        <RowName href={addressOf(run)} name={runTitle(run)} />
+        {run.startedBy === RunStarter.SCHEDULE ? <Tag>scheduled</Tag> : null}
       </Group>
-      <Text className={css.preview} truncate>
-        {facts}
-      </Text>
+      <Text className={css.preview} truncate title={progressWords(run)}>{progressWords(run)}</Text>
     </>
-  );
-}
-
-type RowProps = { run: Run; onAsk: ReturnType<typeof useRunQuestion>["ask"] };
-
-function RowActions({ run, onAsk }: RowProps) {
-  const { root } = run;
-  if (!root) return null;
-  return (
-    <Group gap={2} wrap="nowrap" justify="flex-end">
-      {stateOf(root).k === "working" ? <StopButton root={root} inRow /> : null}
-      <RunMenu root={root} onAsk={onAsk} inRow />
-    </Group>
-  );
-}
+  ),
+};
 
 const PROJECT: Column<Run> = {
   title: "Project",
   width: "16%",
-  sort: (run) => run.project.toLowerCase(),
-  cell: (run) => <ProjectLink workDir={run.workDir} name={run.project} quiet />,
+  sort: (run) => run.projectName,
+  cell: (run) => <ProjectLink workDir={run.workDir} name={run.projectName} quiet />,
 };
 
-// Without a date a run has just started or is still ending: it counts as newest.
-const time = (at: Date | null) => at?.getTime() ?? Infinity;
-
-const STATE: Column<Run> = {
-  title: "State",
-  width: 120,
-  sort: urgency,
-  cell: (run) => <StateBadge state={run.root ? stateOf(run.root) : null} />,
-};
-
-const MODEL_AND_START: Column<Run>[] = [
+const FACTS: Column<Run>[] = [
   {
-    title: "Model",
-    width: "15%",
-    wide: true,
-    sort: (run) => modelName(run.model).toLowerCase(),
-    cell: (run) => (
-      <Text size="sm" c="dimmed" title={run.model} truncate>
-        {modelName(run.model)}
-      </Text>
-    ),
+    title: "Pipeline",
+    width: "16%",
+    sort: (run) => run.pipelineName,
+    cell: (run) => <Text size="sm" truncate title={run.pipelineName}>{run.pipelineName}</Text>,
   },
+  { title: "State", width: 108, sort: ({ state }) => -state, cell: (run) => <StatusBadge {...runStatus(run)} /> },
   {
     title: "Started",
     right: true,
+    width: 120,
+    sort: (run) => time(run.startedAt),
+    firstDesc: true,
+    cell: (run) => <When at={tsDate(run.startedAt)} />,
+  },
+  {
+    title: "Took",
+    right: true,
+    width: 86,
     wide: true,
-    width: 92,
-    sort: (run) => time(run.started),
-    cell: (run) => <Ago at={run.started} />,
+    sort: (run) => run.startedAt ? (time(run.endedAt) ?? Date.now()) - time(run.startedAt)! : undefined,
+    firstDesc: true,
+    cell: (run) => <Text span size="sm" c="dimmed">{took(run)}</Text>,
   },
 ];
 
-const lastDate = (title: string): Column<Run> => ({
-  title,
-  right: true,
-  width: 124,
-  sort: (run) => time(run.last),
-  cell: (run) => <Ago at={run.last} />,
-});
-
-// An order by a column absent from this list falls back to its default.
-const orderOf = (columns: Column<Run>[], sort: Sort, ended: boolean): Sort =>
-  columns.some(({ title }) => title === sort.by) ? sort : { by: ended ? "Ended" : "State", desc: true };
-
-const current = (run: Run): Run => {
-  const root = S.roots.get(run.id);
-  if (!root) return { ...run, root };
-  return {
-    ...run,
-    root,
-    title: root.title,
-    model: root.model,
-    last: root.at ? new Date(root.at) : run.last,
-  };
-};
-
 type Props = {
   runs: Run[];
-  ended?: boolean;
-  view?: unknown;
+  view: unknown;
   empty?: ReactNode;
-  withProject?: boolean;
+  withProject: boolean;
   sort: Sort;
   onSort: (sort: Sort) => void;
   page: number;
   onPageChange: (page: number) => void;
+  current: (row: Run) => Run;
+  readStopped: (id: bigint) => Promise<void>;
 };
 
-export function RunsTable(props: Props) {
-  const { runs, ended = false, view, empty, withProject = false, sort, onSort, page, onPageChange } = props;
-  const question = useRunQuestion();
+export function RunsTable({ runs, view, empty, withProject, sort, onSort, page, onPageChange, current, readStopped }: Props) {
+  const known = new Set(runs.map(({ id }) => id));
   const columns: Column<Run>[] = [
-    { title: "Run", sort: (run) => runName(run.id, run.title).toLowerCase(), cell: (run) => <RunName run={run} /> },
-    ...(withProject ? [PROJECT] : []),
-    ...(ended ? [] : [STATE]),
-    ...MODEL_AND_START,
-    lastDate(ended ? "Ended" : "Last activity"),
-  ];
-  if (!ended) {
-    columns.push({
+    NAME, ...(withProject ? [PROJECT] : []), ...FACTS,
+    {
       title: "Actions",
       hideTitle: true,
       right: true,
-      width: 88,
-      cell: (run) => <RowActions run={run} onAsk={question.ask} />,
-    });
-  }
-  const pages = Math.max(1, Math.ceil(runs.length / PAGE));
-  const shown = Math.min(page, pages);
-  const order = orderOf(columns, sort, ended);
+      width: 68,
+      cell: (run) => isLive(run) ? (
+        <StopButton inRow runId={run.id} blocked={!known.has(run.id)} onStopped={() => void readStopped(run.id)} />
+      ) : null,
+    },
+  ];
   return (
-    <>
-      <DataTable
-        rows={sortRows(runs, columns, order).slice((shown - 1) * PAGE, shown * PAGE)}
-        rowKey={(run) => run.id}
-        rowHref={(run) => hrefOf({ page: "run", id: run.id, pane: null })}
-        sort={order}
-        onSort={onSort}
-        hold={{ view, current }}
-        empty={empty}
-        minWidth={700}
-        columns={columns}
-      />
-      <RunDialogs question={question} />
-      <Pager page={shown} size={PAGE} total={runs.length} onChange={onPageChange} />
-    </>
+    <PagedTable
+      rows={runs}
+      rowKey={(run) => String(run.id)}
+      rowHref={addressOf}
+      sort={sort}
+      onSort={onSort}
+      hold={{ view, current }}
+      empty={empty}
+      minWidth={720}
+      columns={columns}
+      page={page}
+      size={PAGE}
+      onPageChange={onPageChange}
+    />
   );
 }

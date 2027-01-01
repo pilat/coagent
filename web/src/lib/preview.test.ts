@@ -3,7 +3,7 @@ import { OutputType } from "../gen/coagent/v1/coagent_pb";
 import { firstLine } from "./preview";
 
 it("names a replacement as the new run started by clearing its predecessor", () => {
-  expect(firstLine({ type: OutputType.SESSION_REPLACED, content: "" })).toBe("Started by /clear of the run before.");
+  expect(firstLine({ type: OutputType.SESSION_REPLACED, content: "" })).toBe("Started by /clear of the session before.");
 });
 
 it.each([

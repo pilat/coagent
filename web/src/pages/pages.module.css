@@ -110,8 +110,8 @@
   white-space: nowrap;
 }
 
-.drawing {
+.pipelineActions {
   display: flex;
-  flex: 1;
-  min-height: 420px;
+  justify-content: flex-end;
+  gap: 2px;
 }

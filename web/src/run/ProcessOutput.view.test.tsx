@@ -31,7 +31,14 @@ it("names the process and shows a pending repeat read after an error", () => {
   expect(html).not.toContain("Earlier read failed");
 });
 
-it("waits for the run's state without offering an output read", () => {
+it("offers an explicit output read for a resting session", () => {
+  const html = render(<ProcessOutput sessionId={1n} id="process" live={false} ended={false} resting />);
+  expect(html).not.toContain("Loading output…");
+  expect(html).toContain("Read the output");
+  expect(html).toContain("starts its project&#x27;s box");
+});
+
+it("waits for the session's state without offering an output read", () => {
   const html = render(<ProcessOutput sessionId={1n} id="process" live={false} ended={false} />);
   expect(html).toContain("Loading output…");
   expect(html).not.toContain("Read the output");

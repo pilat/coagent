@@ -1,7 +1,7 @@
 import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { blankPipeline, examplePipeline } from "../lib/pipelineNew";
 import { hrefOf } from "../lib/route";
-import { Miniature } from "../pipeline/Miniature";
+import { Miniature } from "./Miniature";
 import css from "./first.module.css";
 
 type OfferProps = { workDir: string; id: "new" | "example"; drawing: Pipeline; title: string; about: string };

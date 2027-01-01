@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { sessions } from "../lib/client";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import { refreshList, S } from "../lib/store";
 import { DialogForm, FormDialog } from "../ui/FormDialog";
 import { RenameForm, RunDialogs, useRunQuestion } from "./RunActions";

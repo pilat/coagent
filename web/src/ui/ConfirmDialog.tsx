@@ -6,11 +6,14 @@ import { ErrorNote } from "./States";
 import css from "./states.module.css";
 
 /** The consequences of an act under one word. */
-export function DialogList({ label, items, strong }: { label: string; items: ReactNode[]; strong?: boolean }) {
+export function DialogList({ label, items, strong, foot }: { label: string; items: ReactNode[]; strong?: boolean; foot?: string }) {
   return (
     <div className={css.dialogList} data-strong={strong || undefined}>
       <div>{label}</div>
-      <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+      <div>
+        <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+        {foot ? <div>{foot}</div> : null}
+      </div>
     </div>
   );
 }

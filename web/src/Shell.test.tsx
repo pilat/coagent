@@ -3,6 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { GetConfigurationResponseSchema, InputSender, RuntimeState } from "./gen/coagent/v1/coagent_pb";
 import { C } from "./lib/configuration";
 import type { Route } from "./lib/route";
+import { storedRoot } from "./lib/sessionRows";
 import { S } from "./lib/store";
 import { Shell } from "./Shell";
 import { render } from "./test/render";
@@ -17,9 +18,17 @@ afterEach(() => {
 
 const shell = () => render(<Shell route={{ page: "run", id: "1", pane: null }}>The page</Shell>);
 
+it.each([["12", "runs"], [undefined, "sessions"]] as const)("marks %s's conversation under %s", (runId, section) => {
+  S.roots.set("7", { ...storedRoot(7n), runId });
+  const html = render(<Shell route={{ page: "session", id: "7", pane: null }}>The page</Shell>);
+  expect(html.match(/<a[^>]*data-active="true"[^>]*>/g)).toEqual([expect.stringContaining(`href="#/${section}"`)]);
+  const legacy = render(<Shell route={{ page: "run", id: "7", pane: null }}>The page</Shell>);
+  expect(legacy.match(/<a[^>]*data-active="true"[^>]*>/g)).toEqual([expect.stringContaining(`href="#/${section}"`)]);
+});
+
 it("lists every section, marks the open one and shows the page", () => {
   const html = shell();
-  for (const page of ["projects", "runs", "pipelines", "environments", "secrets", "providers", "models"]) expect(html).toContain(`href="#/${page}"`);
+  for (const page of ["projects", "runs", "sessions", "pipelines", "environments", "secrets", "providers", "models"]) expect(html).toContain(`href="#/${page}"`);
   expect([...html.matchAll(/class="[^"]*heading[^"]*">([^<]+)/g)].map((match) => match[1])).toEqual(["Work", "Infrastructure", "Models"]);
   expect(html.match(/<a[^>]*data-active="true"[^>]*>/g)).toEqual([expect.stringContaining('href="#/runs"')]);
   expect(html).toContain("The page");
@@ -32,7 +41,7 @@ it("links the whole brand to the client's home", () => {
   expect(brand?.[1]).toContain("tabler-icon-terminal-2");
 });
 
-it("counts the runs that wait for the operator and names the connection", () => {
+it("counts the sessions that wait for the operator and names the connection", () => {
   S.roots.set("1", {
     id: 1n, key: "1", title: "Sample", project: "sample", projectDir: "/work/sample", model: "", effort: "", scheduled: false,
     orch: false, temp: false, at: 0, over: true, state: RuntimeState.ERROR, ask: InputSender.HUMAN, status: "active",
@@ -41,7 +50,7 @@ it("counts the runs that wait for the operator and names the connection", () => 
   localStorage.setItem("coagent.seen.1", "1");
   S.conn = "retry";
   const html = shell();
-  expect(html).toMatch(/title="1 run needs you"[^>]*>1<\/span>/);
+  expect(html).toMatch(/title="1 session needs you"[^>]*>1<\/span>/);
   expect(html).toContain("Reconnecting…");
   S.conn = "live";
   expect(shell()).toContain("Connected");

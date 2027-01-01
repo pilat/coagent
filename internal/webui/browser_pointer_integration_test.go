@@ -150,11 +150,12 @@ func (p *browserPointer) pressKey(key string) error {
 // ServeHTTP moves the pointer or sends the keyboard input requested by the page.
 func (p *browserPointer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var point struct {
-		X, Y  float64
-		Enter bool
-		Click bool
-		Key   string
-		Text  string
+		X, Y       float64
+		Enter      bool
+		Click      bool
+		ClickCount int
+		Key        string
+		Text       string
 	}
 	err := json.NewDecoder(r.Body).Decode(&point)
 	if err == nil && p.page == "" {
@@ -190,7 +191,7 @@ func (p *browserPointer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"y":          point.Y,
 			"button":     "left",
 			"buttons":    1,
-			"clickCount": 1,
+			"clickCount": max(1, point.ClickCount),
 		}, &struct{}{})
 	}
 	if err != nil {

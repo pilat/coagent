@@ -85,7 +85,7 @@ export function Call({ lines, owner }: { lines: Tool[]; owner: bigint }) {
         </UnstyledButton>
         <a
           className={css.link}
-          href={hrefOf({ page: "run", id: runId, pane: { kind: "call", owner: String(owner), id } })}
+          href={hrefOf({ page: "session", id: runId, pane: { kind: "call", owner: String(owner), id } })}
           title="Link to this call"
           aria-label="Link to this call"
         >

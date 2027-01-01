@@ -1,15 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { storedRoot, type Run } from "../lib/runs";
+import { storedRoot, type SessionRow } from "../lib/sessionRows";
 import { S, saveLocalMsgs } from "../lib/store";
 import { render } from "../test/render";
 import { SearchInput } from "../ui/SearchInput";
 import { StateFilter } from "../ui/StateFilter";
-import { RunsCard } from "./RunsCard";
-import { RunsTable } from "./RunsTable";
+import { SessionsCard, useSessionsView } from "./SessionsCard";
+import { SessionsTable } from "./SessionsTable";
 
 vi.mock("../ui/SearchInput", () => ({ SearchInput: vi.fn(() => null) }));
 vi.mock("../ui/StateFilter", () => ({ StateFilter: vi.fn(() => null) }));
-vi.mock("./RunsTable", () => ({ RunsTable: vi.fn(() => null) }));
+vi.mock("./SessionsTable", () => ({ SessionsTable: vi.fn(() => null) }));
 
 afterEach(() => {
   S.roots.clear();
@@ -32,16 +32,17 @@ it.each(["/work/coagent", undefined])("searches the fields named by its label: %
       saveLocalMsgs(root.key, [{ ikey: "draft", text: "retry", at: 0, after: "0", status: "failed" }]);
     }
   }
-  const ended: Run[] = ["Agent history", "Formatting history", "Agent outside"].map((title, index) => ({
+  const ended: SessionRow[] = ["Agent history", "Formatting history", "Agent outside"].map((title, index) => ({
     id: String(index + 6), title, project: index === 2 ? "other" : "coagent",
     workDir: index === 2 ? "/work/other" : "/work/coagent", model: "", started: null, last: null,
   }));
-  const draw = () => render(<RunsCard stored={{ details: [], ended, error: null }} workDir={workDir} onNewRun={() => {}} />);
+  const Card = () => <SessionsCard stored={{ details: [], ended, error: null }} list={useSessionsView(workDir)} workDir={workDir} />;
+  const draw = () => render(<Card />);
   draw();
   vi.mocked(SearchInput).mock.calls.at(-1)![0].onChange("agent");
   draw();
   const input = vi.mocked(SearchInput).mock.calls.at(-1)![0];
-  const rows = vi.mocked(RunsTable).mock.calls.at(-1)![0].runs;
+  const rows = vi.mocked(SessionsTable).mock.calls.at(-1)![0].runs;
   const options = vi.mocked(StateFilter).mock.calls.at(-1)![0].options;
   expect.soft(input.label).toBe(workDir ? "Search by name or number" : "Search by name, number or project");
   expect.soft(rows.map((run) => run.id).sort()).toEqual(workDir ? ["1", "3"] : ["1", "2", "3", "4", "5"]);

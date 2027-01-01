@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { ListSessionDetailsResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "./client";
-import { useDetails } from "./runs";
+import { useDetails } from "./sessionRows";
 
 const redraw = vi.hoisted(() => vi.fn());
 vi.mock("react", async (original) => {

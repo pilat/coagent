@@ -20,7 +20,8 @@ The library's default routes cross cards and do not express the server's way-bac
 
 All canvases use `pipeline/Canvas.tsx`, which sets `proOptions.hideAttribution` to true.
 The makers' link is absent; the bundled MIT notice stays in the build's `licenses.md`.
-This stage exposes no editing, dragging, connection creation or deletion.
+Runs and Sessions are listed apart. The same canvas draws the run's stored pipeline with the server's block
+states and paths taken. A run's AI blocks lead to the existing session page within the run's tree.
 
 ## Consequences
 

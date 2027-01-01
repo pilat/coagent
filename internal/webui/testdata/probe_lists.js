@@ -65,30 +65,30 @@ async function checkHeldOrder() {
   checked.order_held = order() === before;
   await pointAt(document.querySelector("main h1"));
   checked.order_released = !!await until(() => order() !== before && rows()[0].textContent.includes("Error"));
-  const menuCount = document.querySelector(".mantine-AppShell-navbar [aria-label='1 run needs you']");
+  const menuCount = document.querySelector(".mantine-AppShell-navbar [aria-label='1 session needs you']");
   const filter = [...document.querySelectorAll("main label")].find((label) => label.textContent.startsWith("Needs you"));
   checked.menu_count_matches_filter = menuCount?.textContent === "1" && filter?.textContent === "Needs you 1" &&
-    document.title === "(1) Runs · coagent";
+    document.title === "(1) Sessions · coagent";
   changedRun = null;
   event({ sessionId: "7", type: "SESSION_EVENT_TYPE_ACTIVITY" });
-  await until(() => document.title === "Runs · coagent" && order() === before);
+  await until(() => document.title === "Sessions · coagent" && order() === before);
 
   // Enter in a dialog gives a visible focus back to the row, although nobody is in the list any more.
-  const button = rows().at(-1).querySelector("button[aria-label='Actions on the run']");
+  const button = rows().at(-1).querySelector("button[aria-label='Actions on the session']");
   await menu(button, "Rename…");
   await until(() => document.activeElement === modal()?.querySelector("input"));
   await input({ enter: true });
   await until(() => !modal() && document.activeElement === button);
   changedRun = { id: "7", state: "RUNTIME_STATE_ERROR" };
   event({ sessionId: "7", type: "SESSION_EVENT_TYPE_ACTIVITY" });
-  await until(() => document.title === "(1) Runs · coagent");
+  await until(() => document.title === "(1) Sessions · coagent");
   await pause(1200);
   checked.keyboard_holds_order = order() === before;
   await pointAt(document.querySelector("main .mantine-SegmentedControl-root"));
   checked.order_released_after_dialog = !!await until(() => order() !== before);
   changedRun = null;
   event({ sessionId: "7", type: "SESSION_EVENT_TYPE_ACTIVITY" });
-  await until(() => document.title === "Runs · coagent");
+  await until(() => document.title === "Sessions · coagent");
 }
 
 async function checkPlaceInList() {
@@ -97,14 +97,14 @@ async function checkPlaceInList() {
   const choose = (value) => document.querySelector(`main input[type=radio][value=${value}]`)?.click();
   const long = () => document.querySelectorAll("main tbody tr").length === 40;
   const openProject = async () => {
-    location.hash = "#/projects/%2Fwork%2Fshop";
+    location.hash = "#/projects/%2Fwork%2Fshop/sessions";
     await until(() => document.querySelector("main h1")?.textContent === "shop");
   };
   await openProject();
   choose("ended");
   await until(long);
-  location.hash = "#/runs";
-  await until(() => document.querySelector("main h1")?.textContent === "Runs");
+  location.hash = "#/sessions";
+  await until(() => document.querySelector("main h1")?.textContent === "Sessions");
   choose("ended");
   await until(long);
   window.scrollTo(0, 700);
@@ -124,13 +124,13 @@ async function checkPlaceInList() {
 async function checkInteractions() {
   report.step = "run actions";
   const checked = report.interactions;
-  const headButton = document.querySelector("main button[aria-label='Actions on the run']");
+  const headButton = document.querySelector("main button[aria-label='Actions on the session']");
   await menu(headButton, "Rename…");
   const name = await until(() => modal()?.querySelector("input"));
   name?.focus();
   name?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await until(() => !modal() && document.activeElement === headButton);
-  checked.escape_keeps_call = location.hash === "#/runs/7/call/7/x" && visible(document.querySelector("[data-call='7/x'][data-opened] pre"));
+  checked.escape_keeps_call = location.hash === "#/sessions/7/call/7/x" && visible(document.querySelector("[data-call='7/x'][data-opened] pre"));
   checked.head_focus_returns = document.activeElement === headButton;
   await menu(headButton, "Rename…");
   const rename = modal();
@@ -151,18 +151,18 @@ async function checkInteractions() {
   buttonNamed(modal(), "Save")?.click();
   checked.saved_focus_returns = !!await until(() => !modal() && document.activeElement === headButton);
   await menu(headButton, "Kill…");
-  buttonNamed(modal(), "Kill this run")?.click();
+  buttonNamed(modal(), "Kill this session")?.click();
   await pause(100);
-  checked.kill_waits_for_answer = buttonNamed(modal(), "Kill this run")?.hasAttribute("data-loading") === true &&
+  checked.kill_waits_for_answer = buttonNamed(modal(), "Kill this session")?.hasAttribute("data-loading") === true &&
     buttonNamed(modal(), "Cancel")?.disabled === true;
   checked.kill_focus_returns = !!await until(() => !modal() && document.activeElement === headButton);
 
-  location.hash = "#/runs";
-  const rowOf = (id) => document.querySelector(`main tbody a[href='#/runs/${id}']`)?.closest("tr");
+  location.hash = "#/sessions";
+  const rowOf = (id) => document.querySelector(`main tbody a[href='#/sessions/${id}']`)?.closest("tr");
   await until(() => rowOf(8));
   await checkHeldOrder();
   await checkPlaceInList();
-  await checkRowCovers("runs");
+  await checkRowCovers("sessions");
   report.step = "run actions";
   const rowLink = rowOf(7)?.querySelector("a");
   recordCursor("row_link", rowLink);
@@ -179,7 +179,7 @@ async function checkInteractions() {
   checked.search_cleared = !!await until(() => search?.value === "" && rowOf(7));
   enter(search, "");
   await until(() => rowOf(7));
-  const rowButton = (id) => rowOf(id)?.querySelector("button[aria-label='Actions on the run']");
+  const rowButton = (id) => rowOf(id)?.querySelector("button[aria-label='Actions on the session']");
   const firstButton = rowButton(7);
   const rect = firstButton?.getBoundingClientRect();
   checked.row_button_above_link = !!rect && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest("button") === firstButton;
@@ -210,13 +210,13 @@ async function checkInteractions() {
   checked.rename_targets_row = calls.some(({ path, body }) => path.endsWith("/SetSessionTitle") && body.sessionId === "8" && body.title === "Other run");
   const beforeKill = calls.length;
   await menu(rowButton(7), "Kill…");
-  const sort = [...document.querySelectorAll("main th button")].find((b) => b.textContent === "Run");
+  const sort = [...document.querySelectorAll("main th button")].find((b) => b.textContent === "Session");
   sort?.click();
   enter(document.querySelector("input[aria-label='Search by name, number or project']"), "Other run");
   await until(() => !rowOf(7));
   checked.counts_follow_search = document.querySelector("main label[data-active] span span")?.textContent === "1";
   checked.question_keeps_name = modal()?.textContent.includes("“Check”") === true;
-  buttonNamed(modal(), "Kill this run")?.click();
+  buttonNamed(modal(), "Kill this session")?.click();
   await until(() => !modal());
   await until(() => calls.length > beforeKill);
   checked.kill_targets_hidden_row = calls.slice(beforeKill).some(({ path, body }) => path.endsWith("/KillSession") && body.sessionId === "7");
@@ -229,40 +229,50 @@ async function checkInteractions() {
   report.step = "project actions";
   document.querySelector("button[aria-label='New run in shop']")?.click();
   const form = await until(() => [...document.querySelectorAll(".mantine-Drawer-content")].find(visible));
-  checked.row_presets_project = form.querySelector(".mantine-Drawer-title")?.textContent === "New run in shop" &&
-    form.querySelectorAll("input.mantine-Select-input").length === 1 &&
-    !form.querySelector(".mantine-SegmentedControl-root");
-  const task = form?.querySelector("textarea");
-  await until(() => document.activeElement === task);
-  enter(task, "keep this row draft");
-  await until(() => buttonNamed(form, "Start")?.disabled === false);
-  buttonNamed(form, "Start")?.click();
-  await until(() => buttonNamed(form, "Cancel")?.disabled);
-  form?.querySelector("button[aria-label=Close]")?.click();
-  task?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  document.querySelector(".mantine-Drawer-overlay")?.click();
-  checked.busy_form_stays = visible(form) && buttonNamed(form, "Cancel")?.disabled === true;
-  await until(() => form?.querySelector("[role=alert]"));
-  checked.row_starts_in_project = calls.some(({ path, body }) =>
-    path.endsWith("/CreateSession") && body.workDir === "/work/shop");
+  checked.row_presets_project = form.querySelector(".mantine-Drawer-title")?.textContent === "Run Checked change in shop" &&
+    !form.querySelector("input.mantine-Select-input") && !form.querySelector(".mantine-SegmentedControl-root");
   buttonNamed(form, "Cancel")?.click();
   await until(() => !visible(form));
-  document.querySelector("button[aria-label='New run in notes']")?.click();
-  const next = await until(() => [...document.querySelectorAll(".mantine-Drawer-content")].find(visible));
-  checked.new_project_keeps_draft = next?.querySelector("textarea")?.value === "keep this row draft";
-  checked.new_project_clears_refusal = !next.querySelector("[role=alert]") &&
-    next.querySelector(".mantine-Drawer-title")?.textContent === "New run in notes" &&
-    next.querySelectorAll("input.mantine-Select-input").length === 1;
-  buttonNamed(next, "Cancel")?.click();
-  await until(() => !visible(next));
+  location.hash = "#/sessions";
+  const openSession = await until(() => buttonNamed(document.querySelector("main"), "New session"));
+  openSession.click();
+  const session = await until(() => [...document.querySelectorAll(".mantine-Drawer-content")].find(visible));
+  const project = session.querySelector("input.mantine-Select-input");
+  const task = session.querySelector("textarea");
+  const pick = async (label) => {
+    project.click();
+    enter(project, label);
+    const option = await until(() => [...document.querySelectorAll("[role=option]")].find(
+      (candidate) => visible(candidate) && candidate.textContent.startsWith(label + " ·"),
+    ));
+    option.click();
+  };
+  await pick("shop");
+  enter(task, "keep this row draft");
+  await until(() => buttonNamed(session, "Start")?.disabled === false);
+  buttonNamed(session, "Start")?.click();
+  await until(() => buttonNamed(session, "Cancel")?.disabled);
+  session.querySelector("button[aria-label=Close]")?.click();
+  task.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  document.querySelector(".mantine-Drawer-overlay")?.click();
+  checked.busy_form_stays = visible(session) && buttonNamed(session, "Cancel")?.disabled === true;
+  await until(() => session.querySelector("[role=alert]"));
+  checked.row_starts_in_project = calls.some(({ path, body }) =>
+    path.endsWith("/CreateSession") && body.workDir === "/work/shop");
+  await pick("notes");
+  checked.new_project_keeps_draft = task.value === "keep this row draft";
+  checked.new_project_clears_refusal = !session.querySelector("[role=alert]") &&
+    session.querySelector(".mantine-Drawer-title")?.textContent === "New session";
+  buttonNamed(session, "Cancel")?.click();
+  await until(() => !visible(session));
   const projectAddress = `#/projects/${encodeURIComponent("/work/100% #проект")}`;
-  for (const tab of ["runs", "pipelines", "environment"]) {
+  for (const tab of ["sessions", "runs", "pipelines", "environment"]) {
     report.step = `back to project ${tab}`;
-    const address = projectAddress + (tab === "runs" ? "" : `/${tab}`);
+    const address = projectAddress + (tab === "pipelines" ? "" : `/${tab}`);
     const label = tab[0].toUpperCase() + tab.slice(1);
     location.hash = address;
     await until(() => document.querySelector("main h1")?.textContent === "Encoded folder");
-    location.hash = "#/runs/7";
+    location.hash = "#/sessions/7";
     await until(() => document.querySelector("main h1")?.textContent === "Check");
     history.back();
     checked[`back_to_${tab}`] = !!await until(() => location.hash === address &&
@@ -279,50 +289,4 @@ async function checkInteractions() {
   await checkProviderModels();
   await checkNamedBox();
   return checked;
-}
-
-async function checkNamedBox() {
-  report.step = "named box actions";
-  location.hash = "#/environments";
-  const trigger = await until(() => document.querySelector("main button[aria-label='Actions on the box of shop for node:22']"));
-  await pointAt(trigger, true);
-  const dropdown = await until(() => document.getElementById(trigger.getAttribute("aria-controls")));
-  const items = [...dropdown.querySelectorAll("[role=menuitem]")];
-  const home = items.find((item) => item.textContent.startsWith("Remove with home files"));
-  report.interactions.named_box_shared_home = home?.getAttribute("data-disabled") === "true" || home?.hasAttribute("disabled");
-  const recreate = items.find((item) => item.textContent.startsWith("Recreate the box"));
-  await pointAt(recreate, true);
-  const question = await until(modal);
-  report.interactions.named_box_question = question.textContent.includes("Recreate the box of shop for node:22?") &&
-    question.textContent.includes("node:22") && !question.textContent.includes("image:new");
-  await pointAt(buttonNamed(question, "Cancel"), true);
-  await until(() => !modal());
-}
-
-async function checkProviderModels() {
-  report.step = "providers and models";
-  const checked = report.interactions;
-  const providers = document.querySelector(".mantine-AppShell-navbar a[href='#/providers']");
-  await pointAt(providers, true);
-  await until(() => document.querySelector("main h1")?.textContent === "Providers" && buttonNamed(document.querySelector("main"), "Test connection"));
-  await pointAt(buttonNamed(document.querySelector("main"), "Test connection"), true);
-  await until(() => document.querySelector("main [role=status]")?.textContent.includes("Accepted at"));
-  checked.provider_connection = calls.some(({ path, body }) => path.endsWith("/ListProviderModels") &&
-    JSON.stringify(body) === JSON.stringify({ provider: { name: "main", driver: "openai" } }));
-  await pointAt(document.querySelector("main button[aria-label='Remove main']"), true);
-  const used = await until(modal);
-  checked.provider_used = used.textContent.includes("These models need it") && used.textContent.includes("vendor/model") &&
-    !buttonNamed(used, "Remove provider");
-  await pointAt(buttonNamed(used, "Close"), true);
-  await until(() => !modal());
-  await pointAt(document.querySelector("main a[href='#/models/main']"), true);
-  await until(() => document.querySelector("main h1")?.textContent === "Models" && document.querySelector("main tbody"));
-  checked.models_provider_filter = location.hash === "#/models/main" && document.querySelector("main").textContent.includes("Models of main");
-  const edit = [...document.querySelectorAll("main tbody button")].find((button) => button.textContent === "main/Test model");
-  await pointAt(edit, true);
-  const panel = await until(() => [...document.querySelectorAll(".mantine-Drawer-content")].find(visible));
-  checked.model_edit = panel.textContent.includes("Edit main/Test model") && panel.textContent.includes("Tags (optional)") &&
-    buttonNamed(panel, "Save")?.disabled === true;
-  await pointAt(buttonNamed(panel, "Cancel"), true);
-  await until(() => !visible(panel));
 }

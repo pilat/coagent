@@ -1,212 +1,92 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { create } from "@bufbuild/protobuf";
-import { GetSessionStatusResponseSchema, OutputKind, OutputRowSchema, OutputType, RuntimeState, SessionDetailsSchema, SubagentSchema, type OutputRow } from "../gen/coagent/v1/coagent_pb";
-import type { RunPane } from "../lib/route";
-import { storedRoot, useDetails } from "../lib/runs";
-import { S, saveLocalMsgs } from "../lib/store";
-import { Composer } from "../run/Composer";
-import { useRunStatus } from "../run/RunFacts";
-import { useLog } from "../run/useLog";
-import { useSubagents } from "../run/useSubagents";
-import { SubagentView } from "../run/SubagentView";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { GetRunResponse } from "../gen/coagent/v1/coagent_pb";
+import type { BlockPane, RunPane } from "../lib/route";
+import { P } from "../lib/pipelines";
+import { useRun } from "../pipeline/run/useRun";
+import { checkedChange } from "../test/pipeline";
 import { render } from "../test/render";
+import { secondRound, successfulRound, usedUp } from "../test/run";
 import { RunPage } from "./RunPage";
 
-vi.mock("../run/SubagentView", () => ({
-  SubagentView: vi.fn(({ id }) => <div>Conversation {id}</div>),
-}));
-vi.mock("../lib/runs", async (original) => ({
-  ...await original<typeof import("../lib/runs")>(), useDetails: vi.fn(() => ({ details: [], ended: [], error: null })),
-}));
-vi.mock("../run/useLog", () => ({ useLog: vi.fn() }));
-vi.mock("../run/useSubagents", async (original) => ({
-  ...await original<typeof import("../run/useSubagents")>(), useSubagents: vi.fn(() => ({ subagents: [], error: "" })),
-}));
-vi.mock("../run/Composer", async (original) => ({
-  ...await original<typeof import("../run/Composer")>(), Composer: vi.fn(() => null),
-}));
-vi.mock("../run/RunFacts", async (original) => ({
-  ...await original<typeof import("../run/RunFacts")>(), useRunStatus: vi.fn(() => ({ status: null, error: "", busy: false })),
+vi.mock("../pipeline/run/useRun", async (original) => ({
+  ...(await original<typeof import("../pipeline/run/useRun")>()),
+  useRun: vi.fn(),
 }));
 
-function open(ended: boolean, next = 0n, error: string | null = null, pane: RunPane | null = null, rows: OutputRow[] = []) {
-  vi.mocked(useLog).mockReturnValue({
-    rows, inputs: [], loading: false, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended, error, next, loadEarlier: vi.fn(), retry: vi.fn(),
-  });
-  return render(<RunPage id="1" pane={pane} />);
+function open(walk: GetRunResponse, pane: BlockPane | RunPane | null = null) {
+  vi.mocked(useRun).mockReturnValue({ walk, error: "", missing: false, reread: vi.fn() });
+  return render(<RunPage id="12" pane={pane} />);
 }
-afterEach(() => {
-  S.roots.clear();
-  localStorage.clear();
-  vi.clearAllMocks();
-});
-it.each([
-  { listed: false, ended: true, next: 0n, live: false },
-  { listed: true, ended: false, next: 0n, live: true },
-  { listed: true, ended: true, next: 2n, live: false },
-])("asks the addressed run's agent only while live: $listed, $ended, $next", ({ listed, ended, next, live }) => {
-  if (listed) S.roots.set("1", {
-    id: 1n, key: "1", title: "Sample", project: "sample", projectDir: "/work/sample",
-    model: "local", effort: "", scheduled: false, orch: false, temp: false, at: 0,
-    over: true, state: RuntimeState.IDLE, ask: 0, status: "active",
-  });
-  open(ended, next);
-  expect(useRunStatus).toHaveBeenCalledWith(1n, false, live);
-  expect(useSubagents).toHaveBeenCalledWith(1n, false, live, ended || !!next);
-  expect(vi.mocked(Composer).mock.calls[0][0]).toMatchObject({ runId: "1", live, ended: ended || !!next });
-});
-it("does not label an unlisted run ended or wait on stored details for good", () => {
-  vi.mocked(useDetails).mockReturnValueOnce({ details: null, ended: [], error: null });
-  expect(open(false)).not.toContain("Ended");
-  expect(open(true, 2n)).toContain('href="#/runs/2"');
-});
-
-it("shows the model in use in live facts when the recorded model differs", () => {
-  S.roots.set("1", { ...storedRoot(1n), model: "retired/recorded", effort: "high" });
-  vi.mocked(useRunStatus).mockReturnValueOnce({
-    status: create(GetSessionStatusResponseSchema, {
-      environment: { model: "configured/effective", effort: "low", branch: "feature", agentType: "build" },
-    }),
-    error: "", busy: false,
-  });
-  const html = open(false);
-  expect(html.includes('title="configured/effective"')).toBe(true);
-  expect(html).toContain(">effective, low</");
-  expect(html.indexOf(">Model<")).toBeGreaterThan(html.indexOf(">Branch<"));
-  expect(html.indexOf(">Model<")).toBeLessThan(html.indexOf(">Agent<"));
-});
-
-it("shows a refused first read with no actions or further run readers", () => {
-  const html = open(false, 0n, "No such run");
-  expect(html).toContain("There is no run #1.");
-  expect(html).toContain('title="No such run"');
-  expect(html).toMatch(/href="#\/runs"[^>]*>.*All runs/);
-  expect(html).not.toContain("Loading…");
-  expect(html).not.toContain("Actions on the run");
-  expect(Composer).not.toHaveBeenCalled();
-  expect(useRunStatus).not.toHaveBeenCalled();
-  expect(useSubagents).not.toHaveBeenCalled();
-  expect(useDetails).not.toHaveBeenCalled();
-});
-
-it("keeps a listed run's head, figures, message box and local messages after a failed first read", () => {
-  S.roots.set("1", { ...storedRoot(1n), title: "Listed sample" });
-  saveLocalMsgs("1", [{
-    ikey: "unsent", text: "Unsent local text", status: "failed", error: "Offline", after: "0", at: 0,
-  }]);
-  const html = open(false, 0n, "Daemon is restarting");
-  expect(html).toContain("Listed sample");
-  expect(html).toContain('aria-label="The run"');
-  expect(html).toContain("Daemon is restarting");
-  expect(html).toContain("Unsent local text");
-  expect(useRunStatus).toHaveBeenCalledWith(1n, false, true);
-  expect(useSubagents).toHaveBeenCalledWith(1n, false, true, false);
-  expect(useDetails).toHaveBeenCalled();
-  expect(vi.mocked(Composer).mock.calls[0][0]).toMatchObject({ runId: "1", live: true, ended: false });
-});
-
-it("waits for the first log read before mounting the other readers", () => {
-  vi.mocked(useLog).mockReturnValue({
-    rows: [], inputs: [], loading: true, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(), retry: vi.fn(),
-  });
-  expect(render(<RunPage id="1" />)).toContain("Loading the conversation…");
-  expect(useDetails).not.toHaveBeenCalled();
-  expect(useSubagents).not.toHaveBeenCalled();
-  expect(useRunStatus).not.toHaveBeenCalled();
-});
-
-it("draws a listed run's head and usable box while the log is loading", () => {
-  S.roots.set("1", { ...storedRoot(1n), title: "Listed while loading" });
-  saveLocalMsgs("1", [{ ikey: "draft", text: "Own unsent message", status: "failed", error: "Offline", at: 0, after: "0" }]);
-  vi.mocked(useLog).mockReturnValue({
-    rows: [], inputs: [], loading: true, earlier: false, loadingEarlier: false,
-    breaks: new Set(), floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(), retry: vi.fn(),
-  });
-  const html = render(<RunPage id="1" />);
-  expect(html).toContain("Listed while loading");
-  expect(html).toContain("Loading the conversation…");
-  expect(html).toContain("Own unsent message");
-  expect(vi.mocked(Composer).mock.calls.at(-1)![0]).toMatchObject({ live: true, ended: false });
-});
-
-it("ends a stored killed run even when the tail refuses its replacement chain", () => {
-  vi.mocked(useDetails).mockReturnValueOnce({
-    details: [create(SessionDetailsSchema, { id: 1n, title: "Old run", killed: true })], ended: [], error: null,
-  });
-  const html = open(false, 0n, "session replacement chain too deep", { kind: "process", id: "sample-process" }, [create(OutputRowSchema, { id: 1n, sessionId: 1n })]);
-  expect(html).toContain("Old run");
-  expect(html).toContain("Ended");
-  expect(html).toContain("Read the output");
-  // Only the list of processes, asked for a moment ago.
-  expect(html.split("Loading…")).toHaveLength(2);
-  expect(html).toMatch(/Processes<.*Loading…/);
-  expect(useRunStatus).toHaveBeenCalledWith(1n, false, false);
-  expect(vi.mocked(Composer).mock.calls.at(-1)![0]).toMatchObject({ ended: true, live: false });
-});
-
-it("keeps an ended address read-only even when its replacement is listed live", () => {
-  S.roots.set("2", storedRoot(2n));
-  open(true, 2n);
-  expect(useRunStatus).toHaveBeenCalledWith(1n, false, false);
-  expect(vi.mocked(Composer).mock.calls[0][0]).toMatchObject({ runId: "1", live: false, ended: true });
-});
 
 it.each<RunPane>([
-  { kind: "subagent", id: "12" },
-  { kind: "process", id: "server" },
-  { kind: "call", owner: "12", id: "read" },
-])("keeps the run's conversation and message box mounted and inert under what covers them: $kind", (pane) => {
-  const html = open(false, 0n, null, pane);
-  expect(html).toMatch(/inert=""[^>]*>.*aria-label="Conversation"/);
-  expect(html.match(/inert=""/g)).toHaveLength(1);
-  expect(Composer).toHaveBeenCalled();
+  { kind: "process", id: "sample" },
+  { kind: "subagent", id: "14" },
+  { kind: "call", owner: "14", id: "read" },
+])("asks for the pipeline run before falling back to the legacy $kind address", (pane) => {
+  expect(open(secondRound(), pane)).toContain("Whole run");
+  expect(useRun).toHaveBeenLastCalledWith("12", true);
 });
 
-const step = create(OutputRowSchema, {
-  id: 5n, sessionId: 1n, type: OutputType.MESSAGE, kind: OutputKind.STEP, toolCalls: [{ id: "read", name: "Read" }],
+const lint = (attempt = ""): BlockPane => ({ kind: "block", name: "Lint", attempt });
+
+beforeEach(() => {
+  P.ready = true;
+  P.pipelines = [checkedChange()];
 });
 
-it("opens the call in the address inside the run's own conversation, with nothing beside it", () => {
-  expect(open(false, 0n, null, null, [step])).not.toContain("data-call");
-  const html = open(false, 0n, null, { kind: "call", owner: "1", id: "read" }, [step]);
-  expect(html).not.toContain('inert=""');
-  expect(html).not.toContain('role="dialog"');
-  expect(SubagentView).not.toHaveBeenCalled();
-  const log = html.slice(html.indexOf('aria-label="Conversation"'));
-  expect(log).toMatch(/data-call="1\/read"[^>]*data-opened="true"/);
+afterEach(() => {
+  P.ready = false;
+  P.pipelines = [];
+  localStorage.clear();
 });
 
-it("chooses the subagent whose call is in the address, even without a subagent list", () => {
-  const html = open(false, 0n, null, { kind: "call", owner: "12", id: "read" }, [step]);
-  expect(SubagentView).toHaveBeenCalledWith(expect.objectContaining({ id: "12" }), undefined);
-  expect(html.match(/inert=""/g)).toHaveLength(1);
+it("draws a running run with its blocks, their rounds and Stop", () => {
+  const html = open(secondRound());
+  expect(html).toContain("Add a date");
+  expect(html).toContain("2nd time");
+  expect(html).toContain('href="#/sessions/40"');
+  expect(html).toContain('href="#/runs/12/block/Lint"');
+  expect(html).toContain("Stop");
+  expect(html).not.toContain("React Flow");
+  expect(html).toMatch(/Image.*python:<\/span><wbr\/><span[^>]*>example/);
+  expect(html).not.toContain("Continue from");
 });
 
-it("offers the next step in the place of an ended run's message box", () => {
-  vi.mocked(useDetails).mockReturnValueOnce({
-    details: [create(SessionDetailsSchema, { id: 1n, killed: true, workDir: "/work/shop", projectName: "shop" })], ended: [], error: null,
-  });
-  const ended = open(true);
-  expect(ended.match(/This run has ended\./g)).toHaveLength(1);
-  expect(ended).toContain("New run in shop");
-  const cleared = open(true, 8n);
-  expect(cleared).toContain("This run was cleared.");
-  expect(cleared).toContain('href="#/runs/8"');
-  expect(cleared).not.toContain("New run in");
+it("offers to go on where a limit was used up", () => {
+  const html = open(usedUp());
+  expect(html).toContain("Lint failed 4 times. Fix may follow it at most 3 times.");
+  expect(html).toContain("Continue from Lint");
+  expect(html).toContain("See Lint&#x27;s output");
 });
 
-it.each<{ pane: RunPane | null; name: string }>([
-  { pane: null, name: "Conversation" },
-  { pane: { kind: "call", owner: "1", id: "read" }, name: "Conversation" },
-  { pane: { kind: "subagent", id: "12" }, name: "inspect" },
-  { pane: { kind: "call", owner: "12", id: "read" }, name: "inspect" },
-])("marks in the tree what the address shows: $pane", ({ pane, name }) => {
-  const subagents = [create(SubagentSchema, { sessionId: 12n, parentId: 1n, depth: 1, description: "inspect" })];
-  vi.mocked(useSubagents).mockReturnValueOnce({ subagents, error: "" });
-  const html = open(false, 0n, null, pane);
-  const marked = html.match(/<a[^>]*aria-current="true"[^>]*>.*?<\/a>/g) ?? [];
-  expect(marked).toHaveLength(1);
-  expect(marked[0]).toContain(`>${name}<`);
+it("explains both ways forward in the failed run and keeps the block's explanation in its tooltip", () => {
+  const words = "Goes on in this run, with the pipeline it started with. Limits start afresh.";
+  const fresh = "Starts a new run with these inputs.";
+  const note = open(usedUp());
+  const block = open(usedUp(), lint());
+  expect(note).toContain(fresh);
+  expect(note.replace(/<[^>]*>/g, "")).toContain(`See Lint&#x27;s output. ${words}`);
+  expect(block).toContain(`title="Continue from Lint. ${words}"`);
+  expect(block.replace(/<[^>]*>/g, "")).not.toContain(words);
+  expect(open(successfulRound())).not.toContain(fresh);
+});
+
+it("shows a command block's script, and its earlier rounds by address", () => {
+  const html = open(secondRound(), lint());
+  expect(html).toContain("make lint BASE=$COAGENT_INPUT_BASE");
+  expect(html).toContain('href="#/runs/12/block/Lint/1"');
+  expect(open(secondRound(), lint("1"))).toMatch(/Exit status<span[^>]*>1</);
+  expect(open(secondRound(), { ...lint(), name: "Push" })).toContain("Push has not run yet.");
+});
+
+it.each([
+  ["while Lint runs again", secondRound, "41", "5m · earlier"],
+  ["after the limit", usedUp, "43", "8m · 3rd time, earlier"],
+  ["after success", successfulRound, "41", "5m · earlier"],
+] as const)("opens Fix's earlier conversation %s", (_, fixture, session, words) => {
+  const walk = fixture();
+  expect(open(walk)).toMatch(new RegExp(`href="#/sessions/${session}"[^>]*>.*?Fix.*?Done.*?${words}`));
+  const view = open(walk, { kind: "block", name: "Fix", attempt: "" });
+  expect(view).toMatch(new RegExp(`href="#/sessions/${session}"[^>]*>Open its conversation`));
+  expect(view.match(new RegExp(`href="#/sessions/${session}"`, "g"))).toHaveLength(2);
 });

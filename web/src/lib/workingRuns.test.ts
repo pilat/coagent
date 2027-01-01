@@ -1,0 +1,61 @@
+import { create } from "@bufbuild/protobuf";
+import { useState, type Dispatch } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  GetRunResponseSchema, ListRunsResponseSchema, RunSchema, RunState, RuntimeState,
+} from "../gen/coagent/v1/coagent_pb";
+import { pipelines } from "./client";
+import { storedRoot } from "./sessionRows";
+import * as store from "./store";
+import * as reread from "./useReread";
+import { readWorkingRuns, useWorkingRuns, workInBox } from "./workingRuns";
+
+const { S } = store;
+
+vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useState: vi.fn() }));
+
+afterEach(() => {
+  S.roots.clear();
+  vi.restoreAllMocks();
+});
+
+it("a box's dialog names the runs of its image and no others", async () => {
+  const own = create(RunSchema, { id: 21n, image: "python:example", title: "Work in Python" });
+  const other = create(RunSchema, { id: 22n, title: "Work in the default box" });
+  const list = vi.spyOn(pipelines, "listRuns").mockResolvedValue(create(ListRunsResponseSchema, { runs: [own, other] }));
+  const signal = new AbortController().signal;
+  const read = await readWorkingRuns("/shop", [], signal);
+  expect(workInBox(read, "/shop", "python:example").runs).toEqual([own]);
+  expect(list).toHaveBeenCalledWith(expect.objectContaining({ state: RunState.RUNNING, workDir: "/shop" }), { signal });
+});
+
+it("names a session that works in the box after its run has ended", async () => {
+  S.roots.set("40", {
+    ...storedRoot(40n), state: RuntimeState.RUNNING, runId: "12", projectDir: "/shop", title: "Working Fix",
+  });
+  vi.spyOn(pipelines, "listRuns").mockResolvedValue(create(ListRunsResponseSchema));
+  const ended = create(GetRunResponseSchema, { run: { id: 12n, image: "python:example", state: RunState.SUCCEEDED } });
+  const get = vi.spyOn(pipelines, "getRun").mockResolvedValue(ended);
+  const signal = new AbortController().signal;
+  const read = await readWorkingRuns("/shop", ["12"], signal);
+  expect(get).toHaveBeenCalledWith({ runId: 12n }, { signal });
+  expect(workInBox(read, "/shop", "python:example").sessions.map(({ title }) => title)).toEqual(["Working Fix"]);
+  expect(workInBox(read, "/shop", "").sessions).toEqual([]);
+});
+
+it("retries the sessions list as well as the runs in a work dialog", () => {
+  const next = vi.fn();
+  vi.mocked(useState).mockImplementation((initial?: unknown): [unknown, Dispatch<unknown>] => [initial, next]);
+  vi.spyOn(reread, "useReread").mockReturnValue("");
+  const reload = vi.spyOn(store, "loadRuns").mockResolvedValue(undefined);
+  S.error = "Session list interrupted";
+  try {
+    const work = useWorkingRuns();
+    expect(work.error).toBe("Session list interrupted");
+    work.retry();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(next.mock.calls[0][0](0)).toBe(1);
+  } finally {
+    S.error = null;
+  }
+});

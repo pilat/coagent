@@ -12,7 +12,8 @@ import { byteSize } from "../lib/format";
 import { hrefOf } from "../lib/route";
 import { dropLocal, retryLocal } from "../lib/send";
 import { LIFE_LINE, STATUS_HEAD } from "../lib/preview";
-import { rootLabel, useStore, type LocalMsg } from "../lib/store";
+import { rootLabel } from "../lib/sessionRows";
+import { useStore, type LocalMsg } from "../lib/store";
 import { ErrorNote } from "../ui/States";
 import { Copy } from "../ui/Values";
 import { Disclosure } from "./Disclosure";
@@ -37,7 +38,7 @@ export function NewRow() {
 function RunLink({ id, fallback, title }: { id: bigint; fallback?: string; title?: string }) {
   useStore();
   return (
-    <Anchor inherit title={title} className={css.plain} href={hrefOf({ page: "run", id: String(id), pane: null })}>
+    <Anchor inherit title={title} className={css.plain} href={hrefOf({ page: "session", id: String(id), pane: null })}>
       {rootLabel(id, fallback)}
     </Anchor>
   );

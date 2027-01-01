@@ -18,6 +18,8 @@ const until = async (find) => {
 const calls = [];
 let pipelineReads = 0;
 let scopedPipelineReadGate = null;
+let loseStartReply = false;
+let failSessionRead = "";
 const cursors = {};
 const report = { blocked, cursors, interactions: {}, pages: {}, titles: {}, step: "loading" };
 const recordCursor = (name, element) => {
@@ -26,16 +28,43 @@ const recordCursor = (name, element) => {
 const send = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const request = new Request(input, init);
-  if (/\/(SetSessionTitle|KillSession|CreateSession|ChangeConfiguration|ListProviderModels|SavePipeline|RemovePipeline)$/.test(request.url)) {
+  if (/\/(SetSessionTitle|KillSession|CreateSession|ChangeConfiguration|ListProviderModels|SavePipeline|RemovePipeline|StartRun|RunAgain|StopRun|StopSession|GetRun|GetBlockOutput)$/.test(request.url)) {
     calls.push({ path: request.url, body: await request.clone().json() });
   }
   if (request.url.endsWith("/StreamSessionEvents")) return eventStream();
+  if (request.url.endsWith("/ListOutput")) {
+    const { sessionId, afterId } = await request.clone().json();
+    if (sessionId === "297") {
+      if (failSessionRead) {
+        const message = failSessionRead === "internal" ? "Conversation read failed" : "Conversation read interrupted";
+        return Response.json({ code: failSessionRead, message }, { status: 500 });
+      }
+      return Response.json({ rows: [] });
+    }
+    if (sessionId === "298") {
+      return Response.json({ code: "failed_precondition", message: "No such session" }, { status: 400 });
+    }
+    if (["41", "42", "43", "44", "45"].includes(sessionId)) {
+      return Response.json({ rows: afterId ? [] : [{
+        id: "50", sessionId, type: "OUTPUT_TYPE_MESSAGE", kind: "OUTPUT_KIND_ANSWER",
+        createdAt: "2026-12-29T02:05:00Z", content: `Fix wrote an answer in session ${sessionId}.`,
+      }] });
+    }
+  }
+  if (request.url.endsWith("/GetSessionStatus") && new URLSearchParams(location.search).get("probe") === "pipeline-runs") {
+    return Response.json({ costUsd: 1.15, promptTokens: "12345", cacheReadTokens: "1234", completionTokens: "123" });
+  }
+  if (request.url.endsWith("/StopSession")) return Response.json({});
   if (request.url.endsWith("/SetSessionTitle") && (await request.clone().json()).title === "Pending rename") {
     await pause(500);
     return Response.json({ code: "unavailable", message: "Rename refused" }, { status: 503 });
   }
   if (/\/(CreateSession|KillSession|SavePipeline)$/.test(request.url)) await pause(300);
   const answer = await send(input, init);
+  if (loseStartReply && request.url.endsWith("/StartRun") && answer.ok) {
+    loseStartReply = false;
+    return Response.json({ code: "unavailable", message: "Start reply lost" }, { status: 503 });
+  }
   if (request.url.endsWith("/ListPipelines")) {
     const gate = scopedPipelineReadGate;
     if (gate && (await request.clone().json()).workDir === gate.folder) {
@@ -144,7 +173,8 @@ const clickAt = (x, y) => {
 
 window.addEventListener("load", async () => {
   try {
-    await checkPage();
+    if (new URLSearchParams(location.search).get("probe") === "pipeline-runs") await checkPipelineRuns();
+    else await checkPage();
   } catch (error) {
     report.error = error.stack ?? String(error);
   }

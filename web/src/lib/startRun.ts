@@ -1,28 +1,38 @@
-import { discovery, sessions } from "./client";
-import { sendLocal } from "./send";
-import { loadAll } from "./store";
+import { equals } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { PipelineSchema, type Pipeline, type StartRunRequest } from "../gen/coagent/v1/coagent_pb";
+import { isRefusal, pipelines } from "./client";
+import { savedForm } from "./pipelineEdits";
+import { newKey } from "./send";
 
-/** Where a run starts: a listed project, a folder that becomes one, a new project by name, or a temporary one. */
-export type RunPlace = { kind: "project" | "folder" | "new" | "temporary"; value: string };
-
-async function workDirOf({ kind, value }: RunPlace): Promise<string> {
-  if (kind === "project" || kind === "folder") return value;
-  const created = await discovery.createProject(kind === "temporary" ? { temporary: true } : { name: value });
-  return created.path;
-}
-
-/** Creates the run and hands its first message to the durable sender; a refusal reaches the caller before that. */
-export async function startRun(
-  place: RunPlace,
-  model: string,
-  text: string,
-  files: File[],
-): Promise<string> {
-  // The daemon lists a temporary project only while it has a live root: create the session right after it.
-  const workDir = await workDirOf(place);
-  const { sessionId } = await sessions.createSession({ workDir, model });
-  const id = String(sessionId);
-  void sendLocal(id, sessionId, text, 0n, files);
-  await loadAll();
-  return id;
+export function runStart() {
+  let key = newKey();
+  let pending: Pick<StartRunRequest, "pipelineId" | "inputs" | "idempotencyKey"> | undefined;
+  const change = () => {
+    key = newKey();
+    pending = undefined;
+  };
+  return {
+    change,
+    send: async (shown: Pipeline, inputs: Record<string, string>) => {
+      let request = pending;
+      if (!request) {
+        const idempotencyKey = key;
+        const { pipelines: listed } = await pipelines.listPipelines({ workDir: shown.workDir });
+        const current = listed.find(({ id }) => id === shown.id);
+        if (!current) return { removed: true };
+        if (!equals(PipelineSchema, savedForm(current), savedForm(shown))) return { changed: current };
+        request = { pipelineId: shown.id, inputs: { ...inputs }, idempotencyKey };
+        if (key === idempotencyKey) pending = request;
+      }
+      try {
+        const { runId } = await pipelines.startRun(request);
+        if (pending === request) change();
+        return { id: String(runId) };
+      } catch (error) {
+        if (pending === request && (isRefusal(error) || ConnectError.from(error).code === Code.InvalidArgument)) pending = undefined;
+        throw error;
+      }
+    },
+  };
 }

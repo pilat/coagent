@@ -1,14 +1,15 @@
 import { ActionIcon, AppShell, Burger, Group, NavLink, Tooltip, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
-  IconActivity,
   IconBox,
   IconCpu,
   IconFolders,
   IconKey,
+  IconMessageCircle,
   IconLogout,
   IconMoon,
   IconPlugConnected,
+  IconPlayerPlay,
   IconRoute,
   IconSun,
   IconTerminal2,
@@ -19,8 +20,11 @@ import { BAR_HEIGHT, ConfigurationBar, barShown } from "./ConfigurationBar";
 import { RollbackNote } from "./ConfigurationDialogs";
 import { restarting } from "./lib/configuration";
 import { hrefOf, parseRoute, type Route } from "./lib/route";
-import { S, runsThatNeed } from "./lib/store";
+import { runsThatNeed } from "./lib/runLists";
+import { storedSession } from "./lib/sessionRows";
+import { S, sessionsThatNeed } from "./lib/store";
 import { forgetToken } from "./lib/token";
+import { runOfSession } from "./pipeline/run/useRun";
 import css from "./shell.module.css";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { StatusBadge, type Status } from "./ui/StatusBadge";
@@ -33,7 +37,8 @@ const GROUPS: { heading: string; sections: Section[] }[] = [
     heading: "Work",
     sections: [
       { label: "Projects", icon: IconFolders, route: { page: "projects" }, pages: ["projects", "project", "pipeline"] },
-      { label: "Runs", icon: IconActivity, route: { page: "runs" }, pages: ["runs", "run"] },
+      { label: "Runs", icon: IconPlayerPlay, route: { page: "runs" }, pages: ["runs", "run"] },
+      { label: "Sessions", icon: IconMessageCircle, route: { page: "sessions" }, pages: ["sessions", "session"] },
       { label: "Pipelines", icon: IconRoute, route: { page: "pipelines" }, pages: ["pipelines"] },
     ],
   },
@@ -114,12 +119,20 @@ function SignOut() {
   );
 }
 
-const waitingText = (runs: number) => (runs === 1 ? "1 run needs you" : `${runs} runs need you`);
+const waitingText = (label: string, count: number) =>
+  count === 1 ? `1 ${label.toLowerCase().slice(0, -1)} needs you` : `${count} ${label.toLowerCase()} need you`;
 
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const [opened, menu] = useDisclosure();
   const main = useRef<HTMLElement>(null);
-  const waiting = runsThatNeed();
+  const waiting: Record<string, number> = { Runs: runsThatNeed(), Sessions: sessionsThatNeed() };
+  let page = route.page;
+  if (route.page === "run" || route.page === "session") {
+    const session = S.roots.get(route.id) ?? storedSession(route.id);
+    if (session || route.page === "session") {
+      page = session?.runId || runOfSession(route.id) ? "run" : "session";
+    }
+  }
   return (
     <AppShell
       header={{ height: barShown() ? HEADER_HEIGHT + BAR_HEIGHT : HEADER_HEIGHT }}
@@ -157,9 +170,9 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
                   href={hrefOf(to)}
                   label={label}
                   leftSection={<SectionIcon size={16} stroke={1.5} aria-hidden />}
-                  active={pages.includes(route.page)}
+                  active={pages.includes(page)}
                   onClick={menu.close}
-                  rightSection={label === "Runs" && waiting ? <Count title={waitingText(waiting)}>{waiting}</Count> : null}
+                  rightSection={waiting[label] ? <Count title={waitingText(label, waiting[label])}>{waiting[label]}</Count> : null}
                 />
               ))}
             </div>

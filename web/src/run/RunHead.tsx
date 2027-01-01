@@ -1,9 +1,10 @@
 import { ActionIcon, Group, Text, Title } from "@mantine/core";
 import { IconListTree } from "@tabler/icons-react";
+import type { ReactNode } from "react";
 import { BudgetState, type GetSessionStatusResponse, type OneShotBudget } from "../gen/coagent/v1/coagent_pb";
 import { tokens, usd } from "../lib/format";
 import { projectName } from "../lib/projects";
-import { lastList } from "../lib/route";
+import { lastList, type Route } from "../lib/route";
 import type { Root, RootState } from "../lib/store";
 import { useTabTitle } from "../lib/tabTitle";
 import { BackLink } from "../ui/Page";
@@ -15,10 +16,11 @@ import { StateBadge } from "./StateBadge";
 import { StopButton } from "./StopButton";
 
 /** Leads to the list this run was opened from. */
-export function RunBack() {
-  const route = lastList();
+export function RunBack({ other = { page: "sessions" } }: { other?: Route }) {
+  const route = lastList(other);
   if (route.page === "project") return <BackLink label={projectName(route.workDir)} route={route} />;
-  return <BackLink label={route.page === "projects" ? "Projects" : "Runs"} route={route} />;
+  const label = route.page[0].toUpperCase() + route.page.slice(1);
+  return <BackLink label={label} route={route} />;
 }
 
 const spentOf = (budget: OneShotBudget) => `${usd(budget.costSpentUsd)} of ${usd(budget.costLimitUsd ?? 0)}`;
@@ -48,49 +50,70 @@ type HeadProps = {
   /** In a narrow window the tree is folded away behind a button. */
   treeOpened: boolean;
   onTree: () => void;
+  resting?: boolean;
 };
 
-export function RunHead({ root, state, ended, status, treeOpened, onTree }: HeadProps) {
+type HeadingProps = {
+  title: string;
+  subject: string;
+  opened: boolean;
+  onTree: () => void;
+  children: ReactNode;
+  actions: ReactNode;
+};
+
+export function RunHeading({ title, subject, opened, onTree, children, actions }: HeadingProps) {
+  return (
+    <Group justify="space-between" gap="sm" wrap="nowrap" align="flex-start">
+      <Group gap="sm" miw={0}>
+        <Title order={1} className={css.plain}>{title}</Title>
+        {children}
+      </Group>
+      <Group gap="sm" wrap="nowrap">
+        <ActionIcon
+          variant="default"
+          size={30}
+          hiddenFrom="md"
+          aria-label={`Tree of the ${subject}`}
+          aria-expanded={opened}
+          onClick={onTree}
+        >
+          <IconListTree size={16} stroke={1.5} />
+        </ActionIcon>
+        {actions}
+      </Group>
+    </Group>
+  );
+}
+
+export function RunHead({ root, state, ended, status, treeOpened, onTree, resting }: HeadProps) {
   const question = useRunQuestion();
   useTabTitle([root.title || `#${root.key}`, root.project || "coagent"].join(" · "));
   return (
     <div>
       <RunBack />
-      <Group justify="space-between" gap="sm" wrap="nowrap" align="flex-start">
-        <Group gap="sm" miw={0}>
-          <Title order={1} className={css.plain}>
-            {root.title || "Untitled"}
-          </Title>
-          <Text span c="dimmed">
-            #{root.key}
-          </Text>
-          {state || ended ? <StateBadge state={state} /> : null}
-          {root.orch ? <Tag>orchestrator</Tag> : null}
-          {root.scheduled && state?.k !== "later" ? <Tag>scheduled</Tag> : null}
-        </Group>
-        <Group gap="sm" wrap="nowrap">
-          <ActionIcon
-            variant="default"
-            size={30}
-            hiddenFrom="md"
-            aria-label="Tree of the run"
-            aria-expanded={treeOpened}
-            onClick={onTree}
-          >
-            <IconListTree size={16} stroke={1.5} />
-          </ActionIcon>
-          {state?.k === "working" ? <StopButton root={root} /> : null}
-          {state ? (
-            <>
-              <RunMenu root={root} onAsk={question.ask} />
-              <RunDialogs question={question} />
-            </>
-          ) : null}
-        </Group>
-      </Group>
+      <RunHeading
+        title={root.title || "Untitled"}
+        subject="session"
+        opened={treeOpened}
+        onTree={onTree}
+        actions={state ? (
+          <>
+            {state.k === "working" ? <StopButton root={root} label={root.runId ? "Stop this AI" : undefined} /> : null}
+            <RunMenu root={root} onAsk={question.ask} />
+            <RunDialogs question={question} />
+          </>
+        ) : null}
+      >
+        <Text span c="dimmed">#{root.key}</Text>
+        {state || ended ? <StateBadge state={state} /> : null}
+        {root.orch ? <Tag>orchestrator</Tag> : null}
+        {root.scheduled && state?.k !== "later" ? <Tag>scheduled</Tag> : null}
+      </RunHeading>
       <Group gap="4px 20px" mt={4} mih={26}>
         {root.projectDir ? <ProjectLink workDir={root.projectDir} name={root.project} /> : null}
         {status ? <RunFigures status={status} /> : null}
+        {resting ? <Text size="sm" c="dimmed">At rest; a message wakes it</Text> : null}
       </Group>
     </div>
   );

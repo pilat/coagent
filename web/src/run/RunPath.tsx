@@ -15,8 +15,8 @@ const Next = () => (
 export function RunPath({ above = [], children }: { above?: Subagent[]; children: ReactNode }) {
   const { id } = useContext(RunContext);
   return (
-    <Group component="nav" gap="sm" aria-label="Above in the run">
-      <Anchor size="sm" href={hrefOf({ page: "run", id, pane: null })}>
+    <Group component="nav" gap="sm" aria-label="Above in the session">
+      <Anchor size="sm" href={hrefOf({ page: "session", id, pane: null })}>
         Conversation
       </Anchor>
       <Next />

@@ -17,7 +17,7 @@ import {
   type OnNodesChange,
   type OnSelectionChangeParams,
 } from "@xyflow/react";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { Pipeline, PipelineProblem } from "../gen/coagent/v1/coagent_pb";
 import { BLOCK } from "../lib/pipelineLayout";
 import { canConnect } from "../lib/pipelineWays";
@@ -27,6 +27,7 @@ import { CanvasContext, type Adding } from "./CanvasContext";
 import { ConnectionLine, type DrawnConnection } from "./ConnectionLine";
 import { drawnBlocks, drawnConnections, fitPadding, nameOf, SMALLEST, type Drawn } from "./drawing";
 import css from "./drawing.module.css";
+import { RunMarksContext } from "./run/RunMarks";
 
 const BLOCK_TYPES = { block: BlockCard, start: StartMark };
 const CONNECTION_TYPES = { connection: ConnectionLine };
@@ -135,8 +136,9 @@ function View({ pipeline, selected = "", onSelect, onLeave, edits, problems = NO
   const gesture = useRef({ index: 0, active: false });
   const box = useSteady(selected);
   const fitted = useFitted();
+  const marks = useContext(RunMarksContext);
   // A block names its model, and the models can arrive after the pipeline.
-  const blocks = useMemo(() => drawnBlocks(pipeline, selected, problems), [pipeline, selected, problems, S.models]);
+  const blocks = useMemo(() => drawnBlocks(pipeline, selected, problems, marks), [pipeline, selected, problems, marks, S.models]);
   const connections = useMemo(() => drawnConnections(pipeline, selected, problems), [pipeline, selected, problems]);
   const viewport = useReactFlowStoreApi().viewportStore;
   const whole = useMemo(

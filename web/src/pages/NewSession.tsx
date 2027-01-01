@@ -1,4 +1,4 @@
-import { Button, Select, TextInput, Textarea } from "@mantine/core";
+import { Button, Select, Textarea } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
 import { useState, type ReactNode } from "react";
@@ -9,7 +9,7 @@ import { C } from "../lib/configuration";
 import { modelLabel } from "../lib/models";
 import { projectName } from "../lib/projects";
 import { go } from "../lib/route";
-import { startRun, type RunPlace } from "../lib/startRun";
+import { startSession, type SessionPlace } from "../lib/startSession";
 import { S } from "../lib/store";
 import { SidePanelForm } from "../ui/SidePanel";
 import { Note } from "../ui/States";
@@ -19,23 +19,17 @@ import { staleText } from "./ModelForm";
 const optionLabel = (model: Model) => modelLabel(model) + (model.catalogStale ? " (not in the catalog)" : "");
 
 type FormProps = {
-  place: RunPlace;
+  place: SessionPlace;
   opened: boolean;
   onClose: () => void;
   title: string;
   children?: ReactNode;
-  taskLabel?: string;
-  taskDescription?: string;
   focusTask?: boolean;
-  submitLabel?: string;
 };
 
 /** Stays mounted while it is closed: what was typed is kept until the page is left. */
-export function NewRunForm(props: FormProps) {
-  const {
-    place, opened, onClose, title, children, taskLabel = "Task",
-    taskDescription, focusTask = true, submitLabel = "Start",
-  } = props;
+export function NewSessionForm(props: FormProps) {
+  const { place, opened, onClose, title, children, focusTask = true } = props;
   const [model, setModel] = useState("");
   const chosen = S.models.find((m) => m.id === (model || C.value?.inUse?.defaultModel));
   const [text, setText] = useState("");
@@ -49,9 +43,9 @@ export function NewRunForm(props: FormProps) {
     setBusy(true);
     setRefusal({ place, text: "" });
     try {
-      const id = await startRun({ ...place, value: place.value.trim() }, model, text.trim(), files);
+      const id = await startSession({ ...place, value: place.value.trim() }, model, text.trim(), files);
       onClose();
-      go({ page: "run", id, pane: null });
+      go({ page: "session", id, pane: null });
     } catch (err) {
       setRefusal({ place, text: handleApiError(err) });
       setBusy(false);
@@ -62,7 +56,7 @@ export function NewRunForm(props: FormProps) {
       opened={opened}
       onClose={onClose}
       title={title}
-      submitLabel={submitLabel}
+      submitLabel="Start"
       ready={ready}
       busy={busy}
       error={refusal.place === place ? refusal.text : ""}
@@ -95,8 +89,7 @@ export function NewRunForm(props: FormProps) {
         {(pick) => (
           <>
             <Textarea
-              label={taskLabel}
-              description={taskDescription}
+              label="Task"
               autosize
               minRows={6}
               maxRows={16}
@@ -117,40 +110,29 @@ export function NewRunForm(props: FormProps) {
   );
 }
 
-/** The page holds the form because a row or an empty list can leave while it is open. */
-export function useRunPlace(initial: RunPlace) {
-  const [chosen, onPlace] = useState<RunPlace | null>(null);
+export function useNewSession(initial: SessionPlace, name?: string) {
   const [opened, panel] = useDisclosure();
+  const [chosen, choose] = useState<SessionPlace>();
   const place = chosen ?? initial;
-  const open = (at: RunPlace = place) => {
-    onPlace(at);
-    panel.open();
-  };
-  return { place, onPlace, opened, open, onClose: panel.close };
-}
-
-export function useNewRun(initial: RunPlace, name?: string) {
-  const { open, onPlace, ...form } = useRunPlace(initial);
   return {
-    open,
+    open: () => {
+      choose(initial);
+      panel.open();
+    },
     form: (
-      <NewRunForm {...form} title={`New run in ${name ?? projectName(form.place.value)}`}>
-        {form.place.kind === "folder" ? (
-          <TextInput
-            label="Folder"
-            description="The absolute path of an existing folder on the server. It becomes a project."
-            value={form.place.value}
-            onChange={(e) => onPlace({ kind: "folder", value: e.currentTarget.value })}
-          />
-        ) : null}
-      </NewRunForm>
+      <NewSessionForm
+        place={place}
+        opened={opened}
+        onClose={panel.close}
+        title={`New session in ${name ?? projectName(place.value)}`}
+      />
     ),
   };
 }
 
 /** For a button that stays as long as the page: it has a form of its own. */
-export function NewRunButton({ label, place, name }: { label: string; place: RunPlace; name?: string }) {
-  const { open, form } = useNewRun(place, name);
+export function NewSessionButton({ label, place, name }: { label: string; place: SessionPlace; name?: string }) {
+  const { open, form } = useNewSession(place, name);
   return (
     <>
       <PlusButton label={label} onClick={() => open()} />
@@ -159,9 +141,9 @@ export function NewRunButton({ label, place, name }: { label: string; place: Run
   );
 }
 
-export function PlusButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function PlusButton({ label, onClick, variant }: { label: string; onClick: () => void; variant?: "default" }) {
   return (
-    <Button leftSection={<IconPlus size={14} stroke={2} />} onClick={onClick}>
+    <Button variant={variant} leftSection={<IconPlus size={14} stroke={2} />} onClick={onClick}>
       {label}
     </Button>
   );

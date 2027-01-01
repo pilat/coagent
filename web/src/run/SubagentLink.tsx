@@ -25,7 +25,7 @@ export function SubagentLink({ subagent }: { subagent: Subagent }) {
   const { id } = useContext(RunContext);
   const pane = { kind: "subagent" as const, id: String(subagent.sessionId) };
   return (
-    <Anchor size="sm" fw={500} href={hrefOf({ page: "run", id, pane })} className={css.plain}>
+    <Anchor size="sm" fw={500} href={hrefOf({ page: "session", id, pane })} className={css.plain}>
       {subagentName(subagent)}
     </Anchor>
   );

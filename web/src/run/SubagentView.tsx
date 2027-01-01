@@ -31,7 +31,7 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
       <div className={css.viewHead}>
         <RunPath>
           <Text size="sm" c="dimmed">
-            {wasRead(subagents) ? "This run has no such subagent." : error || "Loading…"}
+            {wasRead(subagents) ? "This session has no such subagent." : error || "Loading…"}
           </Text>
         </RunPath>
       </div>
@@ -52,11 +52,11 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
           <Rounds rounds={subagent.rounds} />
         </Text>
       </Stack>
-      <SubagentConversation subagent={subagent} parent={parent ? subagentName(parent) : "the run"} />
+      <SubagentConversation subagent={subagent} parent={parent ? subagentName(parent) : "the session"} />
       <Text size="xs" c="dimmed" className={css.viewFoot}>
         You cannot message a subagent.{" "}
-        <Anchor inherit href={hrefOf({ page: "run", id: runId, pane: null })}>
-          Write to the run
+        <Anchor inherit href={hrefOf({ page: "session", id: runId, pane: null })}>
+          Write to the session
         </Anchor>{" "}
         instead.
       </Text>

@@ -64,7 +64,9 @@ it.each([true, false])("leaves at least 150 pixels for the pipeline name (projec
   expect(blocks).not.toHaveProperty("wide");
   expect(blocks).toMatchObject({ className: css.pipelineBlocks });
   expect(width(minWidth, false)).toBeGreaterThanOrEqual(150);
-  expect(width(1080, true)).toBeGreaterThanOrEqual(150);
+  for (const table of [1080, 1200, 1320]) {
+    expect(width(table, true), `pipeline name at ${table}px table width`).toBeGreaterThanOrEqual(150);
+  }
 });
 
 it("shows the full server skip note without a tooltip or an added zone", () => {

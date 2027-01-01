@@ -1,12 +1,30 @@
 # coagent web
 
-The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks until the button in the top bar picks one. A menu opens Projects, Runs, Pipelines, Environments, Secrets, Providers and Models, a project's boxes, runs and pipelines, or one run: the tree of its conversation, subagents and processes, and the chosen one beside it. Projects includes the folders of live runs even when discovery leaves them out. Environments filters running, stopped, old-image and missing boxes, creates, recreates and removes them, and changes the default image. A project's Environment tab shares its box card and actions. Secrets adds names from the server's secrets file, edits hosts and removes entries; a removed entry stays visible while in use, with Keep it. Providers has service cards, key-name selection and an access check without a completion; Google proves only the service account. Models compares the configured models with catalog facts and changes their default, tags and answer limits. An inline key is marked without its value and survives edits until a name replaces it. No field or form reads or writes a secrets-file entry's value. Saved settings wait for a restart; the bar below every page's header names them and offers Restart or Discard changes. From a project, New run opens a side panel for that project, with a Folder field only when the server does not list its folder. From Runs, New run asks for a listed project or, as the last choice, a temporary project. New project on Projects asks for a name or an existing folder and its first run; both choices keep a task. The form registers an existing folder by creating its first session; the server can also register one without a session through CreateProject.work_dir. Ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
+The admin client for the `coagent.v1` local API uses Vite, React, TypeScript, Connect-ES and Mantine.
+It follows the browser's colour scheme until the top bar sets one. The daemon embeds the production build
+and serves it on its loopback listener (`api.listen`). Projects includes the folders of live sessions even
+when discovery leaves them out. New project registers a new or existing folder and opens its Pipelines tab.
+New session starts a conversation from Sessions or a project's Sessions tab, with model and file choices.
+The global Sessions form also offers a temporary project. An ended session offers a new session in its own
+folder, including a temporary project that is no longer listed. Sessions keep their names and dates after ending.
+
+Environments filters running, stopped, old-image and missing boxes, creates, recreates and removes them,
+and changes the default image. A project's Environment tab shares its box card and actions. Secrets adds
+names from the server's secrets file, edits hosts and removes entries. A removed entry stays visible while
+in use, with Keep it. Providers has service cards, key-name selection and an access check without a completion.
+Google proves only the service account. Models compares configured models with catalog facts and changes
+their default, tags and answer limits. An inline key is marked without its value and survives edits until
+a name replaces it. Saved settings wait for a restart. The bar below the header offers Restart or Discard changes.
 
 A project's first pipeline starts from Blank pipeline or the unsaved Implement, check, push example.
 The example leaves Check and Push scripts empty for the operator to fill in. The canvas edits AI, Bash,
 Python and Node blocks, their connections, the pipeline's name and image; nothing is stored until Save.
 Run starts edits the pipeline's inputs and schedules.
-Pipeline runs are still launched through the API; New run keeps its existing independent-session form.
+New run fills a saved pipeline's declared inputs and starts the run. If that pipeline changes or is removed,
+Start waits while you review the revised form. The run's page shows its stored drawing
+with blocks, rounds and paths taken. A script opens its output and an AI block opens its conversation.
+After a failure the page explains where it ended. Continue from repeats the block and what follows in the original
+run, with its stored pipeline and fresh limits on ways back. Running today's pipeline starts a new run with the previous inputs.
 
 Each Environments row is a box, not a project. A project's default box comes first,
 followed by boxes for its pipelines' named images, including a No box row before creation. Used by names
@@ -91,9 +109,22 @@ and the model removal dialog update without waiting for the periodic read. Polli
 
 The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The page's Content-Security-Policy keeps `script-src 'self'` and gives `style-src 'self'` a fresh nonce per response. Vite writes a placeholder into the page; the handler replaces it and `src/lib/nonce.ts` passes it to Mantine and the Modal's scroll styles. All other responses keep the policy without a nonce. No `data:` URL or other host is allowed. Markdown images in agent output render as links and never load. See [ADR-0137](../docs/adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-`src/lib/route.ts` owns `#/projects`, `#/projects/<folder>` with its `/pipelines` and `/environment` tabs and `/pipelines/<id>` drawing, `#/pipelines`, `#/runs`, `#/runs/<id>`, `#/environments`, `#/secrets`, `#/providers`, `#/models` and `#/models/<provider>`. A run's address also names what is chosen in its tree, `/subagent/<id>` or `/process/<id>`, or a tool call, `/call/<owner>/<id>`, which opens in the conversation of its owner and is brought into view once. A click on a call does not change the address; each call has a link to itself. The back link leads to the list from which the run was opened. Address parts are percent-encoded. Navigation changes the hash, so reloads, links and browser Back preserve the page. Unrecognized addresses and an empty hash open Runs; message anchors without `#/` leave the current page alone. Run lists show 50 rows per page, first what needs you, then what works, the newest first within each. Runs, Projects and each project's list of runs keep their filter, search, order and page while the client is open; any change but the page starts at page 1. Back and Forward return to the place in each history entry; any other way to a page starts at its top (`src/lib/place.ts`). The number beside a filter counts the rows that also match the search.
+`src/lib/route.ts` owns the hash addresses. A project opens on Pipelines, with its editor at
+`#/projects/<folder>/pipelines/<id>` and tabs at `/runs`, `/sessions` and `/environment`. The top-level lists are
+Projects, Pipelines, Runs, Sessions, Environments, Secrets, Providers and Models. `#/runs/<id>` opens a pipeline run;
+`/block/<name>/<round>` opens a command execution, with the round omitted for the current one.
+`#/sessions/<id>` opens a conversation, with `/subagent/<id>`, `/process/<id>` and `/call/<owner>/<id>` opening one of
+its views. Old session addresses under `#/runs` still work. Empty or unrecognized addresses open Runs. Address parts are
+percent-encoded. The list views keep their filter, search, sort and page while the client is open. Back and Forward
+restore the scroll position for each entry (`src/lib/place.ts`).
 
-A run **needs you** while it rests with a message you have not read or with an error, or while a message of yours was not sent; an answer or an error that belongs to an app or an orchestrator never counts, nor does the notice that a run was stopped. A stop notice keeps an unread answer this browser already saw in the list. That answer is remembered only in memory: after a reload, or when the answer and Stop came between two reads of the list, the client cannot know about it. `needs` in `src/lib/store.ts` is the one place for this rule. The menu's count, the browser tab's title, the filter, a project's badge and its tab all ask it. An error counts until the run works again or ends, also when it was read. The newest output id read is kept per run and browser as `coagent.seen.<run id>` in local storage (`src/lib/readMarks.ts`). At page load, no key starting with `coagent.seen` means the first list, also an empty one, counts as read. A run first seen afterwards starts at 0; `coagent.seen` records that a list was shown.
+Runs **needs you** for each failed run unseen in this browser since its first use, or a run with an unread reply
+to the operator in one of its AI blocks. The mark appears once on the run, even if several blocks need you.
+Opening the run marks its failure read. Reading the conversation marks its reply read. A block's reply counts
+while the session is in the live list. Sessions counts only standalone sessions whose replies, errors or unsent
+messages need the operator. The browser tab counts both lists. A standalone session's unread answer survives a
+stop notice only when the browser already saw it. The newest output id read and run failure timestamps are
+kept in `localStorage` (`src/lib/readMarks.ts` and `src/lib/runLists.ts`).
 
 While the pointer is over a list's rows, the keyboard is used in them, or a row's menu is open, the rows keep their places (`src/ui/useHeldRows.ts`): facts change in place, a run that left the list stays, new ones wait, and the sorted column shows a pause mark if the order would differ. A new search, filter, order or page is drawn at once. Touch hover, leaving the window and hiding the tab release the pointer's hold. Ended lists wait for their first stored-details answer and show a read failure without an empty-list message; live lists do not wait for details.
 
@@ -116,7 +147,11 @@ No field or form reads or writes a secrets-file entry's value, and the client st
 and Docker diagnostics use the existing server mask used by `config_edit`. Signing out remains available
 during a restart; other confirmations wait for the server to return.
 
-A page belongs to the one run in its address. After `/clear`, a page that saw its run live waits for pending sends, carries failed messages and the unsent draft, and opens the replacement's address. An already cleared run stays read-only with a link to its replacement; Back stays there too. Text and attached files are remembered per run in memory. An ended run automatically reads only stored data, never its agent's status or commands. Reading process output requires the explicit “Read the output” button; that and downloading a sent file start the project's box. The first read of a conversation is tried again until the daemon answers or refuses. The run's own conversation stays mounted, hidden and inert, while a subagent or a process is shown, and output that arrives there meanwhile stays unread. What is read stays in place whatever opens or closes around it.
+A session page follows one conversation. After `/clear`, a page that saw the session live waits for pending sends,
+carries failed messages and the unsent draft, and opens the replacement. An already cleared session stays read-only
+with a link to its replacement. Ended and resting sessions read stored data automatically. A message wakes a resting
+session. Process output and downloading a sent file require an explicit action and can start the project's box.
+The conversation stays mounted and inert while a subagent or process is shown, and new output there stays unread.
 
 On the dev server, Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
@@ -156,11 +191,11 @@ A state picks one tone; its owner keeps the words and state map.
 
 | Tone | Means | States |
 | --- | --- | --- |
-| `ok`, green | up, or finished well | box Running; Connected; subagent Done; process Running while its run is live; process and call Done |
-| `busy`, amber, its dot pulses | works now | run Stopping; run and subagent Working; call No result while its run is live and its owner is the run itself or a listed active subagent; Connecting…, Reconnecting… |
-| `attention`, violet | waits for you | run Replied |
-| `error`, red | failed | run Not sent and Error; Failed, Exit n, Timed out, Interrupted, output limits; subagent Killed |
-| `idle`, grey | at rest | run Idle, Ending, Ended, Scheduled, Error of an answer that belongs to an app or an orchestrator; box Stopped; process Running when its run is not live; call No result when its run is not live or its subagent is inactive or unlisted; Queued, Stopped, Cancelled, unknown |
+| `ok`, green | up, or finished well | box Running, Connected, run Succeeded, block and subagent Done, process Running in a live session, process and call Done |
+| `busy`, amber, its dot pulses | works now | run and block Running, session Stopping, session and subagent Working, call No result in a live conversation with an active owner, Connecting…, Reconnecting… |
+| `attention`, violet | waits for you | session Replied |
+| `error`, red | failed | session Not sent and Error, run and block Failed, Exit n, Timed out, Interrupted, output limits, subagent Killed |
+| `idle`, grey | at rest | session Idle, Ending, Ended and Scheduled, delegated Error, box and run Stopped, process Running in an inactive session, call No result for an inactive or unlisted owner, Queued, Stopped, Cancelled, unknown |
 
 Rules every page keeps:
 
@@ -173,7 +208,7 @@ Rules every page keeps:
 7. An empty place says what would be here and offers the next step (`Empty` with `action`).
 8. Red means failed or destructive, violet means it needs you; neither is decoration.
 9. Text that is cut keeps the part that tells things apart (`FolderPath` loses its start), and its full value is in the title.
-10. The page says run, project, box and server, never session, container or daemon internals; one fact stands in one place.
+10. The page calls a pipeline launch a run and a conversation a session. It says project, box and server. One fact stands in one place.
 
 Configuration and box forms keep these rules too:
 
@@ -210,12 +245,13 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 
 - `src/App.tsx`: authentication and the addressed page, with interrupted-upload recovery. Signing out ends the event stream, model and list requests and periodic reads; late answers are ignored. No list read or retry starts without a token.
 - `src/Shell.tsx`, `src/shell.module.css`: grouped section menu, brand, connection state, fixed configuration bar below the header and browser colour scheme button.
-- `src/ConfigurationBar.tsx`, `src/ConfigurationDialogs.tsx`: pending, invalid-file, restarting and restarted states; restart, discard and rollback explanations with named changes and working runs.
+- `src/ConfigurationBar.tsx`, `src/ConfigurationDialogs.tsx`: pending, invalid-file, restarting and restarted states; restart, discard and rollback explanations with named changes, working AI sessions and scripts.
 - `src/theme.ts`: dark and violet palettes, spacing, font sizes, radii, Mantine defaults, component classes and variables that follow the tokens.
 - `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel (`panel.module.css`), confirmation dialog and form dialog pieces.
-- `src/pages/{ProjectsPage,ProjectPage,ProjectState,RunsPage,RunsCard,RunsTable,Ago}.tsx`: project and run pages, filters, state counts and tables.
+- `src/pages/{ProjectsPage,ProjectPage,ProjectState,SessionsPage,SessionsCard,SessionsTable,Ago}.tsx`: project and session pages, filters, state counts and tables.
+- `src/pages/{RunsPage,RunsCard,RunsTable,RunPage}.tsx`, `src/lib/runLists.ts`, `src/pipeline/run/`: run lists and failure marks, the addressed run and its stored snapshot, the shared drawing, rounds and command output.
 - `src/pages/{PipelinesPage,ProjectPipelines,PipelinesTable,PipelinePage,When}.tsx` owns the global and project pipeline lists, Scheduled filters, held row order, last-run and next-start facts, removal and the editor. `#/pipelines`, project `/pipelines` and `/pipelines/<id>` open them. The former `/pipeline` opens the project tab.
-- `src/pages/{FirstPipeline,NewPipeline}.tsx`: blank and example offers, plus a project choice for New pipeline. Project `/pipelines/new` and `/pipelines/example` open unsaved drafts.
+- `src/pipeline/FirstPipeline.tsx` and `src/pages/NewPipeline.tsx`: blank and example offers, plus a project choice for New pipeline. Project `/pipelines/new` and `/pipelines/example` open unsaved drafts.
 - `src/lib/{pipelines,pipeline,pipelineWays,pipelineLayout,pipelineRoutes,pipelineRuns}.ts`: independent pipeline reads, block kinds, server-equivalent ways back, deterministic absent positions, preferred clear side lanes and labels, and run-state words. Equal polled documents preserve the drawing's viewport.
 - `src/lib/{pipelineEdits,pipelineData,pipelineNew}.ts`: immutable document changes, reference and environment-variable rewrites, complementary connections, bounded circles and unsaved initial documents. `savedForm` sends only the fields Save reads, retaining their values and absent positions.
 - `src/lib/usePipelines.ts`: mounted, token-guarded reads for registered folders absent from the global visibility listing. Project views, boxes and model removal share one read per folder, retain successful snapshots and offer retry; hidden documents never enter the global table. Global pipeline failures stay separate from projects and sessions, visible only where pipelines are shown, until a manual or periodic full read recovers.
@@ -225,13 +261,14 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 - `src/pages/{EnvironmentsPage,BoxCard,BoxFacts,BoxActions,BoxDialog,BoxImageCard,BoxReadNote}.tsx`: filtered boxes, project Environment cards, shared actions and losses, image edits and dated failed reads. `src/lib/boxes.ts` keeps the last answer; `src/lib/boxWork.ts` keeps each tab's box acts and refusals outside page lifetimes.
 - `src/pages/{SecretsPage,SecretForm}.tsx`, `src/lib/{boxSecrets,hosts}.ts`: saved and in-use secret names and hosts, pending additions/changes/removals, Keep it, name selection and pasted-host cleaning. Values are never fields.
 - `src/lib/{configuration,differences}.ts`: signed-in configuration reads, captured revisions, typed changes, shared restart state, refusals and names of pending settings. `useConfigurationAct` owns a configuration form's revision and dismissible refusal; the existing `useAct` owns ordinary asynchronous actions. `src/lib/live.ts` refreshes model facts after this tab's restart or an in-use provider/model change.
-- `src/pages/{NewRun,NewProject,RunsPage}.tsx`, `src/lib/startRun.ts`: one shared run form body, place fields owned by each entry, and ordered project creation, session creation and durable sending before the list refresh. A refused creation keeps the task unsent. Orchestrator mode is granted only through an existing run's menu.
+- `src/pages/{NewSession,NewProject,SessionsPage}.tsx`, `src/lib/startSession.ts`: one shared session form body, place fields owned by each entry, and ordered project creation, session creation and durable sending before the list refresh. A refused creation keeps the task unsent. Orchestrator mode is granted only through an existing session's menu.
+- `src/pipeline/run/{NewRun,RunInputFields}.tsx` keep the selected pipeline version and show its inputs. `src/pipeline/run/useRunLaunch.ts` submits through `src/lib/startRun.ts`, which retains the exact request through a lost reply. `src/lib/workingRuns.ts` reads current work and resolves block sessions to the image of their run.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the form's preset folder, deduplicated by folder.
-- `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.
+- `src/lib/route.ts`, `src/lib/sessionRows.ts`: hash addresses and live or ended session facts from `ListSessions` and `ListSessionDetails`.
 - `src/lib/tabTitle.ts`, `src/lib/place.ts`: the browser tab's title and the place in a page.
 - `src/lib/listView.ts`, `src/lib/models.ts`: remembered list views and shared model labels and short names.
 - `src/lib/preview.ts`: plain previews and recognition of the daemon's status reports.
-- `src/pages/{RunPage,RunEnd}.tsx`, `src/run/useRunPage.ts`: the addressed run, its chosen view, read mark, local sends, replacement navigation and the next step for an ended run.
+- `src/pages/{SessionPage,SessionEnd}.tsx`, `src/run/useRunPage.ts`: the addressed session, its chosen view, read mark, local sends, replacement navigation and the next step for an ended session.
 - `src/run/{RunHead,RunActions,StopButton,StateBadge}.tsx`: identity, cost and tokens, actions shared by the page and rows, and shared state words.
 - `src/run/{RunTree,TreeNode,RunPath}.tsx`, `tree.module.css`: the tree of conversations and processes, and a view's path above it.
 - `src/run/{Timeline,Rows,Fold,FileRow,Prose,Time,Disclosure,LogError}.tsx`, `useFollowEnd.ts`, `items.ts`: the conversation, failed reads and scrolling.

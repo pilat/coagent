@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { InputSender, SessionDetailsSchema, SessionInputSchema } from "../gen/coagent/v1/coagent_pb";
 import { go } from "../lib/route";
-import { storedRoot, useDetails } from "../lib/runs";
+import { storedRoot, useDetails } from "../lib/sessionRows";
 import { localMsgs, S, saveLocalMsgs } from "../lib/store";
 import { useLog, type Log } from "../run/useLog";
 import { useItems } from "../run/useRunPage";
-import { RunPage } from "./RunPage";
+import { SessionPage } from "./SessionPage";
 
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
@@ -17,8 +17,8 @@ vi.mock("react", async (original) => ({
 vi.mock("../lib/route", async (original) => ({
   ...await original<typeof import("../lib/route")>(), go: vi.fn(),
 }));
-vi.mock("../lib/runs", async (original) => ({
-  ...await original<typeof import("../lib/runs")>(), useDetails: vi.fn(() => ({ details: [], ended: [], error: null })),
+vi.mock("../lib/sessionRows", async (original) => ({
+  ...await original<typeof import("../lib/sessionRows")>(), useDetails: vi.fn(() => ({ details: [], ended: [], error: null })),
 }));
 vi.mock("../run/RunFacts", () => ({ RunFacts: () => null, useRunStatus: () => ({ status: null, error: "", busy: false }) }));
 vi.mock("../run/useSubagents", async (original) => ({
@@ -51,7 +51,7 @@ it.each(["replacement", "error"])("keeps shown content after list loss during lo
   vi.mocked(useLog).mockReturnValue(log);
   const draw = () => {
     slot = 0;
-    return RunPage({ id: "1" });
+    return SessionPage({ id: "1" });
   };
   S.roots.set("1", storedRoot(1n));
   const first = draw();
@@ -82,7 +82,7 @@ it.each(["replacement", "error"])("keeps shown content after list loss during lo
     page.type(page.props);
     effects.splice(0).forEach((effect) => effect());
   }
-  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "2", pane: null });
+  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "session", id: "2", pane: null });
   expect(localMsgs("1")).toEqual([]);
   expect(localMsgs("2")).toMatchObject([{ ikey: "failed", text: "Keep the failed send" }]);
 });
@@ -106,7 +106,7 @@ it.each([false, true])("settles final inputs before carrying, even when stored k
   vi.mocked(useLog).mockImplementation(() => log);
   const draw = () => {
     slot = 0;
-    const page = RunPage({ id: "1" });
+    const page = SessionPage({ id: "1" });
     page.type(page.props);
     effects.splice(0).forEach((effect) => effect());
   };
@@ -134,5 +134,5 @@ it.each([false, true])("settles final inputs before carrying, even when stored k
   expect(localMsgs("1")).toEqual([]);
   expect(localMsgs("2")).toEqual([]);
   expect(useItems("2", { ...log, inputs: [], next: 0n }, null)).toEqual([]);
-  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "2", pane: null });
+  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "session", id: "2", pane: null });
 });

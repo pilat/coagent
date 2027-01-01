@@ -1,129 +1,74 @@
-import { Button } from "@mantine/core";
-import { IconActivity } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { Button, Group } from "@mantine/core";
+import { IconPlayerPlay } from "@tabler/icons-react";
+import { RunState } from "../gen/coagent/v1/coagent_pb";
 import { useListView } from "../lib/listView";
-import { listRuns, type Run, type RunFilter, type useDetails } from "../lib/runs";
-import { S } from "../lib/store";
+import { runStatus, runTitle } from "../lib/pipelineRuns";
+import { useRuns } from "../lib/runLists";
+import { useAct } from "../run/RunActions";
 import { Card } from "../ui/Card";
 import { SearchInput } from "../ui/SearchInput";
 import { StateFilter } from "../ui/StateFilter";
-import { Empty, Loading } from "../ui/States";
-import { PlusButton } from "./NewRun";
+import { Empty, ErrorNote, Loading } from "../ui/States";
 import { RunsTable } from "./RunsTable";
 
-const FILTERS: { value: RunFilter; label: string; none: string; noMatch: string }[] = [
-  { value: "live", label: "Live", none: "No live runs.", noMatch: "No live runs match" },
-  { value: "working", label: "Working", none: "No run is working.", noMatch: "No working runs match" },
-  { value: "needs", label: "Needs you", none: "No run needs you.", noMatch: "No runs that need you match" },
-  { value: "ended", label: "Ended", none: "No ended runs.", noMatch: "No ended runs match" },
-];
+const FILTERS = [
+  { value: "all", state: RunState.UNSPECIFIED, none: "No runs yet. Conversations are in Sessions." },
+  { value: "running", state: RunState.RUNNING, none: "No run is running." },
+  { value: "failed", state: RunState.FAILED, none: "No run has failed." },
+  { value: "stopped", state: RunState.STOPPED, none: "No run was stopped." },
+  { value: "succeeded", state: RunState.SUCCEEDED, none: "No run has succeeded." },
+] as const;
+type Filter = (typeof FILTERS)[number]["value"];
+const OPTIONS = FILTERS.map(({ value, state }) => ({ value, label: state ? runStatus({ state }).word : "All" }));
 
-type NoRunsProps = {
-  filter: (typeof FILTERS)[number];
-  text: string;
-  /** How many runs the same search finds among the live and the ended ones. */
-  counts: { live: number; ended: number };
-  onNewRun: () => void;
-  onShow: (change: { filter: RunFilter } | { text: string }) => void;
-};
-
-function NoRuns({ filter: { value, none, noMatch }, text, counts, onNewRun, onShow }: NoRunsProps) {
-  const other = value !== "live" && counts.live ? "live" : "ended";
-  let action: ReactNode = null;
-  if (value === "live" && !text) {
-    action = <PlusButton label="New run" onClick={onNewRun} />;
-  } else if (value !== other && counts[other]) {
-    action = (
-      <Button variant="default" onClick={() => onShow({ filter: other })}>
-        {`Show ${counts[other]} ${other}`}
-      </Button>
-    );
-  } else if (text) {
-    action = (
-      <Button variant="default" onClick={() => onShow({ text: "" })}>
-        Clear the search
-      </Button>
-    );
-  }
-  const nowhere = text && !counts.live && !counts.ended;
-  const beginning = nowhere ? "No runs match" : noMatch;
-  const words = text ? `${beginning} “${text}”.` : none;
-  return (
-    <Empty icon={IconActivity} action={action}>
-      {words}
-    </Empty>
-  );
+export function useRunsCard(workDir = "") {
+  const [view, show] = useListView<Filter>(`pipeline runs ${workDir}`, {
+    filter: "all", text: "", sort: { by: "Started", desc: true }, page: 1,
+  });
+  const chosen = FILTERS.find(({ value }) => value === view.filter) ?? FILTERS[0];
+  return { view, show, chosen, workDir, ...useRuns(workDir, chosen.state) };
 }
 
-type Props = {
-  stored: ReturnType<typeof useDetails>;
-  /** Shows one project's runs, without naming the project in each row. */
-  workDir?: string;
-  onNewRun: () => void;
-};
+type Props = ReturnType<typeof useRunsCard> & { newRun: React.ReactNode };
 
-export function RunsCard({ stored: { details, ended, error: detailsError }, workDir, onNewRun }: Props) {
-  const [view, show] = useListView<RunFilter>(`runs ${workDir ?? ""}`, {
-    filter: "live",
-    text: "",
-    // What needs the operator comes first, then what works, and the newest first within each.
-    sort: { by: "State", desc: true },
-    page: 1,
-  });
+export function RunsCard({ view, show, chosen, runs, older, error, readOlder, readStopped, current, workDir, newRun }: Props) {
+  const { act, error: refusal, busy } = useAct();
   const { filter, text, sort, page } = view;
   const wanted = text.trim().toLowerCase();
-  const matches = (run: Run) =>
-    (!workDir || run.workDir === workDir) &&
-    `${run.title} #${run.id} ${workDir ? "" : run.project}`.toLowerCase().includes(wanted);
-  const runsOf = (value: RunFilter) => (value === "ended" ? ended : listRuns(details ?? [], value)).filter(matches);
-  const readyOf = (value: RunFilter) => (value === "ended" ? details !== null : S.loaded);
-  const failed = !!(S.error ?? detailsError);
-  const chosen = FILTERS.find(({ value }) => value === filter) ?? FILTERS[0];
-  const none = (
-    <NoRuns
-      filter={chosen}
-      text={text.trim()}
-      counts={{ live: runsOf("live").length, ended: runsOf("ended").length }}
-      onNewRun={onNewRun}
-      onShow={show}
-    />
+  const rows = (runs ?? []).filter((run) =>
+    `${runTitle(run)} #${run.id} ${run.pipelineName} ${run.projectName}`.toLowerCase().includes(wanted),
   );
+  const action = wanted ? <Button variant="default" onClick={() => show({ text: "" })}>Clear the search</Button>
+    : filter === "all" ? newRun : <Button variant="default" onClick={() => show({ filter: "all" })}>Show all runs</Button>;
   return (
     <Card
       flush
       toolbar={
         <>
-          <SearchInput
-            label={workDir ? "Search by name or number" : "Search by name, number or project"}
-            placeholder={workDir ? "Search name or #number" : "Search name, #number or project"}
-            value={text}
-            onChange={(next) => show({ text: next })}
-          />
-          <StateFilter
-            options={FILTERS.map(({ value, label }) => ({
-              value,
-              label,
-              count: readyOf(value) ? runsOf(value).length : undefined,
-              attention: value === "needs",
-            }))}
-            value={filter}
-            onChange={(next) => show({ filter: next })}
-          />
+          <SearchInput label="Search runs" placeholder="Search name or pipeline" value={text} onChange={(next) => show({ text: next })} />
+          <StateFilter options={OPTIONS} value={filter} onChange={(next) => show({ filter: next })} />
         </>
       }
     >
       <RunsTable
-        runs={runsOf(filter)}
-        ended={filter === "ended"}
+        runs={rows}
         view={view}
-        empty={readyOf(filter) ? none : undefined}
+        empty={runs ? <Empty icon={IconPlayerPlay} action={action}>{wanted ? "No loaded run matches the search." : chosen.none}</Empty> : undefined}
         withProject={!workDir}
         sort={sort}
         onSort={(next) => show({ sort: next })}
         page={page}
         onPageChange={(next) => show({ page: next })}
+        readStopped={readStopped}
+        current={current}
       />
-      {!readyOf(filter) && !failed ? <Loading /> : null}
+      {!runs && !error ? <Loading /> : null}
+      {older ? (
+        <Group justify="center" p="sm">
+          {refusal ? <ErrorNote>{refusal}</ErrorNote> : null}
+          <Button variant="default" loading={busy} onClick={() => void act(readOlder)}>Load older runs</Button>
+        </Group>
+      ) : null}
     </Card>
   );
 }

@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { sessions } from "../lib/client";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import { S, type Root } from "../lib/store";
 import { StopButton } from "./StopButton";
 
 vi.mock("react", async (original) => ({
-  ...await original<typeof import("react")>(), useState: vi.fn(), useEffect: vi.fn(),
+  ...await original<typeof import("react")>(), useState: vi.fn(), useEffect: vi.fn(), useRef: (current: unknown) => ({ current }),
 }));
 
 type Button = ReactElement<{ loading: boolean; children: ReactNode; onClick: (event: { detail: number }) => void }>;
@@ -68,7 +68,7 @@ it("shows that it was pressed until the run stops or the stop is refused", async
 it("keeps a refusal in sight beside the button, where it moves no row", () => {
   const tooltip = () => StopButton({ root: { ...storedRoot(7n), over: false }, inRow: true }).props as { opened?: boolean; label: string };
   vi.mocked(useState).mockReturnValue([false, press]);
-  expect(tooltip()).toMatchObject({ opened: undefined, label: "Stop the current work. The run stays open." });
+  expect(tooltip()).toMatchObject({ opened: undefined, label: "Stop the current work. The session stays open." });
   refusal.text = "not now";
   expect(tooltip()).toMatchObject({ opened: true, label: "Not stopped: not now" });
   refusal.text = "";

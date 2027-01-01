@@ -69,7 +69,7 @@ it("is a closed row with its tool, argument and address, and opens under the row
   const closed = draw([bash]);
   expect(closed).toContain('aria-expanded="false"');
   expect(closed).toContain('title="Bash: make"');
-  expect(closed).toContain('href="#/runs/1/call/1/call"');
+  expect(closed).toContain('href="#/sessions/1/call/1/call"');
   expect(closed).not.toContain("Loading the call…");
   const opened = draw([bash], { open: ["1/call"] });
   expect(opened).toContain('aria-expanded="true"');
@@ -87,7 +87,7 @@ it("leads from an open call to the subagent it started", () => {
   const subagent = create(SubagentSchema, { sessionId: 8n, parentId: 1n, taskCallId: "call", description: "inspect" });
   expect(draw([bash], { subagents: [subagent] })).not.toContain("inspect");
   const opened = draw([bash], { subagents: [subagent], open: ["1/call"] });
-  expect(opened).toContain('href="#/runs/1/subagent/8"');
+  expect(opened).toContain('href="#/sessions/1/subagent/8"');
   expect(opened).toContain("inspect");
 });
 

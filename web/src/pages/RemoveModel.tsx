@@ -11,11 +11,11 @@ import { usePipelines } from "../lib/usePipelines";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ReadError, Waiting } from "../ui/States";
 
-/** What the live runs that use the model do after the restart. */
-export function removalText(runs: number, goesOn: string): string {
-  if (runs === 0) return "No live run uses it.";
-  const subject = runs === 1 ? "run uses it. After the restart it goes" : "runs use it. After the restart they go";
-  return `${runs} live ${subject} on with the default model, ${goesOn}.`;
+/** What the live sessions that use the model do after the restart. */
+export function removalText(sessions: number, goesOn: string): string {
+  if (sessions === 0) return "No live session uses it.";
+  const subject = sessions === 1 ? "session uses it. After the restart it goes" : "sessions use it. After the restart they go";
+  return `${sessions} live ${subject} on with the default model, ${goesOn}.`;
 }
 
 /** Removing the default first makes another model the default, so nothing changes unseen. */
@@ -34,7 +34,7 @@ export function RemoveModel({ id, onClose }: { id: string; onClose: () => void }
     // The first act has moved the file on, so another try is made for the file as it is now.
     return kept && { ...kept, stale: true };
   }, onClose);
-  const runs = [...S.roots.values()].filter((root) => root.model === id).length;
+  const sessions = [...S.roots.values()].filter((root) => root.model === id).length;
   const goesOn = isDefault ? next : (C.value?.saved?.defaultModel ?? "");
   const usedBy = read.pipelines.flatMap((pipeline) =>
     pipeline.blocks
@@ -68,14 +68,14 @@ export function RemoveModel({ id, onClose }: { id: string; onClose: () => void }
       {isDefault ? (
         <Select
           label="New default"
-          description="This is the default model. Runs without a choice of their own get the new one after the restart."
+          description="This is the default model. AI blocks and sessions without a choice of their own get the new one after the restart."
           allowDeselect={false}
           data={others.map((model) => ({ value: model.id, label: modelName(model.id) }))}
           value={next || null}
           onChange={(value) => setNext(value ?? "")}
         />
       ) : null}
-      <div>{removalText(runs, modelName(goesOn))}</div>
+      <div>{removalText(sessions, modelName(goesOn))}</div>
       {usedBy.map(({ key, text }) => <div key={key}>{text}</div>)}
       {!read.ready && !read.error ? <Waiting text="Loading pipelines…" /> : null}
       {read.error ? (

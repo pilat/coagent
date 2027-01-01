@@ -9,6 +9,7 @@ import { AddBlock } from "./AddBlock";
 import { CanvasContext } from "./CanvasContext";
 import css from "./drawing.module.css";
 import { focusCanvasItem } from "./focus";
+import { RunMarksContext } from "./run/RunMarks";
 
 export type DrawnConnection = Edge<{ connection: Connection; route: Route; faulty?: boolean }, "connection">;
 
@@ -30,12 +31,14 @@ function Label({
   at,
   selected,
   faulty,
+  way,
 }: {
   id: string;
   connection: Connection;
   at: Route["label"];
   selected?: boolean;
   faulty?: boolean;
+  way?: "taken" | "passed";
 }) {
   const lines = labelLines(connection);
   if (!lines.length) return null;
@@ -46,6 +49,7 @@ function Label({
         className={`${css.connection} nodrag nopan`}
         data-selected={selected || undefined}
         data-faulty={faulty || undefined}
+        data-way={way}
         aria-hidden="true"
         // It is drawn outside its line, which a click on it must focus for the Delete key.
         onClick={() => focusCanvasItem(id)}
@@ -113,8 +117,10 @@ function Insert({
 
 export function ConnectionLine({ id, data, selected }: EdgeProps<DrawnConnection>) {
   const [over, setOver] = useState(false);
+  const marks = useContext(RunMarksContext);
   if (!data) return null;
   const { connection, route, faulty } = data;
+  const way = marks?.wayOf(connection);
   const end = route.points[route.points.length - 1];
   const path = pathOf(route.points, 8);
   return (
@@ -123,6 +129,7 @@ export function ConnectionLine({ id, data, selected }: EdgeProps<DrawnConnection
         className={css.connection}
         data-selected={selected || undefined}
         data-faulty={faulty || undefined}
+        data-way={way}
         onMouseEnter={() => setOver(true)}
         onMouseLeave={() => setOver(false)}
       >
@@ -133,7 +140,7 @@ export function ConnectionLine({ id, data, selected }: EdgeProps<DrawnConnection
           className={css.arrow}
           transform={`translate(${end.x} ${end.y}) rotate(${TURN[route.arrow]})`}
         />
-        <Label id={id} connection={connection} at={route.label} selected={selected} faulty={faulty} />
+        <Label id={id} connection={connection} at={route.label} selected={selected} faulty={faulty} way={way} />
       </g>
       <Insert id={id} connection={connection} at={route.label} shown={!!selected || over} />
     </>

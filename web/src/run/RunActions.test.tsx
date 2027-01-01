@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sessions } from "../lib/client";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { killOf, orchestratorOf } from "./RunActions";
 

@@ -2,18 +2,18 @@ import { Select, Textarea } from "@mantine/core";
 import { Children, isValidElement, useState, type FormEvent } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FileField } from "../FileField";
-import { startRun, type RunPlace } from "../lib/startRun";
+import { startSession, type SessionPlace } from "../lib/startSession";
 import { FormPanel } from "../ui/SidePanel";
-import { NewRunForm } from "./NewRun";
+import { NewSessionForm } from "./NewSession";
 
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(), useState: vi.fn(),
 }));
-vi.mock("../lib/startRun", () => ({ startRun: vi.fn() }));
+vi.mock("../lib/startSession", () => ({ startSession: vi.fn() }));
 
 afterEach(() => vi.resetAllMocks());
 
-function form(place: RunPlace, opened = true) {
+function form(place: SessionPlace, opened = true) {
   const value = vi.fn();
   const state: unknown[] = ["", "Check the login", [], false, { place, text: "" }];
   let index = 0;
@@ -27,7 +27,7 @@ function form(place: RunPlace, opened = true) {
     place = nextPlace;
     opened = nextOpened;
     index = 0;
-    return NewRunForm({ place, title: "New run", opened, onClose: value }).props;
+    return NewSessionForm({ place, title: "New run", opened, onClose: value }).props;
   };
   const fields = () => {
     const children = Children.toArray(draw().children).filter(isValidElement);
@@ -48,35 +48,35 @@ it("cannot submit a task until a project is chosen, also through Enter", () => {
   const current = form({ kind: "project", value: "" });
   expect(current.draw().ready).toBe(false);
   current.submit();
-  expect(startRun).not.toHaveBeenCalled();
+  expect(startSession).not.toHaveBeenCalled();
 });
 
-it("does not start a run from a closed form during its exit", () => {
+it("does not start a session from a closed form during its exit", () => {
   const current = form({ kind: "project", value: "/work/shop" }, false);
   current.submit();
-  expect(startRun).not.toHaveBeenCalled();
+  expect(startSession).not.toHaveBeenCalled();
 });
 
-it("starts one run across separate submit events while its answer is pending", async () => {
+it("starts one session across separate submit events while its answer is pending", async () => {
   let refuse!: (error: Error) => void;
-  vi.mocked(startRun).mockImplementation(() => new Promise((_, reject) => { refuse = reject; }));
+  vi.mocked(startSession).mockImplementation(() => new Promise((_, reject) => { refuse = reject; }));
   const current = form({ kind: "project", value: "/work/shop" });
   current.submit();
   current.submit();
-  expect(startRun).toHaveBeenCalledExactlyOnceWith(
+  expect(startSession).toHaveBeenCalledExactlyOnceWith(
     { kind: "project", value: "/work/shop" }, "", "Check the login", [],
   );
   refuse(new Error("not available"));
   await Promise.resolve();
   current.submit();
-  expect(startRun).toHaveBeenCalledTimes(2);
+  expect(startSession).toHaveBeenCalledTimes(2);
   refuse(new Error("not available"));
   await Promise.resolve();
 });
 
 it("keeps the typed draft, model and files after closing and choosing another project row", async () => {
-  const shop: RunPlace = { kind: "project", value: "/work/shop" };
-  const notes: RunPlace = { kind: "project", value: "/work/notes" };
+  const shop: SessionPlace = { kind: "project", value: "/work/shop" };
+  const notes: SessionPlace = { kind: "project", value: "/work/notes" };
   const current = form(shop);
   const file = new File(["notes"], "notes.txt");
   current.fields().task.onChange({ currentTarget: { value: "Keep the draft" } });
@@ -87,16 +87,16 @@ it("keeps the typed draft, model and files after closing and choosing another pr
   expect(current.fields().task.value).toBe("Keep the draft");
   expect(current.fields().model.value).toBe("chosen-model");
   expect(current.fields().files.files).toEqual([file]);
-  vi.mocked(startRun).mockRejectedValue(new Error("folder refused"));
+  vi.mocked(startSession).mockRejectedValue(new Error("folder refused"));
   current.submit();
   await Promise.resolve();
-  expect(startRun).toHaveBeenCalledExactlyOnceWith(notes, "chosen-model", "Keep the draft", [file]);
+  expect(startSession).toHaveBeenCalledExactlyOnceWith(notes, "chosen-model", "Keep the draft", [file]);
 });
 
 it("keeps a refusal with its project when the form closes and hides it on another row", async () => {
-  const shop: RunPlace = { kind: "project", value: "/work/shop" };
+  const shop: SessionPlace = { kind: "project", value: "/work/shop" };
   const current = form(shop);
-  vi.mocked(startRun).mockRejectedValue(new Error("folder refused"));
+  vi.mocked(startSession).mockRejectedValue(new Error("folder refused"));
   current.submit();
   await Promise.resolve();
   expect(current.draw().error).toBe("folder refused");

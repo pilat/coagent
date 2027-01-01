@@ -15,6 +15,8 @@ import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RunPage } from "./pages/RunPage";
 import { RunsPage } from "./pages/RunsPage";
+import { SessionPage } from "./pages/SessionPage";
+import { SessionsPage } from "./pages/SessionsPage";
 import { SecretsPage } from "./pages/SecretsPage";
 import { Shell } from "./Shell";
 
@@ -37,6 +39,10 @@ function Page({ route }: { route: Route }) {
       return <RunsPage />;
     case "run":
       return <RunPage key={route.id} id={route.id} pane={route.pane} />;
+    case "sessions":
+      return <SessionsPage />;
+    case "session":
+      return <SessionPage key={route.id} id={route.id} pane={route.pane} />;
     case "environments":
       return <EnvironmentsPage />;
     case "secrets":

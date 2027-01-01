@@ -280,3 +280,20 @@
 .controls > :not(:last-child) {
   border-bottom: 1px solid var(--ui-border-subtle);
 }
+.block[data-quiet] {
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.connection[data-way="passed"] .line {
+  stroke-dasharray: 4 4;
+}
+
+.connection[data-way="taken"] .line,
+.connection[data-way="taken"] .labelGround {
+  stroke: var(--ui-tone-ok);
+}
+
+.connection[data-way="taken"] .arrow {
+  fill: var(--ui-tone-ok);
+}

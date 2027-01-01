@@ -21,6 +21,7 @@ import { getToken } from "./token";
 export type Root = {
   id: bigint;
   key: string;
+  runId?: string;
   project: string;
   projectDir: string;
   title: string;
@@ -136,13 +137,10 @@ export const needs = (r: Root) => {
   const k = stateOf(r).k;
   return k === "replied" || k === "blocked" || sendFailed(r);
 };
-export const runsThatNeed = () => [...S.roots.values()].filter(needs).length;
+export const blockNeeds = (root: Root) => !!root.runId && root.ask === InputSender.HUMAN &&
+  (isStopNotice(root.latest) ? root.answer : root.latest)?.kind === OutputKind.ANSWER && unread(root);
+export const sessionsThatNeed = () => [...S.roots.values()].filter((root) => !root.runId && needs(root)).length;
 
-/** A root's title as the tree holds it; `fallback`, then its id, when the tree does not hold it. */
-export function rootLabel(id: bigint, fallback = ""): string {
-  const r = S.roots.get(String(id));
-  return r?.title || fallback || `#${id}`;
-}
 /* ---------- loading: one ListSessions call feeds the tree ---------- */
 
 function toRoot(x: SessionSummary, old?: Root): Root {
@@ -157,6 +155,7 @@ function toRoot(x: SessionSummary, old?: Root): Root {
   return {
     id: x.id,
     key,
+    runId: x.runId ? String(x.runId) : undefined,
     project: x.projectName,
     projectDir: x.projectWorkDir,
     title: x.title,

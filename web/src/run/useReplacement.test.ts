@@ -36,7 +36,7 @@ it("waits for sending to finish, carries once and follows a replacement seen liv
   expect(carryUnsent).toHaveBeenCalledOnce();
   saveLocalMsgs("1", []);
   draw(2n, false);
-  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "2", pane: null });
+  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "session", id: "2", pane: null });
   draw(2n, false);
   expect(carryUnsent).toHaveBeenCalledTimes(2);
   expect(carryUnsent).toHaveBeenLastCalledWith("1", "2");

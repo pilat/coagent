@@ -1,5 +1,6 @@
 import { SessionEventType } from "../gen/coagent/v1/coagent_pb";
 import { discovery, handleApiError, isAbort, output } from "./client";
+import { readRunActivity } from "./runLists";
 import { S, bindListReads, emit, loadAll, loadRuns, refreshList, stateOf } from "./store";
 import { getToken } from "./token";
 
@@ -17,7 +18,14 @@ export function startLive(): () => void {
   void followLive(signal);
   void loadModels(signal);
   // No hint announces a project: re-read projects with sessions, and expire heartbeats.
-  const projects = window.setInterval(() => void loadAll(), 30000);
+  const refreshActivity = () => void readRunActivity(signal).then(emit).catch((error) => {
+    if (!signal.aborted) handleApiError(error);
+  });
+  refreshActivity();
+  const projects = window.setInterval(() => {
+    void loadAll();
+    refreshActivity();
+  }, 30000);
   const repaint = window.setInterval(emit, 1000);
   return () => {
     controller.abort();

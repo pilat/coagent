@@ -120,6 +120,18 @@ it("uses a globally served project without duplicating its read", async () => {
   expect(call).not.toHaveBeenCalled();
 });
 
+it("rereads a globally served project's pipelines on request while the global list is healthy", async () => {
+  P.ready = true;
+  P.workDirs = ["/work/shop"];
+  S.projects = [create(ProjectSchema, { workDir: "/work/shop" })];
+  const call = vi.spyOn(pipelines, "listPipelines")
+    .mockResolvedValue(create(ListPipelinesResponseSchema, { pipelines: [checkedChange()] }));
+  const view = mounted();
+  view.draw().retry();
+  await vi.waitFor(() => expect(view.draw().pipelines).toEqual([checkedChange()]));
+  expect(call).toHaveBeenCalledExactlyOnceWith({}, { signal: undefined });
+});
+
 it("keeps a global pipeline failure visible and retries it even when its project is already known", async () => {
   P.ready = true;
   P.workDirs = ["/work/shop"];

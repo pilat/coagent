@@ -4,6 +4,7 @@ import {
   ListModelsResponseSchema,
   ListPipelinesResponseSchema,
   ListProjectsResponseSchema,
+  ListRunsResponseSchema,
   ListSessionsResponseSchema,
   StreamSessionEventsResponseSchema,
 } from "../gen/coagent/v1/coagent_pb";
@@ -39,6 +40,7 @@ export async function livePage() {
   const { startLive } = await import("../lib/live");
   const projects = vi.spyOn(api.discovery, "listProjects").mockResolvedValue(create(ListProjectsResponseSchema));
   const pipelines = vi.spyOn(api.pipelines, "listPipelines").mockResolvedValue(create(ListPipelinesResponseSchema));
+  vi.spyOn(api.pipelines, "listRuns").mockResolvedValue(create(ListRunsResponseSchema));
   const sessions = vi.spyOn(api.sessions, "listSessions").mockResolvedValue(create(ListSessionsResponseSchema, {
     sessions: [{ id: 7n, title: "Ready" }],
   }));

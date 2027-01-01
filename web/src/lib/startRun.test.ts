@@ -1,121 +1,68 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { discovery, pipelines, sessions } from "./client";
-import * as send from "./send";
-import { startRun, type RunPlace } from "./startRun";
-import { localMsgs, S } from "./store";
-import { saveToken } from "./token";
+import { create } from "@bufbuild/protobuf";
+import { ConnectError, Code } from "@connectrpc/connect";
+import { beforeEach, expect, it, vi } from "vitest";
+import { ListPipelinesResponseSchema, StartRunResponseSchema } from "../gen/coagent/v1/coagent_pb";
+import { checkedChange } from "../test/pipeline";
+import { pipelines } from "./client";
+import { runStart } from "./startRun";
 
-let calls: string[];
-const storageKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+vi.mock("./client", async (original) => ({
+  ...await original<typeof import("./client")>(),
+  pipelines: { listPipelines: vi.fn(), startRun: vi.fn() },
+}));
 
+const pipeline = checkedChange();
+const inputs = { task: "A change\nwith two lines" };
 beforeEach(() => {
-  vi.useFakeTimers();
-  calls = [];
-  localStorage.clear();
-  saveToken("present");
-  S.projects = [];
-  S.roots = new Map();
-  vi.spyOn(discovery, "createProject").mockImplementation(async () => {
-    calls.push("project");
-    return { path: "/projects/fresh" } as never;
-  });
-  vi.spyOn(sessions, "createSession").mockImplementation(async () => {
-    calls.push("session");
-    return { sessionId: 7n } as never;
-  });
-  vi.spyOn(discovery, "listProjects").mockImplementation(async () => {
-    calls.push("list projects");
-    return { projects: [] } as never;
-  });
-  vi.spyOn(sessions, "listSessions").mockImplementation(async () => {
-    calls.push("list sessions");
-    return { sessions: [] } as never;
-  });
-  vi.spyOn(pipelines, "listPipelines").mockResolvedValue({ pipelines: [] } as never);
-  vi.spyOn(send, "sendLocal").mockImplementation(async () => {
-    calls.push("send");
-  });
-  vi.spyOn(sessions, "setSessionTitle").mockResolvedValue({} as never);
-  vi.spyOn(sessions, "setOrchestratorMode").mockResolvedValue({} as never);
+  vi.resetAllMocks();
+  vi.mocked(pipelines.listPipelines).mockResolvedValue(create(ListPipelinesResponseSchema, { pipelines: [pipeline] }));
+  vi.mocked(pipelines.startRun).mockResolvedValue(create(StartRunResponseSchema, { runId: 12n }));
 });
 
-afterEach(() => {
-  vi.clearAllTimers();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
+it("replays the exact Start after a lost answer without checking the pipeline", async () => {
+  const form = runStart();
+  vi.mocked(pipelines.startRun).mockRejectedValueOnce(new ConnectError("Lost answer", Code.Unavailable));
+  await expect(form.send(pipeline, inputs)).rejects.toThrow("Lost answer");
+  vi.mocked(pipelines.listPipelines).mockResolvedValue(create(ListPipelinesResponseSchema));
+  await expect(form.send(pipeline, inputs)).resolves.toEqual({ id: "12" });
+  const [first, second] = vi.mocked(pipelines.startRun).mock.calls;
+  expect(first[0].inputs).toEqual(inputs);
+  expect(first[0].idempotencyKey).toBeTruthy();
+  expect(second[0]).toEqual(first[0]);
+  expect(pipelines.listPipelines).toHaveBeenCalledOnce();
 });
 
-describe("starting a run", () => {
-  it.each<{ name: string; place: RunPlace; workDir: string; create?: object }>([
-    { name: "a listed project", place: { kind: "project", value: "/srv/api" }, workDir: "/srv/api" },
-    { name: "an existing folder", place: { kind: "folder", value: "/src/tool" }, workDir: "/src/tool" },
-    { name: "a new project", place: { kind: "new", value: "tool" }, workDir: "/projects/fresh", create: { name: "tool" } },
-    { name: "a temporary project", place: { kind: "temporary", value: "" }, workDir: "/projects/fresh", create: { temporary: true } },
-  ])("starts in $name before listing and sending", async ({ place, workDir, create }) => {
-    expect(await startRun(place, "model", "Do the work", [])).toBe("7");
-    expect(sessions.createSession).toHaveBeenCalledWith({ workDir, model: "model" });
-    expect(calls).toEqual([...(create ? ["project"] : []), "session", "send", "list projects", "list sessions"]);
-    if (create) expect(discovery.createProject).toHaveBeenCalledWith(create);
-    else expect(discovery.createProject).not.toHaveBeenCalled();
-    expect(send.sendLocal).toHaveBeenCalledWith("7", 7n, "Do the work", 0n, []);
-    expect(sessions.setSessionTitle).not.toHaveBeenCalled();
-    expect(sessions.setOrchestratorMode).not.toHaveBeenCalled();
-  });
+it.each([Code.FailedPrecondition, Code.InvalidArgument])("checks the pipeline again after a definite refusal (%s)", async (code) => {
+  const form = runStart();
+  vi.mocked(pipelines.startRun).mockRejectedValueOnce(new ConnectError("Refused", code));
+  await expect(form.send(pipeline, inputs)).rejects.toThrow("Refused");
+  await expect(form.send(pipeline, inputs)).resolves.toEqual({ id: "12" });
+  expect(pipelines.listPipelines).toHaveBeenCalledTimes(2);
+});
 
-  it("stores and sends once while the list is pending and the run is absent", async () => {
-    vi.mocked(send.sendLocal).mockRestore();
-    const sent = vi.spyOn(sessions, "sendInput").mockResolvedValue({} as never);
-    let release!: () => void;
-    let reached!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
-    const reading = new Promise<void>((resolve) => { reached = resolve; });
-    vi.mocked(discovery.listProjects).mockImplementation(async () => {
-      reached();
-      await pending;
-      return { projects: [] } as never;
-    });
-    const starting = startRun({ kind: "project", value: "/src/tool" }, "", "Keep this task", []);
-    try {
-      await reading;
-      expect(S.roots.has("7")).toBe(false);
-      expect(localMsgs("7")).toMatchObject([{ text: "Keep this task" }]);
-      expect(sent).toHaveBeenCalledTimes(1);
-    } finally {
-      release();
-      await starting;
-    }
-    expect(S.roots.has("7")).toBe(false);
-    expect(localMsgs("7")).toMatchObject([{ text: "Keep this task", status: "sent" }]);
-    expect(sent).toHaveBeenCalledTimes(1);
-  });
+it("a changed input makes a new key", async () => {
+  const form = runStart();
+  vi.mocked(pipelines.startRun).mockRejectedValueOnce(new ConnectError("Lost answer", Code.Unavailable));
+  await expect(form.send(pipeline, inputs)).rejects.toThrow();
+  form.change();
+  await form.send(pipeline, { task: "Changed input" });
+  const [first, second] = vi.mocked(pipelines.startRun).mock.calls;
+  expect(second[0].idempotencyKey).not.toBe(first[0].idempotencyKey);
+  await form.send(pipeline, { task: "Changed input" });
+  expect(vi.mocked(pipelines.startRun).mock.calls[2][0].idempotencyKey).not.toBe(second[0].idempotencyKey);
+});
 
-  it("starts with files alone and leaves naming to the server", async () => {
-    const file = new File(["report"], "report.txt");
-    expect(await startRun({ kind: "project", value: "/src/tool" }, "", "", [file])).toBe("7");
-    expect(send.sendLocal).toHaveBeenCalledWith("7", 7n, "", 0n, [file]);
-    expect(sessions.setSessionTitle).not.toHaveBeenCalled();
-  });
+it("checks the stored pipeline before starting and returns changes for review", async () => {
+  const form = runStart();
+  const newer = { ...pipeline, name: "Changed elsewhere" };
+  vi.mocked(pipelines.listPipelines).mockResolvedValue(create(ListPipelinesResponseSchema, { pipelines: [newer] }));
+  await expect(form.send(pipeline, inputs)).resolves.toMatchObject({ changed: newer });
+  expect(pipelines.startRun).not.toHaveBeenCalled();
+});
 
-  it("rejects a refused project without creating, sending or storing a run", async () => {
-    const refusal = new Error("project refused");
-    vi.mocked(discovery.createProject).mockRejectedValue(refusal);
-    await expect(startRun({ kind: "new", value: "tool" }, "", "Keep this task", []))
-      .rejects.toBe(refusal);
-    expect(sessions.createSession).not.toHaveBeenCalled();
-    expect(discovery.listProjects).not.toHaveBeenCalled();
-    expect(sessions.listSessions).not.toHaveBeenCalled();
-    expect(send.sendLocal).not.toHaveBeenCalled();
-    expect(storageKeys()).toEqual(["coagent.token"]);
-  });
-
-  it("rejects a refused session without listing, sending or storing a message", async () => {
-    const refusal = new Error("folder missing");
-    vi.mocked(sessions.createSession).mockRejectedValue(refusal);
-    await expect(startRun({ kind: "folder", value: "/missing" }, "", "Keep this task", []))
-      .rejects.toBe(refusal);
-    expect(discovery.listProjects).not.toHaveBeenCalled();
-    expect(sessions.listSessions).not.toHaveBeenCalled();
-    expect(send.sendLocal).not.toHaveBeenCalled();
-    expect(storageKeys()).toEqual(["coagent.token"]);
-  });
+it("reports removal of the shown pipeline without returning a replacement list", async () => {
+  const remaining = { ...pipeline, id: pipeline.id + 1n, name: "Another pipeline" };
+  vi.mocked(pipelines.listPipelines).mockResolvedValue(create(ListPipelinesResponseSchema, { pipelines: [remaining] }));
+  await expect(runStart().send(pipeline, inputs)).resolves.toEqual({ removed: true });
+  expect(pipelines.startRun).not.toHaveBeenCalled();
 });
