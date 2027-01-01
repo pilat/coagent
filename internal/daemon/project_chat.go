@@ -118,7 +118,7 @@ func (h projectChatHost) SendToBlock(
 		return "", fmt.Errorf("this project has no session #%d", sessionID)
 	}
 
-	execution, err := h.s.pipelines.SessionExecution(ctx, sessionID)
+	execution, err := h.s.runs.SessionExecution(ctx, sessionID)
 	if err != nil {
 		return "", fmt.Errorf("look for the block of session %d: %w", sessionID, err)
 	}

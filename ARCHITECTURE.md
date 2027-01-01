@@ -108,7 +108,8 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/netguard` — reads dialled addresses and metadata ranges and carries connections, shared by egress, the relay and web search; no project dependencies.
 - `internal/pipeline` — pure document validation, connection paths, run transitions, once-only judging and framed value substitution; imports only controller vocabulary and the standard library.
 - `internal/pipeline/pipelinetest` — test-support builder for connected AI blocks; imported only by tests, never by a binary.
-- `internal/pipelinestore` — pipeline documents, revisions, operator baseline and soft removal per project; schedule occurrences using `schedule`'s due rule; run snapshots, executions and command logs, atomic starts, ends and moves, stop and run again; reads show current model, effort and schedule history.
+- `internal/pipelinestore` — pipeline documents, revisions, operator baseline and soft removal per project; schedule definitions and due occurrences using `schedule`'s due rule; every read for clients, runs and command logs included, with current model, effort and schedule history.
+- `internal/runstore` — the ledger of runs: snapshots, executions and command logs, atomic starts, ends and moves, stop and run again, a schedule's firing and the line to a project's chat.
 - `internal/pipelinetext` — server-side bounded tool answers and document decoding for a project's chat.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
@@ -467,7 +468,7 @@ on rollback, and clears it without waking the session
 
 ### Runs and their blocks
 
-`pipelinestore` owns a run's starting document, inputs and executions; runs and sessions draw ids from one sequence. Existing roots stay independent ([ADR-0143](docs/adr/0143-the-server-walks-a-run-by-its-own-ledger.md)).
+`runstore` owns a run's starting document, inputs and executions; runs and sessions draw ids from one sequence. Existing roots stay independent ([ADR-0143](docs/adr/0143-the-server-walks-a-run-by-its-own-ledger.md), [ADR-0149](docs/adr/0149-the-run-ledger-is-a-package-of-its-own.md)).
 An execution's end, judgement, round changes and next roots with first inbox messages commit in one transaction. Only session-store writes sessions and inbox. Session block settlement (`endSessionBlock`, `stopSessionBlock` and boot) holds that session's tree fence. `StartRun`, `StopRun` and `RunAgain` span trees; their transactions and the compare-and-swap on `running` protect them. Immutable `Image`, `Instructions` and block-membership reads and startup enumeration need no fence. Ledger calls never wait for an agent or run inside another store's transaction.
 A join waits for settled non-back connections, at least one arrival and no refusal; skipped sources pass refusals on. Only the nearest eligible way back holds and counts, replacing only work reachable without ways back after that work stops running.
 Turn outcome and boot use the same stored-row `blockEnd`: error fails, kill or stop stops, a budget park keeps working, and a quiet completed session ends only with an answer newer than its last accepted input.
@@ -803,7 +804,7 @@ recovered from the durable streak, never fabricated.
 
 ### Schedule delivery identity
 
-Pipeline occurrences use `(pipeline_id, cron, minute)` in `pipelinestore`, separate from session delivery. A firing transaction commits its last-fired compare-and-swap with either a skip note or a run through the existing start operation.
+Pipeline occurrences use `(pipeline_id, cron, minute)` in `pipelinestore`'s schedule table, separate from session delivery. Saves write the rows in `pipelinestore`. In the firing transaction, `runstore` updates the last fired minute with a compare-and-swap and records either a skip note or the id of a run it starts through the existing start operation.
 The current last-run state gates launch; one due rule serves session and pipeline schedules ([ADR-0145](docs/adr/0145-a-pipelines-schedules-are-the-servers.md)).
 
 Session schedules are durable producer records. A one-shot with a tool-call identifier

@@ -17,6 +17,7 @@ import (
 	"github.com/pilat/coagent/internal/mcpstore"
 	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/progressruntime"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/subagent"
@@ -40,6 +41,7 @@ type Service struct {
 	store        Store
 	links        subagent.Store
 	pipelines    *pipelinestore.Store
+	runs         *runstore.Store
 	commands     sync.Map // Execution ids to registered commands, retained until their physical work ends.
 	schedules    schedule.Service
 	budgets      budget.Service
@@ -75,6 +77,7 @@ func New(
 
 	links subagent.Store,
 	pipelines *pipelinestore.Store,
+	runs *runstore.Store,
 	budgetSvc budget.Service,
 	processStore backgroundprocess.Store,
 	progressSvc *progressruntime.Runtime,
@@ -99,6 +102,7 @@ func New(
 
 		links:     links,
 		pipelines: pipelines,
+		runs:      runs,
 		budgets:   budgetSvc,
 		schedules: scheduleSvc,
 		bus:       pubsub,

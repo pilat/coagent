@@ -77,6 +77,6 @@ func appCommandExecution(t *testing.T, f *appFixture) int64 {
 	details, err := owner.Run(t.Context(), run)
 	require.NoError(t, err)
 	execution := details.Executions[0].ID
-	require.NoError(t, f.backend.pipelines.SaveLog(t.Context(), execution, []byte("tail"), 4))
+	require.NoError(t, f.backend.runs.SaveLog(t.Context(), execution, []byte("tail"), 4))
 	return execution
 }

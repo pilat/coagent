@@ -24,6 +24,7 @@ import (
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -49,6 +50,7 @@ type apiBackend struct {
 	managercontrol.Backend
 	store         *sessionstore.Store
 	pipelines     *pipelinestore.Store
+	runs          *runstore.Store
 	bus           *sessionbus.Bus
 	mu            sync.Mutex
 	creates       int
@@ -197,10 +199,14 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	require.NoError(t, err)
 	store := sessionstore.NewStore(db)
 	bus := sessionbus.New()
-	pipelines := pipelinestore.NewStore(db, store, func(model, effort string) (string, string, error) {
-		return model, effort, nil
-	})
-	backend := &apiBackend{store: store, pipelines: pipelines, bus: bus}
+	settle := func(model, effort string) (string, string, error) { return model, effort, nil }
+	pipelines := pipelinestore.NewStore(db, store, settle, time.Now)
+	backend := &apiBackend{
+		store:     store,
+		pipelines: pipelines,
+		runs:      runstore.NewStore(db, store, settle),
+		bus:       bus,
+	}
 	cfg := &config.Config{UnifiedConfig: &config.UnifiedConfig{ProjectsRoot: t.TempDir()}}
 	environments := environment.New(cfg.UnifiedConfig, nil)
 	discovery := managerdiscovery.New(store, environments, cfg)

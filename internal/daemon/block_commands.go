@@ -14,7 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/pipeline"
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -27,7 +27,7 @@ var blockPrograms = map[controllerapi.BlockKind]string{
 }
 
 // Commands that shutdown keeps from starting stay running in the ledger for the next server to settle.
-func (s *Service) startCommands(ctx context.Context, progress pipelinestore.Progress) {
+func (s *Service) startCommands(ctx context.Context, progress runstore.Progress) {
 	for _, command := range progress.Commands {
 		if s.serviceEnding() {
 			return
@@ -51,11 +51,11 @@ func (s *Service) startCommands(ctx context.Context, progress pipelinestore.Prog
 	}
 }
 
-func (s *Service) runCommand(ctx context.Context, command pipelinestore.Command) {
+func (s *Service) runCommand(ctx context.Context, command runstore.Command) {
 	log := logger.Ctx(ctx).Named("daemon.command").With(zap.Int64("execution_id", command.ExecutionID))
 
 	// A stop that came before the registration found nothing to cancel.
-	runs, err := s.pipelines.ExecutionRuns(ctx, command.ExecutionID)
+	runs, err := s.runs.ExecutionRuns(ctx, command.ExecutionID)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Error("check_command_failed", zap.Error(err))
@@ -80,7 +80,7 @@ func (s *Service) runCommand(ctx context.Context, command pipelinestore.Command)
 
 // carryOut reports an interruption when a stop or a shutdown ended the program: the ledger already says so, or
 // the next start will.
-func (s *Service) carryOut(ctx context.Context, command pipelinestore.Command) (pipeline.Output, bool) {
+func (s *Service) carryOut(ctx context.Context, command runstore.Command) (pipeline.Output, bool) {
 	token, err := newCommandToken()
 	if err != nil {
 		return failedCommand(err), s.serviceEnding() || ctx.Err() != nil
@@ -170,7 +170,7 @@ func (s *Service) keepLog(ctx context.Context, executionID int64, output *comman
 			return
 		}
 
-		if err := s.pipelines.SaveLog(ctx, executionID, log, written); err != nil {
+		if err := s.runs.SaveLog(ctx, executionID, log, written); err != nil {
 			logger.Ctx(ctx).Named("daemon.command").Warn("save_log_failed", zap.Error(err))
 		}
 	}

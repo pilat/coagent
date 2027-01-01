@@ -13,7 +13,7 @@ import (
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
@@ -174,7 +174,7 @@ func TestBlockEnd_LeavesBoundingToTheLedger(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ended)
 	assert.Equal(t, controllerapi.BlockFailed, end.State)
-	assert.Greater(t, len(end.Reason), pipelinestore.HandedOnBytes)
+	assert.Greater(t, len(end.Reason), runstore.HandedOnBytes)
 	assert.True(t, strings.HasSuffix(end.Reason, "the cause"))
 	assert.False(t, end.ErrorsCut)
 	unlock, err := h.mgr.lockSessionTree(h.ctx, session)
@@ -182,7 +182,7 @@ func TestBlockEnd_LeavesBoundingToTheLedger(t *testing.T) {
 	require.NoError(t, h.mgr.endSessionBlock(h.ctx, session))
 	unlock()
 	stored := h.execution(id, "Ask")
-	assert.LessOrEqual(t, len(stored.Reason), pipelinestore.HandedOnBytes)
+	assert.LessOrEqual(t, len(stored.Reason), runstore.HandedOnBytes)
 	assert.True(t, strings.HasSuffix(stored.Reason, "the cause"))
 	var cut bool
 	require.NoError(

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/managerdiscovery"
 	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -36,6 +38,7 @@ type appBackendCall struct {
 type appTestBackend struct {
 	Backend
 	pipelines     *pipelinestore.Store
+	runs          *runstore.Store
 	sessions      *sessionstore.Store
 	calls         []appBackendCall
 	notifications []controllerapi.SessionNotification
@@ -123,12 +126,10 @@ func (b *appTestBackend) SaveInputFile(_ context.Context, id int64, name string,
 	return filepath.Join("/uploaded", name), nil
 }
 
+func settleModel(model, effort string) (string, string, error) { return model, effort, nil }
+
 func pipelineStore(db *sql.DB, store *sessionstore.Store) *pipelinestore.Store {
-	return pipelinestore.NewStore(
-		db,
-		store,
-		func(model, effort string) (string, string, error) { return model, effort, nil },
-	)
+	return pipelinestore.NewStore(db, store, settleModel, time.Now)
 }
 
 func newAppFixture(t *testing.T) *appFixture {
@@ -143,7 +144,11 @@ func newAppFixture(t *testing.T) *appFixture {
 	}}
 	environments := environment.New(cfg.UnifiedConfig, nil)
 	pipelines := pipelineStore(db, store)
-	backend := &appTestBackend{pipelines: pipelines, sessions: store}
+	backend := &appTestBackend{
+		pipelines: pipelines,
+		runs:      runstore.NewStore(db, store, settleModel),
+		sessions:  store,
+	}
 	factory := New(
 		backend,
 		store,

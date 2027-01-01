@@ -159,7 +159,7 @@ long-fuzz:
 	go clean -fuzzcache
 	go test ./internal/sessionstore -run '^$$' -fuzz '^FuzzHarnessProtocol$$' -fuzztime=$(CI_FUZZ_TIME)
 	go test ./internal/sessionstore -run '^$$' -fuzz '^FuzzManagerOutputProtocol$$' -fuzztime=$(CI_FUZZ_TIME)
-	go test ./internal/pipelinestore -run '^$$' -fuzz '^FuzzRunProtocol$$' -fuzztime=$(CI_FUZZ_TIME)
+	go test ./internal/runstore -run '^$$' -fuzz '^FuzzRunProtocol$$' -fuzztime=$(CI_FUZZ_TIME)
 
 race:
 	$(require_ci)

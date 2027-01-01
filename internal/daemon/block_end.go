@@ -22,7 +22,7 @@ const (
 // endSessionBlock moves a run on once the session that carries out one of its blocks has ended it.
 // Every other session, and one whose block has ended before, changes nothing.
 func (s *Service) endSessionBlock(ctx context.Context, sessionID int64) error {
-	execution, err := s.pipelines.SessionExecution(ctx, sessionID)
+	execution, err := s.runs.SessionExecution(ctx, sessionID)
 	if err != nil {
 		return fmt.Errorf("look for the block of session %d: %w", sessionID, err)
 	}
@@ -48,7 +48,7 @@ func (s *Service) settleSessionBlock(ctx context.Context, sessionID int64) {
 }
 
 func (s *Service) endBlock(ctx context.Context, executionID int64, end pipeline.Output) error {
-	progress, err := s.pipelines.EndBlock(ctx, executionID, end)
+	progress, err := s.runs.EndBlock(ctx, executionID, end)
 	if err != nil {
 		return fmt.Errorf("carry on after execution %d: %w", executionID, err)
 	}
@@ -60,7 +60,7 @@ func (s *Service) endBlock(ctx context.Context, executionID int64, end pipeline.
 
 // stopSessionBlock ends the block whatever its session looks like: a session parked at its budget counts as working.
 func (s *Service) stopSessionBlock(ctx context.Context, sessionID int64) error {
-	execution, err := s.pipelines.SessionExecution(ctx, sessionID)
+	execution, err := s.runs.SessionExecution(ctx, sessionID)
 	if err != nil {
 		return fmt.Errorf("look for the block of session %d: %w", sessionID, err)
 	}
@@ -73,7 +73,7 @@ func (s *Service) stopSessionBlock(ctx context.Context, sessionID int64) error {
 }
 
 func (s *Service) stopStoppedBlock(ctx context.Context, sessionID int64, ending *treeEnding) error {
-	needed, err := s.pipelines.SessionNeedsStop(ctx, sessionID)
+	needed, err := s.runs.SessionNeedsStop(ctx, sessionID)
 	if err != nil {
 		return fmt.Errorf("check whether session %d still needs stopping: %w", sessionID, err)
 	}
@@ -159,7 +159,7 @@ func (s *Service) answeredBlockEnd(ctx context.Context, sessionID int64) (pipeli
 // recoverRuns settles what an earlier server left running: a command cannot be resumed and is never repeated by
 // itself; a session may have ended its block right before the server went away.
 func (s *Service) recoverRuns(ctx context.Context) error {
-	executions, err := s.pipelines.RunningExecutions(ctx)
+	executions, err := s.runs.RunningExecutions(ctx)
 	if err != nil {
 		return fmt.Errorf("list unfinished blocks: %w", err)
 	}
@@ -202,7 +202,7 @@ func (s *Service) settleRecoveredBlock(ctx context.Context, sessionID int64) err
 
 // refuseBlockClear keeps a block's session in its run: a replacement would carry out no block.
 func (s *Service) refuseBlockClear(ctx context.Context, sessionID int64) error {
-	execution, err := s.pipelines.SessionExecution(ctx, sessionID)
+	execution, err := s.runs.SessionExecution(ctx, sessionID)
 	if err != nil {
 		return fmt.Errorf("look for the block of session %d: %w", sessionID, err)
 	}

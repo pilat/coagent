@@ -19,8 +19,7 @@ const pipelineSelect = `SELECT p.id, j.work_dir, p.definition, p.revision, p.upd
 // no longer configured and an effort that the model does not accept.
 type SettleModel func(model, effort string) (string, string, error)
 
-// Store owns projects' pipelines, their runs and the executions of blocks.
-// Roots of AI blocks are written through the session store within the same transaction.
+// Store owns projects' pipelines and their schedules, and reads the runs that runstore writes.
 type Store struct {
 	db       *sql.DB
 	sessions *sessionstore.Store
@@ -32,9 +31,9 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-// NewStore takes the rule by which a block's model is settled when the block starts.
-func NewStore(db *sql.DB, sessions *sessionstore.Store, settle SettleModel) *Store {
-	return &Store{db: db, sessions: sessions, settle: settle, now: time.Now}
+// NewStore takes the rule by which a block's model is settled when the block starts, and the clock of schedules.
+func NewStore(db *sql.DB, sessions *sessionstore.Store, settle SettleModel, now func() time.Time) *Store {
+	return &Store{db: db, sessions: sessions, settle: settle, now: now}
 }
 
 // SavePipeline stores a validated definition: a new pipeline of its project when the ID is 0, else the next
@@ -80,7 +79,7 @@ func (s *Store) SavePipeline(
 			return err
 		}
 
-		saved, err = pipelineTx(ctx, tx, id)
+		saved, err = PipelineTx(ctx, tx, id)
 
 		return err
 	})
@@ -123,6 +122,16 @@ func (s *Store) RemovePipeline(ctx context.Context, id int64) error {
 	return nil
 }
 
+// PipelineTx returns one pipeline unless it has been removed, for a change that needs it in its own transaction.
+func PipelineTx(ctx context.Context, tx *sql.Tx, id int64) (controllerapi.Pipeline, error) {
+	definition, err := scanPipeline(tx.QueryRowContext(ctx, pipelineSelect+`p.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return controllerapi.Pipeline{}, controllerapi.ErrNoPipeline
+	}
+
+	return definition, err
+}
+
 func nameTakenTx(
 	ctx context.Context,
 	tx *sql.Tx,
@@ -146,7 +155,7 @@ func previousPipelineTx(ctx context.Context, tx *sql.Tx, id int64) (controllerap
 		return controllerapi.Pipeline{}, nil
 	}
 
-	previous, err := pipelineTx(ctx, tx, id)
+	previous, err := PipelineTx(ctx, tx, id)
 	if errors.Is(err, controllerapi.ErrNoPipeline) {
 		return controllerapi.Pipeline{}, controllerapi.ErrPipelineChanged
 	}
@@ -221,15 +230,6 @@ func updatePipelineTx(
 	}
 
 	return definition.ID, nil
-}
-
-func pipelineTx(ctx context.Context, tx *sql.Tx, id int64) (controllerapi.Pipeline, error) {
-	definition, err := scanPipeline(tx.QueryRowContext(ctx, pipelineSelect+`p.id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return controllerapi.Pipeline{}, controllerapi.ErrNoPipeline
-	}
-
-	return definition, err
 }
 
 func scanPipeline(row rowScanner) (controllerapi.Pipeline, error) {

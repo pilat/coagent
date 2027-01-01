@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 )
 
 func TestAppRuns_StayInScope(t *testing.T) {
@@ -58,7 +58,7 @@ func TestAppRuns_StayInScope(t *testing.T) {
 }
 
 func (b *appTestBackend) StartRun(ctx context.Context, start controllerapi.RunStart, startedBy string) (int64, error) {
-	progress, err := b.pipelines.StartRun(ctx, pipelinestore.Launch{
+	progress, err := b.runs.StartRun(ctx, runstore.Launch{
 		PipelineID: start.PipelineID, StartedBy: startedBy, Key: start.IdempotencyKey,
 	})
 	return progress.RunID, err

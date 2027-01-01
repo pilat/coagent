@@ -31,7 +31,7 @@ func TestHarnessScenario_ABlocksStopJoinsItsRunnerBeforeTheRunGoesOn(t *testing.
 			go func() { finished <- h.mgr.sendToSession(h.ctx, session, "/stop") }()
 			waitForScenarioSignal(t, hold.cancelled, "stopped runner is held in its join")
 			assert.Equal(t, before, h.execution(id, next).ID, "next work waits for the stopped runner")
-			execution, err := h.mgr.pipelines.SessionExecution(h.ctx, session)
+			execution, err := h.mgr.runs.SessionExecution(h.ctx, session)
 			require.NoError(t, err)
 			assert.Equal(t, controllerapi.BlockRunning, execution.State)
 			select {
@@ -45,7 +45,7 @@ func TestHarnessScenario_ABlocksStopJoinsItsRunnerBeforeTheRunGoesOn(t *testing.
 			h.waitUntil("the run goes on after the runner ends", func() bool {
 				return h.execution(id, next).ID != before
 			})
-			execution, err = h.mgr.pipelines.SessionExecution(h.ctx, session)
+			execution, err = h.mgr.runs.SessionExecution(h.ctx, session)
 			require.NoError(t, err)
 			assert.Equal(t, controllerapi.BlockStopped, execution.State)
 		})

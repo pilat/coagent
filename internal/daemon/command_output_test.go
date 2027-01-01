@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 )
 
 func TestCommandOutput_KeepsRawTailsAndArrivalOrder(t *testing.T) {
@@ -33,12 +33,12 @@ func TestCommandOutput_KeepsRawTailsAndArrivalOrder(t *testing.T) {
 	for range 40 {
 		_, _ = io.WriteString(output.stdout(), strings.Repeat("x", 10*1024))
 	}
-	_, _ = io.WriteString(output.stdout(), registered+strings.Repeat("y", pipelinestore.HandedOnBytes-5))
+	_, _ = io.WriteString(output.stdout(), registered+strings.Repeat("y", runstore.HandedOnBytes-5))
 	end = output.handedOn()
 	assert.True(t, end.TextCut)
-	assert.Len(t, end.Text, pipelinestore.HandedOnBytes+pipelinestore.OutputMargin())
+	assert.Len(t, end.Text, runstore.HandedOnBytes+runstore.OutputMargin())
 	assert.Contains(t, end.Text, registered, "the ledger receives preceding text to recognize secrets at its cut")
 	log, written, _ = output.takeLog()
-	assert.Len(t, log, logBytes+pipelinestore.OutputMargin())
+	assert.Len(t, log, logBytes+runstore.OutputMargin())
 	assert.Greater(t, written, int64(len(log)))
 }

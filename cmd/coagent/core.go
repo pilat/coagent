@@ -28,6 +28,7 @@ import (
 	"github.com/pilat/coagent/internal/migrate"
 	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/progressruntime"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionbus"
 	"github.com/pilat/coagent/internal/sessionstore"
@@ -102,9 +103,9 @@ func newCoreComponents(
 	scheduleStore := schedule.NewStore(db, sessionStore)
 	curatedStore := memory.NewCuratedStore(db)
 	linkStore := subagent.NewStore(db, sessionStore)
-	pipelines := pipelinestore.NewStore(db, sessionStore, func(model, effort string) (string, string, error) {
-		return config.BlockModel(cfg, model, effort)
-	})
+	settle := func(model, effort string) (string, string, error) { return config.BlockModel(cfg, model, effort) }
+	pipelines := pipelinestore.NewStore(db, sessionStore, settle, time.Now)
+	runs := runstore.NewStore(db, sessionStore, settle)
 	applier := configapply.New(ops, cfg.SecretValues, config.SecretValues(secrets, nil))
 
 	budgetSvc := budget.New(budget.PolicyStore(sessionStore))
@@ -123,6 +124,7 @@ func newCoreComponents(
 		proxy,
 		linkStore,
 		pipelines,
+		runs,
 		budgetSvc,
 		backgroundprocess.NewStore(db, sessionStore),
 		progressSvc,
