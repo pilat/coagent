@@ -1,0 +1,41 @@
+.miniature {
+  max-width: 100%;
+  height: 100%;
+}
+
+.line,
+.open,
+.plus {
+  fill: none;
+  stroke: var(--ui-connection);
+  stroke-width: 2.5px;
+}
+
+.open {
+  stroke-dasharray: 8 7;
+}
+
+.plus {
+  stroke: var(--ui-text-secondary);
+  stroke-linecap: round;
+}
+
+.start,
+.block {
+  fill: var(--ui-bg-elevated);
+  stroke: var(--ui-border-strong);
+  stroke-width: 2px;
+}
+
+.block[data-ai] {
+  fill: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-bg-elevated));
+  stroke: color-mix(in srgb, var(--ui-accent) 45%, transparent);
+}
+
+.name {
+  fill: var(--ui-text);
+  font-size: 25px;
+  font-weight: 500;
+  text-anchor: middle;
+  dominant-baseline: central;
+}

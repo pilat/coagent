@@ -128,8 +128,13 @@ exactly `'self'`; every other response, including assets, missing files and the 
 
 A menu opens Projects, Runs, Pipelines, Environments, Secrets, Providers and Models. Projects includes the folders of live runs
 even when discovery leaves them out; a project's page shows its boxes, runs and Pipelines tab. Pipelines lists every project's
-stored pipelines and opens a read-only drawing with settings as literal text. Its page names the image; Environments names
-the pipelines using each box and offers Create box for an image they name before its box exists. Environments shows
+stored pipelines and opens the canvas editor with settings as literal text. Blank pipeline and the Implement, check, push
+example are unsaved drafts until Save. The editor adds and connects AI, Bash, Python and Node blocks, names the pipeline
+in the page's heading and sets its image in Run starts; stored inputs and schedules are shown there and saved back unchanged. Save sends the
+whole document with its revision and shows the server's problems on the drawing. Undo includes Discard; leaving with
+changes asks, and a stale save offers loading the other version or keeping this draft for the next Save. Removing asks
+first and preserves existing runs. New run retains its independent-session form; pipeline launches use the API.
+Environments names the pipelines using each box and offers Create box for an image they name before its box exists. It shows
 running and stopped boxes, their images and the default image, with filtering and actions to create,
 recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes
 allowed hosts and removes entries, with a way to keep an entry until its removal takes effect. These calls have
@@ -141,7 +146,8 @@ The global pipeline table follows project discovery's visibility. A registered f
 with `ListPipelines.work_dir` before a project page or box claims absence or usage. Model removal reads each folder
 known through projects, live runs or pipelines already read; an otherwise unknown hidden project cannot be listed. Scoped answers
 stay local; failed pipeline reads retain their documents and offer Try again. Global pipeline reads retry with periodic
-full reads, independently of projects and sessions.
+full reads, independently of projects and sessions. Unsaved drafts survive those reads; the editor refreshes pipelines
+after its own save or removal, including an explicit folder read for a project outside the global listing.
 
 A run's page shows only the run in its address. If it sees a live run replaced by `/clear`, it carries unsent work
 and opens the replacement's address after pending sends settle. A run already cleared opens read-only with a
@@ -587,10 +593,12 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
 
 `PipelineService` keeps named pipelines per registered project and launches runs of AI, Bash, Python and Node blocks.
 Projects start with none, including projects registered before this service existed. Saving a document starts
-no work; `CreateSession` still creates an independent session. The web client reads `ListPipelines` with projects and sessions.
-`#/pipelines` opens their table, a project's `/pipelines` opens its tab, and `/pipelines/<id>` opens a drawing.
+no work; `CreateSession` still creates an independent session. The web client reads `ListPipelines` independently of projects and sessions.
+`#/pipelines` opens their table, a project's `/pipelines` opens its tab, and `/pipelines/<id>` opens the editor.
 The former project `/pipeline` address opens its Pipelines tab. Blocks with stored positions stay there; absent positions
-receive deterministic places. Conditions and limits remain on their connections; selecting a block reads its settings as text.
+receive deterministic drawing places without being added to the saved document. Conditions and limits remain on their
+connections; selecting a block opens its settings beside the drawing. The editor shows scripts, messages, instructions
+and image names literally. Its empty image is sent empty to retain the server's default-image behavior.
 
 - `ListPipelines` takes an optional absolute `work_dir` and returns pipelines in creation order. Empty uses
   exactly the projects returned by `ListProjects`: non-hidden registered folders that exist, with a live root

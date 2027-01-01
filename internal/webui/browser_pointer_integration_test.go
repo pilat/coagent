@@ -129,7 +129,7 @@ func (p *browserPointer) attachPage() error {
 }
 
 func (p *browserPointer) pressKey(key string) error {
-	codes := map[string]int{"Enter": 13, "ArrowDown": 40, "Escape": 27}
+	codes := map[string]int{"Enter": 13, "ArrowDown": 40, "Escape": 27, "Delete": 46}
 	code, known := codes[key]
 	if !known {
 		return fmt.Errorf("unsupported probe key %q", key)
@@ -176,12 +176,21 @@ func (p *browserPointer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			&struct{}{},
 		)
 	}
-	for _, event := range []string{"mousePressed", "mouseReleased"} {
+	// A hand moves the mouse a little while it clicks.
+	for _, step := range []struct {
+		event string
+		moved float64
+	}{{"mousePressed", 0}, {"mouseMoved", 3}, {"mouseReleased", 3}} {
 		if err != nil || !point.Click {
 			break
 		}
 		err = p.call("Input.dispatchMouseEvent", map[string]any{
-			"type": event, "x": point.X, "y": point.Y, "button": "left", "clickCount": 1,
+			"type":       step.event,
+			"x":          point.X + step.moved,
+			"y":          point.Y,
+			"button":     "left",
+			"buttons":    1,
+			"clickCount": 1,
 		}, &struct{}{})
 	}
 	if err != nil {

@@ -18,6 +18,7 @@ type FailedRead = {
 
 type Props = {
   title: string;
+  heading?: ReactNode;
   tags?: ReactNode;
   /** The list this page was opened from. */
   back?: { label: string; route: Route };
@@ -41,7 +42,7 @@ export function BackLink({ label, route }: { label: string; route: Route }) {
 }
 
 /** A page's header with its actions, then its cards; an error stands above them. The browser's tab has its title. */
-export function Page({ title, tags, back, description, actions, error, failed, fill, children }: Props) {
+export function Page({ title, heading, tags, back, description, actions, error, failed, fill, children }: Props) {
   useTabTitle(`${title} · coagent`);
   return (
     <div className={css.page} data-fill={fill || undefined}>
@@ -49,7 +50,7 @@ export function Page({ title, tags, back, description, actions, error, failed, f
         <div>
           {back ? <BackLink {...back} /> : null}
           <Group gap="sm">
-            <Title order={1}>{title}</Title>
+            {heading ?? <Title order={1}>{title}</Title>}
             {tags}
           </Group>
           {description ? <div className={css.description}>{description}</div> : null}

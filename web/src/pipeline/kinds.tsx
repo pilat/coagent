@@ -9,13 +9,13 @@ import {
 import { BlockKind } from "../gen/coagent/v1/coagent_pb";
 import css from "./drawing.module.css";
 
-type Kind = { kind: BlockKind; icon: Icon };
+type Kind = { kind: BlockKind; icon: Icon; about: string };
 
-const KINDS: Kind[] = [
-  { kind: BlockKind.AI, icon: IconSparkles },
-  { kind: BlockKind.BASH, icon: IconTerminal2 },
-  { kind: BlockKind.PYTHON, icon: IconBrandPython },
-  { kind: BlockKind.JAVASCRIPT, icon: IconBrandNodejs },
+export const KINDS: Kind[] = [
+  { kind: BlockKind.AI, icon: IconSparkles, about: "A model works in a session of its own" },
+  { kind: BlockKind.BASH, icon: IconTerminal2, about: "Commands in the project's folder" },
+  { kind: BlockKind.PYTHON, icon: IconBrandPython, about: "A script in Python" },
+  { kind: BlockKind.JAVASCRIPT, icon: IconBrandNodejs, about: "A script in JavaScript" },
 ];
 
 export const iconOf = (kind?: BlockKind): Icon => KINDS.find((k) => k.kind === kind)?.icon ?? IconQuestionMark;

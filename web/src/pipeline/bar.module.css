@@ -1,0 +1,47 @@
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.barNote {
+  margin-left: 4px;
+  overflow: hidden;
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unsaved,
+.saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.unsaved::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-tone-busy);
+  content: "";
+}
+
+.saved svg {
+  color: var(--ui-tone-ok);
+}
+
+.value {
+  margin-left: 4px;
+  color: var(--ui-text-secondary);
+  font-weight: 400;
+}

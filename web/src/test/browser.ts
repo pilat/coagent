@@ -23,6 +23,7 @@ const testLocation = {
     hash = next;
     hashListeners.forEach((f) => f());
   },
+  replace: (next: string) => { testLocation.hash = next; },
 };
 
 Object.assign(globalThis, {

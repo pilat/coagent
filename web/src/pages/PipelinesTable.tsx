@@ -7,6 +7,7 @@ import { projectName } from "../lib/projects";
 import { hrefOf } from "../lib/route";
 import { tsDate } from "../lib/store";
 import { BlockStrip } from "../pipeline/BlockStrip";
+import { RemovePipelineButton } from "../pipeline/RemovePipeline";
 import { DataTable, sortRows, type Column } from "../ui/DataTable";
 import { ProjectLink } from "../ui/ProjectLink";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -75,11 +76,19 @@ type Props = {
   sort: Sort;
   onSort: (sort: Sort) => void;
   view?: unknown;
+  onRefresh?: () => void;
 };
 
 /** Pipelines with their blocks and the outcome of the last run. */
-export function PipelinesTable({ pipelines, withProject, page, sort, onSort, view }: Props) {
-  const columns = [NAME, ...(withProject ? [PROJECT] : []), ...FACTS];
+export function PipelinesTable({ pipelines, withProject, page, sort, onSort, view, onRefresh }: Props) {
+  const actions: Column<Pipeline> = {
+    title: "Actions",
+    hideTitle: true,
+    right: true,
+    width: 84,
+    cell: (pipeline) => <RemovePipelineButton pipeline={pipeline} onRefresh={onRefresh} />,
+  };
+  const columns = [NAME, ...(withProject ? [PROJECT] : []), ...FACTS, actions];
   const sorted = sortRows(pipelines, columns, sort);
   return (
     <DataTable

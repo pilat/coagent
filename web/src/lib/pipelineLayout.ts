@@ -4,7 +4,7 @@ import { waysOn } from "./pipelineWays";
 
 /** The size of a drawn block, and the distance from one to the next in a row and in a column. */
 export const BLOCK = { width: 240, height: 64 };
-const PITCH = { x: 272, y: 112 };
+export const PITCH = { x: 272, y: 112 };
 
 /** The start of the run is as wide as a block, so that the first connection is straight. */
 export const START_MARK = { width: BLOCK.width, height: 52, above: 88 };
@@ -56,18 +56,41 @@ export function arranged(pipeline: Pipeline): Pipeline {
   };
 }
 
-const isTaken = ({ blocks }: Pipeline, { x, y }: Spot) =>
-  blocks.some(
-    ({ position }) =>
-      !!position &&
-      Math.abs(position.x - x) < BLOCK.width + 16 &&
-      Math.abs(position.y - y) < BLOCK.height + 16,
-  );
+const isCovered = (position: Spot | undefined, { x, y }: Spot) =>
+  !!position && Math.abs(position.x - x) < BLOCK.width + 16 && Math.abs(position.y - y) < BLOCK.height + 16;
 
-function nextFree(pipeline: Pipeline, from: Spot) {
+const isTaken = ({ blocks }: Pipeline, spot: Spot) => blocks.some(({ position }) => isCovered(position, spot));
+
+export function nextFree(pipeline: Pipeline, from: Spot) {
   let x = Math.round(from.x);
   while (isTaken(pipeline, { x, y: from.y })) x += PITCH.x;
   return create(PositionSchema, { x, y: Math.round(from.y) });
+}
+
+export function freeSpot(pipeline: Pipeline, after: string) {
+  const above = pipeline.blocks.find(({ name }) => name === after)?.position;
+  if (above) return nextFree(pipeline, { x: above.x, y: above.y + PITCH.y });
+  const places = pipeline.blocks.flatMap(({ position }) => position ?? []);
+  const top = Math.min(...places.map(({ y }) => y));
+  if (!places.length) return create(PositionSchema);
+  return nextFree(pipeline, { x: Math.min(...places.filter(({ y }) => y === top).map(({ x }) => x)), y: top });
+}
+
+/** Moves these blocks down by a row, and with them those that they would cover. */
+export function movedDown(pipeline: Pipeline, names: Iterable<string>): Pipeline {
+  const moving = new Set(names);
+  const down = ({ x, y }: Spot) => create(PositionSchema, { x, y: y + PITCH.y });
+  // The set grows while it is walked, so that what is pushed pushes on.
+  for (const name of moving) {
+    const spot = pipeline.blocks.find((block) => block.name === name)?.position;
+    if (!spot) continue;
+    const inTheWay = pipeline.blocks.filter(({ position }) => isCovered(position, down(spot)));
+    inTheWay.forEach((block) => moving.add(block.name));
+  }
+  const blocks = pipeline.blocks.map((block) =>
+    moving.has(block.name) && block.position ? { ...block, position: down(block.position) } : block,
+  );
+  return { ...pipeline, blocks };
 }
 
 /** Gives a place to every block that has none; the others stay where they are. */

@@ -36,6 +36,10 @@
   border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border-strong));
 }
 
+:is(.block, .start)[data-faulty] {
+  border-color: var(--ui-tone-error);
+}
+
 :is(.block, .start)[data-selected],
 :global(.react-flow__node):focus-visible > :is(.block, .start) {
   border-color: var(--ui-accent);
@@ -110,15 +114,110 @@
   font-size: 11.5px;
 }
 
-/* The ends that connections are drawn between: only the library needs them */
+.faulty {
+  flex: none;
+  color: var(--ui-tone-error);
+}
 
-.end,
-.target {
+/* The ends that connections are drawn between */
+.end {
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ui-connection);
+  border-radius: 50%;
+  background: var(--ui-bg-elevated);
   opacity: 0;
+}
+
+.canvas[data-edited] :global(.react-flow__node):hover .end,
+.canvas[data-edited] :is(.block, .start)[data-selected] .end,
+.end:global(.connectingfrom) {
+  opacity: 1;
+}
+
+.end:global(.connectionindicator):hover {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+}
+
+/* The whole card takes a connection; until one is dragged there, the pointer passes through. */
+.target {
+  inset: -1px;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  transform: none;
+}
+
+.target:global(.connectionindicator) {
+  pointer-events: none;
+}
+
+.target:global(.connectingto):global(.valid) {
+  box-shadow: 0 0 0 3px var(--ui-accent);
+}
+
+
+.after {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  padding-top: 14px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.after::before {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  height: 9px;
+  border-left: 1.5px dashed var(--ui-connection);
+  transform: translateX(-50%);
+  content: "";
+}
+
+.insert {
+  position: absolute;
+  opacity: 0;
+  pointer-events: all;
+}
+
+.insert:is(:hover, :focus-within, [data-shown]) {
+  opacity: 1;
+}
+
+.plus {
+  border-radius: 50%;
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-secondary);
+  pointer-events: auto;
+}
+
+.plus:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
 }
 
 .connection {
   --stroke: var(--ui-connection);
+}
+
+.connection[data-faulty] {
+  --stroke: var(--ui-tone-error);
+}
+
+/* Clipped and not taken away: the library fits only what it can measure. */
+.canvas:not([data-fitted]) :global(.react-flow__viewport) {
+  clip-path: inset(100%);
+}
+
+.canvas :global(.react-flow__connection-path) {
+  stroke: var(--ui-accent);
+  stroke-width: 1.5px;
 }
 
 :global(.react-flow__edge.selectable):hover .connection,
@@ -129,6 +228,15 @@
 :global(.react-flow__edge.selectable):focus-visible .connection,
 .connection[data-selected] {
   --stroke: var(--ui-accent);
+}
+
+/* The app's focus outline would box the whole line; the line itself is the mark. */
+.canvas :global(.react-flow__edge):focus-visible {
+  outline: none;
+}
+
+:global(.react-flow__edge):focus-visible .line {
+  stroke-width: 2.5px;
 }
 
 .reach {

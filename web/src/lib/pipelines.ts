@@ -6,6 +6,7 @@ import { getToken } from "./token";
 export const P = { pipelines: [] as Pipeline[], ready: false, error: "", workDirs: [] as string[] };
 
 let reading: { token: string; signal?: AbortSignal; promise: Promise<void> } | null = null;
+let saved: { token: string | null; pipeline: Pipeline } | null = null;
 
 /** Pipeline reads have their own failure and do not hold session refreshes. */
 export function readPipelines(projects: Project[], signal?: AbortSignal): Promise<void> {
@@ -49,3 +50,29 @@ export const pipelinesKnown = (workDir: string) =>
     P.workDirs.includes(workDir) ||
     P.pipelines.some((pipeline) => pipeline.workDir === workDir)
   );
+
+export function holdPipeline(pipeline: Pipeline) {
+  if (!pipelinesKnown(pipeline.workDir)) {
+    saved = { token: getToken(), pipeline };
+    return;
+  }
+  P.pipelines = [...P.pipelines.filter(({ id }) => id !== pipeline.id), pipeline];
+}
+
+/** Carries a scoped save across the new document's address change until its first read. */
+export function savedPipeline(workDir: string, id: string): Pipeline | undefined {
+  if (saved?.token !== getToken()) saved = null;
+  const pipeline = saved?.pipeline;
+  return pipeline?.workDir === workDir && String(pipeline.id) === id ? pipeline : undefined;
+}
+
+export function dropPipeline(id: bigint) {
+  P.pipelines = P.pipelines.filter((pipeline) => pipeline.id !== id);
+  if (saved?.pipeline.id === id) saved = null;
+}
+
+/** A mutation needs an answer started after it, even when a periodic read was already in flight. */
+export async function refreshPipelines(projects: Project[]) {
+  await reading?.promise;
+  await readPipelines(projects);
+}

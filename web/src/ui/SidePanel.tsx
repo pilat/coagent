@@ -18,14 +18,15 @@ type PanelProps = {
 };
 
 /** Keeps the drawing usable beside the selected block's settings. */
-export function PanelBeside({ onClose, title, children }: Omit<PanelProps, "opened">) {
+export function PanelBeside({ onClose, title, foot, children }: Omit<PanelProps, "opened"> & { foot?: ReactNode }) {
   return (
-    <aside className={css.beside} aria-label={title}>
+    <aside className={css.beside} aria-label={title} tabIndex={-1}>
       <div className={css.besideHead}>
         <h2 className={css.besideTitle}>{title}</h2>
         <CloseButton aria-label="Close" onClick={onClose} />
       </div>
       <div className={css.fields}>{children}</div>
+      {foot ? <div className={css.formFoot}>{foot}</div> : null}
     </aside>
   );
 }

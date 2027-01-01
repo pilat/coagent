@@ -16,15 +16,16 @@ afterEach(() => {
   S.projects = [];
 });
 
-it("says that there is no pipeline only once it knows", () => {
+it("offers two ways to a first pipeline only once it knows that there is none", () => {
   const draw = () => render(<ProjectPage workDir="/work/shop" tab="pipelines" />);
   S.loaded = true;
   S.projects = [create(ProjectSchema, { workDir: "/work/shop", name: "shop" })];
-  expect(draw()).not.toContain("This project has no pipeline.");
+  expect(draw()).not.toContain("Blank pipeline");
   P.ready = true;
   P.workDirs = ["/work/shop"];
-  expect(draw()).toContain("This project has no pipeline.");
+  expect(draw()).toContain('href="#/projects/%2Fwork%2Fshop/pipelines/new"');
+  expect(draw()).toContain('href="#/projects/%2Fwork%2Fshop/pipelines/example"');
   P.pipelines = [checkedChange()];
-  expect(draw()).not.toContain("This project has no pipeline.");
+  expect(draw()).not.toContain("Blank pipeline");
   expect(draw()).toContain('href="#/projects/%2Fwork%2Fshop/pipelines/7"');
 });

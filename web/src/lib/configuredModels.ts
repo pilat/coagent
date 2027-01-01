@@ -1,4 +1,5 @@
-import type { ConfiguredModel, Model } from "../gen/coagent/v1/coagent_pb";
+import { create } from "@bufbuild/protobuf";
+import { ModelSchema, type ConfiguredModel, type Model } from "../gen/coagent/v1/coagent_pb";
 import { C } from "./configuration";
 import { Kind, waitsFor, type Change } from "./differences";
 import { S } from "./store";
@@ -15,6 +16,11 @@ export type ModelRow = {
 };
 
 export const savedModels = () => C.value?.saved?.models ?? [];
+
+export function configuredChoices(): Model[] {
+  const rows = modelRows();
+  return rows.length ? rows.map(({ model, known }) => known ?? create(ModelSchema, { id: model.id })) : S.models;
+}
 
 /** The saved models and the removed ones that runs can use until the restart, with the default in use and the saved one. */
 export function modelRows(): ModelRow[] {
