@@ -40,9 +40,13 @@ func (s *Service) RunAgain(ctx context.Context, runID int64, block string) error
 	return nil
 }
 
-// StopRun settles the run first, so that nothing more starts, and then ends what still works.
-// Its sessions are stopped as /stop does, in the name of app when that is set.
+// StopRun stops the run on behalf of the operator or the named app.
 func (s *Service) StopRun(ctx context.Context, runID int64, app string) error {
+	return s.stopRun(ctx, runID, delegate{app: app})
+}
+
+// stopRun settles the run first, then stops the sessions in the caller's name.
+func (s *Service) stopRun(ctx context.Context, runID int64, from delegate) error {
 	stopped, err := s.pipelines.StopRun(ctx, runID)
 	if err != nil {
 		return fmt.Errorf("settle run %d: %w", runID, err)
@@ -52,13 +56,13 @@ func (s *Service) StopRun(ctx context.Context, runID int64, app string) error {
 
 	var failed error
 	for _, id := range stopped.Sessions {
-		failed = errors.Join(failed, s.stopBlockSession(context.WithoutCancel(ctx), id, app))
+		failed = errors.Join(failed, s.stopBlockSession(context.WithoutCancel(ctx), id, from))
 	}
 
 	return errors.Join(failed, s.waitCommands(ctx, runID))
 }
 
-func (s *Service) stopBlockSession(ctx context.Context, sessionID int64, app string) error {
+func (s *Service) stopBlockSession(ctx context.Context, sessionID int64, from delegate) error {
 	record, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
 		return fmt.Errorf("load the session of a stopped block: %w", err)
@@ -81,8 +85,8 @@ func (s *Service) stopBlockSession(ctx context.Context, sessionID int64, app str
 		return err
 	}
 
-	if app != "" {
-		return host.command(ctx, delegate{app: app}, sessionID, stopCommand)
+	if from.root != nil || from.app != "" {
+		return host.command(ctx, from, sessionID, stopCommand)
 	}
 
 	return s.sendInput(ctx, sessionID, stopCommand, "", nil)

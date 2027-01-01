@@ -54,6 +54,15 @@ it("leaves the place of an ended run's box when nothing unsent is in it", () => 
   expect(view.draw()).toBeNull();
 });
 
+it("asks for commands in an untouched chat once its draft starts with a slash", () => {
+  const view = box(nextId(), { live: true, ended: false, untouched: true });
+  view.type("hello");
+  expect(useCommands).toHaveBeenLastCalledWith(0n);
+  view.type("/");
+  view.draw();
+  expect(useCommands).toHaveBeenLastCalledWith(BigInt(view.runId));
+});
+
 it("sends with its one run id and clears the text and files at once", () => {
   const view = box();
   const file = new File(["body"], "notes.txt");

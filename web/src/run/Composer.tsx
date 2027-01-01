@@ -71,7 +71,7 @@ export function Composer(props: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
   const disabled = ended;
   // Listing commands starts the project's box, so only a live run asks for them.
-  const listed = live && !ended && !untouched;
+  const listed = live && !ended && (!untouched || text.startsWith("/"));
   const commands = useCommands(listed ? BigInt(runId) : 0n);
 
   useEffect(() => () => {

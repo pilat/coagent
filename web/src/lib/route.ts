@@ -13,7 +13,7 @@ export type ProjectTab = "runs" | "sessions" | "pipelines" | "environment" | "ch
 /** Every page of the client. The address keeps it in the hash, so a reload, a link and Back all land on it. */
 export type Route =
   | { page: "projects" }
-  | { page: "project"; workDir: string; tab: ProjectTab; pane?: RunPane | null }
+  | { page: "project"; workDir: string; tab: ProjectTab; pane?: RunPane | null; chatSession?: string }
   | { page: "pipelines" }
   | { page: "pipeline"; workDir: string; id: string }
   | { page: "runs" }
@@ -65,7 +65,10 @@ export function parseRoute(hash: string): Route {
     if (workDir && tab === "pipelines" && /^(\d+|new|example)$/.test(pipeline)) {
       return { page: "pipeline", workDir, id: pipeline };
     }
-    if (workDir && tab === "chat") return { page: "project", workDir, tab, pane: parsePane(rest.slice(1)) };
+    if (workDir && tab === "chat") {
+      const chatSession = /^\d+$/.test(pipeline) ? pipeline : undefined;
+      return { page: "project", workDir, tab, chatSession, pane: parsePane(rest.slice(chatSession ? 2 : 1)) };
+    }
     if (workDir) return { page: "project", workDir, tab: parseTab(tab) };
   }
   if (section === "models" && !rest.length) return id ? { page: "models", provider: decoded(id) } : { page: "models" };
@@ -86,7 +89,8 @@ export function hrefOf(route: Route): string {
     return `#/projects/${encodeURIComponent(route.workDir)}/pipelines/${route.id}`;
   }
   if (route.page === "project") {
-    return paneHref(`#/projects/${encodeURIComponent(route.workDir)}/${route.tab}`, route.pane);
+    const root = route.pane && route.chatSession ? `/${route.chatSession}` : "";
+    return paneHref(`#/projects/${encodeURIComponent(route.workDir)}/${route.tab}${root}`, route.pane);
   }
   if (route.page !== "run" && route.page !== "session") return `#/${route.page}`;
   const { page, id, pane } = route;

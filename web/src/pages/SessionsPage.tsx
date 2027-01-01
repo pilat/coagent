@@ -12,7 +12,7 @@ export function SessionsPage() {
   return (
     <Page
       title="Sessions"
-      description="Conversations with an agent that belong to no run: those that apps start, and earlier ones."
+      description="Conversations that belong to no run. New ones start in a project's chat."
       failed={reason ? { what: "the sessions", reason, onRetry: () => void loadAll() } : null}
       actions={cardHasButton ? null : <ChatLink />}
     >

@@ -21,5 +21,5 @@ export const RunContext = createContext<Shown>({
 
 /** Where a view of the conversation is: on the session's page, or in the Chat tab of its project. */
 export function viewRoute({ id, chatDir }: Pick<Shown, "id" | "chatDir">, pane: RunPane | null): Route {
-  return chatDir ? { page: "project", workDir: chatDir, tab: "chat", pane } : { page: "session", id, pane };
+  return chatDir ? { page: "project", workDir: chatDir, tab: "chat", chatSession: id, pane } : { page: "session", id, pane };
 }

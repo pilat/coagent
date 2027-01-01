@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { sessions } from "../lib/client";
 import { rememberOpenedChat, useProjectChat } from "../lib/projectChat";
+import { parseRoute } from "../lib/route";
 import { storedRoot } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { forgetToken, saveToken } from "../lib/token";
@@ -50,7 +51,27 @@ it("replaces a live chat's session address with its stable project address", () 
   render(<App />);
   const clean = runEffects();
   try {
-    expect(location.hash).toBe("#/projects/%2Fwork%2Fshop/chat/process/check");
+    expect(location.hash).toBe("#/projects/%2Fwork%2Fshop/chat/9/process/check");
+  } finally {
+    clean();
+  }
+});
+
+it.each([
+  ["/8/process/check", null],
+  ["/process/check", null],
+  ["/9/process/check", { kind: "process", id: "check" }],
+] as const)("opens a bookmarked Chat address %s only for the current root", (suffix, pane) => {
+  knowChat();
+  const base = "#/projects/%2Fwork%2Fshop/chat";
+  location.hash = base + suffix;
+  const route = parseRoute(location.hash);
+  if (route.page !== "project") throw new Error("Expected a project address");
+  render(<ProjectChat {...route} pane={route.pane ?? null} />);
+  const clean = runEffects();
+  try {
+    expect(vi.mocked(SessionPage).mock.lastCall?.[0].pane).toEqual(pane);
+    expect(location.hash).toBe(pane ? base + suffix : base);
   } finally {
     clean();
   }
@@ -58,9 +79,9 @@ it("replaces a live chat's session address with its stable project address", () 
 
 it("replaces the old chat's pane address when /clear follows its successor", () => {
   knowChat();
-  location.hash = "#/projects/%2Fwork%2Fshop/chat/process/check";
+  location.hash = "#/projects/%2Fwork%2Fshop/chat/9/process/check";
   const replace = vi.spyOn(location, "replace");
-  render(<ProjectChat workDir={folder} pane={{ kind: "process", id: "check" }} />);
+  render(<ProjectChat workDir={folder} pane={{ kind: "process", id: "check" }} chatSession="9" />);
   vi.mocked(SessionPage).mock.lastCall?.[0].chat?.onNext("10");
   expect(replace).toHaveBeenCalledExactlyOnceWith("#/projects/%2Fwork%2Fshop/chat");
   expect(location.hash).toBe("#/projects/%2Fwork%2Fshop/chat");

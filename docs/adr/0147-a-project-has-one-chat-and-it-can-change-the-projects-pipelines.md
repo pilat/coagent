@@ -16,9 +16,8 @@ ADR-0136 left room for a chat about a run. A project's workflow often starts bef
   `/clear` moves the pointer to the replacement, leaving the old conversation readable. After `/kill`, the next
   opening creates a fresh session. The chat uses the project's default box.
   The client waits for the log before any read that can wake the box. Life marks and plain notices leave
-  the chat dormant until input, other output such as a run outcome, or a view opened by address.
-  The client reuses a known live chat and replaces the conversation's address with the project's Chat
-  address when opening it by session number or following a replacement from a pane.
+  the chat dormant. A view address names its chat session, and opening it does not wake a dormant box.
+  The client reuses a known live chat and replaces stale or unnumbered view addresses with its conversation.
 - The server checks every project tool call against that pointer and derives its project from the caller.
   The root can list, read and save pipelines, list, read, start and stop runs, and send to a run's AI block
   or a standalone session of the project. Sessions in orchestrator mode refuse these messages.
@@ -36,7 +35,7 @@ ADR-0136 left room for a chat about a run. A project's workflow often starts bef
   chat has never had one. A stopped chat keeps the message queued. A refused inbox write is logged and
   the run can still end.
 - App clients may read according to their existing project scope. Opening, sending input and uploading to
-  the project's chat require an operator. Keeping those writes operator-only protects the pipeline save boundary.
+  the project's chat require an operator. This prevents an app from writing directly to the chat.
 
 ## Alternatives
 
@@ -50,6 +49,8 @@ and leave a crash window in which a run's outcome could go unheard.
 Undo consumes the one stored baseline. A pipeline created by the chat can be removed in the editor. Its
 conversation remains readable. Documents that exceed the project tools' output limit stay editable on the canvas.
 Run text is untrusted. A chat misled by a run or page could still save a script or schedule that the box permits.
+An app may prompt an ordinary root of the same project. That root can save project memories that enter the
+chat's opening context, and its agent shares the box and user with the chat's agent.
 The canvas names the author and offers the operator baseline when one exists.
 
 When a run ends without a live chat, the next chat can find it in the run list. A parked or errored chat

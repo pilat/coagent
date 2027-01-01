@@ -28,7 +28,7 @@ function card(filter: string, text: string, live: string[], ended: SessionRow[])
 }
 
 it.each([
-  { filter: "live", text: "", live: [], ended: [past], says: "No live sessions.", offers: "Choose a project" },
+  { filter: "live", text: "", live: [], ended: [past], says: "No live sessions.", offers: "Open a project&#x27;s chat" },
   { filter: "live", text: "login", live: ["Tests"], ended: [past], says: "No live sessions match “login”.", offers: "Show 1 ended" },
   { filter: "ended", text: "tests", live: ["Tests"], ended: [past], says: "No ended sessions match “tests”.", offers: "Show 1 live" },
   { filter: "working", text: "", live: ["Tests"], ended: [], says: "No session is working.", offers: "Show 1 live" },
@@ -42,7 +42,7 @@ it.each([
 it("sends an empty Sessions list to Projects to choose a chat", () => {
   S.loaded = true;
   Object.assign(view, { filter: "live", text: "" });
-  expect(render(<SessionsPage />)).toMatch(/href="#\/projects"[^>]*>.*?Choose a project/);
+  expect(render(<SessionsPage />)).toMatch(/href="#\/projects"[^>]*>.*?Open a project&#x27;s chat/);
 });
 
 it.each([
@@ -54,6 +54,6 @@ it.each([
   S.loaded = true;
   Object.assign(view, { filter, text });
   const html = render(<SessionsPage />);
-  expect(html.match(/>Choose a project<\/span>/g)).toHaveLength(1);
-  expect(html.match(/<h1[\s\S]*?<section/)?.[0].includes("Choose a project")).toBe(inHeader);
+  expect(html.match(/>Open a project&#x27;s chat<\/span>/g)).toHaveLength(1);
+  expect(html.match(/<h1[\s\S]*?<section/)?.[0].includes("Open a project&#x27;s chat")).toBe(inHeader);
 });

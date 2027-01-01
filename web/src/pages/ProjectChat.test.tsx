@@ -51,7 +51,7 @@ function open(log: Partial<Log> = {}, latest = opened, pane: RunPane | null = nu
     rows: [opened], inputs: [], loading: false, earlier: false, loadingEarlier: false, breaks: new Set(),
     floor: -Infinity, ended: false, error: null, next: 0n, loadEarlier: vi.fn(), retry: vi.fn(), ...log,
   });
-  return render(<ProjectPage workDir={workDir} tab="chat" pane={pane} />);
+  return render(<ProjectPage workDir={workDir} tab="chat" pane={pane} chatSession="9" />);
 }
 
 const signal = create(OutputRowSchema, {
@@ -125,16 +125,19 @@ it("disregards the latest preview once the log has arrived", () => {
   expect(open({}, reply)).toContain("Build a pipeline that …");
 });
 
-it("opens an addressed process after a log that contains only the opening row", () => {
+it("opens an addressed process without waking a chat that contains only the opening row", () => {
   const html = open({}, opened, { kind: "process", id: "server-1" });
   expect(html).toContain('aria-label="Output"');
-  expect(html).toContain('aria-label="Tree of the chat"');
+  expect(html).toContain("Read the output");
+  expect(useRunStatus).toHaveBeenLastCalledWith(9n, false, false);
+  expect(useSubagents).toHaveBeenLastCalledWith(0n, false, false, false);
 });
 
 it("opens an addressed subagent after reading the log", () => {
   const html = open({}, opened, { kind: "subagent", id: "14" });
-  expect(html).toContain("Loading…");
-  expect(html).toContain('aria-label="Tree of the chat"');
+  expect(html).toContain('aria-label="Above in the session"');
+  expect(useSubagents).toHaveBeenLastCalledWith(0n, false, false, false);
+  expect(html).not.toContain('aria-label="Tree of the chat"');
   expect(html).toContain("inert");
 });
 
@@ -159,11 +162,11 @@ it("says on a pipeline's page that the chat changed it, and offers the way back"
   P.pipelines = [made];
   const page = () => render(<PipelinePage workDir={workDir} id="7" />);
   expect(page()).toMatch(/Made by <a[^>]*>the project&#x27;s chat</);
-  expect(page()).not.toContain("Undo this change");
+  expect(page()).not.toContain("Undo: back to your last save");
   P.pipelines = [{ ...made, revision: 2n }];
   expect(page()).toMatch(/Changed by <a[^>]*>the project&#x27;s chat</);
-  expect(page()).not.toContain("Undo this change");
+  expect(page()).not.toContain("Undo: back to your last save");
   P.pipelines = [{ ...made, revision: 2n, previous: checkedChange() }];
-  expect(page()).toContain("Undo this change");
+  expect(page()).toContain("Undo: back to your last save");
   S.loaded = false;
 });

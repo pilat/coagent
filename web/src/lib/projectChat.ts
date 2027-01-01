@@ -16,7 +16,7 @@ export function shownRoute(route: Route): Route {
   if (route.page !== "session") return route;
   const root = S.roots.get(route.id);
   if (!root?.chat) return route;
-  return { page: "project", workDir: root.projectDir, tab: "chat", pane: route.pane };
+  return { page: "project", workDir: root.projectDir, tab: "chat", chatSession: route.id, pane: route.pane };
 }
 
 let opening: { workDir: string; id: string; token: string | null } | undefined;

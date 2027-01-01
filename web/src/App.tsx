@@ -31,7 +31,7 @@ function Page({ route }: { route: Route }) {
     case "projects":
       return <ProjectsPage />;
     case "project":
-      return <ProjectPage key={route.workDir} workDir={route.workDir} tab={route.tab} pane={route.pane} />;
+      return <ProjectPage key={route.workDir} workDir={route.workDir} tab={route.tab} pane={route.pane} chatSession={route.chatSession} />;
     case "pipelines":
       return <PipelinesPage />;
     case "pipeline":

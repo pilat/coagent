@@ -68,6 +68,12 @@ func pageAnswers(probe string) map[string]any {
 	}
 
 	live := []any{run, other, third}
+	if probe == "chat" {
+		pipeline := pipelines.documents["17"]
+		pipeline["revision"] = "2"
+		pipeline["savedBy"] = "PIPELINE_AUTHOR_PROJECT_CHAT"
+		pipeline["previous"] = acceptancePipeline()
+	}
 	if probe == "pipeline-runs" {
 		run["runId"] = "201"
 		live = append(live, browserBlockSession("41", "201", "Fix"))

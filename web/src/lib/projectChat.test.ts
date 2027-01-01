@@ -24,7 +24,7 @@ it("shows a chat session in its project and leaves legacy run addresses for the 
   const tab = { page: "project", workDir, tab: "chat" };
   expect(shownRoute({ page: "run", id: "9", pane: null })).toEqual({ page: "run", id: "9", pane: null });
   const pane = { kind: "subagent", id: "12" } as const;
-  expect(shownRoute({ page: "session", id: "9", pane })).toEqual({ ...tab, pane });
+  expect(shownRoute({ page: "session", id: "9", pane })).toEqual({ ...tab, chatSession: "9", pane });
   expect(shownRoute({ page: "session", id: "8", pane: null })).toEqual({ page: "session", id: "8", pane: null });
 });
 

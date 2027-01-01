@@ -121,7 +121,8 @@ The page calls `coagent.v1` on its own origin. Served by the daemon, that origin
 Projects, Pipelines, Runs, Sessions, Environments, Secrets, Providers and Models. `#/runs/<id>` opens a pipeline run;
 `/block/<name>/<round>` opens a command execution, with the round omitted for the current one.
 `#/sessions/<id>` opens a conversation, with `/subagent/<id>`, `/process/<id>` and `/call/<owner>/<id>` opening one of
-its views. Chat uses the same view suffixes beneath `/chat`. Clearing the chat returns to the base `/chat` address.
+its views. Chat uses those suffixes beneath `/chat/<session>`. A view address without the current chat's session
+number is replaced with the base `/chat` address.
 Old session addresses under `#/runs` still work. Empty or unrecognized addresses open Runs. Address parts are
 percent-encoded. The list views keep their filter, search, sort and page while the client is open. Back and Forward
 restore the scroll position for each entry (`src/lib/place.ts`).
@@ -161,9 +162,9 @@ carries failed messages and the unsent draft, and opens the replacement. An alre
 with a link to its replacement. Ended and resting sessions read stored data automatically. A message wakes a resting
 session. Process output and downloading a sent file require an explicit action and can start the project's box.
 The conversation stays mounted and inert while a subagent or process is shown, and new output there stays unread.
-Chat reads the conversation before asking the box for anything. Life marks and plain notices leave the intro
-visible and the box dormant until input, other output such as a run outcome, or a view opened by address.
-The view opens after the first read and stays open with the chat's head when the log is read again.
+Chat reads the conversation before asking the box for anything. Life marks and plain notices leave the chat
+dormant. A view can open after the first read while the box stays dormant, and stays open when the log is
+read again. Typing `/` at the start of the draft asks for commands.
 The client replaces the live chat's session address with the project's Chat address and replaces any open
 pane's address when clearing the chat.
 The chat can send to a working AI block or a standalone session of its project. Sessions in orchestrator

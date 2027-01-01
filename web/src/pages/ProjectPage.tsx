@@ -37,7 +37,9 @@ const UNLISTED = "The server does not list this folder. It lists a temporary pro
 // The library's tab passes these on, although its types know only a button. A link opens in a new browser tab too.
 const linkTo = (route: Route) => ({ component: "a", href: hrefOf(route) });
 
-export function ProjectPage({ workDir, tab, pane = null }: { workDir: string; tab: ProjectTab; pane?: RunPane | null }) {
+export function ProjectPage({ workDir, tab, pane = null, chatSession }: {
+  workDir: string; tab: ProjectTab; pane?: RunPane | null; chatSession?: string;
+}) {
   const stored = useDetails();
   const sessions = useSessionsView(workDir);
   const read = useBoxes();
@@ -109,7 +111,7 @@ export function ProjectPage({ workDir, tab, pane = null }: { workDir: string; ta
           ))}
         </Tabs.List>
         <Tabs.Panel value="chat" pt="lg" className={tab === "chat" ? css.fill : undefined}>
-          <ProjectChat workDir={workDir} pane={pane} onRegister={unlisted ? () => newProject.open(workDir) : undefined} />
+          <ProjectChat workDir={workDir} pane={pane} chatSession={chatSession} onRegister={unlisted ? () => newProject.open(workDir) : undefined} />
         </Tabs.Panel>
         <Tabs.Panel value="runs" pt="lg">
           <ProjectRuns workDir={workDir} onStart={() => newRun.open()} />

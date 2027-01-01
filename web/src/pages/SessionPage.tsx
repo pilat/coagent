@@ -115,16 +115,15 @@ function RunContent({ id, pane = null, chat, log }: Props & { log: ReturnType<ty
   const state = live ? stateOf(root) : null;
   const working = state?.k === "working";
   const untouched = !!chat && !ended && isUntouchedChat(id, log);
-  const showViews = !untouched || !!pane;
-  const showIntro = !!chat && !showViews && !log.loading && !log.error;
+  const showIntro = !!chat && untouched && !pane && !log.loading && !log.error;
   const [atEnd, setAtEnd] = useState(false);
   const newest = log.rows.at(-1)?.id ?? 0n;
   const unreadAfter = useReadMark(id, newest, atEnd, log.loading, showIntro);
   const items = useItems(id, log, unreadAfter);
   // Final inputs must settle accepted sends before unsent work moves to the replacement.
   useReplacement(id, log.next, live || !!chat, chat?.onNext);
-  const { status, error, busy } = useRunStatus(sessionId, working, live && showViews);
-  const { subagents, error: subagentsError } = useSubagents(showViews ? sessionId : 0n, busy, live && showViews, ended);
+  const { status, error, busy } = useRunStatus(sessionId, working, live && !untouched);
+  const { subagents, error: subagentsError } = useSubagents(untouched ? 0n : sessionId, busy, live && !untouched, ended);
   const selected = selectionOf(pane, sessionId);
   const chatDir = chat?.workDir;
   const selectedRoute = viewRoute({ id, chatDir }, selected);
@@ -141,14 +140,14 @@ function RunContent({ id, pane = null, chat, log }: Props & { log: ReturnType<ty
     <RunContext value={run}>
       <RunColumns
         inTab={!!chat}
-        head={(opened, toggle) => chat ? !showViews ? null : (
+        head={(opened, toggle) => chat ? untouched ? null : (
           <ChatHead root={root} state={state} status={status} treeOpened={opened} onTree={toggle} />
         ) : walk?.run && execution ? (
           <RunTop run={walk.run} inputs={walk.inputs} error={runError} reread={reread} treeOpened={opened} onTree={toggle} />
         ) : (
           <RunHead root={root} state={state} ended={ended} status={status} treeOpened={opened} onTree={toggle} resting={resting} />
         )}
-        tree={showViews ? (
+        tree={!untouched ? (
           <RunTree
             root={root}
             state={state}
@@ -223,12 +222,12 @@ function RunContent({ id, pane = null, chat, log }: Props & { log: ReturnType<ty
           </div>
           {selected?.kind === "subagent" ? (
             <div key={selected.id} className={css.view}>
-              <SubagentView id={selected.id} error={subagentsError} />
+              <SubagentView id={selected.id} error={untouched ? "The chat has no subagents yet." : subagentsError} />
             </div>
           ) : null}
           {selected?.kind === "process" ? (
             <div key={selected.id} className={css.view}>
-              <ProcessOutput sessionId={sessionId} id={selected.id} live={live} ended={ended} resting={resting} />
+              <ProcessOutput sessionId={sessionId} id={selected.id} live={live && !untouched} ended={ended} resting={resting || untouched} />
             </div>
           ) : null}
         </OpenCalls>

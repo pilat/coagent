@@ -25,12 +25,12 @@ export function ChatChange({ work, change }: Props) {
           size="compact-xs"
           leftSection={<IconArrowBackUp size={13} stroke={1.6} />}
           disabled={dirty || busy}
-          title={dirty ? "Save or discard your own changes first" : "Restore the version you last saved"}
           onClick={() => void work.restore()}
         >
-          Undo this change
+          Undo: back to your last save
         </Button>
       ) : null}
+      {stored.previous && dirty ? <span>Save or discard your changes first</span> : null}
     </Group>
   );
 }

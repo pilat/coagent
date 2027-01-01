@@ -88,7 +88,9 @@ function ProjectForm({ place, onChange, onClose, onSubmit, busy, error }: Props)
           }}
         />
         {place.kind === "temporary" ? (
-          <p className={css.temporary}>A temporary folder is made on the server. It is listed while a session in it is open.</p>
+          <p className={css.temporary}>
+            A folder of its own for a quick try. It opens on its chat and is listed while a session in it is open.
+          </p>
         ) : <TextInput
           disabled={busy}
           label={place.kind === "name" ? "Name" : "Folder"}

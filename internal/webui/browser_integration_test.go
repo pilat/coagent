@@ -56,7 +56,7 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 		t.Run("Chat/"+strconv.Itoa(width), func(t *testing.T) {
 			report := readBrowserReport(t, width, "chat")
 			require.Empty(t, report.Error, "probe failed at %s", report.Step)
-			require.Len(t, report.Interactions, 11)
+			require.Len(t, report.Interactions, 12)
 			for name, passed := range report.Interactions {
 				assert.True(t, passed, name)
 			}

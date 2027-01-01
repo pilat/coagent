@@ -7,7 +7,7 @@ export function ChatLink({ workDir }: { workDir?: string }) {
     <Button component="a" variant="default" leftSection={<IconMessageCircle size={15} stroke={1.5} />}
       href={hrefOf(workDir ? { page: "project", workDir, tab: "chat" } : { page: "projects" })}
     >
-      {workDir ? "Ask the project's chat" : "Choose a project"}
+      {workDir ? "Ask the project's chat" : "Open a project's chat"}
     </Button>
   );
 }
