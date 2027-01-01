@@ -15,9 +15,9 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-var errAppCommandInterrupted = errors.New("interrupted after persisting command")
+var errCommandInterrupted = errors.New("interrupted after persisting command")
 
-type interruptedAppCommandStore struct {
+type interruptedCommandStore struct {
 	Store
 	inputID int64
 }
@@ -109,10 +109,10 @@ func TestAppEndCommandSurvivesRestart(t *testing.T) {
 			require.NoError(t, err)
 			_, err = h.mgr.SendForApp(h.ctx, "bot", target, "queued work", "", nil)
 			require.NoError(t, err)
-			interrupted := &interruptedAppCommandStore{Store: h.mgr.store}
+			interrupted := &interruptedCommandStore{Store: h.mgr.store}
 			h.mgr.store = interrupted
 			_, err = tc.end(h.mgr, h.ctx, "bot", target)
-			require.ErrorIs(t, err, errAppCommandInterrupted)
+			require.ErrorIs(t, err, errCommandInterrupted)
 			require.Equal(t, sessionwire.InputStatePending, stopRecoveryInputState(h, interrupted.inputID))
 			assert.Zero(t, h.countOutbox(target, func(text string) bool { return text == tc.acknowledgement }))
 
@@ -145,7 +145,10 @@ func TestAppStopRefusesAnArmedBudget(t *testing.T) {
 	require.NoError(t, err)
 	before := endRowCounts(t, h, target)
 	_, err = h.mgr.StopForApp(h.ctx, "bot", target)
-	require.ErrorContains(t, err, fmt.Sprintf("session #%d runs under a budget the human set", target))
+	require.EqualError(t, err, fmt.Sprintf(
+		"session #%d runs under a budget the human set; leave it to the human, or end it for good with KillSession",
+		target,
+	))
 	assert.Equal(t, before, endRowCounts(t, h, target))
 	record, err := h.store.Get(h.ctx, target)
 	require.NoError(t, err)
@@ -228,7 +231,7 @@ func appOwnershipRefusal(target int64) string {
 	)
 }
 
-func (s *interruptedAppCommandStore) Enqueue(
+func (s *interruptedCommandStore) Enqueue(
 	ctx context.Context,
 	input sessionstore.Input,
 ) (*sessionstore.Enqueued, error) {
@@ -239,5 +242,5 @@ func (s *interruptedAppCommandStore) Enqueue(
 	s.inputID = queued.Input.ID
 
 	// Leave the committed command pending at the restart boundary.
-	return nil, errAppCommandInterrupted
+	return nil, errCommandInterrupted
 }

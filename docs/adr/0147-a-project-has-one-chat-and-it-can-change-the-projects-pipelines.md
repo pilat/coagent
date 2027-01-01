@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2027-01-01
 - **Amends:** [ADR-0136](0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)
+- **Amended by:** [ADR-0148](0148-a-projects-chat-steers-its-runs.md)
 
 ## Context
 

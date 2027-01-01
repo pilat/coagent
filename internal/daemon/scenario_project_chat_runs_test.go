@@ -83,6 +83,34 @@ func TestHarnessScenario_ARunsEndReachesTheChatAcrossARestart(t *testing.T) {
 	assert.Equal(t, 1, third.signals(chat))
 }
 
+func TestHarnessScenario_TheChatsStopRunNamesWhoAskedAfterRestart(t *testing.T) {
+	respond, entered := blockedRespond(t)
+	first := newHarness(t, harnessOptions{respond: respond})
+	interrupted := &interruptedCommandStore{Store: first.mgr.store}
+	first.mgr.store = interrupted
+	first.savePipeline(onlyAsk("ask"))
+	chat := first.openProjectChat()
+	id := first.chatRun(chat, "Test", nil)
+	waitForScenarioSignal(t, entered, "the working block")
+	session := first.execution(id, "Ask").SessionID
+
+	_, err := first.projectChat().StopRun(first.ctx, chat, id)
+	require.ErrorIs(t, err, errCommandInterrupted)
+	require.Equal(t, sessionwire.InputStatePending, stopRecoveryInputState(first, interrupted.inputID))
+	require.Zero(t, countStopOutput(first, session, interrupted.inputID, "started"))
+
+	second := first.restart(trivialRespond)
+	require.NoError(t, second.mgr.Start(second.ctx))
+	second.waitUntil("recovered block stop complete", func() bool {
+		return second.session(session).Status == sessionwire.SessionStatusStopped &&
+			countStopOutput(second, session, interrupted.inputID, "completed") == 1
+	})
+	assert.Equal(t, sessionwire.InputStateHandled, stopRecoveryInputState(second, interrupted.inputID))
+	assert.Equal(t, 1, countStopOutput(second, session, interrupted.inputID, "started"))
+	want := fmt.Sprintf("⏳ Stopping… — asked by #%d the project's chat", chat)
+	assert.Equal(t, 1, second.countOutbox(session, func(content string) bool { return content == want }))
+}
+
 func TestHarnessScenario_TheChatSteersARun(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() { closeOnce(release) })

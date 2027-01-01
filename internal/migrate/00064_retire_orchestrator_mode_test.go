@@ -15,9 +15,11 @@ func TestMigrate_00064_ReleasesBudgetsForRetiredWaits(t *testing.T) {
 	cases := []struct {
 		name, status           string
 		watch, signal, release bool
+		modeOff                bool
 		extra                  string
 	}{
 		{name: "armed watch", status: "completed", watch: true, release: true},
+		{name: "mode switched off during watch", status: "completed", watch: true, modeOff: true, release: true},
 		{name: "pending old signal", status: "completed", signal: true, release: true},
 		{name: "advertised process", status: "completed", watch: true, extra: `INSERT INTO background_processes
 			(id, session_id, root_session_id, tool_call_id, output_path, deadline_at, created_at, advertised_at)
@@ -50,6 +52,9 @@ func TestMigrate_00064_ReleasesBudgetsForRetiredWaits(t *testing.T) {
 			VALUES (?, 'armed', 1, CURRENT_TIMESTAMP, 0, 60)`, id)
 		if tc.watch {
 			exec(`INSERT INTO session_watches (watcher_id, target_id, armed) VALUES (?, 7, 1)`, id)
+		}
+		if tc.modeOff {
+			exec(`UPDATE sessions SET attributes = json_remove(attributes, '$.orchestrator') WHERE id = ?`, id)
 		}
 		if tc.signal {
 			exec(`INSERT INTO session_inbox (session_id, source, raw_content, received_at, attributes)

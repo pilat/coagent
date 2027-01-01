@@ -79,10 +79,11 @@ func TestAppSpawnRefusesUnavailableProjects(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	file := filepath.Join(t.TempDir(), "file")
 	require.NoError(t, os.WriteFile(file, []byte("not a directory"), 0o600))
+	below := filepath.Join(file, "below")
 	hidden, hiddenPath := registerScenarioProject(t, h, "hidden")
 	_, err := h.db.ExecContext(h.ctx, "UPDATE projects SET hidden = 1 WHERE id = ?", hidden)
 	require.NoError(t, err)
-	for _, path := range []string{missing, file} {
+	for _, path := range []string{missing, file, below} {
 		_, err := h.store.GetOrCreateProject(h.ctx, path)
 		require.NoError(t, err)
 	}
@@ -90,6 +91,7 @@ func TestAppSpawnRefusesUnavailableProjects(t *testing.T) {
 	for _, tc := range []struct{ name, path, want string }{
 		{"missing folder", missing, fmt.Sprintf("project %q directory is missing: %s; open an existing project instead", missing, missing)},
 		{"file", file, fmt.Sprintf("project %q path is not a directory: %s; open a project directory instead", file, file)},
+		{"below", below, fmt.Sprintf("inspect project directory: stat %s: not a directory", below)},
 		{"hidden project", hiddenPath, fmt.Sprintf("no project at %q", hiddenPath)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

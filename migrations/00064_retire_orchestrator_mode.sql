@@ -18,7 +18,6 @@ WHERE state = 'armed' AND EXISTS (
             OR EXISTS (
                 SELECT 1 FROM session_watches AS watch
                 WHERE watch.watcher_id = root.id AND watch.armed = 1 AND watch.signalled = 0
-                    AND json_type(root.attributes, '$.orchestrator') = 'true'
                     AND NOT EXISTS (
                         SELECT 1 FROM session_watches AS back
                         JOIN sessions AS peer ON peer.id = back.watcher_id

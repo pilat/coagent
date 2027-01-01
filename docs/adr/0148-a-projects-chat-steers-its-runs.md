@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2027-01-01
 - **Supersedes:** [ADR-0097](0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md), [ADR-0098](0098-an-orchestrator-reads-output-logs-from-its-own-position.md), [ADR-0099](0099-turn-outcomes-signal-watchers-through-armed-watch-rows.md), [ADR-0101](0101-an-orchestrator-ends-only-sessions-it-spawned.md), [ADR-0103](0103-a-spawned-session-may-name-an-effort-level.md)
-- **Amends:** [ADR-0100](0100-a-spawned-session-takes-a-tagged-model.md), [ADR-0108](0108-an-app-acts-with-delegated-authority.md)
+- **Amends:** [ADR-0100](0100-a-spawned-session-takes-a-tagged-model.md), [ADR-0108](0108-an-app-acts-with-delegated-authority.md), [ADR-0147](0147-a-project-has-one-chat-and-it-can-change-the-projects-pipelines.md)
 
 ## Context
 
@@ -31,6 +31,7 @@ The `buf.yaml` breaking-check exclusion is `api/coagent/agent/v1`. Agent and ser
 An AI session cannot see or steer sessions in other projects through the daemon's session tools. A client with
 app authority can use the local API within its configured scope. Leaving the deprecated public members and
 the unused stored `spawned_by` attribute avoids a public protocol break or an unrelated data rewrite.
+Retiring the mode removes the route a session in that mode had to write into a project's chat, including when an app prompted it.
 
 A stored step of a retired tool displays its name without the argument line. Opening the call still shows its arguments.
 Migration 64 releases an armed budget as completed when a live root is at rest and its only outstanding work is a watch or signal that the migration removes.
