@@ -116,10 +116,6 @@ func (*appController) SetSessionTitle(context.Context, string, int64, string) er
 	return errors.New("an app cannot rename a session")
 }
 
-func (*appController) SetOrchestrator(context.Context, string, int64, bool) (bool, error) {
-	return false, errors.New("an app cannot change orchestrator mode")
-}
-
 func (*appController) CreateProject(
 	context.Context,
 	controllerapi.ProjectCreateData,

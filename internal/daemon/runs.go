@@ -73,7 +73,7 @@ func (s *Service) stopBlockSession(ctx context.Context, sessionID int64, from de
 		return nil
 	}
 
-	host := orchestratorHost{s: s}
+	host := delegatedHost{s: s}
 
 	state, err := host.sessionState(ctx, record)
 	if err != nil {
@@ -85,7 +85,7 @@ func (s *Service) stopBlockSession(ctx context.Context, sessionID int64, from de
 		return err
 	}
 
-	if from.root != nil || from.app != "" {
+	if from.chatID != 0 || from.app != "" {
 		return host.command(ctx, from, sessionID, stopCommand)
 	}
 

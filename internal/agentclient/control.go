@@ -117,7 +117,6 @@ func (c *Client) ReportRunEnd(ctx context.Context, sessionID int64, report sessi
 		OpenError:            strings.ToValidUTF8(report.OpenError, "\uFFFD"),
 		RunError:             strings.ToValidUTF8(report.RunError, "\uFFFD"),
 		Panicked:             report.Panicked,
-		Answered:             report.Answered,
 		Suspended:            report.Suspended,
 		BudgetFired:          report.BudgetFired,
 		ErrorReported:        report.ErrorReported,

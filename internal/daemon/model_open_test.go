@@ -141,7 +141,6 @@ func assertRunModelChoice(t *testing.T, tc runModelCase) {
 	require.NoError(t, err)
 	require.Empty(t, result.RunError, "the server must accept the model and effort its run names")
 	require.Empty(t, result.OpenError)
-	assert.True(t, result.Answered)
 	assert.Equal(t, "done", lastAssistantTextDTO(h.messages(root)))
 	require.NotEmpty(t, requests)
 

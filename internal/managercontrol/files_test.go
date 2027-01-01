@@ -31,17 +31,10 @@ func TestAppUploadFile_FollowsSendAuthority(t *testing.T) {
 	f := newAppFixture(t)
 	in := f.root(t, f.p, nil)
 	out := f.root(t, f.q, nil)
-	on := f.root(t, f.p, map[string]any{controllerapi.SessionAttributeOrchestrator: true})
 	old := f.root(t, f.p, nil)
 
-	next, _, err := f.store.ReplaceRoot(t.Context(), old, "p", f.p)
-
+	_, _, err := f.store.ReplaceRoot(t.Context(), old, "p", f.p)
 	require.NoError(t, err)
-
-	_, err = f.store.SetOrchestrator(t.Context(), next.ID, true)
-
-	require.NoError(t, err)
-
 	app := f.control(t, []string{f.p})
 
 	for _, test := range []struct {
@@ -50,8 +43,6 @@ func TestAppUploadFile_FollowsSendAuthority(t *testing.T) {
 	}{
 		{id: out, want: fmt.Sprintf("session %d not found", out)},
 		{id: 99999, want: "session 99999 not found"},
-		{id: on, want: fmt.Sprintf("orchestrator mode is on for session #%d; a project-scoped app cannot send to it", on)},
-		{id: old, want: fmt.Sprintf("orchestrator mode is on for session #%d; a project-scoped app cannot send to it", next.ID)},
 	} {
 		path, err := app.UploadFile(t.Context(), test.id, "report.pdf", []byte("report"))
 

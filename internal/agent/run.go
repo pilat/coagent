@@ -39,7 +39,6 @@ func (a *Agent) run(ctx context.Context, activation *agentv1.Activate, r *run) {
 	}
 
 	result, err := sess.Run(ctx)
-	report.Answered = result.Final != ""
 	report.Suspended = result.Suspended
 	report.BudgetFired = result.BudgetFired
 	report.ErrorReported = result.ErrorNotice != ""
@@ -63,7 +62,6 @@ func (a *Agent) input(opening sessionwire.Opening) sessionbuild.BuildInput {
 	in.Schedules = opening.Schedules
 	in.Status = opening.Status
 	in.ActiveSubagents = opening.ActiveSubagents
-	in.OrchestratorMode = opening.OrchestratorMode
 	in.ProjectChat = opening.ProjectChat
 	in.CompactionDeferAnnounced = opening.CompactionDeferAnnounced
 	in.PreserveStoppedStatus = opening.PreserveStopped

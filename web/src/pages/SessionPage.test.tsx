@@ -63,7 +63,7 @@ it.each([
 ])("asks the addressed run's agent only while live: $listed, $ended, $next", ({ listed, ended, next, live }) => {
   if (listed) S.roots.set("1", {
     id: 1n, key: "1", title: "Sample", project: "sample", projectDir: "/work/sample",
-    model: "local", effort: "", scheduled: false, orch: false, temp: false, at: 0,
+    model: "local", effort: "", scheduled: false, temp: false, at: 0,
     over: true, state: RuntimeState.IDLE, ask: 0, status: "active",
   });
   open(ended, next);

@@ -11,15 +11,21 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func TestCreateSession_RejectsCallerSuppliedSpawnedByApp(t *testing.T) {
+func TestCreateSession_RejectsCallerSuppliedReservedAttributes(t *testing.T) {
 	t.Parallel()
 	f := newAppFixture(t)
 	for _, control := range []controllerapi.Controller{f.factory.ForManager("owner"), f.control(t, nil)} {
-		for _, value := range []any{"bot", float64(12), nil} {
-			_, err := control.CreateSession(t.Context(), controllerapi.SessionCreateData{
-				WorkDir: f.p, Attributes: map[string]any{controllerapi.SessionAttributeSpawnedByApp: value},
-			})
-			require.EqualError(t, err, "spawned_by_app attribute is reserved")
+		for attribute, values := range map[string][]any{
+			controllerapi.SessionAttributeSpawnedByApp: {"bot", float64(12), nil},
+			controllerapi.SessionAttributeSpawnedBy:    {int64(12), float64(12), "12", nil},
+			controllerapi.SessionAttributeOrchestrator: {true},
+		} {
+			for _, value := range values {
+				_, err := control.CreateSession(t.Context(), controllerapi.SessionCreateData{
+					WorkDir: f.p, Attributes: map[string]any{attribute: value},
+				})
+				require.EqualError(t, err, attribute+" attribute is reserved")
+			}
 		}
 	}
 	assert.Empty(t, f.backend.calls)
@@ -61,10 +67,6 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 		}},
 		{name: "SetSessionTitle", want: "an app cannot rename a session", call: func() error {
 			return app.SetSessionTitle(t.Context(), "chat", id, "new title")
-		}},
-		{name: "SetOrchestrator", want: "an app cannot change orchestrator mode", call: func() error {
-			_, err := app.SetOrchestrator(t.Context(), "chat", id, true)
-			return err
 		}},
 		{name: "CreateProject", want: "an app cannot create projects", call: func() error {
 			_, err := app.CreateProject(t.Context(), controllerapi.ProjectCreateData{Name: "new"})
@@ -168,7 +170,7 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 	record, err := f.store.GetSession(t.Context(), id)
 	require.NoError(t, err)
 	assert.NotContains(t, record.Attributes, controllerapi.SessionAttributeTitle)
-	assert.False(t, controllerapi.OrchestratorMode(record.Attributes))
+	assert.NotContains(t, record.Attributes, controllerapi.SessionAttributeOrchestrator)
 	var count int
 	require.NoError(
 		t,
@@ -198,7 +200,7 @@ func TestAppControllerHandlesEveryCapabilityMethod(t *testing.T) {
 		"CreateSession", "SendSessionMessage", "StopSession", "KillSession", "TurnOver", "ListSessions",
 		"SetSessionModel", "CreateProject", "SpawnFavorites", "ListSkills", "ListRecentProjects",
 		"BindChat", "ChatFocus", "ChatCursor", "ChatEntry", "EnterChat", "AdvanceChat", "SetChatFocus",
-		"SetSessionTitle", "Orchestrator", "SetOrchestrator", "ResetChatFocus", "ChatOutputs", "ChatSessions",
+		"SetSessionTitle", "CheckLiveRoot", "ResetChatFocus", "ChatOutputs", "ChatSessions",
 		"SessionKilled", "Successor", "ChatOutputsBefore", "Subagents", "SubagentMessages", "SessionStatus",
 		"SessionInputs", "BackgroundProcesses", "BackgroundProcessOutput", "ToolCall", "UploadFile", "OutputFile",
 		"ListBoxes", "ListSecrets", "CreateBox", "RemoveBox", "Configuration", "ChangeConfiguration",

@@ -5,18 +5,6 @@ import (
 	"fmt"
 )
 
-// armedWaitOfSessionSQL reports an armed one-way wait of the session its enclosing query aliases s.
-const armedWaitOfSessionSQL = `SELECT EXISTS(SELECT 1 FROM session_watches w
-	JOIN sessions me ON me.id = w.watcher_id WHERE w.watcher_id = s.id
-	AND w.armed = 1 AND w.signalled = 0 AND me.killed_at IS NULL AND me.parent_id = 0
-	AND json_type(me.attributes, '$.orchestrator') = 'true' AND NOT EXISTS
-	(SELECT 1 FROM session_watches back JOIN sessions peer ON peer.id = back.watcher_id
-	WHERE back.watcher_id = w.target_id AND back.target_id = w.watcher_id
-	AND back.armed = 1 AND back.signalled = 0 AND peer.killed_at IS NULL AND peer.parent_id = 0
-	AND json_type(peer.attributes, '$.orchestrator') = 'true'))`
-
-const armedWaitSQL = `SELECT (` + armedWaitOfSessionSQL + `) FROM (SELECT ? AS id) s`
-
 func (s *Store) HasBackgroundObligationByRoot(ctx context.Context, rootID int64) (bool, error) {
 	var advertised int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM background_processes
@@ -42,12 +30,7 @@ func (s *Store) HasBackgroundObligationByRoot(ctx context.Context, rootID int64)
 		return true, nil
 	}
 
-	pending, err := s.HasPendingAsyncInputByRoot(ctx, rootID)
-	if err != nil || pending {
-		return pending, err
-	}
-
-	return s.hasArmedWait(ctx, rootID)
+	return s.HasPendingAsyncInputByRoot(ctx, rootID)
 }
 
 func (s *Store) HasBackgroundWakeSource(ctx context.Context, sessionID int64) (bool, error) {
@@ -82,11 +65,7 @@ func (s *Store) HasBackgroundWakeSource(ctx context.Context, sessionID int64) (b
 		return false, fmt.Errorf("query pending async input: %w", err)
 	}
 
-	if pending {
-		return true, nil
-	}
-
-	return s.hasArmedWait(ctx, sessionID)
+	return pending, nil
 }
 
 // HasPendingBackgroundWait reports whether a child link or an advertised process still owes this session a completion.
@@ -104,13 +83,4 @@ func (s *Store) HasPendingBackgroundWait(ctx context.Context, sessionID int64) (
 	}
 
 	return pending, nil
-}
-
-func (s *Store) hasArmedWait(ctx context.Context, id int64) (bool, error) {
-	var waiting bool
-	if err := s.db.QueryRowContext(ctx, armedWaitSQL, id).Scan(&waiting); err != nil {
-		return false, fmt.Errorf("query armed session wait: %w", err)
-	}
-
-	return waiting, nil
 }

@@ -1,6 +1,6 @@
 # ADR-0099: Turn outcomes signal watchers through armed watch rows
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0148](0148-a-projects-chat-steers-its-runs.md)
 - **Date:** 2026-11-17
 - **Amended by:** [ADR-0101](0101-an-orchestrator-ends-only-sessions-it-spawned.md) — an outcome caused by an orchestrator names it and gives that orchestrator no signal
 

@@ -94,7 +94,7 @@ func TestResolveChildEffort(t *testing.T) {
 	}
 }
 
-// Only task is parallel-safe among subagent, orchestrator and daemon tools; accidental policy changes must fail this test.
+// Only task is parallel-safe among subagent and daemon tools; accidental policy changes must fail this test.
 func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 	tools := map[string]tool.Tool{
 		tool.IDTask: builtin.NewTaskTool(
@@ -116,9 +116,6 @@ func TestProductionTools_ParallelSafePolicies(t *testing.T) {
 		tools[tl.ID()] = tl
 	}
 	for _, tl := range builtin.NewMCPRegistryTools(nil, 0, false) {
-		tools[tl.ID()] = tl
-	}
-	for _, tl := range builtin.NewOrchestratorTools(nil, 0) {
 		tools[tl.ID()] = tl
 	}
 	want := make(map[string]bool, len(tools))

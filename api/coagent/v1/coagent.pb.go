@@ -1119,7 +1119,7 @@ const (
 	InputSender_INPUT_SENDER_HUMAN InputSender = 1
 	// An app API client, including the stop or kill the host writes for it.
 	InputSender_INPUT_SENDER_APP InputSender = 2
-	// Another root acting as orchestrator, including the stop or kill the host writes for it, or a run.
+	// A project's chat, a run, or a root that had orchestrator mode in old rows.
 	InputSender_INPUT_SENDER_SESSION InputSender = 3
 	// A one-shot or cron schedule: a scheduled turn.
 	InputSender_INPUT_SENDER_SCHEDULE InputSender = 4
@@ -2234,10 +2234,10 @@ type OutputRow struct {
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Unspecified from a daemon that predates the field.
 	Kind OutputKind `protobuf:"varint,7,opt,name=kind,proto3,enum=coagent.v1.OutputKind" json:"kind,omitempty"`
-	// On an outcome signal row in an orchestrator's log: the watched root it reports on, for /clear the replacement.
+	// On an old outcome signal row: the root id from the stored signal_target_id attribute, for /clear the replacement.
 	// 0 on every other row.
 	SignalSessionId int64 `protobuf:"varint,8,opt,name=signal_session_id,json=signalSessionId,proto3" json:"signal_session_id,omitempty"`
-	// On the host's "↪ from" copy of an orchestrator's or app's sent message: the SessionInput id it mirrors.
+	// On the host's "↪ from" copy of a message from an app or a project's chat: the SessionInput id it mirrors.
 	// 0 on every other row.
 	InputId int64 `protobuf:"varint,9,opt,name=input_id,json=inputId,proto3" json:"input_id,omitempty"`
 	// STEP only: its calls in tool trail order, with their stored result states.
@@ -2973,8 +2973,11 @@ type SessionSummary struct {
 	Model   string `protobuf:"bytes,7,opt,name=model,proto3" json:"model,omitempty"`
 	Effort  string `protobuf:"bytes,8,opt,name=effort,proto3" json:"effort,omitempty"`
 	// The persisted session status, such as "active" or "completed".
-	Status       string `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"`
-	Orchestrator bool   `protobuf:"varint,10,opt,name=orchestrator,proto3" json:"orchestrator,omitempty"`
+	Status string `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"`
+	// Deprecated. Always false.
+	//
+	// Deprecated: Marked as deprecated in coagent/v1/coagent.proto.
+	Orchestrator bool `protobuf:"varint,10,opt,name=orchestrator,proto3" json:"orchestrator,omitempty"`
 	// The newest of the last output row and the last accepted or pending user or agent input; creation time when
 	// none exists. Handled, rejected and cancelled input is not activity.
 	LastActivity *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=last_activity,json=lastActivity,proto3" json:"last_activity,omitempty"`
@@ -2991,10 +2994,10 @@ type SessionSummary struct {
 	Temporary bool `protobuf:"varint,17,opt,name=temporary,proto3" json:"temporary,omitempty"`
 	// Always empty: the daemon no longer creates worktrees.
 	WorktreeName string `protobuf:"bytes,18,opt,name=worktree_name,json=worktreeName,proto3" json:"worktree_name,omitempty"`
-	// Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, orchestrator or
+	// Who the root's answer belongs to: the sender of its newest pending or model-accepted human, app, session or
 	// scheduled input; unspecified while it has none. Completion facts, outcome signals and call results never count.
 	LastAskSender InputSender `protobuf:"varint,19,opt,name=last_ask_sender,json=lastAskSender,proto3,enum=coagent.v1.InputSender" json:"last_ask_sender,omitempty"`
-	// SESSION: the orchestrator root that sent that input; 0 when a run sent it.
+	// SESSION: the project's chat, or a root that had orchestrator mode in old rows; 0 when a run sent it.
 	LastAskSenderSessionId int64 `protobuf:"varint,20,opt,name=last_ask_sender_session_id,json=lastAskSenderSessionId,proto3" json:"last_ask_sender_session_id,omitempty"`
 	// Absolute path of the directory of the project that project_name names.
 	ProjectWorkDir string `protobuf:"bytes,21,opt,name=project_work_dir,json=projectWorkDir,proto3" json:"project_work_dir,omitempty"`
@@ -3099,6 +3102,7 @@ func (x *SessionSummary) GetStatus() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in coagent/v1/coagent.proto.
 func (x *SessionSummary) GetOrchestrator() bool {
 	if x != nil {
 		return x.Orchestrator
@@ -11157,7 +11161,10 @@ type SessionEnvironment struct {
 	Model            string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
 	Effort           string `protobuf:"bytes,4,opt,name=effort,proto3" json:"effort,omitempty"`
 	AgentType        string `protobuf:"bytes,5,opt,name=agent_type,json=agentType,proto3" json:"agent_type,omitempty"`
-	Orchestrator     bool   `protobuf:"varint,6,opt,name=orchestrator,proto3" json:"orchestrator,omitempty"`
+	// Deprecated. Always false.
+	//
+	// Deprecated: Marked as deprecated in coagent/v1/coagent.proto.
+	Orchestrator bool `protobuf:"varint,6,opt,name=orchestrator,proto3" json:"orchestrator,omitempty"`
 	// Always false: every session runs in its project's box.
 	SandboxEnabled bool `protobuf:"varint,7,opt,name=sandbox_enabled,json=sandboxEnabled,proto3" json:"sandbox_enabled,omitempty"`
 	// Enabled MCP servers of the project and global scope by name, as the next activation attaches them.
@@ -11234,6 +11241,7 @@ func (x *SessionEnvironment) GetAgentType() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in coagent/v1/coagent.proto.
 func (x *SessionEnvironment) GetOrchestrator() bool {
 	if x != nil {
 		return x.Orchestrator
@@ -11389,9 +11397,9 @@ type SessionInput struct {
 	Sender     InputSender            `protobuf:"varint,5,opt,name=sender,proto3,enum=coagent.v1.InputSender" json:"sender,omitempty"`
 	// HUMAN: the manager or API client id, empty for host-written input; APP: the app id.
 	SenderId string `protobuf:"bytes,6,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
-	// SESSION: the orchestrator root that sent it; 0 when a run sent it.
+	// SESSION: the project's chat, or a root that had orchestrator mode in old rows; 0 when a run sent it.
 	SenderSessionId int64 `protobuf:"varint,7,opt,name=sender_session_id,json=senderSessionId,proto3" json:"sender_session_id,omitempty"`
-	// SESSION: "<project> · <title>" of the sender as it was then, or "run #<id>"; APP: "app <id>".
+	// SESSION: the name of the sender as it was then, or "run #<id>"; APP: "app <id>".
 	SenderName string     `protobuf:"bytes,8,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
 	State      InputState `protobuf:"varint,9,opt,name=state,proto3,enum=coagent.v1.InputState" json:"state,omitempty"`
 	// The input's files, listed separately from the sender's text.
@@ -11626,7 +11634,7 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\tbefore_id\x18\x03 \x01(\x03R\bbeforeId\"i\n" +
 	"\x14ListSessionsResponse\x126\n" +
 	"\bsessions\x18\x01 \x03(\v2\x1a.coagent.v1.SessionSummaryR\bsessions\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xd0\x06\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xd4\x06\n" +
 	"\x0eSessionSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -11636,9 +11644,9 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\bwork_dir\x18\x06 \x01(\tR\aworkDir\x12\x14\n" +
 	"\x05model\x18\a \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\b \x01(\tR\x06effort\x12\x16\n" +
-	"\x06status\x18\t \x01(\tR\x06status\x12\"\n" +
+	"\x06status\x18\t \x01(\tR\x06status\x12&\n" +
 	"\forchestrator\x18\n" +
-	" \x01(\bR\forchestrator\x12?\n" +
+	" \x01(\bB\x02\x18\x01R\forchestrator\x12?\n" +
 	"\rlast_activity\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\flastActivity\x12>\n" +
 	"\rlatest_output\x18\f \x01(\v2\x19.coagent.v1.OutputPreviewR\flatestOutput\x12.\n" +
 	"\x05state\x18\r \x01(\x0e2\x18.coagent.v1.RuntimeStateR\x05state\x12\x1b\n" +
@@ -12284,15 +12292,15 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\bTodoItem\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\tR\acontent\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1a\n" +
-	"\bpriority\x18\x03 \x01(\tR\bpriority\"\xb0\x02\n" +
+	"\bpriority\x18\x03 \x01(\tR\bpriority\"\xb4\x02\n" +
 	"\x12SessionEnvironment\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12,\n" +
 	"\x12worktree_repo_root\x18\x02 \x01(\tR\x10worktreeRepoRoot\x12\x14\n" +
 	"\x05model\x18\x03 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x04 \x01(\tR\x06effort\x12\x1d\n" +
 	"\n" +
-	"agent_type\x18\x05 \x01(\tR\tagentType\x12\"\n" +
-	"\forchestrator\x18\x06 \x01(\bR\forchestrator\x12'\n" +
+	"agent_type\x18\x05 \x01(\tR\tagentType\x12&\n" +
+	"\forchestrator\x18\x06 \x01(\bB\x02\x18\x01R\forchestrator\x12'\n" +
 	"\x0fsandbox_enabled\x18\a \x01(\bR\x0esandboxEnabled\x12\x1f\n" +
 	"\vmcp_servers\x18\b \x03(\tR\n" +
 	"mcpServers\x12\x16\n" +
@@ -12454,7 +12462,7 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\x14INPUT_STATE_ACCEPTED\x10\x02\x12\x17\n" +
 	"\x13INPUT_STATE_HANDLED\x10\x03\x12\x18\n" +
 	"\x14INPUT_STATE_REJECTED\x10\x04\x12\x19\n" +
-	"\x15INPUT_STATE_CANCELLED\x10\x052\x9f\x0f\n" +
+	"\x15INPUT_STATE_CANCELLED\x10\x052\xa9\x0f\n" +
 	"\x0eSessionService\x12T\n" +
 	"\rCreateSession\x12 .coagent.v1.CreateSessionRequest\x1a!.coagent.v1.CreateSessionResponse\x12Z\n" +
 	"\x0fOpenProjectChat\x12\".coagent.v1.OpenProjectChatRequest\x1a#.coagent.v1.OpenProjectChatResponse\x12H\n" +
@@ -12468,9 +12476,9 @@ const file_coagent_v1_coagent_proto_rawDesc = "" +
 	"\x12ListSessionDetails\x12%.coagent.v1.ListSessionDetailsRequest\x1a&.coagent.v1.ListSessionDetailsResponse\x12]\n" +
 	"\x10GetSessionKilled\x12#.coagent.v1.GetSessionKilledRequest\x1a$.coagent.v1.GetSessionKilledResponse\x12Z\n" +
 	"\x0fSetSessionModel\x12\".coagent.v1.SetSessionModelRequest\x1a#.coagent.v1.SetSessionModelResponse\x12Z\n" +
-	"\x0fSetSessionTitle\x12\".coagent.v1.SetSessionTitleRequest\x1a#.coagent.v1.SetSessionTitleResponse\x12f\n" +
-	"\x13GetOrchestratorMode\x12&.coagent.v1.GetOrchestratorModeRequest\x1a'.coagent.v1.GetOrchestratorModeResponse\x12f\n" +
-	"\x13SetOrchestratorMode\x12&.coagent.v1.SetOrchestratorModeRequest\x1a'.coagent.v1.SetOrchestratorModeResponse\x12T\n" +
+	"\x0fSetSessionTitle\x12\".coagent.v1.SetSessionTitleRequest\x1a#.coagent.v1.SetSessionTitleResponse\x12k\n" +
+	"\x13GetOrchestratorMode\x12&.coagent.v1.GetOrchestratorModeRequest\x1a'.coagent.v1.GetOrchestratorModeResponse\"\x03\x88\x02\x01\x12k\n" +
+	"\x13SetOrchestratorMode\x12&.coagent.v1.SetOrchestratorModeRequest\x1a'.coagent.v1.SetOrchestratorModeResponse\"\x03\x88\x02\x01\x12T\n" +
 	"\rListSubagents\x12 .coagent.v1.ListSubagentsRequest\x1a!.coagent.v1.ListSubagentsResponse\x12]\n" +
 	"\x10GetSessionStatus\x12#.coagent.v1.GetSessionStatusRequest\x1a$.coagent.v1.GetSessionStatusResponse\x12K\n" +
 	"\n" +

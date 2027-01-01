@@ -38,7 +38,6 @@ export function storedRoot(id: bigint, details?: SessionDetails): Root {
     model: details?.model ?? "",
     effort: details?.effort ?? "",
     scheduled: false,
-    orch: false,
     temp: false,
     status: details?.status ?? "",
     over: true,

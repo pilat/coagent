@@ -76,7 +76,7 @@ func followUpDuringRetirement(t *testing.T, sent bool) {
 	require.NoError(t, err)
 	require.Empty(t, end.OpenError)
 	require.Empty(t, end.RunError)
-	require.True(t, end.Answered)
+	require.Equal(t, "first fresh result", lastAssistantTextDTO(h.messages(child)))
 	require.Equal(t, 1, fake.count(t, "spawn"))
 	require.Zero(t, fake.exitedNoFail())
 	unlock, err := h.mgr.lockSessionTree(h.ctx, child)

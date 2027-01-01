@@ -177,7 +177,7 @@ func TestSessionStatus_EnvironmentCarriesTheWorkDirBranch(t *testing.T) {
 	assert.Empty(t, info.Environment.Branch, "not a git work tree")
 
 	repo := t.TempDir()
-	orchestratorGit(t, repo, "init", "-q", "-b", "feature/status")
+	fixtureGit(t, repo, "init", "-q", "-b", "feature/status")
 	tracked := sessionstoretest.BareRoot(t, h.db, testProject(t, h.store, repo), "fake-model", "", nil)
 
 	info, err = h.mgr.SessionStatus(h.ctx, tracked)
@@ -185,7 +185,7 @@ func TestSessionStatus_EnvironmentCarriesTheWorkDirBranch(t *testing.T) {
 	assert.Equal(t, repo, info.Environment.WorkDir)
 	assert.Equal(t, "feature/status", info.Environment.Branch)
 
-	orchestratorGit(t, repo, "checkout", "-q", "-b", "next")
+	fixtureGit(t, repo, "checkout", "-q", "-b", "next")
 	info, err = h.mgr.SessionStatus(h.ctx, tracked)
 	require.NoError(t, err)
 	assert.Equal(t, "next", info.Environment.Branch, "a switch shows on the next read")

@@ -36,7 +36,7 @@ func operatorReadHarness(t *testing.T, options harnessOptions) *harness {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	repo := t.TempDir()
-	orchestratorGit(t, repo, "init", "-q", "-b", "operator-reads")
+	fixtureGit(t, repo, "init", "-q", "-b", "operator-reads")
 	configure := options.configure
 	options.configure = func(cfg *config.Config) {
 		cfg.WorkDir = repo
@@ -127,7 +127,7 @@ func (f operatorReadsFixture) readAll(ctx context.Context, t *testing.T) {
 	assert.True(t, found)
 }
 
-func orchestratorGit(t *testing.T, dir string, args ...string) {
+func fixtureGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
 	require.NoError(t, err, "git %v: %s", args, out)

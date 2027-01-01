@@ -25,7 +25,11 @@ func TestProjectChat_MasksSentTextInOutputAndToolTrail(t *testing.T) {
 			targetRead.Store(true)
 		}
 		if hasUserContaining(messages, "send the note") && !hasToolResultFor(messages, projectchat.IDSendToBlock) {
-			return callReply("send-note", projectchat.IDSendToBlock, fmt.Sprintf(`{"session_id":%d,"message":%q}`, target, message))
+			return callReply(
+				"send-note",
+				projectchat.IDSendToBlock,
+				fmt.Sprintf(`{"session_id":%d,"message":%q}`, target, message),
+			)
 		}
 		return textReply("done")
 	}})

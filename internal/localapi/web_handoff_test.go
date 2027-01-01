@@ -37,7 +37,7 @@ func (f *apiFixture) acceptInput(
 	require.NoError(t, err)
 }
 
-// A root an orchestrator drove reports that orchestrator as its asker even after a process result and an outcome
+// A root the project's chat drove reports the chat as its asker after a process result and a run-end
 // signal reach it; a root the human asked reports the human, and one nobody asked reports no one.
 func TestWebReads_ListSessionsNamesTheAsker(t *testing.T) {
 	t.Parallel()
@@ -47,7 +47,7 @@ func TestWebReads_ListSessionsNamesTheAsker(t *testing.T) {
 		map[string]any{sessionwire.InputAttributeSenderSessionID: lead})
 	f.acceptInput(t, driven, sessionwire.InputSourceProcess, nil)
 	f.acceptInput(t, driven, sessionwire.InputSourceSubagent,
-		map[string]any{sessionwire.InputAttributeSignalTargetID: asked})
+		map[string]any{sessionwire.InputAttributeSignalRunID: 1})
 	f.acceptInput(t, asked, sessionwire.InputSourceUser, nil)
 
 	sessions := coagentv1connect.NewSessionServiceClient(inProcessClient(t, f, "alpha"))
@@ -68,7 +68,7 @@ func TestWebReads_ListSessionsNamesTheAsker(t *testing.T) {
 	}, got)
 }
 
-// The orchestrator's 🔔 row names the root it reports on, read backwards and forwards alike; other rows name none.
+// An old 🔔 row names the root it reports on, read backwards and forwards alike.
 func TestWebReads_OutputRowNamesTheSignalledRoot(t *testing.T) {
 	t.Parallel()
 	f := newAPIFixture(t)

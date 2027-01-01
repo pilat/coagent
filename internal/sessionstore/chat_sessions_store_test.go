@@ -85,7 +85,7 @@ func TestChatSessions_LiveOwnedRootsInActivityOrder(t *testing.T) {
 // The asker is the sender of the newest pending or model-accepted sent input. Completion facts, outcome signals,
 // call results, handled commands and cancelled input never take its place.
 func TestChatSessions_LastAskIsTheNewestSentInput(t *testing.T) {
-	orchestrator := map[string]any{
+	chat := map[string]any{
 		sessionwire.InputAttributeSenderSessionID: 42,
 		sessionwire.InputAttributeSenderName:      "test · lead",
 	}
@@ -107,8 +107,8 @@ func TestChatSessions_LastAskIsTheNewestSentInput(t *testing.T) {
 	}{
 		{name: "no input"},
 		{name: "human", steps: []step{{sessionwire.InputSourceUser, nil, sessionwire.InputStateAccepted}}, want: &SessionInput{Source: "user"}},
-		{name: "orchestrator, then host facts", steps: []step{
-			{sessionwire.InputSourceAgent, orchestrator, sessionwire.InputStateAccepted},
+		{name: "chat, then host facts", steps: []step{
+			{sessionwire.InputSourceAgent, chat, sessionwire.InputStateAccepted},
 			{sessionwire.InputSourceProcess, nil, sessionwire.InputStateAccepted},
 			{sessionwire.InputSourceSubagent, signal, sessionwire.InputStateAccepted},
 			{sessionwire.InputSourceCallResult, call, sessionwire.InputStatePending},
@@ -121,8 +121,8 @@ func TestChatSessions_LastAskIsTheNewestSentInput(t *testing.T) {
 			name: "scheduled turn", steps: []step{{sessionwire.InputSourceSchedule, nil, sessionwire.InputStateAccepted}},
 			want: &SessionInput{Source: "schedule"},
 		},
-		{name: "handled command and cancelled message after an orchestrator", steps: []step{
-			{sessionwire.InputSourceAgent, orchestrator, sessionwire.InputStateAccepted},
+		{name: "handled command and cancelled message after an chat", steps: []step{
+			{sessionwire.InputSourceAgent, chat, sessionwire.InputStateAccepted},
 			{sessionwire.InputSourceUser, nil, sessionwire.InputStateHandled},
 			{sessionwire.InputSourceUser, nil, sessionwire.InputStateCancelled},
 		}, want: &SessionInput{Source: "agent", SenderSessionID: 42}},

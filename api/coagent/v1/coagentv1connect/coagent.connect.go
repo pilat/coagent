@@ -375,9 +375,13 @@ type SessionServiceClient interface {
 	SetSessionModel(context.Context, *v1.SetSessionModelRequest) (*v1.SetSessionModelResponse, error)
 	// SetSessionTitle renames a live root.
 	SetSessionTitle(context.Context, *v1.SetSessionTitleRequest) (*v1.SetSessionTitleResponse, error)
-	// GetOrchestratorMode reports whether a live root has orchestrator mode.
+	// Deprecated. Checks that the root is live and returns false.
+	//
+	// Deprecated: do not use.
 	GetOrchestratorMode(context.Context, *v1.GetOrchestratorModeRequest) (*v1.GetOrchestratorModeResponse, error)
-	// SetOrchestratorMode turns orchestrator mode on or off for a live root.
+	// Deprecated. A project's chat steers its runs.
+	//
+	// Deprecated: do not use.
 	SetOrchestratorMode(context.Context, *v1.SetOrchestratorModeRequest) (*v1.SetOrchestratorModeResponse, error)
 	// ListSubagents returns every subagent of a root at all depths, from the subagent link ledger, oldest first.
 	// It is authorized as ListOutput for the same root.
@@ -448,9 +452,13 @@ type SessionServiceHandler interface {
 	SetSessionModel(context.Context, *v1.SetSessionModelRequest) (*v1.SetSessionModelResponse, error)
 	// SetSessionTitle renames a live root.
 	SetSessionTitle(context.Context, *v1.SetSessionTitleRequest) (*v1.SetSessionTitleResponse, error)
-	// GetOrchestratorMode reports whether a live root has orchestrator mode.
+	// Deprecated. Checks that the root is live and returns false.
+	//
+	// Deprecated: do not use.
 	GetOrchestratorMode(context.Context, *v1.GetOrchestratorModeRequest) (*v1.GetOrchestratorModeResponse, error)
-	// SetOrchestratorMode turns orchestrator mode on or off for a live root.
+	// Deprecated. A project's chat steers its runs.
+	//
+	// Deprecated: do not use.
 	SetOrchestratorMode(context.Context, *v1.SetOrchestratorModeRequest) (*v1.SetOrchestratorModeResponse, error)
 	// ListSubagents returns every subagent of a root at all depths, from the subagent link ledger, oldest first.
 	// It is authorized as ListOutput for the same root.

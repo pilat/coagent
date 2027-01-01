@@ -22,7 +22,6 @@ function root(id: bigint, workDir: string, project = "tool"): Root {
     effort: "",
     status: "active",
     over: true,
-    orch: false,
     temp: false,
     at: 1000,
     state: RuntimeState.IDLE,

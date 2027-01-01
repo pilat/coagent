@@ -7,7 +7,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool"
@@ -72,7 +71,6 @@ func (s *Service) openSession(
 		Schedules:                schedules,
 		Status:                   status,
 		ActiveSubagents:          activeSubagents,
-		OrchestratorMode:         rec.ParentID == 0 && controllerapi.OrchestratorMode(rec.Attributes),
 		ProjectChat:              projectChat,
 		CompactionDeferAnnounced: s.runners.deferAnnounced(sessionID),
 		PreserveStopped:          preserveStopped,

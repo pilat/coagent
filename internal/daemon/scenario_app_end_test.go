@@ -23,9 +23,10 @@ type interruptedAppCommandStore struct {
 }
 
 func TestAppEndsOnlyWhatItStarted(t *testing.T) {
-	release := make(chan struct{})
+	release, entered := make(chan struct{}), make(chan struct{})
 	h := newAppHarness(t, func(_ string, messages []llmwire.Message) *llmwire.Response {
 		if hasUserContaining(messages, "queued work") {
+			closeOnce(entered)
 			<-release
 		}
 		return textReply("done")
@@ -60,6 +61,11 @@ func TestAppEndsOnlyWhatItStarted(t *testing.T) {
 			}
 			_, err = h.mgr.SendForApp(h.ctx, "bot", id, "queued work", "", nil)
 			require.NoError(t, err)
+			if replacement {
+				h.startInboxWake()
+				waitForScenarioSignal(t, entered, "replacement model call")
+				require.True(t, h.mgr.HasActiveLoop(target))
+			}
 			resolved, err := h.mgr.StopForApp(h.ctx, "bot", id)
 			require.NoError(t, err)
 			assert.Equal(t, target, resolved)
@@ -76,31 +82,8 @@ func TestAppEndsOnlyWhatItStarted(t *testing.T) {
 				return content == "Stopping session... — asked by app bot"
 			}))
 			assertAppTurnOver(t, h, id, target, true)
-		})
-	}
-}
-
-func TestAppStopSignalsWatchersWithTheApp(t *testing.T) {
-	for _, kill := range []bool{false, true} {
-		t.Run(fmt.Sprintf("kill=%t", kill), func(t *testing.T) {
-			h := newAppHarness(t)
-			watcher := modeRoot(t, h)
-			target, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "")
-			require.NoError(t, err)
-			_, _, err = (orchestratorHost{s: h.mgr}).Subscribe(h.ctx, watcher, target)
-			require.NoError(t, err)
-			_, err = h.mgr.SendForApp(h.ctx, "bot", target, "queued work", "", nil)
-			require.NoError(t, err)
-			fact, notice := "was stopped by app bot with StopSession", "was stopped by app bot"
-			if kill {
-				_, err = h.mgr.KillForApp(h.ctx, "bot", target)
-				fact, notice = "was killed by app bot with KillSession", "was killed by app bot"
-			} else {
-				_, err = h.mgr.StopForApp(h.ctx, "bot", target)
-			}
-			require.NoError(t, err)
-			h.startInboxWake()
-			assertOutcomeSignal(t, h, watcher, target, target, fact, notice)
+			_, err = h.mgr.StopForApp(h.ctx, "bot", id)
+			require.EqualError(t, err, fmt.Sprintf("session #%d is killed", target))
 		})
 	}
 }
@@ -111,10 +94,14 @@ func TestAppEndCommandSurvivesRestart(t *testing.T) {
 		end                             func(*Service, context.Context, string, int64) (int64, error)
 		status                          sessionwire.SessionStatus
 	}{
-		{"stop", "⏳ Stopping… — asked by app bot", sessionstore.StopTerminalContent + "\nCancelled background processes: 0",
-			(*Service).StopForApp, sessionwire.SessionStatusStopped},
-		{"kill", "Stopping session... — asked by app bot", "Session killed. Cancelled background processes: 0",
-			(*Service).KillForApp, sessionwire.SessionStatusKilled},
+		{
+			"stop", "⏳ Stopping… — asked by app bot", sessionstore.StopTerminalContent + "\nCancelled background processes: 0",
+			(*Service).StopForApp, sessionwire.SessionStatusStopped,
+		},
+		{
+			"kill", "Stopping session... — asked by app bot", "Session killed. Cancelled background processes: 0",
+			(*Service).KillForApp, sessionwire.SessionStatusKilled,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newAppHarness(t)
@@ -151,7 +138,10 @@ func TestAppStopRefusesAnArmedBudget(t *testing.T) {
 	_, err = h.mgr.SendForApp(h.ctx, "bot", target, "queued work", "", nil)
 	require.NoError(t, err)
 	limit := 1.0
-	_, err = h.store.Arm(h.ctx, budget.Mutation{RootSessionID: target, InputID: 1, CostLimitUSD: &limit, Receipt: "armed"})
+	_, err = h.store.Arm(
+		h.ctx,
+		budget.Mutation{RootSessionID: target, InputID: 1, CostLimitUSD: &limit, Receipt: "armed"},
+	)
 	require.NoError(t, err)
 	before := endRowCounts(t, h, target)
 	_, err = h.mgr.StopForApp(h.ctx, "bot", target)
@@ -161,6 +151,12 @@ func TestAppStopRefusesAnArmedBudget(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, budget.Armed, record.State)
 	assertAppTurnOver(t, h, target, target, false)
+
+	resolved, err := h.mgr.KillForApp(h.ctx, "bot", target)
+	require.NoError(t, err)
+	assert.Equal(t, target, resolved)
+	assert.NotNil(t, h.session(target).KilledAt)
+	require.DirExists(t, h.workDir())
 }
 
 func TestAppStopWithNothingToStop(t *testing.T) {
@@ -191,6 +187,14 @@ func TestAppStopWithNothingToStop(t *testing.T) {
 				budgetRecord, err := h.store.Get(h.ctx, target)
 				require.NoError(t, err)
 				assert.Equal(t, budget.Fired, budgetRecord.State)
+				resolved, err := h.mgr.KillForApp(h.ctx, "bot", target)
+				require.NoError(t, err)
+				assert.Equal(t, target, resolved)
+				assert.NotNil(t, h.session(target).KilledAt)
+				budgetRecord, err = h.store.Get(h.ctx, target)
+				require.NoError(t, err)
+				assert.Equal(t, budget.Fired, budgetRecord.State)
+				require.DirExists(t, h.workDir())
 			}
 		})
 	}
@@ -218,10 +222,16 @@ func TestAppStopCancelsQueuedInput(t *testing.T) {
 }
 
 func appOwnershipRefusal(target int64) string {
-	return fmt.Sprintf("session #%d was not started by this app; you can stop or kill only sessions you started", target)
+	return fmt.Sprintf(
+		"session #%d was not started by this app; you can stop or kill only sessions you started",
+		target,
+	)
 }
 
-func (s *interruptedAppCommandStore) Enqueue(ctx context.Context, input sessionstore.Input) (*sessionstore.Enqueued, error) {
+func (s *interruptedAppCommandStore) Enqueue(
+	ctx context.Context,
+	input sessionstore.Input,
+) (*sessionstore.Enqueued, error) {
 	queued, err := s.Store.Enqueue(ctx, input)
 	if err != nil {
 		return nil, err

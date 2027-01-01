@@ -130,6 +130,11 @@ func TestRenderToolTrail_AToolWithoutAnEntryShowsOnlyItsName(t *testing.T) {
 			want: "→ unknown",
 		},
 		{
+			name: `send_to_session`,
+			args: `{"session_id":7,"message":"old message"}`,
+			want: `→ send_to_session`,
+		},
+		{
 			name: "mcp__docs__search",
 			args: `{"query":"hidden"}`,
 			want: "→ mcp__docs__search",
@@ -156,7 +161,7 @@ func TestTrailArguments_NameOnlyKnownTools(t *testing.T) {
 	t.Parallel()
 	names := []string{
 		"bash", "edit", "read", "send_file", "write", "ls", "glob", "grep",
-		"webfetch", "websearch", "skill", "task", "list_sessions", "send_to_session", "spawn_session",
+		"webfetch", "websearch", "skill", "task",
 		"read_pipeline", "save_pipeline", "start_run", "send_to_block",
 	}
 	assert.Len(t, trailArguments, len(names))

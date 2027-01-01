@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -69,10 +68,6 @@ func (c *appController) requireSend(ctx context.Context, id int64) error {
 	root, err := c.newest(ctx, id)
 	if err != nil {
 		return err
-	}
-
-	if len(c.scope) != 0 && controllerapi.OrchestratorMode(root.Attributes) {
-		return fmt.Errorf("orchestrator mode is on for session #%d; a project-scoped app cannot send to it", root.ID)
 	}
 
 	return c.refuseProjectChat(ctx, root)

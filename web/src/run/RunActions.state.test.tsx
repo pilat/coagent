@@ -59,7 +59,7 @@ it("keeps a closed rename mounted and gives each run its own form", () => {
   expect(form(7n, false)).not.toBeNull();
 });
 
-it.each(["rename", "kill", "orchestrator"] as const)("closes the %s question when its run is replaced", (topic) => {
+it.each(["rename", "kill"] as const)("closes the %s question when its run is replaced", (topic) => {
   const current = questions();
   const root = storedRoot(7n);
   S.roots.set(root.key, root);
@@ -73,14 +73,12 @@ it.each(["rename", "kill", "orchestrator"] as const)("closes the %s question whe
 it.each([
   ["rename", "closed"], ["rename", "replaced"],
   ["kill", "closed"], ["kill", "replaced"],
-  ["orchestrator", "closed"], ["orchestrator", "replaced"],
 ] as const)("does not send %s after its question is %s", async (topic, reason) => {
   const current = questions();
   const root = { ...storedRoot(7n), title: "Unsent name" };
   S.roots.set(root.key, root);
   const rename = vi.spyOn(sessions, "setSessionTitle").mockResolvedValue({} as never);
   const kill = vi.spyOn(sessions, "killSession").mockResolvedValue({} as never);
-  const mode = vi.spyOn(sessions, "setOrchestratorMode").mockResolvedValue({} as never);
   current().ask(root, topic);
   expect(current().opened).toBe(true);
   if (reason === "closed") current().close();
@@ -99,7 +97,6 @@ it.each([
   await Promise.resolve();
   expect(rename).not.toHaveBeenCalled();
   expect(kill).not.toHaveBeenCalled();
-  expect(mode).not.toHaveBeenCalled();
 });
 
 it("keeps the closing rename form until its dialog content unmounts", () => {
@@ -127,15 +124,15 @@ it("starts a fresh form for every ask, even for the same run during its closing 
   expect(second.props.root.title).toBe("Current title");
 });
 
-it.each(["kill", "orchestrator"] as const)("keeps the %s question open until the server has answered", async (topic) => {
+it("keeps the kill question open until the server has answered", async () => {
   const current = questions();
   const root = storedRoot(7n);
   S.roots.set(root.key, root);
   let answer!: { done: () => void; refuse: (reason: Error) => void };
   const call = () => new Promise<never>((done, refuse) => { answer = { done: done as () => void, refuse }; });
-  vi.spyOn(sessions, topic === "kill" ? "killSession" : "setOrchestratorMode").mockImplementation(call);
+  vi.spyOn(sessions, "killSession").mockImplementation(call);
   const dialog = () => RunDialogs({ question: current() }).props.children[1].props;
-  current().ask(root, topic);
+  current().ask(root, "kill");
   dialog().onConfirm();
   expect(dialog()).toMatchObject({ opened: true, busy: true });
   answer.refuse(new Error("not now"));
@@ -187,7 +184,7 @@ it("closes a waiting question when its run ends and ignores its late refusal", a
   S.roots.delete(first.key);
   expect(current().opened).toBe(false);
   S.roots.set(second.key, second);
-  current().ask(second, "orchestrator");
+  current().ask(second, "rename");
   refuse(new Error("ended"));
   await sent;
   expect(current()).toMatchObject({ opened: true, asked: { root: second, busy: false, error: "" } });

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,15 +10,25 @@ import (
 
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
 func TestAppSendIsASentMessage(t *testing.T) {
-	h := newHarness(t, harnessOptions{respond: trivialRespond})
+	const budgetText = "/budget stop after one minute"
+	var modelSawBudgetText atomic.Bool
+	h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
+		if hasUserContaining(messages, budgetText) {
+			modelSawBudgetText.Store(true)
+		}
+		return textReply("done")
+	}})
 	h.startInboxWake()
 	target := h.createRoot(nil)
 	require.NoError(t, h.store.SetSessionTitle(h.ctx, target, "unchanged"))
-	for i, text := range []string{"/status", "/stop", "/kill", "/clear", "/config", "/skill x", "fix the login bug"} {
+	for i, text := range []string{
+		"/status", "/stop", "/kill", "/clear", "/config", "/skill x", budgetText, "fix the login bug",
+	} {
 		resolved, err := h.mgr.SendForApp(h.ctx, "bot", target, text, "", nil)
 		require.NoError(t, err)
 		assert.Equal(t, target, resolved)
@@ -32,6 +43,9 @@ func TestAppSendIsASentMessage(t *testing.T) {
 		})
 		waitSettledAnswer(t, h, target, "done")
 	}
+	assert.True(t, modelSawBudgetText.Load())
+	_, err := h.store.Get(h.ctx, target)
+	require.ErrorIs(t, err, budget.ErrNotFound)
 	assert.Equal(t, sessionwire.SessionStatusCompleted, h.session(target).Status)
 	current, err := h.store.ResolveReplacement(h.ctx, target)
 	require.NoError(t, err)
@@ -101,6 +115,7 @@ func TestAppSpawn(t *testing.T) {
 	}{
 		{name: "default", wantModel: "fake-model", wantEffort: "high"},
 		{name: "tagged", model: "fast", wantModel: "fast", wantEffort: "low"},
+		{name: "tagged without effort levels", model: "deep", wantModel: "deep", wantEffort: "medium"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newAppModelHarness(t)
@@ -108,17 +123,14 @@ func TestAppSpawn(t *testing.T) {
 			require.NoError(t, err)
 			record := h.session(id)
 			assert.Equal(t, "bot", controllerapi.SpawnedByApp(record.Attributes))
-			assert.Zero(t, controllerapi.SpawnedBy(record.Attributes))
+			assert.NotContains(t, record.Attributes, controllerapi.SessionAttributeSpawnedBy)
 			assert.Equal(t, tc.wantModel, record.Model)
 			assert.Equal(t, tc.wantEffort, record.ReasoningLevel)
-			assert.False(t, controllerapi.OrchestratorMode(record.Attributes))
-			var inputs, watches int
+			assert.NotContains(t, record.Attributes, controllerapi.SessionAttributeOrchestrator)
+			var inputs int
 			require.NoError(t, h.db.QueryRowContext(h.ctx,
 				"SELECT COUNT(*) FROM session_inbox WHERE session_id = ?", id).Scan(&inputs))
-			require.NoError(t, h.db.QueryRowContext(h.ctx,
-				"SELECT COUNT(*) FROM session_watches WHERE target_id = ?", id).Scan(&watches))
 			assert.Zero(t, inputs)
-			assert.Zero(t, watches)
 			assert.False(t, h.mgr.HasActiveLoop(id))
 			replacement := clearScenarioRoot(t, h, id)
 			assert.Equal(t, "bot", controllerapi.SpawnedByApp(h.session(replacement).Attributes))

@@ -100,12 +100,7 @@ func (h projectChatHost) StopRun(ctx context.Context, callerID, runID int64) (st
 		return "", err
 	}
 
-	from, err := h.delegate(ctx, callerID)
-	if err != nil {
-		return "", err
-	}
-
-	if err := h.s.stopRun(ctx, runID, from); err != nil {
+	if err := h.s.stopRun(ctx, runID, delegate{chatID: callerID}); err != nil {
 		return "", err
 	}
 

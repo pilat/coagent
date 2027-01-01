@@ -22,7 +22,7 @@ func TestHarnessScenario_SentFileIsANoticeUntilTheAnswer(t *testing.T) {
 	var once sync.Once
 	h := newHarness(t, harnessOptions{respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
 		if !hasUserContaining(messages, "SEND_FILE_READERS") {
-			return textReply("Watcher informed.")
+			return textReply("No file requested.")
 		}
 
 		if toolResultForCallID(messages, "send-report") != nil {
@@ -36,16 +36,11 @@ func TestHarnessScenario_SentFileIsANoticeUntilTheAnswer(t *testing.T) {
 	}})
 	t.Cleanup(func() { closeOnce(release) })
 	collector := h.collect()
-	watcher := modeRoot(t, h)
 	root := h.createRoot(nil)
-	host := orchestratorHost{s: h.mgr}
-	_, _, err := host.Subscribe(h.ctx, watcher, root)
-	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(h.workDir(), "report.txt"), []byte("the report"), 0o600))
 	h.say(root, "SEND_FILE_READERS")
 	waitForScenarioSignal(t, entered, "provider after the file commit")
 	assertAppTurnOver(t, h, root, root, false)
-	assert.Zero(t, signalRows(t, h, watcher, root))
 	control := toolCallController(t, h)
 	entry, newest, err := control.ChatEntry(h.ctx, "", root, 3)
 	require.NoError(t, err)
@@ -56,10 +51,6 @@ func TestHarnessScenario_SentFileIsANoticeUntilTheAnswer(t *testing.T) {
 	assert.Equal(t, file.ID, newest)
 	assert.True(t, strings.HasPrefix(file.Content, "📎 report.txt (10B) → "))
 	assertSentFileSummary(t, h, root, "notice", "📎 report.txt (10B) → ", false)
-	page := readWithoutTargetChanges(t, h, watcher, root)
-	require.Equal(t, []string{"step", "notice"}, readKinds(page))
-	assert.Equal(t, file.Content, page.Rows[1].Content)
-	assert.Zero(t, page.RemainingAnswers)
 	observed := len(collector.snapshot())
 	collector.waitFor(
 		t,
@@ -82,11 +73,7 @@ func TestHarnessScenario_SentFileIsANoticeUntilTheAnswer(t *testing.T) {
 	closeOnce(release)
 	waitSettledAnswer(t, h, root, "Report ready.")
 	assertAppTurnOver(t, h, root, root, true)
-	assertAnswerSignal(t, h, watcher, root)
 	assertSentFileSummary(t, h, root, "answer", "Report ready.", true)
-	page = readWithoutTargetChanges(t, h, watcher, root)
-	require.Equal(t, []string{"answer"}, readKinds(page))
-	assert.Equal(t, "Report ready.", page.Rows[0].Content)
 }
 
 func assertSentFileSummary(t *testing.T, h *harness, root int64, kind, prefix string, over bool) {

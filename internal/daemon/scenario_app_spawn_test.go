@@ -41,10 +41,14 @@ func TestAppSpawnRefusals(t *testing.T) {
 	id, err := h.mgr.SpawnForApp(h.ctx, "bot", worktreeDir, "")
 	require.NoError(t, err)
 	assert.Equal(t, projectID, h.session(id).ProjectID)
-	for _, model := range []string{"plain", "missing"} {
-		_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, model)
+	before := scenarioSessionCount(t, h)
+	for _, model := range []string{"plain", "missing", " fast ", "fake-model", "inherit"} {
+		_, err = h.mgr.SpawnForApp(h.ctx, "bot", unknown, model)
 		require.EqualError(t, err, fmt.Sprintf(
-			"model %q is not an advertised tagged candidate; choose one of: fast, deep, or omit model for the daemon's default model", model))
+			"model %q is not an advertised tagged candidate; choose one of: fast, deep, or omit model for the daemon's default model",
+			model,
+		))
+		assert.Equal(t, before, scenarioSessionCount(t, h))
 	}
 	held := 0
 	t.Cleanup(func() {
@@ -53,15 +57,21 @@ func TestAppSpawnRefusals(t *testing.T) {
 			held--
 		}
 	})
-	for range maxTotal - spawnHeadroom + 1 {
+	for range maxTotal - spawnHeadroom {
 		require.True(t, h.mgr.runners.tryAdmit(false, 0))
 		held++
 	}
-	before := scenarioSessionCount(t, h)
+	require.Equal(t, spawnHeadroom, h.mgr.runners.freeSlots())
+	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "")
+	require.NoError(t, err)
+	assert.Equal(t, before+1, scenarioSessionCount(t, h))
+
+	require.True(t, h.mgr.runners.tryAdmit(false, 0))
+	held++
 	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "")
 	require.EqualError(t, err, fmt.Sprintf(
 		"daemon is near its session capacity (%d of %d running); try again after some sessions finish", held, maxTotal))
-	assert.Equal(t, before, scenarioSessionCount(t, h))
+	assert.Equal(t, before+1, scenarioSessionCount(t, h))
 }
 
 func TestAppSpawnRefusesUnavailableProjects(t *testing.T) {
@@ -94,7 +104,10 @@ func TestAppSpawnRefusesModelsWithoutCandidates(t *testing.T) {
 	h := newAppHarness(t)
 	before := scenarioSessionCount(t, h)
 	_, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "fast")
-	require.EqualError(t, err,
-		`model "fast" is not an advertised tagged candidate; no tagged models are configured, so omit model for the daemon's default model`)
+	require.EqualError(
+		t,
+		err,
+		`model "fast" is not an advertised tagged candidate; no tagged models are configured, so omit model for the daemon's default model`,
+	)
 	assert.Equal(t, before, scenarioSessionCount(t, h))
 }

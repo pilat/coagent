@@ -44,7 +44,7 @@ it("links the whole brand to the client's home", () => {
 it("counts the sessions that wait for the operator and names the connection", () => {
   S.roots.set("1", {
     id: 1n, key: "1", title: "Sample", project: "sample", projectDir: "/work/sample", model: "", effort: "", scheduled: false,
-    orch: false, temp: false, at: 0, over: true, state: RuntimeState.ERROR, ask: InputSender.HUMAN, status: "active",
+    temp: false, at: 0, over: true, state: RuntimeState.ERROR, ask: InputSender.HUMAN, status: "active",
     latest: { id: 2n } as never,
   });
   localStorage.setItem("coagent.seen.1", "1");

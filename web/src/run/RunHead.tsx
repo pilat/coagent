@@ -107,7 +107,6 @@ export function RunHead({ root, state, ended, status, treeOpened, onTree, restin
       >
         <Text span c="dimmed">#{root.key}</Text>
         {state || ended ? <StateBadge state={state} /> : null}
-        {root.orch ? <Tag>orchestrator</Tag> : null}
         {root.scheduled && state?.k !== "later" ? <Tag>scheduled</Tag> : null}
       </RunHeading>
       <Group gap="4px 20px" mt={4} mih={26}>

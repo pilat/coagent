@@ -117,7 +117,7 @@ func New(
 		&agentEvents{daemon: s},
 		processLedger{Store: processStore, life: s.life},
 		s,
-		s.hosts(),
+		projectChatHost{s: s},
 		scheduleSvc,
 		memories,
 		mcpStore,

@@ -36,7 +36,6 @@ var toolGroups = []struct {
 	{tool.PromptGroupSkills, "Skills", nil},
 	{tool.PromptGroupWeb, "Web", nil},
 	{tool.PromptGroupNone, "Scheduling", []string{"schedule", "sleep"}},
-	{tool.PromptGroupSessions, "Other sessions", nil},
 	{tool.PromptGroupPipelines, "The project's pipelines and runs", nil},
 }
 

@@ -48,9 +48,9 @@ type ChatOutput struct {
 	CreatedAt time.Time
 	// File is the file the row announces; nil for other rows.
 	File *sessionwire.File
-	// Kind is a WatchKind derived from the row's source key: step, answer, notice and so on.
+	// Kind is a OutputKind derived from the row's source key: step, answer, notice and so on.
 	Kind string
-	// SignalTargetID is the watched root an outcome signal row reports on; 0 for other rows.
+	// SignalTargetID is the root an old signal row reports on; 0 for other rows.
 	SignalTargetID int64
 	// SignalRunID names the run that ended for a project's chat.
 	SignalRunID int64
@@ -71,7 +71,6 @@ type ChatSession struct {
 	ReasoningLevel string
 	Status         sessionwire.SessionStatus
 	Attributes     map[string]any
-	Orchestrator   bool
 	Scheduled      bool
 	ProjectChat    bool
 	Activity       time.Time
@@ -321,7 +320,7 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 				Content:        content.String,
 				File:           file,
 				CreatedAt:      untypedTime(created),
-				Kind:           watchKind(sessionwire.OutputType(kind.String), key.String),
+				Kind:           outputKind(sessionwire.OutputType(kind.String), key.String),
 				SignalTargetID: signal.Int64,
 				SignalRunID:    run.Int64,
 				InputID:        sentInputID(key.String),
@@ -390,7 +389,7 @@ func chatOutputName(ctx context.Context, q execer, sessionID int64) (string, err
 		return "", fmt.Errorf("load chat output name: %w", err)
 	}
 
-	return ChatDisplayName(project, title), nil
+	return chatDisplayName(project, title), nil
 }
 
 // scanChatOutputs reads the output, signal IDs and file
@@ -423,7 +422,7 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 
 		output.File = file
 		output.Name = name
-		output.Kind = watchKind(output.Type, key.String)
+		output.Kind = outputKind(output.Type, key.String)
 		output.InputID = sentInputID(key.String)
 		output.messageID = stepMessageID(key.String)
 		outputs = append(outputs, output)

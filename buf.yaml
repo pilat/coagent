@@ -5,3 +5,4 @@ lint:
   use: [STANDARD]
 breaking:
   use: [FILE]
+  ignore: [api/coagent/agent/v1]

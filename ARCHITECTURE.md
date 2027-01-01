@@ -69,7 +69,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `api/coagent/agent/v1/agentv1connect` — generated ConnectRPC bindings of `coagent.agent.v1`.
 - `cmd/coagent` — server, hidden agent and command composition roots, CLI product policy and daemon lifecycle commands. Refuses non-Linux platforms before hidden modes or command dispatch ([ADR-0062](docs/adr/0062-linux-only-supported-runtime.md)).
 - `internal/agent` — the separate process runtime of one tree; follows its control stream, runs sessions, answers operator reads, and owns the tree's process supervisor and tool resources.
-- `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents, orchestrator and project-chat hosts carrying the tree token; the loopback relay carries its programs' connections to the egress socket.
+- `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the project chat carrying the tree token; the loopback relay carries its programs' connections to the egress socket.
 - `internal/agentserver` — owns the agent socket's HTTP server, tree authentication, control stream, checked handlers and their joins, run sources and model grants, host-authored rows and output masking.
 - `internal/budget` — one-shot root-tree budget policy, ledger contract and receipt rendering.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
@@ -106,7 +106,6 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
 - `internal/netguard` — reads dialled addresses and metadata ranges and carries connections, shared by egress, the relay and web search; no project dependencies.
-- `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
 - `internal/pipeline` — pure document validation, connection paths, run transitions, once-only judging and framed value substitution; imports only controller vocabulary and the standard library.
 - `internal/pipeline/pipelinetest` — test-support builder for connected AI blocks; imported only by tests, never by a binary.
 - `internal/pipelinestore` — pipeline documents, revisions, operator baseline and soft removal per project; schedule occurrences using `schedule`'s due rule; run snapshots, executions and command logs, atomic starts, ends and moves, stop and run again; reads show current model, effort and schedule history.
@@ -133,14 +132,14 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/sessionbus` — in-process session-event subscriptions and non-blocking fan-out.
 - `internal/sessionevent` — session-to-controller notification vocabulary.
 - `internal/sessionfile` — input and sent-file storage and inspection used by the agent, with pure names, errors and model-facing notes used by the server; depends only on coagenthome, humanize and llmwire.
-- `internal/sessionstore` — project registry and chat root, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor, orchestrator read positions and the session-file-read ledger for write-guard checks.
+- `internal/sessionstore` — project registry and chat root, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor and the session-file-read ledger for write-guard checks.
 - `internal/sessionstore/sessionstoretest` — test fixture for a bare root row; imported only by tests, never by a binary.
 - `internal/sessionwire` — shared session and ledger vocabulary: tree facts, run openings and sources with shared directory readers, commits, inbox, output, session and completion state, processes, subagents, schedules, curated memories, MCP definitions, budget state, limits and receipts, configuration edit outcomes, search results and shared host texts.
 - `internal/shellenv` — captured per-work-directory shell environment for child processes in a box.
 - `internal/subagent` — the server's parent-child link ledger and completion transactions.
 - `internal/todo` — session-local task tracking.
 - `internal/tool` — tool protocol, registry, suspension sentinel, ordered stage execution, tool-trail renderer and its argument table.
-- `internal/tool/builtin` — built-in tools including subagents, orchestration, schedules, sleep, memory, MCP registry, budgets, configuration and web search; the wait guard, MCP-skill files, browser surface and common stack construction.
+- `internal/tool/builtin` — built-in tools including subagents, project tools, schedules, sleep, memory, MCP registry, budgets, configuration and web search; the wait guard, MCP-skill files, browser surface and common stack construction.
 - `internal/transcript` — durable append-only conversation row vocabulary and pure reads of stored rows: decoding, size estimates, unresolved calls and compaction-summary text.
 - `internal/version` — build-stamped version vocabulary.
 - `internal/websearch` — server-owned search provider clients, provider-key protection, availability checks and configured result limits; constructs its restricted HTTP client, refusing link-local and metadata addresses while permitting search servers on the LAN.
@@ -220,17 +219,6 @@ tails can finish. The log preserves IDs and its AUTOINCREMENT high-water mark
 across schema rebuilds. Replaying a source key returns the original row without
 comparing or changing its payload.
 
-Each `session_watches` row is one orchestrator's read position on one root lineage,
-advanced only by `read_session` in the transaction that selects the page. It never
-touches `chat_focus`. Replacement chains are read in output-log id order and
-re-keyed onto the newest root. The result is untrusted tool output
-([ADR-0098](docs/adr/0098-an-orchestrator-reads-output-logs-from-its-own-position.md)).
-The row also holds one-shot `armed`, standing `subscribed` and unread `signalled` state; reads clear the last.
-The first arm creates a watch at the target's output-log end; later arms keep its read position.
-The daemon's `signalOutcome` fires at five turn-outcome points as `source=subagent`, consuming arms even when an unread signal covers the outcome; the acting orchestrator's arm is consumed without a signal.
-Armed one-shot waits count as wake sources and budget obligations, except active mutual waits; standing arms do not.
-Target `/clear` moves the rows to its replacement ([ADR-0099](docs/adr/0099-turn-outcomes-signal-watchers-through-armed-watch-rows.md)).
-
 In the parked chat delivery, entry sends a header and the last three renderable rows, oldest first. Those
 rows and the newest outbox ID of any type come from one read. Entry then
 compare-and-sets the cursor from NULL to that newest ID under the same focus.
@@ -264,7 +252,7 @@ parent does not retain an execution slot; its durable pending work does.
 The daemon owns capacity counters and quota decisions alongside durable
 startability checks, one FIFO waiting queue, classification, runner registration
 and launch.
-Orchestrator spawning requires at least four free runner slots at call time.
+App spawning requires at least four free runner slots at call time.
 
 The agent's session assembly registers tools backed by agent-protocol ledgers and applies
 agent-type filtering, including a root's configuration tools.
@@ -293,7 +281,7 @@ Operator hooks in `.claude/settings.json` follow the Claude Code command-hook
 contract; settings-file commands are an operator surface, not a plugin API.
 
 Every session with `parent_id = 0` is a root, with an output log, titles,
-episodes and the chat, config and orchestrator surfaces. Every manager and operator controller
+episodes and the chat and configuration surfaces. Every manager and operator controller
 reaches every root; an app's reach follows its project scope and delegated authority.
 Manager and operator client ids key their own chat rows. Existing `manager_id`
 attributes remain unread. Config validation keeps manager and API client ids distinct
@@ -489,7 +477,7 @@ Command blocks use that same snapshot and box entry without a session. Scripts a
 A signal or configuration restart announces service ending before shutdown; interrupted or unstarted commands wait for boot, while an observed natural end is still stored.
 When a run started by the project's chat ends, its terminal transaction enqueues a single outcome for the current chat, keyed by run and newest execution. The notice carries no block output. A refused inbox write is logged and the terminal transaction can still commit.
 EndBlock masks and bounds output, errors and reason; log references use that same ledger function when read. A command's live 256 KiB log is masked when served, retaining a margin for secrets split by a cut.
-`ChatSessions` alone omits run roots when run end and root update are older than 24 hours, no input is pending and status is not active, suspended or stopping. API `ListSessions` and orchestrator `list_sessions` share this rule. Details, titles, focus, address reads and project visibility stay available; new input or running again restores listing.
+`ChatSessions` alone omits run roots when run end and root update are older than 24 hours, no input is pending and status is not active, suspended or stopping. Details, titles, focus, address reads and project visibility stay available; new input or running again restores listing.
 
 ### Append-only transcript and compaction
 
@@ -785,7 +773,7 @@ Background work reports independently without blocking the parent. A child can
 have serialized rounds: an activation sequence rejects delayed completions from
 an earlier round. Foreground completion uses a transactional link compare-and-swap
 with an exact `source=call_result` parent inbox row. Background completion commits its
-delivery acknowledgement with one `source=subagent` parent inbox row, the source also used for host-authored outcome signals; the shared
+delivery acknowledgement with one `source=subagent` parent inbox row, the source also used for run-end lines for the project chat; the shared
 loop later promotes that bounded envelope. If the parent or its root was killed,
 the same transaction closes the link obligation without creating inbox input;
 startup recovery retains that suppression path across a crash window. The parent
@@ -901,40 +889,23 @@ reading the output log. The control socket carries no event traffic or server pu
 
 ## Security and Trust Boundaries
 
-### Orchestrator boundary
+### App and project chat boundaries
 
-Orchestrator mode is a durable attribute on an ordinary root,
-granted and revoked only by a human through the switch in the web client or another
-`SetOrchestratorMode` call by an operator client; it survives restart and `/clear`.
-From its next run, that root alone gets list, send, spawn, read, subscribe, unsubscribe, stop and kill tools,
-reaching every root, with mode checked on every call; its subagents and targets receive no new tool.
-The tools belong to the agent. The daemon decides at session opening whether to offer them,
-and the server's host re-reads the mode on every call, including after it changes during a run.
-The server words a sent message's chat row from stored sender provenance when
-the target accepts it. Its authority is plain text: no commands, grants, skill
-expansion, budget release or changes to an existing title. A send wakes a stopped root but refuses
-a budget-parked target. Spawn accepts visible registered projects with existing directories;
-a leftover `worktree` argument is refused. Spawn may name the new root's model only from the tagged
-candidates `task` offers; omitted, it starts on the default model
-([ADR-0100](docs/adr/0100-a-spawned-session-takes-a-tagged-model.md)). It may also name an effort level, checked
-against that model's allowlist as `task.effort` is and before anything is created; omitted, the root takes the
-model's default ([ADR-0103](docs/adr/0103-a-spawned-session-may-name-an-effort-level.md)). No tool changes an
-existing session's model or effort. A spawned root takes its title from
-the prompt at creation; it is independent and never moves chat focus ([ADR-0097](docs/adr/0097-orchestrator-mode-is-a-human-granted-capability-on-an-ordinary-root.md)).
-One delegate is an orchestrator root or an app; the daemon shares send, spawn, stop and kill flows between them.
-Spawned roots carry write-once `spawned_by` or `spawned_by_app` attributes, refused from clients and preserved by `/clear`.
-An app creates an empty root; an inserted message from that app names it while untitled if the text yields a title.
-A delegate stopping or killing a root it started writes a fixed `source=user` `/stop` or `/kill` row through the human's command flow, naming the actor; stop refuses an armed target budget, while kill remains allowed ([ADR-0101](docs/adr/0101-an-orchestrator-ends-only-sessions-it-spawned.md), [ADR-0108](docs/adr/0108-an-app-acts-with-delegated-authority.md)).
-Reading another session writes nothing to it and returns untrusted data; `batch` refuses `read_session`.
-The model-facing signal contains ids, project name and outcome kind, without target-authored text or title.
-Its persist-only chat row carries the target's shared display name, including title; it never enters the watcher's transcript.
-For `/clear` the chat names the cleared session and replacement id. The target sees neither surface.
+An app sends text to roots in its scope except the project's chat. It can start an empty root in a visible,
+registered project with an existing directory. An explicit model must be tagged. A first message from the same
+app can title an untitled root. The root keeps its reserved `spawned_by_app` identity across `/clear`.
+Only that app may issue delegated stop or kill commands for the root. Stop refuses an armed budget.
+[ADR-0108](docs/adr/0108-an-app-acts-with-delegated-authority.md)
 
-### Project chat boundary
+The project tools require the live chat and scope their targets to its project. The chat can edit pipelines, start
+and stop runs, and send text to working AI blocks and standalone sessions. Opening the chat leaves it dormant.
+The store moves the chat pointer on `/clear` and replaces a killed chat when it next opens.
+[ADR-0147](docs/adr/0147-a-project-has-one-chat-and-it-can-change-the-projects-pipelines.md)
 
-The store moves the chat pointer on `/clear` and replaces a killed root on opening. Opening leaves it dormant.
-The agent protocol checks tree membership. Project tools require the live chat, scope targets to its project and refuse sends to orchestrators.
-[ADR-0147](docs/adr/0147-a-project-has-one-chat-and-it-can-change-the-projects-pipelines.md) records the save and image rules.
+Sent messages from both delegates carry provenance and enter as plain text. They run no command, grant no
+authority, expand no skill, release no budget, and never change an existing title. A send wakes a stopped root
+and refuses a budget park. An app's stop or kill and the chat's stop of a run write fixed commands with sender provenance.
+[ADR-0148](docs/adr/0148-a-projects-chat-steers-its-runs.md)
 
 ### Credential boundary
 
@@ -1096,9 +1067,7 @@ copy on disk, outside the box unless the operator opens the profile directory as
 
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
 a root by its project's work directory; an out-of-project-scope root reads as missing.
-An app reads its scoped pipelines and runs, starts runs and stops only those it started; it cannot change pipelines, run again, mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
-app cannot send or upload to an orchestrator root. All apps are refused the same writes to a project's chat and cannot open it.
-Both write checks follow root replacements. Wake hints remain unfiltered root ids.
+An app reads its scoped pipelines and runs, starts runs and stops only those it started; it cannot change pipelines, run again, mutate settings, create projects or keep chat state, and ends only roots it started. Apps cannot send or upload to the project's chat or open it. Send and upload checks follow replacements. Wake hints remain unfiltered root ids.
 An operator may name any regular file its box lets it read; an app names only clean paths beneath
 its root project's input-files directory. After name and target checks, its files are inspected once;
 hidden files, links out, missing files and non-regular files use the same app-upload refusal.
@@ -1139,8 +1108,7 @@ provider endpoints serving that same configured model ID. Omitted preferences
 produce no provider object on the wire, so the external router's defaults
 remain authoritative rather than becoming implicit coagent policy.
 Model IDs are globally unique. Optional user-defined tags are preserved as YAML
-policy: the web client's model picker exposes every configured model to people, while `task` (besides inheritance) and
-`spawn_session` expose only tagged models for autonomous explicit selection.
+policy: the web client's picker exposes every configured model. Explicit model choices for `task` and app creation require a tagged model.
 Optional `task.effort`, set only on explicit user request, overrides the type's
 effort and is validated against the child model before spawn (rejected outright
 when that model has no selector); a pinned type ignores both task model and effort
@@ -1200,11 +1168,10 @@ per-task execution and SQLite transaction ownership. The tree's agent assembles 
 the daemon activates runs and routes session events. `managercontrol` implements
 operator and app controller capabilities over the daemon's command backend and reads persistence
 and subscriptions directly from their owners. Every new root is written by one session-store transaction,
-whoever asks: an operator client's `CreateSession` through the controller,
-an orchestrator's `spawn_session`, or an app's `CreateSession`. A
+whoever asks: an operator or app client's `CreateSession` through the controller. A
 `/clear` replacement root is written by its own replacement transaction instead.
 The creation transaction writes the root, its `session_opened` row,
-its nonempty first input and an orchestrator spawner's one-shot watch. An app creates an empty root with no watch.
+and any first input. An app creates an empty root.
 A human's root starts at once
 and is killed if it cannot start; a spawned root is woken
 by its first input. The daemon owns capacity decisions and `sessionbus` owns
@@ -1266,7 +1233,7 @@ Neither session nor manager may recreate a delivery by parsing message content.
 
 ### Agent protocol
 
-The agent loop and its tools reach run sources, history, live events, the model, configuration, web search, processes, subagents, orchestration and the tool ledgers through `coagent.agent.v1`,
+The agent loop and its tools reach run sources, history, live events, the model, configuration, web search, processes, subagents, project tools and the tool ledgers through `coagent.agent.v1`,
 over HTTP/1.1 on `~/.coagent/runtime/agent.sock`, with compression off and one 32 MiB read limit on both sides; the client enforces the same send limit.
 An admitted subagent stop belongs to a daemon worker holding the ending lock; caller cancellation releases the request. The file check writes nothing.
 The first activation, process recovery or operator read starts the tree's agent and opens a token; the server keeps its hash.
@@ -1307,9 +1274,7 @@ server derives the project from the caller's record and returns raw run sources.
 
 The five subagent calls are `LinkPending`, `SpawnSubagent`, `GetSubagentResult`, `SendToSubagent` and `StopSubagent`.
 The tools' `Spawner` and the handlers' `Subagents` are deliberately declared apart by their consumers on each side of the wall and meet only in the protocol.
-The eight orchestrator calls mirror the shared host: `ListSessions`, `SendToSession`, `SpawnSession`,
-`ReadSession`, `Subscribe`, `Unsubscribe`, `StopSession` and `KillSession`.
-Every parent or caller comes from the checked envelope; descendant, launching-parent and orchestrator rights stay with the server.
+Every parent or caller comes from the checked envelope. The server checks descent and launching-parent rights.
 
 `AddSchedule`, `ListSchedules` and `RemoveSchedule` address the calling session's rows;
 `HasPendingBackgroundWait` reports whether that session is owed a producer completion.
@@ -1347,7 +1312,7 @@ No model lock is held during the provider call. A cancelled client may return fi
 before closing its provider client, so a stop cannot leave a model call in flight. Provider retries remain in `llm`.
 
 Opening, source, history, model and event payloads use the shared Go types as JSON within typed proto envelopes;
-process records and ends, subagent, orchestrator, project chat and tool-ledger payloads use typed proto fields.
+process records and ends, subagent, project chat and tool-ledger payloads use typed proto fields.
 Image bytes cross beside the JSON in message order, one entry per image slot; stored references keep no bytes.
 `ErrInputResolved`, `ErrProcessNotFound`, `context.Canceled` and `context.DeadlineExceeded` retain identity.
 Configuration, search and model-call errors retain their text with secret values hidden; other errors retain their text.

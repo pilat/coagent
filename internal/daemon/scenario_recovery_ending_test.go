@@ -17,7 +17,11 @@ func TestScenario_AStopDuringARecoveryAttemptReportsNothing(t *testing.T) {
 		t.Run(command, func(t *testing.T) {
 			h := newHarness(t, harnessOptions{respond: trivialRespond})
 			pipeline := h.savePipeline(onlyAsk("block work"))
-			run, err := h.mgr.StartRun(h.ctx, controllerapi.RunStart{PipelineID: pipeline.ID}, controllerapi.StartedByOperator)
+			run, err := h.mgr.StartRun(
+				h.ctx,
+				controllerapi.RunStart{PipelineID: pipeline.ID},
+				controllerapi.StartedByOperator,
+			)
 			require.NoError(t, err)
 			s := prepareRecoveryScenario(t, h, h.execution(run, "Ask").SessionID)
 			s.gate.finish = make(chan struct{})
@@ -42,7 +46,12 @@ func TestScenario_AStopDuringARecoveryAttemptReportsNothing(t *testing.T) {
 			s.waitAttempt(s.root)
 			assert.Zero(t, recoveryErrorCount(s.collector, s.root))
 			assert.Zero(t, recoveryIdleEvents(s.collector, s.root))
-			assert.Equal(t, controllerapi.BlockRunning, h.execution(run, "Ask").State, "the block waits for the recovering agent")
+			assert.Equal(
+				t,
+				controllerapi.BlockRunning,
+				h.execution(run, "Ask").State,
+				"the block waits for the recovering agent",
+			)
 			closeOnce(s.gate.finish)
 			waitForScenarioSignal(t, ended, "ending joins recovery's agent")
 			require.NoError(t, <-endingErr)

@@ -2,23 +2,15 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
-	"github.com/pilat/coagent/internal/orchestrator"
+	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// SpawnForApp creates an empty ordinary root under the app's delegated authority.
-func (s *Service) SpawnForApp(ctx context.Context, app, workDir, model string) (int64, error) {
-	id, _, err := (orchestratorHost{s: s}).spawn(ctx, delegate{app: app}, orchestrator.SpawnRequest{
-		Project: workDir, Model: model,
-	})
-
-	return id, err
-}
-
-// SendForApp persists a sent message without granting human authority or arming a watch.
+// SendForApp persists a sent message without granting human authority.
 func (s *Service) SendForApp(
 	ctx context.Context,
 	app string,
@@ -34,23 +26,17 @@ func (s *Service) SendForApp(
 		key = "app:" + key
 	}
 
-	id, _, err := (orchestratorHost{s: s}).send(ctx, delegate{app: app}, sessionID, message, key, filePaths)
-
-	return id, err
+	return (delegatedHost{s: s}).send(ctx, delegate{app: app}, sessionID, message, key, filePaths)
 }
 
 // StopForApp stops only a root started by this app, following replacements.
 func (s *Service) StopForApp(ctx context.Context, app string, sessionID int64) (int64, error) {
-	ended, err := (orchestratorHost{s: s}).stop(ctx, delegate{app: app}, sessionID)
-
-	return ended.ID, err
+	return (delegatedHost{s: s}).stop(ctx, app, sessionID)
 }
 
 // KillForApp kills only a root started by this app, following replacements.
 func (s *Service) KillForApp(ctx context.Context, app string, sessionID int64) (int64, error) {
-	ended, err := (orchestratorHost{s: s}).kill(ctx, delegate{app: app}, sessionID)
-
-	return ended.ID, err
+	return (delegatedHost{s: s}).kill(ctx, app, sessionID)
 }
 
 // TurnOver reads the newest root's durable obligations and its current runner.
@@ -76,7 +62,7 @@ func (s *Service) TurnOver(ctx context.Context, sessionID int64) (int64, bool, e
 		return id, false, nil
 	}
 
-	state, err := (orchestratorHost{s: s}).sessionState(ctx, record)
+	state, err := (delegatedHost{s: s}).sessionState(ctx, record)
 	if err != nil {
 		return id, false, err
 	}
@@ -109,4 +95,22 @@ func (s *Service) erroredTurnOver(ctx context.Context, record *sessionwire.Sessi
 	})
 
 	return !wakeWorthy(record, fresh), nil
+}
+
+func (s *Service) outcomeQuiet(ctx context.Context, targetID int64) (bool, error) {
+	_, err := s.store.PeekPending(ctx, targetID)
+	switch {
+	case errors.Is(err, sessionstore.ErrNoPendingInput):
+	case err != nil:
+		return false, fmt.Errorf("peek outcome input: %w", err)
+	default:
+		return false, nil
+	}
+
+	wake, err := s.store.HasBackgroundWakeSource(ctx, targetID)
+	if err != nil {
+		return false, fmt.Errorf("check outcome wake source: %w", err)
+	}
+
+	return !wake, nil
 }

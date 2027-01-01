@@ -11,6 +11,7 @@ import (
 //
 //nolint:iface,interfacebloat // optional capability asserted by the local API server.
 type ChatFocusController interface {
+	CheckLiveRoot(ctx context.Context, sessionID int64) error
 	BindChat(ctx context.Context, chatID string) error
 	ChatFocus(ctx context.Context, chatID string) (int64, error)
 	ChatCursor(ctx context.Context, chatID string) (int64, int64, bool, error)
@@ -19,8 +20,6 @@ type ChatFocusController interface {
 	AdvanceChat(ctx context.Context, chatID string, sessionID, id int64) (bool, error)
 	SetChatFocus(ctx context.Context, chatID string, sessionID int64) error
 	SetSessionTitle(ctx context.Context, chatID string, sessionID int64, title string) error
-	Orchestrator(ctx context.Context, chatID string, sessionID int64) (bool, error)
-	SetOrchestrator(ctx context.Context, chatID string, sessionID int64, on bool) (bool, error)
 	ResetChatFocus(ctx context.Context, chatID string, from int64) (bool, error)
 	ChatOutputs(ctx context.Context, chatID string, sessionID, after int64, limit int) ([]ChatOutput, error)
 	// ChatOutputsBefore returns the newest limit rows below before, or of the whole log when before is 0,
@@ -65,7 +64,7 @@ type ChatOutput struct {
 	// Kind is "step", "answer" or another output-log row kind; empty when unknown.
 	Kind      string         `json:"kind,omitempty"`
 	ToolCalls []ToolCallInfo `json:"tool_calls,omitempty"`
-	// SignalSessionID is the watched root an outcome signal row reports on; 0 for other rows.
+	// SignalSessionID identifies the root reported by an old outcome signal, or 0 for other rows.
 	SignalSessionID int64 `json:"signal_session_id,omitempty"`
 	// SignalRunID is the run whose end the signal reports to its project's chat.
 	SignalRunID int64 `json:"signal_run_id,omitempty"`
@@ -87,7 +86,6 @@ type ChatSessionInfo struct {
 	Model          string         `json:"model,omitempty"`
 	ReasoningLevel string         `json:"reasoning_level,omitempty"`
 	Status         string         `json:"status,omitempty"`
-	Orchestrator   bool           `json:"orchestrator"`
 	Attributes     map[string]any `json:"attributes,omitempty"`
 	Activity       time.Time      `json:"activity"`
 	// Latest previews the newest output's text, type and kind. Row metadata is read from the log.
@@ -101,7 +99,7 @@ type ChatSessionInfo struct {
 	Temporary bool `json:"temporary,omitempty"`
 	// LastAskSender is the InputSender* of the newest pending or model-accepted sent input; empty when none.
 	LastAskSender string `json:"last_ask_sender,omitempty"`
-	// LastAskSenderSessionID is that input's orchestrator root when LastAskSender is InputSenderSession.
+	// LastAskSenderSessionID is the session that sent the input when LastAskSender is InputSenderSession.
 	LastAskSenderSessionID int64 `json:"last_ask_sender_session_id,omitempty"`
 	// RunID is the run whose block the root carries out; 0 for a session of its own.
 	RunID int64 `json:"run_id,omitempty"`
@@ -268,7 +266,6 @@ type SessionEnvironmentInfo struct {
 	Model          string   `json:"model"`
 	Effort         string   `json:"effort,omitempty"`
 	AgentType      string   `json:"agent_type"`
-	Orchestrator   bool     `json:"orchestrator"`
 	SandboxEnabled bool     `json:"sandbox_enabled"`
 	MCPServers     []string `json:"mcp_servers,omitempty"`
 	Branch         string   `json:"branch,omitempty"`

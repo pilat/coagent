@@ -36,7 +36,6 @@ function RunName({ run }: { run: SessionRow }) {
           name={run.title || "Untitled"}
         />
         {run.root?.scheduled && stateOf(run.root).k !== "later" ? <Tag>scheduled</Tag> : null}
-        {run.root?.orch ? <Tag>orchestrator</Tag> : null}
       </Group>
       <Text className={css.preview} truncate>
         {facts}

@@ -135,7 +135,7 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 		info := controllerapi.ChatSessionInfo{
 			ID: row.ID, Name: row.Name, Scheduled: row.Scheduled, ProjectName: row.ProjectName, Title: row.Title,
 			WorkDir: row.WorkDir, Model: row.Model, ReasoningLevel: row.ReasoningLevel, Status: string(row.Status),
-			Orchestrator: row.Orchestrator, Attributes: row.Attributes, Activity: row.Activity,
+			Attributes: row.Attributes, Activity: row.Activity,
 			State: state, TurnOver: over, ContextTokens: row.ContextTokens, ContextWindow: windows[row.Model],
 			Temporary: c.app.discovery.IsTemporary(row.WorkDir), RunID: runs[row.ID],
 			ProjectChat: row.ProjectChat,
@@ -396,41 +396,16 @@ func (c *controller) AdvanceChat(ctx context.Context, chatID string, sessionID, 
 	return advanced, nil
 }
 
-func (c *controller) Orchestrator(ctx context.Context, _ string, id int64) (bool, error) {
+func (c *controller) CheckLiveRoot(ctx context.Context, id int64) error {
 	if err := requireManagerIdentity(c.managerID); err != nil {
-		return false, err
+		return err
 	}
 
-	on, err := c.app.store.OrchestratorMode(ctx, id)
-	if err != nil {
-		return false, fmt.Errorf("%w", err)
+	if err := c.app.store.CheckLiveRoot(ctx, id); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 
-	return on, nil
-}
-
-func (c *controller) SetOrchestrator(ctx context.Context, _ string, id int64, on bool) (bool, error) {
-	if err := requireManagerIdentity(c.managerID); err != nil {
-		return false, err
-	}
-
-	if on {
-		_, chat, err := c.app.store.ChatProject(ctx, id)
-		if err != nil {
-			return false, fmt.Errorf("check for the project's chat: %w", err)
-		}
-
-		if chat {
-			return false, errors.New("the project's chat works only in its project")
-		}
-	}
-
-	changed, err := c.app.store.SetOrchestrator(ctx, id, on)
-	if err != nil {
-		return false, fmt.Errorf("%w", err)
-	}
-
-	return changed, nil
+	return nil
 }
 
 func (c *controller) chatSession(ctx context.Context, sessionID int64) (*sessionwire.SessionRecord, error) {

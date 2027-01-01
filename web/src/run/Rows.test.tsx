@@ -80,20 +80,23 @@ describe("another run in the log", () => {
     expect(html).toContain("work on this block");
   });
 
-  it("is a link, from an orchestrator's input and from a signal", () => {
+  it("links to the project chat that sent an input", () => {
     const input = create(SessionInputSchema, {
       id: 1n,
       text: "go on",
       sender: InputSender.SESSION,
       senderSessionId: 9n,
-      senderName: "coagent · Release",
+      senderName: "the project's chat",
       state: InputState.PENDING,
     });
     const asked = render(<InRow x={input} at="" self="" />);
     expect(asked).toContain('href="#/sessions/9"');
-    expect(asked).toContain("Release");
+    expect(asked).toContain("the project&#x27;s chat");
     expect(asked).toContain("queued");
 
+  });
+
+  it("links to the session named by an old signal", () => {
     const signal = create(OutputRowSchema, {
       type: OutputType.MESSAGE,
       kind: OutputKind.NOTICE,

@@ -520,7 +520,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 			&agentEvents{daemon: h.mgr},
 			processLedger{Store: h.mgr.processStore, life: h.mgr.life},
 			h.mgr,
-			h.mgr.hosts(),
+			projectChatHost{s: h.mgr},
 			scheduler,
 			h.memories,
 			registry,

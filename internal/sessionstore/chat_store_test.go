@@ -91,7 +91,7 @@ func TestChatOutputs_OrderedBatchesIncludeLifecycleRows(t *testing.T) {
 			SessionID: root.ID,
 			Name:      "test",
 			Type:      sessionwire.OutputSessionOpened,
-			Kind:      WatchKindNotice,
+			Kind:      outputKindNotice,
 		},
 		{
 			ID:        first,
@@ -99,7 +99,7 @@ func TestChatOutputs_OrderedBatchesIncludeLifecycleRows(t *testing.T) {
 			Name:      "test",
 			Type:      sessionwire.OutputMessage,
 			Content:   "first",
-			Kind:      WatchKindNotice,
+			Kind:      outputKindNotice,
 		},
 	}, withoutCreatedAt(t, outputs))
 	require.NoError(t, store.SetChatFocus(ctx, "owner", "chat", root.ID))
@@ -121,11 +121,11 @@ func TestChatOutputs_OrderedBatchesIncludeLifecycleRows(t *testing.T) {
 			Name:      "test",
 			Type:      sessionwire.OutputMessage,
 			Content:   "second",
-			Kind:      WatchKindNotice,
+			Kind:      outputKindNotice,
 		},
 		{
 			ID: closed.OutputID, SessionID: root.ID, Name: "test", Type: sessionwire.OutputSessionClosed,
-			Content: "Session killed. Cancelled background processes: 2", Kind: WatchKindClosed,
+			Content: "Session killed. Cancelled background processes: 2", Kind: outputKindClosed,
 		},
 	}, withoutCreatedAt(t, outputs))
 }

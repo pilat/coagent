@@ -1,6 +1,6 @@
 # ADR-0098: An orchestrator reads output logs from its own position
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0148](0148-a-projects-chat-steers-its-runs.md)
 - **Date:** 2026-11-17
 
 ## Context

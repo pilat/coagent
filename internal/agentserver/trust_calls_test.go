@@ -130,7 +130,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 58, count)
+	assert.Equal(t, 50, count)
 	assert.Equal(t, 1, events)
 }
 

@@ -15,14 +15,6 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-func TestProjectChat_CannotSendToAnOrchestrator(t *testing.T) {
-	h := newHarness(t, harnessOptions{respond: trivialRespond})
-	chat := h.openProjectChat()
-	target := modeRoot(t, h)
-	_, err := h.projectChat().SendToBlock(h.ctx, chat, target, "hello")
-	require.ErrorContains(t, err, "orchestrator mode")
-}
-
 func TestHarnessScenario_ABusyChatHearsOfARunsEndOnce(t *testing.T) {
 	thinking, release := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() { closeOnce(release) })
