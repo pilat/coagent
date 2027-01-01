@@ -14,7 +14,6 @@ import { S } from "../lib/store";
 import { SidePanelForm } from "../ui/SidePanel";
 import { Note } from "../ui/States";
 import { Tag } from "../ui/Values";
-import { useNewProject } from "./NewProject";
 import { staleText } from "./ModelForm";
 
 const optionLabel = (model: Model) => modelLabel(model) + (model.catalogStale ? " (not in the catalog)" : "");
@@ -111,13 +110,9 @@ export function NewSessionForm(props: FormProps) {
   );
 }
 
-type EntryPlace = SessionPlace | { kind: "folder"; value: string };
-
-export function useNewSession(initial: EntryPlace, name?: string) {
+export function useNewSession(initial: SessionPlace, name?: string) {
   const [opened, panel] = useDisclosure();
   const [chosen, choose] = useState<SessionPlace>();
-  const project = useNewProject();
-  if (initial.kind === "folder") return { open: () => project.open(initial.value), form: project.form };
   const place = chosen ?? initial;
   return {
     open: () => {
@@ -136,7 +131,7 @@ export function useNewSession(initial: EntryPlace, name?: string) {
 }
 
 /** For a button that stays as long as the page: it has a form of its own. */
-export function NewSessionButton({ label, place, name }: { label: string; place: EntryPlace; name?: string }) {
+export function NewSessionButton({ label, place, name }: { label: string; place: SessionPlace; name?: string }) {
   const { open, form } = useNewSession(place, name);
   return (
     <>

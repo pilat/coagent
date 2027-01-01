@@ -42,9 +42,35 @@ async function checkRunLaunch({ checked, open, drawer, callOf }) {
   const pickProject = async (label) => {
     await pickRunOption(await until(projectField), label, label.split(" · ")[0]);
   };
+  report.step = "edit the project without pipelines and cancel once";
+  await pickProject("Encoded folder · /work/100% #проект");
+  await until(() => drawer()?.textContent.includes("has no pipeline yet"));
+  const emptyProject = projectField();
+  await pipelinePointAt(emptyProject);
+  emptyProject.select();
+  await input({ text: "shop" });
+  checked.empty_project_keeps_field = projectField() === emptyProject &&
+    document.activeElement === emptyProject && emptyProject.value === "shop";
+  const garbled = await until(projectField);
+  await pipelinePointAt(garbled);
+  garbled.select();
+  await input({ text: "unmatched folder" });
+  const cancel = buttonNamed(drawer(), "Cancel");
+  if (cancel) await pipelinePointAt(cancel);
+  try {
+    await until(() => !drawer());
+    checked.one_cancel_closes_after_blur = true;
+  } catch (error) {
+    checked.one_cancel_closes_after_blur = false;
+    await pipelinePointAt(drawer().querySelector(".mantine-Drawer-close"));
+    await until(() => !drawer());
+  }
+  report.step = "start a run with the inputs shown";
+  await open("New run");
   await pickProject("shop · /work/shop");
   await pickRunOption(await until(() => field(1)), "Checked change");
   const task = await until(() => drawer()?.querySelector("textarea"));
+  checked.run_title_names_project = drawer().querySelector(".mantine-Drawer-title").textContent === "Run Checked change in shop";
   checked.pipeline_pick_focuses_first_input = document.activeElement === task;
   const start = () => buttonNamed(drawer(), "Start");
   checked.required_input = start().disabled;
@@ -84,9 +110,21 @@ async function checkRunLaunch({ checked, open, drawer, callOf }) {
   events.close();
   await until(() => pipelineReads > before);
   checked.form_keeps_shown_pipeline = !drawer().textContent.includes("Changed in another tab");
-  await pointAt(start(), true);
+  report.step = "a double click cannot start a changed pipeline";
+  const startButton = start();
+  await pipelinePointAt(startButton, false);
+  const { x, y, width, height } = startButton.getBoundingClientRect();
+  const click = { x: x + width / 2, y: y + height / 2, click: true };
+  await input(click);
   await until(() => drawer().textContent.includes("The pipeline changed"));
   checked.reviews_changed_inputs = drawer().textContent.includes("Changed in another tab") && callOf("StartRun").length === 0;
+  const waitingForReview = startButton.disabled && !startButton.hasAttribute("data-loading");
+  await input({ ...click, clickCount: 2 });
+  checked.double_click_does_not_start_changed_pipeline = waitingForReview && callOf("StartRun").length === 0;
+  if (!checked.double_click_does_not_start_changed_pipeline) {
+    throw new Error("Start can still submit without reviewing the changed pipeline");
+  }
+  await pipelinePointAt(await until(() => buttonNamed(drawer(), "Use this pipeline")));
 
   report.step = "repeat the exact start after losing the answer";
   loseStartReply = true;

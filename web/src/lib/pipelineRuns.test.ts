@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { afterEach, describe, expect, it } from "vitest";
-import { BlockState, ConnectionOutcome, ConnectionTestSchema, InputSender, OutputKind, OutputPreviewSchema, OutputType, RunSchema } from "../gen/coagent/v1/coagent_pb";
+import { BlockState, ConnectionOutcome, ConnectionSchema, ConnectionTestSchema, InputSender, OutputKind, OutputPreviewSchema, OutputType, RunSchema } from "../gen/coagent/v1/coagent_pb";
 import { secondRound, usedUp } from "../test/run";
 import { currentOf, earlierOf, failureWords, progressWords, runTitle, wayTaken } from "./pipelineRuns";
 import { isNews, markOpened, mergedRuns, runsThatNeed, runNeeds } from "./runLists";
@@ -39,33 +39,27 @@ describe("the walk of a run", () => {
 });
 
 describe("the reason of a failed run", () => {
-  it("names the limit that was reached", () => {
+  it("counts failed executions including earlier ones", () => {
     expect(failureWords(usedUp())).toBe("Lint failed 4 times. Fix may follow it at most 3 times.");
     expect(failureWords(secondRound())).toBe("");
   });
 
-  it("explains a conditional limit without claiming it caused the failure", () => {
+  it("counts replaced failures after Continue from without counting successes", () => {
     const walk = usedUp();
-    const way = walk.pipeline!.connections.find(({ from, to }) => from === "Lint" && to === "Fix")!;
-    way.limit = 1;
-    way.test = create(ConnectionTestSchema, { value: "{{Lint.errors}}", against: "retry" });
-    expect(failureWords(walk)).toBe("Lint failed with exit status 1. Its way to Fix has a condition and may be taken at most once.");
+    const end = walk.executions.find(({ deadEnd }) => deadEnd)!;
+    const last = walk.executions.at(-1)!;
+    end.earlier = true;
+    walk.executions.push(
+      { ...end, id: last.id + 1n, deadEnd: false, state: BlockState.DONE, exitStatus: 0 },
+      { ...end, id: last.id + 2n, earlier: false },
+    );
+    expect(failureWords(walk)).toBe("Lint failed 5 times. Fix may follow it at most 3 times.");
   });
 
-  it("names an unconditional limit even when earlier executions do not prove how many counted", () => {
+  it("names the exit status when the history has only one matching execution", () => {
     const walk = usedUp();
     walk.executions = walk.executions.filter(({ earlier }) => !earlier);
-    expect(failureWords(walk)).toContain("Fix may follow it at most 3 times.");
-  });
-
-  it("names a limit on a successful dead end even when its way has a condition", () => {
-    const walk = usedUp();
-    const way = walk.pipeline!.connections.find(({ from, to }) => from === "Lint" && to === "Fix")!;
-    way.on = ConnectionOutcome.SUCCESS;
-    way.limit = 1;
-    way.test = create(ConnectionTestSchema, { value: "{{Lint.output}}", against: "retry" });
-    walk.executions.find(({ deadEnd }) => deadEnd)!.state = BlockState.DONE;
-    expect(failureWords(walk)).toBe("Lint ended 2 times. Fix may follow it at most once.");
+    expect(failureWords(walk)).toBe("Lint failed with exit status 1. Fix may follow it at most 3 times.");
   });
 
   it("names the exit status when no block handles a failure", () => {
@@ -74,21 +68,50 @@ describe("the reason of a failed run", () => {
     expect(failureWords(walk)).toBe("Lint failed with exit status 1. No block handles its failure.");
   });
 
-  it("reports the exit status when an always way can count successful rounds", () => {
-    const walk = usedUp();
-    const way = walk.pipeline!.connections.find(({ from, to }) => from === "Lint" && to === "Fix")!;
-    way.on = ConnectionOutcome.ALWAYS;
-    way.limit = 1;
-    walk.executions.find(({ block, earlier }) => block === "Lint" && earlier)!.state = BlockState.DONE;
-    expect(failureWords(walk)).toBe("Lint failed with exit status 1. Fix may follow it at most once.");
-  });
-
   it("ends the server's reason before explaining why nothing followed", () => {
     const walk = usedUp();
     walk.pipeline!.connections = [];
     walk.executions.find(({ deadEnd }) => deadEnd)!.reason = "interrupted by a restart of the server";
     expect(failureWords(walk)).toBe("Lint failed: interrupted by a restart of the server. No block handles its failure.");
   });
+});
+
+type Way = [ConnectionOutcome, number, boolean?, string?];
+const { FAILURE, SUCCESS, ALWAYS } = ConnectionOutcome;
+const failed = "Lint failed with exit status 1.";
+const ended = "Lint ended with exit status 0.";
+
+it.each<{ name: string; done?: boolean; ways: Way[]; words: string }>([
+  { name: "unconditional failure with a limit", ways: [[FAILURE, 1]], words: "Lint failed 4 times. Fix may follow it at most once." },
+  { name: "tested failure with a limit", ways: [[FAILURE, 1, true]], words: `${failed} Its way to Fix has a condition and may be taken at most once.` },
+  { name: "tested failure without a limit", ways: [[FAILURE, 0, true]], words: `${failed} Its way to Fix has a condition that was not met.` },
+  { name: "unconditional success with a limit", done: true, ways: [[SUCCESS, 1]], words: "Lint ended 2 times. Fix may follow it at most once." },
+  { name: "tested success with a limit", done: true, ways: [[SUCCESS, 1, true]], words: `${ended} Its way to Fix has a condition and may be taken at most once.` },
+  { name: "two tested successes with limits", done: true, ways: [[SUCCESS, 3, true], [SUCCESS, 1, true, "Plan"]],
+    words: `${ended} Its way to Fix has a condition and may be taken at most 3 times. Its way to Plan has a condition and may be taken at most once.` },
+  { name: "unlimited tested success beside a limited way", done: true, ways: [[SUCCESS, 0, true], [SUCCESS, 1, false, "Plan"]],
+    words: `${ended} Its way to Fix has a condition that was not met. Plan may follow it at most once.` },
+  { name: "always limit after failure", ways: [[ALWAYS, 1]], words: "Lint failed 3 times. Fix may follow it at most once." },
+  { name: "tested always without a limit", ways: [[ALWAYS, 0, true]], words: `${failed} Its way to Fix has a condition that was not met.` },
+  { name: "always limit after success", done: true, ways: [[ALWAYS, 1]], words: "Lint ended 2 times. Fix may follow it at most once." },
+  { name: "unmatched unlimited success after failure", ways: [[SUCCESS, 0]], words: `${failed} No block handles its failure.` },
+])("describes a dead end for $name", ({ done, ways, words }) => {
+  const walk = usedUp();
+  walk.pipeline!.connections = ways.map(([on, limit, tested, to = "Fix"]) => create(ConnectionSchema, {
+    from: "Lint", to, on, limit,
+    test: tested ? create(ConnectionTestSchema, { value: "{{Lint.output}}", against: "retry" }) : undefined,
+  }));
+  const end = walk.executions.find(({ deadEnd }) => deadEnd)!;
+  const earlier = walk.executions.find((row) => row.block === end.block && row.earlier)!;
+  if (done || ways[0][0] === ALWAYS) {
+    earlier.state = BlockState.DONE;
+    earlier.exitStatus = 0;
+  }
+  if (done) {
+    end.state = BlockState.DONE;
+    end.exitStatus = 0;
+  }
+  expect(failureWords(walk)).toBe(words);
 });
 
 it("names a run without a text after its pipeline and its time", () => {

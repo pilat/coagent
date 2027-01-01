@@ -90,25 +90,28 @@ export function wayTaken(executions: BlockExecution[], { from, to }: { from: str
 
 const often = (n: number) => (n === 1 ? "once" : `${n} times`);
 
-function endWords(end: BlockExecution, { pipeline }: GetRunResponse): string {
+function endWords(end: BlockExecution, { pipeline, executions }: GetRunResponse): string {
   const { block, state, reason, exitStatus } = end;
   const failed = state === BlockState.FAILED;
   const matching = failed ? ConnectionOutcome.FAILURE : ConnectionOutcome.SUCCESS;
-  const limited = (pipeline?.connections ?? []).filter((connection) => {
+  const ways = (pipeline?.connections ?? []).filter((connection) => {
     const outcome = outcomeOf(connection);
-    return connection.from === block && connection.limit && (outcome === matching || outcome === ConnectionOutcome.ALWAYS);
+    return connection.from === block && (outcome === matching || outcome === ConnectionOutcome.ALWAYS);
   });
   const word = failed ? "failed" : "ended";
   const status = exitStatus === undefined ? "" : ` with exit status ${exitStatus}`;
   const endOfPath = failed ? "No block handles its failure." : "No block followed it.";
   const detail = reason.trimEnd();
   const reasonWords = detail ? `: ${detail}${/[.!?]$/.test(detail) ? "" : "."}` : `${status}.`;
-  const certain = limited.find((connection) => !failed || !connection.test);
-  const count = certain && (!failed || outcomeOf(certain) !== ConnectionOutcome.ALWAYS);
-  const outcome = count ? `${block} ${word} ${often(certain.limit + 1)}.` : `${block} ${word}${reasonWords}`;
-  const rules = limited.map(({ to, test, limit }) => failed && test
-    ? `Its way to ${to} has a condition and may be taken at most ${often(limit)}.`
-    : `${to} may follow it at most ${often(limit)}.`);
+  const [only] = ways;
+  const count = executions.filter((row) => row.block === block && row.state === state).length;
+  const showCount = count > 1 && ways.length === 1 && only.limit && !only.test;
+  const outcome = showCount ? `${block} ${word} ${often(count)}.` : `${block} ${word}${reasonWords}`;
+  const rules = ways.filter(({ test, limit }) => test || limit).map(({ to, test, limit }) => {
+    if (!test) return `${to} may follow it at most ${often(limit)}.`;
+    const condition = `Its way to ${to} has a condition`;
+    return limit ? `${condition} and may be taken at most ${often(limit)}.` : `${condition} that was not met.`;
+  });
   return [outcome, ...(rules.length ? rules : [endOfPath])].join(" ");
 }
 

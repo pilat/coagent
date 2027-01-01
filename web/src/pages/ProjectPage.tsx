@@ -11,6 +11,7 @@ import { Figure, MonoValue, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import { BoxState } from "./BoxFacts";
 import { BoxCard } from "./BoxCard";
+import { useNewProject } from "./NewProject";
 import { PlusButton, useNewSession } from "./NewSession";
 import { useNewRun } from "../pipeline/run/NewRun";
 import { ProjectRuns } from "./RunsPage";
@@ -44,8 +45,8 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
   const unlisted = S.loaded && !project;
   const rows = boxesOf(workDir, name, boxes?.boxes ?? [], pipelines.pipelines);
   const shown = rows.find((row) => row.box?.running) ?? rows.find((row) => row.box);
-  // The path stands in the form, where it can be corrected.
-  const newSession = useNewSession({ kind: unlisted ? "folder" : "project", value: workDir }, name);
+  const newSession = useNewSession({ kind: "project", value: workDir }, name);
+  const newProject = useNewProject();
   const newRun = useNewRun({ workDir });
   const reason = S.error || (tab === "sessions" ? stored.error : tab === "runs" ? "" : pipelines.error);
   return (
@@ -107,7 +108,9 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
             stored={stored}
             list={sessions}
             workDir={workDir}
-            actions={<PlusButton variant="default" label={unlisted ? "New project" : "New session"} onClick={newSession.open} />}
+            actions={unlisted
+              ? <PlusButton variant="default" label="New project" onClick={() => newProject.open(workDir)} />
+              : <PlusButton variant="default" label="New session" onClick={newSession.open} />}
           />
         </Tabs.Panel>
         <Tabs.Panel value="pipelines" pt="lg">
@@ -120,6 +123,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
         </Tabs.Panel>
       </Tabs>
       {newSession.form}
+      {newProject.form}
       {newRun.form}
     </Page>
   );

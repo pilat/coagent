@@ -30,10 +30,12 @@ it.each<RunPane>([
 const lint = (attempt = ""): BlockPane => ({ kind: "block", name: "Lint", attempt });
 
 beforeEach(() => {
+  P.ready = true;
   P.pipelines = [checkedChange()];
 });
 
 afterEach(() => {
+  P.ready = false;
   P.pipelines = [];
   localStorage.clear();
 });
@@ -55,6 +57,18 @@ it("offers to go on where a limit was used up", () => {
   expect(html).toContain("Lint failed 4 times. Fix may follow it at most 3 times.");
   expect(html).toContain("Continue from Lint");
   expect(html).toContain("See Lint&#x27;s output");
+});
+
+it("explains both ways forward in the failed run and keeps the block's explanation in its tooltip", () => {
+  const words = "Goes on in this run, with the pipeline it started with. Limits start afresh.";
+  const fresh = "Starts a new run with these inputs.";
+  const note = open(usedUp());
+  const block = open(usedUp(), lint());
+  expect(note).toContain(fresh);
+  expect(note.replace(/<[^>]*>/g, "")).toContain(`See Lint&#x27;s output. ${words}`);
+  expect(block).toContain(`title="Continue from Lint. ${words}"`);
+  expect(block.replace(/<[^>]*>/g, "")).not.toContain(words);
+  expect(open(successfulRound())).not.toContain(fresh);
 });
 
 it("shows a command block's script, and its earlier rounds by address", () => {

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Block, BlockExecution, GetRunResponse } from "../../gen/coagent/v1/coagent_pb";
 import { fullDate } from "../../lib/format";
 import { isAi, kindName } from "../../lib/pipeline";
-import { blockStatus, timeOf, took } from "../../lib/pipelineRuns";
+import { blockStatus, isLive, timeOf, took } from "../../lib/pipelineRuns";
 import { tsDate } from "../../lib/store";
 import { StatusBadge } from "../../ui/StatusBadge";
 import { Figure, Tag } from "../../ui/Values";
@@ -25,6 +25,8 @@ export function BlockHead({ walk, block, execution, onAgain, actions, children }
   const KindIcon = iconOf(block?.kind);
   const started = tsDate(execution.startedAt);
   const time = timeOf(execution);
+  // Unmount while the run works so a refusal does not carry into its next ending.
+  const canContinue = !execution.earlier && walk.run && !isLive(walk.run);
   return (
     <div className={css.head}>
       <div className={css.headRow} data-ai={(block ? isAi(block) : !!execution.sessionId) || undefined}>
@@ -37,7 +39,7 @@ export function BlockHead({ walk, block, execution, onAgain, actions, children }
         </div>
         <div className={css.headEnd}>
           {actions}
-          {execution.earlier ? null : <ContinueFrom walk={walk} block={execution.block} onDone={onAgain} />}
+          {canContinue ? <ContinueFrom walk={walk} block={execution.block} onDone={onAgain} /> : null}
         </div>
         <div className={css.headFigures}>
           {execution.exitStatus === undefined ? null : <Figure label="Exit status">{execution.exitStatus}</Figure>}

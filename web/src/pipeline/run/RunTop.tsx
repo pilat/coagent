@@ -1,6 +1,6 @@
-import { Anchor, Group, Popover, UnstyledButton } from "@mantine/core";
+import { Anchor, Box, Group, Popover, UnstyledButton } from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";
-import type { Run } from "../../gen/coagent/v1/coagent_pb";
+import { RunState, type Run } from "../../gen/coagent/v1/coagent_pb";
 import { fullDate } from "../../lib/format";
 import { isLive, runStatus, runTitle, starterWords, took } from "../../lib/pipelineRuns";
 import { usePipelines } from "../../lib/usePipelines";
@@ -66,8 +66,9 @@ export function RunTop({ run, inputs, error, reread, treeOpened, onTree }: Props
         subject="run"
         opened={treeOpened}
         onTree={onTree}
-        actions={live ? <StopButton runId={run.id} onStopped={reread} />
-          : pipeline ? <NewRunButton only={pipeline} given={inputs} label="Run the pipeline as it is now" /> : null}
+        actions={live ? <StopButton runId={run.id} onStopped={reread} /> : pipeline ? (
+          <NewRunButton only={pipeline} given={inputs} label="Run the pipeline as it is now" />
+        ) : null}
       >
         <StatusBadge {...runStatus(run)} />
       </RunHeading>
@@ -88,6 +89,9 @@ export function RunTop({ run, inputs, error, reread, treeOpened, onTree }: Props
           <Figure label="Image">{run.image ? <MonoValue image quiet>{run.image}</MonoValue> : "default"}</Figure>
           <InputsButton inputs={inputs} />
         </Group>
+        {!live && pipeline && run.state === RunState.FAILED ? (
+          <Box ml="auto" className={css.failureAbout}>Starts a new run with these inputs.</Box>
+        ) : null}
       </Group>
       {error ? <ReadError onRetry={reread}>Cannot refresh the run: {error}</ReadError> : null}
       {!live && current.error ? (

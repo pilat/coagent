@@ -3,9 +3,12 @@ import { SegmentedControl, Select, TextInput } from "@mantine/core";
 import { Children, isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProjectSchema } from "../gen/coagent/v1/coagent_pb";
-import { discovery, sessions } from "../lib/client";
+import { discovery, pipelines, sessions } from "../lib/client";
+import { P } from "../lib/pipelines";
 import { storedRoot } from "../lib/sessionRows";
 import { S } from "../lib/store";
+import { saveToken } from "../lib/token";
+import { usePipelines } from "../lib/usePipelines";
 import { render } from "../test/render";
 import { DataTable } from "../ui/DataTable";
 import { Empty } from "../ui/States";
@@ -42,7 +45,7 @@ vi.mock("../lib/sessionRows", async (original) => ({
   useDetails: () => ({ details: [], ended: [], error: null }),
 }));
 vi.mock("../lib/usePipelines", () => ({
-  usePipelines: () => ({ pipelines: [], known: () => false, ready: false, error: "", retry: vi.fn() }),
+  usePipelines: vi.fn(() => ({ pipelines: [], known: () => false, ready: false, error: "", retry: vi.fn() })),
 }));
 vi.mock("../ui/SidePanel", () => ({
   SidePanelForm: ({ title, opened, children, submitLabel }: {
@@ -142,6 +145,17 @@ it("an ended session offers a new session in its project without a place picker"
   const draw = hooks(() => NewSessionButton(button.props as Parameters<typeof NewSessionButton>[0]));
   nodes(draw()).find((node) => node.props.label === "New session in shop")!.props.onClick();
   expect(asks(formOf(draw()))).toEqual(projectShape("New session in shop"));
+});
+
+it("opens a new session in the unlisted folder of a killed temporary root", () => {
+  const root = { ...storedRoot(7n), project: "temporary", projectDir: "/work/temporary" };
+  S.roots.delete(root.key);
+  const button = nodes(SessionEnd({ root, next: 0n })).find((node) => node.type === NewSessionButton)!;
+  const draw = hooks(() => NewSessionButton(button.props as Parameters<typeof NewSessionButton>[0]));
+  nodes(draw()).find((node) => node.props.label === "New session in temporary")!.props.onClick();
+  const form = formOf(draw());
+  expect(form?.props.place).toEqual({ kind: "folder", value: "/work/temporary" });
+  expect(asks(form)).toEqual(projectShape("New session in temporary"));
 });
 
 it("Sessions asks only for a project and a task, with no preset or mode switch", () => {
@@ -277,6 +291,44 @@ it("New project asks for an existing folder without a first task", () => {
     title: "New project", labels: ["New folder", "Existing folder", "Folder"],
     files: false, switch: false,
   });
+});
+
+it.each([
+  { kind: "name", value: "tool", request: { name: "tool" }, path: "/work/tool" },
+  { kind: "folder", value: "/srv/tool", request: { workDir: "/srv/tool" }, path: "/srv/tool" },
+])("creates an empty project from a $kind and opens Pipelines", async ({ kind, value, request, path }) => {
+  const { draw, form } = newProject(false);
+  const createProject = vi.spyOn(discovery, "createProject").mockResolvedValue({ path } as never);
+  const createSession = vi.spyOn(sessions, "createSession");
+  const project = create(ProjectSchema, { workDir: path, name: "tool" });
+  const listProjects = vi.spyOn(discovery, "listProjects").mockResolvedValue({ projects: [project] } as never);
+  const listSessions = vi.spyOn(sessions, "listSessions").mockResolvedValue({ sessions: [] } as never);
+  const listPipelines = vi.spyOn(pipelines, "listPipelines").mockResolvedValue({ pipelines: [] } as never);
+  const old = { ...P };
+  saveToken("present");
+  try {
+    if (kind === "folder") projectField(form, SegmentedControl).props.onChange(kind);
+    projectField(projectForm(draw()), TextInput).props.onChange({ currentTarget: { value } });
+    location.hash = "#/projects";
+    projectForm(draw()).props.onSubmit();
+    await vi.waitFor(() => expect(location.hash).toBe(`#/projects/${encodeURIComponent(path)}/pipelines`));
+    expect(projectForm(draw())).toBeUndefined();
+    expect(createProject).toHaveBeenCalledExactlyOnceWith(request);
+    expect(createSession).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(P.workDirs).toEqual([path]));
+    vi.mocked(usePipelines).mockReturnValueOnce({
+      pipelines: P.pipelines, known: (folder) => P.workDirs.includes(folder), ready: true, error: "", retry: vi.fn(),
+    });
+    expect(render(<ProjectPage workDir={path} tab="pipelines" />)).toContain("Blank pipeline");
+  } finally {
+    localStorage.clear();
+    Object.assign(P, old);
+    createProject.mockRestore();
+    createSession.mockRestore();
+    listProjects.mockRestore();
+    listSessions.mockRestore();
+    listPipelines.mockRestore();
+  }
 });
 
 it("an unlisted project opens New project with its folder filled in", () => {

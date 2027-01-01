@@ -20,7 +20,7 @@ export function runStart() {
         const idempotencyKey = key;
         const { pipelines: listed } = await pipelines.listPipelines({ workDir: shown.workDir });
         const current = listed.find(({ id }) => id === shown.id);
-        if (!current) return { remaining: listed };
+        if (!current) return { removed: true };
         if (!equals(PipelineSchema, savedForm(current), savedForm(shown))) return { changed: current };
         request = { pipelineId: shown.id, inputs: { ...inputs }, idempotencyKey };
         if (key === idempotencyKey) pending = request;

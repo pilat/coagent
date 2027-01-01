@@ -22,7 +22,7 @@ async function checkPipelineRuns() {
     await until(drawing);
     const fromTree = await until(link);
     const matchingTree = fromTree.textContent.includes("Done") && fromTree.textContent.includes(words);
-    await pointAt(fromTree, true);
+    await pipelinePointAt(fromTree);
     await conversation();
     const onlyOnce = main().querySelectorAll(`nav a[href='#/sessions/${session}']`).length === 1 &&
       !main().querySelector(`nav a[href^='#/runs/${run}/block/Fix/']`);
@@ -30,7 +30,7 @@ async function checkPipelineRuns() {
     report.step = `open Fix from the drawing of run #${run}`;
     const fromDrawing = await until(drawing);
     const matchingDrawing = fromDrawing.textContent.includes("Done") && fromDrawing.textContent.includes(words);
-    await pointAt(fromDrawing, true);
+    await pipelinePointAt(fromDrawing);
     await conversation();
     return matchingTree && matchingDrawing && onlyOnce && activeSection() === "#/runs";
   };
@@ -146,12 +146,21 @@ async function checkPipelineRuns() {
   report.step = "read and continue a failed run";
   location.hash = "#/runs/202";
   await until(() => main().textContent.includes("Lint failed 4 times. Fix may follow it at most 3 times."));
+  const caption = (text) => [...main().querySelectorAll("div")].find((item) =>
+    item.lastChild?.nodeType === Node.TEXT_NODE && item.lastChild.textContent.includes(text),
+  );
+  const lines = innerWidth >= 1200 ? 1 : 2;
+  const fits = (item) => !!item && item.clientHeight > 0 &&
+    item.clientHeight <= lines * parseFloat(getComputedStyle(item).lineHeight) + 1 && item.scrollWidth <= item.clientWidth;
+  const againWords = "Goes on in this run, with the pipeline it started with. Limits start afresh.";
+  checked.failure_actions_have_room = fits(caption(againWords)) && fits(caption("Starts a new run with these inputs."));
   const failedLint = await until(() => main().querySelector("[data-fitted] .react-flow__node[data-id=Lint]"));
   checked.drawing_names_state_and_round = failedLint.getAttribute("aria-label") === "Lint, Bash, Failed, 3m · 4th time";
   await pointAt(failedLint, true);
   const resumeScript = await until(() => buttonNamed(main(), "Continue from Lint"));
   const exit = [...main().querySelectorAll("span")].find((span) => span.firstChild?.nodeValue === "Exit status");
   const lintTitle = [...main().querySelectorAll("h2")].find((title) => title.textContent === "Lint");
+  checked.block_explains_continue_in_tooltip = resumeScript.title === `Continue from Lint. ${againWords}` && !caption(againWords);
   const centerY = (element) => {
     const { top, height } = element.getBoundingClientRect();
     return top + height / 2;

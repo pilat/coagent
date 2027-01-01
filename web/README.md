@@ -5,7 +5,8 @@ It follows the browser's colour scheme until the top bar sets one. The daemon em
 and serves it on its loopback listener (`api.listen`). Projects includes the folders of live sessions even
 when discovery leaves them out. New project registers a new or existing folder and opens its Pipelines tab.
 New session starts a conversation from Sessions or a project's Sessions tab, with model and file choices.
-The global Sessions form also offers a temporary project. Sessions keep their names and dates after ending.
+The global Sessions form also offers a temporary project. An ended session offers a new session in its own
+folder, including a temporary project that is no longer listed. Sessions keep their names and dates after ending.
 
 Environments filters running, stopped, old-image and missing boxes, creates, recreates and removes them,
 and changes the default image. A project's Environment tab shares its box card and actions. Secrets adds
@@ -19,10 +20,11 @@ A project's first pipeline starts from Blank pipeline or the unsaved Implement, 
 The example leaves Check and Push scripts empty for the operator to fill in. The canvas edits AI, Bash,
 Python and Node blocks, their connections, the pipeline's name and image; nothing is stored until Save.
 Run starts edits the pipeline's inputs and schedules.
-New run fills a saved pipeline's declared inputs and starts the run. The run's page shows its stored drawing
+New run fills a saved pipeline's declared inputs and starts the run. If that pipeline changes or is removed,
+Start waits while you review the revised form. The run's page shows its stored drawing
 with blocks, rounds and paths taken. A script opens its output and an AI block opens its conversation.
-After a failure the page explains where it ended and offers continuing from a block or running today's pipeline
-with the previous inputs.
+After a failure the page explains where it ended. Continue from repeats the block and what follows in the original
+run, with its stored pipeline and fresh limits on ways back. Running today's pipeline starts a new run with the previous inputs.
 
 Each Environments row is a box, not a project. A project's default box comes first,
 followed by boxes for its pipelines' named images, including a No box row before creation. Used by names

@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { pipelines as client } from "./client";
-import { P, pipelinesKnown } from "./pipelines";
-import { loadAll } from "./store";
+import { P, pipelinesKnown, refreshPipelines } from "./pipelines";
+import { S, emit, loadAll } from "./store";
 import { getToken } from "./token";
 import { useReread } from "./useReread";
 
@@ -57,6 +57,7 @@ export function usePipelines(workDirs: string[]): PipelinesRead {
     error: P.error || (missing.length ? error : ""),
     retry: () => {
       if (P.error) void loadAll();
+      else if (missing.length < folders.length) void refreshPipelines(S.projects).then(emit);
       setRequest((value) => value + 1);
     },
   };

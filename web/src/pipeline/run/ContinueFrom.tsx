@@ -10,6 +10,7 @@ import { executionHref } from "./BlockTree";
 import css from "./walk.module.css";
 
 type Props = { walk: GetRunResponse; block: string; onDone: () => void };
+const continueWords = "Goes on in this run, with the pipeline it started with. Limits start afresh.";
 
 /** Carries out a block and all that follows it once more, in a run that has ended. */
 export function ContinueFrom({ walk: { run, executions }, block, onDone }: Props) {
@@ -23,8 +24,9 @@ export function ContinueFrom({ walk: { run, executions }, block, onDone }: Props
   const again = async () => {
     if (busy || awaiting() || restarting()) return;
     pending.current = { end, execution };
-    if (await act(() => pipelines.runAgain({ runId: run.id, block }))) onDone();
-    else pending.current = null;
+    const accepted = await act(() => pipelines.runAgain({ runId: run.id, block }));
+    if (!accepted) pending.current = null;
+    onDone();
   };
   const label = `Continue from ${block}`;
   return (
@@ -35,9 +37,9 @@ export function ContinueFrom({ walk: { run, executions }, block, onDone }: Props
         loading={busy || awaiting()}
         disabled={restarting()}
         className={css.continue}
-        title={`${label}. The run keeps the pipeline it started with`}
+        title={`${label}. ${continueWords}`}
         leftSection={<IconRefresh size={14} stroke={1.6} />}
-        onClick={() => void again()}
+        onClick={(event) => event.detail <= 1 && void again()}
       >
         <span className={css.continueLabel}>{label}</span>
       </Button>
@@ -58,7 +60,7 @@ export function FailureNote({ walk, onDone }: { walk: GetRunResponse; onDone: ()
           <Anchor inherit href={executionHref(walk.run.id, end)}>
             See {end.block}'s {what}
           </Anchor>
-          . The run keeps the pipeline it started with.
+          . {continueWords}
         </div>
       </div>
       <ContinueFrom walk={walk} block={end.block} onDone={onDone} />

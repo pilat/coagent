@@ -60,9 +60,9 @@ it("checks the stored pipeline before starting and returns changes for review", 
   expect(pipelines.startRun).not.toHaveBeenCalled();
 });
 
-it("returns the current choices when the shown pipeline was removed", async () => {
+it("reports removal of the shown pipeline without returning a replacement list", async () => {
   const remaining = { ...pipeline, id: pipeline.id + 1n, name: "Another pipeline" };
   vi.mocked(pipelines.listPipelines).mockResolvedValue(create(ListPipelinesResponseSchema, { pipelines: [remaining] }));
-  await expect(runStart().send(pipeline, inputs)).resolves.toEqual({ remaining: [remaining] });
+  await expect(runStart().send(pipeline, inputs)).resolves.toEqual({ removed: true });
   expect(pipelines.startRun).not.toHaveBeenCalled();
 });

@@ -2,10 +2,10 @@ import { discovery, sessions } from "./client";
 import { sendLocal } from "./send";
 import { loadAll } from "./store";
 
-export type SessionPlace = { kind: "project" | "temporary"; value: string };
+export type SessionPlace = { kind: "project" | "folder" | "temporary"; value: string };
 
 async function workDirOf({ kind, value }: SessionPlace): Promise<string> {
-  if (kind === "project") return value;
+  if (kind !== "temporary") return value;
   const created = await discovery.createProject({ temporary: true });
   return created.path;
 }

@@ -80,6 +80,10 @@
   color: var(--ui-text-secondary);
 }
 
+.failureAbout {
+  line-height: 16px;
+}
+
 .script {
   flex: none;
   padding: 10px 16px;

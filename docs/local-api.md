@@ -137,12 +137,14 @@ changes asks, and a stale save offers loading the other version or keeping this 
 first and preserves existing runs. New run keeps the pipeline version shown in the form and checks it against the
 saved version before its first send. After a lost answer, Start repeats the same request and key without rereading
 the pipeline. An edit of the form makes a new key. After a definite refusal or an invalid argument, Start checks
-the pipeline again.
+the pipeline again. A changed or removed pipeline leaves Start off until an edit or a separate click on Use this pipeline.
 `StartRun` accepts a pipeline ID without a revision precondition, so a save between
 the reread and the start can still change which stored revision the server launches.
 Runs uses `ListRuns` and opens the stored pipeline, executions, paths taken, script output and links to the AI sessions.
-An ended run can continue from a reached block through `RunAgain`, or start a fresh run with today's pipeline and the previous inputs.
-New session starts a standalone conversation. New project registers a folder without starting work.
+An ended run can continue from a reached block through `RunAgain`. The client rereads the run after every answer,
+including an error. Today's pipeline can start a fresh run with the previous inputs.
+New session starts a standalone conversation, including in the folder of an ended temporary session.
+New project registers a folder without starting work.
 Environments names the pipelines using each box and offers Create box for an image they name before its box exists. It shows
 running and stopped boxes, their images and the default image, with filtering and actions to create,
 recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes

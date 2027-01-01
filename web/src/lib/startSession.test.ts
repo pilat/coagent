@@ -49,6 +49,7 @@ describe("starting a session", () => {
   it.each<{ name: string; place: SessionPlace; workDir: string; create?: object }>([
     { name: "a listed project", place: { kind: "project", value: "/srv/api" }, workDir: "/srv/api" },
     { name: "a temporary project", place: { kind: "temporary", value: "" }, workDir: "/projects/fresh", create: { temporary: true } },
+    { name: "the folder of an ended temporary session", place: { kind: "folder", value: "/projects/old" }, workDir: "/projects/old" },
   ])("starts in $name before listing and sending", async ({ place, workDir, create }) => {
     expect(await startSession(place, "model", "Do the work", [])).toBe("7");
     expect(sessions.createSession).toHaveBeenCalledWith({ workDir, model: "model" });

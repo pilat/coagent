@@ -51,7 +51,7 @@ export function SidePanel({ opened, onClose, title, keepOnClickOutside, children
 }
 
 type FormProps = Omit<PanelProps, "keepOnClickOutside"> & {
-  submitLabel: string;
+  submitLabel?: string;
   ready: boolean;
   busy: boolean;
   error: string;
@@ -109,7 +109,9 @@ export function FormPanel({
           <div className={css.formFoot}>
             {footStart ? <div className={css.footStart}>{footStart}</div> : null}
             <Button variant="default" disabled={busy} onClick={close}>Cancel</Button>
-            <Button type="submit" disabled={!ready || restarting()} loading={busy}>{submitLabel}</Button>
+            {submitLabel ? (
+              <Button type="submit" disabled={!ready || restarting()} loading={busy}>{submitLabel}</Button>
+            ) : null}
           </div>
         )}
       </form>
