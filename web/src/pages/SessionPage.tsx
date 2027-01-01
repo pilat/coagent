@@ -17,7 +17,7 @@ import { Composer } from "../run/Composer";
 import { LogError } from "../run/LogError";
 import { ModelSelect } from "../run/ModelSelect";
 import { ProcessOutput } from "../run/ProcessOutput";
-import { RunDialogs, RunMenu, useAct, useRunQuestion } from "../run/RunActions";
+import { useAct } from "../run/RunActions";
 import { callKey, OpenCalls, useOpenCalls } from "../run/openCalls";
 import css from "../run/run.module.css";
 import { RunContext, viewRoute } from "../run/RunContext";
@@ -132,7 +132,6 @@ function RunContent({ id, pane = null, chat, log }: Props & { log: ReturnType<ty
   const addressed = pane?.kind === "call" ? callKey(pane.owner, pane.id) : "";
   const calls = useOpenCalls(addressed, () => go(selectedRoute));
   const { act: actOnModel, error: modelRefusal } = useAct();
-  const question = useRunQuestion();
   const [picked, pick] = useState<{ text: string }>();
   useTabTitle(walk?.run && execution ? `${execution.block} · ${runTitle(walk.run)} · coagent` : null);
 
@@ -178,25 +177,15 @@ function RunContent({ id, pane = null, chat, log }: Props & { log: ReturnType<ty
                 block={block}
                 execution={execution}
                 onAgain={reread}
-                actions={
-                  <>
-                    {working || execution.state === BlockState.RUNNING ? (
-                      <StopButton
-                        root={root}
-                        label="Stop this AI"
-                        hint={!blockEnded && walk.run && isLive(walk.run)
-                          ? "Stops this block, and the run with it unless another block still works"
-                          : "Stop this AI. The session stays open."}
-                      />
-                    ) : null}
-                    {state ? (
-                      <>
-                        <RunMenu root={root.runId ? root : { ...root, runId: ownerId }} onAsk={question.ask} />
-                        <RunDialogs question={question} />
-                      </>
-                    ) : null}
-                  </>
-                }
+                actions={working || execution.state === BlockState.RUNNING ? (
+                  <StopButton
+                    root={root}
+                    label="Stop this AI"
+                    hint={!blockEnded && walk.run && isLive(walk.run)
+                      ? "Stops this block, and the run with it unless another block still works"
+                      : "Stop this AI. The session stays open."}
+                  />
+                ) : null}
               >
                 {status ? <RunFigures status={status} /> : null}
               </BlockHead>

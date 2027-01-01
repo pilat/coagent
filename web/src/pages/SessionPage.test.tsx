@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { GetSessionStatusResponseSchema, OutputKind, OutputRowSchema, OutputType, RuntimeState, SessionDetailsSchema, SubagentSchema, type OutputRow } from "../gen/coagent/v1/coagent_pb";
+import { BlockState, GetRunResponseSchema, GetSessionStatusResponseSchema, OutputKind, OutputRowSchema, OutputType, RunState, RuntimeState, SessionDetailsSchema, SubagentSchema, type OutputRow } from "../gen/coagent/v1/coagent_pb";
 import type { RunPane } from "../lib/route";
 import { storedRoot, useDetails } from "../lib/sessionRows";
 import { S, saveLocalMsgs } from "../lib/store";
+import { useRun } from "../pipeline/run/useRun";
 import { Composer } from "../run/Composer";
 import { useRunStatus } from "../run/RunFacts";
 import { useLog } from "../run/useLog";
@@ -18,6 +19,10 @@ vi.mock("../run/SubagentView", () => ({
 vi.mock("../lib/sessionRows", async (original) => ({
   ...await original<typeof import("../lib/sessionRows")>(), useDetails: vi.fn(() => ({ details: [], ended: [], error: null })),
 }));
+vi.mock("../pipeline/run/useRun", async (original) => {
+  const actual = await original<typeof import("../pipeline/run/useRun")>();
+  return { ...actual, useRun: vi.fn(actual.useRun) };
+});
 vi.mock("../run/useLog", () => ({ useLog: vi.fn() }));
 vi.mock("../run/useSubagents", async (original) => ({
   ...await original<typeof import("../run/useSubagents")>(), useSubagents: vi.fn(() => ({ subagents: [], error: "" })),
@@ -51,6 +56,19 @@ it("shows a stored session that the list no longer names, and lets the operator 
   expect(useRunStatus).toHaveBeenCalledWith(1n, false, false);
   expect(vi.mocked(Composer).mock.lastCall?.[0]).toMatchObject({ runId: "1", live: false, ended: false });
 });
+
+it("offers Stop this AI without a session menu on a running block", () => {
+  S.roots.set("1", { ...storedRoot(1n), runId: "12", state: RuntimeState.RUNNING });
+  const walk = create(GetRunResponseSchema, {
+    run: { id: 12n, title: "Checked change", state: RunState.RUNNING },
+    executions: [{ id: 2n, block: "Implement", sessionId: 1n, state: BlockState.RUNNING }],
+  });
+  vi.mocked(useRun).mockReturnValueOnce({ walk, error: "", missing: false, reread: vi.fn() });
+  const html = open(false);
+  expect(html).toContain("Stop this AI");
+  expect(html).not.toContain("Actions on the session");
+});
+
 afterEach(() => {
   S.roots.clear();
   localStorage.clear();
