@@ -12,10 +12,6 @@ import (
 
 // StartRun launches a pipeline on behalf of startedBy. A repeated key answers with the first run.
 func (s *Service) StartRun(ctx context.Context, start controllerapi.RunStart, startedBy string) (int64, error) {
-	if s.serviceEnding() {
-		return 0, errDaemonShuttingDown
-	}
-
 	progress, err := s.pipelines.StartRun(ctx, pipelinestore.Launch{
 		PipelineID: start.PipelineID, Inputs: start.Inputs, StartedBy: startedBy, Key: start.IdempotencyKey,
 	})

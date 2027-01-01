@@ -88,7 +88,7 @@ lines internal/config 2038
 lines internal/configapply 1251
 lines internal/configops 1617
 lines internal/controllerapi 1223
-lines internal/daemon 10325
+lines internal/daemon 10321
 lines internal/egress 962
 lines internal/environment 2390
 lines internal/git 587
