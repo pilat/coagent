@@ -115,3 +115,17 @@ func assertPipelineRefusalMappings(t *testing.T, stub *pipelineStub, client coag
 	assert.Equal(t, controllerapi.OnSuccess, stub.saved.Connections[0].On)
 	assert.Equal(t, controllerapi.ConnectionOutcome("99"), stub.saved.Connections[1].On)
 }
+
+func TestPipelineRow_ServesWhatUndoesTheLastSave(t *testing.T) {
+	t.Parallel()
+	before := fullPipeline()
+	saved := controllerapi.Pipeline{ID: 3, Revision: 7, SavedBy: controllerapi.SavedByChat, Previous: &before}
+
+	row := pipelineRow(saved)
+	assert.Equal(t, coagentv1.PipelineAuthor_PIPELINE_AUTHOR_PROJECT_CHAT, row.GetSavedBy())
+	undo := sentPipeline(row.GetPrevious())
+	before.WorkDir = ""
+	assert.Equal(t, before, undo)
+	assert.Nil(t, pipelineRow(before).GetPrevious())
+	assert.Equal(t, coagentv1.RunStarter_RUN_STARTER_PROJECT_CHAT, runStarter(controllerapi.StartedByChat))
+}

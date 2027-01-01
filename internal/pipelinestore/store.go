@@ -12,7 +12,7 @@ import (
 	"github.com/pilat/coagent/internal/sessionstore"
 )
 
-const pipelineSelect = `SELECT p.id, j.work_dir, p.definition, p.revision, p.updated_at
+const pipelineSelect = `SELECT p.id, j.work_dir, p.definition, p.revision, p.updated_at, p.saved_by, p.previous
 	FROM pipelines p JOIN projects j ON j.id = p.project_id WHERE p.removed_at IS NULL AND `
 
 // SettleModel turns a block's model and effort into what a session starts with now. It replaces a model that is
@@ -46,12 +46,11 @@ func (s *Store) SavePipeline(
 ) (controllerapi.Pipeline, []controllerapi.PipelineProblem, error) {
 	var problems []controllerapi.PipelineProblem
 
-	saved := definition
-	saved.Revision++
-
-	if saved.ID == 0 {
-		saved.Revision = 1
+	if definition.SavedBy != controllerapi.SavedByChat {
+		definition.SavedBy = controllerapi.SavedByOperator
 	}
+
+	var saved controllerapi.Pipeline
 
 	err := s.sessions.WithTx(ctx, func(tx *sql.Tx) error {
 		taken, err := nameTakenTx(ctx, tx, projectID, definition)
@@ -72,12 +71,18 @@ func (s *Store) SavePipeline(
 			return err
 		}
 
-		saved.ID, err = writePipelineTx(ctx, tx, projectID, definition)
+		id, err := writePipelineTx(ctx, tx, projectID, definition)
 		if err != nil {
 			return err
 		}
 
-		return keepSchedulesTx(ctx, tx, saved.ID, previous, definition, s.now())
+		if err := keepSchedulesTx(ctx, tx, id, previous, definition, s.now()); err != nil {
+			return err
+		}
+
+		saved, err = pipelineTx(ctx, tx, id)
+
+		return err
 	})
 	if err != nil {
 		return controllerapi.Pipeline{}, nil, fmt.Errorf("save pipeline: %w", err)
@@ -174,8 +179,9 @@ func insertPipelineTx(
 	definition controllerapi.Pipeline,
 	document string,
 ) (int64, error) {
-	result, err := tx.ExecContext(ctx, `INSERT INTO pipelines (project_id, name, definition, revision, updated_at)
-		VALUES (?, ?, ?, 1, ?)`, projectID, definition.Name, document, time.Now().UTC())
+	result, err := tx.ExecContext(ctx, `INSERT INTO pipelines
+		(project_id, name, definition, revision, updated_at, saved_by)
+		VALUES (?, ?, ?, 1, ?, ?)`, projectID, definition.Name, document, time.Now().UTC(), definition.SavedBy)
 	if err != nil {
 		return 0, fmt.Errorf("insert pipeline: %w", err)
 	}
@@ -196,9 +202,11 @@ func updatePipelineTx(
 	document string,
 ) (int64, error) {
 	result, err := tx.ExecContext(ctx, `UPDATE pipelines
-		SET name = ?, definition = ?, revision = revision + 1, updated_at = ?
-		WHERE id = ? AND project_id = ? AND revision = ? AND removed_at IS NULL`,
-		definition.Name, document, time.Now().UTC(), definition.ID, projectID, definition.Revision)
+		SET name = ?1, definition = ?2, revision = revision + 1, updated_at = ?3, saved_by = ?4,
+			previous = CASE WHEN ?4 <> ?8 THEN NULL WHEN saved_by = ?8 THEN previous ELSE definition END
+		WHERE id = ?5 AND project_id = ?6 AND revision = ?7 AND removed_at IS NULL`,
+		definition.Name, document, time.Now().UTC(), definition.SavedBy,
+		definition.ID, projectID, definition.Revision, controllerapi.SavedByChat)
 	if err != nil {
 		return 0, fmt.Errorf("update pipeline: %w", err)
 	}
@@ -227,9 +235,10 @@ func pipelineTx(ctx context.Context, tx *sql.Tx, id int64) (controllerapi.Pipeli
 func scanPipeline(row rowScanner) (controllerapi.Pipeline, error) {
 	var definition, stored controllerapi.Pipeline
 	var document string
+	var previous sql.NullString
 
 	if err := row.Scan(&stored.ID, &stored.WorkDir, &document,
-		&stored.Revision, &stored.UpdatedAt); err != nil {
+		&stored.Revision, &stored.UpdatedAt, &stored.SavedBy, &previous); err != nil {
 		return controllerapi.Pipeline{}, fmt.Errorf("scan pipeline: %w", err)
 	}
 
@@ -239,6 +248,16 @@ func scanPipeline(row rowScanner) (controllerapi.Pipeline, error) {
 
 	definition.ID, definition.WorkDir = stored.ID, stored.WorkDir
 	definition.Revision, definition.UpdatedAt = stored.Revision, stored.UpdatedAt
+	definition.SavedBy = stored.SavedBy
+
+	if previous.Valid {
+		before := controllerapi.Pipeline{ID: stored.ID, WorkDir: stored.WorkDir, Revision: stored.Revision}
+		if err := json.Unmarshal([]byte(previous.String), &before); err != nil {
+			return controllerapi.Pipeline{}, fmt.Errorf("decode previous pipeline %d: %w", stored.ID, err)
+		}
+
+		definition.Previous = &before
+	}
 
 	return definition, nil
 }

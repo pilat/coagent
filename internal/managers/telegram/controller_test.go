@@ -76,6 +76,10 @@ type orchestratorWrite struct {
 	on   bool
 }
 
+func (*fakeController) OpenProjectChat(context.Context, string) (int64, error) {
+	return 0, errors.New("no chat of a project here")
+}
+
 func (f *fakeController) CreateSession(_ context.Context, data controllerapi.SessionCreateData) (int64, error) {
 	f.createSessionCalls = append(f.createSessionCalls, data)
 	if f.createSessionErr != nil {

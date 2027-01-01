@@ -56,6 +56,11 @@ func (s *Service) openSession(
 		return sessionwire.Opening{}, errors.New(sessionwire.AssemblyErrorText(err.Error()))
 	}
 
+	_, projectChat, err := s.store.ChatProject(ctx, sessionID)
+	if err != nil {
+		return sessionwire.Opening{}, fmt.Errorf("check for the project's chat: %w", err)
+	}
+
 	return sessionwire.Opening{
 		Record:                   rec,
 		Instructions:             instructions,
@@ -68,6 +73,7 @@ func (s *Service) openSession(
 		Status:                   status,
 		ActiveSubagents:          activeSubagents,
 		OrchestratorMode:         rec.ParentID == 0 && controllerapi.OrchestratorMode(rec.Attributes),
+		ProjectChat:              projectChat,
 		CompactionDeferAnnounced: s.runners.deferAnnounced(sessionID),
 		PreserveStopped:          preserveStopped,
 		RootKilled:               root.KilledAt != nil,

@@ -1,5 +1,6 @@
 import { SessionEventType } from "../gen/coagent/v1/coagent_pb";
 import { discovery, handleApiError, isAbort, output } from "./client";
+import { refreshPipelines } from "./pipelines";
 import { readRunActivity } from "./runLists";
 import { S, bindListReads, emit, loadAll, loadRuns, refreshList, stateOf } from "./store";
 import { getToken } from "./token";
@@ -47,7 +48,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function hintRoot(key: string, type: SessionEventType) {
+function hintRoot(key: string, type: SessionEventType, refreshChat: () => void) {
   S.hint.get(key)?.forEach((f) => f(type));
   const root = S.roots.get(key);
   if (type === SessionEventType.HEARTBEAT) {
@@ -63,9 +64,30 @@ function hintRoot(key: string, type: SessionEventType) {
     return;
   }
   refreshList(root ? 500 : 400);
+  if (root?.chat) refreshChat();
+}
+
+function chatPipelineHints(signal: AbortSignal) {
+  let timer = 0;
+  let hinted = false;
+  const refresh = () => {
+    hinted = true;
+    if (timer || signal.aborted) return;
+    timer = window.setTimeout(async () => {
+      hinted = false;
+      await refreshPipelines(S.projects, signal);
+      timer = 0;
+      if (signal.aborted) return;
+      emit();
+      if (hinted) refresh();
+    }, 4000);
+  };
+  signal.addEventListener("abort", () => window.clearTimeout(timer), { once: true });
+  return refresh;
 }
 
 async function followLive(signal: AbortSignal) {
+  const refreshChat = chatPipelineHints(signal);
   let delay = 1000;
   while (!signal.aborted) {
     try {
@@ -83,7 +105,7 @@ async function followLive(signal: AbortSignal) {
           emit();
           continue;
         }
-        hintRoot(String(event.sessionId), event.type);
+        hintRoot(String(event.sessionId), event.type, refreshChat);
       }
     } catch (error) {
       if (!signal.aborted && !isAbort(error)) handleApiError(error);

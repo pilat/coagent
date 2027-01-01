@@ -5,7 +5,7 @@ import {
   IconCpu,
   IconFolders,
   IconKey,
-  IconMessageCircle,
+  IconMessages,
   IconLogout,
   IconMoon,
   IconPlugConnected,
@@ -19,6 +19,7 @@ import { useRef, type ReactNode } from "react";
 import { BAR_HEIGHT, ConfigurationBar, barShown } from "./ConfigurationBar";
 import { RollbackNote } from "./ConfigurationDialogs";
 import { restarting } from "./lib/configuration";
+import { chatsThatNeed } from "./lib/projectChat";
 import { hrefOf, parseRoute, type Route } from "./lib/route";
 import { runsThatNeed } from "./lib/runLists";
 import { storedSession } from "./lib/sessionRows";
@@ -38,7 +39,7 @@ const GROUPS: { heading: string; sections: Section[] }[] = [
     sections: [
       { label: "Projects", icon: IconFolders, route: { page: "projects" }, pages: ["projects", "project", "pipeline"] },
       { label: "Runs", icon: IconPlayerPlay, route: { page: "runs" }, pages: ["runs", "run"] },
-      { label: "Sessions", icon: IconMessageCircle, route: { page: "sessions" }, pages: ["sessions", "session"] },
+      { label: "Sessions", icon: IconMessages, route: { page: "sessions" }, pages: ["sessions", "session"] },
       { label: "Pipelines", icon: IconRoute, route: { page: "pipelines" }, pages: ["pipelines"] },
     ],
   },
@@ -125,7 +126,7 @@ const waitingText = (label: string, count: number) =>
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const [opened, menu] = useDisclosure();
   const main = useRef<HTMLElement>(null);
-  const waiting: Record<string, number> = { Runs: runsThatNeed(), Sessions: sessionsThatNeed() };
+  const waiting: Record<string, number> = { Projects: chatsThatNeed(), Runs: runsThatNeed(), Sessions: sessionsThatNeed() };
   let page = route.page;
   if (route.page === "run" || route.page === "session") {
     const session = S.roots.get(route.id) ?? storedSession(route.id);

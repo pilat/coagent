@@ -3,10 +3,11 @@
 The admin client for the `coagent.v1` local API uses Vite, React, TypeScript, Connect-ES and Mantine.
 It follows the browser's colour scheme until the top bar sets one. The daemon embeds the production build
 and serves it on its loopback listener (`api.listen`). Projects includes the folders of live sessions even
-when discovery leaves them out. New project registers a new or existing folder and opens its Pipelines tab.
-New session starts a conversation from Sessions or a project's Sessions tab, with model and file choices.
-The global Sessions form also offers a temporary project. An ended session offers a new session in its own
-folder, including a temporary project that is no longer listed. Sessions keep their names and dates after ending.
+when discovery leaves them out. New project registers a named, existing or temporary folder and opens its Chat tab.
+Every project has one chat to build pipelines and steer its runs. The client reuses a known live chat,
+including the conversation returned by New project while the session list catches up.
+Sessions holds independent and app-created conversations, including earlier conversations cleared from Chat.
+They keep their names and dates after ending, and offer a way to the project's chat.
 
 Environments filters running, stopped, old-image and missing boxes, creates, recreates and removes them,
 and changes the default image. A project's Environment tab shares its box card and actions. Secrets adds
@@ -16,7 +17,8 @@ Google proves only the service account. Models compares configured models with c
 their default, tags and answer limits. An inline key is marked without its value and survives edits until
 a name replaces it. Saved settings wait for a restart. The bar below the header offers Restart or Discard changes.
 
-A project's first pipeline starts from Blank pipeline or the unsaved Implement, check, push example.
+A project's first pipeline starts from Blank pipeline, the unsaved Implement, check, push example,
+or a question in the project's chat.
 The example leaves Check and Push scripts empty for the operator to fill in. The canvas edits AI, Bash,
 Python and Node blocks, their connections, the pipeline's name and image; nothing is stored until Save.
 Run starts edits the pipeline's inputs and schedules.
@@ -28,7 +30,8 @@ run, with its stored pipeline and fresh limits on ways back. Running today's pip
 
 Each Environments row is a box, not a project. A project's default box comes first,
 followed by boxes for its pipelines' named images, including a No box row before creation. Used by names
-the pipelines linked to each box; the default box also serves Sessions. Use is unknown until pipelines are read.
+the pipelines linked to each box; the default box also serves standalone sessions and the project's chat.
+Use is unknown until pipelines are read.
 They share the project's home files;
 removing those files is available only with the last box. Default image changes `box.image`.
 An act or its refusal keeps its box's row visible even if the container has gone.
@@ -98,6 +101,10 @@ The Image button opens Run starts: an empty image means the configured default a
 suggestions deduplicate the images in pipelines already read, and any typed value can be submitted.
 Successful saves and removals refresh the pipeline reads, including a project read by folder, so box usage
 and the model removal dialog update without waiting for the periodic read. Polling preserves unsaved drafts.
+The canvas names a save from the project's chat and offers Undo when there is an operator version to restore.
+Undo saves that document at the current revision. An unsaved draft keeps its edits and shows the stale-draft
+choices when an external save arrives. Blocks with explicit positions keep them. A new block without a
+position goes below a placed block it follows and uses a free spot.
 
 ## Environment variables (dev server)
 
@@ -110,11 +117,13 @@ and the model removal dialog update without waiting for the periodic read. Polli
 The page calls `coagent.v1` on its own origin. Served by the daemon, that origin is the loopback listener itself, which always allows its own origin (`http://<api.listen>` and `http://localhost:<port>`). The page's Content-Security-Policy keeps `script-src 'self'` and gives `style-src 'self'` a fresh nonce per response. Vite writes a placeholder into the page; the handler replaces it and `src/lib/nonce.ts` passes it to Mantine and the Modal's scroll styles. All other responses keep the policy without a nonce. No `data:` URL or other host is allowed. Markdown images in agent output render as links and never load. See [ADR-0137](../docs/adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
 `src/lib/route.ts` owns the hash addresses. A project opens on Pipelines, with its editor at
-`#/projects/<folder>/pipelines/<id>` and tabs at `/runs`, `/sessions` and `/environment`. The top-level lists are
+`#/projects/<folder>/pipelines/<id>` and tabs at `/chat`, `/runs`, `/sessions` and `/environment`. The top-level lists are
 Projects, Pipelines, Runs, Sessions, Environments, Secrets, Providers and Models. `#/runs/<id>` opens a pipeline run;
 `/block/<name>/<round>` opens a command execution, with the round omitted for the current one.
 `#/sessions/<id>` opens a conversation, with `/subagent/<id>`, `/process/<id>` and `/call/<owner>/<id>` opening one of
-its views. Old session addresses under `#/runs` still work. Empty or unrecognized addresses open Runs. Address parts are
+its views. Chat uses those suffixes beneath `/chat/<session>`. A view address without the current chat's session
+number is replaced with the base `/chat` address.
+Old session addresses under `#/runs` still work. Empty or unrecognized addresses open Runs. Address parts are
 percent-encoded. The list views keep their filter, search, sort and page while the client is open. Back and Forward
 restore the scroll position for each entry (`src/lib/place.ts`).
 
@@ -122,7 +131,8 @@ Runs **needs you** for each failed run unseen in this browser since its first us
 to the operator in one of its AI blocks. The mark appears once on the run, even if several blocks need you.
 Opening the run marks its failure read. Reading the conversation marks its reply read. A block's reply counts
 while the session is in the live list. Sessions counts only standalone sessions whose replies, errors or unsent
-messages need the operator. The browser tab counts both lists. A standalone session's unread answer survives a
+messages need the operator. Projects counts each project's chat that needs the operator, with a mark on that
+project's Chat tab. The browser tab adds the Runs, Sessions and Projects counts. A standalone session's unread answer survives a
 stop notice only when the browser already saw it. The newest output id read and run failure timestamps are
 kept in `localStorage` (`src/lib/readMarks.ts` and `src/lib/runLists.ts`).
 
@@ -152,6 +162,13 @@ carries failed messages and the unsent draft, and opens the replacement. An alre
 with a link to its replacement. Ended and resting sessions read stored data automatically. A message wakes a resting
 session. Process output and downloading a sent file require an explicit action and can start the project's box.
 The conversation stays mounted and inert while a subagent or process is shown, and new output there stays unread.
+Chat reads the conversation before asking the box for anything. Life marks and plain notices leave the chat
+dormant. A view can open after the first read while the box stays dormant, and stays open when the log is
+read again. Typing `/` at the start of the draft asks for commands.
+The client replaces the live chat's session address with the project's Chat address and replaces any open
+pane's address when clearing the chat.
+The chat can send to a working AI block or a standalone session of its project. Sessions in orchestrator
+mode refuse those messages. Outcome lines link to the run the chat started.
 
 On the dev server, Vite proxies `/coagent.v1.*` to the daemon, rewrites `Host` to the daemon's address and drops `Origin` (and `Referer`), so the loopback listener's browser guard passes without touching `api.origins`. Streams are not buffered and have no proxy timeout. The bearer token is never added by the proxy: the page sends it as `Authorization` from the browser.
 
@@ -251,7 +268,7 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 - `src/pages/{ProjectsPage,ProjectPage,ProjectState,SessionsPage,SessionsCard,SessionsTable,Ago}.tsx`: project and session pages, filters, state counts and tables.
 - `src/pages/{RunsPage,RunsCard,RunsTable,RunPage}.tsx`, `src/lib/runLists.ts`, `src/pipeline/run/`: run lists and failure marks, the addressed run and its stored snapshot, the shared drawing, rounds and command output.
 - `src/pages/{PipelinesPage,ProjectPipelines,PipelinesTable,PipelinePage,When}.tsx` owns the global and project pipeline lists, Scheduled filters, held row order, last-run and next-start facts, removal and the editor. `#/pipelines`, project `/pipelines` and `/pipelines/<id>` open them. The former `/pipeline` opens the project tab.
-- `src/pipeline/FirstPipeline.tsx` and `src/pages/NewPipeline.tsx`: blank and example offers, plus a project choice for New pipeline. Project `/pipelines/new` and `/pipelines/example` open unsaved drafts.
+- `src/pipeline/FirstPipeline.tsx` and `src/pages/NewPipeline.tsx`: blank, example and Chat offers, plus a project choice for New pipeline. Project `/pipelines/new` and `/pipelines/example` open unsaved drafts.
 - `src/lib/{pipelines,pipeline,pipelineWays,pipelineLayout,pipelineRoutes,pipelineRuns}.ts`: independent pipeline reads, block kinds, server-equivalent ways back, deterministic absent positions, preferred clear side lanes and labels, and run-state words. Equal polled documents preserve the drawing's viewport.
 - `src/lib/{pipelineEdits,pipelineData,pipelineNew}.ts`: immutable document changes, reference and environment-variable rewrites, complementary connections, bounded circles and unsaved initial documents. `savedForm` sends only the fields Save reads, retaining their values and absent positions.
 - `src/lib/usePipelines.ts`: mounted, token-guarded reads for registered folders absent from the global visibility listing. Project views, boxes and model removal share one read per folder, retain successful snapshots and offer retry; hidden documents never enter the global table. Global pipeline failures stay separate from projects and sessions, visible only where pipelines are shown, until a manual or periodic full read recovers.
@@ -261,7 +278,7 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 - `src/pages/{EnvironmentsPage,BoxCard,BoxFacts,BoxActions,BoxDialog,BoxImageCard,BoxReadNote}.tsx`: filtered boxes, project Environment cards, shared actions and losses, image edits and dated failed reads. `src/lib/boxes.ts` keeps the last answer; `src/lib/boxWork.ts` keeps each tab's box acts and refusals outside page lifetimes.
 - `src/pages/{SecretsPage,SecretForm}.tsx`, `src/lib/{boxSecrets,hosts}.ts`: saved and in-use secret names and hosts, pending additions/changes/removals, Keep it, name selection and pasted-host cleaning. Values are never fields.
 - `src/lib/{configuration,differences}.ts`: signed-in configuration reads, captured revisions, typed changes, shared restart state, refusals and names of pending settings. `useConfigurationAct` owns a configuration form's revision and dismissible refusal; the existing `useAct` owns ordinary asynchronous actions. `src/lib/live.ts` refreshes model facts after this tab's restart or an in-use provider/model change.
-- `src/pages/{NewSession,NewProject,SessionsPage}.tsx`, `src/lib/startSession.ts`: one shared session form body, place fields owned by each entry, and ordered project creation, session creation and durable sending before the list refresh. A refused creation keeps the task unsent. Orchestrator mode is granted only through an existing session's menu.
+- `src/pages/{NewProject,ProjectChat,ChatLink}.tsx`, `src/lib/projectChat.ts`: project folder creation, opening its chat before the list refresh, routing into the shared conversation, and counting chat activity on Projects. Orchestrator mode is granted through an ordinary session's menu.
 - `src/pipeline/run/{NewRun,RunInputFields}.tsx` keep the selected pipeline version and show its inputs. `src/pipeline/run/useRunLaunch.ts` submits through `src/lib/startRun.ts`, which retains the exact request through a lost reply. `src/lib/workingRuns.ts` reads current work and resolves block sessions to the image of their run.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the form's preset folder, deduplicated by folder.
 - `src/lib/route.ts`, `src/lib/sessionRows.ts`: hash addresses and live or ended session facts from `ListSessions` and `ListSessionDetails`.

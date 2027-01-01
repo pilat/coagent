@@ -4,12 +4,14 @@ import { PipelineSchema, PositionSchema, type BlockKind, type Pipeline } from ".
 import { blockNamed, connectionId } from "../lib/pipeline";
 import { addBlock, connect, disconnect, insertBlock, removeBlock, updateBlock, type Asked } from "../lib/pipelineEdits";
 import { arranged, placed } from "../lib/pipelineLayout";
+import { chatChange } from "../lib/pipelines";
 import { go, type Route } from "../lib/route";
 import { NewRunButton } from "./run/NewRun";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Page } from "../ui/Page";
 import { ErrorNote } from "../ui/States";
 import { Canvas, type CanvasEdits } from "./Canvas";
+import { ChatChange } from "./ChatChange";
 import { Invitation, ProblemList, StaleNote } from "./CanvasNotes";
 import { ChosenPanel } from "./ChosenPanel";
 import { START_ID } from "./drawing";
@@ -56,6 +58,7 @@ type Props = {
 export function PipelineEditor({ pipeline, images, first, chosen = "", back, failed, onRefresh, onStored }: Props) {
   const work = usePipelineDraft(pipeline, first, onRefresh);
   const { draft, change } = work;
+  const fromChat = chatChange(work.stored);
   const content = toJsonString(PipelineSchema, draft);
   const drawing = useMemo(() => placed(draft), [content]);
   const [selected, setSelected] = useState(chosen);
@@ -161,7 +164,9 @@ export function PipelineEditor({ pipeline, images, first, chosen = "", back, fai
       <div ref={editor} className={css.editor} onKeyDown={onKeyDown} onBlur={work.settle}>
         <EditorBar work={work} onStart={() => setSelected(START_ID)} />
         {work.error ? <ErrorNote className={css.note}>{work.error}</ErrorNote> : null}
-        {work.stale ? <StaleNote onLoad={work.discard} onKeep={work.keep} /> : null}
+        {work.stale ? <StaleNote byChat={!!fromChat} onLoad={work.discard} onKeep={work.keep} /> : fromChat ? (
+          <div className={css.chatChange}><ChatChange work={work} change={fromChat} /></div>
+        ) : null}
         {!work.stale && work.problems.length ? (
           <ProblemList problems={work.problems} old={work.problemsOld} onSelect={setSelected} />
         ) : null}

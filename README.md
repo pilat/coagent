@@ -63,8 +63,9 @@ An inline provider key is never shown and stays untouched by an edit until anoth
 Keeping a provider's current key name also keeps working when its value is shorter than new choices allow.
 Saved settings wait for a restart; the bar below every page's header names them and offers Restart or Discard changes.
 New run starts a saved pipeline with its declared inputs. Follow its blocks on the drawing, read a script's
-output or an AI block's session, and continue a failed run from a block. New session starts a conversation
-in a listed or temporary project. New project takes a name or an existing folder.
+output or an AI block's session, and continue a failed run from a block. Each project has one chat:
+ask it for a pipeline or a change to one, or to start a run and tell you how it ended. The canvas offers Undo
+for what the chat changed. New project takes a name, an existing folder or a temporary one and opens its chat.
 Paste a screenshot or copied file into a session's message box, or use the file picker, to send files with a message.
 The browser uses an 8 MiB request limit. Put a bigger file into the project's folder and write its path.
 
@@ -423,7 +424,7 @@ browser:
   network again but can fall back to the last valid disk snapshot. Arbitrary
   local model IDs need a matching catalog entry. A model that
   resolved before and later leaves its catalog keeps its last resolution: the daemon starts, warns, and
-  marks it in New session's model list and in `coagent status`.
+  marks it on the Models page and in `coagent status`.
 - Shell environment activation is Bash-based. zsh and fish users can still run
   coagent, but do not get automatic per-directory mise/asdf/nvm/direnv capture.
 - Language servers and other command-line tools must be installed in the box.

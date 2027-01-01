@@ -31,6 +31,7 @@ const (
 	InputAttributeSenderTitle     = "sender_title"
 	InputAttributeSenderRun       = "sender_run"
 	InputAttributeSignalTargetID  = "signal_target_id"
+	InputAttributeSignalRunID     = "signal_run_id"
 	InputAttributeSignalNotice    = "signal_notice"
 	InputAttributeStatus          = "status"
 	InputAttributeSchedules       = "schedules"

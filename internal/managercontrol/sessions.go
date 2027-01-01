@@ -160,6 +160,8 @@ func (s *service) listSessions(
 			ReasoningLevel: record.ReasoningLevel, Status: string(record.Status),
 			Attributes: record.Attributes, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
 			KilledAt: record.KilledAt, RunID: runs[record.ID],
+			ProjectChat: projects[record.ProjectID].ChatSessionID == record.ID && record.KilledAt == nil &&
+				record.Status != sessionwire.SessionStatusTerminating && record.Status != sessionwire.SessionStatusKilled,
 		})
 	}
 

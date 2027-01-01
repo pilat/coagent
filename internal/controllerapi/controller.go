@@ -36,6 +36,8 @@ type Controller interface {
 	ChatController
 	ConfigurationController
 	PipelineController
+	// OpenProjectChat returns the live chat of the project at workDir, creating an empty root if needed.
+	OpenProjectChat(ctx context.Context, workDir string) (int64, error)
 	SpawnFavorites(ctx context.Context) ([]string, error)
 	ListSkills(ctx context.Context, data ConfigSkillsData) (*ConfigSkillsResultData, error)
 	ListRecentProjects(ctx context.Context) (*ProjectListResultData, error)

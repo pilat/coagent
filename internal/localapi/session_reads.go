@@ -125,7 +125,7 @@ func sessionSummary(session controllerapi.ChatSessionInfo) *coagentv1.SessionSum
 		TurnOver: session.TurnOver, ContextTokens: int64(session.ContextTokens),
 		ContextWindow: int64(session.ContextWindow), Temporary: session.Temporary,
 		LastAskSender: inputSenders[session.LastAskSender], LastAskSenderSessionId: session.LastAskSenderSessionID,
-		ProjectWorkDir: session.WorkDir, RunId: session.RunID,
+		ProjectWorkDir: session.WorkDir, RunId: session.RunID, ProjectChat: session.ProjectChat,
 	}
 	if !session.Activity.IsZero() {
 		summary.LastActivity = timestamppb.New(session.Activity)
@@ -147,7 +147,7 @@ func sessionDetails(session controllerapi.SessionInfo) *coagentv1.SessionDetails
 		Id: session.ID, WorkDir: session.WorkDir, Model: session.Model, Effort: session.ReasoningLevel,
 		Status: session.Status, Killed: session.KilledAt != nil,
 		Title: session.Title, ProjectName: session.ProjectName, CreatedAt: timestamppb.New(session.CreatedAt),
-		RunId: session.RunID,
+		RunId: session.RunID, ProjectChat: session.ProjectChat,
 	}
 	if session.KilledAt != nil {
 		details.KilledAt = timestamppb.New(*session.KilledAt)

@@ -10,7 +10,10 @@ import (
 
 const toolTrailWidth = 80
 
-const trailFilePath = "file_path"
+const (
+	trailFilePath = "file_path"
+	trailPipeline = "pipeline"
+)
 
 var trailArguments = map[string]trailArgument{
 	"bash": {param: "command"},
@@ -43,6 +46,10 @@ var trailArguments = map[string]trailArgument{
 	"list_sessions":   {param: "filter"},
 	"send_to_session": {param: "message"},
 	"spawn_session":   {param: "prompt"},
+	"read_pipeline":   {param: trailPipeline},
+	"save_pipeline":   {parent: "document", param: "name"},
+	"start_run":       {param: trailPipeline},
+	"send_to_block":   {param: "message"},
 }
 
 // TrailCall keeps a call's identity alongside its masked, clipped display text.
@@ -53,8 +60,9 @@ type TrailCall struct {
 }
 
 type trailArgument struct {
-	param string
-	path  bool
+	parent string
+	param  string
+	path   bool
 }
 
 // TrailLine keeps a stored call intact, including a batch, and masks before rewriting.
@@ -127,6 +135,15 @@ func toolTrailCall(name string, arguments json.RawMessage, workDir string, mask 
 	var params map[string]json.RawMessage
 	if err := json.Unmarshal(arguments, &params); err != nil {
 		return line
+	}
+
+	if argument.parent != "" {
+		var nested map[string]json.RawMessage
+		if err := json.Unmarshal(params[argument.parent], &nested); err != nil {
+			return line
+		}
+
+		params = nested
 	}
 
 	var value string

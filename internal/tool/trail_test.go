@@ -59,6 +59,20 @@ func TestRenderToolTrail_ArgumentsAndNames(t *testing.T) {
 	}
 }
 
+func TestRenderToolTrail_SaveNamesTheDocumentWithMaskingAndClipping(t *testing.T) {
+	t.Parallel()
+
+	name := "Ship `now` trail-test-registered-secret " + strings.Repeat("界", 80)
+	args, err := json.Marshal(map[string]any{
+		"pipeline_id": 8, "document": map[string]string{"name": name},
+	})
+	require.NoError(t, err)
+	const prefix = "Ship 'now' [REDACTED] "
+	want := prefix + strings.Repeat("界", 79-len(prefix)) + "…"
+	assert.Equal(t, "→ save_pipeline: `"+want+"`",
+		RenderTrail([]llmwire.ToolCall{{Name: "save_pipeline", Arguments: args}}, "/project", trailMask))
+}
+
 func TestRenderToolTrail_BatchOrderAndFallback(t *testing.T) {
 	for _, tt := range []struct{ name, args, want string }{
 		{
@@ -143,6 +157,7 @@ func TestTrailArguments_NameOnlyKnownTools(t *testing.T) {
 	names := []string{
 		"bash", "edit", "read", "send_file", "write", "ls", "glob", "grep",
 		"webfetch", "websearch", "skill", "task", "list_sessions", "send_to_session", "spawn_session",
+		"read_pipeline", "save_pipeline", "start_run", "send_to_block",
 	}
 	assert.Len(t, trailArguments, len(names))
 	for name := range trailArguments {

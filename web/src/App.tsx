@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { Gate } from "./Gate";
 import { startLive } from "./lib/live";
-import { useRoute, type Route } from "./lib/route";
+import { shownRoute } from "./lib/projectChat";
+import { replaceRoute, useRoute, type Route } from "./lib/route";
 import { recoverInterruptedUploads } from "./lib/send";
 import { useConfigurationReads } from "./lib/configuration";
 import { useStore } from "./lib/store";
@@ -30,7 +31,7 @@ function Page({ route }: { route: Route }) {
     case "projects":
       return <ProjectsPage />;
     case "project":
-      return <ProjectPage key={route.workDir} workDir={route.workDir} tab={route.tab} />;
+      return <ProjectPage key={route.workDir} workDir={route.workDir} tab={route.tab} pane={route.pane} chatSession={route.chatSession} />;
     case "pipelines":
       return <PipelinesPage />;
     case "pipeline":
@@ -61,7 +62,11 @@ function Client() {
     recoverInterruptedUploads();
     return startLive();
   }, []);
-  const route = useRoute();
+  const address = useRoute();
+  const route = shownRoute(address);
+  useEffect(() => {
+    if (route !== address) replaceRoute(route);
+  }, [address, route]);
   return (
     <Shell route={route}>
       <Page route={route} />

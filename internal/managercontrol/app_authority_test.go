@@ -70,6 +70,10 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 			_, err := app.CreateProject(t.Context(), controllerapi.ProjectCreateData{Name: "new"})
 			return err
 		}},
+		{name: "OpenProjectChat", want: "an app cannot open a project's chat", call: func() error {
+			_, err := app.OpenProjectChat(t.Context(), f.p)
+			return err
+		}},
 		{name: "ListBoxes", want: "an app cannot list boxes", call: func() error {
 			_, err := app.ListBoxes(t.Context())
 			return err
@@ -200,7 +204,7 @@ func TestAppControllerHandlesEveryCapabilityMethod(t *testing.T) {
 		"ListBoxes", "ListSecrets", "CreateBox", "RemoveBox", "Configuration", "ChangeConfiguration",
 		"ApplyConfiguration", "DiscardConfiguration", "ListProviderModels",
 		"ListPipelines", "SavePipeline", "RemovePipeline", "StartRun", "ListRuns", "Run",
-		"StopRun", "RunAgain", "BlockOutput",
+		"StopRun", "RunAgain", "BlockOutput", "OpenProjectChat",
 	}
 	appPassThrough := []string{"Subscribe", "Unsubscribe", "ListModels"}
 	var actual []string

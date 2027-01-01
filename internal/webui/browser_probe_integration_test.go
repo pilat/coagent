@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 )
 
-// Creation stays refused, so the New session form must keep its draft.
+// Unlisted calls are refused so a probe declares all the answers its flow depends on.
 func probedClient(
 	scripts map[string][]byte,
 	reports chan<- pageReport,
@@ -53,7 +53,7 @@ func probedClient(
 		w.Header().Set("Content-Type", recorder.Header().Get("Content-Type"))
 		w.Header().Set("Content-Security-Policy", recorder.Header().Get("Content-Security-Policy"))
 		added := []byte(`<head><script src="/probe.js"></script><script src="/probe_lists.js"></script>` +
-			`<script src="/probe_run.js"></script><script src="/probe_pipeline.js"></script>` +
+			`<script src="/probe_run.js"></script><script src="/probe_pipeline.js"></script><script src="/probe_chat.js"></script>` +
 			`<script src="/probe_pipeline_editor.js"></script>` +
 			`<script src="/probe_pipeline_handoff.js"></script><script src="/probe_pipeline_runs.js"></script>` +
 			`<script src="/probe_run_launch.js"></script><script src="/probe_configuration.js"></script>` + inlineScript)

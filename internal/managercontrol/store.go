@@ -16,6 +16,7 @@ type Store interface { //nolint:interfacebloat // Manager reads and chat state s
 	GetOrCreateProject(context.Context, string) (int64, error)
 	GetProjectWorkDir(context.Context, int64) (string, error)
 	GetProjectName(context.Context, int64) (string, error)
+	ChatProject(ctx context.Context, sessionID int64) (sessionstore.ProjectRow, bool, error)
 	ChatFocus(context.Context, string, string) (int64, error)
 	ChatCursor(context.Context, string, string) (int64, int64, bool, error)
 	ChatEntry(context.Context, int64, int) ([]sessionstore.ChatOutput, int64, error)

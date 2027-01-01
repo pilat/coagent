@@ -30,15 +30,23 @@ var (
 		controllerapi.TestGreater:     coagentv1.TestOperator_TEST_OPERATOR_GREATER,
 		controllerapi.TestLess:        coagentv1.TestOperator_TEST_OPERATOR_LESS,
 	}
+	pipelineAuthors = map[string]coagentv1.PipelineAuthor{
+		controllerapi.SavedByOperator: coagentv1.PipelineAuthor_PIPELINE_AUTHOR_OPERATOR,
+		controllerapi.SavedByChat:     coagentv1.PipelineAuthor_PIPELINE_AUTHOR_PROJECT_CHAT,
+	}
 )
 
 func pipelineRow(definition controllerapi.Pipeline) *coagentv1.Pipeline {
 	result := &coagentv1.Pipeline{
 		Id: definition.ID, WorkDir: definition.WorkDir, Name: definition.Name, Revision: definition.Revision,
-		Image: definition.Image,
+		Image: definition.Image, SavedBy: pipelineAuthors[definition.SavedBy],
 	}
 	if !definition.UpdatedAt.IsZero() {
 		result.UpdatedAt = timestamppb.New(definition.UpdatedAt)
+	}
+
+	if definition.Previous != nil {
+		result.Previous = pipelineRow(*definition.Previous)
 	}
 
 	if last := definition.LastRun; last != nil {

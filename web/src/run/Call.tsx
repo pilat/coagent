@@ -8,7 +8,7 @@ import css from "./call.module.css";
 import { CallView } from "./CallView";
 import type { Tool } from "./items";
 import { callKey, OpenCalls } from "./openCalls";
-import { RunContext } from "./RunContext";
+import { RunContext, viewRoute } from "./RunContext";
 import { isActive } from "./useSubagents";
 
 function statusOf(state: ToolCallState, ownerLive: boolean): Status {
@@ -57,7 +57,7 @@ export function LatestCall({ tool, owner }: { tool: Tool; owner: bigint }) {
 /** One tool call that opens under its own row; the lines of a batch share one call. */
 export function Call({ lines, owner }: { lines: Tool[]; owner: bigint }) {
   const { open, toggle } = useContext(OpenCalls);
-  const { id: runId, live } = useContext(RunContext);
+  const shown = useContext(RunContext);
   const row = useRef<HTMLButtonElement>(null);
   // A stored result reaches an open call before the conversation is read again.
   const [seen, setSeen] = useState(ToolCallState.PENDING);
@@ -85,14 +85,14 @@ export function Call({ lines, owner }: { lines: Tool[]; owner: bigint }) {
         </UnstyledButton>
         <a
           className={css.link}
-          href={hrefOf({ page: "session", id: runId, pane: { kind: "call", owner: String(owner), id } })}
+          href={hrefOf(viewRoute(shown, { kind: "call", owner: String(owner), id }))}
           title="Link to this call"
           aria-label="Link to this call"
         >
           <IconLink size={13} stroke={1.5} aria-hidden />
         </a>
       </div>
-      {opened ? <CallView owner={owner} id={id} live={live} onState={setSeen} /> : null}
+      {opened ? <CallView owner={owner} id={id} live={shown.live} onState={setSeen} /> : null}
     </div>
   );
 }

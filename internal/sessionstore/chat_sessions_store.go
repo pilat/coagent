@@ -80,7 +80,7 @@ func (s *Store) chatSessionRows(ctx context.Context) (*sql.Rows, error) {
 	)
 	SELECT s.id, p.name, p.work_dir, COALESCE(json_extract(s.attributes, '$.title'), ''), COALESCE(s.attributes, '{}'),
 		COALESCE(s.model, ''), s.reasoning_level, COALESCE(s.status, ''), s.created_at, s.updated_at,
-		s.id IN scheduled,
+		s.id IN scheduled, p.chat_session_id IS s.id,
 		output.id, output.type, output.source_key, substr(output.content, 1, ?), output.created_at,
 		(SELECT received_at FROM session_inbox WHERE session_id = s.id AND state = 'accepted'
 			AND accepted_message_id IS NOT NULL AND `+newestConversationalInput+`),
@@ -133,7 +133,7 @@ func scanChatSession(rows *sql.Rows) (ChatSession, error) {
 	if err := rows.Scan(
 		&session.ID, &session.ProjectName, &session.WorkDir, &session.Title, &attrs,
 		&session.Model, &session.ReasoningLevel, &session.Status, &created, &updated,
-		&session.Scheduled,
+		&session.Scheduled, &session.ProjectChat,
 		&outputID, &outputType, &outputKey, &outputContent, &outputAt,
 		&accepted, &pending, &session.PendingInput, &errorWake, &session.BackgroundWake, &session.BudgetFired,
 		&session.ContextTokens, &ask.Source, &ask.SenderSessionID, &ask.SenderApp,

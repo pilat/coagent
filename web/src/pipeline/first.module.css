@@ -8,7 +8,7 @@
 }
 
 .heading {
-  max-width: 760px;
+  max-width: 1080px;
   margin: 0 auto;
   font-size: 18px;
   font-weight: 600;
@@ -16,7 +16,7 @@
 }
 
 .lead {
-  max-width: 760px;
+  max-width: 1080px;
   margin: 6px auto 24px;
   color: var(--ui-text-secondary);
   font-size: 14px;
@@ -24,13 +24,17 @@
   text-wrap: pretty;
 }
 
+.offerFrame {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  container-type: inline-size;
+}
+
 .offers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
 }
 
 .offer {
@@ -82,4 +86,52 @@
   color: var(--ui-text-secondary);
   font-size: 13px;
   line-height: 1.5;
+}
+
+@container (max-width: 576px) {
+  .offers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ground {
+    height: 168px;
+    padding: 10px;
+  }
+}
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 268px;
+  font-size: 12px;
+}
+
+.wish,
+.made {
+  padding: 7px 11px;
+  border-radius: var(--ui-radius-surface);
+}
+
+.wish {
+  align-self: flex-end;
+  max-width: 85%;
+  background: color-mix(in srgb, var(--ui-accent) 18%, var(--ui-bg-elevated));
+}
+
+.made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-bg-elevated);
+}
+
+.steps {
+  display: inline-flex;
+  gap: 4px;
+  color: var(--ui-accent);
 }

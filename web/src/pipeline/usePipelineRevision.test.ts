@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PipelineAuthor } from "../gen/coagent/v1/coagent_pb";
 import { pipelines } from "../lib/client";
 import { checkedChange, savedPipelineResponse } from "../test/pipeline";
 import { draftHook } from "../test/draftHook";
@@ -69,4 +70,30 @@ it("keeps the accepted foreign revision through Undo while still noticing a late
   expect(view.draw().stale).toBe(false);
   listed = { ...listed, revision: 3n };
   expect(view.draw().stale).toBe(true);
+});
+
+it("keeps an unsaved draft through a chat save and restores the operator's version only from the clean canvas", async () => {
+  const base = checkedChange();
+  let listed = base;
+  const view = draftHook(() => usePipelineDraft(listed));
+  cleanups.push(view.close);
+  view.draw().change({ ...base, name: "My draft" });
+  listed = {
+    ...base, name: "From chat", revision: 4n, savedBy: PipelineAuthor.PROJECT_CHAT,
+    previous: { ...base, revision: 4n },
+  };
+  expect(view.draw().draft.name).toBe("My draft");
+  expect(view.draw().stale).toBe(true);
+  await view.draw().restore();
+  expect(pipelines.savePipeline).not.toHaveBeenCalled();
+
+  view.draw().discard();
+  expect(view.draw().draft.name).toBe("From chat");
+  await view.draw().restore();
+  expect(pipelines.savePipeline).toHaveBeenCalledWith({
+    workDir: base.workDir,
+    pipeline: expect.objectContaining({ name: base.name, revision: 4n, schedules: base.schedules }),
+  });
+  expect(view.draw().stored).toMatchObject({ name: base.name, revision: 5n });
+  expect(view.draw().stored.previous).toBeUndefined();
 });

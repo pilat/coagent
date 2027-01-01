@@ -91,6 +91,14 @@ func TestFormatToolResult_SizeDiffersByContextWindow(t *testing.T) {
 	assert.Less(t, len(smallWindowResult), len(largeWindowResult))
 }
 
+func TestFormatToolResult_RefusesToCutWholeOutput(t *testing.T) {
+	result := &tool.Result{
+		Output: strings.Repeat("é", 19000), OversizeNotice: "Open the document in the editor.",
+	}
+	assert.Equal(t, result.OversizeNotice, formatToolResult(result, 15000, 0))
+	assert.Equal(t, result.Output, formatToolResult(result, 32000, 0))
+}
+
 func TestBrowserFrameBudgetAndCutHint(t *testing.T) {
 	frame := &tool.Result{Output: strings.Repeat("x", 50000), Untrusted: true}
 	browser := formatToolResult(frame, 200000, testFrameResultLimit)

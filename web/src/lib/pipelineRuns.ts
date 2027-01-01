@@ -35,6 +35,7 @@ const STARTER: Partial<Record<RunStarter, string>> = {
   [RunStarter.OPERATOR]: "by hand",
   [RunStarter.APP]: "by an app",
   [RunStarter.SCHEDULE]: "by a schedule",
+  [RunStarter.PROJECT_CHAT]: "by the chat",
 };
 
 const UNKNOWN: Status = { word: "Unknown", tone: "idle" };

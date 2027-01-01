@@ -95,13 +95,15 @@ export function movedDown(pipeline: Pipeline, names: Iterable<string>): Pipeline
 
 /** Gives a place to every block that has none; the others stay where they are. */
 export function placed(pipeline: Pipeline): Pipeline {
-  const missing = pipeline.blocks.filter(({ position }) => !position);
+  const missing = inOrder(pipeline).filter(({ position }) => !position);
   if (!missing.length) return pipeline;
-  const ideal = arranged(pipeline);
-  if (missing.length === pipeline.blocks.length) return ideal;
+  if (missing.length === pipeline.blocks.length) return arranged(pipeline);
+  const ways = waysOn(pipeline);
   return missing.reduce<Pipeline>((next, { name }) => {
-    const wanted = ideal.blocks.find((block) => block.name === name)!.position!;
-    const position = nextFree(next, wanted);
+    const source = ways.find(({ to, from }) =>
+      to === name && next.blocks.some((block) => block.name === from && block.position),
+    );
+    const position = freeSpot(next, source?.from ?? "");
     return { ...next, blocks: next.blocks.map((block) => (block.name === name ? { ...block, position } : block)) };
   }, pipeline);
 }

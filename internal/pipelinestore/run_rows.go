@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/logger"
 )
 
 // run is a stored run with the document it walks.
@@ -125,6 +128,15 @@ func setRunStateTx(ctx context.Context, tx *sql.Tx, id int64, state controllerap
 	if _, err := tx.ExecContext(ctx, `UPDATE runs SET state = ?, ended_at = ? WHERE id = ?`,
 		state, endedAt, id); err != nil {
 		return fmt.Errorf("set the state of run %d: %w", id, err)
+	}
+
+	if !state.Ended() {
+		return nil
+	}
+
+	// A refused notification must leave the run's end written.
+	if err := tellChatTx(ctx, tx, id, state); err != nil {
+		logger.Ctx(ctx).Named("pipelinestore").Warn("tell_project_chat", zap.Int64("run_id", id), zap.Error(err))
 	}
 
 	return nil

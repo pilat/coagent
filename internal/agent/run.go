@@ -64,6 +64,7 @@ func (a *Agent) input(opening sessionwire.Opening) sessionbuild.BuildInput {
 	in.Status = opening.Status
 	in.ActiveSubagents = opening.ActiveSubagents
 	in.OrchestratorMode = opening.OrchestratorMode
+	in.ProjectChat = opening.ProjectChat
 	in.CompactionDeferAnnounced = opening.CompactionDeferAnnounced
 	in.PreserveStoppedStatus = opening.PreserveStopped
 	in.OutputEnabled = opening.Record.ParentID == 0

@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -111,6 +110,16 @@ func (h orchestratorHost) send(
 		return 0, false, errors.New("cannot send to this session itself")
 	}
 
+	if from.chat && controllerapi.OrchestratorMode(target.Attributes) {
+		return 0, false, errors.New("the project's chat cannot send to a session in orchestrator mode")
+	}
+
+	if from.root == nil {
+		if err := h.s.refuseAppProjectChat(ctx, target.ID); err != nil {
+			return 0, false, err
+		}
+	}
+
 	parked, err := h.parked(ctx, target.ID)
 	if err != nil {
 		return 0, false, err
@@ -138,29 +147,7 @@ func (h orchestratorHost) send(
 		DeliveryKey: key, Files: files, FileNote: note,
 	}
 
-	var unread bool
-
-	err = h.s.store.WithTx(ctx, func(tx *sql.Tx) error {
-		queued, err := sessionstore.EnqueueTx(ctx, tx, input)
-		if err != nil {
-			return fmt.Errorf("enqueue sent message: %w", err)
-		}
-
-		if from.root == nil {
-			if queued.Input != nil && controllerapi.SpawnedByApp(target.Attributes) == from.app {
-				return sessionstore.NameUntitledRootTx(ctx, tx, target.ID, input.TitleSource())
-			}
-
-			return nil
-		}
-
-		unread, err = sessionstore.ArmWatchTx(ctx, tx, from.root.ID, target.ID, false)
-		if err != nil {
-			return fmt.Errorf("arm sent session watch: %w", err)
-		}
-
-		return nil
-	})
+	unread, err := h.enqueueSent(ctx, from, target, input)
 	if errors.Is(err, sessionstore.ErrSessionNotAcceptingInput) {
 		return 0, false, fmt.Errorf("session #%d is stopping; try again shortly", target.ID)
 	}

@@ -149,8 +149,10 @@ type Result struct {
 	// Untrusted marks externally sourced content (web, search, MCP) as evidence
 	// rather than authority. Execution-time only: never serialized, never
 	// persisted, so the durable transcript schema stays untouched.
-	Untrusted    bool     `json:"-"`
-	HookFeedback []string `json:"-"`
+	Untrusted bool `json:"-"`
+	// OversizeNotice replaces a result that must be used whole when the model's budget cannot fit it.
+	OversizeNotice string   `json:"-"`
+	HookFeedback   []string `json:"-"`
 }
 
 // ActivationIndex maps each exact command to its declaring tools, sorted by ID,

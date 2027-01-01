@@ -20,6 +20,23 @@ let pipelineReads = 0;
 let scopedPipelineReadGate = null;
 let loseStartReply = false;
 let failSessionRead = "";
+let chatOpened = false;
+let chatHasReply = false;
+let chatCleared = false;
+const chatTails = new Map();
+const chatOpening = {
+  id: "72", sessionId: "71", type: "OUTPUT_TYPE_SESSION_OPENED",
+  createdAt: "2026-12-29T02:05:00Z",
+};
+const chatReply = {
+  id: "73", sessionId: "71", type: "OUTPUT_TYPE_MESSAGE", kind: "OUTPUT_KIND_ANSWER",
+  createdAt: "2026-12-29T02:06:00Z", content: "The project's checks are ready.",
+};
+const chatReplacement = {
+  id: "75", sessionId: "74", type: "OUTPUT_TYPE_SESSION_REPLACED", kind: "OUTPUT_KIND_NOTICE",
+  createdAt: "2026-12-29T02:07:00Z",
+};
+const chatClearNotice = { ...chatReplacement, id: "76", type: "OUTPUT_TYPE_MESSAGE", content: "Session cleared." };
 const cursors = {};
 const report = { blocked, cursors, interactions: {}, pages: {}, titles: {}, step: "loading" };
 const recordCursor = (name, element) => {
@@ -28,12 +45,26 @@ const recordCursor = (name, element) => {
 const send = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const request = new Request(input, init);
-  if (/\/(SetSessionTitle|KillSession|CreateSession|ChangeConfiguration|ListProviderModels|SavePipeline|RemovePipeline|StartRun|RunAgain|StopRun|StopSession|GetRun|GetBlockOutput)$/.test(request.url)) {
+  if (/\/(SetSessionTitle|KillSession|OpenProjectChat|SendInput|GetSessionStatus|ListCommands|ListSubagents|ListBackgroundProcesses|GetBackgroundProcessOutput|ChangeConfiguration|ListProviderModels|SavePipeline|RemovePipeline|StartRun|RunAgain|StopRun|StopSession|GetRun|GetBlockOutput)$/.test(request.url)) {
     calls.push({ path: request.url, body: await request.clone().json() });
   }
   if (request.url.endsWith("/StreamSessionEvents")) return eventStream();
+  if (request.url.endsWith("/TailOutput") && new URLSearchParams(location.search).get("probe") === "chat") {
+    const requestBody = (await request.clone().arrayBuffer()).slice(5);
+    const { sessionId } = JSON.parse(new TextDecoder().decode(requestBody));
+    if (sessionId === "71" || sessionId === "74") {
+      return new Response(new ReadableStream({
+        start(controller) { chatTails.set(sessionId, controller); },
+      }), { headers: { "Content-Type": "application/connect+json" } });
+    }
+  }
   if (request.url.endsWith("/ListOutput")) {
     const { sessionId, afterId } = await request.clone().json();
+    if (sessionId === "71") {
+      const rows = chatHasReply ? [chatOpening, chatReply] : [chatOpening];
+      return Response.json({ rows: rows.filter(({ id }) => !afterId || BigInt(id) > BigInt(afterId)) });
+    }
+    if (sessionId === "74") return Response.json({ rows: afterId ? [] : [chatReplacement, chatClearNotice] });
     if (sessionId === "297") {
       if (failSessionRead) {
         const message = failSessionRead === "internal" ? "Conversation read failed" : "Conversation read interrupted";
@@ -51,7 +82,9 @@ window.fetch = async (input, init) => {
       }] });
     }
   }
-  if (request.url.endsWith("/GetSessionStatus") && new URLSearchParams(location.search).get("probe") === "pipeline-runs") {
+  if (request.url.endsWith("/GetSessionStatus") &&
+      (new URLSearchParams(location.search).get("probe") === "pipeline-runs" ||
+       (await request.clone().json()).sessionId === "71")) {
     return Response.json({ costUsd: 1.15, promptTokens: "12345", cacheReadTokens: "1234", completionTokens: "123" });
   }
   if (request.url.endsWith("/StopSession")) return Response.json({});
@@ -59,8 +92,9 @@ window.fetch = async (input, init) => {
     await pause(500);
     return Response.json({ code: "unavailable", message: "Rename refused" }, { status: 503 });
   }
-  if (/\/(CreateSession|KillSession|SavePipeline)$/.test(request.url)) await pause(300);
+  if (/\/(KillSession|SavePipeline)$/.test(request.url)) await pause(300);
   const answer = await send(input, init);
+  if (request.url.endsWith("/OpenProjectChat") && answer.ok) chatOpened = true;
   if (loseStartReply && request.url.endsWith("/StartRun") && answer.ok) {
     loseStartReply = false;
     return Response.json({ code: "unavailable", message: "Start reply lost" }, { status: 503 });
@@ -74,20 +108,27 @@ window.fetch = async (input, init) => {
     }
     pipelineReads++;
   }
-  if (!changedRun || !request.url.endsWith("/ListSessions")) return answer;
+  if ((!changedRun && !chatOpened) || !request.url.endsWith("/ListSessions")) return answer;
   const { sessions } = await answer.json();
-  return Response.json({ sessions: sessions.map((run) => (run.id === changedRun.id ? { ...run, ...changedRun } : run)) });
+  const latest = chatCleared ? chatClearNotice : chatHasReply ? chatReply : chatOpening;
+  if (chatOpened) sessions.push({
+    id: latest.sessionId, projectName: "shop", projectWorkDir: "/work/shop", workDir: "/work/shop", status: "active",
+    projectChat: true, turnOver: true, model: "vendor/model",
+    latestOutput: { id: latest.id, type: latest.type, kind: latest.kind, preview: latest.content, createdAt: latest.createdAt },
+  });
+  return Response.json({ sessions: sessions.map((run) => (run.id === changedRun?.id ? { ...run, ...changedRun } : run)) });
 };
 
 // The daemon's event stream, whose hints make the client read the runs again.
 let changedRun = null;
 let events;
-const event = (value) => {
+function connectFrame(value) {
   const body = new TextEncoder().encode(JSON.stringify(value));
   const head = new Uint8Array(5);
   new DataView(head.buffer).setUint32(1, body.length);
-  events.enqueue(new Uint8Array([...head, ...body]));
-};
+  return new Uint8Array([...head, ...body]);
+}
+const event = (value) => events.enqueue(connectFrame(value));
 function eventStream() {
   const body = new ReadableStream({
     start(controller) {
@@ -116,37 +157,40 @@ const enter = (field, value) => {
 
 async function checkProjectPicker(dialog, task) {
   const project = dialog.querySelector("input.mantine-Select-input");
-  const start = dialog.querySelector("button[type=submit]");
-  const creates = () => calls.filter(({ path }) => path.endsWith("/CreateSession")).length;
-  const before = creates();
+  const start = () => dialog.querySelector("button[type=submit]");
+  const starts = () => calls.filter(({ path }) => path.endsWith("/StartRun")).length;
+  const before = starts();
   for (const [name, text] of [["notes", "notes"], ["missing", "no such project"]]) {
     report.step = `editing Project to ${text}`;
-    project.focus();
-    project.select();
-    await input({ text: "shop" });
-    await until(() => [...document.querySelectorAll("[role=option]")].some((option) =>
-      visible(option) && option.textContent === "shop · /work/shop"));
-    await input({ key: "ArrowDown" });
-    await input({ enter: true });
-    await until(() => project.value === "shop · /work/shop");
+    await pickShop(project);
     await pause(1100);
     report.interactions.project_pick_survives_redraw = project.value === "shop · /work/shop";
-    task.focus();
-    task.select();
+    const field = await until(task);
+    await pointAt(field, true);
+    field.select();
     await input({ text: "keep me" });
-    await until(() => !start.disabled);
-    project.focus();
+    await until(() => !start()?.disabled);
+    await pointAt(project, true);
     await input({ key: "Escape" });
     await input({ enter: true });
-    report.interactions.project_enter_closed = creates() === before;
+    report.interactions.project_enter_closed = starts() === before;
     project.select();
     await input({ text });
     await input({ enter: true });
-    report.interactions[`project_edit_${name}`] = start.disabled && creates() === before && project.value === text;
+    report.interactions[`project_edit_${name}`] = start()?.disabled !== false && starts() === before && project.value === text;
     project.blur();
     await until(() => project.value === "");
   }
-  project.focus();
+}
+async function pickShop(project) {
+  await pointAt(project, true);
+  project.select();
+  await input({ text: "shop" });
+  await until(() => [...document.querySelectorAll("[role=option]")].some((option) =>
+    visible(option) && option.textContent === "shop · /work/shop"));
+  await input({ key: "ArrowDown" });
+  await input({ enter: true });
+  await until(() => project.value === "shop · /work/shop");
 }
 const buttonNamed = (parent, name) => [...(parent?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name);
 const modal = () => [...document.querySelectorAll(".mantine-Modal-content")].find((element) => {
@@ -173,7 +217,9 @@ const clickAt = (x, y) => {
 
 window.addEventListener("load", async () => {
   try {
-    if (new URLSearchParams(location.search).get("probe") === "pipeline-runs") await checkPipelineRuns();
+    const probe = new URLSearchParams(location.search).get("probe");
+    if (probe === "pipeline-runs") await checkPipelineRuns();
+    else if (probe === "chat") await checkProjectChat(report.interactions, true);
     else await checkPage();
   } catch (error) {
     report.error = error.stack ?? String(error);

@@ -8,7 +8,7 @@ import { Card } from "../ui/Card";
 import { SearchInput } from "../ui/SearchInput";
 import { StateFilter } from "../ui/StateFilter";
 import { Empty, Loading } from "../ui/States";
-import { PlusButton } from "./NewSession";
+import { ChatLink } from "./ChatLink";
 import { SessionsTable } from "./SessionsTable";
 
 const FILTERS: { value: SessionFilter; label: string; none: string; noMatch: string }[] = [
@@ -23,18 +23,19 @@ type NoRunsProps = {
   text: string;
   /** How many runs the same search finds among the live and the ended ones. */
   counts: { live: number; ended: number };
-  onNewSession?: () => void;
+  workDir?: string;
+  offerChat?: boolean;
   onShow: (change: { filter: SessionFilter } | { text: string }) => void;
 };
 
-export const offersNewSession = ({ filter, text }: { filter: SessionFilter; text: string }) =>
+export const offersChat = ({ filter, text }: { filter: SessionFilter; text: string }) =>
   filter === "live" && !text.trim();
 
-function NoRuns({ filter: { value, none, noMatch }, text, counts, onNewSession, onShow }: NoRunsProps) {
+function NoRuns({ filter: { value, none, noMatch }, text, counts, workDir, offerChat, onShow }: NoRunsProps) {
   const other = value !== "live" && counts.live ? "live" : "ended";
   let action: ReactNode = null;
-  if (onNewSession && offersNewSession({ filter: value, text })) {
-    action = <PlusButton label="New session" onClick={onNewSession} />;
+  if (offerChat && offersChat({ filter: value, text })) {
+    action = <ChatLink workDir={workDir} />;
   } else if (value !== other && counts[other]) {
     action = (
       <Button variant="default" onClick={() => onShow({ filter: other })}>
@@ -63,7 +64,6 @@ type Props = {
   list: ReturnType<typeof useSessionsView>;
   /** Shows one project's runs, without naming the project in each row. */
   workDir?: string;
-  onNewSession?: () => void;
   actions?: ReactNode;
 };
 
@@ -77,7 +77,7 @@ export function useSessionsView(workDir = "") {
   });
 }
 
-export function SessionsCard({ stored: { details, ended, error: detailsError }, list: [view, show], workDir, onNewSession, actions }: Props) {
+export function SessionsCard({ stored: { details, ended, error: detailsError }, list: [view, show], workDir, actions }: Props) {
   const { filter, text, sort, page } = view;
   const wanted = text.trim().toLowerCase();
   const matches = (run: SessionRow) =>
@@ -92,7 +92,8 @@ export function SessionsCard({ stored: { details, ended, error: detailsError }, 
       filter={chosen}
       text={text.trim()}
       counts={{ live: runsOf("live").length, ended: runsOf("ended").length }}
-      onNewSession={onNewSession}
+      offerChat={!actions}
+      workDir={workDir}
       onShow={show}
     />
   );

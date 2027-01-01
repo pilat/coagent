@@ -22,6 +22,8 @@ const (
 	ProcessServiceName = "coagent.agent.v1.ProcessService"
 	// SubagentServiceName is the fully-qualified name of the SubagentService service.
 	SubagentServiceName = "coagent.agent.v1.SubagentService"
+	// ProjectServiceName is the fully-qualified name of the ProjectService service.
+	ProjectServiceName = "coagent.agent.v1.ProjectService"
 	// OrchestratorServiceName is the fully-qualified name of the OrchestratorService service.
 	OrchestratorServiceName = "coagent.agent.v1.OrchestratorService"
 	// ScheduleServiceName is the fully-qualified name of the ScheduleService service.
@@ -123,6 +125,25 @@ const (
 	// SubagentServiceStopSubagentProcedure is the procedure name of the SubagentService's StopSubagent
 	// RPC.
 	SubagentServiceStopSubagentProcedure = "/coagent.agent.v1.SubagentService/StopSubagent"
+	// ProjectServiceListPipelinesProcedure is the procedure name of the ProjectService's ListPipelines
+	// RPC.
+	ProjectServiceListPipelinesProcedure = "/coagent.agent.v1.ProjectService/ListPipelines"
+	// ProjectServiceReadPipelineProcedure is the procedure name of the ProjectService's ReadPipeline
+	// RPC.
+	ProjectServiceReadPipelineProcedure = "/coagent.agent.v1.ProjectService/ReadPipeline"
+	// ProjectServiceSavePipelineProcedure is the procedure name of the ProjectService's SavePipeline
+	// RPC.
+	ProjectServiceSavePipelineProcedure = "/coagent.agent.v1.ProjectService/SavePipeline"
+	// ProjectServiceListRunsProcedure is the procedure name of the ProjectService's ListRuns RPC.
+	ProjectServiceListRunsProcedure = "/coagent.agent.v1.ProjectService/ListRuns"
+	// ProjectServiceReadRunProcedure is the procedure name of the ProjectService's ReadRun RPC.
+	ProjectServiceReadRunProcedure = "/coagent.agent.v1.ProjectService/ReadRun"
+	// ProjectServiceStartRunProcedure is the procedure name of the ProjectService's StartRun RPC.
+	ProjectServiceStartRunProcedure = "/coagent.agent.v1.ProjectService/StartRun"
+	// ProjectServiceStopRunProcedure is the procedure name of the ProjectService's StopRun RPC.
+	ProjectServiceStopRunProcedure = "/coagent.agent.v1.ProjectService/StopRun"
+	// ProjectServiceSendToBlockProcedure is the procedure name of the ProjectService's SendToBlock RPC.
+	ProjectServiceSendToBlockProcedure = "/coagent.agent.v1.ProjectService/SendToBlock"
 	// OrchestratorServiceListSessionsProcedure is the procedure name of the OrchestratorService's
 	// ListSessions RPC.
 	OrchestratorServiceListSessionsProcedure = "/coagent.agent.v1.OrchestratorService/ListSessions"
@@ -1415,6 +1436,320 @@ func (h subagentServiceHandler) stopSubagent(ctx context.Context, _ connect.Spec
 		return err
 	}
 	res, err := h.svc.StopSubagent(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	projectServiceListPipelinesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProjectService").Methods().ByName("ListPipelines"),
+			Procedure:  ProjectServiceListPipelinesProcedure,
+		}
+	})
+	projectServiceReadPipelineSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProjectService").Methods().ByName("ReadPipeline"),
+			Procedure:  ProjectServiceReadPipelineProcedure,
+		}
+	})
+	projectServiceSavePipelineSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProjectService").Methods().ByName("SavePipeline"),
+			Procedure:  ProjectServiceSavePipelineProcedure,
+		}
+	})
+	projectServiceListRunsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProjectService").Methods().ByName("ListRuns"),
+			Procedure:  ProjectServiceListRunsProcedure,
+		}
+	})
+	projectServiceReadRunSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProjectService").Methods().ByName("ReadRun"),
+			Procedure:  ProjectServiceReadRunProcedure,
+		}
+	})
+	projectServiceStartRunSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProjectService").Methods().ByName("StartRun"),
+			Procedure:  ProjectServiceStartRunProcedure,
+		}
+	})
+	projectServiceStopRunSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProjectService").Methods().ByName("StopRun"),
+			Procedure:  ProjectServiceStopRunProcedure,
+		}
+	})
+	projectServiceSendToBlockSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_agent_v1_agent_proto.Services().ByName("ProjectService").Methods().ByName("SendToBlock"),
+			Procedure:  ProjectServiceSendToBlockProcedure,
+		}
+	})
+)
+
+// ProjectServiceClient is a client for the coagent.agent.v1.ProjectService service.
+type ProjectServiceClient interface {
+	ListPipelines(context.Context, *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error)
+	// ReadPipeline returns the pipeline's document and the revision that SavePipeline wants.
+	ReadPipeline(context.Context, *v1.ReadPipelineRequest) (*v1.ReadPipelineResponse, error)
+	// SavePipeline judges a document as the operator's editor does; what is wrong with it is an answer, not an error.
+	SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error)
+	ListRuns(context.Context, *v1.ListRunsRequest) (*v1.ListRunsResponse, error)
+	ReadRun(context.Context, *v1.ReadRunRequest) (*v1.ReadRunResponse, error)
+	// StartRun launches a run whose end the server tells the chat.
+	StartRun(context.Context, *v1.StartRunRequest) (*v1.StartRunResponse, error)
+	StopRun(context.Context, *v1.StopRunRequest) (*v1.StopRunResponse, error)
+	// SendToBlock queues plain input for a working AI block's session or for a session of its own.
+	SendToBlock(context.Context, *v1.SendToBlockRequest) (*v1.SendToBlockResponse, error)
+}
+
+// NewProjectServiceClient constructs a client for the coagent.agent.v1.ProjectService service.
+// Multiple service clients may share a single connect.Client.
+func NewProjectServiceClient(client *connect.Client) ProjectServiceClient {
+	return &projectServiceClient{client: client}
+}
+
+// ProjectServiceHandler is an implementation of the coagent.agent.v1.ProjectService service.
+type ProjectServiceHandler interface {
+	ListPipelines(context.Context, *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error)
+	// ReadPipeline returns the pipeline's document and the revision that SavePipeline wants.
+	ReadPipeline(context.Context, *v1.ReadPipelineRequest) (*v1.ReadPipelineResponse, error)
+	// SavePipeline judges a document as the operator's editor does; what is wrong with it is an answer, not an error.
+	SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error)
+	ListRuns(context.Context, *v1.ListRunsRequest) (*v1.ListRunsResponse, error)
+	ReadRun(context.Context, *v1.ReadRunRequest) (*v1.ReadRunResponse, error)
+	// StartRun launches a run whose end the server tells the chat.
+	StartRun(context.Context, *v1.StartRunRequest) (*v1.StartRunResponse, error)
+	StopRun(context.Context, *v1.StopRunRequest) (*v1.StopRunResponse, error)
+	// SendToBlock queues plain input for a working AI block's session or for a session of its own.
+	SendToBlock(context.Context, *v1.SendToBlockRequest) (*v1.SendToBlockResponse, error)
+}
+
+// RegisterProjectServiceHandler registers svc as the coagent.agent.v1.ProjectService implementation
+// on server.
+func RegisterProjectServiceHandler(server *connect.Server, svc ProjectServiceHandler) {
+	adapter := projectServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: projectServiceListPipelinesSpec(), Handler: adapter.listPipelines},
+		connect.Method{Spec: projectServiceReadPipelineSpec(), Handler: adapter.readPipeline},
+		connect.Method{Spec: projectServiceSavePipelineSpec(), Handler: adapter.savePipeline},
+		connect.Method{Spec: projectServiceListRunsSpec(), Handler: adapter.listRuns},
+		connect.Method{Spec: projectServiceReadRunSpec(), Handler: adapter.readRun},
+		connect.Method{Spec: projectServiceStartRunSpec(), Handler: adapter.startRun},
+		connect.Method{Spec: projectServiceStopRunSpec(), Handler: adapter.stopRun},
+		connect.Method{Spec: projectServiceSendToBlockSpec(), Handler: adapter.sendToBlock},
+	)
+}
+
+// UnimplementedProjectServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedProjectServiceHandler struct{}
+
+func (UnimplementedProjectServiceHandler) ListPipelines(context.Context, *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProjectService.ListPipelines is not implemented")
+}
+
+func (UnimplementedProjectServiceHandler) ReadPipeline(context.Context, *v1.ReadPipelineRequest) (*v1.ReadPipelineResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProjectService.ReadPipeline is not implemented")
+}
+
+func (UnimplementedProjectServiceHandler) SavePipeline(context.Context, *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProjectService.SavePipeline is not implemented")
+}
+
+func (UnimplementedProjectServiceHandler) ListRuns(context.Context, *v1.ListRunsRequest) (*v1.ListRunsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProjectService.ListRuns is not implemented")
+}
+
+func (UnimplementedProjectServiceHandler) ReadRun(context.Context, *v1.ReadRunRequest) (*v1.ReadRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProjectService.ReadRun is not implemented")
+}
+
+func (UnimplementedProjectServiceHandler) StartRun(context.Context, *v1.StartRunRequest) (*v1.StartRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProjectService.StartRun is not implemented")
+}
+
+func (UnimplementedProjectServiceHandler) StopRun(context.Context, *v1.StopRunRequest) (*v1.StopRunResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProjectService.StopRun is not implemented")
+}
+
+func (UnimplementedProjectServiceHandler) SendToBlock(context.Context, *v1.SendToBlockRequest) (*v1.SendToBlockResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.agent.v1.ProjectService.SendToBlock is not implemented")
+}
+
+type projectServiceClient struct {
+	client *connect.Client
+}
+
+func (c *projectServiceClient) ListPipelines(ctx context.Context, req *v1.ListPipelinesRequest) (*v1.ListPipelinesResponse, error) {
+	var res v1.ListPipelinesResponse
+	if err := c.client.CallUnary(ctx, projectServiceListPipelinesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *projectServiceClient) ReadPipeline(ctx context.Context, req *v1.ReadPipelineRequest) (*v1.ReadPipelineResponse, error) {
+	var res v1.ReadPipelineResponse
+	if err := c.client.CallUnary(ctx, projectServiceReadPipelineSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *projectServiceClient) SavePipeline(ctx context.Context, req *v1.SavePipelineRequest) (*v1.SavePipelineResponse, error) {
+	var res v1.SavePipelineResponse
+	if err := c.client.CallUnary(ctx, projectServiceSavePipelineSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *projectServiceClient) ListRuns(ctx context.Context, req *v1.ListRunsRequest) (*v1.ListRunsResponse, error) {
+	var res v1.ListRunsResponse
+	if err := c.client.CallUnary(ctx, projectServiceListRunsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *projectServiceClient) ReadRun(ctx context.Context, req *v1.ReadRunRequest) (*v1.ReadRunResponse, error) {
+	var res v1.ReadRunResponse
+	if err := c.client.CallUnary(ctx, projectServiceReadRunSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *projectServiceClient) StartRun(ctx context.Context, req *v1.StartRunRequest) (*v1.StartRunResponse, error) {
+	var res v1.StartRunResponse
+	if err := c.client.CallUnary(ctx, projectServiceStartRunSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *projectServiceClient) StopRun(ctx context.Context, req *v1.StopRunRequest) (*v1.StopRunResponse, error) {
+	var res v1.StopRunResponse
+	if err := c.client.CallUnary(ctx, projectServiceStopRunSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *projectServiceClient) SendToBlock(ctx context.Context, req *v1.SendToBlockRequest) (*v1.SendToBlockResponse, error) {
+	var res v1.SendToBlockResponse
+	if err := c.client.CallUnary(ctx, projectServiceSendToBlockSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type projectServiceHandler struct{ svc ProjectServiceHandler }
+
+func (h projectServiceHandler) listPipelines(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListPipelinesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListPipelines(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h projectServiceHandler) readPipeline(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReadPipelineRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReadPipeline(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h projectServiceHandler) savePipeline(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SavePipelineRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SavePipeline(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h projectServiceHandler) listRuns(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListRunsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListRuns(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h projectServiceHandler) readRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReadRunRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReadRun(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h projectServiceHandler) startRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StartRunRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StartRun(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h projectServiceHandler) stopRun(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StopRunRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StopRun(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h projectServiceHandler) sendToBlock(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SendToBlockRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SendToBlock(ctx, &req)
 	if err != nil {
 		return err
 	}

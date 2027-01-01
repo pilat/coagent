@@ -3,7 +3,7 @@ import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { dayWords, fullDate } from "../lib/format";
 import type { Sort } from "../lib/listView";
 import { runStatus } from "../lib/pipelineRuns";
-import { P } from "../lib/pipelines";
+import { chatChange, P } from "../lib/pipelines";
 import { projectName } from "../lib/projects";
 import { hrefOf } from "../lib/route";
 import { tsDate } from "../lib/store";
@@ -22,7 +22,15 @@ const pageOf = ({ workDir, id }: Pipeline) => hrefOf({ page: "pipeline", workDir
 const NAME: Column<Pipeline> = {
   title: "Pipeline",
   sort: ({ name }) => name.toLowerCase(),
-  cell: (pipeline) => <RowName href={pageOf(pipeline)} name={pipeline.name} />,
+  cell: (pipeline) => {
+    const change = chatChange(pipeline);
+    return (
+      <>
+        <RowName href={pageOf(pipeline)} name={pipeline.name} />
+        {change ? <Text className={css.preview}>{change.did} by the project's chat{change.when ? `, ${change.when}` : ""}</Text> : null}
+      </>
+    );
+  },
 };
 
 const PROJECT: Column<Pipeline> = {

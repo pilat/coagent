@@ -68,6 +68,32 @@ func TestHarnessScenario_StopRunLeavesTheOperatorsLaterTurnAlone(t *testing.T) {
 	assert.Equal(t, sessionwire.SessionStatusActive, h.session(session).Status)
 }
 
+func TestHarnessScenario_StopRunNamesWhoAsked(t *testing.T) {
+	for _, caller := range []string{"operator", "app", "chat"} {
+		t.Run(caller, func(t *testing.T) {
+			respond, entered := blockedRespond(t)
+			h := newHarness(t, harnessOptions{respond: respond})
+			id := h.startRun(onlyAsk("ask"), nil)
+			waitForScenarioSignal(t, entered, "model call")
+			session := h.execution(id, "Ask").SessionID
+			want := "⏳ Stopping…"
+			switch caller {
+			case "chat":
+				chat := h.openProjectChat()
+				_, err := h.projectChat().StopRun(h.ctx, chat, id)
+				require.NoError(t, err)
+				want += fmt.Sprintf(" — asked by #%d %s", chat, projectChatName)
+			case "app":
+				require.NoError(t, h.mgr.StopRun(h.ctx, id, "bot"))
+				want += " — asked by app bot"
+			default:
+				require.NoError(t, h.mgr.StopRun(h.ctx, id, ""))
+			}
+			assert.Equal(t, 1, h.countOutbox(session, func(content string) bool { return content == want }), want)
+		})
+	}
+}
+
 func TestHarnessScenario_StoppingOrKillingABlocksSessionStopsItsBlock(t *testing.T) {
 	for _, command := range []string{"/stop", "/kill"} {
 		t.Run(command, func(t *testing.T) {

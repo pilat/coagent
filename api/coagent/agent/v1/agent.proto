@@ -435,6 +435,23 @@ service SubagentService {
   rpc StopSubagent(StopSubagentRequest) returns (StopSubagentResponse);
 }
 
+// ProjectService answers only the live chat of a project, and only about that project. Its answers are texts for
+// the chat's model.
+service ProjectService {
+  rpc ListPipelines(ListPipelinesRequest) returns (ListPipelinesResponse);
+  // ReadPipeline returns the pipeline's document and the revision that SavePipeline wants.
+  rpc ReadPipeline(ReadPipelineRequest) returns (ReadPipelineResponse);
+  // SavePipeline judges a document as the operator's editor does; what is wrong with it is an answer, not an error.
+  rpc SavePipeline(SavePipelineRequest) returns (SavePipelineResponse);
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
+  rpc ReadRun(ReadRunRequest) returns (ReadRunResponse);
+  // StartRun launches a run whose end the server tells the chat.
+  rpc StartRun(StartRunRequest) returns (StartRunResponse);
+  rpc StopRun(StopRunRequest) returns (StopRunResponse);
+  // SendToBlock queues plain input for a working AI block's session or for a session of its own.
+  rpc SendToBlock(SendToBlockRequest) returns (SendToBlockResponse);
+}
+
 service OrchestratorService {
   // ListSessions lists roots visible to a caller whose orchestrator mode remains on.
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
@@ -543,6 +560,91 @@ message EndedSession {
   string state = 2;
   bool running = 3;
   bool changed = 4;
+}
+
+message ListPipelinesRequest {
+  int64 session_id = 1;
+}
+
+message ListPipelinesResponse {
+  string text = 1;
+}
+
+message ReadPipelineRequest {
+  int64 session_id = 1;
+  string pipeline = 2;
+}
+
+message ReadPipelineResponse {
+  string text = 1;
+}
+
+message SavePipelineRequest {
+  reserved 2;
+  reserved "pipeline";
+  int64 session_id = 1;
+  // The revision that was read.
+  int64 revision = 3;
+  // The whole pipeline as JSON.
+  bytes document = 4;
+  // The ID of the pipeline to change; zero makes a new one.
+  int64 pipeline_id = 5;
+}
+
+message SavePipelineResponse {
+  string text = 1;
+}
+
+message ListRunsRequest {
+  int64 session_id = 1;
+  // Empty: the runs of every pipeline.
+  string pipeline = 2;
+  // Empty: runs in every state.
+  string state = 3;
+}
+
+message ListRunsResponse {
+  string text = 1;
+}
+
+message ReadRunRequest {
+  int64 session_id = 1;
+  int64 run_id = 2;
+  // Adds the output of this block.
+  string block = 3;
+}
+
+message ReadRunResponse {
+  string text = 1;
+}
+
+message StartRunRequest {
+  int64 session_id = 1;
+  string pipeline = 2;
+  map<string, string> inputs = 3;
+}
+
+message StartRunResponse {
+  string text = 1;
+}
+
+message StopRunRequest {
+  int64 session_id = 1;
+  int64 run_id = 2;
+}
+
+message StopRunResponse {
+  string text = 1;
+}
+
+message SendToBlockRequest {
+  int64 session_id = 1;
+  int64 target_session_id = 2;
+  string message = 3;
+}
+
+message SendToBlockResponse {
+  string text = 1;
 }
 
 message ListSessionsRequest {

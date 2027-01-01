@@ -6,17 +6,19 @@ type Props = {
   head: (opened: boolean, toggle: () => void) => ReactNode;
   tree: ReactNode;
   facts?: ReactNode;
+  inTab?: boolean;
   children: ReactNode;
 };
 
 /** Both views keep their tree in the same scroller while the work changes. */
-export function RunColumns({ head, tree, facts, children }: Props) {
+export function RunColumns({ head, tree, facts, inTab, children }: Props) {
   const [opened, setOpened] = useState(false);
+  const heading = head(opened, () => setOpened(!opened));
   return (
-    <div className={css.page}>
-      {head(opened, () => setOpened(!opened))}
+    <div className={inTab ? css.inTab : css.page}>
+      {inTab ? null : heading}
       <div className={css.columns}>
-        <div
+        {tree ? <div
           className={css.side}
           data-opened={opened || undefined}
           onClick={(event) => {
@@ -27,8 +29,11 @@ export function RunColumns({ head, tree, facts, children }: Props) {
             <div className={css.treeOfRun}>{tree}</div>
             {facts ? <div className={css.facts}>{facts}</div> : null}
           </Card>
-        </div>
-        <Card flush className={css.views}>{children}</Card>
+        </div> : null}
+        <Card flush className={css.views}>
+          {inTab ? heading : null}
+          <div className={css.viewStack}>{children}</div>
+        </Card>
       </div>
     </div>
   );

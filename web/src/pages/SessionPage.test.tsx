@@ -214,17 +214,17 @@ it("chooses the subagent whose call is in the address, even without a subagent l
   expect(html.match(/inert=""/g)).toHaveLength(1);
 });
 
-it("offers the next step in the place of an ended session's message box", () => {
+it.each(["/work/shop", "/work/temporary"])("offers the next step after an ended session in %s", (workDir) => {
   vi.mocked(useDetails).mockReturnValueOnce({
-    details: [create(SessionDetailsSchema, { id: 1n, killed: true, workDir: "/work/shop", projectName: "shop" })], ended: [], error: null,
+    details: [create(SessionDetailsSchema, { id: 1n, killed: true, workDir, projectName: "shop" })], ended: [], error: null,
   });
   const ended = open(true);
   expect(ended.match(/This session has ended\./g)).toHaveLength(1);
-  expect(ended).toContain("New session in shop");
+  expect(ended).toContain(`href="#/projects/${encodeURIComponent(workDir)}/chat"`);
   const cleared = open(true, 8n);
   expect(cleared).toContain("This session was cleared.");
   expect(cleared).toContain('href="#/sessions/8"');
-  expect(cleared).not.toContain("New session in");
+  expect(cleared).not.toContain("Ask the project");
 });
 
 it.each<{ pane: RunPane | null; name: string }>([

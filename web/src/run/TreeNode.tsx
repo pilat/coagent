@@ -2,7 +2,7 @@ import type { Icon } from "@tabler/icons-react";
 import { useContext, type ReactNode } from "react";
 import { hrefOf, type RunPane } from "../lib/route";
 import css from "./tree.module.css";
-import { RunContext } from "./RunContext";
+import { RunContext, viewRoute } from "./RunContext";
 
 const INDENT = 16;
 
@@ -46,9 +46,9 @@ export function TreeLink({ icon: NodeIcon, name, href, current, mono, depth = 0,
 }
 
 export function TreeNode({ pane, ...props }: Omit<LinkProps, "href" | "current"> & { pane: RunPane | null }) {
-  const { id, selected = null } = useContext(RunContext);
-  const href = hrefOf({ page: "session", id, pane });
-  return <TreeLink {...props} href={href} current={href === hrefOf({ page: "session", id, pane: selected })} />;
+  const shown = useContext(RunContext);
+  const href = hrefOf(viewRoute(shown, pane));
+  return <TreeLink {...props} href={href} current={href === hrefOf(viewRoute(shown, shown.selected ?? null))} />;
 }
 
 /** The count of a section, and how many of them are at work. */

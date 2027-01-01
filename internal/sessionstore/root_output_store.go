@@ -167,6 +167,10 @@ func (s *Store) replaceRoot(
 		return nil, nil, fmt.Errorf("move replacement watches: %w", err)
 	}
 
+	if err := replaceProjectChatTx(ctx, tx, oldSessionID, newRecord.ID); err != nil {
+		return nil, nil, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, nil, fmt.Errorf("commit manager root replacement: %w", err)
 	}

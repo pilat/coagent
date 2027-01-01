@@ -23,30 +23,15 @@ func (s *Service) CreateSession(
 		attrs = map[string]any{}
 	}
 
-	workDir, err := s.store.GetProjectWorkDir(ctx, projectID)
+	create, err := s.newRoot(ctx, projectID, model)
 	if err != nil {
-		return 0, fmt.Errorf("resolve project %d: %w", projectID, err)
+		return 0, err
 	}
 
-	if model == "" {
-		model = s.models.defaultModel
-	}
+	create.Attributes = attrs
+	create.Input = sessionstore.Input{Source: sessionwire.InputSourceUser, Content: prompt}
 
-	level, err := s.models.effort(model, "", "")
-	if err != nil {
-		return 0, fmt.Errorf("resolve reasoning level for model %s: %w", model, err)
-	}
-
-	projectName, err := s.store.GetProjectName(ctx, projectID)
-	if err != nil {
-		return 0, fmt.Errorf("resolve project name: %w", err)
-	}
-
-	record, _, err := s.store.CreateRoot(ctx, sessionstore.RootCreate{
-		ProjectID: projectID, Name: projectName, WorkDir: workDir,
-		Model: model, ReasoningLevel: level, Attributes: attrs,
-		Input: sessionstore.Input{Source: sessionwire.InputSourceUser, Content: prompt},
-	})
+	record, _, err := s.store.CreateRoot(ctx, create)
 	if err != nil {
 		return 0, fmt.Errorf("create manager root: %w", err)
 	}
@@ -56,6 +41,51 @@ func (s *Service) CreateSession(
 	}
 
 	return record.ID, nil
+}
+
+// OpenProjectChat returns the project's live chat, creating an empty root if needed.
+func (s *Service) OpenProjectChat(ctx context.Context, projectID int64) (int64, error) {
+	create, err := s.newRoot(ctx, projectID, "")
+	if err != nil {
+		return 0, err
+	}
+
+	if err := s.environments.CheckFolder(ctx, create.WorkDir); err != nil {
+		return 0, fmt.Errorf("check the project's folder: %w", err)
+	}
+
+	id, err := s.store.OpenProjectChat(ctx, create)
+	if err != nil {
+		return 0, fmt.Errorf("%w", err)
+	}
+
+	return id, nil
+}
+
+// newRoot settles what every root of a project starts with; an empty model is the server's default.
+func (s *Service) newRoot(ctx context.Context, projectID int64, model string) (sessionstore.RootCreate, error) {
+	workDir, err := s.store.GetProjectWorkDir(ctx, projectID)
+	if err != nil {
+		return sessionstore.RootCreate{}, fmt.Errorf("resolve project %d: %w", projectID, err)
+	}
+
+	if model == "" {
+		model = s.models.defaultModel
+	}
+
+	level, err := s.models.effort(model, "", "")
+	if err != nil {
+		return sessionstore.RootCreate{}, fmt.Errorf("resolve reasoning level for model %s: %w", model, err)
+	}
+
+	projectName, err := s.store.GetProjectName(ctx, projectID)
+	if err != nil {
+		return sessionstore.RootCreate{}, fmt.Errorf("resolve project name: %w", err)
+	}
+
+	return sessionstore.RootCreate{
+		ProjectID: projectID, Name: projectName, WorkDir: workDir, Model: model, ReasoningLevel: level,
+	}, nil
 }
 
 // startCreated kills a new root whose launch fails, so no live record outlives a failed create.

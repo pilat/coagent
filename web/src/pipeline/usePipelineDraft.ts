@@ -67,11 +67,10 @@ export function usePipelineDraft(listed: Pipeline, first?: Pipeline, onRefresh?:
     setError("");
   };
 
-  const store = async () => {
-    const revision = edited?.base ?? stored.revision;
+  const store = async (document: Pipeline) => {
     const answer = await pipelines.savePipeline({
       workDir: listed.workDir,
-      pipeline: savedForm({ ...draft, revision }),
+      pipeline: savedForm(document),
     });
     setRefused({ problems: answer.problems, old: false });
     if (!answer.pipeline) return;
@@ -83,12 +82,11 @@ export function usePipelineDraft(listed: Pipeline, first?: Pipeline, onRefresh?:
     emit();
   };
 
-  const save = async () => {
-    if (saving.current || !dirty || stale) return;
-    if (!draft.id && accepted.current?.id) return;
+  const send = async (document: Pipeline) => {
+    if (saving.current) return;
     saving.current = true;
     setError("");
-    const found = mistakes(draft);
+    const found = mistakes(document);
     if (found.length) {
       setRefused({ problems: found, old: false });
       saving.current = false;
@@ -96,7 +94,7 @@ export function usePipelineDraft(listed: Pipeline, first?: Pipeline, onRefresh?:
     }
     setBusy(true);
     try {
-      await store();
+      await store(document);
     } catch (err) {
       setError(handleApiError(err));
     }
@@ -105,6 +103,15 @@ export function usePipelineDraft(listed: Pipeline, first?: Pipeline, onRefresh?:
     emit();
     setBusy(false);
     saving.current = false;
+  };
+
+  const save = async () => {
+    if (!dirty || stale || (!draft.id && accepted.current?.id)) return;
+    await send({ ...draft, revision: edited?.base ?? stored.revision });
+  };
+
+  const restore = async () => {
+    if (!dirty && stored.previous) await send(stored.previous);
   };
 
   return {
@@ -124,6 +131,7 @@ export function usePipelineDraft(listed: Pipeline, first?: Pipeline, onRefresh?:
     discard,
     keep,
     save,
+    restore,
   };
 }
 

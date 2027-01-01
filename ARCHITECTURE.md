@@ -40,7 +40,7 @@ coagent status ── coagent.v1 GetStatus on daemon.sock ── localapi
                                                      one per tree ──> sessions and tools
 ```
 
-A client submits work as a session. Each tree's separate agent process owns its
+A client launches a run or sends work to a session, including a project's chat. Each tree's separate agent process owns its
 sessions' agent-loop activations, model facts, tool registries and prompt projections.
 Roots' messages and tool trails reach clients through output-log reads.
 The daemon coordinates work that crosses sessions, survives a process restart,
@@ -69,7 +69,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `api/coagent/agent/v1/agentv1connect` — generated ConnectRPC bindings of `coagent.agent.v1`.
 - `cmd/coagent` — server, hidden agent and command composition roots, CLI product policy and daemon lifecycle commands. Refuses non-Linux platforms before hidden modes or command dispatch ([ADR-0062](docs/adr/0062-linux-only-supported-runtime.md)).
 - `internal/agent` — the separate process runtime of one tree; follows its control stream, runs sessions, answers operator reads, and owns the tree's process supervisor and tool resources.
-- `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents and the orchestrator host carrying the tree token; the loopback relay carries its programs' connections to the egress socket.
+- `internal/agentclient` — the agent's side of the agent protocol: control stream and replies, run openings and sources, history, live events, model, configuration, web search, process and tool-ledger calls, subagents, orchestrator and project-chat hosts carrying the tree token; the loopback relay carries its programs' connections to the egress socket.
 - `internal/agentserver` — owns the agent socket's HTTP server, tree authentication, control stream, checked handlers and their joins, run sources and model grants, host-authored rows and output masking.
 - `internal/budget` — one-shot root-tree budget policy, ledger contract and receipt rendering.
 - `internal/catalog` — external model metadata acquisition, caching and identifier matching.
@@ -101,7 +101,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/mcpstore` — the durable MCP registry ledger and scope precedence.
 - `internal/memory` — the curated per-project memory ledger.
 - `internal/managerdelivery` — parked with its one caller, the Telegram manager: transport-neutral chat entry, ordered cursor delivery and retry policy.
-- `internal/managercontrol` — operator and app controller capabilities, registered-project box acts, pipeline reads filtered through discovery's project listing and operator-only writes, run control with app project/start authority, typed configuration acts through `configapply`, project creation and manager chat adaptation.
+- `internal/managercontrol` — operator and app controller capabilities, registered-project box acts, pipeline reads filtered through discovery's project listing and operator-only API writes, run control with app project/start authority, typed configuration acts through `configapply`, project creation, opening a project's chat and manager chat adaptation.
 - `internal/managerdiscovery` — manager-facing project listing (temporary ones included), boxes by project, names and hosts of box secrets, model and spawn-favorites discovery.
 - `internal/marketplace` — marketplace clones, their refresh and plugin layout, and the skill and subagent files read from them.
 - `internal/migrate` — SQLite opening and schema migration with production backup policy.
@@ -109,9 +109,11 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/orchestrator` — the shared host contract, its types, page limits, tool ids and signal texts.
 - `internal/pipeline` — pure document validation, connection paths, run transitions, once-only judging and framed value substitution; imports only controller vocabulary and the standard library.
 - `internal/pipeline/pipelinetest` — test-support builder for connected AI blocks; imported only by tests, never by a binary.
-- `internal/pipelinestore` — pipeline documents, revisions and soft removal per project; schedule occurrences using `schedule`'s due rule; run snapshots, executions and command logs, atomic starts, ends and moves, stop and run again; reads add current model, effort and schedule history without rewriting documents.
+- `internal/pipelinestore` — pipeline documents, revisions, operator baseline and soft removal per project; schedule occurrences using `schedule`'s due rule; run snapshots, executions and command logs, atomic starts, ends and moves, stop and run again; reads show current model, effort and schedule history.
+- `internal/pipelinetext` — server-side bounded tool answers and document decoding for a project's chat.
 - `internal/progress` — transport-neutral diagnostic status facts and Markdown rendering.
 - `internal/progressruntime` — on-demand status projection and live runner/model/context state.
+- `internal/projectchat` — the project chat's tool IDs and shared pipeline save request.
 - `internal/projectpath` — project-root text resolution, the temporary-project path rule, and project-name validation.
 - `internal/backgroundprocess` — the ledger of background Bash processes, its completion input, and the settling of rows that no live process owns.
 - `internal/processsupervisor` — runs each session's background Bash processes on the agent's side: slots, launch, guardian, output capture and its readers, deadline, cancellation, waits, and the list of running processes the model sees.
@@ -131,7 +133,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/sessionbus` — in-process session-event subscriptions and non-blocking fan-out.
 - `internal/sessionevent` — session-to-controller notification vocabulary.
 - `internal/sessionfile` — input and sent-file storage and inspection used by the agent, with pure names, errors and model-facing notes used by the server; depends only on coagenthome, humanize and llmwire.
-- `internal/sessionstore` — project registry, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor, orchestrator read positions and the session-file-read ledger for write-guard checks.
+- `internal/sessionstore` — project registry and chat root, durable sessions, messages, inbox, atomic producer delivery, output log, chat focus/cursor, orchestrator read positions and the session-file-read ledger for write-guard checks.
 - `internal/sessionstore/sessionstoretest` — test fixture for a bare root row; imported only by tests, never by a binary.
 - `internal/sessionwire` — shared session and ledger vocabulary: tree facts, run openings and sources with shared directory readers, commits, inbox, output, session and completion state, processes, subagents, schedules, curated memories, MCP definitions, budget state, limits and receipts, configuration edit outcomes, search results and shared host texts.
 - `internal/shellenv` — captured per-work-directory shell environment for child processes in a box.
@@ -485,6 +487,7 @@ A first block message uses `source=agent` and run provenance, grants no command 
 Tree creation takes the image from the root's run snapshot, including after edits, removal, restart and later conversation. Independent sessions use the default box. Apps launch in scope, stop only runs they started and cannot run again.
 Command blocks use that same snapshot and box entry without a session. Scripts and values travel on stdin; only scripts run as code, values become environment variables. Command work ends before its block can advance the run; StopRun joins cancelled commands within its caller's context and RunAgain waits for those already cancelled before its transaction. Boot fails unfinished commands absent from this server's registry ([ADR-0144](docs/adr/0144-a-command-block-runs-in-the-box-without-a-session-or-an-agent.md)).
 A signal or configuration restart announces service ending before shutdown; interrupted or unstarted commands wait for boot, while an observed natural end is still stored.
+When a run started by the project's chat ends, its terminal transaction enqueues a single outcome for the current chat, keyed by run and newest execution. The notice carries no block output. A refused inbox write is logged and the terminal transaction can still commit.
 EndBlock masks and bounds output, errors and reason; log references use that same ledger function when read. A command's live 256 KiB log is masked when served, retaining a margin for secrets split by a cut.
 `ChatSessions` alone omits run roots when run end and root update are older than 24 hours, no input is pending and status is not active, suspended or stopping. API `ListSessions` and orchestrator `list_sessions` share this rule. Details, titles, focus, address reads and project visibility stay available; new input or running again restores listing.
 
@@ -927,6 +930,12 @@ The model-facing signal contains ids, project name and outcome kind, without tar
 Its persist-only chat row carries the target's shared display name, including title; it never enters the watcher's transcript.
 For `/clear` the chat names the cleared session and replacement id. The target sees neither surface.
 
+### Project chat boundary
+
+The store moves the chat pointer on `/clear` and replaces a killed root on opening. Opening leaves it dormant.
+The agent protocol checks tree membership. Project tools require the live chat, scope targets to its project and refuse sends to orchestrators.
+[ADR-0147](docs/adr/0147-a-project-has-one-chat-and-it-can-change-the-projects-pipelines.md) records the save and image rules.
+
 ### Credential boundary
 
 Secrets are parsed from the coagent secrets file into an in-memory map, not
@@ -1088,7 +1097,8 @@ copy on disk, outside the box unless the operator opens the profile directory as
 An app's optional project scope lists clean absolute work directories; an explicit empty list is refused. It covers
 a root by its project's work directory; an out-of-project-scope root reads as missing.
 An app reads its scoped pipelines and runs, starts runs and stops only those it started; it cannot change pipelines, run again, mutate settings, create projects or keep chat state, and ends only roots it started. A project-scoped
-app cannot send or upload to a root whose newest replacement has orchestrator mode on. Wake hints remain unfiltered root ids.
+app cannot send or upload to an orchestrator root. All apps are refused the same writes to a project's chat and cannot open it.
+Both write checks follow root replacements. Wake hints remain unfiltered root ids.
 An operator may name any regular file its box lets it read; an app names only clean paths beneath
 its root project's input-files directory. After name and target checks, its files are inspected once;
 hidden files, links out, missing files and non-regular files use the same app-upload refusal.
@@ -1337,7 +1347,7 @@ No model lock is held during the provider call. A cancelled client may return fi
 before closing its provider client, so a stop cannot leave a model call in flight. Provider retries remain in `llm`.
 
 Opening, source, history, model and event payloads use the shared Go types as JSON within typed proto envelopes;
-process records and ends, subagent, orchestrator and tool-ledger payloads use typed proto fields.
+process records and ends, subagent, orchestrator, project chat and tool-ledger payloads use typed proto fields.
 Image bytes cross beside the JSON in message order, one entry per image slot; stored references keep no bytes.
 `ErrInputResolved`, `ErrProcessNotFound`, `context.Canceled` and `context.DeadlineExceeded` retain identity.
 Configuration, search and model-call errors retain their text with secret values hidden; other errors retain their text.

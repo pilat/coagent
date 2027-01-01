@@ -10,6 +10,7 @@ const (
 	PromptGroupSkills
 	PromptGroupWeb
 	PromptGroupSessions
+	PromptGroupPipelines
 )
 
 // PromptGroup names one line of the prompt's tool inventory. The core owns each

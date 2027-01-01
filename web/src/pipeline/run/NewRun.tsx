@@ -105,8 +105,8 @@ export function NewRunForm({ workDir, only, given, onClose }: Props) {
       {projectField}
       {empty ? (
         <>
-          <Text size="sm" c="dimmed">{projectName(folder)} has no pipeline yet. Draw one before starting a run.</Text>
-          <PipelineOffers workDir={folder} />
+          <Text size="sm" c="dimmed">{projectName(folder)} has no pipeline yet. Make one before starting a run.</Text>
+          <PipelineOffers workDir={folder} onChoose={onClose} />
         </>
       ) : null}
       {active && choose ? picker.field : null}

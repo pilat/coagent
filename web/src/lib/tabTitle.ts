@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { chatsThatNeed } from "./projectChat";
 import { runsThatNeed } from "./runLists";
 import { sessionsThatNeed } from "./store";
 import { getToken } from "./token";
@@ -8,7 +9,7 @@ export const tabTitle = (page: string, waiting: number) => (waiting ? `(${waitin
 
 /** Names the browser's tab after the page; null leaves the name to a component inside it. */
 export function useTabTitle(page: string | null) {
-  const title = page === null ? null : tabTitle(page, getToken() ? runsThatNeed() + sessionsThatNeed() : 0);
+  const title = page === null ? null : tabTitle(page, getToken() ? runsThatNeed() + sessionsThatNeed() + chatsThatNeed() : 0);
   useEffect(() => {
     if (title !== null) document.title = title;
   }, [title]);

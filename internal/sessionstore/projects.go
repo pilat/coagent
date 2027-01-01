@@ -13,6 +13,8 @@ type ProjectRow struct {
 	Name    string
 	WorkDir string
 	Hidden  bool
+	// ChatSessionID is the root that is or last was the project's chat; 0 when none was opened.
+	ChatSessionID int64
 }
 
 func (s *Store) GetOrCreateProject(ctx context.Context, workDir string) (int64, error) {
@@ -54,7 +56,7 @@ func (s *Store) GetProjectWorkDir(ctx context.Context, projectID int64) (string,
 // ListProjects returns every project. Root-prefix filtering is done by the caller
 // in Go, not via SQL LIKE — an underscore in a home path is a LIKE wildcard.
 func (s *Store) ListProjects(ctx context.Context) ([]ProjectRow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, work_dir, hidden FROM projects`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, work_dir, hidden, COALESCE(chat_session_id, 0) FROM projects`)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
@@ -64,7 +66,7 @@ func (s *Store) ListProjects(ctx context.Context) ([]ProjectRow, error) {
 
 	for rows.Next() {
 		var p ProjectRow
-		if err := rows.Scan(&p.ID, &p.Name, &p.WorkDir, &p.Hidden); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.WorkDir, &p.Hidden, &p.ChatSessionID); err != nil {
 			return nil, fmt.Errorf("scan project: %w", err)
 		}
 

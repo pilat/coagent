@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"slices"
 
@@ -11,9 +12,13 @@ import (
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
-// delegate acts with human-delegated authority: an orchestrator root, or an app when root is nil.
+// projectChatName is how a session sees the chat of its project as a sender.
+const projectChatName = "the project's chat"
+
+// delegate acts with human-delegated authority: an orchestrator root, a project's chat, or an app when root is nil.
 type delegate struct {
 	root *sessionwire.SessionRecord
+	chat bool
 	app  string
 }
 
@@ -42,6 +47,14 @@ func (h orchestratorHost) provenance(ctx context.Context, from delegate) (map[st
 		}, nil
 	}
 
+	if from.chat {
+		return map[string]any{
+			sessionwire.InputAttributeSenderSessionID: actor.Session,
+			sessionwire.InputAttributeSenderName:      projectChatName,
+			sessionwire.InputAttributeSenderTitle:     projectChatName,
+		}, nil
+	}
+
 	project, err := h.s.store.GetProjectName(ctx, from.root.ProjectID)
 	if err != nil {
 		return nil, fmt.Errorf("load sender project: %w", err)
@@ -54,4 +67,41 @@ func (h orchestratorHost) provenance(ctx context.Context, from delegate) (map[st
 		sessionwire.InputAttributeSenderName:      sessionstore.ChatDisplayName(project, title),
 		sessionwire.InputAttributeSenderTitle:     title,
 	}, nil
+}
+
+func (h orchestratorHost) enqueueSent(
+	ctx context.Context, from delegate, target *sessionwire.SessionRecord, input sessionstore.Input,
+) (bool, error) {
+	var unread bool
+
+	err := h.s.store.WithTx(ctx, func(tx *sql.Tx) error {
+		queued, err := sessionstore.EnqueueTx(ctx, tx, input)
+		if err != nil {
+			return fmt.Errorf("enqueue sent message: %w", err)
+		}
+
+		if from.root == nil {
+			if queued.Input != nil && controllerapi.SpawnedByApp(target.Attributes) == from.app {
+				return sessionstore.NameUntitledRootTx(ctx, tx, target.ID, input.TitleSource())
+			}
+
+			return nil
+		}
+
+		if from.chat {
+			return nil
+		}
+
+		unread, err = sessionstore.ArmWatchTx(ctx, tx, from.root.ID, target.ID, false)
+		if err != nil {
+			return fmt.Errorf("arm sent session watch: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return false, fmt.Errorf("%w", err)
+	}
+
+	return unread, nil
 }

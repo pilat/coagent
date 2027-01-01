@@ -31,6 +31,7 @@ export function storedRoot(id: bigint, details?: SessionDetails): Root {
     id,
     key: String(id),
     runId: details?.runId ? String(details.runId) : undefined,
+    chat: details?.projectChat,
     project: details?.projectName ?? "",
     projectDir: details?.workDir ?? "",
     title: details?.title ?? "",
@@ -91,7 +92,8 @@ export function listedSessions(details: SessionDetails[], filter: SessionFilter,
   const runs =
     filter === "ended"
       ? details.filter((detail) => !detail.runId && ended(detail)).map(endedRun)
-      : [...S.roots.values()].filter((root) => (withBlocks || !root.runId) && PICK[filter](root)).map((r) => liveRun(r, stored.get(r.key)));
+      : [...S.roots.values()].filter((root) => (withBlocks || (!root.chat && !root.runId)) && PICK[filter](root))
+        .map((r) => liveRun(r, stored.get(r.key)));
   return runs.filter((r) => !workDir || r.workDir === workDir).sort(newestFirst);
 }
 

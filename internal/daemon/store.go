@@ -79,5 +79,7 @@ type Store interface { //nolint:interfacebloat // Lifecycle commands share atomi
 	GetProjectName(ctx context.Context, projectID int64) (string, error)
 	ChatSessions(context.Context) ([]sessionstore.ChatSession, error)
 	ListProjects(context.Context) ([]sessionstore.ProjectRow, error)
+	OpenProjectChat(context.Context, sessionstore.RootCreate) (int64, error)
+	ChatProject(context.Context, int64) (sessionstore.ProjectRow, bool, error)
 	ReactivateForSchedule(context.Context, int64) (bool, error)
 }

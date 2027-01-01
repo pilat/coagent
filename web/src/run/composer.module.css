@@ -35,11 +35,18 @@
   flex: 1;
   flex-wrap: wrap;
   justify-content: flex-end;
+  min-width: 0;
   height: 1lh;
   overflow: hidden;
   color: var(--ui-text-tertiary);
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* Keep the first hint on a clipped second line when even that part cannot fit. */
+.hint::before {
+  content: "";
+  height: 1lh;
 }
 
 .setting {

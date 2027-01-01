@@ -24,7 +24,8 @@ function page() {
     return opening;
   });
   vi.mocked(useEffect).mockImplementation((effect) => { effect(); });
-  return (newest: bigint, loading = false, atEnd = false) => useReadMark("1", newest, atEnd, loading);
+  return (newest: bigint, loading = false, atEnd = false, showIntro = false) =>
+    useReadMark("1", newest, atEnd, loading, showIntro);
 }
 
 const hasNew = (after: bigint | null) => buildItems(
@@ -74,4 +75,11 @@ it("keeps the opening mark when both the listed preview and the log have not arr
   const draw = page();
   expect(draw(0n, true)).toBe(8n);
   expect(seenOf("1")).toBe(8n);
+});
+
+it("reads the intro's log without consuming a newer preview", () => {
+  markSeen("1", 8n);
+  S.roots.set("1", { ...storedRoot(1n), latest: create(OutputPreviewSchema, { id: 20n }) });
+  page()(17n, false, false, true);
+  expect(seenOf("1")).toBe(17n);
 });

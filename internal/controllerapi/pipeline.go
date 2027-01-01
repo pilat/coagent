@@ -29,6 +29,13 @@ const (
 	TestLess    TestOperator = "less than"
 )
 
+const (
+	// SavedByOperator is an ordinary save through the operator API.
+	SavedByOperator = "operator"
+	// SavedByChat is the project's chat.
+	SavedByChat = "chat"
+)
+
 // BlockKind names what carries out a block.
 type BlockKind string
 
@@ -55,6 +62,10 @@ type Pipeline struct {
 	UpdatedAt time.Time `json:"-"`
 	// LastRun is nil while the pipeline has never run.
 	LastRun *RunSummary `json:"-"`
+	SavedBy string      `json:"-"`
+	// Previous is the last definition saved by the operator, with the current ID and revision for Undo.
+	// It is nil after an operator save or when only the chat has saved this pipeline.
+	Previous *Pipeline `json:"-"`
 }
 
 // PipelineInput is a named text that a run is started with.

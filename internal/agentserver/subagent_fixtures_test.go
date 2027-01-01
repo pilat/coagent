@@ -17,6 +17,7 @@ type protocolToolCall struct {
 	latest  bool
 	spawn   sessionwire.SubagentSpawn
 	session orchestrator.SpawnRequest
+	project protocolProjectCall
 }
 
 type protocolToolOwner struct {
@@ -35,6 +36,7 @@ type protocolToolOwner struct {
 	pending    bool
 	page       orchestrator.Page
 	ended      orchestrator.Ended
+	text       string
 }
 
 func (o *protocolToolOwner) Spawn(

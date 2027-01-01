@@ -1,6 +1,7 @@
 const PAGES = {
   "#/projects": "Projects",
   "#/projects/%2Fwork%2Fshop": "shop",
+  "#/projects/%2Fwork%2Fshop/chat": "shop",
   "#/projects/%2Fwork%2Fshop/pipelines": "shop",
   "#/projects/%2Fwork%2Fshop/pipelines/17": "Checked change",
   "#/projects/%2Fwork%2Fshop/environment": "shop",
@@ -134,30 +135,36 @@ async function measureOpening(log) {
 }
 
 async function checkPage() {
-  report.step = "initial New session";
-  location.hash = "#/sessions";
-  const button = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "New session"));
-  button?.click();
+  report.step = "New run keeps its inputs after a refused start";
+  location.hash = "#/runs";
+  const button = await until(() => buttonNamed(document.querySelector("main"), "New run"));
+  button.click();
   const dialog = await until(() => [...document.querySelectorAll("[role=dialog]")].find(visible));
-  const task = dialog?.querySelector("textarea");
+  const task = () => dialog.querySelector("textarea");
+  const project = dialog.querySelector("input.mantine-Select-input");
   recordCursor("shell_menu", document.querySelector(".mantine-AppShell-navbar a[href='#/projects']"));
-  await until(() => document.activeElement?.matches("input.mantine-Select-input"));
-  enter(task, "keep me");
-  await new Promise(requestAnimationFrame);
-  report.interactions.new_session_asks_for_project = document.activeElement.value === "" &&
-    dialog.querySelector("button[type=submit]").disabled;
-  recordCursor("disabled_control", dialog?.querySelector("button[type=submit]:disabled"));
+  await until(() => document.activeElement === project);
+  report.interactions.new_run_asks_for_project = project.value === "" && dialog.querySelector("button[type=submit]").disabled;
+  recordCursor("disabled_control", dialog.querySelector("button[type=submit]:disabled"));
   await checkProjectPicker(dialog, task);
-  const temporary = await until(() => [...document.querySelectorAll("[role=option]")]
-    .find((option) => visible(option) && option.textContent === "A temporary project"));
-  temporary.click();
-  await until(() => !dialog.querySelector("button[type=submit]").disabled);
-  dialog.querySelector("button[type=submit]").click();
-  const refusal = await until(() => dialog?.querySelector("[role=alert]"));
+  report.step = "submit the refused run";
+  await pickShop(project);
+  const field = await until(task);
+  await pointAt(field, true);
+  field.select();
+  await input({ text: "keep me" });
+  await until(() => dialog.querySelector("button[type=submit]")?.disabled === false);
+  await pointAt(dialog.querySelector("button[type=submit]"), true);
+  await until(() => buttonNamed(dialog, "Cancel")?.disabled);
+  await input({ key: "Escape" });
+  report.interactions.busy_form_stays = visible(dialog) && buttonNamed(dialog, "Cancel")?.disabled === true;
+  const refusal = await until(() => dialog.querySelector("[role=alert]"));
   const shown = visible(dialog);
-  const refused = visible(refusal);
-  const kept = task?.value ?? "";
-  report.interactions.refusal_keeps_place = dialog.querySelector("input.mantine-Select-input").value === "A temporary project";
+  const refused = visible(refusal) && refusal.textContent.includes("Start refused");
+  const kept = task()?.value ?? "";
+  report.interactions.refusal_keeps_place = project.value === "shop · /work/shop";
+  await pointAt(buttonNamed(dialog, "Cancel"), true);
+  await until(() => !visible(dialog));
   const navbar = document.querySelector(".mantine-AppShell-navbar");
   const main = document.querySelector(".mantine-AppShell-main");
   Object.assign(report, {

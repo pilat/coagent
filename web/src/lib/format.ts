@@ -33,6 +33,14 @@ export function pastWords(at: Date, now = new Date()): string {
   return midnight(at) === midnight(now) ? ago(at.getTime()) : dayWords(at, now);
 }
 
+/** The same in a sentence: 2 min ago, 3 h ago, yesterday 21:27. */
+export function agoWords(at: Date, now = new Date()): string {
+  if (midnight(at) !== midnight(now)) return dayWords(at, now);
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+}
+
 /** 2nd, 3rd, 11th. */
 export function ordinal(n: number): string {
   const ending = Math.floor(n / 10) % 10 === 1 ? undefined : ["st", "nd", "rd"][(n % 10) - 1];
