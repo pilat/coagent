@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Sort } from "../lib/listView";
-import { storedRoot, type Run } from "../lib/runs";
+import { storedRoot, type SessionRow } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { render } from "../test/render";
-import { RunsCard } from "./RunsCard";
+import { SessionsCard } from "./SessionsCard";
 
 const view = vi.hoisted(() => ({ filter: "live", text: "" }));
 vi.mock("../lib/listView", () => ({
@@ -15,14 +15,14 @@ afterEach(() => {
   S.loaded = false;
 });
 
-const past: Run = { id: "3", title: "Fix the login", project: "shop", workDir: "/shop", model: "", started: null, last: null };
+const past: SessionRow = { id: "3", title: "Fix the login", project: "shop", workDir: "/shop", model: "", started: null, last: null };
 
-function card(filter: string, text: string, live: string[], ended: Run[]): string {
+function card(filter: string, text: string, live: string[], ended: SessionRow[]): string {
   S.loaded = true;
   S.roots.clear();
   live.forEach((title, i) => S.roots.set(String(i + 7), { ...storedRoot(BigInt(i + 7)), title }));
   Object.assign(view, { filter, text });
-  return render(<RunsCard stored={{ details: [], ended, error: null }} onNewRun={() => {}} />);
+  return render(<SessionsCard stored={{ details: [], ended, error: null }} onNewSession={() => {}} />);
 }
 
 it.each([

@@ -4,17 +4,17 @@ import { boxesOf, boxKey, useBoxes } from "../lib/boxes";
 import { usePipelines } from "../lib/usePipelines";
 import { projectList, runsOfProject } from "../lib/projects";
 import { hrefOf, type ProjectTab, type Route } from "../lib/route";
-import { useDetails } from "../lib/runs";
+import { useDetails } from "../lib/sessionRows";
 import { S, loadAll, tsDate } from "../lib/store";
 import { Page } from "../ui/Page";
 import { Figure, MonoValue, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import { BoxState } from "./BoxFacts";
 import { BoxCard } from "./BoxCard";
-import { PlusButton, useNewRun } from "./NewRun";
+import { PlusButton, useNewSession } from "./NewSession";
 import { ProjectState } from "./ProjectState";
 import { ProjectPipelines } from "./ProjectPipelines";
-import { RunsCard } from "./RunsCard";
+import { SessionsCard } from "./SessionsCard";
 
 const TABS: { value: ProjectTab; label: string; icon: Icon }[] = [
   { value: "runs", label: "Runs", icon: IconActivity },
@@ -41,7 +41,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
   const rows = boxesOf(workDir, name, boxes?.boxes ?? [], pipelines.pipelines);
   const shown = rows.find((row) => row.box?.running) ?? rows.find((row) => row.box);
   // The path stands in the form, where it can be corrected.
-  const newRun = useNewRun({ kind: unlisted ? "folder" : "project", value: workDir }, name);
+  const newSession = useNewSession({ kind: unlisted ? "folder" : "project", value: workDir }, name);
   const reason = S.error || (tab === "runs" ? stored.error : pipelines.error);
   return (
     <Page
@@ -79,7 +79,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           pipelines.retry();
         },
       } : null}
-      actions={<PlusButton label="New run" onClick={() => newRun.open()} />}
+      actions={<PlusButton label="New run" onClick={() => newSession.open()} />}
     >
       <Tabs value={tab} activateTabWithKeyboard={false} keepMounted={false}>
         <Tabs.List>
@@ -95,7 +95,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           ))}
         </Tabs.List>
         <Tabs.Panel value="runs" pt="lg">
-          {S.loaded || !S.error ? <RunsCard stored={stored} workDir={workDir} onNewRun={() => newRun.open()} /> : null}
+          {S.loaded || !S.error ? <SessionsCard stored={stored} workDir={workDir} onNewSession={() => newSession.open()} /> : null}
         </Tabs.Panel>
         <Tabs.Panel value="pipelines" pt="lg">
           <ProjectPipelines workDir={workDir} read={pipelines} />
@@ -106,7 +106,7 @@ export function ProjectPage({ workDir, tab }: { workDir: string; tab: ProjectTab
           </Stack>
         </Tabs.Panel>
       </Tabs>
-      {newRun.form}
+      {newSession.form}
     </Page>
   );
 }

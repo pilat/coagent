@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { useDetails } from "./runs";
+import { useDetails } from "./sessionRows";
 
 it("keeps an unread details response distinct from an empty answer", () => {
   let observed: ReturnType<typeof useDetails> | undefined;

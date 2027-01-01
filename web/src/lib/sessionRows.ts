@@ -3,10 +3,10 @@ import { InputSender, RuntimeState, type SessionDetails } from "../gen/coagent/v
 import { handleApiError, sessions } from "./client";
 import { RETRY_MS, S, needs, stateOf, tsDate, type Root } from "./store";
 
-export type RunFilter = "live" | "working" | "needs" | "ended";
+export type SessionFilter = "live" | "working" | "needs" | "ended";
 
 /** One run in a list. `root` is the live session's row; an ended run has only what the daemon stored. */
-export type Run = {
+export type SessionRow = {
   id: string;
   title: string;
   project: string;
@@ -17,7 +17,7 @@ export type Run = {
   root?: Root;
 };
 
-export const runName = (id: string | bigint, title: string) => title || `Untitled #${id}`;
+export const sessionName = (id: string | bigint, title: string) => title || `Untitled #${id}`;
 
 /** The daemon's stored identity while the live list does not hold this run. */
 export function storedRoot(id: bigint, details?: SessionDetails): Root {
@@ -42,9 +42,9 @@ export function storedRoot(id: bigint, details?: SessionDetails): Root {
 
 // Without a date a run has just started or is still ending: it goes first.
 const time = (d: Date | null) => d?.getTime() ?? Infinity;
-const newestFirst = (a: Run, b: Run) => time(b.last) - time(a.last) || Number(b.id) - Number(a.id);
+const newestFirst = (a: SessionRow, b: SessionRow) => time(b.last) - time(a.last) || Number(b.id) - Number(a.id);
 
-function endedRun(d: SessionDetails): Run {
+function endedRun(d: SessionDetails): SessionRow {
   return {
     id: String(d.id),
     title: d.title,
@@ -56,7 +56,7 @@ function endedRun(d: SessionDetails): Run {
   };
 }
 
-function liveRun(root: Root, details?: SessionDetails): Run {
+function liveRun(root: Root, details?: SessionDetails): SessionRow {
   return {
     id: root.key,
     title: root.title,
@@ -69,7 +69,7 @@ function liveRun(root: Root, details?: SessionDetails): Run {
   };
 }
 
-const PICK: Record<Exclude<RunFilter, "ended">, (r: Root) => boolean> = {
+const PICK: Record<Exclude<SessionFilter, "ended">, (r: Root) => boolean> = {
   live: () => true,
   working: (r) => stateOf(r).k === "working",
   needs,
@@ -79,7 +79,7 @@ const PICK: Record<Exclude<RunFilter, "ended">, (r: Root) => boolean> = {
 const ended = (d: SessionDetails) => d.killed || d.status === "terminating";
 
 /** The runs under `filter`, newest first; `workDir` keeps one project's. */
-export function listRuns(details: SessionDetails[], filter: RunFilter, workDir = ""): Run[] {
+export function listedSessions(details: SessionDetails[], filter: SessionFilter, workDir = ""): SessionRow[] {
   const stored = new Map(details.map((d) => [String(d.id), d]));
   const runs =
     filter === "ended"
@@ -94,7 +94,7 @@ let lastDetails: SessionDetails[] | null = null;
 /** What the daemon stored about every run; read again when a run starts or ends and with every read of the projects. */
 export function useDetails(finished = false): {
   details: SessionDetails[] | null;
-  ended: Run[];
+  ended: SessionRow[];
   error: string | null;
 } {
   const [state, setState] = useState({ details: lastDetails, error: null as string | null });
@@ -120,6 +120,6 @@ export function useDetails(finished = false): {
       window.clearTimeout(retry);
     };
   }, [live, S.projects, finished, failures]);
-  const ended = useMemo(() => listRuns(state.details ?? [], "ended"), [state.details]);
+  const ended = useMemo(() => listedSessions(state.details ?? [], "ended"), [state.details]);
   return { ...state, ended };
 }

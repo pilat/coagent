@@ -11,7 +11,7 @@ import {
 import { configuration, pipelines } from "../lib/client";
 import { C } from "../lib/configuration";
 import { P } from "../lib/pipelines";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { checkedChange } from "../test/pipeline";
 import { render } from "../test/render";

@@ -213,7 +213,7 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 - `src/ConfigurationBar.tsx`, `src/ConfigurationDialogs.tsx`: pending, invalid-file, restarting and restarted states; restart, discard and rollback explanations with named changes and working runs.
 - `src/theme.ts`: dark and violet palettes, spacing, font sizes, radii, Mantine defaults, component classes and variables that follow the tokens.
 - `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel (`panel.module.css`), confirmation dialog and form dialog pieces.
-- `src/pages/{ProjectsPage,ProjectPage,ProjectState,RunsPage,RunsCard,RunsTable,Ago}.tsx`: project and run pages, filters, state counts and tables.
+- `src/pages/{ProjectsPage,ProjectPage,ProjectState,SessionsPage,SessionsCard,SessionsTable,Ago}.tsx`: project and run pages, filters, state counts and tables.
 - `src/pages/{PipelinesPage,ProjectPipelines,PipelinesTable,PipelinePage,When}.tsx` owns the global and project pipeline lists, Scheduled filters, held row order, last-run and next-start facts, removal and the editor. `#/pipelines`, project `/pipelines` and `/pipelines/<id>` open them. The former `/pipeline` opens the project tab.
 - `src/pages/{FirstPipeline,NewPipeline}.tsx`: blank and example offers, plus a project choice for New pipeline. Project `/pipelines/new` and `/pipelines/example` open unsaved drafts.
 - `src/lib/{pipelines,pipeline,pipelineWays,pipelineLayout,pipelineRoutes,pipelineRuns}.ts`: independent pipeline reads, block kinds, server-equivalent ways back, deterministic absent positions, preferred clear side lanes and labels, and run-state words. Equal polled documents preserve the drawing's viewport.
@@ -225,13 +225,13 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 - `src/pages/{EnvironmentsPage,BoxCard,BoxFacts,BoxActions,BoxDialog,BoxImageCard,BoxReadNote}.tsx`: filtered boxes, project Environment cards, shared actions and losses, image edits and dated failed reads. `src/lib/boxes.ts` keeps the last answer; `src/lib/boxWork.ts` keeps each tab's box acts and refusals outside page lifetimes.
 - `src/pages/{SecretsPage,SecretForm}.tsx`, `src/lib/{boxSecrets,hosts}.ts`: saved and in-use secret names and hosts, pending additions/changes/removals, Keep it, name selection and pasted-host cleaning. Values are never fields.
 - `src/lib/{configuration,differences}.ts`: signed-in configuration reads, captured revisions, typed changes, shared restart state, refusals and names of pending settings. `useConfigurationAct` owns a configuration form's revision and dismissible refusal; the existing `useAct` owns ordinary asynchronous actions. `src/lib/live.ts` refreshes model facts after this tab's restart or an in-use provider/model change.
-- `src/pages/{NewRun,NewProject,RunsPage}.tsx`, `src/lib/startRun.ts`: one shared run form body, place fields owned by each entry, and ordered project creation, session creation and durable sending before the list refresh. A refused creation keeps the task unsent. Orchestrator mode is granted only through an existing run's menu.
+- `src/pages/{NewSession,NewProject,SessionsPage}.tsx`, `src/lib/startSession.ts`: one shared run form body, place fields owned by each entry, and ordered project creation, session creation and durable sending before the list refresh. A refused creation keeps the task unsent. Orchestrator mode is granted only through an existing run's menu.
 - `src/lib/projects.ts`: the listed projects plus missing live-root folders and the form's preset folder, deduplicated by folder.
-- `src/lib/route.ts`, `src/lib/runs.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.
+- `src/lib/route.ts`, `src/lib/sessionRows.ts`: hash addresses and live or ended run facts from `ListSessions` and `ListSessionDetails`.
 - `src/lib/tabTitle.ts`, `src/lib/place.ts`: the browser tab's title and the place in a page.
 - `src/lib/listView.ts`, `src/lib/models.ts`: remembered list views and shared model labels and short names.
 - `src/lib/preview.ts`: plain previews and recognition of the daemon's status reports.
-- `src/pages/{RunPage,RunEnd}.tsx`, `src/run/useRunPage.ts`: the addressed run, its chosen view, read mark, local sends, replacement navigation and the next step for an ended run.
+- `src/pages/{SessionPage,SessionEnd}.tsx`, `src/run/useRunPage.ts`: the addressed run, its chosen view, read mark, local sends, replacement navigation and the next step for an ended run.
 - `src/run/{RunHead,RunActions,StopButton,StateBadge}.tsx`: identity, cost and tokens, actions shared by the page and rows, and shared state words.
 - `src/run/{RunTree,TreeNode,RunPath}.tsx`, `tree.module.css`: the tree of conversations and processes, and a view's path above it.
 - `src/run/{Timeline,Rows,Fold,FileRow,Prose,Time,Disclosure,LogError}.tsx`, `useFollowEnd.ts`, `items.ts`: the conversation, failed reads and scrolling.

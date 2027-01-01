@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it, vi } from "vitest";
 import { BudgetState, GetSessionStatusResponseSchema } from "../gen/coagent/v1/coagent_pb";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import type { RootState } from "../lib/store";
 import { render } from "../test/render";
 import { useRunQuestion } from "./RunActions";

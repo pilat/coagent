@@ -2,9 +2,9 @@ import { MantineProvider } from "@mantine/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { S } from "../lib/store";
-import { RunsCard } from "./RunsCard";
-import { RunsPage } from "./RunsPage";
-import { RunsTable } from "./RunsTable";
+import { SessionsCard } from "./SessionsCard";
+import { SessionsPage } from "./SessionsPage";
+import { SessionsTable } from "./SessionsTable";
 
 const controls = vi.hoisted(() => ({
   filter: undefined as ((value: string) => void) | undefined,
@@ -21,18 +21,18 @@ vi.mock("@mantine/core", async (original) => ({
     return null;
   },
 }));
-vi.mock("../lib/runs", async (original) => ({
-  ...await original<typeof import("../lib/runs")>(),
+vi.mock("../lib/sessionRows", async (original) => ({
+  ...await original<typeof import("../lib/sessionRows")>(),
   useDetails: () => ({ details: [], ended: [], error: null }),
 }));
-vi.mock("./RunsTable", () => ({ RunsTable: vi.fn(() => null) }));
+vi.mock("./SessionsTable", () => ({ SessionsTable: vi.fn(() => null) }));
 
-it("remembers the Runs page after reopening and resets it when text or filter changes", () => {
+it("remembers the Sessions page after reopening and resets it when text or filter changes", () => {
   S.loaded = true;
   S.error = null;
   S.roots.clear();
-  const render = () => renderToStaticMarkup(<MantineProvider env="test"><RunsPage /></MantineProvider>);
-  const table = () => vi.mocked(RunsTable).mock.calls.at(-1)![0];
+  const render = () => renderToStaticMarkup(<MantineProvider env="test"><SessionsPage /></MantineProvider>);
+  const table = () => vi.mocked(SessionsTable).mock.calls.at(-1)![0];
   render();
   table().onPageChange(2);
   render();
@@ -51,9 +51,9 @@ it("keeps the order of a list after reopening, and each project's list by itself
   S.loaded = true;
   const render = (workDir?: string) => {
     renderToStaticMarkup(
-      <MantineProvider env="test"><RunsCard stored={{ details: [], ended: [], error: null }} workDir={workDir} onNewRun={() => {}} /></MantineProvider>,
+      <MantineProvider env="test"><SessionsCard stored={{ details: [], ended: [], error: null }} workDir={workDir} onNewSession={() => {}} /></MantineProvider>,
     );
-    return vi.mocked(RunsTable).mock.calls.at(-1)![0];
+    return vi.mocked(SessionsTable).mock.calls.at(-1)![0];
   };
   const byName = { by: "Run", desc: false };
   render("/src/tool").onSort(byName);

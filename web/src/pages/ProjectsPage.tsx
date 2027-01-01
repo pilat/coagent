@@ -16,7 +16,7 @@ import { Empty, Loading } from "../ui/States";
 import { FolderPath, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import { useNewProject } from "./NewProject";
-import { PlusButton, useNewRun } from "./NewRun";
+import { PlusButton, useNewSession } from "./NewSession";
 import css from "./pages.module.css";
 import { ProjectState } from "./ProjectState";
 
@@ -68,7 +68,7 @@ const COLUMNS: Column<Row>[] = [
   },
 ];
 
-const actions = (onNewRun: (workDir: string) => void): Column<Row> => ({
+const actions = (onNewSession: (workDir: string) => void): Column<Row> => ({
   title: "Actions",
   hideTitle: true,
   right: true,
@@ -78,7 +78,7 @@ const actions = (onNewRun: (workDir: string) => void): Column<Row> => ({
       variant="subtle"
       size="compact-xs"
       aria-label={`New run in ${project.name}`}
-      onClick={() => onNewRun(project.workDir)}
+      onClick={() => onNewSession(project.workDir)}
     >
       New run
     </Button>
@@ -129,7 +129,7 @@ export function ProjectsPage() {
     page: 1,
   });
   const { filter, text, sort } = view;
-  const newRun = useNewRun({ kind: "project", value: "" });
+  const newSession = useNewSession({ kind: "project", value: "" });
   const newProject = useNewProject();
   const wanted = text.trim().toLowerCase();
   const found: Row[] = projectList()
@@ -182,11 +182,11 @@ export function ProjectsPage() {
               />
             ) : <Loading />}
             minWidth={700}
-            columns={[...COLUMNS, actions((workDir) => newRun.open({ kind: "project", value: workDir }))]}
+            columns={[...COLUMNS, actions((workDir) => newSession.open({ kind: "project", value: workDir }))]}
           />
         </Card>
       ) : null}
-      {newRun.form}
+      {newSession.form}
       {newProject.form}
     </Page>
   );

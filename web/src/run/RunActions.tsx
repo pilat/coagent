@@ -2,7 +2,7 @@ import { ActionIcon, Menu, TextInput } from "@mantine/core";
 import { IconCircleX, IconDots, IconHierarchy2, IconPencil } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { handleApiError, sessions } from "../lib/client";
-import { runName } from "../lib/runs";
+import { sessionName } from "../lib/sessionRows";
 import { refreshList, S, type Root } from "../lib/store";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { DialogForm, FormDialog } from "../ui/FormDialog";
@@ -101,7 +101,7 @@ type Action = { title: string; text: string; confirm: string; call: () => Promis
 
 export function killOf(root: Root): Action {
   return {
-    title: `Kill “${runName(root.key, root.title)}”?`,
+    title: `Kill “${sessionName(root.key, root.title)}”?`,
     text: "The run ends for good. Its work, subagents and processes stop, and it takes no more messages. You can still read its output.",
     confirm: "Kill this run",
     call: () => sessions.killSession({ sessionId: root.id }),
@@ -109,7 +109,7 @@ export function killOf(root: Root): Action {
 }
 
 export function orchestratorOf(root: Root): Action {
-  const name = runName(root.key, root.title);
+  const name = sessionName(root.key, root.title);
   return {
     title: `Turn orchestrator mode ${root.orch ? "off" : "on"} for “${name}”?`,
     text: root.orch

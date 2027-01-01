@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { sessions } from "../lib/client";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { RenameForm, RunDialogs, useRunQuestion } from "./RunActions";
 

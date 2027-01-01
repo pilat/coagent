@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, expect, it } from "vitest";
 import { ProjectSchema } from "../gen/coagent/v1/coagent_pb";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { render } from "../test/render";
 import { ProjectsPage } from "./ProjectsPage";

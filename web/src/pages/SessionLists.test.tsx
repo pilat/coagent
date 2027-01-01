@@ -1,10 +1,10 @@
 import { MantineProvider } from "@mantine/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import { useDetails } from "../lib/runs";
+import { useDetails } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { ProjectPage } from "./ProjectPage";
-import { RunsPage } from "./RunsPage";
+import { SessionsPage } from "./SessionsPage";
 
 const view = vi.hoisted(() => ({ filter: "ended" as "live" | "ended" }));
 vi.mock("react", async (original) => {
@@ -13,8 +13,8 @@ vi.mock("react", async (original) => {
     initial && typeof initial === "object" && "filter" in initial ? { ...initial, filter: view.filter } : initial,
   ) };
 });
-vi.mock("../lib/runs", async (original) => ({
-  ...await original<typeof import("../lib/runs")>(), useDetails: vi.fn(),
+vi.mock("../lib/sessionRows", async (original) => ({
+  ...await original<typeof import("../lib/sessionRows")>(), useDetails: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -27,7 +27,7 @@ beforeEach(() => {
 
 it.each(["runs", "project"])("keeps unread, failed and empty details apart on %s", (page) => {
   const html = () => renderToStaticMarkup(<MantineProvider env="test">
-    {page === "runs" ? <RunsPage /> : <ProjectPage workDir="/src/tool" tab="runs" />}
+    {page === "runs" ? <SessionsPage /> : <ProjectPage workDir="/src/tool" tab="runs" />}
   </MantineProvider>);
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
   expect(html()).toContain("mantine-Loader-root");

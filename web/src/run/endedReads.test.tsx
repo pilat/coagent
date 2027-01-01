@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ListBackgroundProcessesResponseSchema, ListSessionDetailsResponseSchema, ListSubagentsResponseSchema, SessionDetailsSchema } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
-import { useDetails } from "../lib/runs";
+import { useDetails } from "../lib/sessionRows";
 import { render } from "../test/render";
 import { ProcessList, useProcesses } from "./ProcessList";
 import { RunContext } from "./RunContext";

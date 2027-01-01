@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { createBox, recreateBox, removeBox } from "../lib/boxWork";
 import { wantedImage, type ProjectBox } from "../lib/boxes";
 import { C } from "../lib/configuration";
-import { listRuns } from "../lib/runs";
+import { listedSessions } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { ConfirmDialog, DialogList } from "../ui/ConfirmDialog";
 import { RunLink } from "../ui/RunLink";
@@ -84,7 +84,7 @@ export function BoxDialog({ asked, defaultBoxImage, readError, onClose }: Props)
   const makesBox = act === "create" || act === "recreate";
   const { run, lost, stays, ...question } = questionOf(act, row, waiting);
   // Sessions work in the box for the default image; the server refuses for a run that works in another.
-  const working = act === "create" || row.image ? [] : listRuns([], "working", row.workDir);
+  const working = act === "create" || row.image ? [] : listedSessions([], "working", row.workDir);
   let body: ReactNode = (
     <>
       <div>{row.workDir}</div>

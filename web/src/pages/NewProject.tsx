@@ -1,14 +1,14 @@
 import { SegmentedControl, TextInput } from "@mantine/core";
-import type { RunPlace } from "../lib/startRun";
-import { NewRunForm, useRunPlace } from "./NewRun";
+import type { SessionPlace } from "../lib/startSession";
+import { NewSessionForm, useSessionPlace } from "./NewSession";
 
-function ProjectFields({ place, onChange }: { place: RunPlace; onChange: (place: RunPlace) => void }) {
+function ProjectFields({ place, onChange }: { place: SessionPlace; onChange: (place: SessionPlace) => void }) {
   return (
     <>
       <SegmentedControl
         data={[{ value: "new", label: "Name" }, { value: "folder", label: "Existing folder" }]}
         value={place.kind}
-        onChange={(kind) => onChange({ kind: kind as RunPlace["kind"], value: "" })}
+        onChange={(kind) => onChange({ kind: kind as SessionPlace["kind"], value: "" })}
       />
       <TextInput
         label={place.kind === "new" ? "Name" : "Folder"}
@@ -24,11 +24,11 @@ function ProjectFields({ place, onChange }: { place: RunPlace; onChange: (place:
 }
 
 export function useNewProject() {
-  const { open, onPlace, ...form } = useRunPlace({ kind: "new", value: "" });
+  const { open, onPlace, ...form } = useSessionPlace({ kind: "new", value: "" });
   return {
     open,
     form: (
-      <NewRunForm
+      <NewSessionForm
         {...form}
         title="New project"
         taskLabel="First run"
@@ -37,7 +37,7 @@ export function useNewProject() {
         focusTask={false}
       >
         <ProjectFields place={form.place} onChange={onPlace} />
-      </NewRunForm>
+      </NewSessionForm>
     ),
   };
 }

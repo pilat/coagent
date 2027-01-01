@@ -2,7 +2,7 @@ import { Button } from "@mantine/core";
 import { IconMessageOff } from "@tabler/icons-react";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { go, hrefOf, type RunPane } from "../lib/route";
-import { storedRoot, useDetails } from "../lib/runs";
+import { storedRoot, useDetails } from "../lib/sessionRows";
 import { S, stateOf } from "../lib/store";
 import { useTabTitle } from "../lib/tabTitle";
 import { Composer } from "../run/Composer";
@@ -23,7 +23,7 @@ import { useItems, useReadMark, useReplacement, useRuntime } from "../run/useRun
 import { useSubagents } from "../run/useSubagents";
 import { Card } from "../ui/Card";
 import { Empty, Loading } from "../ui/States";
-import { RunEnd } from "./RunEnd";
+import { SessionEnd } from "./SessionEnd";
 
 /** What the tree has chosen; a tool call is a detail of the conversation that made it. */
 function selectionOf(pane: RunPane | null, sessionId: bigint): Exclude<RunPane, { kind: "call" }> | null {
@@ -58,7 +58,7 @@ function NoRun({ id, log }: { id: string; log: ReturnType<typeof useLog> }) {
 }
 
 /** Keeping shown content mounted preserves its draft, focus and knowledge that the run was live. */
-export function RunPage({ id, pane = null }: Props) {
+export function SessionPage({ id, pane = null }: Props) {
   const log = useLog(BigInt(id));
   const shown = useRef(false);
   const unknown = !shown.current && !S.roots.has(id);
@@ -141,7 +141,7 @@ function RunContent({ id, pane = null, log }: Props & { log: ReturnType<typeof u
                   refusal={modelRefusal && `The model was not changed: ${modelRefusal}`}
                   settings={state ? <ModelSelect root={root} act={actOnModel} /> : null}
                 />
-                {ended ? <RunEnd root={root} next={log.next} /> : null}
+                {ended ? <SessionEnd root={root} next={log.next} /> : null}
               </div>
               {selected?.kind === "subagent" ? (
                 <div key={selected.id} className={css.view}>

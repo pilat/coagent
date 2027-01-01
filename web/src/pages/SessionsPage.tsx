@@ -1,19 +1,19 @@
 import { Select } from "@mantine/core";
 import { useState } from "react";
 import { projectList } from "../lib/projects";
-import { useDetails } from "../lib/runs";
+import { useDetails } from "../lib/sessionRows";
 import { S, loadAll } from "../lib/store";
-import type { RunPlace } from "../lib/startRun";
+import type { SessionPlace } from "../lib/startSession";
 import { Page } from "../ui/Page";
-import { NewRunForm, PlusButton, useRunPlace } from "./NewRun";
-import { RunsCard } from "./RunsCard";
+import { NewSessionForm, PlusButton, useSessionPlace } from "./NewSession";
+import { SessionsCard } from "./SessionsCard";
 
 // Project paths are absolute, so the temporary choice cannot collide with one.
 const TEMPORARY = ":temporary";
-const UNCHOSEN: RunPlace = { kind: "project", value: "" };
+const UNCHOSEN: SessionPlace = { kind: "project", value: "" };
 
 function useRunPicker() {
-  const { open, onPlace, ...form } = useRunPlace(UNCHOSEN);
+  const { open, onPlace, ...form } = useSessionPlace(UNCHOSEN);
   const [search, setSearch] = useState("");
   const data = projectList().map((project) => ({
     value: project.workDir,
@@ -25,7 +25,7 @@ function useRunPicker() {
   return {
     open,
     form: (
-      <NewRunForm
+      <NewSessionForm
         {...form}
         place={label && search === label ? form.place : UNCHOSEN}
         title="New run"
@@ -58,24 +58,24 @@ function useRunPicker() {
             if (event.key === "Enter") event.preventDefault();
           }}
         />
-      </NewRunForm>
+      </NewSessionForm>
     ),
   };
 }
 
-export function RunsPage() {
+export function SessionsPage() {
   const stored = useDetails();
-  const newRun = useRunPicker();
+  const newSession = useRunPicker();
   const reason = S.error ?? stored.error;
   return (
     <Page
       title="Runs"
       description="Conversations with an agent in a project."
       failed={reason ? { what: "the runs", reason, onRetry: () => void loadAll() } : null}
-      actions={<PlusButton label="New run" onClick={() => newRun.open()} />}
+      actions={<PlusButton label="New run" onClick={() => newSession.open()} />}
     >
-      {S.loaded || !S.error ? <RunsCard stored={stored} onNewRun={() => newRun.open()} /> : null}
-      {newRun.form}
+      {S.loaded || !S.error ? <SessionsCard stored={stored} onNewSession={() => newSession.open()} /> : null}
+      {newSession.form}
     </Page>
   );
 }

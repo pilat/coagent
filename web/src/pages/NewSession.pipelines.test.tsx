@@ -4,7 +4,7 @@ import { discovery, pipelines, sessions } from "../lib/client";
 import * as send from "../lib/send";
 import { S } from "../lib/store";
 import { forgetToken, saveToken } from "../lib/token";
-import { NewRunForm } from "./NewRun";
+import { NewSessionForm } from "./NewSession";
 
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(), useState: vi.fn(),
@@ -22,7 +22,7 @@ afterEach(() => {
   S.roots.clear();
 });
 
-it("opens a started run while ListPipelines is still pending", async () => {
+it("opens a started session while ListPipelines is still pending", async () => {
   vi.useFakeTimers();
   saveToken("present");
   vi.spyOn(discovery, "listProjects").mockResolvedValue({ projects: [] } as never);
@@ -39,7 +39,7 @@ it("opens a started run while ListPipelines is still pending", async () => {
     return [state[field], (next: unknown) => { state[field] = next; }] as never;
   });
   const close = vi.fn();
-  const form = NewRunForm({ place, title: "New run", opened: true, onClose: close });
+  const form = NewSessionForm({ place, title: "New run", opened: true, onClose: close });
   form.props.onSubmit();
   try {
     await vi.advanceTimersByTimeAsync(0);

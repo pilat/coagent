@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { GetConfigurationResponseSchema, RuntimeState } from "./gen/coagent/v1/coagent_pb";
 import { C } from "./lib/configuration";
-import { storedRoot } from "./lib/runs";
+import { storedRoot } from "./lib/sessionRows";
 import { S } from "./lib/store";
 import { render } from "./test/render";
 import { RestartDialog, RollbackNote } from "./ConfigurationDialogs";

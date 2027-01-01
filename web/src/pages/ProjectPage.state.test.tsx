@@ -4,7 +4,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ProjectSchema } from "../gen/coagent/v1/coagent_pb";
 import { useBoxes } from "../lib/boxes";
 import type { ProjectTab } from "../lib/route";
-import { storedRoot, useDetails } from "../lib/runs";
+import { storedRoot, useDetails } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { render } from "../test/render";
 import { ProjectPage } from "./ProjectPage";
@@ -13,8 +13,8 @@ vi.mock("../lib/boxes", async (original) => ({
   ...await original<typeof import("../lib/boxes")>(),
   useBoxes: vi.fn(() => ({ boxes: null, readAt: null, error: "" })),
 }));
-vi.mock("../lib/runs", async (original) => ({
-  ...await original<typeof import("../lib/runs")>(),
+vi.mock("../lib/sessionRows", async (original) => ({
+  ...await original<typeof import("../lib/sessionRows")>(),
   useDetails: vi.fn(() => ({ details: null, ended: [], error: null })),
 }));
 

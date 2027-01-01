@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Select } from "@mantine/core";
 import { ModelSchema } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { render } from "../test/render";
 import { ModelSelect } from "./ModelSelect";

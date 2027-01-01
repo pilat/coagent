@@ -4,7 +4,7 @@ import type { Sort } from "../lib/listView";
 import { modelName } from "../lib/models";
 import { previewLine } from "../lib/preview";
 import { hrefOf } from "../lib/route";
-import { runName, type Run } from "../lib/runs";
+import { sessionName, type SessionRow } from "../lib/sessionRows";
 import { S, needs, stateOf, type StateKind } from "../lib/store";
 import { RunDialogs, RunMenu, useRunQuestion } from "../run/RunActions";
 import { StateBadge } from "../run/StateBadge";
@@ -21,12 +21,12 @@ const PAGE = 50;
 // What waits for the operator stands above what works, and that above what rests.
 const URGENCY: Record<StateKind, number> = { blocked: 4, replied: 4, working: 3, later: 2, quiet: 1 };
 
-function urgency({ root }: Run): number {
+function urgency({ root }: SessionRow): number {
   if (!root) return 0;
   return needs(root) ? URGENCY.blocked : URGENCY[stateOf(root).k];
 }
 
-function RunName({ run }: { run: Run }) {
+function RunName({ run }: { run: SessionRow }) {
   const facts = [`#${run.id}`, previewLine(run.root?.latest)].filter(Boolean).join(" · ");
   return (
     <>
@@ -34,7 +34,7 @@ function RunName({ run }: { run: Run }) {
         <Anchor
           className={ui.opensRow}
           href={hrefOf({ page: "run", id: run.id, pane: null })}
-          title={runName(run.id, run.title)}
+          title={sessionName(run.id, run.title)}
           c="var(--ui-text)"
           fw={500}
           size="sm"
@@ -52,7 +52,7 @@ function RunName({ run }: { run: Run }) {
   );
 }
 
-type RowProps = { run: Run; onAsk: ReturnType<typeof useRunQuestion>["ask"] };
+type RowProps = { run: SessionRow; onAsk: ReturnType<typeof useRunQuestion>["ask"] };
 
 function RowActions({ run, onAsk }: RowProps) {
   const { root } = run;
@@ -65,7 +65,7 @@ function RowActions({ run, onAsk }: RowProps) {
   );
 }
 
-const PROJECT: Column<Run> = {
+const PROJECT: Column<SessionRow> = {
   title: "Project",
   width: "16%",
   sort: (run) => run.project.toLowerCase(),
@@ -75,14 +75,14 @@ const PROJECT: Column<Run> = {
 // Without a date a run has just started or is still ending: it counts as newest.
 const time = (at: Date | null) => at?.getTime() ?? Infinity;
 
-const STATE: Column<Run> = {
+const STATE: Column<SessionRow> = {
   title: "State",
   width: 120,
   sort: urgency,
   cell: (run) => <StateBadge state={run.root ? stateOf(run.root) : null} />,
 };
 
-const MODEL_AND_START: Column<Run>[] = [
+const MODEL_AND_START: Column<SessionRow>[] = [
   {
     title: "Model",
     width: "15%",
@@ -104,7 +104,7 @@ const MODEL_AND_START: Column<Run>[] = [
   },
 ];
 
-const lastDate = (title: string): Column<Run> => ({
+const lastDate = (title: string): Column<SessionRow> => ({
   title,
   right: true,
   width: 124,
@@ -113,10 +113,10 @@ const lastDate = (title: string): Column<Run> => ({
 });
 
 // An order by a column absent from this list falls back to its default.
-const orderOf = (columns: Column<Run>[], sort: Sort, ended: boolean): Sort =>
+const orderOf = (columns: Column<SessionRow>[], sort: Sort, ended: boolean): Sort =>
   columns.some(({ title }) => title === sort.by) ? sort : { by: ended ? "Ended" : "State", desc: true };
 
-const current = (run: Run): Run => {
+const current = (run: SessionRow): SessionRow => {
   const root = S.roots.get(run.id);
   if (!root) return { ...run, root };
   return {
@@ -129,7 +129,7 @@ const current = (run: Run): Run => {
 };
 
 type Props = {
-  runs: Run[];
+  runs: SessionRow[];
   ended?: boolean;
   view?: unknown;
   empty?: ReactNode;
@@ -140,11 +140,11 @@ type Props = {
   onPageChange: (page: number) => void;
 };
 
-export function RunsTable(props: Props) {
+export function SessionsTable(props: Props) {
   const { runs, ended = false, view, empty, withProject = false, sort, onSort, page, onPageChange } = props;
   const question = useRunQuestion();
-  const columns: Column<Run>[] = [
-    { title: "Run", sort: (run) => runName(run.id, run.title).toLowerCase(), cell: (run) => <RunName run={run} /> },
+  const columns: Column<SessionRow>[] = [
+    { title: "Run", sort: (run) => sessionName(run.id, run.title).toLowerCase(), cell: (run) => <RunName run={run} /> },
     ...(withProject ? [PROJECT] : []),
     ...(ended ? [] : [STATE]),
     ...MODEL_AND_START,

@@ -1,7 +1,7 @@
 import { Text } from "@mantine/core";
 import { C, closeRollbackNote, discardChanges, restartServer, restarting, useConfigurationAct } from "./lib/configuration";
 import { Kind, count, described, named } from "./lib/differences";
-import { listRuns } from "./lib/runs";
+import { listedSessions } from "./lib/sessionRows";
 import css from "./shell.module.css";
 import { ConfirmDialog, DialogList } from "./ui/ConfirmDialog";
 import { RunLink } from "./ui/RunLink";
@@ -13,7 +13,7 @@ const SHOWN_RUNS = 5;
 export function RestartDialog({ onClose }: { onClose: () => void }) {
   const { busy, refusal, run: restart } = useConfigurationAct(restartServer, onClose);
   const pending = C.value?.pending ?? [];
-  const working = listRuns([], "working");
+  const working = listedSessions([], "working");
   const more = working.length - SHOWN_RUNS;
   return (
     <ConfirmDialog

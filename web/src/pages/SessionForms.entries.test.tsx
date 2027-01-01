@@ -3,16 +3,16 @@ import { SegmentedControl, Select, TextInput } from "@mantine/core";
 import { Children, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProjectSchema } from "../gen/coagent/v1/coagent_pb";
-import { storedRoot } from "../lib/runs";
+import { storedRoot } from "../lib/sessionRows";
 import { S } from "../lib/store";
 import { render } from "../test/render";
 import { DataTable } from "../ui/DataTable";
 import { Empty } from "../ui/States";
-import { NewRunButton, NewRunForm } from "./NewRun";
+import { NewSessionButton, NewSessionForm } from "./NewSession";
 import { ProjectPage } from "./ProjectPage";
 import { ProjectsPage } from "./ProjectsPage";
-import { RunEnd } from "./RunEnd";
-import { RunsPage } from "./RunsPage";
+import { SessionEnd } from "./SessionEnd";
+import { SessionsPage } from "./SessionsPage";
 
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -34,8 +34,8 @@ vi.mock("../lib/boxes", async (original) => ({
   ...await original<typeof import("../lib/boxes")>(),
   useBoxes: () => ({ boxes: null, error: "" }),
 }));
-vi.mock("../lib/runs", async (original) => ({
-  ...await original<typeof import("../lib/runs")>(),
+vi.mock("../lib/sessionRows", async (original) => ({
+  ...await original<typeof import("../lib/sessionRows")>(),
   useDetails: () => ({ details: [], ended: [], error: null }),
 }));
 vi.mock("../lib/usePipelines", () => ({
@@ -72,7 +72,7 @@ function nodes(node: ReactNode): Node[] {
     ? [child as Node, ...nodes((child.props as { children?: ReactNode }).children)] : []);
 }
 
-const formOf = (page: Node) => nodes(page).find((node) => node.type === NewRunForm && node.props.opened)!;
+const formOf = (page: Node) => nodes(page).find((node) => node.type === NewSessionForm && node.props.opened)!;
 const textOf = (html: string) => html.replace(/<[^>]*>/g, "").trim();
 
 function asks(form: Node) {
@@ -103,7 +103,7 @@ afterEach(() => {
   S.roots.clear();
 });
 
-it("a project's page asks for its run, without asking for the project again", () => {
+it("a project's page asks for its session, without asking for the project again", () => {
   const draw = hooks(() => ProjectPage({ workDir: "/work/shop", tab: "runs" }));
   draw().props.actions.props.onClick();
   const form = formOf(draw());
@@ -121,18 +121,18 @@ it("a project's row starts in that project without a place picker", () => {
   expect(form.props.place).toEqual({ kind: "project", value: "/work/shop" });
 });
 
-it("an ended run offers a new run in its project without a place picker", () => {
+it("an ended session offers a new session in its project without a place picker", () => {
   const root = { ...storedRoot(7n), project: "shop", projectDir: "/work/shop" };
-  const button = nodes(RunEnd({ root, next: 0n })).find((node) => node.type === NewRunButton)!;
-  const draw = hooks(() => NewRunButton(button.props as Parameters<typeof NewRunButton>[0]));
+  const button = nodes(SessionEnd({ root, next: 0n })).find((node) => node.type === NewSessionButton)!;
+  const draw = hooks(() => NewSessionButton(button.props as Parameters<typeof NewSessionButton>[0]));
   nodes(draw()).find((node) => node.props.label === "New run in shop")!.props.onClick();
   expect(asks(formOf(draw()))).toEqual(projectShape("New run in shop"));
 });
 
-it("Runs asks only for a project and a task, with no preset or mode switch", () => {
+it("Sessions asks only for a project and a task, with no preset or mode switch", () => {
   const live = { ...storedRoot(8n), project: "new arrival", projectDir: "/work/new-arrival" };
   S.roots.set(live.key, live);
-  const draw = hooks(RunsPage);
+  const draw = hooks(SessionsPage);
   draw().props.actions.props.onClick();
   const form = formOf(draw());
   expect(asks(form)).toEqual({
@@ -147,7 +147,7 @@ it("Runs asks only for a project and a task, with no preset or mode switch", () 
 
 it("the temporary choice is distinct from a listed namesake, last, and never preset", () => {
   S.projects.push(create(ProjectSchema, { name: "A temporary project", workDir: "/work/temporary" }));
-  const draw = hooks(RunsPage);
+  const draw = hooks(SessionsPage);
   draw().props.actions.props.onClick();
   const field = nodes(formOf(draw()).props.children).find((node) => node.type === Select);
   expect(field).toBeDefined();
@@ -162,7 +162,7 @@ it("the temporary choice is distinct from a listed namesake, last, and never pre
 });
 
 it.each(["notes", "no such project"])("forgets a chosen project as soon as the field shows %s", (search) => {
-  const draw = hooks(RunsPage);
+  const draw = hooks(SessionsPage);
   draw().props.actions.props.onClick();
   const field = () => nodes(formOf(draw()).props.children).find((node) => node.type === Select)!;
   field().props.onChange("/work/shop");
@@ -171,7 +171,7 @@ it.each(["notes", "no such project"])("forgets a chosen project as soon as the f
 });
 
 it("keeps a freshly picked option through its search callback and later redraws", () => {
-  const draw = hooks(RunsPage);
+  const draw = hooks(SessionsPage);
   draw().props.actions.props.onClick();
   const field = () => nodes(formOf(draw()).props.children).find((node) => node.type === Select)!;
   const previous = field().props;
@@ -182,7 +182,7 @@ it("keeps a freshly picked option through its search callback and later redraws"
 });
 
 it("never submits Enter from the Project field, leaving option navigation to Select", () => {
-  const draw = hooks(RunsPage);
+  const draw = hooks(SessionsPage);
   draw().props.actions.props.onClick();
   const field = nodes(formOf(draw()).props.children).find((node) => node.type === Select)!;
   const preventDefault = vi.fn();
@@ -191,7 +191,7 @@ it("never submits Enter from the Project field, leaving option navigation to Sel
 });
 
 it("clears an unmatched field on blur, also after a temporary choice", () => {
-  const draw = hooks(RunsPage);
+  const draw = hooks(SessionsPage);
   draw().props.actions.props.onClick();
   const field = () => nodes(formOf(draw()).props.children).find((node) => node.type === Select)!;
   field().props.onChange(field().props.data.at(-1).value);
@@ -226,7 +226,7 @@ function newProject(fromEmpty: boolean) {
   return { draw, form };
 }
 
-it("the Projects header opens New project with a name and a first run", () => newProject(false));
+it("the Projects header opens New project with a name and a first session", () => newProject(false));
 it("the empty Projects list opens the same New project form", () => newProject(true));
 
 it("New project keeps its first task for an existing folder too", () => {
@@ -248,7 +248,7 @@ it("New project keeps its first task for an existing folder too", () => {
   expect(current.props.submitLabel).toBe("Start first run");
 });
 
-it("an unlisted project asks only for its corrected folder before the run", () => {
+it("an unlisted project asks only for its corrected folder before the session", () => {
   const draw = hooks(() => ProjectPage({ workDir: "/work/gone", tab: "runs" }));
   draw().props.actions.props.onClick();
   const form = formOf(draw());
