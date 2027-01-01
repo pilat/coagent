@@ -11,7 +11,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/llmwire"
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 )
 
 type commandJoinProbe struct {
@@ -104,10 +104,10 @@ func commandOnlyDefinition() controllerapi.Pipeline {
 	return pipelineOf([]controllerapi.Block{bashBlock("Build", "build")}, after("", "Build"))
 }
 
-func committedCommand(t *testing.T, h *harness) pipelinestore.Progress {
+func committedCommand(t *testing.T, h *harness) runstore.Progress {
 	t.Helper()
 	saved := h.savePipeline(commandOnlyDefinition())
-	progress, err := h.mgr.pipelines.StartRun(h.ctx, pipelinestore.Launch{PipelineID: saved.ID})
+	progress, err := h.mgr.runs.StartRun(h.ctx, runstore.Launch{PipelineID: saved.ID})
 	require.NoError(t, err)
 	require.Len(t, progress.Commands, 1)
 

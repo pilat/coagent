@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 )
 
 type runningCommand struct {
@@ -15,7 +15,7 @@ type runningCommand struct {
 }
 
 // Registration precedes the goroutine so Stop and recovery cannot miss committed work about to start.
-func (s *Service) registerCommand(ctx context.Context, command pipelinestore.Command) (context.Context, func()) {
+func (s *Service) registerCommand(ctx context.Context, command runstore.Command) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	live := &runningCommand{
 		runID:    command.RunID,

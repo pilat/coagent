@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/pilat/coagent/internal/pipeline"
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 )
 
 const logBytes = 256 * 1024
@@ -34,9 +34,9 @@ type commandStream struct {
 
 func newCommandOutput() *commandOutput {
 	return &commandOutput{
-		out:    tail{size: pipelinestore.HandedOnBytes + pipelinestore.OutputMargin()},
-		errors: tail{size: pipelinestore.HandedOnBytes + pipelinestore.OutputMargin()},
-		log:    tail{size: logBytes + pipelinestore.OutputMargin()},
+		out:    tail{size: runstore.HandedOnBytes + runstore.OutputMargin()},
+		errors: tail{size: runstore.HandedOnBytes + runstore.OutputMargin()},
+		log:    tail{size: logBytes + runstore.OutputMargin()},
 	}
 }
 

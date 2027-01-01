@@ -36,6 +36,7 @@ import (
 	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/progressruntime"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
@@ -493,15 +494,17 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	applier := newHarnessApplier(cfg, o.applier)
 	search := newHarnessSearch(cfg)
 	sources := newHarnessSources(cfg, registry)
+	settle := func(model, effort string) (string, string, error) {
+		return config.BlockModel(cfg, model, effort)
+	}
 	h.mgr = New(
 		ctx,
 		store,
 		h.newEnvironments(cfg),
 		harnessEgress{},
 		links,
-		pipelinestore.NewStore(db, store, func(model, effort string) (string, string, error) {
-			return config.BlockModel(cfg, model, effort)
-		}),
+		pipelinestore.NewStore(db, store, settle, time.Now),
+		runstore.NewStore(db, store, settle),
 		budgets,
 		backgroundprocess.NewStore(db, store),
 		progressruntime.New(store),

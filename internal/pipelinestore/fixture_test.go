@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -15,42 +16,30 @@ import (
 )
 
 type fixture struct {
-	t        testing.TB
-	path     string
-	db       *sql.DB
-	sessions *sessionstore.Store
-	store    *Store
-	project  int64
-	workDir  string
+	t       testing.TB
+	db      *sql.DB
+	store   *Store
+	project int64
+	workDir string
 }
 
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
-	f := &fixture{t: t, path: filepath.Join(t.TempDir(), "runs.db"), workDir: filepath.Join(t.TempDir(), "work")}
-	f.open()
-	t.Cleanup(func() { _ = f.db.Close() })
-	provider, err := migrate.NewProvider(f.db)
+	db, err := migrate.OpenDB(t.Context(), filepath.Join(t.TempDir(), "pipelines.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	provider, err := migrate.NewProvider(db)
 	require.NoError(t, err)
 	_, err = provider.Up(t.Context())
 	require.NoError(t, err)
-	f.project, err = f.sessions.GetOrCreateProject(t.Context(), f.workDir)
+	sessions := sessionstore.NewStore(db)
+	f := &fixture{t: t, db: db, workDir: filepath.Join(t.TempDir(), "work")}
+	f.project, err = sessions.GetOrCreateProject(t.Context(), f.workDir)
 	require.NoError(t, err)
-	return f
-}
-
-// open reads the same file with new stores, as a server that starts does.
-func (f *fixture) open() {
-	f.t.Helper()
-	if f.db != nil {
-		require.NoError(f.t, f.db.Close())
-	}
-	db, err := migrate.OpenDB(f.t.Context(), f.path)
-	require.NoError(f.t, err)
-	f.db = db
-	f.sessions = sessionstore.NewStore(db)
-	f.store = NewStore(db, f.sessions, func(model, effort string) (string, string, error) {
+	f.store = NewStore(db, sessions, func(model, effort string) (string, string, error) {
 		return "on-" + model, effort, nil
-	})
+	}, time.Now)
+	return f
 }
 
 func (f *fixture) save(definition controllerapi.Pipeline) controllerapi.Pipeline {
@@ -61,13 +50,6 @@ func (f *fixture) save(definition controllerapi.Pipeline) controllerapi.Pipeline
 	require.NoError(f.t, err)
 	require.Empty(f.t, problems)
 	return saved
-}
-
-func (f *fixture) count(query string) int {
-	f.t.Helper()
-	var count int
-	require.NoError(f.t, f.db.QueryRowContext(f.t.Context(), query).Scan(&count))
-	return count
 }
 
 func oneAIBlock(settings controllerapi.AISettings) controllerapi.Pipeline {

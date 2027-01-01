@@ -15,7 +15,7 @@ func (s *Service) StartDueRuns(ctx context.Context, now time.Time) error {
 			break
 		}
 
-		progress, err := s.pipelines.Fire(ctx, due)
+		progress, err := s.runs.Fire(ctx, due)
 		failed = errors.Join(failed, err)
 
 		s.startCommands(ctx, progress)

@@ -14,7 +14,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/logger"
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 )
 
 func TestCommand_AStopDuringTheExecutionQueryDoesNotLogAnError(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCommand_AStopDuringTheExecutionQueryDoesNotLogAnError(t *testing.T) {
 	before := h.db.Stats().WaitCount
 	done := make(chan struct{})
 	go func() {
-		h.mgr.runCommand(ctx, pipelinestore.Command{ExecutionID: 1})
+		h.mgr.runCommand(ctx, runstore.Command{ExecutionID: 1})
 		close(done)
 	}()
 	h.waitUntil("execution query waits for the connection", func() bool { return h.db.Stats().WaitCount > before })

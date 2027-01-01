@@ -130,13 +130,13 @@ func TestPipelineService_OperatorAndAppReadScheduledRuns(t *testing.T) {
 	due, err := f.backend.pipelines.DueSchedules(t.Context(), minute)
 	require.NoError(t, err)
 	require.Len(t, due, 1)
-	started, err := f.backend.pipelines.Fire(t.Context(), due[0])
+	started, err := f.backend.runs.Fire(t.Context(), due[0])
 	require.NoError(t, err)
 	require.NotZero(t, started.RunID)
 	due, err = f.backend.pipelines.DueSchedules(t.Context(), minute.Add(time.Minute))
 	require.NoError(t, err)
 	require.Len(t, due, 1)
-	_, err = f.backend.pipelines.Fire(t.Context(), due[0])
+	_, err = f.backend.runs.Fire(t.Context(), due[0])
 	require.NoError(t, err)
 	for name, client := range map[string]coagentv1connect.PipelineServiceClient{"operator": operator, "app": app} {
 		t.Run(name, func(t *testing.T) {

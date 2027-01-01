@@ -318,7 +318,7 @@ testing convention:
   checks that a way back cannot set aside real work outside its loop, and asserts taken nested loops,
   joins, conditional connections, self loops and returns bounded elsewhere.
   Its settlement oracle restates the rule and cannot detect a block starting too late;
-- `internal/pipelinestore/protocol_model_test.go` — `TestRunProtocolModel` and `FuzzRunProtocol` compare
+- `internal/runstore/protocol_model_test.go` — `TestRunProtocolModel` and `FuzzRunProtocol` compare
   generated runs and command sequences with a reference model against migrated SQLite. The generators
   must exercise taken ways back, returns bounded elsewhere and joins, and assert that they did;
   naturally ended runs leave no unsettled or eligible unstarted block and no held way back. Store

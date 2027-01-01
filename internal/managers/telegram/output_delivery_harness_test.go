@@ -32,6 +32,7 @@ import (
 	"github.com/pilat/coagent/internal/pipelinestore"
 	"github.com/pilat/coagent/internal/processsupervisor"
 	"github.com/pilat/coagent/internal/progressruntime"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/schedule"
 	"github.com/pilat/coagent/internal/sessionbuild"
 	"github.com/pilat/coagent/internal/sessionbus"
@@ -119,9 +120,10 @@ func newDelayedTelegramHarnessWithReads(
 	}
 	registry := mcpstore.NewStore(db)
 	marketplaces := marketplace.New(nil, nil)
-	pipelines := pipelinestore.NewStore(db, sessions, func(model, effort string) (string, string, error) {
+	settle := func(model, effort string) (string, string, error) {
 		return config.BlockModel(cfg, model, effort)
-	})
+	}
+	pipelines := pipelinestore.NewStore(db, sessions, settle, time.Now)
 	service := daemon.New(
 		context.Background(),
 		sessions,
@@ -129,6 +131,7 @@ func newDelayedTelegramHarnessWithReads(
 		telegramHarnessEgress{},
 		subagent.NewStore(db, sessions),
 		pipelines,
+		runstore.NewStore(db, sessions, settle),
 		budget.New(sessions),
 		backgroundprocess.NewStore(db, sessions),
 		progress,

@@ -11,7 +11,7 @@ import (
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 )
 
 func TestHarnessScenario_AScheduleStartsOneRunAMinuteAcrossARestart(t *testing.T) {
@@ -76,7 +76,7 @@ func TestHarnessScenario_ServiceEndingStartsNoScheduledRun(t *testing.T) {
 			second := h.savePipeline(definition)
 			scheduledMinute(t, h, second.ID)
 			if during {
-				h.mgr.pipelines = pipelinestore.NewStore(
+				h.mgr.runs = runstore.NewStore(
 					h.db,
 					h.store,
 					func(model, effort string) (string, string, error) {

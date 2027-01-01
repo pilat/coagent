@@ -69,6 +69,7 @@ components:
   pipeline:     { in: internal/pipeline }
   pipelinetest: { in: internal/pipeline/pipelinetest }
   pipelinestore: { in: internal/pipelinestore }
+  runstore:     { in: internal/runstore }
   projectchat:  { in: internal/projectchat }
   pipelinetext: { in: internal/pipelinetext }
   transcript:   { in: internal/transcript }
@@ -146,13 +147,15 @@ deps:
     mayDependOn: [transcript]
   subagent:
     mayDependOn: [logger, sessionstore, sessionwire, tool, transcript]
-  # Rules and the walk through a pipeline are pure; only pipelinestore knows a database.
+  # Rules and the walk through a pipeline are pure; only pipelinestore and runstore know a database.
   pipeline:
     mayDependOn: [controllerapi]
   pipelinetest:
     mayDependOn: [controllerapi]
   pipelinestore:
-    mayDependOn: [controllerapi, logger, pipeline, schedule, sessionstore, sessionwire]
+    mayDependOn: [controllerapi, logger, pipeline, schedule, sessionstore]
+  runstore:
+    mayDependOn: [controllerapi, logger, pipeline, pipelinestore, sessionstore, sessionwire]
   # How pipelines and runs read to a model, and how a model writes one; no I/O.
   pipelinetext:
     mayDependOn: [controllerapi]
@@ -247,7 +250,7 @@ deps:
 
   # Lifecycle owner.
   daemon:
-    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, pipeline, pipelinestore, pipelinetext, progress, progressruntime, projectchat, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
+    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, pipeline, pipelinestore, pipelinetext, progress, progressruntime, projectchat, runstore, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
 
   configops:
     mayDependOn: [coagenthome, config, logger]

@@ -84,6 +84,35 @@ func TestSavePipeline_RefusesATakenName(t *testing.T) {
 	}}, problems)
 }
 
+func TestSavePipeline_UndoReturnsToTheOperatorsVersion(t *testing.T) {
+	f := newFixture(t)
+	operator := f.save(oneAIBlock(controllerapi.AISettings{Message: "operator's version"}))
+	chat := withMessage(operator, "first chat change")
+	chat.SavedBy = controllerapi.SavedByChat
+	first := f.save(chat)
+	second := f.save(withMessage(first, "second chat change"))
+
+	stored, err := f.store.Pipeline(t.Context(), second.ID)
+	require.NoError(t, err)
+	assert.Equal(t, controllerapi.SavedByChat, stored.SavedBy)
+	require.NotNil(t, stored.Previous)
+	assert.Equal(t, operator.Blocks, stored.Previous.Blocks)
+	assert.Equal(t, stored.ID, stored.Previous.ID)
+	assert.Equal(t, stored.Revision, stored.Previous.Revision)
+	restored := f.save(*stored.Previous)
+	assert.Equal(t, controllerapi.SavedByOperator, restored.SavedBy)
+	assert.Nil(t, restored.Previous)
+	stored, err = f.store.Pipeline(t.Context(), restored.ID)
+	require.NoError(t, err)
+	assert.Nil(t, stored.Previous)
+	assert.Equal(t, operator.Blocks[0].AI, stored.Blocks[0].AI)
+
+	chat.ID = 0
+	chat.Name = "Made by chat"
+	made := f.save(chat)
+	assert.Nil(t, f.save(withMessage(made, "another chat change")).Previous)
+}
+
 func withMessage(definition controllerapi.Pipeline, message string) controllerapi.Pipeline {
 	definition.Blocks = slices.Clone(definition.Blocks)
 	settings := definition.Blocks[0].Settings()

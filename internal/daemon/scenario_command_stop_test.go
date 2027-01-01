@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/pipelinestore"
+	"github.com/pilat/coagent/internal/runstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -70,7 +70,7 @@ func TestHarnessScenario_StopRunCancelsOnlyTheLedgersExecutions(t *testing.T) {
 	t.Cleanup(func() { closeOnce(probe.release) })
 	id := h.startRun(commandOnlyDefinition(), nil)
 	waitForScenarioSignal(t, probe.started, "command belonging to the ledger")
-	ctx, finish := h.mgr.registerCommand(h.ctx, pipelinestore.Command{ExecutionID: -1, RunID: id})
+	ctx, finish := h.mgr.registerCommand(h.ctx, runstore.Command{ExecutionID: -1, RunID: id})
 	defer finish()
 	closeOnce(probe.release)
 	require.NoError(t, h.mgr.StopRun(h.ctx, id, ""))

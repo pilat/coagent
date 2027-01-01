@@ -12,7 +12,7 @@ edges config 1
 edges configapply 3
 edges configops 3
 edges controllerapi 1
-edges daemon 29
+edges daemon 30
 edges egress 3
 edges environment 6
 edges git 1
@@ -33,7 +33,7 @@ edges mcpstore 1
 edges memory 1
 edges migrate 3
 edges pipeline 1
-edges pipelinestore 6
+edges pipelinestore 5
 edges pipelinetest 1
 edges pipelinetext 1
 edges processsupervisor 4
@@ -41,6 +41,7 @@ edges progress 1
 edges progressruntime 8
 edges projectpath 3
 edges registry 3
+edges runstore 6
 edges schedule 5
 edges session 9
 edges sessionbuild 14
@@ -54,7 +55,7 @@ edges subagent 5
 edges telegram 8
 edges todo 1
 edges tool 1
-edges total 266
+edges total 272
 edges transcript 1
 edges websearch 4
 holds internal/agent 1
@@ -74,7 +75,7 @@ holds internal/sessionfile 1
 holds internal/sessionprompt 1
 holds internal/shellenv 1
 holds internal/tool/builtin 1
-lines cmd/coagent 2132
+lines cmd/coagent 2134
 lines cmd/pathcalls 357
 lines cmd/releasebuilder 251
 lines internal/agent 596
@@ -88,7 +89,7 @@ lines internal/config 2038
 lines internal/configapply 1251
 lines internal/configops 1617
 lines internal/controllerapi 1206
-lines internal/daemon 9699
+lines internal/daemon 9703
 lines internal/egress 962
 lines internal/environment 2390
 lines internal/git 587
@@ -116,7 +117,7 @@ lines internal/migrate 1376
 lines internal/netguard 132
 lines internal/pipeline 1435
 lines internal/pipeline/pipelinetest 35
-lines internal/pipelinestore 2060
+lines internal/pipelinestore 977
 lines internal/pipelinetext 339
 lines internal/processsupervisor 1823
 lines internal/procexec 356
@@ -125,6 +126,7 @@ lines internal/progressruntime 173
 lines internal/projectchat 20
 lines internal/projectpath 75
 lines internal/registry 468
+lines internal/runstore 1131
 lines internal/safefile 186
 lines internal/schedule 1033
 lines internal/session 4985
