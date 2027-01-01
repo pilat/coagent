@@ -1,3 +1,19 @@
+async function pickRunOption(field, label, search = label) {
+  await pipelinePointAt(field);
+  field.select();
+  await input({ text: search });
+  const option = await until(() => {
+    if (field.value !== search) return;
+    const list = document.getElementById(field.getAttribute("aria-controls"));
+    if (!list) return;
+    const options = [...list.querySelectorAll("[role=option]")].filter(visible);
+    if (options.every((item) => item.textContent.toLowerCase().includes(search.toLowerCase()))) {
+      return options.find((item) => item.textContent === label);
+    }
+  });
+  await pipelinePointAt(option);
+}
+
 async function checkRunLaunch({ checked, open, drawer, callOf }) {
   const request = async (method, body) => send("/coagent.v1.PipelineService/" + method, {
     method: "POST",
@@ -23,18 +39,11 @@ async function checkRunLaunch({ checked, open, drawer, callOf }) {
     }
   };
   const projectField = () => field(0);
-  const project = await until(projectField);
-  await pointAt(project, true);
-  const shop = await until(() => [...document.querySelectorAll("[role=option]")].find(
-    (option) => visible(option) && option.textContent === "shop · /work/shop",
-  ));
-  await pointAt(shop, true);
-  const pipeline = await until(() => field(1));
-  await pointAt(pipeline, true);
-  const pick = await until(() => [...document.querySelectorAll("[role=option]")].find(
-    (option) => visible(option) && option.textContent === "Checked change",
-  ));
-  await pointAt(pick, true);
+  const pickProject = async (label) => {
+    await pickRunOption(await until(projectField), label, label.split(" · ")[0]);
+  };
+  await pickProject("shop · /work/shop");
+  await pickRunOption(await until(() => field(1)), "Checked change");
   const task = await until(() => drawer()?.querySelector("textarea"));
   checked.pipeline_pick_focuses_first_input = document.activeElement === task;
   const start = () => buttonNamed(drawer(), "Start");
@@ -50,26 +59,19 @@ async function checkRunLaunch({ checked, open, drawer, callOf }) {
   await input({ enter: true });
   checked.unmatched_project_cannot_start = callOf("StartRun").length === 0;
 
-  const pickProject = async (label) => {
-    const project = await until(projectField);
-    await pointAt(project, true);
-    project.select();
-    await input({ text: label.split(" · ")[0] });
-    const option = await until(() => [...document.querySelectorAll("[role=option]")].find(
-      (candidate) => visible(candidate) && candidate.textContent === label,
-    ));
-    await pointAt(option, true);
-  };
   report.step = "switch from several pipelines to one and back";
-  await pickProject("notes · /work/notes");
-  await until(() => drawer()?.textContent.includes("Run Notes check") && drawer()?.querySelector("textarea"));
-  await pickProject("shop · /work/shop");
-  const freshPicker = await until(() => field(1));
-  checked.project_switch_empties_pipeline_picker = freshPicker.value === "" && start().disabled;
-  await pointAt(freshPicker, true);
-  await pointAt(await until(() => [...document.querySelectorAll("[role=option]")].find(
-    (candidate) => visible(candidate) && candidate.textContent === "Checked change",
-  )), true);
+  try {
+    await pickProject("notes · /work/notes");
+    await until(() => drawer()?.textContent.includes("Run Notes check") && drawer()?.querySelector("textarea"));
+    await pickProject("shop · /work/shop");
+    const freshPicker = await until(() => field(1));
+    checked.project_switch_empties_pipeline_picker = freshPicker.value === "" && start().disabled;
+    await pickRunOption(freshPicker, "Checked change");
+  } catch (error) {
+    const panel = drawer();
+    const value = panel?.querySelector("input.mantine-Select-input")?.value;
+    throw new Error(`${error.message}; Project field: ${JSON.stringify(value ?? null)}; drawer: ${JSON.stringify(panel?.textContent ?? null)}`);
+  }
   enter(await until(() => drawer()?.querySelector("textarea")), "start here\nKeep this line");
   await until(() => !start().disabled);
 
