@@ -1,5 +1,12 @@
-import { create } from "@bufbuild/protobuf";
-import { BlockKind, ConnectionOutcome, PipelineSchema, type Pipeline } from "../gen/coagent/v1/coagent_pb";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import {
+  BlockKind,
+  ConnectionOutcome,
+  PipelineSchema,
+  SavePipelineResponseSchema,
+  type Pipeline,
+} from "../gen/coagent/v1/coagent_pb";
 
 const { AI, BASH } = BlockKind;
 
@@ -26,3 +33,15 @@ export const checkedChange = (): Pipeline =>
       { from: "Fix", to: "Lint", on: ConnectionOutcome.SUCCESS },
     ],
   });
+
+export function savedPipelineResponse(
+  init: MessageInitShape<typeof PipelineSchema> | undefined,
+  id: bigint,
+  revision: bigint,
+) {
+  if (!init) throw new Error("Missing pipeline in Save request");
+  const pipeline = create(PipelineSchema, init);
+  const nextAt = timestampFromDate(new Date("2027-01-02T09:00Z"));
+  const schedules = pipeline.schedules.map((schedule) => schedule.paused ? schedule : { ...schedule, nextAt });
+  return create(SavePipelineResponseSchema, { pipeline: { ...pipeline, id, revision, schedules } });
+}

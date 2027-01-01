@@ -48,9 +48,10 @@ describe("adding a block", () => {
     expect(addBlock(first.pipeline, BlockKind.BASH, "Bash").name).toBe("Bash 2");
   });
 
-  it("begins with the run without such a block", () => {
+  it("begins with the run without such a block, and asks an AI for the first input", () => {
     const { pipeline } = addBlock(checkedChange(), BlockKind.AI, "");
     expect(ways(pipeline)).toContain(">AI");
+    expect(pipeline.blocks.at(-1)?.ai?.message).toBe("{{input.task}}");
   });
 
   it("puts it into a connection, which keeps what it asked", () => {

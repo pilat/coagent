@@ -130,7 +130,7 @@ A menu opens Projects, Runs, Pipelines, Environments, Secrets, Providers and Mod
 even when discovery leaves them out; a project's page shows its boxes, runs and Pipelines tab. Pipelines lists every project's
 stored pipelines and opens the canvas editor with settings as literal text. Blank pipeline and the Implement, check, push
 example are unsaved drafts until Save. The editor adds and connects AI, Bash, Python and Node blocks, names the pipeline
-in the page's heading and sets its image in Run starts; stored inputs and schedules are shown there and saved back unchanged. Save sends the
+in the page's heading and edits its image, inputs and schedules in Run starts. Save sends the
 whole document with its revision and shows the server's problems on the drawing. Undo includes Discard; leaving with
 changes asks, and a stale save offers loading the other version or keeping this draft for the next Save. Removing asks
 first and preserves existing runs. New run retains its independent-session form; pipeline launches use the API.

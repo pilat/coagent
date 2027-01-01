@@ -2,7 +2,9 @@ import { create } from "@bufbuild/protobuf";
 import { BlockKind, ConnectionOutcome, PipelineSchema, type Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { arranged } from "./pipelineLayout";
 
-const IMPLEMENT = `Take the next open item from TODO.md, carry it out and tick it off.
+const TASK = { name: "task", required: true, multiline: true, help: "What should be different afterwards" };
+
+const IMPLEMENT = `{{input.task}}
 
 Work on a branch of its own and commit your work. Do not push.`;
 
@@ -19,12 +21,14 @@ const HINTS: Record<string, string> = {
 
 export const scriptHint = (block: string) => HINTS[block] ?? "What this block runs";
 
-export const blankPipeline = (workDir: string): Pipeline => create(PipelineSchema, { workDir, name: "New pipeline" });
+export const blankPipeline = (workDir: string): Pipeline =>
+  create(PipelineSchema, { workDir, name: "New pipeline", inputs: [TASK] });
 
 export function examplePipeline(workDir: string): Pipeline {
   const pipeline = create(PipelineSchema, {
     workDir,
     name: "Implement check push",
+    inputs: [TASK],
     blocks: [
       { name: "Implement", kind: BlockKind.AI, ai: { message: IMPLEMENT } },
       { name: "Check", kind: BlockKind.BASH },

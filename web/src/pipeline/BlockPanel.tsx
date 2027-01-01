@@ -31,7 +31,13 @@ function VariableList({ list }: { list: Handed[] }) {
 
 export type ChangeBlock = (change: Partial<Block>, kind?: string) => void;
 
-export type FieldsProps = { block: Block; stored?: Block; before: Block[]; onChange: ChangeBlock };
+export type FieldsProps = {
+  block: Block;
+  stored?: Block;
+  inputs?: Pipeline["inputs"];
+  before: Block[];
+  onChange: ChangeBlock;
+};
 
 function ScriptField({ block, onChange }: Pick<FieldsProps, "block" | "onChange">) {
   return (
@@ -78,12 +84,12 @@ export function BlockPanel(props: Props) {
     >
       <NameField name={block.name} fresh={fresh} problemOf={(name) => nameProblem(name, others)} onRename={onRename} />
       {isAi(block) ? (
-        <AiFields block={block} stored={stored} before={before} onChange={onChange} />
+        <AiFields block={block} stored={stored} inputs={pipeline.inputs} before={before} onChange={onChange} />
       ) : (
         <ScriptField block={block} onChange={onChange} />
       )}
       {children}
-      {isAi(block) ? null : <VariableList list={variables(before)} />}
+      {isAi(block) ? null : <VariableList list={variables(before, pipeline.inputs)} />}
     </SettingsPanel>
   );
 }

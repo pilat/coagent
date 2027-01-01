@@ -3,6 +3,14 @@
   font-size: 12px;
 }
 
+.nextTime {
+  white-space: nowrap;
+}
+
+.timeZone {
+  color: var(--ui-text-secondary);
+}
+
 .folder {
   padding-inline: 23px 8px;
   color: var(--ui-text-tertiary);

@@ -1,6 +1,8 @@
+import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
+import { ConnectionTestSchema } from "../gen/coagent/v1/coagent_pb";
 import { checkedChange } from "../test/pipeline";
-import { references, variables } from "./pipelineData";
+import { missingInputs, references, variables } from "./pipelineData";
 
 it("offers a script's whole log first, but not as a variable, and no exit status for an AI", () => {
   const { blocks } = checkedChange();
@@ -18,4 +20,14 @@ it("offers a script's whole log first, but not as a variable, and no exit status
     "COAGENT_BLOCK_LINT_ERRORS",
     "COAGENT_BLOCK_LINT_STATUS",
   ]);
+});
+
+it("lists missing template names once, followed by unmatched script names", () => {
+  const pipeline = checkedChange();
+  pipeline.inputs[0].name = "release-branch";
+  pipeline.blocks[0].ai!.message = "{{input.task}} {{input.release-branch}} {{input.release_branch}} {{task}}";
+  pipeline.blocks[0].ai!.instructions = "{{ input.task.json.field }} {{input.more work}}";
+  pipeline.blocks[1].script = "echo ${COAGENT_INPUT_TASK} $COAGENT_INPUT_LOCAL $COAGENT_INPUT_RELEASE_BRANCH";
+  pipeline.connections[3].test = create(ConnectionTestSchema, { value: "{{input.task}} {{input.build}}" });
+  expect(missingInputs(pipeline)).toEqual(["task", "release_branch", "more work", "build", "LOCAL"]);
 });

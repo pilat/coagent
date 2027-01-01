@@ -109,9 +109,8 @@ export function StartMark({
   selected,
   isConnectable,
 }: NodeProps<DrawnStart>) {
-  const asks = inputs.join(", ") || "No inputs";
-  let planned = schedules ? plural(schedules, "schedule") : "No schedule";
-  if (paused) planned += paused === schedules ? ", paused" : `, ${paused} paused`;
+  const asks = inputs.length ? plural(inputs.length, "input") : "No inputs";
+  const planned = schedules ? plural(schedules, "schedule") : "No schedule";
   return (
     <div className={css.start} data-selected={selected || undefined} data-faulty={!!problems.length || undefined}>
       <span className={css.startIcon}>
@@ -119,19 +118,11 @@ export function StartMark({
       </span>
       <span className={css.words}>
         <span className={css.name}>Run starts</span>
+        <span className={css.substance} title={inputs.join(", ") || undefined}>
+          {asks}
+        </span>
         <span className={css.substance}>
-          {paused ? (
-            <span style={{ display: "flex" }}>
-              <span title={asks} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-                {asks}
-              </span>
-              <span style={{ flex: "none" }}>
-                {" "}· {planned}
-              </span>
-            </span>
-          ) : (
-            `${asks} · ${planned}`
-          )}
+          {planned}{paused ? `, ${paused} paused` : ""}
         </span>
       </span>
       <Fault problems={problems} />

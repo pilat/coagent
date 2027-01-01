@@ -99,6 +99,23 @@ async function backInPipelineHistory() {
   await pause(50);
 }
 
+async function addPipelineStartSettings() {
+  const aside = () => document.querySelector("main aside[aria-label='Run starts']");
+  await pipelinePointAt(pipelineButton("Inputs"));
+  await pipelinePointAt(await until(() => buttonNamed(aside(), "Add input")));
+  await pipelinePointAt(pipelineButton("Schedules"));
+  await pipelinePointAt(await until(() => buttonNamed(aside(), "Add schedule")));
+  await pipelinePointAt(await until(() => aside()?.querySelector("input[value='Weekdays at']")));
+  await pipelinePointAt(await until(() => [...document.querySelectorAll("[role=option]")]
+    .find((option) => visible(option) && option.textContent === "Every day at")));
+  const time = await until(() => aside()?.querySelector("input[type=time]"));
+  enter(time, "02:00");
+  const task = await until(() => [...(aside()?.querySelectorAll("textarea") ?? [])].find((field) =>
+    document.querySelector(`label[for='${field.id}']`)?.textContent === "task"));
+  await pipelinePointAt(task);
+  await input({ text: "Check the folder" });
+}
+
 async function checkNewPipelineEdits() {
   report.step = "open a new pipeline through its project link";
   const checked = report.interactions;
@@ -130,6 +147,9 @@ async function checkNewPipelineEdits() {
   checked.pipeline_new_uses_keyboard = headingText() === name && newPipelineSaves().length === creates &&
     !!document.querySelector("main .react-flow__node[data-id=Bash]");
 
+  report.step = "add an input and a schedule";
+  await addPipelineStartSettings();
+
   report.step = "save a new pipeline twice while the answer is pending";
   const save = await until(() => buttonNamed(document.querySelector("main"), "Save"));
   const read = pipelineReads;
@@ -144,6 +164,9 @@ async function checkNewPipelineEdits() {
   await until(() => !title.isConnected && pipelineReads > read &&
     buttonNamed(document.querySelector("main"), "Save")?.disabled);
   checked.pipeline_new_save_once = newPipelineSaves().length === creates + 1;
+  const startSettings = newPipelineSaves().at(-1).body.pipeline;
+  checked.pipeline_start_settings_saved = startSettings.inputs.some(({ name }) => name === "input") &&
+    startSettings.schedules.some(({ cron, inputs }) => cron === "0 2 * * *" && inputs.task === "Check the folder");
   checked.pipeline_new_save_releases_guard = !modal() &&
     !document.querySelector("main").textContent.includes("Unsaved changes");
   const imageButton = pipelineButton("Image");

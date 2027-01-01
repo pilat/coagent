@@ -5,6 +5,8 @@ import type { Sort } from "../lib/listView";
 import css from "./ui.module.css";
 import { useHeldRows, type Hold } from "./useHeldRows";
 
+type SortKey = string | number | undefined;
+
 export type Column<Row> = {
   title: string;
   /** Read out but not drawn, over a column of buttons. */
@@ -12,9 +14,10 @@ export type Column<Row> = {
   /** Figures and row actions stand on the right. */
   right?: boolean;
   width?: number | string;
-  /** Left out below 1200 px, where the other columns need the room. */
-  wide?: boolean;
-  sort?: (row: Row) => string | number;
+  /** Hidden below lg by default when set, or below the named breakpoint. */
+  wide?: boolean | "xl";
+  sort?: (row: Row) => SortKey;
+  firstDesc?: boolean;
   cell: (row: Row) => ReactNode;
 };
 
@@ -35,15 +38,19 @@ type Props<Row> = {
   minWidth?: number;
 };
 
-function compare(a: string | number, b: string | number): number {
-  if (typeof a === "string" && typeof b === "string") return a.localeCompare(b);
-  return Number(a > b) - Number(a < b);
+function compare(a: SortKey, b: SortKey, desc: boolean): number {
+  if (a === undefined) return b === undefined ? 0 : 1;
+  if (b === undefined) return -1;
+  const order = typeof a === "string" && typeof b === "string" ? a.localeCompare(b) : Number(a > b) - Number(a < b);
+  return desc ? -order : order;
 }
+
+const visibleFrom = (wide: Column<unknown>["wide"]) => wide === true ? "lg" : wide || undefined;
 
 export function sortRows<Row>(rows: Row[], columns: Column<Row>[], { by, desc }: Sort): Row[] {
   const key = columns.find((column) => column.title === by)?.sort;
   if (!key) return rows;
-  return [...rows].sort((a, b) => (desc ? compare(key(b), key(a)) : compare(key(a), key(b))));
+  return [...rows].sort((a, b) => compare(key(a), key(b), desc));
 }
 
 type HeadProps<Row> = {
@@ -62,7 +69,7 @@ function SortHead<Row>({ column, rows, sort, onSort, waits }: HeadProps<Row>) {
   const order = () => {
     if (chosen) return onSort({ by: column.title, desc: !sort.desc });
     // Names start at A, figures and dates at the largest.
-    onSort({ by: column.title, desc: typeof column.sort?.(rows[0]) === "number" });
+    onSort({ by: column.title, desc: column.firstDesc ?? typeof column.sort?.(rows[0]) === "number" });
   };
   let SortIcon = IconArrowsSort;
   if (chosen) SortIcon = sort.desc ? IconArrowDown : IconArrowUp;
@@ -103,7 +110,7 @@ export function DataTable<Row>(props: Props<Row>) {
               <Table.Th
                 key={column.title}
                 w={column.width}
-                visibleFrom={column.wide ? "lg" : undefined}
+                visibleFrom={visibleFrom(column.wide)}
                 className={column.right ? css.right : undefined}
                 aria-sort={ariaSort(column.title, sort)}
               >
@@ -123,7 +130,7 @@ export function DataTable<Row>(props: Props<Row>) {
               <Fragment key={rowKey(row)}>
                 <Table.Tr data-row={rowKey(row)}>
                   {columns.map(({ title, right, wide, cell }) => (
-                    <Table.Td key={title} className={right ? css.right : undefined} visibleFrom={wide ? "lg" : undefined}>
+                    <Table.Td key={title} className={right ? css.right : undefined} visibleFrom={visibleFrom(wide)}>
                       {cell(row)}
                       {rowHref ? <a className={css.rowCover} href={rowHref(row)} aria-hidden tabIndex={-1} /> : null}
                     </Table.Td>

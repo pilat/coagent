@@ -7,7 +7,7 @@ export const BLOCK = { width: 240, height: 64 };
 export const PITCH = { x: 272, y: 112 };
 
 /** The start of the run is as wide as a block, so that the first connection is straight. */
-export const START_MARK = { width: BLOCK.width, height: 52, above: 88 };
+export const START_MARK = { width: BLOCK.width, height: 68, above: 104 };
 
 type Spot = { x: number; y: number };
 
