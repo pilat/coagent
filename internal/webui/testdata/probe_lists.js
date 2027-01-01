@@ -229,7 +229,7 @@ async function checkInteractions() {
   report.step = "project actions";
   document.querySelector("button[aria-label='New run in shop']")?.click();
   const form = await until(() => [...document.querySelectorAll(".mantine-Drawer-content")].find(visible));
-  checked.row_presets_project = form.querySelector(".mantine-Drawer-title")?.textContent === "Run Checked change" &&
+  checked.row_presets_project = form.querySelector(".mantine-Drawer-title")?.textContent === "Run Checked change in shop" &&
     !form.querySelector("input.mantine-Select-input") && !form.querySelector(".mantine-SegmentedControl-root");
   buttonNamed(form, "Cancel")?.click();
   await until(() => !visible(form));
