@@ -47,7 +47,7 @@ function TestFields({ pipeline, from, test, onSet }: TestProps) {
           onChange={(e) => onSet({ ...test, value: e.currentTarget.value }, "test value")}
         />
         <InsertMenu
-          groups={references(known)}
+          groups={references(known, pipeline.inputs)}
           onInsert={(value) => {
             onSet({ ...test, value });
             requestAnimationFrame(() => field.current?.focus());

@@ -118,7 +118,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"pipeline_labels_above_lines", "pipeline_opens_in_place", "pipeline_labels_add_no_tab_stop", "pipeline_label_selects_connection",
 		"scoped_pipeline_drawn", "global_pipelines_keep_scope",
 		"pipeline_replacement_panel_keeps_focus", "scoped_pipeline_creation_has_no_gap",
-		"scoped_pipeline_creation_keeps_edits", "pipeline_label_delete_removes_connection",
+		"scoped_pipeline_creation_keeps_edits", "pipeline_label_delete_removes_connection", "pipeline_start_settings_saved",
 	} {
 		assert.Contains(t, report.Interactions, name)
 	}

@@ -14,11 +14,17 @@ import { Empty, Loading } from "../ui/States";
 import { PipelinesTable } from "./PipelinesTable";
 import { NewPipelineButton } from "./NewPipeline";
 
-type Filter = "all" | "failed";
+type Filter = "all" | "scheduled" | "failed";
 
 const PAGE = 50;
 const FILTERS: { value: Filter; label: string; none: string; has: (pipeline: Pipeline) => boolean }[] = [
   { value: "all", label: "All", none: "No project has a pipeline yet.", has: () => true },
+  {
+    value: "scheduled",
+    label: "Scheduled",
+    none: "No pipeline starts by a schedule.",
+    has: ({ schedules }) => schedules.some(({ paused }) => !paused),
+  },
   {
     value: "failed",
     label: "Last run failed",
@@ -50,7 +56,7 @@ export function PipelinesPage() {
   return (
     <Page
       title="Pipelines"
-      description="What the runs of all projects do."
+      description="What the runs of all projects do and when they start by themselves."
       actions={known && P.pipelines.length ? <NewPipelineButton /> : undefined}
       failed={reason ? { what: "the pipelines", reason, onRetry: () => void loadAll() } : null}
     >

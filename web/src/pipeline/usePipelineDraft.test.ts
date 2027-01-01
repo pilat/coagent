@@ -1,17 +1,20 @@
 import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   BlockKind,
   PipelineProblemSchema,
+  PipelineScheduleSchema,
   PipelineSchema,
   SavePipelineResponseSchema,
   type Pipeline,
+  type PipelineSchedule,
   type SavePipelineResponse,
 } from "../gen/coagent/v1/coagent_pb";
 import { pipelines } from "../lib/client";
 import { P } from "../lib/pipelines";
 import { renameBlock } from "../lib/pipelineEdits";
-import { checkedChange } from "../test/pipeline";
+import { checkedChange, savedPipelineResponse } from "../test/pipeline";
 import { draftHook } from "../test/draftHook";
 import { usePipelineDraft } from "./usePipelineDraft";
 
@@ -54,10 +57,8 @@ function deferred() {
 
 beforeEach(() => {
   vi.spyOn(pipelines, "listPipelines").mockResolvedValue({ pipelines: [] } as never);
-  vi.spyOn(pipelines, "savePipeline").mockImplementation(async (request) =>
-    create(SavePipelineResponseSchema, {
-      pipeline: { ...request.pipeline, id: request.pipeline?.id || 8n, revision: 4n },
-    }),
+  vi.spyOn(pipelines, "savePipeline").mockImplementation(async ({ pipeline }) =>
+    savedPipelineResponse(pipeline, pipeline?.id || 8n, 4n),
   );
 });
 
@@ -82,7 +83,9 @@ it("adopts its own save while the parent list is still old and reads again itsel
   const view = mounted();
   view.draw().change({ ...view.draw().draft, name: "Saved change" });
   await view.draw().save();
-  expect(view.draw().draft.name).toBe("Saved change");
+  const draft = view.draw().draft;
+  expect(draft.name).toBe("Saved change");
+  expect(draft.schedules[0].nextAt).toBeDefined();
   expect(view.draw().dirty).toBe(false);
   expect(view.draw().stale).toBe(false);
   expect(view.draw().canUndo).toBe(false);
@@ -101,7 +104,7 @@ it("makes one document when Save is pressed twice before a new pipeline answers"
   const one = work.save();
   const two = work.save();
   expect(call).toHaveBeenCalledOnce();
-  pending.resolve(create(SavePipelineResponseSchema, { pipeline: { ...first, id: 8n, revision: 1n } }));
+  pending.resolve(savedPipelineResponse(first, 8n, 1n));
   await Promise.all([one, two]);
   await work.save();
   expect(call).toHaveBeenCalledOnce();
@@ -126,6 +129,25 @@ it("keeps the image through save, undo and discard", async () => {
   expect(request.pipeline?.image).toBe("");
   expect(view.draw().draft.image).toBe("");
   expect(view.draw().canUndo).toBe(false);
+});
+
+it("saves untouched schedules byte for byte and keeps the draft through a periodic read", async () => {
+  const stored = checkedChange();
+  const wanted: Pick<PipelineSchedule, "cron" | "timeZone" | "inputs" | "paused">[] = [
+    { cron: "0\t 9  * * MON-FRI", timeZone: "", inputs: { task: "  a\nb\tc  ", base: "" }, paused: false },
+    { cron: "0  12 * * SUN", timeZone: "US/Eastern", inputs: { task: "Others" }, paused: true },
+  ];
+  stored.schedules = wanted.map((schedule) => create(PipelineScheduleSchema, schedule));
+  const view = mounted(stored);
+  view.draw().change({ ...stored, image: "node:22" });
+  const nextAt = timestampFromDate(new Date("2027-01-02T09:00Z"));
+  const polled = { ...stored, schedules: [{ ...stored.schedules[0], nextAt }, stored.schedules[1]] };
+  view.list(polled);
+  expect(view.draw().draft.image).toBe("node:22");
+  expect(view.draw().stale).toBe(false);
+  await view.draw().save();
+  const sent = vi.mocked(pipelines.savePipeline).mock.calls[0][0].pipeline?.schedules;
+  expect(sent).toEqual(stored.schedules);
 });
 
 it("discards changes to an example back to its opening draft and can undo that discard", () => {
@@ -158,9 +180,7 @@ it("keeps the submitted draft while Save is pending even if Undo is invoked", as
   const saving = view.draw().save();
   view.draw().undo();
   expect(view.draw().draft.name).toBe("Submitted");
-  pending.resolve(
-    create(SavePipelineResponseSchema, { pipeline: { ...checkedChange(), name: "Submitted", revision: 4n } }),
-  );
+  pending.resolve(savedPipelineResponse({ ...checkedChange(), name: "Submitted" }, 7n, 4n));
   await saving;
   expect(view.draw().draft.name).toBe("Submitted");
 });

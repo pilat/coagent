@@ -27,9 +27,9 @@
 }
 
 .start {
-  height: 52px;
+  height: 68px;
   padding: 0 16px 0 10px;
-  border-radius: 26px;
+  border-radius: 34px;
 }
 
 :global(.react-flow__node):hover > :is(.block, .start) {
@@ -279,11 +279,4 @@
 
 .controls > :not(:last-child) {
   border-bottom: 1px solid var(--ui-border-subtle);
-}
-
-.text {
-  margin: 0;
-  font: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }

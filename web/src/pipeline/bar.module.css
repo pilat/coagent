@@ -45,3 +45,9 @@
   color: var(--ui-text-secondary);
   font-weight: 400;
 }
+
+.bar > :first-child .value {
+  max-width: clamp(64px, calc(100vw - 930px), 210px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

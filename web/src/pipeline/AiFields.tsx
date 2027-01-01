@@ -96,7 +96,7 @@ function MessageField({ ai, groups, onSet }: SettingProps & { groups: HandedGrou
       <Textarea
         ref={field}
         label="Message"
-        description="What it is asked, with the output of earlier blocks."
+        description="What it is asked, with inputs and earlier output."
         autosize
         minRows={5}
         maxRows={14}
@@ -129,7 +129,7 @@ function FallbackModel({ block, stored }: Pick<FieldsProps, "block" | "stored">)
   );
 }
 
-export function AiFields({ block, stored, before, onChange }: FieldsProps) {
+export function AiFields({ block, stored, inputs = [], before, onChange }: FieldsProps) {
   const ai = block.ai ?? create(AISettingsSchema);
   const set = (change: Partial<AISettings>, kind?: string) => onChange({ ai: { ...ai, ...change } }, kind);
   return (
@@ -139,7 +139,7 @@ export function AiFields({ block, stored, before, onChange }: FieldsProps) {
         <EffortField ai={ai} onSet={set} />
       </div>
       <FallbackModel block={block} stored={stored} />
-      <MessageField ai={ai} groups={references(before)} onSet={set} />
+      <MessageField ai={ai} groups={references(before, inputs)} onSet={set} />
       <Textarea
         label="Instructions"
         description="What it is told once, after the project's instruction files."

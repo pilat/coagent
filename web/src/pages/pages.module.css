@@ -3,6 +3,20 @@
   font-size: 12px;
 }
 
+.nextTime {
+  white-space: nowrap;
+}
+
+.timeZone {
+  color: var(--ui-text-secondary);
+}
+
+@media (width < 1320px) {
+  .pipelineBlocks {
+    display: none;
+  }
+}
+
 .folder {
   padding-inline: 23px 8px;
   color: var(--ui-text-tertiary);

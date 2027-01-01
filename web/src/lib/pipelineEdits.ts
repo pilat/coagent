@@ -17,7 +17,7 @@ import {
   type PipelineProblem,
 } from "../gen/coagent/v1/coagent_pb";
 import { blockNamed, connectionId, kindName, outcomeOf } from "./pipeline";
-import { blockSource, rewritten } from "./pipelineData";
+import { blockSource, inputSource, rewritten } from "./pipelineData";
 import { freeSpot, movedDown, nextFree, placed } from "./pipelineLayout";
 import { canConnect, fromBlockOn, openCircle, START } from "./pipelineWays";
 
@@ -71,12 +71,13 @@ export function freeName(plain: string, others: { name: string }[]): string {
   return name;
 }
 
-export function nameProblem(name: string, others: string[]): string {
+export function nameProblem(name: string, others: string[], input = false): string {
   if (!/^[A-Za-z][A-Za-z0-9 _-]{0,39}$/.test(name)) {
     return "Start with a letter; then letters, digits, spaces, - and _, 40 at most.";
   }
-  if (name === INPUTS) return `"${INPUTS}" stands for the inputs of a run.`;
-  const taken = others.some((other) => other.toLowerCase() === name.toLowerCase());
+  if (!input && name === INPUTS) return `"${INPUTS}" stands for the inputs of a run.`;
+  const key = input ? (value: string) => inputSource(value).variable : (value: string) => value.toLowerCase();
+  const taken = others.some((other) => key(other) === key(name));
   return taken ? "This name is taken." : "";
 }
 
@@ -135,8 +136,9 @@ export function disconnect(pipeline: Pipeline, id: string): Pipeline {
   return { ...pipeline, connections: pipeline.connections.filter((connection) => connectionId(connection) !== id) };
 }
 
-function newBlock({ blocks }: Pipeline, kind: BlockKind): Block {
-  const ai = kind === BlockKind.AI ? {} : undefined;
+function newBlock({ blocks, inputs }: Pipeline, kind: BlockKind): Block {
+  const message = inputs.length ? `{{${inputSource(inputs[0].name).reference}}}` : "";
+  const ai = kind === BlockKind.AI ? { message } : undefined;
   return create(BlockSchema, { name: freeName(kindName(kind), blocks), kind, ai });
 }
 

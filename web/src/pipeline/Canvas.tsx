@@ -99,15 +99,17 @@ function useSteady(selected: string) {
     size.current = { width, height: clientHeight };
     const right = was.width && (width - was.width) / 2;
     const down = was.height && (clientHeight - was.height) / 2;
-    const block = view.getNode(selected)?.position;
+    const card = view.getNode(selected);
+    const block = card?.position;
+    const cardHeight = card?.height ?? BLOCK.height;
     const left = block ? block.x * zoom + x + right : 0;
     const top = block ? block.y * zoom + y + down : 0;
     const isSeen =
       left >= 0 &&
       top >= 0 &&
       left <= width - BLOCK.width * zoom &&
-      top <= clientHeight - BLOCK.height * zoom;
-    if (block && !isSeen) void view.setCenter(block.x + BLOCK.width / 2, block.y + BLOCK.height / 2, { zoom });
+      top <= clientHeight - cardHeight * zoom;
+    if (block && !isSeen) void view.setCenter(block.x + BLOCK.width / 2, block.y + cardHeight / 2, { zoom });
     else if (right || down) void view.setViewport({ x: x + right, y: y + down, zoom });
   }, [selected, height]);
   return box;

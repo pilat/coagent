@@ -46,6 +46,7 @@ export function ChosenPanel(props: Props) {
     return (
       <StartPanel
         pipeline={draft}
+        stored={work.stored}
         images={images}
         onChange={change}
         problems={problems.filter(({ block, connectionTo }) => !block && !connectionTo)}

@@ -1,5 +1,6 @@
 import { Anchor, Text } from "@mantine/core";
 import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
+import { dayWords, fullDate } from "../lib/format";
 import type { Sort } from "../lib/listView";
 import { runStatus } from "../lib/pipelineRuns";
 import { P } from "../lib/pipelines";
@@ -8,6 +9,7 @@ import { hrefOf } from "../lib/route";
 import { tsDate } from "../lib/store";
 import { BlockStrip } from "../pipeline/BlockStrip";
 import { RemovePipelineButton } from "../pipeline/RemovePipeline";
+import { ScheduleNote } from "../pipeline/ScheduleFacts";
 import { DataTable, sortRows, type Column } from "../ui/DataTable";
 import { ProjectLink } from "../ui/ProjectLink";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -53,19 +55,57 @@ function LastRun({ lastRun }: Pipeline) {
   );
 }
 
+function nextStart({ schedules }: Pipeline): number | undefined {
+  const times = schedules.flatMap(({ nextAt, paused }) =>
+    paused ? [] : tsDate(nextAt)?.getTime() ?? [],
+  );
+  return times.length ? Math.min(...times) : undefined;
+}
+
+function NextStart(pipeline: Pipeline) {
+  const { schedules } = pipeline;
+  const at = nextStart(pipeline);
+  const next = at === undefined ? null : new Date(at);
+  const none = !schedules.length ? "By hand"
+    : schedules.every(({ paused }) => paused) ? "Paused" : "Next start not known yet";
+  const notes = schedules.map(({ note }) => note).filter(Boolean);
+  return (
+    <>
+      <Text size="sm" c={next ? undefined : "dimmed"} title={next ? fullDate(next) : undefined}>
+        {next ? (
+          <>
+            <span className={css.nextTime}>{dayWords(next)}</span>{" "}
+            <small className={css.timeZone}>your time</small>
+          </>
+        ) : (
+          none
+        )}
+      </Text>
+      <ScheduleNote note={notes.join("\n")} />
+    </>
+  );
+}
+
 const FACTS: Column<Pipeline>[] = [
   {
     title: "Blocks",
     width: 262,
-    wide: true,
+    className: css.pipelineBlocks,
     sort: ({ blocks }) => blocks.length,
     cell: (pipeline) => <BlockStrip pipeline={pipeline} />,
   },
   {
     title: "Last run",
-    width: 224,
+    width: 216,
     sort: ({ lastRun }) => tsDate(lastRun?.startedAt)?.getTime() ?? 0,
     cell: (pipeline) => <LastRun {...pipeline} />,
+  },
+  {
+    title: "Next start",
+    width: 184,
+    sort: nextStart,
+    firstDesc: false,
+    cell: (pipeline) => <NextStart {...pipeline} />,
   },
 ];
 
@@ -76,16 +116,18 @@ type Props = {
   sort: Sort;
   onSort: (sort: Sort) => void;
   view?: unknown;
+  listed?: Pipeline[];
   onRefresh?: () => void;
 };
 
 /** Pipelines with their blocks and the outcome of the last run. */
-export function PipelinesTable({ pipelines, withProject, page, sort, onSort, view, onRefresh }: Props) {
+export function PipelinesTable(props: Props) {
+  const { pipelines, withProject, page, sort, onSort, view, listed = P.pipelines, onRefresh } = props;
   const actions: Column<Pipeline> = {
     title: "Actions",
     hideTitle: true,
     right: true,
-    width: 84,
+    width: 56,
     cell: (pipeline) => <RemovePipelineButton pipeline={pipeline} onRefresh={onRefresh} />,
   };
   const columns = [NAME, ...(withProject ? [PROJECT] : []), ...FACTS, actions];
@@ -97,7 +139,7 @@ export function PipelinesTable({ pipelines, withProject, page, sort, onSort, vie
       rowHref={pageOf}
       sort={sort}
       onSort={onSort}
-      hold={{ view, current: (row) => P.pipelines.find(({ id }) => id === row.id) ?? row }}
+      hold={{ view, current: (row) => listed.find(({ id }) => id === row.id) ?? row }}
       minWidth={740}
       columns={columns}
     />

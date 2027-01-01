@@ -3,12 +3,20 @@
     "name": "makes the example of the first page",
     "after": {
       "name": "Implement check push",
+      "inputs": [
+        {
+          "name": "task",
+          "required": true,
+          "multiline": true,
+          "help": "What should be different afterwards"
+        }
+      ],
       "blocks": [
         {
           "name": "Implement",
           "kind": "BLOCK_KIND_AI",
           "ai": {
-            "message": "Take the next open item from TODO.md, carry it out and tick it off.\n\nWork on a branch of its own and commit your work. Do not push."
+            "message": "{{input.task}}\n\nWork on a branch of its own and commit your work. Do not push."
           },
           "position": {}
         },

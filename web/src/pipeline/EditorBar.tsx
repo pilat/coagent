@@ -1,5 +1,5 @@
 import { Button, Group } from "@mantine/core";
-import { IconArrowBackUp, IconBox, IconCheck } from "@tabler/icons-react";
+import { IconArrowBackUp, IconBox, IconCalendarTime, IconCheck, IconForms } from "@tabler/icons-react";
 import { RunState } from "../gen/coagent/v1/coagent_pb";
 import { C } from "../lib/configuration";
 import css from "./bar.module.css";
@@ -22,7 +22,7 @@ type Props = {
 };
 
 export function EditorBar({ work, onStart }: Props) {
-  const { stored, dirty, busy, stale } = work;
+  const { draft, stored, dirty, busy, stale } = work;
   const live = stored.lastRun?.state === RunState.RUNNING;
   return (
     <div className={css.bar}>
@@ -39,6 +39,20 @@ export function EditorBar({ work, onStart }: Props) {
             ? `${work.draft.image.slice(0, 16)}…${work.draft.image.slice(-16)}`
             : work.draft.image || "default"}
         </span>
+      </Button>
+      <Button
+        variant="default"
+        leftSection={<IconForms size={14} stroke={1.5} aria-hidden />}
+        onClick={onStart}
+      >
+        Inputs <span className={css.value}>{draft.inputs.length}</span>
+      </Button>
+      <Button
+        variant="default"
+        leftSection={<IconCalendarTime size={14} stroke={1.5} aria-hidden />}
+        onClick={onStart}
+      >
+        Schedules <span className={css.value}>{draft.schedules.length}</span>
       </Button>
       {live ? <span className={css.barNote}>The live run keeps the pipeline it started with.</span> : null}
       <Group gap="sm" wrap="nowrap" ml="auto" role="status">

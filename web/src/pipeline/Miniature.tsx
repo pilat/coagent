@@ -26,7 +26,13 @@ export function Miniature({ pipeline }: { pipeline: Pipeline }) {
       {routes(pipeline, noLabel).map(({ points }, i) => (
         <path key={i} d={pathOf(points, 4)} className={css.line} />
       ))}
-      <rect className={css.start} {...start} width={START_MARK.width} height={START_MARK.height} rx={26} />
+      <rect
+        className={css.start}
+        {...start}
+        width={START_MARK.width}
+        height={START_MARK.height}
+        rx={START_MARK.height / 2}
+      />
       <text className={css.name} x={start.x + middle} y={start.y + START_MARK.height / 2}>
         Run starts
       </text>

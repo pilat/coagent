@@ -31,7 +31,7 @@ func TestSavePipeline_CarriesSchedulesBothWays(t *testing.T) {
 		Inputs:    map[string]string{"task": "check\n$(example) {{Lint}} /stop"},
 		NextAt:    &next,
 		LastRunID: 812,
-		Note:      "skipped 09:00: run #812 was still running",
+		Note:      "skipped 2 Jan 09:00 (UTC): run #812 was still running",
 	}, {
 		Cron:   "30 9 * * *",
 		Paused: true,

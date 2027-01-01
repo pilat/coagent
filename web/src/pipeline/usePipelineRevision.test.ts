@@ -1,8 +1,6 @@
-import { create } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SavePipelineResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { pipelines } from "../lib/client";
-import { checkedChange } from "../test/pipeline";
+import { checkedChange, savedPipelineResponse } from "../test/pipeline";
 import { draftHook } from "../test/draftHook";
 import { usePipelineDraft } from "./usePipelineDraft";
 
@@ -23,7 +21,7 @@ const cleanups: (() => void)[] = [];
 beforeEach(() => {
   vi.spyOn(pipelines, "listPipelines").mockResolvedValue({ pipelines: [] } as never);
   vi.spyOn(pipelines, "savePipeline").mockImplementation(async ({ pipeline }) =>
-    create(SavePipelineResponseSchema, { pipeline: { ...pipeline, revision: (pipeline?.revision ?? 0n) + 1n } }),
+    savedPipelineResponse(pipeline, pipeline?.id || 8n, (pipeline?.revision ?? 0n) + 1n),
   );
 });
 

@@ -130,7 +130,7 @@ A menu opens Projects, Runs, Pipelines, Environments, Secrets, Providers and Mod
 even when discovery leaves them out; a project's page shows its boxes, runs and Pipelines tab. Pipelines lists every project's
 stored pipelines and opens the canvas editor with settings as literal text. Blank pipeline and the Implement, check, push
 example are unsaved drafts until Save. The editor adds and connects AI, Bash, Python and Node blocks, names the pipeline
-in the page's heading and sets its image in Run starts; stored inputs and schedules are shown there and saved back unchanged. Save sends the
+in the page's heading and edits its image, inputs and schedules in Run starts. Save sends the
 whole document with its revision and shows the server's problems on the drawing. Undo includes Discard; leaving with
 changes asks, and a stale save offers loading the other version or keeping this draft for the next Save. Removing asks
 first and preserves existing runs. New run retains its independent-session form; pipeline launches use the API.
@@ -771,7 +771,7 @@ A firing that fails is rolled back and tried again on each pass of its minute, l
 A stored document that can no longer be decoded cannot be overwritten by a save.
 
 While the schedule's last run is `running` in the ledger, its due minute is consumed with a note such as
-`skipped 09:00: run #812 was still running`. A stopped or failed run frees it; running that run again holds
+`skipped 2 Jan 17:30 (Europe/Berlin): run #202 was still running`. A stopped or failed run frees it; running it again holds
 it while it works. `note` records only that overlap skip and clears after a successful start. `next_at` names the next
 occurrence after now; a backward clock jump or the preceding run still working can prevent that start.
 

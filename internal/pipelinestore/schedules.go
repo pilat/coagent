@@ -191,7 +191,8 @@ func skipWhileRunningTx(
 		return false, fmt.Errorf("load schedule zone: %w", err)
 	}
 
-	note := fmt.Sprintf("skipped %s: run #%d was still running", due.Occurrence.In(zone).Format("15:04"), runID)
+	at := due.Occurrence.In(zone).Format("2 Jan 15:04")
+	note := fmt.Sprintf("skipped %s (%s): run #%d was still running", at, zone, runID)
 
 	_, err = tx.ExecContext(ctx, `UPDATE pipeline_schedules SET note = ? WHERE pipeline_id = ? AND cron = ?`,
 		note, due.PipelineID, due.Cron)
