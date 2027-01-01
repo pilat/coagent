@@ -1,15 +1,30 @@
-import { IconFlag3 } from "@tabler/icons-react";
+import { ActionIcon } from "@mantine/core";
+import { IconAlertTriangle, IconFlag3, IconPlus } from "@tabler/icons-react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import { useContext } from "react";
 import { BlockKind, type Block } from "../gen/coagent/v1/coagent_pb";
 import { modelName } from "../lib/models";
 import { isAi, kindName } from "../lib/pipeline";
 import { S } from "../lib/store";
+import { AddBlock } from "./AddBlock";
+import { CanvasContext } from "./CanvasContext";
 import css from "./drawing.module.css";
 import { KindIcon } from "./kinds";
 
-export type DrawnBlock = Node<{ block: Block }, "block">;
+type Common = {
+  problems?: string[];
+  last?: boolean;
+};
+export type DrawnBlock = Node<Common & { block: Block }, "block">;
 
-export type DrawnStart = Node<{ inputs: string[]; schedules: number; paused: number }, "start">;
+export type DrawnStart = Node<
+  Common & {
+    inputs: string[];
+    schedules: number;
+    paused: number;
+  },
+  "start"
+>;
 
 const PREAMBLE = /^\s*($|#|\/\/|set [-+]|import |from |cd )/;
 
@@ -31,19 +46,57 @@ function Substance({ block }: { block: Block }) {
     return <span className={css.substance}>{kindName(block.kind)}</span>;
   }
   const line = tellingLine(block.script);
-  return <span className={css.substance} data-mono={!!line || undefined}>{line?.trim() ?? "No script yet"}</span>;
+  return (
+    <span className={css.substance} data-mono={!!line || undefined}>
+      {line?.trim() ?? "No script yet"}
+    </span>
+  );
 }
 
-export function BlockCard({ data: { block }, selected }: NodeProps<DrawnBlock>) {
+function Fault({ problems }: { problems: string[] }) {
+  if (!problems.length) return null;
   return (
-    <div className={css.block} data-selected={selected || undefined}>
-      <Handle type="target" position={Position.Top} className={css.target} isConnectable={false} />
+    <span className={css.faulty} title={problems.join("\n")}>
+      <IconAlertTriangle size={15} stroke={1.6} aria-hidden />
+    </span>
+  );
+}
+
+function After({ name }: { name: string }) {
+  const adding = useContext(CanvasContext);
+  if (!adding) return null;
+  const place = name ? `After ${name}` : "At the start of the run";
+  return (
+    <span className={`${css.after} nodrag nopan nokey`}>
+      <AddBlock place={place} onAdd={(kind) => adding.after(kind, name)}>
+        <ActionIcon
+          className={css.plus}
+          variant="default"
+          size={22}
+          aria-label={name ? `Add a block after ${name}` : "Add the first block"}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <IconPlus size={13} stroke={2} />
+        </ActionIcon>
+      </AddBlock>
+    </span>
+  );
+}
+
+export function BlockCard({ data: { block, problems = [], last }, selected, isConnectable }: NodeProps<DrawnBlock>) {
+  return (
+    <div className={css.block} data-selected={selected || undefined} data-faulty={!!problems.length || undefined}>
+      <Handle type="target" position={Position.Top} className={css.target} isConnectable={isConnectable} />
       <KindIcon kind={block.kind} />
       <span className={css.words}>
-        <span className={css.name} title={block.name}>{block.name}</span>
+        <span className={css.name} title={block.name}>
+          {block.name}
+        </span>
         <Substance block={block} />
       </span>
-      <Handle type="source" position={Position.Bottom} className={css.end} isConnectable={false} />
+      <Fault problems={problems} />
+      <Handle type="source" position={Position.Bottom} className={css.end} isConnectable={isConnectable} />
+      {last ? <After name={block.name} /> : null}
     </div>
   );
 }
@@ -51,12 +104,16 @@ export function BlockCard({ data: { block }, selected }: NodeProps<DrawnBlock>) 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Where a run begins: what it asks for, and when it begins by itself. */
-export function StartMark({ data: { inputs, schedules, paused }, selected }: NodeProps<DrawnStart>) {
+export function StartMark({
+  data: { inputs, schedules, paused, problems = [], last },
+  selected,
+  isConnectable,
+}: NodeProps<DrawnStart>) {
   const asks = inputs.join(", ") || "No inputs";
   let planned = schedules ? plural(schedules, "schedule") : "No schedule";
   if (paused) planned += paused === schedules ? ", paused" : `, ${paused} paused`;
   return (
-    <div className={css.start} data-selected={selected || undefined}>
+    <div className={css.start} data-selected={selected || undefined} data-faulty={!!problems.length || undefined}>
       <span className={css.startIcon}>
         <IconFlag3 size={15} stroke={1.6} aria-hidden />
       </span>
@@ -65,13 +122,21 @@ export function StartMark({ data: { inputs, schedules, paused }, selected }: Nod
         <span className={css.substance}>
           {paused ? (
             <span style={{ display: "flex" }}>
-              <span title={asks} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{asks}</span>
-              <span style={{ flex: "none" }}> · {planned}</span>
+              <span title={asks} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+                {asks}
+              </span>
+              <span style={{ flex: "none" }}>
+                {" "}· {planned}
+              </span>
             </span>
-          ) : `${asks} · ${planned}`}
+          ) : (
+            `${asks} · ${planned}`
+          )}
         </span>
       </span>
-      <Handle type="source" position={Position.Bottom} className={css.end} isConnectable={false} />
+      <Fault problems={problems} />
+      <Handle type="source" position={Position.Bottom} className={css.end} isConnectable={isConnectable} />
+      {last ? <After name="" /> : null}
     </div>
   );
 }

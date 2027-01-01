@@ -52,7 +52,7 @@ export function parseRoute(hash: string): Route {
     if (!id) return { page: "projects" };
     const workDir = decoded(id);
     const [tab, pipeline = ""] = rest;
-    if (workDir && tab === "pipelines" && /^\d+$/.test(pipeline)) {
+    if (workDir && tab === "pipelines" && /^(\d+|new|example)$/.test(pipeline)) {
       return { page: "pipeline", workDir, id: pipeline };
     }
     if (workDir) return { page: "project", workDir, tab: parseTab(tab) };
@@ -89,6 +89,7 @@ const isList = ({ page }: Route) => page === "runs" || page === "projects" || pa
 let current = parseRoute(window.location.hash);
 let listed: Route = RUNS;
 let pipelineList: Route | null = null;
+let held: ((next: Route, proceed: () => void) => void) | null = null;
 const listeners = new Set<() => void>();
 
 window.addEventListener("hashchange", () => {
@@ -100,6 +101,17 @@ window.addEventListener("hashchange", () => {
     return;
   }
   const next = adopted ? RUNS : parseRoute(hash);
+  if (held && !adopted && hrefOf(next) !== hrefOf(current)) {
+    // place.ts gives a state to every entry that was shown, so one without it is new.
+    if (history.state) {
+      history.pushState({}, "", hrefOf(current));
+      held(next, () => history.back());
+    } else {
+      history.replaceState({}, "", hrefOf(current));
+      held(next, () => go(next));
+    }
+    return;
+  }
   if (next.page === "run" && current.page !== "run") listed = isList(current) ? current : RUNS;
   if (next.page === "pipeline" && current.page !== "pipeline" && current.page !== "run") {
     pipelineList = current.page === "pipelines" || current.page === "project" ? current : null;
@@ -125,6 +137,22 @@ export function onRoute(changed: () => void) {
 
 export const useRoute = () => useSyncExternalStore(onRoute, currentRoute, currentRoute);
 
+export function holdRoute(onAway: (next: Route, proceed: () => void) => void): () => void {
+  held = onAway;
+  return () => {
+    if (held === onAway) held = null;
+  };
+}
+
 export function go(route: Route) {
+  if (held && hrefOf(route) !== hrefOf(current)) {
+    held(route, () => go(route));
+    return;
+  }
   window.location.hash = hrefOf(route);
+}
+
+/** Puts a page in the place of the present one, to which Back then does not return. */
+export function replaceRoute(route: Route) {
+  window.location.replace(hrefOf(route));
 }

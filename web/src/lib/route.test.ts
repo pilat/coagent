@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cameFrom, currentRoute, go, hrefOf, onRoute, parseRoute, type Route } from "./route";
+import { cameFrom, currentRoute, go, holdRoute, hrefOf, onRoute, parseRoute, type Route } from "./route";
 
 afterEach(() => {
   location.hash = "";
@@ -15,6 +15,8 @@ describe("page addresses", () => {
     { page: "models", provider: "router/eu" },
     { page: "pipelines" },
     { page: "pipeline", workDir: "/srv/a project/100%#проект", id: "7" },
+    { page: "pipeline", workDir: "/srv/shop", id: "new" },
+    { page: "pipeline", workDir: "/srv/shop", id: "example" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "runs" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "pipelines" },
     { page: "project", workDir: "/srv/a project/100%#проект", tab: "environment" },
@@ -123,5 +125,21 @@ describe("page addresses", () => {
       off();
       replace.mockRestore();
     }
+  });
+});
+
+describe("a held address", () => {
+  it("stays and hands the next one over until it is released", () => {
+    go({ page: "pipeline", workDir: "/srv/shop", id: "7" });
+    const away = vi.fn();
+    const release = holdRoute(away);
+    go({ page: "secrets" });
+    expect(away).toHaveBeenCalledWith({ page: "secrets" }, expect.any(Function));
+    expect(currentRoute()).toEqual({ page: "pipeline", workDir: "/srv/shop", id: "7" });
+    expect(location.hash).toBe("#/projects/%2Fsrv%2Fshop/pipelines/7");
+    release();
+    go({ page: "secrets" });
+    expect(currentRoute()).toEqual({ page: "secrets" });
+    expect(away).toHaveBeenCalledTimes(1);
   });
 });

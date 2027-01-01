@@ -1,5 +1,5 @@
 import { getNodesBounds, getViewportForBounds, Position, type Edge, type Node } from "@xyflow/react";
-import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
+import type { Pipeline, PipelineProblem } from "../gen/coagent/v1/coagent_pb";
 import { connectionId, kindName } from "../lib/pipeline";
 import { BLOCK, START_MARK, startSpot } from "../lib/pipelineLayout";
 import { routes } from "../lib/pipelineRoutes";
@@ -35,7 +35,7 @@ function sized(size: Size, isStart = false): Pick<Node, "measured" | "handles" |
   return { ...size, measured: size, handles: isStart ? [source] : [target, source] };
 }
 
-function drawnStart(pipeline: Pipeline, selected: string): DrawnStart {
+function drawnStart(pipeline: Pipeline, selected: string, problems: PipelineProblem[]): DrawnStart {
   return {
     id: START_ID,
     type: "start",
@@ -46,29 +46,40 @@ function drawnStart(pipeline: Pipeline, selected: string): DrawnStart {
       inputs: pipeline.inputs.map(({ name }) => name),
       schedules: pipeline.schedules.length,
       paused: pipeline.schedules.filter(({ paused }) => paused).length,
+      problems: problems.filter(({ block, connectionTo }) => !block && !connectionTo).map(({ text }) => text),
+      last: !pipeline.connections.some(({ from }) => !from),
     },
+    draggable: false,
+    deletable: false,
     ...sized(START_MARK, true),
   };
 }
 
-export function drawnBlocks(pipeline: Pipeline, selected: string): Drawn[] {
+export function drawnBlocks(pipeline: Pipeline, selected: string, problems: PipelineProblem[] = []): Drawn[] {
   const blocks = pipeline.blocks.map((block): DrawnBlock => {
     const { name, kind, position } = block;
+    const own = problems.filter(({ block }) => block === name).map(({ text }) => text);
     return {
       id: name,
       type: "block",
       position: { x: position?.x ?? 0, y: position?.y ?? 0 },
       selected: selected === name,
-      ariaLabel: `${name}, ${kindName(kind)}`,
+      ariaLabel: [name, kindName(kind), own.length ? `${own.length} problem${own.length === 1 ? "" : "s"}` : ""]
+        .filter(Boolean)
+        .join(", "),
       domAttributes: { "aria-roledescription": "block" },
-      data: { block },
+      data: { block, problems: own, last: !pipeline.connections.some(({ from }) => from === name) },
       ...sized(BLOCK),
     };
   });
-  return [drawnStart(pipeline, selected), ...blocks];
+  return [drawnStart(pipeline, selected, problems), ...blocks];
 }
 
-export function drawnConnections(pipeline: Pipeline, selected: string): DrawnConnection[] {
+export function drawnConnections(
+  pipeline: Pipeline,
+  selected: string,
+  problems: PipelineProblem[] = [],
+): DrawnConnection[] {
   const ways = routes(pipeline, labelSize);
   return pipeline.connections.map((connection, i) => {
     const { from, to } = connection;
@@ -81,10 +92,16 @@ export function drawnConnections(pipeline: Pipeline, selected: string): DrawnCon
       selected: selected === id,
       ariaLabel: `${from || "The start"} to ${to}, ${connectionWords(connection)}`,
       domAttributes: { "aria-roledescription": "connection" } as Edge["domAttributes"],
-      data: { connection, route: ways[i] },
+      data: {
+        connection,
+        route: ways[i],
+        faulty: problems.some(({ block, connectionTo }) => block === from && connectionTo === to),
+      },
     };
   });
 }
+
+export const nameOf = (id: string) => (id === START_ID ? "" : id);
 
 /** How far connections and their labels reach beyond the blocks, on the left and on the right. */
 function roomBeside(blocks: Drawn[], connections: DrawnConnection[]): { left: number; right: number } {
@@ -106,7 +123,12 @@ export function fitPadding(blocks: Drawn[], connections: DrawnConnection[], { wi
   const bounds = getNodesBounds(blocks);
   const padding = { top: "24px", right: "24px", bottom: "56px", left: "56px" } as const;
   const { zoom } = getViewportForBounds(
-    { ...bounds, width: bounds.width + left + right }, width, height, SMALLEST, 1, padding,
+    { ...bounds, width: bounds.width + left + right },
+    width,
+    height,
+    SMALLEST,
+    1,
+    padding,
   );
   return { ...padding, right: `${24 + right * zoom}px`, left: `${56 + left * zoom}px` } as const;
 }

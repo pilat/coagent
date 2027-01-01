@@ -1,10 +1,17 @@
-import { ConnectionOutcome, TestOperator, type Connection } from "../gen/coagent/v1/coagent_pb";
+import { ConnectionOutcome, TestOperator, type Connection, type Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { outcomeOf } from "../lib/pipeline";
+import { START, waysOn } from "../lib/pipelineWays";
 
 const { FAILURE, ALWAYS, SUCCESS } = ConnectionOutcome;
 const LINE = 32;
 
-const OPERATORS: { operator: TestOperator; words: string }[] = [
+export const OUTCOMES = [
+  { value: String(SUCCESS), label: "On success" },
+  { value: String(FAILURE), label: "On failure" },
+  { value: String(ALWAYS), label: "Always" },
+];
+
+export const OPERATORS: { operator: TestOperator; words: string }[] = [
   { operator: TestOperator.CONTAINS, words: "contains" },
   { operator: TestOperator.CONTAINS_NOT, words: "does not contain" },
   { operator: TestOperator.IS, words: "is" },
@@ -61,4 +68,15 @@ export function connectionWords(connection: Connection): string {
   const parts = partsOf(connection);
   if (outcomeOf(connection) === SUCCESS) parts.unshift("on success");
   return upperFirst(parts.join(", "));
+}
+
+export function joinWords(pipeline: Pipeline, name: string): string {
+  const ways = waysOn(pipeline).filter(({ to }) => to === name);
+  if (ways.length < 2) return "";
+  const sources = ways.map(({ from }) => (from === START ? "the start of the run" : from));
+  return [
+    `${name} waits for ${sources.join(" and ")}.`,
+    "It starts when one of them leads to it and none has ended without leading to it.",
+    `A block that was skipped, or that took another way to ${name}, does not hold it back.`,
+  ].join(" ");
 }

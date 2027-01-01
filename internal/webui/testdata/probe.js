@@ -17,6 +17,7 @@ const until = async (find) => {
 
 const calls = [];
 let pipelineReads = 0;
+let scopedPipelineReadGate = null;
 const cursors = {};
 const report = { blocked, cursors, interactions: {}, pages: {}, titles: {}, step: "loading" };
 const recordCursor = (name, element) => {
@@ -25,7 +26,7 @@ const recordCursor = (name, element) => {
 const send = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const request = new Request(input, init);
-  if (/\/(SetSessionTitle|KillSession|CreateSession|ChangeConfiguration|ListProviderModels)$/.test(request.url)) {
+  if (/\/(SetSessionTitle|KillSession|CreateSession|ChangeConfiguration|ListProviderModels|SavePipeline|RemovePipeline)$/.test(request.url)) {
     calls.push({ path: request.url, body: await request.clone().json() });
   }
   if (request.url.endsWith("/StreamSessionEvents")) return eventStream();
@@ -33,9 +34,17 @@ window.fetch = async (input, init) => {
     await pause(500);
     return Response.json({ code: "unavailable", message: "Rename refused" }, { status: 503 });
   }
-  if (/\/(CreateSession|KillSession)$/.test(request.url)) await pause(300);
+  if (/\/(CreateSession|KillSession|SavePipeline)$/.test(request.url)) await pause(300);
   const answer = await send(input, init);
-  if (request.url.endsWith("/ListPipelines")) pipelineReads++;
+  if (request.url.endsWith("/ListPipelines")) {
+    const gate = scopedPipelineReadGate;
+    if (gate && (await request.clone().json()).workDir === gate.folder) {
+      gate.waiting++;
+      await gate.promise;
+      gate.delivered++;
+    }
+    pipelineReads++;
+  }
   if (!changedRun || !request.url.endsWith("/ListSessions")) return answer;
   const { sessions } = await answer.json();
   return Response.json({ sessions: sessions.map((run) => (run.id === changedRun.id ? { ...run, ...changedRun } : run)) });

@@ -1,7 +1,9 @@
 import { create } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 import { ConnectionOutcome, ConnectionSchema, TestOperator } from "../gen/coagent/v1/coagent_pb";
-import { connectionWords, labelLines } from "./connectionWords";
+import { connectionWords, joinWords, labelLines } from "./connectionWords";
+import { connect } from "../lib/pipelineEdits";
+import { checkedChange } from "../test/pipeline";
 
 const { FAILURE, ALWAYS, SUCCESS } = ConnectionOutcome;
 const { CONTAINS, IS_NOT } = TestOperator;
@@ -80,4 +82,11 @@ it("keeps an unset outcome equivalent to success", () => {
   const unset = create(ConnectionSchema, { from: "Lint", to: "Push" });
   expect(connectionWords(unset)).toBe("On success");
   expect(labelLines(unset)).toEqual([]);
+});
+
+it("explains when a block starts that several connections lead to, but not one that is only gone back to", () => {
+  const joined = connect(checkedChange(), "Implement", "Push").pipeline;
+  expect(joinWords(joined, "Push")).toContain("Push waits for Lint and Implement.");
+  expect(joinWords(joined, "Push")).toContain("none has ended without leading to it");
+  expect(joinWords(joined, "Lint")).toBe("");
 });

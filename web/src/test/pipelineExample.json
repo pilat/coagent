@@ -1,0 +1,73 @@
+[
+  {
+    "name": "makes the example of the first page",
+    "after": {
+      "name": "Implement check push",
+      "blocks": [
+        {
+          "name": "Implement",
+          "kind": "BLOCK_KIND_AI",
+          "ai": {
+            "message": "Take the next open item from TODO.md, carry it out and tick it off.\n\nWork on a branch of its own and commit your work. Do not push."
+          },
+          "position": {}
+        },
+        {
+          "name": "Check",
+          "kind": "BLOCK_KIND_BASH",
+          "script": "true",
+          "position": {
+            "y": 112
+          }
+        },
+        {
+          "name": "Push",
+          "kind": "BLOCK_KIND_BASH",
+          "script": "true",
+          "position": {
+            "x": -136,
+            "y": 224
+          }
+        },
+        {
+          "name": "Fix",
+          "kind": "BLOCK_KIND_AI",
+          "ai": {
+            "message": "The check ended with status {{Check.status}} and wrote:\n\n{{Check.log}}\n\nFind the cause, repair it and commit."
+          },
+          "position": {
+            "x": 136,
+            "y": 224
+          }
+        }
+      ],
+      "connections": [
+        {
+          "to": "Implement",
+          "on": "CONNECTION_OUTCOME_SUCCESS"
+        },
+        {
+          "from": "Implement",
+          "to": "Check",
+          "on": "CONNECTION_OUTCOME_SUCCESS"
+        },
+        {
+          "from": "Check",
+          "to": "Push",
+          "on": "CONNECTION_OUTCOME_SUCCESS"
+        },
+        {
+          "from": "Check",
+          "to": "Fix",
+          "on": "CONNECTION_OUTCOME_FAILURE",
+          "limit": 3
+        },
+        {
+          "from": "Fix",
+          "to": "Check",
+          "on": "CONNECTION_OUTCOME_SUCCESS"
+        }
+      ]
+    }
+  }
+]

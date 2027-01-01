@@ -4,7 +4,7 @@ import { waysOn } from "./pipelineWays";
 
 /** The size of a drawn block, and the distance from one to the next in a row and in a column. */
 export const BLOCK = { width: 240, height: 64 };
-const PITCH = { x: 272, y: 112 };
+export const PITCH = { x: 272, y: 112 };
 
 /** The start of the run is as wide as a block, so that the first connection is straight. */
 export const START_MARK = { width: BLOCK.width, height: 52, above: 88 };
@@ -68,6 +68,15 @@ function nextFree(pipeline: Pipeline, from: Spot) {
   let x = Math.round(from.x);
   while (isTaken(pipeline, { x, y: from.y })) x += PITCH.x;
   return create(PositionSchema, { x, y: Math.round(from.y) });
+}
+
+export function freeSpot(pipeline: Pipeline, after: string) {
+  const above = pipeline.blocks.find(({ name }) => name === after)?.position;
+  if (above) return nextFree(pipeline, { x: above.x, y: above.y + PITCH.y });
+  const places = pipeline.blocks.flatMap(({ position }) => position ?? []);
+  const top = Math.min(...places.map(({ y }) => y));
+  if (!places.length) return create(PositionSchema);
+  return nextFree(pipeline, { x: Math.min(...places.filter(({ y }) => y === top).map(({ x }) => x)), y: top });
 }
 
 /** Gives a place to every block that has none; the others stay where they are. */

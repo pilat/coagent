@@ -60,6 +60,7 @@ export const theme = createTheme({
     InputWrapper: { classNames: { label: css.label, description: css.hint, error: css.fieldError } },
     Loader: { defaultProps: { type: "dots", size: "sm" } },
     Menu: { classNames: { dropdown: css.dropdown, item: css.option } },
+    Popover: { classNames: { dropdown: css.dropdown } },
     Modal: {
       defaultProps: { size: 440, centered: true, overlayProps: { blur: 4, backgroundOpacity: 0.5 } },
       classNames: { content: css.floating, header: css.floatingHeader, title: css.floatingTitle, body: css.modalBody },

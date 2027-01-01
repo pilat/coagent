@@ -17,6 +17,7 @@ const PAGES = {
 };
 
 const MISSING = 10000;
+const headingText = () => document.querySelector("main h1 input")?.value ?? document.querySelector("main h1")?.textContent;
 const VIEWS = {
   subagent: ["/subagent/8", "[aria-current][href$='/subagent/8']", "inspect"],
   nested: ["/subagent/9", "[aria-current][href$='/subagent/9']", "nested"],
@@ -200,7 +201,7 @@ async function checkPage() {
     location.hash = address;
     const projectTab = address.startsWith("#/projects/") && address.split("/").length < 5;
     const tab = projectTab ? address.split("/")[3] ?? "runs" : null;
-    await until(() => document.querySelector("main h1")?.textContent === heading &&
+    await until(() => headingText() === heading &&
       (!tab || document.querySelector("main [role=tab][aria-selected=true]")?.textContent.toLowerCase() === tab));
     await until(() => !document.querySelector("main .mantine-Loader-root") &&
       !document.querySelector("main").textContent.includes("Loading…"));
@@ -219,7 +220,7 @@ async function checkPage() {
       report.interactions.global_pipelines_keep_scope = listed &&
         !document.querySelector("main").textContent.includes("Unlisted pipeline");
     }
-    report.pages[address] = document.querySelector("main").innerText;
+    report.pages[address] = `${headingText()}\n${document.querySelector("main").innerText}`;
     report.titles[address] = document.title;
     report.step = `configuration bar on ${address}`;
     const bar = await until(() => [...document.querySelectorAll("[role=status]")]
@@ -228,5 +229,8 @@ async function checkPage() {
       bar.getBoundingClientRect().top >= document.querySelector("header").firstElementChild.getBoundingClientRect().bottom - 1 &&
       !document.querySelector("[role=region][aria-label=Conversation]")?.contains(bar);
   }
+  await checkScopedPipelineEdits();
+  await checkNewPipelineEdits();
+  await checkScopedPipelineCreation();
   report.step = "complete";
 }

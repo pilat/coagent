@@ -12,6 +12,7 @@ import { SearchInput } from "../ui/SearchInput";
 import { StateFilter } from "../ui/StateFilter";
 import { Empty, Loading } from "../ui/States";
 import { PipelinesTable } from "./PipelinesTable";
+import { NewPipelineButton } from "./NewPipeline";
 
 type Filter = "all" | "failed";
 
@@ -50,6 +51,7 @@ export function PipelinesPage() {
     <Page
       title="Pipelines"
       description="What the runs of all projects do."
+      actions={known && P.pipelines.length ? <NewPipelineButton /> : undefined}
       failed={reason ? { what: "the pipelines", reason, onRetry: () => void loadAll() } : null}
     >
       {known || !reason ? (
@@ -84,7 +86,7 @@ export function PipelinesPage() {
             view={view}
           />
           {known && !rows.length ? (
-            <Empty icon={IconRoute} action={clear}>
+            <Empty icon={IconRoute} action={clear ?? <NewPipelineButton />}>
               {wanted ? "No pipelines match the search." : chosen.none}
             </Empty>
           ) : null}

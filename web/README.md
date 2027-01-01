@@ -2,6 +2,12 @@
 
 The admin client for the `coagent.v1` local API (Vite, React, TypeScript, Connect-ES, Mantine), light or dark as the browser asks until the button in the top bar picks one. A menu opens Projects, Runs, Pipelines, Environments, Secrets, Providers and Models, a project's boxes, runs and pipelines, or one run: the tree of its conversation, subagents and processes, and the chosen one beside it. Projects includes the folders of live runs even when discovery leaves them out. Environments filters running, stopped, old-image and missing boxes, creates, recreates and removes them, and changes the default image. A project's Environment tab shares its box card and actions. Secrets adds names from the server's secrets file, edits hosts and removes entries; a removed entry stays visible while in use, with Keep it. Providers has service cards, key-name selection and an access check without a completion; Google proves only the service account. Models compares the configured models with catalog facts and changes their default, tags and answer limits. An inline key is marked without its value and survives edits until a name replaces it. No field or form reads or writes a secrets-file entry's value. Saved settings wait for a restart; the bar below every page's header names them and offers Restart or Discard changes. From a project, New run opens a side panel for that project, with a Folder field only when the server does not list its folder. From Runs, New run asks for a listed project or, as the last choice, a temporary project. New project on Projects asks for a name or an existing folder and its first run; both choices keep a task. The form registers an existing folder by creating its first session; the server can also register one without a session through CreateProject.work_dir. Ended runs keep their names and dates. The daemon embeds the production build and serves it on its loopback listener (`api.listen`); the dev server is for working on the client.
 
+A project's first pipeline starts from Blank pipeline or the unsaved Implement, check, push example.
+The example leaves Check and Push scripts empty for the operator to fill in. The canvas edits AI, Bash,
+Python and Node blocks, their connections, the pipeline's name and image; nothing is stored until Save.
+Inputs and schedules of a stored document are shown in Run starts and saved back unchanged.
+Pipeline runs are still launched through the API; New run keeps its existing independent-session form.
+
 Each Environments row is a box, not a project. A project's default box comes first,
 followed by boxes for its pipelines' named images, including a No box row before creation. Used by names
 the pipelines linked to each box; the default box also serves Sessions. Use is unknown until pipelines are read.
@@ -43,13 +49,36 @@ the client draws all cards, controls and lines from its tokens. `pipeline/Canvas
 `proOptions.hideAttribution`, so every canvas omits the makers' link while the build retains its licence.
 Layout and connection routes are ours: absent positions receive deterministic places without moving stored
 positions, and lines go around cards with ways back beside them. A way back uses the server's all-paths rule,
-independently of whether a connection has a limit. No canvas allows dragging, connecting or deleting.
+independently of whether a connection has a limit. The editor enables dragging, connecting and deleting on
+this canvas; given no edits, it allows selection and zoom only.
 At the client's default places, label rectangles cover no card or other label. Straight routes keep their
 preferred label places and otherwise use a lane beyond the cards and earlier labels in that band.
 All labels are drawn above every line. If neither side has a clear line, the shorter route is used.
 In a crowded drawing placed by hand (cards almost edge to edge, or neighbours on both sides at staggered heights)
 a line can pass behind a card; move the block.
 Thirty blocks fit at a small zoom; their names become readable by zooming in. A row of about twenty long conditions is wider than the smallest zoom shows. There is no picture export.
+
+A pipeline is edited as plain data: the canvas receives drawing positions separately from the document,
+so changing a name does not store a position where none was set. Undo covers structural changes, typed
+fields and Discard; Save clears its history. Leaving with changes asks once. A save carries its revision;
+after another tab's change the operator can load that version or keep editing and replace it on the next Save.
+Removing a pipeline asks first and leaves its existing runs and their snapshots intact.
+Remove… stands in a stored pipeline's page header and in each row of the pipeline tables.
+After a block or connection is removed, focus goes to the block that led into it, or to Run starts.
+A block's name starts with a letter, holds letters, digits, spaces, - and _ up to 40 characters, is not `input` and differs from other names in more than letter case.
+
+- Settings stay beside the drawing, with no separate panel Save; a block's name counts on Enter or blur and rewrites its references.
+- What follows adds connections to existing or new blocks by keyboard; a mouse-drawn connection can land anywhere on a card.
+- A second connection starts as the opposite of the first outcome or comparison.
+- Closing a circle adds a limit of 3 on its asking connection nearest the entry, or on the drawn connection when none asks.
+- The server judges saves; the client prevents connections it cannot draw and empty contains tests, and shows refusals at their block, connection or Run starts.
+
+Problems remain under At the last save after an edit and cease to mark the current drawing or fields.
+An unknown block kind stays visible with its number; editing it or saving that document requires a newer client.
+The Image button opens Run starts: an empty image means the configured default and is sent empty;
+suggestions deduplicate the images in pipelines already read, and any typed value can be submitted.
+Successful saves and removals refresh the pipeline reads, including a project read by folder, so box usage
+and the model removal dialog update without waiting for the periodic read. Polling preserves unsaved drafts.
 
 ## Environment variables (dev server)
 
@@ -184,10 +213,13 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 - `src/theme.ts`: dark and violet palettes, spacing, font sizes, radii, Mantine defaults, component classes and variables that follow the tokens.
 - `src/ui/`: tokens and shared page, card, table, badge, values, states, side panel (`panel.module.css`), confirmation dialog and form dialog pieces.
 - `src/pages/{ProjectsPage,ProjectPage,ProjectState,RunsPage,RunsCard,RunsTable,Ago}.tsx`: project and run pages, filters, state counts and tables.
-- `src/pages/{PipelinesPage,ProjectPipelines,PipelinesTable,PipelinePage,When}.tsx`: global and project pipeline lists, held row order, last-run facts and a read-only drawing. `#/pipelines`, project `/pipelines` and `/pipelines/<id>` open them; the former `/pipeline` opens the project tab. Runs and New run retain their behavior.
-- `src/lib/{pipelines,pipeline,pipelineWays,pipelineLayout,pipelineRoutes,pipelineRuns}.ts`: pipelines read with projects and sessions, block kinds, server-equivalent ways back, deterministic absent positions, preferred clear side lanes and labels, and run-state words. Equal polled documents preserve the drawing's viewport.
+- `src/pages/{PipelinesPage,ProjectPipelines,PipelinesTable,PipelinePage,When}.tsx`: global and project pipeline lists, held row order, last-run facts, removal and the editor. `#/pipelines`, project `/pipelines` and `/pipelines/<id>` open them; the former `/pipeline` opens the project tab. Runs and New run retain their behavior.
+- `src/pages/{FirstPipeline,NewPipeline}.tsx`: blank and example offers, plus a project choice for New pipeline. Project `/pipelines/new` and `/pipelines/example` open unsaved drafts.
+- `src/lib/{pipelines,pipeline,pipelineWays,pipelineLayout,pipelineRoutes,pipelineRuns}.ts`: independent pipeline reads, block kinds, server-equivalent ways back, deterministic absent positions, preferred clear side lanes and labels, and run-state words. Equal polled documents preserve the drawing's viewport.
+- `src/lib/{pipelineEdits,pipelineData,pipelineNew}.ts`: immutable document changes, reference and environment-variable rewrites, complementary connections, bounded circles and unsaved initial documents. `savedForm` sends only the fields Save reads, retaining their values and absent positions.
 - `src/lib/usePipelines.ts`: mounted, token-guarded reads for registered folders absent from the global visibility listing. Project views, boxes and model removal share one read per folder, retain successful snapshots and offer retry; hidden documents never enter the global table. Global pipeline failures stay separate from projects and sessions, visible only where pipelines are shown, until a manual or periodic full read recovers.
-- `src/pipeline/`: shared canvas, block cards, connection lines and labels, compact block strips, and literal-text facts for blocks, connections, inputs, schedules and the image. `PanelBeside` extends the shared side panel; `Page.fill` gives the drawing the window's height.
+- `src/pipeline/`: one shared canvas, block cards, connection lines and labels, compact block strips and the editor's adjacent settings panels. `WhatFollows` shares the mouse's connection rules; `StartPanel` edits the image and displays stored input and schedule facts. `PanelBeside` extends the shared side panel; `Page.fill` gives the drawing the window's height.
+- `src/pipeline/{usePipelineDraft,useLeaveGuard}.ts`: the draft, revision, undo history, save refusals, adopting the saved answer and guarded navigation. `PipelineEditor`, `EditorBar`, `PipelineTitle` and `CanvasNotes` keep selection, actions, naming and problems together. `route.holdRoute` holds an attempted address until leaving is confirmed.
 - `src/pages/{EnvironmentsPage,BoxCard,BoxFacts,BoxActions,BoxDialog,BoxImageCard,BoxReadNote}.tsx`: filtered boxes, project Environment cards, shared actions and losses, image edits and dated failed reads. `src/lib/boxes.ts` keeps the last answer; `src/lib/boxWork.ts` keeps each tab's box acts and refusals outside page lifetimes.
 - `src/pages/{SecretsPage,SecretForm}.tsx`, `src/lib/{boxSecrets,hosts}.ts`: saved and in-use secret names and hosts, pending additions/changes/removals, Keep it, name selection and pasted-host cleaning. Values are never fields.
 - `src/lib/{configuration,differences}.ts`: signed-in configuration reads, captured revisions, typed changes, shared restart state, refusals and names of pending settings. `useConfigurationAct` owns a configuration form's revision and dismissible refusal; the existing `useAct` owns ordinary asynchronous actions. `src/lib/live.ts` refreshes model facts after this tab's restart or an in-use provider/model change.

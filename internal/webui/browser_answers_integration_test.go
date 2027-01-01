@@ -4,7 +4,6 @@ package webui
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 // Scrolling checks need repeatable long answers without a running daemon.
 func pageAnswers() map[string]any {
+	pipelines := newBrowserPipelines()
 	row := strings.Repeat("| a-wide-column ", 30) + "|\n"
 	answer := row + strings.Repeat("| --- ", 30) + "|\n" + row +
 		"\n```go\n" + strings.Repeat("code ", 200) + "\n```\n\n" +
@@ -65,7 +65,9 @@ func pageAnswers() map[string]any {
 	}
 
 	return map[string]any{
-		"PipelineService/ListPipelines": http.HandlerFunc(pipelineAnswer),
+		"PipelineService/ListPipelines":  http.HandlerFunc(pipelines.list),
+		"PipelineService/SavePipeline":   http.HandlerFunc(pipelines.save),
+		"PipelineService/RemovePipeline": http.HandlerFunc(pipelines.remove),
 		"ConfigurationService/GetConfiguration": map[string]any{
 			"revision":         "browser-fixture",
 			"secretNames":      []any{"FORGE"},
@@ -123,23 +125,6 @@ func pageAnswers() map[string]any {
 		},
 		"OutputService/ListOutput": map[string]any{"rows": rows},
 	}
-}
-
-func pipelineAnswer(w http.ResponseWriter, r *http.Request) {
-	var request map[string]any
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	pipelines := []any{}
-	switch request["workDir"] {
-	case nil, "", "/work/shop":
-		pipelines = []any{acceptancePipeline()}
-	case "/work/gone":
-		pipelines = []any{unlistedPipeline()}
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"pipelines": pipelines})
 }
 
 func unlistedPipeline() map[string]any {

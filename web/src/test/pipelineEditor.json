@@ -1,0 +1,200 @@
+[
+  {
+    "name": "limits the asking connection of a repair circle",
+    "before": {
+      "name": "Repair circle",
+      "image": "node:22",
+      "blocks": [
+        { "name": "Implement", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Lint", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Push", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Fix", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "Implement", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "Implement", "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "Lint", "to": "Push", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "Lint", "to": "Fix", "on": "CONNECTION_OUTCOME_FAILURE" }
+      ]
+    },
+    "from": "Fix",
+    "to": "Lint",
+    "after": {
+      "name": "Repair circle",
+      "image": "node:22",
+      "blocks": [
+        { "name": "Implement", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Lint", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Push", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Fix", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "Implement", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "Implement", "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "Lint", "to": "Push", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "Lint", "to": "Fix", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3 },
+        { "from": "Fix", "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    }
+  },
+  {
+    "name": "limits both paths of a diamond closed by one return",
+    "before": {
+      "name": "Diamond",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "C", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "D", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "B", "on": "CONNECTION_OUTCOME_FAILURE" },
+        { "from": "A", "to": "C", "on": "CONNECTION_OUTCOME_FAILURE" },
+        { "from": "B", "to": "D", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "C", "to": "D", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    },
+    "from": "D",
+    "to": "A",
+    "after": {
+      "name": "Diamond",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "C", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "D", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "B", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3 },
+        { "from": "A", "to": "C", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3 },
+        { "from": "B", "to": "D", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "C", "to": "D", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "D", "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    }
+  },
+  {
+    "name": "limits an outer circle that bypasses a limited inner circle",
+    "before": {
+      "name": "Nested circles",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "C", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "D", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "B", "on": "CONNECTION_OUTCOME_FAILURE" },
+        { "from": "B", "to": "C", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3 },
+        { "from": "C", "to": "B", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "B", "to": "D", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    },
+    "from": "D",
+    "to": "A",
+    "after": {
+      "name": "Nested circles",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "C", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "D", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "B", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3 },
+        { "from": "B", "to": "C", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3 },
+        { "from": "C", "to": "B", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "B", "to": "D", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "D", "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    }
+  },
+  {
+    "name": "limits a block that follows itself",
+    "before": {
+      "name": "Self circle",
+      "blocks": [
+        { "name": "Push", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "Push", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    },
+    "from": "Push",
+    "to": "Push",
+    "after": {
+      "name": "Self circle",
+      "blocks": [
+        { "name": "Push", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "Push", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "Push", "to": "Push", "on": "CONNECTION_OUTCOME_SUCCESS", "limit": 3 }
+      ]
+    }
+  },
+  {
+    "name": "limits the asking return when a forward connection closes a circle",
+    "before": {
+      "name": "Reconnected circle",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "B", "to": "A", "on": "CONNECTION_OUTCOME_FAILURE" }
+      ]
+    },
+    "from": "A",
+    "to": "B",
+    "after": {
+      "name": "Reconnected circle",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "B", "to": "A", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3 },
+        { "from": "A", "to": "B", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    }
+  },
+  {
+    "name": "limits the asking connection nearest the real entry on a forward reconnection",
+    "before": {
+      "name": "Forward circle",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Exit", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "Exit", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "B", "to": "A", "on": "CONNECTION_OUTCOME_FAILURE" }
+      ]
+    },
+    "from": "A",
+    "to": "B",
+    "after": {
+      "name": "Forward circle",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Exit", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "Exit", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "B", "to": "A", "on": "CONNECTION_OUTCOME_FAILURE" },
+        { "from": "A", "to": "B", "on": "CONNECTION_OUTCOME_FAILURE", "limit": 3 }
+      ]
+    }
+  }
+]

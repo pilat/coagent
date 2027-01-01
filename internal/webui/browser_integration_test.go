@@ -104,9 +104,21 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"provider_connection", "provider_used", "models_provider_filter", "model_edit",
 		"named_box_shared_home", "named_box_question",
 		"pipeline_cards_drawn", "pipeline_lines_drawn", "pipeline_outcome_and_limit", "pipeline_no_attribution",
-		"pipeline_read_only", "pipeline_script_is_text", "pipeline_delete_disabled", "pipeline_poll_keeps_picture",
+		"pipeline_editable_title", "pipeline_editable_cards", "pipeline_script_is_text", "pipeline_field_delete_keeps_blocks",
+		"pipeline_poll_keeps_picture", "pipeline_added_by_what_follows", "pipeline_poll_keeps_draft",
+		"pipeline_saved_whole_document", "pipeline_save_clears_undo", "pipeline_save_refreshes_used_by",
+		"pipeline_save_releases_leave_guard", "scoped_pipeline_saved", "scoped_pipeline_save_releases_leave_guard",
+		"scoped_pipeline_removed", "scoped_pipeline_remove_refreshes_list",
+		"pipeline_new_uses_keyboard", "pipeline_new_save_once", "pipeline_new_save_releases_guard",
+		"pipeline_leave_asks_once", "pipeline_stay_keeps_draft", "pipeline_stay_keeps_history",
+		"pipeline_leaves_by_back", "pipeline_leaves_by_link", "pipeline_escape_closes_list_first", "pipeline_add_cancel_returns_focus",
+		"pipeline_insert_cancel_returns_focus", "pipeline_editor_remove_releases_guard", "pipeline_editor_remove_refreshes_list",
+		"pipeline_delete_closes_panel", "pipeline_delete_focuses_without_selecting", "pipeline_delete_twice_removes_one",
+		"pipeline_image_button_shape", "pipeline_remove_in_header",
 		"pipeline_labels_above_lines", "pipeline_labels_add_no_tab_stop", "pipeline_label_selects_connection",
 		"scoped_pipeline_drawn", "global_pipelines_keep_scope",
+		"pipeline_replacement_panel_keeps_focus", "scoped_pipeline_creation_has_no_gap",
+		"scoped_pipeline_creation_keeps_edits",
 	} {
 		assert.Contains(t, report.Interactions, name)
 	}
@@ -133,7 +145,10 @@ func assertNothingMoves(t *testing.T, report pageReport) {
 func readBrowserReport(t *testing.T, width int) pageReport {
 	t.Helper()
 	scripts := make(map[string][]byte)
-	for _, name := range []string{"probe.js", "probe_lists.js", "probe_run.js", "probe_pipeline.js"} {
+	for _, name := range []string{
+		"probe.js", "probe_lists.js", "probe_run.js", "probe_pipeline.js",
+		"probe_pipeline_editor.js", "probe_pipeline_handoff.js",
+	} {
 		script, err := os.ReadFile("testdata/" + name)
 		require.NoError(t, err)
 		scripts[name] = script
@@ -162,8 +177,8 @@ func readBrowserReport(t *testing.T, width int) pageReport {
 	case report = <-reports:
 	case <-done:
 		failure = "browser exited before sending its report"
-	case <-time.After(60 * time.Second):
-		failure = "browser sent no probe report within 60s"
+	case <-time.After(120 * time.Second):
+		failure = "browser sent no probe report within 120s"
 	}
 
 	_ = browser.Process.Signal(os.Interrupt)
@@ -274,7 +289,9 @@ func probedClient(scripts map[string][]byte, reports chan<- pageReport, pointer 
 		w.Header().Set("Content-Type", recorder.Header().Get("Content-Type"))
 		w.Header().Set("Content-Security-Policy", recorder.Header().Get("Content-Security-Policy"))
 		added := []byte(`<head><script src="/probe.js"></script><script src="/probe_lists.js"></script>` +
-			`<script src="/probe_run.js"></script><script src="/probe_pipeline.js"></script>` + inlineScript)
+			`<script src="/probe_run.js"></script><script src="/probe_pipeline.js"></script>` +
+			`<script src="/probe_pipeline_editor.js"></script>` +
+			`<script src="/probe_pipeline_handoff.js"></script>` + inlineScript)
 		_, _ = w.Write(bytes.Replace(recorder.Body.Bytes(), []byte("<head>"), added, 1))
 	})
 

@@ -1,12 +1,33 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { checkedChange } from "../test/pipeline";
 import { render } from "../test/render";
 import { placed } from "../lib/pipelineLayout";
 import { create } from "@bufbuild/protobuf";
-import { ConnectionOutcome, ConnectionSchema, TestOperator } from "../gen/coagent/v1/coagent_pb";
+import { ConnectionOutcome, ConnectionSchema, ModelSchema, TestOperator } from "../gen/coagent/v1/coagent_pb";
+import { S } from "../lib/store";
 import { Canvas } from "./Canvas";
-import { FactsPanel } from "./Facts";
+import { ChosenPanel } from "./ChosenPanel";
+import type { PipelineDraft } from "./usePipelineDraft";
+import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
 import { drawnConnections } from "./drawing";
+
+function facts(pipeline: Pipeline, id: string) {
+  const work = {
+    draft: pipeline,
+    stored: pipeline,
+    problems: [],
+    problemsOld: false,
+    change: () => {},
+  } as unknown as PipelineDraft;
+  return render(<ChosenPanel
+    work={work} selected={id} fresh={false}
+    onSelect={() => {}} onRemove={() => {}} onAdd={() => {}} onInsert={() => {}} onConnect={() => {}}
+  />);
+}
+
+afterEach(() => {
+  S.models = [];
+});
 
 it("draws the pipeline without a React Flow attribution link", () => {
   const html = render(<Canvas pipeline={placed(checkedChange())} selected="" onSelect={() => {}} />);
@@ -34,27 +55,28 @@ it("shows scripts, instructions and messages as literal text", () => {
   pipeline.blocks[0].ai!.instructions = "<script>doSomething()</script>";
   pipeline.blocks[0].ai!.model = "removed/model";
   pipeline.blocks[0].runningModel = "current/model";
+  S.models = [create(ModelSchema, { id: "current/model", displayName: "Current model" })];
   pipeline.blocks[1].script = "echo '<b>literal</b>'\n  printf done";
-  const ai = render(<FactsPanel pipeline={pipeline} id="Implement" onClose={() => {}} />);
+  const ai = facts(pipeline, "Implement");
   expect(ai).toContain("&lt;img");
   expect(ai).toContain("**not markdown**");
   expect(ai).toContain("&lt;script&gt;");
   expect(ai).toContain("removed/model");
-  expect(ai).toContain("current/model");
+  expect(ai).toContain("Runs on: Current model");
   expect(ai).not.toContain("<img");
   expect(
-    render(<FactsPanel pipeline={pipeline} id="Lint" onClose={() => {}} />),
+    facts(pipeline, "Lint"),
   ).toContain("&lt;b&gt;literal&lt;/b&gt;");
 });
 
-it("uses the client's monospace font only for script facts", () => {
+it("uses the client's monospace script field while messages and instructions remain prose", () => {
   const pipeline = checkedChange();
-  const script = render(<FactsPanel pipeline={pipeline} id="Lint" onClose={() => {}} />);
-  expect(script).toMatch(/<pre[^>]*font-family:var\(--mantine-font-family-monospace\)[^>]*>make lint/);
+  const script = facts(pipeline, "Lint");
+  expect(script).toMatch(/<textarea[^>]*class="[^"]*script[^"]*"[^>]*>make lint/);
   pipeline.blocks[0].ai!.message = "Message";
   pipeline.blocks[0].ai!.instructions = "Instructions";
-  const ai = render(<FactsPanel pipeline={pipeline} id="Implement" onClose={() => {}} />);
-  expect(ai).not.toMatch(/<pre[^>]*font-family/);
+  const ai = facts(pipeline, "Implement");
+  expect(ai).not.toMatch(/<textarea[^>]*class="[^"]*script/);
 });
 
 it("shows the image and all stored input and schedule settings", () => {
@@ -62,7 +84,7 @@ it("shows the image and all stored input and schedule settings", () => {
   pipeline.image = "node:22";
   pipeline.schedules[0].paused = true;
   pipeline.schedules[0].note = "The previous run is still running";
-  const html = render(<FactsPanel pipeline={pipeline} id=":start" onClose={() => {}} />);
+  const html = facts(pipeline, ":start");
   for (const text of [
     "Image",
     "node:22",

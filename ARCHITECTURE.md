@@ -142,7 +142,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/transcript` — durable append-only conversation row vocabulary and pure reads of stored rows: decoding, size estimates, unresolved calls and compaction-summary text.
 - `internal/version` — build-stamped version vocabulary.
 - `internal/websearch` — server-owned search provider clients, provider-key protection, availability checks and configured result limits; constructs its restricted HTTP client, refusing link-local and metadata addresses while permitting search servers on the LAN.
-- `internal/webui` — the embedded web client and its static handler: security headers with a fresh page style nonce, cache policy and a missing-build notice; the client reads pipelines globally and per project, and its shared read-only canvas owns deterministic absent-position layout and server-equivalent ways back ([ADR-0146](docs/adr/0146-the-client-draws-pipelines-with-xyflow-react.md)).
+- `internal/webui` — the embedded web client and its static handler: security headers with a fresh page style nonce, cache policy and a missing-build notice; the client reads pipelines globally and per project; its shared canvas owns deterministic absent-position layout and server-equivalent ways back, with revisioned whole-document editing and unsaved undo history ([ADR-0146](docs/adr/0146-the-client-draws-pipelines-with-xyflow-react.md)).
 - `migrations` — immutable SQLite schema migration assets.
 
 ## Ownership and dependency boundaries

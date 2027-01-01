@@ -18,6 +18,7 @@ vi.mock("@xyflow/react", async (original) => ({
 
 it("renders the unchanged SVG label in the library's layer above every line without another tab stop", () => {
   const edge = drawnConnections(placed(checkedChange()), "")[3];
+  edge.data!.faulty = true;
   const html = render(
     <svg>
       <ConnectionLine
@@ -44,6 +45,7 @@ it("renders the unchanged SVG label in the library's layer above every line with
   expect(label).toContain("at most 3 times");
   expect(label).toContain(`width="${size.width}" height="${size.height}"`);
   expect(label).toContain("data-selected=\"true\"");
+  expect(label).toContain("data-faulty=\"true\"");
   expect(label).toContain("pointer-events:all");
   expect(label).toContain("nopan");
   expect(label).not.toContain("tabindex");

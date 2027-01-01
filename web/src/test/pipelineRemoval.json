@@ -1,0 +1,32 @@
+[
+  {
+    "name": "limits the joined circle after removing its only limited connection",
+    "before": {
+      "name": "Removed circle block",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "C", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "B", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "B", "to": "C", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "C", "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS", "limit": 3 }
+      ]
+    },
+    "remove": "C",
+    "after": {
+      "name": "Removed circle block",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "B", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "B", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "B", "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS", "limit": 3 }
+      ]
+    }
+  }
+]
