@@ -26,4 +26,10 @@ func registerSessionTools(reg *tool.Registry, in BuildInput, set *registry.Set, 
 			reg.Register(candidate)
 		}
 	}
+
+	if in.ProjectChat {
+		for _, candidate := range builtin.NewProjectTools(in.Project, in.Record.ID) {
+			reg.Register(candidate)
+		}
+	}
 }

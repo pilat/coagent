@@ -89,7 +89,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 			if field.Kind() == protoreflect.BytesKind && !field.IsList() {
 				request.Set(field, protoreflect.ValueOfBytes([]byte(`{}`)))
 			}
-			if field.Name() == "document" {
+			if field.Name() == "document" && field.Kind() == protoreflect.StringKind {
 				request.Set(field, protoreflect.ValueOfString("complete document"))
 			}
 			if field.Name() == "query" {
@@ -130,7 +130,7 @@ func TestEveryCallRefusesASessionOutsideItsTree(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 50, count)
+	assert.Equal(t, 58, count)
 	assert.Equal(t, 1, events)
 }
 

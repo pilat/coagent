@@ -22,6 +22,7 @@ var (
 	_ builtin.WebSearcher      = (*Client)(nil)
 	_ builtin.SentFileChecker  = (*Client)(nil)
 	_ orchestrator.Host        = (*Client)(nil)
+	_ builtin.ProjectHost      = (*Client)(nil)
 )
 
 // Client carries one tree's token through every protocol call.
@@ -33,6 +34,7 @@ type Client struct {
 	processes     agentv1connect.ProcessServiceClient
 	subagents     agentv1connect.SubagentServiceClient
 	orchestrator  agentv1connect.OrchestratorServiceClient
+	project       agentv1connect.ProjectServiceClient
 	schedules     agentv1connect.ScheduleServiceClient
 	memories      agentv1connect.MemoryServiceClient
 	mcpRegistry   agentv1connect.McpRegistryServiceClient
@@ -62,6 +64,7 @@ func New(transport connect.Transport, token string) *Client {
 		processes:     agentv1connect.NewProcessServiceClient(client),
 		subagents:     agentv1connect.NewSubagentServiceClient(client),
 		orchestrator:  agentv1connect.NewOrchestratorServiceClient(client),
+		project:       agentv1connect.NewProjectServiceClient(client),
 		schedules:     agentv1connect.NewScheduleServiceClient(client),
 		memories:      agentv1connect.NewMemoryServiceClient(client),
 		mcpRegistry:   agentv1connect.NewMcpRegistryServiceClient(client),

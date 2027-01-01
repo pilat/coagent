@@ -27,6 +27,7 @@ func TestChatOutputs_SignalRowsNameTheirTarget(t *testing.T) {
 		map[string]any{
 			sessionwire.InputAttributeSignalTargetID: target.ID,
 			sessionwire.InputAttributeSignalNotice:   "🔔 notice",
+			sessionwire.InputAttributeSignalRunID:    42,
 		},
 	)
 	require.NoError(t, err)
@@ -47,19 +48,19 @@ func TestChatOutputs_SignalRowsNameTheirTarget(t *testing.T) {
 				ModelBound: true,
 			},
 		},
-		Outputs: []sessionwire.Output{row("🔔 notice", "signal"), row("↪ sent", "sent")},
+		Outputs: []sessionwire.Output{row("↪ sent", "sent"), row("🔔 notice", "signal")},
 	})
 	require.NoError(t, err)
 	chatTestOutput(t, store, watcher.ID, "answer")
 
-	targets := func(rows []ChatOutput) map[string]int64 {
-		got := make(map[string]int64)
+	targets := func(rows []ChatOutput) map[string][2]int64 {
+		got := make(map[string][2]int64)
 		for _, row := range rows {
-			got[row.Content] = row.SignalTargetID
+			got[row.Content] = [2]int64{row.SignalTargetID, row.SignalRunID}
 		}
 		return got
 	}
-	want := map[string]int64{"🔔 notice": target.ID, "↪ sent": 0, "answer": 0}
+	want := map[string][2]int64{"🔔 notice": {target.ID, 42}, "↪ sent": {}, "answer": {}}
 	after, err := store.ChatOutputs(ctx, watcher.ID, 0, 10)
 	require.NoError(t, err)
 	assert.Equal(t, want, targets(after), "ChatOutputs")

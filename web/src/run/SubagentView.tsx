@@ -5,7 +5,7 @@ import { modelName } from "../lib/models";
 import { hrefOf } from "../lib/route";
 import { elapsed, endWord, subagentName } from "./rounds";
 import css from "./run.module.css";
-import { RunContext } from "./RunContext";
+import { RunContext, viewRoute } from "./RunContext";
 import { RunPath } from "./RunPath";
 import { SubagentConversation } from "./SubagentConversation";
 import { SubagentBadge } from "./SubagentLink";
@@ -24,7 +24,8 @@ function Rounds({ rounds }: { rounds: SubagentRound[] }) {
 }
 
 export function SubagentView({ id, error }: { id: string; error: string }) {
-  const { id: runId, subagents, live } = useContext(RunContext);
+  const shown = useContext(RunContext);
+  const { subagents, live } = shown;
   const subagent = subagents.find((s) => String(s.sessionId) === id);
   if (!subagent) {
     return (
@@ -55,7 +56,7 @@ export function SubagentView({ id, error }: { id: string; error: string }) {
       <SubagentConversation subagent={subagent} parent={parent ? subagentName(parent) : "the session"} />
       <Text size="xs" c="dimmed" className={css.viewFoot}>
         You cannot message a subagent.{" "}
-        <Anchor inherit href={hrefOf({ page: "session", id: runId, pane: null })}>
+        <Anchor inherit href={hrefOf(viewRoute(shown, null))}>
           Write to the session
         </Anchor>{" "}
         instead.

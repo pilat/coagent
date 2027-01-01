@@ -1,9 +1,17 @@
-import type { Pipeline, Project } from "../gen/coagent/v1/coagent_pb";
+import { PipelineAuthor, type Pipeline, type Project } from "../gen/coagent/v1/coagent_pb";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { handleApiError, pipelines } from "./client";
+import { agoWords } from "./format";
 import { getToken } from "./token";
 
 /** Failed refreshes retain both pipelines and the project folders they covered. */
 export const P = { pipelines: [] as Pipeline[], ready: false, error: "", workDirs: [] as string[] };
+
+/** What the project's chat did to a pipeline and when. */
+export function chatChange({ savedBy, revision, updatedAt }: Pipeline) {
+  if (savedBy !== PipelineAuthor.PROJECT_CHAT) return null;
+  return { did: revision === 1n ? "Made" : "Changed", when: updatedAt ? agoWords(timestampDate(updatedAt)) : "" };
+}
 
 let reading: { token: string; signal?: AbortSignal; promise: Promise<void> } | null = null;
 let saved: { token: string | null; pipeline: Pipeline } | null = null;
@@ -72,7 +80,7 @@ export function dropPipeline(id: bigint) {
 }
 
 /** A mutation needs an answer started after it, even when a periodic read was already in flight. */
-export async function refreshPipelines(projects: Project[]) {
+export async function refreshPipelines(projects: Project[], signal?: AbortSignal) {
   await reading?.promise;
-  await readPipelines(projects);
+  await readPipelines(projects, signal);
 }

@@ -65,6 +65,14 @@
 
 /* Notes above and on the canvas */
 
+.chatChange {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg-raised);
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+}
+
 .note {
   margin: 12px 12px 0;
 }

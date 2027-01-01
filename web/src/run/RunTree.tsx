@@ -21,7 +21,7 @@ type Props = {
 };
 
 export function RunTree({ root, state, ended, status, subagentsError, surround }: Props) {
-  const { live, subagents } = useContext(RunContext);
+  const { live, subagents, chatDir } = useContext(RunContext);
   const processes = useProcesses(root.id, status, live, ended);
   const alone = wasRead(subagents) && !subagents.length && processes.page?.processes.length === 0;
   const branches = !alone || subagentsError || processes.error ? (
@@ -32,8 +32,8 @@ export function RunTree({ root, state, ended, status, subagentsError, surround }
   ) : null;
   if (surround) return surround(branches);
   return (
-    <nav className={css.tree} aria-label="The session">
-      <TreeSection title="Session" count={`#${root.key}`}>
+    <nav className={css.tree} aria-label={chatDir ? "The chat" : "The session"}>
+      <TreeSection title={chatDir ? "Chat" : "Session"} count={`#${root.key}`}>
         <TreeNode icon={IconMessageCircle} name="Conversation" pane={null}>
           {state || ended ? <StateBadge state={state} plain /> : null}
         </TreeNode>

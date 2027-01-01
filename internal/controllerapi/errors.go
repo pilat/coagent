@@ -1,6 +1,9 @@
 package controllerapi
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // ErrUnavailable lets clients retry a read that received no answer from its agent.
 var ErrUnavailable = errors.New("the session's files are unavailable right now; try again")
@@ -34,3 +37,8 @@ type OperatorRefusalError string
 
 // Error returns the refusal without adding an internal prefix.
 func (e OperatorRefusalError) Error() string { return string(e) }
+
+// ProjectChatWriteRefusal is the refusal shown when an app targets a project's chat.
+func ProjectChatWriteRefusal(id int64) error {
+	return OperatorRefusalError(fmt.Sprintf("session #%d is the project's chat; an app cannot send to it", id))
+}

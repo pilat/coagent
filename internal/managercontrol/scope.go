@@ -75,5 +75,5 @@ func (c *appController) requireSend(ctx context.Context, id int64) error {
 		return fmt.Errorf("orchestrator mode is on for session #%d; a project-scoped app cannot send to it", root.ID)
 	}
 
-	return nil
+	return c.refuseProjectChat(ctx, root)
 }

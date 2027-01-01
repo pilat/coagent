@@ -27,6 +27,10 @@ type Props = {
   refusal?: string;
   /** What the next answer is made with: the model and its effort. */
   settings?: ReactNode;
+  /** A ready question that takes the place of the text; each choice is a new object. */
+  question?: { text: string };
+  /** Nothing was asked yet: the box is left asleep until a command is typed. */
+  untouched?: boolean;
 };
 
 const drafts = new Map<string, Draft>();
@@ -57,7 +61,8 @@ export function carryUnsent(from: string, to: string): boolean {
   return true;
 }
 
-export function Composer({ runId, newest, live, ended, working, refusal, settings }: Props) {
+export function Composer(props: Props) {
+  const { runId, newest, live, ended, working, refusal, settings, question, untouched } = props;
   const [draft, setDraft] = useState<Draft>(() => drafts.get(runId) ?? { text: "", files: [] });
   const { text, files } = draft;
   const [highlighted, setHighlighted] = useState(0);
@@ -66,7 +71,8 @@ export function Composer({ runId, newest, live, ended, working, refusal, setting
   const field = useRef<HTMLTextAreaElement>(null);
   const disabled = ended;
   // Listing commands starts the project's box, so only a live run asks for them.
-  const commands = useCommands(live && !ended ? BigInt(runId) : 0n);
+  const listed = live && !ended && !untouched;
+  const commands = useCommands(listed ? BigInt(runId) : 0n);
 
   useEffect(() => () => {
     if (focusedRun === runId) focusedRun = "";
@@ -93,6 +99,11 @@ export function Composer({ runId, newest, live, ended, working, refusal, setting
     setHighlighted(0);
     setClosedFor(null);
   };
+  useEffect(() => {
+    if (!question) return;
+    change(question.text);
+    field.current?.focus();
+  }, [question]);
   const accept = (command: SlashCommand) => {
     const next = command.text + (command.takesArguments ? " " : "");
     const after = suggest(commands, next);

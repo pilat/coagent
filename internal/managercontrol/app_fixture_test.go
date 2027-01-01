@@ -36,8 +36,18 @@ type appBackendCall struct {
 type appTestBackend struct {
 	Backend
 	pipelines     *pipelinestore.Store
+	sessions      *sessionstore.Store
 	calls         []appBackendCall
 	notifications []controllerapi.SessionNotification
+}
+
+func (b *appTestBackend) SaveInputFileForApp(
+	ctx context.Context,
+	id int64,
+	name string,
+	content []byte,
+) (string, error) {
+	return b.SaveInputFile(ctx, id, name, content)
 }
 
 type appFixture struct {
@@ -133,7 +143,7 @@ func newAppFixture(t *testing.T) *appFixture {
 	}}
 	environments := environment.New(cfg.UnifiedConfig, nil)
 	pipelines := pipelineStore(db, store)
-	backend := &appTestBackend{pipelines: pipelines}
+	backend := &appTestBackend{pipelines: pipelines, sessions: store}
 	factory := New(
 		backend,
 		store,

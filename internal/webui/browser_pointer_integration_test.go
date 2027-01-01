@@ -129,7 +129,7 @@ func (p *browserPointer) attachPage() error {
 }
 
 func (p *browserPointer) pressKey(key string) error {
-	codes := map[string]int{"Enter": 13, "ArrowDown": 40, "Escape": 27, "Delete": 46}
+	codes := map[string]int{"Tab": 9, "Enter": 13, "ArrowDown": 40, "Escape": 27, "Delete": 46}
 	code, known := codes[key]
 	if !known {
 		return fmt.Errorf("unsupported probe key %q", key)

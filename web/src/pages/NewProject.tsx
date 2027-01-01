@@ -1,34 +1,44 @@
 import { SegmentedControl, TextInput } from "@mantine/core";
 import { useRef, useState } from "react";
-import { discovery, handleApiError } from "../lib/client";
+import { discovery, handleApiError, sessions } from "../lib/client";
+import { rememberOpenedChat } from "../lib/projectChat";
 import { go } from "../lib/route";
 import { loadAll } from "../lib/store";
 import { DialogForm, FormDialog } from "../ui/FormDialog";
+import css from "./chat.module.css";
 
 export function useNewProject() {
-  const [place, setPlace] = useState<{ kind: "name" | "folder"; value: string } | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const made = useRef("");
   const open = (folder = "") => {
+    made.current = "";
     setError("");
     setPlace({ kind: folder ? "folder" : "name", value: folder });
   };
   const close = () => {
     if (!pending.current) setPlace(null);
   };
-  const value = place?.value.trim();
-  const isName = place?.kind === "name";
   const submit = async () => {
-    if (pending.current || !value) return;
+    if (pending.current || !place || !ready(place)) return;
     pending.current = true;
     setBusy(true);
     setError("");
     try {
-      const { path } = await discovery.createProject(isName ? { name: value } : { workDir: value });
+      if (!made.current) {
+        const value = place.value.trim();
+        const request = place.kind === "temporary" ? { temporary: true }
+          : place.kind === "name" ? { name: value } : { workDir: value };
+        made.current = (await discovery.createProject(request)).path;
+      }
+      const path = made.current;
+      const { sessionId } = await sessions.openProjectChat({ workDir: path });
       await loadAll();
+      rememberOpenedChat(path, sessionId);
       setPlace(null);
-      go({ page: "project", workDir: path, tab: "pipelines" });
+      go({ page: "project", workDir: path, tab: "chat" });
     } catch (reason) {
       setError(handleApiError(reason));
     } finally {
@@ -39,13 +49,20 @@ export function useNewProject() {
   return {
     open,
     form: place ? <ProjectForm place={place} busy={busy} error={error} onChange={(next) => {
+      made.current = "";
       setPlace(next);
       setError("");
     }} onClose={close} onSubmit={() => void submit()} /> : null,
   };
 }
 
-type Place = { kind: "name" | "folder"; value: string };
+const PLACES = [
+  { value: "name", label: "New folder" },
+  { value: "folder", label: "Existing folder" },
+  { value: "temporary", label: "Temporary" },
+] as const;
+type Place = { kind: typeof PLACES[number]["value"]; value: string };
+const ready = ({ kind, value }: Place) => kind === "temporary" || !!value.trim();
 type Props = {
   place: Place;
   busy: boolean;
@@ -58,16 +75,21 @@ type Props = {
 function ProjectForm({ place, onChange, onClose, onSubmit, busy, error }: Props) {
   return (
     <FormDialog opened title="New project" onClose={onClose}>
-      <DialogForm submitLabel="Create" busy={busy} ready={!!place.value.trim()} error={error} onSubmit={onSubmit} onCancel={onClose}>
+      <DialogForm submitLabel="Create" busy={busy} ready={ready(place)} error={error} onSubmit={onSubmit} onCancel={onClose}>
         <SegmentedControl
           fullWidth
           mb="md"
           disabled={busy}
-          data={[{ value: "name", label: "New folder" }, { value: "folder", label: "Existing folder" }]}
+          data={[...PLACES]}
           value={place.kind}
-          onChange={(kind) => onChange({ kind: kind === "folder" ? "folder" : "name", value: "" })}
+          onChange={(kind) => {
+            const choice = PLACES.find(({ value }) => value === kind);
+            if (choice) onChange({ kind: choice.value, value: "" });
+          }}
         />
-        <TextInput
+        {place.kind === "temporary" ? (
+          <p className={css.temporary}>A temporary folder is made on the server. It is listed while a session in it is open.</p>
+        ) : <TextInput
           disabled={busy}
           label={place.kind === "name" ? "Name" : "Folder"}
           description={place.kind === "name"
@@ -76,7 +98,7 @@ function ProjectForm({ place, onChange, onClose, onSubmit, busy, error }: Props)
           value={place.value}
           onChange={(e) => onChange({ ...place, value: e.currentTarget.value })}
           data-autofocus
-        />
+        />}
       </DialogForm>
     </FormDialog>
   );

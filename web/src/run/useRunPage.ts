@@ -21,8 +21,9 @@ export function useItems(id: string, log: Log, unreadAfter: bigint | null) {
 }
 
 /** The opening read mark stays fixed while reaching the end advances the stored one. */
-export function useReadMark(id: string, newest: bigint, atEnd: boolean, loading: boolean) {
+export function useReadMark(id: string, newest: bigint, atEnd: boolean, loading: boolean, showIntro = false) {
   const listed = S.roots.get(id)?.latest?.id ?? 0n;
+  const readThrough = showIntro || newest >= listed ? newest : listed;
   const opening = useRef({
     seen: seenOf(id),
     newest: S.roots.get(id)?.latest?.id,
@@ -33,8 +34,10 @@ export function useReadMark(id: string, newest: bigint, atEnd: boolean, loading:
     opening.unreadAfter = opening.seen !== null && first > opening.seen ? opening.seen : null;
   }
   useEffect(() => {
-    if (!loading && newest && atEnd) markSeen(id, listed > newest ? listed : newest);
-  }, [id, newest, atEnd, listed, loading]);
+    if (loading || !newest || (!showIntro && !atEnd) || readThrough <= (seenOf(id) ?? 0n)) return;
+    markSeen(id, readThrough);
+    emit();
+  }, [id, newest, atEnd, readThrough, loading, showIntro]);
   if (opening.unreadAfter === undefined) return opening.seen;
   return opening.unreadAfter;
 }
@@ -54,8 +57,10 @@ export function useRuntime(id: string, runtime: ReturnType<typeof useLog>["runti
   }, [id, runtime, listed]);
 }
 
+const openSession = (id: string) => go({ page: "session", id, pane: null });
+
 /** Carry even a historical run's unsent work, but only a page that saw it live follows the replacement. */
-export function useReplacement(id: string, next: bigint, live: boolean) {
+export function useReplacement(id: string, next: bigint, live: boolean, follow = openSession) {
   const seenLive = useRef(false);
   const carried = useRef(false);
   seenLive.current ||= live;
@@ -64,6 +69,6 @@ export function useReplacement(id: string, next: bigint, live: boolean) {
     if (!next || carried.current) return;
     if (!carryUnsent(id, String(next))) return;
     carried.current = true;
-    if (seenLive.current) go({ page: "session", id: String(next), pane: null });
+    if (seenLive.current) follow(String(next));
   }, [id, next, sent]);
 }

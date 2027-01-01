@@ -8,12 +8,12 @@ export type RunPane =
   | { kind: "call"; owner: string; id: string };
 
 export type BlockPane = { kind: "block"; name: string; attempt: string };
-export type ProjectTab = "runs" | "sessions" | "pipelines" | "environment";
+export type ProjectTab = "runs" | "sessions" | "pipelines" | "environment" | "chat";
 
 /** Every page of the client. The address keeps it in the hash, so a reload, a link and Back all land on it. */
 export type Route =
   | { page: "projects" }
-  | { page: "project"; workDir: string; tab: ProjectTab }
+  | { page: "project"; workDir: string; tab: ProjectTab; pane?: RunPane | null }
   | { page: "pipelines" }
   | { page: "pipeline"; workDir: string; id: string }
   | { page: "runs" }
@@ -65,6 +65,7 @@ export function parseRoute(hash: string): Route {
     if (workDir && tab === "pipelines" && /^(\d+|new|example)$/.test(pipeline)) {
       return { page: "pipeline", workDir, id: pipeline };
     }
+    if (workDir && tab === "chat") return { page: "project", workDir, tab, pane: parsePane(rest.slice(1)) };
     if (workDir) return { page: "project", workDir, tab: parseTab(tab) };
   }
   if (section === "models" && !rest.length) return id ? { page: "models", provider: decoded(id) } : { page: "models" };
@@ -85,11 +86,14 @@ export function hrefOf(route: Route): string {
     return `#/projects/${encodeURIComponent(route.workDir)}/pipelines/${route.id}`;
   }
   if (route.page === "project") {
-    return `#/projects/${encodeURIComponent(route.workDir)}/${route.tab}`;
+    return paneHref(`#/projects/${encodeURIComponent(route.workDir)}/${route.tab}`, route.pane);
   }
   if (route.page !== "run" && route.page !== "session") return `#/${route.page}`;
   const { page, id, pane } = route;
-  const address = `#/${page}s/${id}`;
+  return paneHref(`#/${page}s/${id}`, pane);
+}
+
+function paneHref(address: string, pane?: RunPane | BlockPane | null): string {
   if (!pane) return address;
   if (pane.kind === "call") return `${address}/call/${pane.owner}/${encodeURIComponent(pane.id)}`;
   if (pane.kind === "block") {

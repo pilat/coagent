@@ -39,6 +39,8 @@ func runStarter(startedBy string) coagentv1.RunStarter {
 	switch {
 	case startedBy == controllerapi.StartedByOperator:
 		return coagentv1.RunStarter_RUN_STARTER_OPERATOR
+	case startedBy == controllerapi.StartedByChat:
+		return coagentv1.RunStarter_RUN_STARTER_PROJECT_CHAT
 	case startedBy == controllerapi.StartedBySchedule:
 		return coagentv1.RunStarter_RUN_STARTER_SCHEDULE
 	case strings.HasPrefix(startedBy, controllerapi.StartedByAppPrefix):

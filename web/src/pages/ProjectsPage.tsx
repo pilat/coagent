@@ -16,7 +16,7 @@ import { Empty, Loading } from "../ui/States";
 import { FolderPath, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import { useNewProject } from "./NewProject";
-import { PlusButton } from "./NewSession";
+import { PlusButton } from "../ui/PlusButton";
 import { useNewRun } from "../pipeline/run/NewRun";
 import css from "./pages.module.css";
 import { ProjectState } from "./ProjectState";
@@ -69,7 +69,7 @@ const COLUMNS: Column<Row>[] = [
   },
 ];
 
-const actions = (onNewSession: (workDir: string) => void): Column<Row> => ({
+const actions = (onNewRun: (workDir: string) => void): Column<Row> => ({
   title: "Actions",
   hideTitle: true,
   right: true,
@@ -79,7 +79,7 @@ const actions = (onNewSession: (workDir: string) => void): Column<Row> => ({
       variant="subtle"
       size="compact-xs"
       aria-label={`New run in ${project.name}`}
-      onClick={() => onNewSession(project.workDir)}
+      onClick={() => onNewRun(project.workDir)}
     >
       New run
     </Button>

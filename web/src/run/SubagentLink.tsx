@@ -5,7 +5,7 @@ import { hrefOf } from "../lib/route";
 import { StatusBadge, type Status } from "../ui/StatusBadge";
 import { subagentName } from "./rounds";
 import css from "./run.module.css";
-import { RunContext } from "./RunContext";
+import { RunContext, viewRoute } from "./RunContext";
 
 const STATE: Partial<Record<SubagentState, Status>> = {
   [SubagentState.QUEUED]: { word: "Queued", tone: "idle" },
@@ -22,10 +22,10 @@ export function SubagentBadge({ subagent, plain }: { subagent: Subagent; plain?:
 }
 
 export function SubagentLink({ subagent }: { subagent: Subagent }) {
-  const { id } = useContext(RunContext);
+  const shown = useContext(RunContext);
   const pane = { kind: "subagent" as const, id: String(subagent.sessionId) };
   return (
-    <Anchor size="sm" fw={500} href={hrefOf({ page: "session", id, pane })} className={css.plain}>
+    <Anchor size="sm" fw={500} href={hrefOf(viewRoute(shown, pane))} className={css.plain}>
       {subagentName(subagent)}
     </Anchor>
   );

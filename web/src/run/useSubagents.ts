@@ -41,7 +41,7 @@ export function withUnchanged(held: Subagent[], read: Subagent[]): Subagent[] {
   });
 }
 
-/** Every subagent, refreshed while work continues and once more when the run ends. */
+/** Every subagent, refreshed while work continues and on ending. A zero ID leaves them unread. */
 export function useSubagents(
   sessionId: bigint,
   busy: boolean,
@@ -54,6 +54,7 @@ export function useSubagents(
   const [subagents, setSubagents] = useState(NOT_READ);
   const error = useRunRead(
     async (signal) => {
+      if (!sessionId) return false;
       const got = await sessions.listSubagents({ sessionId }, { signal });
       if (signal.aborted) return false;
       setSubagents((held) => withUnchanged(held, got.subagents));

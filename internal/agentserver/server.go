@@ -10,6 +10,7 @@ import (
 
 	"github.com/pilat/coagent/api/coagent/agent/v1/agentv1connect"
 	"github.com/pilat/coagent/internal/orchestrator"
+	"github.com/pilat/coagent/internal/projectchat"
 	"github.com/pilat/coagent/internal/sessionevent"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/transcript"
@@ -62,6 +63,24 @@ type Subagents interface {
 	LinkPending(ctx context.Context, parentID int64, taskCallID string) (bool, error)
 }
 
+// ProjectTools answers model-facing calls after checking the caller is still its project's chat.
+type ProjectTools interface {
+	ListPipelines(ctx context.Context, callerID int64) (string, error)
+	ReadPipeline(ctx context.Context, callerID int64, pipeline string) (string, error)
+	SavePipeline(ctx context.Context, callerID int64, save projectchat.Save) (string, error)
+	ListRuns(ctx context.Context, callerID int64, pipeline, state string) (string, error)
+	ReadRun(ctx context.Context, callerID, runID int64, block string) (string, error)
+	StartRun(ctx context.Context, callerID int64, pipeline string, inputs map[string]string) (string, error)
+	StopRun(ctx context.Context, callerID, runID int64) (string, error)
+	SendToBlock(ctx context.Context, callerID, sessionID int64, message string) (string, error)
+}
+
+// Hosts answers the tools that reach beyond the caller's own tree.
+type Hosts interface {
+	orchestrator.Host
+	ProjectTools
+}
+
 // Server checks tree identity before calling the owners of state and events.
 // Token and run mutexes are never held together.
 type Server struct {
@@ -70,6 +89,7 @@ type Server struct {
 	processes     Processes
 	subagents     Subagents
 	orchestrator  orchestrator.Host
+	project       ProjectTools
 	schedules     Schedules
 	memories      Memories
 	mcpServers    MCPServers
@@ -93,7 +113,7 @@ func New(
 	events Events,
 	processes Processes,
 	subagents Subagents,
-	host orchestrator.Host,
+	hosts Hosts,
 	schedules Schedules,
 	memories Memories,
 	mcpServers MCPServers,
@@ -107,7 +127,8 @@ func New(
 		events:        events,
 		processes:     processes,
 		subagents:     subagents,
-		orchestrator:  host,
+		orchestrator:  hosts,
+		project:       hosts,
 		schedules:     schedules,
 		memories:      memories,
 		mcpServers:    mcpServers,
@@ -121,13 +142,14 @@ func New(
 		runs:          make(map[int64]*Run),
 	}
 	s.server = connect.NewServer(s.authenticate)
-	s.registerServices()
+	s.registerSessionServices()
+	s.registerToolServices()
 	s.http = newAgentHTTPServer(s.server)
 
 	return s
 }
 
-func (s *Server) registerServices() {
+func (s *Server) registerSessionServices() {
 	var agents agentv1connect.AgentServiceHandler = s
 
 	agentv1connect.RegisterAgentServiceHandler(s.server, agents)
@@ -148,9 +170,19 @@ func (s *Server) registerServices() {
 
 	agentv1connect.RegisterSubagentServiceHandler(s.server, subagents)
 
+	var sentFiles agentv1connect.SentFileServiceHandler = s
+
+	agentv1connect.RegisterSentFileServiceHandler(s.server, sentFiles)
+}
+
+func (s *Server) registerToolServices() {
 	var orchestratorHandler agentv1connect.OrchestratorServiceHandler = s
 
 	agentv1connect.RegisterOrchestratorServiceHandler(s.server, orchestratorHandler)
+
+	var project agentv1connect.ProjectServiceHandler = s
+
+	agentv1connect.RegisterProjectServiceHandler(s.server, project)
 
 	var schedules agentv1connect.ScheduleServiceHandler = s
 
@@ -175,8 +207,4 @@ func (s *Server) registerServices() {
 	var search agentv1connect.WebSearchServiceHandler = s
 
 	agentv1connect.RegisterWebSearchServiceHandler(s.server, search)
-
-	var sentFiles agentv1connect.SentFileServiceHandler = s
-
-	agentv1connect.RegisterSentFileServiceHandler(s.server, sentFiles)
 }

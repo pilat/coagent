@@ -31,6 +31,7 @@ type Agent interface {
 	builtin.WebSearcher
 	builtin.SentFileChecker
 	orchestrator.Host
+	builtin.ProjectHost
 	Events(sessionID int64) session.Events
 	Model(sessionID int64) session.Model
 }
@@ -57,6 +58,8 @@ type BuildInput struct {
 	Subagents                builtin.Spawner
 	Orchestrator             orchestrator.Host
 	OrchestratorMode         bool
+	Project                  builtin.ProjectHost
+	ProjectChat              bool
 	WaitGuard                *builtin.WaitGuard
 	Resources                *builtin.Resources
 	Loader                   *loader.Service
@@ -84,6 +87,7 @@ func (in BuildInput) WithAgent(agent Agent, sessionID int64) BuildInput {
 	in.SentFiles = agent
 	in.WaitGuard = builtin.NewWaitGuard(in.Ledgers, sessionID)
 	in.Orchestrator = agent
+	in.Project = agent
 
 	return in
 }

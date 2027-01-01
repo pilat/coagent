@@ -40,9 +40,10 @@ export function workOfProject(workDir: string): ProjectWork {
   const own = [...S.roots.values()].filter((root) => root.projectDir === workDir && !root.runId);
   const { running } = runActivity();
   const active = running.filter((run) => run.workDir === workDir).length;
+  const working = own.filter((root) => stateOf(root).k === "working");
   return {
-    live: own.length + active,
-    working: own.filter((root) => stateOf(root).k === "working").length + active,
+    live: own.filter((root) => !root.chat).length + working.filter((root) => root.chat).length + active,
+    working: working.length + active,
     needs: own.filter(needs).length + runsThatNeed(workDir),
   };
 }

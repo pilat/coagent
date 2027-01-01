@@ -53,6 +53,14 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			assertRunsUnderItsPolicy(t, readBrowserReport(t, width, ""))
 		})
+		t.Run("Chat/"+strconv.Itoa(width), func(t *testing.T) {
+			report := readBrowserReport(t, width, "chat")
+			require.Empty(t, report.Error, "probe failed at %s", report.Step)
+			require.Len(t, report.Interactions, 11)
+			for name, passed := range report.Interactions {
+				assert.True(t, passed, name)
+			}
+		})
 	}
 	checkPipelineRunsUnderPolicy(t)
 }
@@ -73,7 +81,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 	assert.InDelta(t, 220, report.NavbarWidth, 1)
 	assert.Greater(t, report.MainPadding, 220.0)
 	assert.True(t, report.DialogShown)
-	assert.True(t, report.RefusalShown, "the API answers 503 to a new session, so it is refused")
+	assert.True(t, report.RefusalShown, "a refused run leaves its inputs in the form")
 	assert.Equal(t, "keep me", report.KeptText)
 	assert.True(t, report.LogScrolls, "the log scrolls inside the window")
 	assert.True(t, report.LogFits, "a wide table scrolls by itself and nothing is wider than the log")
@@ -96,8 +104,10 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"sessions_first_cell_targets_row", "sessions_last_cell_targets_row",
 		"projects_covers_cell_bound", "projects_header_no_navigation", "projects_filter_no_navigation", "projects_empty_no_navigation",
 		"projects_first_cell_targets_row", "projects_last_cell_targets_row",
-		"new_session_asks_for_project", "kill_waits_for_answer", "order_held", "held_row_updates", "order_released",
+		"new_run_asks_for_project", "kill_waits_for_answer", "order_held", "held_row_updates", "order_released",
 		"project_pick_survives_redraw", "project_enter_closed", "project_edit_notes", "project_edit_missing", "refusal_keeps_place",
+		"busy_form_stays", "chat_opens_in_project", "chat_stays_inside_page", "chat_suggestion_fills_composer",
+		"chat_starts_no_agent", "chat_replaces_its_session_address", "chat_head_above_views", "chat_stays_out_of_sessions",
 		"keyboard_holds_order", "order_released_after_dialog", "menu_count_matches_filter",
 		"page_opens_at_top", "back_keeps_place", "tab_is_link", "back_to_pipelines",
 		"provider_connection", "provider_used", "models_provider_filter", "model_edit",
@@ -145,7 +155,7 @@ func readBrowserReport(t *testing.T, width int, probe string) pageReport {
 	t.Helper()
 	scripts := make(map[string][]byte)
 	for _, name := range []string{
-		"probe.js", "probe_lists.js", "probe_run.js", "probe_pipeline.js",
+		"probe.js", "probe_lists.js", "probe_run.js", "probe_pipeline.js", "probe_chat.js",
 		"probe_pipeline_editor.js", "probe_pipeline_handoff.js", "probe_pipeline_runs.js", "probe_run_launch.js", "probe_configuration.js",
 	} {
 		script, err := os.ReadFile("testdata/" + name)
@@ -204,6 +214,7 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 		"#/projects":                             {"shop", "/work/shop"},
 		"#/projects/%2Fwork%2Fshop":              {"/work/shop", "Checked change", "Running"},
 		"#/projects/%2Fwork%2Fshop/sessions":     {"Check"},
+		"#/projects/%2Fwork%2Fshop/chat":         {"Ask for a pipeline, or about a run", "Checked change"},
 		"#/projects/%2Fwork%2Fshop/pipelines":    {"Checked change", "Pipelines"},
 		"#/projects/%2Fwork%2Fshop/pipelines/17": {"Checked change", "Implement", "Lint", "Push", "Fix"},
 		"#/projects/%2Fwork%2Fshop/environment":  {"Running", "image:old"},
@@ -243,6 +254,7 @@ func assertTabsNameTheirPages(t *testing.T, titles map[string]string) {
 		{"#/runs/7", "Check · shop"},
 		{"#/runs/7/process/server-1", "Check · shop"},
 		{"#/projects/%2Fwork%2Fshop/sessions", "shop · coagent"},
+		{"#/projects/%2Fwork%2Fshop/chat", "shop · coagent"},
 		{"#/sessions/7", "Check · shop"},
 		{"#/sessions/7/process/server-1", "Check · shop"},
 		{"#/environments", "Environments · coagent"},

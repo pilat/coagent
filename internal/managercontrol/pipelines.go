@@ -51,6 +51,8 @@ func (c *controller) SavePipeline(
 		return controllerapi.Pipeline{}, nil, err
 	}
 
+	definition.SavedBy = controllerapi.SavedByOperator
+
 	saved, problems, err := c.app.backend.SavePipeline(ctx, projectID, definition)
 	if err != nil {
 		return controllerapi.Pipeline{}, nil, fmt.Errorf("save pipeline: %w", err)

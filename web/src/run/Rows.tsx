@@ -207,6 +207,7 @@ export function Answer({ at, text }: { at: string; text: string }) {
 /** How the daemon marks why a run stopped, and what else it warns about. */
 const FAILURE = /^(❌|⚠️ Session error)/;
 const WARNING = /^(❌|⚠️)\s*/;
+const BELL = /^🔔\s*/;
 
 function Notice({ at, text }: { at: string; text: string }) {
   if (!WARNING.test(text)) return <Note at={at}>{text}</Note>;
@@ -220,15 +221,26 @@ function Notice({ at, text }: { at: string; text: string }) {
   );
 }
 
+/** What ended while the agent went on: another session, and in a project's chat a run that the chat started. */
+function SignalRow({ row, at }: { row: OutputRow; at: string }) {
+  const href = hrefOf({ page: "run", id: String(row.signalRunId), pane: null });
+  return (
+    <Note at={at}>
+      ↩{" "}
+      {row.signalRunId ? (
+        <Anchor inherit href={href}>
+          {row.content.replace(BELL, "")}
+        </Anchor>
+      ) : (
+        <RunLink id={row.signalSessionId} title={row.content} />
+      )}
+    </Note>
+  );
+}
+
 export const OutRow = memo(function OutRow({ row, at }: { row: OutputRow; at: string }) {
   if (row.file) return <FileRow row={row} at={at} name={fileName(row.file.path)} />;
-  if (row.signalSessionId) {
-    return (
-      <Note at={at}>
-        ↩ <RunLink id={row.signalSessionId} title={row.content} />
-      </Note>
-    );
-  }
+  if (row.signalSessionId || row.signalRunId) return <SignalRow row={row} at={at} />;
   const lifecycle = LIFE_LINE[row.type];
   if (lifecycle) return <Note at={at}>{row.content ? `${lifecycle}: ${row.content}` : lifecycle}</Note>;
   if (row.kind === OutputKind.NOTICE) {

@@ -8,6 +8,8 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
 
 ## Actors & entities
 
+- **project's chat**: The one conversation a project has about its pipelines and runs, carried by a root that
+  belongs to the project. _Avoid_: orchestrator, manager, run chat.
 - **orchestrator mode**: A durable capability on one root, granted and revoked only by the human with
   the switch in the web client or another `SetOrchestratorMode` call by an operator client. It gives that root `list_sessions`, `send_to_session`, `spawn_session`, `read_session`, `subscribe` and `unsubscribe` over roots
   of every surface, plus `stop_session` and `kill_session` only over sessions it spawned; its subagents never get them. It is not a session kind, agent type or role
@@ -16,7 +18,8 @@ The shared vocabulary of coagent — the words that name its concepts, so code, 
 - **orchestrator**: A root session with orchestrator mode on. _Avoid_: manager (that is a built-in front end),
   parent (that is the subagent relation).
 - **sent message**: Text an orchestrator writes into another root with `send_to_session` or as a `spawn_session`
-  prompt, an app sends with `SendInput`, or a run gives its block: `source=agent` input with sender provenance
+  prompt, an app sends with `SendInput`, a project's chat sends with `send_to_block`, or a run gives its block.
+  It is `source=agent` input with sender provenance
   and no human authority. The stored source value `agent` means "written by another session, app or run";
   it does not name the **agent** process.
   The target sees a host-authored line naming the sender; run messages name `run #N`.
@@ -649,6 +652,8 @@ An app's stop or kill names `app <id>`.
 The orchestrator's chat shows a persist-only `🔔 #N display name …` row using the shared project/title display name;
 that row never enters its model transcript. For `/clear` the name belongs to the cleared session. At most one is unread per watch
 ([ADR-0099](adr/0099-turn-outcomes-signal-watchers-through-armed-watch-rows.md)).
+A project's chat gets an outcome signal naming each end of a run it started. Its notice links to that run
+([ADR-0147](adr/0147-a-project-has-one-chat-and-it-can-change-the-projects-pipelines.md)).
 _Avoid_: notification (that is a manager event), reply, terminal signal.
 
 **turn outcome**:
@@ -969,7 +974,7 @@ The external source of model metadata — display name, context window, max outp
 _Avoid_: "model config" for this data.
 
 **last resolution**:
-What a model's catalog last answered for it, kept per (model, origin) pair in `~/.coagent/cache/catalog/resolved-models.json`. It is the catalog's own past answer, not an override or a second source, and losing the file reinstates the startup error. A model its catalog no longer lists runs on its last resolution and is marked in New session's model list and `coagent status` ([ADR-0086](adr/0086-resolved-model-survives-catalog-drop.md)).
+What a model's catalog last answered for it, kept per (model, origin) pair in `~/.coagent/cache/catalog/resolved-models.json`. It is the catalog's own past answer, not an override or a second source, and losing the file reinstates the startup error. A model its catalog no longer lists runs on its last resolution and is marked on the Models page and in `coagent status` ([ADR-0086](adr/0086-resolved-model-survives-catalog-drop.md)).
 _Avoid_: "previous catalog", "cached body" (those are the whole catalog snapshots the fetcher keeps).
 
 **model tag**:

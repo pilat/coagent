@@ -143,8 +143,8 @@ the reread and the start can still change which stored revision the server launc
 Runs uses `ListRuns` and opens the stored pipeline, executions, paths taken, script output and links to the AI sessions.
 An ended run can continue from a reached block through `RunAgain`. The client rereads the run after every answer,
 including an error. Today's pipeline can start a fresh run with the previous inputs.
-New session starts a standalone conversation, including in the folder of an ended temporary session.
-New project registers a folder without starting work.
+A project's Chat tab opens its one chat through `OpenProjectChat`; the client starts no other conversation.
+New project registers a named, existing or temporary folder and opens its chat without starting work.
 Environments names the pipelines using each box and offers Create box for an image they name before its box exists. It shows
 running and stopped boxes, their images and the default image, with filtering and actions to create,
 recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes
@@ -329,9 +329,14 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   create response can leave an extra empty root. An app may create only in an existing, visible registered
   project within its project scope. Its model is the default or a tagged
   candidate, at that model's default effort; the orchestrator's capacity headroom check applies.
+- `SessionService.OpenProjectChat` takes the registered project's absolute `work_dir` and returns
+  the project's current `session_id`. Concurrent openings return the same live root. Creating it selects
+  the default model and leaves it dormant in the default box until input. `/clear` makes its replacement the
+  project's chat. After `/kill`, the next opening creates another root. Missing directories or registrations
+  are refused, and a relative path returns `InvalidArgument`. The call requires an operator.
 - `SessionService.UploadFile` takes a positive `session_id`, `name` and nonempty `content` bytes, and returns
   `path`. It follows replacements and is authorized as a send, including project scope and the refusal to upload
-  to an orchestrator from a project-scoped app. The daemon keeps the named file beneath
+  to the project's chat from any app, or to an orchestrator from a project-scoped app. The daemon keeps the named file beneath
   `~/.coagent/processes/project-<id>/input-files/<session>/<random>/<name>`, where that project's box
   can read and change it. The last element of the returned path is the file's name. Files are not deleted.
   A client's name shapes only the last path element and is reduced to Unicode letters, combining marks, digits, `.`, `_`,
@@ -409,16 +414,19 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `before_id`. `worktree_name` is always empty; a root is listed under its own project.
   `project_work_dir` is the directory of the project that `project_name` names, equal to `work_dir`.
   Clients group roots by this directory rather than the name.
+  `project_chat` marks the project's current live chat. The web client shows it on the project's Chat tab.
   A quiet block's root is omitted only when its run ended more than 24 hours ago and its own `updated_at`
   is older than 24 hours, with no pending input and no active, suspended or stopping status. This applies
   to the `ChatSessions` query: the API's `ListSessions` and orchestrator mode's `list_sessions` share this rule.
   The root stays readable at its address, in `ListSessionDetails`, and eligible for titles, focus and project
   visibility. Later input or running its run again brings it back.
   `ListSessionDetails` lists every root, killed ones included, with its title, project's name, creation time
-  and its end time when recorded. Both session lists carry `run_id`, 0 for an independent session;
+  and its end time when recorded. Its `project_chat` flag is true only for the current live chat.
+  Both session lists carry `run_id`, 0 for an independent session;
   `GetSessionKilled` reports whether a root has been killed. `SetSessionModel` switches a root's
   model and reasoning effort; `SetSessionTitle` renames a live root. `GetOrchestratorMode` reports whether
-  a live root has orchestrator mode; `SetOrchestratorMode` turns it on or off.
+  a live root has orchestrator mode. `SetOrchestratorMode` turns it on or off. Turning it on for the project's chat
+  returns `the project's chat works only in its project`.
   Each `ListSessions` row also carries `context_tokens`, the root's last provider-measured request on its current
   model, and `context_window`, that model's window, both in tokens and 0 when unknown; `ListModels` carries
   `context_window` too. Lifetime cost is not on the row: it is a per-tree sum.
@@ -535,7 +543,8 @@ This is a single-tenant delegation, with no owner or tenant visibility rule.
   `before_id` the newest `limit` rows below that id, so a client opens a root at its end and pages back
   toward the beginning; rows stay oldest first. `has_more` reports rows beyond the page in its direction.
   An orchestrator's `🔔` outcome signal row carries `signal_session_id`, the root it reports on (for `/clear`, the
-  replacement), read from the inbox row its source key names; every other row carries 0.
+  replacement). A project's chat receives a `🔔` outcome signal when a run it started ends, with
+  `signal_run_id` naming the run. Both fields come from the corresponding inbox row and are 0 on other rows.
   The host's `↪ from` copy of an orchestrator's or app's sent message carries `input_id`, the `ListInputs` id of
   the input it mirrors, read from its source key; every other row carries 0.
   A `STEP` row carries `tool_calls` in tool trail order, each with its stored call id and result state.
@@ -631,8 +640,7 @@ and image names literally. Its empty image is sent empty to retain the server's 
   With any problem nothing is stored and the response has no `pipeline`.
 - `RemovePipeline` takes `pipeline_id`, marks that pipeline removed and frees its name. The row stays;
   a removed or unknown id is `FailedPrecondition` with the exact text `this pipeline does not exist`.
-  Its schedules are removed; existing runs keep working from their snapshots. Saving keeps no earlier revision
-  of the pipeline itself.
+  Its schedules are removed; existing runs keep working from their snapshots.
 
 Only operator clients save and remove pipelines. An app's well-formed save or remove gets `PermissionDenied`,
 even for a project in its scope. An app reads the complete documents it can list, including scripts and AI instructions;
@@ -642,7 +650,11 @@ no document field is scanned, hidden or marked as a credential. A missing or unk
 The written JSON document is `{name, image, inputs, schedules, blocks, connections}`. The server serves `id`,
 `work_dir`, `revision` and `updated_at` alongside it; those values are not part of its stored JSON.
 It also serves `last_run` (unset before the first launch) and an AI block's current `running_model` and
-`running_effort`, ignoring sent values for them.
+`running_effort`, ignoring sent values for them. The project's chat can save through its own tools.
+`saved_by` identifies the latest save as `PIPELINE_AUTHOR_OPERATOR` (1) or `PIPELINE_AUTHOR_PROJECT_CHAT` (2).
+While the chat's changes are in force, `previous` holds the last operator-saved document if it existed.
+It carries the current id and revision, so an operator can restore it with an ordinary `SavePipeline`.
+Repeated chat saves keep the same baseline. An operator save consumes it. Both metadata fields are ignored in requests.
 Empty `model` selects the server's default; empty `effort` selects that model's default. With configured models,
 saving refuses a model outside that list or an effort it does not accept. With no models configured, any model
 name is accepted. Listing keeps the chosen settings as written but
@@ -737,7 +749,7 @@ failure connection. The directory must already be registered; omitted `id` and `
 ### Pipeline schedules
 
 The server starts runs directly from `schedules`, with each schedule's input texts. No model decides when.
-Only operators save schedules as part of a pipeline document; apps can read them within their project scope.
+Operators and the project's chat save schedules as part of a pipeline document. Apps can read them within their project scope.
 Schedules set by a model in a session still bring that session a turn and keep their existing behavior.
 
 `Pipeline.schedules` is protobuf field 6. Each `PipelineSchedule` carries:
@@ -941,6 +953,7 @@ Connect JSON uses these wire values, including for the `ListRuns.state` filter:
 | `started_by` | `operator` | `RUN_STARTER_OPERATOR` |
 | `started_by` | `app:<client id>` | `RUN_STARTER_APP` |
 | `started_by` | `schedule` | `RUN_STARTER_SCHEDULE` |
+| `started_by` | `chat` | `RUN_STARTER_PROJECT_CHAT` (4) |
 | Execution `state` | `running` | `BLOCK_STATE_RUNNING` |
 | Execution `state` | `done` | `BLOCK_STATE_DONE` |
 | Execution `state` | `failed` | `BLOCK_STATE_FAILED` |
@@ -1103,6 +1116,7 @@ first: for example, an empty `ChangeConfiguration` change is `InvalidArgument` e
 | `SetSessionTitle` | `an app cannot rename a session` |
 | `SetOrchestratorMode` | `an app cannot change orchestrator mode` |
 | `CreateProject` | `an app cannot create projects` |
+| `OpenProjectChat` | `an app cannot open a project's chat` |
 | `SavePipeline` | `an app cannot change pipelines` |
 | `RemovePipeline` | `an app cannot remove pipelines` |
 | `RunAgain` | `an app cannot run a block again; start a new run` |
@@ -1123,6 +1137,8 @@ when the newest root in the replacement chain has orchestrator mode on:
 `orchestrator mode is on for session #N; a project-scoped app cannot send to it`. An unscoped app may send there;
 reads remain allowed. The check and enqueue are separate: enabling orchestrator mode in the instant between them
 can let one message through.
+For any app, a send or upload targeting the project's current chat returns `PermissionDenied` with
+`session #N is the project's chat; an app cannot send to it`. The check also applies when the supplied id was cleared.
 
 ## Waiting for a turn
 

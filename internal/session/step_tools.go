@@ -485,6 +485,10 @@ func formatToolResult(result *tool.Result, contextWindow, frameLimit int) string
 		hint = " Request a narrower view of the omitted part if your tools allow it."
 	}
 
+	if result.OversizeNotice != "" && utf8.RuneCountInString(result.Output) > budget {
+		return result.OversizeNotice
+	}
+
 	if result.Untrusted {
 		var sb strings.Builder
 

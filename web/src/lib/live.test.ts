@@ -5,6 +5,7 @@ import {
   ListModelsResponseSchema,
   ListSessionsResponseSchema,
   SessionEventType,
+  StreamSessionEventsResponseSchema,
   type ListModelsResponse,
 } from "../gen/coagent/v1/coagent_pb";
 import { closeLivePage, livePage as page, ready, stopped } from "../test/live";
@@ -176,6 +177,44 @@ it("re-reads the projects with the sessions", async () => {
   expect(pipelines).toHaveBeenCalledTimes(2);
   expect(sessions).toHaveBeenCalledTimes(3);
   expect(store.S.roots.get("1")?.projectDir).toBe("/srv/oss/api");
+});
+
+it("batches chat hints into pipeline reads four seconds apart, with a final read", async () => {
+  const { auth, mount, pipelines, sessions, stream } = await page();
+  sessions.mockResolvedValue(create(ListSessionsResponseSchema, {
+    sessions: [{ id: 7n, projectChat: true }],
+  }));
+  let hint!: () => void;
+  stream.mockImplementation(async function* (_request, options) {
+    yield ready();
+    while (!options?.signal?.aborted) {
+      await new Promise<void>((done) => { hint = done; });
+      yield create(StreamSessionEventsResponseSchema, { sessionId: 7n, type: SessionEventType.ACTIVITY });
+    }
+  });
+  auth.saveToken("present");
+  const end = mount();
+  await vi.advanceTimersByTimeAsync(0);
+  vi.clearAllMocks();
+
+  for (let n = 0; n < 8; n++) {
+    hint();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sessions).toHaveBeenCalledTimes(n + 1);
+    expect(pipelines).toHaveBeenCalledTimes(n === 7 ? 1 : 0);
+  }
+  hint();
+  await vi.advanceTimersByTimeAsync(3999);
+  expect(pipelines).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(pipelines).toHaveBeenCalledTimes(2);
+
+  hint();
+  await vi.advanceTimersByTimeAsync(0);
+  end();
+  hint();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(pipelines).toHaveBeenCalledTimes(2);
 });
 
 it("hints every subscriber once after reconnecting, never on the initial connection", async () => {

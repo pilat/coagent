@@ -5,6 +5,13 @@
   height: calc(100dvh - var(--app-shell-header-offset, 0rem) - 2 * var(--app-shell-padding));
 }
 
+.inTab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .columns {
   display: flex;
   flex: 1;
@@ -40,18 +47,25 @@
   border-top: 1px solid var(--ui-border);
 }
 
-/* Every view of the run lies in the same cell: a covered conversation keeps its scroller's geometry and its state. */
 .views {
+  --side: max(16px, calc(50% - 440px));
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The covered conversation keeps its scroller's geometry while another view is open. */
+.viewStack {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  min-width: 0;
+  min-height: 0;
 }
 
-/* Lines stay readable on a wide window: the words take at most 880px, in the middle of the card. */
 .view {
-  --side: max(16px, calc(50% - 440px));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -70,6 +84,23 @@
   overflow-y: auto;
   overflow-wrap: anywhere;
   border-bottom: 1px solid var(--ui-border);
+}
+
+.chatHead {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 48px;
+  padding: 8px var(--side);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.chatActions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .viewFoot {

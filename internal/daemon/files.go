@@ -55,12 +55,33 @@ func (s *Service) OutputFile(
 
 // SaveInputFile follows replacements so uploads and sends use the same project's directory.
 func (s *Service) SaveInputFile(ctx context.Context, id int64, name string, content []byte) (string, error) {
+	return s.saveInputFile(ctx, id, name, content, false)
+}
+
+// SaveInputFileForApp accepts uploads only to sessions an app can send to.
+func (s *Service) SaveInputFileForApp(ctx context.Context, id int64, name string, content []byte) (string, error) {
+	return s.saveInputFile(ctx, id, name, content, true)
+}
+
+func (s *Service) saveInputFile(ctx context.Context, id int64, name string, content []byte, app bool) (string, error) {
 	root, err := (orchestratorHost{s: s}).sendTarget(ctx, id)
 	if err != nil {
 		return "", err
 	}
 
+	if app {
+		if err := s.refuseAppProjectChat(ctx, root.ID); err != nil {
+			return "", err
+		}
+	}
+
 	return readFromAgent(ctx, s, root.ID, func(ctx context.Context, rootID int64) (string, error) {
+		if app && rootID != root.ID {
+			if err := s.refuseAppProjectChat(ctx, rootID); err != nil {
+				return "", err
+			}
+		}
+
 		return s.agents.server.SaveInputFile(ctx, rootID, root.ID, name, content)
 	})
 }

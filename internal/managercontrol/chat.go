@@ -138,11 +138,14 @@ func (c *controller) ChatSessions(ctx context.Context, _ string) ([]controllerap
 			Orchestrator: row.Orchestrator, Attributes: row.Attributes, Activity: row.Activity,
 			State: state, TurnOver: over, ContextTokens: row.ContextTokens, ContextWindow: windows[row.Model],
 			Temporary: c.app.discovery.IsTemporary(row.WorkDir), RunID: runs[row.ID],
+			ProjectChat: row.ProjectChat,
 		}
 
-		if row.Latest != nil {
-			latest := chatOutput(&sessionwire.SessionRecord{ID: row.ID}, *row.Latest)
-			info.Latest = &latest
+		if latest := row.Latest; latest != nil {
+			info.Latest = &controllerapi.ChatOutput{
+				ID: latest.ID, SessionID: row.ID, Name: latest.Name, Type: string(latest.Type),
+				Content: latest.Content, CreatedAt: latest.CreatedAt, Kind: latest.Kind,
+			}
 		}
 
 		if row.LastAsk != nil {
@@ -411,6 +414,17 @@ func (c *controller) SetOrchestrator(ctx context.Context, _ string, id int64, on
 		return false, err
 	}
 
+	if on {
+		_, chat, err := c.app.store.ChatProject(ctx, id)
+		if err != nil {
+			return false, fmt.Errorf("check for the project's chat: %w", err)
+		}
+
+		if chat {
+			return false, errors.New("the project's chat works only in its project")
+		}
+	}
+
 	changed, err := c.app.store.SetOrchestrator(ctx, id, on)
 	if err != nil {
 		return false, fmt.Errorf("%w", err)
@@ -434,7 +448,8 @@ func (c *controller) chatSession(ctx context.Context, sessionID int64) (*session
 func chatOutput(record *sessionwire.SessionRecord, row sessionstore.ChatOutput) controllerapi.ChatOutput {
 	output := controllerapi.ChatOutput{
 		ID: row.ID, SessionID: record.ID, Name: row.Name, Type: string(row.Type), Content: row.Content,
-		CreatedAt: row.CreatedAt, Kind: row.Kind, SignalSessionID: row.SignalTargetID, InputID: row.InputID,
+		CreatedAt: row.CreatedAt, Kind: row.Kind, SignalSessionID: row.SignalTargetID,
+		SignalRunID: row.SignalRunID, InputID: row.InputID,
 	}
 
 	if row.File != nil {

@@ -39,6 +39,9 @@ const (
 	// SessionServiceCreateSessionProcedure is the procedure name of the SessionService's CreateSession
 	// RPC.
 	SessionServiceCreateSessionProcedure = "/coagent.v1.SessionService/CreateSession"
+	// SessionServiceOpenProjectChatProcedure is the procedure name of the SessionService's
+	// OpenProjectChat RPC.
+	SessionServiceOpenProjectChatProcedure = "/coagent.v1.SessionService/OpenProjectChat"
 	// SessionServiceSendInputProcedure is the procedure name of the SessionService's SendInput RPC.
 	SessionServiceSendInputProcedure = "/coagent.v1.SessionService/SendInput"
 	// SessionServiceUploadFileProcedure is the procedure name of the SessionService's UploadFile RPC.
@@ -192,6 +195,13 @@ var (
 			Procedure:  SessionServiceCreateSessionProcedure,
 		}
 	})
+	sessionServiceOpenProjectChatSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("SessionService").Methods().ByName("OpenProjectChat"),
+			Procedure:  SessionServiceOpenProjectChatProcedure,
+		}
+	})
 	sessionServiceSendInputSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -332,6 +342,9 @@ type SessionServiceClient interface {
 	// CreateSession creates an empty root. An app may create a root only in an existing registered
 	// project within its project scope, on the default or a tagged model.
 	CreateSession(context.Context, *v1.CreateSessionRequest) (*v1.CreateSessionResponse, error)
+	// OpenProjectChat returns the live chat of a registered project, creating an empty root if needed.
+	// Clearing the chat preserves its role. Only the operator can open it.
+	OpenProjectChat(context.Context, *v1.OpenProjectChatRequest) (*v1.OpenProjectChatResponse, error)
 	// SendInput appends text to a root's durable input: human input from an operator, a sent message
 	// with no session commands from an app. A repeated idempotency_key from the same client for the
 	// same root appends nothing, so a retry never doubles an input; keys of different clients never collide.
@@ -402,6 +415,9 @@ type SessionServiceHandler interface {
 	// CreateSession creates an empty root. An app may create a root only in an existing registered
 	// project within its project scope, on the default or a tagged model.
 	CreateSession(context.Context, *v1.CreateSessionRequest) (*v1.CreateSessionResponse, error)
+	// OpenProjectChat returns the live chat of a registered project, creating an empty root if needed.
+	// Clearing the chat preserves its role. Only the operator can open it.
+	OpenProjectChat(context.Context, *v1.OpenProjectChatRequest) (*v1.OpenProjectChatResponse, error)
 	// SendInput appends text to a root's durable input: human input from an operator, a sent message
 	// with no session commands from an app. A repeated idempotency_key from the same client for the
 	// same root appends nothing, so a retry never doubles an input; keys of different clients never collide.
@@ -467,6 +483,7 @@ func RegisterSessionServiceHandler(server *connect.Server, svc SessionServiceHan
 	adapter := sessionServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: sessionServiceCreateSessionSpec(), Handler: adapter.createSession},
+		connect.Method{Spec: sessionServiceOpenProjectChatSpec(), Handler: adapter.openProjectChat},
 		connect.Method{Spec: sessionServiceSendInputSpec(), Handler: adapter.sendInput},
 		connect.Method{Spec: sessionServiceUploadFileSpec(), Handler: adapter.uploadFile},
 		connect.Method{Spec: sessionServiceStopSessionSpec(), Handler: adapter.stopSession},
@@ -494,6 +511,10 @@ type UnimplementedSessionServiceHandler struct{}
 
 func (UnimplementedSessionServiceHandler) CreateSession(context.Context, *v1.CreateSessionRequest) (*v1.CreateSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.CreateSession is not implemented")
+}
+
+func (UnimplementedSessionServiceHandler) OpenProjectChat(context.Context, *v1.OpenProjectChatRequest) (*v1.OpenProjectChatResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.SessionService.OpenProjectChat is not implemented")
 }
 
 func (UnimplementedSessionServiceHandler) SendInput(context.Context, *v1.SendInputRequest) (*v1.SendInputResponse, error) {
@@ -579,6 +600,14 @@ type sessionServiceClient struct {
 func (c *sessionServiceClient) CreateSession(ctx context.Context, req *v1.CreateSessionRequest) (*v1.CreateSessionResponse, error) {
 	var res v1.CreateSessionResponse
 	if err := c.client.CallUnary(ctx, sessionServiceCreateSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *sessionServiceClient) OpenProjectChat(ctx context.Context, req *v1.OpenProjectChatRequest) (*v1.OpenProjectChatResponse, error) {
+	var res v1.OpenProjectChatResponse
+	if err := c.client.CallUnary(ctx, sessionServiceOpenProjectChatSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -744,6 +773,18 @@ func (h sessionServiceHandler) createSession(ctx context.Context, _ connect.Spec
 		return err
 	}
 	res, err := h.svc.CreateSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h sessionServiceHandler) openProjectChat(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.OpenProjectChatRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.OpenProjectChat(ctx, &req)
 	if err != nil {
 		return err
 	}

@@ -11,6 +11,9 @@ service SessionService {
   // CreateSession creates an empty root. An app may create a root only in an existing registered
   // project within its project scope, on the default or a tagged model.
   rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
+  // OpenProjectChat returns the live chat of a registered project, creating an empty root if needed.
+  // Clearing the chat preserves its role. Only the operator can open it.
+  rpc OpenProjectChat(OpenProjectChatRequest) returns (OpenProjectChatResponse);
   // SendInput appends text to a root's durable input: human input from an operator, a sent message
   // with no session commands from an app. A repeated idempotency_key from the same client for the
   // same root appends nothing, so a retry never doubles an input; keys of different clients never collide.
@@ -101,6 +104,15 @@ message CreateSessionRequest {
 }
 
 message CreateSessionResponse {
+  int64 session_id = 1;
+}
+
+message OpenProjectChatRequest {
+  // Absolute path of the project's directory.
+  string work_dir = 1;
+}
+
+message OpenProjectChatResponse {
   int64 session_id = 1;
 }
 
@@ -199,6 +211,8 @@ message OutputRow {
   repeated ToolCall tool_calls = 10;
   // The file the session sent with send_file; unset on every other row. Its path is the daemon's own copy.
   File file = 11;
+  // On a project's chat signal: the run that ended. 0 on every other row.
+  int64 signal_run_id = 12;
 }
 
 message GetOutputFileRequest {
@@ -444,6 +458,8 @@ message SessionSummary {
   string project_work_dir = 21;
   // The run whose block this root carries out; 0 for a session of its own.
   int64 run_id = 22;
+  // The root is its project's chat.
+  bool project_chat = 23;
 }
 
 message OutputPreview {
@@ -481,6 +497,8 @@ message SessionDetails {
   google.protobuf.Timestamp killed_at = 11;
   // The run whose block this root carries out; 0 for a session of its own.
   int64 run_id = 12;
+  // The root is its project's chat.
+  bool project_chat = 13;
 }
 
 message GetSessionKilledRequest {
@@ -966,6 +984,17 @@ message Pipeline {
   string image = 13;
   // Set by the server; unset while the pipeline has never run.
   RunSummary last_run = 10;
+  // The author of the last save. Ignored in SavePipeline.
+  PipelineAuthor saved_by = 11;
+  // The operator's last document, returned while chat changes are in force and a baseline exists.
+  // Its id and revision allow an ordinary SavePipeline to restore it. Ignored in SavePipeline.
+  Pipeline previous = 12;
+}
+
+enum PipelineAuthor {
+  PIPELINE_AUTHOR_UNSPECIFIED = 0;
+  PIPELINE_AUTHOR_OPERATOR = 1;
+  PIPELINE_AUTHOR_PROJECT_CHAT = 2;
 }
 
 message RunSummary {
@@ -1164,6 +1193,7 @@ enum RunStarter {
   RUN_STARTER_OPERATOR = 1;
   RUN_STARTER_APP = 2;
   RUN_STARTER_SCHEDULE = 3;
+  RUN_STARTER_PROJECT_CHAT = 4;
 }
 
 // BlockExecution is one carrying-out of one block in one run.

@@ -8,7 +8,6 @@ import (
 
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/environment"
-	"github.com/pilat/coagent/internal/orchestrator"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -52,7 +51,7 @@ func newTreeAgents(
 	events agentserver.Events,
 	processes agentserver.Processes,
 	subagents agentserver.Subagents,
-	host orchestrator.Host,
+	hosts agentserver.Hosts,
 	schedules agentserver.Schedules,
 	memories agentserver.Memories,
 	mcpServers agentserver.MCPServers,
@@ -71,7 +70,7 @@ func newTreeAgents(
 			events,
 			processes,
 			subagents,
-			host,
+			hosts,
 			schedules,
 			memories,
 			mcpServers,

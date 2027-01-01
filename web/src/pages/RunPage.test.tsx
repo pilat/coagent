@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { GetRunResponse } from "../gen/coagent/v1/coagent_pb";
 import type { BlockPane, RunPane } from "../lib/route";
 import { P } from "../lib/pipelines";
+import { storedRoot } from "../lib/sessionRows";
+import { S } from "../lib/store";
 import { useRun } from "../pipeline/run/useRun";
 import { checkedChange } from "../test/pipeline";
 import { render } from "../test/render";
@@ -27,6 +29,13 @@ it.each<RunPane>([
   expect(useRun).toHaveBeenLastCalledWith("12", true);
 });
 
+it("opens a known session at its legacy address without asking for a pipeline run", () => {
+  S.roots.set("12", storedRoot(12n));
+  vi.mocked(useRun).mockClear().mockReturnValue({ walk: null, error: "", missing: false, reread: vi.fn() });
+  render(<RunPage id="12" pane={null} />);
+  expect(useRun).toHaveBeenNthCalledWith(1, "", true);
+});
+
 const lint = (attempt = ""): BlockPane => ({ kind: "block", name: "Lint", attempt });
 
 beforeEach(() => {
@@ -35,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  S.roots.clear();
   P.ready = false;
   P.pipelines = [];
   localStorage.clear();

@@ -40,6 +40,7 @@ type appBackend interface {
 	SendForApp(context.Context, string, int64, string, string, []string) (int64, error)
 	StopForApp(context.Context, string, int64) (int64, error)
 	KillForApp(context.Context, string, int64) (int64, error)
+	SaveInputFileForApp(context.Context, int64, string, []byte) (string, error)
 }
 
 type treeReader interface {
@@ -61,6 +62,7 @@ type transcriptRenderer interface {
 
 type projectChanger interface {
 	pipelineBackend
+	OpenProjectChat(ctx context.Context, projectID int64) (int64, error)
 	RemoveBox(ctx context.Context, projectID int64, image string, withHome bool) error
 	ReplaceBox(ctx context.Context, projectID int64, image string) error
 }

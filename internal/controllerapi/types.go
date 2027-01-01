@@ -127,6 +127,8 @@ type SessionInfo struct {
 	KilledAt       *time.Time     `json:"killed_at,omitempty"`
 	// RunID is the run whose block the root carries out; 0 for a session of its own.
 	RunID int64 `json:"run_id,omitempty"`
+	// ProjectChat marks the root that is its project's chat.
+	ProjectChat bool `json:"project_chat,omitempty"`
 }
 
 type ConfigModelsResultData struct {

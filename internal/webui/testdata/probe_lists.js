@@ -233,38 +233,7 @@ async function checkInteractions() {
     !form.querySelector("input.mantine-Select-input") && !form.querySelector(".mantine-SegmentedControl-root");
   buttonNamed(form, "Cancel")?.click();
   await until(() => !visible(form));
-  location.hash = "#/sessions";
-  const openSession = await until(() => buttonNamed(document.querySelector("main"), "New session"));
-  openSession.click();
-  const session = await until(() => [...document.querySelectorAll(".mantine-Drawer-content")].find(visible));
-  const project = session.querySelector("input.mantine-Select-input");
-  const task = session.querySelector("textarea");
-  const pick = async (label) => {
-    project.click();
-    enter(project, label);
-    const option = await until(() => [...document.querySelectorAll("[role=option]")].find(
-      (candidate) => visible(candidate) && candidate.textContent.startsWith(label + " ·"),
-    ));
-    option.click();
-  };
-  await pick("shop");
-  enter(task, "keep this row draft");
-  await until(() => buttonNamed(session, "Start")?.disabled === false);
-  buttonNamed(session, "Start")?.click();
-  await until(() => buttonNamed(session, "Cancel")?.disabled);
-  session.querySelector("button[aria-label=Close]")?.click();
-  task.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  document.querySelector(".mantine-Drawer-overlay")?.click();
-  checked.busy_form_stays = visible(session) && buttonNamed(session, "Cancel")?.disabled === true;
-  await until(() => session.querySelector("[role=alert]"));
-  checked.row_starts_in_project = calls.some(({ path, body }) =>
-    path.endsWith("/CreateSession") && body.workDir === "/work/shop");
-  await pick("notes");
-  checked.new_project_keeps_draft = task.value === "keep this row draft";
-  checked.new_project_clears_refusal = !session.querySelector("[role=alert]") &&
-    session.querySelector(".mantine-Drawer-title")?.textContent === "New session";
-  buttonNamed(session, "Cancel")?.click();
-  await until(() => !visible(session));
+  await checkProjectChat(checked);
   const projectAddress = `#/projects/${encodeURIComponent("/work/100% #проект")}`;
   for (const tab of ["sessions", "runs", "pipelines", "environment"]) {
     report.step = `back to project ${tab}`;
@@ -282,7 +251,8 @@ async function checkInteractions() {
   }
   checked.tab_is_link = document.querySelector("main [role=tab]")?.tagName === "A";
   const brand = document.querySelector(".mantine-AppShell-header a[aria-label='coagent, home']");
-  brand?.focus();
+  buttonNamed(document, "Skip to the page")?.focus();
+  await input({ key: "Tab" });
   const brandStyle = brand && getComputedStyle(brand);
   checked.brand_focus_ring = document.activeElement === brand && brandStyle?.outlineStyle === "solid" &&
     parseFloat(brandStyle.outlineWidth) > 0 && brandStyle.cursor === "pointer" && brandStyle.textDecorationLine === "none";

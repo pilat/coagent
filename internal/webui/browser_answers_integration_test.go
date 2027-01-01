@@ -126,6 +126,7 @@ func pageAnswers(probe string) map[string]any {
 		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "defaultBoxImage": "image:new"},
 		"DiscoveryService/ListSecrets":      map[string]any{"secrets": []any{secret}},
 		"SessionService/ListSessionDetails": map[string]any{"sessions": pastRuns()},
+		"SessionService/OpenProjectChat":    map[string]any{"sessionId": "71"},
 		"SessionService/SetSessionTitle":    map[string]any{},
 		"SessionService/KillSession":        map[string]any{},
 		"SessionService/ListInputs":         map[string]any{},
@@ -146,6 +147,14 @@ func pageAnswers(probe string) map[string]any {
 		"OutputService/ListOutput": map[string]any{"rows": rows},
 	}
 	maps.Copy(answers, browserRunAnswers(pipelines, live))
+	if probe == "" {
+		answers["PipelineService/StartRun"] = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(500 * time.Millisecond)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"code":"unavailable","message":"Start refused"}`))
+		})
+	}
 	return answers
 }
 

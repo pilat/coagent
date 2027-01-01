@@ -16,11 +16,16 @@ import (
 const liveChatRootSQL = `s.parent_id = 0 AND s.killed_at IS NULL
 	AND s.status NOT IN ('terminating', 'killed')`
 
-// signalTargetSQL reads an outcome signal row's target from the inbox row its input:<id>:signal key names.
-const signalTargetSQL = `CASE WHEN source_key LIKE 'input:%:signal' THEN COALESCE((SELECT
-	json_extract(i.attributes, '$.` + sessionwire.InputAttributeSignalTargetID + `') FROM session_inbox i
+// signalAttributesSQL reads the inbox row named by an outcome's input:<id>:signal key.
+const signalAttributesSQL = `CASE WHEN source_key LIKE 'input:%:signal' THEN (SELECT
+	i.attributes FROM session_inbox i
 	WHERE i.id = CAST(substr(source_key, 7, length(source_key) - 13) AS INTEGER)
-		AND i.session_id = session_outbox.session_id), 0) ELSE 0 END`
+		AND i.session_id = session_outbox.session_id) END`
+
+const signalIDsSQL = `COALESCE(json_extract(` + signalAttributesSQL + `, '$.` +
+	sessionwire.InputAttributeSignalTargetID + `'), 0) AS signal_target,
+	COALESCE(json_extract(` + signalAttributesSQL + `, '$.` +
+	sessionwire.InputAttributeSignalRunID + `'), 0) AS signal_run`
 
 // untypedTimeLayouts mirrors the driver's own fallback layouts for a typed time column.
 var untypedTimeLayouts = []string{
@@ -47,6 +52,8 @@ type ChatOutput struct {
 	Kind string
 	// SignalTargetID is the watched root an outcome signal row reports on; 0 for other rows.
 	SignalTargetID int64
+	// SignalRunID names the run that ended for a project's chat.
+	SignalRunID int64
 	// InputID is the inbox row a sent-message copy mirrors; 0 for other rows.
 	InputID int64
 	StepCalls
@@ -66,6 +73,7 @@ type ChatSession struct {
 	Attributes     map[string]any
 	Orchestrator   bool
 	Scheduled      bool
+	ProjectChat    bool
 	Activity       time.Time
 	// Latest is the newest output row with its content clipped to one line; nil while there is none.
 	Latest *ChatOutput
@@ -164,7 +172,7 @@ func (s *Store) ChatOutputs(
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, session_id, type, content, created_at, source_key, `+signalTargetSQL+`, `+outputFileSQL+` FROM session_outbox
+		`SELECT id, session_id, type, content, created_at, source_key, `+signalIDsSQL+`, `+outputFileSQL+` FROM session_outbox
 		WHERE session_id = ? AND id > ? ORDER BY id LIMIT ?`,
 		sessionID,
 		after,
@@ -213,7 +221,7 @@ func (s *Store) ChatOutputsBefore(
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, session_id, type, content, created_at, source_key, `+signalTargetSQL+`, `+outputFileSQL+` FROM session_outbox
+		`SELECT id, session_id, type, content, created_at, source_key, `+signalIDsSQL+`, `+outputFileSQL+` FROM session_outbox
 		WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`,
 		sessionID,
 		before,
@@ -274,10 +282,10 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 	rows, err := s.db.QueryContext(ctx, `WITH newest AS (
 		SELECT COALESCE(MAX(id),0) AS id FROM session_outbox WHERE session_id = ?
 	), tail AS (
-		SELECT id,type,content,created_at,source_key,`+signalTargetSQL+` AS signal_target,`+outputFileSQL+` AS file FROM session_outbox
+		SELECT id,type,content,created_at,source_key,`+signalIDsSQL+`,`+outputFileSQL+` AS file FROM session_outbox
 			WHERE session_id = ? AND type NOT IN ('session_opened','session_replaced') ORDER BY id DESC LIMIT ?
 	)
-	SELECT newest.id,tail.id,tail.type,tail.content,tail.created_at,tail.source_key,tail.signal_target,tail.file
+	SELECT newest.id,tail.id,tail.type,tail.content,tail.created_at,tail.source_key,tail.signal_target,tail.signal_run,tail.file
 	FROM newest LEFT JOIN tail ON TRUE ORDER BY tail.id`,
 		sessionID, sessionID, limit)
 	if err != nil {
@@ -290,12 +298,12 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 	var newest int64
 
 	for rows.Next() {
-		var id, signal sql.NullInt64
+		var id, signal, run sql.NullInt64
 
 		var kind, content, key, rawFile sql.NullString
 
 		var created any
-		if err := rows.Scan(&newest, &id, &kind, &content, &created, &key, &signal, &rawFile); err != nil {
+		if err := rows.Scan(&newest, &id, &kind, &content, &created, &key, &signal, &run, &rawFile); err != nil {
 			return nil, 0, fmt.Errorf("scan chat entry: %w", err)
 		}
 
@@ -315,6 +323,7 @@ func (s *Store) ChatEntry(ctx context.Context, sessionID int64, limit int) ([]Ch
 				CreatedAt:      untypedTime(created),
 				Kind:           watchKind(sessionwire.OutputType(kind.String), key.String),
 				SignalTargetID: signal.Int64,
+				SignalRunID:    run.Int64,
 				InputID:        sentInputID(key.String),
 				messageID:      stepMessageID(key.String),
 			})
@@ -384,7 +393,7 @@ func chatOutputName(ctx context.Context, q execer, sessionID int64) (string, err
 	return ChatDisplayName(project, title), nil
 }
 
-// scanChatOutputs reads id, session_id, type, content, created_at, source_key, signal target and file
+// scanChatOutputs reads the output, signal IDs and file
 // columns of rows belonging to the root named name.
 func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 	var outputs []ChatOutput
@@ -401,6 +410,7 @@ func scanChatOutputs(rows *sql.Rows, name string) ([]ChatOutput, error) {
 			&output.CreatedAt,
 			&key,
 			&output.SignalTargetID,
+			&output.SignalRunID,
 			&rawFile,
 		); err != nil {
 			return nil, fmt.Errorf("scan chat output: %w", err)

@@ -60,7 +60,7 @@ func (c *appController) UploadFile(ctx context.Context, id int64, name string, c
 		return "", err
 	}
 
-	path, err := c.operator.app.backend.SaveInputFile(ctx, id, name, content)
+	path, err := c.operator.app.backend.SaveInputFileForApp(ctx, id, name, content)
 	if err != nil {
 		// The daemon's text is the refusal shown to the caller.
 		return "", fmt.Errorf("%w", err)

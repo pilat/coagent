@@ -67,6 +67,8 @@ type ChatOutput struct {
 	ToolCalls []ToolCallInfo `json:"tool_calls,omitempty"`
 	// SignalSessionID is the watched root an outcome signal row reports on; 0 for other rows.
 	SignalSessionID int64 `json:"signal_session_id,omitempty"`
+	// SignalRunID is the run whose end the signal reports to its project's chat.
+	SignalRunID int64 `json:"signal_run_id,omitempty"`
 	// InputID is the inbox input a sent-message copy row mirrors; 0 for other rows.
 	InputID int64 `json:"input_id,omitempty"`
 	// File is the file the row announces; nil for other rows.
@@ -88,7 +90,7 @@ type ChatSessionInfo struct {
 	Orchestrator   bool           `json:"orchestrator"`
 	Attributes     map[string]any `json:"attributes,omitempty"`
 	Activity       time.Time      `json:"activity"`
-	// Latest is the newest output row, its content clipped to one line; nil while there is none.
+	// Latest previews the newest output's text, type and kind. Row metadata is read from the log.
 	Latest   *ChatOutput        `json:"latest,omitempty"`
 	State    sessionevent.State `json:"state"`
 	TurnOver bool               `json:"turn_over"`
@@ -103,6 +105,8 @@ type ChatSessionInfo struct {
 	LastAskSenderSessionID int64 `json:"last_ask_sender_session_id,omitempty"`
 	// RunID is the run whose block the root carries out; 0 for a session of its own.
 	RunID int64 `json:"run_id,omitempty"`
+	// ProjectChat marks the root that is its project's chat.
+	ProjectChat bool `json:"project_chat,omitempty"`
 }
 
 // Subagent states as served to clients: link states, with a killed child session reading as killed.

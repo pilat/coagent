@@ -77,6 +77,18 @@ func (s *Store) BlockOutput(ctx context.Context, executionID int64, maxBytes int
 	return output, nil
 }
 
+// HandedOn returns the masked text that an ended execution passes to later blocks.
+func (s *Store) HandedOn(ctx context.Context, executionID int64) (string, error) {
+	var text string
+
+	err := s.db.QueryRowContext(ctx, `SELECT output FROM run_blocks WHERE id = ?`, executionID).Scan(&text)
+	if err != nil {
+		return "", fmt.Errorf("load what execution %d handed on: %w", executionID, err)
+	}
+
+	return text, nil
+}
+
 // startBlockTx returns the command that the caller has to run, or nil after it created an AI block's session.
 func (s *Store) startBlockTx(
 	ctx context.Context,

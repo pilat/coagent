@@ -117,7 +117,7 @@ func New(
 		&agentEvents{daemon: s},
 		processLedger{Store: processStore, life: s.life},
 		s,
-		orchestratorHost{s: s},
+		s.hosts(),
 		scheduleSvc,
 		memories,
 		mcpStore,

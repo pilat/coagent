@@ -70,6 +70,8 @@ components:
   pipelinetest: { in: internal/pipeline/pipelinetest }
   pipelinestore: { in: internal/pipelinestore }
   orchestrator: { in: internal/orchestrator }
+  projectchat:  { in: internal/projectchat }
+  pipelinetext: { in: internal/pipelinetext }
   transcript:   { in: internal/transcript }
   managerdelivery: { in: internal/managerdelivery }
   managercontrol: { in: internal/managercontrol }
@@ -110,9 +112,9 @@ deps:
   agent:
     mayDependOn: [agentclient, agentv1, builtin, git, loader, logger, processsupervisor, session, sessionbuild, sessionfile, sessionwire]
   agentserver:
-    mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, sessionevent, sessionfile, sessionwire, tool, transcript, version]
+    mayDependOn: [agentv1, coagenthome, llmwire, logger, orchestrator, projectchat, sessionevent, sessionfile, sessionwire, tool, transcript, version]
   agentclient:
-    mayDependOn: [agentv1, builtin, llmwire, logger, netguard, orchestrator, processsupervisor, session, sessionevent, sessionwire, transcript, version]
+    mayDependOn: [agentv1, builtin, llmwire, logger, netguard, orchestrator, processsupervisor, projectchat, session, sessionevent, sessionwire, transcript, version]
   agentv1:
     mayDependOn: [agentv1]
   sessionfile:
@@ -152,6 +154,9 @@ deps:
     mayDependOn: [controllerapi]
   pipelinestore:
     mayDependOn: [controllerapi, logger, pipeline, schedule, sessionstore, sessionwire]
+  # How pipelines and runs read to a model, and how a model writes one; no I/O.
+  pipelinetext:
+    mayDependOn: [controllerapi]
   memory:
     mayDependOn: [sessionwire]
   mcpstore:
@@ -217,7 +222,7 @@ deps:
 
   # Capability hub: tool implementations reach into a few leaf services.
   builtin:
-    mayDependOn: [processsupervisor, coagenthome, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, projectpath, registry, safefile, sessionfile, sessionwire, shellenv, todo, tool]
+    mayDependOn: [processsupervisor, coagenthome, humanize, llmwire, loader, logger, lsp, mcp, orchestrator, projectchat, projectpath, registry, safefile, sessionfile, sessionwire, shellenv, todo, tool]
 
   # The loop receives assembled dependencies and only emits live events.
   session:
@@ -243,7 +248,7 @@ deps:
 
   # Lifecycle owner.
   daemon:
-    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, orchestrator, pipeline, pipelinestore, progress, progressruntime, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
+    mayDependOn: [agentserver, backgroundprocess, budget, coagenthome, config, configapply, controllerapi, environment, id, llm, llmwire, logger, mcpstore, orchestrator, pipeline, pipelinestore, pipelinetext, progress, progressruntime, projectchat, schedule, sessionbus, sessionevent, sessionfile, sessionstore, sessionwire, subagent, todo, tool, transcript]
 
   configops:
     mayDependOn: [coagenthome, config, logger]

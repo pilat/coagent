@@ -1,6 +1,6 @@
 import { Page } from "../ui/Page";
 import { ReadError } from "../ui/States";
-import { PlusButton } from "./NewSession";
+import { PlusButton } from "../ui/PlusButton";
 import { useNewRun } from "../pipeline/run/NewRun";
 import { RunsCard, useRunsCard } from "./RunsCard";
 
@@ -12,7 +12,7 @@ export function RunsPage() {
   return (
     <Page
       title="Runs"
-      description="Every launch of a pipeline, by hand, by an app or by its schedule."
+      description="Every launch of a pipeline, by hand, by the project's chat, by an app or by its schedule."
       failed={read.error ? { what: "the runs", reason: read.error, onRetry: read.retry } : null}
       actions={empty ? null : button}
     >

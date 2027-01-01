@@ -34,3 +34,7 @@ func (b *apiBackend) KillForApp(ctx context.Context, _ string, id int64) (int64,
 func (*apiBackend) TurnOver(_ context.Context, id int64) (int64, bool, error) {
 	return id, true, nil
 }
+
+func (b *apiBackend) SaveInputFileForApp(ctx context.Context, id int64, name string, content []byte) (string, error) {
+	return b.SaveInputFile(ctx, id, name, content)
+}

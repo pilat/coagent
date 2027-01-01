@@ -38,9 +38,9 @@ export function ProblemList({ problems, old, onSelect }: ProblemProps) {
   );
 }
 
-export function StaleNote({ onLoad, onKeep }: { onLoad: () => void; onKeep: () => void }) {
+export function StaleNote({ byChat, onLoad, onKeep }: { byChat?: boolean; onLoad: () => void; onKeep: () => void }) {
   return (
-    <ErrorNote className={css.note} title="Changed in another tab">
+    <ErrorNote className={css.note} title={byChat ? "Changed by the project's chat" : "Changed in another tab"}>
       Keep editing: Save then replaces that version with yours. Or load it and lose your changes.
       <Group gap="sm" mt={8}>
         <Button variant="default" onClick={onKeep}>

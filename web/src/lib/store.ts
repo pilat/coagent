@@ -22,6 +22,7 @@ export type Root = {
   id: bigint;
   key: string;
   runId?: string;
+  chat?: boolean;
   project: string;
   projectDir: string;
   title: string;
@@ -139,7 +140,7 @@ export const needs = (r: Root) => {
 };
 export const blockNeeds = (root: Root) => !!root.runId && root.ask === InputSender.HUMAN &&
   (isStopNotice(root.latest) ? root.answer : root.latest)?.kind === OutputKind.ANSWER && unread(root);
-export const sessionsThatNeed = () => [...S.roots.values()].filter((root) => !root.runId && needs(root)).length;
+export const sessionsThatNeed = () => [...S.roots.values()].filter((root) => !root.runId && !root.chat && needs(root)).length;
 
 /* ---------- loading: one ListSessions call feeds the tree ---------- */
 
@@ -156,6 +157,7 @@ function toRoot(x: SessionSummary, old?: Root): Root {
     id: x.id,
     key,
     runId: x.runId ? String(x.runId) : undefined,
+    chat: x.projectChat,
     project: x.projectName,
     projectDir: x.projectWorkDir,
     title: x.title,
