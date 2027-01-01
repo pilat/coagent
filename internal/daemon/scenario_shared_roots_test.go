@@ -56,7 +56,6 @@ func TestHarnessScenario_TwoSurfacesDoubleNothingDurable(t *testing.T) {
 		chat := control.(controllerapi.ChatFocusController)
 		require.NoError(t, chat.BindChat(h.ctx, "chat"))
 	}
-	watcher := modeRoot(t, h)
 	target, err := alpha.CreateSession(h.ctx, controllerapi.SessionCreateData{
 		WorkDir: h.workDir(), Model: "fake-model",
 	})
@@ -64,19 +63,18 @@ func TestHarnessScenario_TwoSurfacesDoubleNothingDurable(t *testing.T) {
 	for _, control := range []controllerapi.Controller{alpha, beta} {
 		require.NoError(t, control.(controllerapi.ChatFocusController).SetChatFocus(h.ctx, "chat", target))
 	}
-	_, _, err = (orchestratorHost{s: h.mgr}).Subscribe(h.ctx, watcher, target)
-	require.NoError(t, err)
 	input := controllerapi.SessionMessageData{SessionID: target, Message: "first", IdempotencyKey: "k-1"}
 	require.NoError(t, beta.SendSessionMessage(h.ctx, input))
-	h.waitAnswer(target, "done")
-	assertAnswerSignal(t, h, watcher, target)
-	h.waitAnswer(watcher, "done")
+	waitSettledAnswer(t, h, target, "done")
+	assertAppTurnOver(t, h, target, target, true)
 	require.NoError(t, beta.SendSessionMessage(h.ctx, input))
 	applied, err := enqueueScheduledInput(h.ctx, h.schedules, target, "scheduled", false)
 	require.NoError(t, err)
 	require.True(t, applied)
 	done := func(content string) bool { return content == "done" }
 	h.waitUntil("two target answers", func() bool { return h.countOutbox(target, done) == 2 })
+	waitSettledAnswer(t, h, target, "done")
+	assertAppTurnOver(t, h, target, target, true)
 	var users, schedules, roots int
 	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT
 		(SELECT COUNT(*) FROM session_inbox WHERE session_id = ? AND source = 'user'),
@@ -84,9 +82,8 @@ func TestHarnessScenario_TwoSurfacesDoubleNothingDurable(t *testing.T) {
 		(SELECT COUNT(*) FROM sessions WHERE parent_id = 0)`, target, target).Scan(&users, &schedules, &roots))
 	assert.Equal(t, 1, users)
 	assert.Equal(t, 1, schedules)
-	assert.Equal(t, 1, signalRows(t, h, watcher, target))
 	assert.Equal(t, 2, h.countOutbox(target, done))
-	assert.Equal(t, 2, roots)
+	assert.Equal(t, 1, roots)
 	rows, err := h.db.QueryContext(h.ctx, `SELECT manager_id, chat_id, session_id FROM chat_focus ORDER BY manager_id`)
 	require.NoError(t, err)
 	defer rows.Close()

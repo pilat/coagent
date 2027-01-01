@@ -55,7 +55,7 @@ func TestOrchestratorSignalWaitsForTheRealFinal(t *testing.T) {
 				link = h.waitChildYield(target)
 				waiting, final = "parent waiting", "parent final"
 			}
-			waitSignalTurn(t, h, target, waiting)
+			waitSettledAnswer(t, h, target, waiting)
 			assert.Zero(t, signalRows(t, h, watcher, target))
 			assert.False(t, hasUserContaining(h.messages(watcher), "[Signal from coagent:"))
 			if background == "background subagent" {
@@ -63,7 +63,7 @@ func TestOrchestratorSignalWaitsForTheRealFinal(t *testing.T) {
 			} else {
 				require.NoError(t, os.WriteFile(release, nil, 0o600))
 			}
-			waitSignalTurn(t, h, target, final)
+			waitSettledAnswer(t, h, target, final)
 			assertAnswerSignal(t, h, watcher, target)
 			if link != nil {
 				assertOneChildResult(t, h, target, link, "final report with search")
@@ -80,14 +80,6 @@ func TestOrchestratorSignalWaitsForTheRealFinal(t *testing.T) {
 	}
 }
 
-func waitSignalTurn(t *testing.T, h *harness, target int64, answer string) {
-	t.Helper()
-	h.waitAnswer(target, answer)
-	unlock, err := h.mgr.lockSessionTree(h.ctx, target)
-	require.NoError(t, err)
-	unlock()
-}
-
 func signalReply(t *testing.T, h *harness, target int64, prompt, answer string) {
 	t.Helper()
 	before := h.countOutbox(target, func(content string) bool { return content == answer })
@@ -95,7 +87,7 @@ func signalReply(t *testing.T, h *harness, target int64, prompt, answer string) 
 	h.waitUntil("new target answer", func() bool {
 		return h.countOutbox(target, func(content string) bool { return content == answer }) > before
 	})
-	waitSignalTurn(t, h, target, answer)
+	waitSettledAnswer(t, h, target, answer)
 }
 
 func signalRows(t *testing.T, h *harness, watcher, target int64) int {

@@ -20,7 +20,7 @@ import (
 
 func spawnEndTarget(t *testing.T, h *harness, caller int64, prompt string) int64 {
 	t.Helper()
-	_, path := orchestratorProject(t, h, "end-target")
+	_, path := registerScenarioProject(t, h, "end-target")
 	id, _, err := (orchestratorHost{s: h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
 		Project: path, Prompt: prompt,
 	})
@@ -40,20 +40,11 @@ func endToolResult(t *testing.T, h *harness, caller, target int64, id string) (*
 	return nil, nil
 }
 
-func endRowCounts(t *testing.T, h *harness, target int64) [2]int {
-	t.Helper()
-	var counts [2]int
-	require.NoError(t, h.db.QueryRowContext(h.ctx, `SELECT
-		(SELECT COUNT(*) FROM session_inbox WHERE session_id = ?),
-		(SELECT COUNT(*) FROM session_outbox WHERE session_id = ?)`, target, target).Scan(&counts[0], &counts[1]))
-	return counts
-}
-
 func runningEndTarget(t *testing.T) (*harness, int64, int64, int64) {
 	t.Helper()
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	h := orchestratorProjectHarness(t, func(_ string, messages []llmwire.Message) *llmwire.Response {
+	h := newAppHarness(t, func(_ string, messages []llmwire.Message) *llmwire.Response {
 		if hasUserContaining(messages, "BLOCK_TARGET") {
 			once.Do(func() { close(entered) })
 			<-release

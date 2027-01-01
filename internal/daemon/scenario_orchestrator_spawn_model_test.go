@@ -2,14 +2,11 @@ package daemon
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/orchestrator"
 )
 
@@ -22,7 +19,7 @@ func TestOrchestratorSpawnModel(t *testing.T) {
 		{name: "omitted", wantModel: "fake-model", wantEffort: "high"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := orchestratorModelHarness(t)
+			h := newAppModelHarness(t)
 			caller := modeRoot(t, h)
 			id, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
 				Project: h.workDir(),
@@ -41,7 +38,7 @@ func TestOrchestratorSpawnModel(t *testing.T) {
 }
 
 func TestOrchestratorSpawnModelRefusals(t *testing.T) {
-	h := orchestratorModelHarness(t)
+	h := newAppModelHarness(t)
 	caller := modeRoot(t, h)
 	for _, model := range []string{"plain", "missing", "fake-model", " fast", "inherit"} {
 		t.Run(model, func(t *testing.T) {
@@ -61,9 +58,9 @@ func TestOrchestratorSpawnModelRefusals(t *testing.T) {
 }
 
 func TestOrchestratorSpawnModelWithoutCandidates(t *testing.T) {
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	caller := modeRoot(t, h)
-	before := orchestratorSessionCount(t, h)
+	before := scenarioSessionCount(t, h)
 	_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
 		Project: "nope",
 		Prompt:  "do work",
@@ -74,57 +71,7 @@ func TestOrchestratorSpawnModelWithoutCandidates(t *testing.T) {
 		err,
 		`model "fast" is not an advertised tagged candidate; no tagged models are configured, so omit model for the daemon's default model`,
 	)
-	assert.Equal(t, before, orchestratorSessionCount(t, h))
-}
-
-func orchestratorModelHarness(t *testing.T) *harness {
-	t.Helper()
-	root := t.TempDir()
-	return newHarness(t, harnessOptions{
-		respond: trivialRespond,
-		configure: func(cfg *config.Config) {
-			cfg.WorkDir = filepath.Join(root, "initial")
-			require.NoError(t, os.MkdirAll(cfg.WorkDir, 0o755))
-			cfg.UnifiedConfig = &config.UnifiedConfig{
-				ProjectsRoot: root + "/.",
-				Models: []config.ModelEntry{
-					{
-						ID:            "fake-model",
-						ContextWindow: 200000,
-						Reasoning: &config.ReasoningSpec{
-							Supported: true, NativeEffort: true, Efforts: []string{"low", "high"},
-						},
-						EffortLevels:  []string{"low", "high"},
-						DefaultEffort: "high",
-					},
-					{
-						ID:            "fast",
-						Tags:          []string{"fast"},
-						ContextWindow: 200000,
-						Reasoning: &config.ReasoningSpec{
-							Supported: true, NativeEffort: true, Efforts: []string{"low", "medium"},
-						},
-						EffortLevels:  []string{"low", "medium"},
-						DefaultEffort: "low",
-					},
-					{
-						ID:            "deep",
-						Tags:          []string{"deep"},
-						ContextWindow: 200000,
-					},
-					{
-						ID:            "plain",
-						ContextWindow: 200000,
-						Reasoning: &config.ReasoningSpec{
-							Supported: true, NativeEffort: true, Efforts: []string{"low"},
-						},
-						EffortLevels:  []string{"low"},
-						DefaultEffort: "low",
-					},
-				},
-			}
-		},
-	})
+	assert.Equal(t, before, scenarioSessionCount(t, h))
 }
 
 func orchestratorModelCounts(t *testing.T, h *harness) [3]int {

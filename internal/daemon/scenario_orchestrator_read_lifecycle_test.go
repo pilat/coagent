@@ -24,7 +24,7 @@ func TestOrchestratorReadSessionAcrossClearAndKill(t *testing.T) {
 			h.reply(target, "first turn", "answer: first turn")
 			readWithoutTargetChanges(t, h, caller, target)
 			h.reply(target, "unread turn", "answer: unread turn")
-			replacement := clearReadTarget(t, h, target)
+			replacement := clearScenarioRoot(t, h, target)
 			requested := target
 			if byNewID {
 				requested = replacement
@@ -70,22 +70,6 @@ func readTurnRespond(_ string, messages []llmwire.Message) *llmwire.Response {
 		}
 	}
 	return textReply("unscripted read turn")
-}
-
-func clearReadTarget(t *testing.T, h *harness, target int64) int64 {
-	t.Helper()
-	h.say(target, "/clear")
-	var replacement int64
-	h.waitUntil("read target replacement", func() bool {
-		var err error
-		replacement, err = h.store.ResolveReplacement(h.ctx, target)
-		return err == nil && replacement != target
-	})
-	h.waitUntil("replacement clear notice", func() bool {
-		return h.countOutbox(replacement, func(content string) bool { return content == "Session cleared." }) == 1 &&
-			h.session(target).KilledAt != nil && !h.mgr.HasActiveLoop(target)
-	})
-	return replacement
 }
 
 func assertReadRekeyed(t *testing.T, h *harness, caller, replacement int64) {

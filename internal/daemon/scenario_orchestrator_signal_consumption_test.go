@@ -16,14 +16,14 @@ func TestOrchestratorUnreadSignalCoversFollowUpOutcome(t *testing.T) {
 	_, _, err := host.SendToSession(h.ctx, watcher, target, "first")
 	require.NoError(t, err)
 	assertAnswerSignal(t, h, watcher, target)
-	waitSignalTurn(t, h, watcher, "done")
+	waitSettledAnswer(t, h, watcher, "done")
 	before := h.countOutbox(target, func(content string) bool { return content == "done" })
 	_, _, err = host.SendToSession(h.ctx, watcher, target, "follow-up before read")
 	require.NoError(t, err)
 	h.waitUntil("follow-up answer", func() bool {
 		return h.countOutbox(target, func(content string) bool { return content == "done" }) > before
 	})
-	waitSignalTurn(t, h, target, "done")
+	waitSettledAnswer(t, h, target, "done")
 	assert.Equal(t, 1, signalRows(t, h, watcher, target))
 	_, err = host.ReadSession(h.ctx, watcher, target, false)
 	require.NoError(t, err)

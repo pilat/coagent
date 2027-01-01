@@ -75,7 +75,7 @@ func TestRootCreationRefusalsStayExact(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	path := filepath.Join(t.TempDir(), "a:b")
 	require.NoError(t, os.MkdirAll(path, 0o755))
-	before := orchestratorSessionCount(t, h)
+	before := scenarioSessionCount(t, h)
 	_, err := newTestController(h.mgr).ForManager("telegram").CreateSession(h.ctx, controllerapi.SessionCreateData{
 		WorkDir: path, Attributes: map[string]any{"channel": "telegram"},
 	})
@@ -84,7 +84,7 @@ func TestRootCreationRefusalsStayExact(t *testing.T) {
 		err,
 		`resolve project: get project: resolve project: project directory name "a:b" is reserved`,
 	)
-	assert.Equal(t, before, orchestratorSessionCount(t, h))
+	assert.Equal(t, before, scenarioSessionCount(t, h))
 	var rows int
 	require.NoError(t, h.db.QueryRowContext(h.ctx,
 		"SELECT count(*) FROM projects WHERE work_dir = ?", path).Scan(&rows))

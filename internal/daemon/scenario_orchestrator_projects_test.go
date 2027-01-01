@@ -13,12 +13,10 @@ import (
 	"github.com/pilat/coagent/internal/orchestrator"
 )
 
-const oldWorktreesDirName = "worktrees"
-
 func TestOrchestratorSpawnRegisteredProjects(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	h.startInboxWake()
 	caller := modeRoot(t, h)
 	external := filepath.Join(t.TempDir(), "external")
@@ -69,13 +67,13 @@ func TestOrchestratorSpawnRegisteredProjects(t *testing.T) {
 		{"unknown", `no project named "unknown"; known projects: external, fix, initial`},
 	} {
 		t.Run(tc.selection, func(t *testing.T) {
-			before := orchestratorSessionCount(t, h)
+			before := scenarioSessionCount(t, h)
 			_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
 				Project: tc.selection,
 				Prompt:  "do work",
 			})
 			require.EqualError(t, err, tc.want)
-			assert.Equal(t, before, orchestratorSessionCount(t, h))
+			assert.Equal(t, before, scenarioSessionCount(t, h))
 		})
 	}
 }

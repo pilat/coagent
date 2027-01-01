@@ -12,7 +12,6 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/subagent"
 )
 
@@ -62,7 +61,7 @@ func TestOrchestratorSendRefusals(t *testing.T) {
 	h.say(killed, "/kill")
 	h.waitUntil("killed", func() bool { return h.session(killed).KilledAt != nil })
 	parked := h.createRoot(nil)
-	fireOrchestratorBudget(t, h, parked)
+	fireScenarioBudget(t, h, parked)
 	stopping := h.createRoot(nil)
 	_, err := h.db.ExecContext(h.ctx, "UPDATE sessions SET status = 'stopping' WHERE id = ?", stopping)
 	require.NoError(t, err)
@@ -125,7 +124,7 @@ func TestOrchestratorSendCarriesNoHumanAuthority(t *testing.T) {
 	assert.Zero(t, humanRows)
 	assert.Equal(t, "unchanged", h.session(target).Attributes[controllerapi.SessionAttributeTitle])
 	parked := h.createRoot(nil)
-	fireOrchestratorBudget(t, h, parked)
+	fireScenarioBudget(t, h, parked)
 	_, _, err := (orchestratorHost{h.mgr}).SendToSession(h.ctx, caller, parked, "/budget resume")
 	require.ErrorContains(t, err, "only the human can resume it")
 	record, err := h.store.Get(h.ctx, parked)
@@ -183,19 +182,6 @@ func modeRoot(t *testing.T, h *harness) int64 {
 	_, err := h.store.SetOrchestrator(h.ctx, id, true)
 	require.NoError(t, err)
 	return id
-}
-
-func fireOrchestratorBudget(t *testing.T, h *harness, id int64) {
-	t.Helper()
-	limit := 1.0
-	armed, err := h.store.Arm(
-		h.ctx,
-		budget.Mutation{RootSessionID: id, InputID: 1, CostLimitUSD: &limit, Receipt: "armed"},
-	)
-	require.NoError(t, err)
-	_, _, err = h.store.FireBudget(h.ctx, id, armed.Generation, "cost", 2, "checkpoint")
-	require.NoError(t, err)
-	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, id, sessionwire.SessionStatusStopped))
 }
 
 func assertModeToolSchemas(t *testing.T, ids []string, want bool) {

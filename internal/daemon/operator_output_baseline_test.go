@@ -31,7 +31,7 @@ func TestOutputFile_AfterClearAndKill(t *testing.T) {
 	require.NoError(t, err)
 	row := h.outbox(root)[0].ID
 	control := toolCallController(t, h)
-	replacement := clearReadTarget(t, h, root)
+	replacement := clearScenarioRoot(t, h, root)
 	part, err := control.OutputFile(h.ctx, root, row, 0, 100)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("kept report"), part.Content)

@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pilat/coagent/internal/controllerapi"
-	"github.com/pilat/coagent/internal/orchestrator"
 )
 
 func TestHarnessScenario_AFolderStartedByPathStaysAProject(t *testing.T) {
@@ -21,7 +20,7 @@ func TestHarnessScenario_AFolderStartedByPathStaysAProject(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	_, err := operator.CreateSession(first.ctx, controllerapi.SessionCreateData{WorkDir: missing})
 	require.EqualError(t, err, fmt.Sprintf("directory %q does not exist", missing))
-	assert.Zero(t, orchestratorSessionCount(t, first))
+	assert.Zero(t, scenarioSessionCount(t, first))
 	dir := t.TempDir()
 	id, err := operator.CreateSession(first.ctx, controllerapi.SessionCreateData{
 		WorkDir: dir, Prompt: "start in this folder", Model: "fake-model",
@@ -43,12 +42,11 @@ func TestHarnessScenario_AFolderStartedByPathStaysAProject(t *testing.T) {
 	}
 	assert.Contains(t, dirs, dir)
 	assert.NotContains(t, dirs, missing)
-	caller := modeRoot(t, second)
-	spawned, name, err := (orchestratorHost{s: second.mgr}).SpawnSession(second.ctx, caller, orchestrator.SpawnRequest{
-		Project: filepath.Base(dir), Prompt: "work in the registered folder",
-	})
+	spawned, err := second.mgr.SpawnForApp(second.ctx, "bot", dir, "")
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Base(dir), name)
 	assert.Equal(t, projectID, second.session(spawned).ProjectID)
-	second.waitAnswer(spawned, "done")
+	_, err = second.mgr.SendForApp(second.ctx, "bot", spawned, "work in the registered folder", "", nil)
+	require.NoError(t, err)
+	waitSettledAnswer(t, second, spawned, "done")
+	assertAppTurnOver(t, second, spawned, spawned, true)
 }

@@ -65,7 +65,7 @@ func triggerSignalOutcome(t *testing.T, h *harness, target int64, kind string) (
 			)
 			return target, "stopped on an error", "stopped on an error"
 		}
-		waitSignalTurn(t, h, target, "done")
+		waitSettledAnswer(t, h, target, "done")
 		return target, "finished a turn with an answer", "answered"
 	case "stop running", "stop idle":
 		if kind == "stop running" {
@@ -88,7 +88,7 @@ func triggerSignalOutcome(t *testing.T, h *harness, target int64, kind string) (
 		h.say(target, "/kill")
 		return target, "was killed", "was killed"
 	default:
-		replacement := clearReadTarget(t, h, target)
+		replacement := clearScenarioRoot(t, h, target)
 		return replacement, fmt.Sprintf("was cleared by the human; its replacement is session #%d", replacement),
 			fmt.Sprintf("was cleared; now #%d", replacement)
 	}
@@ -111,7 +111,7 @@ func TestOrchestratorSignalNotOnSteps(t *testing.T) {
 		return h.countOutbox(target, func(content string) bool { return content != "" }) > 0 &&
 			!h.mgr.HasActiveLoop(target)
 	})
-	waitSignalTurn(t, h, target, "")
+	waitSettledAnswer(t, h, target, "")
 	assert.Zero(t, signalRows(t, h, watcher, target))
 	h.reply(target, "THREE_STEPS", "steps done")
 	assertAnswerSignal(t, h, watcher, target)

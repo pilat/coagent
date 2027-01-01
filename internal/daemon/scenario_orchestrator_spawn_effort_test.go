@@ -46,7 +46,7 @@ func TestOrchestratorSpawnEffort(t *testing.T) {
 
 func TestOrchestratorSpawnEffortRefusals(t *testing.T) {
 	const fastRefusal = `model fast does not accept reasoning level "high" (accepts: low, medium)`
-	h := orchestratorModelHarness(t)
+	h := newAppModelHarness(t)
 	caller := modeRoot(t, h)
 	for _, tc := range []struct {
 		name, model, effort, want string

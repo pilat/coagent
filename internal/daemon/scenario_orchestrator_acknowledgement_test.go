@@ -23,7 +23,7 @@ func TestOrchestratorAcknowledgesUnreadSignal(t *testing.T) {
 			_, _, err := host.SendToSession(h.ctx, watcher, target, "first")
 			require.NoError(t, err)
 			assertAnswerSignal(t, h, watcher, target)
-			waitSignalTurn(t, h, watcher, "done")
+			waitSettledAnswer(t, h, watcher, "done")
 			agent := h.agentClient(watcher)
 			for _, candidate := range builtin.NewOrchestratorTools(agent, watcher) {
 				if candidate.ID() != id {

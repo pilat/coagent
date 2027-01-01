@@ -43,7 +43,7 @@ func TestOrchestratorSignalRespectsWatcherStop(t *testing.T) {
 		"watcher stopped",
 		func() bool { return h.session(watcher).Status == sessionwire.SessionStatusStopped },
 	)
-	fireOrchestratorBudget(t, h, watcher)
+	fireScenarioBudget(t, h, watcher)
 	_, _, err := (orchestratorHost{s: h.mgr}).SendToSession(h.ctx, watcher, target, "work")
 	require.NoError(t, err)
 	h.waitAnswer(target, "done")
@@ -104,7 +104,7 @@ func TestOrchestratorSignalStopsWhenModeOff(t *testing.T) {
 			_, err = h.store.SetOrchestrator(h.ctx, watcher, false)
 			require.NoError(t, err)
 			close(release)
-			waitSignalTurn(t, h, target, "done")
+			waitSettledAnswer(t, h, target, "done")
 			assert.Zero(t, signalRows(t, h, watcher, target))
 			state, err := h.store.WatchStates(h.ctx, watcher)
 			require.NoError(t, err)
@@ -165,7 +165,7 @@ func TestOrchestratorClearedWatcherGoesInert(t *testing.T) {
 	target := h.createRoot(nil)
 	_, _, err := (orchestratorHost{s: h.mgr}).Subscribe(h.ctx, watcher, target)
 	require.NoError(t, err)
-	replacement := clearReadTarget(t, h, watcher)
+	replacement := clearScenarioRoot(t, h, watcher)
 	signalReply(t, h, target, "work", "done")
 	assert.Zero(t, signalRows(t, h, watcher, target))
 	assert.Zero(t, signalRows(t, h, replacement, target))

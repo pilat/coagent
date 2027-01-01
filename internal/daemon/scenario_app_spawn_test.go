@@ -16,8 +16,8 @@ import (
 func TestAppSpawnRefusals(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	h := orchestratorModelHarness(t)
-	_, path := orchestratorProject(t, h, "private-project-name")
+	h := newAppModelHarness(t)
+	_, path := registerScenarioProject(t, h, "private-project-name")
 	unknown := t.TempDir()
 	t.Run("same missing project refusal within and outside project scope", func(t *testing.T) {
 		controllers := newTestController(h.mgr)
@@ -41,12 +41,11 @@ func TestAppSpawnRefusals(t *testing.T) {
 	id, err := h.mgr.SpawnForApp(h.ctx, "bot", worktreeDir, "")
 	require.NoError(t, err)
 	assert.Equal(t, projectID, h.session(id).ProjectID)
-	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "plain")
-	require.EqualError(
-		t,
-		err,
-		`model "plain" is not an advertised tagged candidate; choose one of: fast, deep, or omit model for the daemon's default model`,
-	)
+	for _, model := range []string{"plain", "missing"} {
+		_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, model)
+		require.EqualError(t, err, fmt.Sprintf(
+			"model %q is not an advertised tagged candidate; choose one of: fast, deep, or omit model for the daemon's default model", model))
+	}
 	held := 0
 	t.Cleanup(func() {
 		for held > 0 {
@@ -58,9 +57,44 @@ func TestAppSpawnRefusals(t *testing.T) {
 		require.True(t, h.mgr.runners.tryAdmit(false, 0))
 		held++
 	}
-	before := orchestratorSessionCount(t, h)
+	before := scenarioSessionCount(t, h)
 	_, err = h.mgr.SpawnForApp(h.ctx, "bot", path, "")
 	require.EqualError(t, err, fmt.Sprintf(
 		"daemon is near its session capacity (%d of %d running); try again after some sessions finish", held, maxTotal))
-	assert.Equal(t, before, orchestratorSessionCount(t, h))
+	assert.Equal(t, before, scenarioSessionCount(t, h))
+}
+
+func TestAppSpawnRefusesUnavailableProjects(t *testing.T) {
+	h := newAppHarness(t)
+	missing := filepath.Join(t.TempDir(), "missing")
+	file := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(file, []byte("not a directory"), 0o600))
+	hidden, hiddenPath := registerScenarioProject(t, h, "hidden")
+	_, err := h.db.ExecContext(h.ctx, "UPDATE projects SET hidden = 1 WHERE id = ?", hidden)
+	require.NoError(t, err)
+	for _, path := range []string{missing, file} {
+		_, err := h.store.GetOrCreateProject(h.ctx, path)
+		require.NoError(t, err)
+	}
+	before := scenarioSessionCount(t, h)
+	for _, tc := range []struct{ name, path, want string }{
+		{"missing folder", missing, fmt.Sprintf("project %q directory is missing: %s; open an existing project instead", missing, missing)},
+		{"file", file, fmt.Sprintf("project %q path is not a directory: %s; open a project directory instead", file, file)},
+		{"hidden project", hiddenPath, fmt.Sprintf("no project at %q", hiddenPath)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := h.mgr.SpawnForApp(h.ctx, "bot", tc.path, "")
+			require.EqualError(t, err, tc.want)
+			assert.Equal(t, before, scenarioSessionCount(t, h))
+		})
+	}
+}
+
+func TestAppSpawnRefusesModelsWithoutCandidates(t *testing.T) {
+	h := newAppHarness(t)
+	before := scenarioSessionCount(t, h)
+	_, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "fast")
+	require.EqualError(t, err,
+		`model "fast" is not an advertised tagged candidate; no tagged models are configured, so omit model for the daemon's default model`)
+	assert.Equal(t, before, scenarioSessionCount(t, h))
 }

@@ -15,7 +15,7 @@ import (
 
 // Every lifecycle call revalidates mode, root target and spawning authority before writing.
 func TestOrchestratorEndRefusals(t *testing.T) {
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	caller, other := modeRoot(t, h), modeRoot(t, h)
 	human := h.createRoot(nil)
 	foreign := h.createRoot(nil)
@@ -45,7 +45,7 @@ func TestOrchestratorEndRefusals(t *testing.T) {
 // Replacement chains retain both the target's spawn fact and the caller's authority over it.
 func TestOrchestratorEndFollowsLineage(t *testing.T) {
 	release := make(chan struct{})
-	h := orchestratorProjectHarness(t, func(_ string, messages []llmwire.Message) *llmwire.Response {
+	h := newAppHarness(t, func(_ string, messages []llmwire.Message) *llmwire.Response {
 		if hasUserContaining(messages, "BLOCK_TARGET") {
 			<-release
 		}
@@ -54,7 +54,7 @@ func TestOrchestratorEndFollowsLineage(t *testing.T) {
 	defer closeOnce(release)
 	caller := modeRoot(t, h)
 	target := spawnEndTarget(t, h, caller, "target work")
-	replacement := clearReadTarget(t, h, target)
+	replacement := clearScenarioRoot(t, h, target)
 	h.say(replacement, "BLOCK_TARGET")
 	h.waitUntil("replacement running", func() bool {
 		return h.mgr.HasActiveLoop(replacement) && hasUserContaining(h.messages(replacement), "BLOCK_TARGET")
@@ -68,7 +68,7 @@ func TestOrchestratorEndFollowsLineage(t *testing.T) {
 	human := h.createRoot(nil)
 	assertListedSpawned(t, h, caller, map[int64]bool{replacement: true, human: false})
 	child := spawnEndTarget(t, h, caller, "survives caller clear")
-	callerReplacement := clearReadTarget(t, h, caller)
+	callerReplacement := clearScenarioRoot(t, h, caller)
 	assertListedSpawned(t, h, callerReplacement, map[int64]bool{replacement: true, child: true, human: false})
 	ended, err = host.KillSession(h.ctx, callerReplacement, child)
 	require.NoError(t, err)
@@ -116,7 +116,7 @@ func assertOrphanedSpawnRefused(t *testing.T, h *harness) {
 	orphan := spawnEndTarget(t, h, spawner, "orphan work")
 	h.say(spawner, "/kill")
 	require.NotNil(t, h.session(spawner).KilledAt)
-	waitSignalTurn(t, h, orphan, "done")
+	waitSettledAnswer(t, h, orphan, "done")
 	assert.Nil(t, h.session(orphan).KilledAt)
 	third := modeRoot(t, h)
 	assertEndRefusals(t, h, third, orphan, endOwnershipRefusal(orphan))
@@ -125,7 +125,7 @@ func assertOrphanedSpawnRefused(t *testing.T, h *harness) {
 
 // A committed command recovers through the human flow with its durable sender and one outcome signal.
 func TestOrchestratorEndCommandSurvivesRestart(t *testing.T) {
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	caller, watcher := modeRoot(t, h), modeRoot(t, h)
 	require.NoError(t, h.store.SetSessionTitle(h.ctx, caller, "stop the queued target"))
 	target := spawnEndTarget(t, h, caller, "queued target")

@@ -31,11 +31,11 @@ func TestOrchestratorStopSpawnedRunning(t *testing.T) {
 
 func TestOrchestratorStopNothingToStop(t *testing.T) {
 	// An idle or already stopped target creates no command, output or outcome signal.
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	h.startInboxWake()
 	caller := modeRoot(t, h)
 	target := spawnEndTarget(t, h, caller, "finish")
-	waitSignalTurn(t, h, target, "done")
+	waitSettledAnswer(t, h, target, "done")
 	for _, state := range []string{"idle", "stopped"} {
 		if state == "stopped" {
 			h.say(target, "/stop")
@@ -51,7 +51,7 @@ func TestOrchestratorStopNothingToStop(t *testing.T) {
 
 func TestOrchestratorStopCancelsQueuedSpawnPrompt(t *testing.T) {
 	// A queued spawn prompt is cancelled without ever starting its runner.
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	caller := modeRoot(t, h)
 	target := spawnEndTarget(t, h, caller, "still queued")
 	assert.False(t, h.mgr.HasActiveLoop(target))

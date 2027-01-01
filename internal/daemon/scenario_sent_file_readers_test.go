@@ -80,7 +80,7 @@ func TestHarnessScenario_SentFileIsANoticeUntilTheAnswer(t *testing.T) {
 	require.Len(t, rows, 1)
 	assert.Equal(t, file, rows[0])
 	closeOnce(release)
-	waitSignalTurn(t, h, root, "Report ready.")
+	waitSettledAnswer(t, h, root, "Report ready.")
 	assertAppTurnOver(t, h, root, root, true)
 	assertAnswerSignal(t, h, watcher, root)
 	assertSentFileSummary(t, h, root, "answer", "Report ready.", true)

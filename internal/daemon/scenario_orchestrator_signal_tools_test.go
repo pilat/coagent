@@ -53,7 +53,7 @@ func TestOrchestratorSubscribeRefusals(t *testing.T) {
 	_, was, err = host.Unsubscribe(h.ctx, target, watcher)
 	require.NoError(t, err)
 	assert.False(t, was)
-	replacement := clearReadTarget(t, h, target)
+	replacement := clearScenarioRoot(t, h, target)
 	id, _, err = host.Subscribe(h.ctx, watcher, target)
 	require.NoError(t, err)
 	assert.Equal(t, replacement, id)

@@ -17,7 +17,7 @@ func TestOrchestratorKillFromInsideATurnSurvivesCallerStop(t *testing.T) {
 	// A target's lifecycle command completes even when the caller's turn is stopped midway.
 	bootstrapEntered, bootstrapRelease := make(chan struct{}), make(chan struct{})
 	var turns scriptTurns
-	h := orchestratorProjectHarness(t, func(system string, messages []llmwire.Message) *llmwire.Response {
+	h := newAppHarness(t, func(system string, messages []llmwire.Message) *llmwire.Response {
 		if hasUserContaining(messages, "BLOCK_TARGET") {
 			close(bootstrapEntered)
 			<-bootstrapRelease

@@ -108,7 +108,7 @@ func testClearedRootRunsBesideSurvivor(t *testing.T) {
 	h.waitDelivered(child.ChildID)
 	h.waitAnswer(root, "root awake")
 	links.rootID.Store(root)
-	replacement := clearReadTarget(t, h, root)
+	replacement := clearScenarioRoot(t, h, root)
 	h.reply(replacement, "new root beside the surviving descendant", "root awake")
 	assert.True(t, h.mgr.HasActiveLoop(grandchild.ChildID))
 	assert.Same(t, previous, h.treeAgent(root))

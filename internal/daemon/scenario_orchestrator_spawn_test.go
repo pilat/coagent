@@ -3,7 +3,6 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,11 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/llmwire"
 	"github.com/pilat/coagent/internal/orchestrator"
-	"github.com/pilat/coagent/internal/projectpath"
 	"github.com/pilat/coagent/internal/sessionwire"
 	"github.com/pilat/coagent/internal/tool/builtin"
 )
@@ -38,7 +35,7 @@ func TestOrchestratorListSessions(t *testing.T) {
 	stopped := h.createRoot(nil)
 	require.NoError(t, h.store.UpdateSessionStatus(h.ctx, stopped, sessionwire.SessionStatusStopped))
 	parked := h.createRoot(nil)
-	fireOrchestratorBudget(t, h, parked)
+	fireScenarioBudget(t, h, parked)
 	foreign := h.createRoot(nil)
 	child := h.createUnlinkedChild(caller)
 	running := h.send("hold", nil)
@@ -81,10 +78,10 @@ func TestOrchestratorListSessions(t *testing.T) {
 }
 
 func TestOrchestratorSpawn(t *testing.T) {
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	h.startInboxWake()
 	caller := modeRoot(t, h)
-	project, path := orchestratorProject(t, h, "named")
+	project, path := registerScenarioProject(t, h, "named")
 	require.NoError(t, h.store.SetChatFocus(h.ctx, "owner", "chat", caller))
 	require.NoError(t, h.store.BindChat(h.ctx, "owner", "empty"))
 	for _, selection := range []string{"NaMeD", path} {
@@ -105,7 +102,7 @@ func TestOrchestratorSpawn(t *testing.T) {
 	focus, err = h.store.ChatFocus(h.ctx, "owner", "empty")
 	require.NoError(t, err)
 	assert.Zero(t, focus)
-	hidden, hiddenPath := orchestratorProject(t, h, "hidden")
+	hidden, hiddenPath := registerScenarioProject(t, h, "hidden")
 	_, err = h.db.ExecContext(h.ctx, "UPDATE projects SET hidden = 1 WHERE id = ?", hidden)
 	require.NoError(t, err)
 	known, err := h.store.GetProjectName(h.ctx, h.projectID)
@@ -116,7 +113,7 @@ func TestOrchestratorSpawn(t *testing.T) {
 	_, err = h.store.GetOrCreateProject(h.ctx, stale)
 	require.NoError(t, err)
 	for _, selection := range []string{"missing", "hidden", hiddenPath} {
-		before := orchestratorSessionCount(t, h)
+		before := scenarioSessionCount(t, h)
 		_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
 			Project: selection,
 			Prompt:  "do work",
@@ -126,7 +123,7 @@ func TestOrchestratorSpawn(t *testing.T) {
 			err,
 			fmt.Sprintf("no project named %q; known projects: %s", selection, strings.Join(names, ", ")),
 		)
-		assert.Equal(t, before, orchestratorSessionCount(t, h))
+		assert.Equal(t, before, scenarioSessionCount(t, h))
 	}
 	for _, selection := range []string{"stale", stale} {
 		_, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
@@ -136,8 +133,8 @@ func TestOrchestratorSpawn(t *testing.T) {
 		require.EqualError(t, err, fmt.Sprintf(
 			"project %q directory is missing: %s; open an existing project instead", selection, stale))
 	}
-	_, first := orchestratorProject(t, h, "api")
-	_, second := orchestratorProject(t, h, "api")
+	_, first := registerScenarioProject(t, h, "api")
+	_, second := registerScenarioProject(t, h, "api")
 	paths := []string{first, second}
 	slices.Sort(paths)
 	_, _, err = (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
@@ -148,7 +145,7 @@ func TestOrchestratorSpawn(t *testing.T) {
 }
 
 func TestOrchestratorSpawnCapacity(t *testing.T) {
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	h.startInboxWake()
 	caller := modeRoot(t, h)
 	path, err := h.store.GetProjectWorkDir(h.ctx, h.projectID)
@@ -164,7 +161,7 @@ func TestOrchestratorSpawnCapacity(t *testing.T) {
 		require.True(t, h.mgr.runners.tryAdmit(false, 0))
 		held++
 	}
-	before := orchestratorSessionCount(t, h)
+	before := scenarioSessionCount(t, h)
 	_, _, err = (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
 		Project: path,
 		Prompt:  "new work",
@@ -178,7 +175,7 @@ func TestOrchestratorSpawnCapacity(t *testing.T) {
 			maxTotal,
 		),
 	)
-	assert.Equal(t, before, orchestratorSessionCount(t, h))
+	assert.Equal(t, before, scenarioSessionCount(t, h))
 	h.mgr.runners.release(false, 0)
 	held--
 	id, _, err := (orchestratorHost{h.mgr}).SpawnSession(h.ctx, caller, orchestrator.SpawnRequest{
@@ -187,7 +184,7 @@ func TestOrchestratorSpawnCapacity(t *testing.T) {
 	})
 	require.NoError(t, err)
 	h.waitAnswer(id, "done")
-	assert.Equal(t, before+1, orchestratorSessionCount(t, h))
+	assert.Equal(t, before+1, scenarioSessionCount(t, h))
 }
 
 func TestOrchestratorSpawnRefusesAWorktree(t *testing.T) {
@@ -195,11 +192,11 @@ func TestOrchestratorSpawnRefusesAWorktree(t *testing.T) {
 		"and the new session works in the project's own folder; " +
 		"a folder made with git becomes a project only once the operator registers it, for example by opening a session in it"
 
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	caller := modeRoot(t, h)
 	path, err := h.store.GetProjectWorkDir(h.ctx, h.projectID)
 	require.NoError(t, err)
-	beforeSessions := orchestratorSessionCount(t, h)
+	beforeSessions := scenarioSessionCount(t, h)
 	beforeProjects, err := h.store.ListProjects(h.ctx)
 	require.NoError(t, err)
 	t.Run("host", func(t *testing.T) {
@@ -229,7 +226,7 @@ func TestOrchestratorSpawnRefusesAWorktree(t *testing.T) {
 
 		t.Fatal("orchestrator tool missing")
 	})
-	assert.Equal(t, beforeSessions, orchestratorSessionCount(t, h))
+	assert.Equal(t, beforeSessions, scenarioSessionCount(t, h))
 	afterProjects, err := h.store.ListProjects(h.ctx)
 	require.NoError(t, err)
 	assert.Len(t, afterProjects, len(beforeProjects))
@@ -272,36 +269,4 @@ func assertSpawnedRoot(t *testing.T, h *harness, caller, id, project int64, prom
 	require.NoError(t, h.db.QueryRowContext(h.ctx,
 		"SELECT count(*) FROM session_watches WHERE watcher_id = ? AND target_id = ?", caller, id).Scan(&rows))
 	assert.Equal(t, 1, rows)
-}
-
-func orchestratorProject(t *testing.T, h *harness, name string) (int64, string) {
-	t.Helper()
-	path := filepath.Join(projectpath.ResolveRoot(h.mgr.config.UnifiedConfig), filepath.Base(t.TempDir()))
-	require.NoError(t, os.MkdirAll(path, 0o755))
-	result, err := h.db.ExecContext(h.ctx, "INSERT INTO projects (work_dir, name) VALUES (?, ?)", path, name)
-	require.NoError(t, err)
-	id, err := result.LastInsertId()
-	require.NoError(t, err)
-	return id, path
-}
-
-func orchestratorProjectHarness(t *testing.T, responses ...func(string, []llmwire.Message) *llmwire.Response) *harness {
-	t.Helper()
-	root := t.TempDir()
-	respond := trivialRespond
-	if len(responses) > 0 {
-		respond = responses[0]
-	}
-	return newHarness(t, harnessOptions{respond: respond, configure: func(cfg *config.Config) {
-		cfg.WorkDir = filepath.Join(root, "initial")
-		require.NoError(t, os.MkdirAll(cfg.WorkDir, 0o755))
-		cfg.UnifiedConfig = &config.UnifiedConfig{ProjectsRoot: root + "/."}
-	}})
-}
-
-func orchestratorSessionCount(t *testing.T, h *harness) int {
-	t.Helper()
-	var rows int
-	require.NoError(t, h.db.QueryRowContext(h.ctx, "SELECT count(*) FROM sessions").Scan(&rows))
-	return rows
 }

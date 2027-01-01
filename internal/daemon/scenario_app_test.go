@@ -17,7 +17,7 @@ func TestAppSendIsASentMessage(t *testing.T) {
 	h.startInboxWake()
 	target := h.createRoot(nil)
 	require.NoError(t, h.store.SetSessionTitle(h.ctx, target, "unchanged"))
-	for _, text := range []string{"/status", "/stop", "/config", "/skill x", "fix the login bug"} {
+	for i, text := range []string{"/status", "/stop", "/kill", "/clear", "/config", "/skill x", "fix the login bug"} {
 		resolved, err := h.mgr.SendForApp(h.ctx, "bot", target, text, "", nil)
 		require.NoError(t, err)
 		assert.Equal(t, target, resolved)
@@ -27,16 +27,23 @@ func TestAppSendIsASentMessage(t *testing.T) {
 			}) == 1 && hasUserContaining(h.messages(target),
 				"[Message from the program \"bot\" — sent through the local API, not by the human]\n\n"+text)
 		})
-		waitSignalTurn(t, h, target, "done")
+		h.waitUntil("one answer per app message", func() bool {
+			return h.countOutbox(target, func(content string) bool { return content == "done" }) == i+1
+		})
+		waitSettledAnswer(t, h, target, "done")
 	}
+	assert.Equal(t, sessionwire.SessionStatusCompleted, h.session(target).Status)
+	current, err := h.store.ResolveReplacement(h.ctx, target)
+	require.NoError(t, err)
+	assert.Equal(t, target, current)
 	var humanRows int
 	require.NoError(t, h.db.QueryRowContext(h.ctx,
 		"SELECT COUNT(*) FROM session_inbox WHERE session_id = ? AND source = 'user'", target).Scan(&humanRows))
 	assert.Zero(t, humanRows)
 	assert.Equal(t, "unchanged", h.session(target).Attributes[controllerapi.SessionAttributeTitle])
 	parked := h.createRoot(nil)
-	fireOrchestratorBudget(t, h, parked)
-	_, err := h.mgr.SendForApp(h.ctx, "bot", parked, "/status", "", nil)
+	fireScenarioBudget(t, h, parked)
+	_, err = h.mgr.SendForApp(h.ctx, "bot", parked, "/status", "", nil)
 	require.EqualError(t, err, fmt.Sprintf(
 		"session #%d is parked at its budget checkpoint; only the human can resume it", parked))
 	record, err := h.store.Get(h.ctx, parked)
@@ -51,8 +58,20 @@ func TestAppSendIsASentMessage(t *testing.T) {
 	require.EqualError(t, err, fmt.Sprintf("session #%d is a subagent, not a root session", child))
 }
 
+func TestAppSendFollowsClear(t *testing.T) {
+	h := newHarness(t, harnessOptions{respond: trivialRespond})
+	target := h.createRoot(nil)
+	replacement := clearScenarioRoot(t, h, target)
+	resolved, err := h.mgr.SendForApp(h.ctx, "bot", target, "after clear", "", nil)
+	require.NoError(t, err)
+	assert.Equal(t, replacement, resolved)
+	waitSettledAnswer(t, h, replacement, "done")
+	assert.True(t, hasUserContaining(h.messages(replacement), "after clear"))
+	assertAppTurnOver(t, h, target, replacement, true)
+}
+
 func TestAppStartedRootTakesItsFirstMessageAsTitle(t *testing.T) {
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	id, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), "")
 	require.NoError(t, err)
 	_, err = h.mgr.SendForApp(h.ctx, "bot", id, "first line\nmore", "bot:first", nil)
@@ -84,7 +103,7 @@ func TestAppSpawn(t *testing.T) {
 		{name: "tagged", model: "fast", wantModel: "fast", wantEffort: "low"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := orchestratorModelHarness(t)
+			h := newAppModelHarness(t)
 			id, err := h.mgr.SpawnForApp(h.ctx, "bot", h.workDir(), tc.model)
 			require.NoError(t, err)
 			record := h.session(id)
@@ -101,7 +120,7 @@ func TestAppSpawn(t *testing.T) {
 			assert.Zero(t, inputs)
 			assert.Zero(t, watches)
 			assert.False(t, h.mgr.HasActiveLoop(id))
-			replacement := clearReadTarget(t, h, id)
+			replacement := clearScenarioRoot(t, h, id)
 			assert.Equal(t, "bot", controllerapi.SpawnedByApp(h.session(replacement).Attributes))
 			assert.Equal(t, int64(0), h.session(replacement).ParentID)
 			assert.NotEqual(t, sessionwire.SessionStatusKilled, h.session(replacement).Status)

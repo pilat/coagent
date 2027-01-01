@@ -15,7 +15,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 	t.Run("input through answer and lifecycle", func(t *testing.T) {
 		entered, release := make(chan struct{}), make(chan struct{})
 		var once sync.Once
-		h := orchestratorProjectHarness(t, func(string, []llmwire.Message) *llmwire.Response {
+		h := newAppHarness(t, func(string, []llmwire.Message) *llmwire.Response {
 			once.Do(func() { close(entered) })
 			<-release
 			return textReply("done")
@@ -31,9 +31,9 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 		waitForScenarioSignal(t, entered, "app turn provider entered")
 		assertAppTurnOver(t, h, target, target, false)
 		closeOnce(release)
-		waitSignalTurn(t, h, target, "done")
+		waitSettledAnswer(t, h, target, "done")
 		assertAppTurnOver(t, h, target, target, true)
-		replacement := clearReadTarget(t, h, target)
+		replacement := clearScenarioRoot(t, h, target)
 		assertAppTurnOver(t, h, target, replacement, true)
 		for _, state := range []sessionwire.SessionStatus{
 			sessionwire.SessionStatusSuspended, sessionwire.SessionStatusStopping,
@@ -42,7 +42,7 @@ func TestTurnOverFollowsTheTurn(t *testing.T) {
 			assertAppTurnOver(t, h, target, replacement, false)
 		}
 		require.NoError(t, h.store.UpdateSessionStatus(h.ctx, replacement, sessionwire.SessionStatusStopped))
-		fireOrchestratorBudget(t, h, replacement)
+		fireScenarioBudget(t, h, replacement)
 		assertAppTurnOver(t, h, target, replacement, true)
 		_, err = h.mgr.KillForApp(h.ctx, "bot", target)
 		require.NoError(t, err)

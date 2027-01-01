@@ -20,9 +20,7 @@ func TestScenario_ShutdownDuringARecoveryAttemptReportsNothing(t *testing.T) {
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.createRoot(nil)
 	process := plantRecoveryProcess(t, h, root, "shutdown recovery output", false)
-	watcher := modeRoot(t, h)
-	_, _, err := (orchestratorHost{s: h.mgr}).Subscribe(h.ctx, watcher, root)
-	require.NoError(t, err)
+	before := h.outbox(root)
 	store := &cancelledRecoveryRows{
 		Store:   h.mgr.processStore,
 		entered: make(chan struct{}),
@@ -37,7 +35,7 @@ func TestScenario_ShutdownDuringARecoveryAttemptReportsNothing(t *testing.T) {
 	h.waitUntil("cancelled recovery worker exits", func() bool { return !h.mgr.recoveries.active(root) })
 	h.shutdown()
 	assert.Equal(t, sessionwire.SessionStatusCompleted, h.session(root).Status)
-	assert.Zero(t, signalRows(t, h, watcher, root))
+	assert.Equal(t, before, h.outbox(root))
 	current, err := store.GetProcess(h.ctx, process.ID)
 	require.NoError(t, err)
 	assert.Equal(t, sessionwire.ProcessStateRunning, current.State)

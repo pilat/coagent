@@ -40,7 +40,7 @@ func TestScenario_KillEndsWhatRunsBelowAnEndedSubagent(t *testing.T) {
 
 			current := fixture.root
 			if tt.command == "/clear" {
-				current = clearReadTarget(t, h, fixture.root)
+				current = clearScenarioRoot(t, h, fixture.root)
 				h.reply(current, "answer after clear", "root awake")
 			} else {
 				h.say(fixture.root, tt.command)

@@ -19,7 +19,7 @@ type agentRightsState struct {
 }
 
 func TestAgentCallsStayInsideTheirRights(t *testing.T) {
-	h := orchestratorModelHarness(t)
+	h := newAppModelHarness(t)
 	tr := agentRightsTree(h)
 	agentRightsRejectForeignCallers(t, h, tr)
 	agentRightsRejectForeignTargets(t, h, tr)

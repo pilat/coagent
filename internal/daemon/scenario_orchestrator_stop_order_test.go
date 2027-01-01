@@ -16,7 +16,7 @@ func TestScenario_AnOrchestratorStopMeetsTheOperatorsStop(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	t.Cleanup(func() { closeOnce(release) })
-	h := orchestratorProjectHarness(t, func(_ string, messages []llmwire.Message) *llmwire.Response {
+	h := newAppHarness(t, func(_ string, messages []llmwire.Message) *llmwire.Response {
 		if hasUserContaining(messages, "BLOCK_TARGET") && !hasToolResultFor(messages, "ls") {
 			closeOnce(entered)
 			<-release

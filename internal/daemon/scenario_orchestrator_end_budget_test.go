@@ -13,7 +13,7 @@ import (
 
 func TestOrchestratorStopRefusesArmedBudget(t *testing.T) {
 	// Delegated stop cannot shed an armed budget; parked budgets survive stop and kill.
-	h := orchestratorProjectHarness(t)
+	h := newAppHarness(t)
 	caller := modeRoot(t, h)
 	armed := spawnEndTarget(t, h, caller, "queued budgeted work")
 	limit := 1.0
@@ -38,7 +38,7 @@ func TestOrchestratorStopRefusesArmedBudget(t *testing.T) {
 	parked := spawnEndTarget(t, h, caller, "queued parked work")
 	_, err = endToolResult(t, h, caller, parked, orchestrator.IDStopSession)
 	require.NoError(t, err)
-	fireOrchestratorBudget(t, h, parked)
+	fireScenarioBudget(t, h, parked)
 	before = endRowCounts(t, h, parked)
 	result, err = endToolResult(t, h, caller, parked, orchestrator.IDStopSession)
 	require.NoError(t, err)

@@ -20,7 +20,7 @@ func TestSaveInputFile_FollowsAReplacedRoot(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	h := newHarness(t, harnessOptions{respond: trivialRespond})
 	root := h.createRoot(nil)
-	replacement := clearReadTarget(t, h, root)
+	replacement := clearScenarioRoot(t, h, root)
 	client := baselineSessionClient(t, h)
 	response, err := client.UploadFile(t.Context(), &coagentv1.UploadFileRequest{
 		SessionId: root,
