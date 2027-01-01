@@ -1,3 +1,4 @@
+import { IconPencil } from "@tabler/icons-react";
 import { useState } from "react";
 import css from "./editor.module.css";
 
@@ -18,16 +19,19 @@ export function PipelineTitle({ name, disabled, onRename }: Props) {
   };
   return (
     <h1 className={css.heading}>
-      <input
-        className={css.title}
-        aria-label="Name of the pipeline"
-        title="Change the name"
-        value={typed}
-        disabled={disabled}
-        onChange={(e) => setTyped(e.currentTarget.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-      />
+      <label className={css.named}>
+        <input
+          className={css.title}
+          aria-label="Name of the pipeline"
+          title="Change the name"
+          value={typed}
+          disabled={disabled}
+          onChange={(e) => setTyped(e.currentTarget.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        <IconPencil className={css.pencil} size={15} stroke={1.5} aria-hidden />
+      </label>
     </h1>
   );
 }

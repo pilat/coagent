@@ -31,7 +31,7 @@ const isTyping = (target: EventTarget | null) =>
 function useUndoKey(undo: () => void) {
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      const pressed = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key === "z";
+      const pressed = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.code === "KeyZ";
       if (!pressed || isTyping(event.target)) return;
       event.preventDefault();
       undo();
@@ -154,7 +154,7 @@ export function PipelineEditor({ pipeline, images, first, chosen = "", back, fai
       }
       fill
     >
-      <div ref={editor} className={css.editor} onKeyDown={onKeyDown}>
+      <div ref={editor} className={css.editor} onKeyDown={onKeyDown} onBlur={work.settle}>
         <EditorBar work={work} onStart={() => setSelected(START_ID)} />
         {work.error ? <ErrorNote className={css.note}>{work.error}</ErrorNote> : null}
         {work.stale ? <StaleNote onLoad={work.discard} onKeep={work.keep} /> : null}

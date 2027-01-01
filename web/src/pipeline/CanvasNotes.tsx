@@ -41,12 +41,12 @@ export function ProblemList({ problems, old, onSelect }: ProblemProps) {
 export function StaleNote({ onLoad, onKeep }: { onLoad: () => void; onKeep: () => void }) {
   return (
     <ErrorNote className={css.note} title="Changed in another tab">
-      Load that version and lose your changes, or keep editing: Save then replaces it with yours.
+      Keep editing: Save then replaces that version with yours. Or load it and lose your changes.
       <Group gap="sm" mt={8}>
         <Button variant="default" onClick={onKeep}>
           Keep editing
         </Button>
-        <Button variant="default" onClick={onLoad}>
+        <Button variant="subtle" color="var(--ui-text-secondary)" onClick={onLoad}>
           Load it
         </Button>
       </Group>

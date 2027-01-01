@@ -7,6 +7,7 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  useOptionsStore,
   useReactFlow,
   useReactFlowStoreApi,
   useViewportStore,
@@ -32,7 +33,7 @@ const CONNECTION_TYPES = { connection: ConnectionLine };
 const PRO_OPTIONS = { hideAttribution: true };
 const DELETE_KEYS = ["Delete", "Backspace"];
 const GRID: [number, number] = [8, 8];
-// A hand moves the mouse a little while it clicks the start or a line, which would count as panning.
+// A hand moves the mouse a little while it clicks, which would count as panning or as dragging a block.
 const CLICK_REACH = 4;
 const NO_PROBLEMS: PipelineProblem[] = [];
 
@@ -117,12 +118,21 @@ const isFocusHere = () => {
   return !focused || focused === document.body || !!focused.closest(".react-flow");
 };
 
+/** Until the library has fitted the drawing once, it stands in the corner and would jump into its place. */
+function useFitted(): boolean {
+  const waits = useOptionsStore(({ fitViewQueued }) => fitViewQueued);
+  const fitted = useRef(false);
+  if (!waits) fitted.current = true;
+  return fitted.current;
+}
+
 type Changes = (NodeChange<Drawn> | EdgeChange<DrawnConnection>)[];
 
 function View({ pipeline, selected = "", onSelect, onLeave, edits, problems = NO_PROBLEMS, children }: Props) {
   const scheme = useComputedColorScheme();
   const gesture = useRef({ index: 0, active: false });
   const box = useSteady(selected);
+  const fitted = useFitted();
   // A block names its model, and the models can arrive after the pipeline.
   const blocks = useMemo(() => drawnBlocks(pipeline, selected, problems), [pipeline, selected, problems, S.models]);
   const connections = useMemo(() => drawnConnections(pipeline, selected, problems), [pipeline, selected, problems]);
@@ -166,7 +176,7 @@ function View({ pipeline, selected = "", onSelect, onLeave, edits, problems = NO
 
   return (
     <CanvasContext value={edits ?? null}>
-      <div ref={box} className={css.canvas} data-edited={!!edits || undefined}>
+      <div ref={box} className={css.canvas} data-edited={!!edits || undefined} data-fitted={fitted || undefined}>
         <ReactFlow<Drawn, DrawnConnection>
           nodes={blocks}
           edges={connections}
@@ -193,6 +203,7 @@ function View({ pipeline, selected = "", onSelect, onLeave, edits, problems = NO
           connectionLineType={ConnectionLineType.SmoothStep}
           connectionRadius={125}
           paneDragThreshold={CLICK_REACH}
+          nodeDragThreshold={CLICK_REACH}
           snapToGrid
           snapGrid={GRID}
           multiSelectionKeyCode={null}
@@ -218,7 +229,7 @@ function View({ pipeline, selected = "", onSelect, onLeave, edits, problems = NO
 /** Draws a pipeline: its blocks, their connections and the start of the run. */
 export function Canvas(props: Props) {
   return (
-    <ReactFlowProvider>
+    <ReactFlowProvider fitView>
       <View {...props} />
     </ReactFlowProvider>
   );

@@ -167,7 +167,6 @@ async function checkNewPipelineEdits() {
   await pipelinePointAt(document.querySelector(`main button[aria-label='Remove ${name}']`), true);
   const removal = await until(modal);
   const beforeRemove = pipelineReads;
-  await pause(350);
   await pipelinePointAt(buttonNamed(removal, "Remove pipeline"), true);
   await until(() => location.hash === project && headingText() === "shop" && !modal());
   await until(() => pipelineReads > beforeRemove && !document.querySelector("main").textContent.includes(name));
@@ -179,7 +178,6 @@ const isLeavingAsked = (address) => modal()?.textContent.includes("Leave without
 
 async function answerPipelineLeaving(address, answer) {
   await until(() => isLeavingAsked(address));
-  await pause(350);
   await pipelinePointAt(buttonNamed(modal(), answer));
   await until(() => !modal());
 }

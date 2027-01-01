@@ -8,7 +8,9 @@ import {
   type Pipeline,
 } from "../gen/coagent/v1/coagent_pb";
 import { checkedChange } from "../test/pipeline";
-import { connectionId } from "./pipeline";
+import { blockNamed, connectionId } from "./pipeline";
+import { BLOCK } from "./pipelineLayout";
+import { examplePipeline } from "./pipelineNew";
 import {
   addBlock,
   connect,
@@ -28,6 +30,13 @@ const { CONTAINS, CONTAINS_NOT } = TestOperator;
 const ways = ({ connections }: Pipeline) => connections.map(connectionId);
 const limits = ({ connections }: Pipeline) =>
   connections.filter(({ limit }) => limit).map((c) => `${connectionId(c)} ${c.limit}`);
+const covered = ({ blocks }: Pipeline) =>
+  blocks.flatMap(({ name, position: a }, i) =>
+    blocks.slice(i + 1).flatMap(({ name: other, position: b }) => {
+      const apart = Math.abs(a!.x - b!.x) >= BLOCK.width || Math.abs(a!.y - b!.y) >= BLOCK.height;
+      return apart ? [] : `${name} and ${other}`;
+    }),
+  );
 const lintSays = (operator: TestOperator, against: string) =>
   create(ConnectionTestSchema, { value: "{{Lint}}", operator, against });
 
@@ -56,6 +65,22 @@ describe("adding a block", () => {
     ]);
     expect(pipeline.connections[3]).toMatchObject({ on: FAILURE, limit: 3 });
     expect(pipeline.connections[5]).toMatchObject({ on: SUCCESS, limit: 0 });
+  });
+
+  it("makes room in a connection without covering a block beside it", () => {
+    const beside = addBlock(examplePipeline("/work/shop"), BlockKind.BASH, "Implement");
+    const { pipeline } = insertBlock(beside.pipeline, BlockKind.BASH, `Implement>${beside.name}`);
+    expect(covered(pipeline)).toEqual([]);
+    const still = ["Implement", "Check"].map((name) => blockNamed(pipeline, name)?.position);
+    expect(still).toEqual(["Implement", "Check"].map((name) => blockNamed(beside.pipeline, name)?.position));
+  });
+
+  it("makes room in a circle that the start does not reach", () => {
+    const cut = disconnect(examplePipeline("/work/shop"), "Implement>Check");
+    const { pipeline, name } = insertBlock(cut, BlockKind.BASH, "Check>Fix");
+    expect(covered(pipeline)).toEqual([]);
+    expect(blockNamed(pipeline, "Check")?.position).toEqual(blockNamed(cut, "Check")?.position);
+    expect(blockNamed(pipeline, name)?.position).toEqual(blockNamed(cut, "Fix")?.position);
   });
 });
 

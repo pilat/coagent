@@ -44,6 +44,9 @@ export function usePipelineDraft(listed: Pipeline, first?: Pipeline, onRefresh?:
     setRefused((now) => ({ ...now, old: true }));
   };
 
+  /** Ends what is being typed: the next change is a step of its own. */
+  const settle = () => setWork((now) => (now.last ? { ...now, last: "" } : now));
+
   const undo = () => {
     if (saving.current || !work.past.length) return;
     setWork(({ past }) => ({ edited: past.at(-1) ?? null, past: past.slice(0, -1), last: "" }));
@@ -61,6 +64,7 @@ export function usePipelineDraft(listed: Pipeline, first?: Pipeline, onRefresh?:
     if (!edited) return;
     const withCurrentBase = (step: Edited | null) => (step ? { ...step, base: stored.revision } : null);
     setWork({ ...work, edited: withCurrentBase(edited), past: work.past.map(withCurrentBase) });
+    setError("");
   };
 
   const store = async () => {
@@ -115,6 +119,7 @@ export function usePipelineDraft(listed: Pipeline, first?: Pipeline, onRefresh?:
     error: stale ? "" : error,
     canUndo: work.past.length > 0,
     change,
+    settle,
     undo,
     discard,
     keep,

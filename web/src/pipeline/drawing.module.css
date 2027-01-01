@@ -210,6 +210,11 @@
   --stroke: var(--ui-tone-error);
 }
 
+/* Clipped and not taken away: the library fits only what it can measure. */
+.canvas:not([data-fitted]) :global(.react-flow__viewport) {
+  clip-path: inset(100%);
+}
+
 .canvas :global(.react-flow__connection-path) {
   stroke: var(--ui-accent);
   stroke-width: 1.5px;
@@ -223,6 +228,15 @@
 :global(.react-flow__edge.selectable):focus-visible .connection,
 .connection[data-selected] {
   --stroke: var(--ui-accent);
+}
+
+/* The app's focus outline would box the whole line; the line itself is the mark. */
+.canvas :global(.react-flow__edge):focus-visible {
+  outline: none;
+}
+
+:global(.react-flow__edge):focus-visible .line {
+  stroke-width: 2.5px;
 }
 
 .reach {

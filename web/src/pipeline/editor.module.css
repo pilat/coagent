@@ -20,15 +20,29 @@
 /* The page's heading, changed in place */
 
 .heading {
+  min-width: 0;
   margin: 0;
   font-size: 20px;
   line-height: 1.3;
 }
 
+.named {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pencil {
+  flex: none;
+  color: var(--ui-text-secondary);
+  cursor: pointer;
+}
+
 .title {
   field-sizing: content;
   min-width: 80px;
-  max-width: 640px;
+  /* A share in it lets a long name shrink instead of pushing the header apart. */
+  max-width: min(640px, 100%);
   margin-left: -7px;
   padding: 0 6px;
   border: 1px solid transparent;

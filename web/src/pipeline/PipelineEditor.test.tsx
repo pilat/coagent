@@ -1,6 +1,7 @@
 import { Children, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BlockKind, ConnectionOutcome } from "../gen/coagent/v1/coagent_pb";
+import { updateBlock } from "../lib/pipelineEdits";
 import { checkedChange } from "../test/pipeline";
 import { draftHook } from "../test/draftHook";
 import { Canvas } from "./Canvas";
@@ -98,8 +99,23 @@ it.each([
   const press = listen.mock.calls.find(([type]) => type === "keydown")![1] as (event: unknown) => void;
   const kind = props.tagName === "TEXTAREA" ? Textarea : props.tagName ? Object : Input;
   const target = Object.assign(new kind(), { readOnly: false }, props);
-  press({ key: "z", ctrlKey: true, target, preventDefault: vi.fn() });
+  press({ key: "z", code: "KeyZ", ctrlKey: true, target, preventDefault: vi.fn() });
   expect(undo).toHaveBeenCalledTimes(undoes ? 1 : 0);
+  listen.mockRestore();
+});
+
+it.each([
+  { layout: "a Cyrillic layout", key: "я" },
+  { layout: "Caps Lock", key: "Z" },
+])("undoes by Ctrl+Z on $layout", ({ key }) => {
+  vi.stubGlobal("HTMLInputElement", class {});
+  vi.stubGlobal("HTMLTextAreaElement", class {});
+  const listen = vi.spyOn(window, "addEventListener");
+  const { panel, undo } = editing();
+  panel();
+  const press = listen.mock.calls.find(([type]) => type === "keydown")![1] as (event: unknown) => void;
+  press({ key, code: "KeyZ", ctrlKey: true, target: {}, preventDefault: vi.fn() });
+  expect(undo).toHaveBeenCalledTimes(1);
   listen.mockRestore();
 });
 
@@ -132,27 +148,52 @@ it("keeps distinct drags and keyboard moves separate in Undo", () => {
   expect(kinds[3]).toBeUndefined();
 });
 
-it("undoes each committed pipeline name in a separate step", async () => {
+/** The editor over a draft that keeps its steps. */
+async function drafting(chosen = "") {
   const pipeline = checkedChange();
   const actual = await vi.importActual<typeof import("./usePipelineDraft")>("./usePipelineDraft");
   const view = draftHook(() => {
     vi.mocked(usePipelineDraft).mockReturnValue(actual.usePipelineDraft(pipeline));
     return PipelineEditor({
       pipeline,
+      chosen,
       back: { label: "Pipelines", route: { page: "pipelines" } },
       onStored: vi.fn(),
     });
   });
   cleanups.push(view.close);
+  const bar = () =>
+    elements(view.draw()).find((node) => node.type === EditorBar)!.props as ComponentProps<typeof EditorBar>;
+  return { view, work: () => bar().work };
+}
+
+it("undoes each committed pipeline name in a separate step", async () => {
+  const { view, work } = await drafting();
   const title = () => view.draw().props.heading as ReactElement<ComponentProps<typeof PipelineTitle>>;
   title().props.onRename("Two");
   title().props.onRename("Three");
-  const bar = () =>
-    elements(view.draw()).find((node) => node.type === EditorBar)!.props as ComponentProps<typeof EditorBar>;
-  bar().work.undo();
+  work().undo();
   expect(title().props.name).toBe("Two");
-  bar().work.undo();
-  expect(title().props.name).toBe(pipeline.name);
+  work().undo();
+  expect(title().props.name).toBe(checkedChange().name);
+});
+
+it("undoes what was typed in one stay in a field, not what was typed there before", async () => {
+  const { view, work } = await drafting("Lint");
+  const script = () => work().draft.blocks[1].script;
+  const type = (text: string) => work().change(updateBlock(work().draft, "Lint", { script: text }), "script Lint");
+  const leave = () => {
+    const root = elements(view.draw()).find((node) => node.type === "div")!.props as ComponentProps<"div">;
+    root.onBlur?.({} as never);
+  };
+  type("make");
+  type("make check");
+  leave();
+  type("make checks");
+  work().undo();
+  expect(script()).toBe("make check");
+  work().undo();
+  expect(script()).toBe(checkedChange().blocks[1].script);
 });
 
 it.each([

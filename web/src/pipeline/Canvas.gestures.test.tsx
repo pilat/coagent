@@ -31,7 +31,9 @@ it.each([
 
 it("takes a click with a small movement for a click", () => {
   render(<Canvas pipeline={placed(checkedChange())} onSelect={vi.fn()} />);
-  expect(vi.mocked(ReactFlow).mock.calls.at(-1)![0].paneDragThreshold).toBeGreaterThan(1);
+  const { paneDragThreshold, nodeDragThreshold } = vi.mocked(ReactFlow).mock.calls.at(-1)![0];
+  expect(paneDragThreshold).toBeGreaterThan(1);
+  expect(nodeDragThreshold).toBe(paneDragThreshold);
 });
 
 it("groups mouse frames including release, while each keyboard move has no mouse gesture", () => {

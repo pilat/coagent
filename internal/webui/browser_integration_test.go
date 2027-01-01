@@ -114,11 +114,11 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"pipeline_leaves_by_back", "pipeline_leaves_by_link", "pipeline_escape_closes_list_first", "pipeline_add_cancel_returns_focus",
 		"pipeline_insert_cancel_returns_focus", "pipeline_editor_remove_releases_guard", "pipeline_editor_remove_refreshes_list",
 		"pipeline_delete_closes_panel", "pipeline_delete_focuses_without_selecting", "pipeline_delete_twice_removes_one",
-		"pipeline_image_button_shape", "pipeline_remove_in_header",
-		"pipeline_labels_above_lines", "pipeline_labels_add_no_tab_stop", "pipeline_label_selects_connection",
+		"pipeline_image_button_shape", "pipeline_remove_in_header", "pipeline_undo_keeps_earlier_typing",
+		"pipeline_labels_above_lines", "pipeline_opens_in_place", "pipeline_labels_add_no_tab_stop", "pipeline_label_selects_connection",
 		"scoped_pipeline_drawn", "global_pipelines_keep_scope",
 		"pipeline_replacement_panel_keeps_focus", "scoped_pipeline_creation_has_no_gap",
-		"scoped_pipeline_creation_keeps_edits",
+		"scoped_pipeline_creation_keeps_edits", "pipeline_label_delete_removes_connection",
 	} {
 		assert.Contains(t, report.Interactions, name)
 	}

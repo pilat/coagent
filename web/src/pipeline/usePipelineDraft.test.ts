@@ -217,6 +217,17 @@ it("keeps another tab's revision until Keep editing or Load that version is chos
   expect(view.draw().dirty).toBe(false);
 });
 
+it("drops the refused save's error on Keep editing", async () => {
+  const view = mounted();
+  vi.mocked(pipelines.savePipeline).mockRejectedValueOnce(new Error("revision conflict"));
+  view.draw().change({ ...view.draw().draft, name: "Mine" });
+  await view.draw().save();
+  expect(view.draw().error).not.toBe("");
+  view.list({ ...checkedChange(), name: "Theirs", revision: 4n });
+  view.draw().keep();
+  expect(view.draw().error).toBe("");
+});
+
 it("refuses an unknown block kind in words without sending a lossy document", async () => {
   const stored = checkedChange();
   stored.blocks[1].kind = 99 as BlockKind;

@@ -28,5 +28,39 @@
         { "from": "B", "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS", "limit": 3 }
       ]
     }
+  },
+  {
+    "name": "keeps the way beside a circle that loses its entry for a moment",
+    "before": {
+      "name": "Removed entry",
+      "blocks": [
+        { "name": "A", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Docs", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Lint", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Fix", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "to": "A", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "Docs", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "A", "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "from": "Lint", "to": "Fix", "on": "CONNECTION_OUTCOME_SUCCESS", "limit": 3 },
+        { "from": "Fix", "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    },
+    "remove": "A",
+    "after": {
+      "name": "Removed entry",
+      "blocks": [
+        { "name": "Docs", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Lint", "kind": "BLOCK_KIND_BASH", "script": "true" },
+        { "name": "Fix", "kind": "BLOCK_KIND_BASH", "script": "true" }
+      ],
+      "connections": [
+        { "from": "Lint", "to": "Fix", "on": "CONNECTION_OUTCOME_SUCCESS", "limit": 3 },
+        { "from": "Fix", "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "to": "Docs", "on": "CONNECTION_OUTCOME_SUCCESS" },
+        { "to": "Lint", "on": "CONNECTION_OUTCOME_SUCCESS" }
+      ]
+    }
   }
 ]

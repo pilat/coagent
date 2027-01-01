@@ -60,7 +60,8 @@ Thirty blocks fit at a small zoom; their names become readable by zooming in. A 
 
 A pipeline is edited as plain data: the canvas receives drawing positions separately from the document,
 so changing a name does not store a position where none was set. Undo covers structural changes, typed
-fields and Discard; Save clears its history. Leaving with changes asks once. A save carries its revision;
+fields and Discard; what is typed in one stay in a field is one step. Save clears its history.
+Leaving with changes asks once. A save carries its revision;
 after another tab's change the operator can load that version or keep editing and replace it on the next Save.
 Removing a pipeline asks first and leaves its existing runs and their snapshots intact.
 Remove… stands in a stored pipeline's page header and in each row of the pipeline tables.

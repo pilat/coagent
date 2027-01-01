@@ -10,7 +10,6 @@ import {
   PipelineProblemSchema,
   PipelineSchema,
   PipelineScheduleSchema,
-  PositionSchema,
   TestOperator,
   type Block,
   type Connection,
@@ -19,7 +18,7 @@ import {
 } from "../gen/coagent/v1/coagent_pb";
 import { blockNamed, connectionId, kindName, outcomeOf } from "./pipeline";
 import { blockSource, rewritten } from "./pipelineData";
-import { freeSpot, placed, PITCH } from "./pipelineLayout";
+import { freeSpot, movedDown, nextFree, placed } from "./pipelineLayout";
 import { canConnect, fromBlockOn, openCircle, START } from "./pipelineWays";
 
 export type Asked = Pick<Connection, "on" | "test">;
@@ -156,18 +155,16 @@ export function insertBlock(pipeline: Pipeline, kind: BlockKind, id: string): { 
   const connection = pipeline.connections.find((c) => connectionId(c) === id);
   const next = blockNamed(pipeline, connection?.to ?? "");
   if (!connection || !next) return { pipeline, name: "" };
-  const block = { ...newBlock(pipeline, kind), position: next.position };
-  const later = fromBlockOn(pipeline, next.name);
-  const moved = pipeline.blocks.map((other) => {
-    if (!later.has(other.name) || !other.position) return other;
-    const { x, y } = other.position;
-    return { ...other, position: create(PositionSchema, { x, y: y + PITCH.y }) };
-  });
+  // In a part that the start does not reach no way counts as leading back.
+  const past = pipeline.connections.filter(({ to }) => to !== connection.from);
+  const { blocks } = movedDown(pipeline, fromBlockOn({ ...pipeline, connections: past }, next.name));
+  const position = next.position && nextFree({ ...pipeline, blocks }, next.position);
+  const block = { ...newBlock(pipeline, kind), position };
   const into = updateConnection(pipeline, id, { to: block.name });
   const onward = create(ConnectionSchema, { from: block.name, to: next.name, on: ConnectionOutcome.SUCCESS });
   return {
     name: block.name,
-    pipeline: { ...into, blocks: [...moved, block], connections: [...into.connections, onward] },
+    pipeline: { ...into, blocks: [...blocks, block], connections: [...into.connections, onward] },
   };
 }
 

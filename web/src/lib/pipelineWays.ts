@@ -58,12 +58,14 @@ export function blocksBefore({ blocks, connections }: Pipeline, name: string): B
   );
 }
 
-/** Whether the two can be connected: once at most, and only so that every circle is closed by a way back. */
+/** Whether the two can be connected: once at most, and only so that a run enters every circle at one block. */
 export function canConnect(pipeline: Pipeline, from: string, to: string): boolean {
   const { blocks, connections } = pipeline;
   if (!blocks.some(({ name }) => name === to)) return false;
   if (connections.some((connection) => connection.from === from && connection.to === to)) return false;
   const next: Way[] = [...connections, { from, to }];
   const onward = next.filter((way) => !leadsBack(next, way));
-  return onward.every((way) => !reached(onward, way.to).has(way.from));
+  const run = reached(next, START);
+  // As the server does, a circle that no run comes to is left alone until something leads to it.
+  return onward.every((way) => !run.has(way.from) || !reached(onward, way.to).has(way.from));
 }

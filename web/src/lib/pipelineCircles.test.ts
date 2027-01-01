@@ -1,8 +1,10 @@
 import { create } from "@bufbuild/protobuf";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BlockKind, ConnectionOutcome, PipelineSchema, type Pipeline } from "../gen/coagent/v1/coagent_pb";
-import { connect, disconnect, removeBlock } from "./pipelineEdits";
-import { blocksBefore, canConnect } from "./pipelineWays";
+import { connectionId } from "./pipeline";
+import { addBlock, connect, disconnect, removeBlock } from "./pipelineEdits";
+import { examplePipeline } from "./pipelineNew";
+import { blocksBefore, canConnect, START } from "./pipelineWays";
 import { checkedChange } from "../test/pipeline";
 
 const { SUCCESS, FAILURE } = ConnectionOutcome;
@@ -96,12 +98,14 @@ it("chooses the asking connection nearest the real entry when a forward connecti
   expect(unbounded(closed.pipeline)).toBe(false);
 });
 
-it("leaves no unbounded circle for any connection the operator is offered", () => {
+it.each([
+  { circles: "attached", ways: [">A", "A>B", "A>C", "B>D", "C>D"] },
+  { circles: "detached", ways: [">D", "A>B", "B>C", "C>B"] },
+])("leaves no unbounded circle for any connection the operator is offered: $circles", ({ ways }) => {
   const names = ["A", "B", "C", "D"];
-  const root = document([">A", "A>B", "A>C", "B>D", "C>D"]);
   const visit = (pipeline: Pipeline, left: number) => {
     if (!left) return;
-    for (const from of names) {
+    for (const from of [START, ...names]) {
       for (const to of names) {
         if (!canConnect(pipeline, from, to)) continue;
         const closed = connect(pipeline, from, to).pipeline;
@@ -110,5 +114,39 @@ it("leaves no unbounded circle for any connection the operator is offered", () =
       }
     }
   };
-  visit(root, 3);
+  const root = document(ways);
+  const last = root.connections.pop()!;
+  visit(connect(root, last.from, last.to).pipeline, 3);
+});
+
+describe("a circle that the start does not reach", () => {
+  const ways = ({ connections }: Pipeline) => connections.map(connectionId);
+
+  it("lets a new block be connected beside it, and then to it", () => {
+    const cut = disconnect(examplePipeline("/work/shop"), "Implement>Check");
+    const { pipeline, name } = addBlock(cut, BlockKind.BASH, "Implement");
+    expect(ways(pipeline)).toContain(`Implement>${name}`);
+    expect(ways(connect(pipeline, name, "Check").pipeline)).toContain(`${name}>Check`);
+  });
+
+  it("stays as it is when the block that led to it and to others is removed", () => {
+    const pipeline = document([">A", "A>Docs", "A>Lint", "Lint>Fix", "Fix>Lint"]);
+    expect(ways(removeBlock(pipeline, "A"))).toEqual(["Lint>Fix", "Fix>Lint", ">Docs", ">Lint"]);
+  });
+
+  it("can be attached at any one of its blocks, but not at a second", () => {
+    const cut = document([">A", "Lint>Fix", "Fix>Lint"]);
+    for (const [first, second] of [
+      ["Lint", "Fix"],
+      ["Fix", "Lint"],
+    ]) {
+      expect(canConnect(cut, "A", first)).toBe(true);
+      expect(canConnect(connect(cut, "A", first).pipeline, "A", second)).toBe(false);
+    }
+  });
+
+  it("is closed in a detached part with its limit", () => {
+    const closed = connect(document([">A", "Lint>Fix"]), "Fix", "Lint");
+    expect(closed.limited).toBe("Fix>Lint");
+  });
 });

@@ -39,6 +39,7 @@ async function checkPipeline() {
     !!labelLayer.querySelector("svg[data-selected]");
   await pipelinePointAt(follows.querySelector("button[aria-label=Close]"), true);
   await until(() => !document.querySelector("main aside"));
+  await checkPipelineLabelDeletion(canvas);
 
   const lint = nodes().find((node) => node.getAttribute("data-id") === "Lint");
   await pipelinePointAt(lint, true);
@@ -52,6 +53,7 @@ async function checkPipeline() {
   checked.pipeline_field_delete_keeps_blocks = nodes().length === 5 && edges().length === 5;
   await pipelinePointAt(panel.querySelector("button[aria-label=Close]"), true);
   await until(() => !document.querySelector("main aside"));
+  await checkPipelineTypedUndo(canvas);
   await checkPipelineInsertCancellation(canvas);
   await checkPipelinePanelFocus(canvas);
   await checkPipelineListEscape(canvas);
@@ -72,22 +74,77 @@ async function checkPipeline() {
   await checkPipelineAddition(canvas);
 }
 
+async function checkPipelineLabelDeletion(canvas) {
+  report.step = "Delete after a click on a connection's label removes the connection";
+  const label = () => [...canvas.querySelectorAll(".react-flow__edgelabel-renderer svg")]
+    .find((candidate) => candidate.textContent.includes("On failure"));
+  const undo = buttonNamed(document.querySelector("main"), "Undo");
+  await pipelinePointAt(label());
+  await until(() => document.querySelector("main aside"));
+  await input({ key: "Delete" });
+  await pause(250);
+  report.interactions.pipeline_label_delete_removes_connection = !label() && !document.querySelector("main aside");
+  if (label()) return;
+  await pipelinePointAt(undo);
+  await until(() => label() && undo.disabled);
+}
+
+async function checkPipelineTypedUndo(canvas) {
+  report.step = "Undo after coming back to a field takes back the last stay only";
+  const undo = buttonNamed(document.querySelector("main"), "Undo");
+  const open = async (name) => {
+    await pipelinePointAt(canvas.querySelector(`.react-flow__node[data-id=${name}]`));
+    const kind = name === "Lint" ? "Bash" : "AI";
+    return until(() => document.querySelector(`main aside[aria-label='${kind} block'] textarea`));
+  };
+  const type = async (script, text) => {
+    await pipelinePointAt(script);
+    script.select();
+    for (const part of text) await input({ text: part });
+    await until(() => script.value === text);
+  };
+  await type(await open("Lint"), "make");
+  await open("Fix");
+  await type(await open("Lint"), "test");
+  await pipelinePointAt(undo);
+  await pause(100);
+  const first = document.querySelector("main aside textarea").value;
+  report.interactions.pipeline_undo_keeps_earlier_typing = first === "make";
+  while (!undo.disabled) {
+    await pipelinePointAt(undo);
+    await pause(100);
+  }
+  report.interactions.pipeline_undo_typing_in_one_step =
+    document.querySelector("main aside textarea").value === "make lint";
+  await pipelinePointAt(document.querySelector("main aside button[aria-label=Close]"));
+  await until(() => !document.querySelector("main aside"));
+}
+
 const pipelineSaves = () => calls.filter(({ path }) => path.endsWith("/SavePipeline"));
 const pipelineButton = (prefix) => [...document.querySelectorAll("main button")]
   .find((button) => button.textContent.startsWith(prefix));
 
+function isPipelineDialogAtRest(dialog) {
+  const { opacity, transform } = getComputedStyle(dialog);
+  return opacity === "1" && ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(transform);
+}
+
 async function pipelinePointAt(element, click = true) {
   element.scrollIntoView({ block: "nearest", inline: "nearest" });
   let previous = "";
+  let still = 0;
+  // A dialog waits at its place or above it before it slides in, so one look at it says nothing.
+  const dialog = element.closest(".mantine-Modal-content");
+  const wanted = dialog ? 7 : 1;
   try {
     await until(() => {
       if (!element.isConnected) throw new Error("The target was detached before its click");
       const rect = element.getBoundingClientRect();
       const geometry = JSON.stringify([rect.x, rect.y, rect.width, rect.height]);
       const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-      const stable = geometry === previous;
+      still = geometry === previous && (!dialog || isPipelineDialogAtRest(dialog)) ? still + 1 : 0;
       previous = geometry;
-      return stable && (hit === element || element.contains(hit));
+      return still >= wanted && (hit === element || element.contains(hit));
     });
   } catch (error) {
     const rect = element.getBoundingClientRect();
@@ -193,7 +250,6 @@ async function checkScopedPipelineEdits() {
   await until(() => !question.querySelector("button[data-autofocus]")?.disabled);
   const read = pipelineReads;
   const confirm = [...question.querySelectorAll("button")].find((button) => button.textContent.startsWith("Remove"));
-  await pause(350);
   await pipelinePointAt(confirm, true);
   await until(() => !modal());
   await pipelinePointAt(document.querySelector("main h1"), true);

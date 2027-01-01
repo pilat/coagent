@@ -180,7 +180,7 @@ func (p *browserPointer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, step := range []struct {
 		event string
 		moved float64
-	}{{"mousePressed", 0}, {"mouseMoved", 1}, {"mouseReleased", 1}} {
+	}{{"mousePressed", 0}, {"mouseMoved", 3}, {"mouseReleased", 3}} {
 		if err != nil || !point.Click {
 			break
 		}

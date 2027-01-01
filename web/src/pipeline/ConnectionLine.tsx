@@ -8,6 +8,7 @@ import { labelLines } from "./connectionWords";
 import { AddBlock } from "./AddBlock";
 import { CanvasContext } from "./CanvasContext";
 import css from "./drawing.module.css";
+import { focusCanvasItem } from "./focus";
 
 export type DrawnConnection = Edge<{ connection: Connection; route: Route; faulty?: boolean }, "connection">;
 
@@ -24,11 +25,13 @@ export function labelSize(connection: Connection) {
 }
 
 function Label({
+  id,
   connection,
   at,
   selected,
   faulty,
 }: {
+  id: string;
   connection: Connection;
   at: Route["label"];
   selected?: boolean;
@@ -44,6 +47,8 @@ function Label({
         data-selected={selected || undefined}
         data-faulty={faulty || undefined}
         aria-hidden="true"
+        // It is drawn outside its line, which a click on it must focus for the Delete key.
+        onClick={() => focusCanvasItem(id)}
         width={width}
         height={height}
         viewBox={`${-width / 2} ${-height / 2} ${width} ${height}`}
@@ -128,7 +133,7 @@ export function ConnectionLine({ id, data, selected }: EdgeProps<DrawnConnection
           className={css.arrow}
           transform={`translate(${end.x} ${end.y}) rotate(${TURN[route.arrow]})`}
         />
-        <Label connection={connection} at={route.label} selected={selected} faulty={faulty} />
+        <Label id={id} connection={connection} at={route.label} selected={selected} faulty={faulty} />
       </g>
       <Insert id={id} connection={connection} at={route.label} shown={!!selected || over} />
     </>
