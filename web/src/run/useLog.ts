@@ -1,25 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OutputKind, RuntimeState, SessionEventType, ToolCallState, type OutputRow, type SessionInput } from "../gen/coagent/v1/coagent_pb";
-import { handleApiError, isAbort, output, sessions } from "../lib/client";
+import { handleApiError, isAbort, isRefusal, output, sessions } from "../lib/client";
 import { S, tsDate } from "../lib/store";
+import type { Log } from "./logState";
 
-export type Log = {
-  rows: OutputRow[];
-  /** What the root received, oldest first; inbox ids, unrelated to row ids. */
-  inputs: SessionInput[];
-  loading: boolean;
-  /** Rows or inputs exist before the first ones held. */
-  earlier: boolean;
-  loadingEarlier: boolean;
-  /** First row ids of the pages loaded later than the one above them. */
-  breaks: ReadonlySet<bigint>;
-  /** Nothing older than this (ms) is drawn: one of the two lists is not loaded that far back yet. */
-  floor: number;
-  ended: boolean;
-  error: string | null;
-  next: bigint;
-};
+export type { Log } from "./logState";
 
 const PAGE = 100;
 // Input pages read per "Earlier" to reach back as far as the output page; the rest waits for the next press.
@@ -41,6 +27,7 @@ function mergeInputs(held: SessionInput[], page: SessionInput[]): SessionInput[]
 
 /** The output log and the root's inputs from their end: newest pages, the live tail, earlier pages on demand. */
 export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarlier: () => void; retry: () => void } {
+  const [turn, tryAgain] = useState(0);
   const [log, setLog] = useState<Log>({
     rows: [],
     inputs: [],
@@ -206,7 +193,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
           if (isAbort(e) || abort.signal.aborted) return false;
           const reason = handleApiError(e);
           if (!isPassing(e)) {
-            setLog((l) => ({ ...l, loading: false, error: reason }));
+            setLog((l) => ({ ...l, loading: false, error: reason, missing: isRefusal(e) }));
             set.delete(onHint);
             window.clearTimeout(timer);
             abort.abort();
@@ -220,7 +207,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
 
     void (async () => {
       if (!(await open())) return;
-      // The tail follows /clear, but a page holds only the run in its address.
+      // The tail follows /clear, but a page holds only the session in its address.
       let delay = FIRST_DELAY;
       let firstTry = true;
       while (!abort.signal.aborted) {
@@ -255,7 +242,7 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
       set.delete(onHint);
       window.clearTimeout(timer);
     };
-  }, [rootId]);
+  }, [rootId, turn]);
 
   const loadEarlier = useCallback(() => {
     const signal = ac.current?.signal;
@@ -295,7 +282,13 @@ export function useLog(rootId: bigint): Log & { runtime?: RuntimeState; loadEarl
     })();
   }, [rootId]);
 
-  const retry = useCallback(() => wake.current(), []);
+  const retry = () => {
+    if (log.loading) wake.current();
+    else {
+      setLog((l) => ({ ...l, loading: true, error: null, missing: undefined }));
+      tryAgain((n) => n + 1);
+    }
+  };
 
   return { ...log, runtime, loadEarlier, retry };
 }

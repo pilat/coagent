@@ -48,6 +48,16 @@ it("lists every project's pipelines with their blocks and a way to the canvas", 
   expect(html).toContain('href="#/projects/%2Fwork%2Fnotes/pipelines/8"');
 });
 
+it("puts Run before Remove in both pipeline lists", () => {
+  const pipeline = checkedChange();
+  P.ready = true;
+  P.pipelines = [pipeline];
+  const read = { pipelines: [pipeline], known: () => true, ready: true, error: "", retry: vi.fn() };
+  for (const html of [render(<PipelinesPage />), render(<ProjectPipelines workDir={pipeline.workDir} read={read} />)]) {
+    expect(html).toMatch(/aria-label="Run Checked change"[\s\S]*aria-label="Remove Checked change"/);
+  }
+});
+
 it("keeps the project table mounted when the last scheduled row leaves and a manual pipeline remains", () => {
   const manual = { ...checkedChange(), schedules: [] };
   const read = { pipelines: [manual], known: () => true, ready: true, error: "", retry: vi.fn() };

@@ -218,3 +218,7 @@
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+
+.imageQuiet {
+  padding-right: 5px;
+}

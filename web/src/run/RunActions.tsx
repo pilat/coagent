@@ -20,15 +20,18 @@ async function attempt(call: () => Promise<unknown>): Promise<string> {
   }
 }
 
-export function useAct(): { act: Act; error: string } {
+export function useAct(): { act: Act; error: string; busy: boolean } {
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const act: Act = async (call) => {
     setError("");
+    setBusy(true);
     const refusal = await attempt(call);
+    setBusy(false);
     setError(refusal);
     return !refusal;
   };
-  return { act, error };
+  return { act, error, busy };
 }
 
 type Topic = "rename" | "orchestrator" | "kill";
@@ -86,7 +89,7 @@ export function RenameForm({ root, question }: { root: Root; question: Question 
       <TextInput
         data-autofocus
         maxLength={80}
-        aria-label="Name of the run"
+        aria-label="Name of the session"
         value={title}
         onChange={(e) => setTitle(e.currentTarget.value)}
         // Let the field handle Escape without the modal's window listener also closing it.
@@ -102,8 +105,8 @@ type Action = { title: string; text: string; confirm: string; call: () => Promis
 export function killOf(root: Root): Action {
   return {
     title: `Kill “${sessionName(root.key, root.title)}”?`,
-    text: "The run ends for good. Its work, subagents and processes stop, and it takes no more messages. You can still read its output.",
-    confirm: "Kill this run",
+    text: "The session ends for good. Its work, subagents and processes stop, and it takes no more messages. You can still read its output.",
+    confirm: "Kill this session",
     call: () => sessions.killSession({ sessionId: root.id }),
   };
 }
@@ -113,8 +116,8 @@ export function orchestratorOf(root: Root): Action {
   return {
     title: `Turn orchestrator mode ${root.orch ? "off" : "on"} for “${name}”?`,
     text: root.orch
-      ? "The run will work only in its own project again."
-      : "The run will be able to read, message and start runs in other projects.",
+      ? "The session will work only in its own project again."
+      : "The session will be able to read, message and start sessions in other projects.",
     confirm: root.orch ? "Turn off" : "Turn on",
     call: () => sessions.setOrchestratorMode({ sessionId: root.id, on: !root.orch }),
   };
@@ -133,7 +136,7 @@ export function RunDialogs({ question }: { question: Question }) {
   };
   return (
     <>
-      <FormDialog opened={opened && topic === "rename"} title="Rename the run" onClose={close}>
+      <FormDialog opened={opened && topic === "rename"} title="Rename the session" onClose={close}>
         {topic === "rename" && root ? (
           <RenameForm key={asked?.revision} root={root} question={question} />
         ) : null}
@@ -174,26 +177,28 @@ export function RunMenu({ root, onAsk, inRow }: MenuProps) {
           ref={button}
           variant={inRow ? "subtle" : "default"}
           size={inRow ? 26 : 30}
-          aria-label="Actions on the run"
+          aria-label="Actions on the session"
         >
           <IconDots size={16} stroke={1.5} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item leftSection={<IconPencil size={14} stroke={1.5} />} onClick={() => ask("rename")}>
-          Rename…
-        </Menu.Item>
+        {root.runId ? null : (
+          <Menu.Item leftSection={<IconPencil size={14} stroke={1.5} />} onClick={() => ask("rename")}>
+            Rename…
+          </Menu.Item>
+        )}
         <Menu.Item leftSection={<IconHierarchy2 size={14} stroke={1.5} />} onClick={() => ask("orchestrator")}>
           {root.orch ? "Turn orchestrator mode off…" : "Turn orchestrator mode on…"}
         </Menu.Item>
-        <Menu.Divider />
-        <Menu.Item
-          color="var(--ui-tone-error)"
-          leftSection={<IconCircleX size={14} stroke={1.5} />}
-          onClick={() => ask("kill")}
-        >
-          Kill…
-        </Menu.Item>
+        {root.runId ? null : (
+          <>
+            <Menu.Divider />
+            <Menu.Item color="var(--ui-tone-error)" leftSection={<IconCircleX size={14} stroke={1.5} />} onClick={() => ask("kill")}>
+              Kill…
+            </Menu.Item>
+          </>
+        )}
       </Menu.Dropdown>
     </Menu>
   );

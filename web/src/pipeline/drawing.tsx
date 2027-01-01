@@ -6,6 +6,7 @@ import { routes } from "../lib/pipelineRoutes";
 import type { DrawnBlock, DrawnStart } from "./BlockCard";
 import { labelSize, type DrawnConnection } from "./ConnectionLine";
 import { connectionWords } from "./connectionWords";
+import type { RunMarks } from "./run/RunMarks";
 
 /** No block can have this name. */
 export const START_ID = ":start";
@@ -55,7 +56,7 @@ function drawnStart(pipeline: Pipeline, selected: string, problems: PipelineProb
   };
 }
 
-export function drawnBlocks(pipeline: Pipeline, selected: string, problems: PipelineProblem[] = []): Drawn[] {
+export function drawnBlocks(pipeline: Pipeline, selected: string, problems: PipelineProblem[] = [], marks?: RunMarks | null): Drawn[] {
   const blocks = pipeline.blocks.map((block): DrawnBlock => {
     const { name, kind, position } = block;
     const own = problems.filter(({ block }) => block === name).map(({ text }) => text);
@@ -64,7 +65,7 @@ export function drawnBlocks(pipeline: Pipeline, selected: string, problems: Pipe
       type: "block",
       position: { x: position?.x ?? 0, y: position?.y ?? 0 },
       selected: selected === name,
-      ariaLabel: [name, kindName(kind), own.length ? `${own.length} problem${own.length === 1 ? "" : "s"}` : ""]
+      ariaLabel: [name, kindName(kind), marks?.of(name).words, own.length ? `${own.length} problem${own.length === 1 ? "" : "s"}` : ""]
         .filter(Boolean)
         .join(", "),
       domAttributes: { "aria-roledescription": "block" },

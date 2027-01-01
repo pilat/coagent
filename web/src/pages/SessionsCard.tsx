@@ -12,10 +12,10 @@ import { PlusButton } from "./NewSession";
 import { SessionsTable } from "./SessionsTable";
 
 const FILTERS: { value: SessionFilter; label: string; none: string; noMatch: string }[] = [
-  { value: "live", label: "Live", none: "No live runs.", noMatch: "No live runs match" },
-  { value: "working", label: "Working", none: "No run is working.", noMatch: "No working runs match" },
-  { value: "needs", label: "Needs you", none: "No run needs you.", noMatch: "No runs that need you match" },
-  { value: "ended", label: "Ended", none: "No ended runs.", noMatch: "No ended runs match" },
+  { value: "live", label: "Live", none: "No live sessions.", noMatch: "No live sessions match" },
+  { value: "working", label: "Working", none: "No session is working.", noMatch: "No working sessions match" },
+  { value: "needs", label: "Needs you", none: "No session needs you.", noMatch: "No sessions that need you match" },
+  { value: "ended", label: "Ended", none: "No ended sessions.", noMatch: "No ended sessions match" },
 ];
 
 type NoRunsProps = {
@@ -23,15 +23,18 @@ type NoRunsProps = {
   text: string;
   /** How many runs the same search finds among the live and the ended ones. */
   counts: { live: number; ended: number };
-  onNewSession: () => void;
+  onNewSession?: () => void;
   onShow: (change: { filter: SessionFilter } | { text: string }) => void;
 };
+
+export const offersNewSession = ({ filter, text }: { filter: SessionFilter; text: string }) =>
+  filter === "live" && !text.trim();
 
 function NoRuns({ filter: { value, none, noMatch }, text, counts, onNewSession, onShow }: NoRunsProps) {
   const other = value !== "live" && counts.live ? "live" : "ended";
   let action: ReactNode = null;
-  if (value === "live" && !text) {
-    action = <PlusButton label="New run" onClick={onNewSession} />;
+  if (onNewSession && offersNewSession({ filter: value, text })) {
+    action = <PlusButton label="New session" onClick={onNewSession} />;
   } else if (value !== other && counts[other]) {
     action = (
       <Button variant="default" onClick={() => onShow({ filter: other })}>
@@ -46,7 +49,7 @@ function NoRuns({ filter: { value, none, noMatch }, text, counts, onNewSession, 
     );
   }
   const nowhere = text && !counts.live && !counts.ended;
-  const beginning = nowhere ? "No runs match" : noMatch;
+  const beginning = nowhere ? "No sessions match" : noMatch;
   const words = text ? `${beginning} “${text}”.` : none;
   return (
     <Empty icon={IconActivity} action={action}>
@@ -57,19 +60,24 @@ function NoRuns({ filter: { value, none, noMatch }, text, counts, onNewSession, 
 
 type Props = {
   stored: ReturnType<typeof useDetails>;
+  list: ReturnType<typeof useSessionsView>;
   /** Shows one project's runs, without naming the project in each row. */
   workDir?: string;
-  onNewSession: () => void;
+  onNewSession?: () => void;
+  actions?: ReactNode;
 };
 
-export function SessionsCard({ stored: { details, ended, error: detailsError }, workDir, onNewSession }: Props) {
-  const [view, show] = useListView<SessionFilter>(`runs ${workDir ?? ""}`, {
+export function useSessionsView(workDir = "") {
+  return useListView<SessionFilter>(`sessions ${workDir}`, {
     filter: "live",
     text: "",
     // What needs the operator comes first, then what works, and the newest first within each.
     sort: { by: "State", desc: true },
     page: 1,
   });
+}
+
+export function SessionsCard({ stored: { details, ended, error: detailsError }, list: [view, show], workDir, onNewSession, actions }: Props) {
   const { filter, text, sort, page } = view;
   const wanted = text.trim().toLowerCase();
   const matches = (run: SessionRow) =>
@@ -91,6 +99,7 @@ export function SessionsCard({ stored: { details, ended, error: detailsError }, 
   return (
     <Card
       flush
+      actions={actions}
       toolbar={
         <>
           <SearchInput

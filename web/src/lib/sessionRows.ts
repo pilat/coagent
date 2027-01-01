@@ -19,11 +19,18 @@ export type SessionRow = {
 
 export const sessionName = (id: string | bigint, title: string) => title || `Untitled #${id}`;
 
+/** Uses the live title first, then the title stored with the message. */
+export function rootLabel(id: bigint, fallback = ""): string {
+  const root = S.roots.get(String(id));
+  return root?.title || fallback || `#${id}`;
+}
+
 /** The daemon's stored identity while the live list does not hold this run. */
 export function storedRoot(id: bigint, details?: SessionDetails): Root {
   return {
     id,
     key: String(id),
+    runId: details?.runId ? String(details.runId) : undefined,
     project: details?.projectName ?? "",
     projectDir: details?.workDir ?? "",
     title: details?.title ?? "",
@@ -79,17 +86,19 @@ const PICK: Record<Exclude<SessionFilter, "ended">, (r: Root) => boolean> = {
 const ended = (d: SessionDetails) => d.killed || d.status === "terminating";
 
 /** The runs under `filter`, newest first; `workDir` keeps one project's. */
-export function listedSessions(details: SessionDetails[], filter: SessionFilter, workDir = ""): SessionRow[] {
+export function listedSessions(details: SessionDetails[], filter: SessionFilter, workDir = "", withBlocks = false): SessionRow[] {
   const stored = new Map(details.map((d) => [String(d.id), d]));
   const runs =
     filter === "ended"
-      ? details.filter(ended).map(endedRun)
-      : [...S.roots.values()].filter(PICK[filter]).map((r) => liveRun(r, stored.get(r.key)));
+      ? details.filter((detail) => !detail.runId && ended(detail)).map(endedRun)
+      : [...S.roots.values()].filter((root) => (withBlocks || !root.runId) && PICK[filter](root)).map((r) => liveRun(r, stored.get(r.key)));
   return runs.filter((r) => !workDir || r.workDir === workDir).sort(newestFirst);
 }
 
 // A page that is opened again shows these at once, so Back finds the list as long as it was.
 let lastDetails: SessionDetails[] | null = null;
+
+export const storedSession = (id: string) => lastDetails?.find((detail) => String(detail.id) === id);
 
 /** What the daemon stored about every run; read again when a run starts or ends and with every read of the projects. */
 export function useDetails(finished = false): {

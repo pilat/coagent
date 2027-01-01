@@ -165,7 +165,7 @@ function RemoveProvider({ provider, onClose }: { provider: Provider; onClose: ()
       {stays.length ? <DialogList label="Stays" items={stays} /> : null}
       <div>
         {C.value?.inUse?.providers.some((entry) => entry.name === name)
-          ? "Runs can use it until the restart."
+          ? "AI blocks and sessions can use it until the restart."
           : "This provider is not in use yet."}
       </div>
     </ConfirmDialog>

@@ -1,4 +1,4 @@
-import { Pagination, Table, UnstyledButton, VisuallyHidden } from "@mantine/core";
+import { ActionIcon, Anchor, Pagination, Table, Tooltip, UnstyledButton, VisuallyHidden } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconArrowsSort, IconPlayerPause } from "@tabler/icons-react";
 import { Fragment, useRef, type ReactNode } from "react";
 import type { Sort } from "../lib/listView";
@@ -21,6 +21,30 @@ export type Column<Row> = {
   firstDesc?: boolean;
   cell: (row: Row) => ReactNode;
 };
+
+export function RowName({ href, name, title = name }: { href: string; name: string; title?: string }) {
+  return (
+    <Anchor className={css.opensRow} href={href} title={title} c="var(--ui-text)" fw={500} size="sm" display="block" truncate>
+      {name}
+    </Anchor>
+  );
+}
+
+export function RowAction({ label, hint, disabled, onClick, children }: {
+  label: string;
+  hint: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip label={hint}>
+      <ActionIcon size={26} aria-label={label} disabled={disabled} onClick={onClick}>
+        {children}
+      </ActionIcon>
+    </Tooltip>
+  );
+}
 
 type Props<Row> = {
   columns: Column<Row>[];
@@ -186,5 +210,24 @@ export function Pager({ page, size, total, onChange }: PagerProps) {
       </span>
       <Pagination size="xs" total={Math.ceil(total / size)} value={page} onChange={turn} />
     </div>
+  );
+}
+
+type PagedProps<Row> = Props<Row> & {
+  sort: Sort;
+  page: number;
+  size: number;
+  onPageChange: (page: number) => void;
+};
+
+/** Sorts the loaded rows before taking the requested page. */
+export function PagedTable<Row>({ page, size, onPageChange, ...table }: PagedProps<Row>) {
+  const { rows, columns, sort } = table;
+  const shown = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
+  return (
+    <>
+      <DataTable {...table} rows={sortRows(rows, columns, sort).slice((shown - 1) * size, shown * size)} />
+      <Pager page={shown} size={size} total={rows.length} onChange={onPageChange} />
+    </>
   );
 }

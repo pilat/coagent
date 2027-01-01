@@ -4,13 +4,16 @@ package webui
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Scrolling checks need repeatable long answers without a running daemon.
-func pageAnswers() map[string]any {
+func pageAnswers(probe string) map[string]any {
 	pipelines := newBrowserPipelines()
 	row := strings.Repeat("| a-wide-column ", 30) + "|\n"
 	answer := row + strings.Repeat("| --- ", 30) + "|\n" + row +
@@ -64,7 +67,25 @@ func pageAnswers() map[string]any {
 		})
 	}
 
-	return map[string]any{
+	live := []any{run, other, third}
+	if probe == "pipeline-runs" {
+		run["runId"] = "201"
+		live = append(live, browserBlockSession("41", "201", "Fix"))
+		pipeline := pipelines.documents["17"]
+		pipeline["image"] = "node:22"
+		pipeline["lastRun"] = map[string]any{
+			"id": "200", "state": "RUN_STATE_SUCCEEDED",
+			"startedAt": time.Now().AddDate(0, 0, -1).Format(time.RFC3339),
+		}
+		pipeline["schedules"] = []any{map[string]any{
+			"cron": "0 8 * * *", "timeZone": "UTC", "inputs": map[string]string{"task": "Check the change"},
+			"nextAt": time.Now().AddDate(0, 0, 1).Format(time.RFC3339),
+		}}
+		alternate := acceptancePipeline()
+		alternate["id"], alternate["name"], alternate["image"] = "19", "Another check", "node:22"
+		pipelines.documents["19"], pipelines.nextID = alternate, 20
+	}
+	answers := map[string]any{
 		"PipelineService/ListPipelines":  http.HandlerFunc(pipelines.list),
 		"PipelineService/SavePipeline":   http.HandlerFunc(pipelines.save),
 		"PipelineService/RemovePipeline": http.HandlerFunc(pipelines.remove),
@@ -104,7 +125,6 @@ func pageAnswers() map[string]any {
 		"DiscoveryService/ListProjects":     map[string]any{"projects": []any{project, notes, encoded}},
 		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "defaultBoxImage": "image:new"},
 		"DiscoveryService/ListSecrets":      map[string]any{"secrets": []any{secret}},
-		"SessionService/ListSessions":       map[string]any{"sessions": []any{run, other, third}},
 		"SessionService/ListSessionDetails": map[string]any{"sessions": pastRuns()},
 		"SessionService/SetSessionTitle":    map[string]any{},
 		"SessionService/KillSession":        map[string]any{},
@@ -124,6 +144,15 @@ func pageAnswers() map[string]any {
 			"output": base64.StdEncoding.EncodeToString([]byte("ready\n")),
 		},
 		"OutputService/ListOutput": map[string]any{"rows": rows},
+	}
+	maps.Copy(answers, browserRunAnswers(pipelines, live))
+	return answers
+}
+
+func browserBlockSession(id, runID, title string) map[string]any {
+	return map[string]any{
+		"id": id, "runId": runID, "title": title, "projectWorkDir": "/work/shop",
+		"projectName": "shop", "state": "RUNTIME_STATE_IDLE", "turnOver": true,
 	}
 }
 
@@ -163,6 +192,11 @@ func acceptancePipeline() map[string]any {
 
 func pastRuns() []any {
 	var details []any
+	for _, pair := range [][2]string{{"41", "201"}, {"42", "202"}, {"43", "202"}, {"44", "202"}, {"45", "200"}} {
+		details = append(details, map[string]any{
+			"id": pair[0], "runId": pair[1], "title": "Fix", "workDir": "/work/shop", "projectName": "shop",
+		})
+	}
 	for id := 101; id <= 140; id++ {
 		details = append(details, map[string]any{
 			"id": strconv.Itoa(id), "workDir": "/work/shop", "projectName": "shop", "title": "Past run", "killed": true,
@@ -171,4 +205,56 @@ func pastRuns() []any {
 	}
 
 	return details
+}
+
+func browserInputTitle(pipeline map[string]any, inputJSON string) string {
+	var inputs map[string]string
+	_ = json.Unmarshal([]byte(inputJSON), &inputs)
+	for _, field := range pipeline["inputs"].([]any) {
+		name := field.(map[string]any)["name"].(string)
+		if value := strings.TrimSpace(inputs[name]); value != "" {
+			line, _, _ := strings.Cut(value, "\n")
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
+}
+
+func browserLongCommandRun(image any) map[string]any {
+	const command = "Regenerate the search index and check it"
+	run := browserRun("199", "FAILED")
+	pipeline := acceptancePipeline()
+	run["image"], pipeline["image"] = image, image
+	blocks := pipeline["blocks"].([]any)
+	blocks[1].(map[string]any)["name"] = command
+	blocks[3].(map[string]any)["ai"].(map[string]any)["message"] = "Fix the search index"
+	for _, wire := range pipeline["connections"].([]any) {
+		connection := wire.(map[string]any)
+		for _, end := range []string{"from", "to"} {
+			if connection[end] == "Lint" {
+				connection[end] = command
+			}
+		}
+		if connection["limit"] != nil {
+			connection["limit"] = 2
+		}
+	}
+	history := browserHistory{next: 60}
+	history.now, _ = time.Parse(time.RFC3339, run["startedAt"].(string))
+	history.rounds(57, 58, 2)
+	history.finish(false, true, false, 2)
+	current := make([]map[string]any, 0)
+	for _, execution := range history.executions {
+		if execution["block"] == "Lint" {
+			execution["block"], execution["exitStatus"] = command, 137
+		}
+		if targets, ok := execution["held"].([]string); ok && targets[0] == "Lint" {
+			execution["held"] = []string{command}
+		}
+		if execution["earlier"] != true {
+			current = append(current, execution)
+		}
+	}
+	run["executions"], run["endedAt"] = current, history.now.Format(time.RFC3339)
+	return map[string]any{"run": run, "pipeline": pipeline, "executions": history.executions}
 }

@@ -1,5 +1,5 @@
 import { Button, Code, Stack, Text } from "@mantine/core";
-import { memo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import type { GetBackgroundProcessOutputResponse } from "../gen/coagent/v1/coagent_pb";
 import { sessions } from "../lib/client";
 import { byteSize } from "../lib/format";
@@ -27,22 +27,22 @@ export function plainText(output: Uint8Array, omitted: bigint): string {
   return (firstIsCut && hasMore ? shown.slice(1) : shown).join("\n");
 }
 
-function Output({ got }: { got: GetBackgroundProcessOutputResponse }) {
-  const text = plainText(got.output, got.omittedBytes);
-  const empty = got.process && isRunning(got.process) ? "No output yet." : "It printed nothing.";
+type Captured = Pick<GetBackgroundProcessOutputResponse, "output" | "omittedBytes">;
+
+/** Process and command output share truncation and plain-text rendering. */
+export function CapturedOutput({ got, running, terminal }: { got: Captured; running: boolean; terminal?: string }) {
+  const text = useMemo(() => plainText(got.output, got.omittedBytes), [got]);
   return (
     <>
       {got.omittedBytes ? (
-        <Text size="xs" c="dimmed" mb="xs">
+        <Text size="xs" c="dimmed" mb="xs" data-no-anchor>
           The first {byteSize(got.omittedBytes)} are not shown.
         </Text>
       ) : null}
       {text ? (
-        <Code block className={css.output}>
-          {text}
-        </Code>
+        terminal ? <pre className={terminal}>{text}</pre> : <Code block className={css.output}>{text}</Code>
       ) : (
-        <Text size="sm" c="dimmed">{empty}</Text>
+        <Text size="sm" c="dimmed" data-no-anchor>{running ? "No output yet." : "It printed nothing."}</Text>
       )}
     </>
   );
@@ -84,11 +84,13 @@ type Props = {
   id: string;
   live: boolean;
   ended: boolean;
+  resting?: boolean;
 };
 
-export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, ended }: Props) {
+export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, ended, resting }: Props) {
   const [request, setRequest] = useState(0);
-  // The run's agent holds the output, and asking it starts the box: for an ended run only on request.
+  const waitForRequest = ended || resting;
+  // The agent holds the output, and asking it starts the box.
   const { got, error, loading } = useOutput(sessionId, id, live, request);
   const { box, onScroll } = useFollowEnd("output", [got]);
   const process = got?.process;
@@ -105,7 +107,7 @@ export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, 
           </Text>
         </RunPath>
         {error && !loading ? <ErrorNote>{error}</ErrorNote> : null}
-        {ended ? (
+        {waitForRequest ? (
           <>
             <Text size="sm" c="dimmed">Reading the output starts its project&apos;s box.</Text>
             <Button variant="default" loading={loading} onClick={() => setRequest((now) => now + 1)}>
@@ -116,8 +118,8 @@ export const ProcessOutput = memo(function ProcessOutput({ sessionId, id, live, 
       </Stack>
       <div ref={box} onScroll={onScroll} className={css.log} tabIndex={0} role="region" aria-label="Output">
         <div className={css.entries}>
-          {got ? <Output got={got} /> : null}
-          {loading || (!got && !error && !ended) ? <Waiting text="Loading output…" /> : null}
+          {got ? <CapturedOutput got={got} running={!!process && isRunning(process)} /> : null}
+          {loading || (!got && !error && !waitForRequest) ? <Waiting text="Loading output…" /> : null}
         </div>
       </div>
     </>

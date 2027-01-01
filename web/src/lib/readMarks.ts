@@ -20,7 +20,8 @@ const PREFIX = "coagent.seen";
 
 function hasMarks(): boolean {
   try {
-    return Array.from(localStorage, (_, i) => localStorage.key(i)).some((key) => key?.startsWith(PREFIX));
+    return Array.from(localStorage, (_, i) => localStorage.key(i))
+      .some((key) => key === PREFIX || (key?.startsWith(`${PREFIX}.`) && /^\d+$/.test(key.slice(PREFIX.length + 1))));
   } catch {
     return false;
   }

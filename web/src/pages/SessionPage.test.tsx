@@ -29,13 +29,28 @@ vi.mock("../run/RunFacts", async (original) => ({
   ...await original<typeof import("../run/RunFacts")>(), useRunStatus: vi.fn(() => ({ status: null, error: "", busy: false })),
 }));
 
-function open(ended: boolean, next = 0n, error: string | null = null, pane: RunPane | null = null, rows: OutputRow[] = []) {
+function open(ended: boolean, next = 0n, error: string | null = null, pane: RunPane | null = null, rows: OutputRow[] = [], missing = false) {
   vi.mocked(useLog).mockReturnValue({
-    rows, inputs: [], loading: false, earlier: false, loadingEarlier: false,
+    rows, inputs: [], loading: false, earlier: false, loadingEarlier: false, missing,
     breaks: new Set(), floor: -Infinity, ended, error, next, loadEarlier: vi.fn(), retry: vi.fn(),
   });
   return render(<SessionPage id="1" pane={pane} />);
 }
+
+it("shows a stored session that the list no longer names, and lets the operator write", () => {
+  vi.mocked(useDetails).mockReturnValueOnce({
+    details: [create(SessionDetailsSchema, { id: 1n, runId: 12n, title: "Stored Fix", model: "configured/effective" })],
+    ended: [],
+    error: null,
+  });
+  const html = open(false);
+  expect(html).toContain("At rest; a message wakes it");
+  expect(html).toContain("Stored Fix");
+  expect(html).toContain("effective");
+  expect(html).not.toContain("Cost");
+  expect(useRunStatus).toHaveBeenCalledWith(1n, false, false);
+  expect(vi.mocked(Composer).mock.lastCall?.[0]).toMatchObject({ runId: "1", live: false, ended: false });
+});
 afterEach(() => {
   S.roots.clear();
   localStorage.clear();
@@ -59,7 +74,7 @@ it.each([
 it("does not label an unlisted session ended or wait on stored details for good", () => {
   vi.mocked(useDetails).mockReturnValueOnce({ details: null, ended: [], error: null });
   expect(open(false)).not.toContain("Ended");
-  expect(open(true, 2n)).toContain('href="#/runs/2"');
+  expect(open(true, 2n)).toContain('href="#/sessions/2"');
 });
 
 it("shows the model in use in live facts when the recorded model differs", () => {
@@ -78,16 +93,23 @@ it("shows the model in use in live facts when the recorded model differs", () =>
 });
 
 it("shows a refused first read with no actions or further session readers", () => {
-  const html = open(false, 0n, "No such run");
-  expect(html).toContain("There is no run #1.");
-  expect(html).toContain('title="No such run"');
-  expect(html).toMatch(/href="#\/runs"[^>]*>.*All runs/);
+  const html = open(false, 0n, "No such session", null, [], true);
+  expect(html).toContain("There is no session #1.");
+  expect(html).toContain('title="No such session"');
+  expect(html).toMatch(/href="#\/sessions"[^>]*>.*All sessions/);
   expect(html).not.toContain("Loading…");
-  expect(html).not.toContain("Actions on the run");
+  expect(html).not.toContain("Actions on the session");
   expect(Composer).not.toHaveBeenCalled();
   expect(useRunStatus).not.toHaveBeenCalled();
   expect(useSubagents).not.toHaveBeenCalled();
   expect(useDetails).not.toHaveBeenCalled();
+});
+
+it("offers Try again for a final first-read error without calling the session missing", () => {
+  const html = open(false, 0n, "Deadline exceeded");
+  expect(html).toContain("Cannot read the conversation: Deadline exceeded");
+  expect(html).toContain("Try again");
+  expect(html).not.toContain("There is no session");
 });
 
 it("keeps a listed session's head, figures, message box and local messages after a failed first read", () => {
@@ -97,13 +119,21 @@ it("keeps a listed session's head, figures, message box and local messages after
   }]);
   const html = open(false, 0n, "Daemon is restarting");
   expect(html).toContain("Listed sample");
-  expect(html).toContain('aria-label="The run"');
+  expect(html).toContain('aria-label="The session"');
   expect(html).toContain("Daemon is restarting");
+  expect(html).toContain("Try again");
   expect(html).toContain("Unsent local text");
   expect(useRunStatus).toHaveBeenCalledWith(1n, false, true);
   expect(useSubagents).toHaveBeenCalledWith(1n, false, true, false);
   expect(useDetails).toHaveBeenCalled();
   expect(vi.mocked(Composer).mock.calls[0][0]).toMatchObject({ runId: "1", live: true, ended: false });
+});
+
+it("shows a listed session's refusal without offering to retry it", () => {
+  S.roots.set("1", storedRoot(1n));
+  const html = open(false, 0n, "No such session", null, [], true);
+  expect(html).toContain("No such session");
+  expect(html).not.toContain("Try again");
 });
 
 it("waits for the first log read before mounting the other readers", () => {
@@ -189,12 +219,12 @@ it("offers the next step in the place of an ended session's message box", () => 
     details: [create(SessionDetailsSchema, { id: 1n, killed: true, workDir: "/work/shop", projectName: "shop" })], ended: [], error: null,
   });
   const ended = open(true);
-  expect(ended.match(/This run has ended\./g)).toHaveLength(1);
-  expect(ended).toContain("New run in shop");
+  expect(ended.match(/This session has ended\./g)).toHaveLength(1);
+  expect(ended).toContain("New session in shop");
   const cleared = open(true, 8n);
-  expect(cleared).toContain("This run was cleared.");
-  expect(cleared).toContain('href="#/runs/8"');
-  expect(cleared).not.toContain("New run in");
+  expect(cleared).toContain("This session was cleared.");
+  expect(cleared).toContain('href="#/sessions/8"');
+  expect(cleared).not.toContain("New session in");
 });
 
 it.each<{ pane: RunPane | null; name: string }>([

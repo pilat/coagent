@@ -64,6 +64,6 @@ export function useReplacement(id: string, next: bigint, live: boolean) {
     if (!next || carried.current) return;
     if (!carryUnsent(id, String(next))) return;
     carried.current = true;
-    if (seenLive.current) go({ page: "run", id: String(next), pane: null });
+    if (seenLive.current) go({ page: "session", id: String(next), pane: null });
   }, [id, next, sent]);
 }

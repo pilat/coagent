@@ -3,10 +3,38 @@ import { afterEach, expect, it, vi } from "vitest";
 import { GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
 import { S } from "../lib/store";
 import { C } from "../lib/configuration";
+import { storedRoot } from "../lib/sessionRows";
+import { useWorkingRuns } from "../lib/workingRuns";
 import { render } from "../test/render";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { BoxDialog, questionOf } from "./BoxDialog";
 
+vi.mock("../lib/workingRuns", async (original) => ({
+  ...await original<typeof import("../lib/workingRuns")>(),
+  useWorkingRuns: vi.fn(() => ({ runs: [], images: new Map(), error: "", pending: false, retry: vi.fn() })),
+}));
+
 afterEach(() => { C.value = null; });
+
+function drawBoxDialog(props: Parameters<typeof BoxDialog>[0]) {
+  const dialog = BoxDialog(props);
+  return dialog.type === ConfirmDialog ? dialog : dialog.type(dialog.props);
+}
+
+it("offers Create box without asking what would be interrupted", () => {
+  const root = { ...storedRoot(7n), projectDir: "/shop", over: false };
+  S.roots.set(root.key, root);
+  vi.mocked(useWorkingRuns).mockClear();
+  try {
+    const row = { name: "shop", workDir: "/shop", image: "", shared: false };
+    const dialog = BoxDialog({ asked: { act: "create", row }, defaultBoxImage: "image:used", onClose: vi.fn() });
+    expect(dialog.props.blocked).toBeFalsy();
+    expect(render(dialog.props.children)).not.toContain("Stop it first");
+    expect(useWorkingRuns).not.toHaveBeenCalled();
+  } finally {
+    S.roots.delete(root.key);
+  }
+});
 
 it("names what each act on a box destroys and what it leaves", () => {
   const [recreate, remove, all] = (["recreate", "remove", "removeAll"] as const).map((act) => questionOf(act, { name: "shop", image: "" }, false));
@@ -31,7 +59,7 @@ it.each(["create", "recreate"] as const)("names the saved and in-use images whil
     saved: { defaultBoxImage: "image:saved" }, inUse: { defaultBoxImage: "image:used" },
     pending: [{ kind: 1, change: 2 }],
   });
-  const dialog = BoxDialog({ asked: { act, row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", onClose: vi.fn() });
+  const dialog = drawBoxDialog({ asked: { act, row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", onClose: vi.fn() });
   const html = render(dialog.props.children);
   expect(html).toContain("waits for the restart");
   const text = html.replace(/<[^>]*>/g, "");
@@ -46,12 +74,12 @@ it("blocks an open box dialog while Docker data is stale and releases it after a
     readError: "Docker is unavailable",
     onClose: vi.fn(),
   };
-  const stale = BoxDialog(props);
+  const stale = drawBoxDialog(props);
   expect(stale.props.opened).toBe(true);
   expect(stale.props.blocked).toBe(true);
   expect(render(stale.props.children)).toContain("Boxes could not be read");
   expect(props.onClose).not.toHaveBeenCalled();
-  const fresh = BoxDialog({ ...props, readError: "" });
+  const fresh = drawBoxDialog({ ...props, readError: "" });
   expect(fresh.props.opened).toBe(true);
   expect(fresh.props.blocked).toBe(false);
   expect(render(fresh.props.children)).not.toContain("Boxes could not be read");
@@ -64,7 +92,7 @@ it.each(["recreate", "remove", "removeAll"] as const)("names all files lost by %
 it("calls a failed read a server outage when the server's other reads also failed", () => {
   S.error = "server unavailable";
   try {
-    const dialog = BoxDialog({ asked: { act: "remove", row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", readError: "server unavailable", onClose: vi.fn() });
+    const dialog = drawBoxDialog({ asked: { act: "remove", row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", readError: "server unavailable", onClose: vi.fn() });
     const html = render(dialog.props.children);
     expect(html).toContain("server does not answer");
     expect(html).not.toContain("Docker does not answer");
@@ -77,7 +105,7 @@ it("calls a failed read a server outage when the server's other reads also faile
 it("does not blame Docker or server availability when only a configuration read failed", () => {
   C.error = "the configuration cannot be shown right now";
   try {
-    const dialog = BoxDialog({ asked: { act: "remove", row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", readError: "boxes could not be read", onClose: vi.fn() });
+    const dialog = drawBoxDialog({ asked: { act: "remove", row: { name: "shop", workDir: "/shop", image: "", shared: false } }, defaultBoxImage: "image:used", readError: "boxes could not be read", onClose: vi.fn() });
     const html = render(dialog.props.children);
     expect(html).toContain("Boxes could not be read");
     expect(html).not.toContain("Docker does not answer");

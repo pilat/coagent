@@ -22,16 +22,17 @@ export function FormDialog({ opened, title, onClose, children }: DialogProps) {
 type FormProps = {
   submitLabel: string;
   busy: boolean;
+  ready?: boolean;
   error: string;
   onSubmit: () => void;
   onCancel: () => void;
   children: ReactNode;
 };
 
-export function DialogForm({ submitLabel, busy, error, onSubmit, onCancel, children }: FormProps) {
+export function DialogForm({ submitLabel, busy, ready = true, error, onSubmit, onCancel, children }: FormProps) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!busy && !restarting()) onSubmit();
+    if (ready && !busy && !restarting()) onSubmit();
   };
   return (
     <form onSubmit={submit}>
@@ -41,7 +42,7 @@ export function DialogForm({ submitLabel, busy, error, onSubmit, onCancel, child
         <Button variant="default" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" loading={busy} disabled={restarting()}>
+        <Button type="submit" loading={busy} disabled={!ready || restarting()}>
           {submitLabel}
         </Button>
       </Group>

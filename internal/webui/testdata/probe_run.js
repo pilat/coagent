@@ -8,8 +8,12 @@ const PAGES = {
   "#/projects/%2Fwork%2Fgone/pipelines/18": "Unlisted pipeline",
   "#/pipelines": "Pipelines",
   "#/runs": "Runs",
+  "#/sessions": "Sessions",
   "#/runs/7": "Check",
   "#/runs/7/process/server-1": "Check",
+  "#/projects/%2Fwork%2Fshop/sessions": "shop",
+  "#/sessions/7": "Check",
+  "#/sessions/7/process/server-1": "Check",
   "#/environments": "Environments",
   "#/secrets": "Secrets",
   "#/providers": "Providers",
@@ -22,11 +26,11 @@ const VIEWS = {
   subagent: ["/subagent/8", "[aria-current][href$='/subagent/8']", "inspect"],
   nested: ["/subagent/9", "[aria-current][href$='/subagent/9']", "nested"],
   process: ["/process/server-1", "[aria-label=Output] pre"],
-  conversation: ["", "[aria-current][href$='/runs/7']"],
+  conversation: ["", "[aria-current][href$='/sessions/7']"],
 };
 
 const sides = (log) =>
-  [document.querySelector("nav[aria-label='The run']"), log].flatMap((element) => {
+  [document.querySelector("nav[aria-label='The session']"), log].flatMap((element) => {
     const box = element?.closest("section")?.getBoundingClientRect();
     return box?.width ? [box.left, box.top, box.width] : [MISSING, MISSING, MISSING];
   });
@@ -78,10 +82,10 @@ async function measureOpening(log) {
 
   for (const [name, [address, selector, title]] of Object.entries(VIEWS)) {
     report.step = `opening ${name}`;
-    const link = await until(() => document.querySelector(`nav[aria-label='The run'] a[href='#/runs/7${address}']`));
+    const link = await until(() => document.querySelector(`nav[aria-label='The session'] a[href='#/sessions/7${address}']`));
     await pointAt(link, true);
     await until(() => document.querySelector(selector) &&
-      (!title || document.querySelector("nav[aria-label='Above in the run'] h2")?.textContent === title));
+      (!title || document.querySelector("nav[aria-label='Above in the session'] h2")?.textContent === title));
     await pause(200);
     report.sides_moved[name] = farthest(before, sides(log));
   }
@@ -118,20 +122,21 @@ async function measureOpening(log) {
   report.escape_shows_row = outOfView && inView(row) && document.activeElement === row;
 
   report.step = "address opens a closed fold";
-  location.hash = "#/runs/7/call/7/x";
+  location.hash = "#/sessions/7/call/7/x";
   await until(shown);
   fold.click();
   await until(() => !shown());
   const closed = !shown();
-  document.querySelector("nav[aria-label='The run'] a[href='#/runs/7/subagent/8']").click();
+  document.querySelector("nav[aria-label='The session'] a[href='#/sessions/7/subagent/8']").click();
   await until(() => document.querySelector(VIEWS.subagent[1]));
-  location.hash = "#/runs/7/call/7/x";
+  location.hash = "#/sessions/7/call/7/x";
   report.address_opens_fold = closed && !!await until(shown);
 }
 
 async function checkPage() {
-  report.step = "initial New run";
-  const button = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "New run"));
+  report.step = "initial New session";
+  location.hash = "#/sessions";
+  const button = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "New session"));
   button?.click();
   const dialog = await until(() => [...document.querySelectorAll("[role=dialog]")].find(visible));
   const task = dialog?.querySelector("textarea");
@@ -139,7 +144,7 @@ async function checkPage() {
   await until(() => document.activeElement?.matches("input.mantine-Select-input"));
   enter(task, "keep me");
   await new Promise(requestAnimationFrame);
-  report.interactions.new_run_asks_for_project = document.activeElement.value === "" &&
+  report.interactions.new_session_asks_for_project = document.activeElement.value === "" &&
     dialog.querySelector("button[type=submit]").disabled;
   recordCursor("disabled_control", dialog?.querySelector("button[type=submit]:disabled"));
   await checkProjectPicker(dialog, task);
@@ -174,7 +179,7 @@ async function checkPage() {
     fonts: [],
   });
   report.step = "conversation layout";
-  location.hash = "#/runs/7";
+  location.hash = "#/sessions/7";
   const table = await until(() => document.querySelector(".mantine-AppShell-main .tw"));
   await document.fonts.ready;
   const log = document.querySelector("[role=region][aria-label=Conversation]");
@@ -200,7 +205,7 @@ async function checkPage() {
     report.step = `page ${address}`;
     location.hash = address;
     const projectTab = address.startsWith("#/projects/") && address.split("/").length < 5;
-    const tab = projectTab ? address.split("/")[3] ?? "runs" : null;
+    const tab = projectTab ? address.split("/")[3] ?? "pipelines" : null;
     await until(() => headingText() === heading &&
       (!tab || document.querySelector("main [role=tab][aria-selected=true]")?.textContent.toLowerCase() === tab));
     await until(() => !document.querySelector("main .mantine-Loader-root") &&

@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Tooltip } from "@mantine/core";
+import { Button } from "@mantine/core";
 import { IconTrash } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import type { Pipeline } from "../gen/coagent/v1/coagent_pb";
@@ -7,6 +7,7 @@ import { dropPipeline, refreshPipelines } from "../lib/pipelines";
 import { projectName } from "../lib/projects";
 import { emit, S } from "../lib/store";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { RowAction } from "../ui/DataTable";
 
 type Props = {
   pipeline: Pipeline;
@@ -59,11 +60,9 @@ export function RemovePipelineButton({ pipeline, disabled, withLabel, onRemoved,
           Remove…
         </Button>
       ) : (
-        <Tooltip label="Remove…">
-          <ActionIcon size={26} aria-label={`Remove ${pipeline.name}`} disabled={disabled} onClick={ask}>
-            <IconTrash size={15} stroke={1.5} />
-          </ActionIcon>
-        </Tooltip>
+        <RowAction hint="Remove…" label={`Remove ${pipeline.name}`} disabled={disabled} onClick={ask}>
+          <IconTrash size={15} stroke={1.5} />
+        </RowAction>
       )}
       <ConfirmDialog
         opened={!!asked}

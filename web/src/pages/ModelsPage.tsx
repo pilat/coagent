@@ -18,7 +18,7 @@ function NoModels({ provider, onAdd }: { provider?: string; onAdd: () => void })
   if (!savedProviders().length) {
     return (
       <Empty icon={IconCpu} action={<Button onClick={() => go({ page: "providers" })}>Add a provider</Button>}>
-        Runs need a model, and a model needs a provider.
+        AI blocks and sessions need a model, and a model needs a provider.
       </Empty>
     );
   }
@@ -46,7 +46,7 @@ export function ModelsPage({ provider }: { provider?: string }) {
     <Page
       title="Models"
       failed={C.error ? { what: "the models", reason: C.error, onRetry: retryConfiguration } : null}
-      description="Models a run can work with. A run without a choice of its own gets the default one."
+      description="Models for AI blocks and sessions. Without a choice of their own, they use the default model."
       actions={
         rows.length ? (
           <Button leftSection={<IconPlus size={14} stroke={2} />} disabled={restarting()} onClick={add}>

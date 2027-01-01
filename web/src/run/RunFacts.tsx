@@ -91,14 +91,15 @@ type FactsProps = {
   error: string;
   live: boolean;
   ended: boolean;
+  resting?: boolean;
   details?: SessionDetails | null;
 };
 
 /** Live figures or the daemon's stored facts for an ended run; an unclassified run shows neither. */
-export function RunFacts({ status, error, live, ended, details }: FactsProps) {
+export function RunFacts({ status, error, live, ended, resting, details }: FactsProps) {
   if (!live) {
     if (ended && error && !details) return <ErrorNote>{error}</ErrorNote>;
-    if (!ended || !details) return <Waiting />;
+    if ((!ended && !resting) || !details) return <Waiting />;
     const stored = [
       { name: "Folder", value: folderLine(details.workDir) },
       { name: "Model", value: modelLine(details.model, details.effort) },
@@ -108,7 +109,7 @@ export function RunFacts({ status, error, live, ended, details }: FactsProps) {
     return (
       <Stack gap={16}>
         <Details rows={stored} />
-        <Text size="xs" c="dimmed">Context and cost are not read for an ended run.</Text>
+        <Text size="xs" c="dimmed">{resting ? "At rest; a message wakes it" : "Context and cost are not read for an ended session."}</Text>
       </Stack>
     );
   }

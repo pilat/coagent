@@ -26,7 +26,7 @@ export function recoverInterruptedUploads() {
 }
 
 // randomUUID needs a secure context; the dev server is often reached over plain http on the LAN.
-function newKey(): string {
+export function newKey(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
   return "web-" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }

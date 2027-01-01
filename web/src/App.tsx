@@ -13,6 +13,8 @@ import { PipelinesPage } from "./pages/PipelinesPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { RunPage } from "./pages/RunPage";
+import { RunsPage } from "./pages/RunsPage";
 import { SessionPage } from "./pages/SessionPage";
 import { SessionsPage } from "./pages/SessionsPage";
 import { SecretsPage } from "./pages/SecretsPage";
@@ -34,8 +36,12 @@ function Page({ route }: { route: Route }) {
     case "pipeline":
       return <PipelinePage key={`${route.workDir}/${route.id}`} workDir={route.workDir} id={route.id} />;
     case "runs":
-      return <SessionsPage />;
+      return <RunsPage />;
     case "run":
+      return <RunPage key={route.id} id={route.id} pane={route.pane} />;
+    case "sessions":
+      return <SessionsPage />;
+    case "session":
       return <SessionPage key={route.id} id={route.id} pane={route.pane} />;
     case "environments":
       return <EnvironmentsPage />;

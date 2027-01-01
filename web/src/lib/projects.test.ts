@@ -1,9 +1,14 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { beforeEach, describe, expect, it } from "vitest";
-import { InputSender, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
-import { projectList, runsOfProject } from "./projects";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { InputSender, ListRunsResponseSchema, OutputKind, OutputPreviewSchema, OutputType, ProjectSchema, RunState, RuntimeState } from "../gen/coagent/v1/coagent_pb";
+import { secondRound, usedUp } from "../test/run";
+import { pipelines } from "./client";
+import { projectList, workOfProject } from "./projects";
+import { markSeen } from "./readMarks";
+import { markOpened, readRunActivity } from "./runLists";
 import { S, saveLocalMsgs, type Root } from "./store";
+import { forgetToken, saveToken } from "./token";
 
 function root(id: bigint, workDir: string, project = "tool"): Root {
   return {
@@ -71,15 +76,49 @@ describe("the projects offered by the client", () => {
   });
 });
 
-it("counts a project's live runs and those that work or need the operator", () => {
+it("counts a project's own live sessions, running pipelines and unread failures", async () => {
+  const live = { ...secondRound().run!, workDir: "/src/tool" };
+  const failed = { ...usedUp().run!, workDir: "/src/tool", endedAt: timestampFromDate(new Date(10)) };
+  const read = vi.spyOn(pipelines, "listRuns").mockImplementation(async ({ state }) =>
+    create(ListRunsResponseSchema, { runs: [state === RunState.RUNNING ? live : failed] }),
+  );
+  saveToken("present");
+  markSeen("runs", 1n);
   S.roots = new Map([
     ["1", root(1n, "/src/tool")],
     ["2", { ...root(2n, "/src/tool"), over: false }],
     ["3", root(3n, "/src/tool")],
     ["4", { ...root(4n, "/src/other"), over: false }],
+    ["5", { ...root(5n, "/src/tool"), runId: String(live.id), over: false }],
   ]);
   saveLocalMsgs("3", [{ ikey: "k", text: "x", at: 0, after: "0", status: "failed" }]);
-  expect(runsOfProject("/src/tool")).toEqual({ live: 3, working: 1, needs: 1 });
-  expect(runsOfProject("/src/none")).toEqual({ live: 0, working: 0, needs: 0 });
-  localStorage.clear();
+  try {
+    await readRunActivity(new AbortController().signal);
+    expect(read.mock.calls.map(([request]) => request.state)).toEqual([RunState.FAILED, RunState.RUNNING]);
+    expect(workOfProject("/src/tool")).toEqual({ live: 4, working: 2, needs: 2 });
+    markOpened(failed);
+    expect(workOfProject("/src/tool")).toEqual({ live: 4, working: 2, needs: 1 });
+    expect(workOfProject("/src/none")).toEqual({ live: 0, working: 0, needs: 0 });
+  } finally {
+    read.mockRestore();
+    forgetToken();
+    localStorage.clear();
+  }
+});
+
+it("counts a run with unread block answers once in its project", () => {
+  const answer = create(OutputPreviewSchema, { id: 2n, type: OutputType.MESSAGE, kind: OutputKind.ANSWER, preview: "Done" });
+  for (const id of [11n, 12n]) {
+    S.roots.set(String(id), { ...root(id, "/src/tool"), runId: "7", latest: answer });
+    markSeen(String(id), 1n);
+  }
+  try {
+    expect(workOfProject("/src/tool").needs).toBe(1);
+    markSeen("11", 2n);
+    expect(workOfProject("/src/tool").needs).toBe(1);
+    markSeen("12", 2n);
+    expect(workOfProject("/src/tool").needs).toBe(0);
+  } finally {
+    localStorage.clear();
+  }
 });

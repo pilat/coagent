@@ -39,13 +39,13 @@ it("opens a started session while ListPipelines is still pending", async () => {
     return [state[field], (next: unknown) => { state[field] = next; }] as never;
   });
   const close = vi.fn();
-  const form = NewSessionForm({ place, title: "New run", opened: true, onClose: close });
+  const form = NewSessionForm({ place, title: "New session", opened: true, onClose: close });
   form.props.onSubmit();
   try {
     await vi.advanceTimersByTimeAsync(0);
     expect(read).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
-    expect(location.hash).toBe("#/runs/7");
+    expect(location.hash).toBe("#/sessions/7");
   } finally {
     answer({ pipelines: [] } as never);
     await vi.advanceTimersByTimeAsync(0);

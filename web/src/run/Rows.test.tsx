@@ -75,7 +75,7 @@ describe("another run in the log", () => {
     });
     const html = render(<InRow x={input} at="" self="" />);
     expect(html).toContain("from a run");
-    expect(html).not.toContain('href="#/runs/0"');
+    expect(html).not.toContain('href="#/sessions/0"');
     expect(html).not.toContain("<a ");
     expect(html).toContain("work on this block");
   });
@@ -90,7 +90,7 @@ describe("another run in the log", () => {
       state: InputState.PENDING,
     });
     const asked = render(<InRow x={input} at="" self="" />);
-    expect(asked).toContain('href="#/runs/9"');
+    expect(asked).toContain('href="#/sessions/9"');
     expect(asked).toContain("Release");
     expect(asked).toContain("queued");
 
@@ -101,7 +101,7 @@ describe("another run in the log", () => {
       content: "it finished",
     });
     const told = render(<OutRow row={signal} at="" />);
-    expect(told).toContain('href="#/runs/12"');
+    expect(told).toContain('href="#/sessions/12"');
     expect(told).not.toContain("Daemon");
   });
 });
@@ -156,9 +156,9 @@ describe("the daemon's inputs and outputs", () => {
   });
 
   it.each([
-    { type: OutputType.SESSION_OPENED, word: "Run started" },
-    { type: OutputType.SESSION_REPLACED, word: "Started by /clear of the run before." },
-    { type: OutputType.SESSION_CLOSED, word: "Run ended" },
+    { type: OutputType.SESSION_OPENED, word: "Session started" },
+    { type: OutputType.SESSION_REPLACED, word: "Started by /clear of the session before." },
+    { type: OutputType.SESSION_CLOSED, word: "Session ended" },
   ])("keeps the lifecycle mark $word", ({ type, word }) => {
     const row = create(OutputRowSchema, { type, content: "details" });
     const html = render(<OutRow row={row} at="12:34" />);

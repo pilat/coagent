@@ -28,13 +28,13 @@ afterEach(() => {
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
 });
 
-it.each<ProjectTab>(["runs", "pipelines", "environment"])("keeps loading, errors and empty state apart on %s", (tab) => {
+it.each<ProjectTab>(["sessions", "pipelines", "environment"])("keeps loading, errors and empty state apart on %s", (tab) => {
   const html = () => render(<ProjectPage workDir="/work/shop" tab={tab} />);
   expect(html()).toMatch(/Loading|mantine-Loader-root/);
-  expect(html()).not.toMatch(/No live runs|No box/);
+  expect(html()).not.toMatch(/No live sessions|No box/);
   S.error = "Read refused";
   expect(html()).toContain("Read refused");
-  expect(html()).not.toMatch(/Loading|mantine-Loader-root|No live runs|No box/);
+  expect(html()).not.toMatch(/Loading|mantine-Loader-root|No live sessions|No box/);
   expect(html()).toContain("Try again");
 });
 
@@ -62,12 +62,12 @@ it("says what a folder the server does not list means", () => {
   const html = render(<ProjectPage workDir="/work/shop" tab="runs" />);
   expect(html).toContain(">unlisted</span>");
   expect(html.match(/The server does not list this folder\./g)).toHaveLength(1);
-  expect(html).toContain("It lists a temporary project only while it has a live run; another folder may have been moved, deleted or hidden.");
+  expect(html).toContain("It lists a temporary project only while it has a live session. Another folder may have been moved, deleted or hidden.");
 });
 
 it("makes every tab a link to its address", () => {
   const html = render(<ProjectPage workDir="/work/shop" tab="runs" />);
-  for (const tab of ["", "/pipelines", "/environment"]) {
+  for (const tab of ["/pipelines", "/runs", "/sessions", "/environment"]) {
     expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*role="tab")(?=[^>]*href="#/projects/%2Fwork%2Fshop${tab}")`));
   }
   expect(html).not.toContain('/pipeline"');

@@ -2,16 +2,15 @@ import { discovery, sessions } from "./client";
 import { sendLocal } from "./send";
 import { loadAll } from "./store";
 
-/** Where a run starts: a listed project, a folder that becomes one, a new project by name, or a temporary one. */
-export type SessionPlace = { kind: "project" | "folder" | "new" | "temporary"; value: string };
+export type SessionPlace = { kind: "project" | "temporary"; value: string };
 
 async function workDirOf({ kind, value }: SessionPlace): Promise<string> {
-  if (kind === "project" || kind === "folder") return value;
-  const created = await discovery.createProject(kind === "temporary" ? { temporary: true } : { name: value });
+  if (kind === "project") return value;
+  const created = await discovery.createProject({ temporary: true });
   return created.path;
 }
 
-/** Creates the run and hands its first message to the durable sender; a refusal reaches the caller before that. */
+/** Hands the first message to the durable sender only after the session exists. */
 export async function startSession(
   place: SessionPlace,
   model: string,

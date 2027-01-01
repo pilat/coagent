@@ -1,6 +1,6 @@
 import { Text } from "@mantine/core";
 import { IconMessageCircle } from "@tabler/icons-react";
-import { useContext } from "react";
+import { useContext, type ReactNode } from "react";
 import type { GetSessionStatusResponse } from "../gen/coagent/v1/coagent_pb";
 import type { Root, RootState } from "../lib/store";
 import { ProcessList, useProcesses } from "./ProcessList";
@@ -17,15 +17,23 @@ type Props = {
   ended: boolean;
   status: GetSessionStatusResponse | null;
   subagentsError: string;
+  surround?: (children: ReactNode) => ReactNode;
 };
 
-export function RunTree({ root, state, ended, status, subagentsError }: Props) {
+export function RunTree({ root, state, ended, status, subagentsError, surround }: Props) {
   const { live, subagents } = useContext(RunContext);
   const processes = useProcesses(root.id, status, live, ended);
   const alone = wasRead(subagents) && !subagents.length && processes.page?.processes.length === 0;
+  const branches = !alone || subagentsError || processes.error ? (
+    <>
+      <SubagentList error={subagentsError} />
+      <ProcessList {...processes} />
+    </>
+  ) : null;
+  if (surround) return surround(branches);
   return (
-    <nav className={css.tree} aria-label="The run">
-      <TreeSection title="Run" count={`#${root.key}`}>
+    <nav className={css.tree} aria-label="The session">
+      <TreeSection title="Session" count={`#${root.key}`}>
         <TreeNode icon={IconMessageCircle} name="Conversation" pane={null}>
           {state || ended ? <StateBadge state={state} plain /> : null}
         </TreeNode>
@@ -34,12 +42,7 @@ export function RunTree({ root, state, ended, status, subagentsError }: Props) {
         <Text size="xs" c="dimmed" className={css.note}>
           {ended ? "No subagents or processes." : "No subagents or processes yet."}
         </Text>
-      ) : (
-        <>
-          <SubagentList error={subagentsError} />
-          <ProcessList {...processes} />
-        </>
-      )}
+      ) : branches}
     </nav>
   );
 }

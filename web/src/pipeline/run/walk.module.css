@@ -1,0 +1,196 @@
+.head {
+  container-type: inline-size;
+  flex: none;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.headRow {
+  display: grid;
+  grid-template: "identity identity" "figures actions" / minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 35px;
+}
+.headRow[data-ai] {
+  --continue-width: clamp(72px, 100cqw - 316px, 240px);
+  grid-template-areas: "identity actions" "figures figures";
+}
+.headRow > * {
+  display: flex;
+  align-items: inherit;
+  gap: inherit;
+}
+.headIdentity {
+  grid-area: identity;
+}
+.headIdentity > svg {
+  margin-right: -4px;
+  color: var(--ui-text-tertiary);
+}
+.headIdentity > :not(.name),
+.headFigures > * {
+  flex: none;
+}
+.name {
+  flex: 0 1 auto;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.name,
+.continueLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.headFigures {
+  grid-area: figures;
+  flex-wrap: wrap;
+}
+.headEnd {
+  grid-area: actions;
+  gap: 8px;
+  justify-self: end;
+}
+.headEnd .continue {
+  max-width: var(--continue-width, 240px);
+}
+@container (min-width: 720px) {
+  .headRow:not([data-ai]) {
+    grid-template: "identity figures actions" / minmax(0, auto) auto minmax(max-content, 1fr);
+  }
+  .headRow:not([data-ai]) .headFigures {
+    flex-wrap: nowrap;
+  }
+}
+
+.refusal,
+.scriptText,
+.terminal,
+.failureAbout,
+.about,
+.inputName {
+  font-size: 12px;
+}
+.refusal {
+  color: var(--ui-tone-error);
+}
+.about,
+.failureAbout {
+  color: var(--ui-text-secondary);
+}
+
+.script {
+  flex: none;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.scriptText,
+.terminal {
+  color: var(--ui-text);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.scriptText {
+  max-height: 148px;
+  padding: 0;
+  overflow: auto;
+  background: none;
+}
+
+.output {
+  padding: 14px 16px 20px;
+}
+
+.terminal {
+  margin: 0;
+  font-family: var(--mantine-font-family-monospace);
+}
+
+.failure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 10px 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--ui-tone-error) 28%, transparent);
+  border-radius: var(--ui-radius-surface);
+  background: color-mix(in srgb, var(--ui-tone-error) 8%, var(--ui-bg-raised));
+}
+
+.failureText,
+.continue {
+  min-width: 0;
+}
+
+/* The reason of an AI block is its last answer, which can be pages long. */
+.failureWords {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 500;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+}
+
+.news {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+}
+.about {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.inside {
+  margin-left: 15px;
+  padding-left: 6px;
+  border-left: 1px solid var(--ui-border);
+}
+
+/* Inside a block the headings of its parts scroll with them. */
+.inside section > :first-child {
+  position: static;
+}
+
+.inputsButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: min(420px, 60dvh);
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+.inputValue {
+  color: var(--ui-text);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inputName,
+.inputValue[data-empty] {
+  color: var(--ui-text-tertiary);
+}

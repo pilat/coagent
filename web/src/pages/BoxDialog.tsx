@@ -2,11 +2,12 @@ import type { ReactNode } from "react";
 import { createBox, recreateBox, removeBox } from "../lib/boxWork";
 import { wantedImage, type ProjectBox } from "../lib/boxes";
 import { C } from "../lib/configuration";
-import { listedSessions } from "../lib/sessionRows";
 import { S } from "../lib/store";
+import { useWorkingRuns, workInBox } from "../lib/workingRuns";
 import { ConfirmDialog, DialogList } from "../ui/ConfirmDialog";
+import { workingRunLinks } from "../run/WorkingRuns";
 import { RunLink } from "../ui/RunLink";
-import { Note } from "../ui/States";
+import { Note, ReadError, Waiting } from "../ui/States";
 import { MonoValue } from "../ui/Values";
 import { waitingImage, type AskedBox } from "./BoxActions";
 
@@ -78,13 +79,22 @@ type Props = {
   onClose: () => void;
 };
 
-export function BoxDialog({ asked, defaultBoxImage, readError, onClose }: Props) {
+export function BoxDialog(props: Props) {
+  return props.asked.act === "create" ? boxDialog(props) : <BoxWorkDialog {...props} />;
+}
+
+function BoxWorkDialog(props: Props) {
+  const work = useWorkingRuns(props.asked.row.workDir);
+  return boxDialog(props, work);
+}
+
+function boxDialog({ asked, defaultBoxImage, readError, onClose }: Props, work?: ReturnType<typeof useWorkingRuns>) {
   const { act, row } = asked;
   const waiting = !row.image && waitingImage();
   const makesBox = act === "create" || act === "recreate";
   const { run, lost, stays, ...question } = questionOf(act, row, waiting);
-  // Sessions work in the box for the default image; the server refuses for a run that works in another.
-  const working = act === "create" || row.image ? [] : listedSessions([], "working", row.workDir);
+  const atWork = work && workInBox(work, row.workDir, row.image);
+  const working = !!atWork && (atWork.sessions.length > 0 || atWork.runs.length > 0);
   let body: ReactNode = (
     <>
       <div>{row.workDir}</div>
@@ -94,11 +104,14 @@ export function BoxDialog({ asked, defaultBoxImage, readError, onClose }: Props)
       {stays.length ? <DialogList label="Stays" items={stays} /> : null}
     </>
   );
-  if (working.length) {
+  if (working) {
     body = (
       <>
         <div>Something is working in this box. Stop it first.</div>
-        <DialogList label="At work" items={working.map((run) => <RunLink run={run} onFollow={onClose} />)} />
+        <DialogList label="At work" items={[
+          ...atWork.sessions.map((run) => <RunLink run={run} onFollow={onClose} />),
+          ...workingRunLinks(atWork.runs, onClose),
+        ]} />
       </>
     );
   }
@@ -106,8 +119,8 @@ export function BoxDialog({ asked, defaultBoxImage, readError, onClose }: Props)
     <ConfirmDialog
       opened
       {...question}
-      tick={working.length ? undefined : question.tick}
-      blocked={working.length > 0 || !!readError}
+      tick={working ? undefined : question.tick}
+      blocked={working || work?.pending || !!work?.error || !!readError}
       onConfirm={() => {
         void run(row);
         onClose();
@@ -115,6 +128,8 @@ export function BoxDialog({ asked, defaultBoxImage, readError, onClose }: Props)
       onClose={onClose}
     >
       {readError ? <div>{S.error ? "The server does not answer" : "Boxes could not be read"}. Wait for a fresh read before changing this box.</div> : null}
+      {work?.error ? <ReadError onRetry={work.retry}>Cannot read what is working in this box: {work.error}</ReadError>
+        : work?.pending ? <Waiting text="Checking what is working in this box…" /> : null}
       {body}
     </ConfirmDialog>
   );

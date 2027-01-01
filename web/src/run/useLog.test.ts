@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.mocked(useCallback).mockImplementation((callback) => callback);
   vi.mocked(useRef).mockImplementation((current) => ({ current }));
   vi.mocked(useEffect).mockImplementation((run) => { effect = run; });
-  vi.mocked(useState).mockImplementationOnce((initial?: unknown) => {
+  vi.mocked(useState).mockImplementationOnce(() => [0, vi.fn()]).mockImplementationOnce((initial?: unknown) => {
     log = initial as Log;
     return [log, (update: unknown) => { log = (update as (held: Log) => Log)(log); }];
   }).mockImplementationOnce(() => [runtime, (value: unknown) => { runtime = value as RuntimeState | undefined; }]);
@@ -170,15 +170,24 @@ it("stops reading an address whose first read was refused, including later hints
   await vi.advanceTimersByTimeAsync(0);
   S.hint.get("1")?.forEach((hint) => hint(SessionEventType.ACTIVITY));
   await vi.advanceTimersByTimeAsync(1000);
-  expect(log).toMatchObject({ loading: false, error: "No such run" });
+  expect(log).toMatchObject({ loading: false, error: "No such run", missing: true });
   expect(read).toHaveBeenCalledOnce();
   expect(sessions.listInputs).toHaveBeenCalledOnce();
   expect(tail).not.toHaveBeenCalled();
 });
 
-it("tries a failed first read again, by itself or at once, and then follows the run", async () => {
-  const read = vi.spyOn(output, "listOutput").mockRejectedValueOnce(new ConnectError("restarting", Code.Unavailable))
-    .mockRejectedValueOnce(new ConnectError("restarting", Code.Unavailable)).mockResolvedValue(page([row(10n)]));
+it("keeps a final first-read error distinct from a missing session", async () => {
+  vi.spyOn(output, "listOutput").mockRejectedValue(new ConnectError("Read interrupted", Code.DeadlineExceeded));
+  const tail = vi.spyOn(output, "tailOutput");
+  open();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(log).toMatchObject({ loading: false, error: "Read interrupted", missing: false });
+  expect(tail).not.toHaveBeenCalled();
+});
+
+it.each([Code.Unavailable, Code.Internal])("tries a passing first-read error again, by itself or at once (%s)", async (code) => {
+  const read = vi.spyOn(output, "listOutput").mockRejectedValueOnce(new ConnectError("restarting", code))
+    .mockRejectedValueOnce(new ConnectError("restarting", code)).mockResolvedValue(page([row(10n)]));
   const tail = vi.spyOn(output, "tailOutput").mockImplementation(async function* () {
     yield create(TailOutputResponseSchema, { event: { case: "output", value: row(11n) } });
   });

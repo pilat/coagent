@@ -6,11 +6,11 @@ import { RunContext } from "./RunContext";
 
 const INDENT = 16;
 
-type NodeProps = {
+type LinkProps = {
   icon: Icon;
   name: string;
-  /** What choosing it shows; null is the run's own conversation. */
-  pane: RunPane | null;
+  href?: string;
+  current?: boolean;
   mono?: boolean;
   /** Levels below the first one of its section. */
   depth?: number;
@@ -20,15 +20,13 @@ type NodeProps = {
   children: ReactNode;
 };
 
-/** One thing of a run that has a view of its own: its conversation, a subagent or a process. */
-export function TreeNode({ icon: NodeIcon, name, pane, mono, depth = 0, now, children }: NodeProps) {
-  const { id, selected = null } = useContext(RunContext);
-  const href = hrefOf({ page: "run", id, pane });
+export function TreeLink({ icon: NodeIcon, name, href, current, mono, depth = 0, now, children }: LinkProps) {
+  const Element = href ? "a" : "div";
   return (
-    <a
+    <Element
       className={css.node}
       href={href}
-      aria-current={href === hrefOf({ page: "run", id, pane: selected }) ? "true" : undefined}
+      aria-current={current ? "true" : undefined}
       style={{ marginLeft: depth * INDENT }}
     >
       <NodeIcon size={15} stroke={1.5} aria-hidden />
@@ -43,8 +41,14 @@ export function TreeNode({ icon: NodeIcon, name, pane, mono, depth = 0, now, chi
           </span>
         ) : null}
       </span>
-    </a>
+    </Element>
   );
+}
+
+export function TreeNode({ pane, ...props }: Omit<LinkProps, "href" | "current"> & { pane: RunPane | null }) {
+  const { id, selected = null } = useContext(RunContext);
+  const href = hrefOf({ page: "session", id, pane });
+  return <TreeLink {...props} href={href} current={href === hrefOf({ page: "session", id, pane: selected })} />;
 }
 
 /** The count of a section, and how many of them are at work. */

@@ -33,7 +33,7 @@ func (p *browserPipelines) list(w http.ResponseWriter, r *http.Request) {
 	listed := []any{}
 	for _, document := range p.documents {
 		folder := document["workDir"]
-		if folder == request.WorkDir || request.WorkDir == "" && folder == "/work/shop" {
+		if folder == request.WorkDir || request.WorkDir == "" && (folder == "/work/shop" || folder == "/work/notes") {
 			listed = append(listed, document)
 		}
 	}

@@ -67,8 +67,8 @@ export function BoxRefusal({ row }: { row: ProjectBox }) {
   if (!refused) return null;
   return (
     <RowRefusal text={`${refused}. `} onClose={() => closeBoxError(boxKey(row))}>
-      <Anchor href={hrefOf({ page: "project", workDir: row.workDir, tab: "runs" })} size="sm">
-        Runs of {row.name}
+      <Anchor href={hrefOf({ page: "project", workDir: row.workDir, tab: "sessions" })} size="sm">
+        Sessions of {row.name}
       </Anchor>
     </RowRefusal>
   );

@@ -1,4 +1,4 @@
-import { Anchor, Group, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { Sort } from "../lib/listView";
 import { modelName } from "../lib/models";
@@ -9,9 +9,8 @@ import { S, needs, stateOf, type StateKind } from "../lib/store";
 import { RunDialogs, RunMenu, useRunQuestion } from "../run/RunActions";
 import { StateBadge } from "../run/StateBadge";
 import { StopButton } from "../run/StopButton";
-import { DataTable, Pager, sortRows, type Column } from "../ui/DataTable";
+import { PagedTable, RowName, type Column } from "../ui/DataTable";
 import { ProjectLink } from "../ui/ProjectLink";
-import ui from "../ui/ui.module.css";
 import { Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import css from "./pages.module.css";
@@ -31,17 +30,11 @@ function RunName({ run }: { run: SessionRow }) {
   return (
     <>
       <Group gap="sm" wrap="nowrap">
-        <Anchor
-          className={ui.opensRow}
-          href={hrefOf({ page: "run", id: run.id, pane: null })}
+        <RowName
+          href={hrefOf({ page: "session", id: run.id, pane: null })}
           title={sessionName(run.id, run.title)}
-          c="var(--ui-text)"
-          fw={500}
-          size="sm"
-          truncate
-        >
-          {run.title || "Untitled"}
-        </Anchor>
+          name={run.title || "Untitled"}
+        />
         {run.root?.scheduled && stateOf(run.root).k !== "later" ? <Tag>scheduled</Tag> : null}
         {run.root?.orch ? <Tag>orchestrator</Tag> : null}
       </Group>
@@ -144,7 +137,7 @@ export function SessionsTable(props: Props) {
   const { runs, ended = false, view, empty, withProject = false, sort, onSort, page, onPageChange } = props;
   const question = useRunQuestion();
   const columns: Column<SessionRow>[] = [
-    { title: "Run", sort: (run) => sessionName(run.id, run.title).toLowerCase(), cell: (run) => <RunName run={run} /> },
+    { title: "Session", sort: (run) => sessionName(run.id, run.title).toLowerCase(), cell: (run) => <RunName run={run} /> },
     ...(withProject ? [PROJECT] : []),
     ...(ended ? [] : [STATE]),
     ...MODEL_AND_START,
@@ -159,24 +152,24 @@ export function SessionsTable(props: Props) {
       cell: (run) => <RowActions run={run} onAsk={question.ask} />,
     });
   }
-  const pages = Math.max(1, Math.ceil(runs.length / PAGE));
-  const shown = Math.min(page, pages);
   const order = orderOf(columns, sort, ended);
   return (
     <>
-      <DataTable
-        rows={sortRows(runs, columns, order).slice((shown - 1) * PAGE, shown * PAGE)}
+      <PagedTable
+        rows={runs}
         rowKey={(run) => run.id}
-        rowHref={(run) => hrefOf({ page: "run", id: run.id, pane: null })}
+        rowHref={(run) => hrefOf({ page: "session", id: run.id, pane: null })}
         sort={order}
         onSort={onSort}
         hold={{ view, current }}
         empty={empty}
         minWidth={700}
         columns={columns}
+        page={page}
+        size={PAGE}
+        onPageChange={onPageChange}
       />
       <RunDialogs question={question} />
-      <Pager page={shown} size={PAGE} total={runs.length} onChange={onPageChange} />
     </>
   );
 }

@@ -11,17 +11,17 @@ export function SessionEnd({ root, next }: { root: Root; next: bigint }) {
   if (next) {
     return (
       <div className={css.viewFoot}>
-        This run was cleared. It continues in{" "}
-        <Anchor inherit href={hrefOf({ page: "run", id: String(next), pane: null })}>run #{String(next)}</Anchor>.
+        This session was cleared. It continues in{" "}
+        <Anchor inherit href={hrefOf({ page: "session", id: String(next), pane: null })}>session #{String(next)}</Anchor>.
       </div>
     );
   }
   return (
     <Group justify="space-between" className={css.viewFoot}>
-      This run has ended.
+      This session has ended.
       {root.projectDir ? (
         <NewSessionButton
-          label={`New run in ${root.project}`}
+          label={`New session in ${root.project}`}
           name={root.project}
           place={{ kind: unlisted ? "folder" : "project", value: root.projectDir }}
         />

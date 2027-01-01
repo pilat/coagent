@@ -138,7 +138,7 @@
   gap: 12px;
 }
 
-.dialogList > div {
+.dialogList > :first-child {
   color: var(--ui-text-tertiary);
 }
 

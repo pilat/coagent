@@ -48,8 +48,6 @@ afterEach(() => {
 describe("starting a session", () => {
   it.each<{ name: string; place: SessionPlace; workDir: string; create?: object }>([
     { name: "a listed project", place: { kind: "project", value: "/srv/api" }, workDir: "/srv/api" },
-    { name: "an existing folder", place: { kind: "folder", value: "/src/tool" }, workDir: "/src/tool" },
-    { name: "a new project", place: { kind: "new", value: "tool" }, workDir: "/projects/fresh", create: { name: "tool" } },
     { name: "a temporary project", place: { kind: "temporary", value: "" }, workDir: "/projects/fresh", create: { temporary: true } },
   ])("starts in $name before listing and sending", async ({ place, workDir, create }) => {
     expect(await startSession(place, "model", "Do the work", [])).toBe("7");
@@ -96,10 +94,10 @@ describe("starting a session", () => {
     expect(sessions.setSessionTitle).not.toHaveBeenCalled();
   });
 
-  it("rejects a refused project without creating, sending or storing a session", async () => {
+  it("rejects a refused temporary project without creating, sending or storing a session", async () => {
     const refusal = new Error("project refused");
     vi.mocked(discovery.createProject).mockRejectedValue(refusal);
-    await expect(startSession({ kind: "new", value: "tool" }, "", "Keep this task", []))
+    await expect(startSession({ kind: "temporary", value: "" }, "", "Keep this task", []))
       .rejects.toBe(refusal);
     expect(sessions.createSession).not.toHaveBeenCalled();
     expect(discovery.listProjects).not.toHaveBeenCalled();
@@ -111,7 +109,7 @@ describe("starting a session", () => {
   it("rejects a refused session without listing, sending or storing a message", async () => {
     const refusal = new Error("folder missing");
     vi.mocked(sessions.createSession).mockRejectedValue(refusal);
-    await expect(startSession({ kind: "folder", value: "/missing" }, "", "Keep this task", []))
+    await expect(startSession({ kind: "project", value: "/missing" }, "", "Keep this task", []))
       .rejects.toBe(refusal);
     expect(discovery.listProjects).not.toHaveBeenCalled();
     expect(sessions.listSessions).not.toHaveBeenCalled();

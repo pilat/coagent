@@ -25,19 +25,19 @@ beforeEach(() => {
   view.filter = "ended";
 });
 
-it.each(["runs", "project"])("keeps unread, failed and empty details apart on %s", (page) => {
+it.each(["sessions", "project"])("keeps unread, failed and empty details apart on %s", (page) => {
   const html = () => renderToStaticMarkup(<MantineProvider env="test">
-    {page === "runs" ? <SessionsPage /> : <ProjectPage workDir="/src/tool" tab="runs" />}
+    {page === "sessions" ? <SessionsPage /> : <ProjectPage workDir="/src/tool" tab="sessions" />}
   </MantineProvider>);
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
   expect(html()).toContain("mantine-Loader-root");
-  expect(html()).not.toContain("No ended runs.");
+  expect(html()).not.toContain("No ended sessions.");
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: "Read refused" });
   expect(html()).toContain("Read refused");
   expect(html()).not.toContain("mantine-Loader-root");
-  expect(html()).not.toContain("No ended runs.");
+  expect(html()).not.toContain("No ended sessions.");
   vi.mocked(useDetails).mockReturnValue({ details: [], ended: [], error: null });
-  expect(html()).toContain("No ended runs.");
+  expect(html()).toContain("No ended sessions.");
   view.filter = "live";
   vi.mocked(useDetails).mockReturnValue({ details: null, ended: [], error: null });
   expect(html()).not.toContain("mantine-Loader-root");

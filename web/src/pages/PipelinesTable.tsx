@@ -10,10 +10,10 @@ import { tsDate } from "../lib/store";
 import { BlockStrip } from "../pipeline/BlockStrip";
 import { RemovePipelineButton } from "../pipeline/RemovePipeline";
 import { ScheduleNote } from "../pipeline/ScheduleFacts";
-import { DataTable, sortRows, type Column } from "../ui/DataTable";
+import { DataTable, RowName, sortRows, type Column } from "../ui/DataTable";
 import { ProjectLink } from "../ui/ProjectLink";
 import { StatusBadge } from "../ui/StatusBadge";
-import ui from "../ui/ui.module.css";
+import { NewRunButton } from "../pipeline/run/NewRun";
 import css from "./pages.module.css";
 import { When } from "./When";
 
@@ -22,20 +22,7 @@ const pageOf = ({ workDir, id }: Pipeline) => hrefOf({ page: "pipeline", workDir
 const NAME: Column<Pipeline> = {
   title: "Pipeline",
   sort: ({ name }) => name.toLowerCase(),
-  cell: (pipeline) => (
-    <Anchor
-      className={ui.opensRow}
-      href={pageOf(pipeline)}
-      title={pipeline.name}
-      c="var(--ui-text)"
-      fw={500}
-      size="sm"
-      display="block"
-      truncate
-    >
-      {pipeline.name}
-    </Anchor>
-  ),
+  cell: (pipeline) => <RowName href={pageOf(pipeline)} name={pipeline.name} />,
 };
 
 const PROJECT: Column<Pipeline> = {
@@ -48,10 +35,10 @@ const PROJECT: Column<Pipeline> = {
 function LastRun({ lastRun }: Pipeline) {
   if (!lastRun) return <Text size="sm" c="dimmed">Never</Text>;
   return (
-    <span className={css.lastRun}>
+    <Anchor className={css.lastRun} href={hrefOf({ page: "run", id: String(lastRun.id), pane: null })} c="inherit">
       <StatusBadge {...runStatus(lastRun)} />
       <When at={tsDate(lastRun.startedAt)} />
-    </span>
+    </Anchor>
   );
 }
 
@@ -127,8 +114,13 @@ export function PipelinesTable(props: Props) {
     title: "Actions",
     hideTitle: true,
     right: true,
-    width: 56,
-    cell: (pipeline) => <RemovePipelineButton pipeline={pipeline} onRefresh={onRefresh} />,
+    width: 82,
+    cell: (pipeline) => (
+      <div className={css.pipelineActions}>
+        <NewRunButton only={pipeline} inRow />
+        <RemovePipelineButton pipeline={pipeline} onRefresh={onRefresh} />
+      </div>
+    ),
   };
   const columns = [NAME, ...(withProject ? [PROJECT] : []), ...FACTS, actions];
   const sorted = sortRows(pipelines, columns, sort);
@@ -140,7 +132,7 @@ export function PipelinesTable(props: Props) {
       sort={sort}
       onSort={onSort}
       hold={{ view, current: (row) => listed.find(({ id }) => id === row.id) ?? row }}
-      minWidth={740}
+      minWidth={762}
       columns={columns}
     />
   );

@@ -132,7 +132,7 @@ export function Composer({ runId, newest, live, ended, working, refusal, setting
   return (
     <Box component="form" className={css.composer} onSubmit={onSubmit}>
       {groups ? <Suggestions groups={groups} active={active} onHighlight={setHighlighted} onAccept={accept} /> : null}
-      {refusal ? <ErrorNote mb="sm">{refusal}</ErrorNote> : null}
+      {refusal ? <ErrorNote mb="sm" data-no-anchor>{refusal}</ErrorNote> : null}
       <FileField files={files} onChange={(added) => remember({ text, files: added })} disabled={disabled}>
         {(pick) => (
           <div className={css.box} data-disabled={disabled || undefined}>

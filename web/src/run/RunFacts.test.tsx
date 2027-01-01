@@ -47,7 +47,7 @@ it("shows no figures for an ended run", () => {
   const html = facts(status, true);
   expect(html).not.toContain("84k of 200k");
   expect(html).not.toContain("nothing measured yet");
-  for (const text of ["/stored/shop", "stored-model, high", "Started", "Ended", fullDate(tsDate(details.createdAt)!), fullDate(tsDate(details.killedAt)!), "Context and cost are not read for an ended run."]) expect(html).toContain(text);
+  for (const text of ["/stored/shop", "stored-model, high", "Started", "Ended", fullDate(tsDate(details.createdAt)!), fullDate(tsDate(details.killedAt)!), "Context and cost are not read for an ended session."]) expect(html).toContain(text);
   expect(html).not.toContain("/work/shop");
 });
 

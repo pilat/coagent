@@ -10,6 +10,7 @@ import { AddBlock } from "./AddBlock";
 import { CanvasContext } from "./CanvasContext";
 import css from "./drawing.module.css";
 import { KindIcon } from "./kinds";
+import { RunMarksContext } from "./run/RunMarks";
 
 type Common = {
   problems?: string[];
@@ -84,15 +85,21 @@ function After({ name }: { name: string }) {
 }
 
 export function BlockCard({ data: { block, problems = [], last }, selected, isConnectable }: NodeProps<DrawnBlock>) {
+  const state = useContext(RunMarksContext)?.of(block.name);
   return (
-    <div className={css.block} data-selected={selected || undefined} data-faulty={!!problems.length || undefined}>
+    <div
+      className={css.block}
+      data-selected={selected || undefined}
+      data-faulty={state?.failed || !!problems.length || undefined}
+      data-quiet={state?.quiet || undefined}
+    >
       <Handle type="target" position={Position.Top} className={css.target} isConnectable={isConnectable} />
       <KindIcon kind={block.kind} />
       <span className={css.words}>
         <span className={css.name} title={block.name}>
           {block.name}
         </span>
-        <Substance block={block} />
+        {state?.shown ?? <Substance block={block} />}
       </span>
       <Fault problems={problems} />
       <Handle type="source" position={Position.Bottom} className={css.end} isConnectable={isConnectable} />
@@ -109,6 +116,7 @@ export function StartMark({
   selected,
   isConnectable,
 }: NodeProps<DrawnStart>) {
+  const starter = useContext(RunMarksContext)?.start;
   const asks = inputs.length ? plural(inputs.length, "input") : "No inputs";
   const planned = schedules ? plural(schedules, "schedule") : "No schedule";
   return (
@@ -117,13 +125,13 @@ export function StartMark({
         <IconFlag3 size={15} stroke={1.6} aria-hidden />
       </span>
       <span className={css.words}>
-        <span className={css.name}>Run starts</span>
-        <span className={css.substance} title={inputs.join(", ") || undefined}>
-          {asks}
-        </span>
-        <span className={css.substance}>
-          {planned}{paused ? `, ${paused} paused` : ""}
-        </span>
+        <span className={css.name}>{starter === undefined ? "Run starts" : "Run started"}</span>
+        {starter === undefined ? (
+          <>
+            <span className={css.substance} title={inputs.join(", ") || undefined}>{asks}</span>
+            <span className={css.substance}>{planned}{paused ? `, ${paused} paused` : ""}</span>
+          </>
+        ) : <span className={css.substance}>{starter}</span>}
       </span>
       <Fault problems={problems} />
       <Handle type="source" position={Position.Bottom} className={css.end} isConnectable={isConnectable} />

@@ -82,7 +82,7 @@ it.each(["replacement", "error"])("keeps shown content after list loss during lo
     page.type(page.props);
     effects.splice(0).forEach((effect) => effect());
   }
-  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "2", pane: null });
+  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "session", id: "2", pane: null });
   expect(localMsgs("1")).toEqual([]);
   expect(localMsgs("2")).toMatchObject([{ ikey: "failed", text: "Keep the failed send" }]);
 });
@@ -134,5 +134,5 @@ it.each([false, true])("settles final inputs before carrying, even when stored k
   expect(localMsgs("1")).toEqual([]);
   expect(localMsgs("2")).toEqual([]);
   expect(useItems("2", { ...log, inputs: [], next: 0n }, null)).toEqual([]);
-  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "run", id: "2", pane: null });
+  expect(go).toHaveBeenCalledExactlyOnceWith({ page: "session", id: "2", pane: null });
 });

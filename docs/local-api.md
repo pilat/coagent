@@ -126,14 +126,23 @@ exactly `'self'`; every other response, including assets, missing files and the 
 `style-src 'self'` without a nonce. The build's `licenses.md` is embedded and served beside the page. See
 [ADR-0137](adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-A menu opens Projects, Runs, Pipelines, Environments, Secrets, Providers and Models. Projects includes the folders of live runs
-even when discovery leaves them out; a project's page shows its boxes, runs and Pipelines tab. Pipelines lists every project's
-stored pipelines and opens the canvas editor with settings as literal text. Blank pipeline and the Implement, check, push
+A menu opens Projects, Pipelines, Runs, Sessions, Environments, Secrets, Providers and Models. Projects includes the folders
+of live sessions even when discovery leaves them out. A project opens on Pipelines and also has Runs, Sessions and Environment tabs.
+Pipelines lists every visible project's stored pipelines and opens the canvas editor with settings as literal text.
+Blank pipeline and the Implement, check, push
 example are unsaved drafts until Save. The editor adds and connects AI, Bash, Python and Node blocks, names the pipeline
 in the page's heading and edits its image, inputs and schedules in Run starts. Save sends the
 whole document with its revision and shows the server's problems on the drawing. Undo includes Discard; leaving with
 changes asks, and a stale save offers loading the other version or keeping this draft for the next Save. Removing asks
-first and preserves existing runs. New run retains its independent-session form; pipeline launches use the API.
+first and preserves existing runs. New run keeps the pipeline version shown in the form and checks it against the
+saved version before its first send. After a lost answer, Start repeats the same request and key without rereading
+the pipeline. An edit of the form makes a new key. After a definite refusal or an invalid argument, Start checks
+the pipeline again.
+`StartRun` accepts a pipeline ID without a revision precondition, so a save between
+the reread and the start can still change which stored revision the server launches.
+Runs uses `ListRuns` and opens the stored pipeline, executions, paths taken, script output and links to the AI sessions.
+An ended run can continue from a reached block through `RunAgain`, or start a fresh run with today's pipeline and the previous inputs.
+New session starts a standalone conversation. New project registers a folder without starting work.
 Environments names the pipelines using each box and offers Create box for an image they name before its box exists. It shows
 running and stopped boxes, their images and the default image, with filtering and actions to create,
 recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes
@@ -149,10 +158,10 @@ stay local; failed pipeline reads retain their documents and offer Try again. Gl
 full reads, independently of projects and sessions. Unsaved drafts survive those reads; the editor refreshes pipelines
 after its own save or removal, including an explicit folder read for a project outside the global listing.
 
-A run's page shows only the run in its address. If it sees a live run replaced by `/clear`, it carries unsent work
-and opens the replacement's address after pending sends settle. A run already cleared opens read-only with a
-continuation link. Ended runs read stored facts without asking their agent; process output needs an explicit
-read, and that or a sent-file download starts the project's box.
+A session's page shows only the conversation in its address. When a live session is replaced by `/clear`, it
+carries unsent work and opens the replacement after pending sends settle. A cleared session opens read-only with a
+continuation link. Ended and resting sessions read stored facts. A message wakes a resting session. Reads of process
+output and sent-file downloads are explicit actions that can start the project's box.
 
 Files under `/assets/` are named by content hash and cached as `public, max-age=31536000, immutable`; everything
 else is `no-cache`. A missing file under `/assets/` or with an extension is a plain 404; another path gets
@@ -795,7 +804,8 @@ See [ADR-0145](adr/0145-a-pipelines-schedules-are-the-servers.md).
 
 - `StartRun` takes `pipeline_id`, text `inputs` and a 1–128 byte `idempotency_key`. It requires every declared
   required input and refuses unknown names. One input is at most 32 KiB and all supplied text at most 128 KiB.
-  Reusing a key for the same client starts nothing and returns the first `run_id`, even after that run ended.
+  Reusing a key for the same client starts nothing and returns the first `run_id`, even after that run ended
+  or its pipeline changed or was removed.
   The run snapshots the document and inputs; later edits and removal never change it. Runs and sessions share
   one number space, so a run id never names a session.
 - `ListRuns` returns newest runs first. It takes `limit` 1–100, optional `work_dir` and `pipeline_id`,
@@ -892,8 +902,9 @@ handed to its box, a natural end's successors included. Boot fails them as inter
 began. Only an operator's RunAgain retries them. A command whose box is already being prepared can still
 start before the shutdown reaches it, and is interrupted like a running one.
 A process that clears its environment may escape its mark until the box stops, as for agents.
-The current Restart dialog does not name command blocks; there is no block time limit, and programs of one
-project share their environment and tokens. See [command blocks](box.md#command-blocks) and
+The Restart dialog names scripts that will stop and working AI sessions. A box's dialog lists only work in that box,
+using the run's stored image for its blocks and the default image for independent sessions. Command blocks have no
+block time limit and programs of one project share their environment and tokens. See [command blocks](box.md#command-blocks) and
 [ADR-0144](adr/0144-a-command-block-runs-in-the-box-without-a-session-or-an-agent.md).
 
 A quiet completed session with a final answer newer than its last accepted input ends its block as done.

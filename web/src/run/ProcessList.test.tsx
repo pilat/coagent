@@ -89,7 +89,7 @@ describe("the background processes of a run", () => {
         <ProcessRows processes={processes} hasMore={false} />
       </RunContext>,
     );
-    expect(/href="#\/runs\/1\/process\/end-0"[^>]*aria-current="true"/.test(html)).toBe(true);
+    expect(/href="#\/sessions\/1\/process\/end-0"[^>]*aria-current="true"/.test(html)).toBe(true);
     expect(html.includes("Show all")).toBe(count === 6);
   });
 
@@ -151,7 +151,7 @@ describe("the background processes of a run", () => {
     const list = [{ ...process("own", "completed"), ownerSessionId: 1n }, { ...process("other", "completed"), ownerSessionId: 2n }];
     const html = render(<RunContext value={{ id: "1", live: true, subagents }}><ProcessRows processes={list} hasMore={false} /></RunContext>);
     expect(html.match(/by inspect/g)).toHaveLength(1);
-    expect(html).toContain('href="#/runs/1/process/own"');
+    expect(html).toContain('href="#/sessions/1/process/own"');
   });
 
   it("draws a running process row of an ended run as idle", () => {

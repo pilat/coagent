@@ -57,7 +57,9 @@ export function MonoValue({ copy, path, quiet, image, children }: MonoProps) {
       {index < parts.length - 1 ? <wbr /> : null}
     </Fragment>
   )) : children;
-  const value = <code className={quiet ? css.quiet : css.mono}>{path ? <FolderPath>{children}</FolderPath> : words}</code>;
+  const look = quiet ? css.quiet : css.mono;
+  const imageQuiet = image && quiet ? ` ${css.imageQuiet}` : "";
+  const value = <code className={`${look}${imageQuiet}`}>{path ? <FolderPath>{children}</FolderPath> : words}</code>;
   if (!copy) return value;
   return (
     <span className={css.copyable}>
@@ -67,9 +69,9 @@ export function MonoValue({ copy, path, quiet, image, children }: MonoProps) {
   );
 }
 
-export function Figure({ label, children }: { label: string; children: ReactNode }) {
+export function Figure({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
-    <span className={css.figure}>
+    <span className={css.figure} title={title}>
       {label}
       <span className={css.figureValue}>{children}</span>
     </span>

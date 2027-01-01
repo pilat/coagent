@@ -4,7 +4,7 @@ import { S, saveLocalMsgs } from "../lib/store";
 import { render } from "../test/render";
 import { SearchInput } from "../ui/SearchInput";
 import { StateFilter } from "../ui/StateFilter";
-import { SessionsCard } from "./SessionsCard";
+import { SessionsCard, useSessionsView } from "./SessionsCard";
 import { SessionsTable } from "./SessionsTable";
 
 vi.mock("../ui/SearchInput", () => ({ SearchInput: vi.fn(() => null) }));
@@ -36,7 +36,8 @@ it.each(["/work/coagent", undefined])("searches the fields named by its label: %
     id: String(index + 6), title, project: index === 2 ? "other" : "coagent",
     workDir: index === 2 ? "/work/other" : "/work/coagent", model: "", started: null, last: null,
   }));
-  const draw = () => render(<SessionsCard stored={{ details: [], ended, error: null }} workDir={workDir} onNewSession={() => {}} />);
+  const Card = () => <SessionsCard stored={{ details: [], ended, error: null }} list={useSessionsView(workDir)} workDir={workDir} />;
+  const draw = () => render(<Card />);
   draw();
   vi.mocked(SearchInput).mock.calls.at(-1)![0].onChange("agent");
   draw();

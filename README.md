@@ -49,8 +49,8 @@ start the daemon as a system service:
 into the web client; new tabs and bookmarks stay signed in. `coagent web` prints the link again, adding
 `api.listen` and the `web` API client to `config.yaml` if they are missing; `coagent web --new-token` replaces
 the token.
-The web client is an admin client with Projects (folders and their runs), Runs (live and ended work with names
-and dates), Environments (running or stopped boxes, their images
+The web client is an admin client with Projects, Pipelines (drawings and schedules), Runs (pipeline launches
+and their outcomes), Sessions (conversations with an agent), Environments (running or stopped boxes, their images
 and the default image), Secrets (names and allowed hosts), and the Models menu group with Providers
 and Models. Environments and a project's Environment
 tab create, recreate and remove boxes; Environments also filters them by project, state and image. Secrets
@@ -62,9 +62,10 @@ Images, names, hosts, addresses, account paths, catalog names, model ids and tag
 An inline provider key is never shown and stays untouched by an edit until another key name is chosen.
 Keeping a provider's current key name also keeps working when its value is shorter than new choices allow.
 Saved settings wait for a restart; the bar below every page's header names them and offers Restart or Discard changes.
-New run starts work in a listed project or a temporary one;
-New project, on Projects, takes a name or an existing folder and the task of its first run.
-Paste a screenshot or copied file into its message box, or use the file picker, to send files with a message.
+New run starts a saved pipeline with its declared inputs. Follow its blocks on the drawing, read a script's
+output or an AI block's session, and continue a failed run from a block. New session starts a conversation
+in a listed or temporary project. New project takes a name or an existing folder.
+Paste a screenshot or copied file into a session's message box, or use the file picker, to send files with a message.
 The browser uses an 8 MiB request limit. Put a bigger file into the project's folder and write its path.
 
 The binary stays user-owned under `~/.local/bin` and the systemd unit runs it as
@@ -422,7 +423,7 @@ browser:
   network again but can fall back to the last valid disk snapshot. Arbitrary
   local model IDs need a matching catalog entry. A model that
   resolved before and later leaves its catalog keeps its last resolution: the daemon starts, warns, and
-  marks it in New run's model list and in `coagent status`.
+  marks it in New session's model list and in `coagent status`.
 - Shell environment activation is Bash-based. zsh and fish users can still run
   coagent, but do not get automatic per-directory mise/asdf/nvm/direnv capture.
 - Language servers and other command-line tools must be installed in the box.

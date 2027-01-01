@@ -22,7 +22,7 @@ const runs = Array.from({ length: 60 }, (_, i) => run(i + 1));
 const dated = runs.map((r, i) => ({ ...r, last: i === 7 ? null : new Date(1000 + i) }));
 const html = (rows: SessionRow[], page = 1, sort = NEWEST) =>
   render(<SessionsTable runs={rows} sort={sort} onSort={() => {}} page={page} onPageChange={() => {}} />);
-const shownIds = (text: string) => [...text.matchAll(/<a\b(?![^>]*aria-hidden="true")[^>]*href="#\/runs\/(\d+)"/g)].map((match) => match[1]);
+const shownIds = (text: string) => [...text.matchAll(/<a\b(?![^>]*aria-hidden="true")[^>]*href="#\/sessions\/(\d+)"/g)].map((match) => match[1]);
 
 afterEach(() => {
   S.models = [];
@@ -48,7 +48,7 @@ it("orders all sessions before it takes a page, with undated ones as the newest"
 });
 
 it("orders names before it takes a page", () => {
-  expect(shownIds(html(dated, 1, { by: "Run", desc: false })).slice(0, 2)).toEqual(["1", "10"]);
+  expect(shownIds(html(dated, 1, { by: "Session", desc: false })).slice(0, 2)).toEqual(["1", "10"]);
 });
 
 it("puts what waits for the operator above what works and what rests", () => {
@@ -69,10 +69,10 @@ it("offers Stop only while a session works, the menu while it is live, and nothi
   const working = html([run(1, { root: { ...root, over: false } })]);
   expect(working).toContain('aria-label="Stop"');
   expect(vi.mocked(StopButton).mock.calls.at(-1)?.[0].inRow).toBe(true);
-  expect(working).toContain("Actions on the run");
+  expect(working).toContain("Actions on the session");
   const idle = html([run(1, { root })]);
   expect(idle).not.toContain('aria-label="Stop"');
-  expect(idle).toContain("Actions on the run");
+  expect(idle).toContain("Actions on the session");
   expect(render(<SessionsTable ended runs={[run(1)]} sort={NEWEST} onSort={() => {}} page={1} onPageChange={() => {}} />))
     .not.toContain("Actions");
 });

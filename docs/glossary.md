@@ -969,7 +969,7 @@ The external source of model metadata — display name, context window, max outp
 _Avoid_: "model config" for this data.
 
 **last resolution**:
-What a model's catalog last answered for it, kept per (model, origin) pair in `~/.coagent/cache/catalog/resolved-models.json`. It is the catalog's own past answer, not an override or a second source, and losing the file reinstates the startup error. A model its catalog no longer lists runs on its last resolution and is marked in New run's model list and `coagent status` ([ADR-0086](adr/0086-resolved-model-survives-catalog-drop.md)).
+What a model's catalog last answered for it, kept per (model, origin) pair in `~/.coagent/cache/catalog/resolved-models.json`. It is the catalog's own past answer, not an override or a second source, and losing the file reinstates the startup error. A model its catalog no longer lists runs on its last resolution and is marked in New session's model list and `coagent status` ([ADR-0086](adr/0086-resolved-model-survives-catalog-drop.md)).
 _Avoid_: "previous catalog", "cached body" (those are the whole catalog snapshots the fetcher keeps).
 
 **model tag**:

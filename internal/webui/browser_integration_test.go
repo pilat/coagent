@@ -4,9 +4,7 @@ package webui
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -53,9 +51,10 @@ func TestHandler_TheBuiltClientRunsUnderItsPolicy(t *testing.T) {
 
 	for _, width := range []int{1440, 1024} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
-			assertRunsUnderItsPolicy(t, readBrowserReport(t, width))
+			assertRunsUnderItsPolicy(t, readBrowserReport(t, width, ""))
 		})
 	}
+	checkPipelineRunsUnderPolicy(t)
 }
 
 func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
@@ -74,7 +73,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 	assert.InDelta(t, 220, report.NavbarWidth, 1)
 	assert.Greater(t, report.MainPadding, 220.0)
 	assert.True(t, report.DialogShown)
-	assert.True(t, report.RefusalShown, "the API answers 503 to a new run, so it is refused")
+	assert.True(t, report.RefusalShown, "the API answers 503 to a new session, so it is refused")
 	assert.Equal(t, "keep me", report.KeptText)
 	assert.True(t, report.LogScrolls, "the log scrolls inside the window")
 	assert.True(t, report.LogFits, "a wide table scrolls by itself and nothing is wider than the log")
@@ -93,11 +92,11 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 	require.NotEmpty(t, report.Interactions)
 	for _, name := range []string{
 		"search_clear_hit", "search_clear_pointer", "search_cleared", "rename_keeps_fade", "rename_exit_unmounted",
-		"runs_covers_cell_bound", "runs_header_no_navigation", "runs_filter_no_navigation", "runs_empty_no_navigation",
-		"runs_first_cell_targets_row", "runs_last_cell_targets_row",
+		"sessions_covers_cell_bound", "sessions_header_no_navigation", "sessions_filter_no_navigation", "sessions_empty_no_navigation",
+		"sessions_first_cell_targets_row", "sessions_last_cell_targets_row",
 		"projects_covers_cell_bound", "projects_header_no_navigation", "projects_filter_no_navigation", "projects_empty_no_navigation",
 		"projects_first_cell_targets_row", "projects_last_cell_targets_row",
-		"new_run_asks_for_project", "kill_waits_for_answer", "order_held", "held_row_updates", "order_released",
+		"new_session_asks_for_project", "kill_waits_for_answer", "order_held", "held_row_updates", "order_released",
 		"project_pick_survives_redraw", "project_enter_closed", "project_edit_notes", "project_edit_missing", "refusal_keeps_place",
 		"keyboard_holds_order", "order_released_after_dialog", "menu_count_matches_filter",
 		"page_opens_at_top", "back_keeps_place", "tab_is_link", "back_to_pipelines",
@@ -142,12 +141,12 @@ func assertNothingMoves(t *testing.T, report pageReport) {
 	}
 }
 
-func readBrowserReport(t *testing.T, width int) pageReport {
+func readBrowserReport(t *testing.T, width int, probe string) pageReport {
 	t.Helper()
 	scripts := make(map[string][]byte)
 	for _, name := range []string{
 		"probe.js", "probe_lists.js", "probe_run.js", "probe_pipeline.js",
-		"probe_pipeline_editor.js", "probe_pipeline_handoff.js",
+		"probe_pipeline_editor.js", "probe_pipeline_handoff.js", "probe_pipeline_runs.js", "probe_run_launch.js", "probe_configuration.js",
 	} {
 		script, err := os.ReadFile("testdata/" + name)
 		require.NoError(t, err)
@@ -156,9 +155,9 @@ func readBrowserReport(t *testing.T, width int) pageReport {
 	reports := make(chan pageReport, 1)
 	browser := exec.CommandContext(t.Context(), "google-chrome", "--headless", "--no-sandbox", "--disable-gpu",
 		"--user-data-dir="+t.TempDir(), fmt.Sprintf("--window-size=%d,800", width))
-	server := httptest.NewServer(probedClient(scripts, reports, attachPointer(t, browser)))
+	server := httptest.NewServer(probedClient(scripts, reports, attachPointer(t, browser), probe))
 	t.Cleanup(server.Close)
-	browser.Args = append(browser.Args, server.URL)
+	browser.Args = append(browser.Args, server.URL+"?probe="+probe)
 
 	var stderr bytes.Buffer
 	browser.Stderr = &stderr
@@ -203,16 +202,20 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 	t.Helper()
 	for address, texts := range map[string][]string{
 		"#/projects":                             {"shop", "/work/shop"},
-		"#/projects/%2Fwork%2Fshop":              {"/work/shop", "Check", "Running"},
+		"#/projects/%2Fwork%2Fshop":              {"/work/shop", "Checked change", "Running"},
+		"#/projects/%2Fwork%2Fshop/sessions":     {"Check"},
 		"#/projects/%2Fwork%2Fshop/pipelines":    {"Checked change", "Pipelines"},
 		"#/projects/%2Fwork%2Fshop/pipelines/17": {"Checked change", "Implement", "Lint", "Push", "Fix"},
 		"#/projects/%2Fwork%2Fshop/environment":  {"Running", "image:old"},
 		"#/projects/%2Fwork%2Fgone/pipelines":    {"gone", "Unlisted pipeline"},
 		"#/projects/%2Fwork%2Fgone/pipelines/18": {"Unlisted pipeline", "Inspect"},
 		"#/pipelines":                            {"Checked change", "shop"},
-		"#/runs":                                 {"Check"},
-		"#/runs/7":                               {"Check", "a-wide-column", "Conversation"},
-		"#/runs/7/process/server-1":              {"Check", "Conversation", "server-1"},
+		"#/runs":                                 {"Checked change"},
+		"#/sessions":                             {"Check"},
+		"#/runs/7":                               {"Check"},
+		"#/runs/7/process/server-1":              {"server-1"},
+		"#/sessions/7":                           {"Check", "a-wide-column", "Conversation"},
+		"#/sessions/7/process/server-1":          {"Check", "Conversation", "server-1"},
 		"#/environments":                         {"image:new", "shop", "Running", "image:old", "gone", "Stopped"},
 		"#/secrets":                              {"FORGE", "example.com"},
 		"#/providers":                            {"main", "MODEL_KEY", "1 model"},
@@ -236,8 +239,12 @@ func assertTabsNameTheirPages(t *testing.T, titles map[string]string) {
 		{"#/projects/%2Fwork%2Fgone/pipelines/18", "Unlisted pipeline · coagent"},
 		{"#/pipelines", "Pipelines · coagent"},
 		{"#/runs", "Runs · coagent"},
+		{"#/sessions", "Sessions · coagent"},
 		{"#/runs/7", "Check · shop"},
 		{"#/runs/7/process/server-1", "Check · shop"},
+		{"#/projects/%2Fwork%2Fshop/sessions", "shop · coagent"},
+		{"#/sessions/7", "Check · shop"},
+		{"#/sessions/7/process/server-1", "Check · shop"},
 		{"#/environments", "Environments · coagent"},
 		{"#/secrets", "Secrets · coagent"},
 		{"#/providers", "Providers · coagent"},
@@ -248,52 +255,4 @@ func assertTabsNameTheirPages(t *testing.T, titles map[string]string) {
 		want[page.address] = page.title
 	}
 	assert.Equal(t, want, titles)
-}
-
-// Creation stays refused, so the New run form must keep its draft.
-func probedClient(scripts map[string][]byte, reports chan<- pageReport, pointer http.Handler) http.Handler {
-	client := Handler()
-	mux := http.NewServeMux()
-	for name, script := range scripts {
-		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "text/javascript")
-			_, _ = w.Write(script)
-		})
-	}
-	mux.Handle("POST /probe-pointer", pointer)
-	mux.HandleFunc("POST /probe-report", func(w http.ResponseWriter, r *http.Request) {
-		var report pageReport
-		if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
-			report.Error = "decode probe report: " + err.Error()
-		}
-		reports <- report
-		w.WriteHeader(http.StatusNoContent)
-	})
-	mux.HandleFunc("POST /", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	})
-	for call, answer := range pageAnswers() {
-		if responder, ok := answer.(http.HandlerFunc); ok {
-			mux.HandleFunc("POST /coagent.v1."+call, responder)
-			continue
-		}
-		mux.HandleFunc("POST /coagent.v1."+call, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(answer)
-		})
-	}
-	mux.Handle("GET /assets/", client)
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		recorder := httptest.NewRecorder()
-		client.ServeHTTP(recorder, r)
-		w.Header().Set("Content-Type", recorder.Header().Get("Content-Type"))
-		w.Header().Set("Content-Security-Policy", recorder.Header().Get("Content-Security-Policy"))
-		added := []byte(`<head><script src="/probe.js"></script><script src="/probe_lists.js"></script>` +
-			`<script src="/probe_run.js"></script><script src="/probe_pipeline.js"></script>` +
-			`<script src="/probe_pipeline_editor.js"></script>` +
-			`<script src="/probe_pipeline_handoff.js"></script>` + inlineScript)
-		_, _ = w.Write(bytes.Replace(recorder.Body.Bytes(), []byte("<head>"), added, 1))
-	})
-
-	return mux
 }

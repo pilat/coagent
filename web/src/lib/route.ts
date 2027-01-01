@@ -7,7 +7,8 @@ export type RunPane =
   | { kind: "process"; id: string }
   | { kind: "call"; owner: string; id: string };
 
-export type ProjectTab = "runs" | "pipelines" | "environment";
+export type BlockPane = { kind: "block"; name: string; attempt: string };
+export type ProjectTab = "runs" | "sessions" | "pipelines" | "environment";
 
 /** Every page of the client. The address keeps it in the hash, so a reload, a link and Back all land on it. */
 export type Route =
@@ -16,7 +17,9 @@ export type Route =
   | { page: "pipelines" }
   | { page: "pipeline"; workDir: string; id: string }
   | { page: "runs" }
-  | { page: "run"; id: string; pane: RunPane | null }
+  | { page: "run"; id: string; pane: RunPane | BlockPane | null }
+  | { page: "sessions" }
+  | { page: "session"; id: string; pane: RunPane | null }
   | { page: "environments" }
   | { page: "secrets" }
   | { page: "providers" }
@@ -40,14 +43,21 @@ function parsePane([kind, first, second]: string[]): RunPane | null {
 }
 
 const parseTab = (part = ""): ProjectTab => {
-  if (part === "pipeline") return "pipelines";
-  return part === "pipelines" || part === "environment" ? part : "runs";
+  return part === "sessions" || part === "runs" || part === "environment" ? part : "pipelines";
 };
+
+function parseBlock([kind, name, attempt = ""]: string[]): BlockPane | null {
+  const block = decoded(name);
+  return kind === "block" && block && /^\d*$/.test(attempt) ? { kind, name: block, attempt } : null;
+}
 
 /** An address that names no page is the list of runs. */
 export function parseRoute(hash: string): Route {
   const [section, id, ...rest] = hash.replace(/^#\//, "").split("/");
-  if (section === "runs" && /^\d+$/.test(id ?? "")) return { page: "run", id, pane: parsePane(rest) };
+  if (/^\d+$/.test(id ?? "")) {
+    if (section === "runs") return { page: "run", id, pane: parseBlock(rest) ?? parsePane(rest) };
+    if (section === "sessions") return { page: "session", id, pane: parsePane(rest) };
+  }
   if (section === "projects") {
     if (!id) return { page: "projects" };
     const workDir = decoded(id);
@@ -59,7 +69,8 @@ export function parseRoute(hash: string): Route {
   }
   if (section === "models" && !rest.length) return id ? { page: "models", provider: decoded(id) } : { page: "models" };
   if (
-    (section === "pipelines" || section === "environments" || section === "secrets" || section === "providers") &&
+    (section === "sessions" || section === "pipelines" || section === "environments" ||
+      section === "secrets" || section === "providers") &&
     !id &&
     !rest.length
   ) {
@@ -74,20 +85,24 @@ export function hrefOf(route: Route): string {
     return `#/projects/${encodeURIComponent(route.workDir)}/pipelines/${route.id}`;
   }
   if (route.page === "project") {
-    const address = `#/projects/${encodeURIComponent(route.workDir)}`;
-    return route.tab === "runs" ? address : `${address}/${route.tab}`;
+    return `#/projects/${encodeURIComponent(route.workDir)}/${route.tab}`;
   }
-  if (route.page !== "run") return `#/${route.page}`;
-  const { id, pane } = route;
-  if (!pane) return `#/runs/${id}`;
-  if (pane.kind === "call") return `#/runs/${id}/call/${pane.owner}/${encodeURIComponent(pane.id)}`;
-  return `#/runs/${id}/${pane.kind}/${encodeURIComponent(pane.id)}`;
+  if (route.page !== "run" && route.page !== "session") return `#/${route.page}`;
+  const { page, id, pane } = route;
+  const address = `#/${page}s/${id}`;
+  if (!pane) return address;
+  if (pane.kind === "call") return `${address}/call/${pane.owner}/${encodeURIComponent(pane.id)}`;
+  if (pane.kind === "block") {
+    return `${address}/block/${encodeURIComponent(pane.name)}${pane.attempt ? `/${pane.attempt}` : ""}`;
+  }
+  return `${address}/${pane.kind}/${encodeURIComponent(pane.id)}`;
 }
 
-const isList = ({ page }: Route) => page === "runs" || page === "projects" || page === "project";
+const isList = ({ page }: Route) => ["runs", "sessions", "projects", "project", "pipelines", "pipeline"].includes(page);
+const isItem = ({ page }: Route) => page === "run" || page === "session";
 
 let current = parseRoute(window.location.hash);
-let listed: Route = RUNS;
+let listed: Route | null = null;
 let pipelineList: Route | null = null;
 let held: ((next: Route, proceed: () => void) => void) | null = null;
 const listeners = new Set<() => void>();
@@ -112,8 +127,8 @@ window.addEventListener("hashchange", () => {
     }
     return;
   }
-  if (next.page === "run" && current.page !== "run") listed = isList(current) ? current : RUNS;
-  if (next.page === "pipeline" && current.page !== "pipeline" && current.page !== "run") {
+  if (isItem(next) && !isItem(current)) listed = isList(current) ? current : null;
+  if (next.page === "pipeline" && current.page !== "pipeline" && !isItem(current)) {
     pipelineList = current.page === "pipelines" || current.page === "project" ? current : null;
   }
   current = next;
@@ -123,7 +138,7 @@ window.addEventListener("hashchange", () => {
 export const currentRoute = () => current;
 
 /** The list from which the addressed run was opened; the runs when it was opened by its address. */
-export const lastList = () => listed;
+export const lastList = (fallback: Route) => listed ?? fallback;
 
 /** A pipeline returns to the list it was opened from, including its kept search and order. */
 export const cameFrom = (other: Route): Route => pipelineList ?? other;

@@ -16,15 +16,15 @@ it("links what is above a subagent inside the addressed run and names its metada
     <RunContext value={{ id: "1", subagents, live: false }}><SubagentView id="2" error="" /></RunContext>,
   );
   for (const word of ["inspect", "explore", "local", "You cannot message a subagent."]) expect(html).toContain(word);
-  expect(html).toMatch(/<a[^>]*href="#\/runs\/1"[^>]*>Write to the run</);
+  expect(html).toMatch(/<a[^>]*href="#\/sessions\/1"[^>]*>Write to the session</);
   const child = render(<RunContext value={{ id: "1", subagents, live: false }}><SubagentView id="3" error="" /></RunContext>);
-  expect(child).toContain('aria-label="Above in the run"');
-  expect(child).toContain('href="#/runs/1/subagent/2"');
-  expect(child).toContain('href="#/runs/1"');
+  expect(child).toContain('aria-label="Above in the session"');
+  expect(child).toContain('href="#/sessions/1/subagent/2"');
+  expect(child).toContain('href="#/sessions/1"');
 });
 
 it("names an unknown subagent and an empty list", () => {
-  expect(render(<SubagentView id="unknown" error="" />)).toContain("This run has no such subagent.");
+  expect(render(<SubagentView id="unknown" error="" />)).toContain("This session has no such subagent.");
   expect(render(<SubagentList error="" />)).toMatch(/Subagents<\/span><span[^>]*>none</);
 });
 

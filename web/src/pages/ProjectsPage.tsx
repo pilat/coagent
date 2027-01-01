@@ -3,7 +3,7 @@ import { IconFolders } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import type { Project } from "../gen/coagent/v1/coagent_pb";
 import { useListView } from "../lib/listView";
-import { projectList, runsOfProject, type ProjectRuns } from "../lib/projects";
+import { projectList, workOfProject, type ProjectWork } from "../lib/projects";
 import { hrefOf } from "../lib/route";
 import { S, loadAll, tsDate } from "../lib/store";
 import { Card } from "../ui/Card";
@@ -16,17 +16,18 @@ import { Empty, Loading } from "../ui/States";
 import { FolderPath, Tag } from "../ui/Values";
 import { Ago } from "./Ago";
 import { useNewProject } from "./NewProject";
-import { PlusButton, useNewSession } from "./NewSession";
+import { PlusButton } from "./NewSession";
+import { useNewRun } from "../pipeline/run/NewRun";
 import css from "./pages.module.css";
 import { ProjectState } from "./ProjectState";
 
-type Filter = "all" | keyof ProjectRuns;
-type Row = { project: Project; runs: ProjectRuns };
+type Filter = "all" | keyof ProjectWork;
+type Row = { project: Project; runs: ProjectWork };
 
 const FILTERS: { value: Filter; label: string; none: string }[] = [
-  { value: "all", label: "All", none: "No projects yet. Start a run in a folder and it becomes a project." },
-  { value: "live", label: "Live", none: "No project has live runs." },
-  { value: "working", label: "Working", none: "No project has a working run." },
+  { value: "all", label: "All", none: "No projects yet. Create one to draw a pipeline." },
+  { value: "live", label: "Live", none: "No project has live work." },
+  { value: "working", label: "Working", none: "No project has work running." },
   { value: "needs", label: "Needs you", none: "No project needs you." },
 ];
 
@@ -58,7 +59,7 @@ const COLUMNS: Column<Row>[] = [
       </Group>
     ),
   },
-  { title: "Live runs", right: true, width: 110, sort: ({ runs }) => runs.live, cell: ({ runs }) => runs.live },
+  { title: "Live", right: true, width: 90, sort: ({ runs }) => runs.live, cell: ({ runs }) => runs.live },
   {
     title: "Last activity",
     right: true,
@@ -85,7 +86,7 @@ const actions = (onNewSession: (workDir: string) => void): Column<Row> => ({
   ),
 });
 
-const current = ({ project }: Row): Row => ({ project, runs: runsOfProject(project.workDir) });
+const current = ({ project }: Row): Row => ({ project, runs: workOfProject(project.workDir) });
 
 type NoProjectsProps = {
   filter: Filter;
@@ -129,12 +130,12 @@ export function ProjectsPage() {
     page: 1,
   });
   const { filter, text, sort } = view;
-  const newSession = useNewSession({ kind: "project", value: "" });
+  const newRun = useNewRun();
   const newProject = useNewProject();
   const wanted = text.trim().toLowerCase();
   const found: Row[] = projectList()
     .filter((project) => `${project.name} ${project.workDir}`.toLowerCase().includes(wanted))
-    .map((project) => ({ project, runs: runsOfProject(project.workDir) }));
+    .map((project) => ({ project, runs: workOfProject(project.workDir) }));
   const rowsOf = (value: Filter) => (value === "all" ? found : found.filter(({ runs }) => runs[value] > 0));
   const rows = rowsOf(filter);
   const known = S.loaded || found.length > 0;
@@ -142,7 +143,7 @@ export function ProjectsPage() {
   return (
     <Page
       title="Projects"
-      description="Folders the agent has worked in. Open one for its runs and environment."
+      description="Open a project for its pipelines, runs, sessions and environment."
       failed={S.error ? { what: "the projects", reason: S.error, onRetry: () => void loadAll() } : null}
       actions={newProjectButton}
     >
@@ -168,7 +169,7 @@ export function ProjectsPage() {
           <DataTable
             rows={sortRows(rows, COLUMNS, sort)}
             rowKey={({ project }) => project.workDir}
-            rowHref={({ project }) => hrefOf({ page: "project", workDir: project.workDir, tab: "runs" })}
+            rowHref={({ project }) => hrefOf({ page: "project", workDir: project.workDir, tab: "pipelines" })}
             sort={sort}
             onSort={(order) => show({ sort: order })}
             hold={{ view, current }}
@@ -182,11 +183,11 @@ export function ProjectsPage() {
               />
             ) : <Loading />}
             minWidth={700}
-            columns={[...COLUMNS, actions((workDir) => newSession.open({ kind: "project", value: workDir }))]}
+            columns={[...COLUMNS, actions((workDir) => newRun.open({ workDir }))]}
           />
         </Card>
       ) : null}
-      {newSession.form}
+      {newRun.form}
       {newProject.form}
     </Page>
   );

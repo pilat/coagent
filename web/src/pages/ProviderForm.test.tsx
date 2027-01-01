@@ -55,11 +55,11 @@ it("says in the client's words that a catalog does not know a model, and leaves 
 });
 
 it.each([
-  [0, "No live run uses it."],
-  [1, "1 live run uses it. After the restart it goes on with the default model, Haiku."],
-  [3, "3 live runs use it. After the restart they go on with the default model, Haiku."],
-])("says what %i runs do without the model", (runs, text) => {
-  expect(removalText(runs, "Haiku")).toBe(text);
+  [0, "No live session uses it."],
+  [1, "1 live session uses it. After the restart it goes on with the default model, Haiku."],
+  [3, "3 live sessions use it. After the restart they go on with the default model, Haiku."],
+])("says what %i sessions do without the model", (sessions, text) => {
+  expect(removalText(sessions, "Haiku")).toBe(text);
 });
 
 it("promises that a key stays only when the secrets file has it", () => {

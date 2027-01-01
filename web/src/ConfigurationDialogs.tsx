@@ -1,11 +1,12 @@
 import { Text } from "@mantine/core";
 import { C, closeRollbackNote, discardChanges, restartServer, restarting, useConfigurationAct } from "./lib/configuration";
 import { Kind, count, described, named } from "./lib/differences";
-import { listedSessions } from "./lib/sessionRows";
+import { useWorkingRuns, workingSessions } from "./lib/workingRuns";
 import css from "./shell.module.css";
 import { ConfirmDialog, DialogList } from "./ui/ConfirmDialog";
+import { workingRunLinks } from "./run/WorkingRuns";
 import { RunLink } from "./ui/RunLink";
-import { Note } from "./ui/States";
+import { Note, ReadError, Waiting } from "./ui/States";
 import { MonoValue } from "./ui/Values";
 
 const SHOWN_RUNS = 5;
@@ -13,7 +14,8 @@ const SHOWN_RUNS = 5;
 export function RestartDialog({ onClose }: { onClose: () => void }) {
   const { busy, refusal, run: restart } = useConfigurationAct(restartServer, onClose);
   const pending = C.value?.pending ?? [];
-  const working = listedSessions([], "working");
+  const working = workingSessions();
+  const work = useWorkingRuns();
   const more = working.length - SHOWN_RUNS;
   return (
     <ConfirmDialog
@@ -21,6 +23,7 @@ export function RestartDialog({ onClose }: { onClose: () => void }) {
       title="Restart the server?"
       confirm="Restart"
       busy={busy}
+      blocked={work.pending || !!work.error}
       error={refusal?.text}
       onConfirm={() => void restart()}
       onClose={onClose}
@@ -31,17 +34,18 @@ export function RestartDialog({ onClose }: { onClose: () => void }) {
       />
       {working.length ? (
         <DialogList
-          label="Interrupted"
+          label="AI sessions"
+          foot={working.length === 1 ? "It goes on by itself." : "They go on by themselves."}
           items={[
             ...working.slice(0, SHOWN_RUNS).map((run) => <RunLink run={run} withProject onFollow={onClose} />),
             ...(more > 0 ? [`and ${more} more`] : []),
           ]}
         />
       ) : null}
-      <div>
-        {working.length ? "Each run repeats nothing and goes on by itself after the restart. " : "No run is working. "}
-        Commands and background processes in the boxes stop. The server is away for up to a minute.
-      </div>
+      {work.runs.length ? <DialogList label="Runs" items={workingRunLinks(work.runs, onClose, true)} /> : null}
+      {work.error ? <ReadError onRetry={work.retry}>Cannot read what is working: {work.error}</ReadError>
+        : work.pending ? <Waiting text="Checking what is working…" /> : !working.length && !work.runs.length ? <div>Nothing is working.</div> : null}
+      <div>Commands and background processes in the boxes stop. The server is away for up to a minute.</div>
     </ConfirmDialog>
   );
 }

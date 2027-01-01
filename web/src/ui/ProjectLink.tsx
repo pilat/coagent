@@ -14,7 +14,7 @@ type Props = {
 };
 
 /** A project's name, leading to its page. */
-export function ProjectLink({ workDir, name, opensRow, quiet, tab = "runs" }: Props) {
+export function ProjectLink({ workDir, name, opensRow, quiet, tab = "pipelines" }: Props) {
   return (
     <Group gap="sm" wrap="nowrap" miw={0}>
       <IconFolder size={15} stroke={1.5} color="var(--ui-text-tertiary)" className={css.icon} aria-hidden />
