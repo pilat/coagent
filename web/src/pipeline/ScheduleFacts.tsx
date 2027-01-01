@@ -26,9 +26,9 @@ export function ScheduleFacts({ schedule, stored }: { schedule: PipelineSchedule
   );
 }
 
-export function ScheduleNote({ note, truncate }: { note?: string; truncate?: boolean }) {
+export function ScheduleNote({ note }: { note?: string }) {
   return note ? (
-    <Text size="xs" className={css.skipped} truncate={truncate} title={truncate ? note : undefined}>
+    <Text size="xs" className={css.skipped}>
       {note}
     </Text>
   ) : null;

@@ -27,7 +27,7 @@ it("undoes one act at a time over inputs and schedules and restores served sched
   Object.assign(stored.schedules[0], {
     nextAt: timestampFromDate(new Date("2027-01-02T09:00Z")),
     lastRunId: 812n,
-    note: "skipped 09:00: run #812 was still running",
+    note: "skipped 2 Jan 09:00 (UTC): run #812 was still running",
   });
   const view = draftHook(() => usePipelineDraft(stored));
   const past: Pipeline[] = [];

@@ -14,8 +14,9 @@ export type Column<Row> = {
   /** Figures and row actions stand on the right. */
   right?: boolean;
   width?: number | string;
-  /** Hidden below lg by default when set, or below the named breakpoint. */
-  wide?: boolean | "xl";
+  className?: string;
+  /** Hidden below lg when set. */
+  wide?: boolean;
   sort?: (row: Row) => SortKey;
   firstDesc?: boolean;
   cell: (row: Row) => ReactNode;
@@ -45,7 +46,9 @@ function compare(a: SortKey, b: SortKey, desc: boolean): number {
   return desc ? -order : order;
 }
 
-const visibleFrom = (wide: Column<unknown>["wide"]) => wide === true ? "lg" : wide || undefined;
+function cellClass({ className, right }: { className?: string; right?: boolean }) {
+  return [className, right && css.right].filter(Boolean).join(" ") || undefined;
+}
 
 export function sortRows<Row>(rows: Row[], columns: Column<Row>[], { by, desc }: Sort): Row[] {
   const key = columns.find((column) => column.title === by)?.sort;
@@ -110,8 +113,8 @@ export function DataTable<Row>(props: Props<Row>) {
               <Table.Th
                 key={column.title}
                 w={column.width}
-                visibleFrom={visibleFrom(column.wide)}
-                className={column.right ? css.right : undefined}
+                visibleFrom={column.wide ? "lg" : undefined}
+                className={cellClass(column)}
                 aria-sort={ariaSort(column.title, sort)}
               >
                 {column.sort && sort && onSort ? (
@@ -129,9 +132,13 @@ export function DataTable<Row>(props: Props<Row>) {
             return (
               <Fragment key={rowKey(row)}>
                 <Table.Tr data-row={rowKey(row)}>
-                  {columns.map(({ title, right, wide, cell }) => (
-                    <Table.Td key={title} className={right ? css.right : undefined} visibleFrom={visibleFrom(wide)}>
-                      {cell(row)}
+                  {columns.map((column) => (
+                    <Table.Td
+                      key={column.title}
+                      className={cellClass(column)}
+                      visibleFrom={column.wide ? "lg" : undefined}
+                    >
+                      {column.cell(row)}
                       {rowHref ? <a className={css.rowCover} href={rowHref(row)} aria-hidden tabIndex={-1} /> : null}
                     </Table.Td>
                   ))}

@@ -1,4 +1,4 @@
-import { Select, Switch, Textarea, TextInput } from "@mantine/core";
+import { defaultOptionsFilter, Select, Switch, Textarea, TextInput } from "@mantine/core";
 import { useState } from "react";
 import type { PipelineInput, PipelineSchedule } from "../gen/coagent/v1/coagent_pb";
 import { cronOf, planOf, WEEKDAYS, type Plan, type Rhythm } from "../lib/schedule";
@@ -20,12 +20,12 @@ const ZONES = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zon
 type Change = (change: Partial<PipelineSchedule>, kind?: string) => void;
 type Fields = { schedule: PipelineSchedule; onChange: Change };
 
-function validZone(timeZone: string): boolean {
+function resolvedZone(timeZone: string): string | undefined {
+  if (!timeZone || /^[+-]/.test(timeZone)) return undefined;
   try {
-    Intl.DateTimeFormat(undefined, { timeZone });
-    return true;
+    return Intl.DateTimeFormat(undefined, { timeZone }).resolvedOptions().timeZone;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -37,8 +37,9 @@ function ScheduleTime({ schedule: { cron, timeZone }, onChange }: Fields) {
   const rhythm = own === cron ? "own" : read.rhythm;
   const zone = timeZone || "UTC";
   const choices = ZONES.includes(zone) ? ZONES : [zone, ...ZONES];
-  const typed = search.toLowerCase();
-  const offer = typed && !choices.some((choice) => choice.toLowerCase() === typed) && validZone(search);
+  const resolved = resolvedZone(search);
+  const extra = resolved && !choices.includes(resolved) ? resolved : undefined;
+  const alias = resolved && !resolved.toLowerCase().includes(search.trim().toLowerCase()) ? resolved : undefined;
   const set = (change: Partial<Plan>, kind?: string) => {
     const next = cronOf({ ...read, rhythm, ...change }, cron);
     if (next !== cron) onChange({ cron: next }, kind);
@@ -96,7 +97,12 @@ function ScheduleTime({ schedule: { cron, timeZone }, onChange }: Fields) {
         allowDeselect={false}
         limit={60}
         onSearchChange={searchZone}
-        data={offer ? [search, ...choices] : choices}
+        data={extra ? [extra, ...choices] : choices}
+        filter={alias ? (args) => {
+          const matches = defaultOptionsFilter(args) as typeof args.options;
+          if (!args.search) return matches;
+          return [{ value: alias, label: alias }, ...matches].slice(0, args.limit);
+        } : undefined}
         value={zone}
         onChange={(value) => value && value !== zone && onChange({ timeZone: value })}
       />
@@ -135,6 +141,11 @@ export function ScheduleItem({ schedule, stored, inputs, problems, opened, onTog
       onToggle={onToggle}
       onRemove={onRemove}
     >
+      <Switch
+        label="Paused"
+        checked={schedule.paused}
+        onChange={(e) => onChange({ paused: e.currentTarget.checked })}
+      />
       <ScheduleTime schedule={schedule} onChange={onChange} />
       {inputs.map(({ name, required, multiline, help }) => {
         const value = Object.hasOwn(schedule.inputs, name) ? schedule.inputs[name] : "";
@@ -154,11 +165,6 @@ export function ScheduleItem({ schedule, stored, inputs, problems, opened, onTog
           />
         );
       })}
-      <Switch
-        label="Paused"
-        checked={schedule.paused}
-        onChange={(e) => onChange({ paused: e.currentTarget.checked })}
-      />
     </FoldItem>
   );
 }

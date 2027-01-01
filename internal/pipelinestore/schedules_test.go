@@ -102,7 +102,7 @@ func TestFire_SkipsOnlyWhileItsLastRunWorks(t *testing.T) {
 			assert.Empty(t, f.fire(now.Add(time.Minute)))
 			listed, err := f.store.Pipeline(t.Context(), saved.ID)
 			require.NoError(t, err)
-			assert.Equal(t, "skipped 09:01: run #1 was still running", listed.Schedules[0].Note)
+			assert.Equal(t, "skipped 4 Jan 09:01 (UTC): run #1 was still running", listed.Schedules[0].Note)
 			assert.Equal(t, id, listed.Schedules[0].LastRunID)
 			if end == controllerapi.BlockStopped {
 				_, err = f.store.StopRun(t.Context(), id)
@@ -121,6 +121,19 @@ func TestFire_SkipsOnlyWhileItsLastRunWorks(t *testing.T) {
 			assert.Empty(t, listed.Schedules[0].Note)
 		})
 	}
+}
+
+func TestFire_SkipNoteUsesTheScheduleDateAndZone(t *testing.T) {
+	t.Parallel()
+	f, saved := scheduledFixture(t, "* * * * *")
+	saved.Schedules[0].TimeZone = "Asia/Tokyo"
+	saved = f.save(saved)
+	now := scheduleMinute().Add(6 * time.Hour)
+	require.Len(t, f.fire(now), 1)
+	require.Empty(t, f.fire(now.Add(time.Minute)))
+	listed, err := f.store.Pipeline(t.Context(), saved.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "skipped 5 Jan 00:01 (Asia/Tokyo): run #1 was still running", listed.Schedules[0].Note)
 }
 
 func TestFire_AMissedMinuteAndABackwardClockStartNothing(t *testing.T) {

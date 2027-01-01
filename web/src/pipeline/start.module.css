@@ -107,6 +107,7 @@
   margin: 0;
   color: var(--ui-tone-busy);
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .missing {

@@ -103,7 +103,7 @@ func (m *scheduleModel) fire() bool {
 	m.consumed = m.minute
 	if m.state == controllerapi.RunRunning {
 		at := scheduleMinute().Add(time.Duration(m.minute) * time.Minute)
-		m.note = fmt.Sprintf("skipped %s: run #%d was still running", at.Format("15:04"), m.lastRun)
+		m.note = fmt.Sprintf("skipped %s (UTC): run #%d was still running", at.Format("2 Jan 15:04"), m.lastRun)
 		return false
 	}
 	m.count++

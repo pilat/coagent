@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Children, isValidElement, type ComponentProps, type ReactNode } from "react";
 import { expect, it, vi } from "vitest";
-import type { Select } from "@mantine/core";
+import { defaultOptionsFilter, Switch, type Select } from "@mantine/core";
 import { BlockSchema } from "../gen/coagent/v1/coagent_pb";
 import { removeInput } from "../lib/pipelineStart";
 import { draftHook } from "../test/draftHook";
@@ -50,8 +50,7 @@ function panel(stored = checkedChange()) {
 
 it("names still-used removed inputs until their references go away or they are declared again", () => {
   const stored = checkedChange();
-  stored.blocks[0].ai!.instructions = "{{input.task}}";
-  stored.blocks[0].ai!.message = "";
+  stored.blocks[0].ai!.message = "{{input.task}}";
   stored.blocks.unshift(create(BlockSchema, { name: "Prepare", script: 'echo "$COAGENT_INPUT_TASK"' }));
   const view = panel(stored);
   const [task] = view.inputs();
@@ -86,16 +85,20 @@ it.each(["inputs", "schedules"] as const)("closes %s on an outside count change 
 });
 
 it.each([
-  ["Asia/Kolkata", "Asia/Kolkata"],
+  ["asia/kolkata", Intl.DateTimeFormat(undefined, { timeZone: "Asia/Kolkata" }).resolvedOptions().timeZone],
   ["Etc/GMT+5", "Etc/GMT+5"],
   ["europe/berlin", "Europe/Berlin"],
-])("offers a selectable time zone for %s", (search, zone) => {
+  ["singapore", "Asia/Singapore"],
+  ["japan", "Asia/Tokyo"],
+  ["met", "Europe/Brussels", "America/Metlakatla"],
+])("offers a selectable time zone for %s", (search, zone, ordinaryMatch?: string) => {
   const [schedule] = checkedChange().schedules;
   const onChange = vi.fn();
   const item = ScheduleItem({
     schedule, onChange, inputs: [], problems: [], opened: true, onToggle: vi.fn(), onRemove: vi.fn(),
   });
-  const time = Children.toArray(item.props.children)[0] as React.ReactElement;
+  const time = Children.toArray(item.props.children)
+    .find((child) => isValidElement(child) && child.type !== Switch) as React.ReactElement;
   const fields = draftHook(() => (time.type as (props: typeof time.props) => ReactNode)(time.props));
   const select = () => elements(fields.draw())
     .map(({ props }) => props as ComponentProps<typeof Select>)
@@ -103,9 +106,33 @@ it.each([
   select().onSearchChange?.(search);
   expect(select().data).toContain(zone);
   if (search !== zone) expect(select().data).not.toContain(search);
+  const { data, filter, limit } = select();
+  const options = (data as string[]).map((value) => ({ value, label: value }));
+  const visible = filter ? filter({ options, search, limit: limit! }) : defaultOptionsFilter({
+    options, search, limit: limit!,
+  });
+  expect(visible).toContainEqual({ value: zone, label: zone });
+  if (ordinaryMatch) {
+    expect(visible.slice(0, 2)).toEqual([
+      { value: zone, label: zone },
+      { value: ordinaryMatch, label: ordinaryMatch },
+    ]);
+    expect(filter?.({ options, search, limit: 1 })).toEqual([{ value: zone, label: zone }]);
+  }
   expect(onChange).not.toHaveBeenCalled();
   select().onChange?.(zone, { value: zone, label: zone });
   expect(onChange).toHaveBeenCalledWith({ timeZone: zone });
   select().onSearchChange?.("No/such-zone");
   expect(select().data).not.toContain("No/such-zone");
+  select().onSearchChange?.("+05:30");
+  expect(select().data).not.toContain("+05:30");
+});
+
+it("puts the pause switch first in an open schedule", () => {
+  const [schedule] = checkedChange().schedules;
+  const item = ScheduleItem({
+    schedule, onChange: vi.fn(), inputs: [], problems: [], opened: true, onToggle: vi.fn(), onRemove: vi.fn(),
+  });
+  const [first] = Children.toArray(item.props.children);
+  expect(isValidElement(first) && first.type === Switch).toBe(true);
 });

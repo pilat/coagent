@@ -16,12 +16,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("filters to pipelines with schedules, including paused ones, in both lists", () => {
+it("filters to pipelines with an active schedule in both lists", () => {
   const scheduled = { ...checkedChange(), name: "Scheduled pipeline" };
-  scheduled.schedules[0].paused = true;
+  const paused = { ...checkedChange(), id: 9n, name: "Paused pipeline" };
+  paused.schedules[0].paused = true;
+  scheduled.schedules.push({ ...paused.schedules[0] });
   const manual = { ...checkedChange(), id: 8n, name: "Manual pipeline", schedules: [] };
   P.ready = true;
-  P.pipelines = [scheduled, manual];
+  P.pipelines = [scheduled, manual, paused];
   vi.spyOn(listView, "useListView").mockReturnValue([
     { filter: "scheduled", text: "", sort: { by: "Pipeline", desc: false }, page: 1 }, vi.fn(),
   ]);
@@ -30,9 +32,11 @@ it("filters to pipelines with schedules, including paused ones, in both lists", 
   for (const html of [render(<PipelinesPage />), project]) {
     expect(html).toContain("Scheduled pipeline");
     expect(html).toContain("Next start");
-    expect(html).toContain("Paused");
+    expect(html).not.toContain("Paused pipeline");
     expect(html).not.toContain("Manual pipeline");
   }
+  P.pipelines = [paused];
+  expect(render(<PipelinesPage />)).toContain("No pipeline starts by a schedule.");
 });
 
 it("lists every project's pipelines with their blocks and a way to the canvas", () => {
@@ -53,7 +57,7 @@ it("keeps the project table mounted when the last scheduled row leaves and a man
   const panel = ProjectPipelines({ workDir: manual.workDir, read });
   const table = panel?.props.children?.find((child: React.ReactElement | null) => child?.type === PipelinesTable);
   expect(table?.props.pipelines).toEqual([]);
-  expect(render(panel)).toContain("No pipeline in this project has a schedule.");
+  expect(render(panel)).toContain("No pipeline in this project starts by a schedule.");
 });
 
 it("offers the first pipelines when an empty project still has the Scheduled filter selected", () => {

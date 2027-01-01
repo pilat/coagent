@@ -7,6 +7,7 @@ import { render } from "../test/render";
 import type { Column } from "../ui/DataTable";
 import { holdRows } from "../ui/useHeldRows";
 import { PipelinesTable } from "./PipelinesTable";
+import css from "./pages.module.css";
 
 afterEach(() => {
   P.pipelines = [];
@@ -17,7 +18,7 @@ it("sorts by the earliest active next start and shows skips, paused schedules an
   const later = timestampFromDate(new Date("2027-01-02T10:00Z"));
   const [schedule] = checkedChange().schedules;
   const earlyPipeline = { ...checkedChange(), schedules: [
-    { ...schedule, nextAt: later, note: "skipped 09:00: run #812 was still running" },
+    { ...schedule, nextAt: later, note: "skipped 2 Jan 09:00 (UTC): run #812 was still running" },
     { ...schedule, cron: "0 8 * * *", nextAt: early },
   ] };
   const latePipeline = { ...checkedChange(), id: 8n, schedules: [
@@ -40,7 +41,7 @@ it("sorts by the earliest active next start and shows skips, paused schedules an
   expect(html).toMatch(/<small class="[^"]*timeZone[^"]*">your time<\/small>/);
   for (const text of [
     "Next start",
-    "skipped 09:00: run #812 was still running",
+    "skipped 2 Jan 09:00 (UTC): run #812 was still running",
     "Paused",
     "Next start not known yet",
     "By hand",
@@ -59,26 +60,25 @@ it.each([true, false])("leaves at least 150 pixels for the pipeline name (projec
       const pixels = typeof width === "string" ? table * parseFloat(width) / 100 : width ?? 0;
       return total + pixels;
     }, 0);
-  expect(columns.find(({ title }) => title === "Blocks")).toMatchObject({ wide: "xl" });
+  const blocks = columns.find(({ title }) => title === "Blocks");
+  expect(blocks).not.toHaveProperty("wide");
+  expect(blocks).toMatchObject({ className: css.pipelineBlocks });
   expect(width(minWidth, false)).toBeGreaterThanOrEqual(150);
-  expect(width(1100, true)).toBeGreaterThanOrEqual(150);
+  expect(width(1080, true)).toBeGreaterThanOrEqual(150);
 });
 
-it("names another schedule's time zone beside its skip note", () => {
+it("shows the full server skip note without a tooltip or an added zone", () => {
   const pipeline = checkedChange();
   const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const other = local === "Asia/Tokyo" ? "Europe/Berlin" : "Asia/Tokyo";
-  pipeline.schedules = [
-    { ...pipeline.schedules[0], timeZone: other, note: "skipped 09:00: run #812 was still running" },
-    { ...pipeline.schedules[0], timeZone: local, note: "skipped 10:00: run #813 was still running" },
-    { ...pipeline.schedules[0], timeZone: "", note: "skipped 11:00: run #814 was still running" },
-  ];
+  const note = `skipped 2 Jan 09:00 (${other}): run #812 was still running`;
+  pipeline.schedules[0] = { ...pipeline.schedules[0], timeZone: other, note };
   const html = render(
     <PipelinesTable pipelines={[pipeline]} sort={{ by: "Pipeline", desc: false }} onSort={vi.fn()} />,
   );
-  expect(html).toContain(`${other}: skipped 09:00`);
-  expect(html).not.toContain(`${local}: skipped 10:00`);
-  expect(html.includes("UTC: skipped 11:00")).toBe(local !== "UTC");
+  const [, attributes, text] = html.match(/<p([^>]*class="[^"]*skipped[^"]*"[^>]*)>([^<]*)<\/p>/) ?? [];
+  expect(text).toBe(note);
+  expect(attributes).not.toMatch(/data-truncate|title=/);
 });
 
 it("holds pipeline order under the pointer with the newest facts", () => {

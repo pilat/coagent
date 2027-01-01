@@ -206,7 +206,7 @@ it("names blocks still using an input and puts a schedule refusal with its expre
 it.each(["0 9 * * 1-5", "0\t 9  * * 1-5"])("shows no served facts on duplicate expressions (%s)", (cron) => {
   const stored = checkedChange();
   const nextAt = timestampFromDate(new Date("2027-01-02T09:00Z"));
-  const note = "skipped 09:00: run #812 was still running";
+  const note = "skipped 2 Jan 09:00 (Europe/Berlin): run #812 was still running";
   Object.assign(stored.schedules[0], { nextAt, lastRunId: 812n, note });
   const pipeline = { ...stored, schedules: [stored.schedules[0], { ...stored.schedules[0], cron }] };
   const text = `There is more than one schedule ${JSON.stringify(cron)}.`;

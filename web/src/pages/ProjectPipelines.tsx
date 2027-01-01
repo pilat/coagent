@@ -26,7 +26,7 @@ export function ProjectPipelines({ workDir, read }: Props) {
   const own = pipelinesOf(workDir, read.pipelines);
   const known = read.known(workDir);
   const failed = S.error || read.error;
-  const scheduled = own.filter(({ schedules }) => schedules.length > 0);
+  const scheduled = own.filter(({ schedules }) => schedules.some(({ paused }) => !paused));
   const rows = view.filter === "scheduled" ? scheduled : own;
   if (!known && failed && !own.length) return null;
   if (known && !own.length) return <FirstPipeline workDir={workDir} />;
@@ -55,7 +55,7 @@ export function ProjectPipelines({ workDir, read }: Props) {
         listed={own}
         onRefresh={read.retry}
       />
-      {known && !rows.length ? <Empty icon={IconRoute}>No pipeline in this project has a schedule.</Empty> : null}
+      {known && !rows.length ? <Empty icon={IconRoute}>No pipeline in this project starts by a schedule.</Empty> : null}
       {!known && !failed ? <Loading /> : null}
     </Card>
   );

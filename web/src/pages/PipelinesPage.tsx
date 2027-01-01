@@ -22,8 +22,8 @@ const FILTERS: { value: Filter; label: string; none: string; has: (pipeline: Pip
   {
     value: "scheduled",
     label: "Scheduled",
-    none: "No pipeline has a schedule.",
-    has: ({ schedules }) => schedules.length > 0,
+    none: "No pipeline starts by a schedule.",
+    has: ({ schedules }) => schedules.some(({ paused }) => !paused),
   },
   {
     value: "failed",

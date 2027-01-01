@@ -771,7 +771,7 @@ A firing that fails is rolled back and tried again on each pass of its minute, l
 A stored document that can no longer be decoded cannot be overwritten by a save.
 
 While the schedule's last run is `running` in the ledger, its due minute is consumed with a note such as
-`skipped 09:00: run #812 was still running`. A stopped or failed run frees it; running that run again holds
+`skipped 2 Jan 17:30 (Europe/Berlin): run #202 was still running`. A stopped or failed run frees it; running it again holds
 it while it works. `note` records only that overlap skip and clears after a successful start. `next_at` names the next
 occurrence after now; a backward clock jump or the preceding run still working can prevent that start.
 

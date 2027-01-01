@@ -67,46 +67,56 @@ function inScript({ variable, input }: Source) {
   return new RegExp(`\\b${variable}${suffix}\\b`, "g");
 }
 
+function inputName([head, part]: string[]) {
+  return head.trim() === "input" ? part?.trim() : undefined;
+}
+
 function inTemplate(text: string, source: Source, replace: (parts: string[], at: number) => string) {
   return text.replace(TEMPLATE, (whole, body: string) => {
     const parts = body.split(".");
     const head = parts[0].trim();
     if (source.input) {
-      if (head !== "input" || parts.length < 2) return whole;
-      const name = parts[1].trim();
-      return `input.${name}` === source.reference ? replace(parts, 1) : whole;
+      const name = inputName(parts);
+      return name !== undefined && `input.${name}` === source.reference ? replace(parts, 1) : whole;
     }
     return head !== "input" && head === source.reference ? replace(parts, 0) : whole;
   });
 }
 
-export function inputUsers({ blocks, connections }: Pipeline, name: string): string[] {
-  const source = inputSource(name);
-  const uses = (text: string) => inTemplate(text, source, () => "") !== text;
-  const blockUses = ({ ai, script }: Block) =>
-    uses(ai?.message ?? "") || uses(ai?.instructions ?? "") || inScript(source).test(script);
-  const fields = blocks.filter(blockUses).map(({ name }) => name);
-  const tests = connections.filter(({ test }) => test && uses(test.value)).map(({ from }) => from);
-  return [...new Set([...fields, ...tests])];
+type InputUse = { user: string; name: string; variable?: string };
+
+function inputUses({ blocks, connections }: Pipeline): InputUse[] {
+  const templates = (user: string, text: string) => Array.from(text.matchAll(TEMPLATE)).flatMap(([, body]) => {
+    const name = inputName(body.split(".", 2));
+    return name ? [{ user, name }] : [];
+  });
+  return [
+    ...blocks.flatMap(({ name: user, ai, script }) => [
+      ...templates(user, ai?.message ?? ""),
+      ...Array.from(script.matchAll(INPUT_VARIABLE), ([variable, name]) => ({ user, variable, name })),
+    ]),
+    ...connections.flatMap(({ from, test }) => templates(from, test?.value ?? "")),
+  ];
 }
 
-export function missingInputs({ inputs, blocks, connections }: Pipeline): string[] {
-  const declared = new Set(inputs.map(({ name }) => name));
-  const missing = new Set<string>();
-  const texts = [
-    ...blocks.flatMap(({ ai }) => [ai?.message ?? "", ai?.instructions ?? ""]),
-    ...connections.map(({ test }) => test?.value ?? ""),
-  ];
-  const placeholders = texts.flatMap((text) => [...text.matchAll(TEMPLATE)]);
-  for (const [, body] of placeholders) {
-    const [head, part] = body.split(".", 2);
-    const name = part?.trim();
-    if (head.trim() === "input" && name && !declared.has(name)) missing.add(name);
-  }
+export function inputUsers(pipeline: Pipeline, name: string): string[] {
+  const { variable } = inputSource(name);
+  const owner = pipeline.inputs.find((input) => inputSource(input.name).variable === variable);
+  const users = inputUses(pipeline).filter((use) =>
+    use.variable ? use.variable === variable && (!owner || owner.name === name) : use.name === name,
+  );
+  return [...new Set(users.map(({ user }) => user))];
+}
+
+export function missingInputs(pipeline: Pipeline): string[] {
+  const declared = new Set(pipeline.inputs.map(({ name }) => name));
+  const uses = inputUses(pipeline);
+  const missing = new Set(uses
+    .filter(({ name, variable }) => !variable && !declared.has(name))
+    .map(({ name }) => name));
   const covered = new Set([...declared, ...missing].map((name) => inputSource(name).variable));
-  const variables = blocks.flatMap(({ script }) => [...script.matchAll(INPUT_VARIABLE)]);
-  for (const [variable, name] of variables) {
-    if (!covered.has(variable)) missing.add(name);
+  for (const { variable, name } of uses) {
+    if (variable && !covered.has(variable)) missing.add(name);
   }
   return [...missing];
 }

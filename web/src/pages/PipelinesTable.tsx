@@ -68,12 +68,7 @@ function NextStart(pipeline: Pipeline) {
   const next = at === undefined ? null : new Date(at);
   const none = !schedules.length ? "By hand"
     : schedules.every(({ paused }) => paused) ? "Paused" : "Next start not known yet";
-  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const notes = schedules.flatMap(({ note, timeZone }) => {
-    if (!note) return [];
-    const zone = timeZone || "UTC";
-    return zone === local ? note : `${zone}: ${note}`;
-  });
+  const notes = schedules.map(({ note }) => note).filter(Boolean);
   return (
     <>
       <Text size="sm" c={next ? undefined : "dimmed"} title={next ? fullDate(next) : undefined}>
@@ -86,7 +81,7 @@ function NextStart(pipeline: Pipeline) {
           none
         )}
       </Text>
-      <ScheduleNote note={notes.join("\n")} truncate />
+      <ScheduleNote note={notes.join("\n")} />
     </>
   );
 }
@@ -95,7 +90,7 @@ const FACTS: Column<Pipeline>[] = [
   {
     title: "Blocks",
     width: 262,
-    wide: "xl",
+    className: css.pipelineBlocks,
     sort: ({ blocks }) => blocks.length,
     cell: (pipeline) => <BlockStrip pipeline={pipeline} />,
   },

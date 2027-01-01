@@ -11,6 +11,12 @@
   color: var(--ui-text-secondary);
 }
 
+@media (width < 1320px) {
+  .pipelineBlocks {
+    display: none;
+  }
+}
+
 .folder {
   padding-inline: 23px 8px;
   color: var(--ui-text-tertiary);
