@@ -83,7 +83,7 @@ lines internal/agent 596
 lines internal/agentclient 1427
 lines internal/agentserver 4090
 lines internal/backgroundprocess 593
-lines internal/boxssh 581
+lines internal/boxssh 659
 lines internal/budget 209
 lines internal/catalog 455
 lines internal/coagenthome 613

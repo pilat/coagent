@@ -12,10 +12,12 @@ const sftpSubsystem = "sftp"
 var sessionOptions = []string{
 	"-oBatchMode=yes",
 	"-oStrictHostKeyChecking=yes",
+	"-oUpdateHostKeys=no",
 	"-oControlPath=none",
 	"-oClearAllForwardings=yes",
 	"-oForwardAgent=no",
 	"-oForwardX11=no",
+	"-k",
 	"-oPermitLocalCommand=no",
 	"-oRemoteCommand=none",
 	"-oEscapeChar=none",

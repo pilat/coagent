@@ -19,7 +19,9 @@ import (
 const (
 	handshakeTimeout = 10 * time.Second
 	// Every session is a buffer and a process of the server's, whose memory limit covers them all.
-	maxSessions = 64
+	maxSessions       = 64
+	forwardingRefused = "coagent carries commands, shells and sftp, and forwards nothing"
+	sessionsExhausted = "coagent: too many ssh sessions are open"
 )
 
 // Server ends the SSH connections of boxes and carries their sessions on with the machine's own ssh.
@@ -78,7 +80,7 @@ func (s *Server) Check(name, port string) error {
 	return nil
 }
 
-// Serve returns when the connection has ended and nothing it started runs any more. Cancelling ctx ends it.
+// Serve returns once the connection has ended and the ssh processes it started are gone. Cancelling ctx ends it.
 func (s *Server) Serve(ctx context.Context, conn net.Conn, name string) {
 	defer conn.Close()
 
@@ -86,6 +88,9 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn, name string) {
 		return
 	}
 	defer s.running.Done()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
@@ -105,7 +110,7 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn, name string) {
 	// Forwarding is asked for here; every request is answered with a refusal.
 	go ssh.DiscardRequests(requests)
 
-	s.serveChannels(ctx, name, channels)
+	s.serveChannels(ctx, cancel, name, channels)
 }
 
 // Close refuses new connections and waits, as long as ctx allows, for existing ones to end.
@@ -114,19 +119,11 @@ func (s *Server) Close(ctx context.Context) error {
 	s.closed = true
 	s.mu.Unlock()
 
-	ended := make(chan struct{})
-
-	go func() {
-		s.running.Wait()
-		close(ended)
-	}()
-
-	select {
-	case <-ended:
-		return nil
-	case <-ctx.Done():
+	if !runUntilDone(ctx, s.running.Wait) {
 		return fmt.Errorf("wait for the ssh connections of boxes: %w", ctx.Err())
 	}
+
+	return nil
 }
 
 func (s *Server) begin() bool {
@@ -142,14 +139,30 @@ func (s *Server) begin() bool {
 	return true
 }
 
-func (s *Server) serveChannels(ctx context.Context, name string, channels <-chan ssh.NewChannel) {
-	target := s.accounts[name]
-
+func (s *Server) serveChannels(
+	ctx context.Context,
+	cancel context.CancelFunc,
+	name string,
+	channels <-chan ssh.NewChannel,
+) {
 	var sessions sync.WaitGroup
+	defer sessions.Wait()
+	defer cancel()
 
-	for offered := range channels {
+	for ctx.Err() == nil {
+		var offered ssh.NewChannel
+		select {
+		case <-ctx.Done():
+			continue
+		case offered = <-channels:
+		}
+
+		if offered == nil {
+			return
+		}
+
 		if offered.ChannelType() != "session" {
-			_ = offered.Reject(ssh.Prohibited, "coagent carries commands, shells and sftp, and forwards nothing")
+			runUntilDone(ctx, func() { _ = offered.Reject(ssh.Prohibited, forwardingRefused) })
 
 			continue
 		}
@@ -157,7 +170,7 @@ func (s *Server) serveChannels(ctx context.Context, name string, channels <-chan
 		select {
 		case s.slots <- struct{}{}:
 		default:
-			_ = offered.Reject(ssh.ResourceShortage, "coagent: too many ssh sessions are open")
+			runUntilDone(ctx, func() { _ = offered.Reject(ssh.ResourceShortage, sessionsExhausted) })
 
 			continue
 		}
@@ -165,11 +178,14 @@ func (s *Server) serveChannels(ctx context.Context, name string, channels <-chan
 		sessions.Go(func() {
 			defer func() { <-s.slots }()
 
-			serveSession(ctx, name, target, offered)
+			s.serveSession(ctx, cancel, name, offered)
 		})
 	}
 
-	sessions.Wait()
+	go func() {
+		for range channels {
+		}
+	}()
 }
 
 func (s *Server) handshake(

@@ -104,8 +104,17 @@ func TestRealSSH_ReadsNoOptionBehindTheName(t *testing.T) {
 
 func TestRealSSH_TheOperatorsInteractiveSettingsDoNotApply(t *testing.T) {
 	h := newRealHost(t, "")
+	known := h.dir + "/known"
+	original, err := os.ReadFile(known)
+	require.NoError(t, err)
+	stale, err := os.ReadFile(h.dir + "/id.pub")
+	require.NoError(t, err)
+	original = fmt.Appendf(original, "[127.0.0.1]:%d %s", h.port, stale)
+	require.NoError(t, os.WriteFile(known, original, 0o600))
 	h.settings(t, `Host nas
 	ForwardAgent yes
+	GSSAPIDelegateCredentials yes
+	UpdateHostKeys yes
 	RequestTTY force
 	RemoteCommand echo wrong
 	PermitLocalCommand yes
@@ -117,8 +126,12 @@ func TestRealSSH_TheOperatorsInteractiveSettingsDoNotApply(t *testing.T) {
 `)
 	stdout, stderr, err := h.run(t, "printf 'a\\nb'; printf %s \"$SSH_AUTH_SOCK\"", "")
 	require.NoError(t, err, stderr)
+	assert.Empty(t, stderr)
 	assert.Equal(t, "a\nb", stdout)
 	assert.NoFileExists(t, h.dir+"/trace")
+	updated, err := os.ReadFile(known)
+	require.NoError(t, err)
+	assert.Equal(t, string(original), string(updated))
 }
 
 func TestRealSSH_AnUnknownHostKeyIsRefused(t *testing.T) {

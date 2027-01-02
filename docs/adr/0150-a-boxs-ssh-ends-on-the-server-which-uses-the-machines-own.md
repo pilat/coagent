@@ -24,7 +24,8 @@ opened with a living tree's token, so the SSH server asks for no login.
 
 **The server makes the real connection with the machine's own `ssh`,** one process per session: a command, a shell or sftp. The operator's settings, keys,
 agents, jump hosts and known hosts apply as they are. Options on the command line take out what does not belong on the listed machine, not its jump
-hosts: questions, unknown host keys, shared connections, forwarding, local commands and escape characters.
+hosts: questions, unknown host keys, updates of `known_hosts`, Kerberos delegation, shared connections, forwarding, local commands and escape
+characters.
 
 **What a box chose never becomes an option of that `ssh`.** The name comes from the configuration. The command is one argument behind `--`, and a command that
 begins with `-` is refused, because OpenSSH before 8.2 may read options behind the name all the same.
@@ -32,8 +33,8 @@ begins with `-` is refused, because OpenSSH before 8.2 may read options behind t
 **User and port are the ones of the operator's settings,** read with `ssh -G` at the server's start. The server passes the values it read, so a later
 edit applies only after a restart. Others are refused: another port can be another machine behind one address.
 
-**A session ends with its connection.** The process group of the server's `ssh` is killed when the channel, the connection or the tree ends. Stopping a box
-ends its trees. Before exiting or replacing itself, the server waits for the processes within its shutdown deadline.
+**A session ends with its connection.** The server kills the process group of its `ssh` when the channel, the connection or the tree ends; exceptions are
+named under Consequences. Stopping a box ends its trees. Before exiting or replacing itself, the server waits for the processes within its shutdown deadline.
 
 **Placement.** `internal/boxssh` is a new package that owns the SSH server, the names and the `ssh` processes, and may start programs. `internal/egress`
 admits trees and only hands the connection over. The SSH protocol comes from `golang.org/x/crypto/ssh`, a new direct dependency.
@@ -41,13 +42,13 @@ admits trees and only hands the connection over. The SSH protocol comes from `go
 ## Consequences
 
 **Kept:**
-- The rules for an unknown host key and a `LocalCommand` apply to the listed machine; a jump host follows its own `~/.ssh/config` settings.
 - The operator's private keys, passphrases and authentication signatures stay out of boxes, `coagent.v1` and coagent's Go process. The box verifies a signature from coagent's separate, ephemeral host key.
 - Everything a box dials itself still reaches public hosts only. The refusal of private addresses has no exception: the machine's `ssh` connects, not the box.
 
 **Moved:** a box that may use a name can act as that account on that machine, private ones included. A misled agent there can delete data, read what the
 account reads and go on from there. coagent filters no commands.
 
+- The rules for an unknown host key and a `LocalCommand` apply to the listed machine; a jump host follows its own `~/.ssh/config` settings.
 - A name that leads to coagent's own machine, or to one that can log in to it, opens the host to every box. coagent cannot detect that.
 - `~/.ssh/config`, or a file it includes, inside a project's folder would let a box run programs on the host.
 - During a turn a human opened with `/config` the model can add a name, as it can add a secret's host.
@@ -56,7 +57,8 @@ account reads and go on from there. coagent filters no commands.
 - Every command is a login of its own, and copies are encrypted twice within the service's processor limit.
 - Keys that need a passphrase or a touch, and passwords, fail at once; the box is told what the operator has to provide.
 - A silent remote command without a terminal outlives a stop on the other machine, as after any broken SSH connection.
-- A jump host whose own settings keep a shared connection open leaves that process until its time is up or the service stops.
+- Three programs of the operator's settings can outlive their session, until they end by themselves or the service stops: an `ssh` whose
+  `ForkAfterAuthentication` was added while the server runs, a jump host's shared connection, and a `ProxyCommand` that leaves the process group.
 - Programs with an SSH library of their own, and images without OpenSSH's client, cannot use the names.
 
 ## Alternatives Considered

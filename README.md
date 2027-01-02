@@ -201,7 +201,9 @@ What is enforced:
 - **Boxes per image.** A project's boxes share its home volume and show its own folder, its process
   directory and a read-only runtime directory containing the agent and egress sockets,
   server executable, time zone and Git settings, plus the public egress certificate
-  when hosts are listed in `box.secrets`. Its home is a separate volume. Nothing
+  when hosts are listed in `box.secrets`, and SSH client settings and the server's
+  public host key (`ssh_config`, `ssh_known_hosts`) when `box.ssh` has names. Its
+  home is a separate volume. Nothing
   above the project or in neighbouring projects is mounted.
 - **Public hosts only.** HTTP requests and tunnels pass through the egress proxy,
   which refuses private, local, metadata and overlay addresses, the server's own
@@ -209,6 +211,8 @@ What is enforced:
   `curl`, `webfetch` and MCP servers that use proxy variables work in the box.
   `websearch` uses the server through the agent socket and can reach a search server on the LAN.
   A host Unix socket inside the project's folder remains reachable.
+  A name in `box.ssh` lets every box act on that machine through the server, even
+  when its address is private.
 - **Unsafe project mounts are refused.** A missing folder, a path through a link,
   overlap with the coagent home or the box's own system paths prevents a start.
   Mounts are compared after every container start before an agent runs.

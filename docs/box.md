@@ -267,6 +267,9 @@ Check that the name works from the server's machine without prompting.
 env -u SSH_AUTH_SOCK ssh -o BatchMode=yes -o StrictHostKeyChecking=yes nas true
 ```
 
+A box's names are in `/etc/ssh/ssh_config.d/00-coagent.conf`. Every box start replaces the file, or removes it when `box.ssh` is empty; put your own
+settings in another file.
+
 - **Host key**. Connect once by hand on the machine to accept it. The server requires a known key for the listed machine. A jump host follows its own `~/.ssh/config` settings, including for an unknown host key and a `LocalCommand`.
 - **Key with a passphrase**. Load it in an agent that runs without your login session. Name its socket for the host in
   `~/.ssh/config`, such as `IdentityAgent /home/me/.ssh/agent.sock`. Passwords and keys that want a touch do not work.
@@ -280,8 +283,9 @@ A box that may use a name can do everything its account can do there, and go on 
 coagent's own machine or one that can log in to it: that opens the host to the box. Keep `~/.ssh/config` and what it includes out of project folders, because a box
 could write a command there that runs on the host.
 
-Each command is a login of its own. When the box or its tree stops, the server's `ssh` ends at once. The other machine then ends a command with a terminal, or one
-that reads or writes; a silent one without a terminal runs on, as after any broken connection. At most 64 sessions are open at a time.
+Each command is a login of its own. When the box or its tree stops, the server ends its `ssh` at once. The other machine then ends a command with a
+terminal, or one that reads or writes; a silent one without a terminal runs on, as after any broken connection. On the server, a program that the
+operator's SSH settings put in the background can run on. At most 64 sessions are open at a time.
 The server logs `opened` with the name, the project, and the root or the run.
 
 ## Secrets

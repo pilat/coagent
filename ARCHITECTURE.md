@@ -1553,7 +1553,7 @@ helpers with no durable protocol ownership.
 ### Box SSH
 
 Egress hands SSH connections to `boxssh` after tree-token admission and a name and port check. `boxssh` enforces the resolved user, accepts at most 64 session channels and refuses forwarding. It starts one local `ssh` process group per session, passing commands as one argument behind `--` and refusing commands that begin with `-`.
-Closing a channel or ending its tree kills its local process group. On shutdown the daemon retires trees, egress closes the remaining connections, and `boxssh` waits for their processes within the shutdown deadline.
+Closing a channel or ending its tree kills its local process group; [ADR-0150](docs/adr/0150-a-boxs-ssh-ends-on-the-server-which-uses-the-machines-own.md) names what can outlive it. A session's slot and shutdown wait end with the connection's context, not the SSH library. On shutdown the daemon retires trees, egress closes the remaining connections, and `boxssh` waits for their processes within the shutdown deadline.
 
 ### Managers, control and releases
 
