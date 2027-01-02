@@ -4,6 +4,7 @@
 - **Date:** 2026-12-30
 - **Amends:** [ADR-0136](0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md), [ADR-0141](0141-a-project-holds-pipelines-as-documents-and-starts-with-none.md)
 - **Amended by:** [ADR-0149](0149-the-run-ledger-is-a-package-of-its-own.md)
+- **Amended by:** [ADR-0151](0151-a-group-is-a-block-that-holds-a-small-pipeline.md)
 
 ## Context
 

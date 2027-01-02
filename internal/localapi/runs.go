@@ -111,7 +111,7 @@ func (pipelineService) RunAgain(
 		return nil, err
 	}
 
-	if err := author.control.RunAgain(ctx, req.GetRunId(), req.GetBlock()); err != nil {
+	if err := author.control.RunAgain(ctx, req.GetRunId(), req.GetBlock(), int(req.GetItem())); err != nil {
 		return nil, refusal(ctx, err)
 	}
 

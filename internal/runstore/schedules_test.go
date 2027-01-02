@@ -112,7 +112,7 @@ func TestFire_SkipsOnlyWhileItsLastRunWorks(t *testing.T) {
 				f.end(id, "A", end, "")
 			}
 			assert.Empty(t, f.fire(now.Add(time.Minute+10*time.Second)), "skipped minute stays used")
-			_, err = f.store.RunAgain(t.Context(), id, "A")
+			_, err = f.store.RunAgain(t.Context(), id, "A", 0)
 			require.NoError(t, err)
 			assert.Empty(t, f.fire(now.Add(2*time.Minute)), "RunAgain holds the schedule again")
 			f.end(id, "A", end, "")

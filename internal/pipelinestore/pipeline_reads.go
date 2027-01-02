@@ -64,17 +64,26 @@ func (s *Store) listPipelines(ctx context.Context, query string, value any) ([]c
 
 // describe adds what an AI block would start on now. Without a usable model it reads as having none.
 func (s *Store) describe(definition controllerapi.Pipeline) controllerapi.Pipeline {
-	definition.Blocks = slices.Clone(definition.Blocks)
+	definition.Blocks = s.describeBlocks(definition.Blocks)
 
-	for i, block := range definition.Blocks {
+	return definition
+}
+
+func (s *Store) describeBlocks(blocks []controllerapi.Block) []controllerapi.Block {
+	described := slices.Clone(blocks)
+
+	for i, block := range described {
 		if block.Kind == controllerapi.BlockKindAI {
 			settings := block.Settings()
-			definition.Blocks[i].RunningModel, definition.Blocks[i].RunningEffort, _ = s.settle(
-				settings.Model,
-				settings.Effort,
-			)
+			described[i].RunningModel, described[i].RunningEffort, _ = s.settle(settings.Model, settings.Effort)
+		}
+
+		if block.Group != nil {
+			group := *block.Group
+			group.Blocks = s.describeBlocks(group.Blocks)
+			described[i].Group = &group
 		}
 	}
 
-	return definition
+	return described
 }

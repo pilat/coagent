@@ -3,6 +3,7 @@ package pipeline
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/pilat/coagent/internal/controllerapi"
@@ -27,11 +28,12 @@ var validName = regexp.MustCompile(`^[A-Za-z]([A-Za-z0-9 _-]{0,38}[A-Za-z0-9_-])
 type CheckModel func(model, effort string) error
 
 type validator struct {
-	definition controllerapi.Pipeline
-	graph      *controllerapi.Pipeline
-	inputs     map[string]bool
-	variables  map[string]string
-	problems   []controllerapi.PipelineProblem
+	level
+	withinLimits bool
+	hasItems     bool
+	inputs       map[string]bool
+	variables    map[string]string
+	problems     []controllerapi.PipelineProblem
 }
 
 // Validate reports up to 100 independent problems, including above 30 blocks or 128 KiB.
@@ -43,13 +45,15 @@ func Validate(
 	checkSchedule func(expression, zone string) error,
 ) []controllerapi.PipelineProblem {
 	v := &validator{
-		definition: definition, inputs: make(map[string]bool), variables: make(map[string]string),
+		definition: definition,
+		hasItems: slices.ContainsFunc(definition.Blocks, func(block controllerapi.Block) bool {
+			return forEach(block) != nil
+		}),
+		inputs:    make(map[string]bool),
+		variables: make(map[string]string),
 	}
 
-	if v.checkWhole() {
-		graph := declaredGraph(definition)
-		v.graph = &graph
-	}
+	v.withinLimits = v.checkWhole()
 
 	if err := checkImage(definition.Image); err != nil {
 		v.report("", "The image %v.", err)
@@ -57,23 +61,27 @@ func Validate(
 
 	v.checkInputs()
 	v.checkSchedules(checkSchedule)
+	v.checkBlocks(checkModel)
 
-	for _, block := range definition.Blocks {
+	return v.problems
+}
+
+// checkBlocks checks the blocks and connections of one level, and through its groups those of the level below.
+func (v *validator) checkBlocks(checkModel CheckModel) {
+	if v.withinLimits {
+		graph := declaredGraph(v.definition)
+		v.graph = &graph
+	}
+
+	for _, block := range v.definition.Blocks {
 		v.checkName(block)
-
-		if block.Kind == controllerapi.BlockKindAI {
-			v.checkAI(block, checkModel)
-		} else {
-			v.checkCommand(block)
-		}
+		v.checkBlock(block, checkModel)
 	}
 
 	if v.graph != nil {
 		v.checkConnections()
 		v.checkPaths()
 	}
-
-	return v.problems
 }
 
 func (v *validator) checkWhole() bool {
@@ -83,7 +91,7 @@ func (v *validator) checkWhole() bool {
 		v.report("", "The name of a pipeline %s.", nameRule)
 	}
 
-	if count := len(v.definition.Blocks); count == 0 || count > maxBlocks {
+	if count := len(v.definition.AllBlocks()); count == 0 || count > maxBlocks {
 		v.report("", "A pipeline has 1 to %d blocks; this one has %d.", maxBlocks, count)
 
 		if count > maxBlocks {
@@ -140,6 +148,10 @@ func (v *validator) checkName(block controllerapi.Block) {
 		v.report(block.Name, "The name %q stands for the inputs of a run.", inputWord)
 	}
 
+	if block.Name == itemWord && v.hasItems {
+		v.report(block.Name, "The name %q stands for the item of a group.", itemWord)
+	}
+
 	variable := variableName(blockVariable, block.Name)
 	if owner := v.claim(block.Name, variable, variable+errorsVariable, variable+statusVariable); owner != "" {
 		v.report(block.Name, "The name is too much like %q: scripts could not tell them apart.", owner)
@@ -183,12 +195,7 @@ func (v *validator) checkAI(block controllerapi.Block, checkModel CheckModel) {
 		v.report(block.Name, "The message is empty.")
 	}
 
-	var known map[string]bool
-	if v.graph != nil {
-		known = earlier(*v.graph, block.Name)
-	}
-
-	v.checkReferences("The message", settings.Message, known,
+	v.checkReferences("The message", settings.Message, v.known(block.Name),
 		func(format string, args ...any) { v.report(block.Name, format, args...) })
 }
 
@@ -214,6 +221,10 @@ func (v *validator) checkReferences(
 		case ref.input:
 			if !v.inputs[ref.name] {
 				report("%s names the input %q, which the pipeline does not have.", place, ref.name)
+			}
+		case v.item && ref.name == itemWord:
+			if !ref.known() || (ref.part != "" && ref.part != jsonPart) {
+				report("%s asks the item for something else than .%s with a path.", place, jsonPart)
 			}
 		case known == nil:
 			continue

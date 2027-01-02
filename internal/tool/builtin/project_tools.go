@@ -25,7 +25,7 @@ type ProjectHost interface {
 	ReadPipeline(ctx context.Context, callerID int64, pipeline string) (string, error)
 	SavePipeline(ctx context.Context, callerID int64, save projectchat.Save) (string, error)
 	ListRuns(ctx context.Context, callerID int64, pipeline, state string) (string, error)
-	ReadRun(ctx context.Context, callerID, runID int64, block string) (string, error)
+	ReadRun(ctx context.Context, callerID, runID int64, block string, item int) (string, error)
 	StartRun(ctx context.Context, callerID int64, pipeline string, inputs map[string]string) (string, error)
 	StopRun(ctx context.Context, callerID, runID int64) (string, error)
 	SendToBlock(ctx context.Context, callerID, sessionID int64, message string) (string, error)
@@ -39,6 +39,7 @@ type projectArguments struct {
 	State      string            `json:"state"`
 	RunID      int64             `json:"run_id"`
 	Block      string            `json:"block"`
+	Item       int               `json:"item"`
 	Inputs     map[string]string `json:"inputs"`
 	SessionID  int64             `json:"session_id"`
 	Message    string            `json:"message"`
@@ -127,7 +128,7 @@ func newRunTools(host ProjectHost, sessionID int64) []tool.Tool {
 			promptOrder:       5,
 			required:          requireRun,
 			call: func(ctx context.Context, args projectArguments) (string, error) {
-				return host.ReadRun(ctx, sessionID, args.RunID, args.Block)
+				return host.ReadRun(ctx, sessionID, args.RunID, args.Block, args.Item)
 			},
 		}},
 		&projectTool{

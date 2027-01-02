@@ -47,8 +47,8 @@ func (c *controller) StopRun(ctx context.Context, runID int64) error {
 	return c.stopRun(ctx, runID, "")
 }
 
-func (c *controller) RunAgain(ctx context.Context, runID int64, block string) error {
-	if err := c.app.backend.RunAgain(ctx, runID, block); err != nil {
+func (c *controller) RunAgain(ctx context.Context, runID int64, block string, item int) error {
+	if err := c.app.backend.RunAgain(ctx, runID, block, item); err != nil {
 		return fmt.Errorf("request another execution: %w", err)
 	}
 

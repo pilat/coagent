@@ -8,6 +8,7 @@ import (
 
 const (
 	inputWord  = "input"
+	itemWord   = "item"
 	errorsPart = "errors"
 	statusPart = "status"
 	logPart    = "log"
@@ -17,6 +18,7 @@ const (
 var placeholder = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
 
 // reference is one value that a template names: {{input.Name}} or {{Block}} with .errors, .status, .log or .json.path.
+// Inside a group with a list {{item}} and {{item.json.path}} name the item.
 type reference struct {
 	input bool
 	name  string

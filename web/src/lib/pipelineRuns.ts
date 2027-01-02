@@ -116,23 +116,34 @@ function endWords(end: BlockExecution, { pipeline, executions }: GetRunResponse)
   return [outcome, ...(rules.length ? rules : [endOfPath])].join(" ");
 }
 
+const deadEnds = ({ executions }: GetRunResponse) => executions.filter(({ deadEnd, earlier, groupExecutionId }) =>
+  deadEnd && !earlier && (!groupExecutionId ||
+    executions.some(({ id, deadEnd, earlier }) => id === groupExecutionId && deadEnd && !earlier)));
+
 /** The execution at which a failed run came to its end. */
-export const deadEndOf = ({ executions }: GetRunResponse) =>
-  executions.findLast(({ deadEnd, earlier }) => deadEnd && !earlier);
+export const deadEndOf = (walk: GetRunResponse) => deadEnds(walk).at(-1);
 
 /** Why a failed run could not go on, named by its blocks. */
 export function failureWords(walk: GetRunResponse): string {
-  const ends = walk.executions.filter(({ deadEnd, earlier }) => deadEnd && !earlier);
-  return ends.map((end) => endWords(end, walk)).join(" ");
+  return deadEnds(walk).map((end) => endWords(end, walk)).join(" ");
 }
+
+/** The blocks at work. A group only waits for those inside it. */
+export const working = (executions: BlockExecution[]) =>
+  executions.filter(({ id, state }) =>
+    state === BlockState.RUNNING && !executions.some(({ groupExecutionId }) => groupExecutionId === id));
 
 /** What a run is doing or how far it came, in a line under its name. */
 export function progressWords({ executions }: Run): string {
-  const running = executions.filter(({ state }) => state === BlockState.RUNNING);
-  if (running.length > 1) return `${running.map(({ block }) => block).join(" and ")} are running`;
+  const running = working(executions);
+  const named = ({ block, groupExecutionId }: BlockExecution) => {
+    const group = groupExecutionId && executions.find(({ id }) => id === groupExecutionId);
+    return group ? `${group.block}: ${block}` : block;
+  };
+  if (running.length > 1) return `${running.map(named).join(" and ")} are running`;
   if (running.length) {
     const again = timeOf(running[0]);
-    return `${running[0].block} is running${again ? ` for the ${again}` : ""}`;
+    return `${named(running[0])} is running${again ? ` for the ${again}` : ""}`;
   }
   const end = executions.find(({ deadEnd }) => deadEnd);
   if (end?.state === BlockState.FAILED) return `${end.block} failed`;

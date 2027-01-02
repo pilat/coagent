@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"encoding/json"
+	"fmt"
 	"html"
 	"regexp"
 	"strconv"
@@ -16,6 +17,7 @@ const (
 	notRunSentence  = "(This block has not run.)"
 	noFieldSentence = "(The output of this block has no such JSON field.)"
 	noInputSentence = "This run was started without any input."
+	noItemSentence  = "(The item has no such JSON field.)"
 )
 
 var outputTags = regexp.MustCompile(`(?i)<(\s*/?\s*` + outputTag + `)`)
@@ -36,9 +38,11 @@ type Output struct {
 }
 
 // Values is the data of a run at one moment: its inputs and the newest ended execution of each block.
+// Item is there only for the blocks of a group with a list, which see their own item's executions.
 type Values struct {
 	Inputs map[string]string
 	Blocks map[string]Output
+	Item   *Item
 }
 
 // Message renders the first message of an AI block. Text that is put in is never read for placeholders again.
@@ -46,7 +50,7 @@ func (v Values) Message(template string) string {
 	framed := false
 	text := placeholder.ReplaceAllStringFunc(template, func(match string) string {
 		ref := parseReference(match)
-		if ref.input || ref.part == statusPart {
+		if ref.input || ref.part == statusPart || v.names(ref) && v.Item.From == "" {
 			text, _, _ := v.text(ref)
 
 			return text
@@ -74,6 +78,10 @@ func (v Values) frame(ref reference) string {
 	text, cut, absence := v.text(ref)
 	attributes := ` block="` + ref.name + `"`
 
+	if v.names(ref) {
+		attributes = fmt.Sprintf(` block=%q item="%d"`, v.Item.From, v.Item.Number)
+	}
+
 	if ref.part != "" {
 		attributes += ` part="` + html.EscapeString(strings.Join(append([]string{ref.part}, ref.path...), ".")) + `"`
 	}
@@ -98,10 +106,17 @@ func (v Values) plain(template string) string {
 	})
 }
 
+// names reports whether the reference is to the item of a group.
+func (v Values) names(ref reference) bool { return v.Item != nil && !ref.input && ref.name == itemWord }
+
 // text returns a value, whether its beginning was cut off, and why there is none.
 func (v Values) text(ref reference) (string, bool, string) {
 	if ref.input {
 		return v.Inputs[ref.name], false, ""
+	}
+
+	if v.names(ref) {
+		return v.Item.field(ref)
 	}
 
 	output := v.Blocks[ref.name]

@@ -210,7 +210,7 @@ func (p *protocol) runAgain() {
 	}
 	p.since = before[len(before)-1].id
 	p.command("again "+block, before, block, func() error {
-		_, err := p.store.RunAgain(p.t.Context(), p.run, block)
+		_, err := p.store.RunAgain(p.t.Context(), p.run, block, 0)
 		return err
 	})
 	if !slices.ContainsFunc(p.running(), func(row protocolRow) bool { return row.block == block }) {

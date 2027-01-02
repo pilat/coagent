@@ -14,6 +14,6 @@ type PipelineController interface {
 	ListRuns(ctx context.Context, query RunQuery) ([]Run, bool, error)
 	Run(ctx context.Context, runID int64) (RunDetails, error)
 	StopRun(ctx context.Context, runID int64) error
-	RunAgain(ctx context.Context, runID int64, block string) error
+	RunAgain(ctx context.Context, runID int64, block string, item int) error
 	BlockOutput(ctx context.Context, executionID int64, maxBytes int) (BlockOutput, error)
 }

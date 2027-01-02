@@ -7,6 +7,7 @@ const (
 	blockVariable  = "COAGENT_BLOCK_"
 	errorsVariable = "_ERRORS"
 	statusVariable = "_STATUS"
+	itemVariable   = "COAGENT_ITEM"
 )
 
 // variableName is where a script finds a value; validation keeps the names apart.

@@ -16,6 +16,11 @@ var (
 		controllerapi.BlockKindBash:       coagentv1.BlockKind_BLOCK_KIND_BASH,
 		controllerapi.BlockKindPython:     coagentv1.BlockKind_BLOCK_KIND_PYTHON,
 		controllerapi.BlockKindJavaScript: coagentv1.BlockKind_BLOCK_KIND_JAVASCRIPT,
+		controllerapi.BlockKindGroup:      coagentv1.BlockKind_BLOCK_KIND_GROUP,
+	}
+	listFormats = map[controllerapi.ListFormat]coagentv1.ListFormat{
+		controllerapi.ListLines: coagentv1.ListFormat_LIST_FORMAT_LINES,
+		controllerapi.ListJSON:  coagentv1.ListFormat_LIST_FORMAT_JSON,
 	}
 	connectionOutcomes = map[controllerapi.ConnectionOutcome]coagentv1.ConnectionOutcome{
 		controllerapi.OnSuccess: coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_SUCCESS,
@@ -101,6 +106,27 @@ func blockRow(entry controllerapi.Block) *coagentv1.Block {
 		}
 	}
 
+	if entry.Group != nil {
+		result.Group = groupRow(*entry.Group)
+	}
+
+	return result
+}
+
+func groupRow(settings controllerapi.GroupSettings) *coagentv1.GroupSettings {
+	result := &coagentv1.GroupSettings{}
+	if each := settings.ForEach; each != nil {
+		result.ForEach = &coagentv1.ForEach{List: each.List, Format: listFormats[each.Format], GoOn: each.GoOn}
+	}
+
+	for _, entry := range settings.Blocks {
+		result.Blocks = append(result.Blocks, blockRow(entry))
+	}
+
+	for _, connection := range settings.Connections {
+		result.Connections = append(result.Connections, connectionRow(connection))
+	}
+
 	return result
 }
 
@@ -170,6 +196,34 @@ func sentBlock(entry *coagentv1.Block) controllerapi.Block {
 			Model: settings.GetModel(), Effort: settings.GetEffort(),
 			Instructions: settings.GetInstructions(), Message: settings.GetMessage(),
 		}
+	}
+
+	if settings := entry.GetGroup(); settings != nil {
+		result.Group = sentGroup(settings)
+	}
+
+	return result
+}
+
+func sentGroup(settings *coagentv1.GroupSettings) *controllerapi.GroupSettings {
+	result := &controllerapi.GroupSettings{Blocks: []controllerapi.Block{}, Connections: []controllerapi.Connection{}}
+	if each := settings.GetForEach(); each != nil {
+		result.ForEach = &controllerapi.ForEach{
+			List:   each.GetList(),
+			Format: controllerapi.ListLines,
+			GoOn:   each.GetGoOn(),
+		}
+		if each.GetFormat() != coagentv1.ListFormat_LIST_FORMAT_UNSPECIFIED {
+			result.ForEach.Format = word(listFormats, each.GetFormat())
+		}
+	}
+
+	for _, entry := range settings.GetBlocks() {
+		result.Blocks = append(result.Blocks, sentBlock(entry))
+	}
+
+	for _, connection := range settings.GetConnections() {
+		result.Connections = append(result.Connections, sentConnection(connection))
 	}
 
 	return result

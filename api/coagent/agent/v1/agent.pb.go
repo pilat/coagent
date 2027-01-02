@@ -4839,7 +4839,9 @@ type ReadRunRequest struct {
 	SessionId int64                  `protobuf:"varint,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	RunId     int64                  `protobuf:"varint,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	// Adds the output of this block.
-	Block         string `protobuf:"bytes,3,opt,name=block,proto3" json:"block,omitempty"`
+	Block string `protobuf:"bytes,3,opt,name=block,proto3" json:"block,omitempty"`
+	// Inside a group: which item; 0 is the newest.
+	Item          int32 `protobuf:"varint,4,opt,name=item,proto3" json:"item,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4893,6 +4895,13 @@ func (x *ReadRunRequest) GetBlock() string {
 		return x.Block
 	}
 	return ""
+}
+
+func (x *ReadRunRequest) GetItem() int32 {
+	if x != nil {
+		return x.Item
+	}
+	return 0
 }
 
 type ReadRunResponse struct {
@@ -7738,12 +7747,13 @@ const file_coagent_agent_v1_agent_proto_rawDesc = "" +
 	"\bpipeline\x18\x02 \x01(\tR\bpipeline\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\"&\n" +
 	"\x10ListRunsResponse\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\\\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"p\n" +
 	"\x0eReadRunRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\x03R\tsessionId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\x03R\x05runId\x12\x14\n" +
-	"\x05block\x18\x03 \x01(\tR\x05block\"%\n" +
+	"\x05block\x18\x03 \x01(\tR\x05block\x12\x12\n" +
+	"\x04item\x18\x04 \x01(\x05R\x04item\"%\n" +
 	"\x0fReadRunResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\xce\x01\n" +
 	"\x0fStartRunRequest\x12\x1d\n" +

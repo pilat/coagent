@@ -1,30 +1,29 @@
 import { Anchor, Button } from "@mantine/core";
 import { IconRefresh } from "@tabler/icons-react";
 import { useRef } from "react";
-import { RunState, type GetRunResponse } from "../../gen/coagent/v1/coagent_pb";
+import { RunState, type BlockExecution, type GetRunResponse } from "../../gen/coagent/v1/coagent_pb";
 import { pipelines } from "../../lib/client";
 import { restarting } from "../../lib/configuration";
-import { currentOf, deadEndOf, failureWords, isLive } from "../../lib/pipelineRuns";
+import { deadEndOf, executionOf, failureWords, isLive } from "../../lib/pipelineRuns";
 import { useAct } from "../../run/RunActions";
 import { executionHref } from "./BlockTree";
 import css from "./walk.module.css";
 
-type Props = { walk: GetRunResponse; block: string; onDone: () => void };
+type Props = { walk: GetRunResponse; from: BlockExecution; onDone: () => void };
 const continueWords = "Goes on in this run, with the pipeline it started with. Limits start afresh.";
 
 /** Carries out a block and all that follows it once more, in a run that has ended. */
-export function ContinueFrom({ walk: { run, executions }, block, onDone }: Props) {
+export function ContinueFrom({ walk: { run }, from: { id: execution, block, item }, onDone }: Props) {
   const { act, error, busy } = useAct();
   const pending = useRef<{ end: bigint; execution?: bigint } | null>(null);
   if (!run || isLive(run)) return null;
   const { seconds = 0n, nanos = 0 } = run.endedAt ?? {};
   const end = seconds * 1_000_000_000n + BigInt(nanos);
-  const execution = currentOf(executions, block)?.id;
   const awaiting = () => pending.current?.end === end && pending.current.execution === execution;
   const again = async () => {
     if (busy || awaiting() || restarting()) return;
     pending.current = { end, execution };
-    const accepted = await act(() => pipelines.runAgain({ runId: run.id, block }));
+    const accepted = await act(() => pipelines.runAgain({ runId: run.id, block, item }));
     if (!accepted) pending.current = null;
     onDone();
   };
@@ -51,19 +50,20 @@ export function ContinueFrom({ walk: { run, executions }, block, onDone }: Props
 export function FailureNote({ walk, onDone }: { walk: GetRunResponse; onDone: () => void }) {
   const end = deadEndOf(walk);
   if (!end || walk.run?.state !== RunState.FAILED) return null;
+  const canSee = !!end.sessionId || executionOf(walk.executions, end.block)?.id === end.id;
   const what = end.sessionId ? "conversation" : "output";
   return (
     <div className={css.failure} role="status">
       <div className={css.failureText}>
         <div className={css.failureWords} title={failureWords(walk)}>{failureWords(walk)}</div>
         <div className={css.failureAbout}>
-          <Anchor inherit href={executionHref(walk.run.id, end)}>
+          {canSee && <Anchor inherit href={executionHref(walk.run.id, end)}>
             See {end.block}'s {what}
-          </Anchor>
-          . {continueWords}
+          </Anchor>}
+          {canSee && ". "}{continueWords}
         </div>
       </div>
-      <ContinueFrom walk={walk} block={end.block} onDone={onDone} />
+      <ContinueFrom walk={walk} from={end} onDone={onDone} />
     </div>
   );
 }

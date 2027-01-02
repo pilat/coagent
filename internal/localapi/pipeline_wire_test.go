@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
@@ -65,6 +66,32 @@ func TestPipelineService_KeepsEveryCommandKind(t *testing.T) {
 			assert.Equal(t, script, listed.GetPipelines()[0].GetBlocks()[0].GetScript())
 		})
 	}
+}
+
+func TestPipelineService_KeepsAGroup(t *testing.T) {
+	t.Parallel()
+	_, _, client, workDir := newPipelineAPI(t, true)
+	sent := &coagentv1.Block{Name: "Each", Kind: coagentv1.BlockKind_BLOCK_KIND_GROUP, Group: &coagentv1.GroupSettings{
+		ForEach: &coagentv1.ForEach{
+			List:   "{{input.todo}}",
+			Format: coagentv1.ListFormat_LIST_FORMAT_JSON,
+			GoOn:   true,
+		},
+		Blocks:      []*coagentv1.Block{{Name: "Push", Kind: coagentv1.BlockKind_BLOCK_KIND_BASH, Script: "push"}},
+		Connections: []*coagentv1.Connection{{To: "Push", On: coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_SUCCESS}},
+	}}
+	response, err := client.SavePipeline(t.Context(), &coagentv1.SavePipelineRequest{
+		WorkDir: workDir,
+		Pipeline: &coagentv1.Pipeline{
+			Name:        "Ship",
+			Inputs:      []*coagentv1.PipelineInput{{Name: "todo"}},
+			Blocks:      []*coagentv1.Block{sent},
+			Connections: []*coagentv1.Connection{{To: "Each"}},
+		},
+	})
+	require.NoError(t, err)
+	require.Empty(t, response.GetProblems())
+	assert.True(t, proto.Equal(sent, response.GetPipeline().GetBlocks()[0]), response.GetPipeline())
 }
 
 func TestPipelineService_UnknownJSONOutcomeReadsAsSuccess(t *testing.T) {

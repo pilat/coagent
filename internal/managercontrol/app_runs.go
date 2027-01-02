@@ -60,7 +60,7 @@ func (c *appController) StopRun(ctx context.Context, runID int64) error {
 	return c.operator.stopRun(ctx, runID, c.operator.managerID)
 }
 
-func (*appController) RunAgain(context.Context, int64, string) error {
+func (*appController) RunAgain(context.Context, int64, string, int) error {
 	return fmt.Errorf(
 		"run again: %w",
 		controllerapi.OperatorRefusalError("an app cannot run a block again; start a new run"),

@@ -5,6 +5,7 @@
 - **Amends:** [ADR-0136](0136-a-project-holds-a-pipeline-and-a-run-is-one-launch-of-it.md)
 - **Amended by:** [ADR-0143](0143-the-server-walks-a-run-by-its-own-ledger.md)
 - **Amended by:** [ADR-0144](0144-a-command-block-runs-in-the-box-without-a-session-or-an-agent.md) — documents also carry scripts, command kinds and log references
+- **Amended by:** [ADR-0151](0151-a-group-is-a-block-that-holds-a-small-pipeline.md)
 
 ## Context
 

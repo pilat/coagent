@@ -127,8 +127,8 @@ func (b *apiBackend) StopRun(ctx context.Context, id int64, _ string) error {
 	return err
 }
 
-func (b *apiBackend) RunAgain(ctx context.Context, id int64, block string) error {
-	_, err := b.runs.RunAgain(ctx, id, block)
+func (b *apiBackend) RunAgain(ctx context.Context, id int64, block string, item int) error {
+	_, err := b.runs.RunAgain(ctx, id, block, item)
 	return err
 }
 

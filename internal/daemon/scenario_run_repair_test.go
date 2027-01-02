@@ -67,7 +67,7 @@ func TestHarnessScenario_RunFailsWhenItsLimitIsUsedUp(t *testing.T) {
 	assert.True(t, last.DeadEnd)
 	assert.Zero(t, lint.pushes)
 
-	require.NoError(t, h.mgr.RunAgain(h.ctx, id, "Lint"))
+	require.NoError(t, h.mgr.RunAgain(h.ctx, id, "Lint", 0))
 	h.waitRun(id, controllerapi.RunSucceeded)
 	assert.Equal(t, 6, lint.runs, "the limit started afresh")
 	assert.Equal(t, 1, lint.pushes)

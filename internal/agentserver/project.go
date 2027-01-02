@@ -71,7 +71,7 @@ func (s *Server) ReadRun(
 	ctx context.Context, request *agentv1.ReadRunRequest,
 ) (*agentv1.ReadRunResponse, error) {
 	text, err := s.askProject(ctx, request, func(id int64) (string, error) {
-		return s.project.ReadRun(ctx, id, request.GetRunId(), request.GetBlock())
+		return s.project.ReadRun(ctx, id, request.GetRunId(), request.GetBlock(), int(request.GetItem()))
 	})
 	if err != nil {
 		return nil, err

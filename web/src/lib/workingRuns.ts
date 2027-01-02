@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { BlockState, RunState, type Run } from "../gen/coagent/v1/coagent_pb";
+import { RunState, type Run } from "../gen/coagent/v1/coagent_pb";
 import { pipelines } from "./client";
+import { working } from "./pipelineRuns";
 import { listedRunImage } from "./runLists";
 import { listedSessions, type SessionRow } from "./sessionRows";
 import { loadRuns, S } from "./store";
@@ -43,7 +44,7 @@ export function workInBox({ runs, images }: Work, workDir: string, image: string
 }
 
 export const runningScripts = ({ executions }: Run) =>
-  executions.filter(({ state, sessionId }) => state === BlockState.RUNNING && !sessionId);
+  working(executions).filter(({ sessionId }) => !sessionId);
 
 const runIdsOf = (roots: SessionRow[]) => [...new Set(roots.flatMap(({ root }) => root?.runId ? [root.runId] : []))].sort();
 
