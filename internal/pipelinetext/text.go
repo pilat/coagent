@@ -105,7 +105,10 @@ func RunText(details controllerapi.RunDetails, item int) string {
 		lines = append(lines, "- "+executionLine(execution))
 
 		if len(execution.Items) > 0 && !execution.Earlier {
-			lines = append(lines, groupLines(details.Executions, execution, item)...)
+			once := slices.ContainsFunc(details.Pipeline.Blocks, func(block controllerapi.Block) bool {
+				return block.Name == execution.Block && block.Group != nil && block.Group.ForEach == nil
+			})
+			lines = append(lines, groupLines(details.Executions, execution, item, once)...)
 		}
 	}
 

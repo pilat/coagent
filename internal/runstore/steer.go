@@ -19,10 +19,8 @@ type Stopped struct {
 	Executions []int64
 }
 
-// RunAgain carries out one block and everything after it anew in a run that has ended. The block starts whatever
-// its connections say, and the limits of the connections it can come back through start afresh.
-// A failed or stopped group with a list keeps it and goes on with the items that are not done. For a block inside a
-// group, item says for which one; then the group goes on with its other unfinished items.
+// RunAgain carries out a block and what follows it anew in an ended run, whatever its connections say and with fresh
+// limits. Inside a group, item says for which one; a failed or stopped group keeps the items that are done.
 func (s *Store) RunAgain(ctx context.Context, runID int64, block string, item int) (Progress, error) {
 	var progress Progress
 

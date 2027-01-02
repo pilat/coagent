@@ -6,7 +6,7 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 )
 
-// Environment gives scripts variables even for work that has yet to run.
+// Environment gives a script run values only as variables, never as part of its text.
 // Pass the whole pipeline so a block inside a group can read what came before the group.
 func (v Values) Environment(definition controllerapi.Pipeline, block string) map[string]string {
 	variables := make(map[string]string)

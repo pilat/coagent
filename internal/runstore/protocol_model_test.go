@@ -20,6 +20,8 @@ type choose func(n int) int
 type protocolRow struct {
 	id      int64
 	block   string
+	groupID int64
+	item    int
 	state   controllerapi.BlockState
 	counted pipeline.Counted
 	held    []string
@@ -54,6 +56,7 @@ func TestRunProtocolModel(t *testing.T) {
 	waysBack, joins, commands := baseline, fixed.joins, len(fixed.trace)+len(repair.trace)
 	unlimited := repair.unlimitedTaken
 	backConnections := 0
+	groups := 0
 	for seed := range uint64(32) {
 		source := rand.New(rand.NewPCG(seed, 1))
 		p := runProtocol(f, source.IntN)
@@ -62,12 +65,16 @@ func TestRunProtocolModel(t *testing.T) {
 		unlimited += p.unlimitedTaken
 		joins += p.joins
 		commands += len(p.trace)
+		if len(p.definition.Blocks) > 1 && p.definition.Blocks[1].Group != nil {
+			groups++
+		}
 	}
 	require.Greater(t, backConnections, 20, "the random pipelines must have ways back")
 	require.Greater(t, waysBack, baseline, "the random traces must take ways back too")
 	require.Greater(t, joins, fixed.joins, "the random traces must start joins too")
-	t.Logf("%d commands, %d ways back taken (%d unlimited), %d joins started, %s",
-		commands, waysBack, unlimited, joins, time.Since(began).Round(time.Millisecond))
+	require.Positive(t, groups, "the random pipelines must also walk groups")
+	t.Logf("%d commands, %d ways back taken (%d unlimited), %d joins started, %d group pipelines, %s",
+		commands, waysBack, unlimited, joins, groups, time.Since(began).Round(time.Millisecond))
 }
 
 func FuzzRunProtocol(f *testing.F) {
@@ -101,15 +108,18 @@ func (p *protocol) fail(format string, args ...any) {
 
 func (p *protocol) rows() []protocolRow {
 	p.t.Helper()
-	rows, err := p.db.QueryContext(p.t.Context(),
-		`SELECT id, block, state, counted, held FROM run_blocks WHERE run_id = ? ORDER BY id`, p.run)
+	rows, err := p.db.QueryContext(
+		p.t.Context(),
+		`SELECT id, block, COALESCE(group_id, 0), item, state, counted, held FROM run_blocks WHERE run_id = ? ORDER BY id`,
+		p.run,
+	)
 	require.NoError(p.t, err)
 	defer rows.Close()
 	var found []protocolRow
 	for rows.Next() {
 		var row protocolRow
 		var held string
-		require.NoError(p.t, rows.Scan(&row.id, &row.block, &row.state, &row.counted, &held))
+		require.NoError(p.t, rows.Scan(&row.id, &row.block, &row.groupID, &row.item, &row.state, &row.counted, &held))
 		require.NoError(p.t, json.Unmarshal([]byte(held), &row.held))
 		found = append(found, row)
 	}
@@ -257,25 +267,6 @@ func (f *fixture) withoutSync() {
 func runProtocol(f *fixture, pick choose) *protocol {
 	f.t.Helper()
 	return runProtocolDefinition(f, pick, generatePipeline(pick))
-}
-
-func runProtocolDefinition(f *fixture, pick choose, definition controllerapi.Pipeline) *protocol {
-	f.t.Helper()
-	p := &protocol{
-		fixture: f, pick: pick, definition: definition, waysBack: make(map[controllerapi.Connection]bool),
-	}
-	for _, connection := range p.definition.Connections {
-		if connection.From != "" && everyPathPasses(p.definition, connection.To, connection.From) {
-			p.waysBack[connection] = true
-		}
-	}
-	p.definition.Name = fmt.Sprintf("P%d", f.count(`SELECT COUNT(*) FROM pipelines`))
-	progress, err := f.store.StartRun(f.t.Context(), Launch{PipelineID: f.save(p.definition).ID})
-	require.NoError(f.t, err)
-	p.run = progress.RunID
-	p.command("start", nil, "", func() error { return nil })
-	p.drive()
-	return p
 }
 
 func loopAndJoinTrace() []byte {

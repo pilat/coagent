@@ -1,6 +1,7 @@
 package runstore
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,6 +11,30 @@ import (
 	"github.com/pilat/coagent/internal/pipeline/pipelinetest"
 	"github.com/pilat/coagent/internal/schedule"
 )
+
+func runProtocolDefinition(f *fixture, pick choose, definition controllerapi.Pipeline) *protocol {
+	f.t.Helper()
+	p := startProtocol(f, pick, definition)
+	if len(definition.Blocks) > 1 && definition.Blocks[1].Group != nil {
+		newGroupProtocol(p, 1+pick(3)).drive()
+		return p
+	}
+
+	p.command("start", nil, "", func() error { return nil })
+	p.drive()
+	return p
+}
+
+func startProtocol(f *fixture, pick choose, definition controllerapi.Pipeline) *protocol {
+	f.t.Helper()
+	p := protocolForDefinition(definition)
+	p.fixture, p.pick = f, pick
+	p.definition.Name = fmt.Sprintf("P%d", f.count(`SELECT COUNT(*) FROM pipelines`))
+	progress, err := f.store.StartRun(f.t.Context(), Launch{PipelineID: f.save(p.definition).ID})
+	require.NoError(f.t, err)
+	p.run = progress.RunID
+	return p
+}
 
 func TestRunProtocol_ReviewSeedNamesTheReportedLoop(t *testing.T) {
 	t.Parallel()
@@ -42,7 +67,11 @@ func randomPipeline(pick choose) controllerapi.Pipeline {
 		controllerapi.OnFailure,
 		controllerapi.OnAlways,
 	}
-	size := 2 + pick(5)
+	size := 2 + pick(7)
+	if size > 6 {
+		return groupProtocolPipeline(pick(2) == 0)
+	}
+
 	definition := pipelinetest.Connected("ABCDEF"[:size], ">A")
 	name := func(at int) string { return definition.Blocks[at].Name }
 	connect := func(from string, to, limit int) {
@@ -75,6 +104,19 @@ func randomPipeline(pick choose) controllerapi.Pipeline {
 		to := pick(from + 1)
 		limit := 1 + pick(2)
 		connect(name(from), to, returnLimit(definition, name(from), name(to), limit))
+	}
+	return definition
+}
+
+func groupProtocolPipeline(goOn bool) controllerapi.Pipeline {
+	definition := pipelinetest.Connected("AER", ">A", "A>E", "E>A/1", "E*R")
+	definition.Blocks[1] = controllerapi.Block{
+		Name: "E", Kind: controllerapi.BlockKindGroup,
+		Group: &controllerapi.GroupSettings{
+			ForEach:     &controllerapi.ForEach{List: "{{A}}", GoOn: goOn},
+			Blocks:      []controllerapi.Block{{Name: "L", Kind: controllerapi.BlockKindBash, Script: "lint"}},
+			Connections: []controllerapi.Connection{{To: "L"}},
+		},
 	}
 	return definition
 }

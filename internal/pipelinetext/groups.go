@@ -27,7 +27,7 @@ func newest(all []controllerapi.BlockExecution, groupID int64, item int) ([]cont
 
 // groupLines sums up the items of a group and shows the blocks of one of them: the given one, or for 0 that of the
 // newest execution.
-func groupLines(all []controllerapi.BlockExecution, group controllerapi.BlockExecution, item int) []string {
+func groupLines(all []controllerapi.BlockExecution, group controllerapi.BlockExecution, item int, once bool) []string {
 	states := make(map[int]controllerapi.BlockState)
 	last := 0
 
@@ -49,6 +49,12 @@ func groupLines(all []controllerapi.BlockExecution, group controllerapi.BlockExe
 	lines := []string{
 		"  " + itemsText(states, len(group.Items)),
 		fmt.Sprintf("  item %d %q:", item, group.Items[item-1]),
+	}
+	if once {
+		lines = []string{"  runs once:"}
+		if group.State.Ended() {
+			lines[0] = "  ran once:"
+		}
 	}
 
 	executions, left := newest(all, group.ID, item)

@@ -60,7 +60,7 @@ func TestValidate_RefusesWhatAGroupCannotHold(t *testing.T) {
 		}, controllerapi.PipelineProblem{Block: "S", Text: `The name is too much like "S": scripts could not tell them apart.`}},
 		"a connection across the border": {func(_ *controllerapi.Pipeline, g *controllerapi.GroupSettings) {
 			g.Connections = append(g.Connections, controllerapi.Connection{From: "L", To: "R"})
-		}, controllerapi.PipelineProblem{Block: "L", ConnectionTo: "R", Text: `A connection leads to "R", which is no block.`}},
+		}, controllerapi.PipelineProblem{Block: "L", ConnectionTo: "R", Text: `A connection leads to "R", which is not inside group "E".`}},
 		"the inside read from outside": {func(p *controllerapi.Pipeline, _ *controllerapi.GroupSettings) {
 			message(&p.Blocks[2], "{{L}}")
 		}, controllerapi.PipelineProblem{Block: "R", Text: `The message names "L", which is no block that can run before.`}},
@@ -85,6 +85,18 @@ func TestValidate_RefusesWhatAGroupCannotHold(t *testing.T) {
 	} {
 		assert.Contains(t, groupProblems(groupPipeline(test.change)), test.want, name)
 	}
+}
+
+func TestValidate_NamesTheGroupInABadStartConnection(t *testing.T) {
+	t.Parallel()
+	definition := groupPipeline(func(_ *controllerapi.Pipeline, g *controllerapi.GroupSettings) {
+		g.Connections = append(g.Connections, controllerapi.Connection{To: "R"})
+	})
+	assert.Contains(t, groupProblems(definition), controllerapi.PipelineProblem{
+		Block:        "E",
+		ConnectionTo: "R",
+		Text:         `A connection from the start of group "E" leads to "R", which is not inside it.`,
+	})
 }
 
 func TestValidate_CountsTheBlocksOfGroups(t *testing.T) {

@@ -24,11 +24,20 @@ func (v *validator) checkConnections() {
 		if connection.To == start {
 			v.report(v.group, "A connection from %q leads into the start of %s.", connection.From, v.origin())
 		} else if !declaresBlock(*v.graph, connection.To) {
-			v.reportConnection(connection, "A connection leads to %q, which is no block.", connection.To)
+			v.badDestination(connection)
 		}
 
 		if !declaresBlock(*v.graph, connection.From) && connection.From != start {
-			v.reportConnection(connection, "A connection comes from %q, which is no block.", connection.From)
+			if v.group == "" {
+				v.reportConnection(connection, "A connection comes from %q, which is no block.", connection.From)
+			} else {
+				v.reportConnection(
+					connection,
+					"A connection comes from %q, which is not inside group %q.",
+					connection.From,
+					v.group,
+				)
+			}
 		}
 
 		pair := connectionEnds{from: connection.From, to: connection.To}
@@ -39,6 +48,23 @@ func (v *validator) checkConnections() {
 		seen[pair] = true
 
 		v.checkCondition(connection)
+	}
+}
+
+func (v *validator) badDestination(connection controllerapi.Connection) {
+	switch {
+	case v.group == "":
+		v.reportConnection(connection, "A connection leads to %q, which is no block.", connection.To)
+	case connection.From == start:
+		v.addProblem(v.group, connection.To,
+			"A connection from the start of group %q leads to %q, which is not inside it.", v.group, connection.To)
+	default:
+		v.reportConnection(
+			connection,
+			"A connection leads to %q, which is not inside group %q.",
+			connection.To,
+			v.group,
+		)
 	}
 }
 

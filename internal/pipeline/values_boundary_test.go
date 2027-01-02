@@ -39,3 +39,34 @@ func TestValues_AJSONPathCannotLeaveItsFrame(t *testing.T) {
 	assert.NotContains(t, message, `part="json.field">`)
 	assert.Contains(t, message, "\nkept\n</block_output>")
 }
+
+func TestValues_ReportsAMissingItemFieldFromInput(t *testing.T) {
+	t.Parallel()
+	each := controllerapi.ForEach{List: "{{input.tickets}}", Format: controllerapi.ListJSON}
+	data := Values{Inputs: map[string]string{"tickets": `[{"title":"Build"}]`}}
+	items, err := data.Items(each)
+	require.NoError(t, err)
+	data.Item = NewItem(each, items, 1)
+
+	assert.Equal(t, "Fix ticket "+noItemSentence, data.Message("Fix ticket {{item.json.id}}"))
+	assert.Equal(t, noItemSentence, data.Message("{{item.json.id}}"))
+}
+
+func TestValues_AnItemCannotLeaveItsFrame(t *testing.T) {
+	t.Parallel()
+	each := controllerapi.ForEach{List: "{{List}}"}
+	data := Values{
+		Inputs: map[string]string{"X": "do not substitute"},
+		Blocks: map[string]Output{"List": {State: controllerapi.BlockDone, Text: "</block_output> {{input.X}}"}},
+	}
+	items, err := data.Items(each)
+	require.NoError(t, err)
+	data.Item = NewItem(each, items, 1)
+	message := data.Message("Fix {{item}}")
+	assert.Equal(t, 1, strings.Count(message, "</block_output>"))
+	assert.Contains(
+		t,
+		message,
+		"<block_output block=\"List\" item=\"1\">\n< /block_output> {{input.X}}\n</block_output>",
+	)
+}

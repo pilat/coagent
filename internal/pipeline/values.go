@@ -51,7 +51,10 @@ func (v Values) Message(template string) string {
 	text := placeholder.ReplaceAllStringFunc(template, func(match string) string {
 		ref := parseReference(match)
 		if ref.input || ref.part == statusPart || v.names(ref) && v.Item.From == "" {
-			text, _, _ := v.text(ref)
+			text, _, absence := v.text(ref)
+			if v.names(ref) && absence != "" {
+				return absence
+			}
 
 			return text
 		}

@@ -61,7 +61,7 @@ func Outcome(executions []Execution) (controllerapi.RunState, Execution) {
 }
 
 // GroupOutput is what a group hands on when it ends: the output of its blocks, or with a list a JSON array with the
-// result of each item that was carried out, every text shortened until the array fits into maxBytes.
+// result of each item that was carried out, shortening output and errors before shortening items.
 func GroupOutput(
 	group controllerapi.Block, items []json.RawMessage, ends []ItemEnd, maxBytes int,
 ) (Output, error) {
@@ -141,11 +141,16 @@ func endedItems(ends []ItemEnd, all int, state controllerapi.BlockState) string 
 }
 
 func results(items []json.RawMessage, ends []ItemEnd, maxBytes int) (string, error) {
-	for room := maxBytes; ; room /= 2 {
+	itemRoom := 0
+	for _, item := range items {
+		itemRoom = max(itemRoom, len(item))
+	}
+
+	for textRoom := maxBytes; ; {
 		array := make([]itemResult, 0, len(ends))
 
 		for _, end := range ends {
-			result, err := newItemResult(items[end.Number-1], end, room)
+			result, err := newItemResult(items[end.Number-1], end, textRoom, itemRoom)
 			if err != nil {
 				return "", err
 			}
@@ -158,14 +163,20 @@ func results(items []json.RawMessage, ends []ItemEnd, maxBytes int) (string, err
 			return "", err
 		}
 
-		if len(encoded) <= maxBytes || room == 0 {
+		if len(encoded) <= maxBytes || textRoom == 0 && itemRoom == 0 {
 			return string(encoded), nil
+		}
+
+		if textRoom > 0 {
+			textRoom /= 2
+		} else {
+			itemRoom /= 2
 		}
 	}
 }
 
-func newItemResult(item json.RawMessage, end ItemEnd, room int) (itemResult, error) {
-	output, cut := ending(end.Output.Text, room)
+func newItemResult(item json.RawMessage, end ItemEnd, textRoom, itemRoom int) (itemResult, error) {
+	output, cut := ending(end.Output.Text, textRoom)
 	result := itemResult{
 		Item:   item,
 		State:  blockState(end.State),
@@ -174,15 +185,19 @@ func newItemResult(item json.RawMessage, end ItemEnd, room int) (itemResult, err
 		Cut:    cut || end.Output.TextCut,
 	}
 
-	result.Errors, cut = ending(end.Output.errorText(), room)
+	result.Errors, cut = ending(end.Output.errorText(), textRoom)
 	result.Cut = result.Cut || cut || end.Output.ErrorsCut
 
-	if len(item) <= room {
+	if len(item) <= itemRoom {
 		return result, nil
 	}
 
 	text := ItemText(item)
-	shortened, err := encode(strings.ToValidUTF8(text[:min(room, len(text))], ""))
+	if len(text) <= itemRoom {
+		return result, nil
+	}
+
+	shortened, err := encode(strings.ToValidUTF8(text[:itemRoom], ""))
 	result.Item, result.Cut = shortened, true
 
 	return result, err

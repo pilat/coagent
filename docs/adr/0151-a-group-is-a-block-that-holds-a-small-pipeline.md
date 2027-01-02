@@ -31,12 +31,14 @@ All blocks of a run work in the same project folder. A list can hold dozens of e
 - **A failed item ends the group as failed. With `go_on` the other items still run, and the group fails then.** A
   stopped item always stops the group.
 - **The group hands on a JSON array** with `item`, `state`, `block`, `output` and `errors` for each item that was
-  carried out, the output being that of the block that began last, or of the block it failed or stopped at. Texts are shortened
-  until the array fits into 24 KiB, and marked as cut; no element is dropped for its size. Without a list the group
-  hands on that block's output.
-- **Running a failed or stopped group again keeps its list and its finished items.** Its row is opened again, its
-  unfinished items begin anew, and what came after it is replaced. Running one block inside it again names the item
-  and goes on from there. A group that is done, or never had a list, begins anew with a new row.
+  carried out, the output being that of the block that began last, or of the block it failed or stopped at. To fit
+  into 24 KiB, outputs and errors are shortened first. Only if the array is still too large without them does an item
+  become a shortened string. `cut` marks what has something missing; no element is dropped for its size. Without a
+  list the group hands on that block's output.
+- **Running a failed or stopped group again keeps its list and finished items if the list could be read.** Its row
+  is opened again, its unfinished items begin anew, and what came after it is replaced. Running one block inside it
+  again names the item and goes on from there. A group that is done, has no list, or could not read its list begins
+  anew with a new row.
 - **A list of runs shows of a group's inside only the blocks at work**, because a hundred items of several blocks each
   would be sent for every run on the page.
 

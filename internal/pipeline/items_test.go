@@ -74,7 +74,7 @@ func TestGroupOutput_FitsByShorteningTexts(t *testing.T) {
 	for _, result := range results {
 		assert.True(t, result.Cut)
 		assert.True(t, strings.HasPrefix(ItemText(result.Item), "start "))
-		assert.True(t, strings.HasSuffix(result.Output, " stdout"))
-		assert.True(t, strings.HasSuffix(result.Errors, " stderr"))
+		assert.Empty(t, result.Output)
+		assert.Empty(t, result.Errors)
 	}
 }

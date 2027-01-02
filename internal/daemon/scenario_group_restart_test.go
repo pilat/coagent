@@ -66,18 +66,11 @@ func TestHarnessScenario_ARestartInTheMiddleOfAnItemFailsOnlyItsCommand(t *testi
 			return 0, nil
 		},
 	})
-	id := first.startRun(controllerapi.Pipeline{
-		Inputs: []controllerapi.PipelineInput{{Name: "todo"}},
-		Blocks: []controllerapi.Block{{
-			Name: "Each", Kind: controllerapi.BlockKindGroup,
-			Group: &controllerapi.GroupSettings{
-				ForEach:     &controllerapi.ForEach{List: "{{input.todo}}"},
-				Blocks:      []controllerapi.Block{aiBlock("Do", "{{item}}"), bashBlock("Push", "push")},
-				Connections: []controllerapi.Connection{after("", "Do"), after("Do", "Push")},
-			},
-		}},
-		Connections: []controllerapi.Connection{after("", "Each")},
-	}, map[string]string{"todo": "one\ntwo\nthree"})
+	definition := scenarioGroup(aiBlock("Do", "{{item}}"))
+	group := definition.Blocks[0].Group
+	group.Blocks = append(group.Blocks, bashBlock("Push", "push"))
+	group.Connections = append(group.Connections, after("Do", "Push"))
+	id := first.startRun(definition, map[string]string{"todo": "one\ntwo\nthree"})
 	waitForScenarioSignal(t, held.started, "the second item's command")
 	_, err := first.db.ExecContext(first.ctx, `CREATE TABLE group_end_order (item_state TEXT);
 		CREATE TRIGGER record_group_end AFTER UPDATE OF state ON run_blocks
@@ -109,6 +102,42 @@ func TestHarnessScenario_ARestartInTheMiddleOfAnItemFailsOnlyItsCommand(t *testi
 	assert.JSONEq(t, `[{"item":"one","state":"done","block":"Push","output":"pushed one"},`+
 		`{"item":"two","state":"done","block":"Push","output":"pushed two"},`+
 		`{"item":"three","state":"done","block":"Push","output":"pushed three"}]`, text)
+}
+
+func TestHarnessScenario_ARestartGoesOnAfterAnInterruptedItemCommand(t *testing.T) {
+	held := newHeldCommand()
+	first := newHarness(t, harnessOptions{respond: trivialRespond, runCommand: func(
+		ctx context.Context, command environment.Command, stdout, stderr io.Writer,
+	) (int, error) {
+		if command.Environment["COAGENT_ITEM"] == "two" {
+			return held.run(ctx, command, stdout, stderr)
+		}
+		_, _ = io.WriteString(stdout, "pushed one")
+		return 0, nil
+	}})
+	definition := scenarioGroup(bashBlock("Push", "push"))
+	definition.Blocks[0].Group.ForEach.GoOn = true
+	id := first.startRun(definition, map[string]string{"todo": "one\ntwo\nthree"})
+	waitForScenarioSignal(t, held.started, "the second item's command")
+	before := first.runDetails(id).Executions
+	require.Len(t, before, 3)
+	require.Equal(t, controllerapi.BlockRunning, before[2].State)
+
+	first.opts.runCommand = func(_ context.Context, command environment.Command, stdout, _ io.Writer) (int, error) {
+		assert.Equal(t, "three", command.Environment["COAGENT_ITEM"])
+		_, _ = io.WriteString(stdout, "pushed three")
+		return 0, nil
+	}
+	second := first.restart(nil)
+	require.NoError(t, second.mgr.Start(second.ctx))
+	after := second.waitRun(id, controllerapi.RunFailed).Executions
+	require.Len(t, after, 4)
+	assert.Equal(t, before[1], after[1])
+	assert.Equal(t, before[2].ID, after[2].ID)
+	assert.Equal(t, controllerapi.BlockFailed, after[2].State)
+	assert.Equal(t, interruptedByRestart, after[2].Reason)
+	assert.Equal(t, 3, after[3].Item)
+	assert.Equal(t, controllerapi.BlockDone, after[3].State)
 }
 
 func scenarioGroup(block controllerapi.Block) controllerapi.Pipeline {

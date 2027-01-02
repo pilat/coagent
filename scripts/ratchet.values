@@ -117,10 +117,10 @@ lines internal/mcpstore 324
 lines internal/memory 136
 lines internal/migrate 1376
 lines internal/netguard 132
-lines internal/pipeline 1959
+lines internal/pipeline 2003
 lines internal/pipeline/pipelinetest 35
 lines internal/pipelinestore 1003
-lines internal/pipelinetext 468
+lines internal/pipelinetext 477
 lines internal/processsupervisor 1823
 lines internal/procexec 356
 lines internal/progress 293
@@ -128,7 +128,7 @@ lines internal/progressruntime 173
 lines internal/projectchat 20
 lines internal/projectpath 75
 lines internal/registry 468
-lines internal/runstore 1603
+lines internal/runstore 1601
 lines internal/safefile 186
 lines internal/schedule 1033
 lines internal/session 4985
@@ -144,7 +144,7 @@ lines internal/shellenv 855
 lines internal/subagent 1109
 lines internal/todo 226
 lines internal/tool 1062
-lines internal/tool/builtin 9180
+lines internal/tool/builtin 9181
 lines internal/transcript 309
 lines internal/version 8
 lines internal/websearch 386

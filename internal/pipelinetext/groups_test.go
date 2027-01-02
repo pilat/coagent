@@ -67,6 +67,21 @@ func TestRunText_AContinuedGroupShowsTheItemAtWork(t *testing.T) {
   - Do: running`, text)
 }
 
+func TestRunText_AGroupWithoutAListRanOnce(t *testing.T) {
+	t.Parallel()
+	details := controllerapi.RunDetails{
+		Pipeline: controllerapi.Pipeline{Blocks: []controllerapi.Block{
+			{Name: "Each", Kind: controllerapi.BlockKindGroup, Group: &controllerapi.GroupSettings{}},
+		}},
+		Executions: []controllerapi.BlockExecution{
+			{ID: 1, Block: "Each", State: controllerapi.BlockDone, Items: []string{""}},
+			{ID: 2, Block: "Do", GroupID: 1, Item: 1, State: controllerapi.BlockDone},
+		},
+	}
+	_, text, _ := strings.Cut(RunText(details, 0), "\n")
+	assert.Equal(t, "- Each: done\n  ran once:\n  - Do: done", text)
+}
+
 func TestDocument_KeepsAGroup(t *testing.T) {
 	t.Parallel()
 	const document = `{"name":"Ship","blocks":[{"name":"Each","kind":"group","group":{"for_each":{"list":"{{S}}","go_on":true},
