@@ -80,6 +80,7 @@ components:
   projectpath:   { in: internal/projectpath }
   environment:  { in: internal/environment }
   egress:       { in: internal/egress }
+  boxssh:       { in: internal/boxssh }
   netguard:     { in: internal/netguard }
   progressruntime: { in: internal/progressruntime }
   budget:        { in: internal/budget }
@@ -261,7 +262,10 @@ deps:
     mayDependOn: [config, logger, netguard, sessionwire]
   # The server side of a box's network; it knows trees only by their token.
   egress:
-    mayDependOn: [coagenthome, logger, netguard]
+    mayDependOn: [boxssh, coagenthome, logger, netguard]
+  # Runs the machine's own ssh for boxes; it knows neither trees nor tokens.
+  boxssh:
+    mayDependOn: [coagenthome, logger, procexec]
   netguard:
     anyProjectDeps: false
     anyVendorDeps: true

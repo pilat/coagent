@@ -28,7 +28,7 @@ cat <&3`
 func TestCommandMode_ItsTokenOpensOnlyTheEgressProxy(t *testing.T) {
 	f := newCommandFixture(t)
 	runtime := filepath.Join(f.home, coagenthome.DirName, coagenthome.RuntimeDirName)
-	proxy, err := egress.New(nil, egress.Identity{})
+	proxy, err := egress.New(nil, egress.Identity{}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, proxy.Close()) })
 	serveCommandSocket(t, filepath.Join(runtime, coagenthome.EgressSocketFileName), proxy.Serve)

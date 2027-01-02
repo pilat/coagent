@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/backgroundprocess"
+	"github.com/pilat/coagent/internal/boxssh"
 	"github.com/pilat/coagent/internal/budget"
 	"github.com/pilat/coagent/internal/coagenthome"
 	"github.com/pilat/coagent/internal/config"
@@ -63,23 +65,17 @@ func startCore(
 
 	a.onStop("db", func(context.Context) error { return db.Close() })
 
-	proxy, err := newEgress(cfg, secrets, egress.Identity(identity))
+	proxy, environments, err := newBoxNetwork(ctx, a, cfg, secrets, egress.Identity(identity))
 	if err != nil {
 		return nil, err
 	}
 
-	a.onStop("egress", func(context.Context) error { return proxy.Close() })
-
-	components, daemonSvc := newCoreComponents(ctx, cfg, secrets, ops, db, marketplaces, proxy)
+	components, daemonSvc := newCoreComponents(ctx, cfg, secrets, ops, db, marketplaces, proxy, environments)
 
 	noticeSearchUnconfigured(ctx, cfg)
 	a.onStop("daemon", func(ctx context.Context) error { daemonSvc.Shutdown(ctx, 30*time.Second); return nil })
 
-	if err := startBoxSocket(ctx, coagenthome.AgentSocketFileName, daemonSvc.ServeAgents); err != nil {
-		return nil, err
-	}
-
-	if err := startBoxSocket(ctx, coagenthome.EgressSocketFileName, proxy.Serve); err != nil {
+	if err := startBoxSockets(ctx, daemonSvc, proxy); err != nil {
 		return nil, err
 	}
 
@@ -90,6 +86,14 @@ func startCore(
 	return components, nil
 }
 
+func startBoxSockets(ctx context.Context, service *daemon.Service, proxy *egress.Proxy) error {
+	if err := startBoxSocket(ctx, coagenthome.AgentSocketFileName, service.ServeAgents); err != nil {
+		return err
+	}
+
+	return startBoxSocket(ctx, coagenthome.EgressSocketFileName, proxy.Serve)
+}
+
 func newCoreComponents(
 	ctx context.Context,
 	cfg *config.Config,
@@ -98,6 +102,7 @@ func newCoreComponents(
 	db *sql.DB,
 	marketplaces *marketplace.Service,
 	proxy *egress.Proxy,
+	environments environment.Service,
 ) (*core, *daemon.Service) {
 	sessionStore := sessionstore.NewStore(db)
 	scheduleStore := schedule.NewStore(db, sessionStore)
@@ -112,8 +117,6 @@ func newCoreComponents(
 	mcpRegistry := mcpstore.NewStore(db)
 
 	scheduleSvc := schedule.NewService(scheduleStore)
-
-	environments := environment.New(cfg.UnifiedConfig, proxy.BoxFiles())
 
 	bus := sessionbus.New()
 	progressSvc := progressruntime.New(sessionStore)
@@ -164,7 +167,44 @@ func newCoreControl(
 	}
 }
 
-func newEgress(cfg *config.Config, secrets config.Secrets, identity egress.Identity) (*egress.Proxy, error) {
+func newBoxNetwork(
+	ctx context.Context,
+	a *app,
+	cfg *config.Config,
+	secrets config.Secrets,
+	identity egress.Identity,
+) (*egress.Proxy, environment.Service, error) {
+	var names []string
+	if cfg.UnifiedConfig != nil {
+		names = cfg.UnifiedConfig.Box.SSH
+	}
+
+	sshServer, err := boxssh.New(ctx, names)
+	if err != nil {
+		return nil, nil, fmt.Errorf("create the ssh server of boxes: %w", err)
+	}
+
+	a.onStop("boxssh", sshServer.Close)
+
+	proxy, err := newEgress(cfg, secrets, identity, sshServer)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	a.onStop("egress", func(context.Context) error { return proxy.Close() })
+
+	boxFiles := proxy.BoxFiles()
+	maps.Copy(boxFiles, sshServer.BoxFiles())
+
+	return proxy, environment.New(cfg.UnifiedConfig, boxFiles), nil
+}
+
+func newEgress(
+	cfg *config.Config,
+	secrets config.Secrets,
+	identity egress.Identity,
+	sshServer *boxssh.Server,
+) (*egress.Proxy, error) {
 	var listed []egress.Secret
 
 	if cfg.UnifiedConfig != nil {
@@ -178,7 +218,7 @@ func newEgress(cfg *config.Config, secrets config.Secrets, identity egress.Ident
 		}
 	}
 
-	proxy, err := egress.New(listed, identity)
+	proxy, err := egress.New(listed, identity, sshServer)
 	if err != nil {
 		return nil, fmt.Errorf("create the egress proxy: %w", err)
 	}

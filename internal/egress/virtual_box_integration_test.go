@@ -63,7 +63,7 @@ func TestBoxEngine_PushesWithAVirtualKey(t *testing.T) {
 	value := strings.Repeat("sample", 5)
 	host := newVirtualGitHost(t, value)
 	identity := Identity{Name: `Ольга "O" \ Example`, Email: "operator@example.test"}
-	proxy, err := New([]Secret{{Name: "BOX_CRED", Value: value, Hosts: []string{"git.example.test"}}}, identity)
+	proxy, err := New([]Secret{{Name: "BOX_CRED", Value: value, Hosts: []string{"git.example.test"}}}, identity, nil)
 	require.NoError(t, err)
 	proxy.exchange.Transport.(*http.Transport).TLSClientConfig = &tls.Config{
 		RootCAs:    host.roots,

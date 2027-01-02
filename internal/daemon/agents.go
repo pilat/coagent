@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/pilat/coagent/internal/agentserver"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -18,7 +20,7 @@ var _ agentserver.Subagents = (*Service)(nil)
 // Egress opens the network to an agent's box for as long as its tree token is valid.
 type Egress interface {
 	NewKeys() map[string]string
-	Open(token string, virtualKeys map[string]string)
+	Open(token string, virtualKeys map[string]string, holder ...zap.Field)
 	End(token string)
 }
 
@@ -114,7 +116,7 @@ func (a *treeAgents) start(rootID int64, tree sessionwire.Tree) (*treeAgent, err
 		lastUse:   time.Now(),
 	}
 
-	a.egress.Open(token, tree.VirtualKeys)
+	a.egress.Open(token, tree.VirtualKeys, zap.Int64("project_id", tree.ProjectID), zap.Int64("root_id", rootID))
 
 	a.byRoot[rootID] = entry
 	go a.run(rootID, entry, a.leaving[rootID], tree)

@@ -18,13 +18,16 @@ const (
 
 var (
 	boxSecretName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	// A first "-" would make a name an option of ssh, and "*" would make it a pattern.
+	boxSSHName    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 	boxSecretHost = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
-// BoxConfig selects the image and the secrets available to programs in every box.
+// BoxConfig selects the image, the secrets and the SSH names available to programs in every box.
 type BoxConfig struct {
 	Image   string              `yaml:"image,omitempty"`
 	Secrets map[string][]string `yaml:"secrets,omitempty"`
+	SSH     []string            `yaml:"ssh,omitempty"`
 }
 
 // BoxSecret is a resolved secret and the only hosts allowed to receive its value.
@@ -153,6 +156,12 @@ func validBoxHost(host string) bool {
 func (c *UnifiedConfig) validateBox() error {
 	if err := CheckBoxImage(c.Box.Image); err != nil {
 		return fmt.Errorf("box.image %w", err)
+	}
+
+	for _, name := range c.Box.SSH {
+		if !boxSSHName.MatchString(name) {
+			return fmt.Errorf("box.ssh: %q is not a plain name as typed after ssh: no user, port or pattern", name)
+		}
 	}
 
 	return nil

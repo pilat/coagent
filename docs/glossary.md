@@ -88,6 +88,12 @@ The **server**'s proxy that is a **box**'s only way to the network. It refuses p
 ([ADR-0132](adr/0132-the-egress-proxy-is-a-boxs-only-way-out.md)).
 _Avoid_: gateway, firewall, MITM proxy; "proxy" alone where a provider's own proxy is meant.
 
+**SSH name**:
+A destination that `box.ssh` lists, written as the operator types it after `ssh` on the **server**'s machine. Programs in every **box** reach it
+with plain `ssh`; the **server** ends that connection and opens the real one with the machine's own `ssh`, so no key enters the box
+([ADR-0150](adr/0150-a-boxs-ssh-ends-on-the-server-which-uses-the-machines-own.md)).
+_Avoid_: SSH host (that is the other machine), alias, SSH secret.
+
 **virtual key**:
 The random stand-in for one of the operator's secrets, given to one **agent** or **command block** as an environment variable. The set belongs to the project's
 **box**. The **egress proxy** accepts a virtual key only with that entry's **tree token**, while it lives, and only for the secret's hosts.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/agent"
 	"github.com/pilat/coagent/internal/agentclient"
@@ -174,6 +175,6 @@ func newDelayedTelegramHarnessWithReads(
 	}
 }
 
-func (telegramHarnessEgress) NewKeys() map[string]string     { return nil }
-func (telegramHarnessEgress) Open(string, map[string]string) {}
-func (telegramHarnessEgress) End(string)                     {}
+func (telegramHarnessEgress) NewKeys() map[string]string                   { return nil }
+func (telegramHarnessEgress) Open(string, map[string]string, ...zap.Field) {}
+func (telegramHarnessEgress) End(string)                                   {}

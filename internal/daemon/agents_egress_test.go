@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -85,15 +86,15 @@ func TestTreeAgents_OpenTheNetworkForTheirLife(t *testing.T) {
 	}
 }
 
-func (harnessEgress) NewKeys() map[string]string     { return nil }
-func (harnessEgress) Open(string, map[string]string) {}
-func (harnessEgress) End(string)                     {}
+func (harnessEgress) NewKeys() map[string]string                   { return nil }
+func (harnessEgress) Open(string, map[string]string, ...zap.Field) {}
+func (harnessEgress) End(string)                                   {}
 
 func (*lifetimeNetwork) NewKeys() map[string]string {
 	return map[string]string{"BOX_CRED": "coagent-virtual-" + rand.Text()}
 }
 
-func (n *lifetimeNetwork) Open(token string, keys map[string]string) {
+func (n *lifetimeNetwork) Open(token string, keys map[string]string, _ ...zap.Field) {
 	n.token = token
 	n.keys = keys
 	n.events <- "open"

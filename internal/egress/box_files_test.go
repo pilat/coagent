@@ -37,7 +37,7 @@ func TestBoxFiles_PreservesThePublicIdentity(t *testing.T) {
 	identity := Identity{Name: "Example Operator", Email: "operator@example.test"}
 	logger.SetRedactedValues([]string{identity.Name, identity.Email})
 	t.Cleanup(func() { logger.SetRedactedValues(nil) })
-	proxy, err := New(nil, identity)
+	proxy, err := New(nil, identity, nil)
 	require.NoError(t, err)
 	defer proxy.Close()
 	content := string(proxy.BoxFiles()[coagenthome.BoxGitConfigFileName])
@@ -54,7 +54,7 @@ func TestBoxFiles_TrustOnlyListedHosts(t *testing.T) {
 					{Name: "BOX_VALUE", Value: strings.Repeat("sample", 3), Hosts: []string{listedTestHost}},
 				}
 			}
-			proxy, err := New(secrets, Identity{})
+			proxy, err := New(secrets, Identity{}, nil)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, proxy.Close()) })
 			files := proxy.BoxFiles()
@@ -73,7 +73,7 @@ func newBoxFilesProxy(t *testing.T) *Proxy {
 		{Name: "Z_VALUE", Value: strings.Repeat("second", 3), Hosts: []string{listedTestHost}},
 		{Name: "A_VALUE", Value: strings.Repeat("first", 3), Hosts: []string{listedTestHost, "api.example.test"}},
 	}
-	proxy, err := New(secrets, identity)
+	proxy, err := New(secrets, identity, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, proxy.Close()) })
 	return proxy

@@ -11,6 +11,7 @@ var boxPaths = []boxPath{
 	{name: "/etc/passwd"},
 	{name: "/etc/localtime"},
 	{name: "/etc/profile.d/00-coagent-path.sh"},
+	{name: "/etc/ssh/ssh_config.d/00-coagent.conf"},
 	{name: "/usr/local/libexec/coagent-root"},
 	{name: "/usr/local/bin/sudo"},
 	{name: coagenthome.BoxTrustBundlePath},

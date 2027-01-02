@@ -31,7 +31,7 @@ func TestBoxEngine_ReachesOnlyPublicHosts(t *testing.T) {
 	home := prepareNetworkBox(t)
 	folder := filepath.Join(home, "project")
 	require.NoError(t, os.Mkdir(folder, 0o700))
-	proxy, err := New(nil, Identity{})
+	proxy, err := New(nil, Identity{}, nil)
 	require.NoError(t, err)
 	service := environment.New(nil, proxy.BoxFiles())
 	require.NoError(t, service.PrepareBoxes(t.Context()))

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/pilat/coagent/internal/coagenthome"
 )
 
 const (
@@ -22,8 +24,8 @@ const (
 
 	boxMemory      = "4g"
 	boxProcesses   = "2048"
-	boxRuntimeDir  = "/run/coagent"
-	runtimeImage   = "coagent"
+	boxRuntimeDir  = coagenthome.BoxRuntimeDir
+	runtimeImage   = coagenthome.BoxExecutableFileName
 	runtimeZone    = "localtime"
 	treeMark       = "COAGENT_TREE"
 	boxPID         = "{{.State.Pid}}"

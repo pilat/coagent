@@ -25,7 +25,7 @@ func TestBoxEngine_SudoReachesAListedHost(t *testing.T) {
 	require.NoError(t, os.Mkdir(folder, 0o700))
 	value := strings.Repeat("sample", 3)
 	host := newVirtualGitHost(t, value)
-	proxy, err := New([]Secret{{Name: "BOX_CRED", Value: value, Hosts: []string{listedTestHost}}}, Identity{})
+	proxy, err := New([]Secret{{Name: "BOX_CRED", Value: value, Hosts: []string{listedTestHost}}}, Identity{}, nil)
 	require.NoError(t, err)
 	proxy.transport.TLSClientConfig = &tls.Config{RootCAs: host.roots, MinVersion: tls.VersionTLS12}
 	proxy.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {

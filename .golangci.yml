@@ -263,6 +263,7 @@ linters:
         exec-confined:
           list-mode: lax
           files:
+            - "!**/internal/boxssh/**"
             - "!**/internal/environment/**"
             - "!**/internal/lsp/**"
             - "!**/internal/mcp/**"

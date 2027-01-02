@@ -81,7 +81,7 @@ func newEngineFixture(t *testing.T, files ...map[string][]byte) *engineFixture {
 
 func engineBoxFiles(t *testing.T) map[string][]byte {
 	t.Helper()
-	proxy, err := egress.New(nil, egress.Identity{})
+	proxy, err := egress.New(nil, egress.Identity{}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, proxy.Close()) })
 	return proxy.BoxFiles()

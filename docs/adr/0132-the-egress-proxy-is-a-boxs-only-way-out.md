@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-27
 - **Amended by:** [ADR-0134](0134-the-box-start-makes-the-trust-bundle-and-git-reads-one-file.md) — box startup builds the trust bundle; Git settings live in one system file below repository settings
+- **Amended by:** [ADR-0150](0150-a-boxs-ssh-ends-on-the-server-which-uses-the-machines-own.md) — the egress proxy also hands SSH connections to named machines to the server's own SSH end
 - **Amends:** [ADR-0127](0127-coagent-splits-into-a-server-and-one-agent-per-session-tree.md) — an MCP server in a box gets virtual keys, not the operator's secrets
 - **Amends:** [ADR-0128](0128-the-agent-protocol-is-coagent-agent-v1-over-connectrpc.md) — the tree token also opens the egress socket, and MCP variables carry virtual keys
 - **Amends:** [ADR-0004](0004-mcp-registry-in-sqlite.md) — `${VAR}` in an MCP server's definition resolves to a virtual key, and a secret missing from `box.secrets` leaves the server out

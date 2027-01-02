@@ -236,10 +236,10 @@ What is not enforced:
 
 What a session cannot do:
 
-- Reach databases and services on localhost or the LAN.
+- Reach databases and services on localhost or the LAN, except through `ssh` to a machine that `box.ssh` names.
 - Serve a page from the box to the host's browser.
 - Use the host's browser profile and logins.
-- Use the host's SSH credentials or sign commits with its keys; SSH needs explicit proxy settings.
+- Sign commits with the host's keys or use its SSH credentials directly. [`box.ssh`](docs/box.md#ssh) grants access to named machines through the server.
   Git SSH addresses of hosts listed in `box.secrets` are rewritten to HTTPS and
   use virtual keys instead. Commits use the operator's global name and email,
   unless the repository supplies its own.
@@ -316,11 +316,13 @@ box:
   image: buildpack-deps:noble-scm
   secrets:
     GITHUB_TOKEN: [github.com, api.github.com, uploads.github.com]
+  ssh: [nas]
 ```
 
 An empty or omitted image uses this default. A change applies to boxes created
 after it, leaving existing boxes as they are. See [project boxes](docs/box.md)
 for image requirements. An earlier `sandbox:` section is ignored with a warning.
+`box.ssh` lists names that every box may open with `ssh`, as the host itself would; see [SSH](docs/box.md#ssh).
 `box.secrets` names entries maintained in `~/.coagent/secrets` and the only hosts
 each real value may reach. Every box gets these names as virtual keys; a key has
 the real credential's permissions on its listed hosts. Names used for the box's
