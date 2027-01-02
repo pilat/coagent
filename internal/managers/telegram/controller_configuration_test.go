@@ -11,6 +11,10 @@ func (*fakeController) CreateBox(context.Context, string, string, bool) error {
 	return errors.New("not used by the manager")
 }
 
+func (*fakeController) StopBox(context.Context, string, string) error {
+	return errors.New("not used by the manager")
+}
+
 func (*fakeController) RemoveBox(context.Context, string, string, bool) error {
 	return errors.New("not used by the manager")
 }

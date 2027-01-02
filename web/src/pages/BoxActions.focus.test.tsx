@@ -3,8 +3,10 @@ import { create } from "@bufbuild/protobuf";
 import { Children, isValidElement, useRef, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BoxActions } from "./BoxActions";
-import { GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
+import { BoxSchema, GetConfigurationResponseSchema, ListBoxesResponseSchema, ListRunsResponseSchema } from "../gen/coagent/v1/coagent_pb";
+import { discovery, pipelines } from "../lib/client";
 import { C } from "../lib/configuration";
+import { S } from "../lib/store";
 
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useRef: vi.fn() }));
 
@@ -12,7 +14,38 @@ type Node = ReactElement<Record<string, any>>;
 
 afterEach(() => {
   C.value = null;
+  S.loaded = false;
   vi.restoreAllMocks();
+});
+
+it.each([true, false])("offers Stop only for a running box (running: %s)", (running) => {
+  vi.mocked(useRef).mockImplementation((initial?: unknown) => ({ current: initial }) as never);
+  const row = { name: "shop", workDir: "/shop", image: "", shared: false, box: create(BoxSchema, { running }) };
+  const view = BoxActions({ row, defaultBoxImage: "image:used", stale: false, onAsk: vi.fn() });
+  expect(nodes(view).some((node) => node.props["aria-label"] === "Stop the box of shop")).toBe(running);
+});
+
+it.each([true, false])("checks for work before stopping the box (working: %s)", async (working) => {
+  vi.mocked(useRef).mockImplementation((initial?: unknown) => ({ current: initial }) as never);
+  S.loaded = true;
+  const row = { name: "shop", workDir: "/shop", image: "", shared: false, box: create(BoxSchema, { running: true }) };
+  const onAsk = vi.fn();
+  const stopBox = vi.spyOn(discovery, "stopBox").mockResolvedValue({} as never);
+  vi.spyOn(discovery, "listBoxes").mockResolvedValue(create(ListBoxesResponseSchema));
+  vi.spyOn(pipelines, "listRuns").mockResolvedValue(create(ListRunsResponseSchema, {
+    runs: working ? [{ id: 3n }] : [],
+  }));
+  const view = BoxActions({ row, defaultBoxImage: "image:used", stale: false, onAsk });
+  const stop = nodes(view).find((node) => node.props["aria-label"] === "Stop the box of shop");
+  expect(stop).toBeDefined();
+  stop!.props.onClick();
+  if (working) {
+    await vi.waitFor(() => expect(onAsk).toHaveBeenCalledExactlyOnceWith({ act: "stop", row }));
+    expect(stopBox).not.toHaveBeenCalled();
+  } else {
+    await vi.waitFor(() => expect(stopBox).toHaveBeenCalledExactlyOnceWith({ workDir: "/shop", forImage: "" }));
+    expect(onAsk).not.toHaveBeenCalled();
+  }
 });
 
 it("asks before creating a box while a saved image waits for the restart", () => {

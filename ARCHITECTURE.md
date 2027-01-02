@@ -80,7 +80,7 @@ does not imply a tier except where it expresses an implementation variant.
 - `internal/controllerapi` — private author-bound controller contract behind the local API server, shared DTO vocabulary and the one session-command table.
 - `internal/daemon` — runner and tree lifecycle, admission, boot recovery, commands, outcomes of AI and command blocks and session-event composition; builds provider clients and grants each activation its model choices.
 - `internal/egress` — the boxes' only way to the network: tree-token admission, virtual keys and authority, header exchange on listed HTTPS hosts, public HTTP and tunnels; refuses private addresses, the server's own addresses and attached networks.
-- `internal/environment` — owns each project's boxes by image and their shared home volume: folder admission, labelled containers and mounts, creation, replacement and removal, shared agent/command entry and ending by mark, stop behind the last entry; lists boxes; drives Docker; relays masked agent logs; creates and checks work directories.
+- `internal/environment` — owns each project's boxes by image and their shared home volume: folder admission, labelled containers and mounts, creation, replacement and removal, shared agent/command entry and ending by mark, container stop when empty; lists boxes with full container ids; drives Docker; relays masked agent logs; creates and checks work directories.
 - `internal/git` — Git operations used by repository-facing features.
 - `internal/hooks` — operator command hooks from settings files: matching, execution in the box, Claude Code payloads and decisions around tool calls and a root's stop.
 - `internal/humanize` — presentation-only formatting helpers (human-readable sizes); stdlib only.
@@ -949,7 +949,9 @@ With listed hosts, each start rebuilds the bundle with coagent's certificate bef
 It has no network card and reaches public hosts through the egress proxy; it inherits none of the server's environment variables and has its own memory and process limits.
 At a server start, boxes with missing project folders lose container then volume; other inspection errors keep them.
 Operator removal preserves project files; home removal checks the volume's home and folder labels and refuses every other container mounting it before removal; named remainders refuse success.
-The daemon ends only that box's idle agents and refuses work or open reads there; an unrecovered agent blocks its whole project, and sleepers can wake in a new box.
+For replacement and removal the daemon ends only that box's idle agents and refuses work or open reads there; an unrecovered agent blocks its whole project, and sleepers can wake in a new box.
+Stop settles the selected box's runs before stopping working sessions and joining its remaining agents.
+The container and home volume stay, and the next agent or command starts the box again.
 Replacement uses a cached image when present; after removing a box it finishes despite disconnect, retaining home files.
 An ordinary run renews a volume for this home labelled for a different folder; operator acts refuse that state.
 

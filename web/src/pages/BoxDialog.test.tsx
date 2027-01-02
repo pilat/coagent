@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { afterEach, expect, it, vi } from "vitest";
-import { GetConfigurationResponseSchema } from "../gen/coagent/v1/coagent_pb";
+import { GetConfigurationResponseSchema, RunSchema } from "../gen/coagent/v1/coagent_pb";
 import { S } from "../lib/store";
 import { C } from "../lib/configuration";
 import { storedRoot } from "../lib/sessionRows";
@@ -20,6 +20,38 @@ function drawBoxDialog(props: Parameters<typeof BoxDialog>[0]) {
   const dialog = BoxDialog(props);
   return dialog.type === ConfirmDialog ? dialog : dialog.type(dialog.props);
 }
+
+it("names work that Stop ends and keeps Recreate blocked", () => {
+  const work = {
+    runs: [create(RunSchema, { id: 3n, title: "Build shop" })],
+    images: new Map(), error: "", pending: false, retry: vi.fn(),
+  };
+  vi.mocked(useWorkingRuns).mockReturnValueOnce(work).mockReturnValueOnce(work);
+  const row = { name: "shop", workDir: "/shop", image: "", shared: false };
+  const props = { defaultBoxImage: "image:used", onClose: vi.fn() };
+  const stop = drawBoxDialog({ ...props, asked: { act: "stop", row } });
+  const html = render(stop.props.children);
+  expect(html).toContain("Ends now");
+  expect(html).toContain("Build shop");
+  expect(html).toContain("This work does not continue by itself.");
+  expect(stop.props.blocked).toBeFalsy();
+
+  const recreate = drawBoxDialog({ ...props, asked: { act: "recreate", row } });
+  expect(recreate.props.blocked).toBe(true);
+  expect(render(recreate.props.children)).toContain("Stop it first");
+});
+
+it("blocks Stop and offers a retry when the work cannot be read", () => {
+  vi.mocked(useWorkingRuns).mockReturnValueOnce({
+    runs: [], images: new Map(), error: "Run list interrupted", pending: false, retry: vi.fn(),
+  });
+  const row = { name: "shop", workDir: "/shop", image: "", shared: false };
+  const stop = drawBoxDialog({ asked: { act: "stop", row }, defaultBoxImage: "image:used", onClose: vi.fn() });
+  expect(stop.props.blocked).toBe(true);
+  const html = render(stop.props.children);
+  expect(html).toContain("Run list interrupted");
+  expect(html).toContain("Try again");
+});
 
 it("offers Create box without asking what would be interrupted", () => {
   const root = { ...storedRoot(7n), projectDir: "/shop", over: false };

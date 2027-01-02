@@ -8,6 +8,8 @@ type BoxInfo struct {
 	ForImage string `json:"for_image,omitempty"`
 	Image    string `json:"image"`
 	Running  bool   `json:"running"`
+	// ContainerID is Docker's full id.
+	ContainerID string `json:"container_id"`
 }
 
 // BoxListData holds the existing boxes and the default image.

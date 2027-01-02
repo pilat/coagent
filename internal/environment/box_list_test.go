@@ -27,7 +27,12 @@ func TestListBoxes_ReportsTheBoxesOfThisHomeAndTouchesNothing(t *testing.T) {
 	other := f.box.home + "-other"
 	seedBoxForCleanup(t, f, volumeName(other, 8), f.folder, other)
 	seedBoxForCleanup(t, f, "made-by-hand-7", f.folder, f.box.home)
-	running := BoxState{ProjectID: 7, Image: config.BoxConfig{}.ImageName(), Running: true}
+	running := BoxState{
+		ProjectID:   7,
+		ContainerID: f.box.containerID,
+		Image:       config.BoxConfig{}.ImageName(),
+		Running:     true,
+	}
 	boxes, err = f.service.ListBoxes(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []BoxState{running}, boxes)

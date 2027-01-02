@@ -44,5 +44,7 @@ type Controller interface {
 	ListBoxes(ctx context.Context) (*BoxListData, error)
 	ListSecrets(ctx context.Context) ([]SecretInfo, error)
 	CreateBox(ctx context.Context, workDir, image string, replace bool) error
+	// StopBox ends work in the selected box and keeps its container and volume.
+	StopBox(ctx context.Context, workDir, image string) error
 	RemoveBox(ctx context.Context, workDir, image string, withHome bool) error
 }

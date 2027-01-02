@@ -111,7 +111,7 @@ func assertRunsUnderItsPolicy(t *testing.T, report pageReport) {
 		"keyboard_holds_order", "order_released_after_dialog", "menu_count_matches_filter",
 		"page_opens_at_top", "back_keeps_place", "tab_is_link", "back_to_pipelines",
 		"provider_connection", "provider_used", "models_provider_filter", "model_edit",
-		"named_box_shared_home", "named_box_question",
+		"named_box_shared_home", "named_box_question", "container_id_offers_its_copy", "stop_box_ends_named_work",
 		"pipeline_cards_drawn", "pipeline_lines_drawn", "pipeline_outcome_and_limit", "pipeline_no_attribution",
 		"pipeline_editable_title", "pipeline_editable_cards", "pipeline_script_is_text", "pipeline_field_delete_keeps_blocks",
 		"pipeline_poll_keeps_picture", "pipeline_added_by_what_follows", "pipeline_poll_keeps_draft",

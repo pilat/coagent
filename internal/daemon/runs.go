@@ -56,16 +56,16 @@ func (s *Service) stopRun(ctx context.Context, runID int64, from delegate) error
 
 	var failed error
 	for _, id := range stopped.Sessions {
-		failed = errors.Join(failed, s.stopBlockSession(context.WithoutCancel(ctx), id, from))
+		failed = errors.Join(failed, s.stopWorkingSession(context.WithoutCancel(ctx), id, from))
 	}
 
 	return errors.Join(failed, s.waitCommands(ctx, runID))
 }
 
-func (s *Service) stopBlockSession(ctx context.Context, sessionID int64, from delegate) error {
+func (s *Service) stopWorkingSession(ctx context.Context, sessionID int64, from delegate) error {
 	record, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
-		return fmt.Errorf("load the session of a stopped block: %w", err)
+		return fmt.Errorf("load the session to stop: %w", err)
 	}
 
 	if record.KilledAt != nil || record.Status == sessionwire.SessionStatusStopping ||

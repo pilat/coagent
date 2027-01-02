@@ -144,6 +144,8 @@ const (
 	DiscoveryServiceListSecretsProcedure = "/coagent.v1.DiscoveryService/ListSecrets"
 	// DiscoveryServiceCreateBoxProcedure is the procedure name of the DiscoveryService's CreateBox RPC.
 	DiscoveryServiceCreateBoxProcedure = "/coagent.v1.DiscoveryService/CreateBox"
+	// DiscoveryServiceStopBoxProcedure is the procedure name of the DiscoveryService's StopBox RPC.
+	DiscoveryServiceStopBoxProcedure = "/coagent.v1.DiscoveryService/StopBox"
 	// DiscoveryServiceRemoveBoxProcedure is the procedure name of the DiscoveryService's RemoveBox RPC.
 	DiscoveryServiceRemoveBoxProcedure = "/coagent.v1.DiscoveryService/RemoveBox"
 	// ConfigurationServiceGetConfigurationProcedure is the procedure name of the ConfigurationService's
@@ -1666,6 +1668,13 @@ var (
 			Procedure:  DiscoveryServiceCreateBoxProcedure,
 		}
 	})
+	discoveryServiceStopBoxSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_coagent_v1_coagent_proto.Services().ByName("DiscoveryService").Methods().ByName("StopBox"),
+			Procedure:  DiscoveryServiceStopBoxProcedure,
+		}
+	})
 	discoveryServiceRemoveBoxSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -1704,6 +1713,9 @@ type DiscoveryServiceClient interface {
 	// CreateBox makes a stopped box for a project. Docker may download the image first, so the call can take minutes;
 	// leaving it ends the download. Only an operator may call it.
 	CreateBox(context.Context, *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error)
+	// StopBox ends the work in a box as StopRun and StopSession do, then stops its container. The container and its
+	// files stay, and the next agent or command starts it again. Only an operator may call it.
+	StopBox(context.Context, *v1.StopBoxRequest) (*v1.StopBoxResponse, error)
 	// RemoveBox removes a box and what was installed in it. It is refused while a run or a background
 	// process is at work there. The project's folder is never touched. Only an operator may call it.
 	RemoveBox(context.Context, *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error)
@@ -1744,6 +1756,9 @@ type DiscoveryServiceHandler interface {
 	// CreateBox makes a stopped box for a project. Docker may download the image first, so the call can take minutes;
 	// leaving it ends the download. Only an operator may call it.
 	CreateBox(context.Context, *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error)
+	// StopBox ends the work in a box as StopRun and StopSession do, then stops its container. The container and its
+	// files stay, and the next agent or command starts it again. Only an operator may call it.
+	StopBox(context.Context, *v1.StopBoxRequest) (*v1.StopBoxResponse, error)
 	// RemoveBox removes a box and what was installed in it. It is refused while a run or a background
 	// process is at work there. The project's folder is never touched. Only an operator may call it.
 	RemoveBox(context.Context, *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error)
@@ -1763,6 +1778,7 @@ func RegisterDiscoveryServiceHandler(server *connect.Server, svc DiscoveryServic
 		connect.Method{Spec: discoveryServiceListBoxesSpec(), Handler: adapter.listBoxes},
 		connect.Method{Spec: discoveryServiceListSecretsSpec(), Handler: adapter.listSecrets},
 		connect.Method{Spec: discoveryServiceCreateBoxSpec(), Handler: adapter.createBox},
+		connect.Method{Spec: discoveryServiceStopBoxSpec(), Handler: adapter.stopBox},
 		connect.Method{Spec: discoveryServiceRemoveBoxSpec(), Handler: adapter.removeBox},
 	)
 }
@@ -1804,6 +1820,10 @@ func (UnimplementedDiscoveryServiceHandler) ListSecrets(context.Context, *v1.Lis
 
 func (UnimplementedDiscoveryServiceHandler) CreateBox(context.Context, *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.CreateBox is not implemented")
+}
+
+func (UnimplementedDiscoveryServiceHandler) StopBox(context.Context, *v1.StopBoxRequest) (*v1.StopBoxResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "coagent.v1.DiscoveryService.StopBox is not implemented")
 }
 
 func (UnimplementedDiscoveryServiceHandler) RemoveBox(context.Context, *v1.RemoveBoxRequest) (*v1.RemoveBoxResponse, error) {
@@ -1881,6 +1901,14 @@ func (c *discoveryServiceClient) ListSecrets(ctx context.Context, req *v1.ListSe
 func (c *discoveryServiceClient) CreateBox(ctx context.Context, req *v1.CreateBoxRequest) (*v1.CreateBoxResponse, error) {
 	var res v1.CreateBoxResponse
 	if err := c.client.CallUnary(ctx, discoveryServiceCreateBoxSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *discoveryServiceClient) StopBox(ctx context.Context, req *v1.StopBoxRequest) (*v1.StopBoxResponse, error) {
+	var res v1.StopBoxResponse
+	if err := c.client.CallUnary(ctx, discoveryServiceStopBoxSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1998,6 +2026,18 @@ func (h discoveryServiceHandler) createBox(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.CreateBox(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h discoveryServiceHandler) stopBox(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StopBoxRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StopBox(ctx, &req)
 	if err != nil {
 		return err
 	}

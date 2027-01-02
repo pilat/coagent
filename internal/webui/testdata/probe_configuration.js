@@ -17,6 +17,39 @@ async function checkNamedBox() {
     buttonNamed(question, "Cancel"));
   await pointAt(cancel, true);
   await until(() => !modal());
+
+  report.step = "offer to copy a container id";
+  const menuSelector = "main button[aria-label='Actions on the box of shop']";
+  const menu = document.querySelector(menuSelector);
+  const copy = menu.closest("tr").querySelector("button[aria-label='Copy container ID']");
+  await pointAt(copy.parentElement.querySelector("code"));
+  report.interactions.container_id_offers_its_copy = getComputedStyle(copy).opacity === "1";
+  await pointAt(document.querySelector("main h1"));
+
+  report.step = "stop a running box";
+  const stopSelector = "main button[aria-label='Stop the box of shop']";
+  const before = document.querySelector(menuSelector).getBoundingClientRect();
+  await pointAt(await until(() => document.querySelector(stopSelector)), true);
+  const stop = await until(modal);
+  const confirm = await until(() => {
+    const button = buttonNamed(stop, "Stop box");
+    return button && !button.disabled &&
+      !stop.getAnimations({ subtree: true }).some((animation) => animation.playState === "running") && button;
+  });
+  const ends = [...stop.querySelectorAll("div")].find((label) => label.textContent === "Ends now");
+  const namesRun = ends?.nextElementSibling?.textContent.includes("Checked change");
+  await pointAt(confirm, true);
+  await until(() => !modal() && !document.querySelector(stopSelector));
+  const after = document.querySelector(menuSelector).getBoundingClientRect();
+  const sent = calls.filter(({ path }) => path.endsWith("/StopBox"));
+  report.interactions.stop_box_ends_named_work = namesRun === true && sent.length === 1 &&
+    JSON.stringify(sent[0].body) === JSON.stringify({ workDir: "/work/shop" }) &&
+    Math.abs(before.x - after.x) < 0.5 && Math.abs(before.y - after.y) < 0.5;
+
+  report.step = "start the stopped box again";
+  const started = await send("/probe-start-shop-box", { method: "POST" });
+  if (!started.ok) throw new Error(`Could not start the shop box: ${started.status}`);
+  await until(() => document.querySelector(`${stopSelector}:enabled`));
 }
 
 async function checkProviderModels() {

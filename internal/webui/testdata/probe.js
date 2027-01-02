@@ -45,7 +45,7 @@ const recordCursor = (name, element) => {
 const send = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const request = new Request(input, init);
-  if (/\/(SetSessionTitle|KillSession|OpenProjectChat|SendInput|GetSessionStatus|ListCommands|ListSubagents|ListBackgroundProcesses|GetBackgroundProcessOutput|ChangeConfiguration|ListProviderModels|SavePipeline|RemovePipeline|StartRun|RunAgain|StopRun|StopSession|GetRun|GetBlockOutput)$/.test(request.url)) {
+  if (/\/(SetSessionTitle|KillSession|OpenProjectChat|SendInput|GetSessionStatus|ListCommands|ListSubagents|ListBackgroundProcesses|GetBackgroundProcessOutput|ChangeConfiguration|ListProviderModels|StopBox|SavePipeline|RemovePipeline|StartRun|RunAgain|StopRun|StopSession|GetRun|GetBlockOutput)$/.test(request.url)) {
     calls.push({ path: request.url, body: await request.clone().json() });
   }
   if (request.url.endsWith("/StreamSessionEvents")) return eventStream();

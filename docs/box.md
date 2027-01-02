@@ -388,10 +388,18 @@ a neighbour that misses the deadline also keeps the old folder mounted.
 ## Looking inside and removing a box
 
 Use the admin client's Environments page or a project's Environment tab to
-create, recreate and remove its boxes. Environments and `ListBoxes` show the same
-boxes by registered project; each row is one box. Search by name, folder or image and filter by Running,
+create, stop, recreate and remove its boxes. Environments and `ListBoxes` show the same
+boxes by registered project. Each row is one box. Copy the first 12 characters
+of its container id from either page. The API returns the full id.
+Search by name, folder or image and filter by Running,
 Old image or No box. Create box starts it once to check the image, then stops
 it. A refused first start removes the container and keeps its home volume.
+
+Stop ends the box's runs first, then stops the sessions still working there
+and sends its remaining agents away. The client lists the work it found before
+asking for confirmation. The container, home volume and project files stay.
+The next agent or command starts the box again. Recreate and Remove still
+refuse a box with work inside.
 
 Recreate and Remove first send that box's idle agents away. Working runs, running
 background processes or open reads in it refuse the act; an unrecovered agent

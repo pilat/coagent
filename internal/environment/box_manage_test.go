@@ -18,7 +18,11 @@ func TestCreateBox_LeavesAStoppedBoxAndRefusesASecondOne(t *testing.T) {
 
 	boxes, err := f.service.ListBoxes(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []BoxState{{ProjectID: 7, Image: config.BoxConfig{}.ImageName()}}, boxes)
+	assert.Equal(
+		t,
+		[]BoxState{{ProjectID: 7, ContainerID: f.box.containerID, Image: config.BoxConfig{}.ImageName()}},
+		boxes,
+	)
 	require.ErrorContains(t, f.service.CreateBox(t.Context(), f.ref()), "has a box already")
 
 	f.enter(t)
@@ -32,6 +36,35 @@ func TestCreateBox_RefusesAFolderThatIsGoneBeforeDockerIsAsked(t *testing.T) {
 	require.ErrorContains(t, f.service.CreateBox(t.Context(), f.ref()), "does not exist")
 	assert.Zero(t, f.count(t, "create"))
 	assert.Equal(t, before, f.count(t, "ps"))
+}
+
+func TestStopBox_StopsOnlyABoxWithNothingInside(t *testing.T) {
+	f := newBoxFixture(t)
+	require.NoError(t, f.service.StopBox(t.Context(), f.ref()))
+	assert.Zero(t, f.count(t, "stop"))
+
+	agent := f.start(t, "exec sleep 20")
+	boxStarted(t, agent)
+	require.ErrorIs(t, f.service.StopBox(t.Context(), f.ref()), ErrBoxInUse)
+	assert.Zero(t, f.count(t, "stop"))
+	agent.Kill()
+	boxDone(t, agent)
+
+	id := f.box.containerID
+	f.docker(t, "start", id)
+	boxes, err := f.service.ListBoxes(t.Context())
+	require.NoError(t, err)
+	require.Len(t, boxes, 1)
+	require.True(t, boxes[0].Running)
+
+	require.NoError(t, f.service.StopBox(t.Context(), f.ref()))
+	boxes, err = f.service.ListBoxes(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []BoxState{{ProjectID: 7, ContainerID: id, Image: config.BoxConfig{}.ImageName()}}, boxes)
+	assert.Zero(t, f.count(t, "rm"))
+	volumes, err := f.box.docker.folderLabels(t.Context(), boxHomeFilter(f.box.home))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{f.box.volume: f.folder}, volumes)
 }
 
 func TestRemoveBox_KeepsTheHomeUnlessItIsAskedFor(t *testing.T) {

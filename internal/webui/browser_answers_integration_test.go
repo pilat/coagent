@@ -22,11 +22,6 @@ func pageAnswers(probe string) map[string]any {
 	project := map[string]any{
 		"name": "shop", "workDir": "/work/shop",
 	}
-	boxes := []any{
-		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "image:old", "running": true},
-		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "node:22", "forImage": "node:22"},
-		map[string]any{"workDir": "/work/gone", "projectName": "gone", "image": "image:old"},
-	}
 	secret := map[string]any{"name": "FORGE", "hosts": []any{"example.com"}}
 	provider := map[string]any{
 		"name":      "main",
@@ -129,7 +124,6 @@ func pageAnswers(probe string) map[string]any {
 			},
 		},
 		"DiscoveryService/ListProjects":     map[string]any{"projects": []any{project, notes, encoded}},
-		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "defaultBoxImage": "image:new"},
 		"DiscoveryService/ListSecrets":      map[string]any{"secrets": []any{secret}},
 		"SessionService/ListSessionDetails": map[string]any{"sessions": pastRuns()},
 		"SessionService/OpenProjectChat":    map[string]any{"sessionId": "71"},

@@ -59,8 +59,9 @@ Where the **agent**s and **command block**s of one **project** run: a Docker con
 for its sessions, and at most one for each other image that its pipelines name. A box is made when first needed or by Create box.
 The project's folder is mounted into it at its own
 path; nothing else of the host is there except the project's process directory and the way to the server. Several session trees and command blocks work in it
-at once and are not isolated from each other. The container is their confinement. It stops when its last agent or command has left;
-its container and volume remain until removed, including at a server start when the project's folder is missing
+at once and are not isolated from each other. The container is their confinement. It stops when its last agent
+or command has left, or by Stop, which ends their work. Its container and volume remain until removed,
+including at a server start when the project's folder is missing
 ([ADR-0131](adr/0131-agents-run-in-one-docker-box-per-project.md), [ADR-0133](adr/0133-a-box-shows-only-the-projects-own-folder.md),
 [ADR-0142](adr/0142-a-project-has-a-box-for-each-image-that-its-pipelines-name.md)).
 Boxes of different projects never talk to each other.

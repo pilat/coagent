@@ -45,10 +45,22 @@ function ImageName({ image }: { image: string }) {
   );
 }
 
+/** The container's id as `docker ps` prints it. */
+export function BoxId({ row }: { row: ProjectBox }) {
+  const id = row.box?.containerId;
+  if (!id) return null;
+  // The row link must sit below the id for its hover target to work.
+  return (
+    <span style={{ position: "relative", zIndex: 1 }}>
+      <MonoValue quiet copy="Copy container ID">{id.slice(0, 12)}</MonoValue>
+    </span>
+  );
+}
+
 /** The image of a box, marked when a box made now would get another one. */
 export function BoxImage({ row, defaultBoxImage }: { row: ProjectBox; defaultBoxImage: string }) {
   const work = boxWork(boxKey(row));
-  const making = !!work?.word && !work.word.startsWith("Removing");
+  const making = work?.word === "Creating…" || work?.word === "Recreating…";
   if (making && !row.image) return <SlowWork since={work!.since} image={wantedImage(row, defaultBoxImage)} />;
   if (!row.box && !row.image) return null;
   return (

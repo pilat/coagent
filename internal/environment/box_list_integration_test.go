@@ -14,7 +14,12 @@ import (
 func TestBoxEngine_ListsABoxWhileItRunsAndAfterItStopped(t *testing.T) {
 	f := newEngineFixture(t)
 	a := f.start(t, "sleep 300")
-	listed := BoxState{ProjectID: 7, Image: config.BoxConfig{}.ImageName(), Running: true}
+	listed := BoxState{
+		ProjectID:   7,
+		ContainerID: f.box.containerID,
+		Image:       config.BoxConfig{}.ImageName(),
+		Running:     true,
+	}
 	boxes, err := f.service.ListBoxes(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []BoxState{listed}, boxes)

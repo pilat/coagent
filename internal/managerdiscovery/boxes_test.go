@@ -46,10 +46,11 @@ func TestListBoxes_NamesTheProjectOfEveryBox(t *testing.T) {
 			require.NoError(t, err)
 		}
 		listed.boxes = append(listed.boxes, environment.BoxState{
-			ProjectID: id, Image: "old/image:1", Running: name == "ordinary",
+			ProjectID: id, Image: "old/image:1", Running: name == "ordinary", ContainerID: strings.Repeat("a", 64),
 		})
 		want.Boxes = append(want.Boxes, controllerapi.BoxInfo{
 			WorkDir: dir, ProjectName: filepath.Base(dir), Image: "old/image:1", Running: name == "ordinary",
+			ContainerID: strings.Repeat("a", 64),
 		})
 	}
 	_, err := store.GetOrCreateProject(t.Context(), filepath.Join(root, "without-box"))

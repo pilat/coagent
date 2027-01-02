@@ -29,6 +29,8 @@ type Service interface {
 	CreateBox(ctx context.Context, ref BoxRef) error
 	// ReplaceBox makes a box anew from its image; the home volume stays.
 	ReplaceBox(ctx context.Context, ref BoxRef) error
+	// StopBox stops the container of a box with nothing inside, if it still runs.
+	StopBox(ctx context.Context, ref BoxRef) error
 	// RemoveBox removes a box with no agent inside. withHome also removes the project's home volume, and is refused
 	// while the project has another box.
 	RemoveBox(ctx context.Context, ref BoxRef, withHome bool) error
