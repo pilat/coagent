@@ -46,6 +46,7 @@ func probedClient(
 			_ = json.NewEncoder(w).Encode(answer)
 		})
 	}
+	registerBrowserBoxAnswers(mux)
 	mux.Handle("GET /assets/", client)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		recorder := httptest.NewRecorder()

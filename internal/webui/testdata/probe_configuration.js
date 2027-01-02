@@ -45,6 +45,11 @@ async function checkNamedBox() {
   report.interactions.stop_box_ends_named_work = namesRun === true && sent.length === 1 &&
     JSON.stringify(sent[0].body) === JSON.stringify({ workDir: "/work/shop" }) &&
     Math.abs(before.x - after.x) < 0.5 && Math.abs(before.y - after.y) < 0.5;
+
+  report.step = "start the stopped box again";
+  const started = await send("/probe-start-shop-box", { method: "POST" });
+  if (!started.ok) throw new Error(`Could not start the shop box: ${started.status}`);
+  await until(() => document.querySelector(`${stopSelector}:enabled`));
 }
 
 async function checkProviderModels() {

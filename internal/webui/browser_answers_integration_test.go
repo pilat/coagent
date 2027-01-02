@@ -147,7 +147,6 @@ func pageAnswers(probe string) map[string]any {
 		},
 		"OutputService/ListOutput": map[string]any{"rows": rows},
 	}
-	maps.Copy(answers, browserBoxAnswers())
 	maps.Copy(answers, browserRunAnswers(pipelines, live))
 	if probe == "" {
 		answers["PipelineService/StartRun"] = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -160,7 +159,7 @@ func pageAnswers(probe string) map[string]any {
 	return answers
 }
 
-func browserBoxAnswers() map[string]any {
+func registerBrowserBoxAnswers(mux *http.ServeMux) {
 	boxes := []map[string]any{
 		{"workDir": "/work/shop", "projectName": "shop", "image": "image:old", "containerId": strings.Repeat("a", 64)},
 		{
@@ -173,21 +172,23 @@ func browserBoxAnswers() map[string]any {
 		{"workDir": "/work/gone", "projectName": "gone", "image": "image:old", "containerId": strings.Repeat("c", 64)},
 	}
 	var boxStopped atomic.Bool
-	return map[string]any{
-		"DiscoveryService/ListBoxes": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			shop := maps.Clone(boxes[0])
-			shop["running"] = !boxStopped.Load()
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"boxes": []map[string]any{shop, boxes[1], boxes[2]}, "defaultBoxImage": "image:new",
-			})
-		}),
-		"DiscoveryService/StopBox": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			boxStopped.Store(true)
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte("{}"))
-		}),
-	}
+	mux.HandleFunc("POST /coagent.v1.DiscoveryService/ListBoxes", func(w http.ResponseWriter, _ *http.Request) {
+		shop := maps.Clone(boxes[0])
+		shop["running"] = !boxStopped.Load()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"boxes": []map[string]any{shop, boxes[1], boxes[2]}, "defaultBoxImage": "image:new",
+		})
+	})
+	mux.HandleFunc("POST /coagent.v1.DiscoveryService/StopBox", func(w http.ResponseWriter, _ *http.Request) {
+		boxStopped.Store(true)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+	})
+	mux.HandleFunc("POST /probe-start-shop-box", func(w http.ResponseWriter, _ *http.Request) {
+		boxStopped.Store(false)
+		w.WriteHeader(http.StatusNoContent)
+	})
 }
 
 func browserBlockSession(id, runID, title string) map[string]any {
