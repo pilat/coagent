@@ -55,17 +55,30 @@ func (s *Service) stopBoxRuns(ctx context.Context, workDir, image string) error 
 			return err
 		}
 
-		if err := s.stopRun(ctx, runID, delegate{}); err != nil {
-			// A run may finish between the list and the stop.
-			details, readErr := s.pipelines.Run(ctx, runID)
-			if readErr == nil &&
-				(details.Run.State == controllerapi.RunSucceeded || details.Run.State == controllerapi.RunFailed) {
-				continue
-			}
+		stopErr := s.stopRun(ctx, runID, delegate{})
+		if stopErr == nil {
+			continue
+		}
 
-			return fmt.Errorf("stop run #%d in the box: %w", runID, err)
+		ended, err := s.runEndedOnItsOwn(ctx, runID)
+		if err != nil {
+			return err
+		}
+
+		if !ended {
+			return fmt.Errorf("stop run #%d in the box: %w", runID, stopErr)
 		}
 	}
+}
+
+// A run may finish between the list and the stop.
+func (s *Service) runEndedOnItsOwn(ctx context.Context, runID int64) (bool, error) {
+	details, err := s.pipelines.Run(ctx, runID)
+	if err != nil {
+		return false, fmt.Errorf("read run #%d after its stop failed: %w", runID, err)
+	}
+
+	return details.Run.State == controllerapi.RunSucceeded || details.Run.State == controllerapi.RunFailed, nil
 }
 
 func (s *Service) boxRun(ctx context.Context, workDir, image string) (int64, error) {

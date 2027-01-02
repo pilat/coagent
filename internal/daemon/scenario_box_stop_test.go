@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,6 +12,10 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/migrate"
+	"github.com/pilat/coagent/internal/pipeline"
+	"github.com/pilat/coagent/internal/runstore"
+	"github.com/pilat/coagent/internal/sessionstore"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
 
@@ -91,9 +96,12 @@ func TestScenario_StopBoxEndsACommandBlockAndSparesTheOtherBox(t *testing.T) {
 		}
 	}
 
+	ctx, cancel := context.WithCancel(h.ctx)
+	defer cancel()
 	stopped := make(chan error, 1)
-	go func() { stopped <- h.mgr.StopBox(h.ctx, h.projectID, definition.Image) }()
+	go func() { stopped <- h.mgr.StopBox(ctx, h.projectID, definition.Image) }()
 	waitForScenarioSignal(t, probe.ending, "the command is ending")
+	cancel()
 	select {
 	case err := <-stopped:
 		t.Fatalf("StopBox returned while the command was still leaving: %v", err)
@@ -171,4 +179,76 @@ func TestScenario_StopBoxReportsWorkThatEnteredMeanwhile(t *testing.T) {
 	boxes.err = environment.ErrBoxInUse
 
 	require.ErrorIs(t, h.mgr.StopBox(h.ctx, h.projectID, ""), errBoxEntered)
+}
+
+func TestScenario_StopBoxAListedRunFinishesBeforeItsStop(t *testing.T) {
+	cases := []struct {
+		name      string
+		block     controllerapi.BlockState
+		run       controllerapi.RunState
+		readFails bool
+	}{
+		{name: "succeeded", block: controllerapi.BlockDone, run: controllerapi.RunSucceeded},
+		{name: "failed", block: controllerapi.BlockFailed, run: controllerapi.RunFailed},
+		{name: "read fails", block: controllerapi.BlockDone, run: controllerapi.RunSucceeded, readFails: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, harnessOptions{respond: trivialRespond})
+			progress := committedCommand(t, h)
+			runs := h.mgr.runs
+			boxes := stopBoxes(h)
+			release, stopped := holdBoxRunStop(h)
+
+			_, err := runs.EndBlock(h.ctx, progress.Commands[0].ExecutionID, pipeline.Output{State: tc.block})
+			require.NoError(t, err)
+			assert.Equal(t, tc.run, h.runDetails(progress.RunID).Run.State)
+			if tc.readFails {
+				// The stop can decode an unnamed pipeline, but the run listing cannot scan a null name.
+				_, err := h.db.ExecContext(
+					h.ctx,
+					`UPDATE runs SET definition = json_remove(definition, '$.name') WHERE id = ?`,
+					progress.RunID,
+				)
+				require.NoError(t, err)
+			}
+
+			release()
+			err = receiveRetirementValue(t, stopped)
+			if tc.readFails {
+				assert.Empty(t, boxes.refs)
+				require.ErrorContains(t, err, "scan run")
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.run, h.runDetails(progress.RunID).Run.State)
+			assert.Equal(t, []environment.BoxRef{{ProjectID: h.projectID, WorkDir: h.workDir()}}, boxes.refs)
+		})
+	}
+}
+
+func holdBoxRunStop(h *harness) (func(), <-chan error) {
+	t := h.t
+	t.Helper()
+	// Only the stop uses this pool, so waiting for its sole connection proves the list has returned.
+	db, err := migrate.OpenDB(h.ctx, h.opts.dbPath)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	db.SetMaxOpenConns(1)
+	conn, err := db.Conn(h.ctx)
+	require.NoError(t, err)
+	release := sync.OnceFunc(func() { assert.NoError(t, conn.Close()) })
+	t.Cleanup(release)
+	h.mgr.runs = runstore.NewStore(db, sessionstore.NewStore(db), nil)
+
+	before := db.Stats().WaitCount
+	done := make(chan error, 1)
+	go func() { done <- h.mgr.StopBox(h.ctx, h.projectID, "") }()
+	h.waitUntil(
+		"the listed run's stop is waiting for a connection",
+		func() bool { return db.Stats().WaitCount > before },
+	)
+
+	return release, done
 }
