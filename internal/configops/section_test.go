@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/config"
 )
 
 func TestSetBoxImage_KeepsWhatTheOperatorWroteElsewhere(t *testing.T) {
@@ -70,4 +72,72 @@ func TestPutBoxSecret_EqualHostsKeepTheirComments(t *testing.T) {
 	out, err := PutBoxSecret([]byte(doc), "ENTRY", []string{"api.example.com", "files.example.com"})
 	require.NoError(t, err)
 	assert.Equal(t, doc, string(out))
+}
+
+func TestAddBoxSSHName_KeepsTheListAsTheOperatorWroteIt(t *testing.T) {
+	for name, test := range map[string]struct{ before, after string }{
+		"no file yet": {after: "box:\n  ssh:\n    - build\n"},
+		"beside secrets": {
+			before: "box:\n  secrets:\n    ONE: [a.example.com]\n",
+			after:  "box:\n  secrets:\n    ONE: [a.example.com]\n  ssh:\n    - build\n",
+		},
+		"one line": {
+			before: "box:\n  ssh: [nas, git.example.org] # ours\nmodels: []\n",
+			after:  "box:\n  ssh: [nas, git.example.org, build] # ours\nmodels: []\n",
+		},
+		"with comments": {
+			before: "box:\n  ssh:\n    - nas # backups\n",
+			after:  "box:\n  ssh:\n    - nas # backups\n    - build\n",
+		},
+		"empty list":    {before: "box:\n  ssh: []\n", after: "box:\n  ssh: [build]\n"},
+		"empty value":   {before: "box:\n  ssh:\nmodels: []\n", after: "box:\n  ssh:\n    - build\nmodels: []\n"},
+		"there already": {before: "box:\n  ssh: [build,nas]\n", after: "box:\n  ssh: [build, nas]\n"},
+		"anchor name":   {before: "box:\n  ssh: [&build nas, *build]\n", after: "box:\n  ssh: [&build nas, *build, build]\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			out, err := AddBoxSSHName([]byte(test.before), "build")
+			require.NoError(t, err)
+			assert.Equal(t, test.after, string(out))
+		})
+	}
+}
+
+func TestAddBoxSSHName_RefusesWhatIsNoList(t *testing.T) {
+	t.Parallel()
+	for _, doc := range []string{
+		"box:\n  ssh: nas\n",
+		"box:\n  ssh:\n    nas: true\n",
+		"box:\n  secrets: &shared {}\n  ssh: *shared\n",
+		"box:\n  ssh: &targets [nas.example.org]\n  secrets: {FORGE: *targets}\n",
+		"box:\n  <<: {ssh: [nas.example.org]}\n",
+	} {
+		_, err := AddBoxSSHName([]byte(doc), "build")
+		assert.ErrorContains(t, err, "edit it on the server", "%s", doc)
+	}
+}
+
+func TestRemoveBoxSSHName(t *testing.T) {
+	t.Parallel()
+	out, err := RemoveBoxSSHName([]byte("models: []\nbox:\n  ssh: [&stored nas, build, *stored, nas]\n"), "nas")
+	require.NoError(t, err)
+	assert.Equal(t, "models: []\nbox:\n  ssh: [build]\n", string(out))
+
+	_, err = RemoveBoxSSHName(out, "nas")
+	require.ErrorContains(t, err, "box.ssh has no such entry")
+
+	out, err = RemoveBoxSSHName(out, "build")
+	require.NoError(t, err)
+	assert.Equal(t, "models: []\n", string(out))
+}
+
+func TestAddBoxSSHName_RoundTripsYAMLScalars(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"123", "true", "null", "1.5", "0x10"} {
+		out, err := AddBoxSSHName([]byte("box:\n  ssh: [null]\n"), name)
+		require.NoError(t, err)
+		parsed, err := config.ParseUnifiedConfig(out)
+		require.NoError(t, err)
+		assert.Equal(t, []string{name}, parsed.Box.SSH)
+	}
 }

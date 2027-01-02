@@ -6,6 +6,7 @@ import "context"
 const (
 	DifferenceDefaultBoxImage DifferenceKind = "box_image"
 	DifferenceBoxSecret       DifferenceKind = "box_secret"
+	DifferenceBoxSSHName      DifferenceKind = "box_ssh_name"
 	DifferenceProvider        DifferenceKind = "provider"
 	DifferenceModel           DifferenceKind = "model"
 	DifferenceDefaultModel    DifferenceKind = "default_model"
@@ -45,15 +46,27 @@ type ConfigurationInfo struct {
 	Refused          []ConfigurationDifference
 	SecretNames      []string
 	ProviderKeyNames []string
+	// SSHNames are the names of box.ssh in use.
+	SSHNames []SSHNameInfo
 }
 
 // ConfigurationSettings are the settings that a ConfigurationChange can change.
 type ConfigurationSettings struct {
 	DefaultBoxImage string
 	BoxSecrets      []SecretInfo
+	BoxSSHNames     []string
 	Providers       []ProviderInfo
 	Models          []ConfiguredModelInfo
 	DefaultModel    string
+}
+
+// SSHNameInfo is what the daemon learnt about a name of box.ssh at its start.
+type SSHNameInfo struct {
+	Name string
+	User string
+	Port string
+	// Problem says why boxes cannot use the name; the user and the port are then empty.
+	Problem string
 }
 
 // ProviderInfo omits key values; nil fields keep their saved values in a change.
@@ -90,14 +103,16 @@ type ConfigurationDifference struct {
 
 // ConfigurationChange is one change of the file; exactly one field is set.
 type ConfigurationChange struct {
-	DefaultBoxImage *string
-	PutBoxSecret    *SecretInfo
-	RemoveBoxSecret string
-	PutProvider     *ProviderInfo
-	RemoveProvider  string
-	RestoreProvider string
-	PutModel        *ConfiguredModelInfo
-	RemoveModel     string
-	RestoreModel    string
-	DefaultModel    string
+	DefaultBoxImage  *string
+	PutBoxSecret     *SecretInfo
+	RemoveBoxSecret  string
+	AddBoxSSHName    string
+	RemoveBoxSSHName string
+	PutProvider      *ProviderInfo
+	RemoveProvider   string
+	RestoreProvider  string
+	PutModel         *ConfiguredModelInfo
+	RemoveModel      string
+	RestoreModel     string
+	DefaultModel     string
 }

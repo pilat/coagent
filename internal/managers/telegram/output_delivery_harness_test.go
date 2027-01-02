@@ -163,6 +163,7 @@ func newDelayedTelegramHarnessWithReads(
 		managerdiscovery.New(sessions, environments, cfg),
 		bus,
 		nil,
+		nil,
 	)
 	transport, err := localapi.NewInProcess(t.Context(), controllers).Transport(delayedTelegramManagerID)
 	require.NoError(t, err)

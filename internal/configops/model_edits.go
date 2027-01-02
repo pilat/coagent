@@ -143,14 +143,8 @@ func SetDefaultModel(doc []byte, id string) ([]byte, error) {
 
 func editModels(doc []byte, id string, edit func(models *yaml.Node) error) ([]byte, error) {
 	return editSection(doc, modelsSection, id, func(models *yaml.Node) error {
-		// A section that was missing or empty comes as a mapping.
-		if models.Kind == yaml.MappingNode && len(models.Content) == 0 {
-			models.Kind = yaml.SequenceNode
-			models.Tag = ""
-		}
-
-		if models.Kind != yaml.SequenceNode {
-			return sectionShapeError(modelsSection)
+		if err := asList(models, modelsSection); err != nil {
+			return err
 		}
 
 		return edit(models)

@@ -17,6 +17,7 @@ import (
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/configapply"
 	"github.com/pilat/coagent/internal/configops"
+	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/daemon"
 	"github.com/pilat/coagent/internal/egress"
 	"github.com/pilat/coagent/internal/environment"
@@ -65,12 +66,12 @@ func startCore(
 
 	a.onStop("db", func(context.Context) error { return db.Close() })
 
-	proxy, environments, err := newBoxNetwork(ctx, a, cfg, secrets, egress.Identity(identity))
+	proxy, environments, sshNames, err := newBoxNetwork(ctx, a, cfg, secrets, egress.Identity(identity))
 	if err != nil {
 		return nil, err
 	}
 
-	components, daemonSvc := newCoreComponents(ctx, cfg, secrets, ops, db, marketplaces, proxy, environments)
+	components, daemonSvc := newCoreComponents(ctx, cfg, secrets, ops, db, marketplaces, proxy, environments, sshNames)
 
 	noticeSearchUnconfigured(ctx, cfg)
 	a.onStop("daemon", func(ctx context.Context) error { daemonSvc.Shutdown(ctx, 30*time.Second); return nil })
@@ -103,6 +104,7 @@ func newCoreComponents(
 	marketplaces *marketplace.Service,
 	proxy *egress.Proxy,
 	environments environment.Service,
+	sshNames []boxssh.Name,
 ) (*core, *daemon.Service) {
 	sessionStore := sessionstore.NewStore(db)
 	scheduleStore := schedule.NewStore(db, sessionStore)
@@ -141,7 +143,9 @@ func newCoreComponents(
 		agentserver.NewSources(marketplaces, mcpRegistry, expandReferences),
 	)
 
-	return newCoreControl(daemonSvc, sessionStore, pipelines, environments, cfg, bus, scheduleStore, applier), daemonSvc
+	return newCoreControl(
+		daemonSvc, sessionStore, pipelines, environments, cfg, bus, scheduleStore, applier, sshNames,
+	), daemonSvc
 }
 
 func newCoreControl(
@@ -153,9 +157,17 @@ func newCoreControl(
 	bus *sessionbus.Bus,
 	schedules schedule.Store,
 	applier *configapply.Service,
+	sshNames []boxssh.Name,
 ) *core {
 	discovery := managerdiscovery.New(sessions, environments, cfg)
-	controller := managercontrol.New(service, sessions, pipelines, pipelines, environments, discovery, bus, applier)
+
+	names := make([]controllerapi.SSHNameInfo, 0, len(sshNames))
+	for _, name := range sshNames {
+		names = append(names, controllerapi.SSHNameInfo(name))
+	}
+
+	controller := managercontrol.New(
+		service, sessions, pipelines, pipelines, environments, discovery, bus, applier, names)
 
 	return &core{
 		controller:     controller,
@@ -173,7 +185,7 @@ func newBoxNetwork(
 	cfg *config.Config,
 	secrets config.Secrets,
 	identity egress.Identity,
-) (*egress.Proxy, environment.Service, error) {
+) (*egress.Proxy, environment.Service, []boxssh.Name, error) {
 	var names []string
 	if cfg.UnifiedConfig != nil {
 		names = cfg.UnifiedConfig.Box.SSH
@@ -181,14 +193,14 @@ func newBoxNetwork(
 
 	sshServer, err := boxssh.New(ctx, names)
 	if err != nil {
-		return nil, nil, fmt.Errorf("create the ssh server of boxes: %w", err)
+		return nil, nil, nil, fmt.Errorf("create the ssh server of boxes: %w", err)
 	}
 
 	a.onStop("boxssh", sshServer.Close)
 
 	proxy, err := newEgress(cfg, secrets, identity, sshServer)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	a.onStop("egress", func(context.Context) error { return proxy.Close() })
@@ -196,7 +208,7 @@ func newBoxNetwork(
 	boxFiles := proxy.BoxFiles()
 	maps.Copy(boxFiles, sshServer.BoxFiles())
 
-	return proxy, environment.New(cfg.UnifiedConfig, boxFiles), nil
+	return proxy, environment.New(cfg.UnifiedConfig, boxFiles), sshServer.Names(), nil
 }
 
 func newEgress(

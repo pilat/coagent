@@ -19,6 +19,7 @@ import { RunsPage } from "./pages/RunsPage";
 import { SessionPage } from "./pages/SessionPage";
 import { SessionsPage } from "./pages/SessionsPage";
 import { SecretsPage } from "./pages/SecretsPage";
+import { SSHNamesPage } from "./pages/SSHNamesPage";
 import { Shell } from "./Shell";
 
 export function App() {
@@ -48,6 +49,8 @@ function Page({ route }: { route: Route }) {
       return <EnvironmentsPage />;
     case "secrets":
       return <SecretsPage />;
+    case "ssh":
+      return <SSHNamesPage />;
     case "providers":
       return <ProvidersPage />;
     case "models":

@@ -851,7 +851,7 @@ An edit restores current placeholders verbatim and refuses unknown ones or place
 One process-wide claim serializes model edits and operator saves; `configops` writes backup, marker and atomic file replacement in that order.
 `config_edit` keeps the claim after success, posts its receipt and restarts when the applying run ends after its reply commits.
 Operator acts check the revision, edit one section and release the claim without restart; provider/model saves preflight catalogs and recheck the revision, and entry restores copy the booted node while preserving the chosen default.
-Configuration and discovery serve settings as written; provider keys expose only a whole reference name or an inline-key flag, and eligible box/provider names use their save checks, without a secrets-file value field.
+Configuration and discovery serve settings as written; provider keys expose only a whole reference name or an inline-key flag, and eligible box/provider names use their save checks, without a secrets-file value field; the view also holds what `boxssh` learnt about each SSH name at the start, never that a login works.
 Refusal, problem and Docker text passes the existing `config_edit` masking; settings are returned unchanged.
 Readable invalid YAML or dotenv retains a masked problem and available in-use settings; unreadable files are `Unavailable`.
 Discard restores the exact booted bytes, including taking back hand edits, while the replaced file stays in a timestamped backup.

@@ -22,6 +22,7 @@ export type Route =
   | { page: "session"; id: string; pane: RunPane | null }
   | { page: "environments" }
   | { page: "secrets" }
+  | { page: "ssh" }
   | { page: "providers" }
   | { page: "models"; provider?: string };
 
@@ -74,7 +75,7 @@ export function parseRoute(hash: string): Route {
   if (section === "models" && !rest.length) return id ? { page: "models", provider: decoded(id) } : { page: "models" };
   if (
     (section === "sessions" || section === "pipelines" || section === "environments" ||
-      section === "secrets" || section === "providers") &&
+      section === "secrets" || section === "ssh" || section === "providers") &&
     !id &&
     !rest.length
   ) {

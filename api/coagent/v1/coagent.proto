@@ -1383,6 +1383,8 @@ message GetConfigurationResponse {
   string problem = 9;
   // Names the server accepts as provider keys, using the save's eligibility check.
   repeated string provider_key_names = 10;
+  // What the daemon learnt about each SSH name at startup, ordered by name.
+  repeated SSHName ssh_names = 11;
 }
 
 // Configuration holds the settings that ChangeConfiguration can change, as written in the file.
@@ -1397,6 +1399,18 @@ message Configuration {
   repeated ConfiguredModel models = 4;
   // The model a run gets when nobody chooses one.
   string default_model = 5;
+  // The names that boxes can use with ssh, as typed after ssh on the daemon's machine. Ordered by name.
+  repeated string box_ssh_names = 6;
+}
+
+// SSHName describes the machine's SSH settings at startup, before any connection is made.
+message SSHName {
+  string name = 1;
+  // The account and port that every login with the name uses. Empty with a problem.
+  string user = 2;
+  string port = 3;
+  // Why boxes cannot use the name until the daemon starts again.
+  string problem = 4;
 }
 
 // In a change, an absent field keeps what the file has; an empty one is removed.
@@ -1435,6 +1449,7 @@ message ConfigurationDifference {
     KIND_PROVIDER = 4;
     KIND_MODEL = 5;
     KIND_DEFAULT_MODEL = 6;
+    KIND_BOX_SSH_NAME = 7;
   }
   enum Change {
     CHANGE_UNSPECIFIED = 0;
@@ -1443,7 +1458,7 @@ message ConfigurationDifference {
     CHANGE_REMOVED = 3;
   }
   Kind kind = 1;
-  // The secret or provider name or model id; empty for a setting there is only one of.
+  // The secret, provider or SSH name or model id; empty for a setting there is only one of.
   string name = 2;
   Change change = 3;
 }
@@ -1469,6 +1484,9 @@ message ChangeConfigurationRequest {
     // Restore every field and comment from in_use.
     string restore_provider = 10;
     string restore_model = 11;
+    // A name that the file has already stays as it is.
+    string add_box_ssh_name = 12;
+    string remove_box_ssh_name = 13;
   }
 }
 

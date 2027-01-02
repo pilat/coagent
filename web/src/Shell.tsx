@@ -11,6 +11,7 @@ import {
   IconPlugConnected,
   IconPlayerPlay,
   IconRoute,
+  IconServer,
   IconSun,
   IconTerminal2,
   type Icon,
@@ -48,6 +49,7 @@ const GROUPS: { heading: string; sections: Section[] }[] = [
     sections: [
       { label: "Environments", icon: IconBox, route: { page: "environments" }, pages: ["environments"] },
       { label: "Secrets", icon: IconKey, route: { page: "secrets" }, pages: ["secrets"] },
+      { label: "SSH names", icon: IconServer, route: { page: "ssh" }, pages: ["ssh"] },
     ],
   },
   {

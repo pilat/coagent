@@ -34,6 +34,7 @@ func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
 	saved := &controllerapi.ConfigurationSettings{
 		DefaultBoxImage: "team/box:new",
 		BoxSecrets:      []controllerapi.SecretInfo{{Name: "FORGE", Hosts: []string{"new.example.com"}}},
+		BoxSSHNames:     []string{"build", "nas"},
 	}
 	inUse := &controllerapi.ConfigurationSettings{
 		DefaultBoxImage: "team/box:old",
@@ -47,6 +48,10 @@ func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
 		RestartPending: true,
 		RolledBack:     true,
 		SecretNames:    []string{"FORGE", "MONITOR"},
+		SSHNames: []controllerapi.SSHNameInfo{
+			{Name: "gate", Problem: "no such settings"},
+			{Name: "nas", User: "deploy", Port: "2222"},
+		},
 		Refused: []controllerapi.ConfigurationDifference{
 			{Kind: controllerapi.DifferenceOther, Change: controllerapi.DifferenceChanged},
 		},
@@ -59,12 +64,17 @@ func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
 		Saved: &coagentv1.Configuration{
 			DefaultBoxImage: "team/box:new",
 			BoxSecrets:      []*coagentv1.Secret{{Name: "FORGE", Hosts: []string{"new.example.com"}}},
+			BoxSshNames:     []string{"build", "nas"},
 		},
 		InUse: &coagentv1.Configuration{
 			DefaultBoxImage: "team/box:old",
 			BoxSecrets:      []*coagentv1.Secret{{Name: "FORGE", Hosts: []string{"old.example.com"}}},
 		},
 		SecretNames: []string{"FORGE", "MONITOR"},
+		SshNames: []*coagentv1.SSHName{
+			{Name: "gate", Problem: "no such settings"},
+			{Name: "nas", User: "deploy", Port: "2222"},
+		},
 		Refused: []*coagentv1.ConfigurationDifference{
 			{
 				Kind:   coagentv1.ConfigurationDifference_KIND_OTHER,
@@ -78,6 +88,7 @@ func TestConfigurationService_MapsEveryFieldAndDifference(t *testing.T) {
 	}{
 		{source: configapply.KindBoxImage, wire: coagentv1.ConfigurationDifference_KIND_DEFAULT_BOX_IMAGE},
 		{source: configapply.KindBoxSecret, wire: coagentv1.ConfigurationDifference_KIND_BOX_SECRET},
+		{source: configapply.KindBoxSSHName, wire: coagentv1.ConfigurationDifference_KIND_BOX_SSH_NAME},
 		{source: configapply.KindOther, wire: coagentv1.ConfigurationDifference_KIND_OTHER},
 		{source: configapply.KindProvider, wire: coagentv1.ConfigurationDifference_KIND_PROVIDER},
 		{source: configapply.KindModel, wire: coagentv1.ConfigurationDifference_KIND_MODEL},
@@ -175,6 +186,16 @@ func TestConfigurationService_ForwardsTypedChangesAndRevisions(t *testing.T) {
 				Change: &coagentv1.ChangeConfigurationRequest_RemoveBoxSecret{RemoveBoxSecret: "FORGE"},
 			},
 			want: controllerapi.ConfigurationChange{RemoveBoxSecret: "FORGE"},
+		},
+		{
+			name: "add SSH name",
+			req:  &coagentv1.ChangeConfigurationRequest{Change: &coagentv1.ChangeConfigurationRequest_AddBoxSshName{AddBoxSshName: "nas"}},
+			want: controllerapi.ConfigurationChange{AddBoxSSHName: "nas"},
+		},
+		{
+			name: "remove SSH name",
+			req:  &coagentv1.ChangeConfigurationRequest{Change: &coagentv1.ChangeConfigurationRequest_RemoveBoxSshName{RemoveBoxSshName: "nas"}},
+			want: controllerapi.ConfigurationChange{RemoveBoxSSHName: "nas"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

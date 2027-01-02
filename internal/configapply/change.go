@@ -11,11 +11,13 @@ import (
 
 // Change is one edit of config.yaml; exactly one field is set.
 type Change struct {
-	BoxImage        *string
-	PutBoxSecret    *BoxSecret
-	RemoveBoxSecret string
-	PutProvider     *Provider
-	RemoveProvider  string
+	BoxImage         *string
+	PutBoxSecret     *BoxSecret
+	RemoveBoxSecret  string
+	AddBoxSSHName    string
+	RemoveBoxSSHName string
+	PutProvider      *Provider
+	RemoveProvider   string
 	// RestoreProvider and RestoreModel put back exactly what the running server uses.
 	RestoreProvider string
 	PutModel        *Model
@@ -42,6 +44,10 @@ func (c Change) edit(document, booted []byte, secrets config.Secrets) ([]byte, e
 		document, err = configops.PutBoxSecret(document, c.PutBoxSecret.Name, c.PutBoxSecret.Hosts)
 	case c.RemoveBoxSecret != "":
 		document, err = configops.RemoveBoxSecret(document, c.RemoveBoxSecret)
+	case c.AddBoxSSHName != "":
+		document, err = configops.AddBoxSSHName(document, c.AddBoxSSHName)
+	case c.RemoveBoxSSHName != "":
+		document, err = configops.RemoveBoxSSHName(document, c.RemoveBoxSSHName)
 	case c.PutProvider != nil:
 		document, err = c.PutProvider.put(document)
 	case c.RemoveProvider != "":

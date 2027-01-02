@@ -51,7 +51,7 @@ into the web client; new tabs and bookmarks stay signed in. `coagent web` prints
 the token.
 The web client is an admin client with Projects, Pipelines (drawings and schedules), Runs (pipeline launches
 and their outcomes), Sessions (conversations with an agent), Environments (running or stopped boxes, their images
-and the default image), Secrets (names and allowed hosts), and the Models menu group with Providers
+and the default image), Secrets (names and allowed hosts), SSH names (machines the boxes may log in to), and the Models menu group with Providers
 and Models. Environments and a project's Environment
 tab show copyable container ids and create, stop, recreate and remove boxes. Environments also filters them by project, state and image. Secrets
 adds names, changes allowed hosts, removes entries and keeps removals that still wait. There is no field or form

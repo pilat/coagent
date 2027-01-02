@@ -126,7 +126,7 @@ exactly `'self'`; every other response, including assets, missing files and the 
 `style-src 'self'` without a nonce. The build's `licenses.md` is embedded and served beside the page. See
 [ADR-0137](adr/0137-the-web-client-is-an-admin-client-on-mantine.md).
 
-A menu opens Projects, Pipelines, Runs, Sessions, Environments, Secrets, Providers and Models. Projects includes the folders
+A menu opens Projects, Pipelines, Runs, Sessions, Environments, Secrets, SSH names, Providers and Models. Projects includes the folders
 of live sessions even when discovery leaves them out. A project opens on Pipelines and also has Runs, Sessions and Environment tabs.
 Pipelines lists every visible project's stored pipelines and opens the canvas editor with settings as literal text.
 Blank pipeline and the Implement, check, push
@@ -150,6 +150,8 @@ running and stopped boxes, copyable short container ids, their images and the de
 and actions to create, stop, recreate or remove boxes. A project's Environment tab has the same actions. Secrets adds names, changes
 allowed hosts and removes entries, with a way to keep an entry until its removal takes effect. These calls have
 no field for a secrets-file entry's value; images, secret names and hosts are shown as written.
+SSH names lists, adds and removes the names of `box.ssh` the same way, with the user and port the server found for each
+or the reason why boxes cannot use it, and the command that checks a name on the server's machine.
 Saved settings and settings in use have distinct marks; the bar under every page's
 header names changes waiting for a restart and offers Restart or Discard changes.
 
@@ -1000,17 +1002,20 @@ A box's tree token is unrecognized here: it grants access only to the private ag
   every box of its project. Sleeping runs may wake in a newly created box. Recreating a default box uses
   the running server's default image, even while another waits; a named box uses its named image.
 - `ConfigurationService.GetConfiguration` returns `revision`, `saved`, `in_use`, `restart_pending`,
-  `pending`, `rolled_back`, `refused`, `secret_names`, `provider_key_names` and `problem`. `saved` and `in_use` contain
-  `default_box_image`, `box_secrets` (names and allowed hosts), `providers`, `models` and `default_model`. `in_use` is absent without a booted copy
-  matching the running server. Each difference names its kind (`KIND_DEFAULT_BOX_IMAGE`, `KIND_BOX_SECRET`, `KIND_PROVIDER`,
+  `pending`, `rolled_back`, `refused`, `secret_names`, `provider_key_names`, `ssh_names` and `problem`. `saved` and `in_use` contain
+  `default_box_image`, `box_secrets` (names and allowed hosts), `box_ssh_names`, `providers`, `models` and `default_model`. `in_use` is absent without a booted copy
+  matching the running server. Each difference names its kind (`KIND_DEFAULT_BOX_IMAGE`, `KIND_BOX_SECRET`, `KIND_BOX_SSH_NAME`, `KIND_PROVIDER`,
   `KIND_MODEL`, `KIND_DEFAULT_MODEL` or `KIND_OTHER`), name and change (`CHANGE_ADDED`, `CHANGE_CHANGED` or `CHANGE_REMOVED`).
   `KIND_OTHER` stands once for all settings outside this view. The comparison is semantic: comments,
-  layout, host order, tag order and model order after the default do not wait. `secret_names` lists box-eligible
+  layout, host order, reordered or repeated SSH names, tag order and model order after the default do not wait. `secret_names` lists box-eligible
   names; `provider_key_names` lists provider-eligible names. Each uses the same check as its save. Values must
   have at least eight characters and no control characters. The forms combine the lists and disable names
   unavailable for that use with the reason. A box value cannot become a provider key, including under an alias.
+  `ssh_names` has an entry for each name of `box.ssh` in use: the `user` and `port` that the ssh settings of the
+  server's machine gave it at the start, or the `problem` that keeps it from boxes until the next start, passed through
+  the masking of registered secrets. No login was tried, so a user and a port do not say that one works.
 - `ConfigurationService.ChangeConfiguration` takes `revision` and exactly one typed act in `change`:
-  `default_box_image`, `put_box_secret` (name and hosts), `remove_box_secret` (name), `put_provider`,
+  `default_box_image`, `put_box_secret` (name and hosts), `remove_box_secret` (name), `add_box_ssh_name`, `remove_box_ssh_name`, `put_provider`,
   `remove_provider`, `put_model`, `remove_model`, `default_model`, `restore_provider` or `restore_model`. It validates as a
   start would and saves without restarting. A refused save leaves `config.yaml` byte for byte unchanged.
   Every line outside the changed top-level section stays intact. Within retained sections, comments and
