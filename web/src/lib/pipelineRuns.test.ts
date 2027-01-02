@@ -67,6 +67,33 @@ describe("the reason of a failed run", () => {
     expect(failureWords(secondRound())).toBe("");
   });
 
+  it("uses the group's ways and counts failures only within the failed item", () => {
+    const { FAILED, DONE } = BlockState;
+    const lint = { block: "Lint", state: FAILED, exitStatus: 1, earlier: true };
+    const walk = create(GetRunResponseSchema, {
+      run: { state: RunState.FAILED },
+      pipeline: { blocks: [{ name: "Each", group: {
+        blocks: [{ name: "Lint" }, { name: "Fix" }],
+        connections: [{ from: "Lint", to: "Fix", on: ConnectionOutcome.FAILURE, limit: 3 }],
+      } }] },
+      executions: [
+        { id: 1n, block: "Each", state: DONE, earlier: true },
+        { ...lint, id: 2n, groupExecutionId: 1n, item: 2 },
+        { id: 3n, block: "Each", state: FAILED, deadEnd: true },
+        { ...lint, id: 4n, groupExecutionId: 3n, item: 1 },
+        { ...lint, id: 5n, groupExecutionId: 3n, item: 1 },
+        { id: 6n, block: "Lint", state: DONE, groupExecutionId: 3n, item: 1 },
+        { ...lint, id: 7n, groupExecutionId: 3n, item: 2 },
+        { ...lint, id: 8n, groupExecutionId: 3n, item: 2 },
+        { ...lint, id: 9n, groupExecutionId: 3n, item: 2 },
+        { ...lint, id: 10n, groupExecutionId: 3n, item: 2, earlier: false, deadEnd: true },
+      ],
+    });
+    expect(failureWords(walk)).toBe(
+      "Each failed. No block handles its failure. Lint failed 4 times. Fix may follow it at most 3 times.",
+    );
+  });
+
   it("counts replaced failures after Continue from without counting successes", () => {
     const walk = usedUp();
     const end = walk.executions.find(({ deadEnd }) => deadEnd)!;

@@ -92,10 +92,11 @@ export function wayTaken(executions: BlockExecution[], { from, to }: { from: str
 const often = (n: number) => (n === 1 ? "once" : `${n} times`);
 
 function endWords(end: BlockExecution, { pipeline, executions }: GetRunResponse): string {
-  const { block, state, reason, exitStatus } = end;
+  const { block, state, reason, exitStatus, groupExecutionId, item } = end;
   const failed = state === BlockState.FAILED;
   const matching = failed ? ConnectionOutcome.FAILURE : ConnectionOutcome.SUCCESS;
-  const ways = (pipeline?.connections ?? []).filter((connection) => {
+  const level = pipeline?.blocks.find(({ group }) => group?.blocks.some(({ name }) => name === block))?.group ?? pipeline;
+  const ways = (level?.connections ?? []).filter((connection) => {
     const outcome = outcomeOf(connection);
     return connection.from === block && (outcome === matching || outcome === ConnectionOutcome.ALWAYS);
   });
@@ -105,7 +106,8 @@ function endWords(end: BlockExecution, { pipeline, executions }: GetRunResponse)
   const detail = reason.trimEnd();
   const reasonWords = detail ? `: ${detail}${/[.!?]$/.test(detail) ? "" : "."}` : `${status}.`;
   const [only] = ways;
-  const count = executions.filter((row) => row.block === block && row.state === state).length;
+  const count = executions.filter((row) => row.block === block && row.state === state &&
+    (!groupExecutionId || (row.groupExecutionId === groupExecutionId && row.item === item))).length;
   const showCount = count > 1 && ways.length === 1 && only.limit && !only.test;
   const outcome = showCount ? `${block} ${word} ${often(count)}.` : `${block} ${word}${reasonWords}`;
   const rules = ways.filter(({ test, limit }) => test || limit).map(({ to, test, limit }) => {
