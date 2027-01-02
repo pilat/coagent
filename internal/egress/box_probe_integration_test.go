@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pilat/coagent/internal/agentclient"
+	"github.com/pilat/coagent/internal/boxssh"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/loader"
 	"github.com/pilat/coagent/internal/sessionwire"
@@ -25,6 +26,14 @@ import (
 func TestMain(m *testing.M) {
 	if len(os.Args) == 5 && os.Args[1] == environment.AgentMode {
 		os.Exit(runNetworkProbe())
+	}
+	if len(os.Args) == 5 && os.Args[1] == boxssh.ConnectMode {
+		ctx := context.Background()
+		if err := agentclient.CarrySSH(ctx, os.Args[2], os.Args[3], os.Args[4], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
@@ -44,7 +53,7 @@ func runNetworkProbe() int {
 	}
 	defer relay.Close()
 	go relay.Serve()
-	if os.Getenv("BOX_CRED") == "" {
+	if _, err := os.Stat("/run/coagent/ssh_config"); err != nil && os.Getenv("BOX_CRED") == "" {
 		if err := networkProbeDefaultClient(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 2

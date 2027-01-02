@@ -10,7 +10,7 @@ Key differentiators:
 - **Pluggable LLM backends**: Anthropic, Google Gemini, OpenAI-compatible (including local models)
 - **Unattended execution**: sessions persist to SQLite, survive crashes, and resume automatically
 - **MCP-first**: each session stack owns its MCP clients and discovers their tools at startup
-- **Docker boxes of a project's own**: every session of a project runs in its box for the default image, and a named pipeline image uses a separate box. Boxes are made when first needed or by Create box. A box sees the project's folder and nothing else of the host, and reaches public hosts only, through the egress proxy. The rules are in ADR-0131, ADR-0132, ADR-0133 and ADR-0142.
+- **Docker boxes of a project's own**: every session of a project runs in its box for the default image, and a named pipeline image uses a separate box. Boxes are made when first needed or by Create box. A box sees the project's folder and nothing else of the host, and reaches only public hosts and the SSH names the operator lists, through the egress proxy. The rules are in ADR-0131, ADR-0132, ADR-0133, ADR-0142 and ADR-0150.
 
 ## Build & Development Commands
 

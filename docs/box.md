@@ -243,11 +243,50 @@ can still reach a search server on the operator's LAN.
 Refusals name the requested host and explain the rule without exposing resolved
 addresses. `webfetch` preserves the first line of the proxy's 403, 502, 421 or 405 explanation.
 
-Programs that ignore the variables have no network, including SSH by default,
-`ping`, UDP clients and the JVM. SSH needs a `ProxyCommand`; Maven and Gradle
+Programs that ignore the variables have no network, including
+`ping`, UDP clients and the JVM. Without settings of its own, `ssh` reaches only the names of [`box.ssh`](#ssh); Maven and Gradle
 need their own proxy settings. Older Node versions may ignore
 `NODE_USE_ENV_PROXY`. A host Unix socket inside the project's folder remains
 reachable.
+
+## SSH
+
+`box.ssh` lists names that programs in every box may use with `ssh`, `scp`, `sftp`, `rsync`, Git over SSH and tools built on them:
+
+```yaml
+box:
+  ssh: [nas, git.example.org]
+```
+
+A name is what you type after `ssh` on coagent's machine, such as a `Host` in `~/.ssh/config`, a DNS name or an IPv4 address.
+Leave off the user, port and patterns. Restart the server after changing the list. The box's `ssh` connects to the server,
+which runs the machine's own `ssh` as the service user. The machine uses its own keys, jump hosts and known hosts.
+Check that the name works from the server's machine without prompting.
+
+```sh
+env -u SSH_AUTH_SOCK ssh -o BatchMode=yes -o StrictHostKeyChecking=yes nas true
+```
+
+A box's names are in `/etc/ssh/ssh_config.d/00-coagent.conf`. Every box start replaces the file, or removes it when `box.ssh` is empty; put your own
+settings in another file.
+
+- **Host key**. Connect once by hand on the machine to accept it. The server requires a known key for the listed machine. A jump host follows its own `~/.ssh/config` settings, including for an unknown host key and a `LocalCommand`.
+- **Key with a passphrase**. Load it in an agent that runs without your login session. Name its socket for the host in
+  `~/.ssh/config`, such as `IdentityAgent /home/me/.ssh/agent.sock`. Passwords and keys that want a touch do not work.
+- **User and port** come from the SSH settings at the server's start. Restart after changing either value. Explicit addresses such as `git@host` and `ssh://git@host:2222` must match those settings.
+  For Git hosts, set `User git` there. A name that `ssh -G` cannot explain is logged as `name_left_out`.
+- **Session limits**. The box connection carries commands, shells and SFTP. Port, agent and X11 forwarding, `-J`, `-W`, environment variables and terminal sizes are unsupported. Configure a listed name's `ProxyJump` on the machine.
+- **Image**. It needs OpenSSH's client and an `/etc/ssh/ssh_config` that includes `/etc/ssh/ssh_config.d/*.conf`, as Debian, Ubuntu and the default image have.
+  Programs with an SSH library of their own do not find the names.
+
+A box that may use a name can do everything its account can do there, and go on from there. Use an account of its own, and never list
+coagent's own machine or one that can log in to it: that opens the host to the box. Keep `~/.ssh/config` and what it includes out of project folders, because a box
+could write a command there that runs on the host.
+
+Each command is a login of its own. When the box or its tree stops, the server ends its `ssh` at once. The other machine then ends a command with a
+terminal, or one that reads or writes; a silent one without a terminal runs on, as after any broken connection. On the server, a program that the
+operator's SSH settings put in the background can run on. At most 64 sessions are open at a time.
+The server logs `opened` with the name, the project, and the root or the run.
 
 ## Secrets
 
@@ -309,7 +348,7 @@ Git file preserves this public identity unchanged, includes the image's
 `/etc/gitconfig` and ranks below a repository's settings, so a local `user.email`
 wins. It is always selected by `GIT_CONFIG_SYSTEM`, even with no listed hosts.
 A project's own `insteadOf` rule may also win. Signing keys and the host's SSH
-credentials remain outside the box.
+credentials remain outside the box; [SSH](#ssh) works without them.
 
 `sudo` clears `GIT_CONFIG_SYSTEM` for the command it runs. System Git writes,
 including `sudo git config --system` and package installation scripts, therefore

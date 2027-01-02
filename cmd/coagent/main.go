@@ -126,6 +126,10 @@ func run() int {
 				return true, err
 			}
 
+			if handled, err := runSSH(args); handled {
+				return true, err
+			}
+
 			return runAgent(args)
 		},
 		dispatch,

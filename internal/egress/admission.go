@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 const (
@@ -19,6 +21,7 @@ const (
 )
 
 type tree struct {
+	holder    []zap.Field
 	replacers map[string]*strings.Replacer
 	mu        sync.Mutex
 	conns     map[*clientConn]struct{} // Nil once the agent has ended.
@@ -31,8 +34,8 @@ type clientConn struct {
 	closeOnce sync.Once
 }
 
-// Open admits connections that begin with token, until End.
-func (p *Proxy) Open(token string, virtualKeys map[string]string) {
+// Open admits connections that begin with token, until End. The holder says in the server's log whose they are.
+func (p *Proxy) Open(token string, virtualKeys map[string]string, holder ...zap.Field) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -41,6 +44,7 @@ func (p *Proxy) Open(token string, virtualKeys map[string]string) {
 	}
 
 	p.trees[sha256.Sum256([]byte(token))] = &tree{
+		holder:    holder,
 		replacers: p.replacers(virtualKeys),
 		conns:     make(map[*clientConn]struct{}),
 	}

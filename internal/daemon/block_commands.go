@@ -98,7 +98,7 @@ func (s *Service) carryOut(ctx context.Context, command runstore.Command) (pipel
 		return pipeline.Output{}, true
 	}
 
-	s.agents.egress.Open(token, tree.VirtualKeys)
+	s.openCommandNetwork(token, tree.VirtualKeys, command)
 	defer s.agents.egress.End(token)
 
 	output := newCommandOutput()
@@ -130,6 +130,14 @@ func (s *Service) carryOut(ctx context.Context, command runstore.Command) (pipel
 	end.ErrorsCut = data.ErrorsCut
 
 	return end, false
+}
+
+func (s *Service) openCommandNetwork(token string, keys map[string]string, command runstore.Command) {
+	s.agents.egress.Open(token, keys,
+		zap.Int64("project_id", command.ProjectID),
+		zap.Int64("run_id", command.RunID),
+		zap.Int64("execution_id", command.ExecutionID),
+	)
 }
 
 // freeReplacedFolder ends the project's idle agents that hold a box with a folder that was replaced since. A busy

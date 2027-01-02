@@ -117,6 +117,11 @@ func unordered(lists map[string][]string) map[string][]string {
 func otherSettings(cfg *config.UnifiedConfig) config.UnifiedConfig {
 	other := *cfg
 	other.Box = config.BoxConfig{}
+
+	if len(cfg.Box.SSH) != 0 {
+		other.Box.SSH = cfg.Box.SSH
+	}
+
 	other.Providers = nil
 	other.Models = nil
 	other.RemovedKeys = nil

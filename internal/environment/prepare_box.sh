@@ -16,12 +16,28 @@ setpriv --reuid "$uid" --regid "$gid" --clear-groups true 2>/dev/null ||
 helper=/usr/local/libexec/coagent-root
 profile=/etc/profile.d/00-coagent-path.sh
 bundle=/usr/local/share/coagent-ca-bundle.crt
-for path in /etc /etc/passwd "$profile" "$helper" /usr/local/bin/sudo "$bundle" "$HOME" "$@"; do
-    if [ "$(readlink -m "$path")" != "$path" ]; then
-        echo "$path leads through a link in the box; remove the container, then its volume if needed" >&2
+ssh_config=/etc/ssh/ssh_config.d/00-coagent.conf
+require_unlinked() {
+    if [ "$(readlink -m "$1")" != "$1" ]; then
+        echo "$1 leads through a link in the box; remove the container, then its volume if needed" >&2
         exit 1
     fi
+}
+
+for path in /etc /etc/passwd "$profile" "$helper" /usr/local/bin/sudo "$bundle" "$HOME" "$@"; do
+    require_unlinked "$path"
 done
+
+# A copy, because ssh refuses settings that belong to neither root nor its own user.
+if [ -e /run/coagent/ssh_config ]; then
+    require_unlinked "$ssh_config"
+    rm -f "$ssh_config"
+    mkdir -p "$(dirname "$ssh_config")"
+    cat /run/coagent/ssh_config >"$ssh_config"
+    chmod 644 "$ssh_config"
+elif [ -f "$ssh_config" ] && [ "$(readlink -m "$ssh_config")" = "$ssh_config" ]; then
+    rm -f "$ssh_config"
+fi
 
 if ! cut -d: -f3 /etc/passwd | grep -qx "$uid"; then
     echo "coagent:x:$uid:$gid::$HOME:/bin/sh" >>/etc/passwd

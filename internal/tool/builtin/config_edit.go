@@ -37,6 +37,7 @@ const editAuthorityDoc = wholeDocumentRule + " " +
 	"An invalid candidate is refused immediately with nothing written. " +
 	"box.image names the default container image of the project boxes: sessions work in it, and runs of pipelines that name no image. " +
 	"box.secrets maps names from the secrets file to the only HTTPS hosts their values may reach; boxes receive virtual keys. " +
+	"box.ssh lists names, as typed after ssh on coagent's machine and without a user or port, that every box may open with ssh. " +
 	"browser.mcp_name names the MCP server whose tools the browser subagent alone uses; without the section there is no browser subagent. " +
 	"Optional browser.model (an id from models) pins every new browser child; browser.effort requires it and must be " +
 	"one of that model's effort levels. browser.tools lists built-in tool ids the browser may also use; " +

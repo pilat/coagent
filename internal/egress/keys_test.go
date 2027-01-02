@@ -14,6 +14,7 @@ func TestNewKeys_BelongToOneAgent(t *testing.T) {
 	proxy, err := New(
 		[]Secret{{Name: "BOX_VALUE", Value: strings.Repeat("sample", 3), Hosts: []string{listedTestHost}}},
 		Identity{},
+		nil,
 	)
 	require.NoError(t, err)
 	defer proxy.Close()

@@ -18,8 +18,9 @@ import (
 const boxPrompt = "\n- You work in the project's own Docker container, shared with the project's other sessions. " +
 	"It has the project's folder and none of the operator's other files or programs." +
 	"\n- It reaches public hosts over HTTP and HTTPS through the proxy that the proxy variables name; private and local addresses of the operator are refused. " +
-	"Programs that ignore the variables, including SSH, need explicit proxy settings." +
-	" Git SSH addresses of listed hosts are rewritten to HTTPS." +
+	"Programs that ignore the variables need explicit proxy settings." +
+	" Use `ssh`, `scp`, `sftp`, `rsync -e ssh` or Git over SSH with the names in `/etc/ssh/ssh_config.d/00-coagent.conf` if it exists. These names need no key or extra settings in the box." +
+	" Git SSH addresses of the secrets' hosts are rewritten to HTTPS." +
 	"\n- Variables whose value starts with `coagent-virtual-` stand in for secrets. Use them as they are, over HTTPS to the hosts the operator chose." +
 	"\n- Install packages with `sudo apt-get`; they stay in the container. " +
 	"Never use `sudo` on files in the project's folder: they belong to the operator, and root would take them over."

@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 
+	"github.com/pilat/coagent/internal/boxssh"
 	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/processsupervisor"
 )
@@ -28,7 +30,8 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	if len(os.Args) > 1 && (os.Args[1] == environment.AgentMode || os.Args[1] == environment.CommandMode) {
+	boxModes := []string{environment.AgentMode, environment.CommandMode, boxssh.ConnectMode}
+	if len(os.Args) > 1 && slices.Contains(boxModes, os.Args[1]) {
 		os.Exit(run())
 	}
 	if err := os.Setenv("DOCKER_HOST", "unix:///coagent-test-no-engine.sock"); err != nil {

@@ -15,6 +15,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/pilat/coagent/internal/boxssh"
 	"github.com/pilat/coagent/internal/logger"
 	"github.com/pilat/coagent/internal/netguard"
 )
@@ -43,13 +44,14 @@ type Proxy struct {
 	listed    map[string]struct{}
 	authority *authority
 	identity  Identity
+	ssh       *boxssh.Server
 	dial      dialFunc
 	mu        sync.Mutex
 	trees     map[[32]byte]*tree
 }
 
 // New admits nothing until Open and ends TLS only for the hosts of secrets.
-func New(secrets []Secret, identity Identity) (*Proxy, error) {
+func New(secrets []Secret, identity Identity, ssh *boxssh.Server) (*Proxy, error) {
 	listed := listedHosts(secrets)
 
 	authority, err := newAuthority(slices.Sorted(maps.Keys(listed)))
@@ -66,6 +68,7 @@ func New(secrets []Secret, identity Identity) (*Proxy, error) {
 		listed:    listed,
 		authority: authority,
 		identity:  identity,
+		ssh:       ssh,
 		dial:      dialer.DialContext,
 		trees:     make(map[[32]byte]*tree),
 	}
@@ -131,7 +134,7 @@ func (p *Proxy) Close() error {
 	return nil
 }
 
-// ServeHTTP tunnels a CONNECT and forwards a plain request. Redirects go back to the client.
+// ServeHTTP tunnels a CONNECT, opens an ssh:// name and forwards a plain request. Redirects go back to the client.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.User != nil || r.URL.Host == "" || !validPort(r) {
 		http.Error(w, "coagent: invalid proxy target", http.StatusBadRequest)
@@ -144,6 +147,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.tunnel(w, r)
 	case r.URL.Scheme == "http":
 		p.forward.ServeHTTP(w, r)
+	case r.Method == http.MethodGet && r.URL.Scheme == "ssh" && p.ssh != nil:
+		p.openSSH(w, r)
 	default:
 		http.Error(w, "coagent: this proxy takes http:// requests and tunnels", http.StatusBadRequest)
 	}

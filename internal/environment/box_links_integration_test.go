@@ -21,11 +21,15 @@ func TestBoxEngine_PreparationRefusesLinks(t *testing.T) {
 		{path: "/etc/passwd"},
 		{path: "/etc/profile.d", file: "00-coagent-path.sh"},
 		{path: "/etc/profile.d/00-coagent-path.sh"},
+		{path: "/etc/ssh/ssh_config.d/00-coagent.conf"},
+		{path: "/etc/ssh/ssh_config.d", file: "00-coagent.conf"},
 		{path: coagenthome.BoxTrustBundlePath},
 		{path: filepath.Dir(coagenthome.BoxTrustBundlePath), file: filepath.Base(coagenthome.BoxTrustBundlePath)},
 	} {
+		files := engineListedFiles(t)
+		files[coagenthome.BoxSSHConfigFileName] = []byte("Host nas\n")
 		t.Run(filepath.Base(test.path), func(t *testing.T) {
-			f := newEngineFixture(t, engineListedFiles(t))
+			f := newEngineFixture(t, files)
 			a := f.start(t, "sleep 300")
 			target := engineLinkTarget(t, f, test.path, test.file)
 			f.shell(t, "sudo sh -c "+engineQuote("mv "+engineQuote(test.path)+" "+
@@ -43,6 +47,25 @@ func TestBoxEngine_PreparationRefusesLinks(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBoxEngine_PreparationLeavesLinkedSSHConfigWithoutSSHNames(t *testing.T) {
+	f := newEngineFixture(t)
+	a := f.start(t, "sleep 300")
+	dir := "/etc/ssh/ssh_config.d"
+	target := engineLinkTarget(t, f, dir, "00-coagent.conf")
+	config := filepath.Join(target, "00-coagent.conf")
+	const contents = "Host image-alias\n"
+	require.NoError(t, os.WriteFile(config, []byte(contents), 0o600))
+	f.shell(t, "sudo sh -c "+engineQuote("mv "+engineQuote(dir)+" "+engineQuote(dir+".saved")+
+		"; ln -s "+engineQuote(target)+" "+engineQuote(dir)))
+	a.Kill()
+	engineDone(t, a)
+
+	f.start(t, "sleep 300")
+	data, err := os.ReadFile(config)
+	require.NoError(t, err)
+	assert.Equal(t, contents, string(data))
 }
 
 func TestBoxEngine_ALinkAboveTheProjectIsRefused(t *testing.T) {

@@ -81,6 +81,29 @@ func TestConfiguration_HostsInAnotherOrderDoNotWait(t *testing.T) {
 	assert.False(t, current.RestartPending)
 }
 
+func TestConfiguration_AnSSHNameWaitsForARestart(t *testing.T) {
+	t.Parallel()
+	f := newConfigurationFixture(t)
+	f.write(t, strings.Replace(f.document(t), "box:\n", "box:\n  ssh: [nas]\n", 1))
+
+	current, err := f.service.Configuration()
+	require.NoError(t, err)
+	assert.True(t, current.RestartPending)
+	require.Len(t, current.Pending, 1)
+	assert.Equal(t, KindOther, current.Pending[0].Kind)
+}
+
+func TestConfiguration_AnEmptySSHListDoesNotWait(t *testing.T) {
+	t.Parallel()
+	f := newConfigurationFixture(t)
+	f.write(t, strings.Replace(f.document(t), "box:\n", "box:\n  ssh: []\n", 1))
+
+	current, err := f.service.Configuration()
+	require.NoError(t, err)
+	assert.False(t, current.RestartPending)
+	assert.Empty(t, current.Pending)
+}
+
 func TestDiscard_RestoresTheConfigurationInUseByteForByte(t *testing.T) {
 	t.Parallel()
 	f := newConfigurationFixture(t)

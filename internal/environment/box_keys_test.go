@@ -29,15 +29,21 @@ func TestPrepareBoxes_WritesTheGivenFiles(t *testing.T) {
 	assert.Len(t, files, 2)
 }
 
-func TestPrepareBoxes_RemovesAStaleAuthority(t *testing.T) {
+func TestPrepareBoxes_RemovesWhatAnEarlierServerLeft(t *testing.T) {
 	f := newBoxFixture(t)
 	dir := filepath.Join(f.home, ".coagent", "runtime")
 	require.NoError(t, os.MkdirAll(dir, 0o700))
-	path := filepath.Join(dir, coagenthome.EgressCertificateFileName)
-	require.NoError(t, os.WriteFile(path, []byte("old public authority"), 0o600))
+	names := []string{
+		coagenthome.EgressCertificateFileName, coagenthome.BoxSSHConfigFileName, coagenthome.BoxKnownHostsFileName,
+	}
+	for _, name := range names {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("an earlier server's"), 0o600))
+	}
 	service := New(nil, nil)
 	require.NoError(t, service.PrepareBoxes(t.Context()))
-	assert.NoFileExists(t, path)
+	for _, name := range names {
+		assert.NoFileExists(t, filepath.Join(dir, name))
+	}
 }
 
 func TestBox_ServerEnvironmentMatchesTheReservedNames(t *testing.T) {

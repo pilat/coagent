@@ -53,7 +53,7 @@ func blindControlAgent() error {
 func blindControlStartAgent(project string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	proxy, err := egress.New(nil, egress.Identity{})
+	proxy, err := egress.New(nil, egress.Identity{}, nil)
 	if err != nil {
 		return err
 	}

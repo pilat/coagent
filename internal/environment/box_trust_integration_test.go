@@ -70,7 +70,7 @@ func engineListedFiles(t *testing.T) map[string][]byte {
 	t.Helper()
 	proxy, err := egress.New([]egress.Secret{{
 		Name: "BOX_CRED", Value: strings.Repeat("sample", 3), Hosts: []string{"git.example.test"},
-	}}, egress.Identity{})
+	}}, egress.Identity{}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, proxy.Close()) })
 	return proxy.BoxFiles()

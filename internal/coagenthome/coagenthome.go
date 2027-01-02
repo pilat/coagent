@@ -27,10 +27,16 @@ const (
 	// BoxGitConfigFileName stands in for the system's Git settings in a box.
 	BoxGitConfigFileName = "gitconfig"
 	// BoxTrustBundlePath keeps Git and other clients on the bundle prepared inside a box.
-	BoxTrustBundlePath   = "/usr/local/share/coagent-ca-bundle.crt"
-	LockFileName         = "daemon.lock"
-	DBFileName           = "daemon.db"
-	PendingApplyFileName = "pending-apply.json"
+	BoxTrustBundlePath = "/usr/local/share/coagent-ca-bundle.crt"
+	// BoxSSHConfigFileName and BoxKnownHostsFileName are for the ssh of boxes: the names it may use, the server's host key.
+	BoxSSHConfigFileName  = "ssh_config"
+	BoxKnownHostsFileName = "ssh_known_hosts"
+	// BoxRuntimeDir is where a box sees the runtime directory, and BoxExecutableFileName the server's image in it.
+	BoxRuntimeDir         = "/run/coagent"
+	BoxExecutableFileName = "coagent"
+	LockFileName          = "daemon.lock"
+	DBFileName            = "daemon.db"
+	PendingApplyFileName  = "pending-apply.json"
 	// WebTokenFileName lives in WebDirName, which no box mounts.
 	WebTokenFileName = "token"
 	// legacyWebTokenFileName is where an earlier build kept the web token, directly in the home.
@@ -111,7 +117,7 @@ func PrepareWebDir() (string, error) {
 	return dir, nil
 }
 
-// PrepareRuntimeDir creates the 0700 runtime directory and clears the previous public authority.
+// PrepareRuntimeDir creates the 0700 runtime directory and clears what an earlier server left only for some configurations.
 func PrepareRuntimeDir() (string, error) {
 	dir, err := Join(RuntimeDirName)
 	if err != nil {
@@ -122,8 +128,10 @@ func PrepareRuntimeDir() (string, error) {
 		return "", fmt.Errorf("create runtime directory: %w", err)
 	}
 
-	if err := os.Remove(filepath.Join(dir, EgressCertificateFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("remove the earlier egress authority: %w", err)
+	for _, name := range []string{EgressCertificateFileName, BoxSSHConfigFileName, BoxKnownHostsFileName} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("remove %s of an earlier server: %w", name, err)
+		}
 	}
 
 	return dir, nil

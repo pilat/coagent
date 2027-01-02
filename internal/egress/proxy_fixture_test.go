@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/boxssh"
 )
 
 var testToken = strings.Repeat("a", treeTokenLength)
@@ -32,10 +34,15 @@ func newProxyFixture(t *testing.T) *proxyFixture {
 
 func newSecretProxyFixture(t *testing.T, secrets []Secret) *proxyFixture {
 	t.Helper()
+	return newProxyFixtureWith(t, secrets, nil)
+}
+
+func newProxyFixtureWith(t *testing.T, secrets []Secret, ssh *boxssh.Server) *proxyFixture {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "eg-")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, os.RemoveAll(dir)) })
-	proxy, err := New(secrets, Identity{})
+	proxy, err := New(secrets, Identity{}, ssh)
 	require.NoError(t, err)
 	f := &proxyFixture{proxy: proxy, path: filepath.Join(dir, "egress.sock"), done: make(chan error, 1)}
 	listener, err := net.Listen("unix", f.path)

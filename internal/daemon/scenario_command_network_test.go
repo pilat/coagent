@@ -15,7 +15,7 @@ import (
 )
 
 func TestHarnessScenario_CommandNetworkLivesUntilItsProgramReturns(t *testing.T) {
-	for _, ending := range []string{"own end", "failed start", "stop"} {
+	for _, ending := range []string{"own end", "failed start", "stop", "stop box"} {
 		t.Run(ending, func(t *testing.T) {
 			probe := newCommandJoinProbe(t)
 			h := newHarness(
@@ -32,6 +32,12 @@ func TestHarnessScenario_CommandNetworkLivesUntilItsProgramReturns(t *testing.T)
 			)
 			t.Cleanup(func() { closeOnce(probe.release) })
 			network := commandNetwork(t, h)
+			if ending == "stop box" {
+				boxes := stopBoxes(h)
+				boxes.seen = func() {
+					assert.Len(t, network.events, 1, "the box stopped before its command's network closed")
+				}
+			}
 			id := h.startRun(commandOnlyDefinition(), nil)
 			require.Equal(t, "open", network.next())
 			require.Equal(t, "launch", network.next())
@@ -81,16 +87,19 @@ func finishNetworkCommand(
 	waitForScenarioSignal(t, probe.started, "command has its network")
 	assert.Empty(t, network.events, "network stays open while the program works")
 	stopped := make(chan error, 1)
-	if ending == "stop" {
+	switch ending {
+	case "stop":
 		go func() { stopped <- h.mgr.StopRun(h.ctx, id, "") }()
-	} else {
+	case "stop box":
+		go func() { stopped <- h.mgr.StopBox(h.ctx, h.projectID, "") }()
+	default:
 		closeOnce(probe.finish)
 	}
 
 	waitForScenarioSignal(t, probe.ending, "command still joins its work")
 	assert.Empty(t, network.events, "network stays open through program cleanup")
 	closeOnce(probe.release)
-	if ending == "stop" {
+	if ending != "own end" {
 		require.NoError(t, receiveRetirementValue(t, stopped))
 		return
 	}
