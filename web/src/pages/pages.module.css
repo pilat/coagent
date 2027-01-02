@@ -64,6 +64,11 @@
   text-decoration: line-through;
 }
 
+.sshName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .testResult {
   display: flex;
   gap: 8px;

@@ -3,7 +3,7 @@ import { IconPlus, IconServer } from "@tabler/icons-react";
 import { useState } from "react";
 import { C, changeConfiguration, restarting, retryConfiguration, useConfigurationAct, useRowChange } from "../lib/configuration";
 import { Change } from "../lib/differences";
-import { CHECK_ANSWER, checkCommand, sshNameRows, type SSHNameRow } from "../lib/sshNames";
+import { canUseSSHName, CHECK_ANSWER, checkCommand, sshNameRows, type SSHNameRow } from "../lib/sshNames";
 import { Card } from "../ui/Card";
 import { ConfirmDialog, DialogList } from "../ui/ConfirmDialog";
 import { DataTable } from "../ui/DataTable";
@@ -17,7 +17,7 @@ import css from "./pages.module.css";
 import { SSHNameForm } from "./SSHNameForm";
 
 /** The server tries no login, so this never says that one works. */
-function Login({ learnt }: Pick<SSHNameRow, "learnt">) {
+function Login({ learnt, change }: Pick<SSHNameRow, "learnt" | "change">) {
   if (!learnt) {
     return (
       <Text size="sm" c="dimmed">
@@ -31,7 +31,7 @@ function Login({ learnt }: Pick<SSHNameRow, "learnt">) {
         <StatusBadge word="Not usable in boxes" tone="error" />
         <div>When the server started, ssh could not read its settings:</div>
         <code>{learnt.problem}</code>
-        <div>Correct this on the server's machine, then restart coagent.</div>
+        {change !== Change.REMOVED ? <div>Correct this on the server's machine, then restart coagent.</div> : null}
       </div>
     );
   }
@@ -39,6 +39,19 @@ function Login({ learnt }: Pick<SSHNameRow, "learnt">) {
     <>
       <MonoValue>{learnt.user}</MonoValue> on port {learnt.port}
     </>
+  );
+}
+
+function NameCell({ name, change, learnt }: SSHNameRow) {
+  const removed = change === Change.REMOVED;
+  const label = removed && !canUseSSHName(learnt) ? "Removed after the restart" : undefined;
+  return (
+    <Group gap="sm">
+      <Text span size="sm" ff="monospace" className={removed ? `${css.sshName} ${css.gone}` : css.sshName}>
+        {name}
+      </Text>
+      {change ? <PendingTag change={change}>{label}</PendingTag> : null}
+    </Group>
   );
 }
 
@@ -61,16 +74,9 @@ export function SSHNameTable({ rows, refused, onClear, onRemove, onKeep }: Table
         {
           title: "Name",
           width: "38%",
-          cell: ({ name, change }) => (
-            <Group gap="sm">
-              <Text span size="sm" ff="monospace" className={change === Change.REMOVED ? css.gone : undefined}>
-                {name}
-              </Text>
-              {change ? <PendingTag change={change} /> : null}
-            </Group>
-          ),
+          cell: (row) => <NameCell {...row} />,
         },
-        { title: "Logs in as", cell: (row) => <Login learnt={row.learnt} /> },
+        { title: "Logs in as", cell: ({ learnt, change }) => <Login learnt={learnt} change={change} /> },
         {
           title: "",
           right: true,
@@ -89,7 +95,7 @@ function RemoveSSHName({ name, onClose }: { name: string; onClose: () => void })
     (revision) => changeConfiguration({ case: "removeBoxSshName", value: name }, revision),
     onClose,
   );
-  const used = C.value?.sshNames.some((entry) => entry.name === name);
+  const used = canUseSSHName(C.value?.sshNames.find((entry) => entry.name === name));
   return (
     <ConfirmDialog
       opened

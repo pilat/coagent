@@ -5,6 +5,10 @@ import { Change, Kind, waitsFor } from "./differences";
 /** A name boxes can use with ssh, as it will be after a restart, with what the server learnt about it at its start. */
 export type SSHNameRow = { name: string; change?: Change; learnt?: SSHName };
 
+export function canUseSSHName(entry: SSHName | undefined): boolean {
+  return !!entry && !entry.problem;
+}
+
 /** The saved names and the removed ones that boxes can use until the restart, by name. */
 export function sshNameRows(): SSHNameRow[] {
   const used = C.value?.sshNames ?? [];

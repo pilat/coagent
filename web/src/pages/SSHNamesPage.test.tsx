@@ -60,6 +60,21 @@ it("shows a name the server still uses without a booted copy", () => {
   expect(sshNameRows().map(({ name, learnt }) => [name, learnt?.user])).toContainEqual(["nas", "deploy"]);
 });
 
+it("keeps the problem visible for a removed name without claiming it is in use", () => {
+  C.value = create(GetConfigurationResponseSchema, {
+    saved: {},
+    sshNames: [{ name: "gate", problem: "line 3: Bad configuration option" }],
+    pending: [{ kind: Kind.BOX_SSH_NAME, name: "gate", change: Change.REMOVED }],
+  });
+  const html = table();
+  expect(html).toMatch(/<span[^>]*class="[^"]*gone[^"]*"[^>]*>gate<\/span>/);
+  expect(html).toContain("Not usable in boxes");
+  expect(html).toContain("line 3: Bad configuration option");
+  expect(html).toContain("Removed after the restart");
+  expect(html).not.toContain("In use until the restart");
+  expect(html).not.toContain("Correct this on the server");
+});
+
 it("offers the first name on an empty page, without the check of names", () => {
   C.value = create(GetConfigurationResponseSchema, { saved: {}, inUse: {} });
   const html = render(<SSHNamesPage />);
