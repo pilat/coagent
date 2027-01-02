@@ -82,7 +82,7 @@ func TestConfigurationCalls_PassRefusalTextThroughTheExistingMask(t *testing.T) 
 	document := []byte("providers:\n  main:\n    driver: " + value + "\n")
 	require.NoError(t, os.WriteFile(path, document, 0o600))
 	applier := configapply.New(configops.New(path, path+".secrets"), []string{value}, nil)
-	factory := managercontrol.New(f.backend, f.store, nil, nil, nil, nil, f.bus, applier)
+	factory := managercontrol.New(f.backend, f.store, nil, nil, nil, nil, f.bus, applier, nil)
 	transport, err := NewInProcess(t.Context(), factory).Transport("operator")
 	require.NoError(t, err)
 	client := coagentv1connect.NewConfigurationServiceClient(connect.NewClient(transport))
@@ -117,6 +117,44 @@ func TestConfigurationWrites_DoNotRepeatCallerText(t *testing.T) {
 		reasons = append(reasons, reason)
 	}
 	assert.Equal(t, reasons[0], reasons[1])
+}
+
+func TestConfigurationWrites_AnSSHNameWaitsUntilItIsTakenBack(t *testing.T) {
+	t.Parallel()
+	const name = "nas.example.org"
+	client, _ := writtenSettingsClients(t, "image", "current", filepath.Join(t.TempDir(), "config.yaml"))
+	ctx := t.Context()
+	current, err := client.GetConfiguration(ctx, &coagentv1.GetConfigurationRequest{})
+	require.NoError(t, err)
+
+	_, err = client.ChangeConfiguration(ctx, &coagentv1.ChangeConfigurationRequest{
+		Revision: current.GetRevision(),
+		Change:   &coagentv1.ChangeConfigurationRequest_AddBoxSshName{AddBoxSshName: name},
+	})
+	require.NoError(t, err)
+	current, err = client.GetConfiguration(ctx, &coagentv1.GetConfigurationRequest{})
+	require.NoError(t, err)
+	require.NotNil(t, current.GetInUse())
+	assert.Equal(t, []string{name}, current.GetSaved().GetBoxSshNames())
+	assert.Empty(t, current.GetInUse().GetBoxSshNames())
+	assert.True(t, current.GetRestartPending())
+	require.Len(t, current.GetPending(), 1)
+	difference := current.GetPending()[0]
+	assert.Equal(t, coagentv1.ConfigurationDifference_KIND_BOX_SSH_NAME, difference.GetKind())
+	assert.Equal(t, coagentv1.ConfigurationDifference_CHANGE_ADDED, difference.GetChange())
+	assert.Equal(t, name, difference.GetName())
+
+	_, err = client.ChangeConfiguration(ctx, &coagentv1.ChangeConfigurationRequest{
+		Revision: current.GetRevision(),
+		Change:   &coagentv1.ChangeConfigurationRequest_RemoveBoxSshName{RemoveBoxSshName: name},
+	})
+	require.NoError(t, err)
+	current, err = client.GetConfiguration(ctx, &coagentv1.GetConfigurationRequest{})
+	require.NoError(t, err)
+	require.NotNil(t, current.GetSaved())
+	assert.Empty(t, current.GetSaved().GetBoxSshNames())
+	assert.Empty(t, current.GetPending())
+	assert.False(t, current.GetRestartPending())
 }
 
 func (e settingsEnvironment) ListBoxes(context.Context) ([]environment.BoxState, error) {
@@ -156,7 +194,7 @@ func writtenSettingsClients(
 	applier := configapply.New(configops.New(path, secrets), nil, nil)
 	require.NoError(t, applier.Booted(config.RevisionOf(document), false))
 	discovery := managerdiscovery.New(f.store, environments, &config.Config{UnifiedConfig: unified})
-	factory := managercontrol.New(f.backend, f.store, nil, nil, environments, discovery, f.bus, applier)
+	factory := managercontrol.New(f.backend, f.store, nil, nil, environments, discovery, f.bus, applier, nil)
 	transport, err := NewInProcess(t.Context(), factory).Transport("operator")
 	require.NoError(t, err)
 	client := connect.NewClient(transport)

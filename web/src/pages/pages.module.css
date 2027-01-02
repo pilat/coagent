@@ -64,6 +64,11 @@
   text-decoration: line-through;
 }
 
+.sshName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .testResult {
   display: flex;
   gap: 8px;
@@ -114,4 +119,32 @@
   display: flex;
   justify-content: flex-end;
   gap: 2px;
+}
+
+.sshProblem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.sshProblem code {
+  color: var(--ui-text);
+  font-family: var(--mantine-font-family-monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.command {
+  margin-block: 6px;
+}
+
+.needs {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
 }

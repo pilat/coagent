@@ -259,13 +259,17 @@ box:
 ```
 
 A name is what you type after `ssh` on coagent's machine, such as a `Host` in `~/.ssh/config`, a DNS name or an IPv4 address.
-Leave off the user, port and patterns. Restart the server after changing the list. The box's `ssh` connects to the server,
+Leave off the user, port and patterns. The web client's **SSH names** page adds and removes names and shows the user and port
+found at startup, or why boxes cannot use a name. The bar names changes that wait for a restart. Order and repeated names have no effect.
+The box's `ssh` connects to the server,
 which runs the machine's own `ssh` as the service user. The machine uses its own keys, jump hosts and known hosts.
-Check that the name works from the server's machine without prompting.
+To check a name, run the following as the service user on the server's machine.
 
 ```sh
-env -u SSH_AUTH_SOCK ssh -o BatchMode=yes -o StrictHostKeyChecking=yes nas true
+env -u SSH_AUTH_SOCK ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ControlPath=none nas true
 ```
+
+`Permission denied` or `Host key verification failed` means boxes cannot use the name. A Git host may print its own message after authenticating.
 
 A box's names are in `/etc/ssh/ssh_config.d/00-coagent.conf`. Every box start replaces the file, or removes it when `box.ssh` is empty; put your own
 settings in another file.

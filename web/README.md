@@ -12,7 +12,8 @@ They keep their names and dates after ending, and offer a way to the project's c
 Environments filters running, stopped, old-image and missing boxes, creates, recreates and removes them,
 and changes the default image. A project's Environment tab shares its box card and actions. Secrets adds
 names from the server's secrets file, edits hosts and removes entries. A removed entry stays visible while
-in use, with Keep it. Providers has service cards, key-name selection and an access check without a completion.
+in use, with Keep it. SSH names adds and removes the names of `box.ssh` the same way and shows each one's user and port,
+or why boxes cannot use it. Providers has service cards, key-name selection and an access check without a completion.
 Google proves only the service account. Models compares configured models with catalog facts and changes
 their default, tags and answer limits. An inline key is marked without its value and survives edits until
 a name replaces it. Saved settings wait for a restart. The bar below the header offers Restart or Discard changes.
@@ -118,7 +119,7 @@ The page calls `coagent.v1` on its own origin. Served by the daemon, that origin
 
 `src/lib/route.ts` owns the hash addresses. A project opens on Pipelines, with its editor at
 `#/projects/<folder>/pipelines/<id>` and tabs at `/chat`, `/runs`, `/sessions` and `/environment`. The top-level lists are
-Projects, Pipelines, Runs, Sessions, Environments, Secrets, Providers and Models. `#/runs/<id>` opens a pipeline run;
+Projects, Pipelines, Runs, Sessions, Environments, Secrets, SSH names (`#/ssh`), Providers and Models. `#/runs/<id>` opens a pipeline run;
 `/block/<name>/<round>` opens a command execution, with the round omitted for the current one.
 `#/sessions/<id>` opens a conversation, with `/subagent/<id>`, `/process/<id>` and `/call/<owner>/<id>` opening one of
 its views. Chat uses those suffixes beneath `/chat/<session>`. A view address without the current chat's session
@@ -275,7 +276,8 @@ A new provider form replaces automatic choices when its kind changes, preserves 
 - `src/pipeline/` holds the shared canvas, block cards, connection lines and labels, compact block strips and the editor's adjacent settings panels. `WhatFollows` shares the mouse's connection rules. `StartPanel` edits the image, inputs and schedules. `PanelBeside` extends the shared side panel and `Page.fill` gives the drawing the window's height.
 - `src/pipeline/{usePipelineDraft,useLeaveGuard}.ts`: the draft, revision, undo history, save refusals, adopting the saved answer and guarded navigation. `PipelineEditor`, `EditorBar`, `PipelineTitle` and `CanvasNotes` keep selection, actions, naming and problems together. `route.holdRoute` holds an attempted address until leaving is confirmed.
 - `src/pages/{EnvironmentsPage,BoxCard,BoxFacts,BoxActions,BoxDialog,BoxImageCard,BoxReadNote}.tsx`: filtered boxes, project Environment cards, shared actions and losses, image edits and dated failed reads. `src/lib/boxes.ts` keeps the last answer; `src/lib/boxWork.ts` keeps each tab's box acts and refusals outside page lifetimes.
-- `src/pages/{SecretsPage,SecretForm}.tsx`, `src/lib/{boxSecrets,hosts}.ts`: saved and in-use secret names and hosts, pending additions/changes/removals, Keep it, name selection and pasted-host cleaning. Values are never fields.
+- `src/pages/{SecretsPage,SecretForm}.tsx`, `src/lib/{boxSecrets,hosts}.ts`: saved and in-use secret names and hosts, pending additions/changes/removals, Keep it, name selection and pasted-host cleaning. Values are never fields. `EntryMenu` is the row menu that Secrets and SSH names share.
+- `src/pages/{SSHNamesPage,SSHNameForm}.tsx`, `src/lib/sshNames.ts`: saved and in-use SSH names, what the server learnt about each at its start, and the command that checks a name on its machine. The client tries no login.
 - `src/lib/{configuration,differences}.ts`: signed-in configuration reads, captured revisions, typed changes, shared restart state, refusals and names of pending settings. `useConfigurationAct` owns a configuration form's revision and dismissible refusal; the existing `useAct` owns ordinary asynchronous actions. `src/lib/live.ts` refreshes model facts after this tab's restart or an in-use provider/model change.
 - `src/pages/{NewProject,ProjectChat,ChatLink}.tsx`, `src/lib/projectChat.ts`: project folder creation, opening its chat before the list refresh, routing into the shared conversation, and counting chat activity on Projects.
 - `src/pipeline/run/{NewRun,RunInputFields}.tsx` keep the selected pipeline version and show its inputs. `src/pipeline/run/useRunLaunch.ts` submits through `src/lib/startRun.ts`, which retains the exact request through a lost reply. `src/lib/workingRuns.ts` reads current work and resolves block sessions to the image of their run.

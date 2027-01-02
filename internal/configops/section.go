@@ -218,6 +218,20 @@ func child(parent *yaml.Node, name string) (*yaml.Node, error) {
 	return value, nil
 }
 
+// asList makes a list of what child returns for a collection that was missing or empty.
+func asList(node *yaml.Node, section string) error {
+	if node.Kind == yaml.MappingNode && len(node.Content) == 0 {
+		node.Kind = yaml.SequenceNode
+		node.Tag = ""
+	}
+
+	if node.Kind != yaml.SequenceNode {
+		return sectionShapeError(section)
+	}
+
+	return nil
+}
+
 // setEntry keeps the comment that stands beside a replaced value.
 func setEntry(parent *yaml.Node, name string, value *yaml.Node) {
 	for i := 0; i+1 < len(parent.Content); i += 2 {

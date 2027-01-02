@@ -12,6 +12,7 @@ import (
 const (
 	KindBoxImage     = "box_image"
 	KindBoxSecret    = "box_secret"
+	KindBoxSSHName   = "box_ssh_name"
 	KindProvider     = "provider"
 	KindModel        = "model"
 	KindDefaultModel = "default_model"
@@ -35,6 +36,7 @@ type Difference struct {
 func settingsOf(cfg *config.UnifiedConfig) Settings {
 	settings := Settings{
 		BoxImage:     cfg.Box.ImageName(),
+		BoxSSHNames:  slices.Sorted(maps.Keys(boxSSHNames(cfg))),
 		Providers:    providers(cfg),
 		Models:       models(cfg),
 		DefaultModel: defaultModel(cfg),
@@ -62,6 +64,7 @@ func differences(before, after *config.UnifiedConfig) []Difference {
 		found,
 		entryDifferences(KindBoxSecret, unordered(before.Box.Secrets), unordered(after.Box.Secrets))...)
 
+	found = append(found, entryDifferences(KindBoxSSHName, boxSSHNames(before), boxSSHNames(after))...)
 	found = append(found, entryDifferences(KindProvider, before.Providers, after.Providers)...)
 	found = append(found, entryDifferences(KindModel, modelsByID(before), modelsByID(after))...)
 
@@ -117,17 +120,22 @@ func unordered(lists map[string][]string) map[string][]string {
 func otherSettings(cfg *config.UnifiedConfig) config.UnifiedConfig {
 	other := *cfg
 	other.Box = config.BoxConfig{}
-
-	if len(cfg.Box.SSH) != 0 {
-		other.Box.SSH = cfg.Box.SSH
-	}
-
 	other.Providers = nil
 	other.Models = nil
 	other.RemovedKeys = nil
 	other.Revision = ""
 
 	return other
+}
+
+// boxSSHNames is a set: neither the order of the names nor a repeated one means anything.
+func boxSSHNames(cfg *config.UnifiedConfig) map[string]bool {
+	names := make(map[string]bool, len(cfg.Box.SSH))
+	for _, name := range cfg.Box.SSH {
+		names[name] = true
+	}
+
+	return names
 }
 
 func modelsByID(cfg *config.UnifiedConfig) map[string]config.ModelEntry {

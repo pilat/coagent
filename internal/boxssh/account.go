@@ -31,9 +31,11 @@ func resolveAccount(ctx context.Context, name string) (account, error) {
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		reason := strings.TrimSpace(stderr.String())
+		if reason := strings.TrimSpace(stderr.String()); reason != "" {
+			return account{}, errors.New(reason)
+		}
 
-		return account{}, fmt.Errorf("read the ssh settings of %s: %w: %s", name, err, reason)
+		return account{}, fmt.Errorf("ssh -G: %w", err)
 	}
 
 	var found account
@@ -48,7 +50,7 @@ func resolveAccount(ctx context.Context, name string) (account, error) {
 	}
 
 	if found.user == "" || found.port == "" {
-		return account{}, fmt.Errorf("the ssh settings of %s name no user or port", name)
+		return account{}, errors.New("the settings name no user or port")
 	}
 
 	return found, nil

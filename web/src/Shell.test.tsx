@@ -28,7 +28,7 @@ it.each([["12", "runs"], [undefined, "sessions"]] as const)("marks %s's conversa
 
 it("lists every section, marks the open one and shows the page", () => {
   const html = shell();
-  for (const page of ["projects", "runs", "sessions", "pipelines", "environments", "secrets", "providers", "models"]) expect(html).toContain(`href="#/${page}"`);
+  for (const page of ["projects", "runs", "sessions", "pipelines", "environments", "secrets", "ssh", "providers", "models"]) expect(html).toContain(`href="#/${page}"`);
   expect([...html.matchAll(/class="[^"]*heading[^"]*">([^<]+)/g)].map((match) => match[1])).toEqual(["Work", "Infrastructure", "Models"]);
   expect(html.match(/<a[^>]*data-active="true"[^>]*>/g)).toEqual([expect.stringContaining('href="#/runs"')]);
   expect(html).toContain("The page");
@@ -69,6 +69,7 @@ it.each<Route>([
   { page: "run", id: "1", pane: null },
   { page: "environments" },
   { page: "secrets" },
+  { page: "ssh" },
   { page: "providers" },
   { page: "models" },
 ])("keeps the pending configuration bar under the header on $page", (route) => {

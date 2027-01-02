@@ -1,6 +1,6 @@
-import { ActionIcon, Anchor, Button, Group, Menu } from "@mantine/core";
-import { IconArrowBackUp, IconDots, IconKey, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
-import { useRef, useState } from "react";
+import { Anchor, Button, Group } from "@mantine/core";
+import { IconKey, IconPlus } from "@tabler/icons-react";
+import { useState } from "react";
 import { secretRows, usedHosts, type SecretHost, type SecretRow } from "../lib/boxSecrets";
 import { C, changeConfiguration, retryConfiguration, restarting, useConfigurationAct, useRowChange } from "../lib/configuration";
 import { Change } from "../lib/differences";
@@ -12,6 +12,7 @@ import { PendingTag } from "../ui/PendingTag";
 import { ReplaceValueHint } from "../ui/SecretNameSelect";
 import { Empty, Loading, RowRefusal } from "../ui/States";
 import { Tag } from "../ui/Values";
+import { EntryMenu } from "./EntryMenu";
 import css from "./pages.module.css";
 import { SecretForm } from "./SecretForm";
 
@@ -38,39 +39,6 @@ function HostTag({ host, change }: SecretHost) {
   return <Tag>{change === "removed" ? <span className={css.gone}>{host}</span> : host}</Tag>;
 }
 
-function SecretMenu({ row, onEdit, onRemove, onKeep }: { row: SecretRow } & RowActs) {
-  const button = useRef<HTMLButtonElement>(null);
-  const ask = (act: (name: string) => void) => {
-    button.current?.focus();
-    act(row.name);
-  };
-  return (
-    <Menu position="bottom-end">
-      <Menu.Target>
-        <ActionIcon ref={button} aria-label={`Actions on ${row.name}`} disabled={restarting()}>
-          <IconDots size={16} stroke={1.5} />
-        </ActionIcon>
-      </Menu.Target>
-      <Menu.Dropdown>
-        {row.change === Change.REMOVED ? (
-          <Menu.Item leftSection={<IconArrowBackUp size={14} stroke={1.5} />} onClick={() => onKeep(row.name)}>
-            Keep it
-          </Menu.Item>
-        ) : (
-          <>
-            <Menu.Item leftSection={<IconPencil size={14} stroke={1.5} />} onClick={() => ask(onEdit)}>
-              Change hosts…
-            </Menu.Item>
-            <Menu.Item color="red" leftSection={<IconTrash size={14} stroke={1.5} />} onClick={() => ask(onRemove)}>
-              Remove…
-            </Menu.Item>
-          </>
-        )}
-      </Menu.Dropdown>
-    </Menu>
-  );
-}
-
 type TableProps = RowActs & { rows: SecretRow[]; refused: { key: string; text: string }; onClear: () => void };
 
 export function SecretTable({ rows, refused, onClear, ...acts }: TableProps) {
@@ -92,7 +60,20 @@ export function SecretTable({ rows, refused, onClear, ...acts }: TableProps) {
             </Group>
           ),
         },
-        { title: "", right: true, width: 60, cell: (row) => <SecretMenu row={row} {...acts} /> },
+        {
+          title: "",
+          right: true,
+          width: 60,
+          cell: ({ name, change }) => (
+            <EntryMenu
+              name={name}
+              removed={change === Change.REMOVED}
+              edit={{ label: "Change hosts…", onEdit: acts.onEdit }}
+              onRemove={acts.onRemove}
+              onKeep={acts.onKeep}
+            />
+          ),
+        },
       ]}
     />
   );

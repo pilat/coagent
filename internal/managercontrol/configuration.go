@@ -28,6 +28,11 @@ func (c *controller) Configuration(context.Context) (*controllerapi.Configuratio
 		ProviderKeyNames: current.ProviderKeyNames,
 	}
 
+	for _, name := range c.app.sshNames {
+		name.Problem = c.app.backend.MaskClientText(name.Problem)
+		info.SSHNames = append(info.SSHNames, name)
+	}
+
 	return info, nil
 }
 
@@ -37,16 +42,18 @@ func (c *controller) ChangeConfiguration(
 	change controllerapi.ConfigurationChange,
 ) (string, error) {
 	edit := configapply.Change{
-		BoxImage:        change.DefaultBoxImage,
-		PutBoxSecret:    (*configapply.BoxSecret)(change.PutBoxSecret),
-		RemoveBoxSecret: change.RemoveBoxSecret,
-		PutProvider:     (*configapply.Provider)(change.PutProvider),
-		RemoveProvider:  change.RemoveProvider,
-		RestoreProvider: change.RestoreProvider,
-		PutModel:        (*configapply.Model)(change.PutModel),
-		RemoveModel:     change.RemoveModel,
-		RestoreModel:    change.RestoreModel,
-		DefaultModel:    change.DefaultModel,
+		BoxImage:         change.DefaultBoxImage,
+		PutBoxSecret:     (*configapply.BoxSecret)(change.PutBoxSecret),
+		RemoveBoxSecret:  change.RemoveBoxSecret,
+		AddBoxSSHName:    change.AddBoxSSHName,
+		RemoveBoxSSHName: change.RemoveBoxSSHName,
+		PutProvider:      (*configapply.Provider)(change.PutProvider),
+		RemoveProvider:   change.RemoveProvider,
+		RestoreProvider:  change.RestoreProvider,
+		PutModel:         (*configapply.Model)(change.PutModel),
+		RemoveModel:      change.RemoveModel,
+		RestoreModel:     change.RestoreModel,
+		DefaultModel:     change.DefaultModel,
 	}
 
 	saved, err := c.app.configuration.Save(ctx, revision, edit, c.app.backend.CheckModels)
@@ -108,6 +115,7 @@ func settingsInfo(settings *configapply.Settings) *controllerapi.ConfigurationSe
 
 	info := &controllerapi.ConfigurationSettings{
 		DefaultBoxImage: settings.BoxImage,
+		BoxSSHNames:     settings.BoxSSHNames,
 		DefaultModel:    settings.DefaultModel,
 	}
 	for _, secret := range settings.BoxSecrets {

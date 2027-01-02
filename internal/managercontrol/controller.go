@@ -33,6 +33,7 @@ func New(
 	discovery *managerdiscovery.Service,
 	bus *sessionbus.Bus,
 	configuration *configapply.Service,
+	sshNames []controllerapi.SSHNameInfo,
 ) controllerapi.ManagerControllerFactory {
 	return &factory{app: &service{
 		backend:       backend,
@@ -43,6 +44,7 @@ func New(
 		discovery:     discovery,
 		bus:           bus,
 		configuration: configuration,
+		sshNames:      sshNames,
 	}}
 }
 

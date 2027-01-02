@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -24,8 +25,18 @@ const (
 	sessionsExhausted = "coagent: too many ssh sessions are open"
 )
 
+// Name is what the machine's ssh settings said about a name of box.ssh when the server started.
+type Name struct {
+	Name string
+	User string
+	Port string
+	// Problem says why boxes cannot use the name; the user and the port are then empty.
+	Problem string
+}
+
 // Server ends the SSH connections of boxes and carries their sessions on with the machine's own ssh.
 type Server struct {
+	names    []Name
 	accounts map[string]account
 	hostKey  ssh.Signer
 	slots    chan struct{}
@@ -47,23 +58,33 @@ func New(ctx context.Context, names []string) (*Server, error) {
 	}
 
 	accounts := make(map[string]account, len(names))
+	learnt := make([]Name, 0, len(names))
 
-	for _, name := range names {
+	for _, name := range slices.Compact(slices.Sorted(slices.Values(names))) {
 		resolved, err := resolveAccount(ctx, name)
 		if err != nil {
 			logger.Ctx(ctx).Named("boxssh.server").Warn("name_left_out", zap.String("name", name), zap.Error(err))
+
+			learnt = append(learnt, Name{Name: name, Problem: err.Error()})
 
 			continue
 		}
 
 		accounts[name] = resolved
+		learnt = append(learnt, Name{Name: name, User: resolved.user, Port: resolved.port})
 	}
 
 	return &Server{
+		names:    learnt,
 		accounts: accounts,
 		hostKey:  hostKey,
 		slots:    make(chan struct{}, maxSessions),
 	}, nil
+}
+
+// Names returns every name that New was given once, ordered by name, the ones boxes cannot use included.
+func (s *Server) Names() []Name {
+	return slices.Clone(s.names)
 }
 
 // Check says why a box cannot open name on port; the text is for the box.

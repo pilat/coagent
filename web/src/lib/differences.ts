@@ -11,6 +11,8 @@ export function named({ kind, name }: Pick<ConfigurationDifference, "kind" | "na
       return "default image";
     case Kind.BOX_SECRET:
       return `secret ${name}`;
+    case Kind.BOX_SSH_NAME:
+      return `SSH name ${name}`;
     case Kind.PROVIDER:
       return `provider ${name}`;
     case Kind.MODEL:

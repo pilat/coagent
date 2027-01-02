@@ -226,6 +226,13 @@ func TestCheck_KnowsOnlyTheListedNamesAndTheirPort(t *testing.T) {
 	}
 }
 
+func TestNames_SaysWhyANameCannotBeUsed(t *testing.T) {
+	names := newFixture(t, "unknown", "nas", "nas").server.Names()
+	require.Len(t, names, 2, "a name that is listed twice is one name")
+	assert.Equal(t, Name{Name: "nas", User: "deploy", Port: "2222"}, names[0])
+	assert.Equal(t, Name{Name: "unknown", Problem: "no such settings"}, names[1])
+}
+
 func TestBoxFiles(t *testing.T) {
 	assert.Nil(t, newFixture(t).server.BoxFiles())
 	assert.Nil(t, newFixture(t, "unknown").server.BoxFiles(), "a name that is left out reaches no box")

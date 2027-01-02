@@ -17,6 +17,7 @@ const PAGES = {
   "#/sessions/7/process/server-1": "Check",
   "#/environments": "Environments",
   "#/secrets": "Secrets",
+  "#/ssh": "SSH names",
   "#/providers": "Providers",
   "#/models": "Models",
 };

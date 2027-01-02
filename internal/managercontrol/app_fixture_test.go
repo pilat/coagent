@@ -162,6 +162,7 @@ func newAppFixture(t *testing.T) *appFixture {
 			nil,
 			nil,
 		),
+		nil,
 	)
 	return &appFixture{factory: factory, store: store, db: db, backend: backend, p: p, q: q}
 }

@@ -33,6 +33,7 @@ type Configuration struct {
 type Settings struct {
 	BoxImage     string
 	BoxSecrets   []BoxSecret
+	BoxSSHNames  []string
 	Providers    []Provider
 	Models       []Model
 	DefaultModel string

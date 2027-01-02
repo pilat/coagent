@@ -224,6 +224,7 @@ func newAPIFixture(t *testing.T) *apiFixture {
 			discovery,
 			bus,
 			nil,
+			nil,
 		),
 		tokens: make(map[string]string),
 	}

@@ -88,6 +88,9 @@ func TestSave_ARefusedChangeLeavesTheDirectoryAsItWas(t *testing.T) {
 		"host":            {PutBoxSecret: &BoxSecret{Name: "SECOND_VALUE", Hosts: []string{"*.example.com"}}},
 		"no hosts":        {PutBoxSecret: &BoxSecret{Name: "SECOND_VALUE"}},
 		"unknown removal": {RemoveBoxSecret: "NOWHERE"},
+		"option as name":  {AddBoxSSHName: "-v"},
+		"user in name":    {AddBoxSSHName: "root@nas"},
+		"unknown name":    {RemoveBoxSSHName: "nas"},
 		"nothing":         {},
 	} {
 		t.Run(name, func(t *testing.T) {

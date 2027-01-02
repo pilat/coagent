@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/pilat/coagent/internal/config"
 )
 
 func TestConfiguration_NamesWhatWaitsAndNoValue(t *testing.T) {
@@ -84,13 +86,35 @@ func TestConfiguration_HostsInAnotherOrderDoNotWait(t *testing.T) {
 func TestConfiguration_AnSSHNameWaitsForARestart(t *testing.T) {
 	t.Parallel()
 	f := newConfigurationFixture(t)
-	f.write(t, strings.Replace(f.document(t), "box:\n", "box:\n  ssh: [nas]\n", 1))
+	f.write(t, strings.Replace(f.document(t), "box:\n", "box:\n  ssh: [nas, build]\n", 1))
+	require.NoError(t, f.service.Booted(config.RevisionOf([]byte(f.document(t))), false))
+
+	saved, err := f.service.Save(t.Context(), f.revision(t), Change{AddBoxSSHName: "git.example.org"}, noCheck)
+	require.NoError(t, err)
+	_, err = f.service.Save(t.Context(), saved, Change{RemoveBoxSSHName: "nas"}, noCheck)
+	require.NoError(t, err)
 
 	current, err := f.service.Configuration()
 	require.NoError(t, err)
-	assert.True(t, current.RestartPending)
-	require.Len(t, current.Pending, 1)
-	assert.Equal(t, KindOther, current.Pending[0].Kind)
+	assert.Equal(t, []string{"build", "nas"}, current.InUse.BoxSSHNames)
+	assert.Equal(t, []string{"build", "git.example.org"}, current.Saved.BoxSSHNames)
+	assert.Equal(t, []Difference{
+		{Kind: KindBoxSSHName, Name: "git.example.org", Change: Added},
+		{Kind: KindBoxSSHName, Name: "nas", Change: Removed},
+	}, current.Pending, "a name is never an other setting as well")
+}
+
+func TestConfiguration_SSHNamesInAnotherOrderDoNotWait(t *testing.T) {
+	t.Parallel()
+	f := newConfigurationFixture(t)
+	f.write(t, strings.Replace(f.document(t), "box:\n", "box:\n  ssh: [nas, build]\n", 1))
+	require.NoError(t, f.service.Booted(config.RevisionOf([]byte(f.document(t))), false))
+	f.write(t, strings.Replace(f.document(t), "[nas, build]", "[build, nas, nas]", 1))
+
+	current, err := f.service.Configuration()
+	require.NoError(t, err)
+	assert.False(t, current.RestartPending)
+	assert.Equal(t, []string{"build", "nas"}, current.Saved.BoxSSHNames)
 }
 
 func TestConfiguration_AnEmptySSHListDoesNotWait(t *testing.T) {

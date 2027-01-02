@@ -93,12 +93,14 @@ func pageAnswers(probe string) map[string]any {
 		"ConfigurationService/GetConfiguration": map[string]any{
 			"revision":         "browser-fixture",
 			"secretNames":      []any{"FORGE"},
+			"sshNames":         []any{map[string]any{"name": "nas", "user": "deploy", "port": "2222"}},
 			"providerKeyNames": []any{"MODEL_KEY"},
 			"restartPending":   true,
 			"pending":          []any{map[string]any{"kind": "KIND_OTHER", "change": "CHANGE_CHANGED"}},
 			"saved": map[string]any{
 				"defaultBoxImage": "image:new",
 				"boxSecrets":      []any{secret},
+				"boxSshNames":     []any{"nas"},
 				"providers":       []any{provider},
 				"models":          []any{model},
 				"defaultModel":    "vendor/model",
@@ -106,6 +108,7 @@ func pageAnswers(probe string) map[string]any {
 			"inUse": map[string]any{
 				"defaultBoxImage": "image:new",
 				"boxSecrets":      []any{secret},
+				"boxSshNames":     []any{"nas"},
 				"providers":       []any{provider},
 				"models":          []any{model},
 				"defaultModel":    "vendor/model",

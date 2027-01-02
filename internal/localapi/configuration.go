@@ -13,6 +13,7 @@ var (
 	differenceKinds = map[controllerapi.DifferenceKind]coagentv1.ConfigurationDifference_Kind{
 		controllerapi.DifferenceDefaultBoxImage: coagentv1.ConfigurationDifference_KIND_DEFAULT_BOX_IMAGE,
 		controllerapi.DifferenceBoxSecret:       coagentv1.ConfigurationDifference_KIND_BOX_SECRET,
+		controllerapi.DifferenceBoxSSHName:      coagentv1.ConfigurationDifference_KIND_BOX_SSH_NAME,
 		controllerapi.DifferenceOther:           coagentv1.ConfigurationDifference_KIND_OTHER,
 		controllerapi.DifferenceProvider:        coagentv1.ConfigurationDifference_KIND_PROVIDER,
 		controllerapi.DifferenceModel:           coagentv1.ConfigurationDifference_KIND_MODEL,
@@ -52,6 +53,14 @@ func (configurationService) GetConfiguration(
 		Refused:          configurationDifferences(current.Refused),
 		SecretNames:      current.SecretNames,
 		ProviderKeyNames: current.ProviderKeyNames,
+	}
+	for _, entry := range current.SSHNames {
+		response.SshNames = append(response.SshNames, &coagentv1.SSHName{
+			Name:    entry.Name,
+			User:    entry.User,
+			Port:    entry.Port,
+			Problem: entry.Problem,
+		})
 	}
 
 	return response, nil
@@ -136,6 +145,7 @@ func configurationSettings(settings *controllerapi.ConfigurationSettings) *coage
 
 	saved := &coagentv1.Configuration{
 		DefaultBoxImage: settings.DefaultBoxImage,
+		BoxSshNames:     settings.BoxSSHNames,
 		DefaultModel:    settings.DefaultModel,
 	}
 	for _, entry := range settings.BoxSecrets {
@@ -189,6 +199,10 @@ func configurationChange(req *coagentv1.ChangeConfigurationRequest) (controllera
 		}
 	case *coagentv1.ChangeConfigurationRequest_RemoveBoxSecret:
 		change.RemoveBoxSecret = entry.RemoveBoxSecret
+	case *coagentv1.ChangeConfigurationRequest_AddBoxSshName:
+		change.AddBoxSSHName = entry.AddBoxSshName
+	case *coagentv1.ChangeConfigurationRequest_RemoveBoxSshName:
+		change.RemoveBoxSSHName = entry.RemoveBoxSshName
 	case *coagentv1.ChangeConfigurationRequest_PutProvider:
 		info := providerInfo(entry.PutProvider)
 		change.PutProvider = &info

@@ -229,6 +229,7 @@ func assertPagesShowTheAnswers(t *testing.T, pages map[string]string) {
 		"#/sessions/7/process/server-1":          {"Check", "Conversation", "server-1"},
 		"#/environments":                         {"image:new", "shop", "Running", "image:old", "gone", "Stopped"},
 		"#/secrets":                              {"FORGE", "example.com"},
+		"#/ssh":                                  {"nas", "deploy", "2222"},
 		"#/providers":                            {"main", "MODEL_KEY", "1 model"},
 		"#/models":                               {"main/Test model", "vendor/model", "Default"},
 	} {
@@ -259,6 +260,7 @@ func assertTabsNameTheirPages(t *testing.T, titles map[string]string) {
 		{"#/sessions/7/process/server-1", "Check · shop"},
 		{"#/environments", "Environments · coagent"},
 		{"#/secrets", "Secrets · coagent"},
+		{"#/ssh", "SSH names · coagent"},
 		{"#/providers", "Providers · coagent"},
 		{"#/models", "Models · coagent"},
 	}
