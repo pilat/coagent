@@ -1,4 +1,4 @@
-import type { BlockKind } from "../gen/coagent/v1/coagent_pb";
+import { BlockKind } from "../gen/coagent/v1/coagent_pb";
 import { blockNamed, connectionId } from "../lib/pipeline";
 import { renameBlock, updateBlock, updateConnection, type Asked } from "../lib/pipelineEdits";
 import { START } from "../lib/pipelineWays";
@@ -80,7 +80,9 @@ export function ChosenPanel(props: Props) {
   if (!KINDS.some(({ kind }) => kind === block.kind)) {
     return (
       <PanelBeside title={block.name} onClose={close}>
-        This client cannot edit {block.name}: unknown block kind {block.kind}.
+        {block.kind === BlockKind.GROUP
+          ? `${block.name} is a group. The project's chat can change it.`
+          : `This client cannot edit ${block.name}: unknown block kind ${block.kind}.`}
       </PanelBeside>
     );
   }

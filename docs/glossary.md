@@ -183,6 +183,7 @@ _Avoid_: workflow, flow, graph.
 **block**:
 One unit of work in a **pipeline**, named in it. An AI block is carried out by a **session** of its own;
 its **subagent**s are part of that work. A **command block** is carried out by a program in the **box** of its run.
+A **group** is carried out by blocks of its own.
 _Avoid_: node, stage; task (that is the work or the tool); step (that is an iteration's output row).
 
 **command block**:
@@ -190,9 +191,21 @@ A **block** whose script runs as Bash, Python or Node in the **box** of its **ru
 Values reach it as environment variables. Exit status 0 succeeds; another status fails.
 _Avoid_: code block (that is also a text-formatting element).
 
+**group**:
+A **block** that holds blocks and **connection**s of its own, a small pipeline with its own start. Without a list
+they are carried out once; with one, once for each **item**, one after another
+([ADR-0151](adr/0151-a-group-is-a-block-that-holds-a-small-pipeline.md)).
+_Avoid_: subpipeline, subflow, loop (repeating over a way back makes a **round**), for-each block.
+
+**item**:
+One entry of the list that a **group** is carried out for, fixed when the group starts. Limits and **round**s
+inside the group belong to one item.
+_Avoid_: iteration (an agent loop's), element, pass.
+
 **connection**:
 What lets one **block** follow another: which outcome of the first (success, failure, always), an optional
-test on a value, and how many times at most in one **run**. An empty source means the start of the run.
+test on a value, and how many times at most in one **run**, or inside a **group** for one **item**. An empty source
+means the start of the run or of the group.
 _Avoid_: edge, link, dependency, trigger.
 
 **way back**:

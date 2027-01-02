@@ -37,7 +37,7 @@ func TestStopRun_RunAgainKeepsTheUnfinishedStop(t *testing.T) {
 			first := f.execution(id, "A").SessionID
 			_, err := f.store.StopRun(t.Context(), id)
 			require.NoError(t, err)
-			_, err = f.store.RunAgain(t.Context(), id, "A")
+			_, err = f.store.RunAgain(t.Context(), id, "A", 0)
 			require.NoError(t, err)
 			second := f.execution(id, "A").SessionID
 			want := []int64{first, second}

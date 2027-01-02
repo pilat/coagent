@@ -32,7 +32,7 @@ type pipelineBackend interface {
 	StartRun(ctx context.Context, start controllerapi.RunStart, startedBy string) (int64, error)
 	// StopRun names the app that asked for it; empty is the operator.
 	StopRun(ctx context.Context, runID int64, app string) error
-	RunAgain(ctx context.Context, runID int64, block string) error
+	RunAgain(ctx context.Context, runID int64, block string, item int) error
 }
 
 type appBackend interface {

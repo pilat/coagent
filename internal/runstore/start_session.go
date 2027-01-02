@@ -17,7 +17,7 @@ import (
 func (s *Store) startSessionTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	current run,
+	at walk,
 	block controllerapi.Block,
 	text string,
 ) error {
@@ -29,23 +29,28 @@ func (s *Store) startSessionTx(
 	}
 
 	if settings.Model != "" && settings.Model != model {
-		logger.Ctx(ctx).Named("pipeline.start").Warn("block_model_not_configured", zap.Int64("run_id", current.id),
+		logger.Ctx(ctx).Named("pipeline.start").Warn("block_model_not_configured", zap.Int64("run_id", at.id),
 			zap.String("block", block.Name), zap.String("model", settings.Model), zap.String("running", model))
 	}
 
+	title := block.Name
+	if at.forEach() != nil {
+		title = fmt.Sprintf("%s, item %d", block.Name, at.item)
+	}
+
 	record, _, err := sessionstore.CreateRootTx(ctx, tx, sessionstore.RootCreate{
-		ProjectID:      current.projectID,
-		Name:           current.projectName,
-		WorkDir:        current.workDir,
+		ProjectID:      at.projectID,
+		Name:           at.projectName,
+		WorkDir:        at.workDir,
 		Model:          model,
 		ReasoningLevel: effort,
-		Attributes:     map[string]any{controllerapi.SessionAttributeTitle: block.Name},
+		Attributes:     map[string]any{controllerapi.SessionAttributeTitle: title},
 		Input: sessionstore.Input{
 			Source:  sessionwire.InputSourceAgent,
 			Content: text,
 			Attributes: map[string]any{
-				sessionwire.InputAttributeSenderRun:  current.id,
-				sessionwire.InputAttributeSenderName: fmt.Sprintf("run #%d", current.id),
+				sessionwire.InputAttributeSenderRun:  at.id,
+				sessionwire.InputAttributeSenderName: fmt.Sprintf("run #%d", at.id),
 			},
 		},
 	})
@@ -53,7 +58,7 @@ func (s *Store) startSessionTx(
 		return fmt.Errorf("create the session of block %q: %w", block.Name, err)
 	}
 
-	_, err = insertExecutionTx(ctx, tx, current.id, block.Name, record.ID, controllerapi.BlockRunning)
+	_, err = insertExecutionTx(ctx, tx, at, block.Name, record.ID, controllerapi.BlockRunning)
 
 	return err
 }

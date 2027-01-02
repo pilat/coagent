@@ -29,7 +29,7 @@ func (o *protocolToolOwner) ListRuns(_ context.Context, caller int64, name, stat
 	return o.answerProject(protocolProjectCall{method: "ListRuns", caller: caller, name: name, state: state})
 }
 
-func (o *protocolToolOwner) ReadRun(_ context.Context, caller, run int64, block string) (string, error) {
+func (o *protocolToolOwner) ReadRun(_ context.Context, caller, run int64, block string, _ int) (string, error) {
 	return o.answerProject(protocolProjectCall{method: "ReadRun", caller: caller, target: run, name: block})
 }
 

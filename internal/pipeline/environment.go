@@ -6,8 +6,8 @@ import (
 	"github.com/pilat/coagent/internal/controllerapi"
 )
 
-// Environment is how a script receives the run's data: only as variables, never as part of its text.
-// Every variable that can ever have a value is there from the first round on, empty until then.
+// Environment gives a script run values only as variables, never as part of its text.
+// Pass the whole pipeline so a block inside a group can read what came before the group.
 func (v Values) Environment(definition controllerapi.Pipeline, block string) map[string]string {
 	variables := make(map[string]string)
 
@@ -15,7 +15,11 @@ func (v Values) Environment(definition controllerapi.Pipeline, block string) map
 		variables[variableName(inputVariable, input.Name)] = withoutNUL(v.Inputs[input.Name])
 	}
 
-	for name := range earlier(definition, block) {
+	if v.Item != nil {
+		variables[itemVariable] = withoutNUL(v.Item.Text)
+	}
+
+	for name := range before(definition, block) {
 		output := v.Blocks[name]
 		variable := variableName(blockVariable, name)
 		variables[variable] = withoutNUL(output.Text)

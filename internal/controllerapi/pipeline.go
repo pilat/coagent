@@ -9,6 +9,15 @@ const (
 	BlockKindBash       BlockKind = "bash"
 	BlockKindPython     BlockKind = "python"
 	BlockKindJavaScript BlockKind = "javascript"
+	// BlockKindGroup is a block that holds a small pipeline of its own.
+	BlockKindGroup BlockKind = "group"
+)
+
+const (
+	// ListLines is one item per line that has a text; an empty format means it, too.
+	ListLines ListFormat = "lines"
+	// ListJSON is a JSON array.
+	ListJSON ListFormat = "json"
 )
 
 const (
@@ -38,6 +47,9 @@ const (
 
 // BlockKind names what carries out a block.
 type BlockKind string
+
+// ListFormat names how the list of a group is read.
+type ListFormat string
 
 // ConnectionOutcome names the end of the earlier block that a connection is for.
 type ConnectionOutcome string
@@ -94,6 +106,7 @@ type Block struct {
 	Kind     BlockKind      `json:"kind"`
 	AI       *AISettings    `json:"ai,omitempty"`
 	Script   string         `json:"script,omitempty"`
+	Group    *GroupSettings `json:"group,omitempty"`
 	Position *BlockPosition `json:"position,omitempty"`
 
 	// RunningModel and RunningEffort are what an AI block starts on now.
@@ -110,19 +123,36 @@ type AISettings struct {
 	Message string `json:"message"`
 }
 
+// GroupSettings is the small pipeline inside a group; its names are unique in the whole pipeline.
+type GroupSettings struct {
+	// ForEach is nil when the blocks are carried out once.
+	ForEach     *ForEach     `json:"for_each,omitempty"`
+	Blocks      []Block      `json:"blocks"`
+	Connections []Connection `json:"connections"`
+}
+
+// ForEach carries the blocks of a group out once for each item of a list, one item after another.
+type ForEach struct {
+	// List is one reference to a value that is there before the group starts.
+	List   string     `json:"list"`
+	Format ListFormat `json:"format,omitempty"`
+	// GoOn carries on with the other items after one has failed; the group still fails in the end.
+	GoOn bool `json:"go_on,omitempty"`
+}
+
 // BlockPosition is where a drawing shows the block; the server only keeps it.
 type BlockPosition struct {
 	X int32 `json:"x"`
 	Y int32 `json:"y"`
 }
 
-// Connection lets block To start after block From; an empty From is the start of the run.
+// Connection lets block To start after block From; an empty From is the start of the run, or of the group.
 type Connection struct {
 	From string            `json:"from,omitempty"`
 	To   string            `json:"to"`
 	On   ConnectionOutcome `json:"on,omitempty"`
 	Test *ConnectionTest   `json:"test,omitempty"`
-	// Limit is how often the connection may hold in one run; 0 means no limit.
+	// Limit is how often the connection may hold in one run, in a group for each item; 0 means no limit.
 	Limit int `json:"limit,omitempty"`
 }
 
@@ -140,6 +170,21 @@ type PipelineProblem struct {
 	// the start of the run.
 	ConnectionTo string `json:"connection_to,omitempty"`
 	Text         string `json:"text"`
+}
+
+// AllBlocks returns every block, those of a group right after it.
+func (p Pipeline) AllBlocks() []Block {
+	blocks := make([]Block, 0, len(p.Blocks))
+
+	for _, block := range p.Blocks {
+		blocks = append(blocks, block)
+
+		if block.Group != nil {
+			blocks = append(blocks, block.Group.Blocks...)
+		}
+	}
+
+	return blocks
 }
 
 // Settings returns the block's AI settings, empty when it has none.

@@ -60,6 +60,7 @@ func executionRows(list []controllerapi.BlockExecution) []*coagentv1.BlockExecut
 			StartedAt: timestamppb.New(execution.StartedAt), EndedAt: timestamp(execution.EndedAt),
 			Attempt: int32(execution.Attempt),
 			Held:    execution.Held, DeadEnd: execution.DeadEnd, Earlier: execution.Earlier,
+			GroupExecutionId: execution.GroupID, Item: int32(execution.Item), Items: execution.Items,
 		}
 		if execution.ExitStatus != nil {
 			status := int32(*execution.ExitStatus)

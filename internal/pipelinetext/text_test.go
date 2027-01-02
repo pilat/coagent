@@ -93,7 +93,7 @@ func TestRunText_ShowsWhatTheBlocksCameTo(t *testing.T) {
 				Reason: "it failed", DeadEnd: true,
 			},
 		},
-	})
+	}, 0)
 	assert.Equal(t, `Run #12 of "Ship" failed, started by this chat at `+moment(started)+`, ended at `+moment(ended)+`
 input task: "`+strings.Repeat("x", inputRunes)+` … (5 more characters)"
 - Do: done, session #13, led to Lint

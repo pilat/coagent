@@ -17,7 +17,7 @@ func (s *Store) Instructions(ctx context.Context, sessionID int64) (string, erro
 		return "", err
 	}
 
-	for _, block := range definition.Blocks {
+	for _, block := range definition.AllBlocks() {
 		if block.Name == name {
 			return block.Settings().Instructions, nil
 		}

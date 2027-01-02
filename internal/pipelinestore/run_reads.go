@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/pipeline"
 )
 
 const titleRunes = 80
@@ -60,7 +61,7 @@ func (s *Store) Runs(ctx context.Context, query controllerapi.RunQuery) ([]contr
 		runs = runs[:query.Limit]
 	}
 
-	executions, err := s.runExecutions(ctx, runs)
+	executions, err := s.runExecutions(ctx, runs, false)
 	if err != nil {
 		return nil, false, err
 	}
@@ -90,7 +91,7 @@ func (s *Store) Run(ctx context.Context, id int64) (controllerapi.RunDetails, er
 		return controllerapi.RunDetails{}, err
 	}
 
-	executions, err := s.runExecutions(ctx, runs)
+	executions, err := s.runExecutions(ctx, runs, true)
 	if err != nil {
 		return controllerapi.RunDetails{}, err
 	}
@@ -184,10 +185,12 @@ func (s *Store) listRuns(ctx context.Context, query string, args ...any) ([]cont
 	return runs, nil
 }
 
-// runExecutions returns every execution of the runs, by run and in the order they began.
+// runExecutions returns the executions of the runs, by run and in the order they began; whole adds what has ended
+// inside groups, and their items.
 func (s *Store) runExecutions(
 	ctx context.Context,
 	runs []controllerapi.Run,
+	whole bool,
 ) (map[int64][]controllerapi.BlockExecution, error) {
 	ids := make([]int64, 0, len(runs))
 	for _, item := range runs {
@@ -200,9 +203,14 @@ func (s *Store) runExecutions(
 	}
 
 	rows, err := s.db.QueryContext(ctx, `SELECT id, run_id, block, COALESCE(session_id, 0), state, exit_status, reason,
-			started_at, ended_at, held, dead_end, counted <> 'now',
-			SUM(state <> 'skipped') OVER (PARTITION BY run_id, block ORDER BY id)
-		FROM run_blocks WHERE run_id IN (SELECT value FROM json_each(?)) ORDER BY id`, string(encoded))
+			started_at, ended_at, held, dead_end, counted <> 'now', attempt,
+			COALESCE(group_id, 0), item, CASE WHEN ?1 THEN COALESCE(items, 'null') ELSE 'null' END
+		FROM (SELECT id, run_id, block, session_id, state, exit_status, reason, started_at, ended_at, held, dead_end,
+				counted, group_id, item, items,
+				SUM(state <> 'skipped') OVER (PARTITION BY run_id, block, group_id, item ORDER BY id) AS attempt
+			FROM run_blocks WHERE run_id IN (SELECT value FROM json_each(?2)))
+		WHERE ?1 OR group_id IS NULL OR state = 'running' ORDER BY id`,
+		whole, string(encoded))
 	if err != nil {
 		return nil, fmt.Errorf("list the executions of runs: %w", err)
 	}
@@ -229,11 +237,11 @@ func (s *Store) runExecutions(
 func scanBlockExecution(rows *sql.Rows) (int64, controllerapi.BlockExecution, error) {
 	var execution controllerapi.BlockExecution
 	var runID int64
-	var held string
+	var held, items string
 
 	if err := rows.Scan(&execution.ID, &runID, &execution.Block, &execution.SessionID, &execution.State,
 		&execution.ExitStatus, &execution.Reason, &execution.StartedAt, &execution.EndedAt, &held, &execution.DeadEnd,
-		&execution.Earlier, &execution.Attempt); err != nil {
+		&execution.Earlier, &execution.Attempt, &execution.GroupID, &execution.Item, &items); err != nil {
 		return 0, controllerapi.BlockExecution{}, fmt.Errorf("scan the execution of a run: %w", err)
 	}
 
@@ -241,12 +249,21 @@ func scanBlockExecution(rows *sql.Rows) (int64, controllerapi.BlockExecution, er
 		return 0, controllerapi.BlockExecution{}, fmt.Errorf("decode what execution %d led to: %w", execution.ID, err)
 	}
 
+	var list []json.RawMessage
+	if err := json.Unmarshal([]byte(items), &list); err != nil {
+		return 0, controllerapi.BlockExecution{}, fmt.Errorf("decode the list of execution %d: %w", execution.ID, err)
+	}
+
+	for _, item := range list {
+		execution.Items = append(execution.Items, title(pipeline.ItemText(item)))
+	}
+
 	return runID, execution, nil
 }
 
 func countingNow(executions []controllerapi.BlockExecution) []controllerapi.BlockExecution {
 	return slices.DeleteFunc(slices.Clone(executions), func(execution controllerapi.BlockExecution) bool {
-		return execution.Earlier
+		return execution.Earlier || execution.GroupID != 0 && execution.State.Ended()
 	})
 }
 

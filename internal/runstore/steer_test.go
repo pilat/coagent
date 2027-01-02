@@ -19,13 +19,13 @@ func TestRunAgain_CarriesOutTheBlockAndWhatFollows(t *testing.T) {
 	id := f.start(f.save(definition), nil)
 	f.end(id, "A", controllerapi.BlockDone, "kept")
 
-	_, err := f.store.RunAgain(t.Context(), id, "A")
+	_, err := f.store.RunAgain(t.Context(), id, "A", 0)
 	require.ErrorContains(t, err, "is still running")
 	assert.Equal(t, controllerapi.RunFailed, f.end(id, "B", controllerapi.BlockFailed, ""))
-	_, err = f.store.RunAgain(t.Context(), id, "Z")
+	_, err = f.store.RunAgain(t.Context(), id, "Z", 0)
 	require.ErrorContains(t, err, "has not come to a block")
 
-	_, err = f.store.RunAgain(t.Context(), id, "B")
+	_, err = f.store.RunAgain(t.Context(), id, "B", 0)
 	require.NoError(t, err)
 	assert.Contains(t, f.message(id, "B").RawContent, "kept")
 	assert.Equal(t, 2, f.execution(id, "B").Attempt)
@@ -84,12 +84,12 @@ func TestWayBack_UsesUpItsLimitAndRunAgainStartsItAfresh(t *testing.T) {
 	assert.Equal(t, 3, f.execution(id, "L").Attempt)
 	assert.Equal(t, 2, f.execution(id, "F").Attempt, "a repair that was skipped is no attempt")
 
-	_, err := f.store.RunAgain(t.Context(), id, "L")
+	_, err := f.store.RunAgain(t.Context(), id, "L", 0)
 	require.NoError(t, err)
 	assert.Equal(t, controllerapi.RunFailed, repairTwice(), "the limit allowed two more repairs")
 	assert.Equal(t, 6, f.execution(id, "L").Attempt)
 
-	_, err = f.store.RunAgain(t.Context(), id, "F")
+	_, err = f.store.RunAgain(t.Context(), id, "F", 0)
 	require.NoError(t, err)
 	assert.Contains(t, f.message(id, "F").RawContent, "third")
 	f.end(id, "F", controllerapi.BlockDone, "")

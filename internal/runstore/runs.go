@@ -83,11 +83,12 @@ func (s *Store) EndBlock(ctx context.Context, executionID int64, end pipeline.Ou
 			return err
 		}
 
-		if err := judgeTx(ctx, tx, current, execution, end.State); err != nil {
+		at, err := walkTx(ctx, tx, current, execution)
+		if err != nil {
 			return err
 		}
 
-		progress, err = s.advanceTx(ctx, tx, current)
+		progress, err = s.followTx(ctx, tx, at, execution, end.State)
 
 		return err
 	})
@@ -115,28 +116,39 @@ func (s *Store) startRunTx(
 		return Progress{}, err
 	}
 
-	return s.advanceTx(ctx, tx, current)
+	return s.advanceTx(ctx, tx, current.outer())
+}
+
+// followTx judges an execution that has ended and starts what follows it.
+func (s *Store) followTx(
+	ctx context.Context, tx *sql.Tx, at walk, execution pipeline.Execution, state controllerapi.BlockState,
+) (Progress, error) {
+	if err := judgeTx(ctx, tx, at, execution, state); err != nil {
+		return Progress{}, err
+	}
+
+	return s.advanceTx(ctx, tx, at)
 }
 
 // judgeTx stores where the end leads, so that no later data or count can change it.
 func judgeTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	current run,
+	at walk,
 	execution pipeline.Execution,
 	state controllerapi.BlockState,
 ) error {
-	executions, err := executionsTx(ctx, tx, current.id)
+	executions, err := executionsTx(ctx, tx, at)
 	if err != nil {
 		return err
 	}
 
-	data, err := valuesTx(ctx, tx, current)
+	data, err := valuesTx(ctx, tx, at)
 	if err != nil {
 		return err
 	}
 
-	held, deadEnd := pipeline.Judge(current.definition, execution.Block, state, executions, data)
+	held, deadEnd := pipeline.Judge(at.blocks, execution.Block, state, executions, data)
 
 	encoded, err := json.Marshal(held)
 	if err != nil {
@@ -151,15 +163,15 @@ func judgeTx(
 	return nil
 }
 
-// advanceTx derives and commits what follows from the run's executions.
-func (s *Store) advanceTx(ctx context.Context, tx *sql.Tx, current run) (Progress, error) {
-	executions, err := executionsTx(ctx, tx, current.id)
+// advanceTx derives and commits what follows from the executions of a walk. When the blocks of a group have ended,
+// it goes on with the next item or behind the group.
+func (s *Store) advanceTx(ctx context.Context, tx *sql.Tx, at walk) (Progress, error) {
+	executions, err := executionsTx(ctx, tx, at)
 	if err != nil {
 		return Progress{}, err
 	}
 
-	move := pipeline.Next(current.definition, executions)
-	progress := Progress{RunID: current.id, State: move.State}
+	move := pipeline.Next(at.blocks, executions)
 
 	round := slices.DeleteFunc(slices.Clone(executions), func(execution pipeline.Execution) bool {
 		return execution.Counted != pipeline.CountedNow || !slices.Contains(move.Round, execution.Block)
@@ -169,26 +181,63 @@ func (s *Store) advanceTx(ctx context.Context, tx *sql.Tx, current run) (Progres
 	}
 
 	for _, block := range move.Skip {
-		if _, err := insertExecutionTx(ctx, tx, current.id, block.Name, 0, controllerapi.BlockSkipped); err != nil {
+		if _, err := insertExecutionTx(ctx, tx, at, block.Name, 0, controllerapi.BlockSkipped); err != nil {
 			return Progress{}, err
 		}
 	}
 
-	data, err := valuesTx(ctx, tx, current)
+	commands, ended, err := s.startBlocksTx(ctx, tx, at, move.Start)
 	if err != nil {
 		return Progress{}, err
 	}
 
-	for _, block := range move.Start {
-		command, err := s.startBlockTx(ctx, tx, current, block, data)
+	progress := Progress{RunID: at.id, State: controllerapi.RunRunning}
+
+	switch {
+	case ended:
+		progress, err = s.advanceTx(ctx, tx, at)
+	case at.group.ID == 0:
+		progress.State = move.State
+		err = setRunStateTx(ctx, tx, at.id, move.State)
+	case move.State.Ended():
+		progress, err = s.endItemTx(ctx, tx, at, move.State)
+	}
+
+	progress.Commands = append(commands, progress.Commands...)
+
+	return progress, err
+}
+
+// startBlocksTx returns the commands to run and whether a group among the blocks has ended at once.
+func (s *Store) startBlocksTx(
+	ctx context.Context, tx *sql.Tx, at walk, blocks []controllerapi.Block,
+) ([]Command, bool, error) {
+	data, err := valuesTx(ctx, tx, at)
+	if err != nil {
+		return nil, false, err
+	}
+
+	var commands []Command
+	var ended []pipeline.Execution
+
+	for _, block := range blocks {
+		started, end, err := s.startBlockTx(ctx, tx, at, block, data)
 		if err != nil {
-			return Progress{}, err
+			return nil, false, err
 		}
 
-		if command != nil {
-			progress.Commands = append(progress.Commands, *command)
+		commands = append(commands, started...)
+
+		if end != nil {
+			ended = append(ended, *end)
 		}
 	}
 
-	return progress, setRunStateTx(ctx, tx, current.id, move.State)
+	for _, execution := range ended {
+		if err := judgeTx(ctx, tx, at, execution, execution.State); err != nil {
+			return nil, false, err
+		}
+	}
+
+	return commands, len(ended) > 0, nil
 }

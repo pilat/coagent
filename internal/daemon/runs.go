@@ -24,13 +24,13 @@ func (s *Service) StartRun(ctx context.Context, start controllerapi.RunStart, st
 	return progress.RunID, nil
 }
 
-// RunAgain carries out one block of an ended run and everything after it anew.
-func (s *Service) RunAgain(ctx context.Context, runID int64, block string) error {
+// RunAgain carries out one block of an ended run and everything after it anew; item says which one inside a group.
+func (s *Service) RunAgain(ctx context.Context, runID int64, block string, item int) error {
 	if err := s.waitCommands(ctx, runID); err != nil {
 		return err
 	}
 
-	progress, err := s.runs.RunAgain(ctx, runID, block)
+	progress, err := s.runs.RunAgain(ctx, runID, block, item)
 	if err != nil {
 		return fmt.Errorf("carry out block %q of run %d: %w", block, runID, err)
 	}

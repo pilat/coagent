@@ -22,13 +22,22 @@ func (v *validator) checkConnections() {
 
 	for _, connection := range v.definition.Connections {
 		if connection.To == start {
-			v.report("", "A connection from %q leads into the start of the run.", connection.From)
+			v.report(v.group, "A connection from %q leads into the start of %s.", connection.From, v.origin())
 		} else if !declaresBlock(*v.graph, connection.To) {
-			v.reportConnection(connection, "A connection leads to %q, which is no block.", connection.To)
+			v.badDestination(connection)
 		}
 
 		if !declaresBlock(*v.graph, connection.From) && connection.From != start {
-			v.reportConnection(connection, "A connection comes from %q, which is no block.", connection.From)
+			if v.group == "" {
+				v.reportConnection(connection, "A connection comes from %q, which is no block.", connection.From)
+			} else {
+				v.reportConnection(
+					connection,
+					"A connection comes from %q, which is not inside group %q.",
+					connection.From,
+					v.group,
+				)
+			}
 		}
 
 		pair := connectionEnds{from: connection.From, to: connection.To}
@@ -39,6 +48,23 @@ func (v *validator) checkConnections() {
 		seen[pair] = true
 
 		v.checkCondition(connection)
+	}
+}
+
+func (v *validator) badDestination(connection controllerapi.Connection) {
+	switch {
+	case v.group == "":
+		v.reportConnection(connection, "A connection leads to %q, which is no block.", connection.To)
+	case connection.From == start:
+		v.addProblem(v.group, connection.To,
+			"A connection from the start of group %q leads to %q, which is not inside it.", v.group, connection.To)
+	default:
+		v.reportConnection(
+			connection,
+			"A connection leads to %q, which is not inside group %q.",
+			connection.To,
+			v.group,
+		)
 	}
 }
 
@@ -54,7 +80,7 @@ func (v *validator) checkCondition(connection controllerapi.Connection) {
 	if connection.From == start {
 		if (connection.On != "" && connection.On != controllerapi.OnSuccess) || connection.Test != nil ||
 			connection.Limit != 0 {
-			v.reportConnection(connection, "A connection from the start of the run has no condition.")
+			v.reportConnection(connection, "A connection from the start of %s has no condition.", v.origin())
 		}
 
 		return
@@ -72,7 +98,7 @@ func (v *validator) checkCondition(connection controllerapi.Connection) {
 		v.reportConnection(connection, "A side of a test takes at most %d bytes.", maxTextBytes)
 	}
 
-	known := earlier(*v.graph, connection.From)
+	known := v.known(connection.From)
 	if declaresBlock(*v.graph, connection.From) {
 		known[connection.From] = true
 	}
@@ -81,13 +107,22 @@ func (v *validator) checkCondition(connection controllerapi.Connection) {
 		func(format string, args ...any) { v.reportConnection(connection, format, args...) })
 }
 
+// origin names what a connection without a source begins with.
+func (v *validator) origin() string {
+	if v.group != "" {
+		return "the group"
+	}
+
+	return "the run"
+}
+
 func (v *validator) checkPaths() {
 	graph := *v.graph
 	reached := later(graph, start)
 
 	for _, block := range v.definition.Blocks {
 		if !reached[block.Name] {
-			v.report(block.Name, "No path leads here from the start of the run.")
+			v.report(block.Name, "No path leads here from the start of %s.", v.origin())
 		}
 	}
 

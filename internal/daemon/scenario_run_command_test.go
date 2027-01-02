@@ -110,7 +110,7 @@ func TestHarnessScenario_RestartFailsARunningCommandAndRunAgainFinishes(t *testi
 	assert.Equal(t, "half of it\n", second.blockOutput(build.ID))
 	assert.Equal(t, 1, build.Attempt, "it is not run again by itself")
 
-	require.NoError(t, second.mgr.RunAgain(second.ctx, id, "Build"))
+	require.NoError(t, second.mgr.RunAgain(second.ctx, id, "Build", 0))
 	second.waitRun(id, controllerapi.RunSucceeded)
 	assert.True(t, hasUserContaining(second.messages(second.execution(id, "Tell").SessionID), "built"))
 }

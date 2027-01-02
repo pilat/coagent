@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"slices"
 
 	"github.com/pilat/coagent/internal/controllerapi"
@@ -28,6 +29,11 @@ type Execution struct {
 	Counted   Counted
 	Held      []string
 	DeadEnd   bool
+	// Items is the list a group was started with; nil for every other block.
+	Items []json.RawMessage
+	// GroupID is the execution of the group around the block, and Item the number of the item there.
+	GroupID int64
+	Item    int
 }
 
 // Following returns the executions that stop counting when the block is run again: its own, those of what follows

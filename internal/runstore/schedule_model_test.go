@@ -72,7 +72,7 @@ func (m *scheduleModel) apply(t *testing.T, f *fixture, command string) {
 		f.open()
 	case "again":
 		if m.lastRun != 0 && m.state != controllerapi.RunRunning {
-			progress, err := f.store.RunAgain(t.Context(), m.lastRun, "A")
+			progress, err := f.store.RunAgain(t.Context(), m.lastRun, "A", 0)
 			require.NoError(t, err)
 			require.Equal(t, m.lastRun, progress.RunID)
 			m.state = controllerapi.RunRunning

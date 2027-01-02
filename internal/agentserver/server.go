@@ -68,7 +68,7 @@ type ProjectTools interface {
 	ReadPipeline(ctx context.Context, callerID int64, pipeline string) (string, error)
 	SavePipeline(ctx context.Context, callerID int64, save projectchat.Save) (string, error)
 	ListRuns(ctx context.Context, callerID int64, pipeline, state string) (string, error)
-	ReadRun(ctx context.Context, callerID, runID int64, block string) (string, error)
+	ReadRun(ctx context.Context, callerID, runID int64, block string, item int) (string, error)
 	StartRun(ctx context.Context, callerID int64, pipeline string, inputs map[string]string) (string, error)
 	StopRun(ctx context.Context, callerID, runID int64) (string, error)
 	SendToBlock(ctx context.Context, callerID, sessionID int64, message string) (string, error)

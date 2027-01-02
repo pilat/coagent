@@ -2,6 +2,8 @@ import { create } from "@bufbuild/protobuf";
 import { useEffect, useRef, useState, type EffectCallback } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  BlockKind,
+  BlockSchema,
   ChangeConfigurationResponseSchema,
   GetConfigurationResponseSchema,
   ListPipelinesResponseSchema,
@@ -106,6 +108,24 @@ it("names the pipelines and blocks that use a removed model", () => {
   const failed = render(draw().props.children);
   expect(failed).toContain("Checked change of shop uses it; its block Fix will run on the default model.");
   expect(failed).toContain("Try again");
+});
+
+it("names an AI block inside a group that uses the removed model", () => {
+  settings();
+  P.ready = true;
+  P.workDirs = ["/work/shop"];
+  const pipeline = checkedChange();
+  const block = pipeline.blocks.find((block) => block.name === "Fix")!;
+  block.ai!.model = "two";
+  pipeline.blocks = [
+    ...pipeline.blocks.filter((other) => other !== block),
+    create(BlockSchema, { name: "Each", kind: BlockKind.GROUP, group: { blocks: [block] } }),
+  ];
+  P.pipelines = [pipeline];
+  const draw = hooks(() => RemoveModel({ id: "two", onClose: vi.fn() }));
+  expect(render(draw().props.children)).toContain(
+    "Checked change of shop uses it; its block Fix will run on the default model.",
+  );
 });
 
 it("waits for the first pipeline read and permits removal after its failure with retry", () => {

@@ -38,7 +38,7 @@ func PipelinesText(pipelines []controllerapi.Pipeline) string {
 	for _, definition := range pipelines {
 		blocks := make([]string, 0, len(definition.Blocks))
 		for _, block := range definition.Blocks {
-			blocks = append(blocks, fmt.Sprintf("%s (%s)", block.Name, block.Kind))
+			blocks = append(blocks, blockText(block))
 		}
 
 		lines = append(lines, fmt.Sprintf("%q\n  blocks: %s", definition.Name, strings.Join(blocks, ", ")))
@@ -84,19 +84,17 @@ func RunsText(runs []controllerapi.Run, more bool) string {
 	return strings.Join(lines, "\n")
 }
 
-// RunText shows how a run stands: its inputs and what each of its blocks came to.
-func RunText(details controllerapi.RunDetails) string {
+// RunText shows how a run stands: its inputs and what each of its blocks came to. Of a group it shows the blocks of
+// one item: the given one, or the newest for 0.
+func RunText(details controllerapi.RunDetails, item int) string {
 	lines := []string{runLine(details.Run)}
 
 	for _, name := range slices.Sorted(maps.Keys(details.Inputs)) {
 		lines = append(lines, fmt.Sprintf("input %s: %q", name, clip(details.Inputs[name], inputRunes)))
 	}
 
-	executions := details.Executions
-	if left := len(executions) - shownExecutions; left > 0 {
-		lines = append(lines, fmt.Sprintf("(%d earlier executions of blocks are left out)", left))
-		executions = executions[left:]
-	}
+	executions, left := newest(details.Executions, 0, 0)
+	lines = append(lines, left...)
 
 	come := make(map[string]bool)
 	for _, execution := range details.Executions {
@@ -105,6 +103,13 @@ func RunText(details controllerapi.RunDetails) string {
 
 	for _, execution := range executions {
 		lines = append(lines, "- "+executionLine(execution))
+
+		if len(execution.Items) > 0 && !execution.Earlier {
+			once := slices.ContainsFunc(details.Pipeline.Blocks, func(block controllerapi.Block) bool {
+				return block.Name == execution.Block && block.Group != nil && block.Group.ForEach == nil
+			})
+			lines = append(lines, groupLines(details.Executions, execution, item, once)...)
+		}
 	}
 
 	for _, block := range details.Pipeline.Blocks {
@@ -118,7 +123,12 @@ func RunText(details controllerapi.RunDetails) string {
 
 // OutputText shows the output of one execution after what RunText says about it.
 func OutputText(output Output) string {
-	head := fmt.Sprintf("Output of %s, attempt %d", output.Execution.Block, output.Execution.Attempt)
+	head := "Output of " + output.Execution.Block
+	if output.Execution.Item != 0 {
+		head += fmt.Sprintf(", item %d", output.Execution.Item)
+	}
+
+	head += fmt.Sprintf(", attempt %d", output.Execution.Attempt)
 	if output.Text == "" {
 		return head + ": nothing"
 	}
@@ -130,6 +140,24 @@ func OutputText(output Output) string {
 	body := strings.ReplaceAll(output.Text, "\r", "\\r")
 
 	return head + ":\n> " + strings.ReplaceAll(body, "\n", "\n> ")
+}
+
+func blockText(block controllerapi.Block) string {
+	if block.Group == nil {
+		return fmt.Sprintf("%s (%s)", block.Name, block.Kind)
+	}
+
+	inside := make([]string, 0, len(block.Group.Blocks))
+	for _, entry := range block.Group.Blocks {
+		inside = append(inside, blockText(entry))
+	}
+
+	text := fmt.Sprintf("%s (group of %s", block.Name, strings.Join(inside, ", "))
+	if each := block.Group.ForEach; each != nil {
+		text += ", for each of " + each.List
+	}
+
+	return text + ")"
 }
 
 func inputNames(inputs []controllerapi.PipelineInput) string {

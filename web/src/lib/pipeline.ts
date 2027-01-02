@@ -5,6 +5,7 @@ const NAMES: Partial<Record<BlockKind, string>> = {
   [BlockKind.BASH]: "Bash",
   [BlockKind.PYTHON]: "Python",
   [BlockKind.JAVASCRIPT]: "Node",
+  [BlockKind.GROUP]: "Group",
 };
 
 export const isAi = (block: Block) => block.kind === BlockKind.AI;
@@ -15,5 +16,9 @@ export const connectionId = ({ from, to }: Pick<Connection, "from" | "to">) => `
 
 /** An outcome that was left out means success. */
 export const outcomeOf = ({ on }: Pick<Connection, "on">) => on || ConnectionOutcome.SUCCESS;
+
+/** Every block, those of a group right after it. */
+export const allBlocks = (pipeline: Pipeline): Block[] =>
+  pipeline.blocks.flatMap((block) => [block, ...(block.group?.blocks ?? [])]);
 
 export const blockNamed = (pipeline: Pipeline, name: string) => pipeline.blocks.find((block) => block.name === name);

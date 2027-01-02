@@ -25,7 +25,7 @@ func (h *fakeProjectHost) SavePipeline(_ context.Context, _ int64, save projectc
 	return "saved", nil
 }
 
-func (*fakeProjectHost) ReadRun(context.Context, int64, int64, string) (string, error) {
+func (*fakeProjectHost) ReadRun(context.Context, int64, int64, string, int) (string, error) {
 	return "written by a program", nil
 }
 

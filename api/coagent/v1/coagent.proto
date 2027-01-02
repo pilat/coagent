@@ -1051,6 +1051,39 @@ message Block {
   // Set by the server, ignored in SavePipeline: what an AI block starts on now.
   string running_model = 6;
   string running_effort = 7;
+  // Groups only.
+  GroupSettings group = 8;
+}
+
+// GroupSettings is a small pipeline inside a block. Its connections lead only between its own blocks; its blocks
+// count among those of the whole pipeline and cannot be groups themselves.
+message GroupSettings {
+  // Unset: the blocks are carried out once.
+  ForEach for_each = 1;
+  repeated Block blocks = 2;
+  // An empty from is the start of the group; a limit counts anew for each item.
+  repeated Connection connections = 3;
+}
+
+// ForEach carries a group out once for each item of a list, one item after another. Inside, {{item}} and
+// {{item.json.path}} name the item, and a program gets it as COAGENT_ITEM. The group hands on a JSON array with
+// item, state, block, output and errors of each item.
+message ForEach {
+  // One reference as in AISettings.message, to a value from before the group. It is read once, when the group
+  // starts; more than 100 items, or a list that cannot be read, fail the group. An empty one ends it as done.
+  string list = 1;
+  ListFormat format = 2;
+  // After a failed item goes on with the others; the group still fails in the end.
+  bool go_on = 3;
+}
+
+enum ListFormat {
+  // Read as LINES.
+  LIST_FORMAT_UNSPECIFIED = 0;
+  // Each line that has a text.
+  LIST_FORMAT_LINES = 1;
+  // A JSON array.
+  LIST_FORMAT_JSON = 2;
 }
 
 enum BlockKind {
@@ -1061,6 +1094,8 @@ enum BlockKind {
   BLOCK_KIND_BASH = 2;
   BLOCK_KIND_PYTHON = 3;
   BLOCK_KIND_JAVASCRIPT = 4;
+  // Holds blocks of its own; see GroupSettings.
+  BLOCK_KIND_GROUP = 5;
 }
 
 message AISettings {
@@ -1181,7 +1216,7 @@ message Run {
   google.protobuf.Timestamp started_at = 9;
   // Unset while it runs.
   google.protobuf.Timestamp ended_at = 10;
-  // Those that count now, at most one for each block, in the order they began.
+  // Those that count now, at most one for each block, in the order they began; inside a group only those at work.
   repeated BlockExecution executions = 11;
   // The image it works in, as named when it started; empty means the server's default image.
   string image = 12;
@@ -1225,6 +1260,11 @@ message BlockExecution {
   bool dead_end = 11;
   // An execution of an earlier round, or one that RunAgain replaced; only in GetRun.
   bool earlier = 12;
+  // Inside a group: the id of the group's execution and the number of the item, from 1. attempt counts within it.
+  int64 group_execution_id = 13;
+  int32 item = 14;
+  // A group: the first line of each of its items, at most 80 characters; one empty text without a list. Only in GetRun.
+  repeated string items = 15;
 }
 
 enum BlockState {
@@ -1245,8 +1285,10 @@ message StopRunResponse {}
 
 message RunAgainRequest {
   int64 run_id = 1;
-  // The block's name.
+  // The block's name. A failed or stopped group with a list goes on with its items that are not done.
   string block = 2;
+  // For a block inside a group with a list: the number of the item to continue; then the group goes on.
+  int32 item = 3;
 }
 
 message RunAgainResponse {}

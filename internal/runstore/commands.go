@@ -50,31 +50,36 @@ func (s *Store) SaveLog(ctx context.Context, executionID int64, log []byte, writ
 	return nil
 }
 
-// startBlockTx returns the command that the caller has to run, or nil after it created an AI block's session.
+// startBlockTx returns the commands that the caller has to run; an AI block's session needs none. The second value is
+// a group that has ended at once.
 func (s *Store) startBlockTx(
 	ctx context.Context,
 	tx *sql.Tx,
-	current run,
+	at walk,
 	block controllerapi.Block,
 	data pipeline.Values,
-) (*Command, error) {
-	if block.Kind == controllerapi.BlockKindAI {
-		return nil, s.startSessionTx(ctx, tx, current, block, data.Message(block.Settings().Message))
+) ([]Command, *pipeline.Execution, error) {
+	switch block.Kind {
+	case controllerapi.BlockKindGroup:
+		return s.startGroupTx(ctx, tx, at, block, data)
+	case controllerapi.BlockKindAI:
+		return nil, nil, s.startSessionTx(ctx, tx, at, block, data.Message(block.Settings().Message))
+	case controllerapi.BlockKindBash, controllerapi.BlockKindPython, controllerapi.BlockKindJavaScript:
 	}
 
-	id, err := insertExecutionTx(ctx, tx, current.id, block.Name, 0, controllerapi.BlockRunning)
+	id, err := insertExecutionTx(ctx, tx, at, block.Name, 0, controllerapi.BlockRunning)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return &Command{
+	return []Command{{
 		ExecutionID: id,
-		RunID:       current.id,
-		ProjectID:   current.projectID,
-		WorkDir:     current.workDir,
-		Image:       current.definition.Image,
+		RunID:       at.id,
+		ProjectID:   at.projectID,
+		WorkDir:     at.workDir,
+		Image:       at.definition.Image,
 		Kind:        block.Kind,
 		Script:      block.Script,
-		Environment: data.Environment(current.definition, block.Name),
-	}, nil
+		Environment: data.Environment(at.definition, block.Name),
+	}}, nil, nil
 }

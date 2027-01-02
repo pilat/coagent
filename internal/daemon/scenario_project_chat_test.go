@@ -66,7 +66,7 @@ func TestProjectChat_KnowsNothingOutsideItsProject(t *testing.T) {
 		func(name string, _, _ int64) (string, error) { return host.ReadPipeline(h.ctx, chat, name) },
 		func(name string, _, _ int64) (string, error) { return host.ListRuns(h.ctx, chat, name, "") },
 		func(name string, _, _ int64) (string, error) { return host.StartRun(h.ctx, chat, name, nil) },
-		func(_ string, run, _ int64) (string, error) { return host.ReadRun(h.ctx, chat, run, "") },
+		func(_ string, run, _ int64) (string, error) { return host.ReadRun(h.ctx, chat, run, "", 0) },
 		func(_ string, run, _ int64) (string, error) { return host.StopRun(h.ctx, chat, run) },
 		func(_ string, _, session int64) (string, error) {
 			return host.SendToBlock(h.ctx, chat, session, "hello")

@@ -566,6 +566,8 @@ message ReadRunRequest {
   int64 run_id = 2;
   // Adds the output of this block.
   string block = 3;
+  // Inside a group: which item; 0 is the newest.
+  int32 item = 4;
 }
 
 message ReadRunResponse {

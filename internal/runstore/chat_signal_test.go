@@ -78,7 +78,7 @@ func TestChatSignal_TellsEachEndOfARunOnce(t *testing.T) {
 	want := []string{said(id, "succeeded")}
 	assert.Equal(t, want, f.pendingLines(chat))
 
-	_, err := f.store.RunAgain(t.Context(), id, "B")
+	_, err := f.store.RunAgain(t.Context(), id, "B", 0)
 	require.NoError(t, err)
 	require.Equal(t, controllerapi.RunFailed, f.endAll(id, controllerapi.BlockFailed))
 	want = append(want, said(id, "failed"))

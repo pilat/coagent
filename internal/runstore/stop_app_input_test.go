@@ -24,7 +24,7 @@ func TestStopRun_LeavesAnAppsLaterAcceptedMessageAlone(t *testing.T) {
 func TestStopRun_AHandledAppStopKeepsItsUnfinishedStop(t *testing.T) {
 	t.Parallel()
 	f, id, first := stoppedRunForAppInput(t)
-	_, err := f.store.RunAgain(t.Context(), id, "A")
+	_, err := f.store.RunAgain(t.Context(), id, "A", 0)
 	require.NoError(t, err)
 	second := f.execution(id, "A").SessionID
 	stopped, err := f.store.StopRun(t.Context(), id)
@@ -55,7 +55,7 @@ func checkLaterAppMessage(t *testing.T, state sessionwire.InputState) {
 	record, err := f.sessions.GetSession(t.Context(), first)
 	require.NoError(t, err)
 	assert.Equal(t, sessionwire.SessionStatusActive, record.Status, "the app's message reactivates the old session")
-	_, err = f.store.RunAgain(t.Context(), id, "A")
+	_, err = f.store.RunAgain(t.Context(), id, "A", 0)
 	require.NoError(t, err)
 	second := f.execution(id, "A").SessionID
 	stopped, err := f.store.StopRun(t.Context(), id)

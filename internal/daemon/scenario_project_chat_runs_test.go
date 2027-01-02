@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"sync"
 	"testing"
@@ -11,9 +13,76 @@ import (
 
 	"github.com/pilat/coagent/internal/config"
 	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/environment"
 	"github.com/pilat/coagent/internal/llmwire"
+	"github.com/pilat/coagent/internal/projectchat"
 	"github.com/pilat/coagent/internal/sessionwire"
 )
+
+func TestHarnessScenario_ProjectChatBuildsAndReadsAGroup(t *testing.T) {
+	const save = `{"document":{
+		"name":"Check tickets", "inputs":[{"name":"tickets","required":true}],
+		"blocks":[{"name":"Each","kind":"group","group":{
+			"for_each":{"list":"{{input.tickets}}"},
+			"blocks":[{"name":"Lint","kind":"bash","script":"make lint"}],
+			"connections":[{"to":"Lint"}]
+		}}], "connections":[{"to":"Each"}]
+	}}`
+	h := newHarness(t, harnessOptions{
+		runCommand: func(_ context.Context, command environment.Command, stdout, _ io.Writer) (int, error) {
+			assert.Equal(t, "make lint", command.Script)
+			_, _ = io.WriteString(stdout, "checked "+command.Environment["COAGENT_ITEM"])
+			return 0, nil
+		},
+		respond: func(_ string, messages []llmwire.Message) *llmwire.Response {
+			read := func(callID, selection string) *llmwire.Response {
+				return callReply(callID, projectchat.IDReadRun,
+					fmt.Sprintf(`{"run_id":%d%s}`, signalledRun(t, messages), selection))
+			}
+			switch {
+			case toolResultForCallID(messages, "read-group") != nil:
+				return textReply("Both tickets passed.")
+			case toolResultForCallID(messages, "read-item") != nil:
+				return read("read-group", `,"block":"Each","item":1`)
+			case toolResultForCallID(messages, "read-run") != nil:
+				return read("read-item", `,"block":"Lint","item":1`)
+			case hasUserContaining(messages, "[Signal from coagent: run #"):
+				return read("read-run", "")
+			case hasToolResultFor(messages, projectchat.IDStartRun):
+				return textReply("Checking both tickets.")
+			case hasToolResultFor(messages, projectchat.IDSavePipeline):
+				return callReply("start", projectchat.IDStartRun,
+					`{"pipeline":"Check tickets","inputs":{"tickets":"first\nsecond"}}`)
+			default:
+				return callReply("save", projectchat.IDSavePipeline, save)
+			}
+		},
+	})
+	chat := h.openProjectChat()
+	h.say(chat, "Check each ticket and tell me how it went")
+	h.waitAnswer(chat, "Both tickets passed.")
+	messages := h.messages(chat)
+	id := signalledRun(t, messages)
+	assert.Equal(t, controllerapi.RunSucceeded, h.runDetails(id).Run.State)
+	assert.Equal(t, controllerapi.StartedByChat, h.runDetails(id).Run.StartedBy)
+
+	run := toolResultForCallID(messages, "read-run")
+	require.NotNil(t, run)
+	assert.Contains(t, run.Content, "2 items: 2 done")
+	assert.Contains(t, run.Content, `item 2 "second":`)
+	item := toolResultForCallID(messages, "read-item")
+	require.NotNil(t, item)
+	assert.Contains(t, item.Content, `item 1 "first":`)
+	assert.Contains(t, item.Content, "Output of Lint, item 1, attempt 1:\n> checked first")
+	assert.NotContains(t, item.Content, "checked second")
+	group := toolResultForCallID(messages, "read-group")
+	require.NotNil(t, group)
+	assert.Contains(t, group.Content, `item 1 "first":`)
+	assert.Contains(t, group.Content, "- Lint: done")
+	assert.Contains(t, group.Content, "Output of Each, attempt 1:")
+	assert.Contains(t, group.Content, `"item":"first","state":"done","block":"Lint","output":"checked first"`)
+	assert.Contains(t, group.Content, `"item":"second","state":"done","block":"Lint","output":"checked second"`)
+}
 
 func TestHarnessScenario_ABusyChatHearsOfARunsEndOnce(t *testing.T) {
 	thinking, release := make(chan struct{}), make(chan struct{})
@@ -138,7 +207,7 @@ func TestHarnessScenario_TheChatSteersARun(t *testing.T) {
 	text, err := host.SendToBlock(h.ctx, chat, working, "/stop use tabs")
 	require.NoError(t, err)
 	assert.Equal(t, fmt.Sprintf("Message queued for session #%d.", working), text)
-	text, err = host.ReadRun(h.ctx, chat, id, "Ask")
+	text, err = host.ReadRun(h.ctx, chat, id, "Ask", 0)
 	require.NoError(t, err)
 	assert.Contains(t, text, "- Ask: done, session #")
 	assert.Contains(t, text, "Output of Ask, attempt 1:\n> done")

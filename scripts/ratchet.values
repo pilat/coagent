@@ -80,7 +80,7 @@ lines cmd/coagent 2217
 lines cmd/pathcalls 357
 lines cmd/releasebuilder 251
 lines internal/agent 596
-lines internal/agentclient 1427
+lines internal/agentclient 1429
 lines internal/agentserver 4090
 lines internal/backgroundprocess 593
 lines internal/boxssh 682
@@ -90,8 +90,8 @@ lines internal/coagenthome 613
 lines internal/config 2047
 lines internal/configapply 1271
 lines internal/configops 1692
-lines internal/controllerapi 1225
-lines internal/daemon 9838
+lines internal/controllerapi 1276
+lines internal/daemon 9875
 lines internal/egress 1001
 lines internal/environment 2418
 lines internal/git 587
@@ -103,7 +103,7 @@ lines internal/llm 4639
 lines internal/llm/llmtest 56
 lines internal/llmwire 244
 lines internal/loader 1084
-lines internal/localapi 3421
+lines internal/localapi 3476
 lines internal/logger 499
 lines internal/lsp 2828
 lines internal/managercontrol 2728
@@ -117,10 +117,10 @@ lines internal/mcpstore 324
 lines internal/memory 136
 lines internal/migrate 1376
 lines internal/netguard 132
-lines internal/pipeline 1435
+lines internal/pipeline 2003
 lines internal/pipeline/pipelinetest 35
-lines internal/pipelinestore 977
-lines internal/pipelinetext 339
+lines internal/pipelinestore 1003
+lines internal/pipelinetext 477
 lines internal/processsupervisor 1823
 lines internal/procexec 356
 lines internal/progress 293
@@ -128,7 +128,7 @@ lines internal/progressruntime 173
 lines internal/projectchat 20
 lines internal/projectpath 75
 lines internal/registry 468
-lines internal/runstore 1131
+lines internal/runstore 1601
 lines internal/safefile 186
 lines internal/schedule 1033
 lines internal/session 4985
@@ -144,7 +144,7 @@ lines internal/shellenv 855
 lines internal/subagent 1109
 lines internal/todo 226
 lines internal/tool 1062
-lines internal/tool/builtin 9177
+lines internal/tool/builtin 9181
 lines internal/transcript 309
 lines internal/version 8
 lines internal/websearch 386

@@ -3,15 +3,17 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/pilat/coagent/internal/controllerapi"
 	"github.com/pilat/coagent/internal/logger"
+	"github.com/pilat/coagent/internal/pipeline"
 	"github.com/pilat/coagent/internal/pipelinetext"
 	"github.com/pilat/coagent/internal/sessionstore"
 )
 
 func (h projectChatHost) ListRuns(
-	ctx context.Context, callerID int64, pipeline, state string,
+	ctx context.Context, callerID int64, name, state string,
 ) (string, error) {
 	project, err := h.project(ctx, callerID)
 	if err != nil {
@@ -22,8 +24,8 @@ func (h projectChatHost) ListRuns(
 		WorkDirs: []string{project.WorkDir}, State: controllerapi.RunState(state), Limit: pipelinetext.ListedRuns,
 	}
 
-	if pipeline != "" {
-		definition, err := h.pipeline(ctx, project, pipeline)
+	if name != "" {
+		definition, err := h.pipeline(ctx, project, name)
 		if err != nil {
 			return "", err
 		}
@@ -39,7 +41,9 @@ func (h projectChatHost) ListRuns(
 	return pipelinetext.RunsText(runs, more), nil
 }
 
-func (h projectChatHost) ReadRun(ctx context.Context, callerID, runID int64, block string) (string, error) {
+func (h projectChatHost) ReadRun(
+	ctx context.Context, callerID, runID int64, block string, item int,
+) (string, error) {
 	project, err := h.project(ctx, callerID)
 	if err != nil {
 		return "", err
@@ -50,28 +54,32 @@ func (h projectChatHost) ReadRun(ctx context.Context, callerID, runID int64, blo
 		return "", err
 	}
 
-	text := pipelinetext.RunText(details)
 	if block == "" {
-		return text, nil
+		return pipelinetext.RunText(details, item), nil
 	}
 
-	output, err := h.output(ctx, details, block)
+	output, err := h.output(ctx, details, block, item)
 	if err != nil {
 		return "", err
 	}
 
-	return text + "\n\n" + pipelinetext.OutputText(output), nil
+	// Without an item both parts of the answer are about the one whose output was found.
+	if item == 0 {
+		item = output.Execution.Item
+	}
+
+	return pipelinetext.RunText(details, item) + "\n\n" + pipelinetext.OutputText(output), nil
 }
 
 func (h projectChatHost) StartRun(
-	ctx context.Context, callerID int64, pipeline string, inputs map[string]string,
+	ctx context.Context, callerID int64, name string, inputs map[string]string,
 ) (string, error) {
 	project, err := h.project(ctx, callerID)
 	if err != nil {
 		return "", err
 	}
 
-	definition, err := h.pipeline(ctx, project, pipeline)
+	definition, err := h.pipeline(ctx, project, name)
 	if err != nil {
 		return "", err
 	}
@@ -124,24 +132,25 @@ func (h projectChatHost) run(
 }
 
 // output reads what the newest execution of the block has written: a working agent's latest message, an ended
-// one's answer, or the end of a command's log.
+// one's answer, or the end of a command's log. Inside the newest execution of a group, 0 asks for the newest item.
 func (h projectChatHost) output(
-	ctx context.Context, details controllerapi.RunDetails, block string,
+	ctx context.Context, details controllerapi.RunDetails, block string, item int,
 ) (pipelinetext.Output, error) {
-	var found pipelinetext.Output
+	execution := newestExecution(details, block, item)
+	found := pipelinetext.Output{Execution: execution}
 
-	for _, execution := range details.Executions {
-		if execution.Block == block {
-			found.Execution = execution
-		}
-	}
-
-	execution := found.Execution
 	if execution.ID == 0 {
 		return found, fmt.Errorf("run #%d has not come to a block %q", details.Run.ID, block)
 	}
 
-	if execution.SessionID == 0 {
+	group := slices.ContainsFunc(details.Pipeline.Blocks, func(block controllerapi.Block) bool {
+		return block.Name == execution.Block && block.Kind == controllerapi.BlockKindGroup
+	})
+	if group && !execution.State.Ended() {
+		return found, nil
+	}
+
+	if execution.SessionID == 0 && !group {
 		log, err := h.s.pipelines.BlockOutput(ctx, execution.ID, pipelinetext.OutputBytes)
 		if err != nil {
 			return found, fmt.Errorf("read the output of block %q: %w", block, err)
@@ -168,4 +177,32 @@ func (h projectChatHost) output(
 	found.Text, found.Cut = text, dropped > 0
 
 	return found, nil
+}
+
+// newestExecution returns the last execution of a block, or a zero value. Inside a group only the group's newest
+// execution counts; item 0 asks for its newest item.
+func newestExecution(details controllerapi.RunDetails, block string, item int) controllerapi.BlockExecution {
+	groupID := func() int64 {
+		group, inside := pipeline.GroupOf(details.Pipeline, block)
+		if !inside {
+			return 0
+		}
+
+		for _, execution := range slices.Backward(details.Executions) {
+			if execution.Block == group.Name {
+				return execution.ID
+			}
+		}
+
+		return 0
+	}()
+
+	for _, execution := range slices.Backward(details.Executions) {
+		if execution.Block == block && execution.GroupID == groupID &&
+			(groupID == 0 || item == 0 || execution.Item == item) {
+			return execution
+		}
+	}
+
+	return controllerapi.BlockExecution{}
 }

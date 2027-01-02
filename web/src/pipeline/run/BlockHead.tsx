@@ -39,7 +39,7 @@ export function BlockHead({ walk, block, execution, onAgain, actions, children }
         </div>
         <div className={css.headEnd}>
           {actions}
-          {canContinue ? <ContinueFrom walk={walk} block={execution.block} onDone={onAgain} /> : null}
+          {canContinue ? <ContinueFrom walk={walk} from={execution} onDone={onAgain} /> : null}
         </div>
         <div className={css.headFigures}>
           {execution.exitStatus === undefined ? null : <Figure label="Exit status">{execution.exitStatus}</Figure>}

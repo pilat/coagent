@@ -38,7 +38,7 @@ func TestProjectCalls_SurviveTheWire(t *testing.T) {
 		},
 		{
 			protocolProjectCall{method: "ReadRun", target: 12, name: "Lint"},
-			func(ctx context.Context) (string, error) { return client.ReadRun(ctx, 2, 12, "Lint") },
+			func(ctx context.Context) (string, error) { return client.ReadRun(ctx, 2, 12, "Lint", 0) },
 		},
 		{
 			protocolProjectCall{method: "StartRun", name: "Ship", inputs: inputs},

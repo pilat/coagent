@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"io"
 	"sync"
 	"testing"
 	"time"
@@ -113,6 +114,46 @@ func TestScenario_StopBoxEndsACommandBlockAndSparesTheOtherBox(t *testing.T) {
 	require.Len(t, boxes.refs, 1)
 	assert.Equal(t, definition.Image, boxes.refs[0].Image)
 	assert.Same(t, neighbour, h.treeAgent(other), "another box of the project keeps its agent")
+}
+
+func TestHarnessScenario_StopBoxStopsTheGroupAtItsWorkingItem(t *testing.T) {
+	held := newHeldCommand()
+	h := newHarness(t, harnessOptions{
+		respond: trivialRespond,
+		runCommand: func(ctx context.Context, command environment.Command, stdout, stderr io.Writer) (int, error) {
+			item := command.Environment["COAGENT_ITEM"]
+			if item == "two" {
+				return held.run(ctx, command, stdout, stderr)
+			}
+			assert.Equal(t, "one", item)
+			_, _ = io.WriteString(stdout, "checked "+item)
+			return 0, nil
+		},
+	})
+	definition := scenarioGroup(bashBlock("Check", "make lint"))
+	definition.Blocks[0].Group.ForEach.GoOn = true
+	id := h.startRun(definition, map[string]string{"todo": "one\ntwo\nthree"})
+	waitForScenarioSignal(t, held.started, "the second item's command")
+	boxes := stopBoxes(h)
+
+	require.NoError(t, h.mgr.StopBox(h.ctx, h.projectID, ""))
+	assert.Len(t, boxes.refs, 1)
+	details := h.runDetails(id)
+	assert.Equal(t, controllerapi.RunStopped, details.Run.State)
+	require.Len(t, details.Executions, 3)
+	group, first, second := details.Executions[0], details.Executions[1], details.Executions[2]
+	assert.Equal(t, controllerapi.BlockStopped, group.State)
+	assert.Equal(t, controllerapi.BlockDone, first.State)
+	assert.Equal(t, 2, second.Item)
+	assert.Equal(t, group.ID, second.GroupID)
+	assert.Equal(t, controllerapi.BlockStopped, second.State)
+	running, err := h.mgr.runs.RunningExecutions(h.ctx)
+	require.NoError(t, err)
+	assert.Empty(t, running)
+	text, err := h.mgr.pipelines.HandedOn(h.ctx, group.ID)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"item":"one","state":"done","block":"Check","output":"checked one"},
+		{"item":"two","state":"stopped","block":"Check","output":"","errors":"stopped with the run"}]`, text)
 }
 
 func TestScenario_StopBoxEndsSessionsAndSendsIdleAgentsAway(t *testing.T) {

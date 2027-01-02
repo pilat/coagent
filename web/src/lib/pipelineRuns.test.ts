@@ -1,13 +1,14 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { afterEach, describe, expect, it } from "vitest";
-import { BlockState, ConnectionOutcome, ConnectionSchema, ConnectionTestSchema, InputSender, OutputKind, OutputPreviewSchema, OutputType, RunSchema } from "../gen/coagent/v1/coagent_pb";
+import { BlockState, ConnectionOutcome, ConnectionSchema, ConnectionTestSchema, GetRunResponseSchema, InputSender, OutputKind, OutputPreviewSchema, OutputType, RunSchema, RunState } from "../gen/coagent/v1/coagent_pb";
 import { secondRound, usedUp } from "../test/run";
-import { currentOf, earlierOf, failureWords, progressWords, runTitle, wayTaken } from "./pipelineRuns";
+import { currentOf, deadEndOf, earlierOf, failureWords, progressWords, runTitle, wayTaken } from "./pipelineRuns";
 import { isNews, markOpened, mergedRuns, runsThatNeed, runNeeds } from "./runLists";
 import { markSeen } from "./readMarks";
 import { storedRoot } from "./sessionRows";
 import { S, sessionsThatNeed } from "./store";
+import { runningScripts } from "./workingRuns";
 
 const run = (id: bigint) => create(RunSchema, { id });
 
@@ -39,9 +40,58 @@ describe("the walk of a run", () => {
 });
 
 describe("the reason of a failed run", () => {
+  it("only counts an item dead end when its group ends the path", () => {
+    const { FAILED, DONE } = BlockState;
+    const walk = create(GetRunResponseSchema, {
+      run: { state: RunState.FAILED },
+      pipeline: { connections: [{ from: "Each", to: "Report", on: ConnectionOutcome.ALWAYS }] },
+      executions: [
+        { id: 1n, block: "Build", state: FAILED, deadEnd: true },
+        { id: 2n, block: "Each", state: FAILED, held: ["Report"] },
+        { id: 3n, block: "Lint", state: FAILED, deadEnd: true, groupExecutionId: 2n, item: 1 },
+        { id: 4n, block: "Report", state: DONE },
+      ],
+    });
+    expect.soft(deadEndOf(walk)?.block).toBe("Build");
+    expect.soft(failureWords(walk)).toBe("Build failed. No block handles its failure.");
+
+    walk.pipeline!.connections = [];
+    walk.executions[1].held = [];
+    walk.executions[1].deadEnd = true;
+    expect(deadEndOf(walk)).toMatchObject({ block: "Lint", item: 1 });
+    expect(failureWords(walk)).toContain("Lint failed.");
+  });
+
   it("counts failed executions including earlier ones", () => {
     expect(failureWords(usedUp())).toBe("Lint failed 4 times. Fix may follow it at most 3 times.");
     expect(failureWords(secondRound())).toBe("");
+  });
+
+  it("uses the group's ways and counts failures only within the failed item", () => {
+    const { FAILED, DONE } = BlockState;
+    const lint = { block: "Lint", state: FAILED, exitStatus: 1, earlier: true };
+    const walk = create(GetRunResponseSchema, {
+      run: { state: RunState.FAILED },
+      pipeline: { blocks: [{ name: "Each", group: {
+        blocks: [{ name: "Lint" }, { name: "Fix" }],
+        connections: [{ from: "Lint", to: "Fix", on: ConnectionOutcome.FAILURE, limit: 3 }],
+      } }] },
+      executions: [
+        { id: 1n, block: "Each", state: DONE, earlier: true },
+        { ...lint, id: 2n, groupExecutionId: 1n, item: 2 },
+        { id: 3n, block: "Each", state: FAILED, deadEnd: true },
+        { ...lint, id: 4n, groupExecutionId: 3n, item: 1 },
+        { ...lint, id: 5n, groupExecutionId: 3n, item: 1 },
+        { id: 6n, block: "Lint", state: DONE, groupExecutionId: 3n, item: 1 },
+        { ...lint, id: 7n, groupExecutionId: 3n, item: 2 },
+        { ...lint, id: 8n, groupExecutionId: 3n, item: 2 },
+        { ...lint, id: 9n, groupExecutionId: 3n, item: 2 },
+        { ...lint, id: 10n, groupExecutionId: 3n, item: 2, earlier: false, deadEnd: true },
+      ],
+    });
+    expect(failureWords(walk)).toBe(
+      "Each failed. No block handles its failure. Lint failed 4 times. Fix may follow it at most 3 times.",
+    );
   });
 
   it("counts replaced failures after Continue from without counting successes", () => {
@@ -157,4 +207,17 @@ describe("the list of runs", () => {
     markSeen("23", 2n);
     expect(runsThatNeed()).toBe(0);
   });
+});
+
+it("names the block at work inside a group, not the group that waits for it", () => {
+  const { RUNNING, DONE } = BlockState;
+  const run = create(RunSchema, { state: RunState.RUNNING, executions: [
+    { id: 1n, block: "List", state: DONE },
+    { id: 2n, block: "Each ticket", state: RUNNING },
+    { id: 3n, block: "Fix", state: RUNNING, sessionId: 40n, groupExecutionId: 2n, item: 3 },
+  ] });
+  expect(progressWords(run)).toBe("Each ticket: Fix is running");
+  expect(runningScripts(run), "an AI block is no script that a restart breaks").toEqual([]);
+  run.executions[2].sessionId = 0n;
+  expect(runningScripts(run).map(({ block }) => block)).toEqual(["Fix"]);
 });

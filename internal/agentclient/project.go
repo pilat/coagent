@@ -40,8 +40,10 @@ func (c *Client) ListRuns(ctx context.Context, callerID int64, pipeline, state s
 }
 
 // ReadRun returns how one run stands, with the output of the block when it names one.
-func (c *Client) ReadRun(ctx context.Context, callerID, runID int64, block string) (string, error) {
-	response, err := c.project.ReadRun(ctx, &agentv1.ReadRunRequest{SessionId: callerID, RunId: runID, Block: block})
+func (c *Client) ReadRun(ctx context.Context, callerID, runID int64, block string, item int) (string, error) {
+	response, err := c.project.ReadRun(ctx, &agentv1.ReadRunRequest{
+		SessionId: callerID, RunId: runID, Block: block, Item: int32(item),
+	})
 
 	return response.GetText(), restoreError(err)
 }

@@ -27,7 +27,7 @@ func TestEndBlock_ASkippedRoundKeepsTheLastRealOutput(t *testing.T) {
 			})
 			require.NoError(t, err)
 			if state == controllerapi.BlockStopped {
-				_, err = f.store.RunAgain(t.Context(), id, "L")
+				_, err = f.store.RunAgain(t.Context(), id, "L", 0)
 				require.NoError(t, err)
 			}
 			f.end(id, "L", controllerapi.BlockDone, "lint passed")

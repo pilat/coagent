@@ -11,9 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/pilat/coagent/api/coagent/v1"
 	"github.com/pilat/coagent/api/coagent/v1/coagentv1connect"
+	"github.com/pilat/coagent/internal/controllerapi"
+	"github.com/pilat/coagent/internal/pipeline"
 )
 
 func TestPipelineService_KeepsEveryConnectionOutcome(t *testing.T) {
@@ -65,6 +68,132 @@ func TestPipelineService_KeepsEveryCommandKind(t *testing.T) {
 			assert.Equal(t, script, listed.GetPipelines()[0].GetBlocks()[0].GetScript())
 		})
 	}
+}
+
+func TestPipelineService_KeepsAGroup(t *testing.T) {
+	t.Parallel()
+	_, _, client, workDir := newPipelineAPI(t, true)
+	sent := &coagentv1.Block{Name: "Each", Kind: coagentv1.BlockKind_BLOCK_KIND_GROUP, Group: &coagentv1.GroupSettings{
+		ForEach: &coagentv1.ForEach{
+			List:   "{{input.todo}}",
+			Format: coagentv1.ListFormat_LIST_FORMAT_JSON,
+			GoOn:   true,
+		},
+		Blocks:      []*coagentv1.Block{{Name: "Push", Kind: coagentv1.BlockKind_BLOCK_KIND_BASH, Script: "push"}},
+		Connections: []*coagentv1.Connection{{To: "Push", On: coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_SUCCESS}},
+	}}
+	response, err := client.SavePipeline(t.Context(), &coagentv1.SavePipelineRequest{
+		WorkDir: workDir,
+		Pipeline: &coagentv1.Pipeline{
+			Name:        "Ship",
+			Inputs:      []*coagentv1.PipelineInput{{Name: "todo"}},
+			Blocks:      []*coagentv1.Block{sent},
+			Connections: []*coagentv1.Connection{{To: "Each"}},
+		},
+	})
+	require.NoError(t, err)
+	require.Empty(t, response.GetProblems())
+	assert.True(t, proto.Equal(sent, response.GetPipeline().GetBlocks()[0]), response.GetPipeline())
+}
+
+func TestPipelineService_CarriesGroupItemsOnRunsAndRunAgain(t *testing.T) {
+	t.Parallel()
+	f, _, client, workDir := newPipelineAPI(t, true)
+	inner := &coagentv1.Block{Name: "Check", Kind: coagentv1.BlockKind_BLOCK_KIND_AI, Ai: &coagentv1.AISettings{
+		Model: "chosen-model", Effort: "high", Instructions: "Be brief", Message: "Check {{item}}",
+	}}
+	saved, err := client.SavePipeline(
+		t.Context(),
+		&coagentv1.SavePipelineRequest{WorkDir: workDir, Pipeline: &coagentv1.Pipeline{
+			Name:        "Check tickets",
+			Inputs:      []*coagentv1.PipelineInput{{Name: "todo"}},
+			Connections: []*coagentv1.Connection{{To: "Each"}},
+			Blocks: []*coagentv1.Block{
+				{Name: "Each", Kind: coagentv1.BlockKind_BLOCK_KIND_GROUP, Group: &coagentv1.GroupSettings{
+					ForEach: &coagentv1.ForEach{List: "{{input.todo}}"}, Blocks: []*coagentv1.Block{inner},
+					Connections: []*coagentv1.Connection{
+						{To: "Check"},
+						{
+							From:  "Check",
+							To:    "Check",
+							On:    coagentv1.ConnectionOutcome_CONNECTION_OUTCOME_FAILURE,
+							Limit: 1,
+						},
+					},
+				}},
+			},
+		}},
+	)
+	require.NoError(t, err)
+	require.Empty(t, saved.GetProblems())
+	started, err := client.StartRun(t.Context(), &coagentv1.StartRunRequest{
+		PipelineId: saved.GetPipeline().
+			GetId(),
+		Inputs:         map[string]string{"todo": "first\nsecond"},
+		IdempotencyKey: t.Name(),
+	})
+	require.NoError(t, err)
+	id := started.GetRunId()
+	endWireGroupItem(t, f, client, id, controllerapi.BlockFailed)
+	endWireGroupItem(t, f, client, id, controllerapi.BlockDone)
+	wireGroupAtSecondItem(t, client, id, workDir, inner, 1)
+
+	endWireGroupItem(t, f, client, id, controllerapi.BlockDone)
+	_, err = client.RunAgain(t.Context(), &coagentv1.RunAgainRequest{RunId: id, Block: "Check", Item: 2})
+	require.NoError(t, err)
+	wireGroupAtSecondItem(t, client, id, workDir, inner, 2)
+}
+
+func endWireGroupItem(t *testing.T, f *apiFixture, client coagentv1connect.PipelineServiceClient,
+	id int64, state controllerapi.BlockState,
+) {
+	t.Helper()
+	details, err := client.GetRun(t.Context(), &coagentv1.GetRunRequest{RunId: id})
+	require.NoError(t, err)
+	working := details.GetRun().GetExecutions()
+	require.Len(t, working, 2)
+	_, err = f.backend.runs.EndBlock(t.Context(), working[1].GetId(), pipeline.Output{State: state})
+	require.NoError(t, err)
+}
+
+func wireGroupAtSecondItem(t *testing.T, client coagentv1connect.PipelineServiceClient,
+	id int64, workDir string, inner *coagentv1.Block, attempt int32,
+) {
+	t.Helper()
+	details, err := client.GetRun(t.Context(), &coagentv1.GetRunRequest{RunId: id})
+	require.NoError(t, err)
+	require.Len(t, details.GetPipeline().GetBlocks(), 1)
+	blocks := details.GetPipeline().GetBlocks()[0].GetGroup().GetBlocks()
+	require.Len(t, blocks, 1)
+	assert.Equal(t, inner.GetName(), blocks[0].GetName())
+	assert.Equal(t, inner.GetKind(), blocks[0].GetKind())
+	assert.True(t, proto.Equal(inner.GetAi(), blocks[0].GetAi()), blocks[0])
+
+	history := details.GetExecutions()
+	require.Len(t, history, int(3+attempt))
+	group := history[0]
+	assert.NotZero(t, group.GetId())
+	assert.Equal(t, []string{"first", "second"}, group.GetItems())
+	for i := 1; i < 3; i++ {
+		assert.Equal(t, group.GetId(), history[i].GetGroupExecutionId())
+		assert.Equal(t, int32(1), history[i].GetItem())
+		assert.Equal(t, int32(i), history[i].GetAttempt())
+	}
+
+	listed, err := client.ListRuns(t.Context(), &coagentv1.ListRunsRequest{WorkDir: workDir, Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, listed.GetRuns(), 1)
+	for _, current := range []*coagentv1.Run{details.GetRun(), listed.GetRuns()[0]} {
+		rows := current.GetExecutions()
+		require.Len(t, rows, 2)
+		assert.Equal(t, group.GetId(), rows[0].GetId())
+		assert.True(t, proto.Equal(history[len(history)-1], rows[1]))
+		assert.Equal(t, group.GetId(), rows[1].GetGroupExecutionId())
+		assert.Equal(t, int32(2), rows[1].GetItem())
+		assert.Equal(t, attempt, rows[1].GetAttempt())
+		assert.Equal(t, coagentv1.BlockState_BLOCK_STATE_RUNNING, rows[1].GetState())
+	}
+	assert.Empty(t, listed.GetRuns()[0].GetExecutions()[0].GetItems())
 }
 
 func TestPipelineService_UnknownJSONOutcomeReadsAsSuccess(t *testing.T) {

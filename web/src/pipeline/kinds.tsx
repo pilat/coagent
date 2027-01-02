@@ -3,6 +3,7 @@ import {
   IconBrandPython,
   IconQuestionMark,
   IconSparkles,
+  IconStack2,
   IconTerminal2,
   type Icon,
 } from "@tabler/icons-react";
@@ -18,7 +19,8 @@ export const KINDS: Kind[] = [
   { kind: BlockKind.JAVASCRIPT, icon: IconBrandNodejs, about: "A script in JavaScript" },
 ];
 
-export const iconOf = (kind?: BlockKind): Icon => KINDS.find((k) => k.kind === kind)?.icon ?? IconQuestionMark;
+export const iconOf = (kind?: BlockKind): Icon =>
+  kind === BlockKind.GROUP ? IconStack2 : (KINDS.find((k) => k.kind === kind)?.icon ?? IconQuestionMark);
 
 export function KindIcon({ kind }: { kind: BlockKind }) {
   const Shape = iconOf(kind);

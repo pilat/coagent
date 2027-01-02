@@ -4,6 +4,7 @@ import { BlockKind } from "../gen/coagent/v1/coagent_pb";
 import { C, changeConfiguration, useConfigurationAct } from "../lib/configuration";
 import { savedModels } from "../lib/configuredModels";
 import { modelName } from "../lib/models";
+import { allBlocks } from "../lib/pipeline";
 import { P } from "../lib/pipelines";
 import { projectList, projectName } from "../lib/projects";
 import { S } from "../lib/store";
@@ -37,7 +38,7 @@ export function RemoveModel({ id, onClose }: { id: string; onClose: () => void }
   const sessions = [...S.roots.values()].filter((root) => root.model === id).length;
   const goesOn = isDefault ? next : (C.value?.saved?.defaultModel ?? "");
   const usedBy = read.pipelines.flatMap((pipeline) =>
-    pipeline.blocks
+    allBlocks(pipeline)
       .filter((block) => {
         const selected = models.find((model) => model.id === block.ai?.model);
         return block.kind === BlockKind.AI && (selected?.id ?? C.value?.saved?.defaultModel) === id;

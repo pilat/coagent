@@ -54,7 +54,7 @@ func TestAppRuns_StayInScope(t *testing.T) {
 	assert.Equal(t, []appBackendCall{
 		{verb: "stop run", app: "bot", id: own}, {verb: "stop run", id: theirs},
 	}, f.backend.calls)
-	assertAppRunDenied(t, app.RunAgain(t.Context(), own, "A"), "an app cannot run a block again")
+	assertAppRunDenied(t, app.RunAgain(t.Context(), own, "A", 0), "an app cannot run a block again")
 }
 
 func (b *appTestBackend) StartRun(ctx context.Context, start controllerapi.RunStart, startedBy string) (int64, error) {

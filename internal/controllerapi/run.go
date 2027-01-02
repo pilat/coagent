@@ -47,7 +47,8 @@ type Run struct {
 	StartedBy    string     `json:"started_by"`
 	StartedAt    time.Time  `json:"started_at"`
 	EndedAt      *time.Time `json:"ended_at,omitempty"`
-	// Executions holds those that count now, at most one for each block, in the order they began.
+	// Executions holds those that count now, at most one for each block, in the order they began. Of what is inside a
+	// group it holds only the blocks at work.
 	Executions []BlockExecution `json:"executions"`
 }
 
@@ -64,7 +65,7 @@ type BlockExecution struct {
 	ID    int64      `json:"id"`
 	Block string     `json:"block"`
 	State BlockState `json:"state"`
-	// SessionID is the root that carries out an AI block; 0 for a command.
+	// SessionID is the root that carries out an AI block, 0 for a command or a group.
 	SessionID int64 `json:"session_id,omitempty"`
 	// ExitStatus is nil unless a command ended by itself.
 	ExitStatus *int       `json:"exit_status,omitempty"`
@@ -79,6 +80,11 @@ type BlockExecution struct {
 	DeadEnd bool `json:"dead_end,omitempty"`
 	// Earlier marks an execution of an earlier round, or one that running a block again has replaced.
 	Earlier bool `json:"earlier,omitempty"`
+	// GroupID is the execution of the group around the block, and Item the number of the item there, from 1.
+	GroupID int64 `json:"group_id,omitempty"`
+	Item    int   `json:"item,omitempty"`
+	// Items holds the first line of each item of a group, one empty text when it has no list; nil in a list of runs.
+	Items []string `json:"items,omitempty"`
 }
 
 // RunDetails is a run with the pipeline it walks, its inputs and every execution, the newest last.
