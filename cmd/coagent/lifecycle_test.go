@@ -50,7 +50,7 @@ func TestStartCore_RegistersDatabaseAndDaemonLifecycle(t *testing.T) {
 	require.NotNil(t, core.scheduleSender)
 	require.NotNil(t, core.sessionStore)
 
-	assert.Equal(t, []string{"db", "egress", "daemon"}, stopNames(a))
+	assert.Equal(t, []string{"db", "boxssh", "egress", "daemon"}, stopNames(a))
 	assert.FileExists(t, filepath.Join(home, coagenthome.DirName, coagenthome.DBFileName))
 
 	projectDir := filepath.Join(home, coagenthome.DirName, coagenthome.ProjectsDirName, "lifecycle")
