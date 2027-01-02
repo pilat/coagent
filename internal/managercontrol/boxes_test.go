@@ -14,6 +14,7 @@ type boxControlCall struct {
 	verb      string
 	projectID int64
 	workDir   string
+	image     string
 	withHome  bool
 }
 
@@ -40,6 +41,7 @@ func TestBoxCalls_RejectAnUnregisteredFolderWithoutRegisteringIt(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		require.ErrorContains(t, control.CreateBox(t.Context(), f.p, "", replace), "no project at")
 	}
+	require.ErrorContains(t, control.StopBox(t.Context(), f.p, "node:22"), "no project at")
 	for _, withHome := range []bool{false, true} {
 		require.ErrorContains(t, control.RemoveBox(t.Context(), f.p, "", withHome), "no project at")
 	}
@@ -62,11 +64,13 @@ func TestBoxCalls_UseTheRegisteredProjectAndForwardTheirFlags(t *testing.T) {
 	control.app.backend = b
 	require.NoError(t, control.CreateBox(t.Context(), f.p, "", false))
 	require.NoError(t, control.CreateBox(t.Context(), f.p, "", true))
+	require.NoError(t, control.StopBox(t.Context(), f.p, "node:22"))
 	require.NoError(t, control.RemoveBox(t.Context(), f.p, "", false))
 	require.NoError(t, control.RemoveBox(t.Context(), f.p, "", true))
 	assert.Equal(t, []boxControlCall{{verb: "create", projectID: projectID, workDir: f.p}}, e.calls)
 	assert.Equal(t, []boxControlCall{
 		{verb: "replace", projectID: projectID},
+		{verb: "stop", projectID: projectID, image: "node:22"},
 		{verb: "remove", projectID: projectID},
 		{verb: "remove", projectID: projectID, withHome: true},
 	}, b.calls)
@@ -79,6 +83,11 @@ func (e *boxControlEnvironment) CreateBox(_ context.Context, ref environment.Box
 
 func (b *boxControlBackend) ReplaceBox(_ context.Context, projectID int64, _ string) error {
 	b.calls = append(b.calls, boxControlCall{verb: "replace", projectID: projectID})
+	return nil
+}
+
+func (b *boxControlBackend) StopBox(_ context.Context, projectID int64, image string) error {
+	b.calls = append(b.calls, boxControlCall{verb: "stop", projectID: projectID, image: image})
 	return nil
 }
 

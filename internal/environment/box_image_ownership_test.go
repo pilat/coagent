@@ -96,7 +96,11 @@ func TestBoxImages_AnExistingDefaultBoxKeepsItsNameVolumeAndShape(t *testing.T) 
 	assert.Equal(t, before, after)
 	listed, err := next.ListBoxes(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []BoxState{{ProjectID: 7, Image: config.BoxConfig{}.ImageName()}}, listed)
+	assert.Equal(
+		t,
+		[]BoxState{{ProjectID: 7, ContainerID: b.containerID, Image: config.BoxConfig{}.ImageName()}},
+		listed,
+	)
 }
 
 func TestBoxImages_ForeignVolumeUsersRefuseBeforeAnyRemoval(t *testing.T) {

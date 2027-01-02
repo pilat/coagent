@@ -63,6 +63,8 @@ func TestBoxCalls_CarryTheImage(t *testing.T) {
 		)
 		require.NoError(t, err)
 	}
+	_, err = client.StopBox(t.Context(), &coagentv1.StopBoxRequest{WorkDir: workDir, ForImage: image})
+	require.NoError(t, err)
 	_, err = client.RemoveBox(
 		t.Context(),
 		&coagentv1.RemoveBoxRequest{WorkDir: workDir, ForImage: image, HomeFiles: true},
@@ -71,6 +73,7 @@ func TestBoxCalls_CarryTheImage(t *testing.T) {
 	assert.Equal(t, []imageBoxCall{{act: "create", projectID: projectID, workDir: workDir, image: image}}, e.calls)
 	assert.Equal(t, []imageBoxCall{
 		{act: "replace", projectID: projectID, image: image},
+		{act: "stop", projectID: projectID, image: image},
 		{act: "remove", projectID: projectID, image: image, withHome: true},
 	}, b.calls)
 	listed, err := client.ListBoxes(t.Context(), &coagentv1.ListBoxesRequest{})
@@ -78,23 +81,34 @@ func TestBoxCalls_CarryTheImage(t *testing.T) {
 	require.Len(t, listed.GetBoxes(), 1)
 	assert.Equal(t, workDir, listed.GetBoxes()[0].GetWorkDir())
 	assert.Equal(t, image, listed.GetBoxes()[0].GetForImage())
-	for _, act := range []string{"create", "replace", "remove"} {
+	for _, act := range []string{"create", "replace", "stop", "remove"} {
 		t.Run(act, func(t *testing.T) {
-			if act == "remove" {
-				_, err = client.RemoveBox(
-					t.Context(),
-					&coagentv1.RemoveBoxRequest{WorkDir: workDir, ForImage: "--privileged"},
-				)
-			} else {
-				_, err = client.CreateBox(t.Context(), &coagentv1.CreateBoxRequest{
-					WorkDir: workDir, ForImage: "--privileged", Replace: act == "replace",
-				})
-			}
-			require.ErrorContains(t, err, "must not start with '-'")
+			require.ErrorContains(t, refusedImageCall(t, client, act, workDir), "must not start with '-'")
 		})
 	}
 	assert.Len(t, e.calls, 1)
-	assert.Len(t, b.calls, 2)
+	assert.Len(t, b.calls, 3)
+}
+
+func refusedImageCall(t *testing.T, client coagentv1connect.DiscoveryServiceClient, act, workDir string) error {
+	t.Helper()
+	switch act {
+	case "stop":
+		_, err := client.StopBox(
+			t.Context(), &coagentv1.StopBoxRequest{WorkDir: workDir, ForImage: "--privileged"},
+		)
+		return err
+	case "remove":
+		_, err := client.RemoveBox(
+			t.Context(), &coagentv1.RemoveBoxRequest{WorkDir: workDir, ForImage: "--privileged"},
+		)
+		return err
+	default:
+		_, err := client.CreateBox(t.Context(), &coagentv1.CreateBoxRequest{
+			WorkDir: workDir, ForImage: "--privileged", Replace: act == "replace",
+		})
+		return err
+	}
 }
 
 func (e *imageBoxEnvironment) CreateBox(_ context.Context, ref environment.BoxRef) error {
@@ -113,6 +127,11 @@ func (e *imageBoxEnvironment) ListBoxes(context.Context) ([]environment.BoxState
 
 func (b *imageBoxBackend) ReplaceBox(_ context.Context, projectID int64, image string) error {
 	b.calls = append(b.calls, imageBoxCall{act: "replace", projectID: projectID, image: image})
+	return nil
+}
+
+func (b *imageBoxBackend) StopBox(_ context.Context, projectID int64, image string) error {
+	b.calls = append(b.calls, imageBoxCall{act: "stop", projectID: projectID, image: image})
 	return nil
 }
 

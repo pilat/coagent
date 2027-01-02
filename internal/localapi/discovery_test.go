@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -166,8 +167,19 @@ func TestDiscoveryService_ListsBoxesAndSecrets(t *testing.T) {
 	stub := &discoveryStub{
 		boxes: &controllerapi.BoxListData{
 			Boxes: []controllerapi.BoxInfo{
-				{WorkDir: "/projects/shop", ProjectName: "shop", Image: "image:1", Running: true},
-				{WorkDir: "/projects/notes", ProjectName: "notes", Image: "image:2"},
+				{
+					WorkDir:     "/projects/shop",
+					ProjectName: "shop",
+					Image:       "image:1",
+					Running:     true,
+					ContainerID: strings.Repeat("a", 64),
+				},
+				{
+					WorkDir:     "/projects/notes",
+					ProjectName: "notes",
+					Image:       "image:2",
+					ContainerID: strings.Repeat("b", 64),
+				},
 			},
 			DefaultBoxImage: "image:3",
 		},
@@ -187,6 +199,7 @@ func TestDiscoveryService_ListsBoxesAndSecrets(t *testing.T) {
 		assert.Equal(t, expected.ProjectName, actual.GetProjectName())
 		assert.Equal(t, expected.Image, actual.GetImage())
 		assert.Equal(t, expected.Running, actual.GetRunning())
+		assert.Equal(t, expected.ContainerID, actual.GetContainerId())
 	}
 	secrets, err := client.ListSecrets(t.Context(), &coagentv1.ListSecretsRequest{})
 	require.NoError(t, err)

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,11 +22,6 @@ func pageAnswers(probe string) map[string]any {
 		strings.Repeat("w", 300) + "\n\n![A picture](https://example.com/picture.png)\n\n"
 	project := map[string]any{
 		"name": "shop", "workDir": "/work/shop",
-	}
-	boxes := []any{
-		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "image:old", "running": true},
-		map[string]any{"workDir": "/work/shop", "projectName": "shop", "image": "node:22", "forImage": "node:22"},
-		map[string]any{"workDir": "/work/gone", "projectName": "gone", "image": "image:old"},
 	}
 	secret := map[string]any{"name": "FORGE", "hosts": []any{"example.com"}}
 	provider := map[string]any{
@@ -129,7 +125,6 @@ func pageAnswers(probe string) map[string]any {
 			},
 		},
 		"DiscoveryService/ListProjects":     map[string]any{"projects": []any{project, notes, encoded}},
-		"DiscoveryService/ListBoxes":        map[string]any{"boxes": boxes, "defaultBoxImage": "image:new"},
 		"DiscoveryService/ListSecrets":      map[string]any{"secrets": []any{secret}},
 		"SessionService/ListSessionDetails": map[string]any{"sessions": pastRuns()},
 		"SessionService/OpenProjectChat":    map[string]any{"sessionId": "71"},
@@ -152,6 +147,7 @@ func pageAnswers(probe string) map[string]any {
 		},
 		"OutputService/ListOutput": map[string]any{"rows": rows},
 	}
+	maps.Copy(answers, browserBoxAnswers())
 	maps.Copy(answers, browserRunAnswers(pipelines, live))
 	if probe == "" {
 		answers["PipelineService/StartRun"] = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -162,6 +158,36 @@ func pageAnswers(probe string) map[string]any {
 		})
 	}
 	return answers
+}
+
+func browserBoxAnswers() map[string]any {
+	boxes := []map[string]any{
+		{"workDir": "/work/shop", "projectName": "shop", "image": "image:old", "containerId": strings.Repeat("a", 64)},
+		{
+			"workDir":     "/work/shop",
+			"projectName": "shop",
+			"image":       "node:22",
+			"forImage":    "node:22",
+			"containerId": strings.Repeat("b", 64),
+		},
+		{"workDir": "/work/gone", "projectName": "gone", "image": "image:old", "containerId": strings.Repeat("c", 64)},
+	}
+	var boxStopped atomic.Bool
+	return map[string]any{
+		"DiscoveryService/ListBoxes": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			shop := maps.Clone(boxes[0])
+			shop["running"] = !boxStopped.Load()
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"boxes": []map[string]any{shop, boxes[1], boxes[2]}, "defaultBoxImage": "image:new",
+			})
+		}),
+		"DiscoveryService/StopBox": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			boxStopped.Store(true)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte("{}"))
+		}),
+	}
 }
 
 func browserBlockSession(id, runID, title string) map[string]any {

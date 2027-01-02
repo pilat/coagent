@@ -1,10 +1,11 @@
 import { ActionIcon, Button, Menu } from "@mantine/core";
-import { IconDots, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
+import { IconDots, IconPlayerStopFilled, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
 import { useRef } from "react";
-import { boxWork, createBox } from "../lib/boxWork";
+import { boxWork, createBox, stopBox } from "../lib/boxWork";
 import { boxKey, wantedImage, type ProjectBox } from "../lib/boxes";
 import { C, restarting } from "../lib/configuration";
 import { Kind } from "../lib/differences";
+import { boxAtWork } from "../lib/workingRuns";
 import css from "./pages.module.css";
 import type { BoxAct } from "./BoxDialog";
 
@@ -36,7 +37,8 @@ function RecreateLabel({ image }: { image: string }) {
 export function BoxActions({ row, defaultBoxImage, stale, wide, onAsk }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const { name, image, box } = row;
-  const off = !!boxWork(boxKey(row))?.word || stale || restarting();
+  const word = boxWork(boxKey(row))?.word;
+  const off = !!word || stale || restarting();
   const ask = (act: BoxAct) => {
     button.current?.focus();
     onAsk({ act, row });
@@ -53,9 +55,25 @@ export function BoxActions({ row, defaultBoxImage, stale, wide, onAsk }: Props) 
       </Button>
     );
   }
+  const of = `the box of ${name}${image ? ` for ${image}` : ""}`;
+  const stop = async () => {
+    if (await boxAtWork(row.workDir, image)) ask("stop");
+    else void stopBox(row);
+  };
   const trash = <IconTrash size={14} stroke={1.5} />;
   return (
     <>
+      {box.running || word === "Stopping…" ? (
+        <Button
+          variant="default"
+          leftSection={<IconPlayerStopFilled size={12} color={off ? undefined : "var(--ui-tone-error)"} />}
+          aria-label={`Stop ${of}`}
+          disabled={off}
+          onClick={() => void stop()}
+        >
+          Stop
+        </Button>
+      ) : null}
       {wide ? (
         <Button
           variant="default"
@@ -72,7 +90,7 @@ export function BoxActions({ row, defaultBoxImage, stale, wide, onAsk }: Props) 
             ref={button}
             variant={wide ? "default" : undefined}
             size={wide ? 30 : undefined}
-            aria-label={`Actions on the box of ${name}${image ? ` for ${image}` : ""}`}
+            aria-label={`Actions on ${of}`}
             disabled={off}
           >
             <IconDots size={16} stroke={1.5} />

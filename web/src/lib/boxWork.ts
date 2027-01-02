@@ -42,5 +42,9 @@ export const createBox = (target: Target) =>
 export const recreateBox = (target: Target) =>
   run(target, "Recreating…", "Not recreated", () => discovery.createBox({ ...of(target), replace: true }));
 
+/** The work in the box ends with it; the container and its files stay. */
+export const stopBox = (target: Target) =>
+  run(target, "Stopping…", "Not stopped", () => discovery.stopBox(of(target)));
+
 export const removeBox = (target: Target, homeFiles: boolean) =>
   run(target, "Removing…", "Not removed", () => discovery.removeBox({ ...of(target), homeFiles }));

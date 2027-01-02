@@ -313,6 +313,9 @@ service DiscoveryService {
   // CreateBox makes a stopped box for a project. Docker may download the image first, so the call can take minutes;
   // leaving it ends the download. Only an operator may call it.
   rpc CreateBox(CreateBoxRequest) returns (CreateBoxResponse);
+  // StopBox ends the work in a box as StopRun and StopSession do, then stops its container. The container and its
+  // files stay, and the next agent or command starts it again. Only an operator may call it.
+  rpc StopBox(StopBoxRequest) returns (StopBoxResponse);
   // RemoveBox removes a box and what was installed in it. It is refused while a run or a background
   // process is at work there. The project's folder is never touched. Only an operator may call it.
   rpc RemoveBox(RemoveBoxRequest) returns (RemoveBoxResponse);
@@ -1305,6 +1308,8 @@ message Box {
   bool running = 4;
   // The image as the project's pipelines name it; empty for the box for the default image.
   string for_image = 5;
+  // Docker's full id of the container; docker ps prints its first 12 characters. A box made anew has another one.
+  string container_id = 6;
 }
 
 message ListSecretsRequest {}
@@ -1332,6 +1337,15 @@ message CreateBoxRequest {
 }
 
 message CreateBoxResponse {}
+
+message StopBoxRequest {
+  // Box.work_dir.
+  string work_dir = 1;
+  // Box.for_image.
+  string for_image = 2;
+}
+
+message StopBoxResponse {}
 
 message RemoveBoxRequest {
   // Box.work_dir.

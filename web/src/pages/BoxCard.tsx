@@ -11,7 +11,7 @@ import { Details } from "../ui/Values";
 import { MonoValue } from "../ui/Values";
 import { BoxActions, type AskedBox } from "./BoxActions";
 import { BoxDialog } from "./BoxDialog";
-import { BoxImage, BoxRefusal, BoxState } from "./BoxFacts";
+import { BoxId, BoxImage, BoxRefusal, BoxState } from "./BoxFacts";
 import { BoxReadNote } from "./BoxReadNote";
 import { BoxUse } from "./BoxUse";
 
@@ -34,6 +34,7 @@ export function BoxCard({ row, read, pipelineRead }: { row: ProjectBox; read: Bo
           <Details
             rows={[
               { name: "State", value: <BoxState row={row} known={!!boxes} /> },
+              { name: "Container", value: row.box ? <BoxId row={row} /> : null },
               { name: "Used by", value: known ? <BoxUse row={row} read={pipelineRead} /> : null },
               { name: "Image", value: row.box ? <BoxImage row={row} defaultBoxImage={image} /> : null },
               {

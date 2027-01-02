@@ -91,6 +91,10 @@ func (b *boxRefusalBackend) ReplaceBox(context.Context, int64, string) error {
 	return b.failure
 }
 
+func (b *boxRefusalBackend) StopBox(context.Context, int64, string) error {
+	return b.failure
+}
+
 func (b *boxRefusalBackend) RemoveBox(context.Context, int64, string, bool) error {
 	return b.failure
 }
@@ -129,6 +133,10 @@ func refusedBoxCalls(t *testing.T, client coagentv1connect.DiscoveryServiceClien
 		},
 		"replace": func() error {
 			_, err := client.CreateBox(t.Context(), &coagentv1.CreateBoxRequest{WorkDir: "/project", Replace: true})
+			return err
+		},
+		"stop": func() error {
+			_, err := client.StopBox(t.Context(), &coagentv1.StopBoxRequest{WorkDir: "/project"})
 			return err
 		},
 		"remove": func() error {

@@ -135,6 +135,11 @@ func (*appController) CreateBox(context.Context, string, string, bool) error {
 	return fmt.Errorf("create box: %w", controllerapi.OperatorRefusalError("an app cannot create boxes"))
 }
 
+// StopBox is reserved for the operator because it affects work across sessions and runs.
+func (*appController) StopBox(context.Context, string, string) error {
+	return fmt.Errorf("stop box: %w", controllerapi.OperatorRefusalError("an app cannot stop boxes"))
+}
+
 func (*appController) RemoveBox(context.Context, string, string, bool) error {
 	return fmt.Errorf("remove box: %w", controllerapi.OperatorRefusalError("an app cannot remove boxes"))
 }

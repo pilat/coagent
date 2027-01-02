@@ -33,6 +33,20 @@ func (c *controller) CreateBox(ctx context.Context, workDir, image string, repla
 	return c.boxRefusal(err)
 }
 
+// StopBox requires an existing project so a stop cannot register a folder.
+func (c *controller) StopBox(ctx context.Context, workDir, image string) error {
+	if err := config.CheckBoxImage(image); err != nil {
+		return c.boxRefusal(fmt.Errorf("the box's image %w", err))
+	}
+
+	projectID, err := c.app.registeredProject(ctx, workDir)
+	if err != nil {
+		return c.boxRefusal(err)
+	}
+
+	return c.boxRefusal(c.app.backend.StopBox(ctx, projectID, image))
+}
+
 func (c *controller) RemoveBox(ctx context.Context, workDir, image string, withHome bool) error {
 	if err := config.CheckBoxImage(image); err != nil {
 		return c.boxRefusal(fmt.Errorf("the box's image %w", err))

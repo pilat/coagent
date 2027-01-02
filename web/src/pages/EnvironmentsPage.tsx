@@ -1,4 +1,4 @@
-import { Button } from "@mantine/core";
+import { Button, Group } from "@mantine/core";
 import { IconBox } from "@tabler/icons-react";
 import { useState } from "react";
 import { boxWork } from "../lib/boxWork";
@@ -19,7 +19,7 @@ import { Empty, Loading, ReadError } from "../ui/States";
 import css from "../ui/ui.module.css";
 import { BoxActions, type AskedBox } from "./BoxActions";
 import { BoxDialog } from "./BoxDialog";
-import { BoxImage, BoxRefusal, BoxState } from "./BoxFacts";
+import { BoxId, BoxImage, BoxRefusal, BoxState } from "./BoxFacts";
 import { BoxImageCard, ImageForm } from "./BoxImageCard";
 import { BoxReadNote } from "./BoxReadNote";
 import { BoxUse } from "./BoxUse";
@@ -51,14 +51,19 @@ function BoxTable({ read: { boxes, error }, rows, view, onAsk, pipelines }: Tabl
         minWidth={760}
         columns={[
           { title: "Project", width: "16%", cell: ({ workDir, name }) => <ProjectLink workDir={workDir} name={name} tab="environment" opensRow /> },
-          { title: "State", width: 110, cell: (row) => <BoxState row={row} known={!!boxes} /> },
-          { title: "Used by", width: "22%", cell: (row) => <BoxUse row={row} read={pipelines} /> },
+          { title: "State", width: 130, cell: (row) => <BoxState row={row} known={!!boxes} /> },
+          { title: "Used by", width: "16%", cell: (row) => <BoxUse row={row} read={pipelines} /> },
+          { title: "Container", width: 118, cell: (row) => <BoxId row={row} /> },
           { title: "Image", cell: (row) => <BoxImage row={row} defaultBoxImage={image} /> },
           {
             title: "",
             right: true,
             width: 140,
-            cell: (row) => (boxes ? <BoxActions row={row} defaultBoxImage={image} stale={stale} onAsk={onAsk} /> : null),
+            cell: (row) => (boxes ? (
+              <Group gap="xs" justify="flex-end" wrap="nowrap">
+                <BoxActions row={row} defaultBoxImage={image} stale={stale} onAsk={onAsk} />
+              </Group>
+            ) : null),
           },
         ]}
       />

@@ -83,6 +83,24 @@ func (s *svc) ReplaceBox(ctx context.Context, ref BoxRef) error {
 	})
 }
 
+// StopBox finds a container that runs with nothing inside, as after a start by hand; the last one out stops it
+// otherwise.
+func (s *svc) StopBox(ctx context.Context, ref BoxRef) error {
+	b, err := s.projectBox(ref)
+	if err != nil {
+		return err
+	}
+
+	return b.alone(ctx, func() error {
+		id, _, err := b.container(ctx)
+		if err != nil || id == "" {
+			return err
+		}
+
+		return b.docker.stop(ctx, id)
+	})
+}
+
 // RemoveBox removes this home's container and, when requested, the volume labelled for this project.
 func (s *svc) RemoveBox(ctx context.Context, ref BoxRef, withHome bool) error {
 	b, err := s.projectBox(ref)

@@ -11,11 +11,13 @@ import (
 )
 
 // Only the image may hold a space, so it comes last.
-const boxListing = `{{.Names}} {{.State}} {{.Label "` + boxImageLabel + `"}} {{.Image}}`
+const boxListing = `{{.ID}} {{.Names}} {{.State}} {{.Label "` + boxImageLabel + `"}} {{.Image}}`
 
 // BoxState is what Docker reports about an existing box.
 type BoxState struct {
 	ProjectID int64
+	// ContainerID is the full id, which a box made anew does not keep.
+	ContainerID string
 	// ForImage is the image as pipelines name it; empty for the project's box for the default image.
 	ForImage string
 	Image    string
@@ -41,12 +43,14 @@ func (s *svc) ListBoxes(ctx context.Context) ([]BoxState, error) {
 	var boxes []BoxState
 
 	for line := range strings.Lines(listing) {
-		name, rest, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		id, rest, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		name, rest, _ := strings.Cut(rest, " ")
 
 		state, rest, _ := strings.Cut(rest, " ")
 		named, image, _ := strings.Cut(rest, " ")
 
-		if strings.TrimSpace(name) == "" || strings.TrimSpace(state) == "" || strings.TrimSpace(image) == "" {
+		if id == "" || strings.TrimSpace(name) == "" || strings.TrimSpace(state) == "" ||
+			strings.TrimSpace(image) == "" {
 			return nil, errors.New("docker returned an invalid box listing")
 		}
 
@@ -56,10 +60,11 @@ func (s *svc) ListBoxes(ctx context.Context) ([]BoxState, error) {
 		}
 
 		boxes = append(boxes, BoxState{
-			ProjectID: projectID,
-			ForImage:  named,
-			Image:     image,
-			Running:   state == "running",
+			ProjectID:   projectID,
+			ContainerID: id,
+			ForImage:    named,
+			Image:       image,
+			Running:     state == "running",
 		})
 	}
 

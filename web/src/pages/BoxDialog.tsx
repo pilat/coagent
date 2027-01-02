@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { createBox, recreateBox, removeBox } from "../lib/boxWork";
+import { createBox, recreateBox, removeBox, stopBox } from "../lib/boxWork";
 import { wantedImage, type ProjectBox } from "../lib/boxes";
 import { C } from "../lib/configuration";
 import { S } from "../lib/store";
@@ -11,7 +11,7 @@ import { Note, ReadError, Waiting } from "../ui/States";
 import { MonoValue } from "../ui/Values";
 import { waitingImage, type AskedBox } from "./BoxActions";
 
-export type BoxAct = "create" | "recreate" | "remove" | "removeAll";
+export type BoxAct = "create" | "stop" | "recreate" | "remove" | "removeAll";
 
 type Question = {
   title: string;
@@ -33,6 +33,15 @@ export function questionOf(act: BoxAct, { name, image }: Pick<ProjectBox, "name"
   switch (act) {
     case "create":
       return { title: `Create ${box}?`, confirm: "Create box", lost: [], stays: [], run: createBox };
+    case "stop":
+      return {
+        title: `Stop ${box}?`,
+        confirm: "Stop box",
+        lost: [],
+        stays: ["Everything installed or written in the box", FOLDER],
+        destructive: true,
+        run: stopBox,
+      };
     case "recreate":
       return {
         title: `Recreate ${box}?`,
@@ -95,23 +104,30 @@ function boxDialog({ asked, defaultBoxImage, readError, onClose }: Props, work?:
   const { run, lost, stays, ...question } = questionOf(act, row, waiting);
   const atWork = work && workInBox(work, row.workDir, row.image);
   const working = !!atWork && (atWork.sessions.length > 0 || atWork.runs.length > 0);
+  const refused = working && act !== "stop";
+  const workList = working ? (
+    <DialogList label={refused ? "At work" : "Ends now"} items={[
+      ...atWork.sessions.map((run) => <RunLink run={run} onFollow={onClose} />),
+      ...workingRunLinks(atWork.runs, onClose),
+    ]} />
+  ) : null;
   let body: ReactNode = (
     <>
       <div>{row.workDir}</div>
       {makesBox && waiting ? <OldImageNote used={defaultBoxImage} /> : null}
       {act === "recreate" && !waiting ? <DialogList label="New image" items={[<MonoValue image>{wantedImage(row, defaultBoxImage)}</MonoValue>]} /> : null}
+      {act === "stop" ? workList : null}
+      {act === "stop" && working ? <div>This work does not continue by itself.</div> : null}
       {lost.length ? <DialogList label="Lost" strong items={lost} /> : null}
       {stays.length ? <DialogList label="Stays" items={stays} /> : null}
+      {act === "stop" ? <div>The box starts again when an agent or a command needs it.</div> : null}
     </>
   );
-  if (working) {
+  if (refused) {
     body = (
       <>
         <div>Something is working in this box. Stop it first.</div>
-        <DialogList label="At work" items={[
-          ...atWork.sessions.map((run) => <RunLink run={run} onFollow={onClose} />),
-          ...workingRunLinks(atWork.runs, onClose),
-        ]} />
+        {workList}
       </>
     );
   }
@@ -119,8 +135,8 @@ function boxDialog({ asked, defaultBoxImage, readError, onClose }: Props, work?:
     <ConfirmDialog
       opened
       {...question}
-      tick={working ? undefined : question.tick}
-      blocked={working || work?.pending || !!work?.error || !!readError}
+      tick={refused ? undefined : question.tick}
+      blocked={refused || work?.pending || !!work?.error || !!readError}
       onConfirm={() => {
         void run(row);
         onClose();

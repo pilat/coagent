@@ -53,7 +53,7 @@ The web client is an admin client with Projects, Pipelines (drawings and schedul
 and their outcomes), Sessions (conversations with an agent), Environments (running or stopped boxes, their images
 and the default image), Secrets (names and allowed hosts), and the Models menu group with Providers
 and Models. Environments and a project's Environment
-tab create, recreate and remove boxes; Environments also filters them by project, state and image. Secrets
+tab show copyable container ids and create, stop, recreate and remove boxes. Environments also filters them by project, state and image. Secrets
 adds names, changes allowed hosts, removes entries and keeps removals that still wait. There is no field or form
 for reading or writing a secrets-file entry's value. Providers edits services and key names and checks access
 without a completion; the Google check proves the service account only. Models edits providers, tags and answer time limits. The first model in

@@ -180,6 +180,7 @@ func (discoveryService) ListBoxes(
 			ForImage:    entry.ForImage,
 			Image:       entry.Image,
 			Running:     entry.Running,
+			ContainerId: entry.ContainerID,
 		})
 	}
 
@@ -222,6 +223,23 @@ func (discoveryService) CreateBox(
 	}
 
 	return &coagentv1.CreateBoxResponse{}, nil
+}
+
+// StopBox stops the box selected by the authenticated operator.
+func (discoveryService) StopBox(
+	ctx context.Context,
+	req *coagentv1.StopBoxRequest,
+) (*coagentv1.StopBoxResponse, error) {
+	author, err := clientFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := author.control.StopBox(ctx, req.GetWorkDir(), req.GetForImage()); err != nil {
+		return nil, refusal(ctx, err)
+	}
+
+	return &coagentv1.StopBoxResponse{}, nil
 }
 
 func (discoveryService) RemoveBox(

@@ -4,6 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import type { ReactNode } from "react";
 import { GetConfigurationResponseSchema, InputSender, ListBoxesResponseSchema, ProjectSchema, RuntimeState } from "../gen/coagent/v1/coagent_pb";
 import { boxKey, boxMatches, projectBoxes, type BoxesRead } from "../lib/boxes";
+import { works } from "../lib/boxWorkState";
 import { C } from "../lib/configuration";
 import { P } from "../lib/pipelines";
 import { projectList } from "../lib/projects";
@@ -38,6 +39,7 @@ afterEach(() => {
   S.error = null;
   S.projects = [];
   S.roots = new Map();
+  works.clear();
 });
 
 it("joins boxes to projects by folder and keeps the box of a project that is not listed", () => {
@@ -107,9 +109,33 @@ it("lists the projects with an unknown state when Docker never answered", () => 
   expect(rows).toHaveLength(2);
   for (const [, row] of rows) {
     const cells = [...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/g)];
-    const image = cells[3][1].replace(/<a\b[^>]*aria-hidden="true"[^>]*><\/a>/g, "");
+    const image = cells[4][1].replace(/<a\b[^>]*aria-hidden="true"[^>]*><\/a>/g, "");
     expect(image).toBe("");
   }
+});
+
+it("shows a short copyable container id in the table and card", () => {
+  const containerId = "a".repeat(64);
+  const listed = create(ListBoxesResponseSchema, { boxes: [{ workDir: "/work/shop", image: "image:used", containerId }] });
+  S.projects = [project("shop")];
+  const [row] = projectBoxes(S.projects, listed.boxes);
+  for (const html of [card({ boxes: listed }), render(<BoxCard row={row} read={{ boxes: listed, readAt: null, error: "" }} />)]) {
+    expect(html).toContain(`>${containerId.slice(0, 12)}</code>`);
+    expect(html).toContain('aria-label="Copy container ID"');
+    expect(html).not.toContain(containerId);
+  }
+});
+
+it.each([true, false])("keeps the image and disables Stop while the box is stopping (Docker running: %s)", (running) => {
+  S.projects = [project("shop")];
+  const listed = create(ListBoxesResponseSchema, { boxes: [{ workDir: "/work/shop", image: "image:shop", running }] });
+  const [row] = projectBoxes(S.projects, listed.boxes);
+  works.set(boxKey(row), { target: row, word: "Stopping…", since: Date.now(), error: "" });
+  const html = card({ boxes: listed });
+  expect(html).toContain("Stopping…");
+  expect(html).toContain("image:shop");
+  const stop = html.match(/<button\b[^>]*aria-label="Stop the box of shop"[^>]*>/)?.[0];
+  expect(stop).toContain(' disabled=""');
 });
 
 it("tells running, old and missing boxes apart", () => {

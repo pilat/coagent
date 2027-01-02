@@ -2,7 +2,7 @@ import { useState } from "react";
 import { BlockState, RunState, type Run } from "../gen/coagent/v1/coagent_pb";
 import { pipelines } from "./client";
 import { listedRunImage } from "./runLists";
-import { listedSessions } from "./sessionRows";
+import { listedSessions, type SessionRow } from "./sessionRows";
 import { loadRuns, S } from "./store";
 import { useReread } from "./useReread";
 
@@ -45,9 +45,25 @@ export function workInBox({ runs, images }: Work, workDir: string, image: string
 export const runningScripts = ({ executions }: Run) =>
   executions.filter(({ state, sessionId }) => state === BlockState.RUNNING && !sessionId);
 
+const runIdsOf = (roots: SessionRow[]) => [...new Set(roots.flatMap(({ root }) => root?.runId ? [root.runId] : []))].sort();
+
+/** False only when the server has just said that nothing works in the box. */
+export async function boxAtWork(workDir: string, image: string): Promise<boolean> {
+  try {
+    await loadRuns();
+    if (!S.loaded || S.error) return true;
+    const read = await readWorkingRuns(workDir, runIdsOf(workingSessions(workDir)), new AbortController().signal);
+    if (S.error || runIdsOf(workingSessions(workDir)).some((id) => !read.images.has(id))) return true;
+    const { runs, sessions } = workInBox(read, workDir, image);
+    return runs.length > 0 || sessions.length > 0;
+  } catch {
+    return true;
+  }
+}
+
 export function useWorkingRuns(workDir?: string) {
   const roots = workDir ? workingSessions(workDir) : [];
-  const ids = [...new Set(roots.flatMap(({ root }) => root?.runId ? [root.runId] : []))].sort();
+  const ids = runIdsOf(roots);
   const key = ids.join(",");
   const [work, show] = useState<Work>();
   const [turn, retry] = useState(0);

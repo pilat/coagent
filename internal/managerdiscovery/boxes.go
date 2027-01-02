@@ -42,6 +42,7 @@ func (s *Service) ListBoxes(ctx context.Context) (*controllerapi.BoxListData, er
 			ForImage:    box.ForImage,
 			Image:       box.Image,
 			Running:     box.Running,
+			ContainerID: box.ContainerID,
 		})
 	}
 

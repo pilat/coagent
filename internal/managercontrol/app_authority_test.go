@@ -87,6 +87,9 @@ func TestAppRefusesHumanSettingsAndChat(t *testing.T) {
 		{name: "CreateBox", want: "an app cannot create boxes", operation: "create box", call: func() error {
 			return app.CreateBox(t.Context(), f.p, "", false)
 		}},
+		{name: "StopBox", want: "an app cannot stop boxes", operation: "stop box", call: func() error {
+			return app.StopBox(t.Context(), f.p, "")
+		}},
 		{name: "RemoveBox", want: "an app cannot remove boxes", operation: "remove box", call: func() error {
 			return app.RemoveBox(t.Context(), f.p, "", true)
 		}},
@@ -203,7 +206,7 @@ func TestAppControllerHandlesEveryCapabilityMethod(t *testing.T) {
 		"SetSessionTitle", "CheckLiveRoot", "ResetChatFocus", "ChatOutputs", "ChatSessions",
 		"SessionKilled", "Successor", "ChatOutputsBefore", "Subagents", "SubagentMessages", "SessionStatus",
 		"SessionInputs", "BackgroundProcesses", "BackgroundProcessOutput", "ToolCall", "UploadFile", "OutputFile",
-		"ListBoxes", "ListSecrets", "CreateBox", "RemoveBox", "Configuration", "ChangeConfiguration",
+		"ListBoxes", "ListSecrets", "CreateBox", "StopBox", "RemoveBox", "Configuration", "ChangeConfiguration",
 		"ApplyConfiguration", "DiscardConfiguration", "ListProviderModels",
 		"ListPipelines", "SavePipeline", "RemovePipeline", "StartRun", "ListRuns", "Run",
 		"StopRun", "RunAgain", "BlockOutput", "OpenProjectChat",

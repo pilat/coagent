@@ -45,8 +45,8 @@ func TestBoxImages_EachImageHasItsOwnBoxOnOneHome(t *testing.T) {
 	boxes, err := f.service.ListBoxes(t.Context())
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []BoxState{
-		{ProjectID: 7, Image: config.BoxConfig{}.ImageName(), Running: true},
-		{ProjectID: 7, ForImage: pipelineImage, Image: pipelineImage},
+		{ProjectID: 7, ContainerID: sessions.box.containerID, Image: config.BoxConfig{}.ImageName(), Running: true},
+		{ProjectID: 7, ContainerID: run.box.containerID, ForImage: pipelineImage, Image: pipelineImage},
 	}, boxes, "the last agent stops its own box only")
 }
 
@@ -67,7 +67,9 @@ func TestBoxImages_ActsReachOneBox(t *testing.T) {
 	require.NoError(t, f.service.RemoveBox(t.Context(), f.imageRef(), false))
 	boxes, err := f.service.ListBoxes(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, []BoxState{{ProjectID: 7, Image: config.BoxConfig{}.ImageName(), Running: true}}, boxes)
+	assert.Equal(t, []BoxState{
+		{ProjectID: 7, ContainerID: f.box.containerID, Image: config.BoxConfig{}.ImageName(), Running: true},
+	}, boxes)
 }
 
 func TestBoxImages_TheLastBoxTakesTheHomeFiles(t *testing.T) {

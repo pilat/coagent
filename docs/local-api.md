@@ -146,8 +146,8 @@ including an error. Today's pipeline can start a fresh run with the previous inp
 A project's Chat tab opens its one chat through `OpenProjectChat`; the client starts no other conversation.
 New project registers a named, existing or temporary folder and opens its chat without starting work.
 Environments names the pipelines using each box and offers Create box for an image they name before its box exists. It shows
-running and stopped boxes, their images and the default image, with filtering and actions to create,
-recreate or remove them; a project's Environment tab has the same actions. Secrets adds names, changes
+running and stopped boxes, copyable short container ids, their images and the default image, with filtering
+and actions to create, stop, recreate or remove boxes. A project's Environment tab has the same actions. Secrets adds names, changes
 allowed hosts and removes entries, with a way to keep an entry until its removal takes effect. These calls have
 no field for a secrets-file entry's value; images, secret names and hosts are shown as written.
 Saved settings and settings in use have distinct marks; the bar under every page's
@@ -965,7 +965,7 @@ not the anonymous control socket or the private agent socket. See
 
 ### Configuration and box changes
 
-These six calls require an operator token. After request validation, an app token gets `PermissionDenied`;
+These seven calls require an operator token. After request validation, an app token gets `PermissionDenied`;
 an empty `ChangeConfiguration` change gets `InvalidArgument` even for an app.
 A missing or unrecognized bearer token gets `Unauthenticated`, exactly as on every other call.
 A box's tree token is unrecognized here: it grants access only to the private agent protocol.
@@ -980,8 +980,12 @@ A box's tree token is unrecognized here: it grants access only to the private ag
   Once removal starts, replacement finishes even if the caller disconnects. A startup failure after
   removal says that the old box is gone; home files stay and another create can retry.
 - `for_image` selects the image as written; empty selects the default box. Even naming the default image
-  explicitly selects a separate box. `ListBoxes` returns each box's `for_image` and `default_box_image`.
-  The boxes of one project share its home volume and folder.
+  explicitly selects a separate box. `ListBoxes` returns `default_box_image` and each box's `for_image` and
+  `container_id`, the full Docker container id. The boxes of one project share its home volume and folder.
+- `DiscoveryService.StopBox` takes a registered project's `work_dir` and optional `for_image`. It stops the
+  selected box's runs, then stops the sessions still working there and waits for the remaining agents to leave.
+  It finishes after a caller disconnects. If new work occupies the box when the server goes to stop its container,
+  the call refuses and can be retried. The container and volume stay. The next agent or command starts the box again.
 - `DiscoveryService.RemoveBox` takes `work_dir`, optional `for_image` and `home_files`. It removes only that box's
   container with this coagent home's label. With `home_files`, before any removal it also requires the
   volume's `coagent.home` and `coagent.folder` to match the server's coagent home and registered project folder;
@@ -1120,6 +1124,7 @@ first: for example, an empty `ChangeConfiguration` change is `InvalidArgument` e
 | `ListBoxes` | `an app cannot list boxes` |
 | `ListSecrets` | `an app cannot list secrets` |
 | `CreateBox` | `an app cannot create boxes` |
+| `StopBox` | `an app cannot stop boxes` |
 | `RemoveBox` | `an app cannot remove boxes` |
 | `GetConfiguration` | `an app cannot read the configuration` |
 | `ChangeConfiguration` | `an app cannot change the configuration` |

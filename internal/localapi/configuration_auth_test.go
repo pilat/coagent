@@ -132,6 +132,10 @@ func operatorSettingCalls(conn *connect.Client) []configurationCall {
 			_, err := boxes.CreateBox(ctx, &coagentv1.CreateBoxRequest{})
 			return err
 		}},
+		{name: "StopBox", appReason: "an app cannot stop boxes", call: func(ctx context.Context) error {
+			_, err := boxes.StopBox(ctx, &coagentv1.StopBoxRequest{})
+			return err
+		}},
 		{name: "RemoveBox", appReason: "an app cannot remove boxes", call: func(ctx context.Context) error {
 			_, err := boxes.RemoveBox(ctx, &coagentv1.RemoveBoxRequest{HomeFiles: true})
 			return err

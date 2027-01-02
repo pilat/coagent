@@ -63,6 +63,8 @@ type transcriptRenderer interface {
 type projectChanger interface {
 	pipelineBackend
 	OpenProjectChat(ctx context.Context, projectID int64) (int64, error)
+	// StopBox ends work before the container stops.
+	StopBox(ctx context.Context, projectID int64, image string) error
 	RemoveBox(ctx context.Context, projectID int64, image string, withHome bool) error
 	ReplaceBox(ctx context.Context, projectID int64, image string) error
 }

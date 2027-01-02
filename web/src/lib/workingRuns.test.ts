@@ -8,7 +8,7 @@ import { pipelines } from "./client";
 import { storedRoot } from "./sessionRows";
 import * as store from "./store";
 import * as reread from "./useReread";
-import { readWorkingRuns, useWorkingRuns, workInBox } from "./workingRuns";
+import { boxAtWork, readWorkingRuns, useWorkingRuns, workInBox } from "./workingRuns";
 
 const { S } = store;
 
@@ -16,7 +16,42 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 
 afterEach(() => {
   S.roots.clear();
+  S.loaded = false;
+  S.error = null;
   vi.restoreAllMocks();
+});
+
+it.each([
+  { runs: [], working: false },
+  { runs: [{ id: 21n, image: "python:example" }], working: true },
+  { runs: [{ id: 22n, image: "node:22" }], working: false },
+])("checks work for the selected box with runs $runs", async ({ runs, working }) => {
+  S.loaded = true;
+  vi.spyOn(pipelines, "listRuns").mockResolvedValue(create(ListRunsResponseSchema, { runs }));
+  await expect(boxAtWork("/shop", "python:example")).resolves.toBe(working);
+});
+
+it("asks what would end when the work read fails", async () => {
+  S.loaded = true;
+  vi.spyOn(pipelines, "listRuns").mockRejectedValue(new Error("Run list interrupted"));
+  await expect(boxAtWork("/shop", "")).resolves.toBe(true);
+});
+
+it("refreshes sessions before deciding that a box has no work", async () => {
+  S.loaded = true;
+  vi.spyOn(pipelines, "listRuns").mockResolvedValue(create(ListRunsResponseSchema));
+  vi.spyOn(store, "loadRuns").mockImplementation(async () => {
+    S.roots.set("40", { ...storedRoot(40n), state: RuntimeState.RUNNING, projectDir: "/shop" });
+  });
+  await expect(boxAtWork("/shop", "")).resolves.toBe(true);
+});
+
+it("asks what would end when refreshing the sessions fails", async () => {
+  S.loaded = true;
+  vi.spyOn(store, "loadRuns").mockImplementation(async () => { S.error = "Session list interrupted"; });
+  const list = vi.spyOn(pipelines, "listRuns").mockResolvedValue(create(ListRunsResponseSchema));
+  await expect(boxAtWork("/shop", "")).resolves.toBe(true);
+  expect(list).not.toHaveBeenCalled();
 });
 
 it("a box's dialog names the runs of its image and no others", async () => {
